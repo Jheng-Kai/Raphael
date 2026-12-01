@@ -215,6 +215,41 @@ Open-Meteo answers a second try when it hangs; the log line names the request, t
 - Offline: `core/tests/background/test_endings.py` (the four tests named in R-WORK-FILE-01 and `test_files_named_by_their_path_in_the_computer`)
   and `core/tests/computer/test_bound_folders.py` (Windows only).
 
+## Every way a tool runs passes a declared control (R-TOOL-09)
+
+`core/tests/architecture/test_dispatch_inventory.py` keeps the inventory, all offline.
+
+- The surfaces are found in the code. `evaluate/` and `tools/` are command-line harnesses, and no core module imports
+  them, so they are left out. The scans find each function that calls a door of the gate (`check`, `check_for`,
+  `call_plugin`, `check_admin_batch`, `check_management_batch`), declared by surface: the API tool path, commands for this
+  computer, background runs, the owner's desktop (`ComputerRun._pass_gate`), drafts, connected-app event reads and the
+  native journeys. They also find every hub `call` that takes an approver: connected MCP servers, the member's own computer,
+  Raphael Chrome, local commands, the owner's files and media. Each takes it keyword-only and compares it. They find every
+  place that names an approver itself. There are two: `ToolGate.call_plugin` after `_door`, and
+  `ConnectorsService.call_calendar` behind `allow_call` and its read-only execution check. They find each branch on
+  `cli_permission`: `_cli_permission` (the data floor, project refusal, screening, the owner's Always or a card), a task's
+  CLI loop (a read of Raphael's own data asks; anything else is refused unless 全部允許) and `TaskRun._lookup` (`check_for`
+  after a yes). Every `run_command` comes after a
+  gate check, and every desktop shell request comes after `_pass_gate`; the look snapshot is reached only from gated
+  steps. There is one `RaphaelMcp` server, in the CLI loop, and it answers only its token and offered tools. The MCP app
+  page bridge is `pages.tool_call` (owner-only), then `source == "mcp"`, then `_carry_out`.
+- One call per kind goes through the real `ToolGate`, over an inert hub and the real media executor. Lookups, memory
+  writes, team tools and commands pass; harness deletes, desktop final steps, `cli_permission` and both batches need the
+  yes. Commands and desktop steps never pass for a task, and a tool with no tier never passes. A yes for other arguments
+  covers nothing. A connected tool receives the approver its door gave (`auto`, `user` or `none`), and the media executor refuses a refused
+  call before it generates anything. The member's computer gestures are its sandbox (`is_vm_tool`); paying with a card is not.
+- The production app (`fake_llm`) gives what models are offered: the snapshots of a quick question, the owner's chat, a
+  background task with a routine, and a sub-worker, plus the native registrations of the gate, the pinned plugin tools,
+  the computer status and suggestion tools, the member computer catalog (on the offline driver list) and Raphael Chrome's.
+  Each is held to an explicit tier table. `find_tools` and `use_tool` are the only offered names with no tier: they name
+  the tool that runs. `approve` (Claude's permission prompt) is `cli_permission` (T2).
+- The source still gives some tools a default tier instead of their own. A harness tool not named T0 is T1
+  (`harness_tools.TIERS`), and so is a management row without `destructive=True`. Every member-computer tool but
+  `fill_card` is T0 (`VmTools._catalog`), and a Raphael Chrome tool outside `WRITES` and `INPUT_ACTIONS` is T0
+  (`HostComputerTools.base_tier`). Until the source names each, the test's table is their declaration.
+- Not covered: the tiers the owner gives a connected server's tools, which the gate reads at each call; a member
+  computer's live tool list beyond the offline one.
+
 ## The worker loop's terminal results (R-LOOP-01 through R-LOOP-04)
 
 `worker/loop.py::_run_task`: `_refusal` answers `CUT_OFF` for every call of a reply that ended at the output limit, so a
