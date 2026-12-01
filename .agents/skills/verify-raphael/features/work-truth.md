@@ -250,7 +250,7 @@ Open-Meteo answers a second try when it hangs; the log line names the request, t
 - Not covered: the tiers the owner gives a connected server's tools, which the gate reads at each call; a member
   computer's live tool list beyond the offline one.
 
-## The worker loop's terminal results (R-LOOP-01 through R-LOOP-04)
+## The worker loop's terminal results (R-LOOP-01 through R-LOOP-05)
 
 `worker/loop.py::_run_task`: `_refusal` answers `CUT_OFF` for every call of a reply that ended at the output limit, so a
 call whose arguments parse is still never made; an exception from `host.tool` other than `Stop` or a cancel becomes
@@ -263,6 +263,21 @@ narrated turn's live conversation; nothing stores them yet, and the agent servic
 receipts only for calls it dispatched. One visible change: Raphael's own background task that ends this way reports with
 the negative prefix, as a CLI task with no answer already did. Offline: `core/tests/worker/test_stalls.py`,
 `core/tests/worker/test_loop.py`, `core/tests/background/test_outcomes.py`, `core/tests/agent/test_narration.py`.
+
+R-LOOP-05: `brain/providers/clients.py::STOP_REASONS` types the stop reason of Anthropic and Bedrock replies
+(`pause_turn` is `pause`, `max_tokens` is `length`, `model_context_window_exceeded` is `context_overflow`, an unknown
+reason is passed on as it came); a paused Anthropic reply keeps all its blocks in `anthropic_output`, which the next
+request sends back unchanged. `_run_task` keeps a paused reply that makes no call in the conversation and asks again
+with no note after it, joining its words to the next reply as it does for a text cut by the output limit, and raises
+`Stop("failed", "no_answer")` at the fifth pause (`MAX_PAUSES`), which a member turn shows as no answer and a background
+task records as failed `no_answer`. A `context_overflow` reply raises `Stop("failed", CONTEXT_OVERFLOW)`, so the
+conversation is shrunk and sent again as for a refused prompt; the reply is still charged. `background/run.py` hands
+`pause` and `context_overflow` to the worker beside `length`, and `worker/runner.py` reads them back. Only Anthropic
+direct sends `pause_turn`, and only with server tools, which Raphael does not offer; Bedrock's Converse API has no
+pause, OpenRouter reports a normalized finish reason, and the ChatGPT plan tells a reply cut by its output limit from a
+completed one and fails any other incomplete one. `computer/run.py` does not read the finish reason. Offline:
+`core/tests/brain/test_providers_more.py`, `core/tests/worker/test_stalls.py`, `core/tests/worker/test_context.py`,
+`core/tests/worker/test_runner.py`, `core/tests/background/test_run.py`, `core/tests/agent/test_long_turn.py`.
 
 ## A yes covers one call, and a refused call is not asked about again (R-TOOL-12, R-TOOL-13, R-AG-37)
 
