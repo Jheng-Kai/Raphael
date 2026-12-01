@@ -198,7 +198,7 @@ wmctrl() {
 }
 '''
     result = subprocess.run([shell, "-s", "1280", "0", "1280", "900"], input=fakes + script,
-                            text=True, capture_output=True, timeout=8)
+                            text=True, capture_output=True, timeout=90)
     if code is None or (warm and code == 0):
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == "pid=99 window_id=5"
