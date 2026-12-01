@@ -373,19 +373,19 @@ class RoomExchanges:
             self.conn.execute(f"UPDATE room_exchanges AS e SET stop_requested = 1, pending = '[]', reason = 'owner' "
                               f"WHERE room_id = ? AND state IN ('queued','running') AND NOT {_REACTION} AND (? IS NULL OR origin_message_id IN (SELECT id FROM room_messages WHERE thread_id=?))", (room_id,thread_id,thread_id))
 
-    def digest(self, room_id, message_id, language='en'):
+    def digest(self, room_id, message_id, language='en', *, in_transaction=False):
         """One report/post can request one digest round, never an owner interjection."""
-        with self.conn:
-            inserted = self.conn.execute('INSERT OR IGNORE INTO room_digest_requests VALUES (?)', (message_id,)).rowcount
-            if not inserted:
+        with nullcontext() if in_transaction else self.conn:
+            if not self.conn.execute('INSERT OR IGNORE INTO room_digest_requests VALUES (?)', (message_id,)).rowcount:
                 return
             self.conn.execute("INSERT OR IGNORE INTO room_exchanges(origin_message_id,room_id,state,language,meeting) "
                               "VALUES (?,?,'queued',?,2)", (message_id,room_id,language))
-        message = self.conn.execute('SELECT member_id,text FROM room_messages WHERE id=?', (message_id,)).fetchone()
-        room = self.rooms._view(self.conn.execute('SELECT * FROM rooms WHERE id=?', (room_id,)).fetchone())
-        self.intents(message_id, message_id, [member for member in self.rooms._targets(room, message['text'])
-                                            if member != message['member_id']])
-        self.schedule(room_id)
+            message = self.conn.execute('SELECT member_id,text FROM room_messages WHERE id=?', (message_id,)).fetchone()
+            room = self.rooms._view(self.conn.execute('SELECT * FROM rooms WHERE id=?', (room_id,)).fetchone())
+            self.intents(message_id, message_id, [member for member in self.rooms._targets(room, message['text'])
+                                                if member != message['member_id']], in_transaction=True)
+        if not in_transaction:
+            self.schedule(room_id)
 
     def _settle(self, exchange, room):
         active = False

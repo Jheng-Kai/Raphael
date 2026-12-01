@@ -1663,6 +1663,7 @@ class BackgroundService:
             allowed = allowed and self._handoff_member_allowed(report_room,task.member_id) and self._handoff_member_allowed(report_room,task.from_member_id)
         disposition = 'delivered' if allowed else 'withheld'
         report_id = None
+        rooms = getattr(self._team,'rooms',None)
         with conn:
             if event['type']=='result':
                 conn.execute('INSERT OR IGNORE INTO task_inbox(event_id,parent_task_id) VALUES (?,?)',(event['event_id'],task.parent_task_id))
@@ -1680,6 +1681,8 @@ class BackgroundService:
                          source_message['member_id'] if source_message and source_message['member_id'] != task.member_id else None,
                          source_message['origin_message_id'] if source_message else None,task.id))
                     report_id = conn.execute('SELECT id FROM room_messages WHERE room_id=? AND request_id=?',(report_room,'handoff-'+str(task.id))).fetchone()[0]
+                    if rooms and task.generation == 0 and task.state not in ('cancelled','interrupted'):
+                        rooms._exchanges.digest(report_room,report_id,task.language,in_transaction=True)
             conn.execute('UPDATE task_outbox SET delivered_at_ms=?,disposition=? WHERE event_id=? AND delivered_at_ms IS NULL',
                          (self._now_ms(),disposition,event['event_id']))
         if event['type']=='result' and task.parent_task_id:
@@ -1690,13 +1693,8 @@ class BackgroundService:
             self._notify('agent.turn',{'turn_id':source.id,'member_id':source.member_id})
             if report_room:
                 self._notify('rooms.changed',{'room_id':report_room})
-                rooms = getattr(self._team,'rooms',None)
                 if report_id and rooms:
-                    if task.generation == 0 and task.state not in ('cancelled','interrupted'):
-                        rooms._exchanges.digest(report_room,report_id,task.language)
-                    else:
-                        # Settle existing stopped exchanges after private lanes end, without a new round.
-                        rooms._exchanges.schedule(report_room)
+                    rooms._exchanges.schedule(report_room)
 
     def _work_report(self, task):
         """What a work hand-off says back to whoever handed it over: its hand-back (background/handback.py),
