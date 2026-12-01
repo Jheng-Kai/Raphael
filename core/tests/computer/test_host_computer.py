@@ -524,7 +524,7 @@ async def test_first_work_reuses_only_the_marked_chrome_startup_page(tmp_path):
         # tab hands over its file chooser and sign-in prompt and has the authenticator with no passkey.
         if method in ("Page.enable", "Emulation.setDeviceMetricsOverride", "Emulation.setFocusEmulationEnabled",
                       "Emulation.setUserAgentOverride", "Page.setInterceptFileChooserDialog", "Fetch.enable",
-                      "WebAuthn.enable", "WebAuthn.addVirtualAuthenticator"):
+                      "WebAuthn.enable", "WebAuthn.addVirtualAuthenticator", "Target.setAutoAttach"):
             return {}
         assert method == "Page.getFrameTree"
         return {"frameTree": {"frame": {"id": session}}}

@@ -185,8 +185,15 @@ close. The same viewer lease stays in place. Input names the tab whose frame it 
 from. An active handback remains answerable after an OAuth popup closes if its work
 still has a live opener. The member can use stable refs or the 1280×900 page PNG
 with coordinate click, double-click and scroll, and type or press keys in the
-focused control. A stale ref is refreshed once and retried only for a unique role
-and name. Sign-in, verification and payment still use the owner's takeover.
+focused control. `get_browser_state` includes nodes and marked text from reachable
+iframes, including frames with their own attached CDP sessions. Each frame has
+its own ID in the refs. All frames share the 200-ref and 12,000-character limits,
+and the query matches across frames. An unreadable frame gets one line with its
+origin. Ref actions resolve in the frame that owns the node, and a drag uses its
+position in the top-level viewport. A stale click ref is retried once when there
+is a unique role and name across frames and the match is in the original frame.
+Sign-in, verification and payment still use the owner's takeover. Offline
+coverage is in `core/tests/computer/test_host_page_frames.py`.
 A page's JavaScript dialog, which a headless Chrome never draws, shows over the page in
 the view; a watching owner reads it and is asked to take control, and the owner holding
 the tab answers it there (OK, Cancel and a prompt's answer), Enter and Escape included:

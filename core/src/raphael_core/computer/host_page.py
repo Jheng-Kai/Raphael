@@ -5,7 +5,10 @@ import json
 import secrets
 import unicodedata
 from contextlib import suppress
+from dataclasses import dataclass
+from functools import partial
 from types import SimpleNamespace
+from urllib.parse import urljoin, urlsplit
 
 from . import safety
 from .host_browser import VIEWPORT, BrowserError
@@ -123,6 +126,44 @@ DRAG_POINT = r"""function() {
     return right > left && bottom > top ? [(left + right) / 2, (top + bottom) / 2] : null;
 }"""
 
+FRAME_POINT = r"""function(point) {
+    for (let element = this; element; element = element.parentElement || element.getRootNode().host) {
+        const style = getComputedStyle(element);
+        const matrix = new DOMMatrixReadOnly(style.transform === "none" ? undefined : style.transform);
+        if (!matrix.is2D || matrix.b || matrix.c || matrix.a <= 0 || matrix.d <= 0 ||
+            style.rotate !== "none" || style.scale !== "none" || style.perspective !== "none") return null;
+    }
+    const rect = this.getBoundingClientRect();
+    const style = getComputedStyle(this);
+    const x = rect.left + (point[0] + this.clientLeft + parseFloat(style.paddingLeft)) * rect.width / this.offsetWidth;
+    const y = rect.top + (point[1] + this.clientTop + parseFloat(style.paddingTop)) * rect.height / this.offsetHeight;
+    let hit = document.elementFromPoint(x, y);
+    while (hit?.shadowRoot && hit !== this) {
+        const inner = hit.shadowRoot.elementFromPoint(x, y);
+        if (!inner || inner === hit) break;
+        hit = inner;
+    }
+    return hit === this ? [x, y] : null;
+}"""
+
+TEXT_LIMIT = 12000
+PAGE_TEXT = ("({url: location.href, title: document.title.slice(0, 300), "
+             f"text: (document.body?.innerText || '').slice(0, {TEXT_LIMIT})}})")
+
+
+@dataclass(frozen=True)
+class PageFrame:
+    id: str
+    url: str
+    session: str | None
+    parent: "PageFrame | None" = None
+
+
+@dataclass(frozen=True)
+class FrameNode:
+    backend: int
+    frame: PageFrame
+
 KEYS = {
     "backspace": ("Backspace", 8), "tab": ("Tab", 9), "enter": ("Enter", 13), "escape": ("Escape", 27),
     "space": ("Space", 32), "pageup": ("PageUp", 33), "pagedown": ("PageDown", 34),
@@ -141,12 +182,26 @@ async def evaluate(browser, tab, expression, *, await_promise=False):
     """Evaluate a fixed expression in an isolated world on the current main frame."""
     tree = await browser.command(tab, "Page.getFrameTree")
     frame = tree["frameTree"]["frame"]
-    browser.checked_url(frame["url"])
-    context = (await browser.command(tab, "Page.createIsolatedWorld",
-                                     {"frameId": frame["id"], "worldName": "Raphael"}))["executionContextId"]
-    result = await browser.command(tab, "Runtime.evaluate", {"expression": expression,
-                                   "contextId": context, "returnByValue": True,
-                                   **({"awaitPromise": True} if await_promise else {})})
+    return await evaluate_frame(browser, tab, PageFrame(frame["id"], frame["url"], None), expression,
+                                await_promise=await_promise)
+
+
+async def frame_context(browser, command, frame):
+    url = frame.url
+    if frame.parent is not None:
+        if url.split("#", 1)[0] in ("about:blank", "about:srcdoc") or url.startswith("data:"):
+            url = "about:blank"
+        elif url.startswith(("blob:https://", "blob:http://")):
+            url = url.removeprefix("blob:")
+    browser.checked_url(url)
+    return (await command("Page.createIsolatedWorld", {"frameId": frame.id, "worldName": "Raphael"}))["executionContextId"]
+
+
+async def evaluate_frame(browser, tab, frame, expression, *, await_promise=False):
+    command = partial(browser.frame_command, tab, frame.session)
+    context = await frame_context(browser, command, frame)
+    result = await command("Runtime.evaluate", {"expression": expression, "contextId": context, "returnByValue": True,
+                                               **({"awaitPromise": True} if await_promise else {})})
     if "exceptionDetails" in result:
         raise BrowserError("browser_page_changed")
     return result["result"].get("value"), context
@@ -154,6 +209,11 @@ async def evaluate(browser, tab, expression, *, await_promise=False):
 
 async def private_form(browser, tab):
     reason, _ = await evaluate(browser, tab, f"({PRIVATE_FORM})()")
+    return reason
+
+
+async def frame_private_form(browser, tab, frame):
+    reason, _ = await evaluate_frame(browser, tab, frame, f"({PRIVATE_FORM})()")
     return reason
 
 
@@ -208,61 +268,169 @@ def ax_value(node, key):
     return node.get(key, {}).get("value", "")
 
 
+async def page_frames(browser, tab):
+    tree = (await browser.command(tab, "Page.getFrameTree"))["frameTree"]
+    root = tree["frame"]["id"]
+    records = {}
+
+    def record_branch(branch, session, parent=None):
+        info = branch["frame"]
+        records[info["id"]] = (info.get("url", ""), session, info.get("parentId", parent))
+        for child in branch.get("childFrames", []):
+            record_branch(child, session, info["id"])
+
+    record_branch(tree, None)
+    attachments = dict(tab.frame_sessions)
+    session_roots = {tab.session: root, **{frame.session: frame_id for frame_id, frame in attachments.items()}}
+    for frame_id, attached in attachments.items():
+        url, _, parent = records.get(frame_id, (attached.url, None, session_roots.get(attached.parent, root)))
+        records[frame_id] = url, attached.session, parent
+        with suppress(BrowserError, OSError, TimeoutError):
+            branch = (await browser.frame_command(tab, attached.session, "Page.getFrameTree"))["frameTree"]
+            record_branch(branch, attached.session, parent)
+
+    frames = {}
+
+    def frame_for(frame_id):
+        if frame_id not in frames:
+            url, session, parent = records[frame_id]
+            frames[frame_id] = PageFrame(frame_id, url, session, frame_for(parent) if parent in records else None)
+        return frames[frame_id]
+
+    return [frame_for(frame_id) for frame_id in records]
+
+
+async def unlisted_frames(browser, tab, frame, nodes, known):
+    for node in nodes:
+        if ax_value(node, "role") not in ("Iframe", "IframePresentational") or not (backend := node.get("backendDOMNodeId")):
+            continue
+        with suppress(BrowserError, OSError, TimeoutError, ValueError):
+            result = await browser.frame_command(tab, frame.session, "DOM.describeNode", {"backendNodeId": backend, "depth": 0})
+            element = result.get("node", {})
+            attrs = element.get("attributes", [])
+            source = dict(zip(attrs[::2], attrs[1::2])).get("src", "")
+            frame_id = element.get("frameId") or (f"iframe-{backend}" if source else None)
+            if frame_id and frame_id not in known:
+                known.add(frame_id)
+                yield PageFrame(frame_id, urljoin(frame.url, source) if source else "about:blank", frame.session, frame)
+
+
+def frame_origin(url):
+    with suppress(ValueError):
+        parts = urlsplit(url)
+        if parts.scheme in ("http", "https") and parts.hostname:
+            host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+            port = parts.port
+            if port is not None and port != (443 if parts.scheme == "https" else 80):
+                host += f":{port}"
+            return f"{parts.scheme}://{host}"
+    return "an unknown origin"
+
+
+def bounded_text(sections):
+    sections = [(heading, text) for heading, text in sections if heading or text]
+    remaining = max(0, TEXT_LIMIT - sum(len(heading) + 1 for heading, _ in sections) + 1)
+    sizes = sorted(len(text) for _, text in sections)
+    share = remaining
+    for count, size in enumerate(sizes):
+        share = remaining // (len(sizes) - count)
+        if size >= share:
+            break
+        remaining -= size
+    return "\n".join(heading + text[:share] for heading, text in sections)[:TEXT_LIMIT]
+
+
 async def snapshot(browser, tab, arguments, *, retry=None):
     tab.refs.clear()
-    reason = await private_form(browser, tab)
-    if reason:
-        return {"target_id": tab.id, "tab_id": tab.id, "owner_needed": reason}, []
-    text, _ = await evaluate(browser, tab, "({url: location.href, title: document.title.slice(0, 300), "
-                             "text: (document.body?.innerText || '').slice(0, 12000)})")
-    nodes = (await browser.command(tab, "Accessibility.getFullAXTree", {"depth": 16}))["nodes"]
+    if reason := await private_form(browser, tab):
+        return {**tab_ids(tab), "owner_needed": reason}, []
+    revision = tab.document
+    frames = await page_frames(browser, tab)
+    main = frames[0]
+    page, _ = await evaluate_frame(browser, tab, main, PAGE_TEXT)
+    sections = [("", page["text"])]
+    known = {frame.id for frame in frames}
+    readable_frames = []
     prefix = secrets.token_hex(4)
     refs = []
+    actions = {}
     query = arguments.get("query", "").casefold()
-    matches = set()
-    for node in nodes:
-        role, label = ax_value(node, "role"), ax_value(node, "name")
-        if node["ignored"] or role in ("none", "generic", "InlineTextBox"):
+    matches = {}
+    for frame in frames:
+        is_main = frame is main
+        frame_name = "main" if is_main else frame.id
+        try:
+            if not is_main:
+                if reason := await frame_private_form(browser, tab, frame):
+                    return {**tab_ids(tab), "owner_needed": reason}, []
+                text, _ = await evaluate_frame(browser, tab, frame, PAGE_TEXT)
+            params = {"depth": 16, **({"frameId": frame.id} if not is_main else {})}
+            nodes = (await browser.frame_command(tab, frame.session, "Accessibility.getFullAXTree", params))["nodes"]
+        except (BrowserError, OSError, TimeoutError):
+            if is_main:
+                raise
+            sections.append((f"[Frame {frame_name}] Cannot read content from {frame_origin(frame.url)}.", ""))
             continue
-        backend = node.get("backendDOMNodeId")
-        if retry == (role, label) and backend:
-            matches.add(backend)
-        if len(refs) >= 200:
-            continue
-        if query and query not in f"{role} {label}".casefold():
-            continue
-        row = {"role": role, "name": str(label)[:400], "frame": "main", "actions": []}
-        if backend:
-            ref = f"p{prefix}:{len(refs)}"
-            row["ref"] = ref
-            row["actions"] = (["type", "click"] if role in ("textbox", "searchbox", "spinbutton")
-                              else ["select", "click"] if role == "combobox"
-                              else ["click"] if role in CLICKABLE else [])
-            if role in CLICKABLE | DRAGGABLE:
-                row["actions"].append("drag")
-            if row["actions"]:
-                tab.refs[ref] = (backend, row)
-        refs.append(row)
+        if not is_main:
+            readable_frames.append(frame)
+            if text["text"]:
+                sections.append((f"[Frame {frame_name}]\n", text["text"]))
+        frames.extend([child async for child in unlisted_frames(browser, tab, frame, nodes, known)])
+        for node in nodes:
+            role, label = ax_value(node, "role"), ax_value(node, "name")
+            if node["ignored"] or role in ("none", "generic", "InlineTextBox"):
+                continue
+            backend = node.get("backendDOMNodeId")
+            target = backend if is_main or not backend else FrameNode(backend, frame)
+            if retry == (role, label) and backend:
+                matches[frame_name, backend] = target
+            if len(refs) >= 200 or query and query not in f"{role} {label}".casefold():
+                continue
+            row = {"role": role, "name": str(label)[:400], "frame": frame_name, "actions": []}
+            if backend:
+                ref = f"p{prefix}:{len(refs)}"
+                row["ref"] = ref
+                row["actions"] = (["type", "click"] if role in ("textbox", "searchbox", "spinbutton")
+                                  else ["select", "click"] if role == "combobox"
+                                  else ["click"] if role in CLICKABLE else [])
+                if role in CLICKABLE | DRAGGABLE:
+                    row["actions"].append("drag")
+                if row["actions"]:
+                    actions[ref] = (target, row)
+            refs.append(row)
     blocks = []
     if arguments.get("include_screenshot"):
         blocks.append(await screenshot_image(browser, tab))
     if reason := await private_form(browser, tab):
-        tab.refs.clear()
-        return {"target_id": tab.id, "tab_id": tab.id, "owner_needed": reason}, []
-    if text.get("url") == tab.url and text.get("title"):
-        browser._update_page(tab, title=text["title"])
-    data = {**tab_ids(tab), "page": text, "refs": refs, "snapshot": {"complete": False, "continuation": None}}
-    if retry is not None:
-        data["retry_backend"] = next(iter(matches)) if len(matches) == 1 else None
+        return {**tab_ids(tab), "owner_needed": reason}, []
+    for frame in readable_frames:
+        if reason := await frame_private_form(browser, tab, frame):
+            return {**tab_ids(tab), "owner_needed": reason}, []
+    if tab.document != revision:
+        raise BrowserError("browser_page_changed")
+    tab.refs.update(actions)
+    if page.get("url") == tab.url and page.get("title"):
+        browser._update_page(tab, title=page["title"])
+    data = {**tab_ids(tab), "page": {**page, "text": bounded_text(sections)}, "refs": refs,
+            "snapshot": {"complete": False, "continuation": None}}
+    if len(matches) == 1:
+        ((frame, _), target), = matches.items()
+        data["retry_backend"] = (frame, target)
     return data, blocks
 
 
 async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False):
     """What `function` returns when called on the page element a ref names (its backend node), or browser_ref_changed
     when the element is gone."""
-    _, context = await evaluate(browser, tab, "true")
+    command = partial(browser.command, tab)
     try:
-        element = await browser.command(tab, "DOM.resolveNode", {"backendNodeId": backend, "executionContextId": context})
+        if isinstance(backend, FrameNode):
+            command = partial(browser.frame_command, tab, backend.frame.session)
+            context = await frame_context(browser, command, backend.frame)
+            backend = backend.backend
+        else:
+            _, context = await evaluate(browser, tab, "true")
+        element = await command("DOM.resolveNode", {"backendNodeId": backend, "executionContextId": context})
     except BrowserError as error:
         if str(error) != "chrome_command_failed":
             raise
@@ -270,13 +438,13 @@ async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False
     if not (object_id := element["object"].get("objectId")):
         raise BrowserError("browser_ref_changed")
     try:
-        result = await browser.command(tab, "Runtime.callFunctionOn", {
+        result = await command("Runtime.callFunctionOn", {
             "objectId": object_id, "functionDeclaration": function, "returnByValue": True, "userGesture": gesture,
             "arguments": [{"value": value} for value in arguments],
         })
     finally:
         with suppress(BrowserError):
-            await browser.command(tab, "Runtime.releaseObject", {"objectId": object_id})
+            await command("Runtime.releaseObject", {"objectId": object_id})
     if "exceptionDetails" in result:
         raise BrowserError("browser_page_changed")
     return result["result"].get("value")
@@ -295,6 +463,8 @@ async def ref_action(browser, tab, action, arguments, approver, entry):
     if verdict == safety.CONFIRM and approver != "user":
         raise BrowserError("browser_owner_approval_required")
     if reason := await private_form(browser, tab):
+        return {"owner_needed": reason}
+    if isinstance(backend, FrameNode) and (reason := await frame_private_form(browser, tab, backend.frame)):
         return {"owner_needed": reason}
     error = await on_ref(browser, tab, backend, ELEMENT_ACTION,
                          (action, text, arguments.get("replace", False), row["name"], match_label), gesture=action == "click")
@@ -321,10 +491,10 @@ async def act(browser, tab, name, arguments, approver):
             raise
     row = entry[1]
     fresh, blocks = await snapshot(browser, tab, {}, retry=(row["role"], row["name"]))
-    backend = fresh.pop("retry_backend", None)
-    if backend is not None and tab.document == document:
+    match = fresh.pop("retry_backend", None)
+    if match is not None and match[0] == row.get("frame", "main") and tab.document == document:
         try:
-            return await ref_action(browser, tab, action, arguments, approver, (backend, row)), []
+            return await ref_action(browser, tab, action, arguments, approver, (match[1], row)), []
         except BrowserError as error:
             if str(error) != "browser_ref_changed":
                 raise
@@ -499,32 +669,48 @@ async def viewport_action(browser, tab, name, arguments, approver):
 
 
 async def drag_end(browser, tab, arguments, ref, x, y):
-    """Where one end of a drag is: the visible middle of the element the ref `ref` names, or the point (`x`, `y`)."""
     if ref in arguments:
         if x in arguments or y in arguments:
             raise BrowserError("browser_drag_points")
         entry = tab.refs.get(arguments[ref])
         if entry is None or "drag" not in entry[1]["actions"]:
             raise BrowserError("browser_current_ref_required")
-        point = await on_ref(browser, tab, entry[0], DRAG_POINT)
+        backend = entry[0]
+        point = await on_ref(browser, tab, backend, DRAG_POINT)
         if isinstance(point, str):
             raise BrowserError(point)
         if point is None:
             raise BrowserError("browser_drag_offscreen")
-        return tuple(point)
+        if isinstance(backend, FrameNode):
+            return await frame_drag_end(browser, tab, backend.frame, point)
+        return tuple(point), None
     if x not in arguments or y not in arguments:
         raise BrowserError("browser_drag_points")
     width, height = VIEWPORT
     if not (0 <= arguments[x] < width and 0 <= arguments[y] < height):
         raise BrowserError("browser_coordinates")
-    return arguments[x], arguments[y]
+    return (arguments[x], arguments[y]), None
 
 
-async def drag_checked(browser, tab, point, approver):
+async def frame_drag_end(browser, tab, frame, point):
+    target, _ = await evaluate_frame(browser, tab, frame, f"({INPUT_TARGET})({json.dumps(point)}, false)")
+    if not isinstance(target, dict):
+        raise BrowserError("browser_action_refused")
+    while (parent := frame.parent) is not None:
+        owner = await browser.frame_command(tab, parent.session, "DOM.getFrameOwner", {"frameId": frame.id})
+        point = await on_ref(browser, tab, FrameNode(owner["backendNodeId"], parent), FRAME_POINT, (point,))
+        if point is None:
+            raise BrowserError("browser_drag_offscreen")
+        frame = parent
+    return tuple(point), target
+
+
+async def drag_checked(browser, tab, point, approver, target=None):
     """What the page has under one end of a drag, judged as a click on it is: an owner's step (sign-in, code, payment)
     is answered with what it needs, a control that closes is refused, and one that sends, deletes or buys waits for the
     owner's yes. None when the drag may go on."""
-    target, _ = await evaluate(browser, tab, f"({INPUT_TARGET})({json.dumps(list(point))}, false)")
+    if target is None:
+        target, _ = await evaluate(browser, tab, f"({INPUT_TARGET})({json.dumps(list(point))}, false)")
     if not isinstance(target, dict) or target.get("opaque") or target.get("file"):
         raise BrowserError("browser_action_refused")
     name = target.get("name", "")
@@ -552,10 +738,10 @@ async def drag(browser, tab, arguments, approver):
         raise BrowserError("browser_action_refused")
     if reason := await private_form(browser, tab):
         return {**tab_ids(tab), "owner_needed": reason}
-    start = await drag_end(browser, tab, arguments, "ref", "from_x", "from_y")
-    end = await drag_end(browser, tab, arguments, "destination_ref", "to_x", "to_y")
-    for point in (start, end):
-        if blocked := await drag_checked(browser, tab, point, approver):
+    start, source = await drag_end(browser, tab, arguments, "ref", "from_x", "from_y")
+    end, destination = await drag_end(browser, tab, arguments, "destination_ref", "to_x", "to_y")
+    for point, target in ((start, source), (end, destination)):
+        if blocked := await drag_checked(browser, tab, point, approver, target):
             return blocked
     steps = arguments.get("steps", 20)
     pause = arguments.get("duration_ms", 500) / 1000 / steps

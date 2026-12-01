@@ -33,6 +33,7 @@ from .host_view import Screencast
 logger = logging.getLogger(__name__)
 VIEWPORT = (1280, 900)
 PAGE_CLOSE_GRACE = 0.6
+ATTACH_IFRAMES = {"autoAttach": True, "waitForDebuggerOnStart": False, "flatten": True, "filter": [{"type": "iframe"}]}
 
 FAVICON = """(async () => {
     const link = [...document.querySelectorAll('link[rel~="icon"]')].at(-1);
@@ -723,6 +724,13 @@ class DevTools:
             await self.socket.__aexit__(None, None, None)
 
 
+@dataclass(frozen=True)
+class FrameSession:
+    session: str
+    parent: str
+    url: str
+
+
 @dataclass
 class Tab:
     id: str
@@ -732,6 +740,7 @@ class Tab:
     workspace: Path
     refs: dict = field(default_factory=dict)
     frames: set = field(default_factory=set)
+    frame_sessions: dict[str, FrameSession] = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
     conversation: int | None = None
     turn_id: int | None = None
@@ -756,6 +765,7 @@ class Tab:
     dialog: dict | None = None
     dialog_text: str | None = ""  # its whole message for the safety check (None: too long to judge); `dialog` shows its ends
     dialog_opened: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
+    dialog_session: str | None = None
     # The site's sign-in prompt (HTTP authentication) waiting for the owner, which Chrome would draw as its own dialog.
     auth: dict | None = None
     auth_request: str | None = field(default=None, repr=False)
@@ -858,6 +868,7 @@ class HostBrowser:
 
     def _forget_tab(self, tab):
         self.tabs.pop(tab.id, None)
+        tab.frame_sessions.clear()
         tab.closed.set()
         if tab.auth_timer is not None:
             tab.auth_timer.cancel()
@@ -1194,6 +1205,23 @@ class HostBrowser:
             await asyncio.gather(*self.acknowledgements, return_exceptions=True)
         return True
 
+    def _tab_for_session(self, session):
+        return next((tab for tab in self.tabs.values()
+                     if tab.session == session or any(frame.session == session for frame in tab.frame_sessions.values())), None)
+
+    def _detach_frames(self, tab, session):
+        sessions = {session}
+        for frame_id, frame in list(tab.frame_sessions.items()):
+            if frame.session in sessions or frame.parent in sessions:
+                sessions.add(frame.session)
+                del tab.frame_sessions[frame_id]
+                tab.frames.discard(frame_id)
+        if tab.dialog_session in sessions:
+            tab.dialog = tab.dialog_session = None
+            tab.dialog_opened.clear()
+        tab.document += 1
+        tab.refs.clear()
+
     def _event(self, method, params, session):
         if method == "Browser.disconnected":
             if self.cdp is not None and self.cdp.reader is asyncio.current_task():
@@ -1229,20 +1257,36 @@ class HostBrowser:
             info = params["targetInfo"]
             if info["type"] == "page":
                 self._page_target(info)
+        elif method == "Target.attachedToTarget":
+            info = params["targetInfo"]
+            if info["type"] == "iframe" and (tab := self._tab_for_session(session)) is not None:
+                frame_id, child_session = info["targetId"], params["sessionId"]
+                if previous := tab.frame_sessions.get(frame_id):
+                    self._detach_frames(tab, previous.session)
+                tab.frame_sessions[frame_id] = FrameSession(child_session, session, info.get("url", ""))
+                tab.frames.add(frame_id)
+                tab.document += 1
+                tab.refs.clear()
+                self._send(child_session, "Page.enable", {})
+                self._send(child_session, "Target.setAutoAttach", ATTACH_IFRAMES)
         elif method in ("Target.detachedFromTarget", "Target.targetDestroyed"):
             # Losing the session does not destroy the target. Keep its owner for cleanup.
             for tab in list(self.tabs.values()):
                 if tab.session == params.get("sessionId") or tab.target == params.get("targetId"):
                     self._forget_tab(tab)
+                elif any(frame.session == params.get("sessionId") for frame in tab.frame_sessions.values()):
+                    self._detach_frames(tab, params["sessionId"])
+                elif method == "Target.targetDestroyed" and (frame := tab.frame_sessions.get(params.get("targetId"))):
+                    self._detach_frames(tab, frame.session)
             if method == "Target.targetDestroyed":
                 self.owned_targets.pop(params["targetId"], None)
         elif method == "Page.frameNavigated":
             for tab in self.tabs.values():
                 if tab.session == session:
                     tab.refs.clear()
+                    tab.document += 1
                     tab.frames.add(params["frame"]["id"])
                     if "parentId" not in params["frame"]:
-                        tab.document += 1
                         tab.main_frame = params["frame"]["id"]
                         # A new document: the old one's file input is gone, and a sign-in prompt still open belonged
                         # to a navigation Chrome left for this one.
@@ -1251,6 +1295,10 @@ class HostBrowser:
                             self._clear_auth(tab, tab.auth)
                             self.notify_view()
                         self._update_page(tab, url=params["frame"]["url"])
+                elif any(frame.session == session for frame in tab.frame_sessions.values()):
+                    tab.refs.clear()
+                    tab.document += 1
+                    tab.frames.add(params["frame"]["id"])
         elif method in ("Page.loadEventFired", "Page.navigatedWithinDocument"):
             for tab in self.tabs.values():
                 if tab.session == session:
@@ -1260,29 +1308,25 @@ class HostBrowser:
                         self._refresh_icon(tab)
                     break
         elif method == "Page.frameDetached":
-            for tab in self.tabs.values():
-                if tab.session == session:
-                    tab.refs.clear()
-                    tab.frames.discard(params["frameId"])
+            if (tab := self._tab_for_session(session)) is not None:
+                tab.refs.clear()
+                tab.document += 1
+                tab.frames.discard(params["frameId"])
         elif method == "Page.javascriptDialogOpening":
             if params.get("type") == "beforeunload" and session in self.closing_sessions:
                 self.closing_sessions[session].set()
                 return
-            for tab in self.tabs.values():
-                if tab.session == session:
-                    kind, message = params.get("type", "alert"), str(params.get("message", ""))
-                    tab.dialog_text = message if len(message) <= 200_000 else None
-                    tab.dialog = {"dialog_id": secrets.token_hex(6), "type": kind, **dialog_message(message),
-                                  **({"default_prompt": str(params.get("defaultPrompt", ""))[:2000]}
-                                     if kind == "prompt" else {})}
-                    tab.dialog_opened.set()
-                    break
+            if (tab := self._tab_for_session(session)) is not None:
+                kind, message = params.get("type", "alert"), str(params.get("message", ""))
+                tab.dialog_text = message if len(message) <= 200_000 else None
+                tab.dialog = {"dialog_id": secrets.token_hex(6), "type": kind, **dialog_message(message),
+                              **({"default_prompt": str(params.get("defaultPrompt", ""))[:2000]} if kind == "prompt" else {})}
+                tab.dialog_session = session
+                tab.dialog_opened.set()
         elif method == "Page.javascriptDialogClosed":
-            for tab in self.tabs.values():
-                if tab.session == session:
-                    tab.dialog = None
-                    tab.dialog_opened.clear()
-                    break
+            if (tab := self._tab_for_session(session)) is not None and tab.dialog_session == session:
+                tab.dialog = tab.dialog_session = None
+                tab.dialog_opened.clear()
         elif method == "Browser.downloadWillBegin":
             guid, frame = params["guid"], params["frameId"]
             for tab in self.tabs.values():
@@ -1606,9 +1650,11 @@ class HostBrowser:
         tab.target, tab.session = target, session
         tab.refs.clear()
         tab.frames.clear()
+        tab.frame_sessions.clear()
         tab.viewport = (0, 0)
         tab.chooser = tab.chooser_node = None
         tab.dialog, tab.dialog_text = None, ""
+        tab.dialog_session = None
         tab.dialog_opened.clear()
         self._clear_auth(tab, tab.auth)
         tab.ready = False
@@ -1687,6 +1733,8 @@ class HostBrowser:
     async def _set_up_tab(self, tab):
         """What each tab is given on the Chrome it is bound to: again for the same tab when it is bound to another Chrome."""
         await self.command(tab, "Page.enable")
+        with suppress(BrowserError):
+            await self.command(tab, "Target.setAutoAttach", ATTACH_IFRAMES)
         await self.command(tab, "Page.setInterceptFileChooserDialog", {"enabled": True})
         await self.command(tab, "Fetch.enable", {"patterns": AUTH_PATTERNS, "handleAuthRequests": True})
         with suppress(BrowserError):  # a Chrome without the WebAuthn domain leaves passkey requests as they were
@@ -1740,10 +1788,10 @@ class HostBrowser:
 
     async def answer_dialog(self, tab, dialog, accept, text=None):
         """Answer the JavaScript dialog that blocks the tab (#336): the member's browser_dialog, or the owner in the view."""
-        await self.command(tab, "Page.handleJavaScriptDialog",
-                           {"accept": accept, **({"promptText": text} if text is not None else {})})
+        await self.frame_command(tab, tab.dialog_session, "Page.handleJavaScriptDialog",
+                                 {"accept": accept, **({"promptText": text} if text is not None else {})})
         if tab.dialog is dialog:  # unless Chrome already reported it closed and another opened
-            tab.dialog = None
+            tab.dialog = tab.dialog_session = None
             tab.dialog_opened.clear()
         tab.refs.clear()
 
@@ -1882,6 +1930,13 @@ class HostBrowser:
         if cdp is None or self.tabs.get(tab.id) is not tab:
             raise BrowserError("browser_tab_changed")
         return await cdp.call(method, params, session=tab.session)
+
+    async def frame_command(self, tab, session, method, params=None):
+        if session in (None, tab.session):
+            return await self.command(tab, method, params)
+        if not self.live(tab) or not any(frame.session == session for frame in tab.frame_sessions.values()):
+            raise BrowserError("browser_ref_changed")
+        return await self.cdp.call(method, params, session=session)
 
     def tab(self, member, *identifiers):
         ids = {identifier for identifier in identifiers if identifier is not None}
