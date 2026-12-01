@@ -59,6 +59,7 @@ COMMIT;
 def migrate_summary_progress(conn: sqlite3.Connection) -> None:
     conn.executescript("""
 BEGIN;
+DROP TRIGGER IF EXISTS clear_conversation_summary_progress;
 CREATE TRIGGER clear_conversation_summary_progress AFTER DELETE ON conversations BEGIN
   DELETE FROM memory_state WHERE key IN (
     'summary_fragment:' || OLD.member_id || ':' || OLD.id,

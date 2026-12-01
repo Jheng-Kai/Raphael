@@ -436,6 +436,20 @@ def test_deleting_a_conversation_clears_its_summary_progress(tmp_path, clock, mo
         assert named.summary().text == ""
 
 
+def test_summary_progress_cleanup_migration_can_run_twice(tmp_path, monkeypatch):
+    with monkeypatch.context() as legacy:
+        legacy.setattr(brain_db, "LATEST_VERSION", 110)
+        with closing(connect(tmp_path / "history.sqlite")) as conn:
+            brain_db.migrate_summary_progress(conn)
+            brain_db.migrate_summary_progress(conn)
+            trigger = conn.execute(
+                "SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name=?",
+                ("clear_conversation_summary_progress",),
+            ).fetchone()
+
+    assert trigger[0] == 1
+
+
 async def test_a_fold_shows_each_turn_with_its_own_time(conversation, history, conn, clock):
     # 「明天有面試」 said two days ago is a date in the past by now: the summary must read it from the
     # day it was said, which only the turn's own time gives.
