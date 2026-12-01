@@ -84,11 +84,83 @@ class Screencast:
             self.offer(queue, None)
 
 
+SELECT_GROUP = "raphael-select"
+SELECT_OPTIONS = 500
+SELECT_LABEL_CHARS = 200
+SELECT_AT = """(() => {
+  let doc = document, x = %s, y = %s, element = null;
+  for (let depth = 0; depth < 8; depth++) {
+    element = doc.elementFromPoint(x, y);
+    if (!element || element.localName !== 'iframe') break;
+    let inner = null;
+    try { inner = element.contentDocument; } catch (error) { inner = null; }
+    if (!inner) break;
+    const box = element.getBoundingClientRect();
+    x -= box.left + element.clientLeft;
+    y -= box.top + element.clientTop;
+    doc = inner;
+  }
+  const select = element && element.closest ? element.closest('select') : null;
+  return select && !select.multiple && select.size <= 1 && !select.disabled ? select : null;
+})()"""
+SELECT_MENU = """function (limit, chars) {
+  this.focus({ preventScroll: true });
+  const box = this.getBoundingClientRect();
+  let left = box.left, top = box.top, view = this.ownerDocument.defaultView;
+  while (view && view.frameElement) {
+    const frame = view.frameElement, outer = frame.getBoundingClientRect();
+    left += outer.left + frame.clientLeft;
+    top += outer.top + frame.clientTop;
+    view = frame.ownerDocument.defaultView;
+  }
+  const options = Array.from(this.options).slice(0, limit).map(option => {
+    const parent = option.parentElement, group = parent && parent.localName === 'optgroup' ? parent : null;
+    return { label: (option.label || option.text || '').slice(0, chars), disabled: option.disabled || Boolean(group && group.disabled),
+             group: group ? (group.label || '').slice(0, chars) : '' };
+  });
+  return { options, selected: this.selectedIndex, rect: { x: left, y: top, width: box.width, height: box.height } };
+}"""
+SELECT_CHOOSE = """function (index) {
+  const option = this.options[index], parent = option && option.parentElement;
+  if (!option || option.disabled || (parent && parent.localName === 'optgroup' && parent.disabled)) return false;
+  if (this.selectedIndex !== index) {
+    this.selectedIndex = index;
+    this.dispatchEvent(new Event('input', { bubbles: true }));
+    this.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  return true;
+}"""
+
+
+def _number(value):
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def select_menu(value):
+    if not isinstance(value, dict) or not isinstance(value.get("options"), list) or not isinstance(value.get("rect"), dict):
+        return None
+    rect = {name: value["rect"].get(name) for name in ("x", "y", "width", "height")}
+    if not all(map(_number, rect.values())) or type(value.get("selected")) is not int:
+        return None
+    options = []
+    for option in value["options"][:SELECT_OPTIONS]:
+        if not isinstance(option, dict):
+            return None
+        label, group = option.get("label"), option.get("group")
+        if not isinstance(label, str) or not isinstance(group, str):
+            return None
+        options.append({"label": label[:SELECT_LABEL_CHARS], "group": group[:SELECT_LABEL_CHARS],
+                        "disabled": option.get("disabled") is True})
+    return {"options": options, "selected": value["selected"], "rect": rect}
+
+
 class HostInputGate:
     def __init__(self, browser, tab, allowed):
         self.browser, self.tab, self.allowed = browser, tab, allowed
         self.keys = {}
         self.buttons = {}
+        self.choosing = None
+        self.held_back = None
 
     async def dispatch(self, event):
         if not self.allowed() or not isinstance(event, dict):
@@ -97,7 +169,19 @@ class HostInputGate:
         modifiers = event.get("modifiers", 0)
         if type(modifiers) is not int or not 0 <= modifiers <= 15:
             return False
+        if kind == "select":
+            index = event.get("index")
+            return type(index) is int and 0 <= index < SELECT_OPTIONS and await self.choose(index)
+        if kind == "mousePressed" and event.get("button") == "left" and event.get("count") == 1 and not modifiers:
+            x, y = event.get("x"), event.get("y")
+            if _number(x) and _number(y) and (menu := await self.select_at(x, y)):
+                self.held_back = "left"
+                return {"select": menu}
+        if kind == "mouseReleased" and self.held_back is not None and event.get("button") == self.held_back:
+            self.held_back = None
+            return True
         if kind == "release":
+            self.held_back = None
             await self.release()
         elif kind == "text":
             value = event.get("text")
@@ -148,7 +232,42 @@ class HostInputGate:
 
     async def command(self, method, args):
         async with asyncio.timeout(2):
-            await self.browser.command(self.tab, method, args)
+            return await self.browser.command(self.tab, method, args)
+
+    async def select_at(self, x, y):
+        with suppress(ValueError, OSError, TimeoutError):
+            if self.choosing is not None:
+                await self.forget_choice()
+            found = await self.command("Runtime.evaluate", {
+                "expression": SELECT_AT % (json.dumps(x), json.dumps(y)), "objectGroup": SELECT_GROUP})
+            handle = ((found or {}).get("result") or {}).get("objectId")
+            if not isinstance(handle, str):
+                return None
+            read = await self.command("Runtime.callFunctionOn", {
+                "objectId": handle, "functionDeclaration": SELECT_MENU, "returnByValue": True,
+                "arguments": [{"value": SELECT_OPTIONS}, {"value": SELECT_LABEL_CHARS}]})
+            menu = select_menu(((read or {}).get("result") or {}).get("value"))
+            if menu is not None:
+                self.choosing = handle
+            return menu
+        return None
+
+    async def choose(self, index):
+        handle, self.choosing = self.choosing, None
+        if handle is None:
+            return False
+        try:
+            done = await self.command("Runtime.callFunctionOn", {
+                "objectId": handle, "functionDeclaration": SELECT_CHOOSE, "returnByValue": True,
+                "arguments": [{"value": index}]})
+        finally:
+            await self.forget_choice()
+        return ((done or {}).get("result") or {}).get("value") is True
+
+    async def forget_choice(self):
+        self.choosing = None
+        with suppress(ValueError, OSError, TimeoutError):
+            await self.command("Runtime.releaseObjectGroup", {"objectGroup": SELECT_GROUP})
 
     async def release(self):
         keys, buttons = self.keys, self.buttons

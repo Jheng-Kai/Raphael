@@ -82,6 +82,12 @@ an owner-only step. The reason stays on the card, while the thread shows the mem
 Done releases input and resumes the original call on the requested tab, its related
 popup or its live opener.
 Done, Skip and other request endings remove the card from the conversation.
+Headless Chrome draws no list for a drop-down, so while the owner holds the page a plain left click on a
+drop-down (in the page or a same-origin frame) opens its options as the panel's own menu under it, and the
+choice is set on the page with its input and change events. A press elsewhere on the screen or the end of
+control closes the menu (R-COMP-HOST-11). Core coverage: `core/tests/computer/test_host_select.py`, with a
+real headless Chrome case that runs where Chrome is installed and never in CI; the panel side is in
+`app/src/main/desktop-viewer.test.ts`.
 A visible Computer tab reconnects when a stream or lease ends or the active target changes.
 Returning from Details by click, Home/End or Forward shows the live Chrome page or
 VM seat again within a second. Chrome can close the old watching lease concurrently

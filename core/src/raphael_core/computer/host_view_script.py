@@ -155,13 +155,26 @@ async function dispatch(event) {
             if (!interactive || next.revision !== controlRevision) continue;
             const response = await fetch('host-input', { method: 'POST', headers: jsonHeaders,
                 body: JSON.stringify(next.event) });
-            if (response.ok && next.revision === controlRevision) tell('input-accepted');
+            if (response.ok && next.revision === controlRevision) {
+                tell('input-accepted');
+                if (response.status === 200) offerChoice(await response.json());
+            }
         }
     } catch {
         events.length = 0;
     } finally {
         sending = false;
     }
+}
+
+function offerChoice(reply) {
+    const menu = reply?.select;
+    if (!menu || !viewport || !interactive) return;
+    const rect = canvas.getBoundingClientRect();
+    const across = rect.width / viewport.width, down = rect.height / viewport.height;
+    tell('select', { options: menu.options, selected: menu.selected, box: {
+        left: rect.left + menu.rect.x * across, top: rect.top + menu.rect.y * down,
+        width: menu.rect.width * across, height: menu.rect.height * down } });
 }
 
 const modifiers = event => Number(event.altKey) + 2 * Number(event.ctrlKey)
@@ -174,6 +187,7 @@ function pointer(event, type) {
     if (!canvas.hasPointerCapture(event.pointerId) && (x < 0 || x > 1 || y < 0 || y > 1)) return;
     event.preventDefault();
     if (type === 'mousePressed') {
+        tell('pressed');
         input.focus({ preventScroll: true });
         canvas.setPointerCapture(event.pointerId);
     }
@@ -228,6 +242,10 @@ window.addEventListener('message', event => {
     if (event.data?.type === 'raphael-desktop-frames') {
         thumbnails = event.data.on === true;
         thumbnail(true);
+    }
+    if (event.data?.type === 'raphael-desktop-select' && Number.isInteger(event.data.index)) {
+        input.focus({ preventScroll: true });
+        void dispatch({ type: 'select', index: event.data.index });
     }
     if (event.data?.type === 'raphael-desktop-paste' && event.data.id === pasteId && typeof event.data.text === 'string') {
         void dispatch({ type: 'text', text: event.data.text });

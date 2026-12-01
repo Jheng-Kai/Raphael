@@ -1350,8 +1350,11 @@ class DesktopViewer:
                             async with self.host_browser.action_lock(tab):
                                 if self.host_selected(session) is tab:
                                     gate = await self.host_gate_for(token, session, tab)
-                                    if await gate.dispatch(event):
+                                    if handled := await gate.dispatch(event):
                                         session.input_at = self.vm.clock()
+                                        if isinstance(handled, dict):
+                                            return {**reply, "code": 200, "body": json.dumps(handled).encode(),
+                                                    "type": "application/json"}
                                         return {**reply, "code": 204}
             except (ValueError, OSError, TimeoutError):
                 pass
