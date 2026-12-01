@@ -794,11 +794,9 @@ class ContextKeeper:
             return True
         now = self._clock()
         asked = self._summarize is not None and now >= self._paused_until and now >= self._blocked_until
-        attempted = False
         if asked:
             folded = await self._fold(messages, self._room(self.tail), excess=before - self.trigger)
             if folded is not None:
-                attempted = True
                 after = self.used(messages, tools)
                 if folded and after < before * SAVED_ENOUGH and after <= self.input_limit:
                     self._ineffective = 0
@@ -811,9 +809,8 @@ class ContextKeeper:
         if not asked and self._clock() >= self._blocked_until:
             used = self.used(messages, tools)
             if used >= self.trigger * ENOUGH_SHARE:
-                folded = await self._fold(messages, self._room(self.tail), excess=used - self.trigger)
-                attempted = folded is not None
-        return self.used(messages, tools) < before or not (attempted or self._clock() < self._blocked_until)
+                await self._fold(messages, self._room(self.tail), excess=used - self.trigger)
+        return self.used(messages, tools) <= self.input_limit
 
     async def overflowed(self, messages: MutableSequence[dict[str, Any]], window: int | None = None) -> bool:
         """The provider refused the prompt as too long, and may have said what its window is. Shrink

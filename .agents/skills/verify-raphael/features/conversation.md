@@ -1964,8 +1964,9 @@ errors. It keeps the newest details within 5% of the input limit and wraps tool
 fields as untrusted data. Free-form failure output stays in its tool result
 (R-CONTEXT-02).
 A failed summary falls back to a static checkpoint.
-Compaction installs only smaller checkpoints. If it cannot shrink the request, the
-turn reports the context limit, including during the summarizer's pause (R-CONTEXT-03).
+Compaction installs only smaller checkpoints. The request still goes through when
+it fits, including during the summarizer's pause. Above the input limit, a tool
+continuation can use a shorter reply if there is room (R-CONTEXT-03).
 A provider's "too long" shrinks and sends again, at most three times. Contracts:
 `core/tests/worker/test_context.py` and `core/tests/background/test_long_job.py`.
 The captured requests also check Anthropic signed and redacted thinking and

@@ -585,23 +585,28 @@ async def test_failed_web_result_never_becomes_user_text(summarize):
 
 
 async def test_ineffective_fold_does_not_send_grown_prompt():
-    messages = opened(*rounds(6, body="read"))
-    messages[1]["content"] = "Original request: " + "details " * 2_600
+    messages = opened(*rounds(6, body="read " * 100))
+    messages[1]["content"] = "Original request: " + "details " * 10_500
     before = size_of(messages)
-    assert 5_250 < total_tokens(messages) < 6_000
-    provider = Provider(lambda *_: Turn('{"text":"done"}'), summarize=lambda *_: CHECKPOINT.format(
-        actions="1. READ the ledger.\n" + "An expanded checkpoint entry. " * 130,
-    ))
+    assert 21_000 < total_tokens(messages) < 24_000
 
+    def script(index, sent):
+        if index < 8:
+            return Turn("", [ask("read_file", {"path": f"report-{index}"}, f"r{index}")])
+        return Turn('{"text":"done"}')
+
+    provider = Provider(script, summarize=lambda *_: CHECKPOINT.format(
+        actions="1. READ the ledger.\n" + "An expanded checkpoint entry. " * 400,
+    ))
     outcome = await run_task(provider, system="", user="", tools=TOOLS, limits=LONG,
-                             messages=messages, context_window=8_000)
+                             messages=messages, context_window=32_000)
 
     assert provider.summaries
-    if provider.conversations:
-        assert size_of(provider.conversations[0]) < before
-        assert "An expanded checkpoint entry" not in plain_text(provider.conversations[0])
-    else:
-        assert (outcome.status, outcome.detail) == ("stopped", CONTEXT_OVERFLOW)
+    assert len(provider.conversations) == 9, (outcome.detail, provider.round)
+    assert outcome.status == "done"
+    first = provider.conversations[0]
+    assert size_of(first) <= before
+    assert "An expanded checkpoint entry" not in plain_text(first)
 
 
 async def test_a_summary_that_does_not_help_stops_being_paid_for_a_while():
@@ -630,7 +635,7 @@ async def test_a_summary_that_does_not_help_stops_being_paid_for_a_while():
     await keeper.fit(messages)
     assert len(calls) == 3  # the probe did not help either: blocked again
     before = copy.deepcopy(messages)
-    assert not await keeper.fit(messages)
+    assert await keeper.fit(messages) is False
     assert messages == before
 
 

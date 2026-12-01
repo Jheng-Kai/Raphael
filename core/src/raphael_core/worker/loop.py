@@ -395,7 +395,8 @@ async def _run_task(
             check_before("limit_model", model_calls, limits.model_calls)
             if not retrying:
                 fits = await _until(keeper.fit(messages, tools), cancelled, stall(), clock)
-                if not fits and keeper.known_window is not None:
+                continuing_tool_round = model_calls > 0 and messages[-1].get("role") == "tool"
+                if not fits and keeper.known_window is not None and not continuing_tool_round:
                     raise Stop("failed", CONTEXT_OVERFLOW)
             retrying = False
             try:
