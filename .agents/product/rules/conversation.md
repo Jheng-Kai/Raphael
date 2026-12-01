@@ -1,5 +1,14 @@
 # Raphael product rules: conversation and members
 
+## The worker loop ends each call and each turn with one terminal result
+
+| ID | Date | Rule | Check | Force | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-LOOP-01 | 2026-12-02 | A reply that the output limit cut off never makes a call, even when the call's arguments parse as a complete object. The reply is asked again with more room first; a call that is still cut off, or whose provider takes no more room, is told that it was cut off and not made, never that its arguments were bad. | pytest | hard | core/tests/worker/test_stalls.py::test_length_stop_cannot_execute_parseable_draft; core/tests/worker/test_stalls.py::test_a_call_still_cut_off_after_more_room_is_told_it_was_cut_and_what_to_do; features/work-truth.md |
+| R-LOOP-02 | 2026-12-02 | A tool whose executor raises an unexpected error gives one classified result for that call and the turn goes on: a read failed before its effect, a write's outcome is unknown and the model is told to check it. The result names the error's type, never its message. A stop, a time limit, a pause for the owner and a cancel end the turn as before. | pytest | hard | core/tests/worker/test_loop.py::test_executor_exception_is_one_classified_result; features/work-truth.md |
+| R-LOOP-03 | 2026-12-02 | A model that gives no words, and again none when asked once without tools for its final report, ends the turn as a missing terminal (`stopped`, `missing_terminal`, `no_answer`), never as done with a blank answer. A background task records it as failed with reason `missing_terminal`; an owner turn fails with no answer. | pytest | hard | core/tests/worker/test_loop.py::test_worker_reports_one_missing_terminal_outcome_after_two_blanks; core/tests/background/test_outcomes.py::test_empty_final_gets_one_toolless_nudge_then_public_missing_terminal; features/work-truth.md |
+| R-LOOP-04 | 2026-12-02 | A cancel or Stop in the middle of a batch of calls leaves exactly one result for every call id of the batch in the loop's conversation: the running call is cancelled and may have been made (a write's outcome is unknown), and each call that had not started is not made. A background cancel returns that conversation with its cancelled outcome. Not yet under this rule: durable per-call records (tool events, steps, action receipts) for the calls that never started. | pytest | hard | core/tests/worker/test_loop.py::test_cancelled_batch_has_one_result_per_call; features/work-truth.md |
+
 ## Context compaction
 
 | ID | Date | Rule | Check | Force | Evidence |
