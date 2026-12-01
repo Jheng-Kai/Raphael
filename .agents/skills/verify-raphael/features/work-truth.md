@@ -167,6 +167,13 @@ page, RPC, schema or stored member data (routines, skills, instructions, memory)
   answer) and by `agent/cli/loop.CliLoop._tool` (interactive and background CLI). `REFUSED` (owner and safety rules),
   `NOT_MADE` (held back by the harness), everything else "failed" with the harness's words of what to do instead (no code
   beside them) or its own kind and words (2000 characters, redacted), and "Another way may still work." `worker/context.py` still tells refused and failed calls apart by these words.
+- In an owner turn, the API and CLI loops warn the brain once, on the third identical text result or
+  the third lap of a repeated short cycle. On the fifth, the member asks the owner for direction
+  and says which step kept repeating, in the language of the turn; a member asked by another member says it
+  to that member. The history records one terminal escalation (R-PERSIST-09). Screenshots reset the repetition
+  streak; rate-limit, overload and other waited-out failures never count, and neither does a CLI restart after a
+  failure. Five identical command failures with the same output are a stall and escalate. A loop that does not
+  escalate keeps reminding at every call from the third. Owner turns have no fixed turn cap or per-turn spend notice.
 - The note before a turn may end: `failures.failure_ledger`, sent by `run_task` once for each round of failed calls
   (`corrective_rounds`: 1 in a narrated turn, 2 in `worker/runner.py`) and by `CliLoop._ledger` with a tool's first
   failure. `OWNER_DENIED` stops it; `NOT_MADE` kinds never start it. Background tests that script a run ending on a

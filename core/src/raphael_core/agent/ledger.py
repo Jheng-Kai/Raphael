@@ -31,6 +31,35 @@ class Ledger:
         # with every call (brain/meter.py); a call may name its own.
         self.job: str | None = None
         self.member_id: int | None = None
+        self._counted_requests: set[str] = set()
+
+    def begin(self, model: str, estimate_usd: float) -> str | None:
+        billing = billing_of(model)
+        if billing != "api":
+            return None
+        try:
+            return self._spend.begin(purpose=self._purpose, model=model, cost_usd=estimate_usd,
+                                     job=self.job, billing=billing, member_id=self.member_id)
+        except Exception as exc:
+            logger.warning("Could not note a provider request before sending it: %s", type(exc).__name__)
+            return None
+
+    def sent(self, request_id: str | None) -> None:
+        if request_id is not None:
+            try:
+                self._spend.sent(request_id)
+            except Exception as exc:
+                logger.warning("Could not mark a provider request as sent: %s", type(exc).__name__)
+
+    def request(self, model: str, estimate_usd: float) -> "Request":
+        return Request(self, model, estimate_usd)
+
+    def discard(self, request_id: str | None) -> None:
+        if request_id is not None:
+            try:
+                self._spend.discard(request_id)
+            except Exception as exc:
+                logger.warning("Could not discard a refused provider request: %s", type(exc).__name__)
 
     def include_media(self, billing: dict) -> None:
         """Include a media call already recorded under its own spend purpose, without billing twice."""
@@ -54,6 +83,8 @@ class Ledger:
         usage: Usage | None = None,
         job: str | None = None,
         member_id: int | None = None,
+        request_id: str | None = None,
+        estimated: bool = False,
     ) -> None:
         """Write down a call that was paid for. A cost the spend refuses (negative, not a number)
         is counted as nothing, and a database that fails does not lose the request: both are
@@ -67,14 +98,17 @@ class Ledger:
         if not (math.isfinite(cost_usd) and cost_usd >= 0):
             logger.warning("A cost the spend cannot take was counted as nothing: ValueError")
             return
-        self.total += cost_usd
-        self.calls.append({"model": model or "", "at_ms": self._spend._now_ms(), "ms": max(0, int(ms)),
-                           "tokens": max(0, prompt_tokens) + max(0, completion_tokens),
-                           "cost_usd": cost_usd, "outcome": outcome})
-        if billing_source == "subscription":
-            self.calls[-1].update(cost_usd=None, billing_source="subscription")
-        if model:
-            self.model = model
+        if request_id is None or request_id not in self._counted_requests:
+            if request_id is not None:
+                self._counted_requests.add(request_id)
+            self.total += cost_usd
+            self.calls.append({"model": model or "", "at_ms": self._spend._now_ms(), "ms": max(0, int(ms)),
+                               "tokens": max(0, prompt_tokens) + max(0, completion_tokens),
+                               "cost_usd": cost_usd, "outcome": outcome})
+            if billing_source == "subscription":
+                self.calls[-1].update(cost_usd=None, billing_source="subscription")
+            if model:
+                self.model = model
         try:
             self._spend.record(
                 purpose=self._purpose,
@@ -86,6 +120,33 @@ class Ledger:
                 job=job or self.job,
                 billing=billing_source or billing_of(model),
                 member_id=member_id if member_id is not None else self.member_id,
+                request_id=request_id,
+                estimated=estimated,
             )
         except Exception as exc:
             logger.warning("Could not record what the assistant spent: %s", type(exc).__name__)
+
+
+class Request:
+    def __init__(self, ledger: Ledger, model: str, estimate_usd: float) -> None:
+        self._ledger, self._model, self._estimate_usd = ledger, model, estimate_usd
+        self.request_id = ledger.begin(model, estimate_usd)
+        self.in_flight = False
+
+    def sent(self) -> None:
+        self.in_flight = True
+        self._ledger.sent(self.request_id)
+
+    def refused(self) -> None:
+        self.in_flight = False
+        self._ledger.discard(self.request_id)
+
+    def cut(self, **fields) -> None:
+        if self.in_flight:
+            self.in_flight = False
+            self._ledger.add(model=self._model, cost_usd=self._estimate_usd, request_id=self.request_id,
+                             estimated=True, **fields)
+
+    def paid(self, **fields) -> None:
+        self.in_flight = False
+        self._ledger.add(request_id=self.request_id, **fields)

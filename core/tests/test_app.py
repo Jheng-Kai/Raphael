@@ -2337,6 +2337,28 @@ async def test_the_database_is_closed_with_the_app(make_app):
         await app.call("history.list")
 
 
+async def test_starting_the_app_charges_a_sent_request_that_was_never_answered_once(make_app, tmp_path):
+    from contextlib import closing
+
+    from raphael_core import paths
+    from raphael_core.agent.ledger import Ledger
+    from raphael_core.brain.db import connect
+    from raphael_core.brain.spend import SpendTracker
+
+    data = tmp_path / "data"
+    data.mkdir()
+    with closing(connect(paths.db_path(data))) as earlier:
+        ledger = Ledger(SpendTracker(earlier))
+        ledger.sent(ledger.begin("fake/model", 0.02))
+        ledger.begin("fake/model", 0.5)
+    for _ in range(2):
+        app = make_app()
+        rows = [tuple(row) for row in app._conn.execute("SELECT model, cost_usd, estimated FROM spend")]
+        assert rows == [("fake/model", 0.02, 1)]
+        assert app._conn.execute("SELECT COUNT(*) FROM pending_spend").fetchone()[0] == 0
+        await app.aclose()
+
+
 def test_the_real_kit_takes_the_arguments_the_app_gives_it():
     # The fake kit of these tests would take anything; the real one has to take what the app passes.
     import inspect

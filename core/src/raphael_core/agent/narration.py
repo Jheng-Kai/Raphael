@@ -19,7 +19,7 @@ from ..brain.textnorm import public_line
 from ..conversation_language import in_language
 from ..background.run import estimate_cost, summary_reply
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, smaller_output
-from ..worker.loop import REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, run_task
+from ..worker.loop import ESCALATION, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, run_task, tool_escalation
 from ..worker.computer_verification import STOPPED as UNCHECKED_STOP, UNCHECKED
 from ..worker.tool_guardrails import ToolGuardrails
 from .answers import MESSAGE_RULES, Reply, loose_reply, parse_reply, public_reply
@@ -127,6 +127,7 @@ class NarratedLoop:
     # brain/prompt_cache.py). None leaves the provider to choose.
     cache_session: str | None = None
     cache_ttl: str | None = None
+    to_asker = False
 
     def __init__(
         self, *, client: ModelProvider, model: str, ledger: Ledger,
@@ -161,7 +162,8 @@ class NarratedLoop:
         self.response: dict | None = None
         self.seen: list[ToolResult] = []
         self.batch_calls = []
-        self.guardrails = ToolGuardrails()
+        self.guardrails = ToolGuardrails(escalates=True)
+        self._escalation: Outcome | None = None
         self.last_failure = None
         self.cut = ""
         # Why the turn does not count although it answered (UNCHECKED), as a CLI loop's `failure` says it; else None.
@@ -183,6 +185,8 @@ class NarratedLoop:
 
         self.live = messages  # type: ignore[assignment]
         began = time.perf_counter()
+        estimate = estimate_cost(self.model, len(str(messages)))
+        request = None
         try:
             # Once a turn has done something it rides out a failed call for as long as that lasts, until the owner stops
             # it: asking again repeats nothing, since the tools run only after a reply. Before that the owner learns in seconds.
@@ -195,6 +199,8 @@ class NarratedLoop:
                     refresh = getattr(self, "refresh_tools", None)
                     if refresh is not None and tools:
                         tools = refresh()
+                    request = self.ledger.request(self.model, estimate)
+                    request.sent()
                     answer = await self.client.chat_tools(
                         model=self.model, fallbacks=self.fallbacks,
                         messages=provider_messages(messages), tools=list(tools), timeout_s=MODEL_SILENCE_S,
@@ -205,9 +211,17 @@ class NarratedLoop:
                     self.cut = ""
                     break
                 except Stop:
+                    if request is not None:
+                        request.refused()
                     raise
                 except Exception as error:
-                    self.cut = getattr(error, "partial", "") or self.cut
+                    partial = getattr(error, "partial", "")
+                    if request is not None and partial:
+                        request.cut()
+                    elif request is not None:
+                        request.refused()
+                    request = None
+                    self.cut = partial or self.cut
                     if (smaller := smaller_output(error, self.max_tokens * room)) is not None:
                         self.max_tokens, room = smaller, 1
                         continue
@@ -227,18 +241,19 @@ class NarratedLoop:
             self.ledger.add(model=self.model, cost_usd=0, ms=int((time.perf_counter()-began)*1000), outcome="error")
             raise Stop("failed", failure_kind(error)) from None
         except asyncio.CancelledError:
-            self.ledger.add(model=self.model, cost_usd=estimate_cost(self.model, len(str(messages))),
-                            ms=int((time.perf_counter()-began)*1000), outcome="cancelled")
+            if request is not None:
+                request.cut(ms=int((time.perf_counter()-began)*1000), outcome="cancelled")
             raise
         except Exception as error:
             self.last_failure = classify(error)
             raise Stop("failed", self.last_failure.kind) from None
-        self.ledger.add(
+        request.paid(
             model=answer.model, cost_usd=answer.cost_usd if answer.usage_known else max(
-                answer.cost_usd, estimate_cost(self.model, len(str(messages)))
+                answer.cost_usd, estimate
             ),
             usage=getattr(answer, "usage", None), prompt_tokens=answer.prompt_tokens, completion_tokens=answer.completion_tokens,
             ms=int((time.perf_counter() - began) * 1000),
+            estimated=not answer.usage_known,
         )
         if (thought := " ".join(getattr(answer, "reasoning", "").split())) and self._fits(thought):
             # What the model wrote into the channel of its answer is its thinking, never its reply (brain/reasoning.py).
@@ -289,9 +304,8 @@ class NarratedLoop:
         return in_language(text, self.owner_language)
 
     async def summarize(self, system: str, user: str, max_tokens: int) -> str:
-        reply = await summary_reply(self.client, self.model, system=system, user=user, max_tokens=max_tokens)
-        self.ledger.add(model=reply.model, cost_usd=reply.cost_usd, usage=getattr(reply, "usage", None), prompt_tokens=reply.prompt_tokens,
-                        completion_tokens=reply.completion_tokens)
+        reply = await summary_reply(self.client, self.model, system=system, user=user, max_tokens=max_tokens,
+                                    ledger=self.ledger)
         return reply.text
 
     async def tool(self, call_id: str, name: str, arguments: dict) -> ToolOutcome:
@@ -304,6 +318,9 @@ class NarratedLoop:
         return outcome
 
     async def run(self) -> Outcome:
+        if self._escalation is not None:
+            self.owner_input.closed = True
+            return self._escalation
         outcome = await run_task(
             self, system=self.system, user=self.user, tools=self.tools,
             limits=UNLIMITED,
@@ -312,6 +329,7 @@ class NarratedLoop:
             corrective_rounds=1,
             owner_input=self.owner_input,
             context_window=self.context_window,
+            escalate_repetition=True,
         )
         self.model_calls += outcome.model_calls
         self.tool_calls += outcome.tool_calls
@@ -320,7 +338,7 @@ class NarratedLoop:
 
     def continue_with(self, result: ToolOutcome) -> None:
         """Supply the answered call and close every other call in that paused batch."""
-        from ..worker.loop import image_parts, result_text
+        from ..worker.loop import called, image_parts, result_text
 
         assert self.messages and self.waiting_call
         batch = next(i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i].get("tool_calls"))
@@ -341,8 +359,13 @@ class NarratedLoop:
                     arguments = json.loads(call["function"]["arguments"])
                 except ValueError:
                     arguments = None
-                if isinstance(arguments, dict) and (note := self.guardrails.after_call(name, arguments, outcome).note):
-                    content += "\n\n" + note
+                if isinstance(arguments, dict):
+                    tool, arguments = called(name, arguments)
+                    verdict = self.guardrails.after_call(tool, arguments, outcome)
+                    if verdict.note:
+                        content += "\n\n" + verdict.note
+                    if verdict.repeated:
+                        self._escalation = tool_escalation(tool)
             insert = next((i for i in range(batch + 1, len(self.messages)) if self.messages[i].get("role") == "user"), len(self.messages))
             self.messages.insert(insert, {"role": "tool", "tool_call_id": call["id"], "content": content})
         if images := image_parts(result):
@@ -350,6 +373,9 @@ class NarratedLoop:
         self.response = None
 
     def reply(self, outcome: Outcome) -> Reply:
+        if outcome.kind == ESCALATION:
+            words = phrase(self.language, "tool_loop_asker" if self.to_asker else "tool_loop", step=outcome.final)
+            return parse_reply(words, self.language, plain=True, long=True)
         if outcome.kind == UNCHECKED_STOP:
             # Told once to read its last change on the screen back, the model answered again without doing so
             # (R-COMP-PERF-09): its answer stays in front of the owner, and the turn ends on why it does not count as done.

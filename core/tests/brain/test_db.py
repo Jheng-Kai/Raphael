@@ -811,7 +811,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 110
+LATEST = 111
 
 
 def test_v59_existing_tasks_default_to_no_artifact_and_keep_their_reports(monkeypatch, tmp_path):
@@ -1178,7 +1178,13 @@ SCHEMA_V110 = {**SCHEMA_V109, "tool_effects": [
     "idempotency_key TEXT",
 ]}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110)
+SCHEMA_V111 = {
+    **SCHEMA_V110,
+    "spend": [*SCHEMA_V110["spend"], "request_id TEXT", "estimated INTEGER NOT NULL DEFAULT 0"],
+    "pending_spend": ["request_id TEXT PK", "created_at_ms INTEGER NOT NULL", "estimate TEXT NOT NULL", "receipt TEXT", "sent INTEGER NOT NULL DEFAULT 0"],
+}
+
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111)
 
 
 def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):
@@ -1200,6 +1206,7 @@ def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, ca
         task_before = tuple(conn.execute("SELECT * FROM worker_tasks WHERE id=?", (task_id,)).fetchone())
         assert conn.execute("PRAGMA user_version").fetchone()[0] == 109
 
+    monkeypatch.setattr(db, "LATEST_VERSION", 110)
     with caplog.at_level(logging.INFO, logger=db.__name__):
         with closing(db.connect(path)) as upgraded:
             assert "tool_effects" in schema_names(upgraded, "table")
@@ -1211,6 +1218,20 @@ def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, ca
         with closing(db.connect(path)) as reopened:
             assert reopened.execute("PRAGMA user_version").fetchone()[0] == 110
     assert [record.args[0] for record in caplog.records if record.msg.startswith("Startup migration=")] == [110]
+
+
+def test_upgrade_keeps_spend_rows_written_before_requests_had_ids(monkeypatch, tmp_path):
+    path = tmp_path / "legacy-spend.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 110)
+        with closing(db.connect(path)) as conn, conn:
+            conn.execute(
+                "INSERT INTO spend (created_at_ms, purpose, model, cost_usd, prompt_tokens, completion_tokens)"
+                " VALUES (100, 'agent', 'fake/model', 0.25, 12, 4)"
+            )
+    with closing(db.connect(path, reconcile_spend=True)) as conn:
+        row = conn.execute("SELECT cost_usd, prompt_tokens, completion_tokens, request_id, estimated FROM spend").fetchone()
+        assert tuple(row) == (0.25, 12, 4, None, 0)
 
 
 def test_upgrade_preserves_computer_choice_and_removes_desktop_control(monkeypatch, tmp_path):
@@ -1279,7 +1300,7 @@ def test_latest_upgrade_runs_only_pending_migrations_and_preserves_vault_entries
     db.migrate(conn)
     assert steps == expected_steps
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V110.items():
+    for table, columns in SCHEMA_V111.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     entry =conn.execute("SELECT kind,label,hint,origin,members,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
@@ -1448,7 +1469,7 @@ def describe_columns(conn, table):
 
 
 def test_connect_creates_the_latest_schema(conn):
-    assert schema_names(conn, "table") == set(SCHEMA_V110) | FTS_SHADOWS | SEQUENCE
+    assert schema_names(conn, "table") == set(SCHEMA_V111) | FTS_SHADOWS | SEQUENCE
     assert {
         "history_created",
         "agent_turns_created",
@@ -1471,9 +1492,10 @@ def test_connect_creates_the_latest_schema(conn):
         "tool_effects_turn",
         "tool_effects_task",
         "tool_effects_unfinished",
+        "spend_request_id",
     } <= schema_names(conn, "index")
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V110.items():
+    for table, columns in SCHEMA_V111.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     assert [c["name"] for c in conn.execute("PRAGMA table_info(agent_turns_fts)")] == [

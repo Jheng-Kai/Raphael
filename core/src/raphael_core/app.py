@@ -857,7 +857,7 @@ class App(Router):
         if database_startup is not None:
             database_startup(True)
         try:
-            self._conn = connect(database)
+            self._conn = connect(database, reconcile_spend=True)
         finally:
             if database_startup is not None:
                 database_startup(False)

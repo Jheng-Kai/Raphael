@@ -681,6 +681,8 @@ class ComputerRun:
         request_chars = len(json.dumps(messages, ensure_ascii=False))
         remaining = self._remaining_s()
         timeout = min(CHAT_TIMEOUT_S, remaining)
+        request = self.ledger.request(self.model, estimate_cost(self.model, request_chars))
+        request.sent()
         try:
             turn = await self._until(
                 self._client.chat_tools(
@@ -696,6 +698,7 @@ class ComputerRun:
                 timeout,
             )
         except OpenRouterError as error:
+            request.refused()
             logger.warning("The run's model failed: kind=%s status=%s", error.kind, error.status)
             if error.status == HTTPStatus.NOT_FOUND:  # every parameter required: no tools
                 raise _Finished(
@@ -703,26 +706,27 @@ class ComputerRun:
                 ) from None
             raise _Stopped(f"failed:{failure_kind(error)}") from None
         except TimeoutError:
-            self._charge_estimate(request_chars)  # the provider may bill what was given up on
+            request.cut()
             if remaining <= CHAT_TIMEOUT_S:
                 raise _Stopped("limit_time") from None
             raise _Stopped("failed:offline") from None
-        except _Stopped:
-            self._charge_estimate(request_chars)
+        except (_Stopped, asyncio.CancelledError):
+            request.cut()
+            raise
+        except Exception:
+            request.refused()
             raise
         cost = turn.cost_usd
         if not turn.usage_known:
             cost = max(cost, estimate_cost(self.model, request_chars))
-        self.ledger.add(
+        request.paid(
             model=turn.model,
             cost_usd=cost,
             usage=getattr(turn, "usage", None), prompt_tokens=turn.prompt_tokens,
             completion_tokens=turn.completion_tokens,
+            estimated=not turn.usage_known,
         )
         return turn
-
-    def _charge_estimate(self, request_chars: int) -> None:
-        self.ledger.add(model=self.model, cost_usd=estimate_cost(self.model, request_chars))
 
     # --- the shell ----------------------------------------------------------------------------
 

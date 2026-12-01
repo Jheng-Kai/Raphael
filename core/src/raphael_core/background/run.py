@@ -174,19 +174,37 @@ def stopped(kind: str, detail: str | None = None, *, window: int | None = None, 
     return RpcError(WORKER_STOPPED, "The task may not go on", data)
 
 
-async def summary_reply(client: ModelProvider, model: str, *, system: str, user: str, max_tokens: int) -> TextCompletion:
+async def summary_reply(client: ModelProvider, model: str, *, system: str, user: str, max_tokens: int,
+                        ledger: Ledger) -> TextCompletion:
     """A model's reply for a long task's checkpoint: on the memory's model, as a conversation's summary
     is (the task's own, unless the owner chose another). One chosen for it that cannot answer, for want
     of a key say, gets no more tries than this: the task's own model is asked once."""
     call = dict(model=model, system=system, user=user, timeout_s=SUMMARY_TIMEOUT_S,
                 max_tokens=max_tokens, reasoning_effort="none")
     memory = for_purpose(client, "memory")
+    async def ask(provider: ModelProvider, reference: str) -> TextCompletion:
+        request = ledger.request(reference, estimate_cost(reference, len(system) + len(user)))
+        began = time.perf_counter()
+        request.sent()
+        try:
+            reply = await provider.chat_text(**call)
+        except asyncio.CancelledError:
+            request.cut()
+            raise
+        except Exception:
+            request.refused()
+            raise
+        request.paid(model=reply.model, cost_usd=reply.cost_usd, usage=getattr(reply, "usage", None),
+                     prompt_tokens=reply.prompt_tokens, completion_tokens=reply.completion_tokens,
+                     ms=_ms(began))
+        return reply
+
     try:
-        return await memory.chat_text(**call)
+        return await ask(memory, memory.model_for(model) if memory is not client else model)
     except OpenRouterError:
         if memory is client or memory.model_for(model) == client.model_for(model):
             raise
-    return await client.chat_text(**call)
+    return await ask(client, client.model_for(model))
 
 
 # The same call of a connected app that has failed this many times in a row with the same error is not made again.
@@ -598,11 +616,9 @@ class TaskRun:
             raise invalid_params("system and user must be strings and max_tokens a positive whole number")
         async with self._turn:
             self._check(paid=True)
-            began = time.perf_counter()
-            reply = await self._guarded(summary_reply(self._client, self.model, system=system, user=user, max_tokens=max_tokens))
+            reply = await self._guarded(summary_reply(self._client, self.model, system=system, user=user,
+                                                      max_tokens=max_tokens, ledger=self.ledger))
             self.touch()
-            self.ledger.add(model=reply.model, cost_usd=reply.cost_usd, usage=getattr(reply, "usage", None), prompt_tokens=reply.prompt_tokens,
-                            completion_tokens=reply.completion_tokens, ms=_ms(began))
             return {"text": reply.text}
 
     async def _wrap_up(self, messages: list[dict], request_chars: int) -> dict:
@@ -624,6 +640,7 @@ class TaskRun:
         self.model_calls += 1
         self.model_failure = None
         began = time.perf_counter()
+        request = None
         try:
             from ..failures import PATIENT_WAITS, RETRY_WAITS, classify
             # Asking again repeats nothing, since the tools run only after a reply: a task that has done something outside
@@ -635,6 +652,8 @@ class TaskRun:
                 try:
                     task = self._store.get(self.task_id)
                     self.snapshot.refresh_plugins(self._gate.plugins, task.member_id if task else 0)
+                    request = self.ledger.request(self.model, estimate_cost(self.model, request_chars))
+                    request.sent()
                     turn = await self._guarded(asyncio.wait_for(self._client.chat_tools(
                         model=self.model,
                         # The task's own model answers with all of its time: live, a fallback model
@@ -653,19 +672,23 @@ class TaskRun:
                 except RpcError:
                     raise
                 except Exception as error:
+                    failure = classify(error)
+                    if failure.kind != "timeout" and request is not None:
+                        request.refused()
+                        request = None
                     if (smaller := smaller_output(error, self._max_tokens * room)) is not None:
                         self._max_tokens, room = smaller, 1
                         continue
                     if is_context_overflow(error):
                         raise
-                    failure = classify(error)
                     wait = outage.wait(failure.retry_after) if failure.transient else None
                     # A room reply's attempt that heard nothing for its whole stall time has stalled, and ends the
                     # reply; any other failure is tried again with all of its own time.
                     if wait is None or (failure.kind == "timeout" if self.room_speech else wait >= self._remaining_s()):
                         raise
-                    if failure.kind == "timeout":
-                        self._charge_estimate(request_chars)  # the provider may bill what was given up on
+                    if failure.kind == "timeout" and request is not None:
+                        request.cut()
+                        request = None
                     if outage.announce(wait):
                         self._progress(failure.waiting(short_name(self.model), self.language, wait))
                     if self.room_speech:
@@ -681,8 +704,8 @@ class TaskRun:
             )
             # With every parameter required, "no endpoint found" is a model that takes no tools.
             detail = "tools" if error.status == HTTPStatus.NOT_FOUND else failure_kind(error)
-            if error.kind == "timeout":
-                self._charge_estimate(request_chars)
+            if request is not None:
+                request.cut()
             diagnostic = classify(error, record=False)
             self.model_failure = diagnostic
             if diagnostic.missing is not None:
@@ -695,15 +718,23 @@ class TaskRun:
         except TimeoutError:
             logger.warning("The task's model timed out")
             self.stalled = True
-            self._charge_estimate(request_chars)  # the provider may bill what was given up on
+            if request is not None:
+                request.cut()
             self._step(kind="model", outcome="timeout", ms=_ms(began), reason="timeout")
             # The only clock a call has is the task's time: not the monotonic clock, which a timer that fires a
             # tick early leaves just short of the deadline.
             raise stopped("limit_time") from None
         except RpcError:
-            self._charge_estimate(request_chars)  # cancelled while the provider was working
+            if request is not None:
+                request.cut()
+            raise
+        except asyncio.CancelledError:
+            if request is not None:
+                request.cut()
             raise
         except Exception as exc:
+            if request is not None:
+                request.cut()
             logger.warning("The task's model failed unexpectedly: %s", worker_trace(exc, frames_kept=12, size=1200))
             self._step(kind="model", outcome="error", ms=_ms(began), reason="error")
             raise stopped("failed", "error") from None
@@ -711,12 +742,13 @@ class TaskRun:
         cost = turn.cost_usd
         if not turn.usage_known:  # no usage is not a free call
             cost = max(cost, estimate_cost(self.model, request_chars))
-        self.ledger.add(
+        request.paid(
             model=turn.model,
             cost_usd=cost,
             usage=getattr(turn, "usage", None), prompt_tokens=turn.prompt_tokens,
             completion_tokens=turn.completion_tokens,
             ms=_ms(began),
+            estimated=not turn.usage_known,
         )
         self._step(kind="model", outcome="ok", cost_usd=cost, ms=_ms(began))
         if turn.calls and turn.content.strip():
@@ -752,9 +784,6 @@ class TaskRun:
                 for c in turn.calls
             ],
         }
-
-    def _charge_estimate(self, request_chars: int) -> None:
-        self.ledger.add(model=self.model, cost_usd=estimate_cost(self.model, request_chars))
 
     # --- host.tool ------------------------------------------------------------------------------
 

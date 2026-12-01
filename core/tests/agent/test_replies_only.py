@@ -1,6 +1,7 @@
 """Routine narration stays progress; explicit owner messages remain live."""
 
 import json
+from datetime import timedelta
 
 import pytest
 
@@ -8,14 +9,18 @@ from raphael_core.agent.answers import public_reply
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from .test_service import make_rig  # noqa: F401
+from .test_service import LOCAL_NOW
 from .test_narration import chat, typed
 from .test_live_replies import bodies
 from .test_memory_turns import memory  # noqa: F401
 
 
 async def test_five_narrated_tool_rounds_write_no_reply_before_a_real_message(make_rig, client):
-    rig = make_rig()
+    wall_time = LOCAL_NOW
+    rig = make_rig(now=lambda: wall_time)
     async def narration(**kwargs):
+        nonlocal wall_time
+        wall_time += timedelta(seconds=1)
         assert bodies(rig) == []
         return chat("Checking another source and routing around a file error.", ("local_time", {}))
     async def important(**kwargs):

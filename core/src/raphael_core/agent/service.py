@@ -176,7 +176,7 @@ from ..services.urls import urls_in
 from ..services.urls import SeenUrls
 from ..messaging.words import compose
 from ..worker.context import OUTPUT_RESERVE
-from ..worker.loop import Stop, ToolOutcome, WAITING, result_text
+from ..worker.loop import ESCALATION, Stop, ToolOutcome, WAITING, result_text
 from ..worker.tool_results import ResultClass
 from .effects import Effect, EffectReceipts, builtin_writes, replay_arguments, tool_deadline
 from ..worker.guards import MAX_ARGUMENT_CHARS, argument_limit, canonical
@@ -3360,6 +3360,7 @@ class AgentService:
                 snapshot.refresh_plugins(self._plugins, ask.speaker.id)
                 return listed()
             loop.refresh_tools = refresh_tools
+            loop.to_asker = ask.nested
             loop.owner_seen_urls = urls
         scope = (ask.speaker.id, ask.conversation_id)
         if not ask.nested and ask.source not in _NO_OWNER_WORDS:
@@ -3413,6 +3414,8 @@ class AgentService:
                 return self._finish(ask, "greeting", "", said, ledger)
             return self._finish(ask, "delegate", "question", arguments["question"], ledger)
         reply = loop.reply(outcome)
+        if outcome.kind == ESCALATION:
+            return self._finish(ask, "answer", "negative", reply.text, ledger, status="error", detail=outcome.detail)
         # A CLI that failed, or any loop whose answer the completion check did not count (R-COMP-PERF-09): the turn ends
         # failed on the reason its loop gave, after whatever the loop already showed.
         if getattr(loop, "failure", None):

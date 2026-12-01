@@ -249,6 +249,14 @@ class Outcome:
     waiting_call: str | None = None
 
 
+ESCALATION = "escalation"
+
+
+def tool_escalation(tool: str, *, model_calls: int = 0, tool_calls: int = 0) -> Outcome:
+    step = redact(tool.rsplit("__", 1)[-1]).replace("_", " ")[:80]
+    return Outcome("stopped", step, ESCALATION, "tool_loop", model_calls, tool_calls)
+
+
 async def _until(
     awaitable: Awaitable[Any], cancelled: asyncio.Event, deadline: float, clock: Callable[[], float]
 ) -> Any:
@@ -317,6 +325,7 @@ async def _run_task(
     corrective_rounds: int = 0,
     owner_input=None,
     context_window: int | None = None,
+    escalate_repetition: bool = False,
 ) -> Outcome:
     """Carry out a task. `system` and `user` are the first two messages of the conversation (the
     core wrote them), `tools` the tools the model is offered in the chat format; a task that goes
@@ -503,6 +512,8 @@ async def _run_task(
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
                 if refusal is None and outcome.stop_after:
                     raise Stop(outcome.stop_after)
+                if refusal is None and verdict.repeated and escalate_repetition:
+                    return tool_escalation(tool, model_calls=model_calls, tool_calls=tool_calls)
                 if refusal is None and verdict.halt:
                     raise Stop("failed", "tool_loop")
                 dispatched = dispatched or (refusal is None and outcome.ok and outcome.kind == 'handoff')
