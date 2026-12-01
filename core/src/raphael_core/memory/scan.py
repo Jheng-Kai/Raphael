@@ -31,6 +31,9 @@ import unicodedata
 
 # --- secrets ---------------------------------------------------------------------------------------
 
+_JWT = re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}")
+_PEM = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
+_TELEGRAM = re.compile(r"\b\d{6,}:[A-Za-z0-9_\-]{30,}")
 _TOKEN_SHAPES = (
     # A key with its maker's prefix (OpenRouter, project, Anthropic and service-account keys); a bare `sk-` is one only
     # when what follows is one run of letters and digits as long as OpenAI's own, so that a readable slug that begins
@@ -42,10 +45,10 @@ _TOKEN_SHAPES = (
     re.compile(r"\bxox[abprs]-[A-Za-z0-9\-]{10,}"),
     re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     re.compile(r"\bAIza[0-9A-Za-z_\-]{30,}"),
-    re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"),
+    _JWT,
     re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/\-]{16,}"),
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-    re.compile(r"\b\d{6,}:[A-Za-z0-9_\-]{30,}"),  # a Telegram bot's token
+    _PEM,
+    _TELEGRAM,
 )
 
 # The words for a password, a PIN or a one-time code, in the three languages and a few spellings,
@@ -63,12 +66,12 @@ _QUOTE = r"[「『\"'“]"
 _ANY = r"[^\s」』\"'”。，,]"
 # The value: three characters or more with a digit or a symbol in them (a word alone, such as the
 # "manager" of "password manager", is not taken for one).
-_SECRET_VALUE = re.compile(
+_SECRET_VALUE_HEAD = (
     # These separators cannot start a value. Do not retry every split of a long whitespace run.
     rf"(?i)(?:{_SECRET_WORDS})(?:\s++(?:code|number|no\.?))?\s*+"
     rf"(?:是|為|为|は|:|：|=|\bis\b|\bwas\b)?\s*+{_QUOTE}?\s*+"
-    rf"(?={_VALUE}*[\d!@#$%^&*]){_VALUE}{{3,}}"
 )
+_SECRET_VALUE = re.compile(rf"{_SECRET_VALUE_HEAD}(?={_VALUE}*[\d!@#$%^&*]){_VALUE}{{3,}}")
 # The words that say where or how a password is kept rather than what it is, after "is" or "was"
 # ("the password is stored in 1Password", "the PIN was changed").
 _NOT_A_VALUE = (
@@ -93,10 +96,10 @@ _KEY_WORDS = (
     r"(?:access|auth|refresh|bearer|bot|api|session|id)[_\- ]?token|token|secret|"
     r"金鑰|金钥|密鑰|密钥|權杖|令牌|API\s*キー|アクセスキー|トークン|シークレット"
 )
-_KEY_GIVEN = re.compile(
+_KEY_GIVEN_HEAD = (
     rf"(?i)(?:{_KEY_WORDS})[\"']?\s*(?:[:=]|是|為|为|は|\bis\b)\s*[\"'「『“]?\s*"
-    r"(?P<value>[A-Za-z0-9][A-Za-z0-9+/_\-.~=]{7,})"
 )
+_KEY_GIVEN = re.compile(rf"{_KEY_GIVEN_HEAD}(?P<value>[A-Za-z0-9][A-Za-z0-9+/_\-.~=]{{7,}})")
 # A bank account: the digits that a word for one gives its number to (an IBAN is told by its own check digits).
 _ACCOUNT_WORDS = (
     r"銀行帳號|銀行帳戶|銀行账号|銀行账户|匯款帳號|匯款帳戶|轉帳帳號|轉帳帳戶|口座番号|"
@@ -183,6 +186,37 @@ def find_secret(text: str) -> str | None:
     article, a hash, a file name and a personal identifier such as a national ID number are not."""
     plain = unicodedata.normalize("NFKC", text)
     return next((kind for kind, _ in _findings(plain)), None)
+
+
+_PREVIEW_CONTINUATIONS = (
+    (re.compile(r"\beyJ[A-Za-z0-9_.-]*\Z"), _JWT),
+    (re.compile(r"\b\d{6,}(?::[A-Za-z0-9_-]*)?\Z"), _TELEGRAM),
+    (re.compile(r"-----BEGIN [A-Z -]*\Z"), _PEM),
+    (re.compile(rf"{_SECRET_VALUE_HEAD}{_VALUE}*\Z"), _SECRET_VALUE),
+    (re.compile(rf"{_KEY_GIVEN_HEAD}[A-Za-z0-9+/_\-.~=]*\Z"), _KEY_GIVEN),
+)
+_PREVIEW_WORD_REST = re.compile(r"\S*")
+_PREVIEW_PEM_REST = re.compile(r"[A-Z\s\u0080-\U0010ffff]*-{0,5}")
+
+
+def preview_continues_secret(plain: str, boundary: int, source: str, offset: int) -> bool:
+    for partial, shape in _PREVIEW_CONTINUATIONS:
+        start = partial.search(plain)
+        if start is None or start.start() >= boundary:
+            continue
+        rest_pattern = _PREVIEW_PEM_REST if shape is _PEM else _PREVIEW_WORD_REST
+        rest = rest_pattern.match(source, offset)[0]
+        if not rest:
+            continue
+        if shape is _PEM:
+            rest = re.sub(r"\s+", " ", rest)
+        candidate = unicodedata.normalize("NFKC", plain + rest)
+        while start is not None and start.start() < boundary:
+            found = shape.match(candidate, start.start())
+            if found and (shape is not _KEY_GIVEN or _keylike(found["value"])):
+                return True
+            start = partial.search(plain, start.start() + 1)
+    return False
 
 
 def redact(text: str) -> str:

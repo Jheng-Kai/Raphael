@@ -2,6 +2,12 @@
 
 Speed, start-up, the network and how the repository is worked. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## Core responsiveness while projecting team work
+
+| ID | Date | Rule | Check | Level | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-PERF-31 | 2026-12-01 | Team work displays at most 120 whitespace-collapsed characters per text field. The general secret scan reads at most those characters and 128 more. A potentially unbounded match starting in the visible text checks only its continuation with the corresponding recognizer. Redaction requires a match starting in the visible text. | pytest | hard | core/tests/members/test_team_work.py::test_report_scans_only_the_visible_prefix_and_secret_margin; core/tests/members/test_team_work.py::test_report_redacts_a_secret_starting_at_the_visible_edge; core/tests/members/test_team_work.py::test_report_finishes_an_unbounded_secret_shape_starting_in_the_preview; core/tests/members/test_team_work.py::test_report_shows_the_prefix_when_a_secret_starts_after_it; core/tests/members/test_team_work.py::test_visible_secrets_are_redacted_in_every_text_source |
+
 ## Core responsiveness while checking protected paths
 
 | ID | Date | Rule | Check | Level | Evidence |

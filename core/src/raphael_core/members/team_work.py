@@ -1,20 +1,50 @@
 """Small, read-only projections of recorded team work for owner-private reports."""
 
 import json
+import re
 from datetime import datetime, timedelta
+from unicodedata import normalize
 
 from ..agent.history import UNFINISHED
 from ..agent.owner_questions import OwnerQuestions
 from ..home_digest import _ended
-from ..memory.scan import find_secret
+from ..memory.scan import _findings, find_secret, preview_continues_secret
 from ..protocol import invalid_params
 from ..services.attachment_store import ID
 from .library import _links
 
 
+_PREVIEW_CHARS = 120
+_SECRET_LOOKAHEAD_CHARS = 128
+_SCAN_CHARS = _PREVIEW_CHARS + _SECRET_LOOKAHEAD_CHARS
+_PREVIEW_WORD = re.compile(rf"\S{{1,{_SCAN_CHARS}}}")
+
+
 def _text(value):
     value = value or ""
-    return "(redacted)" if find_secret(value) else " ".join(value.split())[:120]
+    words = []
+    remaining = _SCAN_CHARS
+    offset = 0
+    for word in _PREVIEW_WORD.finditer(value):
+        words.append(word[0][:remaining])
+        offset = word.start() + len(words[-1])
+        remaining -= len(words[-1]) + 1
+        if remaining < 0:
+            break
+    prefix = " ".join(words)
+    shown = prefix[:_PREVIEW_CHARS]
+    secret = find_secret(prefix)
+    if len(prefix) <= _PREVIEW_CHARS:
+        return "(redacted)" if secret else shown
+    clipped = len(prefix) == _SCAN_CHARS and offset < len(value)
+    if secret or clipped:
+        boundary = len(normalize("NFKC", shown))
+        plain = normalize("NFKC", prefix)
+        if secret and any(start < boundary for _, (start, _) in _findings(plain)):
+            return "(redacted)"
+        if clipped and preview_continues_secret(plain, boundary, value, offset):
+            return "(redacted)"
+    return shown
 
 
 def _json(value):
