@@ -332,6 +332,8 @@ class _Paused:
     answer: tuple[bool, Approval | None] | None = None
     # Nobody answered in time: the call is not made and the task goes on without it (`BackgroundService._expire`).
     expired: bool = False
+    # The run that paused: it may still be closing its connection when the owner answers, and its end concludes nothing.
+    carrier: asyncio.Future | None = None
 
 
 def continued(messages: Sequence[dict], waiting_call: str, content: str) -> list[dict]:
@@ -2125,7 +2127,7 @@ class BackgroundService:
             self._queue.remove(task_id)
             running = asyncio.ensure_future(self._carry_out(task_id))
             self._active[task_id] = (running, task.member_id)
-            running.add_done_callback(lambda _, task_id=task_id: self._over(task_id))
+            running.add_done_callback(lambda future, task_id=task_id: self._over(task_id, future))
 
     def _delegate_parallel(self) -> int:
         """How many places the sub-workers may fill now: the owner's setting, read each time."""
@@ -2157,12 +2159,16 @@ class BackgroundService:
         except RuntimeError:
             pass
 
-    def _over(self, task_id: int) -> None:
-        active = self._active.pop(task_id, None)
+    def _over(self, task_id: int, future: asyncio.Future) -> None:
+        active = self._active.get(task_id)
+        if active is None or active[0] is not future:
+            self._ensure_pump()
+            return
+        del self._active[task_id]
         task = self._store.get(task_id)
-        if (active and task and (task.state == RUNNING or task.state == QUEUED and task_id not in self._queue)
-                and not self._closing and task_id not in self._paused):
-            future = active[0]
+        paused = self._paused.get(task_id)
+        if (task and (task.state == RUNNING or task.state == QUEUED and task_id not in self._queue)
+                and not self._closing and (paused is None or paused.carrier is not future)):
             if not future.cancelled():
                 future.exception()
             prefix, text = _interrupted_report(task.language, self._store.tool_steps(task.id))
@@ -2990,8 +2996,10 @@ class BackgroundService:
             self._questions.resolve(pending.id, False)
             self._conclude_run(task, run, {"status": "interrupted"})
             return
+        carrying = self._active.get(task.id)
         self._paused[task.id] = _Paused(
-            task.id, run, list(reply["messages"]), waiting, pending, member_id, remaining
+            task.id, run, list(reply["messages"]), waiting, pending, member_id, remaining,
+            carrier=None if carrying is None else carrying[0],
         )
         self._arm_expiry()
         logger.info(
