@@ -392,7 +392,7 @@ OWNER_ONLY = {
                      "integrations.card_close", "integrations.card_done", "integrations.card_stop", "integrations.card_allow",
                      "integrations.card_always", "integrations.card_deny",
                      "integrations.draft_save", "integrations.draft_send", "integrations.draft_discard", "integrations.draft_handover",
-                     "integrations.proposal"), "Only the owner answers consent, approval, secrets, handback and editable proposal cards."),
+                     "integrations.proposal", "integrations.approve_tool"), "Only the owner answers consent, approval, secrets, handback and editable proposal cards."),
     **dict.fromkeys(("secrets.set_openrouter_key", "secrets.clear_openrouter_key", "services.set_key", "services.clear_key",
                      "connectors.set_key", "connectors.reveal_key", "connectors.google.configure", "providers.add", "providers.update", "providers.remove", "providers.test"),
                    "Credentials and provider authentication are owner-only."),

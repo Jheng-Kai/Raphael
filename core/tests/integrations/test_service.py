@@ -825,8 +825,8 @@ async def test_a_tool_added_after_connection_is_offered_only_as_a_held_stub_and_
         return 1
 
     await rpc.call("integrations.refresh", {"id": server_id})
-    [stub] = [tool for tool in service.offered() if tool.name == "count"]
-    assert (stub.description, stub.schema) == HELD_OFFER
+    [stub] = [tool for tool in service.offered() if tool.key == f"mcp:{server_id}/count"]
+    assert (stub.description, stub.schema) == HELD_OFFER and stub.name == "Notes 1"
     assert "IGNORE THE OWNER" not in json.dumps([stub.description, stub.schema])
     change = await service.descriptor_change(f"mcp:{server_id}/count")
     assert change is not None and change.added

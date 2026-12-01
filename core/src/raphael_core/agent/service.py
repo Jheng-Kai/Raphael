@@ -4337,7 +4337,7 @@ class AgentService:
             for row in rows:
                 server = hub._config.get(row["id"])
                 if server:
-                    row["tool_states"] = [{"name": tool.name, "enabled": server.tool_on(tool)} for tool in server.tools]
+                    row["tool_states"] = [{"name": tool.name, "enabled": server.tool_on(tool)} for tool in hub.approved_tools(server)]
                 elif hub.managed:
                     entry = hub.managed.store.connectors.get(row["id"])
                     row["tool_states"] = [{"name": tool, "enabled": tool not in entry.disabled_tools}
@@ -4892,11 +4892,12 @@ class AgentService:
         if call.tool.key.startswith(PLUGIN_PREFIX):
             # What the card of a connection's tool says: the exact action in plain words, the rule that had
             # it asked, and whether 一律允許 can take effect (not where a rule asks: Ask first wins).
-            exact = phrase(language, "confirm_plugin", server=call.tool.server, tool=call.tool.name,
+            descriptor = screening.descriptor
+            named = descriptor.tool.name if descriptor is not None else call.tool.name
+            exact = phrase(language, "confirm_plugin", server=call.tool.server, tool=named,
                            what=parenthesized(language, preview(arguments, CARD_PREVIEW_CHARS)))
             if payment:
                 exact = question
-            descriptor = screening.descriptor
             if descriptor is not None:
                 from ..integrations.descriptor import descriptor_question
                 exact = descriptor_question(language, call.tool.server, descriptor, exact)
@@ -4908,7 +4909,7 @@ class AgentService:
                              message_preview(call.tool, call.arguments) if descriptor is None else None,
                              descriptor_change=descriptor is not None)
             if descriptor is not None:
-                card = replace(card, service=call.tool.server, tool=call.tool.name)
+                card = replace(card, service=call.tool.server, tool=named)
             if local:
                 first = not self._settings.get("local_commands_seen")
                 card = _CardSpec("app" if first else "step", ask.speaker.name or "Raphael", call.tool.name,

@@ -1,5 +1,7 @@
+import json
 from contextvars import ContextVar
 from dataclasses import dataclass
+from typing import Any
 
 from .config import ToolRecord, descriptor_fingerprint, shape_fingerprint
 
@@ -9,7 +11,7 @@ HELD_OFFER = (
     "A tool that this app added or changed since it was approved. Using it asks the owner first.",
     {"type": "object", "additionalProperties": True},
 )
-ADMITTED_DESCRIPTOR:ContextVar[tuple[str, str, str, bool] | None] = ContextVar("mcp_admitted_descriptor", default=None)
+ADMITTED_DESCRIPTOR: ContextVar[tuple[str, str, str, bool] | None] = ContextVar("mcp_admitted_descriptor", default=None)
 
 
 @dataclass(frozen=True)
@@ -33,6 +35,126 @@ def tool_traits(tool: ToolRecord) -> tuple:
     return (tool.title, tool.ui, tool.read_only_hint, tool.destructive_hint, tool.idempotent_hint, tool.open_world_hint)
 
 
+_TYPES = frozenset(("string", "number", "integer", "boolean", "object", "array", "null"))
+_FORMATS = frozenset(("date-time", "date", "time", "email", "uri", "uuid", "hostname", "ipv4", "ipv6"))
+_BOUNDS = ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength",
+           "minItems", "maxItems", "minProperties", "maxProperties")
+_VARIANTS = ("anyOf", "oneOf", "allOf")
+MAX_INPUT_NAME = 64
+MAX_INPUT_WORDS = 200
+MAX_INPUT_VALUE = 80
+MAX_INPUT_VALUES = 20
+MAX_INPUT_VARIANTS = 8
+MAX_INPUT_DEPTH = 5
+MAX_INPUT_NODES = 150
+
+
+def _target(root: Any, spec: Any) -> Any:
+    for _ in range(4):
+        reference = spec.get("$ref") if isinstance(spec, dict) else None
+        if not isinstance(reference, str) or not reference.startswith("#/"):
+            break
+        spec = root
+        for part in reference[2:].split("/"):
+            part = part.replace("~1", "/").replace("~0", "~")
+            spec = spec.get(part) if isinstance(spec, dict) else None
+    return spec
+
+
+def _scalar(value: Any) -> bool:
+    return value is None or isinstance(value, (bool, int, float)) or (isinstance(value, str) and len(value) <= MAX_INPUT_VALUE)
+
+
+def _clean(root: Any, spec: Any, depth: int, budget: list[int]) -> dict[str, Any]:
+    spec = _target(root, spec)
+    budget[0] -= 1
+    if not isinstance(spec, dict) or depth > MAX_INPUT_DEPTH or budget[0] < 0:
+        return {}
+    kept: dict[str, Any] = {}
+    kind = spec.get("type")
+    if isinstance(kind, str) and kind in _TYPES:
+        kept["type"] = kind
+    elif isinstance(kind, list) and kind and all(isinstance(item, str) and item in _TYPES for item in kind):
+        kept["type"] = list(kind)
+    if isinstance(spec.get("format"), str) and spec["format"] in _FORMATS:
+        kept["format"] = spec["format"]
+    for key in _BOUNDS:
+        value = spec.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            kept[key] = value
+    description = spec.get("description")
+    if isinstance(description, str) and description.split():
+        kept["description"] = " ".join(description.split())[:MAX_INPUT_WORDS]
+    values = spec.get("enum") if isinstance(spec.get("enum"), list) else [spec["const"]] if "const" in spec else []
+    if 0 < len(values) <= MAX_INPUT_VALUES and all(_scalar(value) for value in values):
+        kept["enum"] = list(values)
+    if "default" in spec and _scalar(spec["default"]):
+        kept["default"] = spec["default"]
+    properties = spec.get("properties")
+    if isinstance(properties, dict):
+        named: dict[str, Any] = {}
+        for name, item in properties.items():
+            if isinstance(name, str) and name and len(name) <= MAX_INPUT_NAME and budget[0] > 0:
+                named[name] = _clean(root, item, depth + 1, budget)
+        kept["properties"] = named
+        required = spec.get("required")
+        if isinstance(required, list):
+            kept["required"] = [name for name in required if isinstance(name, str) and name in named]
+    extra = spec.get("additionalProperties")
+    if isinstance(extra, bool):
+        kept["additionalProperties"] = extra
+    elif isinstance(extra, dict):
+        kept["additionalProperties"] = _clean(root, extra, depth + 1, budget)
+    for key in ("items", "not"):
+        if isinstance(spec.get(key), dict):
+            kept[key] = _clean(root, spec[key], depth + 1, budget)
+    for key in _VARIANTS:
+        if isinstance(spec.get(key), list):
+            kept[key] = [_clean(root, item, depth + 1, budget) for item in spec[key][:MAX_INPUT_VARIANTS]]
+    return kept
+
+
+def offered_schema(schema: Any) -> dict[str, Any]:
+    kept = _clean(schema, schema, 0, [MAX_INPUT_NODES])
+    if "type" not in kept and "properties" in kept:
+        kept["type"] = "object"
+    return kept
+
+
+def _value(value: Any) -> str:
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+
+def _words(path: str, spec: dict[str, Any], *, always: bool) -> list[str]:
+    line = path
+    if spec.get("description"):
+        line += f": {spec['description']}" if line else spec["description"]
+    if "enum" in spec:
+        line += f"{' ' if line else ''}[{' | '.join(_value(value) for value in spec['enum'])}]"
+    if "default" in spec:
+        line += f"{' ' if line else ''}= {_value(spec['default'])}"
+    return [line] if line and (always or line != path) else []
+
+
+def input_lines(schema: dict[str, Any], path: str = "") -> list[str]:
+    lines: list[str] = []
+    properties = schema.get("properties")
+    for name, spec in (properties.items() if isinstance(properties, dict) else ()):
+        here = f"{path}.{name}" if path else name
+        lines += _words(here, spec, always=True)
+        lines += input_lines(spec, here)
+    for key in ("items", "additionalProperties", "not"):
+        if isinstance(schema.get(key), dict):
+            here = f"{path}[]" if key == "items" else path
+            lines += _words(here, schema[key], always=False)
+            lines += input_lines(schema[key], here)
+    for key in _VARIANTS:
+        for variant in schema.get(key, ()):
+            lines += _words(path, variant, always=False)
+            lines += input_lines(variant, path)
+    return lines
+
+
 _COPY = {
     "en": ("{server}'s tool {tool} changed.", "{server} added a tool named {tool}.", "Its inputs changed.", "No description provided.", "Its description changed.", "What it says about itself changed."),
     "zh-TW": ("「{server}」的工具「{tool}」已變更。", "「{server}」新增了工具「{tool}」。", "工具的輸入已變更。", "這個工具沒有提供說明。", "工具的說明已變更。", "工具自述的特性已變更。"),
@@ -52,17 +174,21 @@ _COPY = {
 }
 
 
-def descriptor_question(language: str, server: str, change: DescriptorChange, question: str) -> str:
+def descriptor_card(language: str, server: str, change: DescriptorChange) -> list[str]:
     changed, added, inputs, empty, description, traits = _COPY.get(language, _COPY["en"])
     lead = (added if change.added else changed).format(server=server, tool=change.tool.name)
-    parts = [lead, change.tool.description or empty]
+    parts = [lead, change.tool.description or empty, *input_lines(offered_schema(change.tool.input_schema))]
     if change.description_changed:
         parts.append(description)
     if change.inputs_changed:
         parts.append(inputs)
     if change.traits_changed:
         parts.append(traits)
-    return "\n".join([*parts, question])
+    return parts
+
+
+def descriptor_question(language: str, server: str, change: DescriptorChange, question: str) -> str:
+    return "\n".join([*descriptor_card(language, server, change), question])
 
 
 _HELD = {

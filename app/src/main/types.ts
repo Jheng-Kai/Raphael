@@ -1397,6 +1397,9 @@ export interface ConnectionTool {
   kind: "write" | "read";
   /** The human name the server gives the tool, if it does. */
   title?: string | null;
+  held?: boolean;
+  card?: string;
+  fingerprint?: string;
 }
 
 /** One connected service, as `toolsets.list` has it. Never a secret, only the names of them. */
@@ -1431,6 +1434,7 @@ export interface ConnectionGroup {
   enabled_count: number;
   write_count: number;
   read_count: number;
+  held_count?: number;
   checked_at_ms: number | null;
 }
 

@@ -1111,6 +1111,7 @@ EXPECTED_METHODS = {
     "integrations.refresh",
     "integrations.set_tool_enabled",
     "integrations.set_tools_enabled",
+    "integrations.approve_tool",
     "integrations.audit",
     "toolsets.list",
 }

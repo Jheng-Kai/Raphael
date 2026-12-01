@@ -422,13 +422,13 @@ class ConnectorCards:
             if app.provider == "own_server":
                 server = self._own_server(app)
                 hub = self._connectors.hub
-                return [tool.name for tool in server.tools if server.tool_on(tool)] if server and hub._server_entry(server)["state"] == "ready" else []
+                return [tool.name for tool in hub.approved_tools(server) if server.tool_on(tool)] if server and hub._server_entry(server)["state"] == "ready" else []
             if app.provider == "own_google":
                 return [name for name in TOOLS if self._connectors.tool_available(GOOGLE_SERVER, name)]
             if app.provider == "builtin":
                 hub = self._connectors.hub
                 return [tool.name for server in hub._config.servers() if server.catalog_id == app.id
-                        and hub._server_entry(server)["state"] == "ready" for tool in server.tools if server.tool_on(tool)]
+                        and hub._server_entry(server)["state"] == "ready" for tool in hub.approved_tools(server) if server.tool_on(tool)]
             google = [name for name in app.google_tools if self._connectors.tool_available(GOOGLE_SERVER, name)]
             if app.reads and set(app.reads) <= set(google):
                 return google

@@ -304,16 +304,17 @@ async def test_a_tool_a_refresh_added_waits_on_the_card_and_is_offered_with_its_
 
     plugins.servers.by_name["Notes"] = live
     await plugins.rpc.call("integrations.refresh", {"id": server_id})
-    held = next(tool for tool in plugins.hub.offered() if tool.name == "count")
-    assert held.description != "Count the notes."
-    script(client, tool="Notes__count", arguments={})
+    held = next(tool for tool in plugins.hub.offered() if tool.key.endswith("/count"))
+    assert held.name == "Notes 1" and held.description != "Count the notes."
+    script(client, tool="Notes__Notes_1", arguments={})
     asked = await typed(owner.rig, "Count my notes")
     assert calls == [] and asked["status"] == "confirm"
     [card] = owner.cards_of(asked["turn_id"])
     assert "Count the notes." in card.summary and "added a tool" in card.summary
     await owner.confirm(asked, digest=asked["confirm"]["digest"])
     assert calls == ["count"]
-    approved = next(tool for tool in plugins.hub.offered() if tool.name == "count")
+    approved = next(tool for tool in plugins.hub.offered() if tool.key.endswith("/count"))
+    assert approved.name == "count"
     assert approved.description == "Count the notes."
 
 

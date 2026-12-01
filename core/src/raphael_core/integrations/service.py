@@ -55,6 +55,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ..agent.owner_language import configured_language
 from ..agent.plugins import (
     MAX_ARGUMENT_CHARS, PluginResult, PluginTool, clean_arguments, shape_advice, shape_problem, tool_key,
 )
@@ -71,10 +72,13 @@ from .config import (
     ServerConfig,
     ToolRecord,
     ToolPin,
+    descriptor_fingerprint,
     parse_new_server,
     shape_fingerprint,
 )
-from .descriptor import ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR, HELD_OFFER, tool_traits
+from .descriptor import (
+    ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR, HELD_OFFER, descriptor_card, offered_schema, tool_traits,
+)
 from .inventory import app_state, mark_duplicates, read_inventory, unreadable
 from .oauth import OpenBrowser, VaultTokenStorage, open_in_browser, revoke
 from .toolsets import tool_kind
@@ -149,6 +153,7 @@ class IntegrationsService:
         import_home: Path | None = None,
     ) -> None:
         self._config = ConfigStore(directory)
+        self._directory = directory
         self._vault = vault
         self._connector = connector if connector is not None else McpConnector(vault)
         self._audit = AuditLog(conn, now_ms)
@@ -184,6 +189,7 @@ class IntegrationsService:
             "integrations.refresh": self._refresh,
             "integrations.set_tool_enabled": self._set_tool_enabled,
             "integrations.set_tools_enabled": self._set_tools_enabled,
+            "integrations.approve_tool": self._approve_tool,
             "integrations.audit": self._audit_list,
             "integrations.inventory": self._inventory,
             "toolsets.list": self._toolsets,
@@ -253,7 +259,7 @@ class IntegrationsService:
         """What the member is told of a held tool: what the service said, until when nothing is sent, and which of the
         app's other tools were not refused so; the service's own words follow, held short."""
         kind, until, said = held
-        others = [tool.name for tool in server.tools if tool.name != name and server.tool_on(tool)
+        others = [tool.name for tool in self.approved_tools(server) if tool.name != name and server.tool_on(tool)
                   and self._still_held(tool_key(server.id, tool.name)) is None][:OTHER_TOOLS_NAMED]
         still = ("Tools of this app not refused so: " + ", ".join(others) + "." if others
                  else "This app has no other tool to use instead.")
@@ -277,6 +283,7 @@ class IntegrationsService:
         """A server as the window sees it: nothing secret, only the names of what is."""
         failure = self._failure.get(server.id)
         status = self._status(server)
+        usable = self.approved_tools(server)
         return {
             "id": server.id,
             "name": server.name,
@@ -291,17 +298,24 @@ class IntegrationsService:
             "catalog_id": server.catalog_id or None,
             "status": status,
             "error": failure,
-            "tool_count": len(server.tools),
-            "enabled_count": sum(1 for tool in server.tools if server.tool_on(tool)),
-            "write_count": sum(1 for tool in server.tools if tool_kind(tool) == "write"),
-            "read_count": sum(1 for tool in server.tools if tool_kind(tool) == "read"),
+            "tool_count": len(usable),
+            "enabled_count": sum(1 for tool in usable if server.tool_on(tool)),
+            "write_count": sum(1 for tool in usable if tool_kind(tool) == "write"),
+            "read_count": sum(1 for tool in usable if tool_kind(tool) == "read"),
+            "held_count": len(server.tools) - len(usable),
             "checked_at_ms": server.tools_checked_at_ms,
             "result_size_limit": server.result_size_limit,
             **({"managed_by": server.managed_by} if server.managed_by else {}),
         }
 
-    @staticmethod
-    def _tool_view(server: ServerConfig, tool: ToolRecord) -> dict[str, Any]:
+    def approved_tools(self, server: ServerConfig) -> list[ToolRecord]:
+        return list(server.tools) if server.managed_by else [tool for tool in server.tools if self._approved(server, tool)]
+
+    def _tool_view(self, server: ServerConfig, tool: ToolRecord) -> dict[str, Any]:
+        if not server.managed_by and not self._approved(server, tool):
+            card = "\n".join(descriptor_card(configured_language(self._directory) or "en", server.name, DescriptorChange(tool, True, False)))
+            return {"name": tool.name, "description": "", "enabled": False, "title": None, "kind": tool_kind(tool),
+                    "held": True, "card": card, "fingerprint": descriptor_fingerprint(tool)}
         return {
             "name": tool.name,
             "description": tool.description,
@@ -753,6 +767,25 @@ class IntegrationsService:
         self._save()
         return {"tools": [self._tool_view(server, tool) for tool in tools]}
 
+    async def _approve_tool(self, params: dict) -> dict:
+        server = self._server(params)
+        tool = server.tool(_str(params, "tool"))
+        if tool is None:
+            raise invalid_params("There is no such tool")
+        if not self._approved(server, tool):
+            if descriptor_fingerprint(tool) != _str(params, "fingerprint"):
+                raise invalid_params("The tool is not the one that was shown")
+            previous = server.tool_pins
+            server.tool_pins = {**(previous or {}), tool.name: ToolPin.of(tool)}
+            try:
+                self._config.save()
+            except OSError as exc:
+                server.tool_pins = previous
+                raise _not_saved(exc) from None
+            self._audit.add(server=server.name, tool=tool.name, tier=None, approver="user", outcome="descriptor_accepted")
+            self._changed()
+        return {"server": self._view(server), "tools": self._tool_views(server)}
+
     def _group(self, server: ServerConfig) -> dict[str, Any]:
         if server.managed_by:
             return {**self._view(server), "tools": [], "tool_toggle_source": "connectors.tools", "tools_locked": True}
@@ -776,7 +809,7 @@ class IntegrationsService:
     def _server_entry(self, server: ServerConfig) -> dict[str, Any]:
         failure = self._failure.get(server.id)
         status = self._status(server)
-        tools = sum(1 for tool in server.tools if server.tool_on(tool)) if server.enabled else 0
+        tools = sum(1 for tool in self.approved_tools(server) if server.tool_on(tool)) if server.enabled else 0
         return {"id": server.id, "name": server.name, "enabled": server.enabled, "status": status, "error": failure,
                 "tools": tools, "state": app_state(enabled=server.enabled, status=status, error=failure, tools=tools),
                 "services": [server.catalog_id] if server.catalog_id else [], "source": None,
@@ -902,16 +935,23 @@ class IntegrationsService:
                 if server.tool_on(tool) and (not server.managed_by or (
                     self.managed is not None and self.managed.tool_available(server.id, tool.name)
                 )):
-                    description, schema = tool.description, tool.input_schema
+                    description, schema, name = tool.description, tool.input_schema, tool.name
                     if not self._approved(server, tool):
-                        description, schema = self.managed.held_offer(tool.name) if server.managed_by == "composio" else HELD_OFFER
+                        if server.managed_by == "composio":
+                            description, schema = self.managed.held_offer(tool.name)
+                        else:
+                            description, schema = HELD_OFFER
+                        if not server.managed_by:
+                            name = f"{server.name} {[t.name for t in server.tools if not self._approved(server, t)].index(tool.name) + 1}"
                     elif server.managed_by == "composio":
                         description, schema = self.managed.composio_offer(tool.name, description, schema)
+                    elif not server.managed_by:
+                        schema = offered_schema(schema)
                     tools.append(
                         PluginTool(
                             key=tool_key(server.id, tool.name),
                             server=server.name,
-                            name=tool.name,
+                            name=name,
                             description=description,
                             schema=schema,
                             tier=self.managed.tier(server.id, tool.name) if server.managed_by else self._tier_for(tool),
@@ -1032,6 +1072,14 @@ class IntegrationsService:
         return pin is not None and pin.matches(tool)
 
     @staticmethod
+    def _inputs_trusted(server: ServerConfig, tool: ToolRecord) -> bool:
+        pins = server.tool_pins
+        if pins is None:
+            return True
+        pin = pins.get(tool.name)
+        return pin is not None and not pin.inputs_changed(tool)
+
+    @staticmethod
     def _approved_listing(server: ServerConfig, listed: list[ToolRecord]) -> list[ToolRecord]:
         approved = {tool.name: tool for tool in server.tools}
         return [
@@ -1148,7 +1196,9 @@ class IntegrationsService:
             elif not matches_pin and seen:
                 self._audit.add(server=server_name, tool=tool_name, tier=None, approver=approver,
                                 outcome="descriptor_accepted", task_id=task_id)
-            if (problem := shape_problem(current.name, current.input_schema, arguments)) is not None:
+            if self._inputs_trusted(server, current) and (
+                problem := shape_problem(current.name, offered_schema(current.input_schema), arguments)
+            ) is not None:
                 return CallOutcome(problem, True, kind="bad_arguments")
             return clean_arguments(current.input_schema, arguments)
 
@@ -1183,7 +1233,9 @@ class IntegrationsService:
         if outcome.is_error:
             # A server that says the arguments did not fit is answered with what it said and the shape that fits (R-TOOL-01).
             fitted = outcome.fresh or {t.name: t for t in outcome.listed or []}.get(tool.name) or tool
-            if (advice := shape_advice(tool.name, fitted.input_schema, outcome.text)) is not None:
+            if self._inputs_trusted(server, fitted) and (
+                advice := shape_advice(tool.name, offered_schema(fitted.input_schema), outcome.text)
+            ) is not None:
                 return end("error", PluginResult(False, "bad_arguments", advice))
             if not server.managed_by and (held := self._hold(key, outcome.text)) is not None:
                 return end("error", PluginResult(False, held[0], self._held_words(server, tool.name, held, made=True)))

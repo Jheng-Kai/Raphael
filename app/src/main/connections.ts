@@ -642,6 +642,15 @@ export function toolLabel(tool: ConnectionTool, service = ""): string {
   return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : tool.name;
 }
 
+function heldRow(g: ConnectionGroup, tool: ConnectionTool, busy: boolean): string {
+  return row(
+    esc(tool.name),
+    esc(tool.card ?? "").replace(/\n/g, "<br>"),
+    btn(esc(t("cards.pairAllow")), "sm", ` data-conn="approve" data-id="${esc(g.id)}" data-tool="${esc(tool.name)}" data-fingerprint="${esc(tool.fingerprint ?? "")}"${busy ? " disabled" : ""}`),
+    { cls: "conn-tool" },
+  );
+}
+
 function toolRow(g: ConnectionGroup, tool: ConnectionTool, busy: boolean): string {
   return row(
     `<span class="tool-name" title="${esc(tool.name)}">${esc(toolLabel(tool, g.name))}</span>`,
@@ -752,21 +761,25 @@ const infoRow = (label: string, value: string): string => `<div class="cs-info-r
 /** What is the app's tools, one card: the kinds with their switches, how many are on, and the tools themselves unfolded. */
 function toolsHTML(g: ConnectionGroup, v: ConnectionsView, busy: boolean, loggingIn: boolean): string {
   const id = ` data-id="${esc(g.id)}"`;
-  const kinds = (["write", "read"] as const).filter((kind) => g.tools.some((tool) => tool.kind === kind));
-  const on = g.tools.filter((tool) => tool.enabled).length;
+  const held = g.tools.filter((tool) => tool.held);
+  const usable = g.tools.filter((tool) => !tool.held);
+  const kinds = (["write", "read"] as const).filter((kind) => usable.some((tool) => tool.kind === kind));
+  const on = usable.filter((tool) => tool.enabled).length;
+  const heldHTML = held.length ? `<div class="cs-box cs-tool-list">${held.map((tool) => heldRow(g, tool, busy)).join("")}</div>` : "";
   // Tools that are known stay while they are read again (a switch just pressed): the page would otherwise shrink and scroll from under the pointer.
   if (g.tools_state === "loading" && !g.tools.length) return `<p role="status">${esc(t("conn.loading"))}</p>`;
   if (g.tools_state === "failed") return `<div class="note" role="alert">${esc(t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ` data-conn="refresh"${id}`)}</div>`;
   if (!g.tools.length) return `<p class="cs-count conn-empty">${esc(t("conn.noTools"))}</p>`;
-  return `<section class="cs-sec"><h3>${esc(t("conn.toolsHeading"))}</h3><div class="cs-box cs-grp cs-tools"><div class="cs-kind-list">${(["write", "read"] as const).map(kind => {
-      const list = g.tools.filter(tool => tool.kind === kind), enabled = list.filter(tool => tool.enabled).length;
+  if (!usable.length) return `<section class="cs-sec"><h3>${esc(t("conn.toolsHeading"))}</h3>${heldHTML}</section>`;
+  return `<section class="cs-sec"><h3>${esc(t("conn.toolsHeading"))}</h3>${heldHTML}<div class="cs-box cs-grp cs-tools"><div class="cs-kind-list">${(["write", "read"] as const).map(kind => {
+      const list = usable.filter(tool => tool.kind === kind), enabled = list.filter(tool => tool.enabled).length;
       return row(`${esc(kindName(kind))}<em class="num">${enabled}/${list.length}</em>`, "",
         tg(list.length > 0 && enabled === list.length, t("conn.groupSwitch", { p0: kindName(kind) }),
           ` data-conn="kind"${id} data-kind="${kind}" data-k="cs-kind:${kind}"${busy || loggingIn || !list.length ? " disabled" : ""}`), { cls: "cs-kind" });
     }).join("")}</div>` +
-    btn(`<span class="gt">${esc(t("conn.tools.enabled", { p0: on, p1: g.tools.length, p2: g.write_count, p3: g.read_count }))}</span>${ico(v.toolsOpen ? "down" : "right")}`,
+    btn(`<span class="gt">${esc(t("conn.tools.enabled", { p0: on, p1: usable.length, p2: g.write_count, p3: g.read_count }))}</span>${ico(v.toolsOpen ? "down" : "right")}`,
       "gr", ` data-conn="tool-list" aria-expanded="${v.toolsOpen}" data-k="cs-count"`) +
-    `</div>${v.toolsOpen ? `<div class="cs-plugin-tools">${kinds.map(kind => `<section><h3>${esc(kindName(kind))}</h3><div class="cs-box cs-tool-list">${g.tools.filter(tool => tool.kind === kind).map(tool => toolRow(g, tool, busy)).join("")}</div></section>`).join("")}</div>` : ""}</section>`;
+    `</div>${v.toolsOpen ? `<div class="cs-plugin-tools">${kinds.map(kind => `<section><h3>${esc(kindName(kind))}</h3><div class="cs-box cs-tool-list">${usable.filter(tool => tool.kind === kind).map(tool => toolRow(g, tool, busy)).join("")}</div></section>`).join("")}</div>` : ""}</section>`;
 }
 
 /**
@@ -1575,7 +1588,7 @@ export function createConnections(host: ConnectionsHost): Connections {
       }
       case "kind": {
         const group = groupById(id), kind = button.dataset.kind;
-        const tools = group?.tools.filter(tool => tool.kind === kind) ?? [];
+        const tools = group?.tools.filter(tool => tool.kind === kind && !tool.held) ?? [];
         if (group && (kind === "write" || kind === "read") && tools.length && group.tools_state !== "loading" && group.tools_state !== "failed") void act(id, async () => {
           const on = !tools.every(tool => tool.enabled);
           if (group.source) {
@@ -1595,6 +1608,13 @@ export function createConnections(host: ConnectionsHost): Connections {
             if (tool.enabled) disabled.add(tool.name); else disabled.delete(tool.name);
             await api.connectorsSetTools(id, { disabled_tools: [...disabled] });
           } else await api.integrationsSetToolEnabled(id, tool.name, !tool.enabled);
+        });
+        break;
+      }
+      case "approve": {
+        const tool = groupById(id)?.tools.find((x) => x.name === button.dataset.tool);
+        if (tool?.held) void act(id, async () => {
+          await api.integrationsApproveTool(id, tool.name, button.dataset.fingerprint ?? "");
         });
         break;
       }

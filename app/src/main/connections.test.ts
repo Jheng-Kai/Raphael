@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Window } from "happy-dom";
 import { setLocale, t } from "./i18n";
 import { formatShortDateTime } from "./format";
-import type { AppsInventory, AuditEntry, ConnectionGroup, InventoryApp, StoreService } from "./types";
+import type { AppsInventory, AuditEntry, ConnectionGroup, ConnectionTool, InventoryApp, StoreService } from "./types";
 
 const api = vi.hoisted(() => ({
   connectorsStatus: vi.fn(), connectorsCatalog: vi.fn(), connectorsCategories: vi.fn(), connectorsTools: vi.fn(),
@@ -23,6 +23,7 @@ const api = vi.hoisted(() => ({
   integrationsDisconnect: vi.fn(),
   integrationsSetToolEnabled: vi.fn(),
   integrationsSetToolsEnabled: vi.fn(),
+  integrationsApproveTool: vi.fn(),
   integrationsInventory: vi.fn(),
   core: vi.fn(), membersList: vi.fn(), membersSkillsImport: vi.fn(), membersSkillsList: vi.fn(),
 }));
@@ -88,6 +89,10 @@ const notes: ConnectionGroup = {
     { name: "create_page", description: "Create a page.", enabled: true, kind: "write" },
     { name: "delete_page", description: "Delete a page.", enabled: false, kind: "write" },
   ],
+};
+const HELD_TOOL: ConnectionTool = {
+  name: "count", description: "", enabled: false, kind: "write", title: null, held: true, fingerprint: "f1",
+  card: "「Notion」新增了工具「count」。\nCount the notes.\nmode: Which notes to count. [all | open]\nlabel = notes",
 };
 const custom: ConnectionGroup = {
   ...notes, id: "cu1", name: "Files", catalog_id: null, auth: "none", transport: "stdio", command: "npx", url: "", env: ["API_KEY"],
@@ -867,6 +872,27 @@ describe("the page of a connected app", () => {
     expect(html).not.toMatch(/<button(?:(?!<\/button>).)*<button/s);
   });
 
+  test("a tool the server added is held on the page with its card and one button, and is no part of the switches", () => {
+    const group = { ...notes, held_count: 1, tools: [...notes.tools, HELD_TOOL] };
+    const page = dom(groupPage("ab12", { groups: [group, custom] }));
+    const allow = page.querySelector('[data-conn="approve"]')!;
+    expect([allow.getAttribute("data-id"), allow.getAttribute("data-tool"), allow.getAttribute("data-fingerprint"), allow.textContent]).toEqual(["ab12", "count", "f1", "允許"]);
+    const held = allow.closest(".row")!;
+    expect(held.textContent).toContain("「Notion」新增了工具「count」。");
+    expect(held.textContent).toContain("mode: Which notes to count. [all | open]");
+    expect(held.querySelectorAll("br")).toHaveLength(3);
+    expect(held.querySelector('[role="switch"]')).toBeNull();
+    expect(texts(page, ".cs-kind .num")).toEqual(["1/2", "1/1"]);
+    expect(page.querySelector('[data-k="cs-count"]')!.textContent).toContain("2/3");
+    const open = dom(groupPage("ab12", { groups: [group, custom], toolsOpen: true }));
+    expect(open.querySelectorAll('[data-conn="tool"]')).toHaveLength(3);
+    expect(open.querySelectorAll('[data-conn="approve"]')).toHaveLength(1);
+    expect(dom(groupPage("cu1", { groups: [group, custom] })).querySelector('[data-conn="approve"]')).toBeNull();
+    const only = dom(groupPage("ab12", { groups: [{ ...group, tools: [HELD_TOOL], tool_count: 0, enabled_count: 0, write_count: 0, read_count: 0 }, custom] }));
+    expect(only.querySelectorAll('[data-conn="approve"]')).toHaveLength(1);
+    expect(only.querySelector('[data-conn="kind"]')).toBeNull();
+  });
+
   test("tools being read, or not to be read, say so and offer to read them again", () => {
     const loading = dom(groupPage("ab12", { groups: [{ ...notes, source: "composio", tools: [], tools_state: "loading" }, custom] }));
     expect(loading.querySelector('[role="status"]')!.textContent).toBe("讀取中…");
@@ -1585,6 +1611,18 @@ describe("what the dialog does", () => {
     expect(api.integrationsSetToolsEnabled).toHaveBeenCalledTimes(2);
     expect(api.integrationsSetToolEnabled).not.toHaveBeenCalled();
     expect(api.integrationsSetEnabled).not.toHaveBeenCalled(); c.reset();
+  });
+
+  test("allowing a held tool sends the version its card showed, and a tool that is not held sends nothing", async () => {
+    api.integrationsApproveTool.mockResolvedValue({});
+    api.toolsetsList.mockResolvedValue({ groups: [{ ...notes, held_count: 1, tools: [...notes.tools, HELD_TOOL] }, custom] });
+    const c = createConnections(host); await c.load();
+    c.click(button("approve", { id: "ab12", tool: "search", fingerprint: "f9" })); await settle();
+    expect(api.integrationsApproveTool).not.toHaveBeenCalled();
+    c.click(button("approve", { id: "ab12", tool: "count", fingerprint: "f1" })); await settle();
+    expect(api.integrationsApproveTool).toHaveBeenCalledTimes(1);
+    expect(api.integrationsApproveTool).toHaveBeenLastCalledWith("ab12", "count", "f1");
+    c.reset();
   });
 
   test("the page unfolds its list of tools and folds it again, and unfolds the latest actions", async () => {

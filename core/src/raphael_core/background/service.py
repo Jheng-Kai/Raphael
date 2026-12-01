@@ -2776,7 +2776,7 @@ class BackgroundService:
         member_id = task.member_id
         prefix = PREFIXES[language].question
         what = parenthesized(language, preview(card_arguments(ref.key, waiting.arguments)))
-        asked = phrase(language, "confirm_plugin", server=ref.server, tool=ref.name, what=what)
+        asked = phrase(language, "confirm_plugin", server=ref.server, tool=descriptor.tool.name if descriptor is not None else ref.name, what=what)
         if ref.server == "computer" and ref.name == "fill_card":
             from ..computer.vault_entries import payment_question
             asked = payment_question(waiting.arguments, language)
