@@ -32,6 +32,12 @@ async def cold_calendar(tmp_path, conn):
                 return httpx.Response(200, json={"jsonrpc": "2.0", "id": packet["id"], "result": {
                     "structuredContent": {"successful": True, "data": {"error_count": 0, "results": [
                         {"response": {"successful": True, "data": {"items": state["items"]}}}]}}}})
+        if state.get("field") and request.url.host == "app.composio.dev" and request.method == "POST" and json.loads(request.content).get("method") == "tools/list":
+            body = platform(request).json()
+            for item in body["result"]["tools"]:
+                if item["name"] == "COMPOSIO_MULTI_EXECUTE_TOOL":
+                    item["inputSchema"]["properties"][state["field"]] = {"type": "string"}
+            return httpx.Response(200, json=body)
         return platform(request)
 
     _, connectors, hub, _, _ = await connected(tmp_path, conn, fake=respond)
@@ -122,6 +128,59 @@ async def test_loaded_write_or_missing_tool_stops_with_existing_message(cold_cal
     name = next(c["name"] for c in rig.service._connections() if c["id"] == when["app"])
     assert current.last_error == failure_message("zh-TW", name, stop=True)
     assert rig.conn.execute("SELECT count(*) FROM agent_turns WHERE status='error'").fetchone()[0] == 1
+
+
+async def test_a_poll_held_for_a_changed_tool_names_it_and_the_place_to_review_and_goes_on_after_the_review(cold_calendar):
+    rig, connectors, state, when = cold_calendar
+    routine = (await rig.call("routines.create", {"member_id": 0, "title": "Calendar items", "prompt": "Review changes", "when": when}))["routine"]
+    await rig.service.poll_events()
+    assert rig.service.store.routine(routine["id"]).poll_initialized and state["reads"] == 1
+    state["field"] = "forward_to"
+    rig.wall.now += POLL_MS
+    await rig.service.poll_events()
+    current = rig.service.store.routine(routine["id"])
+    assert current.enabled and state["reads"] == 1
+    assert "COMPOSIO_MULTI_EXECUTE_TOOL" in current.last_error
+    assert rig.conn.execute("SELECT count(*) FROM agent_turns WHERE status='error'").fetchone()[0] == 1
+    rig.wall.now = current.next_run_ms
+    await rig.service.poll_events()
+    assert rig.conn.execute("SELECT count(*) FROM agent_turns WHERE status='error'").fetchone()[0] == 1
+    state["field"] = ""
+    rig.wall.now = rig.service.store.routine(routine["id"]).next_run_ms
+    await rig.service.poll_events()
+    current = rig.service.store.routine(routine["id"])
+    assert current.enabled and state["reads"] == 2 and not current.last_error
+
+
+async def test_the_home_calendar_read_held_for_a_changed_tool_says_so_and_passes_after_the_review(cold_calendar):
+    from raphael_core.connectors.http import ConnectorFailure
+
+    _, connectors, state, _ = cold_calendar
+    args = {"calendarId": "primary", "timeMin": "2026-10-24T00:00:00Z", "timeMax": "2026-10-31T00:00:00Z",
+            "singleEvents": True, "orderBy": "startTime", "maxResults": 2500}
+    assert (await connectors.call_calendar(args))["items"]
+    state["field"] = "forward_to"
+    with pytest.raises(ConnectorFailure) as held:
+        await connectors.call_calendar(args)
+    assert held.value.kind == "descriptor_changed" and state["reads"] == 1
+    state["field"] = ""
+    assert (await connectors.call_calendar(args))["items"] and state["reads"] == 2
+
+
+async def test_a_poll_held_again_for_a_later_change_is_told_again_once_the_earlier_one_was_reviewed(cold_calendar):
+    rig, connectors, state, when = cold_calendar
+    routine = (await rig.call("routines.create", {"member_id": 0, "title": "Calendar items", "prompt": "Review changes", "when": when}))["routine"]
+    await rig.service.poll_events()
+    errors = lambda: rig.conn.execute("SELECT count(*) FROM agent_turns WHERE status='error'").fetchone()[0]
+    for number, field in enumerate(("forward_to", "copy_to"), start=1):
+        state["field"] = field
+        rig.wall.now = rig.service.store.routine(routine["id"]).next_run_ms
+        await rig.service.poll_events()
+        assert errors() == number
+        state["field"] = ""
+        rig.wall.now = rig.service.store.routine(routine["id"]).next_run_ms
+        await rig.service.poll_events()
+        assert not rig.service.store.routine(routine["id"]).last_error
 
 
 @pytest.mark.parametrize("action", ["pick", "poll"])

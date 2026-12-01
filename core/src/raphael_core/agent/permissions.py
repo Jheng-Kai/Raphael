@@ -55,7 +55,7 @@ logger = logging.getLogger(__name__)
 # The only moves a card's state makes: from pending, and only once.
 STATES = ("pending", "allowed", "always", "denied", "expired", "cancelled")
 _COLUMNS = ("id, turn_id, member_id, conversation_id, source, kind, service, tool, summary, reason, digest, always,"
-            " language, state, created_at_ms, expires_at_ms, message, context_only")
+            " language, state, created_at_ms, expires_at_ms, message, context_only, descriptor_change")
 
 _MESSAGE_FIELDS = ("workspace", "to", "cc", "subject", "thread", "body")
 _MESSAGE_ALIASES = {
@@ -147,10 +147,13 @@ class PermissionCard:
     expires_at_ms: int
     message: dict[str, str] | None = None
     context_only: bool = False
+    descriptor_change: bool = False
 
     def view(self) -> dict:
         """The card as the window draws it."""
         kind = ("local_access" if self.kind == "app" else "local_command") if self.tool == "local_exec" and self.kind in ("app", "step") else self.kind
+        if self.descriptor_change:
+            kind = "tool_descriptor"
         return {"id": self.id, "source": self.source, "kind": kind, "service": self.service, "tool": self.tool,
                 "summary": self.summary, "reason": self.reason or None, "digest": self.digest, "always": self.always,
                 "state": self.state, "expires_at_ms": self.expires_at_ms,
@@ -161,7 +164,7 @@ def _card(row: sqlite3.Row) -> PermissionCard:
     return PermissionCard(row["id"], row["turn_id"], row["member_id"], row["conversation_id"], row["source"],
                           row["kind"], row["service"], row["tool"], row["summary"], row["reason"], row["digest"],
                           bool(row["always"]), row["language"], row["state"], row["created_at_ms"], row["expires_at_ms"],
-                          _message_fields(json.loads(row["message"])), bool(row["context_only"]))
+                          _message_fields(json.loads(row["message"])), bool(row["context_only"]), bool(row["descriptor_change"]))
 
 
 class PermissionCardStore:
@@ -175,15 +178,18 @@ class PermissionCardStore:
 
     def open(self, *, card_id: str, turn_id: int, member_id: int, conversation_id: int | None, source: str, kind: str,
              service: str, tool: str, summary: str, reason: str, digest: str, always: bool, language: str,
-             wait_ms: int, message: dict[str, str] | None = None, context_only: bool = False) -> PermissionCard:
+             wait_ms: int, message: dict[str, str] | None = None, context_only: bool = False,
+             descriptor_change: bool = False) -> PermissionCard:
         now = self._now_ms()
         with self._conn:
             self._conn.execute(
                 "INSERT OR IGNORE INTO permission_cards (id, turn_id, member_id, conversation_id, source, kind, service,"
-                " tool, summary, reason, digest, always, language, state, created_at_ms, updated_at_ms, expires_at_ms, message, context_only)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)",
+                " tool, summary, reason, digest, always, language, state, created_at_ms, updated_at_ms, expires_at_ms,"
+                " message, context_only, descriptor_change)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)",
                 (card_id, turn_id, member_id, conversation_id, source, kind, service, tool, summary, reason, digest,
-                 int(always), language, now, now, now + wait_ms if wait_ms else 0, json.dumps(_message_fields(message) or {}), int(context_only)))
+                 int(always), language, now, now, now + wait_ms if wait_ms else 0, json.dumps(_message_fields(message) or {}),
+                 int(context_only), int(descriptor_change)))
         return self.get(card_id)  # type: ignore[return-value]
 
     def expire_due(self) -> None:
@@ -278,10 +284,12 @@ class PermissionCards:
 
     def show(self, *, card_id: str, turn_id: int, member_id: int, conversation_id: int | None, source: str, kind: str,
              service: str, tool: str, summary: str, reason: str, digest: str, always: bool, language: str,
-             wait_ms: int, message: dict[str, str] | None = None, context_only: bool = False) -> PermissionCard:
+             wait_ms: int, message: dict[str, str] | None = None, context_only: bool = False,
+             descriptor_change: bool = False) -> PermissionCard:
         card = self.store.open(card_id=card_id, turn_id=turn_id, member_id=member_id, conversation_id=conversation_id,
                                source=source, kind=kind, service=service, tool=tool, summary=summary, reason=reason,
-                               digest=digest, always=always, language=language, wait_ms=wait_ms, message=message, context_only=context_only)
+                               digest=digest, always=always, language=language, wait_ms=wait_ms, message=message,
+                               context_only=context_only, descriptor_change=descriptor_change)
         self._changed(card)
         return card
 

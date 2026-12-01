@@ -10,6 +10,8 @@ import httpx
 import pytest
 
 from raphael_core.agent.narration import NarratedLoop
+from raphael_core.agent.ledger import Ledger
+from raphael_core.brain.spend import SpendTracker
 from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, OpenRouterError, TextCompletion
 from raphael_core.brain.providers.chatgpt import ChatGPTProvider, _input
 from raphael_core.brain.providers.clients import AnthropicProvider
@@ -269,6 +271,12 @@ def test_what_the_owner_refused_keeps_the_words_that_stop_a_retry():
 def test_a_failed_call_is_marked_with_why_and_never_reads_as_done():
     line = one_line("web_read", json.dumps({"url": "https://example.test"}), result_text("web_read", ToolOutcome(False, "timeout")))
     assert "FAILED, not done" in line and "timeout" in line and "read https" not in line
+
+
+def test_a_call_held_for_a_changed_tool_is_told_as_not_sent_and_not_as_a_failure():
+    shown = result_text("Notes 1", ToolOutcome(False, "descriptor_changed", "This tool changed since it was approved."))
+    assert "Not sent" in shown and "was not made" in shown
+    assert "Another way" not in shown and "failed" not in shown.lower()
 
 
 @pytest.mark.parametrize("outcome", [ResultClass.OUTCOME_UNKNOWN, ResultClass.DONE_READBACK_FAILED])
@@ -855,7 +863,7 @@ def test_an_answer_that_may_be_no_longer_shrinks_the_reply_and_not_the_conversat
     assert smaller_output(OpenRouterError(400, "bad_request", message), current) == smaller
 
 
-def narrated(chats, **overrides):
+def narrated(chats, conn, **overrides):
     calls = []
 
     async def chat_tools(**kwargs):
@@ -873,7 +881,7 @@ def narrated(chats, **overrides):
         return TextCompletion(CHECKPOINT.format(actions="1. READ a — fine"), "m", 0.0, 1, 1, 1, [])
 
     client = SimpleNamespace(chat_tools=chat_tools, chat_text=chat_text)
-    ledger = SimpleNamespace(add=lambda **kwargs: None, model=None)
+    ledger = Ledger(SpendTracker(conn))
     loop = NarratedLoop(client=client, model="m", ledger=ledger, language="en", plain=True, system="S", user="U",
                         tools=TOOLS, progress=lambda text: None, execute=execute, **overrides)
     return loop, calls
@@ -887,20 +895,20 @@ def said(text, *calls, prompt_tokens=100):
     return ChatTurn(text, made, "m", 0.0, prompt_tokens, 1, 1)
 
 
-async def test_a_turn_recovers_from_an_overflow_and_it_is_never_told_as_a_refusal():
+async def test_a_turn_recovers_from_an_overflow_and_it_is_never_told_as_a_refusal(conn):
     overflow = OpenRouterError(400, "bad_request", "This endpoint's maximum context length is 9000 tokens. Please reduce the length.")
-    loop, calls = narrated([said("", ("read_file", {"path": "a"})), overflow, said(json.dumps({"text": "done", "detail": ""}))], context_window=500_000)
+    loop, calls = narrated([said("", ("read_file", {"path": "a"})), overflow, said(json.dumps({"text": "done", "detail": ""}))], conn, context_window=500_000)
     outcome = await loop.run()
     assert outcome.status == "done"
     assert len([c for c in calls if "messages" in c]) == 3
     assert loop.last_failure is None
 
 
-async def test_a_turn_that_cannot_fit_fails_as_an_overflow():
+async def test_a_turn_that_cannot_fit_fails_as_an_overflow(conn):
     from raphael_core.agent.failure import AgentFailure
 
     overflow = lambda: OpenRouterError(400, "bad_request", "prompt is too long")  # noqa: E731
-    loop, _ = narrated([overflow() for _ in range(6)])
+    loop, _ = narrated([overflow() for _ in range(6)], conn)
     outcome = await loop.run()
     assert (outcome.kind, outcome.detail) == ("failed", CONTEXT_OVERFLOW)
     with pytest.raises(AgentFailure) as failure:
@@ -908,10 +916,10 @@ async def test_a_turn_that_cannot_fit_fails_as_an_overflow():
     assert failure.value.kind != "refused"
 
 
-async def test_oversize_initial_message_never_goes_to_provider():
+async def test_oversize_initial_message_never_goes_to_provider(conn):
     from raphael_core.agent.failure import AgentFailure
 
-    loop, calls = narrated([said('{"text":"done"}')], context_window=8_000)
+    loop, calls = narrated([said('{"text":"done"}')], conn, context_window=8_000)
     loop.user = "Please review the attachment. " + "large attachment excerpt " * 2_000
 
     outcome = await loop.run()
@@ -921,8 +929,8 @@ async def test_oversize_initial_message_never_goes_to_provider():
         loop.reply(outcome)
 
 
-async def test_unknown_window_sends_a_large_first_message_with_the_full_reply_budget():
-    loop, calls = narrated([said('{"text":"done"}')], context_window=None)
+async def test_unknown_window_sends_a_large_first_message_with_the_full_reply_budget(conn):
+    loop, calls = narrated([said('{"text":"done"}')], conn, context_window=None)
     loop.user = "Please review. " + "attachment excerpt " * 8_500
     assert total_tokens([{"content": loop.user}]) >= 40_000
 
@@ -935,9 +943,9 @@ async def test_unknown_window_sends_a_large_first_message_with_the_full_reply_bu
 
 
 @pytest.mark.parametrize("dense", [False, True])
-async def test_window_headroom_absorbs_input_estimate_error(dense):
+async def test_window_headroom_absorbs_input_estimate_error(conn, dense):
     window = 32_000 if dense else 8_000
-    loop, _ = narrated([], context_window=window)
+    loop, _ = narrated([], conn, context_window=window)
     loop.system = "S"
     loop.tools = []
     if dense:
@@ -964,12 +972,12 @@ async def test_window_headroom_absorbs_input_estimate_error(dense):
     assert prompt_tokens + budgets[0] <= window
 
 
-async def test_last_tool_result_leaves_a_shorter_reply_instead_of_stopping():
+async def test_last_tool_result_leaves_a_shorter_reply_instead_of_stopping(conn):
     async def execute(*_):
         return ToolOutcome(True, content="A short receipt.")
 
     reply = said("Checking.", ("read_file", {"path": "ledger.md"}), prompt_tokens=7_200)
-    loop, calls = narrated([reply, said('{"text":"done"}')], context_window=8_000)
+    loop, calls = narrated([reply, said('{"text":"done"}')], conn, context_window=8_000)
     loop.execute = execute
 
     outcome = await loop.run()
@@ -985,8 +993,8 @@ async def test_last_tool_result_leaves_a_shorter_reply_instead_of_stopping():
     (128_000, 94_000, 8_192, 12_500),
     (1_000_000, 499_000, 8_192, 12_500),
 ])
-async def test_compaction_leaves_room_for_the_reply_and_next_result(window, before_fold, reply, next_result):
-    loop, calls = narrated([said('{"text":"done"}')], context_window=window)
+async def test_compaction_leaves_room_for_the_reply_and_next_result(conn, window, before_fold, reply, next_result):
+    loop, calls = narrated([said('{"text":"done"}')], conn, context_window=window)
     loop.system = "System"
     messages = opened()
     used = total_tokens(messages)
@@ -1008,26 +1016,26 @@ async def test_compaction_leaves_room_for_the_reply_and_next_result(window, befo
     assert total_tokens(sent["messages"]) + sent["max_tokens"] + next_result < window
 
 
-async def test_max_tokens_too_large_is_asked_again_with_less_and_the_conversation_stays():
+async def test_max_tokens_too_large_is_asked_again_with_less_and_the_conversation_stays(conn):
     too_much = OpenRouterError(400, "bad_request", "max_tokens: 4000 > 1000, which is the maximum allowed number of output tokens")
-    loop, calls = narrated([too_much, said(json.dumps({"text": "done", "detail": ""}))])
+    loop, calls = narrated([too_much, said(json.dumps({"text": "done", "detail": ""}))], conn)
     outcome = await loop.run()
     assert outcome.status == "done"
     assert [c["max_tokens"] for c in calls] == [8192, 1000 - 64]
     assert calls[0]["messages"] == calls[1]["messages"]
 
 
-async def test_the_real_usage_of_a_turn_decides_when_it_shrinks():
+async def test_the_real_usage_of_a_turn_decides_when_it_shrinks(conn):
     # Three results of 12,000 characters are about 9,000 tokens: nothing to do on a large window...
     answers = lambda tokens: [said("", ("read_file", {"path": f"f{n}"}), prompt_tokens=tokens) for n in range(3)]  # noqa: E731
     final = said(json.dumps({"text": "done", "detail": ""}))
-    loop, calls = narrated([*answers(5_000), final], context_window=200_000)
+    loop, calls = narrated([*answers(5_000), final], conn, context_window=200_000)
     await loop.run()
     assert not any("summary" in call for call in calls)
     assert plain_text(calls[-1]["messages"]).count("r" * 12_000) == 3
     # ...and when the provider says the prompt is near the window, the old results give way.
     final = said(json.dumps({"text": "done", "detail": ""}))
-    loop, calls = narrated([*answers(180_000), final], context_window=200_000)
+    loop, calls = narrated([*answers(180_000), final], conn, context_window=200_000)
     await loop.run()
     assert any("summary" in call for call in calls)
     assert plain_text(calls[-1]["messages"]).count("r" * 12_000) == 1
@@ -1121,7 +1129,7 @@ async def test_all_tool_rounds_keep_native_reasoning_before_a_checkpoint(provide
     ("claude-sonnet-4-5", 32_000, 10_351, 2_351),
     ("claude-sonnet-4-6", 32_000, 10_048, None),
 ])
-async def test_anthropic_thinking_gets_a_budget_above_the_reply(model, window, max_tokens, thinking):
+async def test_anthropic_thinking_gets_a_budget_above_the_reply(conn, model, window, max_tokens, thinking):
     requests = []
 
     def respond(request):
@@ -1130,7 +1138,7 @@ async def test_anthropic_thinking_gets_a_budget_above_the_reply(model, window, m
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
         client = AnthropicProvider("anthropic", "https://example.com", lambda: "fixture", http=http)
-        loop = NarratedLoop(client=client, model=model, ledger=SimpleNamespace(add=lambda **_: None),
+        loop = NarratedLoop(client=client, model=model, ledger=Ledger(SpendTracker(conn)),
                             language="en", plain=True, system="S", user="U", tools=[],
                             progress=lambda _: None, execute=None, context_window=window, reasoning_effort="high")
         loop.messages = opened()
@@ -1147,7 +1155,7 @@ async def test_anthropic_thinking_gets_a_budget_above_the_reply(model, window, m
         assert request["thinking"] == {"type": "enabled", "budget_tokens": thinking}
 
 
-async def test_compacted_anthropic_thinking_tool_round_is_still_accepted():
+async def test_compacted_anthropic_thinking_tool_round_is_still_accepted(conn):
     signed = {"type": "thinking", "thinking": "Consider the latest receipt.", "signature": "fixture-signature"}
     redacted = {"type": "redacted_thinking", "data": "fixture-redacted"}
     call = {"type": "tool_use", "id": "toolu_signed", "name": "read_file", "input": {"path": "receipt.md"}}
@@ -1171,7 +1179,7 @@ async def test_compacted_anthropic_thinking_tool_round_is_still_accepted():
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
         client = AnthropicProvider("anthropic", "https://example.com", lambda: "fixture", http=http)
-        loop = NarratedLoop(client=client, model="claude-sonnet-4-5", ledger=SimpleNamespace(add=lambda **_: None),
+        loop = NarratedLoop(client=client, model="claude-sonnet-4-5", ledger=Ledger(SpendTracker(conn)),
                             language="en", plain=True, system="S", user="U", tools=TOOLS,
                             progress=lambda _: None, execute=execute, context_window=8_000, reasoning_effort="low")
         loop.messages = opened(*rounds(4, body="plain " * 550))
@@ -1187,7 +1195,7 @@ async def test_compacted_anthropic_thinking_tool_round_is_still_accepted():
         assert request["thinking"]["budget_tokens"] < request["max_tokens"] <= 3_024
 
 
-async def test_compacted_responses_round_keeps_reasoning_for_the_surviving_result():
+async def test_compacted_responses_round_keeps_reasoning_for_the_surviving_result(conn):
     assistant, result = responses_round(100, size=100)
     reasoning, surviving = assistant["responses_output"]
     assistant["responses_output"].append({**surviving, "id": "fc_missing", "call_id": "c_missing"})
@@ -1215,7 +1223,7 @@ async def test_compacted_responses_round_keeps_reasoning_for_the_surviving_resul
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
         auth = SimpleNamespace(access_token=access_token, session=lambda: None, check_session=lambda _: None,
                                http=lambda: http, model_rows=[])
-        loop = NarratedLoop(client=ChatGPTProvider(auth), model="chosen-model", ledger=SimpleNamespace(add=lambda **_: None),
+        loop = NarratedLoop(client=ChatGPTProvider(auth), model="chosen-model", ledger=Ledger(SpendTracker(conn)),
                             language="en", plain=True, system="S", user="U", tools=TOOLS,
                             progress=lambda _: None, execute=execute, context_window=32_000)
         loop.messages = messages

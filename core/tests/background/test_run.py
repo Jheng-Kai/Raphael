@@ -129,6 +129,18 @@ async def stop_of(awaitable):
     return error.value.data["stop"], error.value.data["detail"]
 
 
+async def test_a_changed_descriptor_is_refused_when_the_task_has_nobody_to_ask(rig, plugins, calls):
+    from integrations import fake_server
+
+    await plugins.connect(look="T1")
+    rig.resnap()
+    assert not rig.run.can_wait
+    plugins.servers.by_name["Notes"] = fake_server.build(describe="Find a note by topic.")
+    result = await rig.tool("Notes__look", {"topic": "tea"})
+    assert calls == []
+    assert not result["ok"] and result["kind"] == "descriptor_changed"
+
+
 # --- the model ------------------------------------------------------------------------------------
 
 
@@ -371,7 +383,7 @@ async def test_a_plugin_turned_off_after_the_snapshot_is_refused(rig, calls):
     assert rig.audit()[0][4:] == ("blocked", rig.task_id)
 
 
-async def test_a_tool_the_server_describes_differently_after_the_snapshot_is_still_on(rig, calls):
+async def test_a_refreshed_descriptor_still_requires_approval_after_the_snapshot(rig, calls):
     server = await rig.plugins.connect(look="T0")
     rig.resnap()
     from integrations import fake_server
@@ -379,7 +391,8 @@ async def test_a_tool_the_server_describes_differently_after_the_snapshot_is_sti
     rig.plugins.servers.by_name["Notes"] = fake_server.build(describe="Now it does something else entirely.")
     await rig.plugins.rpc.call("integrations.refresh", {"id": server})  # the user reads the tools again
     reply = await rig.tool("Notes__look", {"topic": "x"})
-    assert reply["ok"] is True and calls == ["look"]  # a tool is on until the user turns it off
+    assert reply["ok"] is False and calls == []
+    assert "descriptor_changed" == reply["kind"]
 
 
 async def test_a_tool_that_needs_a_yes_is_not_called_by_a_run_that_cannot_wait(rig, calls):

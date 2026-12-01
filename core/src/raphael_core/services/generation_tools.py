@@ -73,11 +73,11 @@ class GenerationTools:
     def tier_for_call(self, key, arguments):
         return self.tier_of(key) if key.startswith("mcp:media/") else self.delegate.tier_for_call(key, arguments)
 
-    def kind_of(self, server, name):
-        return "write" if server == "media" else self.delegate.kind_of(server, name)
+    def kind_of(self, server, name, **live):
+        return "write" if server == "media" else self.delegate.kind_of(server, name, **live)
 
-    def kind_for_call(self, server, name, arguments):
-        return self.kind_of(server, name) if server == "media" else self.delegate.kind_for_call(server, name, arguments)
+    def kind_for_call(self, server, name, arguments, **live):
+        return self.kind_of(server, name) if server == "media" else self.delegate.kind_for_call(server, name, arguments, **live)
 
     def record_unrun(self, key, *, outcome, task_id=None):
         if key.startswith("mcp:media/"):

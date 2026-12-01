@@ -35,6 +35,7 @@ export interface HomeOverview {
   calendar_days?: string[];
   calendar_events?: HomeItem[];
   calendar_google?: GoogleCalendarState;
+  calendar_note?: string;
   calendar_items?: HomeItem[];
   calendar_counts?: Record<string, number>;
   counts: { today: number; reports: number; calendar: number };

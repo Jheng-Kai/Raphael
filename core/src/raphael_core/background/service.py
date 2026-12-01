@@ -332,6 +332,8 @@ class _Paused:
     answer: tuple[bool, Approval | None] | None = None
     # Nobody answered in time: the call is not made and the task goes on without it (`BackgroundService._expire`).
     expired: bool = False
+    # The run that paused: it may still be closing its connection when the owner answers, and its end concludes nothing.
+    carrier: asyncio.Future | None = None
 
 
 def continued(messages: Sequence[dict], waiting_call: str, content: str) -> list[dict]:
@@ -2125,7 +2127,7 @@ class BackgroundService:
             self._queue.remove(task_id)
             running = asyncio.ensure_future(self._carry_out(task_id))
             self._active[task_id] = (running, task.member_id)
-            running.add_done_callback(lambda _, task_id=task_id: self._over(task_id))
+            running.add_done_callback(lambda future, task_id=task_id: self._over(task_id, future))
 
     def _delegate_parallel(self) -> int:
         """How many places the sub-workers may fill now: the owner's setting, read each time."""
@@ -2157,11 +2159,16 @@ class BackgroundService:
         except RuntimeError:
             pass
 
-    def _over(self, task_id: int) -> None:
-        active = self._active.pop(task_id, None)
+    def _over(self, task_id: int, future: asyncio.Future) -> None:
+        active = self._active.get(task_id)
+        if active is None or active[0] is not future:
+            self._ensure_pump()
+            return
+        del self._active[task_id]
         task = self._store.get(task_id)
-        if active and task and (task.state == RUNNING or task.state == QUEUED and task_id not in self._queue) and not self._closing:
-            future = active[0]
+        paused = self._paused.get(task_id)
+        if (task and (task.state == RUNNING or task.state == QUEUED and task_id not in self._queue)
+                and not self._closing and (paused is None or paused.carrier is not future)):
             if not future.cancelled():
                 future.exception()
             prefix, text = _interrupted_report(task.language, self._store.tool_steps(task.id))
@@ -2949,19 +2956,26 @@ class BackgroundService:
         language = task.language
         remaining = run.remaining_s()
         ref = waiting.ref
-        action = Action(ref.key, dict(waiting.arguments))
+        descriptor = waiting.screening.descriptor
+        action = Action(ref.key, dict(waiting.arguments),
+                        descriptor=descriptor.fingerprint if descriptor else "",
+                        descriptor_approval=descriptor is not None,
+                        descriptor_shape=descriptor.shape if descriptor else "")
         local = is_local(ref.key)
         pending = self._questions.open(task.session_id, task.turn_id or 0, action, waiting.tier, language,
                                        wait_s=BACKGROUND_WAIT_S if local else None)
         member_id = task.member_id
         prefix = PREFIXES[language].question
         what = parenthesized(language, preview(card_arguments(ref.key, waiting.arguments)))
-        asked = phrase(language, "confirm_plugin", server=ref.server, tool=ref.name, what=what)
+        asked = phrase(language, "confirm_plugin", server=ref.server, tool=descriptor.tool.name if descriptor is not None else ref.name, what=what)
         if ref.server == "computer" and ref.name == "fill_card":
             from ..computer.vault_entries import payment_question
             asked = payment_question(waiting.arguments, language)
         if ref.name == "routine_delete" and self._team is not None:
             asked = self._team.admin_confirmation(ref.name, waiting.arguments, language)
+        if descriptor is not None:
+            from ..integrations.descriptor import descriptor_question
+            asked = descriptor_question(language, ref.server, descriptor, asked)
         text = asked_with(language, waiting.screening, asked)
         if local:
             text = with_ui_words({"en": "Local commands", "zh-TW": "本機指令", "ja": "ローカルコマンド"}).get(language, "Local commands")
@@ -2983,8 +2997,10 @@ class BackgroundService:
             self._questions.resolve(pending.id, False)
             self._conclude_run(task, run, {"status": "interrupted"})
             return
+        carrying = self._active.get(task.id)
         self._paused[task.id] = _Paused(
-            task.id, run, list(reply["messages"]), waiting, pending, member_id, remaining
+            task.id, run, list(reply["messages"]), waiting, pending, member_id, remaining,
+            carrier=None if carrying is None else carrying[0],
         )
         self._arm_expiry()
         logger.info(
@@ -3079,6 +3095,11 @@ class BackgroundService:
                     "summary": paused.waiting.arguments.get("command", ""), "reason": str(paused.waiting.arguments.get("cwd") or Path.home()),
                     "digest": paused.pending.digest, "always": first and not paused.run._memory_untrusted,
                     "state": "pending", "expires_at_ms": q.expires_at_ms}
+            elif paused.waiting.screening.descriptor is not None:
+                ref = paused.waiting.ref
+                view["permission"] = {"id": q.id, "source": "background", "kind": "tool_descriptor",
+                    "service": ref.server, "tool": ref.name, "summary": q.text, "digest": paused.pending.digest,
+                    "always": False, "state": "pending", "expires_at_ms": q.expires_at_ms}
             views.append(view)
         return views
 
@@ -3182,7 +3203,7 @@ class BackgroundService:
                 self._settings.set("local_commands_mode", "never")
             self._settings.set("local_commands_seen", True)
         waiting = paused.waiting
-        effect = paused.run.effect_for(waiting.ref, waiting.arguments, waiting.receipt_id) if state == "approved" else None
+        effect = paused.run.effect_for(waiting.ref, waiting.arguments, waiting.receipt_id, waiting.live) if state == "approved" else None
         paused.answer = (state == "approved", resolution.approval)
         try:
             if effect is not None:

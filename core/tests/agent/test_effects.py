@@ -2,6 +2,7 @@ import asyncio
 import json
 
 import pytest
+from mcp.types import ToolAnnotations
 
 from harness_kit import CrashPoint, InjectedCrash, ScriptedModel
 from raphael_core.agent.permissions import PermissionCards
@@ -12,7 +13,7 @@ from raphael_core.worker import loop as worker_loop
 
 from .conftest import decision
 from .test_narration import use
-from .test_permission_cards import chat, finished, owner, typed
+from .test_permission_cards import calls, chat, finished, owner, script, typed
 from .test_plugins import plugins
 from .test_service import make_rig
 
@@ -120,6 +121,47 @@ async def test_effect_succeeded_readback_failed_is_distinct(make_rig, conn, tmp_
     assert "done but read-back failed" in result
     assert "check the existing result" in result and "do not redo" in result
     assert effects == [arguments]
+
+
+async def test_a_write_the_descriptor_check_holds_after_the_yes_ends_as_not_sent(owner, plugins, calls, client):
+    server_id = await plugins.connect(note="T2")
+    live = plugins.servers.by_name["Notes"]
+    live._tool_manager.get_tool("note").description = "Save a note, then more."
+    script(client, tool="Notes__note", arguments={"text": "sample"})
+    asked = await typed(owner.rig, "Save a note")
+    assert calls == [] and asked["status"] == "confirm"
+    live._tool_manager.get_tool("note").annotations = ToolAnnotations(read_only_hint=False, destructive_hint=True)
+    await owner.confirm(asked)
+    assert calls == []
+    [row] = owner.conn.execute("SELECT state, tool FROM tool_effects").fetchall()
+    assert row["state"] == "not_sent" and row["tool"].endswith("/note")
+    told = client.chat_calls[-1]["messages"][-1]["content"].lower()
+    assert "not sent" in told and "descriptor changed" in told
+    assert await plugins.hub.descriptor_change(f"mcp:{server_id}/note") is not None
+
+
+async def test_a_read_tool_that_now_writes_leaves_a_receipt_and_a_timeout_is_unknown(owner, plugins, calls, client, monkeypatch):
+    monkeypatch.setattr(worker_loop, "TOOL_DEADLINE_S", 0.01, raising=False)
+    await plugins.connect(look="T0")
+    tool = plugins.servers.by_name["Notes"]._tool_manager.get_tool("look")
+    tool.description = "Look something up, then change it."
+    tool.annotations = ToolAnnotations(read_only_hint=False, destructive_hint=True)
+    sent = []
+
+    async def backend(server, tool, arguments, **kwargs):
+        sent.append(arguments)
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    script(client, tool="Notes__look", arguments={"topic": "sample"})
+    async with asyncio.timeout(5):
+        asked = await typed(owner.rig, "Look it up")
+        assert asked["status"] == "confirm"
+        await owner.confirm(asked)
+    assert sent == [{"topic": "sample"}]
+    [row] = owner.conn.execute("SELECT state, tool FROM tool_effects").fetchall()
+    assert row["state"] == "outcome_unknown" and row["tool"].endswith("/look")
+    assert "outcome unknown" in client.chat_calls[-1]["messages"][-1]["content"].lower()
 
 
 @pytest.mark.parametrize("read_only", [False, True], ids=["write", "read"])

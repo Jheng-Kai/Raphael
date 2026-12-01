@@ -71,10 +71,11 @@ class NotApproved(Exception):
     """An action at T2 or above was about to run without a yes for it."""
 
 
-def action_digest(tool: str, args: Mapping[str, Any]) -> str:
-    """The digest of an action: the hash of its tool and exactly what it is given, however the arguments
-    are ordered. It is what a yes is for (`Approval.digest`) and what a card shows the owner has seen."""
-    body = json.dumps({"tool": tool, "args": args}, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
+def action_digest(tool: str, args: Mapping[str, Any], descriptor: str = "") -> str:
+    bound = {"tool": tool, "args": args}
+    if descriptor:
+        bound["descriptor"] = descriptor
+    body = json.dumps(bound, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
@@ -85,11 +86,16 @@ class Action:
 
     tool: str
     args: Mapping[str, Any] = field(default_factory=dict)
+    descriptor: str = ""
+    descriptor_approval: bool = False
+    descriptor_shape: str = ""
+    descriptor_seen: bool = True
+    live: Any = None
 
     @property
     def digest(self) -> str:
         """The digest of what this action is now (its arguments may have been changed since a yes)."""
-        return action_digest(self.tool, self.args)
+        return action_digest(self.tool, self.args, self.descriptor)
 
 
 _MINT = object()
@@ -186,7 +192,7 @@ class ToolRegistry:
         and `approval` is not a yes for this very action that has not been used, and whose digest
         is still the action's: an action whose inputs changed after the question was asked is not
         the one that was said yes to. The approval is spent by the check."""
-        if not self.needs_confirmation(action.tool, action.args):
+        if not self.needs_confirmation(action.tool, action.args) and not action.descriptor_approval:
             return
         if not isinstance(approval, Approval) or approval.action is not action or approval.spent:
             raise NotApproved(f"{action.tool} needs a yes")

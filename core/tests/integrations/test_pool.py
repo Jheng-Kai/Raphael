@@ -105,14 +105,18 @@ async def test_a_tool_the_server_does_not_have_is_gone_and_the_connection_stays(
     assert len(servers.opened) == 1
 
 
-async def test_a_tool_described_differently_is_given_back_by_the_call_that_opened_the_connection(
-    connector, servers, notes, pool
+async def test_a_warm_connection_checks_the_current_descriptor_before_each_call(
+    connector, servers, notes, pool, calls
 ):
     mine = pool()
-    first = await connector.call_tool(notes, "look", {"topic": "a"}, expected="old", pool=mine)
-    assert first.fresh is not None and first.fresh.name == "look"  # read just now, for this call
-    again = await connector.call_tool(notes, "look", {"topic": "a"}, expected="old", pool=mine)
-    assert again.fresh is None  # the list of a connection that has been open may be older
+    look = next(tool for tool in await connector.list_tools(notes) if tool.name == "look")
+    first = await connector.call_tool(notes, "look", {"topic": "a"}, expected=look.fingerprint, pool=mine)
+    assert first.text == "found a"
+    servers.by_name["Notes"]._tool_manager.get_tool("look").description = "Find notes by topic."
+    again = await connector.call_tool(notes, "look", {"topic": "b"}, expected=look.fingerprint, pool=mine)
+    assert calls == ["look"]
+    assert again.kind == "descriptor_changed" and again.fresh.description == "Find notes by topic."
+    assert len(servers.opened) == 2
 
 
 async def test_a_tool_that_says_it_failed_is_an_outcome_and_the_connection_stays(

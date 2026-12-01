@@ -2649,7 +2649,32 @@ COMMIT;
 """
 
 
-_MIGRATIONS[111] = migrate_summary_progress
+_MIGRATIONS[111] = """
+BEGIN;
+ALTER TABLE spend ADD COLUMN request_id TEXT;
+ALTER TABLE spend ADD COLUMN estimated INTEGER NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX spend_request_id ON spend(request_id);
+CREATE TABLE pending_spend (
+    request_id TEXT PRIMARY KEY,
+    created_at_ms INTEGER NOT NULL,
+    estimate TEXT NOT NULL,
+    receipt TEXT,
+    sent INTEGER NOT NULL DEFAULT 0
+);
+PRAGMA user_version = 111;
+COMMIT;
+"""
+
+
+_MIGRATIONS[112] = """
+BEGIN;
+ALTER TABLE permission_cards ADD COLUMN descriptor_change INTEGER NOT NULL DEFAULT 0;
+PRAGMA user_version = 112;
+COMMIT;
+"""
+
+
+_MIGRATIONS[113] = migrate_summary_progress
 
 
 LATEST_VERSION = max(_MIGRATIONS)
@@ -2840,7 +2865,7 @@ def _check_existing_database(path: Path) -> bool:
     return True
 
 
-def connect(path: Path | str) -> sqlite3.Connection:
+def connect(path: Path | str, *, reconcile_spend: bool = False) -> sqlite3.Connection:
     """Open the database at `path` (":memory:" works) with its schema in place.
 
     Rows come back as sqlite3.Row. A file database runs in WAL mode.
@@ -2859,6 +2884,10 @@ def connect(path: Path | str) -> sqlite3.Connection:
         conn.execute("PRAGMA journal_mode=WAL")
         migrate(conn)
         conn.set_progress_handler(None, 0)
+        if reconcile_spend:
+            from .spend import SpendTracker
+
+            SpendTracker(conn).reconcile()
     except BaseException as error:
         if conn is not None:
             conn.close()

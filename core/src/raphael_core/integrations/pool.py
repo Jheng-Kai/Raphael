@@ -1,15 +1,6 @@
 """A pool of MCP connections: the calls of one job go through one connection each server, opened
 at the first call and closed when the job is over.
 
-Without a pool every call starts the server (npx, say, for a few seconds), lists its tools and
-stops it. A background task that calls three tools of one server would do that three times; with a
-pool it does it once.
-
-- **One owner task for each connection.** The SDK's streams and task groups (anyio) must be entered
-  and left in the same asyncio task, and the tasks that make the calls are not the same from one
-  call to the next (`TaskRun` runs each in a task of its own so that it can be cancelled). So a
-  connection is owned by a task of its own that opens the client, reads the tool list once, serves
-  the calls that arrive in its inbox, and closes the client when it ends.
 - **The owner is stopped through an anyio cancel scope, never with `Task.cancel()`.** The SDK stops
   a stdio server (closes its stdin, waits for it, kills it, closes its output) in a scope shielded
   from anyio's cancellation, and drains the server's output in another until that output is
@@ -34,10 +25,6 @@ pool it does it once.
   for two minutes, so that a second question about the same service is quick), and when a call on
   it failed in a way that may have broken it. Closing the pool waits for the servers to be stopped,
   for up to `STOP_WAIT_S`, even when the close itself is cancelled.
-- **The tools** are read when the connection is opened and kept; a tool that is not in the list is
-  `gone`. A server that says its tools changed is not listened to: the next job opens a new
-  connection and reads them again.
-
 A failure is a `McpFailure` or what the SDK raised, to be turned into a kind by the connector
 (`client._failure`). Nothing here logs a command, an address, an argument or a result.
 """
@@ -51,8 +38,7 @@ from typing import Any
 
 import anyio  # the SDK's own (`mcp` depends on it): its cancel scopes are what its shields hold off
 
-from .client import McpFailure, call_on_transport
-from .config import ToolRecord
+from .client import McpFailure
 
 # What the owner of a connection is told in its inbox besides a call.
 _IDLE = object()
@@ -64,16 +50,13 @@ _STOP = object()
 STOP_WAIT_S = 10.0
 
 OpenClient = Callable[[], AbstractAsyncContextManager[Any]]
-ListTools = Callable[[Any], Awaitable[list[ToolRecord]]]
+Request = Callable[[Any], Awaitable[Any]]
 
 
 @dataclass(eq=False)
 class _Call:
-    tool: str
-    arguments: dict[str, Any]
+    request: Request
     future: "asyncio.Future[Any]"
-    metadata: dict
-    on_dispatch: Callable[[], None] | None
 
 
 class _Connection:
@@ -82,23 +65,19 @@ class _Connection:
     def __init__(
         self,
         open_client: OpenClient,
-        list_tools: ListTools,
         idle_s: float | None,
         on_end: Callable[["_Connection"], None],
     ) -> None:
         loop = asyncio.get_running_loop()
         self._open = open_client
-        self._list = list_tools
         self._idle_s = idle_s
         self._on_end = on_end
         self.inbox: asyncio.Queue[Any] = asyncio.Queue()
         self.ready: asyncio.Future[None] = loop.create_future()
         # The failure to open is given to whoever waits for the connection; nobody may be left.
         self.ready.add_done_callback(lambda f: f.cancelled() or f.exception())
-        self.tools: list[ToolRecord] = []
         self.closed = False
         self._calls: set[_Call] = set()  # the calls being made
-        self.served = 0  # the calls given to this connection
         # How `close` stops the owner (see the module): the owner's cancel scope, once it runs, and
         # whether it was asked to stop before it did.
         self._scope: anyio.CancelScope | None = None
@@ -124,11 +103,8 @@ class _Connection:
             self._settle()
 
     async def _serve(self) -> None:
-        """Open the client, read its tools, and make the calls of the inbox until told to stop or
-        idle long enough; the client is closed on the way out."""
         loop = asyncio.get_running_loop()
         async with self._open() as client:
-            self.tools = await self._list(client)
             self.ready.set_result(None)
             making: set[asyncio.Task[None]] = set()
             try:
@@ -169,7 +145,7 @@ class _Connection:
         try:
             if item.future.done():
                 return
-            result = await call_on_transport(client, item.tool, item.arguments, item.metadata, item.on_dispatch)
+            result = await item.request(client)
         except asyncio.CancelledError:
             if not item.future.done():
                 item.future.set_exception(McpFailure("cancelled"))
@@ -238,46 +214,28 @@ class McpPool:
             if held is connection:
                 del self._connections[key]
 
-    def _connection(self, key: str, open_client: OpenClient, list_tools: ListTools) -> _Connection:
+    def _connection(self, key: str, open_client: OpenClient) -> _Connection:
         held = self._connections.get(key)
         if held is None or held.closed:
-            held = _Connection(open_client, list_tools, self._idle_s, self._ended)
+            held = _Connection(open_client, self._idle_s, self._ended)
             self._connections[key] = held
             self._tasks.add(held.task)
             held.task.add_done_callback(self._tasks.discard)
         return held
 
-    async def call(
-        self,
-        key: str,
-        open_client: OpenClient,
-        list_tools: ListTools,
-        tool: str,
-        arguments: dict[str, Any],
-        *,
-        meta: dict | None = None,
-        on_dispatch: Callable[[], None] | None = None,
-    ) -> tuple[Any, ToolRecord, list[ToolRecord] | None]:
-        """Call `tool` of the server `key` through its connection (opened if there is none): the
-        client's result, the tool as the server described it when the connection was opened, and,
-        for the first call of the connection only, the whole list read when it opened (it was read
-        for this call, so it is not older than anything saved; the list of a connection that has
-        been open for other calls may be).
-        `McpFailure("gone")` for a tool the server does not have. Whatever ends the call early (a
-        cancel, a time-out) closes the connection."""
+    def has_connection(self, key: str) -> bool:
+        held = self._connections.get(key)
+        return held is not None and not held.closed
+
+    async def run(self, key: str, open_client: OpenClient, request: Request) -> Any:
         if self._closed:
             raise McpFailure("gone")
-        connection = self._connection(key, open_client, list_tools)
+        connection = self._connection(key, open_client)
         try:
             await asyncio.shield(connection.ready)
-            current = next((t for t in connection.tools if t.name == tool), None)
-            if current is None:
-                raise McpFailure("gone")
-            first = connection.served == 0
-            connection.served += 1
             future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
-            connection.inbox.put_nowait(_Call(tool, arguments, future, {"meta": meta} if meta else {}, on_dispatch))
-            return await future, current, list(connection.tools) if first else None
+            connection.inbox.put_nowait(_Call(request, future))
+            return await future
         except asyncio.CancelledError:
             connection.close()
             with contextlib.suppress(Exception, asyncio.CancelledError):

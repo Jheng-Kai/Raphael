@@ -25,10 +25,62 @@ def use(name, arguments):
     return ("use_tool", {"name": name, "arguments": arguments})
 
 
-async def typed(rig, text="Check the time", member_id=0):
+async def typed(rig, text="Check the time", member_id=0, language="en"):
     rig.typed_count = getattr(rig, "typed_count", 0) + 1
     session = "live" if rig.typed_count == 1 else f"live-{rig.typed_count}"
-    return await rig.call("agent.ask", {"session_id": session, "text": text, "ui_language": "en", "source": "app", "member_id": member_id})
+    return await rig.call("agent.ask", {"session_id": session, "text": text, "ui_language": language, "source": "app", "member_id": member_id})
+
+
+async def test_repeated_owner_tool_loop_escalates_after_warning(make_rig, client, conn):
+    rig = make_rig()
+    conn.executescript("""
+        CREATE TEMP TABLE terminal_updates (turn_id INTEGER, status TEXT, detail TEXT);
+        CREATE TEMP TRIGGER capture_terminal AFTER UPDATE ON agent_turns
+        WHEN OLD.status = 'running' OR NEW.status IN ('done', 'error')
+        BEGIN
+            INSERT INTO terminal_updates VALUES (NEW.id, NEW.status, NEW.detail);
+        END;
+    """)
+    client.chats = [
+        *[chat("", ("local_time", {})) for _ in range(7)],
+        chat('{"prefix": "Answer", "text": "Everything is done."}'),
+    ]
+
+    result = await typed(rig)
+    assert "repeated the same step" in result["text"].lower()
+    assert "time" in result["text"].lower()
+    assert len(client.chat_calls) == 5
+    contents = [message.get("content") for message in client.chat_calls[-1]["messages"]]
+    assert sum("identical calls in a row" in text for text in contents if isinstance(text, str)) == 1
+    [turn] = await rig.turns()
+    assert turn["status"] == "error"
+    assert [tuple(row) for row in conn.execute(
+        "SELECT turn_id, status, detail FROM terminal_updates WHERE status <> 'running'"
+    )] == [(turn["id"], "error", "tool_loop")]
+    assert sum(m["kind"] == "reply" and "repeated the same step" in m["text"].lower() for m in turn["messages"]) == 1
+
+
+@pytest.mark.parametrize(("language", "question", "words"), [
+    ("zh-TW", "現在幾點？", "重複"),
+    ("ja", "今何時ですか", "繰り返し"),
+    ("de", "Wie spät ist es?", "wiederhol"),
+])
+async def test_an_escalation_is_worded_in_the_language_of_the_turn(make_rig, client, language, question, words):
+    rig = make_rig()
+    client.chats = [*[chat("", ("local_time", {})) for _ in range(7)], chat('{"prefix": "Answer", "text": "Done."}')]
+    result = await typed(rig, question, language=language)
+    assert words in result["text"]
+    assert "repeated the same step" not in result["text"].lower() and "local time" in result["text"]
+
+
+async def test_a_failing_pending_write_does_not_fail_the_turn_and_the_charge_is_still_recorded(make_rig, client, conn):
+    rig = make_rig()
+    conn.execute("CREATE TEMP TRIGGER fail BEFORE INSERT ON pending_spend BEGIN SELECT RAISE(ABORT, 'write failed'); END")
+    client.chats = [chat('{"prefix": "Answer", "text": "It is noon."}')]
+    result = await typed(rig)
+    assert result["status"] == "done" and result["text"] == "It is noon."
+    assert len(client.chat_calls) == 1
+    assert [tuple(row) for row in conn.execute("SELECT cost_usd, request_id, estimated FROM spend")] == [(0.3, None, 0)]
 
 
 async def test_a_viewer_note_and_cancelled_handoff_add_no_chat_messages(make_rig, client, conn):

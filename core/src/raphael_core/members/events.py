@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 
 from ..agent.policy import Tier
 from ..agent.speaker import call_reaches
+from ..integrations.descriptor import held_words
 from ..worker.guards import wrap_untrusted
 from ..ui_languages import normalize_language
 from ..ui_words import NEW_LANGUAGES, ui_word
@@ -108,6 +109,7 @@ class EventPoller:
     def __init__(self, service, gate):
         self.service, self.gate = service, gate
         self.lock = asyncio.Lock()
+        self._told = set()
 
     async def poll(self):
         if self.lock.locked():
@@ -126,7 +128,7 @@ class EventPoller:
                 except Exception:
                     self._failed(routine, now, "poll_failed")
 
-    def _failed(self, routine, now, kind, *, stop=False):
+    def _failed(self, routine, now, kind, *, stop=False, arguments=None):
         service = self.service
         current = service.store.routine(routine.id)
         if current is None or not current.enabled or current.when != routine.when:
@@ -135,18 +137,44 @@ class EventPoller:
         names = {c["id"]: c.get("name", c["id"]) for c in service._connections()}
         name = names.get(app, routine.app_name or app)
         language = service._language()
-        message = failure_message(language, name, stop=stop)
+        held = self._held_words(routine, arguments) if kind == "descriptor_changed" else None
+        message = held or failure_message(language, name, stop=stop)
         failures = routine.poll_failures + 1
         with service._conn:
             service._conn.execute("UPDATE routines SET enabled=?, next_run_ms=?, last_checked_ms=?, last_error=?, poll_failures=? WHERE id=?",
                                   (0 if stop else 1, None if stop else now + min(POLL_MS * 2 ** min(failures, 5), 3_600_000), now, message, failures, routine.id))
         service._changed("routines.changed", routine.member_id)
-        if stop:
-            turn = service._history.add(session_id=f"routine:{routine.id}", question=routine.title, route="routine", prefix="", text=message,
-                                        status="error", source="routine", member_id=routine.member_id)
-            service.turn_arrived(turn)
-            if service._notify:
-                service._notify("agent.turn", {"turn_id": turn, "member_id": routine.member_id})
+        if stop or held and self._first_told(routine, held):
+            self._tell(routine, message)
+
+    def _first_told(self, routine, message):
+        if (routine.id, message) in self._told:
+            return False
+        self._told.add((routine.id, message))
+        return True
+
+    def forget_held(self, routine):
+        self._told = {entry for entry in self._told if entry[0] != routine.id}
+
+    def _tell(self, routine, message):
+        service = self.service
+        turn = service._history.add(session_id=f"routine:{routine.id}", question=routine.title, route="routine", prefix="", text=message,
+                                    status="error", source="routine", member_id=routine.member_id)
+        service.turn_arrived(turn)
+        if service._notify:
+            service._notify("agent.turn", {"turn_id": turn, "member_id": routine.member_id})
+
+    def _held_words(self, routine, arguments=None):
+        tool = self._tool(routine, arguments)
+        if tool is None:
+            return None
+        repinned = getattr(self.gate.plugins, "repinned_in_apps", lambda key: False)(tool.key)
+        return held_words(self.service._language(), tool.server, tool.name, managed=repinned)
+
+    def report_held(self, routine):
+        message = self._held_words(self._as_event(routine, routine.precheck), routine.precheck["arguments"])
+        if message is not None and self._first_told(routine, message):
+            self._tell(routine, message)
 
     def _tool(self, routine, arguments=None):
         service, when = self.service, routine.when
@@ -210,11 +238,13 @@ class EventPoller:
             self._failed(routine, now, "connection_missing", stop=True)
             return
         if not result.ok or result.truncated:
-            self._failed(routine, now, result.kind, stop=result.kind in ("blocked", "auth", "auth_expired", "permission_denied", "not_configured"))
+            self._failed(routine, now, result.kind, stop=result.kind in ("blocked", "auth", "auth_expired", "permission_denied", "not_configured"),
+                         arguments=arguments)
             return
         if self._tool(routine, arguments) is None:
             self._failed(routine, now, "connection_missing", stop=True)
             return
+        self.forget_held(routine)
         data = result.mcp_result.get("structuredContent") if result.mcp_result else None
         if data is None:
             data = json.loads(result.text)

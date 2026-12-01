@@ -37,7 +37,7 @@ export function permissionFor(turns: readonly AgentTurn[], id: string): Permissi
 /** What the card says of where its question stands: the action itself while it waits, else what became of it. */
 export function permissionStateText(card: PermissionCard): string {
   switch (card.state) {
-    case "pending": return isComposioTool(card.service, card.tool) ? composioText(card.summary, card.tool, "tool") : composioText(card.summary);
+    case "pending": return card.kind === "tool_descriptor" ? card.summary : isComposioTool(card.service, card.tool) ? composioText(card.summary, card.tool, "tool") : composioText(card.summary);
     case "allowed": return plain("perm.allowed");
     case "always": return plain("perm.alwaysDone");
     case "denied": return plain("perm.denied");
@@ -48,7 +48,7 @@ export function permissionStateText(card: PermissionCard): string {
 
 /** The destination app, or the computer when the step is on it. */
 const localCard = (card: PermissionCard): boolean => card.kind === "local_access" || card.kind === "local_command";
-const nameOf = (card: PermissionCard): string => card.kind === "tool" ? card.service || t("cards.connectedApps") : localCard(card) && card.service ? card.service === "Raphael" ? raphaelName() : card.service : t("card.pcTitle");
+const nameOf = (card: PermissionCard): string => card.kind === "tool" || card.kind === "tool_descriptor" ? card.service || t("cards.connectedApps") : localCard(card) && card.service ? card.service === "Raphael" ? raphaelName() : card.service : t("card.pcTitle");
 
 /** The core's known administration headings describe an action; arbitrary tool questions keep the generic title. */
 export function approvalCopy(text: string, name = raphaelName()): { title: string; body: string } {
@@ -61,7 +61,7 @@ export function approvalCopy(text: string, name = raphaelName()): { title: strin
 
 /** The mark: the connection's own, bare, or the computer's icon. */
 const markOf = (card: PermissionCard): string => {
-  if (card.kind !== "tool") return `<span class="mono md" aria-hidden="true">${ico("monitor")}</span>`;
+  if (card.kind !== "tool" && card.kind !== "tool_descriptor") return `<span class="mono md" aria-hidden="true">${ico("monitor")}</span>`;
   const name = serviceIconOf({ name: card.service }) ? card.service : card.tool === "COMPOSIO_MULTI_EXECUTE_TOOL" ? "" : card.tool.replace(/_/g, " ");
   return connectionMarkHTML(name);
 };
@@ -87,13 +87,15 @@ function denyCloseHTML(card: PermissionCard, answerable: boolean): string {
  * question has not come yet, or is being answered): the buttons are there and cannot be pressed.
  */
 export function permissionCardHTML(card: PermissionCard, answerable = true, memberName?: string, stopped = false): string {
-  if (isComposioTool(card.service, card.tool)) card = { ...card, summary: composioText(card.summary, card.tool, "tool") };
+  const descriptor = card.kind === "tool_descriptor";
+  if (!descriptor && isComposioTool(card.service, card.tool)) card = { ...card, summary: composioText(card.summary, card.tool, "tool") };
   const waiting = waitsForYes(card);
   const actor = memberName || (localCard(card) ? nameOf(card) : raphaelName());
   const payment = card.kind === "tool" && card.tool === "fill_card";
-  const body = waiting ? payment ? card.summary : localCard(card) ? t(card.kind === "local_access" ? "local.consent" : "cards.localReview") : card.reason || undefined : undefined;
+  const body = waiting ? descriptor ? [card.reason, card.summary].filter(Boolean).join("\n") : payment ? card.summary : localCard(card) ? t(card.kind === "local_access" ? "local.consent" : "cards.localReview") : card.reason || undefined : undefined;
   let title = t("cards.useApp", { p0: actor, p1: nameOf(card) });
-  if (localCard(card)) title = t("cards.localCommand", { p0: actor });
+  if (descriptor) title = t("cards.reviewTool", { p0: nameOf(card), p1: card.tool });
+  else if (localCard(card)) title = t("cards.localCommand", { p0: actor });
   else if (card.message) title = /^GMAIL_/i.test(card.tool) || /gmail/i.test(card.service)
     ? t("cards.sendEmail", { p0: actor }) : t("cards.sendAppMessage", { p0: actor, p1: nameOf(card) });
   const labels = { workspace: "cards.workspace", to: "mail.to", cc: "mail.cc", subject: "mail.subject", thread: "cards.thread" } as const;

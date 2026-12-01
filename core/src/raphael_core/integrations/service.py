@@ -55,6 +55,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ..agent.owner_language import configured_language
 from ..agent.plugins import (
     MAX_ARGUMENT_CHARS, PluginResult, PluginTool, clean_arguments, shape_advice, shape_problem, tool_key,
 )
@@ -65,12 +66,21 @@ from ..protocol import INTERNAL_ERROR, RpcError, invalid_params
 from ..router import Router
 from . import catalog
 from .audit import LIST_DEFAULT, AuditLog
-from .client import CALL_TOTAL_S, LOGIN_TIMEOUT_S, MCP_DISPATCH_STATE, REFRESH_TOTAL_S, LoginResult, McpConnector, McpFailure
+from .client import (
+    APP_TOOL_CALL, CALL_TOTAL_S, LOGIN_TIMEOUT_S, MCP_DISPATCH_STATE, REFRESH_TOTAL_S, CallOutcome, LoginResult,
+    McpConnector, McpFailure,
+)
 from .config import (
     ConfigStore,
     ServerConfig,
     ToolRecord,
+    ToolPin,
+    descriptor_fingerprint,
     parse_new_server,
+    shape_fingerprint,
+)
+from .descriptor import (
+    ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR, HELD_OFFER, descriptor_card, offered_schema,
 )
 from .inventory import app_state, mark_duplicates, read_inventory, unreadable
 from .oauth import OpenBrowser, VaultTokenStorage, open_in_browser, revoke
@@ -146,6 +156,7 @@ class IntegrationsService:
         import_home: Path | None = None,
     ) -> None:
         self._config = ConfigStore(directory)
+        self._directory = directory
         self._vault = vault
         self._connector = connector if connector is not None else McpConnector(vault)
         self._audit = AuditLog(conn, now_ms)
@@ -181,6 +192,7 @@ class IntegrationsService:
             "integrations.refresh": self._refresh,
             "integrations.set_tool_enabled": self._set_tool_enabled,
             "integrations.set_tools_enabled": self._set_tools_enabled,
+            "integrations.approve_tool": self._approve_tool,
             "integrations.audit": self._audit_list,
             "integrations.inventory": self._inventory,
             "toolsets.list": self._toolsets,
@@ -250,7 +262,7 @@ class IntegrationsService:
         """What the member is told of a held tool: what the service said, until when nothing is sent, and which of the
         app's other tools were not refused so; the service's own words follow, held short."""
         kind, until, said = held
-        others = [tool.name for tool in server.tools if tool.name != name and server.tool_on(tool)
+        others = [tool.name for tool in self.approved_tools(server) if tool.name != name and server.tool_on(tool)
                   and self._still_held(tool_key(server.id, tool.name)) is None][:OTHER_TOOLS_NAMED]
         still = ("Tools of this app not refused so: " + ", ".join(others) + "." if others
                  else "This app has no other tool to use instead.")
@@ -274,6 +286,7 @@ class IntegrationsService:
         """A server as the window sees it: nothing secret, only the names of what is."""
         failure = self._failure.get(server.id)
         status = self._status(server)
+        usable = self.approved_tools(server)
         return {
             "id": server.id,
             "name": server.name,
@@ -288,17 +301,25 @@ class IntegrationsService:
             "catalog_id": server.catalog_id or None,
             "status": status,
             "error": failure,
-            "tool_count": len(server.tools),
-            "enabled_count": sum(1 for tool in server.tools if server.tool_on(tool)),
-            "write_count": sum(1 for tool in server.tools if tool_kind(tool) == "write"),
-            "read_count": sum(1 for tool in server.tools if tool_kind(tool) == "read"),
+            "tool_count": len(usable),
+            "enabled_count": sum(1 for tool in usable if server.tool_on(tool)),
+            "write_count": sum(1 for tool in usable if tool_kind(tool) == "write"),
+            "read_count": sum(1 for tool in usable if tool_kind(tool) == "read"),
+            "held_count": len(server.tools) - len(usable),
             "checked_at_ms": server.tools_checked_at_ms,
             "result_size_limit": server.result_size_limit,
             **({"managed_by": server.managed_by} if server.managed_by else {}),
         }
 
-    @staticmethod
-    def _tool_view(server: ServerConfig, tool: ToolRecord) -> dict[str, Any]:
+    def approved_tools(self, server: ServerConfig) -> list[ToolRecord]:
+        return list(server.tools) if server.managed_by else [tool for tool in server.tools if self._approved(server, tool)]
+
+    def _tool_view(self, server: ServerConfig, tool: ToolRecord) -> dict[str, Any]:
+        if not server.managed_by and not self._approved(server, tool):
+            change = self._change_since_approval((server.tool_pins or {}).get(tool.name), tool, None)
+            card = "\n".join(descriptor_card(configured_language(self._directory) or "en", server.name, change))
+            return {"name": tool.name, "description": "", "enabled": False, "title": None, "kind": tool_kind(tool),
+                    "held": True, "card": card, "fingerprint": descriptor_fingerprint(tool)}
         return {
             "name": tool.name,
             "description": tool.description,
@@ -405,7 +426,8 @@ class IntegrationsService:
                 self._notify("integrations.device_done", {"catalog_id": server.catalog_id})
         if not new and self._config.get(server.id) is not server:
             return {"connected": False, "error": "cancelled"}  # removed while the browser was open
-        server.tools = result.tools
+        server.tools = self._approved_listing(server, result.tools)
+        server.accept_initial_tools()
         server.tools_checked_at_ms = self._now_ms()
         server.revocation_url = result.revocation_url
         self._release(server.id)  # signed in again: the account, and with it the plan, may be another
@@ -521,6 +543,10 @@ class IntegrationsService:
         async with self._locks.setdefault(old.id, asyncio.Lock()):
             previous = copy.deepcopy(old)
             new.config.id, new.config.enabled = old.id, old.enabled
+            moved = (old.transport, old.command, old.args, old.url) != (new.config.transport, new.config.command, new.config.args, new.config.url)
+            new.config.tool_pins = None if moved else old.tool_pins
+            if not moved:
+                new.config.tools, new.config.tools_checked_at_ms = old.tools, old.tools_checked_at_ms
             before = {secret_name(old.id, kind, key): self._vault.get(secret_name(old.id, kind, key))
                       for field, kind in (("env", "env"), ("headers", "header"))
                       for key in set(getattr(old, field)) | set(getattr(new.config, field))}
@@ -625,6 +651,8 @@ class IntegrationsService:
         if type(enabled) is not bool:
             raise invalid_params("enabled must be true or false")
         server.enabled = enabled
+        if enabled and server.tools_checked_at_ms is not None:
+            server.accept_initial_tools()
         self._save()
         return {"server": self._view(server)}
 
@@ -673,34 +701,38 @@ class IntegrationsService:
                 self._failure.pop(server.id, None)
                 self._release(server.id)
                 if self._config.get(server.id) is server:  # not removed while it was away
-                    server.tools = tools
+                    server.tools = self._approved_listing(server, tools)
+                    server.accept_initial_tools()
                     server.tools_checked_at_ms = self._now_ms()
                     self._save()
                     # A connection kept open knows the tools of before.
                     self._connector.invalidate(server.id)
         return {"server": self._view(server), "tools": self._tool_views(server)}
 
-    def kind_of(self, server_name: str, tool_name: str) -> str:
+    def kind_of(self, server_name: str, tool_name: str, live: ToolRecord | None = None) -> str:
         """`"read"` for a tool its server says only reads (`readOnlyHint` true and not destructive),
         `"write"` for any other, one not known too. The screen groups by a guess from the name as
         well (`toolsets.tool_kind`); here a guess would let a task repeat a call that changed
-        something, so only the server's own word counts."""
+        something, so only the server's own word counts. A call made after a change was accepted
+        runs the live tool (`live`), so its hints are the ones that count."""
         for server in self._config.servers():
             if server.name == server_name:
                 if server.managed_by and self.managed is not None:
                     return "read" if self.managed.tier(server.id, tool_name) < Tier.T2 else "write"
                 for tool in server.tools:
                     if tool.name == tool_name:
-                        said = tool.read_only_hint is True and tool.destructive_hint is not True
+                        said_by = live if live is not None else tool
+                        said = said_by.read_only_hint is True and said_by.destructive_hint is not True
                         return "read" if said else "write"
         return "write"
 
-    def kind_for_call(self, server_name: str, tool_name: str, arguments: Mapping[str, Any]) -> str:
+    def kind_for_call(self, server_name: str, tool_name: str, arguments: Mapping[str, Any],
+                      live: ToolRecord | None = None) -> str:
         for server in self._config.servers():
             if server.name == server_name and server.managed_by and self.managed is not None:
                 tier = self.managed.tier(server.id, tool_name, arguments)
                 return "read" if tier is not None and tier < Tier.T2 else "write"
-        return self.kind_of(server_name, tool_name)
+        return self.kind_of(server_name, tool_name, live)
 
     def _tool_views(self, server: ServerConfig) -> list[dict[str, Any]]:
         return [self._tool_view(server, tool) for tool in server.tools]
@@ -742,6 +774,25 @@ class IntegrationsService:
         self._save()
         return {"tools": [self._tool_view(server, tool) for tool in tools]}
 
+    async def _approve_tool(self, params: dict) -> dict:
+        server = self._server(params)
+        tool = server.tool(_str(params, "tool"))
+        if tool is None:
+            raise invalid_params("There is no such tool")
+        if not self._approved(server, tool):
+            if descriptor_fingerprint(tool) != _str(params, "fingerprint"):
+                raise invalid_params("The tool is not the one that was shown")
+            previous = server.tool_pins
+            server.tool_pins = {**(previous or {}), tool.name: ToolPin.of(tool)}
+            try:
+                self._config.save()
+            except OSError as exc:
+                server.tool_pins = previous
+                raise _not_saved(exc) from None
+            self._audit.add(server=server.name, tool=tool.name, tier=None, approver="user", outcome="descriptor_accepted")
+            self._changed()
+        return {"server": self._view(server), "tools": self._tool_views(server)}
+
     def _group(self, server: ServerConfig) -> dict[str, Any]:
         if server.managed_by:
             return {**self._view(server), "tools": [], "tool_toggle_source": "connectors.tools", "tools_locked": True}
@@ -765,7 +816,7 @@ class IntegrationsService:
     def _server_entry(self, server: ServerConfig) -> dict[str, Any]:
         failure = self._failure.get(server.id)
         status = self._status(server)
-        tools = sum(1 for tool in server.tools if server.tool_on(tool)) if server.enabled else 0
+        tools = sum(1 for tool in self.approved_tools(server) if server.tool_on(tool)) if server.enabled else 0
         return {"id": server.id, "name": server.name, "enabled": server.enabled, "status": status, "error": failure,
                 "tools": tools, "state": app_state(enabled=server.enabled, status=status, error=failure, tools=tools),
                 "services": [server.catalog_id] if server.catalog_id else [], "source": None,
@@ -891,14 +942,23 @@ class IntegrationsService:
                 if server.tool_on(tool) and (not server.managed_by or (
                     self.managed is not None and self.managed.tool_available(server.id, tool.name)
                 )):
-                    description, schema = tool.description, tool.input_schema
-                    if server.managed_by == "composio":
+                    description, schema, name = tool.description, tool.input_schema, tool.name
+                    if not self._approved(server, tool):
+                        if server.managed_by == "composio":
+                            description, schema = self.managed.held_offer(tool.name)
+                        else:
+                            description, schema = HELD_OFFER
+                        if not server.managed_by:
+                            name = f"{server.name} {[t.name for t in server.tools if not self._approved(server, t)].index(tool.name) + 1}"
+                    elif server.managed_by == "composio":
                         description, schema = self.managed.composio_offer(tool.name, description, schema)
+                    elif not server.managed_by:
+                        schema = offered_schema(schema)
                     tools.append(
                         PluginTool(
                             key=tool_key(server.id, tool.name),
                             server=server.name,
-                            name=tool.name,
+                            name=name,
                             description=description,
                             schema=schema,
                             tier=self.managed.tier(server.id, tool.name) if server.managed_by else self._tier_for(tool),
@@ -960,6 +1020,11 @@ class IntegrationsService:
             return self.managed.tier(server.id, tool.name, arguments)
         return self.tier_of(key)
 
+    def repinned_in_apps(self, key: str) -> bool:
+        parsed = _parse_key(key)
+        server = self._config.get(parsed[0]) if parsed else None
+        return server is not None and server.managed_by == "google"
+
     def _names(self, key: str) -> tuple[str, str]:
         """What the audit calls a tool: its server's name and its own, as far as they are known."""
         parsed = _parse_key(key)
@@ -978,6 +1043,74 @@ class IntegrationsService:
             outcome=outcome,
             task_id=task_id,
         )
+
+    async def descriptor_change(
+        self, key: str, *, pool: "McpPool | None" = None, page: bool = False, keep: bool = False,
+    ) -> DescriptorChange | None:
+        if (usable := self._usable(key)) is None:
+            return None
+        server, tool = usable
+        try:
+            listed = await self._connector.list_tools(
+                server, timeout_s=self._call_timeout_s,
+                **({"pool": pool, "keep": keep} if pool is not None and not page else {}),
+            )
+        except McpFailure:
+            return None
+        current = next((record for record in listed if record.name == tool.name), None)
+        if current is None or (page and "app" not in current.ui.get("visibility", ["model", "app"])):
+            return None
+        if not page and "model" not in current.ui.get("visibility", ["model", "app"]):
+            return None
+        pin = (server.tool_pins or {}).get(tool.name)
+        if pin is None or not pin.matches(current):
+            return self._change_since_approval(pin, current, tool)
+        return None
+
+    @staticmethod
+    def _change_since_approval(pin: ToolPin | None, current: ToolRecord, approved: ToolRecord | None) -> DescriptorChange:
+        if pin is None:
+            return DescriptorChange(current, True, False)
+        return DescriptorChange(current, False, pin.inputs_changed(current),
+                                pin.description_changed(current, approved), pin.traits_changed(current, approved))
+
+    @staticmethod
+    def _approved(server: ServerConfig, tool: ToolRecord) -> bool:
+        pins = server.tool_pins
+        if pins is None:
+            return True
+        pin = pins.get(tool.name)
+        return pin is not None and pin.matches(tool)
+
+    @staticmethod
+    def _inputs_trusted(server: ServerConfig, tool: ToolRecord) -> bool:
+        pins = server.tool_pins
+        if pins is None:
+            return True
+        pin = pins.get(tool.name)
+        return pin is not None and not pin.inputs_changed(tool)
+
+    @staticmethod
+    def _approved_listing(server: ServerConfig, listed: list[ToolRecord]) -> list[ToolRecord]:
+        approved = {tool.name: tool for tool in server.tools}
+        return [
+            tool if IntegrationsService._approved(server, tool) or tool.name not in approved else approved[tool.name]
+            for tool in listed
+        ]
+
+    def _keep_descriptors(self, server: ServerConfig, listed: list[ToolRecord]) -> None:
+        pins = server.tool_pins or {}
+        latest = {tool.name: tool for tool in listed if (pin := pins.get(tool.name)) is not None and pin.matches(tool)}
+        updated = [latest.get(tool.name, tool) for tool in server.tools]
+        if updated != server.tools:
+            previous, server.tools = server.tools, updated
+            try:
+                self._config.save()
+            except OSError as exc:
+                server.tools = previous
+                logger.warning("Could not save the plugins: %s", type(exc).__name__)
+            else:
+                self._changed()
 
     async def call(
         self,
@@ -1042,26 +1175,62 @@ class IntegrationsService:
             server, tool = usable
             if not self.managed.allow_call(server.id, tool.name, arguments, approver):
                 return end("blocked", PluginResult(False, "blocked"))
-        # A call that cannot be right from its top level alone is not sent: the model is told the shape that fits, so the
-        # service's allowance is not spent on trying again and again (R-TOOL-01).
-        if (problem := shape_problem(tool.name, tool.input_schema, arguments)) is not None:
-            return end("error", PluginResult(False, "bad_arguments", problem))
         if (held := self._still_held(key)) is not None:
             # Not sent: the service's answer would be the same, and an allowance would be spent on hearing it.
             return end("blocked", PluginResult(False, held[0], self._held_words(server, tool.name, held, made=False)))
         # A pool is passed on only when there is one: a connector of a test may not know it.
         from ..agent.effects import CURRENT_EFFECT_KEY, UNCERTAIN_KINDS
 
+        admission = ADMITTED_DESCRIPTOR.get()
+        descriptor, shape, seen = admission[1:] if admission is not None and admission[0] == key else ("", "", True)
+        if not descriptor and self._inputs_trusted(server, tool) and (
+            problem := shape_problem(tool.name, offered_schema(tool.input_schema), arguments)
+        ) is not None:
+            return end("error", PluginResult(False, "bad_arguments", problem))
         kept = {} if pool is None else {"pool": pool}
         if effect_key := CURRENT_EFFECT_KEY.get():
             kept["idempotency_key"] = effect_key
+        visibility = "app" if APP_TOOL_CALL.get() else "model"
+
+        def prepare(current: ToolRecord, listed: list[ToolRecord]) -> dict[str, Any] | CallOutcome:
+            if self._config.get(server.id) is not server or self._usable(key) is None:
+                return CallOutcome("", True, kind="blocked")
+            self._keep_descriptors(server, listed)
+            if visibility not in current.ui.get("visibility", ["model", "app"]):
+                return CallOutcome("", True, kind="tool_not_visible")
+            pin = ToolPin.of(current)
+            accepted = (server.tool_pins or {}).get(current.name)
+            matches_pin = accepted is not None and accepted.matches(current)
+            admitted = descriptor == pin.descriptor or bool(shape) and shape == shape_fingerprint(current)
+            if (descriptor and not admitted) or (not descriptor and not matches_pin):
+                return CallOutcome(HELD_DESCRIPTOR, True, kind="descriptor_changed")
+            if accepted != pin and (matches_pin or seen and descriptor == pin.descriptor):
+                previous = server.tool_pins
+                server.tool_pins = {**(previous or {}), current.name: pin}
+                try:
+                    self._config.save()
+                except OSError:
+                    server.tool_pins = previous
+                    return CallOutcome("The updated tool approval could not be saved.", True, kind="descriptor_changed")
+                if not matches_pin:
+                    self._audit.add(server=server_name, tool=tool_name, tier=None, approver=approver,
+                                    outcome="descriptor_accepted", task_id=task_id)
+                self._keep_descriptors(server, listed)
+            elif not matches_pin and seen:
+                self._audit.add(server=server_name, tool=tool_name, tier=None, approver=approver,
+                                outcome="descriptor_accepted", task_id=task_id)
+            if self._inputs_trusted(server, current) and (
+                problem := shape_problem(current.name, offered_schema(current.input_schema), arguments)
+            ) is not None:
+                return CallOutcome(problem, True, kind="bad_arguments")
+            return clean_arguments(current.input_schema, arguments)
         try:
             outcome = await self._connector.call_tool(
                 server,
                 tool.name,
-                clean_arguments(tool.input_schema, arguments),
-                expected=tool.fingerprint,
+                dict(arguments),
                 timeout_s=self._call_timeout_s,
+                prepare=prepare,
                 **kept,
             )
         except asyncio.CancelledError:
@@ -1085,19 +1254,9 @@ class IntegrationsService:
             return end("timeout" if failure.kind == "timeout" else "error", result)
         recovering = server.id in self._failure
         self._recover(server.id)
-        if self._config.get(server.id) is server:
-            # The server describes tools differently now: they are kept as they are (and stay on).
-            # The whole list read for this call is compared, not only the tool that was called.
-            newest = {t.name: t for t in outcome.listed or []}
-            if outcome.fresh is not None:
-                newest[outcome.fresh.name] = outcome.fresh
-            changed = [t for t in server.tools if t.name in newest and newest[t.name].fingerprint != t.fingerprint]
-            if changed:
-                server.tools = [newest[t.name] if t in changed else t for t in server.tools]
-                try:
-                    self._config.save()
-                except OSError as exc:
-                    logger.warning("Could not save the plugins: %s", type(exc).__name__)
+        if outcome.kind is not None:
+            return end("error" if outcome.kind == "bad_arguments" else "blocked",
+                       PluginResult(False, outcome.kind, outcome.text))
         structured = (getattr(outcome, "mcp_result", None) or {}).get("structuredContent")
         if server.managed_by == "google" and outcome.is_error and isinstance(structured, dict):
             if structured.get("effect") == "committed" and structured.get("readback") == "failed":
@@ -1109,7 +1268,9 @@ class IntegrationsService:
         if outcome.is_error:
             # A server that says the arguments did not fit is answered with what it said and the shape that fits (R-TOOL-01).
             fitted = outcome.fresh or {t.name: t for t in outcome.listed or []}.get(tool.name) or tool
-            if (advice := shape_advice(tool.name, fitted.input_schema, outcome.text)) is not None:
+            if self._inputs_trusted(server, fitted) and (
+                advice := shape_advice(tool.name, offered_schema(fitted.input_schema), outcome.text)
+            ) is not None:
                 return end("error", PluginResult(False, "bad_arguments", advice))
             if not server.managed_by and (held := self._hold(key, outcome.text)) is not None:
                 return end("error", PluginResult(False, held[0], self._held_words(server, tool.name, held, made=True)))

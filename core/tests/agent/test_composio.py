@@ -82,8 +82,9 @@ class FakeComposioMcp(Platform):
                 result = {"tools": [
                     {"name": "COMPOSIO_SEARCH_TOOLS", "inputSchema": {"type": "object"}},
                     {"name": META_EXECUTE, "inputSchema": {"type": "object", "required": ["tools"],
-                        "properties": {"tools": {"type": "array"}, "current_step": {"type": "string"},
-                                       "sync_response_to_workbench": {"type": "boolean"}}}},
+                        "properties": {"tools": {"type": "array", "items": {"type": "object", "properties": {
+                                           "tool_slug": {"type": "string"}, "arguments": {"type": "object"}}}}, "current_step": {"type": "string"},
+                                       "sync_response_to_workbench": {"not": {}}}}},
                 ]}
                 return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": result})
             if body.get("method") == "tools/call":

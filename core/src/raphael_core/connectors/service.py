@@ -14,7 +14,8 @@ from keyring.errors import KeyringError
 
 from .. import keychain
 from ..agent.policy import Tier
-from ..integrations.config import ServerConfig, tool_record
+from ..integrations.config import ServerConfig, ToolPin, tool_record
+from ..integrations.descriptor import HELD_OFFER
 from ..integrations.oauth import open_in_browser
 from ..integrations.toolsets import tool_kind
 from ..protocol import INTERNAL_ERROR, RpcError, invalid_params
@@ -23,13 +24,11 @@ from .composio import KEY, ComposioClient, segment, trusted_url
 from .google import PREFIX, READ_TOOLS, TOOLS, GoogleClient, permitted, scopes_for
 from .http import ConnectorFailure
 from .mcp import GoogleTools, ManagedMcp
+from .router_tools import COMPOSIO_NAME, META, META_EXECUTE, META_READ, SHIPPED, as_shipped, is_shipped, offered_words
 from .store import STATUSES, Connector, ConnectorStore
 from .toolkits import KEY as NEEDS_KEY, OWN_APP, SIGN_IN, check_values, credentials_of, needs_of_row, plan_of, view_of
 
-META_READ = {"COMPOSIO_SEARCH_TOOLS", "COMPOSIO_GET_TOOL_SCHEMAS"}
-META_EXECUTE = "COMPOSIO_MULTI_EXECUTE_TOOL"
 MULTI_ACCOUNT = {"enable": True, "max_accounts_per_toolkit": 5, "require_explicit_selection": True}
-META = META_READ | {META_EXECUTE}
 _SLUG = re.compile(r"[a-z0-9][a-z0-9_-]{0,99}")
 _TOOL = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 COMPOSIO_SERVER = "connectors_composio"
@@ -155,6 +154,20 @@ class ConnectorsService:
         for server in integrations._config.servers():
             if server.managed_by and server.id not in (COMPOSIO_SERVER, GOOGLE_SERVER):
                 server.enabled = False
+            if server.id == COMPOSIO_SERVER and server.managed_by == "composio":
+                self._repin_router(server)
+
+    @staticmethod
+    def _repin_router(server) -> None:
+        pins = dict(server.tool_pins or {})
+        tools = []
+        for tool in server.tools:
+            pin = pins.get(tool.name)
+            shipped_tool = as_shipped(tool) if pin is not None and pin.legacy else None
+            if shipped_tool is not None:
+                pins[tool.name] = ToolPin.of(shipped_tool)
+            tools.append(shipped_tool or tool)
+        server.tools, server.tool_pins = tools, pins
 
     def register(self, router) -> None:
         methods = {"catalog": self.catalog, "categories": self.categories, "toolkit": self.toolkit, "connect": self.connect,
@@ -630,7 +643,7 @@ class ConnectorsService:
         server = self.hub._config.get(COMPOSIO_SERVER)
         active = any(c.kind == "composio" and c.status == "ACTIVE" for c in self.store.connectors.values())
         if server is None:
-            server = ServerConfig(id=COMPOSIO_SERVER, name="Composio", transport="http", url=url,
+            server = ServerConfig(id=COMPOSIO_SERVER, name=COMPOSIO_NAME, transport="http", url=url,
                 headers=["x-api-key"], managed_by="composio", header_refs={"x-api-key": KEY}, enabled=False)
             self.hub._config.add(server)
         if server.url != url:
@@ -638,7 +651,17 @@ class ConnectorsService:
         server.url, server.enabled = url, active
         if active and refresh:
             try:
-                server.tools = await self.hub._connector.list_tools(server)
+                listed = await self.hub._connector.list_tools(server)
+                approved = {tool.name: tool for tool in server.tools}
+                pins = dict(server.tool_pins or {})
+                tools = []
+                for tool in listed:
+                    if is_shipped(tool):
+                        pins[tool.name] = ToolPin.of(tool)
+                        tools.append(tool)
+                    else:
+                        tools.append(approved.get(tool.name, tool))
+                server.tools, server.tool_pins = tools, pins
                 server.tools_checked_at_ms = self.hub._now_ms()
             except Exception:
                 server.enabled = False
@@ -992,6 +1015,12 @@ class ConnectorsService:
                 self._stale(a) for c in self.store.connectors.values() if c.kind == "composio" for a in c.accounts):
             async with self._lock:
                 await self._sweep()
+        google = self.hub._config.get(GOOGLE_SERVER)
+        if ("google" in self.store.connectors and google is not None and not self._lock.locked()
+                and google.tools != self._shipped_google()):
+            async with self._lock:
+                await self.sync_google()
+                self._save()
         return {"connectors": [self._view(c) for c in self.store.connectors.values()],
                 "composio_configured": self.vault.filled(KEY),
                 "google_configured": self.vault.filled(PREFIX + "client_id"),
@@ -1202,6 +1231,10 @@ class ConnectorsService:
             self._signing_in.discard(GOOGLE_SIGN_IN)
         return {"connected": True, "connector": self._view(entry)}
 
+    @staticmethod
+    def _shipped_google():
+        return [tool_record(name, description, schema, name in READ_TOOLS) for name, (description, schema) in TOOLS.items()]
+
     async def sync_google(self):
         entry = self.store.connectors.get("google")
         if entry is None:
@@ -1211,7 +1244,8 @@ class ConnectorsService:
             server = ServerConfig(id=GOOGLE_SERVER, name="Google (private)", transport="stdio", managed_by="google", enabled=False)
             self.hub._config.add(server)
         server.enabled = entry.status == "ACTIVE"
-        server.tools = [tool_record(name, description, schema, name in READ_TOOLS) for name, (description, schema) in TOOLS.items()]
+        server.tools = self._shipped_google()
+        server.pin_tools_as_shipped()
         server.tools_checked_at_ms = self.hub._now_ms()
         entry.enabled_tools = [name for name in TOOLS if self.tool_available(GOOGLE_SERVER, name)]
         self.hub._connector.invalidate(GOOGLE_SERVER)
@@ -1234,7 +1268,12 @@ class ConnectorsService:
                     await self._read_accounts()
                     await self._patch()
 
+    @staticmethod
+    def held_offer(name):
+        return SHIPPED[name] if name in SHIPPED else HELD_OFFER
+
     def composio_offer(self, name, description, schema):
+        description, schema = offered_words(name, description, schema)
         if name != META_EXECUTE:
             return description, schema
         # Saved tool lists can predate the session update. Keep the provider schema intact for dispatch.
@@ -1397,7 +1436,7 @@ class ConnectorsService:
         finally:
             _CALENDAR_READ.reset(token)
         if not result.ok:
-            raise ConnectorFailure("network")
+            raise ConnectorFailure("descriptor_changed" if result.kind == "descriptor_changed" else "network")
         from .response import unwrap_read
         try:
             data, _ = unwrap_read(result)

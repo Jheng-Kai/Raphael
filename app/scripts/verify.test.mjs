@@ -83,6 +83,9 @@ describe("a verify run of only what changed (--changed)", () => {
     expect(coreTargets(["app/src-tauri/src/commands.rs"], exists)).toEqual(["tests/architecture/test_boundaries.py", "tests/architecture/test_management_coverage.py"]);
     expect(coreTargets(["app/src/main/api.ts", "core/src/raphael_core/management.py"], exists)).toEqual(["tests/architecture/test_management_coverage.py"]);
     expect(of(["app/src-tauri/src/commands.rs"], "core").args).toEqual(expect.arrayContaining(["tests/architecture/test_management_coverage.py"]));
+    const folders = path => path.startsWith("tests/integrations/") || path.startsWith("tests/computer/");
+    expect(coreTargets(["app/src/main/service-logos/example.svg", "app/public/wallpapers/day.jpg"], folders)).toEqual(["tests/computer/test_wallpaper.py", "tests/integrations/test_catalog.py"]);
+    expect(coreTargets(["app/src/main/service-logos-other/example.svg"], folders)).toEqual([]);
   });
   it("knows every app file a core test reads as text", () => {
     const { READ_BY_CORE_TESTS } = verifyModule;

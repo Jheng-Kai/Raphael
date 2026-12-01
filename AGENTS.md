@@ -10,8 +10,8 @@
 - Agents do not run `npm run look` (any scene, `--all` included) or `npm run judge`: rendering
   and reading scenes costs far more than it finds. A UI change is checked by its unit, rule and
   look-check unit tests, and by the maintainer on a test build of the change. Browser checks are
-  moving to Bombadil (property-based UI testing) run in CI; the look scripts stay for the
-  maintainer to run by hand.
+  moving to Bombadil (property-based UI testing), which the maintainer runs by hand; the look
+  scripts stay for the maintainer to run by hand too.
 - A passing build or test suite alone never proves user-facing behavior.
 - Put deterministic steps in scripts. Extend the existing `verify` and `look`
   workflow instead of creating another feature-specific harness.
@@ -24,8 +24,12 @@
 
 A change is checked by what it touches and by the regression tests that guard that behavior, never by
 running everything. Tests that the change cannot reach, and suites that already passed and that the change
-does not touch, are not run again: CI runs the whole Vitest suite, the whole core suite and the Rust suite on
-every pull request, and a pull request merges only on CI green on its exact commit.
+does not touch, are not run again: CI runs the layers a pull request reaches (`app/scripts/ci-layers.mjs`).
+The whole Vitest suite with the repository rule tests runs on every pull request; the core suite runs when
+the change touches `core/` or a file a core test reads, and the Rust jobs when it touches `app/src-tauri/`
+or a file the shell builds from or reads. A pull request merges only on CI green on its exact commit, and
+a skipped layer is green only when the change does not reach it. A full run of every layer is started by
+hand (Actions > CI > Run workflow, or `gh workflow run ci.yml --ref <branch>`); nothing runs on a schedule.
 
 From `app/`, `npm run verify -- --changed` is the local check of every change. It works out the selection
 from git (everything that differs from where the branch left `origin/main`, committed or not) and runs:
@@ -68,13 +72,14 @@ Follow [product rules](.agents/product/RULES.md), [architecture](.agents/product
 and [verify-raphael](.agents/skills/verify-raphael/SKILL.md). Run the checks of "Test what changed" for the
 change, explain omissions and tool blockers, and merge on CI green on the exact commit.
 Before a release, test only what changed since the merged pull requests' own checks (the last
-fixes and any failure), with `--contract` when the core loop, a prompt or the tool list changed; CI
-green on the exact commit runs the whole core, frontend and Rust suites, and the release workflow
-builds and verifies both installers. No local `--rust` unless the change calls for it.
-CI enforces repository contracts and the offline suites on every PR; live checks run locally and
-never in CI. A Windows release starts only after CI has
-passed on its exact commit or on one with the same files (the merge of an up-to-date pull request; run CI by hand
-when neither did). The version is set in the release's last pull request with `npm run set-version -- x.y.z` (app/),
+fixes and any failure), with `--contract` when the core loop, a prompt or the tool list changed; a CI run
+in which every layer passed (frontend, the twelve Python shares, both Rust jobs) on the exact commit has run
+the whole core, frontend and Rust suites, and the release workflow builds and verifies both installers.
+No local `--rust` unless the change calls for it.
+CI enforces repository contracts on every PR and the offline suites of the layers it reaches; live checks run
+locally and never in CI. A release starts only after a CI run with every layer green, not skipped, on its exact
+commit or on one with the same files: a pull request's own run counts only when it reached every layer, so
+run CI by hand on the commit when it did not. The version is set in the release's last pull request with `npm run set-version -- x.y.z` (app/),
 never in a pull request of its own, and the release runs from main once that merged. Batch the fixes of a day into
-few pull requests: each one waits for a whole CI run. Use the [PR contract](.github/pull_request_template.md)
+few pull requests: each one waits for its CI run. Use the [PR contract](.github/pull_request_template.md)
 for commands, exits, rule IDs, evidence and anything unverified. Details stay in the skill.

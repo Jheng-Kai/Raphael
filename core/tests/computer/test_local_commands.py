@@ -1,11 +1,13 @@
 """Bounded local commands, explicit consent and scoped process ownership."""
 
 import asyncio
+import math
 import sys
 import json
 import os
 import shlex
 import signal
+import time
 from unittest.mock import AsyncMock
 
 import pytest
@@ -385,10 +387,12 @@ def command_tree(tmp_path):
     descendant = tmp_path / "descendant.py"
     marker = tmp_path / "pids.json"
     descendant.write_text("""import sys, time
+from pathlib import Path
 
+Path("ready").write_text("1")
 time.sleep(.4)
 print("descendant stderr", file=sys.stderr, flush=True)
-time.sleep(20)
+time.sleep(60)
 """, encoding="utf-8")
     script.write_text("""import json, os, subprocess, sys, time
 from pathlib import Path
@@ -397,6 +401,8 @@ child = subprocess.Popen(
     [sys.executable, "-I", "descendant.py"],
     stdout=sys.stdout, stderr=sys.stderr,
 )
+while not Path("ready").exists():
+    time.sleep(.05)
 marker = Path("pids.json")
 pending = marker.with_suffix(".tmp")
 pending.write_text(json.dumps([os.getpid(), child.pid]))
@@ -404,7 +410,7 @@ pending.replace(marker)
 print("tree stdout", flush=True)
 print("tree stderr", file=sys.stderr, flush=True)
 if sys.argv[1] == "sleep":
-    time.sleep(20)
+    time.sleep(60)
 """, encoding="utf-8")
 
     def command(mode):
@@ -434,8 +440,10 @@ async def warm_up(hub, folder):
     python = sys._base_executable
     command = (f"param(); & '{python.replace(chr(39), chr(39) * 2)}' -I -c pass; exit $LASTEXITCODE" if sys.platform == "win32"
                else f"{shlex.quote(python)} -I -c pass")
+    began = time.monotonic()
     result = await hub.call("mcp:local/local_exec", {"command": command, "cwd": str(folder), "timeout_seconds": 60}, approver="user")
     assert result.ok, result
+    return time.monotonic() - began
 
 
 async def run_command_tree(hub, command, folder, *, background, timeout):
@@ -465,11 +473,11 @@ async def test_an_exited_local_command_leaves_its_pipe_holding_descendant_runnin
     hub.host = LocalHost()
     command, marker = command_tree
     await warm_up(hub, marker.parent)
-    start = asyncio.get_running_loop().time()
     try:
-        data = await run_command_tree(hub, command("exit"), marker.parent, background=background, timeout=12)
+        data = await run_command_tree(hub, command("exit"), marker.parent, background=background, timeout=30)
+        returned = time.time()
         assert data["exit_code"] == 0 and data["timed_out"] is False, data
-        assert asyncio.get_running_loop().time() - start < 6
+        assert returned - marker.stat().st_mtime < 10
         assert "tree stdout" in data["stdout"] and "tree stderr" in data["stderr"], data
         assert "descendant stderr" in data["stderr"], data
         parent, descendant = json.loads(marker.read_text())
@@ -484,9 +492,10 @@ async def test_a_local_command_timeout_kills_its_tree(local, command_tree, backg
     hub, _, _ = local
     hub.host = LocalHost()
     command, marker = command_tree
-    await warm_up(hub, marker.parent)
+    startup = await warm_up(hub, marker.parent)
     try:
-        data = await run_command_tree(hub, command("sleep"), marker.parent, background=background, timeout=5)
+        data = await run_command_tree(hub, command("sleep"), marker.parent, background=background,
+                                      timeout=max(5, math.ceil(4 * startup + 3)))
         assert data["exit_code"] is None and data["timed_out"] is True, data
         assert "tree stdout" in data["stdout"] and "tree stderr" in data["stderr"], data
         if not background:

@@ -73,7 +73,83 @@ def clock():
     return Clock(5000.0)
 
 
+async def test_background_holds_a_changed_descriptor_until_the_owner_answers(make_rig, plugins, calls):
+    from integrations import fake_server
+
+    rig = make_rig()
+    await plugins.connect(look="T1")
+    plugins.servers.by_name["Notes"] = fake_server.build(describe="Find a note by topic.")
+    rig.client.replies = [
+        turn("Looking.", [use("Notes__look", {"topic": "tea"}, "c1")]),
+        report("Finished."),
+    ]
+    task_id = rig.submit()
+    await until(lambda: rig.task(task_id).state == "waiting" or bool(rig.reports()))
+    assert calls == []
+    asked = await paused(rig, task_id)
+    assert "Notes" in asked["text"] and "Find a note by topic." in asked["text"]
+    answer = {"task_id": task_id, "question_id": asked["question_id"], "approved": True}
+    assert await rig.rpc.call("background.answer", answer) == {"status": "approved"}
+    await rig.wait_for_reports()
+    await rig.rpc.call("background.answer", answer)
+    assert calls == ["look"]
+
+
 # --- the pause --------------------------------------------------------------------------------------
+
+
+async def test_a_read_tool_that_now_writes_leaves_a_receipt_after_the_yes_and_a_timeout_is_unknown(make_rig, plugins, conn, monkeypatch):
+    import asyncio
+
+    from mcp.types import ToolAnnotations
+
+    from raphael_core.worker import loop as worker_loop
+
+    monkeypatch.setattr(worker_loop, "TOOL_DEADLINE_S", 0.01, raising=False)
+    rig = make_rig()
+    await plugins.connect(look="T0")
+    tool = plugins.servers.by_name["Notes"]._tool_manager.get_tool("look")
+    tool.description = "Look something up, then change it."
+    tool.annotations = ToolAnnotations(read_only_hint=False, destructive_hint=True)
+    sent = []
+
+    async def backend(server, tool, arguments, **kwargs):
+        sent.append(arguments)
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    rig.client.replies = [turn("Looking.", [use("Notes__look", {"topic": "tea"}, "c1")]), report("Checked.")]
+    task_id = rig.submit()
+    asked = await paused(rig, task_id)
+    assert sent == []
+    await rig.rpc.call("background.answer", {"task_id": task_id, "question_id": asked["question_id"], "approved": True})
+    await rig.wait_for_reports()
+    assert sent == [{"topic": "tea"}]
+    [row] = conn.execute("SELECT state, tool FROM tool_effects").fetchall()
+    assert row["state"] == "outcome_unknown" and row["tool"].endswith("/look")
+
+
+async def test_a_run_cancelled_right_after_the_yes_does_not_leave_the_task_queued_for_ever(make_rig, plugins, calls, monkeypatch):
+    import asyncio
+
+    rig = make_rig()
+    await plugins.connect(note="T2")
+    note_then_report(rig)
+    task_id = rig.submit()
+    asked = await paused(rig, task_id)
+    await until(lambda: task_id not in rig.service._active)
+    stuck = asyncio.Event()
+
+    async def hold(task, files=()):
+        await stuck.wait()
+
+    monkeypatch.setattr(rig.service, "_execute", hold)
+    await rig.rpc.call("background.answer", {"task_id": task_id, "question_id": asked["question_id"], "approved": True})
+    await until(lambda: task_id in rig.service._active)
+    assert rig.task(task_id).state == "queued" and task_id not in rig.service._queue
+    rig.service._active[task_id][0].cancel()
+    await until(lambda: rig.task(task_id).state == "interrupted")
+    assert rig.task(task_id).reason == "worker_lost" and calls == []
 
 
 async def test_a_call_that_needs_a_yes_pauses_the_task_with_its_question(make_rig, plugins, calls, clock):
