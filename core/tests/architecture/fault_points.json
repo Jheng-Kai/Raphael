@@ -1,0 +1,385 @@
+{
+  "fault_points": [
+    {
+      "point": "owner message received",
+      "end_state": "A request the core had started when it stopped is kept as interrupted and says so in the owner's language; it is never replayed and can be sent again.",
+      "tests": [
+        "core/tests/agent/test_inbox_recovery.py::test_a_request_lost_to_a_restart_says_in_its_language_that_it_was_interrupted",
+        "core/tests/agent/test_inbox_recovery.py::test_lost_request_can_be_sent_again_after_restart"
+      ]
+    },
+    {
+      "point": "queued",
+      "end_state": "A queued request, attachments included, is answered once after the restart.",
+      "tests": ["core/tests/agent/test_inbox_recovery.py::test_restart_drains_queued_with_attachments_but_never_replays_started"]
+    },
+    {
+      "point": "steer settled",
+      "end_state": "The steer is in the turn's durable record and reaches the model once, in the foreground and in background work.",
+      "tests": [
+        "core/tests/agent/test_inbox_recovery.py::test_steer_survives_exit_before_provider_send",
+        "core/tests/agent/test_background_unread_steering.py::test_steer_survives_core_exit_between_read_and_chat"
+      ]
+    },
+    {
+      "point": "request sent",
+      "end_state": "A request sent and never answered is one marked estimate in the spend at the next start; one never sent is not charged.",
+      "tests": [
+        "core/tests/agent/test_ledger.py::test_a_request_sent_and_never_answered_is_one_marked_estimate_at_the_next_start",
+        "core/tests/agent/test_ledger.py::test_a_request_that_was_never_sent_is_not_charged_at_the_next_start"
+      ]
+    },
+    {
+      "point": "first token",
+      "end_state": "The words that arrived are kept once and marked as cut, no call runs from them, and the request is charged once.",
+      "tests": [
+        "core/tests/brain/test_cut_stream.py::test_a_stream_that_stays_cut_keeps_what_it_said_marked_and_makes_no_call",
+        "core/tests/agent/test_ledger.py::test_a_cut_stream_is_charged_once_per_request_only_when_words_arrived"
+      ]
+    },
+    {
+      "point": "tool call parsed",
+      "end_state": "A call the loop parsed and did not dispatch gets one terminal result and is reported as not made.",
+      "tests": [
+        "core/tests/worker/test_wrap_up.py::test_wrap_up_reports_whether_the_write_was_dispatched",
+        "core/tests/worker/test_loop.py::test_cancelled_batch_has_one_result_per_call"
+      ]
+    },
+    {
+      "point": "approval granted",
+      "end_state": "An approved call runs once after the restart, in the foreground and in background work.",
+      "tests": [
+        "core/tests/agent/test_effects.py::test_approved_before_dispatch_recovers_once",
+        "core/tests/background/test_in_progress.py::test_background_approved_call_survives_restart"
+      ]
+    },
+    {
+      "point": "tool started",
+      "end_state": "A call in flight when the core stopped is a cut-off step, and the next attempt is told it may have run.",
+      "tests": [
+        "core/tests/background/test_in_progress.py::test_a_call_left_in_progress_by_a_crash_is_cut_off_when_the_core_starts_again",
+        "core/tests/background/test_in_progress.py::test_builtin_effect_cut_by_restart_leaves_a_cut_off_step"
+      ]
+    },
+    {
+      "point": "tool side effect done",
+      "end_state": "A write that committed and then lost its reply is outcome unknown, and an effect whose read-back failed says so apart.",
+      "tests": [
+        "core/tests/agent/test_effects.py::test_write_commit_then_timeout_reports_unknown",
+        "core/tests/agent/test_effects.py::test_effect_succeeded_readback_failed_is_distinct"
+      ]
+    },
+    {
+      "point": "tool result written",
+      "end_state": "The saved result and evidence are used after the restart and the call is not made again.",
+      "tests": ["core/tests/background/test_in_progress.py::test_background_completed_result_and_evidence_survive_approval_restart"]
+    },
+    {
+      "point": "answer committed",
+      "end_state": "The committed answer stays and the model is not asked again.",
+      "tests": ["core/tests/agent/test_inbox_recovery.py::test_recovery_keeps_the_answer_committed_before_inbox_settlement"]
+    },
+    {
+      "point": "channel send of a reply",
+      "end_state": "A reply sent just before the stop is sent again rather than lost, and a failed send is retried without a new turn.",
+      "tests": [
+        "core/tests/messaging/test_redelivery.py::test_a_reply_sent_just_before_the_core_stopped_is_sent_again_rather_than_lost",
+        "core/tests/messaging/test_redelivery.py::test_a_reply_that_failed_to_send_is_retried_without_the_message_coming_again"
+      ]
+    },
+    {
+      "point": "channel send of a background report",
+      "end_state": "A background task's report whose send failed goes out once after the restart, without running the task again.",
+      "open": "BG-9: a background task's report to a channel has no delivery receipt, so a failed send is logged and never retried."
+    },
+    {
+      "point": "ledger row",
+      "end_state": "A paid call whose ledger row was not written is recorded once at the next start.",
+      "tests": ["core/tests/agent/test_ledger.py::test_paid_provider_receipt_survives_crash_before_ledger"]
+    },
+    {
+      "point": "summary written",
+      "end_state": "The committed summary keeps its source range, so the next fold neither loses nor repeats turns.",
+      "tests": ["core/tests/memory/test_conversation.py::test_a_crash_before_the_fragment_watermark_keeps_the_committed_source_range"]
+    },
+    {
+      "point": "watermark moved",
+      "end_state": "The watermark never runs ahead of the summary it belongs to.",
+      "tests": ["core/tests/memory/test_conversation.py::test_a_crash_before_the_fragment_watermark_keeps_the_committed_source_range"]
+    },
+    {
+      "point": "slot claimed",
+      "end_state": "A claimed routine slot gives exactly one run after the restart.",
+      "tests": ["core/tests/members/test_routine_recovery.py::test_a_crash_after_advancing_or_before_submitting_recovers_one_run"]
+    },
+    {
+      "point": "hand-off accepted",
+      "end_state": "A child the restart cut off wakes its waiting parent once.",
+      "tests": ["core/tests/background/test_queue_pump.py::test_a_child_the_restart_cut_off_wakes_its_waiting_parent_once"]
+    },
+    {
+      "point": "task row created",
+      "end_state": "Each admission write leaves one reachable run or end after the restart.",
+      "tests": ["core/tests/members/test_routine_recovery.py::test_routine_admission_recovers_at_each_write"]
+    },
+    {
+      "point": "migration step",
+      "end_state": "A failed migration leaves a reopenable recovery point and stays retryable.",
+      "tests": [
+        "core/tests/brain/test_db.py::test_migration_has_reopenable_recovery_point",
+        "core/tests/brain/test_db.py::test_a_transient_migration_error_remains_retryable"
+      ]
+    },
+    {
+      "point": "worker killed",
+      "end_state": "The task is interrupted, nothing starts it again, and the next task gets a new worker.",
+      "tests": [
+        "core/tests/background/test_service.py::test_a_worker_that_dies_interrupts_the_task_and_nothing_starts_it_again",
+        "core/tests/background/test_service.py::test_after_a_crash_the_next_task_gets_a_new_worker"
+      ]
+    },
+    {
+      "point": "worker wedged with an open pipe",
+      "end_state": "The core alone ends the silent worker at the task's time limit, and its call in flight is a step that may have been made.",
+      "tests": [
+        "core/tests/background/test_service.py::test_a_worker_that_does_not_answer_in_time_is_ended_by_the_core_alone",
+        "core/tests/background/test_service.py::test_a_silent_worker_leaves_its_call_in_flight_as_one_that_may_have_been_made"
+      ]
+    },
+    {
+      "point": "core killed during hello",
+      "end_state": "The shell never announces ready for a core that did not answer hello, and each restart spends the budget.",
+      "tests": [
+        "app/src-tauri/src/core_process.rs::tests::handshake_rejects_incompatible_first_start",
+        "app/src-tauri/src/core_process.rs::tests::handshake_errored_restarts_spend_the_budget_without_announcing_ready",
+        "app/src-tauri/src/core_process.rs::tests::handshake_silent_restarts_spend_the_budget_without_announcing_ready"
+      ]
+    },
+    {
+      "point": "429 and 529",
+      "end_state": "The turn waits as the provider asks, tells the owner once, keeps the message and runs a finished tool once.",
+      "tests": [
+        "core/tests/agent/test_harness_invariants.py::test_rate_limit_after_a_tool_keeps_the_message_and_executes_the_tool_once",
+        "core/tests/agent/test_retry_turns.py::test_the_owner_is_told_once_of_a_long_wait_and_not_again_of_the_next"
+      ]
+    },
+    {
+      "point": "stream cut mid-text",
+      "end_state": "The words that arrived are kept once and marked, and the reply reads the same wherever the network cut it.",
+      "tests": [
+        "core/tests/brain/test_cut_stream.py::test_a_reply_that_fails_after_it_began_keeps_what_it_said_marked_and_once",
+        "core/tests/brain/test_stream_fuzz.py::test_a_chat_stream_reads_the_same_wherever_the_network_cuts_it"
+      ]
+    },
+    {
+      "point": "stream cut mid-tool call",
+      "end_state": "No half call runs; the reply is asked again and its words are said once.",
+      "tests": ["core/tests/brain/test_cut_stream.py::test_a_stream_cut_after_a_sentence_and_half_a_call_is_asked_again_and_says_it_once"]
+    },
+    {
+      "point": "tool that never returns",
+      "end_state": "The tool deadline ends the call as a possible effect, and the task stops at its time limit.",
+      "tests": [
+        "core/tests/agent/test_effects.py::test_tool_deadline_marks_possible_effect",
+        "core/tests/worker/test_loop.py::test_the_time_limit_stops_a_task_whose_tool_takes_too_long"
+      ]
+    },
+    {
+      "point": "disk full during a migration",
+      "end_state": "The migration stays retryable, and a backup that cannot be written shows the backup screen.",
+      "tests": [
+        "core/tests/brain/test_db.py::test_a_disk_error_of_the_database_during_a_migration_remains_retryable",
+        "core/tests/brain/test_db.py::test_a_backup_that_cannot_be_written_shows_the_backup_screen"
+      ]
+    },
+    {
+      "point": "disk full on a write outside migration",
+      "end_state": "A turn, task or effect write that fails leaves no half state, and the request is kept or refused where the owner sees it.",
+      "open": "Single writes are pinned (a channel message whose receipt cannot be claimed admits no turn; a failed ledger write keeps the request), but no test fills the disk while a turn, task or effect commits."
+    },
+    {
+      "point": "clock jump forward and back",
+      "end_state": "No routine slot runs twice or is lost, message order holds, and deadlines follow the monotonic clock.",
+      "open": "Pinned in pieces only: a clock set back keeps message arrival order, and a jump forward is the missed-slot catch-up; no test moves the clock back across a routine slot or a task deadline."
+    },
+    {
+      "point": "laptop sleep across a slot",
+      "end_state": "A slot missed for longer than its window is moved on, not run, also when its run was already queued.",
+      "tests": [
+        "core/tests/members/test_routines.py::test_a_routine_missed_longer_ago_is_not_run_only_moved_on",
+        "core/tests/members/test_routine_recovery.py::test_a_queued_routine_run_older_than_the_window_does_not_start_after_restart"
+      ]
+    },
+    {
+      "point": "duplicate RPC notification",
+      "end_state": "The window shows a notification that arrives twice once.",
+      "open": "No test delivers the same core notification to the window twice."
+    },
+    {
+      "point": "duplicate channel delivery",
+      "end_state": "A message delivered again is one turn and one model call.",
+      "tests": ["core/tests/messaging/test_redelivery.py::test_a_message_delivered_again_is_one_turn_and_one_model_call"]
+    },
+    {
+      "point": "after each commit of routine admission",
+      "end_state": "After the running turn, the run row, the worker submit and the turn attach, the slot has one reachable run or end.",
+      "tests": ["core/tests/members/test_routine_recovery.py::test_routine_admission_recovers_at_each_write"]
+    },
+    {
+      "point": "inside hand-off admission before the child commits",
+      "end_state": "No parent asker row is left, and a retry admits the hand-off once.",
+      "tests": ["core/tests/background/test_handoff.py::test_a_first_handoff_that_aborts_in_admission_leaves_nothing_and_is_admitted_once_on_retry"]
+    },
+    {
+      "point": "after an outbox event is marked delivered and before its downstream wake",
+      "end_state": "The delivered report still gets its room digest after the restart.",
+      "tests": ["core/tests/background/test_room_meeting.py::test_a_report_delivered_just_before_the_core_stopped_still_gets_its_digest"]
+    },
+    {
+      "point": "a tool cap between a successful effect and its evidence",
+      "end_state": "The effect's evidence and model-facing result are written before the cap ends the run.",
+      "tests": ["core/tests/background/test_in_progress.py::test_tool_cap_between_effect_and_receipt"]
+    },
+    {
+      "point": "after an answered question's continuation is consumed and before the worker gets it",
+      "end_state": "The answer reaches the next worker once.",
+      "tests": ["core/tests/background/test_owner_cards.py::test_answer_survives_clear_before_worker_dispatch"]
+    },
+    {
+      "point": "between a reflection's memory write and its watermark",
+      "end_state": "Repeating the reflection adds no memory entry twice.",
+      "tests": ["core/tests/memory/test_service.py::test_reflection_crash_before_watermark_is_safe_to_repeat"]
+    },
+    {
+      "point": "heartbeat-only stream",
+      "end_state": "Keep-alives do not reset the silence limit, and the turn ends as a timeout.",
+      "tests": [
+        "core/tests/brain/test_stream_heartbeats.py::test_a_stream_of_nothing_but_keep_alives_runs_into_the_silence_limit",
+        "core/tests/brain/test_stream_heartbeats.py::test_keep_alives_after_the_last_packet_do_not_restart_the_wait"
+      ]
+    }
+  ],
+  "p0_requirements": {
+    "BG-3": ["core/tests/members/test_routine_recovery.py::test_a_recovered_slot_that_cannot_run_is_recorded_as_skipped"],
+    "BG-7": ["core/tests/members/test_routine_recovery.py::test_a_crash_after_advancing_or_before_submitting_recovers_one_run"],
+    "BG-13": ["core/tests/members/test_routine_recovery.py::test_routine_admission_recovers_at_each_write"],
+    "CA-1": ["core/tests/agent/test_harness_invariants.py::test_history_and_clock_have_separate_cache_blocks"],
+    "CA-2": ["core/tests/agent/test_harness_invariants.py::test_clock_change_leaves_marked_prefix_bytes_identical"],
+    "CA-3": [
+      "core/tests/agent/test_harness_invariants.py::test_openrouter_preserves_prefix_through_previous_cache_marker",
+      "core/tests/agent/test_harness_invariants.py::test_direct_anthropic_preserves_prefix_through_previous_cache_marker",
+      "core/tests/agent/test_harness_invariants.py::test_chatgpt_plan_preserves_prefix_and_appends_input",
+      "core/tests/agent/test_harness_invariants.py::test_compatible_provider_preserves_prefix_through_previous_history"
+    ],
+    "CA-6": [
+      "core/tests/brain/test_prompt_cache.py::test_direct_anthropic_keeps_system_and_history_markers",
+      "core/tests/brain/test_prompt_cache.py::test_direct_anthropic_counts_marked_tools_in_the_same_budget"
+    ],
+    "CX-1": ["core/tests/agent/test_attachment_text.py::test_attachment_cannot_consume_history_budget"],
+    "CX-2": ["core/tests/worker/test_context.py::test_oversize_initial_message_never_goes_to_provider"],
+    "CX-3": [
+      "core/tests/worker/test_context.py::test_write_receipts_cannot_displace_an_old_owner_correction",
+      "core/tests/worker/test_context.py::test_a_checkpoint_keeps_part_of_each_large_owner_correction"
+    ],
+    "CX-6": [
+      "core/tests/worker/test_context.py::test_compacted_anthropic_thinking_tool_round_is_still_accepted",
+      "core/tests/worker/test_context.py::test_compacted_responses_round_keeps_reasoning_for_the_surviving_result"
+    ],
+    "CX-7": ["core/tests/worker/test_context.py::test_ineffective_fold_does_not_send_grown_prompt"],
+    "CX-13": ["core/tests/agent/test_harness_invariants.py::test_permission_mode_flip_keeps_cached_prefix"],
+    "CX-14": ["core/tests/brain/test_adapter_conformance.py::test_anthropic_to_responses_normalizes_retained_items"],
+    "HI-4": [
+      "core/tests/agent/test_effects.py::test_approved_before_dispatch_recovers_once",
+      "core/tests/background/test_in_progress.py::test_background_approved_call_survives_restart"
+    ],
+    "HI-6": [
+      "core/tests/architecture/test_answer_boundaries.py::test_every_rpc_that_answers_or_presses_a_question_or_a_card_is_owner_only",
+      "core/tests/architecture/test_answer_boundaries.py::test_a_member_answer_enters_the_core_in_one_place",
+      "core/tests/architecture/test_answer_boundaries.py::test_every_settling_of_a_question_names_who_settles_it"
+    ],
+    "HI-9": ["core/tests/background/test_owner_cards.py::test_answer_survives_clear_before_worker_dispatch"],
+    "HI-15": ["core/tests/background/test_question_answerers.py::test_a_member_that_did_not_hand_the_task_over_cannot_answer_its_question"],
+    "HI-17": ["core/tests/background/test_owner_cards.py::test_answer_survives_clear_before_worker_dispatch"],
+    "IO-2": ["core/tests/agent/test_cache_sessions.py::test_consecutive_tool_continuations_preserve_the_full_prompt_prefix"],
+    "IO-4": [
+      "core/tests/brain/test_stream_fuzz.py::test_a_chat_stream_reads_the_same_wherever_the_network_cuts_it",
+      "core/tests/brain/test_stream_fuzz.py::test_a_packet_with_choices_in_a_shape_nobody_sends_is_skipped"
+    ],
+    "IO-5": [
+      "core/tests/brain/test_cut_stream.py::test_a_stream_cut_after_a_sentence_and_half_a_call_is_asked_again_and_says_it_once",
+      "core/tests/agent/test_cut_reply_history.py::test_a_cut_reply_is_stored_once_with_the_words_the_owner_is_shown"
+    ],
+    "IO-11": ["core/tests/brain/test_adapter_conformance.py::test_every_adapter_tells_a_call_its_result_and_an_answer_the_same_way"],
+    "IO-14": [
+      "core/tests/brain/test_stream_heartbeats.py::test_a_stream_of_nothing_but_keep_alives_runs_into_the_silence_limit",
+      "core/tests/brain/test_stream_heartbeats.py::test_keep_alives_after_the_last_packet_do_not_restart_the_wait"
+    ],
+    "LC-1": ["core/tests/worker/test_loop.py::test_worker_reports_one_missing_terminal_outcome_after_two_blanks"],
+    "LC-4": [
+      "core/tests/agent/test_narration.py::test_repeated_owner_tool_loop_escalates_after_warning",
+      "core/tests/agent/test_cli_recovery.py::test_repeated_owner_cli_tool_loop_escalates_after_warning"
+    ],
+    "MA-8": ["core/tests/background/test_delegate.py::test_child_result_cannot_authorize_parent_effect"],
+    "MA-15": ["core/tests/background/test_handoff.py::test_a_first_handoff_that_aborts_in_admission_leaves_nothing_and_is_admitted_once_on_retry"],
+    "MA-16": ["core/tests/background/test_handoff.py::test_a_first_handoff_that_aborts_in_admission_leaves_nothing_and_is_admitted_once_on_retry"],
+    "OB-10": ["core/tests/agent/test_ledger.py::test_paid_provider_receipt_survives_crash_before_ledger"],
+    "PB-1": ["app/src-tauri/src/core_process.rs::tests::handshake_rejects_incompatible_first_start"],
+    "PB-2": [
+      "app/src-tauri/src/core_process.rs::tests::handshake_delivers_startup_notifications_after_first_ready",
+      "app/src-tauri/src/core_process.rs::tests::handshake_delivers_startup_notifications_after_restart",
+      "app/src-tauri/src/core_process.rs::tests::handshake_drops_notifications_queued_by_a_replaced_core"
+    ],
+    "PB-4": [
+      "app/src-tauri/src/core_process.rs::tests::handshake_mismatched_restarts_spend_the_budget_without_announcing_ready",
+      "app/src-tauri/src/core_process.rs::tests::handshake_errored_restarts_spend_the_budget_without_announcing_ready",
+      "app/src-tauri/src/core_process.rs::tests::handshake_silent_restarts_spend_the_budget_without_announcing_ready"
+    ],
+    "PB-5": ["core/tests/background/test_service.py::test_a_silent_worker_leaves_its_call_in_flight_as_one_that_may_have_been_made"],
+    "PB-7": [
+      "core/tests/brain/test_db.py::test_migration_has_reopenable_recovery_point",
+      "core/tests/brain/test_db.py::test_each_migration_keeps_only_the_three_newest_recovery_points"
+    ],
+    "PB-9": ["core/tests/members/test_routine_recovery.py::test_routine_admission_recovers_at_each_write"],
+    "RD-4": [
+      "core/tests/background/test_outcomes.py::test_empty_final_gets_one_toolless_nudge_then_public_missing_terminal",
+      "core/tests/background/test_outcomes.py::test_cli_empty_final_nudges_same_session_once_without_tools",
+      "core/tests/brain/test_reasoning.py::test_a_turn_whose_model_only_reasoned_says_that_no_answer_came"
+    ],
+    "RD-12": ["core/tests/messaging/test_redelivery.py::test_a_message_delivered_again_is_one_turn_and_one_model_call"],
+    "SF-9": ["core/tests/agent/test_unchosen_project.py::test_a_precheck_that_fails_holds_the_call_in_every_mode"],
+    "SF-10": [
+      "core/tests/integrations/test_service.py::test_changed_mock_descriptor_is_checked_before_call",
+      "core/tests/integrations/test_pool.py::test_a_warm_connection_checks_the_current_descriptor_before_each_call"
+    ],
+    "SF-13": ["core/tests/agent/test_permission_cards.py::test_mcp_descriptor_change_requires_new_owner_approval"],
+    "SF-14": [
+      "core/tests/worker/test_loop.py::test_the_tool_call_limit_stops_the_task_before_the_call_is_made",
+      "core/tests/worker/test_loop.py::test_the_model_call_limit_stops_the_task_without_another_call"
+    ],
+    "TL-1": [
+      "core/tests/messaging/test_redelivery.py::test_a_reply_that_failed_to_send_is_retried_without_the_message_coming_again",
+      "core/tests/messaging/test_redelivery.py::test_a_reply_sent_just_before_the_core_stopped_is_sent_again_rather_than_lost"
+    ],
+    "TL-2": [
+      "core/tests/agent/test_harness_invariants.py::test_restart_rebuilds_the_same_request",
+      "core/tests/agent/test_harness_invariants.py::test_restart_rebuilds_the_same_request_for_anthropic"
+    ],
+    "TL-3": ["core/tests/worker/test_loop.py::test_cancelled_batch_has_one_result_per_call"],
+    "TL-4": ["core/tests/agent/test_effects.py::test_write_commit_then_timeout_reports_unknown"],
+    "TL-6": ["core/tests/worker/test_stalls.py::test_length_stop_cannot_execute_parseable_draft"],
+    "TL-7": [
+      "core/tests/agent/test_inbox_recovery.py::test_steer_survives_exit_before_provider_send",
+      "core/tests/agent/test_background_unread_steering.py::test_steer_survives_core_exit_between_read_and_chat"
+    ],
+    "TL-10": ["core/tests/agent/test_cli_steering.py::test_native_steer_waits_for_tool_boundary"],
+    "TL-13": [
+      "core/tests/messaging/test_redelivery.py::test_a_message_delivered_again_is_one_turn_and_one_model_call",
+      "core/tests/messaging/test_redelivery.py::test_a_reply_that_failed_to_send_goes_out_when_the_message_comes_again"
+    ],
+    "TO-1": ["core/tests/brain/test_tool_schemas.py::test_all_offered_schemas_validate_across_adapters"],
+    "TO-2": ["core/tests/worker/test_loop.py::test_executor_exception_is_one_classified_result"],
+    "TO-6": ["core/tests/agent/test_effects.py::test_tool_deadline_marks_possible_effect"],
+    "TO-11": ["core/tests/agent/test_effects.py::test_effect_succeeded_readback_failed_is_distinct"],
+    "TO-16": ["core/tests/background/test_in_progress.py::test_tool_cap_between_effect_and_receipt"]
+  }
+}
