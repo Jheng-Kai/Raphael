@@ -1,13 +1,135 @@
 """Phase-one contracts, using copied synthetic data and fake brains only."""
 
+import asyncio
 import hashlib
 import json
 import shutil
+import threading
 
 import pytest
 
 from raphael_core.agent.harness_tools import definitions_for
+from raphael_core.members.service import MembersService
 from raphael_core.memory.reflection import Edit
+from raphael_core.router import Router
+
+
+def _restarted(rig):
+    service = MembersService(rig.conn, rig.local, background=rig.background, memory=rig.memory, homes_later=True)
+    router = Router()
+    service.register(router)
+    return service, router
+
+
+def _hold_home_writes(service, monkeypatch, held=None):
+    homes = service.capabilities.homes
+    original = homes.soul
+    seen, entered, release = [], threading.Event(), threading.Event()
+
+    def soul(member_id, text):
+        if threading.current_thread() is not threading.main_thread():
+            seen.append(member_id)
+            if held in (None, member_id):
+                entered.set()
+                assert release.wait(5)
+        original(member_id, text)
+
+    monkeypatch.setattr(homes, "soul", soul)
+    return seen, entered, release
+
+
+async def test_an_existing_home_is_brought_up_to_date_after_start_off_the_loop(rig, monkeypatch):
+    member = (await rig.call("members.create", {"name": "Alice", "personality": "Calm."}))["member"]
+    soul = rig.local / "bots" / str(member["id"]) / "SOUL.md"
+    raphael = rig.local / "bots/0/SOUL.md"
+    current = soul.read_text(encoding="utf-8")
+    soul.write_text("# Stale\n", encoding="utf-8")
+    raphael.write_text("# Stale\n", encoding="utf-8")
+    service, _ = _restarted(rig)
+    seen, _, release = _hold_home_writes(service, monkeypatch)
+    release.set()
+    try:
+        assert soul.read_text(encoding="utf-8") == raphael.read_text(encoding="utf-8") == "# Stale\n"
+        service.start()
+        await asyncio.wait_for(service._homes_task, 5)
+        assert soul.read_text(encoding="utf-8") == current
+        assert raphael.read_text(encoding="utf-8").startswith("# ") and raphael.read_text(encoding="utf-8") != "# Stale\n"
+        assert seen == [0, member["id"]]
+    finally:
+        await service.aclose()
+
+
+async def test_a_home_with_no_soul_is_made_at_start_up(rig):
+    member = (await rig.call("members.create", {"name": "Alice"}))["member"]
+    home, state = rig.local / "bots" / str(member["id"]), rig.local / "bot-state" / str(member["id"])
+    shutil.rmtree(home)
+    shutil.rmtree(state)
+    service, _ = _restarted(rig)
+    try:
+        assert (home / "SOUL.md").read_text(encoding="utf-8").startswith("# Alice\n")
+        assert (home / "MEMORY.md").exists() and (state / "skills.json").exists()
+    finally:
+        await service.aclose()
+
+
+async def test_a_member_changed_while_its_home_is_written_ends_with_its_current_soul(rig, monkeypatch):
+    member = (await rig.call("members.create", {"name": "Alice", "personality": "Calm."}))["member"]
+    soul = rig.local / "bots" / str(member["id"]) / "SOUL.md"
+    service, router = _restarted(rig)
+    seen, entered, release = _hold_home_writes(service, monkeypatch, member["id"])
+    try:
+        service.start()
+        assert await asyncio.to_thread(entered.wait, 5)
+        await router.call("members.update", {"id": member["id"], "personality": "Warm."})
+        release.set()
+        await asyncio.wait_for(service._homes_task, 5)
+        assert "Warm." in soul.read_text(encoding="utf-8") and "Calm." not in soul.read_text(encoding="utf-8")
+        assert seen == [0, member["id"], member["id"]]
+    finally:
+        release.set()
+        await service.aclose()
+
+
+async def test_a_member_deleted_while_its_home_is_written_keeps_no_home(rig, monkeypatch):
+    member = (await rig.call("members.create", {"name": "Alice"}))["member"]
+    service, router = _restarted(rig)
+    seen, entered, release = _hold_home_writes(service, monkeypatch, member["id"])
+    try:
+        service.start()
+        assert await asyncio.to_thread(entered.wait, 5)
+        deleting = asyncio.create_task(router.call("members.delete", {"id": member["id"]}))
+        await asyncio.sleep(0.05)
+        assert not deleting.done()
+        release.set()
+        assert (await asyncio.wait_for(deleting, 5))["deleted"]
+        await asyncio.wait_for(service._homes_task, 5)
+        assert not (rig.local / "bots" / str(member["id"])).exists()
+        assert seen == [0, member["id"]]
+    finally:
+        release.set()
+        await service.aclose()
+
+
+async def test_closing_waits_for_the_home_being_written_and_writes_no_other(rig, monkeypatch):
+    first = (await rig.call("members.create", {"name": "Alice"}))["member"]
+    second = (await rig.call("members.create", {"name": "Bob"}))["member"]
+    stale = rig.local / "bots" / str(second["id"]) / "SOUL.md"
+    stale.write_text("# Stale\n", encoding="utf-8")
+    service, _ = _restarted(rig)
+    seen, entered, release = _hold_home_writes(service, monkeypatch, first["id"])
+    try:
+        service.start()
+        assert await asyncio.to_thread(entered.wait, 5)
+        closing = asyncio.create_task(service.aclose())
+        await asyncio.sleep(0.05)
+        assert not closing.done()
+        release.set()
+        await asyncio.wait_for(closing, 5)
+        assert stale.read_text(encoding="utf-8") == "# Stale\n"
+        assert seen == [0, first["id"]]
+    finally:
+        release.set()
+        await service.aclose()
 
 
 async def test_member_brain_is_used_instead_of_the_global_brain(rig):

@@ -49,6 +49,16 @@ check stops when the core closes. A failed check logs an error and leaves
 `<database>.integrity-doubted`; the next start checks before opening and shows the
 recovery screen if it fails again, and a passing check removes the marker.
 
+R-START-15: start-up makes only the member homes that have no `SOUL.md` yet
+(`sync_homes(existing_later=True)`). The others wait for `members.start` after the
+grace: `_sync_homes_later` reads each member and its skills on the loop and writes
+the home on a worker thread, again when the member or its skills changed meanwhile.
+`_delete` waits for the write of that member's home, and `aclose` for the one under
+way. On a synthetic team of 24 members with two skills each, building the members
+service took 193 ms (569 ms the first time) and now takes 2 ms; the time grows with
+the skills' files, which were all read, and each home's path, walked for links, and
+more on a cold disk.
+
 R-START-12: when the log names a newer schema, the start-up check reads a private
 copy in the system's temporary folder (`raphael-schema-*`). Its removal is tried
 again for about 1.5 s, because Windows keeps a deleted file in its folder while

@@ -347,6 +347,7 @@ class MembersService:
         tick_s: float = TICK_S,
         vault=None,
         default_answer_model: Callable[[], str] | None = None,
+        homes_later: bool = False,
     ) -> None:
         self.store = MemberStore(conn, now_ms)
         self.capabilities = MemberCapabilities(conn, local_dir / "member-skills", self.store)
@@ -396,26 +397,69 @@ class MembersService:
         self.webhooks = Webhooks(self, vault if vault is not None else MemoryVault())
         from .template_cards import TemplateCards
         self.template_cards = TemplateCards(self)
-        self.sync_homes()
+        self._homes_later: list[int] = []
+        self._homes_task: asyncio.Task[None] | None = None
+        self._homes_writing: tuple[int, asyncio.Future[None]] | None = None
+        self._homes_stopping = False
+        self.sync_homes(existing_later=homes_later)
         if memory is not None:
             from .skill_review import SkillReview
             memory.skill_review = SkillReview(self, memory)
 
-    def sync_homes(self) -> None:
+    def sync_homes(self, *, existing_later: bool = False) -> None:
         """Keep every member's home as it should be, the built-in member's too: its SOUL.md, written from
         its details (the details pane is where the owner edits who it is, and the file is how it reads
         anywhere else), its skills' mirror and a MEMORY.md."""
+        later = []
         for identifier in [0, *(member.id for member in self.store.members())]:
-            self._initialize_home(self.speaker(identifier))
+            if existing_later and (self.capabilities.homes.home(identifier) / "SOUL.md").exists():
+                later.append(identifier)
+            else:
+                self._initialize_home(self.speaker(identifier))
+        self._homes_later = later
 
     def _initialize_home(self, speaker: Speaker, *, skills_mirrored=False) -> None:
+        inputs = None if skills_mirrored else self.capabilities._owned_skill_inputs(speaker.id)
+        self._write_home(speaker.id, soul_document(speaker), inputs)
+
+    def _write_home(self, member_id: int, soul: str, skill_inputs) -> None:
         homes = self.capabilities.homes
-        homes.soul(speaker.id, soul_document(speaker))
-        if not skills_mirrored:
-            self.capabilities._mirror(speaker.id)
-        if not (homes.home(speaker.id) / "MEMORY.md").exists():
-            homes.keep(speaker.id, "MEMORY.md", "")
-        homes.safe(homes.state(speaker.id) / "SOUL.md").unlink(missing_ok=True)  # the old JSON mirror
+        homes.soul(member_id, soul)
+        if skill_inputs is not None:
+            self.capabilities._write_skill_mirror(member_id, skill_inputs)
+        if not (homes.home(member_id) / "MEMORY.md").exists():
+            homes.keep(member_id, "MEMORY.md", "")
+        homes.safe(homes.state(member_id) / "SOUL.md").unlink(missing_ok=True)  # the old JSON mirror
+
+    def _home_wanted(self, member_id: int) -> bool:
+        return (not self._homes_stopping and member_id not in self.deleting
+                and (member_id == 0 or self.store.member(member_id) is not None))
+
+    async def _sync_homes_later(self) -> None:
+        pending, self._homes_later = self._homes_later, []
+        for member_id in pending:
+            if self._homes_stopping:
+                return
+            try:
+                await self._sync_home_off_loop(member_id)
+            except Exception as exc:
+                logger.warning("A member's home could not be brought up to date: %s", type(exc).__name__)
+
+    async def _sync_home_off_loop(self, member_id: int) -> None:
+        while self._home_wanted(member_id):
+            soul = soul_document(self.speaker(member_id))
+            revision = self.capabilities.skill_revision()
+            inputs = self.capabilities._owned_skill_inputs(member_id)
+            writing = asyncio.ensure_future(asyncio.to_thread(self._write_home, member_id, soul, inputs))
+            self._homes_writing = member_id, writing
+            try:
+                await writing
+            finally:
+                self._homes_writing = None
+            if not self._home_wanted(member_id):
+                return
+            if revision == self.capabilities.skill_revision() and soul_document(self.speaker(member_id)) == soul:
+                return
 
     def register(self, router: Router) -> None:
         self._management_rpc = router.call
@@ -1632,6 +1676,9 @@ class MembersService:
         computers = self.computer_data.claim(member_id) if self.computer_data is not None else []
         self.deleting.add(member_id)
         try:
+            writing = self._homes_writing
+            if writing is not None and writing[0] == member_id:
+                await asyncio.wait([writing[1]])
             if self.remove_messaging is not None:
                 await self.remove_messaging(member_id)
             # Its own skills, and only those: a shared skill is the library's, and its grant to this member goes with the
@@ -2748,6 +2795,8 @@ class MembersService:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return
+        if self._homes_later and self._homes_task is None:
+            self._homes_task = loop.create_task(self._sync_homes_later())
         for row in self._conn.execute(
             "SELECT DISTINCT r.turn_id FROM routine_runs r JOIN agent_turns t ON t.id=r.turn_id "
             "WHERE r.finished IS NULL AND t.status NOT IN ('queued','running','confirm')"
@@ -3022,6 +3071,10 @@ class MembersService:
         return task_id
 
     async def aclose(self) -> None:
+        self._homes_stopping = True
+        homes, self._homes_task = self._homes_task, None
+        if homes is not None:
+            await asyncio.gather(homes, return_exceptions=True)
         ingress, self._ingress_start = self._ingress_start, None
         if ingress is not None:
             ingress.cancel()
