@@ -209,10 +209,16 @@ async def run(pair, output, *, max_turns=200, seconds=90, client=None, brains=No
                           "reason": "" if catalog else "complete catalog snapshot not implemented (P20a)"},
               "preflight": preflight["errors"], "results": results, "max_turns": max_turns}
     path = directory / "report.json"
+    saved = {"turns": None, "at": 0.0}
 
     def save():
         report["turns"] = budget.used
         path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        saved.update(turns=budget.used, at=time.monotonic())
+
+    def progress():
+        if budget.used != saved["turns"] or time.monotonic() - saved["at"] >= 1:
+            save()
 
     save()
     try:
@@ -235,7 +241,7 @@ async def run(pair, output, *, max_turns=200, seconds=90, client=None, brains=No
                                             contrast=contrast)
                 results.append(result)
                 print(f"{result['status']:4} {cell.id:44} {brain} {result['reason']}", flush=True)
-                save()
+                progress()
         calls = [tool for result in results for tool in result["tools"]]
         coverage = coverage_guard(registry, mapping, calls, scenario_ids={cell.id for cell in expanded},
                                   run_id=run_id, head=head, models=pair)

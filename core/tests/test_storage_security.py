@@ -1,5 +1,6 @@
 """Storage permissions and retention only touch temporary folders."""
 
+import asyncio
 import os
 
 import pytest
@@ -51,12 +52,23 @@ def test_acl_failure_prevents_data_directory_use(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows DACL contract")
-def test_real_temporary_directory_has_a_protected_single_owner_grant(tmp_path):
+@pytest.mark.parametrize("cli", [False, True], ids=["storage", "cli"])
+async def test_real_temporary_directory_has_a_protected_single_owner_grant(tmp_path, monkeypatch, cli):
     import ctypes as c
     from ctypes import wintypes as w
+    from raphael_core.agent.cli.process import secure_directory
     from raphael_core.storage import owner_only_directory
+
+    async def unexpected_process(command, *args, **kwargs):
+        pytest.fail(f"Securing a local directory started a subprocess: {command}")
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", unexpected_process)
     root = tmp_path / "private"
-    owner_only_directory(root)
+    if cli:
+        root.mkdir()
+        await secure_directory(root)
+    else:
+        owner_only_directory(root)
     advapi = c.WinDLL("advapi32", use_last_error=True)
     advapi.GetFileSecurityW.argtypes = [w.LPCWSTR, w.DWORD, c.c_void_p, w.DWORD, c.POINTER(w.DWORD)]
     advapi.GetSecurityDescriptorDacl.argtypes = [c.c_void_p, c.POINTER(w.BOOL), c.POINTER(c.c_void_p), c.POINTER(w.BOOL)]
