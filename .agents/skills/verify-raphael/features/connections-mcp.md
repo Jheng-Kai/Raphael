@@ -1,5 +1,35 @@
 # Connections and MCP
 
+## Approval for a new or changed MCP tool
+
+R-CONNECT-08. The model reads only descriptor text that was approved or that the app ships; a call never runs on a changed
+descriptor without a yes, except the one call of a draft the owner sends and a call under Allow All; nothing pins a
+descriptor the owner has not seen. The initial list and the saved list on upgrade establish the accepted fingerprints. A
+refresh, a new sign-in or an edit that keeps a server's address keeps a changed tool's approved text and inputs and stores an
+added tool with its new text, held and never offered with it; the model reads only a tool that matches what was approved, and a
+held tool is a stub in the app's own words under a neutral name (the server's name and a number), so no word of it, its name
+included, reaches a model, the harness's tool list or the words of a refused call. The app's page in Connect apps lists a held
+tool apart from the switches with the card and one Allow button that approves exactly the version the card showed (the
+button sends the card's fingerprint; a version that changed since is refused), with no conversation turn. A call to a stub
+asks on the same card; after a yes it is offered with its approved text. A file saved by a release keeps every tool and asks
+nothing.
+Dispatch checks the live descriptor on the connection that sends the call, including on a warm session and on the one a
+background task keeps. The shared permission card names the app and tool, shows the new description and every word a model reads of its inputs
+(each input's name, description, values and default; nothing else of the inputs is offered) and says what changed: its
+description, its inputs, or what the tool says about itself. A yes pins the descriptor the card showed; a wording-only
+drift after the yes still runs once and pins nothing. A call under Allow All, and the owner's own Send of a mail or Slack
+draft, runs the live tool once, pins nothing and is audited as a plain call, never as an accepted change, and the error it tells
+lists no input of the live tool; a Never still refuses the send. A call with nobody to ask (a routine's trigger or precheck, the home calendar, a plain read) is held with a
+reason the owner sees: the routine's error and one notice in its thread name the app and tool and where to review it, the
+calendar page says the same reason, a later change is told again, and the next run passes once the change is reviewed or
+undone. A call refused for another reason (a tool turned off, a read of Raphael's own data without consent) is told as that
+reason. The bundled Google tools that the app ships are pinned again from what the app ships when they sync and when Connect
+apps is opened. Composio's three router tools are offered with the descriptions and inputs the app ships, whatever a listing or a saved
+file holds, and a listing is accepted without asking when its inputs are the shape Composio serves today or a part of it (the
+words are the app's own either way); any other change, or a router tool of an unknown shape, keeps the approved tool and asks. Editing a custom server to another place drops its old pins. The recent
+actions list an accepted change in its own words, never as a failure. Allow All still respects an explicit Ask First rule.
+Check the foreground and background permission journeys and the fifteen card locales.
+
 ## Closing cards by choice or by sending a message
 
 R-CARD-CLOSE-01, R-CARD-CLOSE-02 and R-CARD-SKIP-01. The owner's close RPC dismisses a waiting connect, credential or computer

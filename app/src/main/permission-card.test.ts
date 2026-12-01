@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test } from "vitest";
-import { setLocale } from "./i18n";
+import { LOCALES, setLocale } from "./i18n";
 import { linkedText } from "./message-content";
 import { connectionMarkHTML } from "./secret-card";
 import { permissionCardHTML, permissionCardsHTML, permissionFor, permissionStateText } from "./permission-card";
@@ -8,6 +8,24 @@ import { emptyTimelineState, turnHTML, type TurnLook } from "./timeline";
 import type { AgentTurn, PermissionCard } from "./types";
 
 afterEach(() => setLocale("zh-TW"));
+
+test("shows a changed connector tool and its new description before approval in every locale", () => {
+  const titles = new Set<string>();
+  for (const locale of LOCALES) {
+    setLocale(locale.id);
+    const html = permissionCardHTML(card({
+      kind: "tool_descriptor", service: "Notes", tool: "look",
+      summary: "Find a note by topic.", always: false,
+    }));
+    const title = html.match(/<b class="card-title cc-name">([^<]+)<\/b>/)?.[1] || "";
+    expect(title).toContain("Notes");
+    expect(title).toContain("look");
+    titles.add(title);
+    expect(html).toContain('<p class="card-body cc-state">Find a note by topic.</p>');
+    expect(actions(html)).toEqual(["perm-deny", "perm-once"]);
+  }
+  expect(titles.size).toBe(LOCALES.length);
+});
 
 test("payment approval shows merchant, amount and card label without expanding details", () => {
   const summary = "Company travel · https://shop.example · NT$ 1,280 · You complete payment.";

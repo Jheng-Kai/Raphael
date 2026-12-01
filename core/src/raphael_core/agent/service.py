@@ -422,7 +422,7 @@ def _plugin_outcome(result: PluginResult) -> str:
         return "ok"
     if result.kind == "timeout":
         return "timeout"
-    if result.kind in ("blocked", "changed", "gone", "approval_required", "secret_store", "forbidden"):
+    if result.kind in ("blocked", "changed", "descriptor_changed", "gone", "approval_required", "secret_store", "forbidden"):
         return "blocked"
     if result.kind == "cancelled":
         return "cancelled"
@@ -842,6 +842,7 @@ class _CardSpec:
     reason: str = ""
     always: bool = False
     message: dict[str, str] | None = None
+    descriptor_change: bool = False
 
 
 class AgentService:
@@ -3539,6 +3540,8 @@ class AgentService:
         reading Raphael's own data and the cards only the owner can fill, `ToolGate.firm_confirmation`, and the owner's
         own Ask-first rules)."""
         tier = self._tier_now(call)
+        if screening.descriptor is not None and screening.verdict == ASK:
+            return tier is not None
         builtin = (tier is not None and (tier >= Tier.T2 or self._gate.mode_asks(call.tool.key, call.arguments))
                    and (not self._gate.full_permission or self._gate.firm_confirmation(call.tool.key, call.arguments)))
         return tier is not None and needs_yes(builtin, screening, firm=tier >= Tier.T3)
@@ -4068,7 +4071,7 @@ class AgentService:
                 )
                 text = forbidden(ask.language, screening)
                 return self._finish(ask, "answer", "negative", text, ledger)
-        automatic: list[PlannedCall] = []
+        automatic: list[tuple[PlannedCall, Screening]] = []
         asking: list[tuple[PlannedCall, Screening]] = []
         for call, screening in zip(calls, screenings):
             if (call.tool.key in BATCH_TOOLS and self._changes_model(
@@ -4101,7 +4104,7 @@ class AgentService:
             if self._asks(call, screening):
                 asking.append((call, screening))
             else:
-                automatic.append(call)
+                automatic.append((call, screening))
         if asking and ask.declined:
             # Another way to the same end: the owner already said no in this request, so nothing else that
             # needs their yes is asked, and the card is not shown again until they ask for it anew.
@@ -4114,7 +4117,11 @@ class AgentService:
             # the request goes to the background as a task of the one asked, which stops at such a
             # call with a question that waits in its thread, answered in the app alone.
             return self.ask_in_background(ask, ledger)
-        made = await asyncio.gather(*(self._make_call(ask, c, None, ledger) for c in automatic))
+        made = await asyncio.gather(*(self._make_call(
+            ask, call, None, ledger, Action(call.tool.key, call.arguments, screening.descriptor.fingerprint,
+                                            descriptor_shape=screening.descriptor.shape, live=screening.descriptor.tool)
+            if screening.descriptor is not None else None,
+        ) for call, screening in automatic))
         results = [*results, *made]
         if not asking:
             return results
@@ -4168,10 +4175,12 @@ class AgentService:
             if tool.key != CREATE_MEMBER:
                 return PASS
             proposed = Proposed(CREATE_MEMBER, tool.description, summarize(call.arguments), narrow_scope(CREATE_MEMBER))
-        elif self._gate.reads_only(tool.server, tool.name, call.arguments):
-            return PASS
         else:
+            descriptor = await self._gate.descriptor_change(tool.key, pool=self._pool, page=bool(ask.page_call))
+            if descriptor is None and self._gate.reads_only(tool.server, tool.name, call.arguments):
+                return PASS
             proposed = Proposed(f"{tool.server} / {tool.name}", tool.description, summarize(call.arguments), narrow_scope(tool.key))
+            return await self._gate.screen(proposed, language=ask.language, ledger=ledger, descriptor=descriptor)
         return await self._gate.screen(proposed, language=ask.language, ledger=ledger)
 
     @tool_step(lambda self, ask, call, *args, **kwargs: call.tool.key)
@@ -4205,7 +4214,7 @@ class AgentService:
                       progress=lambda text: self._message(ask, "progress", text, PREFIXES[ask.language].notice),
                       see=(lambda: self._reads_images(ask), lambda images: self._describe_images(ask, images, ledger))):
             call = call if call.call_id else replace(call, call_id=uuid.uuid4().hex)
-            writes = self._planned_writes(call)
+            writes = self._planned_writes(call, action.live if action is not None else None)
             effect = self._planned_effect(ask, call, writes=writes)
 
             def publish(item, terminal):
@@ -4264,9 +4273,9 @@ class AgentService:
         execution = f"{result.instruction}\n{guidance}" if result.instruction else guidance
         return replace(result, data={**(result.data or {}), "execution": execution}, instruction=None)
 
-    def _planned_writes(self, call):
+    def _planned_writes(self, call, live=None):
         if call.tool.key.startswith(PLUGIN_PREFIX):
-            return not self._gate.reads_only(call.tool.server, call.tool.name, call.arguments)
+            return not self._gate.reads_only(call.tool.server, call.tool.name, call.arguments, *(() if live is None else (live,)))
         return builtin_writes(call.tool.key, call.tool.tier, call.arguments)
 
     def _planned_effect(self, ask, call, *, writes=None):
@@ -4684,7 +4693,7 @@ class AgentService:
             for row in rows:
                 server = hub._config.get(row["id"])
                 if server:
-                    row["tool_states"] = [{"name": tool.name, "enabled": server.tool_on(tool)} for tool in server.tools]
+                    row["tool_states"] = [{"name": tool.name, "enabled": server.tool_on(tool)} for tool in hub.approved_tools(server)]
                 elif hub.managed:
                     entry = hub.managed.store.connectors.get(row["id"])
                     row["tool_states"] = [{"name": tool, "enabled": tool not in entry.disabled_tools}
@@ -5239,19 +5248,33 @@ class AgentService:
         if call.tool.key.startswith(PLUGIN_PREFIX):
             # What the card of a connection's tool says: the exact action in plain words, the rule that had
             # it asked, and whether 一律允許 can take effect (not where a rule asks: Ask first wins).
-            exact = phrase(language, "confirm_plugin", server=call.tool.server, tool=call.tool.name,
+            descriptor = screening.descriptor
+            named = descriptor.tool.name if descriptor is not None else call.tool.name
+            exact = phrase(language, "confirm_plugin", server=call.tool.server, tool=named,
                            what=parenthesized(language, preview(arguments, CARD_PREVIEW_CHARS)))
             if payment:
                 exact = question
+            if descriptor is not None:
+                from ..integrations.descriptor import descriptor_question
+                exact = descriptor_question(language, call.tool.server, descriptor, exact)
+                text = asked_with(language, screening, exact)
             managed = getattr(self._plugins, "managed", None)
             identity = permission_identity(call.tool, call.arguments, managed.store.connectors.values() if managed else ())
             card = _CardSpec("tool", *identity, exact, rule_lead(language, screening),
-                             self._always_offered(call, screening), message_preview(call.tool, call.arguments))
+                             descriptor is None and self._always_offered(call, screening),
+                             message_preview(call.tool, call.arguments) if descriptor is None else None,
+                             descriptor_change=descriptor is not None)
+            if descriptor is not None:
+                card = replace(card, service=call.tool.server, tool=named)
             if local:
                 first = not self._settings.get("local_commands_seen")
                 card = _CardSpec("app" if first else "step", ask.speaker.name or "Raphael", call.tool.name,
                                  question, str(call.arguments.get("cwd") or Path.home()), first and not ask_context(ask)[1] and self._tier_now(call) < Tier.T3)
-        action = Action(call.tool.key, dict(call.arguments))
+        action = Action(call.tool.key, dict(call.arguments),
+                        descriptor=screening.descriptor.fingerprint if screening.descriptor else "",
+                        descriptor_approval=screening.descriptor is not None,
+                        descriptor_shape=screening.descriptor.shape if screening.descriptor else "",
+                        live=screening.descriptor.tool if screening.descriptor else None)
         reply = self._open_question(ask, action, "answer", text, ledger, card=card)
         self._followups[reply["confirm"]["id"]] = _Followup(
             ask, call, results, always_ok=card is not None and card.always, rule=screening.rule)
@@ -5801,10 +5824,13 @@ class AgentService:
         if approval is not None and (is_local(call.tool.key) or call.tool.key == "cli_permission" and command_of(call.arguments)):
             # Publish admission before a local command can wait on its subprocess.
             self._record(followup.ask, "answer", "", "", "running", None, ledger)
-        if isinstance(followup.loop, CliLoop) and approval is None:
+        if approval is None and (isinstance(followup.loop, CliLoop) or pending.action.descriptor):
             kind = "expired" if expired else "denied"
             self._gate.record_unrun(call.tool.key, outcome=kind)
             instruction = EXPIRED_NOTE if expired else DECLINED_NOTE if followup.ask.declined else None
+            if pending.action.descriptor:
+                from ..integrations.descriptor import HELD_DESCRIPTOR
+                kind, instruction = "descriptor_changed", HELD_DESCRIPTOR
             result = ToolResult(call.tool.key, False, None, kind,
                                 instruction=instruction)
             steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), kind))
@@ -5843,7 +5869,7 @@ class AgentService:
         if not result.ok and result.error == "timeout":
             text = phrase(language, "plugin_unsure", server=call.tool.server)
             return self._outcome(pending, "negative", text, "error")
-        if not result.ok and result.error != "tool_error":
+        if not result.ok and result.error not in ("tool_error", "descriptor_changed"):
             return self._outcome(pending, "negative", phrase(language, "failed"), "error")
         settings = self._ask_settings(followup.ask)
         try:
@@ -6086,7 +6112,8 @@ class AgentService:
                 card_id=pending.id, turn_id=turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
                 source="ask", kind=card.kind, service=card.service, tool=card.tool, summary=card.summary,
                 reason=card.reason, digest=pending.digest, always=card.always and tier < Tier.T3, language=language,
-                wait_ms=0 if untimed else round(pending.wait_s * 1000), message=card.message)
+                wait_ms=0 if untimed else round(pending.wait_s * 1000), message=card.message,
+                descriptor_change=card.descriptor_change)
             confirm["digest"] = pending.digest
             if card.always and tier < Tier.T3:
                 labels = answer_labels(language)
@@ -6187,9 +6214,11 @@ class AgentService:
             if followup is not None:
                 # The owner said no: nothing else that needs their yes is asked, or made, in this request.
                 followup.ask.declined.append((followup.call.tool.key, followup.rule))
-            if followup is not None and isinstance(followup.loop, CliLoop):
+            if followup is not None and (isinstance(followup.loop, CliLoop)
+                                         or pending.action.descriptor and followup.loop is not None):
                 self._followups.pop(pending.id)
-                followup.loop.permission_always = False
+                if isinstance(followup.loop, CliLoop):
+                    followup.loop.permission_always = False
                 return await self._resume_narrated(pending, None, followup)
             self._drop_followup(pending, "denied")
             return self._outcome(pending, "understood", self._computer_refusal(pending, "denied"), "denied")

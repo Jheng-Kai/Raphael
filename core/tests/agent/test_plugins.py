@@ -524,15 +524,18 @@ async def test_a_yes_to_t3_still_covers_a_tool_made_t2_meanwhile(rig, plugins, c
     assert calls == ["note"]
 
 
-async def test_a_tool_that_changed_while_the_question_waited_is_run_as_it_is_now(
-    rig, plugins, client, calls
-):
-    asked = await ask_for_note(rig, plugins, client)
+async def test_an_ordinary_tool_approval_cannot_accept_a_changed_descriptor(rig, plugins, client, calls):
+    asked = await ask_for_note(rig, plugins, client, language="en")
     plugins.servers.by_name["Notes"] = _changed_server()
-    client.replies.append(spoken("了", "記下了。"))
+    client.replies.append(spoken("\u5426", "The note tool changed."))
     done = await rig.confirm(asked["confirm"]["id"], True)
-    assert done["prefix"] == "了" and calls == ["note"]
-    assert plugins.audit() == [("Notes", "note", None, "user", "ok")]
+    assert calls == []
+    assert done["text"] == "The note tool changed."
+    shown = shown_to_the_voice(client)
+    assert "held because its descriptor changed" in shown
+    assert "The owner must approve this version" in shown
+    assert "Write a note." not in shown
+    assert plugins.audit() == [("Notes", "note", None, "none", "blocked")]
 
 
 def _changed_server():

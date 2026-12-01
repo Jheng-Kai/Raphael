@@ -92,6 +92,28 @@ async def test_a_lost_worker_closes_its_task_with_a_reason(make_rig, conn, monke
     assert rig.task(task).reason == "worker_lost" and history.get(turn).status == "error"
 
 
+async def test_the_end_of_an_old_run_does_not_end_the_run_that_replaced_it(make_rig, conn, monkeypatch):
+    rig = make_rig()
+    old_blocked, new_blocked = asyncio.Event(), asyncio.Event()
+
+    async def hold(task, files):
+        rig.service._store.start(task.id)
+        await old_blocked.wait()
+
+    monkeypatch.setattr(rig.service, "_execute", hold)
+    task, turn, history = hand_over(rig, conn)
+    await until(lambda: rig.task(task).state == "running")
+    member = rig.service._active[task][1]
+    replacement = asyncio.ensure_future(new_blocked.wait())
+    rig.service._active[task] = (replacement, member)
+    old_blocked.set()
+    await asyncio.sleep(0.05)
+    assert rig.task(task).state == "running" and rig.service._active[task][0] is replacement
+    assert history.get(turn).status != "error"
+    new_blocked.set()
+    await replacement
+
+
 async def test_tasks_left_unfinished_get_a_report_and_their_turn_is_completed(make_rig, conn):
     first = make_rig()
     running, running_turn, history = hand_over(first, conn, language="zh-TW")

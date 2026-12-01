@@ -60,7 +60,9 @@ class RouterFake(Platform):
                     {"name": "COMPOSIO_GET_TOOL_SCHEMAS", "inputSchema": {"type": "object"},
                      "description": "Get the input schema of tools found by a search."},
                     {"name": META_EXECUTE, "inputSchema": {"type": "object", "required": ["tools"],
-                        "properties": {"tools": {"type": "array"}, "sync_response_to_workbench": {"type": "boolean"}}},
+                        "properties": {"tools": {"type": "array", "items": {"type": "object", "properties": {
+                            "tool_slug": {"type": "string"}, "arguments": {"type": "object"}}}},
+                                       "sync_response_to_workbench": {"not": {}}}},
                      "description": "Run the tools a search discovered, in parallel, with their schemas' arguments."},
                 ]})
             if body.get("method") == "tools/call":

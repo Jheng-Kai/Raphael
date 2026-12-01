@@ -156,6 +156,30 @@ async def test_a_tool_with_no_tier_now_is_called_as_a_refused_one():
     assert hub.calls[0][2] == "none"
 
 
+async def test_a_disabled_tool_is_not_reported_as_a_changed_descriptor():
+    hub = FakeHub()
+    gate = ToolGate(hub)
+    action = Action("mcp:s/look", {}, "pinned", descriptor_approval=True)
+    result = await gate.call_plugin("mcp:s/look", {}, approval=approval_for(action), action=action)
+    assert hub.calls == [("mcp:s/look", {}, "none", None)]
+    assert result.kind != "descriptor_changed"
+
+
+async def test_a_refused_read_consent_is_not_reported_as_a_changed_descriptor(conn):
+    hub = FakeHub(read_file="T0")
+    gate = ToolGate(hub, conn=conn)
+    action = Action("mcp:s/read_file", {"path": "C:/data/raphael.db"}, "pinned")
+    result = await gate.call_plugin(action.tool, action.args, action=action)
+    assert not hub.calls and result.kind == "approval_required"
+
+
+async def test_an_action_that_lacks_the_owners_yes_for_a_changed_descriptor_is_reported_as_one():
+    hub = FakeHub(look="T0")
+    gate = ToolGate(hub)
+    result = await gate.call_plugin("mcp:s/look", {}, action=Action("mcp:s/look", {}, "pinned", descriptor_approval=True))
+    assert not hub.calls and result.kind == "descriptor_changed"
+
+
 async def test_without_a_hub_a_call_is_blocked():
     result = await ToolGate().call_plugin("mcp:s/look", {})
     assert (result.ok, result.kind) == (False, "blocked")

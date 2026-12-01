@@ -1331,13 +1331,13 @@ async def test_sandbox_steps_do_not_reenter_per_action_safety_screening(desktop,
     async def guarded(result): return await result
     gate = ToolGate(hub, conn=conn, safety=SimpleNamespace(screen=deny))
     snapshot = take_snapshot(hub)
-    caller = SimpleNamespace(_gate=gate, snapshot=snapshot, language="en", ledger=None,
+    caller = SimpleNamespace(_gate=gate, snapshot=snapshot, language="en", ledger=None, _pool=None, pool=None,
                              _check=lambda **kwargs: None, _guarded=guarded)
     private_fills = {"fill_login", "fill_contact", "fill_card", "dataset"}
     for tool in hub.offered():
         call = SimpleNamespace(tool=tool, arguments={})
         expected = Screening(DENY) if tool.name in private_fills else PASS
-        assert await AgentService._screen_call(caller, SimpleNamespace(language="en"), call, None) == expected
+        assert await AgentService._screen_call(caller, SimpleNamespace(language="en", page_call=None), call, None) == expected
         ref = snapshot.ref("computer__" + tool.name)  # listed, or found and called through use_tool
         assert await TaskRun._screen(caller, ref, {}) == expected
     assert screened == [f"computer / {tool.name}" for tool in hub.offered() if tool.name in private_fills for _ in range(2)]

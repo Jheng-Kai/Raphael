@@ -116,7 +116,7 @@ REFUSED = OWNER_DENIED | {"protected_data", "tool_disabled"}
 # Calls the harness did not make because something else comes first (an answer that did not come in time, a hand-off,
 # a ceiling, the owner at the desk): neither refused nor a way that failed.
 NOT_MADE = frozenset(("expired", "unanswered", "not_made", "tools_disabled", "waiting_for_handoff", "stopped", "limit",
-                      "already_done", "waiting_for_connection", "computer_busy", "owner_holds_control"))
+                      "already_done", "waiting_for_connection", "computer_busy", "owner_holds_control", "descriptor_changed"))
 # How much of a tool's own words of why it failed the model reads.
 FAILURE_CHARS = 2000
 OTHER_WAYS = "Another way may still work."

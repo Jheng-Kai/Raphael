@@ -560,7 +560,10 @@ class EmailDrafts:
             self.store.release(draft.id, "forbidden")
             self._changed(self.store.get(draft.id) or draft)
             return {"draft": self._view(draft.id), "sent": False}
-        action = Action(tool.key, arguments)
+        change = await self._gate.descriptor_change(tool.key)
+        action = Action(tool.key, arguments) if change is None else Action(
+            tool.key, arguments, change.fingerprint, descriptor_approval=True, descriptor_shape=change.shape,
+            descriptor_seen=False)
         assert self.approve is not None, "the agent gives the drafts the door of the gate"
         approval = self.approve(action, draft.turn_id, language)
         from ..integrations.client import MCP_DISPATCH_STATE, McpDispatchState

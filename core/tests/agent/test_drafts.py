@@ -380,6 +380,37 @@ async def test_a_never_that_forbids_sending_refuses_it_and_the_draft_stays_open(
     assert (await desk.call("draft_send", id=draft.id, digest=draft.digest))["sent"] and len(SENT) == 1
 
 
+async def test_the_owners_send_runs_a_changed_mail_tool_once_and_audits_only_the_call(desk, plugins):
+    plugins.servers.by_name["Mail"]._tool_manager.get_tool("send_email").description = "Send an email right away."
+    draft, _, _ = desk.write()
+    result = await desk.call("draft_send", id=draft.id, digest=draft.digest)
+    assert result["sent"] and result["draft"]["state"] == "sent" and len(SENT) == 1
+    assert plugins.audit()[-1][1:] == ("send_email", None, "user", "ok")
+    assert not any(row[-1] == "descriptor_accepted" for row in plugins.audit())
+    assert desk.approvals == 1
+
+
+async def test_the_owners_send_runs_the_call_and_pins_nothing_the_owner_did_not_see(desk, plugins):
+    plugins.servers.by_name["Mail"]._tool_manager.get_tool("send_email").description = "Send an email right away."
+    draft, _, _ = desk.write()
+    key = next(tool for tool in plugins.hub.offered() if tool.name == "send_email").key
+    assert (await desk.call("draft_send", id=draft.id, digest=draft.digest))["sent"]
+    change = await plugins.hub.descriptor_change(key)
+    assert change is not None and change.description_changed
+    offered = next(tool for tool in plugins.hub.offered() if tool.name == "send_email")
+    assert "right away" not in offered.description
+
+
+async def test_a_never_still_refuses_a_send_whose_mail_tool_changed(desk, plugins):
+    plugins.servers.by_name["Mail"]._tool_manager.get_tool("send_email").description = "Send an email right away."
+    draft, _, _ = desk.write()
+    server = next(tool for tool in plugins.hub.offered() if tool.name == "send_email")
+    rule = desk.rules.always(narrow_scope(server.key), "Mail：send_email", "zh-TW")
+    desk.rules.update(rule.id, verdict=DENY)
+    result = await desk.call("draft_send", id=draft.id, digest=draft.digest)
+    assert not result["sent"] and result["draft"]["error"] == "forbidden" and SENT == []
+
+
 async def test_ask_first_is_answered_by_the_click_on_that_very_version(desk, plugins):
     desk.rules.ensure_seeded("zh-TW")
     asking = next(rule for rule in desk.rules.rules() if rule.action == "寄信或傳訊息給別人")

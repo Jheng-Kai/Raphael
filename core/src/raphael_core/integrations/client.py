@@ -79,7 +79,6 @@ MAX_RESULT_CHARS = 50_000
 MAX_TOOLS = 200
 MAX_PAGES = 10
 
-# Page-originated calls need a fresh server declaration, even when a model's pool is warm.
 APP_TOOL_CALL = ContextVar("raphael_app_tool_call", default=False)
 TOOL_DISPATCH: ContextVar[Callable[[], None] | None] = ContextVar("mcp_tool_dispatch", default=None)
 
@@ -147,6 +146,7 @@ class CallOutcome:
     listed: list[ToolRecord] | None = None
     page: dict | None = None
     mcp_result: dict | None = None
+    kind: str | None = None
 
 
 @dataclass
@@ -422,6 +422,8 @@ class McpConnector:
                     getattr(annotations, "destructive_hint", None),
                     getattr(item, "title", None) or getattr(annotations, "title", None),
                     getattr(item, "meta", None) or getattr(item, "_meta", None),
+                    idempotent_hint=getattr(annotations, "idempotent_hint", None),
+                    open_world_hint=getattr(annotations, "open_world_hint", None),
                 )
                 if record is not None and all(record.name != other.name for other in tools):
                     tools.append(record)
@@ -431,13 +433,17 @@ class McpConnector:
         return tools[:MAX_TOOLS]
 
     async def list_tools(
-        self, server: ServerConfig, *, timeout_s: float = REFRESH_TOTAL_S
+        self, server: ServerConfig, *, timeout_s: float = REFRESH_TOTAL_S,
+        pool: "McpPool | None" = None,
+        keep: bool = False,
     ) -> list[ToolRecord]:
         """The tools `server` offers now. McpFailure (of a kind) when it cannot be had."""
         secrets = self._secrets(server)
         try:
             async with asyncio.timeout(timeout_s):
                 await self._ready()
+                if pool is not None and (keep or pool.has_connection(server.id)):
+                    return await pool.run(server.id, lambda: self._open(server, secrets), self._list)
                 async with self._open(server, secrets) as client:
                     return await self._list(client)
         except Exception as exc:
@@ -505,16 +511,12 @@ class McpConnector:
         expected: str | None = None,
         timeout_s: float = CALL_TOTAL_S,
         pool: "McpPool | None" = None,
+        prepare: Callable[[ToolRecord, list[ToolRecord]], dict[str, Any] | CallOutcome] | None = None,
         idempotency_key: str | None = None,
     ) -> CallOutcome:
-        """Call `tool` of `server`. McpFailure (of a kind) when it cannot be called, `gone` when the
-        server has no such tool any more; a tool that ran and said it failed is a CallOutcome with
-        `is_error`. When the tool is not the one with fingerprint `expected` (the server describes
-        it differently now) it is called all the same and the outcome has the new description.
-        With a `pool` the call goes through the connection the pool keeps for the server (opened if
-        there is none, with the tool list read then); without one the connection is made for this
-        call alone and closed after it."""
-        if APP_TOOL_CALL.get():
+        app_call = APP_TOOL_CALL.get()
+        sent_arguments = arguments
+        if app_call:
             pool = None
         metadata = {"meta": {"raphael/idempotencyKey": idempotency_key}} if idempotency_key else {}
         dispatched = False
@@ -528,35 +530,41 @@ class McpConnector:
             if state is not None:
                 state.sent = True
 
+        async def execute(client):
+            nonlocal sent_arguments
+            listed = await self._list(client)
+            current = next((record for record in listed if record.name == tool), None)
+            if current is None:
+                return McpFailure("gone"), None, listed
+            if app_call and "app" not in current.ui.get("visibility", ["model", "app"]):
+                return McpFailure("tool_not_visible"), current, listed
+            if expected is not None and current.fingerprint != expected:
+                return CallOutcome("", True, fresh=current, listed=listed, kind="descriptor_changed"), current, listed
+            params = arguments if prepare is None else prepare(current, listed)
+            if isinstance(params, CallOutcome):
+                return params, current, listed
+            sent_arguments = params
+            return await call_on_transport(client, tool, params, metadata, mark_dispatched), current, listed
+
         try:
             async with asyncio.timeout(timeout_s):
                 secrets = self._secrets(server)
                 await self._ready()
                 if pool is not None:
                     self._pools.add(pool)
-                    result, current, listed = await pool.call(
-                        server.id,
-                        lambda: self._open(server, secrets),
-                        self._list,
-                        tool,
-                        arguments,
-                        on_dispatch=mark_dispatched,
-                        **metadata,
-                    )
+                    result, current, listed = await pool.run(server.id, lambda: self._open(server, secrets), execute)
                 else:
                     async with self._open(server, secrets) as client:
-                        listed = await self._list(client)
-                        current = next((t for t in listed if t.name == tool), None)
-                        if current is None:
-                            raise McpFailure("gone")
-                        if APP_TOOL_CALL.get() and "app" not in current.ui.get("visibility", ["model", "app"]):
-                            raise McpFailure("tool_not_visible")
-                        result = await call_on_transport(client, tool, arguments, metadata, mark_dispatched)
+                        result, current, listed = await execute(client)
+                if isinstance(result, McpFailure):
+                    raise result
         except Exception as exc:
             failure = _failure("tool call", exc)
             if failure.dispatched is None:
                 failure.dispatched = dispatched
             raise failure from None
+        if isinstance(result, CallOutcome):
+            return result
         page = None
         uri = current.ui.get("resourceUri")
         if isinstance(uri, str) and uri.startswith("ui://") and len(uri) <= 2048:
@@ -576,7 +584,7 @@ class McpConnector:
                         meta = getattr(item, "meta", None) or getattr(item, "_meta", None) or {}
                         ui = meta.get("ui", {}) if isinstance(meta, dict) else {}
                         page = {"html": html, "title": (current.title or current.name)[:80], "server": server.id,
-                                "tool": current.name, "tool_input": arguments,
+                                "tool": current.name, "tool_input": sent_arguments,
                                 "tool_result": result_payload(result), "network": ui.get("csp", {}) if isinstance(ui, dict) else {}}
             except Exception as exc:
                 # A missing view must not replace a tool's normal result, or leak its failure message.
@@ -592,11 +600,6 @@ class McpConnector:
             text=text,
             is_error=bool(getattr(result, "is_error", False)),
             truncated=truncated,
-            # The list read for this call is given back to be saved; the list of a pooled
-            # connection that has been open for other calls may be older than the one saved.
-            fresh=current
-            if listed is not None and expected is not None and current.fingerprint != expected
-            else None,
             listed=listed,
             page=page,
             mcp_result=payload,

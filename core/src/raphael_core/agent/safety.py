@@ -78,6 +78,7 @@ from .persona import normalize_language, phrase
 from .routing import JEV_MODEL
 
 if TYPE_CHECKING:
+    from ..integrations.descriptor import DescriptorChange
     from ..brain.openrouter import OpenRouterClient
     from ..router import Router
 
@@ -146,6 +147,7 @@ class Screening:
     narrow: bool = False
     switch: bool = False
     protected: bool = False
+    descriptor: "DescriptorChange | None" = None
 
 
 PASS = Screening()

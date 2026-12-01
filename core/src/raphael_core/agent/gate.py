@@ -39,11 +39,13 @@ Nothing here logs a name, an argument or a result.
 import logging
 import sqlite3
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from ..clock import wall_clock_ms
 from ..computer.tools import GATE_TIERS as COMPUTER_TIERS
 from ..integrations.audit import AuditLog
+from ..integrations.descriptor import ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR
 from ..protocol import RpcError
 from .commands import COMMANDS
 from .harness_tools import REMOVE_KEY, TIERS as HARNESS_TIERS
@@ -51,7 +53,7 @@ from .plugins import PluginHub, PluginResult
 from .ledger import Ledger
 from .policy import Action, Approval, NotApproved, Tier, ToolRegistry, UnknownTool, action_digest
 from .team import TEAM_TIER, TEAM_TOOLS
-from .safety import ALLOW, PASS, Proposed, SafetyGuard, Screening, narrow_scope
+from .safety import ALLOW, ASK, DENY, PASS, Proposed, SafetyGuard, Screening, narrow_scope
 from .steps import Step
 
 if TYPE_CHECKING:
@@ -124,11 +126,17 @@ class ToolGate:
         return self._plugins
 
     def firm_confirmation(self, name, arguments) -> bool:
-        """Whether this call is asked about by a question of its own, whatever its tier or the owner's Always. Two floors
-        ask in every mode, 全部允許 included, because they are not permissions to give: reading Raphael's own data (the
-        owner's consent for that call) and the cards only the owner can fill (`*/fill_card`). The rest is
-        `destructive_change`: asked in every mode but 全部允許, whose very name is the owner's yes to those."""
+        from ..management import refreshes_skill_package
         if self.data_floor.access(name, arguments) == "read" or name.endswith("/fill_card"):
+            return True
+        if refreshes_skill_package(name, arguments):
+            return True
+        operations = arguments.get("operations")
+        if name == "management_batch" and isinstance(operations, list) and any(
+            isinstance(op, dict) and isinstance(op.get("arguments"), dict)
+            and refreshes_skill_package(op.get("name"), op["arguments"])
+            for op in operations
+        ):
             return True
         return not self.full_permission and self.destructive_change(name, arguments)
 
@@ -252,7 +260,7 @@ class ToolGate:
         try:
             self._registry.check(action, approval)
         except NotApproved:
-            if approval is None and self.waived(action):
+            if approval is None and not action.descriptor_approval and self.waived(action):
                 return "user"
             raise
         # The owner's standing yes: a tool that takes only the owner's word is given it.
@@ -326,10 +334,17 @@ class ToolGate:
     def safety(self) -> SafetyGuard | None:
         return self._safety
 
-    async def screen(self, proposed: Proposed, *, language: str, ledger: Ledger) -> Screening:
+    async def screen(self, proposed: Proposed, *, language: str, ledger: Ledger,
+                     descriptor: DescriptorChange | None = None) -> Screening:
         """What the owner's safety rules say of `proposed`, an action that changes something: PASS
         when there is no guard or no rule. Never raises but for a cancellation."""
+        if descriptor is not None:
+            proposed = replace(proposed, description=descriptor.tool.description)
         result = PASS if self._safety is None else await self._safety.screen(proposed, language=language, ledger=ledger)
+        if descriptor is not None:
+            if result.verdict in (DENY, ASK):
+                return replace(result, descriptor=descriptor)
+            return replace(PASS if self.full_permission else Screening(ASK), descriptor=descriptor)
         if self.full_permission and result.verdict not in ("deny", "ask"):
             return PASS
         # Explicit denials win; a stored allow can never waive the owner's global quick switch, but for
@@ -341,17 +356,27 @@ class ToolGate:
             return Screening("ask", result.rule if asked else None, unchecked=result.unchecked, switch=not asked)
         return result
 
-    def reads_only(self, server: str, tool: str, arguments: Mapping[str, Any] | None = None) -> bool:
+    async def descriptor_change(
+        self, key: str, *, pool: "McpPool | None" = None, page: bool = False, keep: bool = False,
+    ) -> DescriptorChange | None:
+        inspect = getattr(self._plugins, "descriptor_change", None)
+        if inspect is None or not key.startswith("mcp:"):
+            return None
+        return await inspect(key, pool=pool, page=page, **({"keep": True} if keep else {}))
+
+    def reads_only(self, server: str, tool: str, arguments: Mapping[str, Any] | None = None, live: Any = None) -> bool:
         """Whether the server of a plugin's tool says that the tool only reads (`readOnlyHint` and
         not destructive). Such a tool is never judged by the rules. A hub that cannot say, or a
-        tool it does not know, changes things."""
+        tool it does not know, changes things. `live` is the tool as the server lists it now, for a
+        call made after a change of the tool was accepted: its hints are the ones that count."""
         kind_of = getattr(self._plugins, "kind_of", None)
         if kind_of is None:
             return False
+        extra = {} if live is None else {"live": live}
         try:
             kind_for_call = getattr(self._plugins, "kind_for_call", None)
-            return (kind_for_call(server, tool, arguments) if arguments is not None and kind_for_call is not None
-                    else kind_of(server, tool)) == "read"
+            return (kind_for_call(server, tool, arguments, **extra) if arguments is not None and kind_for_call is not None
+                    else kind_of(server, tool, **extra)) == "read"
         except Exception:
             return False
 
@@ -398,22 +423,32 @@ class ToolGate:
             return PluginResult(False, "blocked")
         action = action or Action(key, arguments)
         try:
-            if action.tool != key or action.digest != action_digest(key, arguments):
+            if action.tool != key or action.digest != action_digest(key, arguments, action.descriptor):
                 raise NotApproved(key)  # the call is not the action that was said yes to
+            if action.descriptor and not action.descriptor_approval and not self.full_permission:
+                raise NotApproved(key)
             approver = self._door(action, approval)
-        except (UnknownTool, NotApproved):
+        except (UnknownTool, NotApproved) as refusal:
             if self.data_floor.access(key, arguments) == "read":
                 from .data_floor import READ_CONSENT
                 self.record_unrun(key, outcome="blocked", task_id=task_id)
                 return PluginResult(False, "approval_required", READ_CONSENT)
+            if action.descriptor and isinstance(refusal, NotApproved):
+                self.record_unrun(key, outcome="blocked", task_id=task_id)
+                return PluginResult(False, "descriptor_changed", HELD_DESCRIPTOR)
             approver = "none"
         kept = {} if pool is None else {"pool": pool}  # a hub of a test may not know it
+        seen = action.descriptor_seen and action.descriptor_approval
+        admitted = (key, action.descriptor, action.descriptor_shape, seen) if action.descriptor else None
+        token = ADMITTED_DESCRIPTOR.set(admitted)
         try:
             return await plugins.call(key, arguments, approver=approver, task_id=task_id, **kept)
         except Exception as exc:  # not the hub's own failures, which it reports in the outcome
             from ..failures import classify
             failure = classify(exc)
             return PluginResult(False, failure.kind, failure.reason)
+        finally:
+            ADMITTED_DESCRIPTOR.reset(token)
 
     def record_unrun(self, key: str, *, outcome: str, task_id: int | None = None) -> None:
         """The audit of a call that was asked about and not made ("denied" or "expired")."""

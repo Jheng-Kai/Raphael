@@ -23,7 +23,7 @@ from ..clock import wall_clock_ms
 logger = logging.getLogger(__name__)
 
 APPROVERS = ("auto", "user", "none")
-OUTCOMES = ("ok", "error", "timeout", "denied", "expired", "blocked")
+OUTCOMES = ("ok", "error", "timeout", "denied", "expired", "blocked", "descriptor_accepted")
 # The newest rows kept; the oldest go as new ones come in.
 KEEP_ROWS = 2000
 LIST_DEFAULT = 50

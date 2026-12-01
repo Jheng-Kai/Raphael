@@ -113,3 +113,15 @@ async def test_shell_named_rpc_methods_have_registered_core_handlers(tmp_path):
         assert not methods - set(app.methods())
     finally:
         await app.aclose()
+
+
+def test_no_statement_follows_a_return_or_a_raise():
+    ends = (ast.Return, ast.Raise, ast.Continue, ast.Break)
+    unreachable = []
+    for path in sorted(SRC.rglob("*.py")):
+        for node in ast.walk(parsed(path)):
+            for field in ("body", "orelse", "finalbody"):
+                block = getattr(node, field, None)
+                if isinstance(block, list):
+                    unreachable += [f"{path.relative_to(SRC)}:{after.lineno}" for before, after in zip(block, block[1:]) if isinstance(before, ends)]
+    assert unreachable == []

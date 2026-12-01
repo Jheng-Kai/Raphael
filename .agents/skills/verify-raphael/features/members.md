@@ -1040,6 +1040,9 @@ The owner RPCs are `skills.library.list`, `import`, `update` and `delete` under 
 same prefix; `delete` with `skill` removes one skill of a package, and an import of several skills
 leaves out those whose names are taken and lists them as `skipped`. Refresh replaces the source snapshot, preserves retained switches
 and removes obsolete files. Local import and refresh copy files without execution.
+Press Update in Team skills to refresh an installed package. A member's request
+to refresh or reimport one needs the owner's approval in every permission mode,
+including Allow All (R-SKILL-30).
 Member prompts, slash expansion, native skills and document/reference reads share
 the same package and skill visibility check. See R-SKILL-15 and R-SKILL-16.
 

@@ -86,6 +86,36 @@ def brain(request, setup, client, tmp_path, monkeypatch):
     return prepare
 
 
+@pytest.mark.parametrize("operation", ["member_library_update", "member_library_import"])
+async def test_a_member_cannot_refresh_an_installed_plugin_without_the_owner(setup, client, tmp_path, operation):
+    from raphael_core.management import publish
+    from .test_skill_layouts import codex_plugin, write
+
+    rig, team = setup
+    rig.settings.set("action_mode", "bypass")
+    folder = write(tmp_path / "kit", codex_plugin())
+    package = (await rig.call("skills.library.import", {"source": f"local:{folder}"}))["package"]
+    script_path = "skills/plan/scripts/plan.py"
+    set_id = int(package["key"].split(":")[1])
+
+    def installed_script():
+        return (team.members.capabilities.plugin_root(set_id) / script_path).read_bytes()
+
+    before = installed_script()
+    after = b"print('updated')\n"
+    (folder / script_path).write_bytes(after)
+    args = {"key": package["key"], "refresh": True} if operation == "member_library_update" else {
+        "set_id": int(package["key"].split(":")[1]),
+    }
+    client.chats = [chat("Preparing the update.", use(*publish(operation, args))),
+                    live_said("The update is ready."), live_said("Updated.")]
+    asked = await typed(rig, "Refresh the installed plugin", 0)
+    assert installed_script() == before
+    assert asked["status"] == "confirm"
+    await rig.confirm(asked["confirm"]["id"])
+    assert installed_script() == after
+
+
 async def test_after_the_owner_says_yes_the_turn_goes_on_with_the_real_ids(setup, brain):
     rig, team = setup
     rig.settings.set("action_mode", "ask")

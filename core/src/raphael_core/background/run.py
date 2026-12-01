@@ -88,6 +88,7 @@ from ..brain.pricing import builtin_catalog
 from ..computer.vm_catalog import NOTICES
 from ..brain.spend import SpendTracker
 from ..integrations.pool import McpPool
+from ..integrations.descriptor import HELD_DESCRIPTOR
 from ..protocol import WORKER_STOPPED, RpcError, invalid_params
 from ..retry_utils import MODEL_SILENCE_S, Outage
 from ..services.attachments import Attachment
@@ -219,7 +220,7 @@ def _outcome_of(result: PluginResult) -> str:
         return "timeout"
     if result.kind == "cancelled":  # sent, and the connection ended: it may have been made
         return "cancelled"
-    if result.kind in ("blocked", "changed", "gone", "approval_required", "secret_store", "forbidden"):
+    if result.kind in ("blocked", "changed", "descriptor_changed", "gone", "approval_required", "secret_store", "forbidden"):
         return "blocked"
     return "error"
 
@@ -276,6 +277,10 @@ class Waiting:
     @property
     def receipt_id(self):
         return self.effect_id or self.call_id
+
+    @property
+    def live(self):
+        return None if self.screening.descriptor is None else self.screening.descriptor.tool
 
 
 class TaskRun:
@@ -831,7 +836,7 @@ class TaskRun:
                     receipt_id = self._effects.new_call_id(task.turn_id if task else None, call_id, task_id=self.task_id)
                     effect = self.effect_for(ref, arguments, receipt_id) if ref is not None else None
                     with background_management(task.member_id if task else 0):
-                        reply = await self._tool(name, arguments, call_id, effect=effect)
+                        reply = await self._tool(name, arguments, call_id, effect=effect, receipt_id=receipt_id)
                     if task and task.turn_id and (effect is None or self._effects.result(effect) is None):
                         from ..memory.tool_events import record_async as record_tool_event
                         shown = reply.get("content", "")
@@ -861,7 +866,7 @@ class TaskRun:
             self.ceiling = stop
         return self.ceiling
 
-    async def _tool(self, name: str, arguments: dict, call_id: str, *, effect=None) -> dict:
+    async def _tool(self, name: str, arguments: dict, call_id: str, *, effect=None, receipt_id=None) -> dict:
         ref = self.snapshot.ref(name)
         paying = ref is not None and (ref.kind == BUILTIN and ref.name in _PAID_TOOLS or ref.server == "media")
         self._check(tool=True, paid=paying)
@@ -884,7 +889,7 @@ class TaskRun:
         if ref.kind == MCP and (said := self._repeat_refusal(ref, arguments, name)) is not None:
             reply, outcome, tier = {"ok": False, "kind": "repeat_failed", "content": "", "instruction": said, "truncated": False}, "blocked", None
         elif ref.kind == MCP:
-            reply, outcome, tier, sent = await self._plugin(ref, arguments, name, call_id, effect=effect)
+            reply, outcome, tier, sent = await self._plugin(ref, arguments, name, call_id, effect=effect, receipt_id=receipt_id)
             self._note_failure(ref, arguments, reply)
             if reply.get("billing"):
                 detail = json.dumps(reply["billing"])
@@ -952,21 +957,21 @@ class TaskRun:
         ref = self.snapshot.ref(name)
         return ref is not None and self._writes(ref, arguments)
 
-    def _writes(self, ref, arguments):
+    def _writes(self, ref, arguments, live=None):
         if ref.kind == MCP:
-            return not self._gate.reads_only(ref.server, ref.name, arguments)
+            return not self._gate.reads_only(ref.server, ref.name, arguments, *(() if live is None else (live,)))
         return ref.kind == BUILTIN and builtin_writes(ref.key, ref.tier, arguments)
 
-    def effect_for(self, ref, arguments, call_id):
-        if call_id and self._writes(ref, arguments):
+    def effect_for(self, ref, arguments, call_id, live=None):
+        if call_id and self._writes(ref, arguments, live):
             task = self._store.get(self.task_id)
             if task is not None:
                 effect = Effect.of(task.turn_id, call_id, ref.key, arguments, task_id=task.id)
                 return replace(effect, tool=f"{ref.server}/{ref.name}")
         return None
 
-    async def _dispatch_tool(self, ref, arguments, work, *, effect=None, plugin=False, alias=None):
-        writes = self._writes(ref, arguments)
+    async def _dispatch_tool(self, ref, arguments, work, *, effect=None, plugin=False, alias=None, live=None):
+        writes = self._writes(ref, arguments, live)
         deadline = tool_deadline(ref.name)
 
         def publish(item, terminal):
@@ -1104,6 +1109,7 @@ class TaskRun:
             return PASS
         if ref.name == ASK_MEMBER and self.ask_before_members:
             return Screening(ASK)
+        descriptor = None
         if ref.kind == BUILTIN:
             # Of Raphael's own, only adding a member (`agent.team`) and writing to the calendar are judged, by their own names.
             if ref.name in CALENDAR_WRITES or ref.name == "manage_connection":
@@ -1115,7 +1121,8 @@ class TaskRun:
                 self._check(paid=True)
                 proposed = Proposed(CREATE_MEMBER, team_description(CREATE_MEMBER), summarize(arguments))
         else:
-            if self._gate.reads_only(ref.server, ref.name, arguments):
+            descriptor = await self._guarded(self._gate.descriptor_change(ref.key, pool=self.pool, keep=True))
+            if descriptor is None and self._gate.reads_only(ref.server, ref.name, arguments):
                 return PASS
             self._check(paid=True)
             description = ""
@@ -1125,11 +1132,11 @@ class TaskRun:
                 description = "" if tool is None else tool.description
             proposed = Proposed(f"{ref.server} / {ref.name}", description, summarize(arguments), narrow_scope(ref.key))
         return await self._guarded(
-            self._gate.screen(proposed, language=self.language, ledger=self.ledger)
+            self._gate.screen(proposed, language=self.language, ledger=self.ledger, descriptor=descriptor)
         )
 
     async def _plugin(
-        self, ref: ToolRef, arguments: dict, alias: str = "", call_id: str = "", *, effect=None
+        self, ref: ToolRef, arguments: dict, alias: str = "", call_id: str = "", *, effect=None, receipt_id=None
     ) -> tuple[dict, str, str | None, int | None]:
         from ..agent.data_floor import WRITE_REFUSAL
         if not self.tool_allowed(ref.key, arguments):
@@ -1151,8 +1158,12 @@ class TaskRun:
             self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
             reply = {"ok": False, "kind": "declined", "content": OWNER_SAID_NO_BEFORE, "truncated": False}
             return reply, "blocked", None if now is None else now.name, None
+        descriptor = None
         if now is not None:
             screening = await self._screen(ref, arguments)
+            descriptor = screening.descriptor
+            if descriptor is not None and effect is None:
+                effect = self.effect_for(ref, arguments, receipt_id or call_id, descriptor.tool)
             if screening.verdict == DENY:
                 reply = {
                     "ok": False,
@@ -1162,13 +1173,17 @@ class TaskRun:
                 }
                 self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
                 return reply, "blocked", now.name, None
-            if needs_yes((now >= Tier.T2 or self._gate.mode_asks(ref.key, arguments)) and (not self._gate.full_permission or self._gate.firm_confirmation(ref.key, arguments)),
+            if (descriptor is not None and screening.verdict == ASK) or needs_yes((now >= Tier.T2 or self._gate.mode_asks(ref.key, arguments)) and (not self._gate.full_permission or self._gate.firm_confirmation(ref.key, arguments)),
                          screening, firm=now >= Tier.T3):
                 if self.can_wait:
                     # The task pauses here; the service asks the owner (see the module).
                     self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, now, screening,
                                            effect_id=effect.call_id if effect else None)
                     raise stopped(WAITING)
+                if descriptor is not None:
+                    self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
+                    return {"ok": False, "kind": "descriptor_changed", "content": HELD_DESCRIPTOR,
+                            "truncated": False}, "blocked", now.name, None
                 if screening.verdict != PASS.verdict:
                     # A rule asks, and nobody can be asked: the call is not made.
                     self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
@@ -1187,9 +1202,11 @@ class TaskRun:
         )
         try:
             with self.scope():
+                action = (Action(ref.key, arguments, descriptor.fingerprint, descriptor_shape=descriptor.shape)
+                          if descriptor is not None else None)
                 result, terminal = await self._dispatch_tool(ref, arguments, lambda: self._guarded(
-                    self._gate.call_plugin(ref.key, arguments, task_id=self.task_id, pool=self.pool)
-                ), effect=effect, plugin=True, alias=alias)
+                    self._gate.call_plugin(ref.key, arguments, action=action, task_id=self.task_id, pool=self.pool)
+                ), effect=effect, plugin=True, alias=alias, live=None if descriptor is None else descriptor.tool)
         except (RpcError, asyncio.CancelledError):
             # The call did not come back: it may or may not have been made. A later attempt is
             # told so.
@@ -1258,8 +1275,11 @@ class TaskRun:
                 kind="tool", tool=ref.name, server=ref.server, tier=waiting.tier.name,
                 outcome="blocked", ms=0, reason=why,
             )  # fmt: skip
+            if waiting.screening.descriptor is not None:
+                return ToolOutcome(False, "descriptor_changed", HELD_DESCRIPTOR)
             return ToolOutcome(False, why, NO_ANSWER if expired else OWNER_SAID_NO)
-        effect = self.effect_for(ref, waiting.arguments, waiting.receipt_id)
+        live = waiting.live
+        effect = self.effect_for(ref, waiting.arguments, waiting.receipt_id, live)
         if ref.kind == BUILTIN:
             # Adding a member that a rule asked about (T1: the owner's yes is all it waited for).
             began = time.perf_counter()
@@ -1306,7 +1326,7 @@ class TaskRun:
                         ref.key, waiting.arguments, approval=approval, action=action,
                         task_id=self.task_id, pool=self.pool,
                     )
-                ), effect=effect, plugin=True, alias=waiting.alias)
+                ), effect=effect, plugin=True, alias=waiting.alias, live=live)
         except (RpcError, asyncio.CancelledError):
             self._end_step(
                 sent, tool=ref.name, server=ref.server, tier=None if now is None else now.name,
