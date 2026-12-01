@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Exercise the real page and member shell; only the native IPC boundary is mocked.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { AgentTurn, AppContext, MainEvent, Member, TurnMessage } from "../types";
+import type { AgentStep, AgentTurn, AppContext, MainEvent, Member, TurnMessage } from "../types";
 
 const api = vi.hoisted(() => Object.fromEntries([
   "agentHistoryList", "agentQuestionOpen", "agentAskText", "agentVoice", "agentVoiceComposed", "agentStop", "agentSendNow", "cancelSession", "workerCancel",
@@ -547,6 +547,80 @@ test("running Raphael and member turns survive navigation and page reopening wit
   agent.hide(); agent.show(); await flush(); await refresh(); expectStop();
   press(); await flush(); expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0);
   expect(turns.find(turn => turn.id === 12)!.status).toBe("running");
+});
+
+const words = (line: Element) => {
+  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT), found: string[] = [];
+  while (walker.nextNode()) if (walker.currentNode.textContent?.trim()) found.push(walker.currentNode.textContent.replace(/\s+/g, " ").trim());
+  return found.join(" | ");
+};
+const threadItems = () => [...document.querySelectorAll<HTMLElement>(".thread > li")].map(line =>
+  `${line.dataset.id ?? ""}/${line.dataset.after ?? ""}: ${words(line)}`);
+const replyTexts = () => [...document.querySelectorAll(".thread .message-text")].filter(text => !text.closest(".owner-message"))
+  .map(text => (text.textContent ?? "").trim());
+const deltaReads = () => api.agentHistoryList.mockImplementation(async (q: { member_id?: number; conversation_id?: number; after_id?: number; turn_ids?: number[] }) => {
+  const mine = turns.filter(turn => turn.member_id === (q.member_id ?? 0) && turn.conversation_id === q.conversation_id);
+  if (q.after_id === undefined) return { turns: mine };
+  return { turns: mine.filter(turn => q.turn_ids?.includes(turn.id) || turn.id > q.after_id!), delta: true, removed_ids: [], has_more: false,
+    next_after_id: Math.max(q.after_id, ...mine.map(turn => turn.id)) };
+});
+const reopen = async (at: number, stored: AgentTurn[]) => {
+  agent.hide(); agent.el.remove();
+  vi.setSystemTime(at); turns = stored;
+  mount(); await flush(); await vi.advanceTimersByTimeAsync(400); await flush();
+};
+
+test("reload reconstructs committed visible messages", async () => {
+  deltaReads();
+  const start = Date.now(), lines: TurnMessage[] = [], steps: AgentStep[] = [];
+  const earlier = live({ id: 10, session_id: "reply-10", created_at_ms: start - 60_000, status: "done", question: "Earlier question", text: "Earlier answer",
+    messages: [{ seq: 1, kind: "reply", text: "《答。Earlier answer》", at_ms: start - 59_000 }] });
+  const say = (kind: TurnMessage["kind"], text: string) => lines.push({ seq: lines.length + 1, kind, text, at_ms: Date.now() });
+  const did = (tool: string, server: string) => steps.push({ kind: "tool", tool, server, outcome: "ok", ms: 600, reason: null, at_ms: Date.now() });
+  const round: (() => Partial<AgentTurn>)[] = [
+    () => ({}),
+    () => { say("progress", "《告。正在搜尋網路。》"); return {}; },
+    () => { did("web_search", "Raphael"); say("reply", "《答。找到三筆結果。》"); say("reply", "《答。先整理重點，再寄給你。》"); return {}; },
+    () => { say("progress", "《告。正在寄信。》"); did("send_email", "Gmail"); return {}; },
+    () => { say("reply", "《答。信已寄出。》"); return { status: "done", text: "信已寄出。" }; },
+  ];
+  const seen: { at: number; stored: AgentTurn[]; items: string[] }[] = [];
+  for (const [index, next] of round.entries()) {
+    const over = next();
+    turns = [earlier, live({ created_at_ms: start, question: "Search and mail the summary", messages: [...lines], steps: [...steps], ...over })];
+    if (index === 0) { mount(); await flush(); } else await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
+    await vi.advanceTimersByTimeAsync(5000); await flush();
+    seen.push({ at: Date.now(), stored: turns, items: threadItems() });
+  }
+  expect(api.agentHistoryList.mock.calls.some(([query]) => (query as { turn_ids?: number[] }).turn_ids?.includes(11))).toBe(true);
+  expect(seen[seen.length - 1]!.items.join(" ")).toMatch(/Earlier answer.*Search and mail the summary.*找到三筆結果。 \| 先整理重點，再寄給你。 \| 信已寄出。/);
+  for (const { at, stored, items } of seen) {
+    await reopen(at, stored);
+    expect(threadItems(), `reopened at ${at - start} ms`).toEqual(items);
+  }
+});
+
+test("published text equals reloaded final", async () => {
+  const sentences = ["好的，我來查一下。🔍", "整理第一份報告。", "完成！✅", "整理第二份報告。", "完成！✅", "（備註：金額以「千元」計。）👨‍👩‍👧"];
+  const lines: TurnMessage[] = [];
+  deltaReads();
+  turns = [live()];
+  mount(); await flush();
+  for (const sentence of sentences) {
+    lines.push({ seq: lines.length + 1, kind: "reply", text: `《答。${sentence}》`, at_ms: Date.now() });
+    turns = [live({ messages: [...lines] })];
+    await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
+  }
+  await vi.advanceTimersByTimeAsync(5000); await flush();
+  const published = replyTexts();
+  expect(published).toEqual(sentences);
+  const final = { ...turns[0]!, status: "done", text: sentences.join("\n\n") };
+  turns = [final];
+  await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
+  await vi.advanceTimersByTimeAsync(5000); await flush();
+  expect(replyTexts()).toEqual(published);
+  await reopen(Date.now(), [final]);
+  expect(replyTexts()).toEqual(published);
 });
 
 test("repeated Stop presses send one cancellation and cannot turn into a voice press", async () => {

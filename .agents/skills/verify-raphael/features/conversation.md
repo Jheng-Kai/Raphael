@@ -1888,6 +1888,16 @@ reopened and an owner denial never triggers a corrective round. The API harness
 allows one corrective round after a failed tool; two equal tool/failure pairs
 block further attempts with that tool, even with different arguments.
 
+What the thread drew live is what a reload draws (R-STREAM-05, R-STREAM-06), both pins in `app/src/main/pages/agent-stop.test.ts`
+with the page mounted over a mocked `agentHistoryList` that answers delta reads (`after_id`, `turn_ids`) as the core does.
+`reload reconstructs committed visible messages` plays five moments of a tool round through `AgentTurn` events, records each
+`.thread > li` (its id, the turn it follows and its words) after the reply pacing has run, then mounts the page again from what
+was stored at each moment, at that moment's clock, and expects the same items. `published text equals reloaded final` streams
+six CLI messages one event at a time (full-width punctuation and brackets, emoji with a zero-width joiner, a sentence said twice)
+and expects the reply texts to be the sentences, then the same after the final refresh (status done, text all of them joined)
+and after a reload. Both passed on the code they were written against; the core keeps the CLI's own side
+(`core/tests/agent/test_live_replies.py`).
+
 Three private member turns in `core/tests/agent/test_harness_invariants.py` check stable
 system instructions, tool definitions and cache affinity at the HTTP boundary (R-CACHE-01,
 R-CACHE-03). The middle turn runs a tool, and the checks include the continuation request.
