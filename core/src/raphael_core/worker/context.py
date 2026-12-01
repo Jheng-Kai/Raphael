@@ -31,6 +31,7 @@ import logging
 import math
 import re
 import time
+from bisect import bisect_right
 from collections.abc import Awaitable, Callable, MutableSequence, Sequence
 from typing import Any
 
@@ -524,10 +525,19 @@ def _retain_task_details(
             details.pop(entry, None)
             details[entry] = None
     kept = []
-    for entry in reversed(details):
+    limit = budget
+    for index, entry in enumerate(reversed(details), 1):
         cost = _tokens(entry + "\n")
         if cost > budget:
-            break
+            if cost <= limit and not entry.startswith("user: "):
+                continue
+            available = min(budget, limit // 2) if cost > limit and index < len(details) else budget
+            marker = " [cut]"
+            end = bisect_right(range(1, len(entry)), available, key=lambda size: _tokens(entry[:size] + marker + "\n"))
+            if end < min(16, len(entry)):
+                continue
+            entry = entry[:end] + marker
+            cost = _tokens(entry + "\n")
         kept.append(entry)
         budget -= cost
     return kept[::-1]

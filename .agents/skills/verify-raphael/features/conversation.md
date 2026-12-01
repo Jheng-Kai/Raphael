@@ -1962,8 +1962,9 @@ Then old results become one-liners that mark failed and refused
 calls, and if that is not enough a checkpoint replaces the older rounds, inside the
 task's first user message. The checkpoint retains recent owner corrections and
 structured task fields for questions, cards, plan items, receipts, paths and short
-errors. It keeps the newest details within 5% of the input limit and wraps tool
-fields as untrusted data. Free-form failure output stays in its tool result
+errors. It keeps the newest details within 5% of the input limit. An oversized
+entry keeps its start with a cut marker and leaves room for older details. Tool
+fields stay wrapped as untrusted data. Free-form failure output stays in its tool result
 (R-CONTEXT-02).
 A failed summary falls back to a static checkpoint.
 Compaction installs only smaller checkpoints. The request still goes through when

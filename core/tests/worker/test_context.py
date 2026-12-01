@@ -532,6 +532,26 @@ async def test_checkpoint_preserves_older_task_details(needed):
     assert '<tool_result untrusted="true" tool="checkpoint_details"' in kept
 
 
+@pytest.mark.parametrize("window", [8_000, 32_000])
+def test_a_long_owner_correction_leaves_room_for_older_write_receipts(window):
+    messages = rounds(5, body="Saved", name="write_file")
+    for index, result in enumerate(messages[1::2]):
+        result["content"] = wrap_untrusted(
+            "write_file", json.dumps({"receipt_id": f"saved-{index}"}), ok=True,
+        )
+    correction = "Use the indigo ledger. " + "x" * (6_000 - len("Use the indigo ledger. "))
+    messages.append({"role": "user", "content": correction})
+    budget = ContextKeeper(window=window).input_limit // 20 - 20
+    details = context_module._retain_task_details("", messages, context_module._calls_by_id(messages), budget)
+
+    assert len(details) == 6
+    assert all(f"saved-{index}" in details[index] for index in range(5))
+    assert details[-1].startswith('user: "Use the indigo ledger.')
+    assert details[-1].endswith("[cut]")
+    assert correction not in details[-1]
+    assert context_module._tokens("\n".join(details)) <= budget
+
+
 async def test_seven_hundred_writes_finish_with_bounded_checkpoint_details():
     writes = 700
     window = 32_000
