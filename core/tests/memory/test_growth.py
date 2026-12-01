@@ -88,6 +88,16 @@ async def test_room_reads_exclude_own_private_facts_and_tool_body_is_bounded(gro
     assert not events
 
 
+async def test_session_search_and_read_find_an_owners_request_that_did_not_finish(growing, history):
+    memory, _ = growing
+    lost = history.add(session_id="s", question="Open the marigold reel", prefix="", text="", route="answer", status="error")
+    history.add(session_id="r", question="marigold routine", prefix="", text="", route="routine", source="routine", status="error")
+    hits = memory.session_search(0, "marigold").data["hits"]
+    assert [hit["id"] for hit in hits] == [f"turn:{lost}"]
+    assert "did not finish" in hits[0]["text"]
+    assert "did not finish" in memory.session_read(0, f"turn:{lost}").data["text"]
+
+
 async def test_recall_stays_in_current_thread_while_explicit_search_can_find_own_other_threads(growing, history, conn):
     memory, events = growing
     conversations = Conversations(conn)

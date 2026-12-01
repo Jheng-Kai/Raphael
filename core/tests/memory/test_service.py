@@ -153,6 +153,14 @@ def test_a_search_that_finds_a_run_on_the_desktop_is_untrusted(memory, history):
     assert found.ok and len(found.data["turns"]) == 2 and found.untrusted
 
 
+def test_search_finds_an_owners_request_that_did_not_finish_and_says_so(memory, history):
+    lost = history.add(session_id="s", question="Open https://example.com/reel/abc", route="answer", prefix="", text="", status="error")
+    history.add(session_id="r", question="reel routine", route="routine", prefix="", text="", status="error", source="routine")
+    [found] = memory.search("reel").data["turns"]
+    assert found["turn"] == lost
+    assert found["answer"].startswith("Raphael: [This request did not finish")
+
+
 def test_search_finds_an_older_turn_behind_the_recent_ones_it_leaves_out(memory, history):
     # The turns already in the context are left out; twelve of them match best (the newest come
     # first), more than the most a search gives, and the older match must still be found.

@@ -54,8 +54,8 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime, tzinfo
 from pathlib import Path
 
-from ..agent.history import AgentHistory, Turn
-from ..agent.attribution import labelled_lines, turn_speakers
+from ..agent.history import AgentHistory, Turn, is_unfinished
+from ..agent.attribution import labelled_lines, turn_speakers, unfinished_note
 from ..agent.ledger import Ledger
 from ..agent.speaker import RAPHAEL_NAMES
 from ..agent.tools import ToolResult
@@ -525,7 +525,8 @@ class MemoryService(Growth):
         for turn in turns:
             screen = screen or turn.route in ("operate", "exchange", "routine") or tainted_turn(turn, steps.get(turn.id, ()))
             when = datetime.fromtimestamp(turn.created_at_ms / 1000).strftime("%Y-%m-%d %H:%M")
-            answer = turn.detail if turn.detail and len(turn.detail) > len(turn.text) else turn.text
+            answer = (unfinished_note(turn) if is_unfinished(turn)
+                      else turn.detail if turn.detail and len(turn.detail) > len(turn.text) else turn.text)
             question_label, answer_label = turn_speakers(turn)
             found.append(
                 {
