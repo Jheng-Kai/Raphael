@@ -1,6 +1,6 @@
 # Raphael product rules: conversation and members
 
-## An owner's yes covers one call, and a no is not asked again
+## A yes covers one call, and a refused call is not asked about again
 
 | ID | Date | Rule | Check | Force | Evidence |
 | --- | --- | --- | --- | --- | --- |
