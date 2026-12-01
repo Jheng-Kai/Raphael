@@ -115,12 +115,11 @@ unsafe extern "system" fn window_proc(
             let _ = RemoveWindowSubclass(hwnd, Some(window_proc), id);
             drop(Arc::from_raw(guard));
         }
-    } else if message == WM_SYSCOMMAND {
-        // SAFETY: the subclass still owns the Arc. The read ends before calling DefSubclassProc.
-        if unsafe { &*guard }.blocks_menu(command, key, held_modifiers) {
-            log::debug!("quick ask: suppressed the Alt+Space system menu");
-            return LRESULT(0);
-        }
+    } else if message == WM_SYSCOMMAND
+        && unsafe { &*guard }.blocks_menu(command, key, held_modifiers)
+    {
+        log::debug!("quick ask: suppressed the Alt+Space system menu");
+        return LRESULT(0);
     }
     // SAFETY: these arguments came from Windows for this subclass call.
     unsafe { DefSubclassProc(hwnd, message, command, key) }

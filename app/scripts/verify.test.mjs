@@ -65,7 +65,7 @@ describe("a verify run of only what changed (--changed)", () => {
     expect(related.slice(at, at + 3)).toEqual(front);
     // After them, the tests that read one of them as text, which vitest related does not follow.
     expect(related.slice(at + 3)).toEqual(verifyModule.textReaders(front));
-    expect(of([], "rules").args).toEqual(expect.arrayContaining(["run", "src/architecture", "guardian-contract", "feature-map", "scripts/repo-clean"]));
+    expect(of([], "rules").args).toEqual(expect.arrayContaining(["run", "src/architecture", "guardian-contract", "feature-map", "scripts/repo-clean", "scripts/strip-comments"]));
   });
   it("runs the test folder of each changed core package, a changed module's test file and changed test files, once", () => {
     const exists = path => ["tests/members", "tests/computer", "tests/test_app.py", "tests/members/test_service.py", "tests/computer/conftest.py", "tests/agent"].includes(path);

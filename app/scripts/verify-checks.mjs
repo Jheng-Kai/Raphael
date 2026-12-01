@@ -12,7 +12,7 @@ export const CORE_CONTRACT = ["tests/evaluate", "tests/members/test_management_d
 // The repository's own rule tests, which read the whole tree (RULES.md and its named tests, feature maps, tokens, focus
 // rings, layout, UI rules, every locale, history marks, the Settings paths every core and shell message names): --changed runs
 // them whatever changed, as Vitest filters.
-export const RULE_TESTS = ["src/architecture", "guardian-contract", "feature-map", "src/design-tokens", "src/focus-rings", "src/layout.test", "src/main/nav-layer-rule.test", "src/ui-rules", "src/main/ui.test", "i18n/i18n.test", "scripts/repo-clean", "scripts/publish-check", "scripts/publish-gate", "src/main/settings-paths"];
+export const RULE_TESTS = ["src/architecture", "guardian-contract", "feature-map", "src/design-tokens", "src/focus-rings", "src/layout.test", "src/main/nav-layer-rule.test", "src/ui-rules", "src/main/ui.test", "i18n/i18n.test", "scripts/repo-clean", "scripts/strip-comments", "scripts/publish-check", "scripts/publish-gate", "src/main/settings-paths"];
 
 // Core tests that read a file outside their package as text (the shell's method list, the app's types): a change to that
 // file runs them too. A new reading of an app file must be added here (verify.test.mjs finds every one).

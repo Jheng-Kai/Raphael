@@ -112,11 +112,12 @@ page they would have to find. Check setup again afterwards and continue the orig
 # Executable reference links: tests reject renamed product entry points and panes.
 REFERENCES = {
     "connectors/cards.py": ("connect_app", "integrations.card_connect", "claim_resume"),
-    "connectors/secret_cards.py": ("request_secret", "integrations.card_save", "show_messaging"),
+    "agent/harness_tools.py": ("request_secret",),
+    "connectors/secret_cards.py": ("integrations.card_save", "show_messaging"),
     "messaging/cards.py": ("MessagingCards", "answer", "expires_at_ms"),
     "members/template_cards.py": ("members.template_card", "members.template_card_export", "members.template_card_publish",
                                   "members.template_card_share", "members.template_card_unshare"),
-    "integrations/vault.py": ("Windows Credential Manager", "secret_name"),
+    "integrations/vault.py": ("keychain", "secret_name"),
     "agent/cli/discovery.py": ("logged_in", "codex", "claude", "gemini"),
     "agent/quota.py": ("credit_state", "allowances"),
     "setup_facts.py": ("DOCKER_DOWNLOAD", "docker_missing", "docker_stopped", "unreachable", "voice_detector_ready",

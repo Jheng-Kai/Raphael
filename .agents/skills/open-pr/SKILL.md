@@ -86,7 +86,7 @@ Editing a published title or body runs the same check first: `gh pr edit <number
 
 ## Guards
 
-All three run `app/scripts/publish-check.mjs` (its header lists every rule; `publish-check.test.mjs` proves them).
+All three run `app/scripts/publish-check.mjs` (`publish-check.test.mjs` names and proves every rule it checks).
 
 - **Git hooks**, for every agent and every person: `.githooks/commit-msg` checks a message, `.githooks/pre-push` checks
   the branch. Turn them on once per clone: `git config core.hooksPath .githooks`.
