@@ -330,6 +330,7 @@ class TaskRun:
         self.activity = current()
         # The most this task may spend, as the owner's setting says now; None for none.
         self._cost_cap = cost_cap
+        self.spent_by_children = 0.0
         self._wrapped_up = False
         # The ceiling a CLI task was told to report at (its own model calls are not ours to refuse).
         self.ceiling: str | None = None
@@ -478,10 +479,11 @@ class TaskRun:
         if self._clock() >= self.deadline:
             self.stalled = True
             raise stopped("limit_time", not_sent=True)
-        if (model or paid) and self._cost_cap is not None and self.ledger.total >= self._cost_cap():
+        spent = self.ledger.total + self.spent_by_children
+        if (model or paid) and self._cost_cap is not None and spent >= self._cost_cap():
             raise stopped("limit_cost")
         if self.room_budget is not None:
-            if self.ledger.total >= self.room_budget():
+            if spent >= self.room_budget():
                 raise stopped("limit_cost")
             if self._spend.is_over(self._monthly_limit()):
                 raise stopped("limit_month")
