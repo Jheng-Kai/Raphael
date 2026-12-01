@@ -199,13 +199,15 @@ within 268 characters, or says another site. The main document's navigation
 invalidates a read in progress. Child frame changes leave the main page readable.
 A requested screenshot is taken even when the frame scan stopped at its bounds,
 and is withheld only when the privacy recheck of the frames read cannot finish
-within two seconds. A click retry matches in the main page, or across frames once
-the scan covered them all. Ref actions resolve in the frame that
+within two seconds. Ref actions resolve in the frame that
 owns the node. A drag uses the top-level viewport and checks each frame ref for
-private forms. A stale click ref is retried once when the scan covered the
-candidate frames and found a unique role and name in the original frame.
+private forms. A stale click ref is retried once on a unique role and name in its
+original frame, when that frame is the main page or the scan covered every frame.
 Sign-in, verification and payment still use the owner's takeover. Offline
-coverage is in `core/tests/computer/test_host_page_frames.py`.
+coverage is in `core/tests/computer/test_host_page_frames.py`; a real Chrome case
+(a same-origin and a cross-site frame, a select in each, a close that runs the
+page's `beforeunload`) is in `core/tests/computer/test_host_native_frames.py`,
+which runs where Chrome is installed and never in CI.
 A page's JavaScript dialog, which a headless Chrome never draws, shows over the page in
 the view; a watching owner reads it and is asked to take control, and the owner holding
 the tab answers it there (OK, Cancel and a prompt's answer), Enter and Escape included:
