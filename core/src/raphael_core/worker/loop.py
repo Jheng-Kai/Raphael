@@ -104,6 +104,7 @@ TOO_LONG = (
     "less: write a large file in several parts, one call for each."
 )
 WAITING_FOR_WORK = "Not made: waiting for delegated work."
+STOPPED_NOT_MADE = "Not made: the task was stopped."
 # After a result its source could not give whole.
 SOURCE_CUT = "\n[The source cut this result short. To read the rest, ask it for the next part, if it can.]"
 
@@ -471,6 +472,8 @@ async def _run_task(
                     model_calls += 1
                     if cancelled.is_set():
                         raise Stop("cancelled")
+                    if not said:
+                        return Outcome("stopped", "", "missing_terminal", "no_answer", model_calls, tool_calls)
                 return Outcome("done", said, None, None, model_calls, tool_calls)
             last_failed = False
             dispatched = False
@@ -488,13 +491,8 @@ async def _run_task(
                             host.tool(call.id, call.name, call.arguments), cancelled, stall(), clock
                         )
                     except Stop as stop:
-                        if stop.kind == "limit_time" and not stop.not_sent:
-                            tool, _ = called(call.name, call.arguments)
-                            writes = call.writes if call.writes is not None else tool not in READ_ONLY
-                            terminal = ResultClass.OUTCOME_UNKNOWN if writes else ResultClass.FAILED_BEFORE_EFFECT
-                            text = "The call did not finish and may still take effect." if writes else ""
-                            content = result_text(call.name, ToolOutcome(False, "timeout", text,
-                                result_class=terminal, effect_tool=tool))
+                        if stop.kind in ("limit_time", "cancelled") and not stop.not_sent:
+                            content = result_text(call.name, _unfinished(call, "timeout" if stop.kind == "limit_time" else "cancelled"))
                             messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
                         if stop.kind != WAITING:
                             raise
@@ -503,6 +501,12 @@ async def _run_task(
                             "stopped", "", WAITING, None, model_calls, tool_calls,
                             messages=list(messages), waiting_call=call.id,
                         )  # fmt: skip
+                    except asyncio.CancelledError:
+                        messages.append({"role": "tool", "tool_call_id": call.id,
+                                         "content": result_text(call.name, _unfinished(call, "cancelled"))})
+                        raise
+                    except Exception as error:
+                        outcome = _unfinished(call, "error", type(error).__name__)
                     content = result_text(call.name, outcome, keeper.window)
                     tool, arguments = called(call.name, call.arguments)
                     tried.update((call.name, tool))
@@ -549,30 +553,48 @@ async def _run_task(
             if dispatched:
                 # The receipts have returned. Persist this continuation and release the worker.
                 return Outcome('stopped',kind='handoff',model_calls=model_calls,tool_calls=tool_calls,messages=list(messages))
+    except asyncio.CancelledError:
+        _not_made(messages, STOPPED_NOT_MADE)
+        raise
     except Stop as stop:
-        status = "cancelled" if stop.kind == "cancelled" else "stopped"
+        if stop.kind == "cancelled":
+            _not_made(messages, STOPPED_NOT_MADE)
+            return Outcome("cancelled", "", stop.kind, stop.detail, model_calls, tool_calls, messages=list(messages))
         summary = ""
         if stop.kind.startswith("limit_"):
             summary = await _wrap_up(host, messages, cancelled, clock, keeper=keeper)
-        return Outcome(status, summary, stop.kind, stop.detail, model_calls, tool_calls)
+        return Outcome("stopped", summary, stop.kind, stop.detail, model_calls, tool_calls)
+
+
+def _unfinished(call: Call, kind: str, said: str = "") -> ToolOutcome:
+    tool, _ = called(call.name, call.arguments)
+    if call.writes if call.writes is not None else tool not in READ_ONLY:
+        return ToolOutcome(False, kind, said or "The call did not finish and may still take effect.",
+                           result_class=ResultClass.OUTCOME_UNKNOWN, effect_tool=tool)
+    return ToolOutcome(False, kind, said, result_class=ResultClass.FAILED_BEFORE_EFFECT, effect_tool=tool)
+
+
+def _not_made(messages: list[dict], why: str) -> None:
+    last = next(
+        (n for n in range(len(messages) - 1, -1, -1)
+         if messages[n].get("role") == "assistant" and messages[n].get("tool_calls")),
+        None,
+    )
+    if last is None:
+        return
+    answered = {m.get("tool_call_id") for m in messages[last + 1 :] if m.get("role") == "tool"}
+    for item in messages[last]["tool_calls"]:
+        if item["id"] not in answered:
+            name = item["function"]["name"]
+            text = wrap_untrusted(name, why, ok=False) + "\n" + ResultClass.NOT_SENT.next_step(name)
+            messages.append({"role": "tool", "tool_call_id": item["id"], "content": text})
 
 
 def _settled(messages: Sequence[dict]) -> list[dict]:
     """The conversation as a provider takes it after a stop: every call of the last reply has a
     result, and a long one is cut to its first two messages and its tail."""
     out = [dict(message) for message in messages]
-    last = next(
-        (n for n in range(len(out) - 1, -1, -1) if out[n].get("role") == "assistant" and out[n].get("tool_calls")),
-        None,
-    )
-    if last is not None:
-        answered = {m.get("tool_call_id") for m in out[last + 1 :] if m.get("role") == "tool"}
-        for item in out[last]["tool_calls"]:
-            if item["id"] not in answered:
-                name = item["function"]["name"]
-                text = wrap_untrusted(name, "Not made: the task reached its limit.", ok=False)
-                text += "\n" + ResultClass.NOT_SENT.next_step(name)
-                out.append({"role": "tool", "tool_call_id": item["id"], "content": text})
+    _not_made(out, "Not made: the task reached its limit.")
     if len(out) > WRAP_UP_TAIL + 2:
         tail = out[-WRAP_UP_TAIL:]
         while tail and tail[0].get("role") == "tool":
@@ -637,8 +659,10 @@ def _refusal(call: Call, offered: set[str], *, cut: bool) -> str | None:
     whether the reply it came in ended at the output limit."""
     if call.name not in offered:
         return NOT_LISTED if "use_tool" in offered else UNKNOWN_TOOL
+    if cut:
+        return CUT_OFF
     if not isinstance(call.arguments, dict):
-        return CUT_OFF if cut else BAD_ARGUMENTS
+        return BAD_ARGUMENTS
     if len(canonical(call.arguments)) > argument_limit(call.name):
         return TOO_LONG
     return None
