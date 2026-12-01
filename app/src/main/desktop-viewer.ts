@@ -81,7 +81,7 @@ export function preparationHTML(state: DesktopState, face = ""): string {
 }
 
 export function mountDesktopViewer(host: HTMLElement, member: () => number,
-  options: { timeline: HTMLElement; conversation: () => number | undefined; name: () => string; face?(): string; closePanel?(): void; openPanel(): void; panelVisible(): boolean; status?(active: boolean): void; changed?(): void; stop?(turnId: number): Promise<unknown>; trySkill?(text: string): void; showConversation?(): void; chooseComputer?(transport: ComputerTransport): Promise<void> }): { show(): void; hide(closePreview?: boolean): void; refresh(): void; refreshStatus(): void; sync(): void; carry(before: Element): void; takeover(): void; watch(): void; expanded(): boolean; waitingForOwner(turnId: number): boolean; computerSettings: HTMLElement; settingsShown(): void } {
+  options: { timeline: HTMLElement; conversation: () => number | undefined; name: () => string; face?(): string; closePanel?(): void; openPanel(): void; panelVisible(): boolean; detailsOpen?(): boolean; status?(active: boolean): void; changed?(): void; stop?(turnId: number): Promise<unknown>; trySkill?(text: string): void; showConversation?(): void; chooseComputer?(transport: ComputerTransport): Promise<void> }): { show(): void; hide(closePreview?: boolean): void; refresh(): void; refreshStatus(): void; sync(): void; carry(before: Element): void; takeover(): void; watch(): void; expanded(): boolean; waitingForOwner(turnId: number): boolean; computerSettings: HTMLElement; settingsShown(): void } {
   const panel = document.createElement("section");
   panel.className = "desktop-panel"; panel.id = 'member-computer-panel'; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'member-tab-computer'); panel.hidden = true;
   // The larger view fills the window and folds back
@@ -249,7 +249,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   let teachingBusy = false, drafting = false;
   const timeline = mountDesktopTimeline(options.timeline);
   let visible = false, generation = 0, timer: ReturnType<typeof setTimeout> | undefined, watching = false;
-  let drawn = "", drawnInline: Element | null = null, suspended = false, returnPanelOpen = false;
+  let drawn = "", drawnInline: Element | null = null, suspended = false, closePanelOnReturn = false;
   let returnedRequests: string[] = [];
   let state: DesktopState | undefined, session: DesktopSession | undefined;
   /** Status and the stream are each tied to the conversation that asked for them. */
@@ -300,7 +300,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   const inlineScreen = () => [...options.timeline.querySelectorAll<HTMLElement>(inlineSelector)].find(screen => !screen.closest('[hidden]'));
   type KeptView = {
     member: number; conversation: number | undefined; session: DesktopSession; frame: HTMLIFrameElement; state: DesktopState;
-    connected: boolean; painted: boolean; interactive: boolean; changing: boolean; watching: boolean; returnPanelOpen: boolean; expanded: boolean;
+    connected: boolean; painted: boolean; interactive: boolean; changing: boolean; watching: boolean; closePanelOnReturn: boolean; expanded: boolean;
     renewing: boolean;
   };
   const keptViews = new Set<KeptView>();
@@ -537,7 +537,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     frame.hidden = frame.inert = true;
     frame.style.pointerEvents = 'none';
     const view = {member:streamMember, conversation:streamConversation, session, frame, state,
-      connected, painted, interactive, changing, watching, returnPanelOpen, expanded, renewing:false};
+      connected, painted, interactive, changing, watching, closePanelOnReturn, expanded, renewing:false};
     keptViews.add(view);
     keptTimer ??= setInterval(renewKept, 5000);
     frame = newFrame();
@@ -550,7 +550,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     const view = keptForPlace();
     if (!view || !visible) return false;
     forgetKept(view, false);
-    ({frame, session, state, connected, painted, interactive, changing, watching, returnPanelOpen} = view);
+    ({frame, session, state, connected, painted, interactive, changing, watching, closePanelOnReturn} = view);
     frame.inert = false;
     streamMember = stateMember = view.member;
     streamConversation = stateConversation = view.conversation;
@@ -885,7 +885,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     draw();
   }
   const expand = (on: boolean, openPanel = true): void => {
-    if (on && openPanel && !panel.hasAttribute('data-expanded')) { returnPanelOpen = options.panelVisible(); options.openPanel(); }
+    if (on && openPanel && !panel.hasAttribute('data-expanded')) { closePanelOnReturn = !(options.detailsOpen?.() ?? options.panelVisible()); options.openPanel(); }
     panel.toggleAttribute('data-expanded', on);
     // Back folds the view, as Escape and the shrink button do; folding never ends control. Forward opens it again.
     if (on) bindNavLayer(panel, collapse, {
@@ -924,7 +924,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       else void releaseFolded(opened);
     }
     expand(false);
-    if (!returnPanelOpen && !keepPanel) options.closePanel?.();
+    if (closePanelOnReturn && !keepPanel) { closePanelOnReturn = false; options.closePanel?.(); }
   }
   /** The press that wakes a sleeping computer; it reads 正在喚醒 until the core reports it awake. */
   function wake(): void {
@@ -1033,7 +1033,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     const hostView = state?.transport === 'host';
     expand(false); review.hidden = true;
     if (hostView) suspended = false; else closeStream();
-    if (!returnPanelOpen || innerWidth < 1440) options.closePanel?.();
+    if (closePanelOnReturn) { closePanelOnReturn = false; options.closePanel?.(); }
     // The panel that stays open is a preview of a computer that runs: it streams again at once. `suspended` only keeps a
     // returned request's card from reopening its stream, and a visible panel is not that card (otherwise a black
     // frame with only 開啟 would show after control ended).
