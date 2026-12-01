@@ -64,7 +64,8 @@ room list's backoff until the first answer, and every CoreReady reads again, so 
 read made while the core restarted no longer hides the button until some setting
 changes. R-PERF-29: a member's own folders (`local_folders`, asked on every reach
 check and library view) no longer resolve every project folder; a gone folder or a
-sleeping drive no longer stalls `members.library`.
+sleeping drive no longer stalls `members.library`. Neither does asking whether the
+engine runs (`available`, from the idle monitor and the time zone refresh).
 
 Manual launch must not suspend the main webview before its first successful show.
 The shared show path resumes before showing and marks the successful first show;

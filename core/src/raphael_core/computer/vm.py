@@ -1231,7 +1231,7 @@ class LocalVm:
         if not self.enabled:
             return False
         try:
-            target = target or self.target()
+            target = target or self.target_for(self.remote, "shared", mounts=False)
             if self.real_transport and not target.remote:
                 from .desktop_host import engine_pipe_missing
                 if engine_pipe_missing():

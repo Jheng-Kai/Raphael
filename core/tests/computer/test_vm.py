@@ -881,6 +881,24 @@ def test_a_members_own_folders_are_found_without_resolving_any_project_folder(tm
     assert vm.local_folders(3) == expected
 
 
+@pytest.mark.parametrize("mode", ["per-bot", "shared"])
+async def test_asking_whether_the_engine_answers_resolves_no_project_folder(tmp_path, conn, monkeypatch, mode):
+    settings = SettingsStore(conn)
+    settings.set("computer_vm_mode", mode)
+    project = tmp_path / "Repo"
+    project.mkdir()
+    settings.set("project_folders", [str(project), str(tmp_path / "Gone" / "Repo")])
+    runtime = Runtime()
+    vm = LocalVm(tmp_path / "data", settings=settings, runner=runtime, clock=lambda: 0)
+
+    def unreachable(self, *args, **kwargs):
+        raise AssertionError(f"resolved {self}")
+
+    monkeypatch.setattr(Path, "resolve", unreachable)
+    assert await vm.available() is True
+    assert [args for args, _ in runtime.calls] == [["info", "--format", "{{.OSType}}"]]
+
+
 @pytest.mark.parametrize("change", [
     lambda r: r["Config"]["Labels"].update({f"{LABEL}.owner": "foreign"}),
     lambda r: r.update(Image="other"),
