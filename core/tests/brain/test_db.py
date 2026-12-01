@@ -1206,6 +1206,7 @@ def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, ca
         task_before = tuple(conn.execute("SELECT * FROM worker_tasks WHERE id=?", (task_id,)).fetchone())
         assert conn.execute("PRAGMA user_version").fetchone()[0] == 109
 
+    monkeypatch.setattr(db, "LATEST_VERSION", 110)
     with caplog.at_level(logging.INFO, logger=db.__name__):
         with closing(db.connect(path)) as upgraded:
             assert "tool_effects" in schema_names(upgraded, "table")
