@@ -13,7 +13,7 @@ from urllib.parse import quote, unquote, urlsplit
 import httpx
 
 from .. import meter, prompt_cache
-from ..openrouter import OpenRouterClient, OpenRouterError, Transcription, _Reply, exchange, retry_after_of
+from ..openrouter import OpenRouterClient, OpenRouterError, Transcription, _Reply, carrying_partial, exchange, keeping_words, retry_after_of
 from ..streams import MalformedStream
 from .presets import OPTIONAL_KEY_KINDS
 
@@ -205,10 +205,10 @@ class CompatibleProvider(OpenRouterClient):
                 headers=headers, json=body, data=data, files=files,
                 params={**(params or {}), **({"api-version": self.api_version} if self.api_version else {})},
                 follow_redirects=False)
-        except httpx.TimeoutException:
-            raise OpenRouterError(0, "timeout", "Provider request timed out") from None
-        except httpx.TransportError:
-            raise OpenRouterError(0, "offline", "Provider is offline") from None
+        except httpx.TimeoutException as cut:
+            raise carrying_partial(OpenRouterError(0, "timeout", "Provider request timed out"), cut) from None
+        except httpx.TransportError as cut:
+            raise carrying_partial(OpenRouterError(0, "offline", "Provider is offline"), cut) from None
         except (httpx.DecodingError, httpx.InvalidURL, MalformedStream):
             raise OpenRouterError(0, "error", "Invalid provider response or URL") from None
         except (ValueError, TypeError):
@@ -236,7 +236,7 @@ class CompatibleProvider(OpenRouterClient):
                 from ...failures import classify
                 error = OpenRouterError(status, "server", "Provider failed while answering")
                 error.diagnostic = classify({"kind": "server", "message": error.message})
-                raise error
+                raise keeping_words(error, decoded)
             if not isinstance(decoded, dict) or decoded.get("error"):
                 raise ValueError
         except ValueError:

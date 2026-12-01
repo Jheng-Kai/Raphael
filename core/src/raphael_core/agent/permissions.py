@@ -219,7 +219,7 @@ class PermissionCardStore:
                 found.setdefault(card.turn_id, []).append(card)
         return found
 
-    def move(self, card_id: str, to: str) -> PermissionCard | None:
+    def move(self, card_id: str, to: str, *, persist=None) -> PermissionCard | None:
         """Take a pending card to `to`; None (and nothing changed) when it is not pending: a card is
         answered once."""
         if to not in STATES or to == "pending":
@@ -228,6 +228,8 @@ class PermissionCardStore:
             moved = self._conn.execute(
                 "UPDATE permission_cards SET state=?, updated_at_ms=? WHERE id=? AND state='pending'",
                 (to, self._now_ms(), card_id)).rowcount
+            if moved and persist is not None:
+                persist()
         return self.get(card_id) if moved else None
 
     def settle_turn(self, turn_id: int, to: str) -> list[PermissionCard]:
@@ -291,10 +293,10 @@ class PermissionCards:
         self._changed(card)
         return card
 
-    def answered(self, card_id: str, state: str) -> PermissionCard | None:
+    def answered(self, card_id: str, state: str, *, persist=None) -> PermissionCard | None:
         """The owner's answer (or the end of the question) as the history keeps it. Once: a card that
         no longer waits stays as it is."""
-        moved = self.store.move(card_id, state)
+        moved = self.store.move(card_id, state, persist=persist)
         if moved is not None:
             self._changed(moved)
         return moved

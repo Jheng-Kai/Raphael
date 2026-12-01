@@ -80,9 +80,24 @@ MAX_TOOLS = 200
 MAX_PAGES = 10
 
 APP_TOOL_CALL = ContextVar("raphael_app_tool_call", default=False)
+TOOL_DISPATCH: ContextVar[Callable[[], None] | None] = ContextVar("mcp_tool_dispatch", default=None)
+
+
+@dataclass
+class McpDispatchState:
+    sent: bool | None = None
+
+    def track(self):
+        if self.sent is None:
+            self.sent = False
+
+
+MCP_DISPATCH_STATE: ContextVar[McpDispatchState | None] = ContextVar("mcp_dispatch_state", default=None)
+
 
 KINDS = (
     "not_found",
+    "bad_arguments",
     "timeout",
     "auth",
     "network",
@@ -100,9 +115,10 @@ class McpFailure(Exception):
     """A job with a server that did not work out. `kind` is one of KINDS and says why in one word;
     `denied` is a login the user refused in the browser."""
 
-    def __init__(self, kind: str) -> None:
+    def __init__(self, kind: str, *, dispatched: bool | None = None) -> None:
         super().__init__(kind)
         self.kind = kind if kind in KINDS else "error"
+        self.dispatched = dispatched
 
 
 @dataclass
@@ -159,6 +175,67 @@ async def load_sdk() -> None:
     await asyncio.to_thread(_import_sdk)
 
 
+def dispatch_trace(on_dispatch):
+    async def trace(event, _info):
+        if event.endswith(".send_request_body.started"):
+            on_dispatch()
+
+    return trace
+
+
+async def _trace_tool_request(request):
+    on_dispatch = TOOL_DISPATCH.get()
+    if on_dispatch is not None and request.method == "POST" and request.headers.get("content-type", "").startswith("application/json"):
+        try:
+            data = json.loads(request.content)
+            if isinstance(data, dict) and data.get("method") == "tools/call":
+                request.extensions["trace"] = dispatch_trace(on_dispatch)
+        except Exception as error:
+            logger.debug("Could not trace an MCP request: %s", type(error).__name__)
+
+
+class _StdioWriter:
+    def __init__(self, stream):
+        self._stream = stream
+
+    async def send(self, message):
+        sent = TOOL_DISPATCH.get() if getattr(message.message, "method", None) == "tools/call" else None
+        try:
+            await self._stream.send(message)
+        except asyncio.CancelledError:
+            if sent is not None:
+                sent()
+            raise
+        if sent is not None:
+            sent()
+
+    async def aclose(self):
+        await self._stream.aclose()
+
+    async def __aenter__(self):
+        await self._stream.__aenter__()
+        return self
+
+    async def __aexit__(self, *exc):
+        return await self._stream.__aexit__(*exc)
+
+
+@asynccontextmanager
+async def _tracked_stdio(transport):
+    async with transport as (reader, writer):
+        yield reader, _StdioWriter(writer)
+
+
+async def call_on_transport(client, tool, arguments, metadata, on_dispatch):
+    token = TOOL_DISPATCH.set(on_dispatch)
+    try:
+        if on_dispatch is not None and not getattr(client, "tracks_tool_dispatch", False):
+            on_dispatch()
+        return await client.call_tool(tool, arguments, **metadata)
+    finally:
+        TOOL_DISPATCH.reset(token)
+
+
 def with_user_agent(headers: dict[str, str]) -> dict[str, str]:
     """`headers` with our User-Agent, unless the user gave one of their own."""
     if any(name.lower() == "user-agent" for name in headers):
@@ -183,7 +260,8 @@ async def open_client(server: ServerConfig, secrets: Secrets) -> Any:
         )
         with open(os.devnull, "w", encoding="utf-8") as quiet:
             try:
-                async with Client(stdio_client(params, errlog=quiet)) as client:
+                async with Client(_tracked_stdio(stdio_client(params, errlog=quiet))) as client:
+                    client.tracks_tool_dispatch = True
                     yield client
             finally:
                 if sys.platform == "win32":
@@ -208,9 +286,11 @@ async def open_client(server: ServerConfig, secrets: Secrets) -> Any:
         else:
             auth = None
         http = await stack.enter_async_context(
-            httpx2.AsyncClient(headers=with_user_agent(secrets.headers), timeout=timeout, auth=auth)
+            httpx2.AsyncClient(headers=with_user_agent(secrets.headers), timeout=timeout, auth=auth,
+                               event_hooks={"request": [_trace_tool_request]})
         )
         async with Client(streamable_http_client(server.url, http_client=http)) as client:
+            client.tracks_tool_dispatch = True
             yield client
 
 
@@ -240,6 +320,12 @@ def failure_kind(error: BaseException) -> str:
                 return "auth"
             return "timeout" if "Timeout" in type(leaf).__name__ else "network"
         if module.startswith(("mcp", "pydantic", "anyio")):
+            if module.startswith("mcp"):
+                code = getattr(leaf, "code", None)
+                if code == -32602:
+                    return "bad_arguments"
+                if code == -32601:
+                    return "not_found"
             return "protocol"
     return "error"
 
@@ -426,12 +512,23 @@ class McpConnector:
         timeout_s: float = CALL_TOTAL_S,
         pool: "McpPool | None" = None,
         prepare: Callable[[ToolRecord, list[ToolRecord]], dict[str, Any] | CallOutcome] | None = None,
+        idempotency_key: str | None = None,
     ) -> CallOutcome:
-        secrets = self._secrets(server)
         app_call = APP_TOOL_CALL.get()
         sent_arguments = arguments
         if app_call:
             pool = None
+        metadata = {"meta": {"raphael/idempotencyKey": idempotency_key}} if idempotency_key else {}
+        dispatched = False
+        state = MCP_DISPATCH_STATE.get()
+        if state is not None:
+            state.track()
+
+        def mark_dispatched():
+            nonlocal dispatched
+            dispatched = True
+            if state is not None:
+                state.sent = True
 
         async def execute(client):
             nonlocal sent_arguments
@@ -447,10 +544,11 @@ class McpConnector:
             if isinstance(params, CallOutcome):
                 return params, current, listed
             sent_arguments = params
-            return await client.call_tool(tool, params), current, listed
+            return await call_on_transport(client, tool, params, metadata, mark_dispatched), current, listed
 
         try:
             async with asyncio.timeout(timeout_s):
+                secrets = self._secrets(server)
                 await self._ready()
                 if pool is not None:
                     self._pools.add(pool)
@@ -461,7 +559,10 @@ class McpConnector:
                 if isinstance(result, McpFailure):
                     raise result
         except Exception as exc:
-            raise _failure("tool call", exc) from None
+            failure = _failure("tool call", exc)
+            if failure.dispatched is None:
+                failure.dispatched = dispatched
+            raise failure from None
         if isinstance(result, CallOutcome):
             return result
         page = None
@@ -488,14 +589,20 @@ class McpConnector:
             except Exception as exc:
                 # A missing view must not replace a tool's normal result, or leak its failure message.
                 logger.warning("A plugin page could not be read: %s", type(exc).__name__)
-        text, truncated = render_result(result, server.result_size_limit)
+        try:
+            text, truncated = render_result(result, server.result_size_limit)
+            payload = result_payload(result)
+        except Exception as exc:
+            failure = _failure("tool result", exc)
+            failure.dispatched = True
+            raise failure from None
         return CallOutcome(
             text=text,
             is_error=bool(getattr(result, "is_error", False)),
             truncated=truncated,
             listed=listed,
             page=page,
-            mcp_result=result_payload(result),
+            mcp_result=payload,
         )
 
 

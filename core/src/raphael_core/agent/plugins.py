@@ -105,6 +105,7 @@ class PluginResult:
     page: dict | None = None
     mcp_result: dict | None = None
     billing: dict | None = None  # Core-owned media receipt: model and cost only, never tool content.
+    result_class: str | None = None
 
 
 # The failures whose `text` is the core's own words of what to do (the shape that fits; a tool its service will refuse
@@ -148,6 +149,7 @@ class PlannedCall:
 
     tool: PluginTool
     arguments: dict[str, Any]
+    call_id: str = ""
 
 
 @dataclass

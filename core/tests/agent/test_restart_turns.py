@@ -9,11 +9,14 @@ once the work was done, and the member read its own queued work as a request tha
 
 import asyncio
 
+import pytest
+
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.speaker import RAPHAEL
 from background.conftest import Rig as BackgroundRig, plugins, report, until  # noqa: F401
 from background.test_handoff import args, setup, team_of, unused
-from .test_service import Rig as AgentRig
+from .test_owner_questions import wired  # noqa: F401
+from .test_service import Rig as AgentRig, make_rig  # noqa: F401
 
 JOB = "The completed review documents the design, verified behavior and remaining acceptance boundaries. " * 5
 HANDBACK = "Done: the review is in my conversation."
@@ -65,3 +68,35 @@ def test_a_restart_leaves_the_turns_of_kept_work_to_that_work(conn, plugins, cli
         await agent.aclose()
 
     asyncio.run(go())
+
+
+async def test_stop_keeps_the_waiting_work_of_its_session_from_resuming_after_a_crash(wired, conn, plugins, monkeypatch):
+    from harness_kit import CrashPoint, InjectedCrash
+    from .test_background_unread_steering import start_task
+
+    agent, background = wired
+    monkeypatch.setattr(background.service, "_ensure_pump", lambda: None)
+    origin, task_id = start_task(agent, background)
+    background.service._store.start(task_id)
+    background.service._store.pause_for_children(task_id, {"messages": []})
+    other = background.service.submit(session_id="elsewhere", text="Other work", language="en", model="fake/model")
+    background.service._store.start(other)
+    background.service._store.pause_for_children(other, {"messages": []})
+    crash = CrashPoint("before_cancel_session")
+    original = background.service.cancel_session
+
+    async def cancel_session(*args, **kwargs):
+        crash("before_cancel_session")
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(background.service, "cancel_session", cancel_session)
+    with pytest.raises(InjectedCrash, match="before_cancel_session"):
+        await agent.call("agent.history.stop", {"session_id": "work"})
+    assert background.task(task_id).state == "waiting"
+
+    restarted = BackgroundRig(conn, plugins)
+    try:
+        assert (restarted.task(task_id).state, restarted.task(task_id).reason) == ("cancelled", "cancelled")
+        assert restarted.task(other).state == "waiting"
+    finally:
+        await restarted.close()

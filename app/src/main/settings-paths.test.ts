@@ -22,6 +22,7 @@ const EXTERNAL = /^Project Settings/;
 /** macOS's own System Settings (「系統設定 › 隱私權與安全性 › 輔助使用」, "System Settings > Privacy & Security"), which a Mac's
  *  words send people to for a permission: a place of the system, not of Raphael's Settings. */
 const SYSTEM = String.raw`(?<!System |系統|系统|システム|시스템 )`;
+const OTHER_APP = String.raw`(?<!ChatGPT |ChatGPT「|ChatGPT の「)`;
 const SEPARATOR = /^\s*(?:›|>|→)\s*/;
 
 const branch = (...names: string[]): Branch => new Map(names.map((name) => [name, new Map()]));
@@ -75,7 +76,7 @@ function readPlaces(locale: Locale, text: string): Reading[] {
   const readings: Reading[] = [];
   for (const word of [canonicalWord, ...(OLD_WORDS[locale] ?? [])]) {
     const start = CJK_LOCALES.includes(locale) ? "" : String.raw`(?<![\p{L}\p{N}])`;
-    const opening = new RegExp(String.raw`${start}(?<!Project )${SYSTEM}${escape(word)}\s*(?:›|>|→)\s*`, "gu");
+    const opening = new RegExp(String.raw`${start}(?<!Project )${SYSTEM}${OTHER_APP}${escape(word)}\s*(?:›|>|→)\s*`, "gu");
     const canonical = word === canonicalWord ? [] : [...text.matchAll(new RegExp(escape(canonicalWord), "gu"))].map((m) => [m.index, m.index + m[0].length]);
     for (const hit of text.matchAll(opening)) {
       // The old word may be the end of the name now in use (ตั้งค่า in การตั้งค่า).
@@ -137,6 +138,10 @@ describe("a path into Settings names a place Settings has", () => {
     expect(missingPlaces("zh-TW", "請到「系統設定 › 隱私權與安全性 › 輔助使用」允許拉斐爾。")).toEqual([]);
     expect(missingPlaces("en", "Allow Raphael in System Settings > Privacy & Security > Accessibility.")).toEqual([]);
     expect(missingPlaces("fr", "dans Paramètres > Outils")).toHaveLength(1);
+    expect(missingPlaces("en", "allow other apps to use credits in ChatGPT Settings > Usage and set the limit")).toEqual([]);
+    expect(missingPlaces("zh-TW", "請到 ChatGPT「設定 › 用量 › App 上限」把拉斐爾設為 100%")).toEqual([]);
+    expect(missingPlaces("ja", "ChatGPT の「設定 › 使用量 › アプリの上限」で許可してください")).toEqual([]);
+    expect(missingPlaces("en", "Open Settings > Usage > App limits.")).toHaveLength(1);
   });
 
   test("the tabs of the tree are the tabs of Settings, in every language", () => {

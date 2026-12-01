@@ -65,12 +65,12 @@ class Stage:
                         work, stage.hook = stage.hook, None
                         await work()
                     results, text = [], "我沒有完成這項工作。"
-                    for _ in range(12):
+                    for step in range(12):
                         text, calls = stage.act(user, tools, results)
                         if not calls:
                             break
-                        for name, arguments in calls:
-                            body = (await http.post(routes.get(name, endpoint), json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                        for index, (name, arguments) in enumerate(calls):
+                            body = (await http.post(routes.get(name, endpoint), json={"jsonrpc": "2.0", "id": f"{step}-{index}", "method": "tools/call",
                                                                     "params": {"name": name, "arguments": arguments}})).json()
                             results.append(body["result"]["content"][0]["text"] if "result" in body else "error: " + body["error"]["message"])
                 yield Event("final", text)

@@ -128,5 +128,8 @@ async def test_agent_search_execute_answer_and_permission_card(make_rig, client,
         assert result["status"] == "done" and "confirm" not in result
     assert result["status"] == "done" and "10 AM" in result["text"]
     assert [call["name"] for call in fake.called] == ["COMPOSIO_SEARCH_TOOLS", META_EXECUTE]
+    if slug == WRITE:
+        key = fake.called[-1]["_meta"]["raphael/idempotencyKey"]
+        assert json.loads(key)[0] == f"turn:{result['turn_id']}"
     assert fake.called[-1]["arguments"] == args
     assert len(client.chat_calls) == 3

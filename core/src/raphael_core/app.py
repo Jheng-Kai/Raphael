@@ -790,6 +790,9 @@ async def _messaging_answer(app: "App", reply: dict, language: str) -> str:
         await app.call("agent.confirm", {"id": question["id"], "approved": False})
         return f"{question['text']}\n{words(language, 'confirm')}"
     from .messaging.core import Answer
+    redelivered = bool(reply.get("redelivered"))
+    if reply.get("status") == "duplicate":
+        return Answer("", redelivered=True)
     from .services.artifacts import turn_files
     from .answer_forms import forms_plain_text
     # Every message of the reply, unframed, as the app shows them: never only the last one.
@@ -803,7 +806,8 @@ async def _messaging_answer(app: "App", reply: dict, language: str) -> str:
         if waiting:
             written = question_text(language, waiting[0])
             parts = [*parts[:-1], written] if parts and parts[-1].strip() == waiting[0]["question"] else [*parts, written]
-    return Answer("\n\n".join(parts), list(turn_files(app.agent._history, reply.get("turn_id", 0), app.attachment_store)), parts)
+    turn = reply["turn_id"] if reply.get("status") == "done" and type(reply.get("turn_id")) is int else None
+    return Answer("\n\n".join(parts), list(turn_files(app.agent._history, reply.get("turn_id", 0), app.attachment_store)), parts, turn, redelivered)
 
 
 class App(Router):
@@ -833,6 +837,7 @@ class App(Router):
         model_client: Any | None = None,
         agent_tool_observer: Callable[..., None] | None = None,
         agent_model_observer: Callable[..., None] | None = None,
+        database_startup: Callable[[bool], None] | None = None,
     ) -> None:
         super().__init__()
         self._fake_audio = fake_audio
@@ -849,7 +854,13 @@ class App(Router):
         began = time.perf_counter()
         from .agent.history_index import EventIndexRepair
         database = paths.db_path(data_dir)
-        self._conn = connect(database)
+        if database_startup is not None:
+            database_startup(True)
+        try:
+            self._conn = connect(database, reconcile_spend=True)
+        finally:
+            if database_startup is not None:
+                database_startup(False)
         self._event_index = EventIndexRepair(database)
         logger.info("Startup phase=database elapsed_ms=%.1f", (time.perf_counter() - began) * 1000)
         began = time.perf_counter()
@@ -1200,6 +1211,9 @@ class App(Router):
             stop=self._stop_from_messaging,
             transcribe=self._transcribe_from_messaging,
             language=lambda: self.agent.language,
+            receipts=self.agent.channel_receipts,
+            recall=self._stored_answer,
+            redelivery=self._redelivery,
             members=lambda: {0: self.members.name_of(0) or "Raphael", **{
                 member.id: member.name for member in self.members.store.members() if member.id not in self.members.deleting}},
         )
@@ -1565,6 +1579,7 @@ class App(Router):
         /,
         *,
         attachments: Sequence[Attachment] = (),
+        message: str | None = None,
     ) -> str:
         """A message from a messaging app, through the same entry as a spoken question. Whatever
         needs a yes is refused on the spot: a yes is given at this computer, never from a message.
@@ -1578,6 +1593,8 @@ class App(Router):
             "ui_language": language,
             "source": source,
         }
+        if message is not None:
+            params["channel_message"] = message
         from .messaging.core import session_target
         target = session_target(session_id)
         if session_id.startswith("member:") and target is None:
@@ -1598,7 +1615,16 @@ class App(Router):
 
     async def _report_platform_reply(self, session, language, reply):
         answer = await _messaging_answer(self, reply, language)
-        await self.messaging.report(session, getattr(answer, "parts", answer), files=getattr(answer, "files", ()))
+        await self.messaging.report(session, getattr(answer, "parts", answer), files=getattr(answer, "files", ()),
+                                    turn=getattr(answer, "turn", None))
+
+    async def _redelivery(self, key, language):
+        reply = self.agent.redelivered(key)
+        return None if reply is None else await _messaging_answer(self, reply, language)
+
+    async def _stored_answer(self, turn_id, language):
+        reply = self.agent.stored_reply(turn_id)
+        return None if reply is None else await _messaging_answer(self, reply, language)
 
     async def _transcribe_room(self, audio: bytes, language: str) -> str:
         return await self._transcribe_from_messaging(audio, language, cleanup=True)
@@ -2102,7 +2128,8 @@ class App(Router):
 
 
 def build_app(
-    *, data_dir: Path | None = None, fake_audio: Path | None = None, fake_llm: bool = False
+    *, data_dir: Path | None = None, fake_audio: Path | None = None, fake_llm: bool = False,
+    database_startup: Callable[[bool], None] | None = None,
 ) -> App:
     """The core's App (its Router), with the speech side already loading.
 
@@ -2118,6 +2145,7 @@ def build_app(
         models_dir=paths.models_dir() if data_dir is None else None,
         fake_audio=None if fake_audio is None else Path(fake_audio),
         fake_llm=fake_llm,
+        database_startup=database_startup,
     )
     app.start()
     return app

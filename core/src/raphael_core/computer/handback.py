@@ -254,11 +254,12 @@ class HandbackCards:
     # --- what the agent does ----------------------------------------------------------------------
 
     def show(self, run: ComputerRun, event: Handback, *, turn_id: int, member_id: int, conversation_id: int | None,
-             language: str, done: Iterable[tuple[str, str]] = ()) -> HandbackCard:
+             language: str, done: Iterable[tuple[str, str]] = (),
+             on_end: Callable[[Final], None] | None = None) -> HandbackCard:
         """The card for the hand-over `event` of `run`, and from now on the one who follows the run."""
         card = self.store.open(turn_id=turn_id, member_id=member_id, conversation_id=conversation_id, run_id=run.run_id,
                                reason=event.reason, app=event.app, language=language, done=done)
-        task = asyncio.create_task(self._follow(run, card, event.id))
+        task = asyncio.create_task(self._follow(run, card, event.id, on_end))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return card
@@ -332,7 +333,8 @@ class HandbackCards:
 
     # --- following the run ------------------------------------------------------------------------
 
-    async def _follow(self, run: ComputerRun, card: HandbackCard, hand_over: str) -> None:
+    async def _follow(self, run: ComputerRun, card: HandbackCard, hand_over: str,
+                      on_end: Callable[[Final], None] | None) -> None:
         """What the run does after the card is shown: the owner's second go at the same hand-over,
         another hand-over later in the task, a question nobody can be asked, and its end."""
         try:
@@ -355,7 +357,11 @@ class HandbackCards:
                     if not self._ask_in_chat(run, card, event):
                         run.answer(event.id, False)
                 else:
-                    await self._ended(run, card, event)
+                    try:
+                        if on_end is not None:
+                            on_end(event)
+                    finally:
+                        await self._ended(run, card, event)
                     return
         except asyncio.CancelledError:
             raise

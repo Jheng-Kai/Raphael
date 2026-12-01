@@ -6,6 +6,42 @@ from raphael_core.agent.cli.drivers import Event
 from raphael_core.background.cli import RoomCliSessions
 
 
+async def test_native_steer_waits_for_tool_boundary(monkeypatch, tmp_path):
+    from .test_cli_recovery import recovery_rig
+
+    started, release, delivered = (asyncio.Event() for _ in range(3))
+    events = []
+
+    async def play(loop, attempt):
+        async def send(text):
+            events.append(text)
+            delivered.set()
+            return True
+
+        loop.driver.steer = send
+        yield Event("tool_start", data={"id": "command", "name": "commandExecution"})
+        started.set()
+        await release.wait()
+        events.append("tool result")
+        yield Event("tool_end", data={"id": "command", "ok": True})
+        await asyncio.wait_for(delivered.wait(), 2)
+        yield Event("final", "Done")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play)
+    running = asyncio.create_task(rig.loop.run())
+    try:
+        await asyncio.wait_for(started.wait(), 2)
+        assert await rig.loop.steer("Use the new date.", ticket=1)
+        assert events == []
+        release.set()
+        assert (await running).final == "Done"
+        assert events == ["tool result", "Use the new date."]
+        assert rig.loop.owner_input.consumed(1)
+    finally:
+        release.set()
+        await asyncio.gather(running, return_exceptions=True)
+
+
 async def test_cli_first_answer_is_published_and_unread_input_stays_for_the_next_turn(monkeypatch, tmp_path):
     started, release = asyncio.Event(), asyncio.Event()
     calls = []

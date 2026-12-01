@@ -13,7 +13,7 @@ from raphael_core.brain import db
 from raphael_core.computer import vm as vm_module
 from raphael_core.computer.logins import redact_values
 from raphael_core.computer.vault_entries import VaultEntries, key_name_ok
-from raphael_core.computer.vm import Docker, Result, VmError, exec_args
+from raphael_core.computer.vm import Docker, Result, VmError, _withheld, exec_args
 from raphael_core.computer.vm_tools import EXEC, VmTools, vm_scope
 from raphael_core.connectors.secret_cards import SecretCards
 from raphael_core.integrations.vault import CredentialVault, SecretTooLong
@@ -198,13 +198,27 @@ def test_a_secret_key_of_six_characters_or_more_is_withheld_from_output(conn):
     entries = VaultEntries(vault, conn=conn)
     entries.put_key(0, "API_KEY", "the API", "abcdef")
     entries.put_key(0, "SHORT_KEY", "the other API", "abcde")
-    text = "Use abcdef after abcde."
-    assert entries.redact(0, text) == "Use [private] after abcde."
+    text = "Use abcdef after abcdex."
+    assert entries.redact(0, text) == "Use [private] after abcdex."
     restarted = VaultEntries(vault, conn=conn)
     assert restarted.key_values(0, ["API_KEY", "SHORT_KEY"]) == ({"API_KEY": "abcdef", "SHORT_KEY": "abcde"}, [])
-    assert restarted.redact(0, text) == "Use [private] after abcde."
+    assert restarted.redact(0, text) == "Use [private] after abcdex."
     restarted.preload(1)
-    assert restarted.redact(1, text) == "Use [private] after abcde."
+    assert restarted.redact(1, text) == "Use [private] after abcdex."
+
+
+def test_a_secret_key_of_four_or_five_characters_is_withheld_where_it_stands_alone(conn):
+    vault = Vault()
+    entries = VaultEntries(vault, conn=conn)
+    entries.put_key(0, "DOOR_PIN", "the door", "k3y9Q")
+    entries.put_key(0, "TINY_KEY", "the tiny API", "abc")
+    text = "pin=k3y9Q, not k3y9Qx or xk3y9Q; 密碼k3y9Q; abc stays"
+    withheld = "pin=[private], not k3y9Qx or xk3y9Q; 密碼[private]; abc stays"
+    assert entries.redact(0, text) == withheld
+    restarted = VaultEntries(vault, conn=conn)
+    restarted.preload(1)
+    assert restarted.redact(1, text) == withheld
+    assert _withheld(["k3y9Q", "abc"], text) == withheld
 
 
 def test_a_value_marked_as_no_secret_may_be_short_and_is_not_withheld_from_output(conn):
@@ -445,8 +459,8 @@ async def test_what_a_command_or_a_later_read_returns_has_the_value_replaced(des
         assert value not in result.text and value[:12] not in result.text and "[private]" in result.text
 
 
-@pytest.mark.parametrize("value,expected", [("x", "x"), ("abcde", "abcde"), ("abcdef", "[private]")])
-async def test_vm_exec_scrubs_command_output_only_for_keys_at_least_six_characters_long(desktop, value, expected):
+@pytest.mark.parametrize("value,expected", [("x", "x"), ("abc", "abc"), ("abcde", "[private]"), ("abcdef", "[private]")])
+async def test_vm_exec_scrubs_command_output_only_for_keys_of_four_characters_or_more(desktop, value, expected):
     vm, target, _ = desktop
     run = vm.run
 

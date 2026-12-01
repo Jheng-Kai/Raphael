@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shareCount, summary } from "./pytest-shards.mjs";
+import { report, shareCount, summary } from "./pytest-shards.mjs";
 
 describe("pytest-shards", () => {
   it("runs half the cores in shares, at most eight, or what RAPHAEL_VERIFY_SHARES says", () => {
@@ -17,5 +17,20 @@ describe("pytest-shards", () => {
     expect(summary(log)).toEqual({ failures: ["FAILED tests/agent/test_a.py::test_one - AssertionError", "ERROR tests/agent/test_b.py::test_two"],
       last: "1 failed, 5 passed, 1 error in 12.34s" });
     expect(summary("....\n4 passed in 1.00s\n").last).toBe("4 passed in 1.00s");
+  });
+
+  it("shows why a failed share failed, not only which test, since the share's own log is removed", () => {
+    const log = ["..F", "=================================== FAILURES ===================================",
+      "___________________________________ test_one ___________________________________", "    def test_one():",
+      ">       assert 1 == 2", "E       assert 1 == 2", "tests/test_a.py:3: AssertionError",
+      "=========================== short test summary info ============================",
+      "FAILED tests/test_a.py::test_one - assert 1 == 2", "========== 1 failed, 2 passed in 1.00s ==========", ""].join("\n");
+    const failed = report(2, 8, 1, log);
+    expect(failed.ok).toBe(false);
+    expect(failed.lines[0]).toBe("share 2/8: FAIL (exit 1) 1 failed, 2 passed in 1.00s");
+    expect(failed.lines.join("\n")).toContain("E       assert 1 == 2");
+    expect(failed.lines.join("\n")).toContain("tests/test_a.py:3: AssertionError");
+    expect(report(1, 8, 0, "...\n3 passed in 1.00s\n")).toEqual({ ok: true, lines: ["share 1/8: PASS 3 passed in 1.00s"] });
+    expect(report(3, 8, 5, "no tests ran in 0.10s\n").ok).toBe(true);
   });
 });

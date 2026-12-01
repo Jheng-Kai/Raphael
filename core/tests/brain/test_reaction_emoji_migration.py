@@ -73,8 +73,10 @@ def test_v83_failure_rolls_back_the_table_and_the_triggers(legacy):
     conn.set_authorizer(lambda action, name, *args: sqlite3.SQLITE_DENY
                         if action == sqlite3.SQLITE_DROP_TABLE and name == 'reaction_asks' else sqlite3.SQLITE_OK)
     try:
-        with pytest.raises(sqlite3.DatabaseError, match='not authorized'):
+        with pytest.raises(db.DatabaseRecoveryError, match='migration 83') as failure:
             db.migrate(conn)
+        assert isinstance(failure.value.__cause__, sqlite3.DatabaseError)
+        assert str(failure.value.__cause__) == 'not authorized'
     finally:
         conn.set_authorizer(None)
     assert conn.execute('PRAGMA user_version').fetchone()[0] == 82

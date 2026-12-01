@@ -42,8 +42,9 @@ import json
 import math
 import time
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
+from uuid import uuid4
 from ..failures import CORRECTIVE_NOTE, failure_ledger, tool_failure, redact
 
 from .context import CONTEXT_OVERFLOW, ContextKeeper
@@ -70,7 +71,8 @@ from .stall_guards import (
     MAX_PIECES,
     stalled,
 )
-from .tool_guardrails import ToolGuardrails
+from .tool_guardrails import READ_ONLY, ToolGuardrails
+from .tool_results import CHECK_EXISTING_EFFECT, ResultClass
 
 # The most a reply of the model may be, in tokens. Every provider takes this much: the lowest ceilings still
 # in use (DeepSeek's chat model, Claude 3.5, Gemini 2.0 Flash) are 8192. A call that it cuts off is asked
@@ -146,6 +148,7 @@ FINAL_REPORT = (
 )
 # The longest that one call may take, and the most of the conversation it is shown beyond the first two messages.
 WRAP_UP_S = 120.0
+TOOL_DEADLINE_S = 1200.0
 WRAP_UP_TAIL = 40
 
 
@@ -161,11 +164,16 @@ class Stop(Exception):
     not end the task at once: the loop shrinks the conversation, and `window` is the provider's, if it
     said it."""
 
-    def __init__(self, kind: str, detail: str | None = None, window: int | None = None) -> None:
+    def __init__(self, kind: str, detail: str | None = None, window: int | None = None, *, not_sent: bool = False) -> None:
         super().__init__(kind)
         self.kind = kind
         self.detail = detail
         self.window = window
+        self.not_sent = not_sent
+
+
+class _Deadline(Stop):
+    pass
 
 
 @dataclass
@@ -177,6 +185,7 @@ class Call:
     name: str
     arguments: Any
     raw: str = ""
+    writes: bool | None = None
 
 
 @dataclass
@@ -207,6 +216,9 @@ class ToolOutcome:
     replace_tools: bool = False  # tools is the complete offer, including changed schemas/removals
     # The harness's line for the model after the result, outside the data it wraps (agent/progress_updates.py).
     note: str = ""
+    result_class: str | None = None
+    effect_tool: str = ""
+    stop_after: str | None = None
 
 
 class Host(Protocol):
@@ -237,6 +249,14 @@ class Outcome:
     waiting_call: str | None = None
 
 
+ESCALATION = "escalation"
+
+
+def tool_escalation(tool: str, *, model_calls: int = 0, tool_calls: int = 0) -> Outcome:
+    step = redact(tool.rsplit("__", 1)[-1]).replace("_", " ")[:80]
+    return Outcome("stopped", step, ESCALATION, "tool_loop", model_calls, tool_calls)
+
+
 async def _until(
     awaitable: Awaitable[Any], cancelled: asyncio.Event, deadline: float, clock: Callable[[], float]
 ) -> Any:
@@ -252,7 +272,9 @@ async def _until(
             return work.result()
         work.cancel()
         await asyncio.gather(work, return_exceptions=True)
-        raise Stop("cancelled" if cancelled.is_set() else "limit_time")
+        if cancelled.is_set():
+            raise Stop("cancelled")
+        raise _Deadline("limit_time")
     finally:
         watch.cancel()
         if not work.done():
@@ -303,6 +325,7 @@ async def _run_task(
     corrective_rounds: int = 0,
     owner_input=None,
     context_window: int | None = None,
+    escalate_repetition: bool = False,
 ) -> Outcome:
     """Carry out a task. `system` and `user` are the first two messages of the conversation (the
     core wrote them), `tools` the tools the model is offered in the chat format; a task that goes
@@ -388,6 +411,10 @@ async def _run_task(
                 messages.append({"role": "assistant", "content": REPETITION_LOOP_INTERRUPTED})
                 messages.append({"role": "user", "content": LOOPED})
                 continue
+            if any(call.id.startswith("unnamed_call_") for call in turn.calls):
+                batch_id = uuid4().hex
+                turn = replace(turn, calls=[replace(call, id=f"{call.id}_{batch_id}")
+                    if call.id.startswith("unnamed_call_") else call for call in turn.calls])
             messages.append(_assistant_message(turn))
             if not turn.calls:
                 if turn.finish_reason == LENGTH and turn.content.strip() and len(pieces) < MAX_PIECES:
@@ -439,6 +466,14 @@ async def _run_task(
                             host.tool(call.id, call.name, call.arguments), cancelled, stall(), clock
                         )
                     except Stop as stop:
+                        if stop.kind == "limit_time" and not stop.not_sent:
+                            tool, _ = called(call.name, call.arguments)
+                            writes = call.writes if call.writes is not None else tool not in READ_ONLY
+                            terminal = ResultClass.OUTCOME_UNKNOWN if writes else ResultClass.FAILED_BEFORE_EFFECT
+                            text = "The call did not finish and may still take effect." if writes else ""
+                            content = result_text(call.name, ToolOutcome(False, "timeout", text,
+                                result_class=terminal, effect_tool=tool))
+                            messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
                         if stop.kind != WAITING:
                             raise
                         # The task pauses for the owner: the core keeps the conversation.
@@ -453,14 +488,12 @@ async def _run_task(
                     images.extend(image_parts(outcome))
                     if not outcome.ok:
                         owner_denied = owner_denied or outcome.kind in OWNER_DENIED
-                        if outcome.kind not in NOT_MADE:  # held back is no way that failed
+                        if outcome.kind not in NOT_MADE and outcome.result_class not in CHECK_EXISTING_EFFECT:
                             last_failed = True
                             # The harness's own words, when it gave some, stand for its code (`failure_text`).
                             failed_calls.append((tool, "" if outcome.instruction else outcome.kind or "failed"))
                         tool_failure(outcome.kind, outcome.content)  # noted for self_check
                     verdict = guardrails.after_call(tool, arguments, outcome)
-                    if verdict.halt:
-                        raise Stop("failed", "tool_loop")
                     if verdict.note:  # after the result, outside the wrapper that marks it as data
                         content += "\n\n" + verdict.note
                     if outcome.note:
@@ -475,7 +508,14 @@ async def _run_task(
                             tools.append(found)
                 else:
                     content = wrap_untrusted(call.name, refusal, ok=False)
+                    content += "\n" + ResultClass.NOT_SENT.next_step(call.name)
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
+                if refusal is None and outcome.stop_after:
+                    raise Stop(outcome.stop_after)
+                if refusal is None and verdict.repeated and escalate_repetition:
+                    return tool_escalation(tool, model_calls=model_calls, tool_calls=tool_calls)
+                if refusal is None and verdict.halt:
+                    raise Stop("failed", "tool_loop")
                 dispatched = dispatched or (refusal is None and outcome.ok and outcome.kind == 'handoff')
             if images:
                 # Retain the latest screen, not a growing film of private desktop content.
@@ -505,7 +545,9 @@ def _settled(messages: Sequence[dict]) -> list[dict]:
         answered = {m.get("tool_call_id") for m in out[last + 1 :] if m.get("role") == "tool"}
         for item in out[last]["tool_calls"]:
             if item["id"] not in answered:
-                text = wrap_untrusted(item["function"]["name"], "Not made: the task reached its limit.", ok=False)
+                name = item["function"]["name"]
+                text = wrap_untrusted(name, "Not made: the task reached its limit.", ok=False)
+                text += "\n" + ResultClass.NOT_SENT.next_step(name)
                 out.append({"role": "tool", "tool_call_id": item["id"], "content": text})
     if len(out) > WRAP_UP_TAIL + 2:
         tail = out[-WRAP_UP_TAIL:]
@@ -594,8 +636,20 @@ def result_text(name: str, outcome: ToolOutcome, window: int | None = None) -> s
     the call a paused task waited on."""
     if outcome.ok:
         text = outcome.content + (SOURCE_CUT if outcome.truncated else "")
-        return wrap_untrusted(name, text, ok=True, limit=result_limit(name, window), structured=True)
-    return wrap_untrusted(name, failure_text(outcome), ok=False)
+        shown = wrap_untrusted(name, text, ok=True, limit=result_limit(name, window), structured=True)
+    else:
+        shown = wrap_untrusted(name, failure_text(outcome), ok=False)
+    outcome_class = ResultClass(outcome.result_class) if outcome.result_class else None
+    if outcome_class is None and not outcome.ok:
+        if outcome.kind in REFUSED:
+            outcome_class = ResultClass.REFUSED
+        elif outcome.kind in NOT_MADE or outcome.kind in ("bad_arguments", "repeat_failed", "unknown_tool"):
+            outcome_class = ResultClass.NOT_SENT
+        else:
+            outcome_class = ResultClass.FAILED_BEFORE_EFFECT
+    if outcome_class:
+        shown += "\n" + outcome_class.next_step(redact(outcome.effect_tool or name, limit=160))
+    return shown
 
 
 def failure_text(outcome: ToolOutcome) -> str:
@@ -603,6 +657,8 @@ def failure_text(outcome: ToolOutcome) -> str:
     safety rule decided is "refused" (`REFUSED`); a call the harness held back is "not made"; any other failure is told with
     its own kind and its own words, held to FAILURE_CHARS, and with the fact that another way may still work. Fixed words of
     the harness (`instruction`) stand in place of the tool's."""
+    if outcome.result_class in CHECK_EXISTING_EFFECT:
+        return redact(outcome.content, limit=FAILURE_CHARS) if outcome.content else ""
     if outcome.instruction:  # what to do instead, never an internal code
         head, said = "", outcome.instruction
     else:

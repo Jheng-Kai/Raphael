@@ -13,10 +13,53 @@ tool snapshots and the single CLI driver.
 - Local foreground timeout returns a failed PluginResult with timeout and partial-output
   guidance. PowerShell process defaults cover UTF-8 input/output and encoding-aware
   cmdlets, including Get-Content and Set-Content. Explicit per-command encoding wins.
+- R-TOOL-08 covers foreground and background effects. Each dispatch has a receipt
+  scoped to its foreground turn or background task. The MCP key uses that scope,
+  the tool, the argument digest, and the occurrence number for those arguments.
+  A consecutive retry with the same arguments after a definite failure keeps the
+  key. Changed arguments and a new call after a success get a new key. Recovery
+  dispatches an approved call once and settles each interrupted dispatch
+  independently. A resumed foreground turn matches a completed call by the
+  original turn, tool, argument digest and completed occurrence for those arguments.
+  A match returns the saved result even with a fresh provider call ID. Later
+  resumes search the full chain, including receipts skipped by an intermediate
+  turn. A new occurrence or changed arguments go through the ordinary dispatch checks. An exact repeat of
+  an earlier uncertain effect still requires checking.
+- Delegated desktop requests track effects through confirmation and recovery.
+  Esc, expiry, and a replacement request settle the receipt when they end a
+  confirmation wait. A desktop handback keeps the receipt pending and gives the
+  original turn the pause instruction. Esc and expiry settle it as unknown and
+  end the task. After handback the card closes and the task resumes even if
+  persisting the final receipt fails. Only a narrated turn marks its activity
+  as waiting for the desktop. A repeat after handback gets the final desktop result
+  or an unknown outcome if the run could not confirm completion. Observations,
+  screenshots and display cards remain repeatable. A read deadline reports that nothing changed. Only
+  `ask_member` and `computer` keep their own longer limits. Other tools on the
+  computer server keep the general deadline.
+- The model reads the terminal class and the tool's instruction. Definite failures
+  remain retryable and count toward the loop's failure checks. A connection failure
+  or token refresh timeout before dispatch leaves the write safe to retry. A lost
+  or unreadable reply after dispatch directs the member to check the destination.
+  Background completion commits the model result and evidence with the receipt,
+  and approval recovery returns the saved result. An interrupted built-in write, including one the owner
+  approved, leaves a cut-off step. A rerun tells the model that the call may have
+  run. At a time limit, wrap-up reports that an unfinished dispatched write may
+  still take effect. Calls refused by the loop or host before dispatch are
+  reported as not made. A background tool that waits for an owner card keeps
+  one step, which the answer settles when the task resumes.
+  Shortening context preserves the guidance to check a possible effect.
+  See `core/tests/agent/test_effects.py`, `core/tests/agent/test_effect_boundaries.py`,
+  `core/tests/agent/test_effect_recovery.py`, `core/tests/background/test_in_progress.py`,
+  `core/tests/worker/test_wrap_up.py`, `core/tests/worker/test_loop.py` and
+  `core/tests/worker/test_context.py`.
 - Startup ends legacy queued work and repairs unfinished turns of already interrupted
   tasks. Durable queued handoffs and waiting continuations remain recoverable; running
   uncertain effects are never replayed. A worker that disappears closes as interrupted
   with worker_lost; a parent already requeued after child completion is preserved.
+  After an owner answers, the task retains the question's original call and continuation
+  until the worker receives it. A restart during dispatch queues that task again.
+  `test_answer_survives_clear_before_worker_dispatch` verifies the original call ID
+  and one answer after reopening.
   A scheduled routine with a committed run, turn and queued task follows this same recovery.
   `core/tests/members/test_routine_recovery.py` checks restart on both sides of the task commit.
 - The queue is worked only from the running loop (R-PUMP-01): start-up builds the service before the loop runs, so
@@ -44,6 +87,10 @@ tool snapshots and the single CLI driver.
 - A member ends its own work by `stop_work` (R-STOP-02; `agent/team.py`, `BackgroundService.stop_own_work`): no `task_id`
   lists its unfinished tasks (it does or handed on; not another member's, a room's or the one it runs in), with one it stops
   that task and what waits on it. Checks: `core/tests/background/test_stop_work.py`.
+- A member answers a plain question of work it handed to a colleague by `answer_work` (R-STOP-04; `agent/team.py`,
+  `BackgroundService.answer_work`): no arguments lists the questions waiting (`task_id`, `ref`, the question, its options;
+  untrusted text), with the `task_id`, the `ref` of a listed question and an answer it gives that answer, refused for a `ref`
+  that is no longer the waiting question. Checks: `core/tests/background/test_question_answerers.py`, `core/tests/background/test_answer_work.py`.
 - room_list returns the caller's real room IDs, names and membership, including the
   chief only where actually a member. room_post publishes a completed room turn as
   the caller, checks current membership, and deduplicates a retry of the same source
@@ -120,6 +167,13 @@ page, RPC, schema or stored member data (routines, skills, instructions, memory)
   answer) and by `agent/cli/loop.CliLoop._tool` (interactive and background CLI). `REFUSED` (owner and safety rules),
   `NOT_MADE` (held back by the harness), everything else "failed" with the harness's words of what to do instead (no code
   beside them) or its own kind and words (2000 characters, redacted), and "Another way may still work." `worker/context.py` still tells refused and failed calls apart by these words.
+- In an owner turn, the API and CLI loops warn the brain once, on the third identical text result or
+  the third lap of a repeated short cycle. On the fifth, the member asks the owner for direction
+  and says which step kept repeating, in the language of the turn; a member asked by another member says it
+  to that member. The history records one terminal escalation (R-PERSIST-09). Screenshots reset the repetition
+  streak; rate-limit, overload and other waited-out failures never count, and neither does a CLI restart after a
+  failure. Five identical command failures with the same output are a stall and escalate. A loop that does not
+  escalate keeps reminding at every call from the third. Owner turns have no fixed turn cap or per-turn spend notice.
 - The note before a turn may end: `failures.failure_ledger`, sent by `run_task` once for each round of failed calls
   (`corrective_rounds`: 1 in a narrated turn, 2 in `worker/runner.py`) and by `CliLoop._ledger` with a tool's first
   failure. `OWNER_DENIED` stops it; `NOT_MADE` kinds never start it. Background tests that script a run ending on a

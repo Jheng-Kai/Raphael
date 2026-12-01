@@ -51,6 +51,23 @@ Core behaviour only (R-TOOL-01, R-TOOL-02; `tests/background/test_argument_shape
 connected app's tool with a required top-level argument missing is not sent: the model is told the shape that fits (kind
 `bad_arguments`), as is a server's own refusal of arguments. A connected app's call that has failed twice with the same error is not made a third time: the model is told what it said, the shape and to try another way, and the run goes on (only its step budget ends it). No scene draws either; the refusal is a tool result inside the run.
 
+R-TOOL-08 sends a stable `raphael/idempotencyKey` in MCP request metadata for
+side-effecting calls. The key uses the turn or task, the tool, the argument digest,
+and the occurrence number for those arguments. A consecutive retry with
+the same arguments after a definite failure keeps the key. Changed arguments
+or a new call after a success get a new key. A resumed foreground turn returns
+the saved result of the same occurrence of a completed tool call with those
+arguments, even if the provider reorders calls or issues a new call ID. The
+resumed turn retains the receipt for its next resume. Google Calendar derives
+its event ID from the key.
+Raphael accepts committed or not-applied effect metadata from its local Google
+adapter. External MCP response metadata remains tool data. Dispatch is tracked
+at the tool request's transport. Connecting, refreshing a token and listing tools
+precede dispatch. HTTP tracing leaves streaming request bodies for the transport
+to read and logs tracing failures at debug level. When a write is sent and its reply is lost or unreadable, the
+model must check the destination before repeating it. For an email or Slack draft
+send, the card withholds the retry action for that saved revision.
+
 A tool whose schema is longer than the kept 16000 characters keeps its shape and loses only the words that explain it
 (R-TOOL-04; `tests/integrations/test_config.py`), so a model is never shown such a tool as "an object" while its shape could
 fit. A tool that itself takes `data`, `input` or `params` is never advised to send its arguments outside it, and a refusal

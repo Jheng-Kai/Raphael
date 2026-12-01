@@ -66,7 +66,10 @@ from ..protocol import INTERNAL_ERROR, RpcError, invalid_params
 from ..router import Router
 from . import catalog
 from .audit import LIST_DEFAULT, AuditLog
-from .client import APP_TOOL_CALL, CALL_TOTAL_S, LOGIN_TIMEOUT_S, REFRESH_TOTAL_S, CallOutcome, LoginResult, McpConnector, McpFailure
+from .client import (
+    APP_TOOL_CALL, CALL_TOTAL_S, LOGIN_TIMEOUT_S, MCP_DISPATCH_STATE, REFRESH_TOTAL_S, CallOutcome, LoginResult,
+    McpConnector, McpFailure,
+)
 from .config import (
     ConfigStore,
     ServerConfig,
@@ -1154,11 +1157,15 @@ class IntegrationsService:
             return end("blocked", PluginResult(False, "blocked"))
         if server.managed_by and not self.managed.allow_call(server.id, tool.name, arguments, approver):
             return end("blocked", PluginResult(False, "blocked"))
+        from ..worker.tool_results import ResultClass
+
         if server.managed_by == "composio":
+            if (dispatch := MCP_DISPATCH_STATE.get()) is not None:
+                dispatch.track()
             try:
                 await self.managed.prepare_composio_call()
             except ConnectorFailure as error:
-                return end("error", PluginResult(False, error.kind))
+                return end("error", PluginResult(False, error.kind, result_class=ResultClass.FAILED_BEFORE_EFFECT))
             usable = self._usable(key)
             if usable is None:
                 return end("blocked", PluginResult(False, "blocked"))
@@ -1169,7 +1176,11 @@ class IntegrationsService:
             # Not sent: the service's answer would be the same, and an allowance would be spent on hearing it.
             return end("blocked", PluginResult(False, held[0], self._held_words(server, tool.name, held, made=False)))
         # A pool is passed on only when there is one: a connector of a test may not know it.
+        from ..agent.effects import CURRENT_EFFECT_KEY, UNCERTAIN_KINDS
+
         kept = {} if pool is None else {"pool": pool}
+        if effect_key := CURRENT_EFFECT_KEY.get():
+            kept["idempotency_key"] = effect_key
         visibility = "app" if APP_TOOL_CALL.get() else "model"
         admission = ADMITTED_DESCRIPTOR.get()
         descriptor, shape, seen = admission[1:] if admission is not None and admission[0] == key else ("", "", True)
@@ -1206,7 +1217,6 @@ class IntegrationsService:
             ) is not None:
                 return CallOutcome(problem, True, kind="bad_arguments")
             return clean_arguments(current.input_schema, arguments)
-
         try:
             outcome = await self._connector.call_tool(
                 server,
@@ -1225,16 +1235,29 @@ class IntegrationsService:
                 await self.managed.auth_failed(server.id)
             if failure.kind in ("gone", "tool_not_visible"):
                 return end("blocked", PluginResult(False, failure.kind))
-            if failure.kind == "cancelled":  # sent, and the connection ended: not known to have failed
-                return end("error", PluginResult(False, failure.kind))
-            self._fail(server.id, failure.kind)
-            result = PluginResult(False, failure.kind)
+            if failure.kind != "cancelled":
+                self._fail(server.id, failure.kind)
+            terminal = None
+            if failure.dispatched is False and failure.kind in UNCERTAIN_KINDS:
+                terminal = ResultClass.FAILED_BEFORE_EFFECT
+            elif failure.dispatched is True and failure.kind not in ("not_found", "bad_arguments", "denied"):
+                writes = self.kind_for_call(server.name, tool.name, arguments) != "read"
+                terminal = ResultClass.OUTCOME_UNKNOWN if writes else ResultClass.FAILED_BEFORE_EFFECT
+            result = PluginResult(False, failure.kind, result_class=terminal)
             return end("timeout" if failure.kind == "timeout" else "error", result)
         recovering = server.id in self._failure
         self._recover(server.id)
         if outcome.kind is not None:
             return end("error" if outcome.kind == "bad_arguments" else "blocked",
                        PluginResult(False, outcome.kind, outcome.text))
+        structured = (getattr(outcome, "mcp_result", None) or {}).get("structuredContent")
+        if server.managed_by == "google" and outcome.is_error and isinstance(structured, dict):
+            if structured.get("effect") == "committed" and structured.get("readback") == "failed":
+                return end("error", PluginResult(False, "done_readback_failed", outcome.text, outcome.truncated,
+                                                 mcp_result=outcome.mcp_result))
+            if structured.get("effect") == "not_applied":
+                return end("error", PluginResult(False, "failed_before_effect", outcome.text, outcome.truncated,
+                                                 mcp_result=outcome.mcp_result))
         if outcome.is_error:
             # A server that says the arguments did not fit is answered with what it said and the shape that fits (R-TOOL-01).
             fitted = outcome.fresh or {t.name: t for t in outcome.listed or []}.get(tool.name) or tool

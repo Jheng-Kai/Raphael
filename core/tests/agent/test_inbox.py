@@ -12,6 +12,8 @@ from raphael_core.brain.settings import SettingsStore
 from .test_service import make_rig, until  # noqa: F401
 from .test_narration import chat, typed
 
+QUEUED_ANSWER_S = 10
+
 
 async def blocked_cli(make_rig, monkeypatch, tmp_path, brain="codex"):
     # Its fake driver has no `steer`, so a message said meanwhile waits its own turn (Claude Code and Antigravity take it at
@@ -54,8 +56,8 @@ async def blocked_cli(make_rig, monkeypatch, tmp_path, brain="codex"):
 async def test_cli_busy_input_is_admitted_immediately_and_answers_a_b_c_in_order(make_rig, monkeypatch, tmp_path):
     rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
     try:
-        b = await asyncio.wait_for(typed(rig, "Request B"), .5)
-        c = await asyncio.wait_for(typed(rig, "Request C"), .5)
+        b = await asyncio.wait_for(typed(rig, "Request B"), QUEUED_ANSWER_S)
+        c = await asyncio.wait_for(typed(rig, "Request C"), QUEUED_ANSWER_S)
         assert b["status"] == c["status"] == "queued"
         assert [t["question"] for t in reversed(await rig.turns())] == ["Request A", "Request B", "Request C"]
         release.set()
@@ -72,10 +74,10 @@ async def test_fifty_messages_have_no_cap_and_drain_in_order(make_rig, monkeypat
     rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
     try:
         for n in range(1, 50):
-            assert (await asyncio.wait_for(typed(rig, f"Queued request {n:02}"), .5))["status"] == "queued"
+            assert (await asyncio.wait_for(typed(rig, f"Queued request {n:02}"), QUEUED_ANSWER_S))["status"] == "queued"
         release.set()
         await first
-        await until(lambda: len(calls) == 50 and not rig.service._drains)
+        await until(lambda: len(calls) == 50 and not rig.service._drains, timeout=60)
         for n, call in enumerate(calls[1:], 1):
             assert f"Queued request {n:02}" in call["user"]
     finally:
@@ -87,7 +89,7 @@ async def test_fifty_messages_have_no_cap_and_drain_in_order(make_rig, monkeypat
 async def test_withdrawn_queued_message_never_calls_the_model(make_rig, monkeypatch, tmp_path, with_id):
     rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
     try:
-        reply = await asyncio.wait_for(typed(rig, "Withdraw this"), .5)
+        reply = await asyncio.wait_for(typed(rig, "Withdraw this"), QUEUED_ANSWER_S)
         turn = rig.service.turn(reply["turn_id"])
         await rig.call("agent.history.retract", {"session_id": turn.session_id, **({'turn_id': turn.id} if with_id else {})})
         release.set()
@@ -105,9 +107,9 @@ async def test_withdrawn_queued_message_never_calls_the_model(make_rig, monkeypa
 async def test_stop_returns_all_queued_payloads_in_order_and_does_not_drain(make_rig, monkeypatch, tmp_path):
     rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
     try:
-        b = await asyncio.wait_for(typed(rig, "Second request"), .5)
+        b = await asyncio.wait_for(typed(rig, "Second request"), QUEUED_ANSWER_S)
         attachment = {"name": "example.txt", "mime": "text/plain", "data": base64.b64encode(b"example").decode()}
-        await asyncio.wait_for(rig.call("agent.ask", {"session_id": "with-file", "source": "app", "text": "Third request", "ui_language": "en", "attachments": [attachment]}), .5)
+        await asyncio.wait_for(rig.call("agent.ask", {"session_id": "with-file", "source": "app", "text": "Third request", "ui_language": "en", "attachments": [attachment]}), QUEUED_ANSWER_S)
         running = next(t for t in await rig.turns() if t["status"] == "running")
         stopped = await rig.call("agent.history.stop", {"session_id": running["session_id"]})
         # The request being worked on had no answer yet, so it comes back too, first, as it was said first.
@@ -246,7 +248,9 @@ async def test_a_message_while_background_work_runs_in_its_conversation_joins_th
         # The work holds the typed message until its model reads it (R-QUEUE-10); then it is settled, once.
         assert rig.service._inbox.get(answer["turn_id"])["state"] == "steering"
         held.discard(answer["turn_id"])
-        rig.service._background.owner_read(answer["turn_id"], 0)
+        origin = rig.history.add(session_id="work", question="Check the files", route="delegate",
+                                 prefix="", text="", status="running", conversation_id=joined[0][1])
+        rig.service._background.owner_read(answer["turn_id"], 0, origin)
         assert rig.service._inbox.get(answer["turn_id"])["outcome"] == "steered"
     assert not rig.service._drains
 

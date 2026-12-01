@@ -244,7 +244,7 @@ async def test_paired_slack_service_reads_a_dm_sent_between_processes(tmp_path, 
             return httpx.Response(200, json={"ok": True, "messages": messages})
         return httpx.Response(200, json={"ok": True})
 
-    async def ask(session, text, *_):
+    async def ask(session, text, *_, **__):
         asked.append((session, text))
         return "received"
 

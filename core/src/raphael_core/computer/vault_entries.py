@@ -128,7 +128,7 @@ class VaultEntries(LoginVault):
     def put_key(self, member, name, purpose, value, *, secret=True):
         """Keep the key `name` of this member (a new value replaces the old one) in the OS vault; `purpose` is the
         short line the owner reads beside it. The value is available to programs even when it is too short to scrub.
-        Secret values of at least six characters are registered for scrubbing immediately. Values the owner marked
+        Secret values of four characters or more are registered for scrubbing immediately. Values the owner marked
         as no secret (`secret=False`) are kept and passed to programs without registering them for scrubbing (#281)."""
         if not key_name_ok(name) or not isinstance(purpose, str) or len(purpose) > 240 or "\n" in purpose or "\r" in purpose:
             raise ValueError("invalid_key")

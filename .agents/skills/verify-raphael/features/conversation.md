@@ -356,6 +356,27 @@ Offline contracts: core/tests/messaging/test_links.py (the judgement table, word
 receiving the document and no dead link, a report naming the member whose work it was) and
 core/tests/agent/test_card_context.py (the note in the next actual prompt). Not covered: a real Telegram chat on a phone.
 
+## A message a chat app delivers again is answered once (R-MSG-REDELIVER-01, R-MSG-REDELIVER-02, R-MSG-REDELIVER-03)
+
+Each channel hands the switchboard the app's own message id (`Incoming.message_id`: Telegram `message_id`, Slack `ts`, Discord
+`id`); an album is keyed by the sorted ids of its messages. `agent.ask` takes it as `channel_message`; the messaging service puts
+the bot's identity before it, and the core keeps `<session>#<bot>#<id>` in `channel_receipts` (schema 108), written in the same
+transaction as the turn (`AgentInbox.admit`, or `_record` for a message that answers a waiting question or joins running work). A
+message seen again returns `duplicate`, or the stored reply of its turn when that reply was not sent; a turn that ended in error
+or expired (a crash, or a core that closed mid-turn) is run again. A voice message is looked up (`Switchboard` `redelivered`)
+before it is transcribed. The receipt also holds the delivery of the reply: `Switchboard.tell(turn=...)` sends piece by piece
+(`pieces` and `send_piece` of each channel), records how many pieces and files the app accepted and marks the reply sent once all
+did, so a failed send resumes after the last piece that went out. A failure is recorded (`ChannelReceipts.failed`): network and
+rate limits retry after a wait that doubles, up to six attempts; any other refusal gives the reply up. `MessagingService.resend_unsent`
+sends the replies still pending every minute and at start, under the chat's lock (`Switchboard.resume`, which skips a chat whose
+lock a live turn holds until the next round), once their turn settled at least thirty seconds ago and within a day of the message;
+an unexpected error on one reply counts as a failed attempt; it ends with its channel. A turn a closing core cuts short is
+expired at every cancel point (`AgentService._cancel_status`), except one a newer message replaced (superseded). A piece that went out and was cut short before
+it was recorded is sent again (at-least-once). Commands, unsupported-message notices and pairing notices carry no key on purpose.
+Offline contract: core/tests/messaging/test_redelivery.py, with the real payload parsers of the three apps, the real piece
+splitting of each channel, a fake chat app and a counting fake model; core/tests/brain/test_channel_receipts_migration.py for the
+table. Not covered: a real Telegram, Slack or Discord delivery.
+
 ## One member, one working slime (R-SLIME-03)
 
 A reply that queued research in the background once drew two working slimes (an empty slime under the reply, a task line with the
@@ -1825,6 +1846,21 @@ outage that says when it tries again. A usage limit says when it resets when the
 does. API replies stream (OpenRouter and the OpenAI-protocol providers in
 `STREAMING_KINDS`; ChatGPT as before): connecting may take 30 s, the model may think in
 silence for 30 minutes, and once its answer flows a 10-minute gap is a dead connection.
+The stream is read as the provider sent it (R-STREAM-01): only a line feed or carriage return ends a line, so a
+U+2028 inside a model's words stays inside them, and a packet with choices or calls in a shape no provider sends is
+skipped. `core/tests/brain/test_stream_fuzz.py` cuts a seeded reply at every byte, with filler lines, for the
+OpenAI-protocol route and the ChatGPT plan. Only a packet that carries something restarts those two waits (R-STREAM-02): comments, field
+lines, empty events, ping packets, packets with an empty delta or `{}` and bookkeeping status events do not, so a stream
+of keep-alives ends as a timeout at the silence limit (`test_stream_heartbeats.py`, with a fake clock for
+`brain.streams.monotonic`). A stream cut or failed after words arrived (a dropped connection, an error packet, a finish
+reason of error, a failed ChatGPT response; R-STREAM-03) puts them on the error (`OpenRouterError.partial`: text only,
+never a piece of a call); the call is never made, the model is asked again, and only if the turn ends with no reply are
+the words said once, ending with the ellipsis mark, before the failure (`NarratedLoop._keep_cut`; `test_cut_stream.py`;
+the stored reply is `test_cut_reply_history.py`). One conformance suite
+(R-STREAM-04, `test_adapter_conformance.py`) plays the same conversation (words, one call, its result, the answer,
+usage with cache reads and writes) through every adapter at its HTTP or process boundary, the three CLI brains
+through their real driver parsers, and compares the story and the counted use; Bedrock counts its cache reads and
+writes, and Antigravity's missing cache-write count is a strict expected failure. Core-only change: no visual scene.
 Room/background CLI turns retain their 30/60/120/240-second waits. Failed
 connection and secret cards return a redacted diagnostic to the original member
 and conversation, preserving completed-action receipts. No card is automatically
@@ -1835,9 +1871,15 @@ block further attempts with that tool, even with different arguments.
 Three private member turns in `core/tests/agent/test_harness_invariants.py` check stable
 system instructions, tool definitions and cache affinity at the HTTP boundary (R-CACHE-01,
 R-CACHE-03). The middle turn runs a tool, and the checks include the continuation request.
-OpenRouter carries up to four Anthropic cache markers. ChatGPT uses a conversation cache key
-and session header. Each new owner turn renders prior history and current context into its
-user message.
+OpenRouter and direct Anthropic requests put each past turn in its own content block and
+mark the last stable block before the current time, attachments, team, memory and
+permission mode. The next owner request preserves the preceding marked bytes. Tool
+continuations can also mark current content and recent results within the shared
+four-marker budget. The ChatGPT plan keeps its conversation cache key and session header.
+Consecutive owner requests preserve instructions, tools and earlier input items while
+the history fits the context budget. The frozen-clock check compares the whole provider
+body before and after restart. Deleting a turn invalidates later saved inputs that may
+refer to it.
 A rate limit after a tool result keeps the owner's message, resends the result, and leaves
 one tool execution (R-TURN-RETRY-01).
 
@@ -2206,7 +2248,7 @@ Where a question card stands: a question card is the last part of its turn only 
 
 Core contracts: core/tests/background/test_owner_cards.py and
 core/tests/agent/test_owner_questions.py. The shell allowlist and its existing
-allowlist test include owner_questions.answer.
+allowlist test include owner_questions.answer. Who may answer a waiting question (the owner, or the member that handed its task over, through the team tool `answer_work`; permission cards the owner alone) is core/tests/background/test_question_answerers.py, core/tests/background/test_answer_work.py and core/tests/architecture/test_answer_boundaries.py (R-OWNER-01, R-STOP-04).
 
 ## The question card's shape
 
@@ -2848,7 +2890,8 @@ Keep R-PERF-02's existing 120ms/12% limits and R-UI-71's stable node identity.
 Compare queued withdraw/action rows with owner-addition and the existing pending
 Stop scenes at matching dimensions. See core/tests/agent/test_inbox*.py,
 test_steering.py, test_cli_steering.py and app/src/main/pages/agent-stop.test.ts.
-Codex takes input during a turn through turn/steer. Claude Code and Antigravity
+Codex takes input during a turn through turn/steer after all open tools return.
+Claude Code and Antigravity
 cannot (their stream-json input is one message), but their built-in tools are off, so
 every step they take is a call to Raphael's own tools: a message said meanwhile
 (no files, nothing queued before it) rides on the result of the next such call under
@@ -2866,13 +2909,19 @@ waiting on a card that is refused or runs out (`_drop_followup`). They go back t
 they were said and are each answered as a turn of their own, before anything queued after them. One step does it,
 `AgentService._release_steering`, wherever the inbox is read (`_claim` before every drain step, every admission,
 「立即送出」, the end of every loop): a steering row stays only while a live loop (its turn running or waiting on a card,
-its input open) still holds it unread. What a model reads is settled at that moment (`OwnerInput.on_read`, `_steered`),
-so start-up (`AgentInbox.recover`) puts back only unread steering rows, once, at the front. 「立即送出」 on a steering row
+its input open) still holds it unread. At a safe point the inbox settles the ticket and binds its stored words to
+the receiving turn in one transaction. Later requests keep each ticket once through retries and compaction.
+At startup a durable continuation keeps its steers. If the turn was interrupted without a continuation or answer,
+`AgentInbox.recover` returns those words and any unread steering rows to the front in order. 「立即送出」 on a steering row
 that no work holds takes it back; on a queued row behind one, the drain takes both in order. The app is unchanged: its
 button was never disabled; the core answered `sent: true` while its claim refused every row behind the left steering
 row. Evidence: core/tests/agent/test_unread_steering.py, core/tests/agent/test_owner_questions.py (asks the owner, API
 and CLI) and core/tests/test_e2e_steering.py (a real core over stdio, the fake LLM and the `[native-steer:ask]` journey
 script of native_journeys.py).
+
+The crash fixtures in `test_inbox_recovery.py` reopen the database after the first provider send or retry is
+interrupted at dispatch and assert one actionable correction. `test_native_steer_waits_for_tool_boundary` holds
+a native tool open and verifies the delivery order.
 
 A message queued behind running work is either taken by the model at its next step or sent now. Both are built: the model takes a new message at its next step, and 「立即送出」 on a
 queued bubble (a quiet text button beside 取消, in a right-aligned row beneath the bubble; both controls are frameless at rest) interrupts the work now and adds the message as context. R-QUEUE-05:
@@ -2915,12 +2964,12 @@ that work when it accepts the text, as before the inbox. test_e2e_worker.py runs
 this through a real worker process.
 
 R-QUEUE-11: a typed message that joined a background task stays `steering` in the inbox until
-that task's model reads it. Its turn id is the ticket `AgentService._queue_ask` passes to
+the task reaches a safe point and settles it. Its turn id is the ticket `AgentService._queue_ask` passes to
 `BackgroundService.steer`, which holds it in `_handed` (`words_held`) before handing the words
 over: a CLI task's `OwnerInput` takes it and tells `on_read`; the worker takes it with
-`task.steer {ticket}` and tells the core `host.read {task_id, ticket}` (`TaskRun.owner_read`) the
-moment the words reach its model, before the request that gives them. Either way
-`_owner_read` calls `AgentService._steered`, which settles the message then, once. A task that
+`task.steer {ticket}` and carries the ticket in the messages sent to `host.chat`. The core settles
+the ticket against the task's turn and removes internal ticket IDs before sending the model request.
+Continuation messages retain the IDs, so resumption can restore each settled message once. A native steer that fails or is cancelled before acknowledgment returns to the inbox. A task that
 stops running with words unread gives them back (`_give_back`: the end of `_carry` and
 `_carry_cli` unless it waits for a yes, `_drop_paused`, `_conclude`), and
 `AgentService._given_back` puts them at the front of their conversation's inbox
@@ -2928,12 +2977,14 @@ stops running with words unread gives them back (`_give_back`: the end of `_carr
 the owner's yes keeps them: its CLI loop holds them, and a worker task gets them again as
 `owner_input` in the `task.run` that goes on. Held words never hold the conversation up:
 `AgentInbox.claim(aside=words_held())` runs a message the task could not take meanwhile.
-「立即送出」 takes them back (`take_back_words`, the worker's answer to `task.withdraw` comes after
-any `host.read` it sent first, so a read message answers `sent: false`); a retract or Stop
-drops them unwaited (`drop_words`). While the core closes, a task keeps what it holds, and the
-next start puts the unread rows back (`AgentInbox.recover`). Before this, the inbox settled the
-message `steered` the moment the task accepted it, and a background Claude Code turn that made no
-further call, or any task that failed, was stopped or asked the owner, dropped it unanswered.
+「立即送出」 takes them back only if the worker releases them. If the worker already took them for a request, the action returns `sent: false` and the worker keeps them. A retract or Stop
+drops them unwaited (`drop_words`). Stop also takes back a native steer still in flight on a background task
+(`BackgroundService.unacknowledged_steers`) and returns its words to the composer, so nothing starts after Stop. Words taken back from a task are remembered until the task ends (`BackgroundService._withdrawn`) and the host
+removes them from every model request of that task. Stop marks the running turn's inbox row `stopping` and the session's queued, running or waiting
+tasks (`BackgroundService.mark_stopping`) before it cancels; `AgentInbox.recover` ends such a turn as cancelled and a restart
+ends such tasks without starting them. While the core closes, a task keeps what it holds, and the
+next start recovers them (`AgentInbox.recover`). A settled message from an interrupted task
+without a saved continuation returns as a separate turn. A provider that received the request before the crash may therefore see the words again. An ordinary failed turn keeps its settled message.
 Evidence: core/tests/agent/test_background_unread_steering.py (API worker and CLI, every way a
 task stops, a task waiting for a yes, 「立即送出」, a restart) and core/tests/test_e2e_steering.py
 (a real core and worker process with the fake LLM: the parked `[native-steer:ask]` work goes on

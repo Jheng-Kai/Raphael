@@ -25,6 +25,14 @@ def _answering(packet):
     return isinstance(kind, str) and kind.endswith(".delta") and "reasoning" not in kind
 
 
+_ENDS = frozenset(("response.completed", "response.failed", "response.incomplete", "error"))
+
+
+def _carries(packet):
+    kind = packet.get("type")
+    return isinstance(kind, str) and (kind in _ENDS or kind.endswith((".delta", ".done")))
+
+
 def _input(messages):
     items, instructions = [], []
     for message in messages:
@@ -36,6 +44,8 @@ def _input(messages):
                           "output": message.get("content") or ""})
         elif message.get("responses_output"):
             items.extend(message["responses_output"])
+        elif message.get("_plan_history"):
+            items.extend({"role": role, "content": part["text"]} for part in message["content"])
         else:
             content = message.get("content")
             if content:
@@ -55,6 +65,11 @@ def _input(messages):
                     "name": call["function"]["name"], "namespace": "raphael",
                     "arguments": call["function"]["arguments"]})
     return items, "\n\n".join(instructions)
+
+
+def _saying(error, words):
+    error.partial = split_reasoning("".join(words))[0]
+    return error
 
 
 def _cut_by_output_limit(response):
@@ -129,7 +144,7 @@ class ChatGPTProvider:
                      "description": tool["function"].get("description", ""),
                      "parameters": tool["function"]["parameters"], "strict": False} for tool in tools]}]
         started = time.perf_counter()
-        completed, streamed, cut = None, [], False
+        completed, streamed, cut, said = None, [], False, []
         try:
             async with self.auth.http().stream("POST", RESOURCE + "/responses", json=body,
                     headers={"Authorization": "Bearer " + token, **({"session-id": session} if session else {})},
@@ -142,12 +157,14 @@ class ChatGPTProvider:
                         error_body = {}
                     raise failure(response.status_code, error_body, response.headers.get("x-request-id"),
                                   retry_after_of(response, error_body))
-                async for packet in Packets(response, timeout_s, _answering):
+                async for packet in Packets(response, timeout_s, _answering, _carries):
                     kind = packet.get("type")
                     if kind == "response.incomplete" and _cut_by_output_limit(packet.get("response")):
                         completed, cut = packet["response"], True  # what it wrote is still a reply, cut short
                     elif kind in ("response.failed", "response.incomplete", "error"):
-                        raise failure(200, packet.get("response", packet), response.headers.get("x-request-id"))
+                        raise _saying(failure(200, packet.get("response", packet), response.headers.get("x-request-id")), said)
+                    if kind == "response.output_text.delta" and isinstance(packet.get("delta"), str):
+                        said.append(packet["delta"])
                     if kind == "response.output_item.done":
                         streamed.append(packet["item"])
                     if kind == "response.completed":
@@ -155,14 +172,14 @@ class ChatGPTProvider:
                         if not isinstance(completed, dict):
                             raise ValueError
         except httpx.TimeoutException:
-            raise OpenRouterError(0, "timeout", "ChatGPT response timed out") from None
+            raise _saying(OpenRouterError(0, "timeout", "ChatGPT response timed out"), said) from None
         except httpx.TransportError:
-            raise OpenRouterError(0, "network", "ChatGPT response was interrupted") from None
+            raise _saying(OpenRouterError(0, "network", "ChatGPT response was interrupted"), said) from None
         except (ValueError, TypeError, KeyError):
             raise OpenRouterError(200, "invalid_request", "Invalid ChatGPT response stream") from None
         if completed is None:
             # The connection closed before the reply was whole, with no error: a cut connection, asked again like one.
-            raise OpenRouterError(0, "network", "ChatGPT response ended early")
+            raise _saying(OpenRouterError(0, "network", "ChatGPT response ended early"), said)
         if completed.get("status") != ("incomplete" if cut else "completed") or not isinstance(completed.get("output"), list):
             raise OpenRouterError(200, "tool_broken", "ChatGPT stream ended without completed inference")
         self.auth.check_session(login)

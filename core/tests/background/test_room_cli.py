@@ -6,6 +6,7 @@ import sys
 import httpx
 import pytest
 
+from raphael_core.agent.owner_questions import OWNER
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.cli.loop import CliLoop
 from raphael_core.agent.history import AgentHistory
@@ -329,7 +330,7 @@ async def test_background_cli_recovers_from_receipt_without_reopening_card(make_
     await until(lambda: rig.task(task).state == "waiting")
     [question] = rig.service.waiting_questions()
     assert not calls
-    assert rig.service.answer(task, question["id"], True) == "approved"
+    assert rig.service.answer(task, question["id"], True, answerer=OWNER) == "approved"
     await rig.wait_for_reports()
     assert rig.task(task).state == "done" and rig.task(task).report_text == "The remaining work is finished."
     assert calls == ["look"] and not rig.service.waiting_questions()
@@ -452,7 +453,7 @@ async def test_background_claude_mcp_permission_still_uses_the_tool_owner_card(m
     await until(lambda: rig.task(task).state in ('waiting', 'failed'))
     assert rig.task(task).state == 'waiting' and not calls
     [question] = rig.service.waiting_questions()
-    assert rig.service.answer(task, question['id'], approved) == ('approved' if approved else 'denied')
+    assert rig.service.answer(task, question['id'], approved, answerer=OWNER) == ('approved' if approved else 'denied')
     await rig.wait_for_reports()
     assert rig.task(task).state == 'done' and decisions
     assert calls == (['look'] if approved else [])

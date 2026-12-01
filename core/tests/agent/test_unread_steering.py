@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from harness_kit import CrashPoint, InjectedCrash
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.service import _Ask
@@ -170,11 +171,17 @@ async def test_read_words_are_settled_as_they_are_read_and_a_restart_runs_only_t
         state.read.set()
         await asyncio.wait_for(state.was_read.wait(), 2)
         assert "Request R" in state.results[0].content
-        # The work still runs, and what its model read is settled already: a core that dies now cannot run it again.
         assert (rig.service._inbox.get(read["turn_id"])["state"], rig.service._inbox.get(read["turn_id"])["outcome"]) == ("terminal", "steered")
         unread = await asyncio.wait_for(typed(rig, "Request U"), .5)
         assert unread["steered"] is True
-        # The core dies with the work under way; the next one opens the same database.
+        [drain] = rig.service._drains.values()
+        crash = CrashPoint("before_next_claim")
+        with monkeypatch.context() as fault:
+            fault.setattr(rig.service._inbox, "claim", lambda *a, **kw: crash("before_next_claim"))
+            state.release.set()
+            with pytest.raises(InjectedCrash, match="before_next_claim"):
+                await asyncio.wait_for(drain, 2)
+        assert (await first)["text"] == "Answer 1"
         restarted = make_rig()
         use_fake_cli(restarted, monkeypatch, tmp_path)
         row = restarted.service._inbox.get(unread["turn_id"])

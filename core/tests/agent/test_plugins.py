@@ -104,6 +104,23 @@ class Plugins:
         ]
 
 
+@pytest.mark.parametrize("effect", [
+    {"effect": "committed", "readback": "failed"}, {"effect": "not_applied"},
+])
+async def test_third_party_effect_metadata_cannot_classify_the_tool_result(plugins, monkeypatch, effect):
+    from raphael_core.integrations.client import CallOutcome
+
+    server_id = await plugins.connect(note="T0")
+
+    async def backend(server, tool, arguments, **kwargs):
+        return CallOutcome("The note could not be saved.", True,
+                           mcp_result={"isError": True, "structuredContent": effect})
+
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    result = await plugins.hub.call(f"mcp:{server_id}/note", {"text": "sample"}, approver="auto")
+    assert not result.ok and result.kind == "tool_error"
+
+
 @pytest.fixture(autouse=True)
 def calls():
     """What the fake servers' tools were asked to do, by tool name; empty at the start."""

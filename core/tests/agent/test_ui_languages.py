@@ -119,3 +119,13 @@ def test_store_events_and_signin_pages_are_translated(language):
     body = page.body.decode()
     assert "Connected to ChatGPT" not in body
     assert 'lang="' + language + '"' in body
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_stop_on_a_repeated_step_is_worded_in_every_language_for_the_owner_and_for_the_asker(language):
+    owner = persona.phrase(language, "tool_loop", step="local time")
+    asker = persona.phrase(language, "tool_loop_asker", step="local time")
+    assert owner != asker
+    for text in (owner, asker):
+        assert "local time" in text and "{" not in text
+        assert language == "en" or text != persona.phrase("en", "tool_loop" if text is owner else "tool_loop_asker", step="local time")

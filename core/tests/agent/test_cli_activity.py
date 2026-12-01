@@ -7,6 +7,21 @@ import pytest
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.members.activity import Activity
+from raphael_core.worker.loop import ToolOutcome
+
+
+async def test_cli_successful_write_keeps_its_instruction(tmp_path):
+    async def execute(identifier, name, arguments):
+        return ToolOutcome(True, content="Saved.", instruction="Use the new reference.",
+                           result_class="done", effect_tool=name)
+
+    loop = cli.CliLoop(brains=SimpleNamespace(environ={}, home=tmp_path), sessions=None,
+        member_id=0, model="cli:codex:fake", ledger=None, language="en", plain=True,
+        system="", user="", tools=[], progress=lambda text: None, thinking=lambda text: None,
+        event=lambda text: None, execute=execute)
+    result = await loop._tool("save", "update_page", {})
+    assert "Use the new reference." in result.content
+    assert "Use the existing result" in result.content
 
 
 @pytest.mark.parametrize("brain", ["codex", "claude"])

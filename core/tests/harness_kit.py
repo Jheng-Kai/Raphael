@@ -104,6 +104,11 @@ class CrashPoint:
             self._armed = False
             raise InjectedCrash(point)
 
+    def after(self, point, operation, *args, **kwargs):
+        result = operation(*args, **kwargs)
+        self(point)
+        return result
+
 
 def sse(*packets):
     """Build a response for the real adapter's SSE parser."""

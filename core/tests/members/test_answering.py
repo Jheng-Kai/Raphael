@@ -9,7 +9,10 @@ import pytest
 from agent.conftest import FakeActions, FakeOpenRouter, completion, decision, tool_plan
 from agent.test_service import Rig
 from agent.test_narration import chat
+from raphael_core.agent.cli import loop as cli
+from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.history import AgentHistory
+from raphael_core.agent.persona import phrase
 from raphael_core.agent.speaker import RAPHAEL
 from raphael_core.agent.team import team_tools_for
 from raphael_core.brain.secrets import MemoryKeyStore
@@ -299,6 +302,58 @@ async def test_member_exchange_returns_to_the_main_conversation_that_asked(setup
     assert theirs.source_turn_id == selected[0]['id']
 
 
+async def test_a_member_stuck_repeating_a_step_tells_the_member_that_asked_not_the_owner(setup, client, conn):
+    rig, team = setup
+    member(team, name="Researcher")
+    client.decisions.append(decision("answer"))
+    client.chats.append(chat("I will ask Researcher.", ("ask_member", {"member": "Researcher", "request": "Compare the reports"})))
+    client.decisions.append(decision("answer"))
+    client.chats.extend(chat("", ("local_time", {})) for _ in range(5))
+    client.chats.append(live_said("Researcher could not finish.", prefix="Answer"))
+    result = await rig.call("agent.ask", {"session_id": "stuck-exchange", "text": "Ask Researcher to compare the reports",
+        "source": "app", "ui_language": "en"})
+    assert result["status"] == "done"
+    given = str(client.chat_calls[-1]["messages"])
+    language = rig.service.language
+    assert phrase(language, "tool_loop_asker", step="local time") in given
+    assert phrase(language, "tool_loop", step="local time") not in given
+    assert conn.execute("SELECT COUNT(*) FROM agent_turns WHERE scope='exchange' AND status='error' AND detail='tool_loop'").fetchone()[0] == 1
+
+
+async def test_a_cli_member_stuck_repeating_a_step_tells_the_member_that_asked_not_the_owner(
+    setup, conn, monkeypatch,
+):
+    rig, team = setup
+    member(team, name="Researcher")
+    rig.settings.set("agent_model", "cli:codex:fake")
+    monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
+    monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
+    answers, repeats = [], []
+
+    async def run(driver, **kwargs):
+        nested = [loop for loop in rig.service._cli_loops if loop.to_asker]
+        if not nested:
+            [owner] = rig.service._owner_loops.values()
+            answers.append(await owner._tool("ask", "ask_member", {"member": "Researcher", "request": "Compare the reports"}))
+            yield Event("final", "Researcher could not finish.")
+            return
+        [loop] = nested
+        for number in range(7):
+            repeats.append(await loop._tool(str(number), "local_time", {}))
+        yield Event("final", "Everything is done.")
+
+    monkeypatch.setattr(cli.Driver, "run", run)
+    result = await rig.call("agent.ask", {"session_id": "stuck-cli-exchange", "text": "Ask Researcher to compare the reports",
+        "source": "app", "ui_language": "en"})
+    assert result["status"] == "done"
+    [answer] = answers
+    language = rig.service.language
+    assert phrase(language, "tool_loop_asker", step="local time") in answer.content
+    assert phrase(language, "tool_loop", step="local time") not in answer.content
+    assert sum("identical calls in a row" in result.content for result in repeats) == 1
+    assert conn.execute("SELECT COUNT(*) FROM agent_turns WHERE scope='exchange' AND status='error' AND detail='tool_loop'").fetchone()[0] == 1
+
+
 async def test_a_colleague_that_is_still_answering_is_waited_for(setup, client, monkeypatch):
     # Live, a member that took longer than 45 seconds to answer had its question given up on.
     import asyncio
@@ -531,8 +586,8 @@ async def test_the_fast_tier_separates_durable_handoffs_from_bounded_consultatio
     assert team_tools_for(team.members, a, "問小財務") == []  # itself
     assert team_tools_for(team.members, b.asked_by(a), "問小財務") == ["handoff"]  # a work graph has its own durable bound
     assert team_tools_for(team.members, a, "今天天氣") == []
-    assert team_tools_for(team.members, a, always=True) == ["skill_read", "skills_list", "skill_manage", "handoff", "delegate_task", "room_list", "room_post", "ask_member", "create_member", "room_meeting"]
-    assert team_tools_for(team.members, b.asked_by(a), always=True) == ["skill_read", "skills_list", "skill_manage", "handoff", "room_list", "room_post", "ask_member"]
+    assert team_tools_for(team.members, a, always=True) == ["skill_read", "skills_list", "skill_manage", "handoff", "delegate_task", "answer_work", "room_list", "room_post", "ask_member", "create_member", "room_meeting"]
+    assert team_tools_for(team.members, b.asked_by(a), always=True) == ["skill_read", "skills_list", "skill_manage", "handoff", "answer_work", "room_list", "room_post", "ask_member"]
 
 
 @pytest.mark.parametrize("text", ["幫我找行銷跟 PM 開個會議", "大家一起商量上架的事", "schedule a meeting about launch"])

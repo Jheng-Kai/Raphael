@@ -9,6 +9,8 @@ from types import SimpleNamespace
 import pytest
 
 from raphael_core.agent.narration import NarratedLoop
+from raphael_core.agent.ledger import Ledger
+from raphael_core.brain.spend import SpendTracker
 from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, OpenRouterError, TextCompletion
 from raphael_core.brain.providers.chatgpt import _input
 from raphael_core.worker import context as context_module
@@ -26,6 +28,7 @@ from raphael_core.worker.context import (
 )
 from raphael_core.worker.guards import MAX_RESULT_CHARS, result_limit, wrap_untrusted
 from raphael_core.worker.loop import Call, Limits, Stop, ToolOutcome, Turn, result_text, run_task
+from raphael_core.worker.tool_results import ResultClass
 
 LONG = Limits(model_calls=5000, tool_calls=5000, seconds=3600)
 TOOLS = [{"type": "function", "function": {"name": name, "parameters": {"type": "object"}}}
@@ -264,6 +267,14 @@ def test_what_the_owner_refused_keeps_the_words_that_stop_a_retry():
 def test_a_failed_call_is_marked_with_why_and_never_reads_as_done():
     line = one_line("web_read", json.dumps({"url": "https://example.test"}), result_text("web_read", ToolOutcome(False, "timeout")))
     assert "FAILED, not done" in line and "timeout" in line and "read https" not in line
+
+
+@pytest.mark.parametrize("outcome", [ResultClass.OUTCOME_UNKNOWN, ResultClass.DONE_READBACK_FAILED])
+def test_shortened_effect_result_keeps_the_check_and_never_invites_a_retry(outcome):
+    result = result_text("mail_send", ToolOutcome(False, content="x" * 300, result_class=outcome))
+    line = one_line("mail_send", json.dumps({"to": "test@example.test"}), result)
+    assert outcome.next_step("mail_send") in line
+    assert "not done" not in line
 
 
 @pytest.mark.parametrize("content", [
@@ -614,7 +625,7 @@ def test_an_answer_that_may_be_no_longer_shrinks_the_reply_and_not_the_conversat
     assert smaller_output(OpenRouterError(400, "bad_request", message), current) == smaller
 
 
-def narrated(chats, **overrides):
+def narrated(chats, conn, **overrides):
     calls = []
 
     async def chat_tools(**kwargs):
@@ -632,7 +643,7 @@ def narrated(chats, **overrides):
         return TextCompletion(CHECKPOINT.format(actions="1. READ a — fine"), "m", 0.0, 1, 1, 1, [])
 
     client = SimpleNamespace(chat_tools=chat_tools, chat_text=chat_text)
-    ledger = SimpleNamespace(add=lambda **kwargs: None, model=None)
+    ledger = Ledger(SpendTracker(conn))
     loop = NarratedLoop(client=client, model="m", ledger=ledger, language="en", plain=True, system="S", user="U",
                         tools=TOOLS, progress=lambda text: None, execute=execute, **overrides)
     return loop, calls
@@ -646,20 +657,20 @@ def said(text, *calls, prompt_tokens=100):
     return ChatTurn(text, made, "m", 0.0, prompt_tokens, 1, 1)
 
 
-async def test_a_turn_recovers_from_an_overflow_and_it_is_never_told_as_a_refusal():
+async def test_a_turn_recovers_from_an_overflow_and_it_is_never_told_as_a_refusal(conn):
     overflow = OpenRouterError(400, "bad_request", "This endpoint's maximum context length is 9000 tokens. Please reduce the length.")
-    loop, calls = narrated([said("", ("read_file", {"path": "a"})), overflow, said(json.dumps({"text": "done", "detail": ""}))], context_window=500_000)
+    loop, calls = narrated([said("", ("read_file", {"path": "a"})), overflow, said(json.dumps({"text": "done", "detail": ""}))], conn, context_window=500_000)
     outcome = await loop.run()
     assert outcome.status == "done"
     assert len([c for c in calls if "messages" in c]) == 3
     assert loop.last_failure is None
 
 
-async def test_a_turn_that_cannot_fit_fails_as_an_overflow():
+async def test_a_turn_that_cannot_fit_fails_as_an_overflow(conn):
     from raphael_core.agent.failure import AgentFailure
 
     overflow = lambda: OpenRouterError(400, "bad_request", "prompt is too long")  # noqa: E731
-    loop, _ = narrated([overflow() for _ in range(6)])
+    loop, _ = narrated([overflow() for _ in range(6)], conn)
     outcome = await loop.run()
     assert (outcome.kind, outcome.detail) == ("failed", CONTEXT_OVERFLOW)
     with pytest.raises(AgentFailure) as failure:
@@ -667,26 +678,26 @@ async def test_a_turn_that_cannot_fit_fails_as_an_overflow():
     assert failure.value.kind != "refused"
 
 
-async def test_max_tokens_too_large_is_asked_again_with_less_and_the_conversation_stays():
+async def test_max_tokens_too_large_is_asked_again_with_less_and_the_conversation_stays(conn):
     too_much = OpenRouterError(400, "bad_request", "max_tokens: 4000 > 1000, which is the maximum allowed number of output tokens")
-    loop, calls = narrated([too_much, said(json.dumps({"text": "done", "detail": ""}))])
+    loop, calls = narrated([too_much, said(json.dumps({"text": "done", "detail": ""}))], conn)
     outcome = await loop.run()
     assert outcome.status == "done"
     assert [c["max_tokens"] for c in calls] == [8192, 1000 - 64]
     assert calls[0]["messages"] == calls[1]["messages"]
 
 
-async def test_the_real_usage_of_a_turn_decides_when_it_shrinks():
+async def test_the_real_usage_of_a_turn_decides_when_it_shrinks(conn):
     # Three results of 12,000 characters are about 9,000 tokens: nothing to do on a large window...
     answers = lambda tokens: [said("", ("read_file", {"path": f"f{n}"}), prompt_tokens=tokens) for n in range(3)]  # noqa: E731
     final = said(json.dumps({"text": "done", "detail": ""}))
-    loop, calls = narrated([*answers(5_000), final], context_window=200_000)
+    loop, calls = narrated([*answers(5_000), final], conn, context_window=200_000)
     await loop.run()
     assert not any("summary" in call for call in calls)
     assert plain_text(calls[-1]["messages"]).count("r" * 12_000) == 3
     # ...and when the provider says the prompt is near the window, the old results give way.
     final = said(json.dumps({"text": "done", "detail": ""}))
-    loop, calls = narrated([*answers(180_000), final], context_window=200_000)
+    loop, calls = narrated([*answers(180_000), final], conn, context_window=200_000)
     await loop.run()
     assert any("summary" in call for call in calls)
     assert plain_text(calls[-1]["messages"]).count("r" * 12_000) == 1

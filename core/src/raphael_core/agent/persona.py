@@ -201,6 +201,8 @@ class Phrases:
     worker_waiting: str
     worker_waiting_self: str  # ... the question is Raphael's own
     worker_expired: str  # nobody answered in thirty minutes: the task went on without that action
+    tool_loop: str
+    tool_loop_asker: str
 
 
 # Each phrase states the fact and, for a refusal, the reason or the one thing to do next, in the
@@ -293,6 +295,8 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         worker_waiting="{member} 等你處理。",
         worker_waiting_self="有一件事等你處理。",
         worker_expired="三十分鐘內未獲回應，該操作未執行，可再請我做一次。",
+        tool_loop="同一個步驟（{step}）重複了好幾次，結果都相同，所以停了下來。請告知接下來要如何進行。",
+        tool_loop_asker="同一個步驟（{step}）已重複多次，結果都相同，因此停止而沒有答案。請換個方式再問一次，或改用別的做法。",
     ),
     "en": Phrases(
         unclear="The instruction could not be recognized. Please repeat it.",
@@ -386,6 +390,8 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         worker_waiting="{member} is waiting for you.",
         worker_waiting_self="Something is waiting for you.",
         worker_expired="No answer came in thirty minutes. That action was not done; ask again.",
+        tool_loop="I repeated the same step ({step}) with the same result, so I stopped. Tell me how to continue.",
+        tool_loop_asker="I am stuck repeating the same step ({step}) with the same result, so I stopped without an answer. Ask again with a different request, or try another way.",
     ),
     "ja": Phrases(
         unclear="指示を認識できませんでした。もう一度お願いします。",
@@ -472,6 +478,8 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         worker_waiting="{member}があなたの対応を待っています。",
         worker_waiting_self="あなたの対応を待っている件があります。",
         worker_expired="30分応答がなかったため、その操作は実行していません。再依頼できます。",
+        tool_loop="同じ手順（{step}）を繰り返しても結果が同じだったため停止しました。どのように進めるか教えてください。",
+        tool_loop_asker="同じ手順（{step}）を繰り返しても結果が同じだったため、答えのないまま停止しました。依頼を変えて再度お願いするか、別の方法を試してください。",
     ),
 })
 
@@ -1064,8 +1072,9 @@ PLAN_MODE = (
 )
 FULL_PERMISSION = (
     "\n<full_permission>\nThe owner chose 全部允許: nothing asks them for permission, deletions and writes outside your work "
-    "folder included, whatever a tool's note says about waiting for approval. Only reading Raphael's own data and what only they "
-    "can give (a sign-in, a secret, a payment) still need them. A waiting card is not success. Do the whole job and come back "
+    "folder included, whatever a tool's note says about waiting for approval. Only their own Ask-first safety rules, reading "
+    "Raphael's own data and what only they can give (a sign-in, a secret, a payment) still need them. A waiting card is not "
+    "success. Do the whole job and come back "
     "with what came of it. Do not stop for confirmations or progress. Mail that is meant to go out, send rather than "
     "draft.\n</full_permission>"
 )

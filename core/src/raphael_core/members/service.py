@@ -101,7 +101,7 @@ from typing import Any
 from ..agent.history import AgentHistory, Turn
 from ..agent.persona import normalize_language, phrase
 from ..agent.speaker import BUILTIN_TOOL_IDS, RAPHAEL_NAMES, Speaker, is_raphael_name
-from ..background.tasks import Refused
+from ..background.tasks import ROUTINE_CATCH_UP_MS, Refused
 from ..brain.settings import SettingsStore
 from ..clock import wall_clock_ms
 from ..folders import default_folders
@@ -138,7 +138,7 @@ logger = logging.getLogger(__name__)
 
 TICK_S = 30.0
 # A routine due while the core was not running runs once if it was due within this long.
-CATCH_UP_MS = 12 * 3_600_000
+CATCH_UP_MS = ROUTINE_CATCH_UP_MS
 ROUTINE_HOURLY_TOTAL = 300
 ROUTINE_HOURLY_MEMBER = 200
 OWNER_ABSENCE_MS = 30 * 24 * 3_600_000
@@ -2544,7 +2544,7 @@ class MembersService:
         if run is None:
             return
         turn = self._history.get(turn_id)
-        if turn is None or turn.status in ("running", "confirm"):
+        if turn is None or turn.status in ("queued", "running", "confirm"):
             return
         summary = _line(turn.text or turn.detail or "")
         if turn.status == "error":
@@ -2598,7 +2598,8 @@ class MembersService:
                 self._finish_run(row[0])
         rows = self._conn.execute(
             "SELECT * FROM (SELECT r.id, r.routine_id, r.scheduled, r.started, r.finished,"
-            f" {ROUTINE_RUN_STATUS_SQL} AS status, r.turn_id, r.summary, r.cost, NULL AS reason"
+            f" {ROUTINE_RUN_STATUS_SQL} AS status, r.turn_id, r.summary, r.cost,"
+            " (SELECT w.reason FROM worker_tasks w WHERE w.turn_id=r.turn_id AND w.reason='stale_queue' LIMIT 1) AS reason"
             " FROM routine_runs r LEFT JOIN agent_turns t ON t.id=r.turn_id WHERE r.routine_id=?"
             " UNION ALL SELECT -id,routine_id,scheduled,NULL,skipped_at,'skipped',NULL,NULL,0,reason"
             " FROM routine_slots WHERE routine_id=? AND skipped_at IS NOT NULL)"
@@ -2747,6 +2748,11 @@ class MembersService:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return
+        for row in self._conn.execute(
+            "SELECT DISTINCT r.turn_id FROM routine_runs r JOIN agent_turns t ON t.id=r.turn_id "
+            "WHERE r.finished IS NULL AND t.status NOT IN ('queued','running','confirm')"
+        ).fetchall():
+            self._finish_run(row["turn_id"])
         self._ticking = loop.create_task(self._tick_forever())
 
     async def _tick_forever(self) -> None:
@@ -2766,6 +2772,11 @@ class MembersService:
         self.pause_absent_routines()
         ran: list[int] = []
         handled = set()
+        for routine in self.store.routines():
+            if (routine.enabled and routine.schedule is not None and routine.next_run_ms is None
+                    and not self._run_limit_reached(routine)
+                    and (due := next_run(routine.schedule, now, tz=self._tz)) is not None):
+                self.store.advance(routine.id, next_run_ms=due, ran_at_ms=None)
         for claim in self.store.pending_slots(now):
             routine = self.store.routine(claim["routine_id"])
             if routine is None:
@@ -2953,13 +2964,14 @@ class MembersService:
 
         turn_id = None
 
-        def prepare_turn() -> int:
+        def prepare_turn(*, status="running", report="") -> int:
             nonlocal turn_id
             started = self._now_ms()
             self._settings.set("routine_run_window", [*self._run_window(), [routine.member_id, started]], in_transaction=True)
-            turn_id = add_turn(in_transaction=True)
+            turn_id = add_turn(status=status, report=report, in_transaction=True)
             trigger = {key: value for key, value in routine_view(routine).items()
                        if key in ("id", "member_id", "title", "schedule", "when", "app_name")}
+            trigger["manual"] = test_run
             run = self._conn.execute(
                 "INSERT INTO routine_runs (routine_id, scheduled, started, status, turn_id, trigger_json)"
                 " VALUES (?, ?, ?, 'running', ?, ?)", (routine.id, routine.next_run_ms, started, turn_id, json.dumps(trigger)),
@@ -2979,9 +2991,6 @@ class MembersService:
             self._conn.execute("UPDATE routines SET last_error='' WHERE id=?", (routine.id,))
             return turn_id
 
-        if claim_id is None:
-            with self._conn:
-                prepare_turn()
         model = speaker.model or self._settings.get("agent_model")
         model = model.strip() if isinstance(model, str) and model.strip() else ""
         task_id = None
@@ -2993,19 +3002,18 @@ class MembersService:
                 model=model,
                 member_id=routine.member_id,
                 routine_id=routine.id,
-                **({"prepare_routine_turn": prepare_turn} if claim_id is not None else {}),
+                prepare_routine_turn=prepare_turn,
             )
         except Refused as refused:
             report = phrase(language, refused.kind)
             if claim_id is None:
-                self._history.resolve(turn_id, prefix="", text=report, status="error")
+                with self._conn:
+                    prepare_turn(status="error", report=report)
             else:
                 self._skip_slot(routine, claim_id, refused.kind)
                 turn_id = add_turn(status="error", report=report)
             logger.info("A routine could not run: %s", refused.kind)
         else:
-            if claim_id is None:
-                self._background.attach_turn(task_id, turn_id)
             logger.info("A routine runs: %d (task %d)", routine.id, task_id)
         assert turn_id is not None
         self.turn_arrived(turn_id)

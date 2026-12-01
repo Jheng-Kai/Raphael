@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from raphael_core.agent.owner_questions import OWNER
 from raphael_core.computer.local_tools import LocalTools
 from raphael_core.protocol import RpcError
 from .conftest import call, turn, report, until
@@ -49,7 +50,7 @@ async def test_event_item_requires_command_confirmation_even_when_local_commands
     [question] = rig.service.waiting_questions()
     assert question["permission"]["kind"] == "local_command"
     host.execute.assert_not_awaited()
-    assert rig.service.answer(task_id, question["id"], False, digest=question["permission"]["digest"]) == "denied"
+    assert rig.service.answer(task_id, question["id"], False, digest=question["permission"]["digest"], answerer=OWNER) == "denied"
     await until(lambda: rig.task(task_id).state not in ("queued", "running", "waiting"))
     host.execute.assert_not_awaited()
 
@@ -74,10 +75,10 @@ async def test_routine_command_waits_thirty_minutes_and_resumes_only_from_app(ma
         assert rig.service._cli_loops[task_id].approval_wait_s == 1800 + 60  # the question's own end (30 minutes) comes first
     host.execute.assert_not_awaited()
     with pytest.raises(RpcError):
-        rig.service.answer(task_id, question["id"], True, source="telegram")
-    assert rig.service.answer(task_id, question["id"], True, digest="wrong") == "changed"
+        rig.service.answer(task_id, question["id"], True, source="telegram", answerer=OWNER)
+    assert rig.service.answer(task_id, question["id"], True, digest="wrong", answerer=OWNER) == "changed"
     assert rig.service.answer(task_id, question["id"], choice != "never", always=choice == "always", never=choice == "never",
-                              digest=question["permission"]["digest"]) in ("approved", "denied")
+                              digest=question["permission"]["digest"], answerer=OWNER) in ("approved", "denied")
     await rig.wait_for_reports()
     assert host.execute.await_count == (0 if choice == "never" else 1)
     assert plugins.hub.settings.get("local_commands_mode") == {"once": "ask", "always": "always", "never": "never"}[choice]

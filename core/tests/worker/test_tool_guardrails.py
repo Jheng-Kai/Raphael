@@ -80,6 +80,40 @@ def test_a_throttled_call_tried_again_after_its_wait_is_not_called_a_replay():
     assert not any(verdict.halt for verdict in verdicts)  # five in a row is under what a dead endpoint costs
 
 
+@pytest.mark.parametrize("kind", ["rate_limit", "rate_limited", "overloaded", "server", "network", "timeout"])
+def test_identical_failures_the_service_asked_to_wait_out_never_count_as_the_model_repeating(kind):
+    guard = ToolGuardrails(hard_stop=True, escalates=True)
+    verdicts = [guard.after_call("search", {"q": "x"}, bad(kind, "try again later")) for _ in range(8)]
+    assert not any(verdict.repeated for verdict in verdicts)
+    assert not any("identical calls in a row" in verdict.note for verdict in verdicts)
+
+
+def test_five_identical_command_failures_with_the_same_output_are_a_stall_that_escalates():
+    guard = ToolGuardrails(escalates=True)
+    verdicts = [guard.after_call("vm_exec", {"command": "make"}, ran(1, "error")) for _ in range(5)]
+    assert [verdict.repeated for verdict in verdicts] == [False, False, False, False, True]
+
+
+def test_outside_escalation_an_identical_call_is_noted_on_every_call_from_the_third():
+    guard = ToolGuardrails()
+    notes = [guard.after_call("tail", {}, ok("same")).note for _ in range(7)]
+    assert [bool(note) for note in notes] == [False, False, True, True, True, True, True]
+
+
+def test_in_escalation_mode_an_identical_call_is_noted_once_and_the_fifth_is_the_stop():
+    guard = ToolGuardrails(escalates=True)
+    verdicts = [guard.after_call("tail", {}, ok("same")) for _ in range(5)]
+    assert [bool(verdict.note) for verdict in verdicts] == [False, False, True, False, False]
+    assert [verdict.repeated for verdict in verdicts] == [False, False, False, False, True]
+
+
+@pytest.mark.parametrize("escalates, noted", [(False, 9), (True, 1)])
+def test_a_cycle_is_noted_on_every_call_outside_escalation_and_once_inside_it(escalates, noted):
+    guard = ToolGuardrails(escalates=escalates)
+    notes = [guard.after_call(f"tool{number % 2}", {}, ok(f"r{number % 2}")).note for number in range(14)]
+    assert sum(bool(note) for note in notes) == noted
+
+
 def test_waiting_for_a_desktop_someone_else_uses_is_not_a_loop_even_for_a_task_nobody_is_in():
     guard = ToolGuardrails(hard_stop=True)
     for _ in range(12):

@@ -92,6 +92,7 @@ EXECUTABLE = {"claude": "claude", "codex": "codex", "gemini": "agy"}
 # The CLIs asked for their models in the background.
 MODEL_LISTS = ("claude", "codex", "gemini")
 DISCOVERY_TTL_S = 60
+VERSION_CHECK_S = 2
 # A CLI whose sign-in was refused is not asked to start a routine again for this long, unless its credentials change or a
 # sign-in finishes first: after that the next run asks the CLI itself, so a sign-in done anywhere is found out (R-CLI-SIGNIN-03).
 SIGNIN_LOST_S = 30 * 60
@@ -601,7 +602,7 @@ class CliBrains:
     async def _read_version(self, name, command):
         child = Child([*command, "--version"], environ=self.environ)
         try:
-            async with asyncio.timeout(2):
+            async with asyncio.timeout(VERSION_CHECK_S):
                 await child.start()
                 line = await child.process.stdout.readline()
                 await child.process.wait()

@@ -7,6 +7,7 @@ progress in the folded work. The clock is the test's: no test waits.
 """
 
 import json
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -17,6 +18,7 @@ from raphael_core.agent.progress_updates import FIRST_UPDATE_S, IN_MESSAGES, NEX
 from raphael_core.messaging.words import plain_replies
 from raphael_core.worker.loop import ToolOutcome
 from .test_narration import chat, typed
+from .test_service import LOCAL_NOW
 from .test_service import make_rig  # noqa: F401
 
 ASKED = "since you last told the owner anything"
@@ -219,17 +221,20 @@ async def test_a_cli_conversation_turn_gets_the_reminder_and_shows_its_update(ma
 
 
 async def test_an_api_conversation_turn_is_asked_for_an_update_in_messages(make_rig, client):
-    rig = make_rig()
+    wall_time = LOCAL_NOW
+    rig = make_rig(now=lambda: wall_time)
     update = "Two readings are in. Next I compare them with the calendar."
 
     def step(at, *, progress_line="Checking the time.", messages=None, reminded=False):
         def answer(**kwargs):
+            nonlocal wall_time
             last = kwargs["messages"][-1]
             if last.get("role") == "tool":
                 assert asked(last["content"]) is reminded
                 if reminded:
                     assert last["content"].endswith(IN_MESSAGES)
             rig.clock.now = at
+            wall_time = LOCAL_NOW + timedelta(seconds=at)
             body = {"progress": progress_line, **({"messages": messages} if messages else {})}
             return chat(json.dumps(body), ("local_time", {}))
         return answer

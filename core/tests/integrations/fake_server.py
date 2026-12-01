@@ -61,7 +61,7 @@ def build(*, describe: str = "Look something up.", renamed: bool = False) -> MCP
         await asyncio.sleep(30)
         return "late"
 
-    @server.tool()
+    @server.tool(annotations=ToolAnnotations(read_only_hint=True))
     def broken() -> str:
         """Always fails."""
         CALLS.append("broken")

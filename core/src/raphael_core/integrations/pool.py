@@ -143,10 +143,12 @@ class _Connection:
     async def _make(self, client: Any, item: _Call) -> None:
         """One call, in a task of its own."""
         try:
+            if item.future.done():
+                return
             result = await item.request(client)
         except asyncio.CancelledError:
             if not item.future.done():
-                item.future.set_exception(McpFailure("cancelled"))  # it was sent
+                item.future.set_exception(McpFailure("cancelled"))
             raise
         except Exception as error:
             # It may have broken the connection: it is closed after this.

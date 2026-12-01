@@ -1446,7 +1446,7 @@ class ConnectorsService:
         except (KeyError, IndexError, TypeError, ValueError, AttributeError):
             raise ConnectorFailure("response") from None
 
-    async def call_google(self, name, args):
+    async def call_google(self, name, args, *, idempotency_key=None):
         if not self.tool_available(GOOGLE_SERVER, name) or not _validate(args, TOOLS[name][1]):
             raise ConnectorFailure("blocked")
         try:
@@ -1458,7 +1458,7 @@ class ConnectorsService:
                 self._save()
             if not self.tool_available(GOOGLE_SERVER, name):
                 raise ConnectorFailure("blocked")
-            return await self.google.call(name, args)
+            return await self.google.call(name, args, idempotency_key=idempotency_key)
         except ConnectorFailure as error:
             if error.kind in ("auth", "reconnect"):
                 entry = self.store.connectors["google"]
