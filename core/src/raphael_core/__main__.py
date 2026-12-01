@@ -79,6 +79,7 @@ def trust_the_system_certificates() -> None:
 def main() -> None:
     # stderr is drained into the shell's log for the entire sidecar lifetime.
     # Enable before importing native audio, ONNX, SQLite or credential modules.
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     faulthandler.enable(file=sys.stderr, all_threads=True)
     trust_the_system_certificates()  # the worker connects too
     if "--worker" in sys.argv[1:]:
