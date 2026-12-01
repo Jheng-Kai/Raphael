@@ -21,10 +21,15 @@ it("CI enforces the offline layers on every PR, and the rendered matrix stays lo
   expect(ci).not.toContain("npm run judge");
   expect(ci).not.toContain("secrets.OPENROUTER_API_KEY");
   expect(ci).toContain("needs: [changes, frontend, python, windows-shell, macos-shell]");
-  const nightly = read(".github/workflows/guardian-live.yml");
-  expect(nightly).toContain("--api-only");
-  expect(nightly).toContain("--max-turns 120");
-  expect(nightly).toContain("Live API matrix SKIP");
+  const live = read(".github/workflows/guardian-live.yml");
+  expect(live).toContain("--api-only");
+  expect(live).toContain("--max-turns 120");
+  expect(live).toContain("Live API matrix SKIP");
+});
+
+it("no workflow starts on a schedule, and the live matrix starts by hand alone", () => {
+  for (const name of ["ci", "guardian-live", "publish", "release"]) expect(read(`.github/workflows/${name}.yml`)).not.toMatch(/^\s*schedule:/m);
+  expect(read(".github/workflows/guardian-live.yml")).toContain("workflow_dispatch:");
 });
 
 it("a release asks CI for a green run on its commit and does not repeat the suites", () => {
