@@ -236,7 +236,7 @@ Open-Meteo answers a second try when it hangs; the log line names the request, t
 - One call per kind goes through the real `ToolGate`, over an inert hub and the real media executor. Lookups, memory
   writes, team tools and commands pass; harness deletes, desktop final steps, `cli_permission` and both batches need the
   yes. Commands and desktop steps never pass for a task, and a tool with no tier never passes. A yes for other arguments
-  covers nothing. A connected tool receives `auto`, `user` or `none` as decided, and the media executor refuses a refused
+  covers nothing. A connected tool receives the approver its door gave (`auto`, `user` or `none`), and the media executor refuses a refused
   call before it generates anything. The member's computer gestures are its sandbox (`is_vm_tool`); paying with a card is not.
 - The production app (`fake_llm`) gives what models are offered: the snapshots of a quick question, the owner's chat, a
   background task with a routine, and a sub-worker, plus the native registrations of the gate, the pinned plugin tools,
