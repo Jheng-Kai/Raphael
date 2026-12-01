@@ -8,6 +8,7 @@ the reflection pass) are written the same way, with the purpose "memory".
 
 import logging
 import math
+import time
 
 from ..brain.meter import Usage, billing_of
 from ..brain.spend import SpendTracker
@@ -33,13 +34,13 @@ class Ledger:
         self.member_id: int | None = None
         self._counted_requests: set[str] = set()
 
-    def begin(self, model: str, estimate_usd: float) -> str | None:
+    def begin(self, model: str, estimate_usd: float, retry_of: str | None = None) -> str | None:
         billing = billing_of(model)
         if billing != "api":
             return None
         try:
             return self._spend.begin(purpose=self._purpose, model=model, cost_usd=estimate_usd,
-                                     job=self.job, billing=billing, member_id=self.member_id)
+                                     job=self.job, billing=billing, member_id=self.member_id, retry_of=retry_of)
         except Exception as exc:
             logger.warning("Could not note a provider request before sending it: %s", type(exc).__name__)
             return None
@@ -51,8 +52,8 @@ class Ledger:
             except Exception as exc:
                 logger.warning("Could not mark a provider request as sent: %s", type(exc).__name__)
 
-    def request(self, model: str, estimate_usd: float) -> "Request":
-        return Request(self, model, estimate_usd)
+    def request(self, model: str, estimate_usd: float, retry_of: str | None = None) -> "Request":
+        return Request(self, model, estimate_usd, retry_of)
 
     def discard(self, request_id: str | None) -> None:
         if request_id is not None:
@@ -85,6 +86,9 @@ class Ledger:
         member_id: int | None = None,
         request_id: str | None = None,
         estimated: bool = False,
+        stop_reason: str | None = None,
+        duration_ms: int | None = None,
+        retry_of: str | None = None,
     ) -> None:
         """Write down a call that was paid for. A cost the spend refuses (negative, not a number)
         is counted as nothing, and a database that fails does not lose the request: both are
@@ -122,31 +126,39 @@ class Ledger:
                 member_id=member_id if member_id is not None else self.member_id,
                 request_id=request_id,
                 estimated=estimated,
+                stop_reason=stop_reason,
+                duration_ms=duration_ms,
+                retry_of=retry_of,
             )
         except Exception as exc:
             logger.warning("Could not record what the assistant spent: %s", type(exc).__name__)
 
 
 class Request:
-    def __init__(self, ledger: Ledger, model: str, estimate_usd: float) -> None:
-        self._ledger, self._model, self._estimate_usd = ledger, model, estimate_usd
-        self.request_id = ledger.begin(model, estimate_usd)
+    def __init__(self, ledger: Ledger, model: str, estimate_usd: float, retry_of: str | None = None) -> None:
+        self._ledger, self._model, self._estimate_usd, self._retry_of = ledger, model, estimate_usd, retry_of
+        self.request_id = ledger.begin(model, estimate_usd, retry_of)
         self.in_flight = False
 
     def sent(self) -> None:
         self.in_flight = True
+        self._sent_at = time.perf_counter()
         self._ledger.sent(self.request_id)
 
     def refused(self) -> None:
         self.in_flight = False
         self._ledger.discard(self.request_id)
 
-    def cut(self, **fields) -> None:
+    def _ran_ms(self) -> int:
+        return int((time.perf_counter() - self._sent_at) * 1000)
+
+    def cut(self, stop_reason: str = "cut", **fields) -> None:
         if self.in_flight:
             self.in_flight = False
             self._ledger.add(model=self._model, cost_usd=self._estimate_usd, request_id=self.request_id,
-                             estimated=True, **fields)
+                             estimated=True, stop_reason=stop_reason, duration_ms=self._ran_ms(),
+                             retry_of=self._retry_of, **fields)
 
     def paid(self, **fields) -> None:
         self.in_flight = False
-        self._ledger.add(request_id=self.request_id, **fields)
+        self._ledger.add(request_id=self.request_id, duration_ms=self._ran_ms(), retry_of=self._retry_of, **fields)
