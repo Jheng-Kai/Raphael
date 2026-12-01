@@ -1,7 +1,3 @@
-"""The services as the settings page sees them: the choices in the settings, `services.status`,
-the keys (`services.set_key`, `services.clear_key`), which never come back in an answer or reach a
-log, and the addresses a text holds."""
-
 import logging
 
 import keyring
@@ -62,9 +58,6 @@ def option(view, service):
     return next(o for o in view["options"] if o["id"] == service)
 
 
-# --- services.status ----------------------------------------------------------------------------
-
-
 async def test_the_status_says_what_is_chosen_and_what_each_service_needs(rig):
     status = await rig.call("services.status")
     assert status == {
@@ -108,7 +101,6 @@ async def test_the_status_says_what_is_chosen_and_what_each_service_needs(rig):
 
 
 async def test_with_no_choice_the_search_is_the_first_service_that_is_set_up(conn):
-    # R-DEFAULT-02: a new person starts on no service that needs a key they have not got, never on OpenRouter's.
     ready = []
     rig = Rig(conn, models=lambda: parse_catalog(RECORDED))
     rig.hub._openrouter_ready = lambda: bool(ready)
@@ -123,7 +115,6 @@ async def test_with_no_choice_the_search_is_the_first_service_that_is_set_up(con
     assert (await rig.call("services.status"))["search"]["service"] == "exa"
     rig.keys.set("brave", KEY)
     assert (await rig.call("services.status"))["search"]["service"] == "brave"
-    # What was chosen is what is used, set up or not.
     rig.settings.set("web_search_service", "openrouter")
     ready.clear()
     assert (await rig.call("services.status"))["search"]["service"] == "openrouter"
@@ -176,9 +167,6 @@ async def test_a_model_the_list_says_reads_no_images_is_said_so(conn):
     rig = Rig(conn, models=lambda: listed)
     rig.settings.set("agent_model", "openai/gpt-6-luna")
     assert (await rig.call("services.status"))["vision"]["supports_images"] is False
-
-
-# --- the keys -----------------------------------------------------------------------------------
 
 
 async def test_a_key_is_stored_trimmed_never_answered_and_never_logged(rig, caplog):
@@ -259,9 +247,6 @@ async def test_a_key_with_a_space_in_it_is_refused_by_a_kind_and_never_echoed(ri
     assert caught.value.code == INVALID_PARAMS and KEY_WITH_SPACE not in caught.value.message
 
 
-# --- the settings -------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("key", "good", "bad"),
     [
@@ -310,7 +295,7 @@ async def test_choosing_the_vision_model_takes_one_of_the_list_that_reads_images
     client.reply = edited("anthropic/claude-haiku-5.5", architecture=text_only)
     rpc = Router()
     Brain(conn, client, MemoryKeyStore(), now_ms=Clock()).register(rpc)
-    await rpc.call("models.catalog", {})  # the list is read once
+    await rpc.call("models.catalog", {})
 
     async def choose(model):
         return (await rpc.call("settings.set", {"key": "vision_model", "value": model}))["settings"]
@@ -321,9 +306,6 @@ async def test_choosing_the_vision_model_takes_one_of_the_list_that_reads_images
         with pytest.raises(RpcError) as caught:
             await choose(model)
         assert caught.value.code == INVALID_PARAMS and reason in caught.value.message
-
-
-# --- addresses ----------------------------------------------------------------------------------
 
 
 def test_the_addresses_of_a_text_without_the_punctuation_around_them():
@@ -342,9 +324,9 @@ def test_the_addresses_of_a_text_without_the_punctuation_around_them():
 def test_an_address_is_seen_exactly_or_as_the_same_page():
     seen = SeenUrls(["Read https://Example.com/docs/page?x=1#top please"])
     assert seen.seen("https://Example.com/docs/page?x=1#top")
-    assert seen.seen("https://example.com/docs/page")  # the same origin and path
+    assert seen.seen("https://example.com/docs/page")
     assert seen.seen("https://example.com:443/docs/page?other=2")
     assert not seen.seen("https://example.com/docs/other")
-    assert not seen.seen("http://example.com/docs/page")  # another scheme is another origin
+    assert not seen.seen("http://example.com/docs/page")
     assert not seen.seen("https://evil.example/docs/page")
     assert page_key("not a url") is None

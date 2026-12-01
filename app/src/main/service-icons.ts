@@ -1,21 +1,7 @@
 // Adapted from Simple Icons (CC0-1.0); see app/scripts/release-licenses.
-// The marks of the well-known programs a connection can be, to tell them apart in the lists. Two kinds,
-// and nothing is fetched at run time:
-// - one drawn path, bare, in the owner's official colour (`BRAND_COLORS`) on every
-//   surface; a mark that is black in its official form takes the colour of the text, which is its own white
-//   version on the dark theme. A many-coloured logo is drawn in the parts and colours of the official one
-//   (`COLOURED_MARKS`);
-// - the brand's own full-colour logo, a file in `service-logos/` (with where each came from in
-//   `sources.json`), for the brands Simple Icons does not have: the Microsoft marks are not in
-//   it, removed at their owners' request. A logo that is dark in its official form has a light twin
-//   (`<id>.dark.svg` or `<id>.dark.png`) that the dark theme shows instead.
-// The marks belong to their owners, who do not sponsor or endorse Raphael. They are drawn bare, with no
-// tile of ours behind them. A program that is none of them gets the one generic app mark (`genericMark` in
-// service-mark.ts), never a letter and never the plug of 工具 and 連結應用程式.
 
 import { esc } from "./ui";
 
-/** Registered logo ids, including reserved provider artwork. `hasLogo` reports installed files. */
 export const LOGO_IDS = [
   "monday", "jam", "fireflies", "close", "attio", "granola", "klaviyo", "apify", "jotform", "context7", "deepwiki", "mobbin", "mslearn", "aws",
   "huggingface", "exa", "tavily", "jina", "firecrawl",
@@ -25,7 +11,6 @@ export const LOGO_IDS = [
   "moonshot", "dashscope", "zai", "minimax", "stepfun", "arcee", "gmi", "ollama_cloud", "meta", "opencode_zen", "kilocode",
   "chutes", "siliconflow", "baidu_qianfan", "volcengine_ark", "venice", "featherless", "inference_net", "lambda", "scaleway", "ovhcloud", "cohere", "ai21",
   "vllm", "sglang", "llamacpp", "jan", "koboldcpp", "localai", "text_generation_webui", "vertex", "bedrock",
-  // the makers of models (the author in a model's id, "qwen/qwen3-…")
   "qwen", "microsoft", "tencent", "aionlabs", "bytedance", "xiaomi", "amazon", "sakana", "poolside", "inception", "inclusionai", "upstage", "nousresearch", "liquid", "perceptron", "ibm", "reka", "relace", "morph", "typesafe", "dotsstudio", "meituan", "dolphin", "thinkingmachines", "thedrummer", "moondream", "scaledown", "nex_agi", "sao10k", "xingchen_agi", "prism_ml", "writer", "anthracite", "undi95", "gryphe", "alibaba", "assemblyai", "baai", "baseten", "bfl", "cloudflare", "elevenlabs", "krea", "kling", "recraft", "runway", "voyage", "deepgram", "sesame", "canopylabs", "nace_ai", "sentence_transformers", "hexgrad", "thenlper", "jaredpalmer",
 ] as const;
 export type LogoIconId = (typeof LOGO_IDS)[number];
@@ -71,15 +56,9 @@ export const SERVICE_ICONS = {
 export type MonoIconId = keyof typeof SERVICE_ICONS;
 export type ServiceIconId = MonoIconId | LogoIconId;
 
-/** The drawn pieces of a Simple Icons path, in order: each starts at its own `M`. */
 const pieces = (path: string): string[] => path.split(/(?=M)/);
 const paint = (fills: readonly string[], parts: readonly string[]): (readonly [string, string])[] => parts.map((d, i) => [fills[i]!, d] as const);
 
-/**
- * The many-coloured logos, in the parts and colours of the official ones. Slack and Airtable colour the
- * pieces of their Simple Icons paths; Gmail, Google Drive, Google Calendar and Figma follow the official
- * artwork in its own coordinates.
- */
 export const COLOURED_MARKS: Partial<Record<MonoIconId, { viewBox: string; parts: readonly (readonly [string, string])[] }>> = {
   slack: { viewBox: "0 0 24 24", parts: paint(["#E01E5A", "#E01E5A", "#36C5F0", "#36C5F0", "#2EB67D", "#2EB67D", "#ECB22E", "#ECB22E"], pieces(SERVICE_ICONS.slack.path)) },
   airtable: { viewBox: "0 0 24 24", parts: paint(["#FCB400", "#18BFFF", "#F82B60"], pieces(SERVICE_ICONS.airtable.path)) },
@@ -118,7 +97,6 @@ export const COLOURED_MARKS: Partial<Record<MonoIconId, { viewBox: string; parts
       ["#1967D2", "M196.25 43.618V11.974c0-8.724-7.066-15.789-15.789-15.789h-31.579v47.368z"],
     ],
   },
-  // The Google account itself: the four-coloured G of Google's own sign-in artwork (developers.google.com/identity/branding-guidelines).
   google: {
     viewBox: "0 0 48 48",
     parts: [
@@ -144,29 +122,25 @@ const svgFiles = import.meta.glob("./service-logos/*.svg", { query: "?raw", impo
 const pngFiles = import.meta.glob("./service-logos/*.png", { query: "?inline", import: "default", eager: true }) as Record<string, string>;
 const svgUri = (svg: string): string => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
-/** The picture files by brand: the one for the light theme, and the twin for the dark theme where there is one. */
 const LOGOS: Partial<Record<ServiceIconId, { light: string; dark?: string }>> = {};
 for (const id of LOGO_IDS) {
   const light = svgFiles[`./service-logos/${id}.svg`];
   const dark = svgFiles[`./service-logos/${id}.dark.svg`];
   const png = pngFiles[`./service-logos/${id}.png`];
   const darkPng = pngFiles[`./service-logos/${id}.dark.png`];
-  if (!light && !png) continue; // Reserved provider ids use the plug until artwork arrives.
+  if (!light && !png) continue;
   const twin = dark ? svgUri(dark) : darkPng;
   LOGOS[id] = { light: light ? svgUri(light) : (png ?? ""), ...(twin ? { dark: twin } : {}) };
 }
 
-/** Does the brand have a full-colour logo file (rather than a drawn path)? */
 export const hasLogo = (id: ServiceIconId): id is LogoIconId => id in LOGOS;
 
-/** The logo as pictures: one, or two where the dark theme has its own (the stylesheet shows the right one). */
 export function serviceLogoHTML(id: LogoIconId): string {
   const logo = LOGOS[id]!;
   const img = (cls: string, src: string): string => `<img class="logo ${cls}" src="${src}" alt="" draggable="false">`;
   return img("lg-l", logo.light) + (logo.dark ? img("lg-d", logo.dark) : "");
 }
 
-/** What identifies each program: every word of one of its lists has to be among the words of the connection. */
 const MATCHERS: Partial<Record<ServiceIconId, readonly (readonly string[])[]>> = {
   notion: [["notion"]],
   github: [["github"]],
@@ -217,16 +191,10 @@ const MATCHERS: Partial<Record<ServiceIconId, readonly (readonly string[])[]>> =
   telegram: [["telegram"]],
 };
 
-/**
- * The Google account itself ("Google", 「Google（私人連接）」): its name is Google and nothing more, beside a note in brackets.
- * Any other Google product (Sheets, Docs) keeps its own picture rather than the account's G.
- */
 const isGoogleAccount = (name: string): boolean => name.replace(/[(（[【][^)）\]】]*[)）\]】]/g, "").trim().toLowerCase() === "google";
 
-/** The words of a text: lower case, letters and digits. */
 const words = (text: string): string[] => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
-/** What a connection is called, how it is started and where it is reached: nothing it keeps secret. */
 export interface ServiceHints {
   name: string;
   command?: string;
@@ -234,11 +202,6 @@ export interface ServiceHints {
   url?: string;
 }
 
-/**
- * The program a connection is, by its name, the package or script it starts (`@notionhq/notion-mcp-server`)
- * or the host it is reached at; null when it is none of the known ones. This only chooses a picture:
- * it says nothing about whom the connection really belongs to.
- */
 export function serviceIconOf(hints: ServiceHints): ServiceIconId | null {
   const found = new Set(words(hints.name));
   for (const part of [hints.command ?? "", ...(hints.args ?? [])]) for (const w of words(part)) found.add(w);
@@ -246,7 +209,6 @@ export function serviceIconOf(hints: ServiceHints): ServiceIconId | null {
     try {
       for (const w of words(new URL(hints.url).hostname)) found.add(w);
     } catch {
-      // not an address: nothing to learn from it
     }
   }
   for (const id of Object.keys(MATCHERS) as ServiceIconId[]) {
@@ -255,11 +217,6 @@ export function serviceIconOf(hints: ServiceHints): ServiceIconId | null {
   return isGoogleAccount(hints.name) ? "google" : null;
 }
 
-/**
- * The official colour of each one-colour mark, the same on every surface of both themes: the owners'
- * colours are never changed for contrast. Marks that are black in their official form (Notion, GitHub,
- * OpenRouter, PostHog) have none and take the colour of the text.
- */
 export const BRAND_COLORS: Partial<Record<MonoIconId, string>> = {
   linear: "#5E6AD2",
   discord: "#5865F2",
@@ -287,16 +244,13 @@ export const BRAND_COLORS: Partial<Record<MonoIconId, string>> = {
   searxng: "#3050FF",
 };
 
-/** Near black in their official colour: on the dark theme they take the colour of the text, as their white versions do. */
 const NEAR_BLACK = new Set<MonoIconId>(["sentry", "paypal", "prisma"]);
 
-/** The attribute that gives a mark's wrapper its brand colour (`.logo-mono[style]` uses it); none for the others. */
 export const brandStyle = (id: MonoIconId): string => {
   const colour = BRAND_COLORS[id];
   return colour ? ` style="--brand:${NEAR_BLACK.has(id) ? `light-dark(${colour},var(--text))` : colour}"` : "";
 };
 
-/** The mark as an inline picture: in its official parts and colours, or one path in the colour around it. */
 export const serviceIconSVG = (id: MonoIconId): string => {
   const art = COLOURED_MARKS[id];
   const body = art
@@ -305,5 +259,4 @@ export const serviceIconSVG = (id: MonoIconId): string => {
   return `<svg class="logo" viewBox="${art?.viewBox ?? "0 0 24 24"}" aria-hidden="true" focusable="false">${body}</svg>`;
 };
 
-/** The first letter of a name, capitalised: used for paired user avatars. */
 export const monogram = (name: string): string => esc((Array.from(name.trim())[0] ?? "?").toUpperCase());

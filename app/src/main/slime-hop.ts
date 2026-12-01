@@ -1,10 +1,3 @@
-// How a slime travels on screen: it hops along the floor, a few hops at least and bigger ones the farther it goes, and never
-// appears somewhere else at once. Anything that moves a slime from one place to another uses it (the guided tour's Raphael).
-//
-// A rig is three layers: the ground (the slime's place on the floor; it slides along under the hops), the body (only the
-// portrait rises, leans, stretches and squashes) and the glow (the light on the floor, which narrows and dims as the body rises).
-// A plan is numbers only: keyframes for each layer, timed in milliseconds. `playHops` runs one on a rig.
-
 import type { Box } from "./tour/place";
 
 export interface TimedFrame extends Keyframe { time: number }
@@ -12,33 +5,24 @@ export interface HopPlan {
   ground: TimedFrame[];
   body: TimedFrame[];
   glow: TimedFrame[];
-  /** When each hop is at its top and when it touches down again. */
   descents: [apex: number, ground: number][];
-  /** When the slime has landed and settled; `duration` can be longer (a cheer after landing). */
   arrival: number;
   duration: number;
 }
 
-/** Where the body and its glow are now, read from the screen, so that a new plan starts from an interrupted one. */
 export interface Pose {
   y: number; width: number; height: number; tilt: number; opacity: number | string;
   glowWidth: number; glowOpacity: number | string;
-  /** The body is on its way down from a hop's top. */
   falling: boolean;
 }
 
 export interface HopOptions {
-  /** Where the body and glow start, when a hop is cut into; at rest on the floor otherwise. */
   from?: Pose;
-  /** The highest a hop may rise (the room above the slime in the window). */
   maxRise?: number;
-  /** The glow's resting opacity as a CSS value. */
   glow?: string;
 }
 
-/** The glow's resting opacity; the host stylesheet sets `--hop-glow-opacity` (lighter in a dark theme). */
 export const GLOW = "var(--hop-glow-opacity, 0.5)";
-/** A move smaller than this is a nudge of the layout, not a journey: the slime shifts with it, no hop is worth it. */
 export const NUDGE_PX = 6;
 
 const CROUCH_MS = 80;
@@ -46,8 +30,6 @@ const CONTACT_MS = 70;
 const LAND_MS = 180;
 const CHEER_MS = 150;
 const CHEER_RISE = 12;
-// The number of hops grows with the square root of the distance, so a longer way is covered in fewer, bigger hops than a
-// walk of equal steps would take: two hops at the least (one hop would be no hopping at all), six at the most.
 const MIN_HOPS = 2;
 const MAX_HOPS = 6;
 const HOPS_SCALE_PX = 40;
@@ -77,7 +59,6 @@ function pool(time: number, glow: string, width = 1, opacity: number | string = 
   return { time, transform: `scaleX(${width})`, opacity, easing };
 }
 
-/** How a move of `distance` pixels is hopped: how many hops, how high each rises and how long each is in the air. */
 export function hopsFor(distance: number, maxRise = MAX_RISE): { hops: number; rise: number; air: number } {
   const hops = Math.min(MAX_HOPS, Math.max(MIN_HOPS, Math.round(Math.sqrt(distance / HOPS_SCALE_PX))));
   const span = distance / hops;
@@ -86,7 +67,6 @@ export function hopsFor(distance: number, maxRise = MAX_RISE): { hops: number; r
   return { hops, rise, air };
 }
 
-/** A landing has one squash and one rebound before the portrait comes to rest. */
 function land(plan: Pick<HopPlan, "ground" | "body" | "glow" | "descents">, contact: number, glow: string): HopPlan {
   const squash = contact + 35;
   const duration = contact + LAND_MS;
@@ -97,10 +77,6 @@ function land(plan: Pick<HopPlan, "ground" | "body" | "glow" | "descents">, cont
   return { ...plan, arrival: duration, duration };
 }
 
-/**
- * The hops from `dx, dy` away (the start, relative to where the slime ends) to its new place. The ground covers an equal part of
- * the way during each hop and waits on every touch-down; only the body rises, leaning the way it goes.
- */
 export function hopPlan(dx: number, dy: number, options: HopOptions = {}): HopPlan {
   const glow = options.glow ?? GLOW;
   const start = options.from ?? { ...AT_REST, glowOpacity: glow };
@@ -141,7 +117,6 @@ export function hopPlan(dx: number, dy: number, options: HopOptions = {}): HopPl
   return land(plan, time, glow);
 }
 
-/** A slime that comes out of a button: it grows from the button's centre and overshoots the floor before touching down. */
 export function popPlan(from: Box, to: Box, { foot, bodyHeight, glow = GLOW }: { foot: number; bodyHeight: number; glow?: string }): HopPlan {
   const scale = 0.3;
   const dx = from.left + from.width / 2 - (to.left + to.width / 2);
@@ -155,7 +130,6 @@ export function popPlan(from: Box, to: Box, { foot, bodyHeight, glow = GLOW }: {
   }, 250, glow);
 }
 
-/** Two small happy hops in place, after the plan's landing (or at once): they begin as the words they go with appear. */
 export function cheerPlan(after?: HopPlan, glow = GLOW): HopPlan {
   const plan = after ?? { ground: [shift(0, 0, 0)], body: [pose(0, 0, 1, 1, RISE)], glow: [pool(0, glow, 1, glow, RISE)], descents: [], arrival: 0, duration: 0 };
   const start = plan.duration;
@@ -173,7 +147,6 @@ export function cheerPlan(after?: HopPlan, glow = GLOW): HopPlan {
   return plan;
 }
 
-/** The way a move goes across the screen, when it is wide enough for the slime to turn to its side. */
 export function facingOf(dx: number): "left" | "right" | undefined {
   return Math.abs(dx) > 24 ? (dx > 0 ? "left" : "right") : undefined;
 }
@@ -182,9 +155,7 @@ export interface Rig { ground: HTMLElement; body: HTMLElement; glow: HTMLElement
 
 export interface PlayingHops {
   readonly plan: HopPlan;
-  /** Milliseconds played. */
   elapsed(): number;
-  /** Stops the hops where they are; the layers fall back to their resting styles. */
   cancel(): void;
 }
 
@@ -192,13 +163,11 @@ function matrixOf(transform: string): DOMMatrixReadOnly {
   return new DOMMatrixReadOnly(transform && transform !== "none" ? transform : undefined);
 }
 
-/** Where the ground has got to on its way, in pixels from where it ends. */
 export function groundOffset(rig: Rig): { x: number; y: number } {
   const matrix = matrixOf(getComputedStyle(rig.ground).transform);
   return { x: matrix.m41, y: matrix.m42 };
 }
 
-/** The body's and glow's pose on screen now, read before a playing plan is cancelled. */
 export function poseOf(rig: Rig, playing: PlayingHops | null): Pose {
   const bodyStyle = getComputedStyle(rig.body), glowStyle = getComputedStyle(rig.glow);
   const body = matrixOf(bodyStyle.transform), glow = matrixOf(glowStyle.transform);
@@ -211,7 +180,6 @@ export function poseOf(rig: Rig, playing: PlayingHops | null): Pose {
   };
 }
 
-/** Runs a plan on a rig; `done` is called once it has played to the end (not when it is cancelled). */
 export function playHops(rig: Rig, plan: HopPlan, done: () => void): PlayingHops {
   const animate = (element: HTMLElement, frames: TimedFrame[]) => element.animate(
     frames.map(({ time, ...frame }) => ({ ...frame, offset: time / plan.duration })),

@@ -1,11 +1,3 @@
-"""GitHub as a source of skills: a repository, a folder, one SKILL.md or a skills.sh page, read as the files of one commit.
-
-The API names the commit and lists its files; only the files of the chosen skill folders (and what their documents
-link to) are downloaded from the raw host, each checked against the hash the listing names. No repository is ever
-downloaded whole, so its size is no limit; no redirect leaves GitHub's API; no link or submodule is followed.
-Every failure names its cause (network, rate limit, not found, no SKILL.md): see skill_errors.py.
-"""
-
 import asyncio
 import hashlib
 import json
@@ -24,29 +16,22 @@ from .store import MemberError
 API = "https://api.github.com"
 RAW = "https://raw.githubusercontent.com"
 NAME = re.compile(r"[A-Za-z0-9_.-]+")
-# Listings are JSON read whole: a reply bigger than this is no listing.
 MAX_LISTING_BYTES = 64 * 1024 * 1024
 PARALLEL = 8
-# A ref may hold slashes (feature/x): how many leading segments of a link are tried as a ref before the link is refused.
 MAX_REF_SEGMENTS = 8
-# Hidden folders a skill may live in; any other folder starting with a dot (.git, .github) holds no skill.
 HIDDEN_SKILL_FOLDERS = frozenset({".claude", ".agents", ".codex"})
 
 
 @dataclass(frozen=True)
 class Target:
     repo: str
-    # What follows the repository in a tree, blob or raw link, before the ref is told from the path.
     rest: tuple = ()
-    # The folder of a link that names no ref (owner/repo/folder).
     path: str = ""
-    # A link that names one SKILL.md, and the skill of a skills.sh page.
     file: bool = False
     skill: str = ""
 
     @property
     def label(self):
-        """What a package made of this source is called: its skill, its folder, else its repository."""
         folder = self.path.rsplit("/", 1)[-1] or (self.rest[-1] if len(self.rest) > 1 else "")
         return self.skill or folder or self.repo.split("/")[1]
 
@@ -56,7 +41,6 @@ def _fail(reason, message, kind="source", **detail):
 
 
 def parse(source):
-    """Where a skill source points: raises the plain refusal of a source GitHub cannot serve (before any request)."""
     if not isinstance(source, str) or not source.strip():
         raise _fail("empty", "give a GitHub link, owner/repo or a skills.sh link")
     text = source.strip()
@@ -73,7 +57,6 @@ def parse(source):
         host = (url.hostname or "").lower()
         if url.scheme != "https" or url.username or url.password or port:
             raise _fail("insecure", "a skill link is a plain https:// link", file=text[:200])
-        # A pasted address often carries ?tab=readme or #readme: neither names anything.
         parts = [unquote(part) for part in url.path.strip("/").split("/") if part]
         if host in ("github.com", "www.github.com"):
             return _github_link(parts, text)
@@ -134,8 +117,6 @@ def refetchable(source):
     return True
 
 
-# ------------------------------------------------------------------------------------------------ the network
-
 def _timeout_error():
     return MemberError("download", "GitHub did not answer in time", reason="timeout")
 
@@ -146,13 +127,10 @@ def _network_error(error):
 
 
 class Client:
-    """One import's requests: bounded replies, redirects only inside GitHub's API, and a plain cause for each failure."""
-
     def __init__(self, client):
         self.http = client
 
     async def get(self, url, *, limit, accept="application/vnd.github+json", expect=()):
-        """The body of `url`, or None when the status is one of `expect`; any other failure is a MemberError."""
         for _ in range(4):
             try:
                 async with self.http.stream("GET", url, headers={"Accept": accept}) as response:
@@ -209,7 +187,6 @@ def _not_found(repo, reason="repo", **detail):
 
 
 async def resolve(client, target):
-    """`(commit, ref, folder)`: the commit a link names now, the ref it named ("" for the default branch) and its folder."""
     repo = target.repo
     if not target.rest:
         found = await client.json(f"{API}/repos/{repo}/commits/HEAD", limit=1024 * 1024, expect=(404, 409, 422))
@@ -238,11 +215,10 @@ def _sha(found):
 class Listing:
     repo: str
     commit: str
-    files: dict = field(default_factory=dict)  # repository path -> (size, sha, mode)
+    files: dict = field(default_factory=dict)
 
 
 async def listing(client, repo, commit, folder):
-    """The files of `folder` at `commit`. A listing GitHub cuts short is read by folder instead."""
     sha = commit
     data = await client.json(f"{API}/repos/{repo}/git/trees/{sha}?recursive=1")
     walked = []
@@ -279,7 +255,6 @@ def _blob_sha(data):
 
 
 async def download(client, repo, commit, path, size, sha):
-    """One file of the commit, as the listing names it: its size and its hash must be the ones listed."""
     url = f"{RAW}/{repo}/{commit}/{quote(path, safe='/')}"
     body = await client.get(url, limit=size + 1, accept="*/*", expect=(404,))
     if body is None:
@@ -291,8 +266,6 @@ async def download(client, repo, commit, path, size, sha):
 
 
 def discoverable(path):
-    """Whether a SKILL.md at `path` can be a skill: not in a generated folder, and not in a hidden one other than the
-    folders agent tools keep skills in."""
     parts = path.split("/")[:-1]
     return not junk(path) and all(not part.startswith(".") or part in HIDDEN_SKILL_FOLDERS for part in parts)
 
@@ -302,8 +275,6 @@ def slug(name):
 
 
 def skill_folders(listed, folder, skill=""):
-    """The folders of the skills below `folder`: that folder alone when it holds a SKILL.md, else every folder with one,
-    the outermost where a skill holds another's document."""
     prefix = folder + "/" if folder else ""
     owns = sorted({path[:-len("SKILL.md")] for path in listed.files if path.startswith(prefix)
                    and path.rsplit("/", 1)[-1] == "SKILL.md" and discoverable(path[len(prefix):])})
@@ -315,7 +286,6 @@ def skill_folders(listed, folder, skill=""):
 
 
 async def _skill_files(client, listed, own, others=(), *, used):
-    """The files of one skill folder `own` ("" for the repository root): validated like any snapshot, then downloaded."""
     from .skill_sources import Snapshot
 
     snapshot = Snapshot(byte_limit=MAX_PACKAGE_BYTES - used[0], entry_limit=MAX_PACKAGE_FILES - used[1])
@@ -327,10 +297,8 @@ async def _skill_files(client, listed, own, others=(), *, used):
         size, sha, mode = listed.files[path]
         relative = path[len(own):]
         if mode == "submodule":
-            # Another repository nested here: it is not part of this one's commit.
             snapshot.files.skipped_links.append(relative)
             continue
-        # A link inside the folder is read as the path it holds and resolved within the folder, as an archive's is.
         key = snapshot.entry(relative, False, 0 if mode == "120000" else size)
         wanted.append((key, path, size, sha, mode == "120000"))
     gate = asyncio.Semaphore(PARALLEL)
@@ -349,8 +317,6 @@ async def _skill_files(client, listed, own, others=(), *, used):
 
 
 async def fetch(source, *, plugins=False):
-    """The skills of a GitHub source as the `(skill link, SkillFiles)` pairs the importer installs. With `plugins`, a link to a
-    folder that is a plugin of any kind (skill_layouts.py) gives that plugin instead: its whole tree, as a `PluginTree`."""
     from .capabilities import DOWNLOAD_SECONDS, DOWNLOAD_STALL_SECONDS
     from .skill_layouts import PluginTree, normalized
     from .skill_sources import PLUGIN_MANIFEST
@@ -385,7 +351,6 @@ async def fetch(source, *, plugins=False):
                 files.folder = own
                 plugin = _plugin_root(listed, own)
                 files.plugin_manifest = plugin is not None
-                # What the skill links to elsewhere in its plugin, else in the repository, comes with it.
                 base = plugin or ""
                 if own != base:
                     if base not in sources:
@@ -405,7 +370,6 @@ async def fetch(source, *, plugins=False):
 
 
 def shaped(listed, folder):
-    """Whether the folder of a listing is a plugin of any kind (skill_layouts.py)."""
     from .skill_layouts import is_plugin
 
     prefix = folder + "/" if folder else ""
@@ -413,8 +377,6 @@ def shaped(listed, folder):
 
 
 async def _tree(client, listed, folder):
-    """Every file of a folder of the commit, `{path: bytes}` from that folder, each checked against its listing; a link or a
-    submodule in it is never followed."""
     from .skill_layouts import Tree
 
     prefix = folder + "/" if folder else ""
@@ -442,8 +404,6 @@ async def _tree(client, listed, folder):
 
 
 async def fetch_plugin(source):
-    """The files of the plugin a GitHub link names (its folder holds a plugin of any kind: skill_layouts.py), as `{path: bytes}`
-    from its root, and the identity of that plugin. A link inside it is never followed."""
     from .capabilities import DOWNLOAD_SECONDS, DOWNLOAD_STALL_SECONDS
     from .skill_layouts import normalized
 
@@ -471,8 +431,6 @@ async def fetch_plugin(source):
 
 
 def _plugin_root(listed, own):
-    """The folder (`""` or `a/b/`) of the plugin a skill sits in: the nearest `.claude-plugin/plugin.json` at its folder or
-    above it; None when it sits in none."""
     path = own.rstrip("/")
     while True:
         if (f"{path}/.claude-plugin/plugin.json" if path else ".claude-plugin/plugin.json") in listed.files:
@@ -483,8 +441,6 @@ def _plugin_root(listed, own):
 
 
 def _source(client, listed, base, loop):
-    """The files of the commit below `base` as a reference source: what a document links to is downloaded when it is asked
-    for, from the worker thread that follows the links."""
     files = {path[len(base):]: ("linked" if mode in ("120000", "submodule") else size)
              for path, (size, sha, mode) in listed.files.items() if path.startswith(base) and not junk(path[len(base):])}
 
@@ -496,7 +452,6 @@ def _source(client, listed, base, loop):
 
 
 async def _named(client, listed, folders, folder, name):
-    """The skills.sh skill `name`: the folder named so, else the skill whose document names it, else a lone root skill."""
     wanted = slug(name)
     by_folder = [own for own in folders if slug(own.rstrip("/").split("/")[-1]) == wanted]
     if by_folder:

@@ -7,7 +7,6 @@ import { setLocale, t } from "./i18n";
 vi.mock("./message-diagram", () => ({ renderDiagram: vi.fn(async () => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200"><text>Alpha</text></svg>') }));
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); setLocale("zh-TW"); });
 
-/** A chart three times wider than tall in a stage it fits by its width. */
 const BOX: ZoomBox = { width: 1200, height: 400, stageWidth: 1000, stageHeight: 600 };
 
 function mounted(): { stage: HTMLElement; svg: SVGSVGElement; zoom: DiagramZoom; buttons: Record<string, HTMLButtonElement> } {
@@ -38,7 +37,6 @@ test("the larger diagram starts fitted in the middle of its view, and zooms from
   close(most, fit.scale * 4);
   close(zoomAt(fit, BOX, 1000, 500, 300).scale, most);
   close(zoomAt(fit, BOX, 0.001, 500, 300).scale, least);
-  // A very large chart still zooms to twice its own size, where its words read; a small one is fitted at most at twice it.
   expect(zoomLimits({ ...BOX, width: 12000 })[1]).toBe(2);
   expect(fitView({ ...BOX, width: 100, height: 50 }).scale).toBe(2);
 
@@ -66,14 +64,12 @@ test("the wheel zooms about the pointer, a pinch follows the fingers, and a side
 
   const { stage, zoom } = mounted();
   const before = zoom.view(), at = [300, 200] as const;
-  // happy-dom's WheelEvent carries no pointer position: it is given as a browser's would be.
   const wheelAt = (init: WheelEventInit): WheelEvent => Object.defineProperties(new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }), { clientX: { value: at[0] }, clientY: { value: at[1] } });
   const wheel = wheelAt({ deltaY: -100 });
   stage.dispatchEvent(wheel);
   expect(wheel.defaultPrevented).toBe(true);
   const after = zoom.view();
   close(after.scale, before.scale * 1.2);
-  // The point of the chart under the pointer stays under it.
   close((at[0] - after.x) / after.scale, (at[0] - before.x) / before.scale);
   close((at[1] - after.y) / after.scale, (at[1] - before.y) / before.scale);
   stage.dispatchEvent(wheelAt({ deltaX: 50 }));
@@ -96,7 +92,6 @@ test("dragging with the left, middle or right button moves the chart with the po
     close(zoom.view().y, before.y + 20);
     expect(stage.querySelector<HTMLElement>(".diagram-pan")!.style.transform).toBe(`translate(${zoom.view().x}px, ${zoom.view().y}px)`);
   }
-  // A move after the button came up drags nothing; the right button opens no menu and the middle one starts no scrolling.
   const still = zoom.view();
   pointer(stage, "pointermove", 900, 500);
   expect(zoom.view()).toEqual(still);
@@ -171,15 +166,12 @@ test("pressing the chart opens the larger view: −, + and reset before the ×, 
     const stage = dialog.querySelector<HTMLElement>(".diagram-stage")!;
     expect(stage.getAttribute("aria-describedby")).toBe(line.id);
     expect(stage.querySelector(".diagram-pan > svg")).not.toBeNull();
-    // The chart stands on the conversation's panel it was drawn on, not on the dialog's lighter one.
     expect(stage.style.getPropertyValue("--diagram-ground")).toBe("#161616");
     expect(document.activeElement).toBe(stage);
-    // A dialog that only shows something keeps no footer (R-UI-117); its head's controls reach the view.
     expect(dialog.querySelector(".mb-dlg-act")).toBeNull();
     dialog.querySelector<HTMLButtonElement>('[data-dlg="zoom-in"]')!.click();
     expect(stage.dataset.zoom).toBe("125");
     expect(document.querySelector(".diagram-dialog")).not.toBeNull();
-    // Escape leaves it as before.
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(document.querySelector(".diagram-dialog")).toBeNull();
   }

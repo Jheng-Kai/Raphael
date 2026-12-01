@@ -6,7 +6,6 @@ import { learnedPill, type LearnedActions } from "./learned";
 
 let root: HTMLElement, actions: { finish: Mock<LearnedActions["finish"]>; layout: Mock<LearnedActions["layout"]>; painted: Mock<LearnedActions["painted"]> };
 let frames: (() => void)[], visibility: "visible" | "hidden";
-/** Draw one animation frame: the callbacks asked for so far run once. */
 const drawFrame = () => { const due = frames.splice(0); for (const run of due) run(); };
 beforeEach(() => {
   vi.useFakeTimers();
@@ -46,7 +45,6 @@ test("the page keeps no time of its own: the pill stays until the shell dismisse
   pill.show({ revision: 1, words: ["Composio"], can_undo: true, language: "en" });
   await vi.waitFor(() => expect(actions.layout).toHaveBeenCalledExactlyOnceWith(1, 300, 48));
 
-  // The shell times the pill from its reveal (below); nothing on the page ends or extends it.
   vi.advanceTimersByTime(30_000);
   expect(root.hidden).toBe(false);
   expect(root.classList.contains("is-leaving")).toBe(false);
@@ -62,23 +60,17 @@ test("the page keeps no time of its own: the pill stays until the shell dismisse
 });
 
 test("the shell shows the pill five seconds from when it is painted, and the pointer never holds it", () => {
-  // R-UI-51: the pill and its Undo were up far too long. The shell gave it ten seconds and two more for each further
-  // word, and paused for as long as the pointer rested over it, where it appears: just above the taskbar. Only an
-  // Undo already pressed is finished before it goes. The five seconds start on the page's painted report.
   const production = readFileSync("src-tauri/src/learned.rs", "utf8").split("#[cfg(test)]")[0];
   expect(production).toMatch(/const DISPLAY_TIME: Duration = Duration::from_secs\(5\);/);
   expect(production).not.toMatch(/cursor_position|over_pill|hover_bounds|word_count/);
   expect(production).toMatch(/pub fn learned_painted\(/);
 });
 
-/** Let the promises of one step of the page settle, then draw `count` animation frames. */
 async function settleThenDraw(count: number) {
   for (let i = 0; i < count; i++) { await vi.waitFor(() => expect(frames.length).toBeGreaterThan(0)); drawFrame(); }
 }
 
 test("the page reports the pill painted once, only after the window is visible and two frames are drawn", async () => {
-  // The shell times the notice from this report: a hidden window does not render, so a count from the moment it is
-  // shown would run out before anything is seen.
   visibility = "hidden";
   const pill = learnedPill(root, actions);
   vi.spyOn(root, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 48));
@@ -165,8 +157,6 @@ test("an unsupported language still shows the saved words", () => {
 });
 
 test("the learned page names no phrase of any language as its title", () => {
-  // R-LEARN-WIN-02: the native window's title is empty, and nothing the page names itself shows a phrase of one
-  // language under an interface in another.
   const title = /<title>([^<]*)<\/title>/.exec(readFileSync("learned.html", "utf8"))?.[1] ?? "";
   expect(title).toBe("Raphael");
   expect(readFileSync("src-tauri/src/learned.rs", "utf8").split("#[cfg(test)]")[0]).not.toMatch(/Raphael learned word/i);

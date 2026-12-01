@@ -1,4 +1,3 @@
-"""A member uses its computer when its work needs it: no question, no card, no grant. No model calls."""
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 

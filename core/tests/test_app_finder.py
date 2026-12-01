@@ -1,4 +1,3 @@
-"""Catalog discovery and non-Google cards use real stores, policy and mocked provider HTTP."""
 import json
 
 import httpx

@@ -1,5 +1,3 @@
-"""Background report language follows the owner words or the interface fallback."""
-
 import json
 from datetime import timezone
 
@@ -47,7 +45,6 @@ async def test_a_background_report_without_owner_messages_names_the_interface_fa
         assert REPLY_LANGUAGE in task and ROUTINE in task
         assert "ラファエル" not in task
         assert sent["ja"][0] == sent["en"][0]
-        # What the app draws of the run (its notices, its waiting line) keeps the interface language.
         assert languages == {"ja": "ja", "en": "en"}
     finally:
         await members.aclose()

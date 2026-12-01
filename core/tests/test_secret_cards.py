@@ -1,7 +1,3 @@
-"""Secret cards through the production connection RPCs and a vault in memory: the key goes from the
-call to the vault and nowhere else, the task resumes once, and every refusal leaves the vault alone.
-Every key here is generated for the test."""
-
 import json
 import logging
 import secrets
@@ -19,8 +15,6 @@ from raphael_core.router import Router
 
 
 class CountingVault(MemoryVault):
-    """A vault that remembers what was written to it, by name (never the values)."""
-
     def __init__(self):
         super().__init__()
         self.writes = []
@@ -34,8 +28,6 @@ class CountingVault(MemoryVault):
 
 
 class Resume:
-    """What the agent supplies: carries a turn on, and says whether it went on and what it did."""
-
     def __init__(self):
         self.calls = []
         self.outcomes = []
@@ -71,7 +63,6 @@ class Rig:
                                 status="running", source="app", member_id=0)
 
     async def connection(self, name="Weather", *, headers=("Authorization",), env=()):
-        """A connection that declares its secrets, with none of them in the vault yet."""
         added = await self.router.call("integrations.add", {
             "name": name, "transport": "http" if headers else "stdio", "url": "https://example.invalid/mcp",
             "command": "never-run", "headers": [{"name": h, "value": "placeholder"} for h in headers],
@@ -94,7 +85,6 @@ class Rig:
         return result, self.cards.store.get(card.id)
 
     def everything(self):
-        """All the app holds besides the vault: every row, the notifications and the views."""
         rows = [[list(row) for row in self.conn.execute(f'SELECT * FROM "{table}"')]
                 for (table,) in self.conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
         return json.dumps([rows, self.events, self.cards.views([self.turn])], default=str)
@@ -110,11 +100,9 @@ async def test_a_key_goes_straight_to_the_vault_and_its_task_resumes_once(tmp_pa
     result, card = await rig.save(card)
     assert result["saved"] and (card.state, card.resumed, card.attempts) == ("resumed", True, 1)
     assert rig.resume.calls == [(rig.turn, 1)]
-    # A bare token in an Authorization header is a bearer; the vault holds it under the connection's own name.
     assert rig.vault.get(secret_name(server, "header", "Authorization")) == "Bearer " + rig.key
     assert rig.vault.writes == [secret_name(server, "header", "Authorization")]
     assert rig.hub.missing_secrets(server)[1] == []
-    # Nothing but the vault holds it: not a row, a notification, a view, a reply or a log line.
     seen = rig.everything() + json.dumps(result) + caplog.text + json.dumps(await rig.router.call("toolsets.list", {}))
     assert rig.key not in seen
     assert ("agent.turn", {"turn_id": rig.turn, "member_id": 0}) in rig.events
@@ -159,15 +147,14 @@ async def test_a_failed_resume_leaves_the_key_saved_and_a_retry_does_not_ask_aga
     (card,) = rig.show("Weather", done=[("Weather/earlier", "d0")])
     result, card = await rig.save(card)
     assert (card.state, card.error, card.resumed, card.attempts) == ("saved", "resume_failed", False, 1)
-    assert set(card.done) == {("Weather/earlier", "d0"), ("Weather/post", "d1")}  # the attempt's own work is not redone
-    assert rig.hub.missing_secrets(server)[1] == []  # the key is saved all the same
+    assert set(card.done) == {("Weather/earlier", "d0"), ("Weather/post", "d1")}
+    assert rig.hub.missing_secrets(server)[1] == []
     retried = await rig.router.call("integrations.card_resume", {"id": card.id})
     await rig.cards.idle()
     card = rig.cards.store.get(card.id)
     assert retried["resumed"] and (card.state, card.error, card.attempts) == ("resumed", "", 2)
     assert rig.resume.calls == [(rig.turn, 1), (rig.turn, 2)]
-    assert rig.vault.writes == [secret_name(server, "header", "Authorization")]  # the key was asked for once
-    # A retry on a card that resumed is nothing.
+    assert rig.vault.writes == [secret_name(server, "header", "Authorization")]
     assert not (await rig.router.call("integrations.card_resume", {"id": card.id}))["resumed"]
     assert len(rig.resume.calls) == 2
 
@@ -196,14 +183,12 @@ async def test_a_retry_on_a_card_that_never_failed_resumes_nothing(tmp_path, con
 async def test_cancel_expiry_and_stop_never_resume(tmp_path, conn):
     rig = Rig(tmp_path, conn)
     server = await rig.connection()
-    # Stop: the turn's session is stopped while its card waits.
     (card,) = rig.show("Weather")
     rig.cards.cancel_session("s")
     assert rig.cards.store.get(card.id).state == "cancelled"
     result, card = await rig.save(card)
     assert not result["saved"] and card.state == "cancelled"
     assert rig.vault.writes == [] and rig.resume.calls == []
-    # Expiry: a card whose time ran out is refused.
     turn = rig.new_turn("t")
     (late,) = rig.show("Weather", turn=turn)
     rig.now[0] += 24 * 3600 * 1000
@@ -219,12 +204,11 @@ async def test_a_saved_card_that_waits_for_another_expires_or_is_stopped_without
     server = await rig.connection("Weather", headers=("Authorization", "X-Org"))
     first, second = rig.show(server)
     _, first = await rig.save(first)
-    assert first.state == "saved" and rig.resume.calls == []  # the turn still waits for the other key
+    assert first.state == "saved" and rig.resume.calls == []
     rig.cards.cancel_session("s")
     assert [card.state for card in rig.cards.cards_of(rig.turn)] == ["cancelled", "cancelled"]
     result, second = await rig.save(second)
     assert not result["saved"] and rig.resume.calls == []
-    # Expiry takes the same card.
     other = await rig.connection("Maps", headers=("Authorization", "X-Org"))
     turn = rig.new_turn("t")
     one, two = rig.show(other, turn=turn)
@@ -238,7 +222,7 @@ async def test_a_turn_with_two_keys_resumes_once_when_both_are_saved(tmp_path, c
     server = await rig.connection("Weather", headers=("Authorization", "X-Org"))
     first, second = rig.show("Weather")
     assert (first.secret, second.secret) == ("Authorization", "X-Org")
-    assert [c.id for c in rig.show("Weather")] == [first.id, second.id]  # a task asks once
+    assert [c.id for c in rig.show("Weather")] == [first.id, second.id]
     _, first = await rig.save(first)
     assert rig.resume.calls == []
     _, second = await rig.save(second)
@@ -260,12 +244,10 @@ async def test_a_card_fills_only_a_slot_a_connection_declares(tmp_path, conn):
     rig = Rig(tmp_path, conn)
     server = await rig.connection()
     vault_names = rig.vault.names()
-    # The model names a connection, never a place in the vault.
     for reference in ("connectors:composio:key", "Raphael plugin", "openrouter", server + ":header:Authorization", ""):
         with pytest.raises(LookupError):
             rig.show(reference)
     assert rig.vault.names() == vault_names and rig.cards.store.for_turns([rig.turn]) == {}
-    # Nothing is missing once the key is there: no card.
     rig.vault.set(secret_name(server, "header", "Authorization"), "kept")
     assert rig.show("Weather") == []
 
@@ -291,7 +273,7 @@ async def test_a_value_the_vault_cannot_hold_fails_and_can_be_typed_again(tmp_pa
     assert not result["saved"] and (card.state, card.error) == ("failed", error)
     assert rig.vault.get(secret_name(server, "header", "Authorization")) is None and rig.resume.calls == []
     assert value.strip() == "" or value not in rig.everything()
-    result, card = await rig.save(card)  # typed again
+    result, card = await rig.save(card)
     assert result["saved"] and card.state == "resumed"
 
 
@@ -353,7 +335,6 @@ async def test_a_resume_cut_off_by_a_restart_leaves_the_key_saved_and_interrupte
     restarted = SecretCardStore(conn, lambda: 2)
     card = restarted.get(card.id)
     assert (card.state, card.error) == ("saved", "interrupted") and not card.resumed
-    # Nothing resumed by itself; a retry does, once.
     assert rig.resume.calls == []
     assert restarted.claim_resume(rig.turn) and not restarted.claim_resume(rig.turn)
 
@@ -374,13 +355,12 @@ async def test_the_roster_says_a_connection_needs_its_secret_after_a_call_found_
         def primary_id():
             return 0
     assert [app["state"] for app in snapshot(Team, 0, "en").apps] == ["unchecked"]
-    rig.hub._failure[server] = "missing_secret"  # what a call that found the key missing leaves
+    rig.hub._failure[server] = "missing_secret"
     (app,) = snapshot(Team, 0, "en").apps
     assert (app["id"], app["state"]) == (server, "needs_secret")
     (card,) = rig.show(server)
     await rig.save(card)
     assert [app["state"] for app in snapshot(Team, 0, "en").apps] == ["unchecked"]
-    # The production connector fails a connection with a declared secret that has no value.
     connector = McpConnector(MemoryVault())
     config = rig.hub._config.get(server)
     with pytest.raises(McpFailure) as raised:
@@ -402,13 +382,10 @@ async def test_the_cards_of_a_deleted_turn_go_with_it(tmp_path, conn):
 
 
 def test_a_failed_call_shows_the_model_its_kind_not_null():
-    # A CLI brain is shown a call's content when there is any: a failure with no data must not read "null",
-    # or the brain never learns that a connection's tool failed with missing_secret and cannot ask for the key.
     from raphael_core.agent.service import AgentService
     from raphael_core.agent.tools import ToolResult
 
     failed = AgentService._loop_result(ToolResult("weather__forecast", False, None, error="missing_secret"))
     assert (failed.ok, failed.kind, failed.content) == (False, "missing_secret", "")
-    # A call that succeeded with no data, and one that failed with some, read as they always did.
     assert AgentService._loop_result(ToolResult("weather__forecast", True, None)).content == "null"
     assert json.loads(AgentService._loop_result(ToolResult("weather__forecast", False, {"why": "x"}, error="tool_error")).content) == {"why": "x"}

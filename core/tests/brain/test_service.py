@@ -1,11 +1,3 @@
-"""Tests for the brain's RPC service.
-
-No test touches the network: the OpenRouter client is a FakeClient that answers as told (the last
-section uses the real client on an httpx.MockTransport), the key store is a MemoryKeyStore (or a
-broken one), and the stores are real ones on an in-memory database. Every call goes through a
-Router, the way the device side makes it.
-"""
-
 import asyncio
 import json
 import logging
@@ -83,10 +75,8 @@ async def test_incomplete_transcript_keeps_gap_marker_in_paste_and_history(
     result = await finalize(
         router, raw_text=f"Before. {marker} After.", incomplete=True, ui_language=language,
     )
-    # A Latin full stop may close an abbreviation, so it is the model's to leave out (R-DICT-STOP-01).
     assert result["text"] == f"Before. {marker} After."
     assert result["fallback_reason"] == "incomplete_stt"
-    # Each heard region is cleaned on its own, however short; the marker never reaches the model.
     assert [call["user"] for call in fake_client.calls] == [
         "<transcript>\nBefore.\n</transcript>", "<transcript>\nAfter.\n</transcript>",
     ]
@@ -126,8 +116,6 @@ async def test_incomplete_speech_cleans_heard_regions_without_showing_a_gap_to_t
     assert latest["fallback_reason"] == "incomplete_stt" and latest["cost_usd"] > 0
 
 
-# R-DICT-CLEAN-01: which word is a filler or a correction cue depends on the language, so nothing
-# but the model decides that a dictation is clean: no sentence is short enough to skip it.
 @pytest.mark.parametrize("text", [
     "Hello world.", "明天見。", "Is this ready?", "準備好了！",
     "Um I think so.", "Uh yes.", "嗯我覺得可以。", "呃好啊。", "那個我覺得可以。",
@@ -143,8 +131,6 @@ async def test_every_dictation_however_short_goes_to_the_model(router, fake_clie
     assert (await router.call("history.latest", {}))["item"]["model"] == "google/gemini-3.1-flash-lite"
 
 
-# What speech-to-text wrote for the dictionary word 「pinebot」,
-# in sentences short and clear enough for the shortcut, which pasted them as they were heard.
 @pytest.mark.parametrize("text", [
     "像是Pinebox這樣子區分開來嗎？",
     "你這邊就是跟Pine Bus一樣。",
@@ -177,8 +163,6 @@ async def test_a_short_sentence_that_spells_the_dictionary_right_names_no_mishea
 async def test_a_correction_is_kept_as_a_form_and_the_next_dictation_respells_it(
     router, fake_client, keys
 ):
-    # R-LEARN-FORM-01: the first correction keeps its form (evidence, shown on the page, a hint for
-    # the models) and no rule yet; the paste writes the word in Chinese text, where it is on record.
     keys.set(KEY)
     await router.call("dictionary.add", {"word": "claude"})
     learned = await router.call("dictionary.learn", {"corrections": [{"word": "claude", "misheard": "Cloud"}]})
@@ -207,7 +191,6 @@ async def test_uncertain_short_text_still_uses_cleanup(router, fake_client, keys
 
 
 def completion(data, cost=0.0002, model="google/gemini-3.1-flash-lite"):
-    """A Completion carrying `data`, as the client returns it."""
     return Completion(
         data=data,
         model=model,
@@ -219,9 +202,6 @@ def completion(data, cost=0.0002, model="google/gemini-3.1-flash-lite"):
 
 
 def echo(fake_client):
-    """Make the cleanup model of `fake_client` hand back each transcript as it was sent, so that a
-    test sees what reached the model and what the brain did with the reply."""
-
     async def complete_json(**kwargs):
         fake_client.calls.append(kwargs)
         heard = kwargs["user"].removeprefix("<transcript>\n").removesuffix("\n</transcript>")
@@ -231,14 +211,6 @@ def echo(fake_client):
 
 
 class FakeClient:
-    """Stands in for OpenRouterClient.
-
-    `complete_json` raises `next_error` if there is one, else returns `next_completion`.
-    `key_info` waits `key_info_delay` seconds, then raises `key_info_error` if there is one, else
-    returns `key_info_result`. The calls are kept: the keyword arguments of each `complete_json`
-    in `calls` and the `key` argument of each `key_info` in `key_info_calls`.
-    """
-
     def __init__(self):
         self.next_completion = None
         self.next_error = None
@@ -252,7 +224,7 @@ class FakeClient:
         )
         self.key_info_error = None
         self.key_info_delay = 0.0
-        self.key_info_hook = None  # called with the key as soon as a check starts
+        self.key_info_hook = None
         self.calls = []
         self.key_info_calls = []
 
@@ -274,8 +246,6 @@ class FakeClient:
 
 
 class BrokenKeyStore:
-    """A key store whose vault fails, with an error message that holds the key."""
-
     def get(self):
         raise RuntimeError(f"vault locked; the key is {SECRET}")
 
@@ -293,8 +263,6 @@ class BrokenKeyStore:
 
 
 class Clock:
-    """The brain's clock, which a test can move."""
-
     def __init__(self, now_ms=NOW_MS):
         self.now_ms = now_ms
 
@@ -319,7 +287,6 @@ def clock():
 
 @pytest.fixture
 async def make_brain(conn, fake_client, keys, clock):
-    """`make_brain(**overrides)` is a Brain on the fakes and the database above."""
     SettingsStore(conn).set("cleanup_model", "openai/gpt-6-luna")
     brains = []
 
@@ -345,7 +312,6 @@ def router(make_brain):
 
 
 async def finalize(router, raw_text="你好", **overrides):
-    """brain.finalize_dictation with plausible values for what the test does not care about."""
     params = {
         "raw_text": raw_text,
         "audio_seconds": 1.0,
@@ -357,23 +323,18 @@ async def finalize(router, raw_text="你好", **overrides):
 
 
 def seed_history(conn, count, start_ms=1_000):
-    """`count` history rows, one millisecond apart: "第0句" (oldest) and so on."""
     store = HistoryStore(conn)
     for i in range(count):
         store.add(item(created_at_ms=start_ms + i, text=f"第{i}句", raw_text=f"原{i}"))
 
 
 def dismiss(conn, word):
-    """Dismiss `word` the one way the user can: by deleting it after it was learned."""
     store = DictionaryStore(conn)
     store.delete(store.add(word, source="learned").id)
 
 
 def assert_no_traceback_logged(caplog):
     assert all(record.exc_info is None for record in caplog.records), "a traceback was logged"
-
-
-# --- the basics: a dictation, the key, the status and a setting -----------------------------------
 
 
 async def test_finalize_cleans_normalizes_and_saves(router, fake_client, keys):
@@ -434,14 +395,8 @@ async def test_settings_set_rejects_bad_value(router):
     assert e.value.code == INVALID_PARAMS
 
 
-# --- the contract -------------------------------------------------------------------------------
-
-
 def test_registers_every_method_of_the_contract(router):
     assert router.methods() == sorted(METHODS)
-
-
-# --- brain.finalize_dictation -------------------------------------------------------------------
 
 
 async def test_finalize_result_and_history_row(router, fake_client, keys):
@@ -510,9 +465,6 @@ async def test_finalize_without_key_saves_the_raw_text(router, fake_client):
 async def test_finalize_gives_the_model_the_text_as_heard_with_the_replacements(
     router, fake_client, keys
 ):
-    # The model reads the speech-to-text result without OpenCC's conversion, so that it is not
-    # fed conversion errors; the dictionary's replacements are applied all the same. The raw text
-    # that is saved and pasted on a fallback is converted as before.
     keys.set(KEY)
     await router.call("dictionary.add", {"word": "拉斐爾", "misheard": ["拉菲爾"]})
     fake_client.next_completion = completion({"text": "拉斐爾你好，這是測試。"})
@@ -522,8 +474,6 @@ async def test_finalize_gives_the_model_the_text_as_heard_with_the_replacements(
 
 
 async def test_finalize_does_not_feed_the_model_opencc_errors(router, fake_client, keys):
-    # s2twp turns 就是只要 into 就是隻要: that is what the raw text says, not what the model reads,
-    # and the model's Traditional Chinese is not run through s2twp again.
     keys.set(KEY)
     fake_client.next_completion = completion({"text": "只要按 Alt 就可以觸發。"})
     r = await finalize(router, "就是只要按O S就可以触发")
@@ -564,8 +514,6 @@ async def test_a_fallback_after_the_call_pastes_the_converted_raw_text(router, f
     ],
 )
 async def test_a_short_text_without_a_key_pastes_and_saves_traditional_speech_as_it_is(router, spoken):
-    # No key: the text that is pasted is the speech-to-text result. It is Traditional Chinese
-    # already, and OpenCC over the whole sentence would write 隻要, 幹擾 and 釋出 into it.
     r = await finalize(router, spoken)
     assert (r["cleaned"], r["fallback_reason"]) == (False, "no_key")
     assert r["text"] == spoken.removesuffix("。")
@@ -585,7 +533,7 @@ async def test_a_fallback_drops_the_obvious_stutters_but_the_history_keeps_the_r
 
 async def test_every_kind_of_fallback_drops_the_stutters(router, fake_client, keys):
     keys.set(KEY)
-    fake_client.next_completion = completion({"text": "台北。"})  # an answer: suspicious
+    fake_client.next_completion = completion({"text": "台北。"})
     r = await finalize(router, "台灣的首都，首都是哪裡")
     assert (r["fallback_reason"], r["text"]) == ("suspicious", "台灣的首都是哪裡")
     fake_client.next_error = OpenRouterError(0, "network", "offline")
@@ -624,11 +572,6 @@ async def test_finalize_accepts_any_number_for_the_times_and_no_target_app(route
     assert (row["audio_seconds"], row["stt_ms"], row["target_app"]) == (2.0, 313, None)
 
 
-# After the model has answered, the text is normalized once more. The model is told to write
-# Traditional Chinese, so a Japanese text is trusted to be right; it would be corrupted otherwise:
-# OpenCC turns the kanji-only line 学校 into 學校.
-
-
 async def test_cleaned_chinese_is_converted_to_taiwan_traditional(router, fake_client, keys):
     keys.set(KEY)
     fake_client.next_completion = completion({"text": "明天下午三点开会。"})
@@ -640,8 +583,6 @@ async def test_cleaned_chinese_is_converted_to_taiwan_traditional(router, fake_c
 async def test_a_cleaned_list_keeps_its_line_breaks_in_the_text_and_the_history(
     router, fake_client, keys
 ):
-    # The conversion of leftover Simplified Chinese and the replacements work line by line;
-    # the lead-in, the blank line and the items reach the paste and the history as written.
     keys.set(KEY)
     await router.call("dictionary.add", {"word": "拉斐爾", "misheard": ["拉菲爾"]})
     fake_client.next_completion = completion(
@@ -677,8 +618,6 @@ async def test_replacements_apply_to_cleaned_text_that_has_hiragana(router, fake
 
 
 async def test_fallback_text_is_not_normalized_a_second_time(router):
-    # The text pasted when there is no cleanup is the normalized raw text as it is. A rule whose
-    # word holds its own misheard form would add its word again on a second pass.
     await router.call("dictionary.add", {"word": "Claude Code", "misheard": ["Claude"]})
     r = await finalize(router, "用Claude寫程式")
     assert r["cleaned"] is False
@@ -698,13 +637,7 @@ async def test_finalize_still_answers_when_the_history_cannot_be_written(
     assert "你好" not in caplog.text
 
 
-# --- a dictation that is cancelled while its text is cleaned ------------------------------------
-# The request to the model is made, so it is paid for; the text is not kept, or it would be the
-# latest dictation, which "paste last" pastes, and it would be counted in the statistics.
-
-
 def gated(fake_client):
-    """Make the fake model wait until the test lets it answer; returns (entered, open_gate)."""
     entered, gate = asyncio.Event(), asyncio.Event()
     answer = fake_client.complete_json
 
@@ -723,7 +656,7 @@ async def test_a_dictation_cancelled_while_it_is_cleaned_is_paid_for_and_not_kep
 ):
     keys.set(KEY)
     fake_client.next_completion = completion({"text": "早安，你好嗎。"}, cost=0.0004)
-    await finalize(router, "早安你好嗎", session_id="s0")  # the dictation "paste last" should find
+    await finalize(router, "早安你好嗎", session_id="s0")
     fake_client.next_completion = completion({"text": "你好嗎我很好。"}, cost=0.0004)
     entered, open_gate = gated(fake_client)
     pending = asyncio.create_task(finalize(router, "你好嗎我很好", session_id="s1", purpose=purpose))
@@ -777,7 +710,6 @@ async def test_a_cancel_that_comes_too_late_or_never_matched_keeps_nothing_back(
     assert isinstance(done["id"], int)
     assert await router.call("brain.cancel_dictation", {"session_id": "s1"}) == {}
     assert await router.call("brain.cancel_dictation", {"session_id": "never-seen"}) == {}
-    # The late cancel is forgotten: the same id, used again, is kept.
     again = await finalize(router, "你好嗎我很好", session_id="s1")
     assert isinstance(again["id"], int)
     assert len((await router.call("history.list", {}))["items"]) == 2
@@ -803,8 +735,6 @@ async def test_a_cancelled_dictation_logs_how_many_not_what(router, fake_client,
     assert any("cancelled" in record.getMessage() for record in caplog.records)
 
 
-# --- parameters ---------------------------------------------------------------------------------
-
 FIN = "brain.finalize_dictation"
 GOOD = {"raw_text": "你好", "audio_seconds": 1.0, "stt_ms": 10, "target_app": None}
 
@@ -813,10 +743,6 @@ def without(params, name):
     return {key: value for key, value in params.items() if key != name}
 
 
-# Each of these is wrong in exactly one way. The brain must answer INVALID_PARAMS, and must not let
-# an AttributeError or an OverflowError reach the router, which would call that INTERNAL_ERROR.
-# Some are caught by the brain's own checks; others are what a store refuses (a blank word, an
-# unknown setting, a bool for a number: ValueError, KeyError and TypeError).
 BAD_PARAMS = [
     (FIN, {}, "finalize: nothing"),
     (FIN, {**GOOD, "raw_text": 5}, "finalize: raw_text number"),
@@ -903,9 +829,6 @@ async def test_optional_params_may_be_null(router, conn):
     assert added["entry"]["misheard"] == []
 
 
-# --- history ------------------------------------------------------------------------------------
-
-
 async def test_history_list_defaults_to_50_and_clamps_to_200(router, conn):
     seed_history(conn, 205)
     assert len((await router.call("history.list", {}))["items"]) == 50
@@ -916,7 +839,6 @@ async def test_history_list_defaults_to_50_and_clamps_to_200(router, conn):
 
 @pytest.mark.parametrize("limit", [0, -1, -100])
 async def test_history_list_never_means_everything(router, conn, limit):
-    # SQLite reads LIMIT -1 as "no limit".
     seed_history(conn, 5)
     assert len((await router.call("history.list", {"limit": limit}))["items"]) == 1
 
@@ -929,7 +851,7 @@ async def test_history_list_is_newest_first_and_filters_and_pages(router, conn):
 
     assert await texts() == [f"第{i}句" for i in (4, 3, 2, 1, 0)]
     assert await texts(query="第3") == ["第3句"]
-    assert await texts(query="原1") == ["第1句"]  # the query looks at the raw text too
+    assert await texts(query="原1") == ["第1句"]
     assert await texts(before_ms=1_003, limit=2) == ["第2句", "第1句"]
     assert await texts(after_ms=1_003) == ["第4句", "第3句"]
     assert await texts(after_ms=1_001, before_ms=1_004) == ["第3句", "第2句", "第1句"]
@@ -952,9 +874,6 @@ async def test_history_clear_deletes_every_item_and_counts_them(router, conn):
     assert await router.call("history.clear", {}) == {"deleted": 0}
 
 
-# --- dictionary ---------------------------------------------------------------------------------
-
-
 async def test_dictionary_add_list_delete(router):
     added = await router.call("dictionary.add", {"word": "拉斐爾", "misheard": ["拉菲爾"]})
     entry = added["entry"]
@@ -967,7 +886,7 @@ async def test_dictionary_add_list_delete(router):
     other = (await router.call("dictionary.add", {"word": "Tailscale"}))["entry"]
     assert other["misheard"] == [] and other["id"] != entry["id"]
     listed = await router.call("dictionary.list", {})
-    assert [e["word"] for e in listed["entries"]] == ["Tailscale", "拉斐爾"]  # newest first
+    assert [e["word"] for e in listed["entries"]] == ["Tailscale", "拉斐爾"]
     assert set(listed["entries"][0]) == {"id", "word", "misheard", "source", "heard"}
     assert await router.call("dictionary.delete", {"id": entry["id"]}) == {"deleted": True}
     assert await router.call("dictionary.delete", {"id": entry["id"]}) == {"deleted": False}
@@ -994,7 +913,6 @@ async def test_dictionary_learn_adds_the_corrected_words(router):
         },
     )
     assert learned == {"learned": ["手機", "Typepad"]}
-    # The words are terms now; the forms are only hints until the pairs are seen again.
     entries = (await router.call("dictionary.list", {}))["entries"]
     assert {(e["word"], tuple(e["misheard"]), e["source"]) for e in entries} == {
         ("手機", (), "learned"),
@@ -1009,9 +927,9 @@ async def test_dictionary_learn_reports_only_what_changed(router, conn):
         "dictionary.learn",
         {
             "corrections": [
-                {"word": "手機", "misheard": "首機"},  # known already
-                {"word": "Typepad", "misheard": "type pad"},  # dismissed
-                {"word": "手機", "misheard": "手雞"},  # a new form of a known word
+                {"word": "手機", "misheard": "首機"},
+                {"word": "Typepad", "misheard": "type pad"},
+                {"word": "手機", "misheard": "手雞"},
             ]
         },
     )
@@ -1032,13 +950,10 @@ async def learn(router, word, misheard, *more):
 
 
 async def test_dictionary_list_shows_the_forms_a_correction_saved(router):
-    # A correction of a known word saves how it was heard: the page shows it at once, before the
-    # pair is a replacement rule.
     await router.call("dictionary.add", {"word": "pinebot"})
     assert await learn(router, "pinebot", "Pinebox") == {"learned": ["pinebot"]}
     [entry] = (await router.call("dictionary.list", {}))["entries"]
     assert (entry["word"], entry["misheard"], entry["heard"]) == ("pinebot", [], ["Pinebox"])
-    # Seen again, it is a rule, and listed once, as a rule.
     await learn(router, "pinebot", "Pinebox")
     [entry] = (await router.call("dictionary.list", {}))["entries"]
     assert (entry["misheard"], entry["heard"]) == (["Pinebox"], [])
@@ -1058,7 +973,7 @@ async def test_a_single_name_correction_adds_the_term_and_repeated_forms_are_not
     assert await learn(router, "CedarDesk", "Cedar Disk") == {"learned": ["CedarDesk"]}
     entry = (await router.call("dictionary.list", {}))["entries"][0]
     assert entry["word"] == "CedarDesk" and entry["source"] == "learned"
-    assert entry["misheard"] == []  # First sighting is already a term, without a risky rule.
+    assert entry["misheard"] == []
     assert await learn(router, "CedarDesk", "Cedar Disk") == {
         "learned": ["CedarDesk"], "rules": ["CedarDesk"]
     }
@@ -1092,8 +1007,6 @@ async def test_dictionary_learn_withdraws_a_rule_the_user_changes_back(router):
 async def test_a_pair_that_is_no_rule_does_not_rewrite_what_is_dictated(
     router, fake_client, keys
 ):
-    # Learning the correction 轉錄 for 轉入 must not turn a right 轉入 into 轉錄, however often
-    # it is seen, and "cloud" is Claude's only when the same correction comes twice.
     for _ in range(3):
         assert await learn(router, "轉錄", "轉入") == {"learned": ["轉錄"]}
     await learn(router, "Claude", "cloud")
@@ -1112,18 +1025,13 @@ async def test_the_hints_of_the_dictionary_reach_the_cleanup_prompt(router, fake
     await learn(router, "手機", "首機")
     await finalize(router, "好，用 cloud 寫，拉菲爾的首機")
     system = fake_client.calls[0]["system"]
-    # A rule has written the word already, and no form of it is left in the transcript to name.
     assert "- 拉斐爾" not in system
     assert "- Claude (often misheard as: cloud)" in system, "a hint is told to the model like a rule"
     assert "- 手機 (often misheard as: 首機)" in system
-    # The words learned come newest first.
     assert system.index("- 手機") < system.index("- Claude")
 
 
 async def test_dictionary_learn_learns_even_if_an_older_version_saved_learning_off(router, conn):
-    # The switch is the app's device setting now (`auto_learn`): the app asks only while it is on.
-    # A database from a version with the core's old switch may hold it off: that must neither be
-    # offered again nor stop the learning.
     conn.execute("INSERT INTO settings (key, value) VALUES ('learn_corrections', 'false')")
     assert "learn_corrections" not in (await router.call("settings.get", {}))["settings"]
     learned = await router.call(
@@ -1137,13 +1045,6 @@ async def test_dictionary_learn_does_not_log_the_words(router, caplog):
     caplog.set_level(logging.DEBUG)
     await router.call("dictionary.learn", {"corrections": [{"word": "手機", "misheard": "首機"}]})
     assert "手機" not in caplog.text and "首機" not in caplog.text
-
-
-# --- what puts a word in the dictionary ----------------------------------------------------------
-#
-# A word joins the dictionary when the user adds or imports it, or when they corrected it in a
-# pasted dictation (`dictionary.learn`). Never because it is said often: a word that speech-to-text
-# writes right every time needs no entry.
 
 
 async def test_a_word_said_ten_times_right_is_never_added(router, conn):
@@ -1165,8 +1066,6 @@ async def test_a_corrected_word_is_added_once_with_its_misheard_form(router, con
     assert await learn(router, "Tailscale", "tail scale") == {"learned": ["Tailscale"]}
     entries = (await router.call("dictionary.list", {}))["entries"]
     assert [(e["word"], e["source"]) for e in entries] == [("Tailscale", "learned")]
-    # The misheard form is kept with the word: a hint for the cleanup model from the first
-    # sighting, a replacement rule from the second.
     assert DictionaryStore(conn).hint_forms() == [("tail scale", "Tailscale")]
     assert await learn(router, "Tailscale", "tail scale") == {
         "learned": ["Tailscale"],
@@ -1184,9 +1083,6 @@ async def test_retyping_the_same_word_is_no_correction(router, conn):
     assert DictionaryStore(conn).hint_forms() == []
 
 
-# --- settings -----------------------------------------------------------------------------------
-
-
 async def test_settings_get_and_set_round_trip(conn, fake_client, keys):
     router = routed(Brain(conn, fake_client, keys))
     assert await router.call("settings.get", {}) == {"settings": DEFAULTS}
@@ -1194,19 +1090,16 @@ async def test_settings_get_and_set_round_trip(conn, fake_client, keys):
     expected = {**DEFAULTS, "languages": ["ja-JP", "en-GB"]}
     assert after == {"settings": expected}
     assert (await router.call("settings.get", {}))["settings"] == expected
-    # A whole number is a valid float setting.
     limit = await router.call("settings.set", {"key": "monthly_limit_usd", "value": 5})
     assert limit["settings"]["monthly_limit_usd"] == 5.0
 
 
 async def test_no_monthly_limit_is_null_in_the_settings_and_in_the_status(conn, fake_client, keys):
     router = routed(Brain(conn, fake_client, keys))
-    # A new install has no limit, and the status says so the same way.
     assert (await router.call("settings.get", {}))["settings"]["monthly_limit_usd"] is None
     assert (await router.call("status.get", {}))["spend"]["limit_usd"] is None
     await router.call("settings.set", {"key": "monthly_limit_usd", "value": 30})
     assert (await router.call("status.get", {}))["spend"]["limit_usd"] == 30.0
-    # 不設上限 in Settings › 用量 stores null again.
     cleared = await router.call("settings.set", {"key": "monthly_limit_usd", "value": None})
     assert cleared["settings"]["monthly_limit_usd"] is None
     assert (await router.call("status.get", {}))["spend"]["limit_usd"] is None
@@ -1230,9 +1123,7 @@ async def test_an_invalid_selection_of_languages_is_invalid_params(router, value
 async def test_the_assistants_settings_are_in_settings_get_and_can_be_set(router):
     settings = (await router.call("settings.get", {}))["settings"]
     assert (settings["agent_model"], settings["agent_city"]) == ("", "")
-    assert "agent_router" not in settings  # Jev always routes: there is no choice to show
-    # Before OpenRouter's list of models has been read, the model is one of Raphael's own
-    # (test_model_choice.py has the rest).
+    assert "agent_router" not in settings
     for key, value in [("agent_model", "anthropic/claude-haiku-5.5"), ("agent_city", "東京")]:
         settings = (await router.call("settings.set", {"key": key, "value": value}))["settings"]
         assert settings[key] == value
@@ -1266,13 +1157,9 @@ async def test_languages_list_gives_the_groups_and_their_variants(router):
     assert json.loads(json.dumps(result)) == result
 
 
-# --- the Chinese of the chosen variant ------------------------------------------------------------
-
-
 async def test_finalize_writes_mainland_simplified_for_zh_cn(router, fake_client, keys):
     keys.set(KEY)
     await router.call("settings.set", {"key": "languages", "value": ["zh-CN", "en-US"]})
-    # The model leaves a Traditional word in its reply: it is made Simplified.
     fake_client.next_completion = completion({"text": "这个软件很好用，我們明天開會。"})
     r = await finalize(router, "這個軟件很好用 我们明天开会")
     assert r["raw_text"] == "这个软件很好用 我们明天开会"
@@ -1294,8 +1181,8 @@ async def test_finalize_writes_hong_kong_traditional_for_zh_hk(router, fake_clie
     await router.call("settings.set", {"key": "languages", "value": ["zh-HK"]})
     fake_client.next_completion = completion({"text": "就是只要打开這個软件。"})
     r = await finalize(router, "就是只要打开这个软件")
-    assert r["raw_text"] == "就是隻要打開這個軟件"  # s2hk alone, as for Taiwan
-    assert r["text"] == "就是只要打開這個軟件"  # 只要 stays: only the Simplified words change
+    assert r["raw_text"] == "就是隻要打開這個軟件"
+    assert r["text"] == "就是只要打開這個軟件"
     assert "Hong Kong usage" in fake_client.calls[0]["system"]
 
 
@@ -1307,23 +1194,16 @@ async def test_without_chinese_nothing_is_converted(router, fake_client, keys):
     assert (r["raw_text"], r["text"]) == ("这个 colour", "这个 colour.")
 
 
-# --- brain.normalize_transcript -----------------------------------------------------------------
-#
-# What the voice assistant is asked: the transcript with the dictionary's replacements and the
-# Chinese of the chosen variant, and nothing else.
-
-
 async def normalize(router, raw_text):
     return await router.call("brain.normalize_transcript", {"raw_text": raw_text})
 
 
 async def test_normalize_applies_the_replacements_and_the_chinese_script(router):
     await router.call("dictionary.add", {"word": "拉斐爾", "misheard": ["拉菲爾"]})
-    assert await normalize(router, "拉菲爾 打开软件") == {"text": "拉斐爾 開啟軟體"}  # Taiwan usage
+    assert await normalize(router, "拉菲爾 打开软件") == {"text": "拉斐爾 開啟軟體"}
 
 
 async def test_normalize_leaves_traditional_chinese_alone(router):
-    # s2twp over a Traditional sentence would turn 只要 into 隻要.
     assert await normalize(router, "只要你打開這個軟體") == {"text": "只要你打開這個軟體"}
 
 
@@ -1332,7 +1212,7 @@ async def test_normalize_leaves_traditional_chinese_alone(router):
     [
         (["zh-CN"], "这个软件"),
         (["zh-HK"], "這個軟件"),
-        (["en-GB"], "這個软件"),  # no Chinese chosen: nothing is converted
+        (["en-GB"], "這個软件"),
         (["ja-JP"], "這個软件"),
     ],
 )
@@ -1345,7 +1225,7 @@ async def test_normalize_follows_the_chinese_variant_of_the_languages_setting(
 
 async def test_normalize_of_nothing_is_nothing(router):
     assert await normalize(router, "") == {"text": ""}
-    assert await normalize(router, "  ") == {"text": "  "}  # the words are not trimmed here
+    assert await normalize(router, "  ") == {"text": "  "}
 
 
 async def test_normalize_asks_no_model_writes_no_history_and_costs_nothing(
@@ -1372,9 +1252,6 @@ async def test_normalize_works_without_a_key_and_over_the_monthly_limit(router, 
     assert await normalize(router, "你好") == {"text": "你好"}
 
 
-# --- secrets ------------------------------------------------------------------------------------
-
-
 async def test_secrets_status_follows_the_key_store(router, keys):
     assert await router.call("secrets.status", {}) == {"has_key": False}
     keys.set(KEY)
@@ -1393,7 +1270,7 @@ async def test_a_valid_key_is_checked_with_itself_and_then_stored(router, fake_c
         "limit_reset": "monthly",
     }
     assert fake_client.key_info_calls == ["sk-or-v1-good"]
-    assert stored_during_check == [None]  # not stored before it was found valid
+    assert stored_during_check == [None]
     assert keys.get() == "sk-or-v1-good"
     assert await router.call("secrets.status", {}) == {"has_key": True}
 
@@ -1420,8 +1297,7 @@ async def test_a_key_that_cannot_be_checked_is_not_stored(router, fake_client, k
     fake_client.key_info_error = OpenRouterError(status, kind, "no")
     r = await router.call("secrets.set_openrouter_key", {"key": "sk-or-v1-new"})
     assert r == {"valid": False, "reason": kind}
-    assert keys.get() == "sk-or-v1-old"  # the key in use stays
-    # Nothing was learned about the key in use, so the status does not change.
+    assert keys.get() == "sk-or-v1-old"
     assert (await router.call("status.get", {}))["openrouter"]["state"] == "unknown"
 
 
@@ -1433,7 +1309,6 @@ async def test_a_key_check_that_hangs_gives_up(make_brain, fake_client, keys):
 
 
 async def test_the_status_says_whether_dictation_can_be_tidied_by_whichever_provider_its_model_has(router, keys):
-    # The window's notice asks for a model only when none can tidy, and names no provider.
     assert (await router.call("status.get", {}))["cleanup_ready"] is False
     keys.set(KEY)
     assert (await router.call("status.get", {}))["cleanup_ready"] is True
@@ -1448,12 +1323,9 @@ async def test_clearing_the_key_forgets_the_status(router, fake_client, keys):
     assert keys.get() is None
     assert await router.call("secrets.status", {}) == {"has_key": False}
     assert (await router.call("status.get", {}))["openrouter"]["state"] == "no_key"
-    keys.set(KEY)  # a key that arrives later starts afresh
+    keys.set(KEY)
     fresh = (await router.call("status.get", {}))["openrouter"]
     assert (fresh["state"], fresh["error"], fresh["key"]) == ("unknown", None, None)
-
-
-# --- the key store fails ------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -1483,8 +1355,6 @@ async def test_a_failing_key_store_is_an_internal_error_without_its_message(
 async def test_a_client_that_breaks_is_an_internal_error_without_its_message(
     router, fake_client, keys, method, params, caplog
 ):
-    # OpenRouterClient fails with OpenRouterError and nothing else; if it ever does, the message
-    # of the bug could hold the key, and neither the log nor the reply may carry it.
     keys.set("sk-or-v1-old")
     fake_client.key_info_error = RuntimeError(f"a bug; the key is {SECRET}")
     caplog.set_level(logging.DEBUG)
@@ -1513,9 +1383,6 @@ async def test_status_reports_a_failing_key_store_as_an_auth_error(conn, fake_cl
     assert (status["openrouter"]["state"], status["openrouter"]["error"]) == ("error", "auth")
     assert set(status) == {"openrouter", "cleanup_ready", "spend", "last"}
     assert status["cleanup_ready"] is False
-
-
-# --- status -------------------------------------------------------------------------------------
 
 
 async def test_data_history_reports_the_whole_count_and_pages_equal_timestamps(router, conn):
@@ -1563,7 +1430,6 @@ async def test_status_is_unknown_until_openrouter_has_been_in_touch(router, fake
         "key": None,
         "usage": None,
     }
-    # The first read returns immediately, before the background key check runs.
     assert fake_client.calls == [] and fake_client.key_info_calls == []
 
 
@@ -1654,7 +1520,7 @@ async def test_check_without_a_key_makes_no_call(router, fake_client):
 async def test_check_asks_openrouter_about_the_stored_key(router, fake_client, keys):
     keys.set(KEY)
     r = await router.call("status.check_openrouter", {})
-    assert fake_client.key_info_calls == [None]  # no key passed: the client reads the stored one
+    assert fake_client.key_info_calls == [None]
     assert (r["state"], r["error"], r["checked_at_ms"]) == ("ok", None, NOW_MS)
     assert isinstance(r["latency_ms"], int)
     assert r["key"] == {
@@ -1686,9 +1552,6 @@ async def test_a_check_that_hangs_gives_up(make_brain, fake_client, keys):
     fake_client.key_info_delay = 5.0
     r = await router.call("status.check_openrouter", {})
     assert (r["state"], r["error"]) == ("error", "timeout")
-
-
-# --- construction -------------------------------------------------------------------------------
 
 
 def test_construction_prunes_history_older_than_the_retention(make_brain, conn):
@@ -1734,18 +1597,7 @@ def test_construction_makes_no_network_call(make_brain, fake_client, keys):
     assert fake_client.calls == [] and fake_client.key_info_calls == []
 
 
-# --- with the real client -----------------------------------------------------------------------
-# The fakes above could drift from OpenRouterClient. These tests wire the brain the way the entry
-# point does (OpenRouterClient(keys.get)) and put a fake OpenRouter behind it, on httpx.
-
-
 class FakeOpenRouter:
-    """The HTTP side of OpenRouter, as a handler for httpx.MockTransport.
-
-    Only `valid_key` is accepted; any other key gets a 401. A chat completion answers with
-    `reply_text`, or fails with `chat_status` if that is not 200.
-    """
-
     def __init__(self, valid_key=KEY):
         self.valid_key = valid_key
         self.reply_text = "你好。"
@@ -1776,7 +1628,6 @@ class FakeOpenRouter:
 
 @pytest.fixture
 async def real_router(conn, keys, clock):
-    """`real_router(handler)` is a router on a brain whose client talks HTTP to `handler`."""
     opened = []
 
     def make(handler):
@@ -1809,7 +1660,6 @@ async def test_real_client_a_key_is_checked_over_http_then_used(real_router, key
     }
     assert keys.get() == "sk-or-v1-good"
 
-    # The key just stored is the one the client sends from now on.
     openrouter.reply_text = "明天下午三點開會。"
     r = await finalize(router, "明天下午三点开会")
     assert (r["cleaned"], r["text"]) == (True, "明天下午三點開會")
@@ -1836,11 +1686,7 @@ async def test_real_client_a_key_that_has_become_invalid_shows_as_an_auth_error(
     assert (checked["state"], checked["error"]) == ("error", "auth")
 
 
-# --- logging ------------------------------------------------------------------------------------
-
-
 async def test_nothing_secret_is_logged_and_no_traceback(router, fake_client, keys, caplog):
-    # The failures below carry the key in their message and in their cause, as a key store's might.
     caplog.set_level(logging.DEBUG)
     error = OpenRouterError(401, "auth", f"rejected {SECRET}")
     error.__cause__ = RuntimeError(f"the key store said {SECRET}")
@@ -1858,9 +1704,6 @@ async def test_nothing_secret_is_logged_and_no_traceback(router, fake_client, ke
     assert_no_traceback_logged(caplog)
     mine = [r for r in caplog.records if r.name == service.logger.name]
     assert any("auth" in r.getMessage() for r in mine), "the failure's kind is logged"
-
-
-# --- history retention while the core runs ------------------------------------------------------
 
 
 async def test_changing_the_retention_prunes_the_history_at_once(router, conn):
@@ -1881,15 +1724,13 @@ async def test_a_retention_that_is_refused_prunes_nothing(router, conn):
 
 async def test_a_core_that_runs_for_days_prunes_once_a_day_when_it_dictates(router, conn, clock):
     store = HistoryStore(conn)
-    # Kept when the brain was made (pruned at NOW_MS): one hour inside the 30 days.
     aging = store.add(item(created_at_ms=NOW_MS - 30 * DAY_MS + 3_600_000))
-    clock.now_ms += 2 * 3_600_000  # now it is past the retention
+    clock.now_ms += 2 * 3_600_000
     await finalize(router)
-    assert store.get(aging) is not None  # less than a day since the last prune: not again yet
+    assert store.get(aging) is not None
     clock.now_ms = NOW_MS + DAY_MS
     await finalize(router)
     assert store.get(aging) is None
-    # The dictation just saved is fresh and stays.
     assert [entry["raw_text"] for entry in (await router.call("history.list", {}))["items"]] == [
         "你好",
         "你好",
@@ -1899,17 +1740,14 @@ async def test_a_core_that_runs_for_days_prunes_once_a_day_when_it_dictates(rout
 async def test_changing_the_retention_starts_the_day_again(router, conn, clock):
     store = HistoryStore(conn)
     clock.now_ms += 12 * 3_600_000
-    await router.call("settings.set", {"key": "history_retention_days", "value": 30})  # prunes
+    await router.call("settings.set", {"key": "history_retention_days", "value": 30})
     aging = store.add(item(created_at_ms=clock.now_ms - 30 * DAY_MS + 3_600_000))
-    clock.now_ms = NOW_MS + DAY_MS + 3_600_000  # a day after the start, not after the change
+    clock.now_ms = NOW_MS + DAY_MS + 3_600_000
     await finalize(router)
     assert store.get(aging) is not None
     clock.now_ms = NOW_MS + 12 * 3_600_000 + DAY_MS
     await finalize(router)
     assert store.get(aging) is None
-
-
-# --- dictionary.import ---------------------------------------------------------------------------
 
 
 async def imported(router, words):
@@ -2051,9 +1889,6 @@ async def test_dictionary_undo_can_release_a_held_token_without_removing_the_bat
     assert [entry["word"] for entry in (await router.call("dictionary.list", {}))["entries"]] == ["Composio"]
 
 
-# --- dictation.tidy: the tidy key (Right Alt+T) ---------------------------------------------------
-
-
 async def tidy(router, text, **overrides):
     return await router.call("dictation.tidy", {"text": text, "target_app": None, **overrides})
 
@@ -2078,7 +1913,6 @@ async def test_tidy_runs_the_dictation_cleanup_with_its_model_dictionary_tone_an
     assert call["user"] == "<transcript>\nask Raphael about it plese\n</transcript>", (
         "the user's own replacement rules are applied, as for a dictation"
     )
-    # paid for like a dictation's cleanup, and never kept as one
     assert [tuple(row) for row in conn.execute("SELECT purpose, cost_usd FROM spend")] == [("cleanup", 0.0003)]
     assert (await router.call("history.latest", {}))["item"] is None
     assert conn.execute("SELECT COUNT(*) FROM history").fetchone()[0] == 0
@@ -2093,7 +1927,6 @@ async def test_a_dictation_is_given_no_addendum_about_typed_text(router, fake_cl
 
 
 async def test_tidy_asks_the_model_even_for_a_short_clean_sentence(router, fake_client, keys):
-    # Written text is tidied however short, as a dictation is cleaned however short.
     keys.set(KEY)
     fake_client.next_completion = completion({"text": "Hello, world."})
     result = await tidy(router, "Hello world.")
@@ -2107,7 +1940,6 @@ async def test_tidy_keeps_what_a_dictation_would_remove_and_the_space_around_the
     keys.set(KEY)
     fake_client.next_completion = completion({"text": "嗯，我們明天開會。"})
     result = await tidy(router, "\n  嗯 我們明天開會。\n\n")
-    # no filler or full stop is removed after the model, and the selection's own edges stay
     assert result["text"] == "\n  嗯，我們明天開會。\n\n"
 
 

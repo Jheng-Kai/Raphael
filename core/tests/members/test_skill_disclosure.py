@@ -1,6 +1,3 @@
-"""A model reaches a skill's files in steps: the index names the skill, its document says what to read next, and the files it
-names are read on demand or run by their path, in the computer the member works in."""
-
 import pytest
 
 from raphael_core.members import skill_library
@@ -24,14 +21,13 @@ async def test_a_plugin_skill_tells_where_its_plugin_is_and_names_what_else_it_h
                  "scripts:", "- scripts/ship.sh", "bin:", "- bin/tool.exe (4.0 KB, binary)"):
         assert line in text, line
     assert "assets/: 2 files, 3.0 MB" in text and "plugin:" in text
-    assert len(text) < 6000  # the large asset is named, never carried
+    assert len(text) < 6000
 
 
 async def test_a_file_of_the_plugin_is_read_by_its_path_in_the_plugin(rig, tmp_path):
     package, root = await plugin_skill(rig, tmp_path)
     assert "scripts/ship.sh" in rig.service.skill_file(0, "ship", "plugin:actions/ship.md")
     assert rig.service.skill_file(0, "ship", "plugin:agents/reviewer.md").endswith("You review releases.")
-    # The path the document gave is as good as the relative one, and so is the one in the member's own computer.
     assert "scripts/ship.sh" in rig.service.skill_file(0, "ship", str(root / "actions" / "ship.md"))
     rig.service.capabilities.guest_library = lambda member: "/home/cua/skills"
     guest = "/home/cua/skills/" + root.name + "/actions/ship.md"
@@ -53,8 +49,6 @@ async def test_a_member_on_docker_is_told_the_path_in_its_own_computer(rig, tmp_
 
 
 async def test_a_member_on_docker_reads_a_skill_though_its_files_are_read_in_a_thread(rig, tmp_path):
-    """The guest path reads the database, whose connection SQLite lets only its own thread use: asked from the thread that
-    reads the files, it failed every skill_read of a member on a Docker computer (ProgrammingError)."""
     import sqlite3
     import threading
 
@@ -72,9 +66,6 @@ async def test_a_member_on_docker_reads_a_skill_though_its_files_are_read_in_a_t
 
 
 async def test_a_slash_skill_sent_on_a_pc_with_docker_computers_loads_instead_of_failing_the_send(rig, tmp_path):
-    """A message calling a skill (/ship …) was loaded in a thread that asked the database for the member's computer:
-    SQLite refused the thread, the error passed every handler and the send failed, so the owner's message vanished from
-    the thread. It loads, and the request goes on with the skill in it."""
     import sqlite3
     import threading
 
@@ -103,15 +94,11 @@ async def test_a_skill_with_scripts_and_references_lists_them_and_knows_its_own_
     place = str(next(path for path in held.iterdir() if (path / "scripts").is_dir()))
     assert f"Run {place}/scripts/make.sh" in text.replace("\\", "/") or f"Run {place.replace(chr(92), '/')}/scripts/make.sh" in text.replace("\\", "/")
     assert "- scripts/make.sh (10 B)" in text and "- assets/chart.bin (4.0 KB, binary)" in text
-    # A reference is named like every other file and read when it is needed (Agent Skills' progressive disclosure).
     assert "- references/style.md (11 B)" in text.split("Files of this skill")[1]
     assert "Style notes" not in text
 
 
 async def test_a_slash_call_names_a_skills_references_and_carries_none_of_them(rig, tmp_path):
-    """Every reference under 8 KB was carried into the message: a skill of forty short references put 280 KB into one turn,
-    more than a Codex member could take. Codex, Claude Code and the Agent Skills format give the document when the skill is
-    used and leave its references to be read when the model needs them."""
     references = {f"references/topic-{index:02}.md": b"Detail. " * 900 for index in range(40)}
     folder = write(tmp_path / "guide", {"SKILL.md": document("guide").encode(), **references})
     await rig.call("skills.library.import", {"source": f"local:{folder}"})

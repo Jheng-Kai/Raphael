@@ -1,5 +1,3 @@
-"""Seat-only owner observations and in-memory relay input routing."""
-
 import asyncio
 import base64
 from types import SimpleNamespace
@@ -35,7 +33,6 @@ async def test_shared_observation_uses_cheap_driver_rows_and_clipped_picture_onl
     observation = await recorder.observe(target)
     assert observation['safe'] and 'window_id=20' in observation['screen']
     assert 'window_id=10' not in observation['screen'] and 'window_id=99' not in observation['screen']
-    # The seat's own panel is listed as the member's own list_windows lists it; the canvas-wide desktop is nobody's.
     assert 'window_id=98' in observation['screen']
     assert '600x400+20+30' in observation['screen']
     assert base64.b64decode(observation['images'][0]['data']) == b'clipped'
@@ -155,7 +152,6 @@ async def test_viewer_publishes_shared_core_recording_and_rechecks_input_authori
     session.expires += 30
     await viewer._teach_core_input('owner', session.revision, message)
     viewer.teaching.input.assert_awaited_once_with('owner', message)
-    # The relay forwards the press after this returns: a recorder that cannot write must not end the owner's control.
     viewer.teaching.input.side_effect = OSError('synthetic full disk')
     await viewer._teach_core_input('owner', session.revision, message)
     assert viewer.teaching.input.await_count == 2

@@ -1,5 +1,3 @@
-"""Computer acceptance contracts: in-memory protocols and injected Docker only."""
-
 import asyncio
 import base64
 from dataclasses import replace
@@ -49,15 +47,12 @@ def server_frame(payload, opcode=2, final=True):
 
 
 class MemoryServer:
-    """Socket-shaped in-process peer. Validates every masked client frame and RFB step."""
-
     def __init__(self, *, refused=False, password="password", failed_auth=False, size=(1280, 900)):
         self.output, self.input = bytearray(), bytearray()
         self.refused, self.password, self.failed_auth, self.size = refused, password, failed_auth, size
         self.upgraded, self.state, self.messages, self.opcodes = False, "banner", [], []
 
     def recv(self, size):
-        # Deliberately split both headers and payloads across reads.
         result = bytes(self.output[:min(size, 3)])
         del self.output[:len(result)]
         return result
@@ -100,7 +95,6 @@ class MemoryServer:
             self.state = "security"
         elif self.state == "security":
             assert payload == b"\x02"
-            # Fixed challenge and a recorded response for the known password "password".
             self.output.extend(server_frame(bytes.fromhex("0123456789abcdef0123456789abcdef")))
             self.state = "challenge"
         elif self.state == "challenge":
@@ -133,7 +127,7 @@ def test_rfb_authentication_uses_image_des_and_known_challenge():
     client = acceptance.Rfb(websocket(server), helper)
     assert client.authenticate("password") == (1280, 900)
     assert called == [bytes.fromhex("0e86ceceeef64e26")]
-    assert 10 in server.opcodes  # Fragmented RFB banner with an interleaved ping.
+    assert 10 in server.opcodes
     client.pointer(688, 876, 1)
     assert server.messages[-1] == struct.pack(">BBHH", 5, 1, 688, 876)
     client.close_window()
@@ -161,7 +155,6 @@ def test_rfb_pixels_keep_spatial_order_when_raw_rectangles_arrive_out_of_order()
             super().sendall(data)
             if self.state == "ready" and self.messages[-1][0] == 3:
                 self.output.clear()
-                # The right tile arrives first, and overlaps the left tile by one column.
                 self.output.extend(server_frame(b"\0\0\0\x02"
                     + struct.pack(">HHHHi", 11, 20, 2, 2, 0) + b"\x44\x55\x66\0" * 4
                     + struct.pack(">HHHHi", 10, 20, 2, 2, 0) + b"\x11\x22\x33\0" * 4))
@@ -257,7 +250,6 @@ async def test_layout_passes_posix_token_and_mark_paths_to_docker_on_windows(tmp
         if command == ["xfconf-query", "-c", "xfce4-panel", "-p", "/panels"]:
             return vm.Result(0, "1")
         if command[-1] == "/panels/panel-1/output-name":
-            # A real one-screen computer has no such property: the layout check must not ask for it.
             return vm.Result(1, "", 'Property "/panels/panel-1/output-name" does not exist on channel "xfce4-panel".')
         raise AssertionError(f"Unexpected guest argv {args}")
     run.docker.runner = runner
@@ -282,9 +274,6 @@ async def test_previous_layer_member_ids_do_not_reuse_the_shared_carry_source():
 
 
 class MemoryDriver:
-    """The driver's end of the product's connection. Like the real one (cua-driver 0.37.0 `describe`), it refuses an
-    argument its schema does not name."""
-
     accepted = {"set_config": {"max_image_dimension", "session"}, "set_agent_cursor_enabled": {"enabled", "session"},
                 "list_windows": set(SCHEMAS["list_windows"]["properties"])}
     calls = []
@@ -333,14 +322,12 @@ async def test_driver_check_makes_the_products_own_connection_with_arguments_the
     assert "driver sessions raphael-" in detail and "Found 1 windows:" in detail
     assert [name for name, _ in MemoryDriver.calls] == ["set_config", "set_agent_cursor_enabled", "list_windows"] * 2
     assert all(set(arguments) <= MemoryDriver.accepted[name] for name, arguments in MemoryDriver.calls)
-    # The second connection is a core started again: it must not reuse the label the first one ended.
     labels = [arguments["session"] for name, arguments in MemoryDriver.calls if name == "list_windows"]
     assert len(set(labels)) == 2
 
 
 async def test_driver_check_fails_when_the_driver_refuses_a_set_up_argument(tmp_path, monkeypatch):
     run, target = driver_run(tmp_path, monkeypatch)
-    # What the product once sent: the real driver answered "unknown argument cursor_id".
     monkeypatch.setitem(MemoryDriver.accepted, "set_agent_cursor_enabled", {"session"})
     with pytest.raises(vm.VmError, match="^driver_configuration_failed$"):
         await run.driver(target)
@@ -356,8 +343,6 @@ async def test_driver_check_starts_no_driver_process_in_another_owners_container
 
 @pytest.mark.parametrize("changed", [None, "parameter", "words", "order"])
 async def test_live_schema_check_requires_the_kept_list_to_be_the_drivers_own(tmp_path, monkeypatch, changed):
-    # Anything a member reads of a parameter is part of its tool list: a kept list with other words or another order
-    # is replaced at the member's first use of the computer, as one with other parameters is.
     from computer.fixtures.generate_driver_tools import snapshot
     run, target = driver_run(tmp_path, monkeypatch)
     run.out = tmp_path / "out"
@@ -380,10 +365,7 @@ async def test_live_schema_check_requires_the_kept_list_to_be_the_drivers_own(tm
             await run.driver_schema(target)
     else:
         detail = await run.driver_schema(target)
-        # 40 before the six file tools (read_file, edit_file, write_file, glob, grep, file_history), browser_tabs (R-COMP-TABS-01)
-        # and copy_from_owner (R-COMP-FILE-02).
         assert "All 30 DRIVER_TOOLS" in detail and "left the 48 offered tools as they were" in detail
-    # What the driver listed is kept beside the report: the file the two kept lists are written from.
     assert (json.dumps(snapshot(run.out / "driver-tools.json")["tools"]) == json.dumps(KEPT)) == (changed is None)
 
 
@@ -397,8 +379,6 @@ async def test_live_schema_check_fails_when_asking_the_driver_changes_the_offer(
 
 
 class SteeringDesktop:
-    """Two in-memory views: dark wallpaper and a black terminal with light window chrome."""
-
     def __init__(self, run, *, neighbour_changes=False, capture_failure=False):
         self.run, self.opened, self.sockets, self.captures = run, [], [], []
         self.neighbour_changes, self.capture_failure = neighbour_changes, capture_failure
@@ -431,7 +411,6 @@ class SteeringDesktop:
                 x, y, width, height = area
                 if not desktop.opened:
                     return [b"\x05\x05\x05"] * (width * height)
-                # Only the frame/title/menu strip is light; the terminal body is black.
                 return [b"\xff\xff\xff" if (seat == 4 or desktop.neighbour_changes) and 150 <= yy < 200
                         else b"\x05\x05\x05" for yy in range(y, y + height) for _ in range(width)]
 
@@ -555,18 +534,14 @@ def test_the_desktop_picture_verdict_tells_the_owner_picture_the_default_and_a_f
     teal, orange, navy = acceptance.TEAL, acceptance.ORANGE, bytes((47, 33, 21))
     picture = [teal] * 640 + [orange] * 640
     flat = [navy] * 1280
-    # The night picture across the middle: a soft dark gradient, a few dozen colours along a row.
     default = [bytes((18 + value // 64, 18 + value // 64, 24 + value // 64)) for value in range(1280)]
-    # The owner's picture: shown only when both halves are its colours.
     assert acceptance.desktop_shows(picture, picture * 2, True)[0]
     assert not acceptance.desktop_shows(flat, flat * 2, True)[0]
     assert not acceptance.desktop_shows(default, default * 2, True)[0]
-    # No picture: the default is many colours; the flat colour layer 5 showed is not it, nor is a picture left up.
     assert acceptance.desktop_shows(default, default * 2, False)[0]
     assert not acceptance.desktop_shows(flat, flat * 2, False) [0]
     assert not acceptance.desktop_shows(picture, picture * 2, False)[0]
     assert acceptance.desktop_shows(flat, flat * 2, False)[1] == (0.0, 0.0, 1)
-    # The embedded picture is a JPEG the product accepts as an owner's picture.
     assert acceptance.OWN_PICTURE[:3] == b"\xff\xd8\xff" and len(acceptance.OWN_PICTURE) < 2000
 
 
@@ -576,7 +551,6 @@ def test_previous_fixture_matches_release_shape_without_changing_vm(tmp_path, mo
     monkeypatch.setattr(vm, "IMAGE", "raphael-acceptance/cua-local-vm:test")
     args = acceptance.previous_args(target, machine.owner, "private")
     current = vm.run_args(target, machine.owner, "private")
-    # The shape the layers before 13 were made in: no locale variables.
     assert not any(value.startswith(("LANG=", "LC_ALL=")) for value in args)
     earlier = []
     index = 0
@@ -594,7 +568,6 @@ def test_previous_fixture_matches_release_shape_without_changing_vm(tmp_path, mo
     for flag in ("--memory", "--memory-swap", "--cpus", "--pids-limit", "--ipc", "--cgroupns", "--cap-drop", "--cap-add", "--shm-size", "--mount", "-p"):
         assert args[args.index(flag) + 1] == current[current.index(flag) + 1]
     assert "RAPHAEL_SCREENS=1" in current and current[-1] == vm.IMAGE
-    # Layer 5, the one every released computer is on today, differs from the current shape by label and image only.
     fifth = acceptance.previous_args(target, machine.owner, "private", "5")
     assert fifth[-1] == acceptance.OLD_IMAGES["5"] == "raphael/cua-local-vm:driver-0.37.0-v5"
     assert [a for a, b in zip(fifth, current) if a != b] == [f"{vm.LABEL}.layer=5", acceptance.OLD_IMAGES["5"]]
@@ -613,7 +586,6 @@ def test_previous_fixture_matches_release_shape_without_changing_vm(tmp_path, mo
     assert [a for a, b in zip(eleventh, current) if a != b] == [f"{vm.LABEL}.layer=11", acceptance.OLD_IMAGES["11"]]
     twelfth = acceptance.previous_args(target, machine.owner, "private", "12")
     assert [a for a, b in zip(twelfth, current) if a != b] == [f"{vm.LABEL}.layer=12", acceptance.OLD_IMAGES["12"]]
-    # Layer 13 is the shape of today's, locale and all: only its label and image differ.
     with_locale = vm.run_args(target, machine.owner, "private")
     thirteenth = acceptance.previous_args(target, machine.owner, "private", "13")
     assert len(thirteenth) == len(with_locale) and "LANG=C.UTF-8" in thirteenth and "LC_ALL=C.UTF-8" in thirteenth
@@ -640,7 +612,6 @@ def test_the_old_browser_fixture_writes_what_an_earlier_layer_kept_in_a_real_she
     assert done.returncode == 0, done.stderr
     for relative in acceptance.OLD_BROWSER_FILES:
         assert (workspace / ".browser-profiles" / relative).read_text(encoding="utf-8") == "old"
-    # No earlier layer wrote the mark: a workspace two shared blocks share is as an earlier layer left it each time.
     assert not (workspace / ".browser-profiles" / acceptance.DROPPED_MARK).exists()
     assert (workspace / "browser-data-kept.txt").read_text(encoding="utf-8") == "kept"
     assert acceptance.OLD_BROWSER_DATA == {"driver/main/Default/Cookies", "chromium/Default/Cookies"}
@@ -689,8 +660,6 @@ async def test_the_old_browser_data_check_wants_chromiums_profiles_gone_on_arm64
 
 
 def tiny_build(context, args, steps):
-    """What the engine makes of `tiny_dockerfile`'s folder: the image (its id from its files and labels, its labels from
-    the LABEL line) and BuildKit's plain progress, where a step whose files it has built before is CACHED."""
     folder = acceptance.Path(context)
     text = (folder / "Dockerfile").read_text(encoding="utf-8")
     unchanged, layer = ((folder / name).read_text(encoding="utf-8") for name in ("unchanged.txt", "layer.txt"))
@@ -807,7 +776,6 @@ async def test_owner_guard_accepts_product_exec_and_exact_recovery_filter(tmp_pa
     await guard(vm.exec_args(target, ["true"], detached=True))
     await guard(["cp", str(vm.WALLPAPER_FOLDER / "wallpaper.py"), target.name + ":/opt/raphael-desktop/wallpaper.py"])
     await guard(["cp", str(vm.WALLPAPER_FOLDER / "wallpapers"), target.name + ":/opt/raphael-desktop/"])
-    # What the image's build folder holds is never the product's copy (image/desktop/ stays as the last layer built it).
     with pytest.raises(AssertionError, match="Expected product wallpaper copy only"):
         await guard(["cp", str(acceptance.IMAGE_FOLDER / "desktop/wallpaper.py"), target.name + ":/opt/raphael-desktop/wallpaper.py"])
     await guard(["ps", "-a", "--filter", f"label={guard.label}", "--format", "{{.Names}}"])
@@ -856,8 +824,6 @@ async def test_guard_drives_real_local_vm_start_status_viewer_and_stop(tmp_path,
         assert (await machine.status(target))["ready"]
         assert await machine.viewer_connection(target) == (6080, "private")
         assert not machine.repair_revisions
-        # The product's own start reaches the desktop with the run's picture: a guard that refused this copy made
-        # the first real "desktop picture" check show the desktop's default drawing instead.
         copies = [args for args, _ in runner.calls if args[0] == "cp"]
         assert len(copies) == 3 and copies[-1] == ["cp", str(picture), target.name + ":" + vm.GUEST_OWN_WALLPAPER]
         watcher = next(args[-1] for args, _ in runner.calls if args[:2] == ["exec", "-d"])
@@ -943,7 +909,6 @@ async def test_run_uses_private_tag_and_owner_and_cleans_even_after_failure(keep
         target = replace(run.machine.target(count), screens=count)
         observed.append((run.root, target.name, run.machine.owner))
         runner.containers[target.name] = raw_container(target.name, run.machine.owner)
-        # The guard must accept actual run_args with the isolated global image.
         await run.docker(vm.run_args(target, run.machine.owner, "transient-password"))
         if crash and count == 1:
             raise RuntimeError("synthetic failure on first computer")
@@ -954,12 +919,11 @@ async def test_run_uses_private_tag_and_owner_and_cleans_even_after_failure(keep
     monkeypatch.setattr(run, "relocation", relocation)
     code = await run.run([1, 3], shared=False)
     assert code == (1 if crash else 0)
-    assert len(observed) == 2  # Failure on one computer does not suppress the next.
+    assert len(observed) == 2
     assert vm.IMAGE == original_image
     assert foreign in runner.containers
     assert len({item[2] for item in observed}) == 1
     assert all(name.startswith(f"raphael-computer-{owner}-") for _, name, owner in observed)
-    # The computer's own image is built once, as before; the image update check builds only its throwaway image.
     assert [args for args in runner.calls if args[0] == "build" and "raphael-acceptance-" not in args[-2]] == [["build", "--tag", run.tag, str(acceptance.IMAGE_FOLDER)]]
     assert all(args[-1] == run.tag for args in runner.calls if args[0] == "run")
     assert not any("prune" in args or args[0] == "pull" for args in runner.calls)
@@ -969,15 +933,13 @@ async def test_run_uses_private_tag_and_owner_and_cleans_even_after_failure(keep
         assert any(row["result"] == "skipped" and row["name"] == f"previous layer {layer}" for row in report["checks"])
     assert [row["result"] for row in report["checks"] if row["name"].startswith("image update")] == ["ok"] * (6 if keep else 7)
     assert " ok, " in capsys.readouterr().out
-    # Only the image update check's own throwaway tags are ever removed besides the run's image.
     removals = [args[2] for args in runner.calls if args[:2] == ["image", "rm"]]
     assert all(tag == run.tag or tag.startswith("raphael-acceptance-") for tag in removals)
     assert not any(tag.startswith("raphael-acceptance-") for tag in runner.images if not keep)
     if keep:
         assert run.root.exists() and run.tag in runner.images
-        assert len(runner.containers) == 4  # with the image update check's stopped container
+        assert len(runner.containers) == 4
         assert not any(args[0] in ("rm", "stop") for args in runner.calls) and run.tag not in removals
-        # Test-owned temporary resources are removed without invoking acceptance cleanup.
         acceptance.shutil.rmtree(run.root)
     else:
         assert not run.root.exists() and run.tag not in runner.images
@@ -1117,7 +1079,7 @@ async def test_guard_lets_the_move_list_this_runs_computers_and_helpers_and_bind
     args = vm.run_args(target, machine.owner, "transient-password")
     args[-1] = guard.tag
     with pytest.raises(AssertionError, match="this run's data root"):
-        await guard(args)  # a home outside the data root is refused until the run moved its folders there
+        await guard(args)
     guard.moved_homes.add((tmp_path / "machine-local" / vm.HOMES).resolve())
     await guard(args)
     assert guard.carry_homes[str(target.workspace)].key == target.key
@@ -1147,19 +1109,12 @@ async def test_guard_authorizes_real_bridge_exec_without_running_it_and_keeps_ow
         await guard.authorize(vm.exec_args(target, ["wmctrl", "-lG"]))
 
 
-# launch_failure: "unrunnable" sends each launch as `env ... sh -c '<command>'`, which the real driver split apart and
-# refused on its first real-engine run (launch_handoff_timeout); "untied" is a product that ties no window to its launch, so every
-# window stays where the window manager opened it.
-# transfer: the owner's clipboard and files. "xclip" is an image with a clipboard program of its own, "none" one with neither
-# xclip nor xsel (read and written through the driver), "refused" a driver that refuses both clipboard tools, "corrupt" a
-# placing that changes a byte of the file it copies.
 @pytest.mark.parametrize("browser_failure,stop_failure,launch_failure,transfer", [(False, False, None, "xclip"), (True, False, None, "xclip"),
                                                                                   (False, True, None, "xclip"), (False, False, "unrunnable", "xclip"),
                                                                                   (False, False, "untied", "xclip"), (False, False, None, "none"),
                                                                                   (False, False, None, "refused"), (False, False, None, "corrupt")])
 async def test_shared_acceptance_drives_real_tools_through_every_numbered_check(tmp_path, monkeypatch, browser_failure, stop_failure,
                                                                                 launch_failure, transfer):
-    """Fake only transport, guest programs and the viewer listener; product seat/tool logic runs."""
     from copy import deepcopy
     from types import SimpleNamespace
     from computer.test_seat_tools import driver_launched, driver_matches, driver_refusal, driver_runs, window
@@ -1178,7 +1133,7 @@ async def test_shared_acceptance_drives_real_tools_through_every_numbered_check(
     rows = [window(100 + i, (i - 1) * 1280 + 560, "Xfce4-panel") for i in range(1, 4)]
     for row in rows:
         row["bounds"].update(y=851, width=146, height=49)
-        row["title"] = "xfce4-panel"  # as the window manager lists a real one
+        row["title"] = "xfce4-panel"
     pending, files, bindings, urls = {}, {}, {}, {}
     form_refs, form_values = {}, {}
     closed_windows = set()
@@ -1189,8 +1144,6 @@ async def test_shared_acceptance_drives_real_tools_through_every_numbered_check(
     viewers, owner_files, owner_text = [], set(), {}
     clipboard = [""]
     launchers = []
-    # xfce4-terminal as the real driver launches it (computer.test_seat_tools.OneCopyTerminal): with --disable-server, or
-    # with no copy running, its own process opens its window; else the copy does. Each window carries its launch's startup id.
     copy_pid, startup_ids = [], {}
     original_runtime = runtime.__call__
 
@@ -1210,7 +1163,6 @@ async def test_shared_acceptance_drives_real_tools_through_every_numbered_check(
             rows.append(window(999, 20))
         if "wmctrl" in args:
             command = args[args.index("wmctrl"):]
-            # As a real computer lists itself (measured): one desktop window across the whole canvas, before the rest.
             if command[1] == "-lG":
                 return vm.Result(0, "0x00a00028 -1 0    0    3840 1800 host Desktop\n" + "\n".join(f'0x{row["window_id"]:x} 0 ' +
                     " ".join(str(row["bounds"][key]) for key in ("x", "y", "width", "height")) +
@@ -1241,7 +1193,6 @@ async def test_shared_acceptance_drives_real_tools_through_every_numbered_check(
         guest = args[args.index(machine.shared_target("", 9201, 1).name) + 1:] if args[0] == "exec" else []
         if guest[:3] == ["sh", "-c", 'command -v "$1"']:
             return vm.Result(0, "/usr/bin/xfce4-terminal\n") if guest[4] == "xfce4-terminal" else vm.Result(1, "")
-        # The arm64 computer has Google Chrome, as on amd64.
         if guest[:2] == ["test", "-x"]:
             return vm.Result(0 if guest[2] == "/opt/google/chrome/chrome" else 1, "")
         if guest[:2] == ["test", "-e"] and guest[2].startswith("/usr/share/icons/"):
@@ -1264,7 +1215,6 @@ async def test_shared_acceptance_drives_real_tools_through_every_numbered_check(
             return vm.Result(0, json.dumps({"credentials_enable_service": False, "profile": {"password_manager_enabled": False},
                                             "autofill": {"credit_card_enabled": False, "profile_enabled": False}}))
         if guest[:1] == ["raphael-browser"]:
-            # As layer 12's icon: a window where the screen has none, and no second one when pressed again.
             if not any(row["window_id"] == 556 for row in rows):
                 rows.append(window(556, 60, "Google-chrome"))
             return vm.Result(0, "")
@@ -1324,8 +1274,6 @@ async def test_shared_acceptance_drives_real_tools_through_every_numbered_check(
         if name == "list_windows":
             state = {"windows": deepcopy(rows)}
         elif name == "launch_app":
-            # As the real driver runs it and answers (computer.test_seat_tools.driver_runs and its answers); the window
-            # opens where the window manager puts it, screen 3.
             launches.append(self.target.screen)
             command, launcher = args.get("launch_path") or args.get("name"), 9000 + len(launches)
             run_words = driver_runs(args)
@@ -1491,7 +1439,6 @@ async def test_shared_acceptance_drives_real_tools_through_every_numbered_check(
     monkeypatch.setattr(acceptance.DesktopViewer, "open", opened)
 
     class OwnerHands:
-        """The owner's end of a seat's view: what it sends reaches the seat only while the owner's session holds it."""
         typed = ""
 
         def held(self):
@@ -1499,7 +1446,6 @@ async def test_shared_acceptance_drives_real_tools_through_every_numbered_check(
             return bool(session and viewers[-1].owners.get(session.target.key) == "owner")
 
         def pointer(self, x, y, buttons=0):
-            # The third launcher of the seat's panel opens a terminal there.
             if buttons and self.held() and y > 851 and not any(row["window_id"] == 777 for row in rows):
                 rows.append(window(777, 1280 + 300, "Xfce4-terminal"))
 
@@ -1514,7 +1460,6 @@ async def test_shared_acceptance_drives_real_tools_through_every_numbered_check(
                     self.typed += chr(key)
 
         def type_text(self, text):
-            """What a seat's view server does with the keys: a key that needs Shift arrives only with Shift held."""
             if not self.held():
                 return
             shift = False
@@ -1581,7 +1526,6 @@ async def test_shared_acceptance_drives_real_tools_through_every_numbered_check(
                         for name in ("shared terminal wall", "shared launches land on their own screens"))
         assert [row["name"] for row in run.results if row["result"] == "failed"] == [wall["name"], landed["name"]]
         if launch_failure == "unrunnable":
-            # As the real engine answered.
             for row in (wall, landed):
                 assert "was handed off for D-Bus activation but no new window appeared within 8s" in row["detail"], row
         else:
@@ -1612,7 +1556,6 @@ async def test_shared_acceptance_drives_real_tools_through_every_numbered_check(
             assert "screen held by the owner: True" in outcome["shared owner copy"]["detail"]
             assert "observed {'copied': False} and []" in outcome["shared owner copy"]["detail"]
             assert "clipboard_read refused or failed" in outcome["shared owner copy"]["detail"]
-        # What was placed in the team folder is taken away again, a failed step or not.
         assert not [path for path in machine.target(9202).shared.iterdir() if "報告" in path.name or "rép" in path.name]
         return
     if browser_failure:
@@ -1633,20 +1576,15 @@ async def test_shared_acceptance_drives_real_tools_through_every_numbered_check(
         "shared owner paste", "shared owner copy", "shared owner files", "shared member copy", "shared seat teaching", "shared session ends independently", "shared seat displacement", "shared carried home", "shared stop"]
     assert seed_calls == [9201] and len(carry_checks) == 1 and seat_windows == [(1, 9201)]
     paste, copy, dropped = (next(row for row in run.results if row["name"] == f"shared owner {step}")["detail"] for step in ("paste", "copy", "files"))
-    # The two texts of each are read and written by the guest's own program, or by the driver when the image has none.
     assert ("the driver's own clipboard_read" if transfer == "none" else "xclip") in paste
     assert ("by the driver" if transfer == "none" else "by xclip") in copy and clipboard == [acceptance.OWNER_TEXTS[0]]
     assert "報告 ✓ (2).bin" in dropped and "rép_ort__.txt" in dropped and "3 drops placed" in dropped
     assert not [path for path in machine.target(9202).shared.iterdir() if "報告" in path.name or "rép" in path.name]
-    # The terminal wall launches once a seat; the launch check twice together and once more at the second seat.
     assert launches[:2] == [1, 2] and sorted(launches[2:]) == [1, 2, 2] and launches[-1] == 2
     landed = next(row for row in run.results if row["name"] == "shared launches land on their own screens")
-    # Each launch's window was brought from where this world's window manager opens it (screen 3) to its own seat.
     assert "wholly inside screen 1" in landed["detail"] and landed["detail"].count("wholly inside screen 2") == 2
-    # The first launch is the copy the other two hand their windows to, and each window carries its own launch's id.
     assert landed["detail"].count("(launch pid 900") == 3 and "the second seat's second window is in the copy" in landed["detail"]
     assert "a startup id on the window itself on 3 of 3 (3 different), on its leader on 0" in landed["detail"]
-    # The shared computer's panel on each of its six screens is read for the browser's name and mark.
     assert launchers == [f"/home/cua/.config/xfce4/panel/launcher-{number}/browser.desktop" for number in (1, 4, 7, 10, 13, 16)]
     assert len(attachments) == 3 and len({session for session, _ in attachments}) == 2
     assert len(files) == 6
@@ -1690,7 +1628,6 @@ async def test_carry_guard_accepts_only_exact_offline_helper_on_registered_homes
         invalid[index] = value
         with pytest.raises((AssertionError, ValueError)):
             await guard.authorize(invalid)
-    # A helper that is given up is killed by its own name; that permission never reaches a computer.
     for command in ('kill', 'wait'):
         await guard.authorize([command, carry.helper_name(source)])
         for name in (source.name, target.name, 'raphael-carry-foreign-' + source.key, carry.helper_name(source) + '-x'):
@@ -1805,8 +1742,6 @@ async def test_one_screen_block_runs_product_form_once_and_other_counts_do_not(t
 
 @pytest.mark.parametrize("fault", [None, "globe", "helper", "second browser entry", "dialog", "firefox left"])
 async def test_browser_mark_reads_the_launcher_the_helper_the_menu_and_what_the_web_browser_opens(tmp_path, monkeypatch, fault):
-    # An owner looked at a globe named "Browser" over Google Chrome; XFCE's own "Web Browser" asked which
-    # application to prefer; the menu's Chrome entry was a browser that cannot start in a computer.
     run = acceptance.Acceptance(FakeDocker())
     run.machine = vm.LocalVm(tmp_path, runner=run.runner)
     target = run.machine.target(1)
@@ -1857,7 +1792,6 @@ async def test_browser_mark_reads_the_launcher_the_helper_the_menu_and_what_the_
                 "firefox left": "no Firefox ESR in the computer, observed"}[fault]
     with pytest.raises(AssertionError, match=expected):
         await run.browser_mark(target)
-    # What the check opened is closed again even when it is the wrong thing.
     assert closed == (["0x01200004"] if fault == "dialog" else [])
 
 
@@ -1979,8 +1913,6 @@ async def test_per_bot_form_restores_callbacks_even_when_teardown_raises(tmp_pat
 
 
 class PanelAcceptance:
-    """`Acceptance.quiet` and `panel_plugins` against a computer whose panels load one after another."""
-
     def __init__(self, widths, plugins):
         self.widths, self.plugins, self.looks = widths, plugins, 0
 
@@ -2003,7 +1935,6 @@ class PanelAcceptance:
 
 
 async def test_a_panel_that_loads_late_is_waited_for_and_one_that_stays_empty_fails_naming_what_it_holds(monkeypatch):
-    # Seat 2's panel was seen 12 px wide, holding nothing, for twenty seconds and more.
     target = vm.Target("k", "n", None, None, screen=1, screens=4, container="shared")
     ids = {i: [*map(str, range(i * 3 - 2, i * 3 + 1)), str(18 + i)] for i in range(1, 5)}
     sleeps = []
@@ -2013,22 +1944,18 @@ async def test_a_panel_that_loads_late_is_waited_for_and_one_that_stays_empty_fa
     monkeypatch.setattr(acceptance.asyncio, "sleep", sleep)
     late = PanelAcceptance([[146, 146, 12, 12], [146, 146, 146, 12], [146] * 4], ids)
     assert "one panel per screen with its three launchers and its window list" in await late.quiet(target)
-    # A panel is as wide as its launchers and its windows' buttons (image layer 12): a wider one is as whole.
     wide = PanelAcceptance([[146, 194, 242, 146]], ids)
     assert "its window list" in await wide.quiet(target)
     assert late.looks == 3 and len(sleeps) == 2
-    # The panel holds nothing: no plugin ids, and 12 px for as long as the check waits (a clock that jumps a minute).
     clock = iter([0, 0, 61, 61, 61, 61])
     monkeypatch.setattr(acceptance.time, "monotonic", lambda: next(clock))
     empty = PanelAcceptance([[146, 12, 146, 146]], {**ids, 2: []})
     with pytest.raises(AssertionError, match=r"within 60 s.*plugin ids .*2: \[\]"):
         await empty.quiet(target)
-    # Whole panels without the three launchers by their own ids are no pass either.
     monkeypatch.undo()
     wrong = PanelAcceptance([[146] * 4], {**ids, 2: ["1", "2", "3", "19"]})
     with pytest.raises(AssertionError, match="its own three launchers and window list"):
         await wrong.quiet(target)
-    # Nor are its launchers without its window list.
     wrong = PanelAcceptance([[146] * 4], {**ids, 2: ["4", "5", "6"]})
     with pytest.raises(AssertionError, match="its own three launchers and window list"):
         await wrong.quiet(target)
@@ -2070,7 +1997,7 @@ async def test_the_image_update_commands_pass_only_while_it_runs_and_only_for_it
                ["container", "inspect", "--format", "{{.Config}}", "a" * 64], ["save", "-o", str(tmp_path / "x.tar"), ours],
                ["create", "--name", "someone-else", "--label", guard.label, ours, "/unchanged.txt"], ["image", "prune", "-f"]]
     for args in allowed + refused:
-        assert guard.image_update_command(args) is False, args  # nothing passes before the check begins
+        assert guard.image_update_command(args) is False, args
     guard.update_repository, guard.update_folder = repository, folder
     for args in allowed:
         assert guard.image_update_command(args) is True, args
@@ -2082,7 +2009,6 @@ async def test_the_image_update_commands_pass_only_while_it_runs_and_only_for_it
 
 async def test_the_image_update_check_never_touches_an_image_outside_its_own_repository(tmp_path, monkeypatch):
     runner = FakeDocker()
-    # The owner's own computer images, of the very repository and label the product cleans, and someone else's.
     owners = {f"raphael/cua-local-vm:driver-0.37.0-v{layer}": {"Id": "sha256:" + str(layer % 10) * 64,
               "Config": {"Labels": {**vm.IMAGE_LABELS, f"{vm.LABEL}.layer": str(layer)}}} for layer in (9, 11, 12)}
     runner.images.update({**owners, "someone/else:latest": {"Id": "sha256:" + "f" * 64, "Config": {"Labels": {}}}})
@@ -2091,7 +2017,7 @@ async def test_the_image_update_check_never_touches_an_image_outside_its_own_rep
     async def computer(count, largest):
         run.record(f"{count} screens fake", "ok", "fake computer only")
     async def no_previous():
-        pass  # the owner's layer images here are for this check alone: no previous-layer computer is made from them
+        pass
     async def relocation():
         return "fake move only"
     monkeypatch.setattr(run, "computer", computer)
@@ -2120,7 +2046,7 @@ async def test_a_failed_image_update_check_skips_the_rest_and_still_tidies_and_r
 
     async def no_record(args, **kwargs):
         if args[:2] == ["save", "-o"]:
-            runner.images[args[3]]["inline"] = False  # an engine whose build wrote no cache record
+            runner.images[args[3]]["inline"] = False
         return await runner(args, **kwargs)
 
     run = acceptance.Acceptance(no_record)

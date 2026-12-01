@@ -39,7 +39,6 @@ test("preview shows skills, paused routines and a disabled card per requested co
   expect(dialog.textContent!.split(t("template.noGrants"))).toHaveLength(2);
   expect(dialog.querySelector(".mb-dlg-act")!.firstElementChild!.matches("[data-template-notice]")).toBe(true);
   expect(dialog.querySelectorAll(".card-status, .card-well")).toHaveLength(0);
-  // One row per skill and per routine.
   const rows = dialog.querySelectorAll(".tpl-row");
   expect(rows).toHaveLength(2);
   expect(rows[0].querySelector(".tpl-row-t > span")!.textContent).toBe(t("template.developerGoal"));
@@ -86,8 +85,6 @@ test.each(["\n", "\r\n"])("skill preview separates quoted and folded metadata fr
 });
 
 test("a skill row is [data-tpl-skill] and holds the one disclosure that opens its full text (the look scene template-skill-expanded presses it)", () => {
-  // The scene pressed `.template-skill [data-card-disclosure]`, a class the rows lost when they became cards of rows,
-  // and it failed on every run after; the row is now named by its own attribute.
   document.body.innerHTML = templateContents({...starterTemplate(0),skills:[{text:["---", "name: Check sources", "description: Check", "---", "Keep this body."].join("\n")}]});
   expect(document.querySelector('.template-skill')).toBeNull();
   const disclosures = document.querySelectorAll('[data-tpl-skill] [data-card-disclosure]');
@@ -122,7 +119,6 @@ test("store filtering stays local and install carries catalogue identity", async
   input.value = "Writer"; input.dispatchEvent(new Event("input"));
   expect(document.querySelectorAll(".store-entry")).toHaveLength(1);
   expect(api.core).toHaveBeenCalledTimes(1);
-  // The store is a page of its own: one title, no tabs, and 新增角色 is nowhere in it.
   expect(store.el.querySelector(".mb-dlg-head h2")!.textContent).toBe(t("store.title"));
   expect(store.el.querySelector('.tabs, [role="tab"], #mb-new-name')).toBeNull();
   expect(store.el.closest(".mb-scrim")!.classList.contains("store-scrim")).toBe(true);
@@ -154,7 +150,6 @@ test("scan warnings name the visible section without exposing internal translati
 });
 
 const flush = async (): Promise<void> => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
-// Notepad saves a template with this mark in front of it.
 const BOM = String.fromCharCode(0xfeff);
 const said = (): string => document.body.textContent ?? "";
 
@@ -247,7 +242,6 @@ test("a store that is not open says so plainly, asks nothing of any entry and sh
   expect(store.el.querySelector("[data-store-closed]")!.textContent).toBe(t("store.notOpen"));
   expect(store.el.querySelector<HTMLElement>(".store-categories")!.hidden).toBe(true);
   expect(store.el.querySelector<HTMLElement>("[data-store-search]")!.closest("label")!.hidden).toBe(true);
-  // The local templates need no catalogue: their button stays.
   expect(store.el.querySelector<HTMLElement>('[data-dlg="templates"]')!.hidden).toBe(false);
   expect(store.el.querySelectorAll(".store-entry")).toHaveLength(0);
   expect(api.core).toHaveBeenCalledTimes(1);

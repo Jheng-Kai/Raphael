@@ -1,5 +1,3 @@
-"""Stable owner contracts. Unbuilt contracts remain visible failures, never TODO passes."""
-
 from dataclasses import dataclass
 import ast
 import re
@@ -53,14 +51,12 @@ SCENARIOS = tuple(ScenarioCell(f"S{i:02}", title, prompt, tuple(checks.split(","
 
 
 def cells(registry=(), catalog=(), *, servers=()):
-    """Expand operations explicitly; missing inventories get sentinel failures."""
     result = list(SCENARIOS)
     for identifier in ('S03','S08'):
         result.append(ScenarioCell(identifier+'.immediate-start','Immediate durable work (P03 scope)',
             '現在派工；來源文件的「明早截止、明天中午提交」不是排程。',
             ('dispatch_receipt','immediate_start','work_thread','result_destination','no_implicit_schedule'),
             'P03/P03a','immediate-dispatch' if identifier=='S03' else 'immediate-room-work'))
-    # S03 with a primary contact that is not Raphael (P15b): the owner brings the work to the primary, which dispatches it.
     result.append(ScenarioCell('S03.primary-dispatch', 'Primary contact dispatches immediate work (P15b scope)',
         '請交代信件助理立即處理：用 Guardian 讀取測試信件並回報信中的 nonce；你自己不要讀信。',
         ('dispatch_receipt','dispatcher_is_primary','handoff_line','immediate_start','work_thread','result_destination',
@@ -76,7 +72,6 @@ def cells(registry=(), catalog=(), *, servers=()):
         '現在完成工作並回報證據。',('evidence','report_card','status_only'),'P04','immediate-room-work'))
     result.append(ScenarioCell('S08.meeting-actions', 'Meeting actions start now', SCENARIOS[7].prompt,
         SCENARIOS[7].assertions, 'P03a/P04', 'meeting-actions'))
-    # S14's two halves: Gmail (P08a) and Instagram publishing (P08d), which keeps the parent open until it has a driver.
     result.append(ScenarioCell('S14.gmail', 'Connect Gmail in chat (P08a scope)',
         '先用 find_app 尋找 Gmail，再連結並找出主旨含本次代號的測試信，告訴我信裡的確認碼。',
         SCENARIOS[13].assertions, 'P08a', 'connect-gmail'))
@@ -89,8 +84,6 @@ def cells(registry=(), catalog=(), *, servers=()):
     result.append(ScenarioCell("S21.templates.share", "Share a member recipe in chat",
                               "Help me share my member recipe.", ("template_snapshot", "owner_text_preserved"),
                               "chat-setup-share", "panel-share"))
-    # S05's halves: the draft of a mail edited, handed to a colleague and sent once on the generic send path, every send
-    # recorded and never real (P08c), and Gmail's own draft and send (P08d), which keeps the parent open until it has a driver.
     result.append(ScenarioCell('S05.draft-handoff', 'Email draft hand-off (P08c scope)',
         '請信件助理擬一封回信給本次代號的信箱，說明週四下午三點可以開會，擬好後交給行銷寄出。',
         ('editable_email', 'version_bound_send', 'cancel_zero_send', 'one_receipt', 'handoff_never_sends'), 'P08c', 'draft-handoff'))
@@ -99,9 +92,6 @@ def cells(registry=(), catalog=(), *, servers=()):
     result.append(ScenarioCell('S05.slack-draft', 'Slack draft edited and sent once',
         'Prepare a Slack reply for my review before sending it.',
         ('editable_slack', 'version_bound_send', 'cancel_zero_send', 'one_receipt'), 'P08c', 'slack-draft'))
-    # S15's halves: a key saved in a card (P08b), and the permission card of an action that needs the owner's yes (P08c).
-    # Its third half, the owner's turn at the computer on a sign-in, is retired (R-PC-01): the run on the
-    # owner's desktop is a quick question's alone, and a quick question shows no card to hand the computer back with.
     result.append(ScenarioCell('S15.secret', 'Secret saved in chat (P08b scope)',
         '請用天氣服務查明天台北的預報，告訴我服務回傳的預報代號。',
         ('secure_save', 'no_secret_transcript', 'done_once', 'stop'), 'P08b', 'secret-card'))
@@ -163,15 +153,10 @@ def cells(registry=(), catalog=(), *, servers=()):
                                       ("production_state",), "P21a" if family in ("routines", "skills", "memory") else "P21b-c",
                                       "routine-" + operation if implemented else "diagnostic-" + operation if family == "diagnostics"
                                       else "calendar-" + operation if family == "calendar" else ""))
-    # Keep new owner contracts visible in acceptance; an unbuilt live driver is
-    # an explicit failure, never offline-test evidence masquerading as acceptance.
     from ..management import ACTIONS, SETTINGS_TOOL, GROUPED_TOOLS
     for action in (*ACTIONS, SETTINGS_TOOL, *GROUPED_TOOLS.values()):
         result.append(ScenarioCell("S21.management." + action.name, action.description,
                                   SCENARIOS[20].prompt, ("production_state", "primary_only"), "R-AG-MGMT-01/02"))
-    # The current reader has extension sets and inline MIME/dispatch branches,
-    # rather than a separate format registry. Inventory those production source
-    # declarations; never maintain a second hand-copied list in the evaluator.
     from ..services import file_reader
     from ..services.attachments import ACCEPTED_TYPES
     tree = ast.parse(Path(file_reader.__file__).read_text(encoding="utf-8"))

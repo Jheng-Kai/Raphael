@@ -1,6 +1,3 @@
-"""A turn works for as long as the job takes: no clock or count ends it, a failed model call is made again, and the
-owner is the one who stops it."""
-
 import asyncio
 import json
 from types import SimpleNamespace
@@ -22,8 +19,6 @@ FINAL = json.dumps({"prefix": "Answer", "text": "Done.", "detail": ""})
 
 @pytest.fixture
 def skip_time(monkeypatch):
-    """A long wait passes at once, and any deadline within it fires as it would; short waits for real work stay real."""
-
     def install():
         loop = asyncio.get_running_loop()
         skipped = [0.0]
@@ -85,7 +80,6 @@ async def test_a_failed_call_after_work_is_made_again_and_the_work_goes_on(make_
     result = await typed(rig)
     assert result["text"] == "Done."
     assert (await rig.turns())[0]["status"] == "done"
-    # The call made again is the same call: nothing the turn knew or did is lost, and no tool runs twice.
     assert client.chat_calls[1]["messages"] == client.chat_calls[3]["messages"]
 
 
@@ -101,7 +95,6 @@ async def test_a_turn_is_kept_inside_the_window_the_catalog_gives_its_model(make
     client.decisions.append(decision("answer"))
     checkpoint = "## Goal\nThe time.\n## Completed actions\n1. READ the time — ten o'clock"
     client.texts.extend(TextCompletion(checkpoint, entry.id, 0.01, 10, 10, 1, []) for _ in range(3))
-    # Near-window provider usage keeps this check independent of the persona's estimated size.
     rounds = []
     for n in range(6):
         args = {"step": n, "detail": "minute " * 400}

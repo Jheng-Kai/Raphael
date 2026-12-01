@@ -1,5 +1,3 @@
-"""The interactive harness resumes after the existing desktop permission flow (a quick question's alone, R-PC-01)."""
-
 import asyncio
 import json
 
@@ -8,7 +6,6 @@ from .test_operate import operating, shell, PRESS_SEVEN  # noqa: F401
 
 
 def quick(operating, **params):
-    """As a question typed in the quick conversation asks: the one turn that can reach the owner's desktop."""
     return operating.call("agent.ask", {"ui_language": "en", "source": "app", "destination": "quick",
                                         "conversation_id": operating.service.conversations.main(0), **params})
 
@@ -20,7 +17,6 @@ async def test_cli_computer_tool_uses_auxiliary_api_model_and_keeps_approval_flo
     settings = SettingsStore(conn)
     settings.set("quick_model", "cli:claude")
     settings.set("assistant_model", "anthropic/claude-haiku-5.5")
-    # The desktop is seldom called, so it is found, not listed (decision 2): the CLI calls it through use_tool.
     fake_mcp(operating, tmp_path, [("use_tool", {"name": "computer", "arguments": {"request": "Press seven in Calculator"}})])
     client.chats = list(PRESS_SEVEN)
     asked = await quick(operating, session_id="cli-computer", text="Press seven")

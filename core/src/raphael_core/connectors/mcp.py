@@ -1,9 +1,4 @@
 # Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
-"""Managed MCP adapters, sharing Raphael's hub, gate and value-free audit.
-
-The Composio HTTP adapter does not need a background GET stream. POST replies may
-be JSON or SSE; DELETE 405 means the endpoint has no termination operation.
-"""
 
 import json
 from types import SimpleNamespace
@@ -27,7 +22,6 @@ def _tool(raw: dict):
 
 
 def _result(raw: dict):
-    # Connected app results are in memory only and are never diagnostics.
     content = [SimpleNamespace(**item) for item in raw.get("content", []) if isinstance(item, dict)]
     return SimpleNamespace(content=content, structured_content=raw.get("structuredContent"),
                            is_error=raw.get("isError", False), meta=raw.get("_meta"))
@@ -71,7 +65,6 @@ class ManagedMcp:
             from urllib.parse import urljoin
             target = trusted_url(urljoin(url, response.headers.get("location", "")))
             if urlsplit(target).netloc != urlsplit(self.url).netloc:
-                # Never forward the project key cross-origin, even within composio.dev.
                 raise ConnectorFailure("untrusted_url")
             url = target
         raise ConnectorFailure("protocol")

@@ -1,6 +1,3 @@
-"""Tests for the gaps a review found in the gate between a running task and the world: calls that
-come together, a conversation grown too long, replies that say nothing of their cost."""
-
 import asyncio
 
 import pytest
@@ -9,7 +6,7 @@ from raphael_core.background.run import estimate_cost
 from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.protocol import WORKER_STOPPED, RpcError
 
-from .test_run import rig, stop_of  # noqa: F401  (rig is the fixture)
+from .test_run import rig, stop_of  # noqa: F401
 from .conftest import turn
 
 
@@ -49,7 +46,7 @@ async def test_a_call_waiting_for_its_turn_is_not_cut_off_by_cancelling(rig, cal
     rig.run.cancel()
     assert await stop_of(first) == ("cancelled", None)
     assert await stop_of(waiting) == ("cancelled", None)
-    assert calls == ["slow"]  # the one that waited never started
+    assert calls == ["slow"]
     assert rig.run.call_cut_off is True
 
 
@@ -88,7 +85,6 @@ async def test_a_conversation_over_the_window_is_told_as_an_overflow_for_the_wor
         await rig.chat()
     assert error.value.code == WORKER_STOPPED
     assert error.value.data == {"stop": "failed", "detail": "context_overflow", "window": 20_000}
-    # It is not a failure the owner sees, or a refusal: the worker sends it again.
     assert [step.outcome for step in rig.store.steps(rig.task_id) if step.kind == "model"] == []
 
 
@@ -124,7 +120,7 @@ async def test_a_summary_is_written_by_the_tasks_own_model_and_paid_into_its_led
     assert (call["system"], call["user"], call["max_tokens"], call["model"]) == ("SUMMARISE", "ROUNDS", 2000, "fake/model")
     assert call["reasoning_effort"] == "none" and call["timeout_s"] > 30
     assert rig.run.ledger.total > 0
-    assert rig.run.model_calls == 0  # it is the run's upkeep, and no step of the task
+    assert rig.run.model_calls == 0
 
 
 async def test_a_summary_of_a_task_that_was_stopped_is_not_written(rig):
@@ -136,7 +132,7 @@ async def test_a_summary_of_a_task_that_was_stopped_is_not_written(rig):
 async def test_a_reply_without_usage_is_charged_an_estimate_not_nothing(rig):
     rig.client.replies = [turn("x", cost=0.0, usage_known=False)]
     await rig.chat()
-    assert rig.run.ledger.total >= 0.02  # the floor for a model whose price is not known
+    assert rig.run.ledger.total >= 0.02
     rows = rig.conn.execute("SELECT cost_usd FROM spend").fetchall()
     assert [r[0] for r in rows] == [rig.run.ledger.total]
 

@@ -21,7 +21,6 @@ test("dictation mounts the existing pages, hides inactive tabs and opens on its 
   const app = { go: vi.fn(), onEvent: () => () => {} } as unknown as AppContext;
   const page = createDictation(app, { overview, history, dictionary });
   document.body.append(page.el); page.show();
-  // A tab list is horizontal unless it says otherwise (ARIA): the shared tabs say nothing.
   expect(page.el.querySelector('[role="tablist"]')?.getAttribute("aria-orientation") ?? "horizontal").toBe("horizontal");
   expect(page.el.querySelector(".dictation-content")?.contains(history.el)).toBe(true);
   expect(overview.el.hidden).toBe(false);

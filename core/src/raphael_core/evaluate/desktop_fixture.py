@@ -1,16 +1,3 @@
-"""A fake desktop whose page needs a sign-in, for Guardian and offline tests.
-
-Only the shell is replaced (the core's bridge to it): one browser window whose page asks for a sign-in
-until the owner has signed in, and then shows a code. The core's own run, gate, safety rules and
-bridge run as they do for the owner. The owner is played by the scenario (`owner_signs_in`); a
-password is never typed here, and nothing is sent anywhere.
-
-The fixture keeps what the shell would: every request with the run it was for, every state of the
-overlay, and whether the run was on the desktop at the time. A request that arrives while the run is
-off it (after its `end`, before its next `begin`: the owner has the computer) is a violation, and so is
-a step on the sign-in itself.
-"""
-
 import asyncio
 from collections.abc import Callable
 
@@ -42,14 +29,11 @@ class DesktopFixture:
         self._tasks: set[asyncio.Task] = set()
 
     def attach(self, bridge) -> None:
-        """Be the shell the bridge talks to."""
         self._bridge = bridge
         bridge._notify = self.notify
 
     def owner_signs_in(self) -> None:
         self.signed_in = True
-
-    # --- the shell ----------------------------------------------------------------------------------
 
     def notify(self, method: str, params: dict) -> None:
         if method == "computer.state":
@@ -86,7 +70,7 @@ class DesktopFixture:
             result = self._page()
         elif op == "act":
             result = {"method": "invoke"}
-        else:  # check, allow, focus
+        else:
             result = {}
         await self._bridge._reply({"id": params["id"], "ok": True, "result": result})
 

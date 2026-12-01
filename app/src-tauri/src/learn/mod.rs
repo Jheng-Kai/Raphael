@@ -1,40 +1,7 @@
-//! Learning from the user's corrections: after a dictation is pasted, the field
-//! it went into is watched for a little while. When the user selects a misheard word and types
-//! the right one, the word goes into the dictionary by itself, with the misheard text as its
-//! misheard form, and Raphael says so (《了。「手機」已加入詞典。》).
-//!
-//! Only while the owner has it on (the device setting `auto_learn`, off by default, held in a
-//! [`LearnSwitch`]): the core asks the cleanup model which words an edit teaches, which costs a
-//! little. Off, no field is watched and nothing is sent.
-//!
-//! - [`Learner`] is the controller's [`AfterPaste`] hook. After a paste (not a copy) it runs a
-//!   watch on a thread of its own.
-//! - The watch ([`watch`]) asks the [`FieldProbe`] for the field that has the keyboard focus (on
-//!   Windows: UI Automation, [`UiaProbe`]), finds the pasted text in it, and reads it every 500 ms,
-//!   and every 100 ms while its text is changing, until the "send" moment: the field lost most of
-//!   the pasted text (the message was sent and the box cleared). Only a send teaches: a focus move,
-//!   the end of the watch (three minutes after the paste; a keyboard or terminal source keeps its
-//!   own minute) or a new dictation end the watch and learn nothing, because the text was still
-//!   being written. At the send, the last text that was stable (the same on two reads in a row,
-//!   never one caught half typed or in the middle of an input method's composition) is the one
-//!   compared with the text right after the paste ([`Tracker`]). The quick reads while the text
-//!   changes are what let a fix sent a moment after it was typed count as stable.
-//! - The dictated part of the field as pasted and as it was left ([`Revision`]) goes to the core
-//!   (`dictionary.learn`), whose model names the misheard words and which skips dismissed words
-//!   and words it knows, and answers with the words that changed the dictionary. Those get one
-//!   notice.
-//!
-//! Privacy: the text is read only from the field the dictation was pasted into, only for this
-//! short while, and only on this computer. It is never logged (only lengths and counts) and never
-//! kept: the word pairs that are learned are the only thing that is stored. The dictated part is
-//! sent to the core only when it was changed, and the core sends only the changed stretch with a
-//! little context to the cleanup model.
-
 mod apps;
 #[cfg(target_os = "macos")]
 mod ax;
 pub(crate) mod corrections;
-// Rebuilding a field from keystrokes and reading a console screen are Windows-only for now.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod keystrokes;
 #[cfg(all(test, windows))]
@@ -58,10 +25,8 @@ pub use corrections::{MIN_KEPT_SHARE, Revision, Tracker};
 #[cfg(windows)]
 pub use uia::UiaProbe;
 
-/// The [`FieldProbe`] of the system the app runs on.
 #[cfg(windows)]
 pub type SystemProbe = UiaProbe;
-/// The [`FieldProbe`] of the system the app runs on.
 #[cfg(target_os = "macos")]
 pub type SystemProbe = AxProbe;
 
@@ -72,42 +37,27 @@ use crate::overlay::OverlayApi;
 use crate::paste::{PasteReceipt, Target};
 use crate::rpc::CoreApi;
 
-/// What a read of the watched field gives.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Snapshot {
-    /// The field's whole text (at most about 20 000 characters).
     Text(String),
-    /// The field is no longer the one with the focus, or it cannot be read any more.
     Left,
 }
 
-/// The text field a dictation was pasted into.
 pub trait WatchedField {
     fn read(&mut self) -> Snapshot;
 
-    /// Sources that observe individual edits keep their own finer-grained origin history: `Some`
-    /// is their answer (which may be no revision), `None` leaves it to the text reads.
     fn revision(&self) -> Option<Option<Revision>> {
         None
     }
 
-    /// Sources that see the send themselves (the Enter of a keyboard source, a terminal's cleared
-    /// input) say whether it happened: `Some`. `None` leaves it to the text reads, where the field
-    /// losing the pasted text is the send.
     fn submitted(&self) -> Option<bool> {
         None
     }
 }
 
-/// Finds the field to watch. [`UiaProbe`] is the real one; tests use a fake.
 pub trait FieldProbe: Send + Sync + 'static {
-    /// The field that has the keyboard focus, right after the paste into `target`: `None` unless
-    /// it is in `target`'s window, is no password field and its text can be read. Called on the
-    /// watch's own thread, which then uses the field and drops it.
     fn focused(&self, target: &Target) -> Option<Box<dyn WatchedField>>;
 
-    /// A paste-scoped probe may use the text to isolate a terminal region or seed a keyboard
-    /// reconstruction. The deadline includes discovery and all subsequent reads.
     fn after_paste(
         &self,
         target: &Target,
@@ -118,12 +68,8 @@ pub trait FieldProbe: Send + Sync + 'static {
     }
 }
 
-/// How long after the paste a field may still be watched for its send: a two-minute dictation takes
-/// more than a minute to read over and fix. Keyboard and terminal observations keep their own minute.
 const WATCH_LIMIT: Duration = Duration::from_secs(180);
 
-/// Whether the owner turned on learning (the device setting `auto_learn`). The device settings put
-/// the saved choice in it at start and change it when the owner does.
 #[derive(Clone, Default)]
 pub struct LearnSwitch(Arc<AtomicBool>);
 
@@ -137,7 +83,6 @@ impl LearnSwitch {
     }
 }
 
-/// Validity travels into discovery too, so a cancelled probe cannot arm a fresh observer.
 #[derive(Clone)]
 pub struct WatchScope {
     deadline: Instant,
@@ -153,18 +98,14 @@ impl WatchScope {
     }
 }
 
-/// Why learning is limited in an app, for the main window (see [`MainEvent::LearnLimited`]).
 #[cfg(any(windows, target_os = "macos"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LimitReason {
-    /// A code editor whose accessibility support is off keeps its text out of reach of other
-    /// programs: the text box UI Automation sees is empty.
     AccessibilityOff,
 }
 
 #[cfg(any(windows, target_os = "macos"))]
 impl LimitReason {
-    /// The identifier the main window knows it by. It must not change.
     const fn id(self) -> &'static str {
         match self {
             LimitReason::AccessibilityOff => "accessibility_off",
@@ -172,14 +113,12 @@ impl LimitReason {
     }
 }
 
-/// What has been reported, so that each thing is said once while Raphael runs.
 #[cfg(any(windows, target_os = "macos"))]
 #[derive(Default)]
 struct Told(Vec<(&'static str, &'static str)>);
 
 #[cfg(any(windows, target_os = "macos"))]
 impl Told {
-    /// Whether this is the first report of `reason` for `app`; remembers it.
     fn first(&mut self, app: &'static str, reason: LimitReason) -> bool {
         let key = (app, reason.id());
         if self.0.contains(&key) {
@@ -193,7 +132,6 @@ impl Told {
 #[cfg(any(windows, target_os = "macos"))]
 static TOLD: Mutex<Told> = Mutex::new(Told(Vec::new()));
 
-/// Tells the main window that learning is limited in `app`, the first time this session.
 #[cfg(any(windows, target_os = "macos"))]
 fn report_limited(app: &'static str, reason: LimitReason) {
     report_once(&TOLD, app, reason, crate::commands::tell_main_window);
@@ -213,7 +151,6 @@ fn report_once(
     {
         return;
     }
-    // Metadata only: which editor, and why.
     log::info!(
         "learn: learning is limited (app: {app}, reason: {})",
         reason.id()
@@ -224,32 +161,20 @@ fn report_once(
     });
 }
 
-/// What the dictation controller tells about its pastes.
 pub trait AfterPaste: Send + Sync + 'static {
-    /// A dictation's `text` was pasted into `target`.
     fn pasted(&self, text: &str, target: &Target);
-    /// The evidence belongs to this exact delivery, even when continuations resume out of order.
     fn pasted_with_receipt(&self, text: &str, target: &Target, _receipt: PasteReceipt) {
         self.pasted(text, target);
     }
-    /// A new dictation is starting: a watch that is still running ends.
     fn dictation_started(&self);
-    /// A paste-last action is about to replace the current field contents.
     fn paste_started(&self) {}
 }
 
-/// How often the field is read, and for how long.
 #[derive(Clone, Copy, Debug)]
 pub struct Timing {
-    /// Between reads while the text stays as it was.
     pub poll: Duration,
-    /// Between reads while the text is changing, until two reads agree: a fix sent a moment after
-    /// it was typed is then read twice before the box is cleared.
     pub quick: Duration,
-    /// Reads while waiting for the pasted text to show up in the field.
     pub find_polls: u32,
-    /// Reads after that, at most: enough for the whole watch at the quick rate. The watch scope's
-    /// deadline ([`WATCH_LIMIT`]) ends it first.
     pub watch_polls: u32,
 }
 
@@ -260,25 +185,14 @@ pub const TIMING: Timing = Timing {
     watch_polls: 1_800,
 };
 
-/// Why a watch ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum End {
-    /// The field lost most of the pasted text: the message was sent, or the text deleted.
     Sent,
-    /// The focus moved to another field or window, or the field cannot be read.
     Left,
-    /// The watch's reads are used up.
     Timeout,
-    /// A new dictation started.
     Stopped,
 }
 
-/// Watches `field` after `pasted` went into it, and returns what the user made of the dictated
-/// part, if they changed it and sent it. Only a send teaches: a focus move, the end of the watch
-/// and a new dictation return nothing, and at a send the text compared is the last one that was the
-/// same on two reads in a row, never a half-typed one. `wait` waits the time it is given (the poll,
-/// or the quick poll while the text is changing) and says whether to go on (false: a new dictation
-/// started, or the watch's time is over). Logs lengths and counts only, never the text.
 pub fn watch(
     field: &mut dyn WatchedField,
     pasted: &str,
@@ -313,7 +227,6 @@ pub fn watch(
         return None;
     };
 
-    // The tracker as of the last text that two reads in a row agreed on. The text just pasted counts.
     let mut settled = tracker.clone();
     let mut is_settled = true;
     let mut end = End::Timeout;
@@ -367,20 +280,14 @@ pub fn watch(
     revision
 }
 
-/// The controller's [`AfterPaste`]: watches the field after each paste and learns the
-/// corrections.
 pub struct Learner<C: CoreApi, O: OverlayApi, P: FieldProbe> {
     core: Arc<C>,
     overlay: Arc<O>,
     probe: Arc<P>,
-    /// Goes up when a dictation starts and stops the previous field watch.
     generation: Arc<AtomicU64>,
-    /// Serializes accepting a delivery with cancellation, so stale continuations cannot cancel newer ones.
     latest_delivery: Mutex<u64>,
     timing: Timing,
-    /// The language of the notice that names the learned words.
     language: LanguageCell,
-    /// Whether the owner turned learning on.
     switch: LearnSwitch,
 }
 
@@ -398,21 +305,16 @@ impl<C: CoreApi, O: OverlayApi, P: FieldProbe> Learner<C, O, P> {
         }
     }
 
-    /// The learner, watching only while `switch` is on.
     pub fn with_switch(mut self, switch: LearnSwitch) -> Self {
         self.switch = switch;
         self
     }
 
-    /// The learner, naming the learned words in the language `language` holds, which the device
-    /// settings keep up to date.
     pub fn with_language(mut self, language: LanguageCell) -> Self {
         self.language = language;
         self
     }
 
-    /// Starts the watch after `text` was pasted into `target`; `None` if there is nothing to
-    /// watch (an elevated window). Must be called from within a Tokio runtime.
     fn start(&self, text: &str, target: &Target) -> Option<JoinHandle<()>> {
         self.start_with_receipt(text, target, PasteReceipt::new())
     }
@@ -441,7 +343,6 @@ impl<C: CoreApi, O: OverlayApi, P: FieldProbe> Learner<C, O, P> {
         let core = self.core.clone();
         let overlay = self.overlay.clone();
         let probe = self.probe.clone();
-        // Even a paste-last action replaces an older watch.
         let started = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let scope = WatchScope {
             deadline,
@@ -466,8 +367,6 @@ impl<C: CoreApi, O: OverlayApi, P: FieldProbe> Learner<C, O, P> {
         let (text, target) = (text.to_owned(), target.clone());
         Some(tokio::spawn(async move {
             let (found, revision) = oneshot::channel();
-            // UI Automation is used from a thread of its own (COM, multithreaded apartment), which
-            // the field never leaves.
             let thread = std::thread::Builder::new()
                 .name("raphael-learn".to_owned())
                 .spawn(move || {
@@ -492,7 +391,6 @@ impl<C: CoreApi, O: OverlayApi, P: FieldProbe> Learner<C, O, P> {
                     } else {
                         None
                     };
-                    // Drop the UIA field and its observer before making any RPC or notice.
                     drop(field);
                     drop(found.send(result));
                 });
@@ -544,7 +442,6 @@ impl<C: CoreApi, O: OverlayApi, P: FieldProbe> AfterPaste for Learner<C, O, P> {
     }
 }
 
-/// Hands the edited dictation to the core; the words it learned.
 async fn learn<C: CoreApi>(core: &C, revision: &Revision) -> (Vec<String>, Option<String>) {
     let params = json!({
         "undoable": true,
@@ -575,7 +472,6 @@ async fn learn<C: CoreApi>(core: &C, revision: &Revision) -> (Vec<String>, Optio
 
 #[cfg(test)]
 impl<C: CoreApi, O: OverlayApi, P: FieldProbe> Learner<C, O, P> {
-    /// No waiting between reads, a short watch, and learning on.
     pub fn quick(core: Arc<C>, overlay: Arc<O>, probe: Arc<P>) -> Self {
         let switch = LearnSwitch::default();
         switch.set(true);
@@ -639,8 +535,6 @@ mod limited_tests {
 
 #[cfg(test)]
 pub mod fake {
-    //! A [`FieldProbe`] whose field gives scripted reads.
-
     use std::collections::VecDeque;
     use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
@@ -648,11 +542,9 @@ pub mod fake {
     use super::{FieldProbe, Snapshot, WatchedField};
     use crate::paste::Target;
 
-    /// One scripted read.
     #[derive(Clone, Debug)]
     pub enum Step {
         Read(Snapshot),
-        /// A new dictation starts just before this read, which then gives the text.
         NewDictationThen(String),
     }
 
@@ -662,18 +554,13 @@ pub mod fake {
 
     #[derive(Default)]
     pub struct FakeProbe {
-        /// `None`: no readable field has the focus.
         steps: Option<Vec<Step>>,
-        /// How many reads were made.
         pub reads: Arc<AtomicUsize>,
-        /// The targets it was asked about.
         pub asked: Mutex<Vec<Target>>,
-        /// The learner's generation, for [`Step::NewDictationThen`].
         pub generation: Mutex<Option<Arc<AtomicU64>>>,
     }
 
     impl FakeProbe {
-        /// A field that reads as `steps`, then as [`Snapshot::Left`].
         pub fn reading(steps: Vec<Step>) -> Self {
             Self {
                 steps: Some(steps),
@@ -681,7 +568,6 @@ pub mod fake {
             }
         }
 
-        /// No readable field (a password field, or one without text patterns).
         pub fn unreadable() -> Self {
             Self::default()
         }
@@ -761,8 +647,6 @@ mod tests {
         PASTED.replacen("首機", "手提電話", 1)
     }
 
-    // ---------- the watch ----------
-
     struct Script(Vec<Snapshot>, usize);
 
     impl WatchedField for Script {
@@ -787,9 +671,6 @@ mod tests {
         watch_polls: 10,
     };
 
-    /// A field whose text follows a clock that only the watch's own waits move: from each moment
-    /// after the paste (in milliseconds) the field holds the text beside it, and the empty text is
-    /// the box cleared by a send. Each wait the watch asks for is kept.
     struct Timed {
         clock: std::rc::Rc<std::cell::Cell<Duration>>,
         script: Vec<(Duration, String)>,
@@ -809,8 +690,6 @@ mod tests {
         }
     }
 
-    /// Watches `script` with the real [`TIMING`]; the watch may wait until `deadline` after the
-    /// paste, as the watch scope lets it. The revision, and every wait it asked for.
     fn watch_timed(
         script: &[(u64, &str)],
         deadline: Duration,
@@ -834,9 +713,6 @@ mod tests {
 
     #[test]
     fn a_fix_sent_a_moment_after_it_was_typed_is_learned() {
-        // The owner finished the fix 2.3 s after the paste and sent it 450 ms later: a read every
-        // 500 ms saw the fixed text once, then the cleared box, so the fix was never "settled" and
-        // the paste, unedited, was compared. Nothing was learned.
         let fixed = fixed();
         let (revision, _) = watch_timed(&[(0, PASTED), (2_300, &fixed), (2_750, "")], WATCH_LIMIT);
         assert_eq!(pasted_and_sent(&revision), Some((PASTED, fixed.as_str())));
@@ -852,21 +728,16 @@ mod tests {
         );
         assert_eq!(pasted_and_sent(&revision), Some((PASTED, fixed.as_str())));
         let ms: Vec<u128> = waits.iter().map(Duration::as_millis).collect();
-        // Settled reads 500 ms apart; the read at 1.5 s sees the fix, the next one comes 100 ms
-        // later and agrees, and the watch rests again.
         assert_eq!(ms[..5], [500, 500, 500, 100, 500], "{ms:?}");
         assert!(ms.iter().all(|&wait| wait == 100 || wait == 500), "{ms:?}");
     }
 
     #[test]
     fn a_long_review_sent_after_the_first_minute_is_learned() {
-        // A two-minute dictation takes more than a minute to read over: the owner fixed a word 70 s
-        // after the paste and sent at 80 s, and the watch had ended at the minute.
         let fixed = fixed();
         let (revision, _) =
             watch_timed(&[(0, PASTED), (70_000, &fixed), (80_000, "")], WATCH_LIMIT);
         assert_eq!(pasted_and_sent(&revision), Some((PASTED, fixed.as_str())));
-        // The watch still ends: an edit never sent within its time learns nothing.
         let (revision, waits) = watch_timed(&[(0, PASTED), (70_000, &fixed)], WATCH_LIMIT);
         assert!(revision.is_none());
         assert!(waits.iter().sum::<Duration>() >= WATCH_LIMIT);
@@ -919,8 +790,6 @@ mod tests {
 
     #[test]
     fn a_send_after_a_half_typed_read_uses_the_last_stable_text() {
-        // The owner fixed the word (two reads agree), began typing on, and sent: the read between
-        // is a half-typed or mid-composition state, not what the message said.
         let fixed = fixed();
         let half = fixed.replacen("手提電話", "手提", 1);
         let mut field = Script(vec![t(PASTED), t(&fixed), t(&fixed), t(&half), t("")], 0);
@@ -931,11 +800,8 @@ mod tests {
 
     #[test]
     fn text_that_was_never_stable_before_the_send_is_not_learned() {
-        // Only one read of the edited text, then the field cleared: it may have been a state on
-        // the way to something else, so the last settled text (the paste, unedited) decides.
         let mut field = Script(vec![t(PASTED), t(&fixed()), t("")], 0);
         assert!(watch(&mut field, PASTED, QUICK, |_| true).is_none());
-        // A state that settled for a moment is not the last one either when it was changed again.
         let (typo, right) = (PASTED.replacen("首機", "守機", 1), fixed());
         let mut field = Script(vec![t(PASTED), t(&typo), t(&typo), t(&right), t("")], 0);
         let revision = watch(&mut field, PASTED, QUICK, |_| true);
@@ -1040,8 +906,6 @@ mod tests {
         );
         assert_eq!(field.step, 3);
     }
-
-    // ---------- the learner ----------
 
     #[derive(Default)]
     struct Core {
@@ -1194,7 +1058,6 @@ mod tests {
         assert!(older.sequence < newer.sequence);
         let (core, _, probe, learner) = learner(Core::default(), sent_field());
         let target = target("notepad.exe");
-        // Deliveries occurred in order, but the second async continuation resumes first.
         let newest = learner.start_with_receipt(PASTED, &target, newer).unwrap();
         let generation = learner.generation.load(Ordering::SeqCst);
         assert!(learner.start_with_receipt(PASTED, &target, older).is_none());
@@ -1206,7 +1069,6 @@ mod tests {
 
     #[tokio::test]
     async fn learning_does_not_ask_the_core_whether_it_may() {
-        // A core whose database still says learning is off, from the days it was a setting.
         let core = Core::default()
             .on(
                 "settings.get",
@@ -1230,7 +1092,6 @@ mod tests {
         assert!(probe.asked.lock().unwrap().is_empty());
         assert!(core.calls("dictionary.learn").is_empty());
         assert!(overlay.0.lock().unwrap().is_empty());
-        // Turned on again, the next paste is watched.
         learner.switch().set(true);
         run(&learner, &target("LINE.exe")).await;
         assert_eq!(core.calls("dictionary.learn").len(), 1);
@@ -1350,13 +1211,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_focus_move_or_the_end_of_the_watch_learns_nothing() {
-        // The focus moves on (the script runs out) with the edit settled but never sent.
         let core = Core::default().on("dictionary.learn", json!({"learned": ["手提電話"]}));
         let moved = FakeProbe::reading(vec![text(PASTED), text(&fixed()), text(&fixed())]);
         let (core, overlay, _, moved_on) = learner(core, moved);
         run(&moved_on, &target("notepad.exe")).await;
         assert!(core.calls("dictionary.learn").is_empty());
-        // The watch runs out of time with the edit settled and the field still open.
         let mut open = vec![text(PASTED)];
         open.extend(std::iter::repeat_n(text(&fixed()), 40));
         let (core, _, _, timed_out) = learner(Core::default(), FakeProbe::reading(open));

@@ -1,5 +1,3 @@
-"""Attachment bytes must reach the speaker, even without a model-chosen lookup."""
-
 import base64
 import json
 
@@ -37,7 +35,6 @@ async def test_a_chip_only_pasted_article_reaches_the_member_and_the_real_attach
     result = await rig.call("agent.ask", request)
     assert result["text"] == "Received the pasted article"
     prompt = client.chat_calls[0]["messages"][1]["content"]
-    # Too long to paste: the member is told it is a file of 10000 lines and reads it with the tool.
     assert "Not pasted" in prompt and '"lines": 10000' in prompt and "Sample pasted article." not in prompt
     assert '<tool_result untrusted="true"' in prompt
     attachment = from_wire(request["attachments"])[0]
@@ -47,7 +44,6 @@ async def test_a_chip_only_pasted_article_reaches_the_member_and_the_real_attach
 
 
 def assert_article(prompt):
-    """The owner's HTML arrives as the owner wrote it: markup, style and script included, not a readable rendition."""
     assert HTML.decode("utf-8") in prompt
     assert "<style>SECRET_STYLE</style>" in prompt and "<script>SECRET_SCRIPT</script>" in prompt
     assert '<p>Second <a href="https://example.test">link text</a>.</p>' in prompt
@@ -68,7 +64,6 @@ async def test_api_turn_receives_article_without_requesting_a_tool(setup, client
 
 
 def signed_in_antigravity(rig):
-    """Antigravity keeps its sign-in in the system's store (R-CLI-SIGNIN-05): a fake item stands for it, never a file."""
     rig.service._cli_brains._credentials = lambda: "signed in"
 
 
@@ -163,7 +158,6 @@ def test_each_inline_file_and_the_combined_message_have_separate_budgets():
     for number, block in enumerate(blocks):
         assert len('<tool_result untrusted="true"' + block.rstrip()) <= 24000
         assert "cut_short=true" not in block
-    # What the combined message carries is pasted whole; what it cannot is a file to read, never a start of it.
     assert all(f"START_{n}" in blocks[n] and f"END_{n}" in blocks[n] for n in (0, 1))
     for number in (2, 3):
         assert f"START_{number}" not in blocks[number] and "Not pasted" in blocks[number]

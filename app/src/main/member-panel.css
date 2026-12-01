@@ -11,13 +11,10 @@
 .mb-panel-row-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: var(--fs-2xs); font-weight: 400; }
 .mb-panel-back.btn { display: flex; align-items: center; gap: var(--sp-1); padding: 3px 0; border: 0; background: transparent; }
 .mb-chat-picker { max-width: 480px; }
-/* Each row is as tall as its face and words (R-UI-181): with more members than fit in the capped list, rows of the default
-   size shrank to their buttons' min-height and each one's words ran over the next. */
 .mb-chat-choices { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: var(--sp-1); margin-top: var(--sp-3); max-height: 52vh; overflow-x: hidden; overflow-y: auto; }
 .mb-chat-choice.btn { display: flex; justify-content: flex-start; align-items: center; gap: var(--sp-3); width: 100%; text-align: left; border: 0; background: transparent; padding: var(--sp-2); }
 .mb-chat-choice > span:last-child, .mb-chat-choice > .mb-chat-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); min-width: 0; }
 .mb-chat-choice small { color: var(--text-3); }
-/* 選擇主要聯絡對象: the chosen member is tinted and carries a check, so that colour is not the only sign of it */
 .mb-primary-picker .mb-chat-choice[aria-checked="true"] { background: var(--selected); }
 .mb-primary-picker .mb-chat-choice > .i { flex: none; margin-left: auto; color: var(--accent-text); }
 
@@ -30,11 +27,8 @@
 .mb-rt-state { display: flex; color: var(--text-3); flex: none; }
 .mb-rt-state.is-on { color: var(--ok); }
 .mb-rt-main { flex: 1; }
-/* The row is one surface with its switch inside it: under the pointer the whole row lights,
-   never the words alone with the switch left outside. It is as tall as every row of every card of the panel (--mb-row-h). */
 .mb-routine-row { position: relative; display: flex; align-items: center; gap: var(--sp-1); min-width: 0; min-height: var(--mb-row-h); padding-right: var(--mb-row-pad); border-radius: var(--r-md); }
 .mb-routine-row + .mb-routine-row::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--mb-hair); }
-/* Lit wherever the pointer is on the row, its switch included: one control to the eye (R-UI-157). */
 .mb-routine-row:hover { background: var(--hover); }
 .mb-routine-row:has(> .mb-rt:active:not(:disabled)) { background: var(--pressed); }
 .mb-routine-row > .mb-rt { flex: 1; min-width: 0; }
@@ -43,8 +37,6 @@
 .mb-routine-row:is(:hover, :focus-within) > .mb-tool, .mb-routine-row > .mb-tool[aria-expanded="true"] { opacity: 1; }
 .mb-routine-row .mb-rt-main > span { white-space: normal; overflow-wrap: anywhere; }
 
-/* A routine to read (routine-view.ts): when it runs, who runs it, and its instructions on one tinted card that grows with
-   them. Nothing in it is a field. */
 .mb-dialog.rv-dialog { width: min(560px, calc(100vw - 32px)); overflow-y: auto; }
 .rv { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); min-width: 0; }
 .rv-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); min-width: 0; }
@@ -57,12 +49,8 @@
 .mb-panel-preference { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3); font-size: var(--fs-sm); line-height: 1.4; }
 .mb-panel-preference + .mb-panel-row.btn { border-top: 1px solid var(--line); }
 .mb-panel-preference .mb-panel-row-copy small { white-space: normal; }
-/* The panel head: a large face centred above the name, the job quiet under it. */
 .mb-panel-identity { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); min-width: 0; width: 100%; }
 .mb-panel-identity > .av { margin-bottom: var(--sp-1); }
-/* A press on the face opens the picker: a bare button, no frame or fill. Under the pointer (or the keyboard's focus) the
-   face itself dims, along its own outline (a slime's wide base and its hat, or a round picture), and a white pencil
-   stands in its middle, as on the owner's photo in Settings. */
 :is(.mb-panel-identity, .ms-id) > .btn.mb-face-edit { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 0; margin-bottom: var(--sp-1); padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; }
 :is(.mb-panel-identity, .ms-id) > .btn.mb-face-edit:hover:not(:disabled), :is(.mb-panel-identity, .ms-id) > .btn.mb-face-edit:active:not(:disabled) { background: transparent; }
 .mb-face-edit > .av.mb-av { transition: filter 0.12s ease; }
@@ -71,19 +59,14 @@
 :is(.btn.mb-face-edit:hover:not(:disabled), .btn.mb-face-edit[aria-expanded="true"], :root[data-keys] .btn.mb-face-edit:focus-visible) > .av.mb-av { filter: brightness(0.5); }
 .btn.mb-face-edit:hover:not(:disabled) .mb-face-pencil, .btn.mb-face-edit[aria-expanded="true"] .mb-face-pencil, :root[data-keys] .btn.mb-face-edit:focus-visible .mb-face-pencil { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .mb-face-pencil, .mb-face-edit > .av.mb-av { transition: none; } }
-/* 訊息平台: each is set up in the conversation, so a row is its name and 「設定」. All the platforms are the rows of its one card
-   (.member-msg.mb-card), whose rows are as the routines' are: the card's padding, the row's own side inset, one least height. */
 .mb-panel-suggest .member-msg { gap: 0; }
 .mb-det .member-msg .sgroup, .mb-det .member-msg .sgroup + .sgroup { margin: 0; }
 .mb-det .member-msg .slist { --slist-pad: 0px; max-width: none; padding-inline: 0; }
 .mb-det .member-msg .slist > .row { min-height: var(--mb-row-h); padding: var(--sp-2) var(--mb-row-pad); }
 .mb-det .member-msg .slist > .note { padding-inline: var(--mb-row-pad); }
 .mb-det .member-msg .sgroup > .foot { margin: 0; padding: 0 var(--mb-row-pad) var(--sp-2); }
-/* A connected platform is its own group: the hairline between rows also runs between it and the next one, so
-   Telegram, Slack and Discord read as one list. */
 .mb-det .member-msg .slist > .row + .row::before, .mb-det .member-msg > .sgroup + .sgroup .slist > .row:first-child::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--mb-hair); }
 .mb-panel-suggest .msg-chat-setup .msg-head > .lbl { flex: 1 0 auto; }
-/* A connected bot's name gives way before its switch: it is cut with an ellipsis in the narrow panel. */
 .mb-panel-suggest .msg-head .lbl > .t { display: flex; min-width: 0; }
 .mb-panel-suggest .msg-head .msg-name { display: flex; min-width: 0; max-width: 100%; }
 .mb-panel-suggest .msg-head .msg-name > :not(.msg-bot) { flex: none; }
@@ -93,32 +76,20 @@
 .mb-panel-identity > b { font-size: var(--fs-md); font-weight: var(--weight-semibold); }
 .mb-panel-identity > small { color: var(--text-3); font-size: var(--fs-xs); }
 .mb-det .mb-who:has(.mb-panel-identity) { display: block; }
-/* ONE PATTERN for every section of every tab (R-PANEL-12): a small muted label over one rounded card that groups the
-   section's rows. Routines, the chat platforms and the Library's groups differ only in what their rows hold: the cards are
-   one width (the panel's), one padding (--mb-card-pad), one frame and fill, their rows have the same side inset (--mb-row-pad)
-   and the same least height (--mb-row-h; the Library's one-line rows aside), and each label starts where its card's row text starts. */
 .mb-det { --mb-card-pad: var(--sp-2); --mb-row-pad: var(--sp-2); --mb-row-h: calc(44px + 12 * var(--pa-u)); --mb-hair: var(--edge); --mb-label-inset: calc(1px + var(--mb-card-pad) + var(--mb-row-pad)); }
 .mb-det .mb-tab-body > section, .mb-det .lib-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); min-width: 0; margin: 0; }
 .mb-det .mb-card { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; min-width: 0; padding: var(--mb-card-pad); border: 1px solid var(--edge); border-radius: var(--r-lg); background: var(--surface-2); }
 .mb-det .mb-tab-body :is(section, .lib-group) > .mb-dh { padding-inline: var(--mb-label-inset) 0; }
-/* A card that holds one line (the empty routines) or a waiting state keeps the height of a card with one row. */
 .mb-det .mb-card:is(.mp-empty, .mb-card-wait) { align-items: center; min-height: calc(var(--mb-row-h) + 2 * var(--mb-card-pad) + 2px); margin: 0; padding-inline: calc(var(--mb-card-pad) + var(--mb-row-pad)); }
-/* The Library: four chips always, then a soft label per recency group, with the
-   items of each group in one rounded card of one-line rows: a 20 px mark and the title, nothing else on the row. A chip
-   with nothing in it shows a single soft line where the cards would be, inset like the labels. */
-/* The chips, the labels and the cards sit close: one tighter rhythm than the Details sections. */
 .mb-tab-body:has(> .lib-filters) { gap: var(--sp-3); }
 .lib-filters { display: flex; min-width: 0; margin-bottom: var(--sp-2); }
-/* The pressed chip is the light one (the accent fill, dark words in the dark theme); the others stay soft. */
 .lib-filters .tabs .tab:is([aria-pressed="true"], [aria-pressed="true"]:hover) { background: var(--accent); color: var(--on-accent); }
 .lib-filters + .mp-empty { margin: 0; padding-left: calc(var(--sp-4) + 1px); }
 .mb-det .lib-group + .lib-group { margin-top: var(--sp-2); }
-/* The Library's card is the panel's one card (.mb-card above); its label starts where a row's mark does. */
 .lib-row.btn { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: var(--sp-3); min-height: 36px; padding: 0 var(--mb-row-pad); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
 .lib-row.btn:hover:not(:disabled) { background: var(--hover); }
 .lib-icon { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--text-3); }
 .lib-icon .i { width: 20px; height: 20px; }
-/* A picture's own thumbnail: a small rounded square, blank until the picture is read back. */
 .lib-thumb { overflow: hidden; border-radius: calc(var(--r-sm) / 2); background: color-mix(in srgb, var(--text) 8%, transparent); }
 .lib-thumb > img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .lib-thumb > img:not([src]) { visibility: hidden; }

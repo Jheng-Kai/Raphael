@@ -103,7 +103,6 @@ describe("a sent message's words in its bubble (R-COMPOSER-RICH-06; look: compos
   const css = (name: string): string => readFileSync(join(__dirname, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rich = css("message-rich.css"), agent = css("agent.css");
   test("a list, a quote or code that starts or ends the words adds no space on the bubble's padding", () => {
-    // After the owner bubble's own block margins (.owner-code, .owner-table), so these win.
     const first = rich.indexOf(".message-text > :first-child, .owner-message .message-text > :first-child { margin-top: 0; }");
     const last = rich.indexOf(".message-text > :last-child, .owner-message .message-text > :last-child { margin-bottom: 0; }");
     expect(first).toBeGreaterThan(rich.indexOf(".owner-message .message-text .owner-details {"));

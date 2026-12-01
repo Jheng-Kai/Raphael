@@ -1,5 +1,3 @@
-"""Each member answers on its own model: choosing one for a member, or for Raphael, moves no one else."""
-
 from raphael_core.brain import db
 from raphael_core.brain.db import connect
 

@@ -3,7 +3,6 @@ import { navZh } from "./nav-catalogs";
 import { homeZh } from "./home-catalogs";
 import { reviewZh } from "./review-catalogs";
 import { missingZh } from "./missing-catalogs";
-// Traditional Chinese is the source catalogue. Placeholders are interpolated by t().
 export const zhTW = {
   "speech.output": "語音輸出",
   "speech.about": "朗讀回覆",
@@ -1444,7 +1443,6 @@ export const zhTW = {
   "conn.form.trustTitle": "只接你信任的程式。",
   "conn.form.trustBody": "它拿得到你給它的密碼，也能在電腦上執行；工具的說明是它自己寫的，不一定可靠。",
   "conn.tryIt": "試用",
-  // Small words the member settings page shares (the memory words are gone with the memory page)
   "mem.editLabel": "編輯{p0}",
   "skills.learnedNotice": "學會了：{p0}",
   "skills.updatedNotice": "更新了：{p0}",
@@ -1494,7 +1492,6 @@ export const zhTW = {
   "rules.err.too_many": "規則已達上限",
   "bgq.gone": "這個問題已經結束",
   "backend.memoryBody": "記憶太長了",
-  // Messaging apps (Telegram)
   "msg.loadFailed": "無法讀取 Telegram 設定，請重新開啟詳細資訊，仍然失敗時重新啟動拉斐爾。",
   "msg.tg.step1": "請在 Telegram 的 BotFather 傳送 /newbot 建立機器人，再把取得的權杖貼到這裡並按「連接」。",
   "msg.createBot": "建立機器人",
@@ -1527,7 +1524,6 @@ export const zhTW = {
   "msg.tg.disconnectAbout": "停止接收訊息，並刪除這個機器人的權杖",
   "msg.tg.disconnectHint": "停止接收訊息，並刪除這個機器人的權杖。要再連線得重新貼上權杖。",
   "msg.tg.codeGone": "這個配對碼已失效",
-  // Members (the 拉斐爾 page)
   "members.title": "已不在團隊",
   "members.add": "新增",
   "members.sidePickerHint": "搜尋名字",

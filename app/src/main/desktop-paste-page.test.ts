@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// The viewer page the core serves into the computer's screen (`BOOTSTRAP` in core/.../computer/viewer.py): while the owner
-// holds control, their Ctrl+V is held back and their clipboard, read by the app, is put into the computer before the keys of the
-// paste are sent; their copy key tells the app to bring the computer's copy back; files dropped on it go to the app. The page's
-// own source is run here against a stand-in for noVNC's RFB.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -21,7 +17,6 @@ beforeEach(() => {
   screen = document.getElementById('noVNC_container')!; canvas = screen.querySelector('canvas')!;
   canvas.addEventListener('keydown', event => { seenByNoVnc.push(event as KeyboardEvent); });
   rfb = { viewOnly: false, sent: [], pasted: [], sendKey(...args) { this.sent.push(args); }, clipboardPasteFrom(text) { this.pasted.push(text); }, focus() {}, disconnect() {} };
-  // The page's top-level code, with the window's own listeners kept so each test leaves none behind.
   listeners = [];
   const add = window.addEventListener.bind(window);
   const track = (type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void => { listeners.push([type, listener, options]); add(type, listener, options); };
@@ -58,7 +53,6 @@ test("their text is put into the computer first, then the paste's keys follow", 
   expect(rfb.pasted).toEqual(["sk-or-v1-0123456789abcdef"]);
   expect(rfb.sent).toEqual([]);
   vi.advanceTimersByTime(100);
-  // Their Ctrl is still down in the computer, so only the V is pressed.
   expect(rfb.sent).toEqual([[0x76, "KeyV"]]);
 });
 
@@ -79,7 +73,6 @@ test("on a Mac their Command+V is the paste: the computer is told Ctrl+V, with i
   vi.advanceTimersByTime(100);
   expect(rfb.pasted).toEqual(["from the Mac"]);
   expect(rfb.sent).toEqual([[0xffeb, "MetaLeft", false], [0xffe3, "ControlLeft", true], [0x76, "KeyV"], [0xffe3, "ControlLeft", false]]);
-  // Ctrl and Command together are no paste of theirs.
   const both = key("KeyV", "v", { metaKey: true, ctrlKey: true });
   expect(both.defaultPrevented).toBe(false);
 });
@@ -91,7 +84,6 @@ test("when they only watch, or a member works, Ctrl+V is not held back and nothi
   expect(paste.defaultPrevented).toBe(false);
   expect(seenByNoVnc.map(event => event.code)).toEqual(["ControlLeft", "KeyV"]);
   expect(asked()).toEqual([]);
-  // Nor is a key that is not Ctrl+V, or an Alt chord.
   rfb.viewOnly = false;
   expect(key("KeyV", "v").defaultPrevented).toBe(false);
   expect(key("KeyV", "v", { ctrlKey: true, altKey: true }).defaultPrevented).toBe(false);
@@ -122,7 +114,6 @@ test("an app that says it has no text, or never answers, leaves the paste as it 
   expect(rfb.pasted).toEqual([]); expect(rfb.sent).toEqual([[0x76, "KeyV"]]);
   rfb.sent.length = 0;
   key("KeyV", "v", { ctrlKey: true });
-  // The app hands the text to the computer through the core before it answers: the page waits that long for it.
   vi.advanceTimersByTime(3000);
   expect(rfb.sent).toEqual([]);
   vi.advanceTimersByTime(1000);
@@ -140,7 +131,6 @@ test("their copy reaches the computer as typed, and a moment later the app is to
   vi.advanceTimersByTime(250);
   expect(copied()).toHaveLength(1);
   key("KeyC", "c", { ctrlKey: true, repeat: true });
-  // A terminal's Ctrl+Shift+C and a cut are copies too.
   key("KeyC", "C", { ctrlKey: true, shiftKey: true });
   key("KeyX", "x", { ctrlKey: true });
   vi.advanceTimersByTime(250);

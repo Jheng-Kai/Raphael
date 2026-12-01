@@ -1,13 +1,3 @@
-"""How a member treats what its owner asks for.
-
-Facts: the owner asked for daily reading pages from real news, for the owner's own study in the owner's own private app.
-The member answered with lessons on copyright, again and again, then delivered a headline and one sentence; it ended nearly every
-reply with a line saying what it would not pretend; when the reader met a consent page it agreed to use its own computer and did
-not; and asked for the title of the page it had made that morning it said the record did not hold it. Nothing in the prompts spoke
-of copyright (the refusal was the model's own); what they did say was to name every gap, to report "checks and anything
-unfinished", and to look for another source when a page is closed. Words are the owner's own, written here in other words.
-"""
-
 import time
 
 import pytest
@@ -25,17 +15,15 @@ from .test_service import NOW_MS
 
 FIELDS = dict(name="Ada", role="Japanese teacher", instructions="Teach N1 reading.", personality="Strict.")
 
-# What each prompt had that taught the behaviour, and no longer has.
 REMOVED = (
-    "anything unfinished",          # the report of a task and of a routine: every run ended with what it had not checked
+    "anything unfinished",
     "checks and anything",
-    "rewritten simply for a learner",  # a closed page: another source, rewritten simply, instead of the page opened in a browser
-    "answer with what you have and name the gap.",  # the gap named in every reply (now: once, at the end, only if it matters)
+    "rewritten simply for a learner",
+    "answer with what you have and name the gap.",
 )
 
 
 def prompts(language="en"):
-    """Every system prompt a member (and the chief's tasks) is read by, on every path."""
     return {
         "reply": persona.member_system_prompt("answer", **FIELDS),
         "narrated reply": persona.member_system_prompt("answer", narrated=True, **FIELDS),
@@ -74,7 +62,7 @@ def test_every_member_prompt_says_to_use_its_own_computer_before_giving_up_on_a_
 @pytest.mark.parametrize("path", list(prompts()))
 def test_every_member_prompt_is_honest_without_hedging(path):
     prompt = prompts()[path]
-    assert "Never invent a fact" in prompt  # the rule against inventing stays
+    assert "Never invent a fact" in prompt
     assert ("Say what was not done once, plainly, at the end, and only when it matters: no repeated disclaimers, and no lines "
             "that announce what you will not pretend") in prompt
 
@@ -87,7 +75,6 @@ def test_the_words_that_taught_the_boilerplate_are_gone(path):
 
 
 def test_a_gap_is_named_once_and_only_when_it_matters_for_every_speaker():
-    # The rest is looked for first (R-PERSIST-01); a gap left is named once.
     assert ("look for the rest first; answer with what you have and name a gap left once, at the end, only if it matters"
             in persona.system_prompt("answer"))
 
@@ -109,12 +96,8 @@ def test_a_task_reports_what_it_made_by_its_title_and_what_is_not_done_once():
 
 
 def test_the_chiefs_conversation_prompt_is_not_given_the_members_block():
-    # Raphael's own prompt is held to a size budget (tests/members/test_management_discovery.py): it keeps its short line.
     assert "Doing the owner's work" not in persona.system_prompt("answer")
     assert "Doing the owner's work" not in persona.cli_system_prompt()
-
-
-# --- a member remembers the pages it made -----------------------------------------------------------------------------------
 
 
 def moment(ms=NOW_MS):

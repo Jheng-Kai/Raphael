@@ -1,8 +1,3 @@
-"""Tests for the speech model registry and downloader.
-
-Every request goes to an httpx.MockTransport, so no test touches the network.
-"""
-
 import io
 import os
 import tarfile
@@ -28,7 +23,6 @@ MB = 1_000_000
 
 
 def make_tarball(files: dict[str, bytes]) -> bytes:
-    """A .tar.bz2 holding `files` (member name -> content), built in memory."""
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:bz2") as tar:
         for name, content in files.items():
@@ -40,8 +34,6 @@ def make_tarball(files: dict[str, bytes]) -> bytes:
 
 @pytest.fixture
 def manager(tmp_path):
-    """`manager(handler, root=None)` is a ModelManager (rooted in tmp_path unless `root` says
-    otherwise) whose HTTP goes to `handler`. The httpx clients close when the test ends."""
     opened: list[httpx.Client] = []
 
     def make(handler, root=None):
@@ -55,8 +47,6 @@ def manager(tmp_path):
 
 
 def serving(body: bytes, seen: list | None = None):
-    """A handler that answers every request with `body` and records the requests in `seen`."""
-
     def handler(request):
         if seen is not None:
             seen.append(request)
@@ -66,9 +56,6 @@ def serving(body: bytes, seen: list | None = None):
 
 
 def archive_spec(data: bytes, **overrides) -> ModelSpec:
-    """A spec for model `m` that comes from the archive `data`, whose files are under `pkg/`.
-
-    It is ready when `a.onnx` exists. Keyword arguments override any field."""
     fields = {
         "name": "m",
         "files": ("a.onnx",),
@@ -80,7 +67,6 @@ def archive_spec(data: bytes, **overrides) -> ModelSpec:
 
 
 def file_spec(size: int | None, name: str = "m") -> ModelSpec:
-    """A spec for one downloaded file, `v.onnx`."""
     return ModelSpec(
         name=name,
         files=("v.onnx",),
@@ -89,11 +75,7 @@ def file_spec(size: int | None, name: str = "m") -> ModelSpec:
 
 
 def leftovers(root) -> list[str]:
-    """What is in root/.tmp: nothing, after any install, whether it worked or not."""
     return sorted(path.name for path in (root / ".tmp").iterdir())
-
-
-# --- Installing: the download, its size and a safe unpacking ---
 
 
 def test_ensure_downloads_and_extracts(tmp_path):
@@ -155,9 +137,6 @@ def test_rejects_path_traversal(tmp_path):
     with pytest.raises(Exception):
         mgr.ensure_spec(spec)
     assert not (tmp_path.parent / "evil.txt").exists()
-
-
-# --- The registry ---
 
 
 def test_the_registry_pins_the_models_and_their_files():
@@ -251,9 +230,6 @@ def test_the_size_of_a_model_is_what_it_downloads():
     assert ModelSpec(name="x", files=("a",), downloads=(ModelFile("u", "a", None),)).download_size == 0
 
 
-# --- The catalogue of local speech models ---
-
-
 def test_the_catalogue_is_a_few_models_of_the_registry_and_never_the_detector():
     names = [m.name for m in LOCAL_STT_MODELS]
     assert 6 <= len(names) <= 10
@@ -291,9 +267,6 @@ def test_a_registry_model_comes_from_an_archive_or_from_downloads_that_cover_its
             assert {file.path for file in spec.downloads} >= set(spec.files)
 
 
-# --- Already installed, and asking about it ---
-
-
 def test_a_ready_model_is_returned_without_any_request(tmp_path, manager):
     (tmp_path / "m").mkdir()
     (tmp_path / "m" / "a.onnx").write_bytes(b"x")
@@ -313,7 +286,7 @@ def test_the_root_is_created_when_the_first_download_needs_it_not_before(tmp_pat
     spec = archive_spec(data)
     assert mgr.dir("m") == root / "m"
     assert not mgr.is_ready_spec(spec)
-    assert not root.exists()  # asking creates nothing
+    assert not root.exists()
 
     assert mgr.ensure_spec(spec) == root / "m"
     assert (root / "m" / "a.onnx").read_bytes() == b"x"
@@ -379,9 +352,6 @@ def test_a_spec_needs_an_archive_or_downloads_and_not_both(tmp_path, manager, sp
     assert requests == [] and not (tmp_path / "m").exists()
 
 
-# --- Downloading one file at a time (silero-vad, breeze-asr-25) ---
-
-
 def test_a_downloaded_file_lands_in_the_model_directory(tmp_path, manager):
     body = b"onnx bytes" * 100
     requests, reports = [], []
@@ -390,7 +360,7 @@ def test_a_downloaded_file_lands_in_the_model_directory(tmp_path, manager):
     path = mgr.ensure_spec(spec, progress=lambda d, t: reports.append((d, t)))
     assert path == tmp_path / "vad"
     assert (path / "v.onnx").read_bytes() == body
-    assert [p.name for p in path.iterdir()] == ["v.onnx"]  # no .part file left
+    assert [p.name for p in path.iterdir()] == ["v.onnx"]
     assert reports[-1] == (len(body), len(body))
     assert [str(r.url) for r in requests] == ["https://h/v.onnx"]
     assert mgr.is_ready_spec(spec)
@@ -409,7 +379,7 @@ def test_a_file_in_a_subdirectory_gets_its_directory(tmp_path, manager):
 def test_a_file_of_the_wrong_size_is_not_kept(tmp_path, manager):
     with pytest.raises(ModelDownloadError, match=r"10 bytes.*11"):
         manager(serving(b"x" * 10)).ensure_spec(file_spec(11))
-    assert not (tmp_path / "m").exists()  # not even the empty directory
+    assert not (tmp_path / "m").exists()
     assert leftovers(tmp_path) == []
 
 
@@ -429,7 +399,7 @@ def test_a_download_replaces_an_older_file_of_the_same_name(tmp_path, manager):
     (tmp_path / "m" / "v.onnx").write_bytes(b"old and wrong")
     spec = ModelSpec(
         name="m",
-        files=("v.onnx", "w.onnx"),  # w.onnx is missing, so the model is not ready
+        files=("v.onnx", "w.onnx"),
         downloads=(
             ModelFile("https://h/v.onnx", "v.onnx", 3),
             ModelFile("https://h/w.onnx", "w.onnx", 3),
@@ -450,9 +420,6 @@ def test_downloads_that_do_not_supply_a_listed_file_are_an_error(tmp_path, manag
         manager(serving(b"x")).ensure_spec(spec)
 
 
-# --- Progress ---
-
-
 def test_progress_comes_at_least_every_megabyte_and_ends_complete(tmp_path, manager):
     body = bytes(2_500_000)
     reports = []
@@ -460,8 +427,7 @@ def test_progress_comes_at_least_every_megabyte_and_ends_complete(tmp_path, mana
     mgr.ensure_spec(file_spec(None), progress=lambda d, t: reports.append((d, t)))
     done = [d for d, _ in reports]
     assert done == sorted(done) and done[-1] == len(body)
-    assert max(b - a for a, b in zip([0, *done], done, strict=False)) <= MB  # gaps between reports
-    # No pinned size: the total is the Content-Length of the reply.
+    assert max(b - a for a, b in zip([0, *done], done, strict=False)) <= MB
     assert {t for _, t in reports} == {len(body)}
 
 
@@ -476,7 +442,7 @@ def test_the_total_is_the_pinned_size_even_when_the_reply_says_another(tmp_path,
 
 def test_the_total_is_zero_when_nothing_says_how_big_the_file_is(tmp_path, manager):
     def handler(request):
-        return httpx.Response(200, content=iter([b"abc", b"def"]))  # sent in pieces: no length
+        return httpx.Response(200, content=iter([b"abc", b"def"]))
 
     reports = []
     manager(handler).ensure_spec(file_spec(None), progress=lambda d, t: reports.append((d, t)))
@@ -504,9 +470,6 @@ def test_a_progress_callback_that_raises_aborts_the_download_cleanly(tmp_path, m
     assert leftovers(tmp_path) == []
 
 
-# --- The requests ---
-
-
 def test_redirects_are_followed_and_the_bytes_are_not_compressed(tmp_path, manager):
     requests = []
 
@@ -521,7 +484,7 @@ def test_redirects_are_followed_and_the_bytes_are_not_compressed(tmp_path, manag
         files=("v.onnx",),
         downloads=(ModelFile("https://github.test/v.onnx", "v.onnx", 4),),
     )
-    path = manager(handler).ensure_spec(spec)  # the client itself does not follow redirects
+    path = manager(handler).ensure_spec(spec)
     assert (path / "v.onnx").read_bytes() == b"onnx"
     assert [r.url.host for r in requests] == ["github.test", "cdn.test"]
     assert all(r.headers["accept-encoding"] == "identity" for r in requests)
@@ -539,7 +502,7 @@ def test_an_error_status_is_a_model_download_error_that_names_it(tmp_path, manag
     ("failure", "message"),
     [
         (httpx.ConnectError("no route to host"), "no route to host"),
-        (httpx.ReadTimeout(""), "ReadTimeout"),  # httpx gives a timeout no message at all
+        (httpx.ReadTimeout(""), "ReadTimeout"),
     ],
     ids=["no connection", "timeout"],
 )
@@ -551,9 +514,6 @@ def test_a_network_failure_is_a_model_download_error(tmp_path, manager, failure,
     with pytest.raises(ModelDownloadError, match=message):
         manager(handler).ensure_spec(archive_spec(data))
     assert leftovers(tmp_path) == []
-
-
-# --- Archives ---
 
 
 @pytest.mark.parametrize("name", ["../evil.txt", "../../evil.txt", "../../../evil.txt"])
@@ -587,8 +547,8 @@ def test_a_damaged_archive_is_a_model_download_error(tmp_path, manager, payload)
 @pytest.mark.parametrize(
     ("members", "needle"),
     [
-        ({"pkg/a.onnx": b"x"}, "tokens.txt"),  # a file the spec lists is not in the archive
-        ({"other/a.onnx": b"x", "other/tokens.txt": b"y"}, "pkg"),  # the root folder is missing
+        ({"pkg/a.onnx": b"x"}, "tokens.txt"),
+        ({"other/a.onnx": b"x", "other/tokens.txt": b"y"}, "pkg"),
     ],
     ids=["missing file", "missing root"],
 )
@@ -604,7 +564,6 @@ def test_an_archive_that_lacks_what_the_spec_needs_is_not_installed(
 
 
 def test_everything_under_the_archive_root_is_kept(tmp_path, manager):
-    # The tests of the speech engines read the sample recordings that ship in test_wavs/.
     data = make_tarball(
         {"pkg/a.onnx": b"x", "pkg/test_wavs/zh.wav": b"RIFF", "pkg/tokenizer/vocab.json": b"{}"}
     )
@@ -624,7 +583,7 @@ def test_a_partial_model_directory_is_replaced(tmp_path, manager):
     data = make_tarball({"pkg/a.onnx": b"new", "pkg/tokens.txt": b"y"})
     stale = tmp_path / "m"
     stale.mkdir()
-    (stale / "a.onnx").write_bytes(b"old")  # not ready: tokens.txt is missing
+    (stale / "a.onnx").write_bytes(b"old")
     (stale / "junk.txt").write_bytes(b"?")
     mgr = manager(serving(data))
     spec = archive_spec(data, files=("a.onnx", "tokens.txt"))
@@ -645,9 +604,6 @@ def test_leftovers_of_an_earlier_crash_do_not_get_in_the_way(tmp_path, manager):
     assert leftovers(tmp_path) == []
 
 
-# --- Threads ---
-
-
 def test_two_threads_asking_for_the_same_model_download_it_once(tmp_path, manager):
     data = make_tarball({"pkg/a.onnx": b"x"})
     requests = []
@@ -659,22 +615,17 @@ def test_two_threads_asking_for_the_same_model_download_it_once(tmp_path, manage
         assert release.wait(10)
         return httpx.Response(200, content=data)
 
-    # Two managers on one root, as when two services each make their own: the files are shared,
-    # so the exclusion has to be too.
     first_manager, second_manager = manager(handler), manager(handler)
     spec = archive_spec(data)
     with ThreadPoolExecutor(max_workers=2) as pool:
         first = pool.submit(first_manager.ensure_spec, spec)
         assert started.wait(10)
         second = pool.submit(second_manager.ensure_spec, spec)
-        time.sleep(0.2)  # long enough for the second call to reach the lock
+        time.sleep(0.2)
         release.set()
-        results = [first.result(10), second.result(10)]  # a failure in a thread is raised here
+        results = [first.result(10), second.result(10)]
     assert results == [tmp_path / "m", tmp_path / "m"]
     assert len(requests) == 1
-
-
-# --- Windows: a virus scanner or indexer can hold a file for a moment ---
 
 
 def test_a_rename_that_is_refused_for_a_moment_is_tried_again(tmp_path, manager, monkeypatch):
@@ -707,6 +658,6 @@ def test_a_rename_that_stays_refused_fails_the_install_cleanly(tmp_path, manager
     data = make_tarball({"pkg/a.onnx": b"x"})
     with pytest.raises(ModelDownloadError, match="cannot access"):
         manager(serving(data)).ensure_spec(archive_spec(data))
-    assert 2 <= len(attempts) <= 10  # it gave up after a few tries
+    assert 2 <= len(attempts) <= 10
     assert not (tmp_path / "m").exists()
     assert leftovers(tmp_path) == []

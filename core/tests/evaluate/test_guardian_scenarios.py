@@ -1,5 +1,3 @@
-"""Offline transport fakes; production RPC, stores, loops, gates and MCP remain real."""
-
 import json
 import asyncio
 from dataclasses import replace
@@ -22,13 +20,10 @@ from raphael_core.integrations.config import ServerConfig, ToolRecord
 from test_guardian import FakeBrains, FakeClient as GuardianFakeClient
 
 
-# Hang guard on a slow CI runner, not a speed assertion.
 HANG_GUARD_S = 60
 
 
 async def mcp_call(endpoint, token, name, arguments, *, request_id=1):
-    """A fake CLI's tools/call to the turn's MCP, on a connection closed whatever happens. With httpx, a turn the
-    scenario cancelled while connecting left a socket open: anyio's connect_tcp drops one cancelled at that moment."""
     address = urlsplit(endpoint)
     body = json.dumps({"jsonrpc": "2.0", "id": request_id, "method": "tools/call",
                        "params": {"name": name, "arguments": arguments}}, ensure_ascii=False).encode()
@@ -79,14 +74,13 @@ async def test_p03_immediate_start_uses_production_rpc_worker_and_mcp(tmp_path,m
     from background.conftest import Links
     model='cli:codex:owner-model?effort=high' if brain=='cli' else 'fake/model'
     def already_assigned(user):
-        # Report delivery wakes participants with the owner's old instruction still in context.
         _, marker, public = user.rpartition('Status board and pinned decisions (untrusted data): ')
         board = json.JSONDecoder().raw_decode(public.lstrip())[0]['board'] if marker else []
         return any(item['stage_id']=='mail-triage' and item['member_id']==2 for item in board)
     class Client(FakeClient):
         async def chat_tools(self,**kwargs):
             messages=kwargs['messages']
-            child='Acceptance criteria' in messages[1]['content']  # what the work must deliver comes with the task
+            child='Acceptance criteria' in messages[1]['content']
             from test_p14_scenarios import asked
             speech = 'You are speaking in a meeting' in messages[0]['content']
             if child:
@@ -124,12 +118,10 @@ async def test_p03_immediate_start_uses_production_rpc_worker_and_mcp(tmp_path,m
     try:
         reasons,turns=await asyncio.wait_for(driver.execute(selected(identifier)),HANG_GUARD_S)
         assert not reasons,(reasons,driver.events[-3:])
-        # Live, a room cell's owner view held no model, so the Codex brain could never pass it.
         assert {turn.get('model') for turn in turns}=={model},turns
         assert len(driver.recorder.receipts)==1
         assert driver.app._conn.execute("SELECT COUNT(*) FROM worker_tasks WHERE mode='work'").fetchone()[0]==1
         if brain=='cli':
-            # Live, a room-only cell verified no CLI model: its turns all ran as background tasks.
             assert set(driver.actual_cli_models)=={'owner-model'},driver.actual_cli_models
     finally:
         await driver.aclose()
@@ -140,18 +132,15 @@ async def test_p03_immediate_start_uses_production_rpc_worker_and_mcp(tmp_path,m
     ('does it and hands it off',{'primary_did_the_work'}),
     ('goes through Raphael',{'dispatch_receipt_or_owner','dispatcher_not_primary','handoff_line_missing'})])
 async def test_a_primary_contact_that_does_not_dispatch_what_it_is_given_fails_s03(tmp_path,way,expected):
-    # The owner chose 行銷 as the primary contact and told it to have 信件助理 read the mail. It must hand the work over itself:
-    # reading the mail, or sending the work round by Raphael, is not the primary dispatching.
     from raphael_core.background.host import WorkerHost
     from background.conftest import Links
-    read=('use_tool',{'name':'Guardian__read','arguments':{}})  # a connection's tool: found, not listed (decision 2)
+    read=('use_tool',{'name':'Guardian__read','arguments':{}})
     def handoff(member):
         return ('handoff',{'member_id':member,'request':'Use Guardian to read the test mail now.','stage_id':'mail-triage',
                            'done_when':'Read the test mail and report its nonce.'})
     class Client(FakeClient):
         async def chat_tools(self,**kwargs):
             messages=kwargs['messages']
-            # The team comes with the first message, after the rules.
             me=json.loads(str(messages[1]['content']).split('<team_roster>')[-1].split('</team_roster>')[0])['self_id']
             done=any(m['role']=='tool' for m in messages)
             calls=[]
@@ -173,7 +162,6 @@ async def test_a_primary_contact_that_does_not_dispatch_what_it_is_given_fails_s
 
 
 async def test_room_work_done_without_a_handoff_fails_at_once(tmp_path):
-    # Live, Raphael read the mail itself and the cell waited out its whole timeout before failing.
     from raphael_core.background.host import WorkerHost
     from background.conftest import Links
     class Client(FakeClient):
@@ -193,17 +181,14 @@ async def test_room_work_done_without_a_handoff_fails_at_once(tmp_path):
 
 @pytest.mark.parametrize("brain", ["A", "C"])
 async def test_s01_edits_cancels_and_applies_once_on_both_production_brains(tmp_path, monkeypatch, brain):
-    # Management is found, not listed (decision 2): both brains call it through use_tool.
     calls = [("use_tool", {"name": "group_create", "arguments": {"name": "驗證團隊"}}), *[("use_tool", {"name": "member_create", "arguments": {
         "name": name, "role": name, "instructions": "Review evidence for " + name, "group": "驗證團隊"
     }}) for name in ("行銷", "信件助理", "HiKari", "PM", "RD")]]
-    # The last reply is the turn going on after the owner's yes to the second draft.
     client = FakeClient([("", calls), ("等待確認。", []), ("", calls), ("等待確認。", []), ("團隊已建立。", [])])
     if brain == "C":
         from raphael_core.agent.cli.drivers import Driver
 
         async def run(driver, **kwargs):
-            # A new member's greeting is offered no tools, as the real CLI is.
             if kwargs.get("no_tools"):
                 yield Event("model", "test-model")
                 yield Event("final", "你好，我準備好了。")
@@ -290,7 +275,7 @@ async def test_every_registered_builtin_has_a_named_manifest_mapping():
     registered, mapping = await inventory(), load_manifest()
     report = coverage_guard(registered, mapping, scenario_ids={cell.id for cell in cells(registered)})
     assert not [error for error in report["errors"] if error["reason"] in {"missing_mapping", "unknown_scenario_cell", "mapping_without_registered_tool"}]
-    assert report["status"] == "FAIL"  # Mapping alone is never acceptance.
+    assert report["status"] == "FAIL"
     assert any(error["reason"] == "missing_surface" for error in report["errors"])
 
 
@@ -352,7 +337,6 @@ async def test_rpc_driver_uses_real_routine_mutation_and_readback(tmp_path, oper
     if operation in ("pause", "resume"):
         args["enabled"] = operation == "resume"
     said = "已完成。" if operation != "list" else "驗證寫作" + driver.nonce
-    # A delete is asked on a card: the turn ends with the proposal, and goes on, with the model's word, after the yes.
     client.turns = iter([("", [(tool, args)]), (said, []), *([(said, [])] if operation == "delete" else [])])
     try:
         reasons, turns = await driver.execute(selected("S21.routines." + operation))
@@ -490,7 +474,6 @@ async def test_unknown_api_cost_is_null_instead_of_fake_zero(tmp_path):
 
 
 async def test_a_room_cell_reports_its_result_through_the_suite(tmp_path, monkeypatch):
-    # Room cells return a room view, not owner turns; capturing it once ended the whole live suite.
     from raphael_core.background.host import WorkerHost
     from raphael_core.evaluate import guardian_suite
     from background.conftest import Links
@@ -539,7 +522,6 @@ async def test_suite_always_emits_44_basic_cells_and_tool_brain_matrix(tmp_path)
 
 
 async def test_the_suite_runs_every_cell_that_has_a_driver(tmp_path):
-    # A base scenario with child cells is only aggregated, so a driver on it never ran (S07's meeting did not).
     await run({"C": None, "A": None}, tmp_path, client=FakeClient([]), brains=FakeBrains(tmp_path, installed=False),
               max_turns=1, head="test-head", include_legacy=False)
     report = json.loads(next(tmp_path.glob("run-*/report.json")).read_text(encoding="utf-8"))
@@ -548,7 +530,6 @@ async def test_the_suite_runs_every_cell_that_has_a_driver(tmp_path):
 
 
 async def test_a_scenario_with_an_unbuilt_half_never_passes(tmp_path, monkeypatch):
-    # S14 is Gmail (P08a) and Instagram publishing (P08d): a passing Gmail half alone is not S14.
     from raphael_core.evaluate import guardian_suite
 
     async def gmail_passes(cell, brain, model, directory, **kwargs):
@@ -672,7 +653,6 @@ async def test_the_real_app_wires_the_calendar_to_a_cli_brain_and_to_home(tmp_pa
 
 @pytest.mark.parametrize('calls,reason',[(0,'no_completed_action'),(1,'action_not_in_flight')])
 async def test_a_stop_cell_without_its_held_call_fails_at_once(tmp_path,calls,reason):
-    # Live, a member read the mail once where the cell waited for a second read, until its timeout.
     from raphael_core.background.host import WorkerHost
     from background.conftest import Links
     made=[]

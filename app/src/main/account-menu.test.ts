@@ -33,7 +33,6 @@ test("each subscription gives its window with the most used, in the reading's or
   expect(read(claudeLive).map(({ name, used }) => ({ name, used }))).toEqual([{ name: "Claude 每週", used: 97 }]);
   expect(read(null)).toEqual([]);
   expect(read({ brains: [{ id: "codex", name: "Codex", windows: [] }] }).map(({ name, state }) => ({ name, state }))).toEqual([{ name: "Codex", state: "unreadable" }]);
-  // Claude's last report named a window whose reset has passed: the provider stays, saying 已重置, with no stale number.
   const stale: CliAllowances = { brains: [{ id: "claude", name: "Claude Code", source: "reported", windows: [{ period: "weekly", remaining_percent: 1, resets_at: (NOW - DAY) / 1000 }] }] };
   expect(read(stale).map(({ name, state, value }) => ({ name, state, value }))).toEqual([{ name: "Claude 每週", state: "reset", value: "已重置" }]);
   expect(read({ brains: [stale.brains[0]!, allowances().brains[1]!] }).map(row => row.name)).toEqual(["Claude 每週", "Codex 每週"]);
@@ -54,7 +53,6 @@ test("the rows are 用量 with a chevron and no number, 聽寫, 行事曆, a hai
   expect([...none.querySelectorAll("button")].map(row => row.dataset.account)).toEqual(["usage-settings", "dictation", "calendar", "raphael", "settings"]);
   expect(none.querySelector('[data-account="usage-settings"]')!.hasAttribute("aria-haspopup")).toBe(false);
   expect(none.querySelector("button > svg.i")).toBeNull();
-  // A Lucide icon on every row, and no two rows share one; Raphael's cell holds its own slime instead.
   const icons = [...known.querySelectorAll("button .ck")].map(icon => icon.innerHTML);
   expect(icons.every(Boolean) && new Set(icons).size).toBe(5);
   expect(known.querySelectorAll('button .ck svg.i')).toHaveLength(4);
@@ -151,7 +149,6 @@ test("the menu stands to the right of the face on the rail and above it in the l
     anchor.getBoundingClientRect = () => ({ left: 28, right: 60, top: 700, bottom: 732, width: 32, height: 32 } as DOMRect);
     anchor.click(); await flush();
     const left = parseFloat(menu()!.style.left);
-    // On the rail the menu clears the whole 88 px rail (its + button too), 8 px beyond its edge.
     if (side === "right") expect(left).toBe(96); else expect(left).toBe(28);
     closeMenu();
   }

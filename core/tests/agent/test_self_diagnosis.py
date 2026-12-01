@@ -1,5 +1,3 @@
-"""Regression contracts for failures that a member can diagnose without provider calls."""
-
 from raphael_core.agent.quota import Quotas, parse_quota
 import asyncio
 import json
@@ -63,7 +61,6 @@ def test_native_fake_reply_reads_the_wire_but_does_not_use_failure_copy(monkeypa
 
 
 def test_full_codex_plan_with_credits_does_not_block_the_october_28_turn(conn):
-    # Synthetic protocol fixture recreates the reported state; no original October 28 packet is available.
     now = 1793199240000
     packet = {"method": "account/rateLimits/updated", "params": {"rateLimits": {
         "limitId": "codex", "primary": {"usedPercent": 100, "windowDurationMins": 300,
@@ -109,7 +106,6 @@ def test_background_brains_also_offer_diagnostics():
 def test_failure_continuation_never_claims_connection_or_secret_success(make_rig):
     from raphael_core.agent.history import Turn
     rig = make_rig()
-    # Even a later successful owner action must not rewrite the earlier failure's event line.
     rig.service._cards = SimpleNamespace(views=lambda ids: {1: [{"app": "gmail", "name": "Gmail", "logo": "", "state": "connected"}]})
     rig.service._secret_cards = SimpleNamespace(views=lambda ids: {1: [{"name": "Weather", "state": "saved"}]})
     turn = Turn(2, 1000, "failure-1", "Continue", "answer", "", "auth_expired", None,
@@ -298,8 +294,6 @@ async def test_self_check_and_help_are_t0_and_never_return_key_values(make_rig, 
 
 
 async def test_self_check_reports_what_this_computer_lacks_for_a_feature(make_rig, client):
-    """R-SETUP-01: the computer's Docker, dictation's models and ffmpeg are in self_check's setup, and a reader that fails
-    says unknown rather than a guess."""
     rig = make_rig()
 
     async def facts():
@@ -312,7 +306,6 @@ async def test_self_check_reports_what_this_computer_lacks_for_a_feature(make_ri
     await typed(rig)
     sent = json.dumps(client.chat_calls[-1]["messages"], ensure_ascii=False)
     assert "docker_missing" in sent and "docker-desktop" in sent and '\\"ffmpeg\\": false' in sent
-    # #316: a tool that is on but cannot be used is in the setup, with where to set it up.
     assert "Settings > Tools > Services > Images" in sent
 
     async def broken():
@@ -401,7 +394,6 @@ async def test_transient_api_retry_is_three_times_and_after_work_it_goes_on_with
     rig = make_rig()
     client.chats = [OpenRouterError(503, "server", "Temporarily unavailable")] * 3 + [chat('{"text":"Recovered."}')]
     assert (await typed(rig))["text"] == "Recovered."
-    # Each wait is its step and a little jitter on top, so that sessions that meet one throttle do not retry in step.
     assert len(sleeps) == 3 and all(step <= wait <= step * 1.2 for step, wait in zip((1, 3, 8), sleeps))
     sleeps.clear()
     client.chat_calls.clear()
@@ -416,7 +408,6 @@ def test_self_check_says_no_monthly_limit_as_null(make_rig):
     from raphael_core.agent.speaker import RAPHAEL
     rig = make_rig()
     result = snapshot(rig.service, SimpleNamespace(speaker=RAPHAEL, conversation_id=None))
-    # A new install has no limit (不設上限): the facts the model reads say null, never a made-up amount.
     assert result["settings"]["monthly_limit_usd"] is None
     assert '"monthly_limit_usd": null' in json.dumps(result["settings"])
     rig.service._settings.set("monthly_limit_usd", 30)
@@ -452,8 +443,6 @@ def test_self_check_preserves_provider_display_name_and_connection_source(make_r
 
 
 async def test_a_failed_handler_is_not_called_the_members_bad_arguments(make_rig, client, monkeypatch):
-    """#279: a handler that failed (INTERNAL_ERROR) reached the member as bad_arguments, so it retried its arguments and
-    never learned why; only INVALID_PARAMS is bad_arguments, and the handler's own words travel with the failure."""
     from raphael_core.agent import self_check
     from raphael_core.protocol import INTERNAL_ERROR, INVALID_PARAMS, RpcError
     rig = make_rig()

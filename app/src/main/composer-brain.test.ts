@@ -50,12 +50,10 @@ function mount(member: Member = { id: 0, name: "Raphael", model: "" } as Member,
   return { slot, brain, emit, member, name: () => slot.querySelector(".mp-tname")!.textContent, open: () => slot.querySelector<HTMLElement>(".mp-trigger")!.click() };
 }
 
-/** The card opens on the model; its mark lists the providers, and a provider pressed lists its models. */
 const browse = (): void => { q(".cb-src")!.click(); };
 const toModels = (source = "p"): void => { browse(); q(`[data-cb-source="${source}"]`)!.click(); };
 const listed = (): string[] => [...document.querySelectorAll<HTMLElement>(".cb-list [data-model]")].map(row => row.dataset.model!);
 const choose = (model: string): void => { q(`[data-model="${model}"]`)!.click(); };
-/** `Global`, `Mine` and `Wide` and newer ones after them, to make a source of `count` models. */
 const crowd = (count: number): void => { state.extra = Array.from({ length: count - 3 }, (_, i) => state.model(`n${i}`, `Newer ${i}`, { created_at_ms: 1_000 + i })); };
 
 const slide = (index: number): void => { const range = q<HTMLInputElement>(".mc-range")!; range.value = String(index); range.dispatchEvent(new Event("input", { bubbles: true })); };

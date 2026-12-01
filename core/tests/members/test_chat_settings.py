@@ -1,5 +1,3 @@
-"""Settings intent and self-administration through production conversation tools."""
-
 import pytest
 
 from agent.test_narration import chat, use
@@ -42,7 +40,6 @@ async def test_nonprimary_can_change_itself_or_peers_in_the_owner_private_chat(s
         writes.append(params)
         return {"changed": True}
     if action == "member_update":
-        # Keep authorization real; trap the persistence service after it.
         team.members._update = change
     else:
         rig.rpc._handlers[REGISTRY[action].rpc] = change

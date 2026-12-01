@@ -76,7 +76,6 @@ test("a room page appends to its composer and waits for the owner's send", async
   const view = await pane(); await flush();
   const input = draft("My room draft");
   const frame = view.el.querySelector<HTMLIFrameElement>(".pg-frame")!;
-  // The owner opens the page first: one still in its card places nothing (R-CARD-11).
   frame.dispatchEvent(new Event("load"));
   view.el.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
   Object.defineProperty(navigator, "userActivation", { value: { isActive: true }, configurable: true });
@@ -389,7 +388,6 @@ test("a primary changes room picker order and becomes the required chief", async
  expect(chief.disabled).toBe(true); expect(chief.getAttribute('aria-pressed')).toBe('true');
  expect(document.querySelector('[data-dlg="member"][data-member="1"]')!.getAttribute('aria-pressed')).toBe('false');
  document.querySelector<HTMLElement>('[data-dlg="member"][data-member="1"]')!.click();
- // The rows' own checks say who takes part: no second line of picked names.
  expect([...document.querySelectorAll<HTMLElement>('[data-dlg="member"][aria-pressed="true"]')].map(row=>row.querySelector('.room-row-name')!.textContent)).toEqual(['Bob','Alice']);
  expect(document.querySelector('[data-picked]')).toBeNull();
  expect(api.roomsCreate).not.toHaveBeenCalled();
@@ -581,7 +579,6 @@ test("active exchanges expose stop, and the chief's wrap-up is its ordinary mess
  expect(wrapup.textContent).not.toContain('Wrap-up');
  expect(wrapup.querySelector('h3')).toBeNull();
  expect(document.querySelector('.au-room-crown')!.getAttribute('aria-label')).toBe('Chief of staff');
- // The crown seen is the one the chief's slime wears; no second crown icon covers the 24 px face.
  expect(document.querySelector('.au-room-crown')!.childElementCount).toBe(0);
  document.querySelector<HTMLElement>('.au-room-pane .composer[data-task-state="running"] .cmp-voice')!.click();await flush();expect(api.roomStop).toHaveBeenCalledWith(1);
  api.roomMessages.mockResolvedValue({messages:[],exchange:{state:'stopped',stop_requested:1}});event({type:'RoomsChanged',room_id:1});await flush();
@@ -604,7 +601,6 @@ test("the owner's Stop after a member spoke leaves no line for the members that 
    {id:3,member_id:null,text:'@Alice again',created:3,status:'done'}],exchange:{state:'stopped',stop_requested:1,reply_intents:[intent(7,1,'owner'),intent(8,3,'owner'),intent(9,1,'cli_quota')]}});
  await pane();
  const rows=[...document.querySelectorAll('.au-room-thread > li')].map(row=>row.matches('.room-intent-blocked')?row.textContent:(row as HTMLElement).dataset.roomMessage);
- // Message 1 was answered: no line says Alice was stopped (another reason still says why). Message 3 had no answer yet: its line stays.
  expect(rows).toEqual(['1','2',"Alice couldn't reply: Subscription quota used up",'3',expect.stringContaining("Alice couldn't reply")]);
  expect(rows.filter(row=>String(row).includes('Alice'))).toHaveLength(2);
 });
@@ -623,7 +619,6 @@ test("a hand-off line names its assignee and opens their conversation with the r
  api.roomMessages.mockResolvedValue({messages:[{id:1,member_id:0,text:'Alice, write the report.',created:1,status:'done',turn_id:5}],exchange:null,handoffs:[{task_id:42,source_turn_id:5,work_turn_id:6,member_id:1,member_name:'Alice',from_member_id:0,stage_id:'stage-xyz',mode:'work',state:'done',reason:null,created_at_ms:2,ready_at_ms:2,dispatch_policy:'immediate',request:'Write the report.',result:'Report ready.',evidence:[{kind:'artifact',uri:'out/report.html',mime:'text/html',digest:'abc',verdict:'verified'}]}]});
  const view=await pane();
  const line=document.querySelector<HTMLElement>('[data-handoff="42"]')!;
- // The room takes nobody's side: the line names both members of the exchange.
  expect(line.textContent).toBe(`2 messages between ${t("agent.title")} and Alice`);
  line.querySelector<HTMLElement>('.event-count')!.click();
  const chat=view.el.querySelector<HTMLElement>(':scope > .peer-chat')!;
@@ -637,7 +632,6 @@ test("a hand-off line names its assignee and opens their conversation with the r
 });
 
 test("a member's own work is its own line that opens its conversation, and each pair of members has its own line",async()=>{
- // Work a member handed itself is no exchange.
  const base={source_turn_id:5,member_name:'Alice',stage_id:'',mode:'work' as const,reason:null,created_at_ms:2,ready_at_ms:2,dispatch_policy:'immediate' as const,request:'',result:'',evidence:[]};
  api.roomMessages.mockResolvedValue({messages:[{id:1,member_id:0,text:'Team, compare the sources.',created:1,status:'done',turn_id:5}],exchange:null,handoffs:[
   {...base,task_id:41,work_turn_id:61,member_id:1,from_member_id:1,own_work:true,state:'running'},

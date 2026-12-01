@@ -1,4 +1,3 @@
-"""Deletion owns the complete delivered thread, while room audit stays in its room."""
 import sqlite3
 
 from raphael_core.agent.conversations import Conversations
@@ -38,7 +37,6 @@ def test_a_delegated_work_turn_keeps_its_delivery_conversation(conn):
         model="fake/model", request="Review this", stage="review", mode="work", done_when="Reviewed", language="en")
     turn = history.get(tasks.get(task_id).turn_id)
     assert turn.conversation_id == conversations.main(member.id)
-    # Work handed over stays with whoever does it.
     audit_id = tasks.exchange_turn_id(task_id)
     assert [t.id for t in history.list(member_id=member.id, conversation_id=turn.conversation_id, exchanges=True)] == [turn.id, audit_id]
     other = conversations.main()
@@ -85,7 +83,7 @@ async def test_clearing_raphaels_conversation_removes_turns_summary_cards_and_cl
         assert rig.conn.execute(f"SELECT COUNT(*) FROM {table} WHERE conversation_id=?", (quick,)).fetchone()[0] == 0
     assert rig.history.messages([turn]) == {}
     assert rig.history.get(blank_exchange) is None
-    assert rig.history.list(member_id=slime.id, conversation_id=formal)  # a slime's conversation is another's own
+    assert rig.history.list(member_id=slime.id, conversation_id=formal)
     await rig.call("conversations.clear", {"id": quick})
     assert rig.service.conversations.main(0) == quick
 

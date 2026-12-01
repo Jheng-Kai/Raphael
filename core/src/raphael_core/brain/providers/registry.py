@@ -1,10 +1,3 @@
-"""Configured providers, vault-only secrets and backwards-compatible model references.
-
-    A model reference is a plain OpenRouter slug or @provider-id:model-id. Configuration is
-    stored in private settings rows, requiring no schema rewrite or change to existing choices.
-    RPCs accept provider ids, never per-request URLs or arbitrary headers.
-"""
-
 import asyncio
 import json
 import logging
@@ -46,8 +39,6 @@ def _text(value, *, empty=False):
 
 
 class OpenRouterProvider:
-    """An unchanged existing client behind the provider interface."""
-
     def __init__(self, client):
         self.client = client
 
@@ -116,7 +107,6 @@ class ProviderRegistry:
         return self.official_api_key("openai", check_only=check_only)
 
     def official_api_key(self, kind, *, check_only=False):
-        """Reuse credentials of an enabled connection to the vendor's official endpoint."""
         endpoint = BY_KIND[kind]["default_base_url"]
         official = {endpoint}
         if kind == "google":
@@ -134,7 +124,6 @@ class ProviderRegistry:
         return ["openrouter", *chatgpt, *(pid for pid in self._configs if pid not in ("openrouter", "chatgpt"))]
 
     def starting_answer_model(self) -> str:
-        """Choose a connected answer model using local connection state and cached catalogues."""
         from ...agent.cli.discovery import brain_ref
 
         saved = self.settings.get("agent_model")
@@ -150,7 +139,6 @@ class ProviderRegistry:
                 continue
             rows = self._chatgpt_rows() if pid == "chatgpt" else self._models.get(pid, [])
             if pid == "openrouter":
-                # A general catalogue refresh keeps only media rows in the provider cache.
                 answer = self._openrouter_answer_model(rows)
                 if answer:
                     return answer
@@ -168,7 +156,6 @@ class ProviderRegistry:
         return next((entry.id for entry in entries if not entry.id.startswith("@") and refusal(entry, role) is None), "")
 
     def configured_fallbacks(self, purpose):
-        """None preserves legacy defaults; an explicitly saved empty array disables them."""
         key = purpose + "_fallbacks"
         saved = self._conn.execute("SELECT 1 FROM settings WHERE key = ?", (key,)).fetchone()
         return self.settings.get(key) if saved else None
@@ -200,7 +187,6 @@ class ProviderRegistry:
             account_id = state.get("active", "")
             tokens = self.chatgpt.auth._tokens(account_id) if account_id else {}
             return bool(tokens.get("refresh_token")) and "chatgpt.tokens.use.direct" in tokens.get("scope", "").split()
-        # Kept but not read in this run: reading it only to answer "is there a key" would ask the owner (keychain.py).
         value = self._secret(pid).peek()
         if value is keychain.UNREAD:
             return True
@@ -322,7 +308,6 @@ class ProviderRegistry:
         if kind == "openrouter" and config["base_url"] != BY_KIND[kind]["default_base_url"]:
             raise ValueError("OpenRouter endpoint is fixed")
         if kind == "google":
-            # The shared contract's root URL is accepted as well as the full compatible URL.
             if url_path(config["base_url"]) in ("", "/"):
                 config["base_url"] += "/v1beta/openai"
         if "enabled" in params:
@@ -463,7 +448,6 @@ class ProviderRegistry:
         pid = _text(params["id"])
         self.config(pid)
         try:
-            # OpenRouter discovery is public, so checking its key is a separate authenticated call.
             if pid == "openrouter":
                 await asyncio.wait_for(self.client(pid).key_info(), 6)
             rows = await self.discover(pid)
@@ -475,7 +459,6 @@ class ProviderRegistry:
             return {"ok": False, "kind": kind, "models": 0}
 
     def _draft_credential(self, config, params, pid):
-        """The credential a draft is tested with: what was typed, else (for a saved provider) the stored one. Never stored."""
         kind = config["kind"]
         fields = {"bedrock": ("key_id", "secret"), "vertex": ("service_account",)}.get(kind, ("key",))
         typed = {field: params[field] for field in fields if params.get(field)}
@@ -487,11 +470,6 @@ class ProviderRegistry:
         return typed.get(fields[0]) or stored or ""
 
     async def _test_draft(self, params):
-        """Test the fields of a form that is not saved: the typed values over the saved ones, nothing kept.
-
-        No setting, model list, status or secret is written, so a refused key leaves the provider as it was
-        and a key typed here is read once, held by the client that asks, and dropped.
-        """
         params = dict(params)
         pid = params.pop("id", None)
         old = None
@@ -508,7 +486,6 @@ class ProviderRegistry:
         client = None
         try:
             if config["kind"] == "openrouter":
-                # Its list is public: only the key says whether the account answers.
                 await asyncio.wait_for(self.openrouter.key_info(credential), 6)
                 rows = [model_info(row, kind="openrouter") for row in await asyncio.wait_for(self.openrouter.models(timeout_s=5), 6)]
             else:
@@ -589,7 +566,6 @@ class ProviderRegistry:
         if not account or not isinstance(kept, dict) or kept.get("account") != account:
             return []
         try:
-            # Peek never opens the Keychain. After a restart use the last known plan grant.
             secret = auth._vault(account).peek()
             if secret is keychain.UNREAD:
                 allowed = state.get("accounts", {}).get(account, {}).get("plan_scope", False)
@@ -597,7 +573,6 @@ class ProviderRegistry:
                 tokens = json.loads(secret or "{}")
                 allowed = tokens.get("refresh_token") and PLAN_SCOPE in tokens.get("scope", "").split()
         except Exception:
-            # Credential stores can be locked. An unconfirmed grant exposes no saved rows.
             return []
         return kept["rows"] if allowed else []
 
@@ -615,8 +590,7 @@ class ProviderRegistry:
                 if self._models.get(pid) != before:
                     changed()
             except (OpenRouterError, TimeoutError):
-                pass  # A failed refresh keeps the last known metadata and never resets choices.
-        # The Codex drawing check starts a program; the providers' lists never wait for it.
+                pass
         await asyncio.gather(drawing(), *(fetch(pid) for pid in self.ids()
             if pid != "openrouter" and self.config(pid)["enabled"] and
             (pid != "chatgpt" or self.available("@chatgpt:catalog"))))
@@ -641,17 +615,10 @@ def url_path(url):
 
 
 def for_purpose(client, purpose):
-    """Scope the real router while retaining simple provider fakes at consumer seams."""
     return client.for_purpose(purpose) if isinstance(client, ProviderRouter) else client
 
 
 class ProviderRouter:
-    """One resolver injected into every model consumer. Plain slugs keep their old wire format.
-
-    OpenRouter's public list/key balance and alpha decision endpoint stay OpenRouter-specific;
-    completion methods route by reference and never send OpenRouter fallbacks to another service.
-    """
-
     def __init__(self, registry, openrouter, purpose="agent"):
         self.registry, self.openrouter = registry, openrouter
         self.purpose = purpose
@@ -676,8 +643,6 @@ class ProviderRouter:
         if not model:
             return False
         if self.purpose != "cleanup" and self.model_for(model).startswith("@chatgpt:"):
-            # The provider reports missing sign-in/scope locally with the selected model's
-            # classified failure, rather than the legacy OpenRouter missing-key message.
             return True
         references = [self.model_for(model), *self.owner_fallbacks()]
         unreadable = False
@@ -703,7 +668,6 @@ class ProviderRouter:
         return Failure("auth_expired", "Selected provider unavailable", missing=Missing(pid, "provider", state, "models"))
 
     def api_providers(self):
-        """The services a model reference may name for API work: all but those on this computer."""
         return {pid for pid in self.registry.ids() if BY_KIND.get(self.registry.config(pid)["kind"], {}).get("group") != "local"}
 
     def cache_format(self, model):
@@ -717,8 +681,6 @@ class ProviderRouter:
         return None
 
     def owner_fallbacks(self):
-        # Conversation fallback controls were removed. Hidden legacy settings do not
-        # authorize switching the owner's chosen conversation or routing model.
         if self.purpose == "vision" and self.registry.settings.get("vision_model"):
             return []
         if self.purpose in ("agent", "router", "cleanup"):
@@ -731,13 +693,10 @@ class ProviderRouter:
         chain = list(dict.fromkeys([reference, *explicit]))
         if reference.startswith("@chatgpt:"):
             chain = [reference]
-        # Each selected model receives the complete caller budget, never a fraction
-        # determined by the number of possible alternatives.
         timeout = kwargs["timeout_s"]
         for index, target in enumerate(chain):
             attempt = {**kwargs, "model": target, "timeout_s": timeout}
             try:
-                # A conversation's call has no deadline of its own: its timeout is how long the connection may stay silent.
                 return await asyncio.wait_for(self._attempt(method, attempt), None if method == "chat_tools" else timeout)
             except TimeoutError:
                 error = OpenRouterError(0, "timeout", "Provider request timed out")
@@ -745,12 +704,9 @@ class ProviderRouter:
                 self.registry.record_result(pid, error)
             except OpenRouterError as caught:
                 error = caught
-            # A 429 that says one provider's quota is spent is still a reason to ask the next one.
             retryable = error.kind in ("offline", "network", "timeout", "rate_limit", "server") or (
                 error.kind == "error" and error.status >= 500) or (
                 error.kind in ("credits", "usage_limit") and error.status == 429)
-            # An auth failure may cross a provider boundary only with an explicitly
-            # listed fallback. Content refusals and malformed requests never retry.
             if index + 1 == len(chain) or not (retryable or (error.kind == "auth" and explicit)):
                 raise error from None
             source_id = target[1:].partition(":")[0] if target.startswith("@") else "openrouter"

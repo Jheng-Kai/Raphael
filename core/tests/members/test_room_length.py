@@ -1,6 +1,3 @@
-"""Length is never an error in a room (97 replies of one meeting once failed for it). What a reply
-is given follows the model's window: whole messages, newest first; a message that must be there and alone does not fit
-is left out and says so, and the reply goes on."""
 import json
 import logging
 
@@ -21,7 +18,7 @@ def test_a_required_message_that_alone_outgrows_the_window_is_left_out_with_its_
     assert [item["id"] for item in shown] == [1, 2, 3] and folded == 0
     left = shown[1]
     assert left["left_out"] and "100000 characters long" in left["text"] and "字" not in left["text"]
-    assert shown[0] == source and shown[2] == newest  # the others go on, whole
+    assert shown[0] == source and shown[2] == newest
     assert "message=2" in caplog.text
 
 
@@ -30,7 +27,7 @@ def test_the_required_messages_fill_up_to_the_hard_bound_newest_first():
     shown, _ = bounded_transcript([older, newest], required=(1,), chars=100, byte_limit=100, hard=6500)
     assert [item for item in shown if not item.get("left_out")] == [older, newest]
     shown, _ = bounded_transcript([older, newest], required=(1,), chars=100, byte_limit=100, hard=4000)
-    assert shown[1] == newest and shown[0]["left_out"]  # the newest has the room; the older required one says it was left out
+    assert shown[1] == newest and shown[0]["left_out"]
 
 
 def test_without_a_hard_bound_nothing_required_is_ever_left_out():
@@ -45,7 +42,7 @@ async def test_a_small_window_leaves_out_a_message_that_cannot_be_read_and_the_r
     await send(rig, room, "@Alice please read " + "字" * 6000)
     prompt = rig.background.submitted[-1]["text"]
     assert "left out because it does not fit here" in prompt and "字" * 100 not in prompt
-    assert rig.background.submitted[-1]["member_id"] == ids[0]  # the reply is asked all the same
+    assert rig.background.submitted[-1]["member_id"] == ids[0]
 
 
 async def test_the_usual_window_carries_the_whole_message(rig, exchange):

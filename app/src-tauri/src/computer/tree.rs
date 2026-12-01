@@ -1,68 +1,30 @@
-//! A compact accessibility snapshot of one window, built from any tree of elements.
-//!
-//! [`build`] walks the tree from the window's root, breadth first, so that a cap keeps the window's
-//! structure (its toolbars and panes) before the depths of one list. It keeps what a model needs to
-//! act and nothing more:
-//!
-//! - each element's control type, name, value, state (on/off, expanded/collapsed, selected),
-//!   whether it is enabled and focused, what it can be done to, and where it is on the screen;
-//! - **never the value of a password field**: such an element is marked `password` and shown
-//!   without one, whatever the app would give;
-//! - elements off the screen are left out with what is under them; a pane, a group, an image or a
-//!   text with no name and nothing to do is left out too, though what is inside it stays (at the
-//!   depth of what holds it);
-//! - at most [`Caps::elements`] elements, [`Caps::depth`] levels and [`Caps::chars`] characters of
-//!   names and values, each name and value cut to its own limit. A snapshot that had to leave some
-//!   out says so (`truncated`).
-//!
-//! The ids are 1, 2, 3… in the order of the tree, given anew by every look. The elements behind
-//! them are kept by the caller ([`Snapshot::nodes`], the same order) until the next look at that
-//! window, so that a step can name one.
-//!
-//! The tree is a trait ([`UiNode`]): UI Automation in the app (`uia`), a fake one in the tests.
-//! Nothing here logs a name or a value.
-
 use std::collections::VecDeque;
 
 use serde::Serialize;
 
 use super::policy::clean;
 
-/// What an element says about itself.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Props {
-    /// The UI Automation control type id (`UIA_ButtonControlTypeId` = 50000...).
     pub control_type: i32,
     pub name: String,
-    /// The value of the Value pattern, if it has one.
     pub value: Option<String>,
     pub enabled: bool,
     pub focused: bool,
     pub password: bool,
     pub offscreen: bool,
-    /// "on", "off", "mixed", "expanded", "collapsed" or "selected".
     pub state: Option<&'static str>,
-    /// What can be done to it: "invoke", "toggle", "select", "expand", "value", "scroll".
     pub actions: Vec<&'static str>,
-    /// Left, top, width, height, in physical pixels of the screen.
     pub rect: Option<[i32; 4]>,
 }
 
-/// An element of a tree.
 pub trait UiNode: Sized {
     fn props(&self) -> Props;
-    /// Its children, in order: at most `room` of them, read one at a time and none once `stop`
-    /// says so, and whether some were left (`room` ran out, or `stop` stopped it). An element
-    /// whose children cannot be read has none.
     fn children(&self, room: usize, stop: &dyn Fn() -> bool) -> (Vec<Self>, bool);
 }
 
-/// The most elements waiting to be looked at, as a multiple of [`Caps::elements`]: some of them
-/// are left out (off the screen, or only there to hold others), so the walk reads a little more
-/// than it keeps, but never all of a huge list.
 const QUEUED_PER_ELEMENT: usize = 2;
 
-/// How much a snapshot holds.
 #[derive(Clone, Copy, Debug)]
 pub struct Caps {
     pub elements: usize,
@@ -84,7 +46,6 @@ impl Default for Caps {
     }
 }
 
-/// One element of a snapshot, as the core is sent it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Entry {
     pub id: u32,
@@ -103,15 +64,12 @@ pub struct Entry {
     pub rect: Option<[i32; 4]>,
 }
 
-/// A look at a window: its entries, the elements behind them (entry `id` is `nodes[id - 1]`),
-/// and whether some were left out.
 pub struct Snapshot<N> {
     pub entries: Vec<Entry>,
     pub nodes: Vec<N>,
     pub truncated: bool,
 }
 
-/// The name of a control type, as the model reads it.
 pub fn role_name(control_type: i32) -> &'static str {
     const ROLES: [&str; 41] = [
         "Button",
@@ -162,7 +120,6 @@ pub fn role_name(control_type: i32) -> &'static str {
         .unwrap_or("Custom")
 }
 
-/// Whether an element is only there to hold others: left out, its children kept.
 fn is_filler(props: &Props, role: &str) -> bool {
     matches!(
         role,
@@ -173,10 +130,7 @@ fn is_filler(props: &Props, role: &str) -> bool {
         && !props.focused
 }
 
-/// The snapshot of the tree under `root`. `out_of_time` is asked between elements: once it says
-/// so, the walk stops where it is, and the snapshot says it was cut.
 pub fn build<N: UiNode>(root: N, caps: Caps, out_of_time: impl Fn() -> bool) -> Snapshot<N> {
-    // (path in the tree, depth among the kept, entry without its id, the node)
     let mut kept: Vec<(Vec<u32>, Entry, N)> = Vec::new();
     let mut queue: VecDeque<(N, Vec<u32>, u32, usize)> = VecDeque::new();
     queue.push_back((root, Vec::new(), 0, 0));
@@ -194,9 +148,6 @@ pub fn build<N: UiNode>(root: N, caps: Caps, out_of_time: impl Fn() -> bool) -> 
         let role = role_name(props.control_type);
         let filler = level > 0 && is_filler(&props, role);
         let next_depth = if filler { depth } else { depth + 1 };
-        // Only as many children as there is room for, read while there is time: a list of a
-        // hundred thousand items is not read in full before the caps apply. Below the deepest
-        // level none is read, and whether there is one says the snapshot was cut.
         let room = if level < caps.depth {
             (QUEUED_PER_ELEMENT * caps.elements).saturating_sub(kept.len() + queue.len())
         } else {
@@ -264,7 +215,6 @@ pub(crate) mod tests {
     use serde_json::json;
     use std::cell::Cell;
 
-    /// A tree of elements for the tests.
     #[derive(Clone, Debug)]
     pub struct Fake {
         pub props: Props,
@@ -287,7 +237,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// A list with `count` items, each made only when it is read; `made` counts them.
     struct Wide {
         count: usize,
         item: Option<usize>,
@@ -338,7 +287,6 @@ pub(crate) mod tests {
             "{} items read",
             made.get()
         );
-        // out of time while the items are read: the reading stops there
         made.set(0);
         let asked = Cell::new(0);
         let shot = build(list(), caps, || {
@@ -410,7 +358,6 @@ pub(crate) mod tests {
             .iter()
             .map(|e| (e.id, e.depth, e.role, e.name.as_str()))
             .collect();
-        // the nameless pane is left out, its buttons kept at its depth
         assert_eq!(
             rows,
             [
@@ -453,7 +400,6 @@ pub(crate) mod tests {
         let shot = build(node(WINDOW, "w", rows), caps, never);
         assert_eq!(shot.entries.len(), 20);
         assert!(shot.truncated);
-        // breadth first: the first level fills the room before any "deep" one
         assert!(shot.entries.iter().all(|e| e.name != "deep"));
 
         let mut chain = node(BUTTON, "leaf", vec![]);
@@ -500,8 +446,6 @@ pub(crate) mod tests {
             asked.set(asked.get() + 1);
             asked.get() > 2
         });
-        // asked before the root, then before each of its children read: the second child is
-        // never read, and the walk stops before the first
         assert_eq!(shot.entries.len(), 1);
         assert!(shot.truncated);
     }

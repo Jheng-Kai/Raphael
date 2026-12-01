@@ -1,7 +1,4 @@
 /// <reference types="node" />
-// What the webviews may load is written in src-tauri/tauri.conf.json (the content security policy).
-// These tests read that file and the two pages, so that a change which opens the app up has to
-// change a test too.
 
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
@@ -10,7 +7,6 @@ import path from "node:path";
 const app = path.resolve(import.meta.dirname, "..");
 const config = JSON.parse(readFileSync(path.join(app, "src-tauri", "tauri.conf.json"), "utf8"));
 
-/** The policy as directive -> sources, whether tauri.conf.json writes it as a string or as a map. */
 function policy(): Map<string, string[]> {
   const csp: unknown = config.app?.security?.csp;
   const directives = new Map<string, string[]>();
@@ -43,8 +39,6 @@ describe("content security policy", () => {
 
   test("sources are the app itself, its IPC, loopback desktop and allowed media/YouTube embeds: no wildcard host", () => {
     const allowed = new Set(["'self'", "'none'", "data:", "ipc:", "http://ipc.localhost"]);
-    // Tauri's local asset URLs and the app's own media protocol (media_protocol.rs, R-MEDIA-03) serve only files granted by
-    // the opaque attachment ID resolver.
     const mediaSources = new Set([...allowed, "https:", "blob:", "asset:", "http://asset.localhost", "raphael-media:", "http://raphael-media.localhost"]);
     const frameHosts = new Set(["'self'", "http://127.0.0.1:*", "https://www.youtube-nocookie.com", "https://www.youtube.com"]);
     for (const [name, sources] of policy()) {
@@ -98,9 +92,6 @@ describe("content security policy", () => {
     expect(policy().get("connect-src")).toEqual(expect.arrayContaining(["ipc:", "http://ipc.localhost"]));
   });
 
-  // The pages write style="..." attributes into the HTML they build, which needs 'unsafe-inline'
-  // in style-src. Tauri puts a nonce in style-src for an HTML file that has a <style> element,
-  // and a browser ignores 'unsafe-inline' next to a nonce: the main window's styles would go.
   test("index.html has no <style> element and no inline script", () => {
     const html = readFileSync(path.join(app, "index.html"), "utf8");
     expect(html).not.toMatch(/<style[\s>]/i);

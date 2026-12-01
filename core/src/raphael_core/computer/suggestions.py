@@ -1,5 +1,3 @@
-"""Decisions on a member's offer to continue on the other computer: the virtual machine, or this PC's Raphael Chrome."""
-
 import asyncio
 import logging
 from dataclasses import replace
@@ -19,14 +17,12 @@ SUGGEST_COMPUTER = PluginTool(
     {"type": "object", "properties": {"reason": {"type": "string", "minLength": 1, "maxLength": 300}},
      "required": ["reason"], "additionalProperties": False}, Tier.T0, pinned=True, whole=True,
 )
-# A member on the VM is offered the way back under the same name, so the tool list stays as short.
 SUGGEST_THIS_PC = replace(
     SUGGEST_COMPUTER,
     description="Offer this PC's Raphael Chrome once in a private chat when the request needs the owner's signed-in "
                 "sites there, the company network or a local app or file the VM cannot reach. Explain in the owner's language "
                 "what needs it. The owner decides. Then stop this turn. For background work, stop and report the need without a card.",
 )
-# The computer a card proposes is the one the member is not on.
 OTHER = {"host": "docker", "docker": "host"}
 CHOSEN_WORDS = {"docker": "The owner already chose the virtual machine.", "host": "The owner already chose this computer."}
 
@@ -38,7 +34,6 @@ class ComputerSuggestions:
         self.tasks = set()
 
     async def show(self, turn_id, member, reason, language, target="docker"):
-        """Show the card that proposes `target`: "docker" to a member on this PC, "host" to one on the virtual machine."""
         installed = target == "host" or await self.tools.vm.installed()
         if self.tools.computer_mode(member) != OTHER[target]:
             return PluginResult(False, "computer_changed", CHOSEN_WORDS[target])

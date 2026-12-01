@@ -1,5 +1,3 @@
-"""Catalogue detection uses synthetic upstream fixtures, never account content."""
-
 import copy
 import json
 from datetime import datetime, timezone
@@ -186,7 +184,6 @@ SMALL_READS = [
 
 
 def synthetic_window(identifier, count):
-    """Observed Gmail/Calendar envelope fields, synthetic items; other shapes unobserved."""
     prose = "Synthetic item details for a delegated task. " * 14
     if identifier == "gmail-mail":
         return {"messages": [{"messageId": f"mail-{n}", "threadId": f"thread-{n}", "snippet": prose,
@@ -237,7 +234,7 @@ async def test_small_catalogue_reads_fit_realistic_fixture_windows(rig, identifi
     size = len(json.dumps(envelope(synthetic_window(identifier, expected[limit]))))
     assert size < MAX_RESULT_CHARS
     if toolkit == "gmail":
-        assert size >= 6718 * 2  # The maintainer measured 6,718 characters for ten real items.
+        assert size >= 6718 * 2
     if toolkit == "googlecalendar":
         assert result["when"]["event"]["since"] == {"arg": "updatedMin", "format": "iso"}
         assert "updatedMin" not in hub.calls[0][1]["tools"][0]["arguments"]

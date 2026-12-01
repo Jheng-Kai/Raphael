@@ -1,5 +1,3 @@
-"""Vertex service-account OAuth, using an installed RSA implementation only."""
-
 import asyncio
 import base64
 import json
@@ -46,7 +44,6 @@ class VertexProvider(CompatibleProvider):
             except Exception:
                 raise OpenRouterError(0, "auth", "Invalid Vertex service account") from None
             try:
-                # Never trust a token_uri from pasted JSON: a private assertion goes only to Google.
                 response = await self._client().post(TOKEN_URL, data={
                     "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": assertion.decode()},
                     timeout=request_timeout(timeout_s), follow_redirects=False)
@@ -83,7 +80,5 @@ class VertexProvider(CompatibleProvider):
 
     async def models(self, timeout_s=5):
         await self._access_token(timeout_s)
-        # Publisher models do not have a portable OpenAI /models API. This is a
-        # conservative static Gemini list, not a claim of regional entitlement.
         return [{**model_info({"id": model, "context_length": 1_048_576}, kind="google"),
                  "discovery": "static"} for model in ("google/gemini-2.5-flash", "google/gemini-2.5-pro")]

@@ -54,7 +54,6 @@ describe("decoding a file", () => {
   });
 
   test("Big5 when the bytes are not UTF-8", () => {
-    // 你好 in Big5
     expect(decodeWordFile(bytes(0xa7, 0x41, 0xa6, 0x6e))).toBe("你好");
   });
 

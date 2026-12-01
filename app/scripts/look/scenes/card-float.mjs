@@ -1,7 +1,5 @@
 import { scene, member, wait, waitGone, click, check } from "./steps.mjs";
 
-// A card waiting for the owner, read out of sight (card-float.ts): a pill at the top names it, its press stands the card
-// over the thread, and the back arrow scrolls to where the card was born.
 const away = id => [member(id), wait('[data-secret-card="card-key"]'), { action: "conversation-position", position: "down" }, wait(".card-float:not([hidden])")];
 const lift = [click(".card-float-open"), wait(".conversation-card.is-floating")];
 const fixture = { keyCard: true, keyCardLater: true };

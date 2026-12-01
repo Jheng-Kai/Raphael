@@ -1,5 +1,3 @@
-"""Owner-sized skill discovery and install responsiveness."""
-
 import asyncio
 from pathlib import Path
 from statistics import median

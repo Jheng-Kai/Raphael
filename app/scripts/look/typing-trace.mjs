@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 
-// Run against a typing trace after Edge closes. Keep sample-based JS attribution separate from exact renderer events.
 const path = process.argv[2];
 if (!path) throw new Error("Usage: node scripts/look/typing-trace.mjs <typing.trace.json>");
 const { traceEvents } = JSON.parse(readFileSync(path, "utf8"));

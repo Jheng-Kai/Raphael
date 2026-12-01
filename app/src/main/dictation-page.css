@@ -1,9 +1,7 @@
-/* One header and horizontal tabs above every dictation destination. */
 .page-dictation { display: flex; flex-direction: column; gap: var(--sp-5); }
 .dictation-navigation { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); min-width: 0; padding-bottom: var(--sp-4); border-bottom: 1px solid var(--line); }
 .dictation-navigation .page-head { margin: 0; }
 .dictation-navigation h1 { margin: 0; }
-/* The tabs are the app's shared tabs() pills; this only places them. */
 .dictation-nav { display: flex; align-items: center; }
 .dictation-content { min-width: 0; width: 100%; container: dictation / inline-size; }
 .dictation-content > .problem-notice { margin-bottom: var(--sp-5); }

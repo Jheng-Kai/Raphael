@@ -49,8 +49,6 @@ def test_a_read_only_operation_leaves_no_checkpoint_and_changes_can_be_reviewed_
 
 
 def test_each_changed_file_says_whether_it_is_new_gone_or_changed_and_counts_only_lines_it_could_compare(tmp_path):
-    # A card once said 53 files with +0 -0. A picture or a file past the twentieth has no text to count, and is
-    # reported as new, gone or changed with no counts at all, never as zero lines.
     root = tmp_path / "workspace"; root.mkdir()
     (root / "edit.txt").write_text("one\ntwo\nthree\n")
     (root / "gone.txt").write_text("old\n")
@@ -226,7 +224,6 @@ def test_background_work_has_no_pending_state_and_later_changes_are_kept(tmp_pat
 
 
 def chrome_profile(base, files=12):
-    """What a Chrome user-data directory holds after a first run, as the card showed it."""
     (base / "Default" / "Extensions" / "abc" / "1.0" / "_metadata").mkdir(parents=True)
     (base / "OptGuideOnDeviceModel" / "2025.1").mkdir(parents=True)
     (base / "Local State").write_text("{}")
@@ -239,12 +236,10 @@ def chrome_profile(base, files=12):
 
 
 def test_a_turn_whose_only_changes_are_a_browsers_own_files_leaves_no_work_card(tmp_path):
-    # A member read an email and its card once said "Added 110 files", all of them its Chrome's profile.
     root = tmp_path / "workspace"; root.mkdir()
     (root / "doc.odt").write_text("kept")
     store = CheckpointStore(tmp_path / "archive", [root])
     store.begin(member=2, turn=7)
-    # The profile may be anywhere under any name; a folder of an app's own state and cache is no work either.
     chrome_profile(root / "member-b17ef6d19c0a4e11" / "chrome-data")
     (root / ".config" / "google-chrome").mkdir(parents=True)
     (root / ".config" / "google-chrome" / "Local State").write_text("{}")
@@ -287,7 +282,6 @@ def test_undoing_the_changes_leaves_the_browsers_profile_alone_even_in_a_review_
     (root / "new.txt").write_text("new")
     chrome_profile(root / "profile")
     store.list(member=2)
-    # A checkpoint kept by an older core lists the profile among the changes: it is still not touched.
     path = store.archive / (ticket + ".json")
     data = json.loads(path.read_text())
     profile = sorted(str(file) for file in (root / "profile").rglob("*") if file.is_file())
@@ -311,7 +305,6 @@ def test_a_checkpoint_kept_before_shows_no_browser_files_once_read_again(tmp_pat
     store.list(member=2)
     path = store.archive / (ticket + ".json")
     data = json.loads(path.read_text())
-    # The review an older core kept: the profile's files are in it, and it was read without the new rule.
     for file in (root / "member-1").rglob("*"):
         if file.is_file():
             info = file.stat()
@@ -362,7 +355,6 @@ def test_the_change_view_does_not_read_a_binary_or_a_large_file_to_compare_it(tm
     store._bytes = lambda value: read.append(value) or original(value)
     files = {Path(file["path"]).name: file for file in store.list(member=2)[0]["files"]}
     assert len(files) == 112
-    # Only the small text file was read to compare; a file with a NUL byte or over a megabyte is only named.
     assert len(read) == 1 and files["small.txt"]["added"] == 2
     assert all(files[name]["diff"] == "" and files[name]["added"] is None for name in files if name != "small.txt")
 
@@ -392,13 +384,11 @@ def test_what_lies_between_two_checkpoints_is_compared_once(tmp_path):
     first = store.list(member=2)
     assert len(calls) == 2
     again = store.list(member=2)
-    # Turn 7's window is closed: it is not compared again; only the newest one, which is still open, is.
     assert len(calls) == 3 and again == first
     assert [Path(file["path"]).name for file in again[0]["files"]] == ["b.txt"] and [Path(file["path"]).name for file in again[1]["files"]] == ["a.txt"]
 
 
 def test_the_checkpoints_marker_for_a_carried_folder_is_the_one_the_carry_over_writes():
-    # checkpoints.py runs alone in the computer and cannot import carry_runtime.py; the two must name the same file and a key as long.
     from raphael_core.computer import carry_runtime, checkpoints
     source = Path(carry_runtime.__file__).read_text(encoding="utf-8")
     assert f"folder / '{checkpoints.CARRIED}'" in source and "write_text(args['key'])" in source
@@ -406,8 +396,6 @@ def test_the_checkpoints_marker_for_a_carried_folder_is_the_one_the_carry_over_w
 
 
 def tool_leftovers(root):
-    """What tools leave in a workspace while a member works, as the owner's card showed it (thirty files named by bare
-    hashes, the content store of `npm i --cache /home/cua/workspace/.npm-cache`), with other stores, caches and temporary files."""
     digest = "acc20f9519bca6400afa6a868abca8258e7bc15ef7d0b1e2" * 2
     leftovers = [
         ".npm-cache/_cacache/content-v2/sha512/ac/c2/" + digest[4:], ".npm-cache/_cacache/index-v5/5f/d9/" + digest[:60],
@@ -449,7 +437,6 @@ def test_the_card_lists_the_works_files_and_none_of_what_tools_left_beside_them(
     view = store.list(member=2)[0]
     assert sorted(Path(file["path"]).name for file in view["files"]) == sorted(work)
     assert not view["partial"] and view["uncovered"] == []
-    # What tools keep is not even walked or stored: it cannot fill the walk's bound or the archive.
     store.begin(member=2, turn=8)
     record = max((json.loads(path.read_text()) for path in store.archive.glob("*.json")), key=lambda item: item["order"])
     assert {Path(path).name for path in record["manifest"]} == work
@@ -473,7 +460,6 @@ def test_undoing_the_changes_leaves_what_tools_left_alone_even_in_a_review_kept_
     (root / "new.txt").write_text("new")
     leftovers = tool_leftovers(root)
     store.list(member=2)
-    # A review an older core kept lists the npm store and the other leftovers as new files: undo still deletes none of them.
     path = store.archive / (ticket + ".json")
     data = json.loads(path.read_text())
     real = next(file for file in data["review"] if file["path"].endswith("new.txt"))
@@ -494,7 +480,6 @@ def test_a_review_kept_before_lists_none_of_what_tools_left_once_read_again(tmp_
     store.begin(member=2, turn=8)
     (root / "b.txt").write_text("b\n")
     store.list(member=2)
-    # Turn 7's window is closed, so its review is kept and handed back as it is: the npm store an older core put in it is left out.
     path = store.archive / (ticket + ".json")
     data = json.loads(path.read_text())
     assert data["review_after"]

@@ -4,7 +4,6 @@ import { catalogs, getLocale, isUiLocale, LOCALES, onLocaleChange, setLocale, sy
 import type { MessageKey } from "./zh-TW";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-// TypeScript 7 (the build) ships no compiler API; parsing uses the 6.x compatibility package it recommends for tools.
 import ts from "typescript-6";
 import { durationParts } from "../stats";
 import { DICTATION_MODES } from "../dictation";
@@ -26,7 +25,6 @@ test("one failed locale listener cannot interrupt later surfaces or reject the s
 });
 
 test("the calendar's Google notice button names the sidebar's own entry, never a Settings path that no longer exists", () => {
-  // Connect apps is a dialog opened by the sidebar button (R-UI-111); a button that said \u8a2d\u5b9a \u203a \u9023\u63a5 sent people to a place Settings does not have.
   for (const [locale, catalog] of Object.entries(catalogs)) {
     const messages = catalog as Record<string, string>;
     for (const key of ["cal.googleConnect", "cal.googleCheck"]) expect(messages[key], `${locale} ${key}`).toBe(messages["nav.apps"]);
@@ -41,7 +39,6 @@ test("the Allow all dialog says in every language that the owner's Ask me first 
 });
 
 test("no word on the screen calls the user by a title, in any language (R-RAPHAEL-07)", () => {
-  // The user is called by the name they gave or simply "you": never 主人, マスター or Master.
   for (const [locale, catalog] of Object.entries(catalogs)) {
     for (const [key, text] of Object.entries(catalog as Record<string, string>)) {
       for (const title of ["主人", "主子", "ご主人", "マスター", "Master"]) expect(text.includes(title), `${locale} ${key}: ${text}`).toBe(false);
@@ -88,7 +85,6 @@ test("the sidebar has an updating label in all fifteen locales", () => {
 
 const CJK = /[\u3400-\u9fff\u3040-\u30ff]/;
 
-/** The string literals in `files` (TypeScript sources) that hold Chinese or Japanese text, except 《…》 notices. */
 function cjkLiterals(files: string[]): string[] {
   const found: string[] = [];
   for (const file of files) {
@@ -223,10 +219,6 @@ describe("main window translations", () => {
   });
 
   test("every refusal the Rust side sends the main window has words in each language", () => {
-    // The shell writes these in Chinese, and device_settings.rs builds the shortcut ones from the
-    // name of each shortcut: backend.ts has to know every one, or an English or Japanese window
-    // shows Chinese. A word or two in quotes is part of a longer message (開啟, 關閉), and the
-    // shortcuts named by their field go to the log only.
     const shell = (file: string): string =>
       readFileSync(path.resolve(import.meta.dirname, "..", "..", "..", "src-tauri", "src", file), "utf8")
         .split("#[cfg(test)]")[0]
@@ -249,8 +241,6 @@ describe("main window translations", () => {
   });
 
   test("every key of the catalogue is used by the main window or overlay source", () => {
-    // A key built at run time comes from a table of literal keys (VARIANT_NAMES, the `exact` list of
-    // backend.ts, ...), so each key in use is written out as a string somewhere.
     const root = path.resolve(import.meta.dirname, "..");
     const catalogues = new Set([...LOCALES.map(item => item.id + ".ts"), "missing-catalogs.ts"]);
     const files = [root, path.join(root, "pages"), path.join(root, "onboarding"), path.join(root, "i18n"), path.join(root, "..", "overlay")].flatMap((dir) =>
@@ -268,7 +258,6 @@ describe("main window translations", () => {
       scan(ast);
     }
     expect(Object.keys(catalogs["zh-TW"]).filter((key) => !written.has(key))).toEqual([]);
-    // It parses every source as the test below does, and timed out the same way under the whole suite's load.
   }, 60_000);
 
   test("main-window source has no hard-coded CJK UI literals outside the catalogue", () => {
@@ -277,7 +266,6 @@ describe("main window translations", () => {
       readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => path.join(dir, f)),
     );
     expect(cjkLiterals(files)).toEqual([]);
-    // Parsing every main-window source takes seconds under the whole suite's load (previously timed out).
   }, 60_000);
 
   test("overlay source and page have no hard-coded CJK UI text either: Rust sends the words", () => {
@@ -293,9 +281,7 @@ describe("main window translations", () => {
 });
 
 describe("on a Mac", () => {
-  // What only Windows has, or calls so: its keys, its programs, its credential store, and the owner's computer as a PC.
   const WINDOWS = /Windows|\bCtrl\b|\bWin\b|PowerShell|Credential|\bPCs?\b|\bAlt\b(?![ıi])|檔案總管|工作管理員|资源管理器|任务管理器|エクスプローラー/;
-  // A member's own computer is a PC whatever the owner runs.
   const MEMBER_PC: ReadonlySet<string> = new Set(["ja:desktop.incompatible", "ja:missing.docker"]);
 
   test("no message names a Windows key, program or store, or calls the owner's Mac a PC", () => {
@@ -319,8 +305,6 @@ describe("on a Mac", () => {
   });
 });
 
-// Raphael is the app's guide, separate from the slimes. The answer model, the cleanup of a bot conflict and the team a
-// new person meets are not "Raphael", so these words never name him (the names are core/.../agent/speaker.py RAPHAEL_NAMES).
 const RAPHAEL_NAMES = ["Raphael", "拉斐爾", "拉斐尔", "ラファエル", "라파엘", "Рафаэль", "ราฟาเอล"];
 const NOT_RAPHAEL_KEYS = [
   "services.sameAsAnswer", "services.why.visionSame", "services.why.searchOpenrouter",

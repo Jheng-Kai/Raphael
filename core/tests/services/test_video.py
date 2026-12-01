@@ -1,6 +1,3 @@
-"""A video the owner attaches is watched the way Claude's own agents watch one (R-ATTACH-VIDEO-01..04): frames evenly
-spaced with their times, at most 768 px, with the audio's transcript; the raw video to a model whose list takes video."""
-
 import base64
 import shutil
 import struct
@@ -25,7 +22,6 @@ needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg
 
 @pytest.fixture(scope="module")
 def clip(tmp_path_factory):
-    """A real 12 second, 1280x720 clip with a tone, made by ffmpeg."""
     path = tmp_path_factory.mktemp("clip") / "clip.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=duration=12:size=1280x720:rate=10",
                     "-f", "lavfi", "-i", "sine=frequency=440:duration=12", "-c:v", "libx264", "-pix_fmt", "yuv420p",
@@ -38,7 +34,6 @@ def attached(path, name="clip.mp4", mime="video/mp4"):
 
 
 def size_of(jpeg: bytes) -> tuple[int, int]:
-    """The width and height written in a JPEG's start-of-frame marker."""
     at = 2
     while at < len(jpeg):
         marker, length = jpeg[at + 1], struct.unpack(">H", jpeg[at + 2:at + 4])[0]
@@ -47,9 +42,6 @@ def size_of(jpeg: bytes) -> tuple[int, int]:
             return width, height
         at += 2 + length
     raise AssertionError("no frame header")
-
-
-# --- the frames --------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(("seconds", "count"), [(3, 8), (40, 8), (41, 9), (192, 32), (3600, 32)])
@@ -77,7 +69,7 @@ def test_frames_are_spread_over_the_video_with_their_times_and_at_most_768_px(cl
     for frame in sampled.frames:
         assert frame.mime == "image/jpeg" and frame.data[:3] == b"\xff\xd8\xff"
         assert max(size_of(frame.data)) == 768 and size_of(frame.data) == (768, 432)
-    assert len({frame.data for frame in sampled.frames}) > 4  # the clip changes; these are different moments
+    assert len({frame.data for frame in sampled.frames}) > 4
 
 
 @needs_ffmpeg
@@ -122,9 +114,6 @@ def test_several_videos_share_one_budget_of_frames_and_one_bad_video_stops_no_ot
     assert video.sample_all([]) == []
 
 
-# --- the raw video -----------------------------------------------------------------------------------
-
-
 def test_a_video_of_a_documented_type_and_size_goes_as_a_data_url_and_any_other_does_not():
     mp4 = checked("clip.mp4", "video/mp4", b"\x00\x00\x00\x18ftypmp42")
     assert video.native_url(mp4) == "data:video/mp4;base64," + base64.b64encode(mp4.data).decode()
@@ -134,12 +123,7 @@ def test_a_video_of_a_documented_type_and_size_goes_as_a_data_url_and_any_other_
     assert video.native_url(checked("big.mp4", "video/mp4", b"x" * (video.NATIVE_VIDEO_BYTES + 1))) is None
 
 
-# --- reading the video: the hub ----------------------------------------------------------------------
-
-
 class Client:
-    """OpenRouter as the vision model sees it: records each call and answers the video."""
-
     def __init__(self):
         self.calls = []
 
@@ -158,8 +142,6 @@ def listed(*models):
 
 
 class Rig:
-    """The hub with the audio transcribed as "Spoken part" (`self.spoken` holds the seconds of each piece of audio)."""
-
     def __init__(self, conn, models):
         self.client = Client()
         self.spoken = []
@@ -263,7 +245,7 @@ async def test_with_images_turned_off_or_ffmpeg_gone_the_transcript_is_still_giv
         monkeypatch.setattr(video.shutil, "which", lambda _: "")
         data = checked("clip.mp4", "video/mp4", b"video")
         _, gone = await made.read(data)
-        assert "ffmpeg" in gone["visual_limitation"] and "limitation" in gone  # nothing decodes the audio either
+        assert "ffmpeg" in gone["visual_limitation"] and "limitation" in gone
         made.settings.set("vision_enabled", False)
         _, off = await made.read(data)
         assert "turned off" in off["visual_limitation"] and made.client.calls == []
@@ -284,9 +266,6 @@ async def test_the_read_attachment_tool_takes_a_range_of_seconds_and_needs_no_ap
         assert whole.data["range"]["end"] == pytest.approx(12.0, abs=0.2)
     finally:
         await made.hub.aclose()
-
-
-# --- the range of a call ----------------------------------------------------------------------------
 
 
 def test_the_range_of_a_call_is_checked():
@@ -316,9 +295,6 @@ async def test_the_transcript_of_a_range_is_cut_from_that_range_only(clip, monke
     assert seen == [pytest.approx(12.0, abs=0.2)]
 
 
-# --- the original in the member's own computer -------------------------------------------------------
-
-
 def test_the_original_is_copied_into_the_members_team_folder_once_and_the_stored_file_is_untouched(tmp_path):
     stored = tmp_path / "data" / "0123456789abcdef0123456789abcdef.mp4"
     stored.parent.mkdir()
@@ -330,7 +306,7 @@ def test_the_original_is_copied_into_the_members_team_folder_once_and_the_stored
     assert placed == {stored.name: f"/home/cua/team/attachments/{stored.name}"}
     copy = shared / "attachments" / stored.name
     assert copy.read_bytes() == b"original bytes" and copy.stat().st_ino != stored.stat().st_ino
-    copy.write_bytes(b"changed in the computer")  # what the computer does to its copy never reaches the original
+    copy.write_bytes(b"changed in the computer")
     assert stored.read_bytes() == b"original bytes"
     assert video.place_videos(files, lambda key: stored, None) == {}
 

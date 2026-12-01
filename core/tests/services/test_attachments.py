@@ -1,5 +1,3 @@
-"""Tests for the files handed with a request: only real images and PDFs, within their sizes."""
-
 import base64
 
 import pytest
@@ -45,10 +43,10 @@ def test_webp_and_the_jpg_alias_are_known():
 @pytest.mark.parametrize(
     ("mime", "data", "kind"),
     [
-        ("image/png", b"MZ\x90\x00 an executable", "type"),  # named an image, is not one
+        ("image/png", b"MZ\x90\x00 an executable", "type"),
         ("application/pdf", PNG, "type"),
         ("image/png", b"", "size"),
-        ("image/png", None, "size"),  # one byte over the limit, made in the test
+        ("image/png", None, "size"),
     ],
     ids=["exe-as-png", "png-as-pdf", "empty", "too-big"],
 )

@@ -1,5 +1,3 @@
-"""Connected-app polling, without a model or an externally reachable listener."""
-
 import asyncio
 import hashlib
 import json
@@ -70,9 +68,6 @@ def clean_when(value):
 
 
 def clean_precheck(value):
-    """A routine's precheck as it is kept, or None for none (an empty object, or nothing). It names a read tool of a connected
-    app and what to ask it: `{"app": the connection id, "tool": "mcp:<server>/<tool>", "arguments": {...}}`, nothing else.
-    Whether the tool really only reads is the scheduler's gate to say (`EventPoller.read_precheck`); here only the form."""
     from .store import MemberError
     if value in (None, {}):
         return None
@@ -184,7 +179,6 @@ class EventPoller:
         connection = next((c for c in service._connections() if c["id"] == app and c.get("enabled", True)), None)
         tools = getattr(self.gate.plugins, "offered_for", lambda member: self.gate.plugins.offered())(routine.member_id) if self.gate.plugins is not None else []
         tool = next((t for t in tools if t.key == event["tool"]), None)
-        # The member's own list: the connection, and for Composio's router the app the read goes to (#350).
         allowed = (speaker is not None and tool is not None and speaker.uses_plugin(tool.key)
                    and not speaker.apps_outside(call_reaches(self.gate.plugins, tool.key, args)))
         belongs = getattr(self.gate.plugins, "event_tool_belongs", lambda a, k, args: k.startswith(f"mcp:{a}/"))(app, event["tool"], args)
@@ -195,8 +189,6 @@ class EventPoller:
         return tool
 
     def precheck_tool(self, routine, precheck=None):
-        """The read tool a routine's precheck names, or None when this member may not call it as a read now (a tool that
-        writes, one above the read tiers, a connection that is missing or signed out): the same gate as an event's read."""
         return self._tool(self._as_event(routine, precheck or routine.precheck), (precheck or routine.precheck)["arguments"])
 
     @staticmethod
@@ -205,8 +197,6 @@ class EventPoller:
         return replace(routine, when={"app": precheck["app"], "event": {"tool": precheck["tool"], "arguments": precheck["arguments"]}})
 
     async def read_precheck(self, routine):
-        """What a routine's precheck tool returns now, with no model: a `PluginResult`, or None when the tool is not one this
-        member may call as a read (`precheck_tool`)."""
         return await self.read(self._as_event(routine, routine.precheck))
 
     async def read(self, routine, arguments=None):
@@ -221,7 +211,6 @@ class EventPoller:
             args = routine.when["event"]["arguments"] if arguments is None else arguments
             return await self.gate.call_plugin(tool.key, args)
 
-        # Loading hints and reading share one deadline; neither can hold the poll lock forever.
         return await asyncio.wait_for(checked_read(), timeout=60)
 
     async def _one(self, routine, now):
@@ -287,7 +276,6 @@ class EventPoller:
                     service._background.attach_turn(existing["id"], turn[0])
                     if existing["state"] in ("done", "error", "cancelled"):
                         service._history.resolve(turn[0], prefix=existing["report_prefix"] or "", text=existing["report_text"] or "", status="done" if existing["state"] == "done" else "error")
-            # The durable task session closes the crash window between submit and this receipt.
             with service._conn:
                 service._conn.execute("UPDATE routine_receipts SET state='fired',item='' WHERE routine_id=? AND item_id=?", (routine.id, receipt["item_id"]))
                 service._conn.execute("UPDATE routines SET last_run_ms=? WHERE id=?", (now, routine.id))

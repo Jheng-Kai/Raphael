@@ -1,83 +1,3 @@
-"""The members of the owner's team as RPC methods, with their pictures, their routines' scheduler and
-the team as the assistant sees it.
-
-The RPC methods (the main window only, through the shell's allow-list):
-
-- `members.list {ui_language?}` -> `{members, groups}`. `members` is Raphael first (`id` 0, its name
-  in the language, its picture when the owner chose one: `avatar_rev` and `avatar_crop`), then every member
-  in its place: `{id, name, role, personality, instructions, avatar,
-  avatar_rev?, cover?, group_id, model, tools, position, created, unread, unread_from, unread_kind, waiting, preview, last_at}`.
-  `preview` is the last line of its thread (one line, cut) and `last_at` when it was said; `unread`
-  says the thread has news the owner has not seen (`members.read` clears it), `unread_from` names
-  its first unseen turn when known, `unread_kind` what that news is (`message`, `done` for a task or a routine
-  that ended well, `failed` for work that went wrong; null when nothing is unread), and `waiting` that a
-  question waits for the owner there. `groups` is `[{id, name, position, sources}]`.
-- `members.create {name, role?, personality?, instructions?, group_id?, avatar?, tools?, model?, ui_language?, greet?}` ->
-  `{member, routine_offer}`. `routine_offer` is the routine offered to a member of a group that
-  has places to look (`sources`): `{title, prompt, schedule}` for 「每天早上的進度」 at 09:00, or
-  null. It is offered, not made: `routines.create` makes it.
-- `members.greet {id}` -> `{turn_id}`: start another hidden greeting before any owner message,
-  replacing failed greetings. Only the member's own interactive brain answers it, and the one tool
-  it may call is the question card that asks what to take on first (`agent.service.begin_setup`
-  carries on from the owner's answer). `id` 0 is Raphael: its empty conversation begins its guided tour.
-- `members.update {id, name?, role?, personality?, instructions?, group_id?, avatar?, tools?, model?, position?}`
-  -> `{member}`. `avatar` here is "" or a slime, "slime:<character>" or "slime:color:<color>". Raphael (0) is not changed here: its picture is the app's to change.
-- `members.delete {id}` -> `{deleted}`: the member, its conversation (and the exchanges of other
-  threads with it), its memory folder, its routines, its tasks and its picture, and its own folder in the shared
-  computer's workspace (#314). The app asks first. Its own
-  computer, if it had one, is removed too, afterwards and in the background (`computer/removals.py`): the answer
-  never waits for it, and nothing is asked of the caller about it.
-- `members.set_primary {id}` -> `{primary_id}`: the owner's primary contact, the Bot that new work is brought
-  to and that hands it to the colleague it belongs to. Raphael (0) until the owner chooses another; exactly one
-  at a time. The roster says who it is to every model and to the window (`members.list`'s `team_context`,
-  `primary_id`), which is the one place it is read from. It is Raphael again when the member is hidden or
-  deleted. This unique contact holds the chief capability; changing it transfers team administration
-  and the required room role without rewriting conversations or tasks.
-- `members.set_avatar {id, name, mime, data}` -> `{member}`: a picture of the owner's own, in
-  base64, checked as the images of a request are (`services.attachments`), copied into
-  `<local>\\avatars\\members\\` under a name of its own: the path it came from is never known here.
-- `members.set_cover {id, name, mime, data}` -> `{member}`: the same checked image upload, kept
-  unchanged in `<local>/avatars/covers/`. `members.update {id, cover: "pattern:<id>" | null}`
-  selects a built-in pattern or clears it. Views omit an unset cover; otherwise return
-  `{kind:"pattern", id}` or `{kind:"image", rev, position?}`. Both support Raphael (id 0).
-- `members.picture {id, kind: "avatar" | "cover"}` -> `{rev, url}`: the picture as a data URL, with the revision
-  (a hash of its bytes) the views name it by; no view carries a picture (a roster with them was ten megabytes).
-- `members.read {id}` -> `{}`; `members.viewing {id | null}` -> `{}`: which thread is on screen now
-  (null for none), so that what arrives there is not news.
-- `members.tool_choices {}` -> `{tools, connections}`: Raphael's own tools a member may be given, by
-  id, and the connections, `{id, name, enabled}`.
-- `groups.create {name}` -> `{group}`, `groups.update {id, name?, position?, sources?}` -> `{group}`,
-  `groups.delete {id}` -> `{deleted}` (its members go to 未分組).
-- `routines.list {member_id}` -> `{routines}`, `routines.create {member_id, title, prompt, schedule,
-  enabled?}` -> `{routine}`, `routines.update {id, title?, prompt?, schedule?, enabled?}` ->
-  `{routine}`, `routines.delete {id}` -> `{deleted}`, `routines.template {member_id, ui_language?}`
-  -> `{offer}`. A routine is `{id, member_id, title, prompt, schedule, enabled, last_run, next_run}`,
-  the times in ms (or null).
-
-A refusal of what the owner wrote is a bad request whose `data.kind` names the field
-(`store.MemberError`), never what was in it.
-
-The routines. A scheduler ticks every TICK_S while the core runs (`start`). A routine that is due is
-moved to its next time first and only then run, so it runs at most once each time it is due, however
-the run goes. One that was due while the core was not running runs once if it was due within the
-last CATCH_UP_MS (12 hours), and not at all if longer ago. A run is a background task of the
-routine's member (`BackgroundService.submit`, `routine_id`), with the routine's prompt: it is written
-as a turn of that thread (`route` and `source` "routine", the routine's title as its `question`) and
-completed with the report. It never uses the desktop (the worker has no tool for it) and never asks
-the owner at the overlay; every run counts toward the month's limit, as every task does.
-
-Unread. A turn written or completed in a thread that is not on screen (`members.viewing`) marks it
-unread, unless it is Raphael's reply heard on the voice overlay. A turn that is still running marks it only
-once it has sent a message: a member that is thinking has said nothing.
-
-Waiting. A thread is waiting while a question for a yes waits in it: a turn with the status
-"confirm" (a question of the fast tier), or a question that a background task of that member waits
-on (`add_waiting_source`, which the app gives `BackgroundService.waiting_members`), answered in the
-app alone.
-
-Nothing here logs a name, a role, an instruction, a routine's title or prompt, or a result.
-"""
-
 from raphael_core.ui_words import ui_word, with_ui_words
 import asyncio
 from contextlib import suppress
@@ -137,22 +57,16 @@ from .store import (
 logger = logging.getLogger(__name__)
 
 TICK_S = 30.0
-# A routine due while the core was not running runs once if it was due within this long.
 CATCH_UP_MS = ROUTINE_CATCH_UP_MS
 ROUTINE_HOURLY_TOTAL = 300
 ROUTINE_HOURLY_MEMBER = 200
 OWNER_ABSENCE_MS = 30 * 24 * 3_600_000
-# What the member column shows of the last line of a thread, at most.
 PREVIEW_CHARS = 80
-# The folders of the pictures, in the app's local folder.
 AVATARS_DIR = "avatars"
 SLIME = "slime:"
-# What of a profile Raphael keeps: its name is the language's own and its look the first blue slime, fixed.
 RAPHAEL_PROFILE_FIELDS = ("personality", "instructions")
 MEMBERS_DIR = "members"
-# Raphael's own picture, kept by the shell (app/src-tauri/src/avatar.rs): read here, never written.
 _EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"}
-# The template of the routine offered to a member of a group with places to look.
 TEMPLATE_TIME = "09:00"
 _TEMPLATE_TITLE = with_ui_words({"zh-TW": "每天早上的進度", "en": "Morning progress", "ja": "毎朝の進捗"})
 _TEMPLATE_PROMPT = with_ui_words({
@@ -167,7 +81,6 @@ _SOURCE_LABEL = {"github": "GitHub", "notion": "Notion"}
 _COLON = with_ui_words({"zh-TW": "：", "en": ": ", "ja": "："})
 _ASCII_WORD = re.compile(r"[A-Za-z0-9 ._-]+")
 
-# Live fields on members.list rows, including per-conversation status-light inputs.
 ROSTER_ACTIVITY_FIELDS = (
     "waiting", "waiting_cards", "unread", "unread_from", "unread_kind", "unread_threads",
     "preview", "last_at", "activity", "activity_label",
@@ -175,43 +88,29 @@ ROSTER_ACTIVITY_FIELDS = (
 
 
 def unread_kind(turns: Sequence[tuple]) -> str:
-    """What the unseen news of a thread is, from its unseen turns as `(status, source, routine, task)`:
-    `failed` when work went wrong (a turn or a task ended in error, a limit or an interruption; an owner's
-    own no or stop is not one), else `done` when a task or a routine ended well, else `message`."""
     failed = any(status in FAILED_TURNS or task in FAILED_TASKS for status, _source, _routine, task in turns)
     done = any(status == "done" and (routine or source == "routine" or task == "done") for status, source, routine, task in turns)
     return "failed" if failed else "done" if done else "message"
 
 
 class HandOff(Exception):
-    """The direct import found material that is no skill: Raphael looks at it with the owner (skill_intake.py). `kept` is the
-    folder a Git address was fetched into, which stays where Raphael reads it."""
-
     def __init__(self, error, kept=None):
         super().__init__()
         self.error, self.kept = error, kept
 
 
 def _rpc_error(error: MemberError) -> RpcError:
-    """A refusal of the store as a bad request whose data names the field."""
     return RpcError(INVALID_PARAMS, f"Invalid params: {error}", {"kind": error.kind})
 
 
 def _library_error(error: MemberError) -> RpcError:
-    """A refusal of the team skill library: its kind leads the message too, since the shell passes the window the message
-    and not the data, and the window says each kind in words (skill-library.ts `failureText`). `library` tells the
-    agent that the kind is the library's own answer (taken, not_found, ...) and not a wrong argument of its call."""
     text = f"Invalid params: {error.kind}: {error}"
-    # What the window needs to say the cause in the owner's language rides at the end of the message, as the window reads
-    # only the message: a file, a size, a limit, a line (skill-library.ts `failureText`).
     if getattr(error, "detail", None):
         text += " [[" + json.dumps(error.detail, ensure_ascii=False, separators=(",", ":")) + "]]"
     return RpcError(INVALID_PARAMS, text, {"kind": error.kind, "library": True})
 
 
 def _io_error(error: BaseException, what: str) -> MemberError:
-    """A disk that would not read or write a skill's file, with the file and the system's own words (a path too long for
-    Windows, a full disk, a file another program holds)."""
     name = os.path.basename(str(getattr(error, "filename", "") or ""))
     why = str(getattr(error, "strerror", "") or error)
     return MemberError("io", f"could not {what}{f' ({name})' if name else ''}: {why}", reason="disk", file=name, why=why)
@@ -247,9 +146,6 @@ def _line(text: str) -> str:
 
 
 def _preview(turn: Turn, said: dict[int, str] | None = None) -> str:
-    """The last line of a thread as the member column shows it: what was answered; while there is no answer yet, what the
-    member last said after the question (a reply or a line sent while it works, from `AgentHistory.last_words`), and only
-    when it has said nothing, what was asked (a routine's title, while it runs)."""
     return _line(turn.text or (said or {}).get(turn.id, "") or turn.question)
 
 
@@ -282,9 +178,6 @@ def group_view(group: Group) -> dict[str, Any]:
 
 
 def routine_template(sources: Sequence[Source], language: str) -> dict[str, Any] | None:
-    """The routine offered to a member of a group with places to look: every morning at 09:00, a
-    progress report read from those places through the connected GitHub and Notion tools. None
-    when the group has no place."""
     if not sources:
         return None
     from ..ui_languages import fixed_language
@@ -302,14 +195,12 @@ def routine_template(sources: Sequence[Source], language: str) -> dict[str, Any]
 
 @dataclass
 class _Picture:
-    key: tuple[int, int]  # the file's mtime and size when it was read
+    key: tuple[int, int]
     url: str
-    rev: str  # what the bytes hash to: the window keeps a picture by it and asks again only when it changes
+    rev: str
 
 
 def soul_document(speaker: Speaker) -> str:
-    """Who a member is, as a plain document. Only what the owner filled in has a heading. It says where it
-    comes from, since an edit of the file itself is replaced the next time the member changes."""
     parts = [f"# {speaker.name or 'Raphael'}"]
     if speaker.role:
         parts.append(speaker.role)
@@ -324,14 +215,6 @@ def soul_document(speaker: Speaker) -> str:
 
 
 class MembersService:
-    """The members (see the module). `conn` is the open database (used on the event loop only),
-    `local_dir` the app's local folder (the pictures: `avatars\\`, and Raphael's own in `avatar\\`),
-    `background` the background worker the routines run on, `memory` the memory (a member's
-    folder and summary go with it). `language` is the language of the latest request (the
-    assistant's), `notify` sends a notification to the app, `connections` lists the connections
-    (`IntegrationsService.connections`). `now_ms` is the wall clock and `tz` the time zone of the
-    routines' times (this PC's, by default)."""
-
     def __init__(
         self,
         conn: sqlite3.Connection,
@@ -352,7 +235,7 @@ class MembersService:
         self.store = MemberStore(conn, now_ms)
         self.capabilities = MemberCapabilities(conn, local_dir / "member-skills", self.store)
         self.packages = SkillPackages(self.capabilities)
-        self.greeting = None  # Bound by the interactive AgentService, never the routine worker.
+        self.greeting = None
         self._delivered: set[tuple[int, int, str]] = set()
         self._conn = conn
         self._history = AgentHistory(conn, now_ms)
@@ -366,11 +249,8 @@ class MembersService:
         self._memory = memory
         self._language = language
         self._notify = notify
-        # The imports of Team skills under way, by the id the window gave each (skill_progress.py).
         self._imports: dict[str, SimpleNamespace] = {}
-        # Told each zone the window says (`members.viewing`): the calendar's own zone and the computers' clock follow it (app.py).
         self.timezone_seen: Callable[[str], None] | None = None
-        # The record of the computers (computer/removals.py `ComputerData`): who has one, and what a deleted member owes.
         self.computer_data = None
         self.remove_messaging = None
         self.deleting: set[int] = set()
@@ -407,9 +287,6 @@ class MembersService:
             memory.skill_review = SkillReview(self, memory)
 
     def sync_homes(self, *, existing_later: bool = False) -> None:
-        """Keep every member's home as it should be, the built-in member's too: its SOUL.md, written from
-        its details (the details pane is where the owner edits who it is, and the file is how it reads
-        anywhere else), its skills' mirror and a MEMORY.md."""
         later = []
         for identifier in [0, *(member.id for member in self.store.members())]:
             if existing_later and (self.capabilities.homes.home(identifier) / "SOUL.md").exists():
@@ -429,7 +306,7 @@ class MembersService:
             self.capabilities._write_skill_mirror(member_id, skill_inputs)
         if not (homes.home(member_id) / "MEMORY.md").exists():
             homes.keep(member_id, "MEMORY.md", "")
-        homes.safe(homes.state(member_id) / "SOUL.md").unlink(missing_ok=True)  # the old JSON mirror
+        homes.safe(homes.state(member_id) / "SOUL.md").unlink(missing_ok=True)
 
     def _home_wanted(self, member_id: int) -> bool:
         return (not self._homes_stopping and member_id not in self.deleting
@@ -515,13 +392,9 @@ class MembersService:
         for method, handler in methods.items():
             router.register(method, handler)
 
-    # --- the team, as the assistant sees it (agent.team.Team) ----------------------------------------
-
     def speaker(self, member_id: int) -> Speaker | None:
         if member_id == 0:
             tools = self._settings.get("raphael_tools")
-            # Raphael is the guide, not a slime: its name and look are fixed (`speaker.RAPHAEL_NAMES`), it keeps a personality
-            # and instructions, and it is never the chief of staff.
             profile = {field: text for field, text in self.first_bot_profile().items() if field in RAPHAEL_PROFILE_FIELDS}
             return Speaker(**profile, draft_first=self._settings.get("raphael_draft_first"),
                            tools=None if tools is None else frozenset(tools))
@@ -541,13 +414,10 @@ class MembersService:
         return None if member is None else self.speaker(member.id)
 
     def named_in(self, text: str) -> list[Speaker]:
-        """The members whose names `text` holds: a name in Latin letters as a whole word, any
-        other name of two characters or more as it is written."""
         folded = (text or "").casefold()
         if not folded:
             return []
         found = []
-        # Raphael is reached by its own names (`names_raphael`), not by a name in the roster.
         for member_id, name in [(member.id, member.name) for member in self.store.members()]:
             name = name.casefold()
             if _ASCII_WORD.fullmatch(name):
@@ -562,9 +432,6 @@ class MembersService:
         return self._conn.execute("SELECT 1 FROM members LIMIT 1").fetchone() is not None
 
     def roster(self, *, with_raphael: bool = False) -> list[Speaker]:
-        """The slimes, in the sidebar's order. Public inventory never carries another member's private persona or brain.
-        Raphael, the app's guide, is no slime and not in it; a group chat that has it as a participant asks for it
-        (`with_raphael`), never as the chief."""
         primary = self.primary_id()
         rows = self._conn.execute("SELECT id,name,role,blurb FROM members ORDER BY pinned DESC,position,id")
         people = [Speaker(id=row["id"], name=row["name"], role=row["role"], blurb=row["blurb"],
@@ -573,8 +440,6 @@ class MembersService:
         return [Speaker(id=0, name=RAPHAEL_NAMES[normalize_language(self._language())]), *people] if with_raphael else people
 
     def primary_id(self) -> int:
-        """The owner's primary contact, the chief of staff (0 while there is no slime: Raphael is never it): the one place
-        the roster, the window and the prompts read it from."""
         return self.store.primary_id()
 
     def team_context(self, self_id=0, language="zh-TW", room_member_ids=None):
@@ -582,8 +447,6 @@ class MembersService:
         return snapshot(self, self_id, language, room_member_ids).wire()
 
     def create(self, *, name: Any, role: Any, instructions: Any, group: Any, personality: Any = "") -> Speaker:
-        """Add a member at the owner's request (`create_member`): in the group of that name, made
-        when there is none, or in none. MemberError when it cannot be added."""
         group_id = None
         if isinstance(group, str) and group.strip():
             found = self.store.group_by_name(group)
@@ -600,14 +463,12 @@ class MembersService:
         return member.speaker()
 
     def _starting_model(self) -> str:
-        """Pin the available default when creating a member so later changes to Raphael's choice do not move it."""
         if self._default_answer_model is not None:
             return self._default_answer_model()
         model = self._settings.get("agent_model")
         return model.strip() if isinstance(model, str) and model.strip() else ""
 
     def _changed(self, method: str = "members.changed", member_id: int | None = None) -> None:
-        """Announce committed data changes using identifiers only."""
         if self._notify is not None:
             self._notify(method, {} if member_id is None else {"member_id": member_id})
 
@@ -615,8 +476,6 @@ class MembersService:
         return self.store.exists(member_id)
 
     def name_of(self, member_id: int) -> str | None:
-        """What the member `member_id` is called (for the overlay's notice of a question that waits
-        in its thread); None for one that is not there."""
         try:
             speaker = self.speaker(member_id)
         except sqlite3.Error as exc:
@@ -624,11 +483,7 @@ class MembersService:
             return None
         return None if speaker is None else speaker.name
 
-    # --- unread and waiting --------------------------------------------------------------------------
-
     def turn_arrived(self, turn_id: int) -> None:
-        """A turn was written or completed: its thread is unread, unless it is on screen or the
-        owner heard Raphael's turn said (`source` "voice", member 0)."""
         try:
             self._finish_run(turn_id)
             turn = self._history.get(turn_id)
@@ -641,27 +496,23 @@ class MembersService:
             if turn.member_id == self._viewing and self._viewing_conversation in (None, turn.conversation_id):
                 return
             if turn.status == "running" and not self._has_reply(turn):
-                return  # still thinking, nothing sent yet: the activity shows it, the list stays quiet
+                return
             if self.store.mark_unread(turn.member_id, turn_id, turn.conversation_id or 0):
                 self._changed()
         except sqlite3.Error as exc:
             logger.warning("Could not mark a thread unread: %s", type(exc).__name__)
 
     def forget_delivery(self, turn_id: int) -> None:
-        """A turn was removed: what was told of it is forgotten, for another may be written with its id and time (an edit)."""
         self._delivered = {key for key in self._delivered if key[0] != turn_id}
 
     def _has_reply(self, turn: Turn) -> bool:
-        """Whether a turn that is still running has already sent the owner a message."""
         return turn.id is not None and any(m["kind"] == "reply" for m in self._history.messages([turn.id]).get(turn.id, []))
 
     def unread_kinds(self, unread: dict[int, int | None], conversation_id: int = 0) -> dict[int, str]:
-        """What the unseen news of each unread thread is, by member: `failed`, `done` (a task or a routine
-        ended) or `message` (see `unread_kind`). Only the turns from the first unseen one on are read."""
         kinds: dict[int, str] = {}
         for member_id, first in unread.items():
             if first is None:
-                kinds[member_id] = "message"  # marked unread by hand: no turn is behind it
+                kinds[member_id] = "message"
                 continue
             try:
                 rows = self._conn.execute(
@@ -682,7 +533,6 @@ class MembersService:
         if kind is None or turn.id is None or (turn.id, turn.created_at_ms, kind) in self._delivered:
             return
         self._delivered.add((turn.id, turn.created_at_ms, kind))
-        # Bound the delivery cache without retaining any message contents.
         if len(self._delivered) > 2000:
             self._delivered = {(turn.id, turn.created_at_ms, kind)}
         member = self.speaker(0) if turn.member_id == 0 else self.store.member(turn.member_id)
@@ -704,11 +554,9 @@ class MembersService:
             self._notice(member, "needs_input")
 
     def add_waiting_source(self, source: Callable[[], Iterable[int | tuple[int, str, int | None]]]) -> None:
-        """Add waiting members, with card and conversation identities when the source has them."""
         self._waiting_sources.append(source)
 
     def waiting_members(self) -> set[int]:
-        """The members (Raphael as 0) in whose thread a question waits for the owner."""
         return set(self._waiting_cards())
 
     def _waiting_cards(self) -> dict[int, list[dict]]:
@@ -728,15 +576,11 @@ class MembersService:
                     elif isinstance(entry, tuple):
                         member, card, conversation = entry
                         waiting.setdefault(member, []).append({"id": card, "conversation_id": conversation})
-            except Exception as exc:  # a source that breaks must not break the list
+            except Exception as exc:
                 logger.warning("A source of waiting questions failed: %s", type(exc).__name__)
         return waiting
 
-    # --- the pictures --------------------------------------------------------------------------------
-
     def _picture(self, path: Path) -> _Picture | None:
-        """The picture at `path`, if it is one of the four kinds and not too large. Read again only when
-        the file changed."""
         try:
             stat = path.stat()
         except OSError:
@@ -759,8 +603,6 @@ class MembersService:
         return picture
 
     def _avatar_picture(self, avatar: str) -> _Picture | None:
-        """The picture a member's `avatar` names; None for none, or one that is gone (the app shows the
-        default silhouette)."""
         kind, _, name = avatar.partition(":")
         return self._picture(self._avatars / MEMBERS_DIR / name) if kind == "file" and name else None
 
@@ -776,8 +618,6 @@ class MembersService:
             pass
         except OSError as exc:
             logger.warning("Could not delete a member's picture: %s", type(exc).__name__)
-
-    # --- views ---------------------------------------------------------------------------------------
 
     def _member_view(
         self, member: Member, unread: dict[int, int | None], waiting: set[int], latest: dict[int, Turn], *, tasks=None,
@@ -808,7 +648,6 @@ class MembersService:
             "preview": "" if last is None else _preview(last, self._said(latest) if said is None else said),
             "last_at": None if last is None else last.created_at_ms,
         }
-        # The picture itself is `members.picture`: a roster with the pictures in it was ten megabytes.
         picture = self._avatar_picture(member.avatar) if member.avatar else None
         if picture is not None:
             view["avatar_rev"] = picture.rev
@@ -852,11 +691,9 @@ class MembersService:
         return view
 
     def _said(self, latest: dict[int, Turn]) -> dict[int, str]:
-        """What each member last said in its latest turn that has no answer yet: the column's line until the answer comes."""
         return self._history.last_words(turn.id for turn in latest.values() if not turn.text)
 
     def view_of(self, member: Member) -> dict[str, Any]:
-        """One member as `members.list` shows it."""
         latest = {}
         last = self._history.list(1, member_id=member.id)
         if last:
@@ -871,8 +708,6 @@ class MembersService:
         if not isinstance(language, str):
             raise invalid_params("ui_language must be a string")
         return normalize_language(language)
-
-    # --- members.* -----------------------------------------------------------------------------------
 
     def expand_command(self, member_id: int, text: str) -> str:
         return self.capabilities.expand(member_id, text)
@@ -896,12 +731,10 @@ class MembersService:
         return await self.capabilities.native_skills_async(member_id)
 
     def learn_skill(self, member_id, args, turn_id=None, *, source="tool"):
-        """A skill the member writes itself. Logged with its name and source only, so the app's log can count them."""
         cap = self.capabilities
         identifier = args.get("id")
         if identifier is None and args.get("provenance", "learned") == "learned":
             cap.check_new_learned_skill(member_id, args.get("text"))
-        # Compare stored text and references, not timestamps or newline-only revisions.
         before = None if identifier is None else (
             cap.document(member_id, identifier)[1], cap.reference_hashes(member_id, identifier))
         skill = cap.manage_skill(member_id, args)
@@ -920,8 +753,6 @@ class MembersService:
                 self._history.add_message(turn_id, "event", json.dumps({"type": "skill_learned", "name": skill["name"],
                     "action": "updated" if existed else "created"}, ensure_ascii=False))
                 if self._notify:
-                    # A review can run hours after its turn (a restart, a quiet PC, the six-hour gap): the line is drawn in the
-                    # turn, but a turn that already ended is not news again, no "finished" notice and no light (R-SKILL-12).
                     late = turn.status not in ("running", "confirm")
                     self._notify("agent.turn", {"turn_id": turn_id, "member_id": member_id, **({"activity_only": True} if late else {})})
 
@@ -938,8 +769,6 @@ class MembersService:
             return None
 
     def skill_file(self, member_id: int, name: object, reference: object) -> str:
-        """A file of an enabled skill's own folder, by its path there (`MemberCapabilities.read_skill_file`); MemberError
-        says why it cannot be read."""
         return self.capabilities.read_skill_file(member_id, name, reference)
 
     async def skill_file_async(self, member_id: int, name: object, reference: object) -> str:
@@ -993,7 +822,6 @@ class MembersService:
         if "source" in args:
             args["source"] = as_local(args["source"])
         if member_id != -1 and set(args) == {"source"} and isinstance(args["source"], str) and args["source"].startswith("local:"):
-            # Keep version discovery and reimport semantics of an installed private skill.
             try:
                 snapshot = await self._private_local_skill(member_id, args["source"])
                 if snapshot is not None:
@@ -1038,10 +866,6 @@ class MembersService:
         return {"packages": await self.packages.list_async(), "members": [{"id": m.id, "name": m.name} for m in self.store.members()]}
 
     async def _packages_import(self, params):
-        """The one box of Team skills: whatever is a skill or a plugin imports directly, with no model and no agent. What is
-        not one is no work of the dialog: the answer is `handoff`, what the window needs to give the material to Raphael's own
-        conversation (skill_intake.py). The window gives its import an `import_id`: what the import is doing is sent as
-        `skills.import_progress`, and `skills.library.cancel_import` stops it (skill_progress.py)."""
         params = dict(params) if isinstance(params, dict) else params
         import_id = params.pop("import_id", None) if isinstance(params, dict) else None
         if import_id is None:
@@ -1052,7 +876,7 @@ class MembersService:
 
         def reporter(step, done, total):
             event = {"import_id": import_id, "step": step, **({"done": done, "total": total} if total else {})}
-            with suppress(RuntimeError):  # the loop is closed
+            with suppress(RuntimeError):
                 loop.call_soon_threadsafe(lambda: self._notify and self._notify("skills.import_progress", event))
 
         task = asyncio.ensure_future(self._packages_import_run(params, token, reporter))
@@ -1061,15 +885,13 @@ class MembersService:
             return await task
         except asyncio.CancelledError:
             if not entry.stopped:
-                token.event.set()  # the caller itself is gone: nothing goes on behind it
+                token.event.set()
                 raise
             raise _library_error(MemberError("cancelled", "the import was stopped")) from None
         finally:
             self._imports.pop(import_id, None)
 
     async def _packages_cancel(self, params):
-        """Stop the import the window started with this `import_id`: its download or clone is ended and nothing of it is kept. False
-        when there is none (it finished, or is writing the library and finishes)."""
         self._package_fields(params, ("import_id",))
         entry = self._imports.get(params.get("import_id"))
         if entry is None or entry.task.done() or not entry.token.cancel():
@@ -1082,11 +904,9 @@ class MembersService:
     async def _packages_import_run(self, params, token=None, reporter=None):
         if token is not None:
             skill_progress.start(token, reporter)
-        # The window asks for the hand-off (the default); a member's tool never does: it is told why the material is no skill.
         handoff = params.pop("handoff", True) if isinstance(params, dict) else True
         if type(handoff) is not bool:
             raise invalid_params("handoff must be true or false")
-        # `alone`: the owner knows the text needs no other file and wants it as it is.
         alone = params.pop("alone", False) if isinstance(params, dict) else False
         if type(alone) is not bool:
             raise invalid_params("alone must be true or false")
@@ -1097,7 +917,6 @@ class MembersService:
         if isinstance(params, dict) and not alone:
             text = params.get("text")
             if isinstance(params.get("file"), dict) and str(params["file"].get("name", "")).lower().endswith((".md", ".markdown")):
-                # A lone SKILL.md dropped on the box has no folder with it either.
                 with suppress(MemberError, UnicodeError):
                     text = skill_sources.uploaded_bytes(params["file"]).decode("utf-8-sig")
             if isinstance(text, str):
@@ -1116,25 +935,20 @@ class MembersService:
                 return {"handoff": await hand_over(params, parent, kept=instead.kept)}
             except MemberError as error:
                 raise _library_error(error) from None
-        # What was left out because its name is taken is named with who holds it (#313): the rest is in the library.
         return {"package": await self.packages.view_async(key), **({"skipped": skipped} if skipped else {})}
 
     @staticmethod
     def _text_alone_is_a_skill(text):
-        """Pasted text that is a skill but sends the model to other files cannot bring them: it is said, and the folder is asked
-        for, instead of a skill that reads nothing (R-SKILL-37)."""
         try:
             skill_metadata(text, writing=True)
         except MemberError:
-            return  # no skill: the import says so (and the text is handed to Raphael)
+            return
         named = named_files(text)
         if named:
             raise _library_error(MemberError("source", "this text names other files that pasted text cannot bring: choose the "
                                              "skill's folder instead", reason="needs_files", file=named[0], files=named[:6]))
 
     async def _package_documents(self, params, plugins=False, keep=False):
-        """What a source holds, as the documents to install: `(documents, source, origin, name)`. With `plugins`, a source that is
-        a plugin of any kind (skill_layouts.py) is its `PluginTree` instead, so that the whole of it is kept."""
         if "text" in params:
             text = params["text"]
             if not isinstance(text, str):
@@ -1167,8 +981,6 @@ class MembersService:
         return documents, source, "source", name
 
     async def _git_documents(self, where, plugins, keep):
-        """The skills of a Git address, cloned by the system's git into Raphael's own folder and read there as a folder is. The
-        clone is removed once read, unless `keep` and the material is no skill: then it stays, for Raphael to look at."""
         from .skill_intake import folder_for
 
         parent = await asyncio.to_thread(folder_for, getattr(self, "member_folders", default_folders)(0)[0])
@@ -1192,7 +1004,6 @@ class MembersService:
     async def _import_package(self, member, params, *, new_package=False):
         self._package_fields(params, ("source", "text", "file", "files", "access", "name", "plugin", "set_id", "marketplace"))
         if "source" in params:
-            # A path written any way is a folder on this computer, never a GitHub source.
             params = {**params, "source": as_local(params["source"])}
         if "access" in params:
             if member != -1:
@@ -1220,7 +1031,6 @@ class MembersService:
                         marketplace=params.get("marketplace"), name=params.get("name"), access=params.get("access"),
                         require_new=new_package and identifier is None)
                 except MemberError as error:
-                    # The plugin option on a source that is no plugin (no manifest) imports its skills as a package.
                     if not (error.detail.get("reason") == "no_manifest" and "source" in params
                             and identifier is None and "marketplace" not in params):
                         raise
@@ -1229,7 +1039,6 @@ class MembersService:
             if not as_plugin:
                 if sum(k in params for k in ("source", "text", "file", "files")) != 1:
                     raise invalid_params("choose exactly one source, text or file")
-                # The one box takes a plugin of any kind whole (skill_layouts.py); `plugin: false` asks for its skills only.
                 data = await self._package_documents(params, plugins=new_package and member == -1 and params.get("plugin") is not False,
                                                      keep=new_package and member == -1 and "plugin" not in params)
                 skill_progress.commit()
@@ -1308,7 +1117,6 @@ class MembersService:
         return {"package": await self.packages.view_async(key)}
 
     async def _refresh_documents(self, key, package):
-        """What a package is made again from: its source, or for a group (skills joined one by one) each skill's own."""
         if self._conn.execute("SELECT origin FROM skill_packages WHERE key=?", (key,)).fetchone()["origin"] != "group":
             return await self._package_documents({"source": package["source"]})
         documents = []
@@ -1322,7 +1130,6 @@ class MembersService:
         package = None
         try:
             if "skill" in params:
-                # One skill of a package, files and all; the package stays unless it was its last skill.
                 package = await self.packages.delete_skill_async(params.get("key"), params["skill"])
             else:
                 await self.packages.delete_async(params.get("key"))
@@ -1335,7 +1142,6 @@ class MembersService:
         return {"deleted": True, **({"package": package} if package else {})}
 
     async def _skills_read(self, params: dict) -> dict:
-        """A skill and its whole document, for the owner's page of it (the model reads one by `skill_read`)."""
         from ..bots.homes import HomeError
         try:
             skill, text = await self.capabilities.document_async(self._skill_scope(params), _whole(params, "id", least=1))
@@ -1346,8 +1152,6 @@ class MembersService:
         return {"skill": skill, "text": text}
 
     async def _skills_update(self, params: dict) -> dict:
-        """The skill switched on or off (`enabled`), its document edited (`text`), or both: the switch is
-        checked first, so that a refused edit changes nothing."""
         member_id = self._skill_scope(params)
         skill_id = _whole(params, "id", least=1)
         enabled = params.get("enabled")
@@ -1430,8 +1234,6 @@ class MembersService:
             copy = self.store.create_member(name=name, **fields)
             for command in self.capabilities.commands(member_id):
                 self.capabilities.save_command(copy.id, None, command["name"], command["description"], command["template"])
-            # Its own skills only: the shared library's skills stay shared (#278), and the copy has them as the original
-            # does, switched on or off for it the same way.
             inputs = self.capabilities._owned_skill_inputs(member_id)
             if inputs:
                 revision = self.capabilities.skill_revision()
@@ -1516,7 +1318,6 @@ class MembersService:
         return {"path": str(path)}
 
     def _member_id(self, params: dict) -> int:
-        """The `id` of a member that is there (never Raphael's: it is not changed here)."""
         member_id = _whole(params, "id")
         if member_id == 0:
             raise RpcError(
@@ -1558,7 +1359,6 @@ class MembersService:
         return {"member": self.view_of(member), "routine_offer": offer}
 
     async def _greet(self, params: dict) -> dict:
-        # Raphael (0) greets too: its empty conversation begins its guided tour (`AgentService.start_greeting`).
         member_id = 0 if _whole(params, "id") == 0 else self._member_id(params)
         owner = self._conn.execute(
             "SELECT 1 FROM agent_turns WHERE member_id=? AND scope='private' AND trim(question)<>'' "
@@ -1588,7 +1388,6 @@ class MembersService:
             raise _rpc_error(error) from None
 
     async def set_my_job(self, member_id: int, arguments: dict) -> dict:
-        """A new member saves the job its owner has just given it. Once only: after that the job is the owner's to edit."""
         member = self.store.member(member_id)
         if member is None or self.store.is_chief(member_id):
             raise invalid_params("only a member can take a job")
@@ -1624,7 +1423,6 @@ class MembersService:
                     values[key] = value
         except (ValueError, TypeError):
             raise invalid_params("invalid first Bot settings") from None
-        # SettingsStore.set would commit part of this batch prematurely.
         with self.store.transaction():
             for key, value in values.items():
                 self._conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -1672,7 +1470,6 @@ class MembersService:
         member_id = self._member_id(params)
         member = self.store.member(member_id)
         assert member is not None
-        # Read before the member goes, with nothing contacted: its computer is the app's to remove afterwards.
         computers = self.computer_data.claim(member_id) if self.computer_data is not None else []
         self.deleting.add(member_id)
         try:
@@ -1681,8 +1478,6 @@ class MembersService:
                 await asyncio.wait([writing[1]])
             if self.remove_messaging is not None:
                 await self.remove_messaging(member_id)
-            # Its own skills, and only those: a shared skill is the library's, and its grant to this member goes with the
-            # member's row (#278). They go before what cannot be undone, so a failure here leaves the conversation and memory.
             for skill in self.capabilities.owned_skills(member_id):
                 self.capabilities.delete_skill(member_id, skill["id"])
             self._background.forget_member(member_id)
@@ -1692,18 +1487,17 @@ class MembersService:
                 logger.warning("Could not delete a member's conversation: %s", type(exc).__name__)
             if self._memory is not None:
                 await self._memory.forget_member(member_id)
-            # Uploaded avatars can be shared by a duplicated profile.
             if not any(other.id != member_id and other.avatar == member.avatar for other in self.store.members()):
                 self._remove_picture(member.avatar)
             self._save_cover(member_id, None)
-            with self.store.transaction():  # the member and what is owed for its computer, or neither
+            with self.store.transaction():
                 deleted = self.store.delete_member(member_id)
                 if deleted and computers:
                     self.computer_data.owe(computers)
             if self._viewing == member_id:
                 self._viewing = None
             if deleted and computers:
-                self.computer_data.settle_soon()  # in the background: the answer below never waits for it
+                self.computer_data.settle_soon()
             if deleted:
                 if self.computer_data is not None:
                     await self.computer_data.vm.release_member_seats(member_id)
@@ -1717,11 +1511,6 @@ class MembersService:
             self.deleting.discard(member_id)
 
     async def _remove_shared_folders(self, member_id: int) -> None:
-        """A deleted member's own folder in the shared computer's workspace goes with it (#314): the card says the member
-        and all its data are deleted for good. Only that one folder is removed (`shared_member_folder`): it must lie
-        directly inside the shared members folder and be neither a link nor a junction, and nothing else in the workspace
-        is touched, whatever it is named. A folder that cannot be removed is left and logged. A remote computer's folders
-        are its own: they go with that computer (`computer/removals.py`)."""
         vm = self.computer_data.vm
         parent = vm.shared_members_folder()
         entry = vm.shared_member_folder(member_id)
@@ -1750,8 +1539,6 @@ class MembersService:
             raise RpcError(INVALID_PARAMS, "Invalid params: cover (io)", {"kind": "io"}) from None
 
     async def _picture_of(self, params: dict) -> dict:
-        """`members.picture {id, kind: "avatar" | "cover"}` -> `{rev, url}`: the picture as a data URL, with the
-        `avatar_rev` or `cover.rev` the roster names it by; both null when the member has none (any more)."""
         member_id = _whole(params, "id")
         kind = params.get("kind")
         if kind not in ("avatar", "cover"):
@@ -1762,7 +1549,7 @@ class MembersService:
         if kind == "cover":
             picture = self._covers.picture(member_id)
         elif member is None:
-            picture = None  # Raphael's look is fixed: the first blue slime, never a picture
+            picture = None
         else:
             picture = self._avatar_picture(member.avatar)
         return {"rev": None, "url": None} if picture is None else {"rev": picture.rev, "url": picture.url}
@@ -1794,7 +1581,7 @@ class MembersService:
 
     async def _set_avatar(self, params: dict) -> dict:
         member_id = _whole(params, "id")
-        self._member_id(params)  # Raphael's look is fixed: 0 is refused here
+        self._member_id(params)
         picture = _uploaded_picture(params, "avatar")
         folder = self._avatars / MEMBERS_DIR
         stored = f"{member_id}-{secrets.token_hex(6)}.{_EXTENSIONS[picture.mime]}"
@@ -1882,12 +1669,10 @@ class MembersService:
     async def _tool_choices(self, params: dict) -> dict:
         try:
             connections = self._connections()
-        except Exception as exc:  # the list of connections must not break the panel
+        except Exception as exc:
             logger.warning("Could not list the connections: %s", type(exc).__name__)
             connections = []
         return {"tools": list(BUILTIN_TOOL_IDS), "connections": connections}
-
-    # --- groups.* ------------------------------------------------------------------------------------
 
     def _group_id(self, params: dict) -> int:
         group_id = _whole(params, "id", least=1)
@@ -1923,10 +1708,7 @@ class MembersService:
             self._changed()
         return {"deleted": deleted}
 
-    # --- routines.* ----------------------------------------------------------------------------------
-
     def observe_timezone(self, name: str) -> None:
-        """Pin legacy schedules before following a changed computer zone for new routines."""
         if self.timezone_seen is not None:
             self.timezone_seen(name)
         previous = self._settings.get("routine_detected_timezone") or name
@@ -1961,7 +1743,6 @@ class MembersService:
         return routine_id
 
     async def routine_tool(self, member_id: int, name: str, arguments: dict) -> dict:
-        """Shared work tools act on the speaker's own routines only."""
         handlers = {"routine_list": self._routines_list, "routine_create": self._routine_create,
                     "routine_update": self._routine_update, "routine_delete": self._routine_delete}
         if name not in handlers:
@@ -1981,8 +1762,6 @@ class MembersService:
         return result
 
     def admin_confirmation(self, name: str, arguments: dict, language: str, *, question: bool = True) -> str:
-        """The card of one change, in words: what it does, to what (by name), and the question. No ID and no JSON
-."""
         from ..agent.team_admin import confirmation
         from ..management import resolve
         from ..management_words import effect, question as asked
@@ -2025,13 +1804,11 @@ class MembersService:
         text += "".join("\n" + line for line in self.readable_values({key: value for key, value in arguments.items() if key not in original_fields}, language))
         return text + ("\n" + asked(language, several=False) if question else "")
 
-    #: Tools whose card lists the fields the owner approves (`confirmation`), not an effect and a target.
     TRADITIONAL = frozenset({"member_create", "member_update", "member_delete", "group_create", "group_rename",
                              "member_skill_import", "member_command_save"})
 
     @staticmethod
     def management_effect(action, values) -> str:
-        """The key of the words that say what a registry action does."""
         if action.setting == "history_retention_days":
             return "settings_history_retention_days"
         if action.name == "manage_connection" and values.get("operation") != "disconnect":
@@ -2039,7 +1816,6 @@ class MembersService:
         return action.name
 
     def readable_values(self, values: dict, language: str) -> list[str]:
-        """The fields of a change that have words, one line each; what has none (flags, IDs, raw structures) is not shown."""
         from ..agent.team_admin import confirmation
         from ..management_words import joined, say
 
@@ -2058,7 +1834,6 @@ class MembersService:
         return lines
 
     def admin_line(self, name: str, arguments: dict, language: str) -> str:
-        """One change as one line of a card that lists several: its effect, then its target by name."""
         from ..agent.team_admin import title_of
         from ..management import resolve
         from ..management_words import effect, joined
@@ -2075,7 +1850,7 @@ class MembersService:
             if name == "group_rename" and type(identifier) is int:
                 group = self.store.group(identifier)
                 target = group.name if group else ""
-            if name.startswith("routine_"):  # the speaker's own routine, named by its title
+            if name.startswith("routine_"):
                 routine = self.store.routine(arguments["id"]) if type(arguments.get("id")) is int else None
                 target = routine.title if routine else str(arguments.get("title", "")) if isinstance(arguments.get("title", ""), str) else ""
             from ..management_words import quoted
@@ -2086,8 +1861,6 @@ class MembersService:
         return joined(effect(self.management_effect(action, values), language), " ".join([detail, *notes]).strip(), language)
 
     def admin_batch_confirmation(self, operations: list[dict], language: str, *, asker: str = "") -> str:
-        """One card for the changes asked for in one turn: a line each, one question. `asker` is the member that asks,
-        named on the first line of a card of several (one change is titled with the asker by the window)."""
         from ..management_words import batch
         from ..ui_languages import fixed_language
 
@@ -2097,8 +1870,6 @@ class MembersService:
         return batch([self.admin_line(op["name"], op["arguments"], language) for op in operations], language, asker=asker)
 
     def management_target(self, name: str, arguments: dict, language: str) -> tuple[str, list[str]]:
-        """What a change is about, by name, resolved at card time: the quoted names, and the notes under them.
-        Nothing here is an ID, and nothing is in a language the owner did not choose."""
         from ..management import resolve
         from ..management_words import joined, listed, say
 
@@ -2121,7 +1892,6 @@ class MembersService:
         table = ("member_groups" if item.rpc.startswith("groups.") else "rooms" if item.rpc.startswith("rooms.")
                  else "conversations" if item.rpc.startswith("conversations.") else "routines" if item.rpc.startswith("routines.") else None)
         if table and type(identifier) is int:
-            # Table names are fixed above, never model input.
             record = self._conn.execute(f"SELECT * FROM {table} WHERE id=?", (identifier,)).fetchone()
             if record:
                 data = dict(record)
@@ -2156,7 +1926,6 @@ class MembersService:
                 if type(change.get("enabled")) is bool:
                     notes.extend(self.readable_values({"enabled": change["enabled"]}, language))
             if type(arguments.get("skill")) is int:
-                # A delete of one skill of the package: the card names that skill beside its package.
                 row = self._conn.execute("SELECT name FROM member_skills WHERE package_key=? AND id=?",
                                          (arguments.get("key"), arguments["skill"])).fetchone()
                 if row:
@@ -2205,7 +1974,7 @@ class MembersService:
             return f"{span(self._settings.get(item.setting))} → {span(arguments.get('value'))}", notes
         value = arguments.get("value")
         if item.setting and isinstance(value, (str, int)) and not isinstance(value, bool) and str(value).strip():
-            return listed([str(value).strip()[:120]], language), notes  # the new value of a setting, as the owner reads it
+            return listed([str(value).strip()[:120]], language), notes
         if item.rpc in ("integrations.disconnect", "connectors.disconnect") or name == "manage_connection":
             connection = arguments.get("id", arguments.get("connection"))
             names = [str(next((entry.get("name", connection) for entry in self._connections() if entry.get("id") == connection), connection))]
@@ -2214,7 +1983,6 @@ class MembersService:
         return listed(names, language) if names else "", notes
 
     async def admin_drafts(self, operations: list[dict]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        """Build structured member and group drafts for a pending team administration batch."""
         from ..agent.team_admin import GroupDraft, MemberDraft
 
         existing_groups = {group.name.casefold() for group in self.store.groups()}
@@ -2281,7 +2049,6 @@ class MembersService:
         drafts: list[dict] | None = None,
         groups: list[dict] | None = None,
     ) -> list[dict]:
-        """Resolve a batch into the operations to execute, applying any owner edits to drafts."""
         if drafts is None and groups is None:
             return list(operations)
         planned: list[dict] = []
@@ -2336,8 +2103,6 @@ class MembersService:
                 if target_id is not None:
                     original = next((op["arguments"] for op in operations
                                      if op["name"] == "member_update" and op["arguments"].get("id") == target_id), {})
-                    # The editable draft contains persona fields. Preserve the
-                    # other fields the owner saw in the full permission details.
                     raw = {**original, **raw}
                     raw["id"] = target_id
                     planned.append({"name": "member_update", "arguments": raw})
@@ -2363,7 +2128,6 @@ class MembersService:
         groups: list[dict] | None = None,
         interactive: bool = False,
     ) -> list[dict]:
-        """Apply the approved list atomically and publish only committed roster changes."""
         from ..agent.team_admin import BATCH_TOOLS
 
         if not interactive or not self.store.exists(member_id) or not operations or any(op["name"] not in BATCH_TOOLS for op in operations):
@@ -2400,7 +2164,6 @@ class MembersService:
         return results
 
     def authorize_management(self, member_id, name, arguments, *, interactive=False, approval=None):
-        """Recheck live authority and the consumed exact-action gate token before a write."""
         from ..agent.team_admin import DEFINITIONS, TEAM_READS
         from ..management import REGISTRY, destructive, BACKGROUND_MEMBER_TOOLS, BACKGROUND_READS, background_actor, background_requires_approval, refreshes_skill_package
         from ..agent.policy import Approval, action_digest
@@ -2408,7 +2171,6 @@ class MembersService:
         if not self.store.exists(member_id) or name not in DEFINITIONS and name not in REGISTRY:
             raise invalid_params("unknown team administration tool")
         background = background_actor() == member_id and (name in BACKGROUND_MEMBER_TOOLS or name in BACKGROUND_READS)
-        # A routine's run of the member reads the team's work as the member does in the owner's private chat.
         if name == "team_work" and not interactive and background_actor() != member_id:
             raise invalid_params("team_work is only available in the owner's private chat")
         if name not in TEAM_READS and not (background or interactive):
@@ -2426,7 +2188,6 @@ class MembersService:
                 self._settings.get("action_mode") != "bypass" and
                 (destructive(name, arguments, self._settings.get("history_retention_days")) or background_requires_approval(name, arguments))
             ):
-                # The legacy alias names the same exact creation, never a broader permission.
                 aliases = (name, "create_member") if name == "member_create" else (name,)
                 if (not isinstance(approval, Approval) or not approval.spent
                         or approval.digest not in {action_digest(alias, arguments) for alias in aliases}):
@@ -2438,7 +2199,6 @@ class MembersService:
                 self._management_approvals = used
 
     async def admin_tool(self, member_id: int, name: str, arguments: dict, *, interactive: bool = False, approval=None) -> dict:
-        """Run the same services as the UI after live authorization."""
         from ..management import REGISTRY, resolve
         self.authorize_management(member_id, name, arguments, interactive=interactive, approval=approval)
         if name == "team_work":
@@ -2447,7 +2207,6 @@ class MembersService:
 
             if "member_id" in arguments and type(arguments["member_id"]) is not int:
                 raise invalid_params("member_id must identify an existing member")
-            # The owner's own time zone (General), else the device's, as routines read their times.
             zone_name = self._settings.get("routine_timezone") or self._settings.get("routine_detected_timezone")
             zone = ZoneInfo(zone_name) if zone_name else self._tz
             return read(self._conn, await self._list({}), zone, self._now_ms(),
@@ -2494,16 +2253,13 @@ class MembersService:
                 from ..brain.settings import checked
 
                 preferences = {"model": "agent_model"}
-                # Profile drafts include these empty fields for ordinary members.
                 for field in ("blurb", "group", "avatar_preset", "role"):
                     if params.get(field) == "":
                         params.pop(field)
-                # ...and Raphael's own name, which the draft shows and cannot change.
                 if isinstance(params.get("name"), str) and is_raphael_name(params["name"]):
                     params.pop("name")
                 if set(params) - {"id", "personality", "instructions", "cover", "cover_position", "tools", "notify", "draft_first", *preferences}:
                     raise RpcError(INVALID_PARAMS, "This field is not editable for Raphael", {"kind": "raphael"})
-                # Validate the whole request before any profile/preference write.
                 for field, setting in preferences.items():
                     if field in params:
                         checked(setting, params[field])
@@ -2537,7 +2293,6 @@ class MembersService:
                 result = await (self._create({**params, "greet": True}) if name == "member_create" else self._update(params))
                 return result
             except RpcError:
-                # Failed validation must not leave behind the automatically created group.
                 if created_group:
                     await self._group_delete({"id": created_group["id"]})
                 raise
@@ -2546,12 +2301,9 @@ class MembersService:
             raise invalid_params("This action requires its existing owner card service")
         params = {"key": action.setting, "value": arguments["value"]} if action.setting else dict(arguments)
         if action.rpc == "skills.library.import":
-            # A member's import is a tool call: material that is no skill is refused with its reason (no_skill), never handed over.
             params["handoff"] = False
         result = await self._management_rpc(action.rpc, params)
         if action.setting or name == "settings_read":
-            # The UI response includes internal provider/device/authority state.
-            # Management tools return only the explicitly managed preferences.
             managed = {item.setting for item in REGISTRY.values() if item.setting}
             result = {**result, "settings": {key: value for key, value in result.get("settings", {}).items() if key in managed}}
         return result
@@ -2561,7 +2313,6 @@ class MembersService:
         from .event_catalog import available_events, connected_apps, pick_event
         connections = self._connections()
         routines = self.store.routines(member_id)
-        # `last_failed` stands only on a routine whose latest ended run did not work: its view says so beside the reason (`last_error`).
         failed = {row[0] for row in self._conn.execute(
             "SELECT routine_id FROM routine_runs r WHERE finished IS NOT NULL AND status IN ('error','expired') AND id="
             "(SELECT MAX(id) FROM routine_runs x WHERE x.routine_id=r.routine_id AND x.finished IS NOT NULL)")}
@@ -2595,8 +2346,6 @@ class MembersService:
             return
         summary = _line(turn.text or turn.detail or "")
         if turn.status == "error":
-            # A run that broke in our own code says where (an exception type and our frames, never a value), so that the
-            # owner can read it and the next occurrence can be found; any other failure keeps its own words alone.
             cause = self._conn.execute("SELECT reason, report_detail FROM worker_tasks WHERE turn_id=? ORDER BY id DESC LIMIT 1", (turn_id,)).fetchone()
             if cause is not None and (cause[0] or "").startswith("worker_") and cause[1]:
                 summary = f"{summary} ({' '.join(cause[1].split())[:160]})"
@@ -2605,15 +2354,11 @@ class MembersService:
                 "UPDATE routine_runs SET finished = ?, status = ?, summary = ?, cost = ? WHERE id = ?",
                 (self._now_ms(), turn.status, summary, turn.cost_usd, run["id"]),
             )
-            # Only the routine's newest run speaks for it: an older one that ends late neither sets a reason over a newer run
-            # nor leaves its own after a newer run worked.
             newest = self._conn.execute("SELECT 1 FROM routine_runs WHERE routine_id=? AND id>? LIMIT 1", (run["routine_id"], run["id"])).fetchone() is None
             if newest and turn.status in ("error", "expired"):
-                # The routine says its last run did not work, and why in a sentence: its view shows it.
                 self._conn.execute("UPDATE routines SET last_error=? WHERE id=?",
                                    (_line((turn.text or turn.detail or "").strip().split("\n\n")[0]), run["routine_id"]))
             elif newest and turn.status == "done":
-                # A run that worked ends what an earlier failure said (a run started again does not clear it when it starts).
                 self._conn.execute("UPDATE routines SET last_error='' WHERE id=?", (run["routine_id"],))
         routine = self.store.routine(run["routine_id"])
         if routine is not None:
@@ -2666,8 +2411,6 @@ class MembersService:
         return next((c.get("name", app) for c in self._connections() if c["id"] == app), app or "")
 
     def _check_routine_tools(self, member_id: int, prompt: object) -> None:
-        """A routine's instructions name only tools its run has (`routine_tools`): a name that it will not have is
-        refused to the model, with the tools that exist, when the instructions are written."""
         names = getattr(self._background, "routine_tool_names", None)
         available = names(member_id) if names is not None and isinstance(prompt, str) else None
         if available is None:
@@ -2677,8 +2420,6 @@ class MembersService:
             raise invalid_params(refusal(unknown, available))
 
     def _check_precheck(self, member_id: int, precheck: object) -> None:
-        """A routine's precheck is only a read: the tool it names must be one this member may call as a read now. Where the
-        gate that says so is not there (the core before its tools are up), the form alone was checked."""
         from .events import clean_precheck
         from .store import MemberError
         check = clean_precheck(precheck) if precheck is not None else None
@@ -2761,8 +2502,6 @@ class MembersService:
         group = None if member is None or member.group_id is None else self.store.group(member.group_id)
         return {"offer": routine_template(group.sources if group else (), self._ui_language(params))}
 
-    # --- the scheduler -------------------------------------------------------------------------------
-
     def use_event_tools(self, gate) -> None:
         from .events import EventPoller
         self._events = EventPoller(self, gate)
@@ -2776,7 +2515,6 @@ class MembersService:
                 logger.warning("The event routines could not be checked: %s", type(exc).__name__)
 
     def start_ingress(self) -> None:
-        """Listen for signed webhook deliveries without starting scheduled or model work."""
         if self._ingress_start is None:
             self._ingress_start = asyncio.get_running_loop().create_task(self._start_ingress())
 
@@ -2787,8 +2525,6 @@ class MembersService:
             logger.warning("The webhook receiver could not be started: %s", type(exc).__name__)
 
     def start(self) -> None:
-        """Tick from now on, every TICK_S, the first time at once (a routine that was missed while
-        the core was not running). Needs the running loop; does nothing without one, or twice."""
         if self._ticking is not None and not self._ticking.done():
             return
         try:
@@ -2811,12 +2547,11 @@ class MembersService:
                 await self.webhooks.sync()
                 if self._event_poll_task is None or self._event_poll_task.done():
                     self._event_poll_task = asyncio.create_task(self.poll_events())
-            except Exception as exc:  # one bad tick must not stop the routines for good
+            except Exception as exc:
                 logger.warning("The routines could not be run: %s", type(exc).__name__)
             await asyncio.sleep(self._tick_s)
 
     def tick(self, now_ms: int | None = None) -> list[int]:
-        """Recover claims before taking new slots. Each routine catches up at most once per tick."""
         now = self._now_ms() if now_ms is None else now_ms
         self.pause_absent_routines()
         ran: list[int] = []
@@ -2892,11 +2627,9 @@ class MembersService:
         return False
 
     def _start_checked(self, routine: Routine, claim_id: int) -> None:
-        """A due routine that has a precheck: its tool is read first, off the loop, and the run is made only if what it returned
-        is not what it returned the time before (`_checked_run`)."""
         try:
             task = asyncio.get_running_loop().create_task(self._checked_run(routine, claim_id))
-        except RuntimeError:  # no loop to wait on: the run is made, as it is when the precheck cannot be read
+        except RuntimeError:
             self._run(routine, claim_id=claim_id)
             return
         self._prechecks[task] = routine.id
@@ -2920,7 +2653,7 @@ class MembersService:
                                                    default=str).encode("utf-8")).hexdigest()
         except asyncio.CancelledError:
             raise
-        except Exception as exc:  # a precheck that cannot be read never holds the work back
+        except Exception as exc:
             logger.info("A routine precheck could not be read: %d (%s)", routine.id, type(exc).__name__)
         current = self.store.routine(routine.id)
         if current is None:
@@ -2977,7 +2710,6 @@ class MembersService:
         return True
 
     def _run_window(self) -> list[list[int]]:
-        """Keep admission receipts across restarts and routine deletion; at most 300 per hour."""
         since = self._now_ms() - 3_600_000
         return [entry for entry in self._settings.get("routine_run_window")
                 if isinstance(entry, list) and len(entry) == 2
@@ -2988,8 +2720,6 @@ class MembersService:
 
     def _run(self, routine: Routine, *, text: str | None = None, session: str | None = None, test_run: bool = False,
              claim_id: int | None = None, digest: str | None = None) -> int | None:
-        """A routine's run: a turn of its thread, and a background task of its member that
-        completes it."""
         if not self.admit_routine(routine, allow_paused=test_run):
             if claim_id is not None:
                 self._skip_slot(routine, claim_id, "refused")

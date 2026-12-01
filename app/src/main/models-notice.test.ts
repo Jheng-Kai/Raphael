@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// What the core says about the features' models (models-notice.ts, R-DEFAULT-05): the words name the feature, never a provider.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import * as notices from "./models-notice";
 import { warnModelMissing } from "./models-notice";
@@ -30,7 +29,6 @@ describe("a feature with no model", () => {
 });
 
 describe("features filled when a source is connected", () => {
-  // The choices on screen show the models a connected source filled; a toast saying so repeated them (R-TOAST-01).
   test("are not announced: the window has no way to toast them", () => {
     expect(Object.keys(notices).sort()).toEqual(["modelMissingHTML", "warnModelMissing"]);
     expect(document.querySelector(".toast")).toBeNull();

@@ -1,23 +1,3 @@
-//! The card that stands under System Settings while the owner gives Raphael a privacy permission whose
-//! list takes apps (R-PRIV-AX-02). The Accessibility note's button opens the pane and this card: the
-//! app's own icon on it, dragged into the list, adds the very app that runs, and the card says to turn
-//! its switch on. Without it the owner looks for Raphael in a long list, or adds it with + from
-//! Applications.
-//!
-//! - It follows System Settings' window: under its bottom edge at the right, or inside the window's
-//!   bottom where the screen ends first. It is shown only while System Settings (or the password
-//!   prompt it asks for) is in front, and hidden while its window is not on screen.
-//! - It goes when the permission is on, when System Settings quits or never opens, when its × is
-//!   pressed, after ten minutes, and when a new guide replaces it. Its window is hidden then and kept
-//!   for the next guide, and every change of that window is made on the main thread, checked against
-//!   the guide still there ([`on_main`]).
-//! - It is a non-activating panel (`overlay::apply_passive_style`): a press on it never brings Raphael
-//!   forward, and System Settings stays in front for the drop. The drag itself is AppKit's
-//!   (`macos::guide`), from the tile the page reports.
-//! - A Raphael run outside an app bundle (a development run) opens the pane alone: it has no app to
-//!   drag.
-
-// Windows and Linux have no System Settings: there the module is its commands' refusals alone.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use serde::{Deserialize, Serialize};
@@ -26,18 +6,12 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Webview, ipc::Channel};
 
 const LABEL: &str = "permission-guide";
-/// How often the card looks at System Settings and the permission.
 const POLL: Duration = Duration::from_millis(250);
-/// The card goes after this long, whatever happened.
 const LIFETIME: Duration = Duration::from_secs(10 * 60);
-/// System Settings has this long to open after the pane was asked for.
 const LAUNCH: Duration = Duration::from_secs(15);
-/// The card stands this far under System Settings' window, in points.
 const GAP: f64 = 8.0;
-/// The card keeps this far from the window's right edge, and from its bottom when it is inside it.
 const INSET: f64 = 16.0;
 
-/// The panes of System Settings whose lists take an app dragged into them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pane {
     Accessibility,
@@ -51,7 +25,6 @@ impl Pane {
         }
     }
 
-    /// The pane's address, one of the links the main window may open (`commands::OPENABLE_LINKS`).
     pub fn link(self) -> &'static str {
         match self {
             Self::Accessibility => {
@@ -60,7 +33,6 @@ impl Pane {
         }
     }
 
-    /// Whether the app has the permission now, read without asking.
     #[cfg(target_os = "macos")]
     fn allowed(self) -> bool {
         match self {
@@ -69,7 +41,6 @@ impl Pane {
     }
 }
 
-/// A rectangle in points (logical pixels).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 pub struct Rect {
     pub x: f64,
@@ -84,7 +55,6 @@ impl Rect {
     }
 }
 
-/// What the page draws: the app's name as System Settings lists it, in the owner's language and theme.
 #[derive(Clone, Debug, Serialize)]
 pub struct Shown {
     revision: u64,
@@ -97,12 +67,8 @@ struct Guide {
     shown: Shown,
     pane: Pane,
     since: Instant,
-    /// The card's size, once the page measured it.
     size: Option<(f64, f64)>,
-    /// Where the card was put last, while it is shown.
     placed: Option<(f64, f64)>,
-    /// Where the app tile is in the card, once the page measured it. Kept here, not only in the drag's
-    /// target: the page's one measure may come before the drags are watched, and must not be lost.
     tile: Option<Rect>,
 }
 
@@ -124,12 +90,9 @@ fn state() -> MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// What the card saw of System Settings while it runs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Present {
-    /// Its front window on screen.
     window: Option<Rect>,
-    /// Whether it (or the password prompt it asked for) is in front.
     in_front: bool,
 }
 
@@ -147,7 +110,6 @@ enum Step {
     Place { x: f64, y: f64 },
 }
 
-/// What the card does after one look: go, hide, or stand at a place.
 fn step(seen: &Seen, size: Option<(f64, f64)>, works: &[Rect]) -> Step {
     if seen.allowed || seen.elapsed >= LIFETIME {
         return Step::Finish;
@@ -168,9 +130,6 @@ fn step(seen: &Seen, size: Option<(f64, f64)>, works: &[Rect]) -> Step {
     }
 }
 
-/// Where a card of `size` stands for System Settings' `window`: under its bottom edge at the right
-/// (where the list is), or inside its bottom where the screen's work area ends first; centred under a
-/// window narrower than the card; never off the work area the window is on.
 fn place(window: Rect, works: &[Rect], (width, height): (f64, f64)) -> (f64, f64) {
     let (cx, cy) = (
         window.x + window.width / 2.0,
@@ -202,7 +161,6 @@ fn place(window: Rect, works: &[Rect], (width, height): (f64, f64)) -> (f64, f64
     )
 }
 
-/// The main window's theme, which the card wears.
 fn theme(app: &AppHandle) -> String {
     let dark = app
         .get_webview_window(crate::MAIN_WINDOW)
@@ -211,8 +169,6 @@ fn theme(app: &AppHandle) -> String {
     if dark { "dark" } else { "light" }.to_owned()
 }
 
-/// Opens `pane` of System Settings and, on a Mac running from an app bundle, puts the card under it.
-/// Whether the card is there (`false`: the pane alone).
 #[tauri::command]
 pub async fn permission_guide_open(
     app: AppHandle,
@@ -240,8 +196,6 @@ fn show(app: &AppHandle, pane: Pane, language: &str) -> bool {
         log::info!("permission guide: not running from an app bundle, the pane is opened alone");
         return false;
     };
-    // Read before the state is held: the theme is asked of the main thread, which may be waiting for the state (a
-    // press on the card's ×).
     let name = crate::macos::guide::display_name(&bundle);
     let theme = theme(app);
     let window = {
@@ -284,8 +238,6 @@ fn show(app: &AppHandle, pane: Pane, language: &str) -> bool {
         (revision, current(&state))
     };
     tell(heard);
-    // The tile is read when this runs, on the main thread, as the layout's is: whichever comes first, the drag
-    // has the tile the page measured.
     on_main(app, Some(revision), move |_, guide| {
         if let Some(ns_window) = ns_window {
             let tile = guide.and_then(|guide| guide.tile).map(native);
@@ -296,14 +248,8 @@ fn show(app: &AppHandle, pane: Pane, language: &str) -> bool {
     true
 }
 
-/// One card window is made at a time: two guides asked for at once share it.
 static BUILDING: Mutex<()> = Mutex::new(());
 
-/// Runs `change` on the main thread while the guide of `revision` is still the one there (`None`: while no guide
-/// is), with the card's window and that guide. Every change of the window goes through here, in the order asked
-/// and checked when it runs, so a card closed and a new one opened at once never undo each other. The window is
-/// kept for the next guide, hidden, never destroyed: a window destroyed late took the next guide's card with it.
-/// Nothing calls this while holding the state: on the main thread it runs at once, and would wait for itself.
 fn on_main(
     app: &AppHandle,
     revision: Option<u64>,
@@ -327,8 +273,6 @@ fn on_main(
 
 #[cfg(target_os = "macos")]
 fn build(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
-    // Its title is empty, as the other passive windows' are: a system that painted it would paint a
-    // word the owner never chose.
     let window = tauri::WebviewWindowBuilder::new(
         app,
         LABEL,
@@ -352,12 +296,10 @@ fn build(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     Ok(window)
 }
 
-/// The guide there is and the page's channel, once it listens.
 fn current(state: &State) -> Option<(Channel<Shown>, Shown)> {
     Some((state.channel.clone()?, state.guide.as_ref()?.shown.clone()))
 }
 
-/// Sends the page its guide, with the state no longer held.
 fn tell(heard: Option<(Channel<Shown>, Shown)>) {
     if let Some((channel, shown)) = heard
         && let Err(err) = channel.send(shown)
@@ -378,7 +320,6 @@ pub fn permission_guide_subscribe(webview: Webview, channel: Channel<Shown>) -> 
     Ok(())
 }
 
-/// The page's measure of the card, and where its app tile is in it (points from its top left).
 #[tauri::command]
 pub fn permission_guide_layout(
     app: AppHandle,
@@ -447,7 +388,6 @@ fn native(rect: Rect) -> crate::macos::ffi::CGRect {
     }
 }
 
-/// The card's ×.
 #[tauri::command]
 pub fn permission_guide_close(
     app: AppHandle,
@@ -459,7 +399,6 @@ pub fn permission_guide_close(
     Ok(())
 }
 
-/// Takes the card away: the guide of `revision`, or whatever guide there is. The window is hidden, and kept.
 fn finish(app: &AppHandle, revision: Option<u64>) {
     {
         let mut state = state();
@@ -469,7 +408,6 @@ fn finish(app: &AppHandle, revision: Option<u64>) {
         }
         state.guide = None;
     }
-    // Only while no guide is there: one opened meanwhile has the window now.
     on_main(app, None, |window, _| {
         #[cfg(target_os = "macos")]
         crate::macos::guide::stop_drags();
@@ -477,7 +415,6 @@ fn finish(app: &AppHandle, revision: Option<u64>) {
     });
 }
 
-/// Looks at System Settings and the permission while a guide is there, and puts the card where it goes.
 #[cfg(target_os = "macos")]
 fn watch(app: &AppHandle) {
     {
@@ -512,7 +449,6 @@ fn watch(app: &AppHandle) {
                 }),
                 Step::Place { x, y } => on_main(&app, Some(revision), move |window, guide| {
                     let Some(guide) = guide else { return };
-                    // Looked at again each time: a window hidden behind the card's back is shown again.
                     let visible = window.is_visible().unwrap_or(false);
                     if guide.placed == Some((x, y)) && visible {
                         return;
@@ -549,7 +485,6 @@ fn look(pane: Pane, since: Instant) -> Seen {
     }
 }
 
-/// The screens' work areas (without the menu bar and the Dock), in points.
 #[cfg(target_os = "macos")]
 fn work_areas(app: &AppHandle) -> Vec<Rect> {
     app.available_monitors()
@@ -611,7 +546,6 @@ mod tests {
 
     #[test]
     fn where_the_screen_ends_first_the_card_stands_inside_the_windows_bottom() {
-        // The window ends 75 points above the work area's bottom: too little for the card under it.
         let low = Rect {
             y: 200.0,
             ..SETTINGS
@@ -673,7 +607,6 @@ mod tests {
             ..FRONT
         };
         assert_eq!(step(&seen(Some(closed)), Some(CARD), &[SCREEN]), Step::Hide);
-        // Not measured yet: nowhere to put it.
         assert_eq!(step(&seen(Some(FRONT)), None, &[SCREEN]), Step::Hide);
     }
 
@@ -684,7 +617,6 @@ mod tests {
             ..seen(Some(FRONT))
         };
         assert_eq!(step(&allowed, Some(CARD), &[SCREEN]), Step::Finish);
-        // System Settings is still opening.
         assert_eq!(step(&seen(None), Some(CARD), &[SCREEN]), Step::Hide);
         let gone = Seen {
             elapsed: LAUNCH,
@@ -708,8 +640,6 @@ mod tests {
 
     #[test]
     fn the_cards_window_is_kept_and_changed_only_on_the_main_thread_for_the_guide_still_there() {
-        // A late destroy took the next guide's card with it, and the theme read while the state was held could wait
-        // forever for a main thread that waited for the state (a press on the ×).
         let source = include_str!("permission_guide.rs").replace("\r\n", "\n");
         let production = source.split("#[cfg(test)]\nmod tests").next().unwrap();
         let body = |name: &str| {
@@ -732,8 +662,6 @@ mod tests {
         assert_eq!(watch.matches("on_main(&app, Some(revision)").count(), 2);
         let on_main = body("on_main");
         assert!(on_main.contains("!= revision"));
-        // The page's one measure of the tile may come before the drags are watched: both read the guide's tile on the
-        // main thread, so neither loses it.
         assert!(body("permission_guide_layout").contains("guide.tile = Some(tile);"));
         assert!(body("permission_guide_layout").contains("on_main(&app, Some(revision)"));
         assert!(show.contains("guide.and_then(|guide| guide.tile)"));

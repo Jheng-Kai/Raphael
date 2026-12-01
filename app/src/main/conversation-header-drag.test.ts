@@ -2,8 +2,6 @@
 import { afterEach, expect, test } from "vitest";
 import { installWindowChrome, type WindowChromeWindow } from "./window-chrome";
 
-// A conversation's header is the window's top row (R-TOP-01): its empty parts move the window and maximise it as the strip does, and
-// the pill and the round buttons in it still press.
 const header = `<section class="mb-chat"><div class="page-head mb-head" data-window-drag>` +
   `<span class="mb-head-l"><button type="button" class="btn icon" id="search"></button></span>` +
   `<span class="mb-head-c"><button type="button" class="btn conversation-trigger" id="pill"><span class="mb-pill" id="name">Name</span></button></span>` +
@@ -32,15 +30,12 @@ test("the empty parts of a conversation's header move the window and a double pr
     return event;
   };
   const head = document.querySelector<HTMLElement>(".mb-head")!;
-  // The pill (a button, and what stands in it) and the round buttons are left to press.
   for (const id of ["search", "pill", "name", "share"]) expect(press("mousedown", document.getElementById(id)!).defaultPrevented, id).toBe(false);
   expect(calls).toEqual([]);
-  // What is empty moves the window: the header itself, and the spans that hold the buttons.
   expect(press("mousedown", head).defaultPrevented).toBe(true);
   press("mousedown", document.querySelector(".mb-head-l")!);
   press("mousedown", document.querySelector(".ra-tools")!);
   expect(calls).toEqual(["drag", "drag", "drag"]);
-  // A double press maximises once, even when the native drag also answers the second press.
   calls.length = 0;
   press("mousedown", head, 1);
   press("mousedown", head, 2);

@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// The code of a device sign-in (device-login.ts): one dialog over the window, wherever the sign-in began.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { MainEvent } from "./types";
 

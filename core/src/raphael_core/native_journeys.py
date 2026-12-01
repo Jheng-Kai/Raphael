@@ -1,4 +1,3 @@
-"""Opt-in native diagnostics: only Composio may read an existing credential; writes stay in memory."""
 import asyncio
 import difflib
 import os
@@ -15,7 +14,6 @@ from .device.models import ModelManager, ModelDownloadError
 
 
 async def vm_smoke(directory):
-    """Existing native runner's Docker journey: fake brain, real tools and engine."""
     import base64
     from .brain.db import connect
     from .brain.settings import SettingsStore
@@ -63,7 +61,6 @@ async def vm_smoke(directory):
         await hub.prepare()
         assert not docker_commands, "Preparing a turn must not invoke Docker"
         snapshot = take_snapshot(hub)
-        # This journey's data folder asks for a computer per member (database.py init): its calls are that mode's.
         shot = next((name for name in snapshot.refs if name == "computer__get_desktop_state"), None)
         if not shot:
             raise VmError("Desktop tool discovery failed: " + str(hub.problem or "unavailable"))
@@ -132,7 +129,6 @@ async def vm_smoke(directory):
 
 
 async def _page_tools(snapshot, gate):
-    """A page opens and takes real gestures, through the tools as a member has them."""
     page = ("<!doctype html><title>page</title><canvas id=c width=800 height=400 style='display:block'></canvas><script>"
             "let d=0,m=0;c.onpointerdown=e=>{d=1;c.setPointerCapture(e.pointerId)};c.onpointermove=e=>{if(d)m++};"
             "c.onpointerup=()=>{d=0;document.title='dragged '+m}</script>")
@@ -164,15 +160,12 @@ async def _page_tools(snapshot, gate):
     await asyncio.sleep(1)
     window = await chromium()
     assert window and window[3].startswith("dragged"), window and window[3]
-    # A desktop gesture finds the screenshot read the call before.
     await use("get_window_state", pid=int(window[2]), window_id=int(window[1]))
     await use("drag", pid=int(window[2]), window_id=int(window[1]), from_x=300, from_y=300, to_x=500, to_y=400)
     return {"page_title": window[3]}
 
 
 def vm_signin_fixture(directory, member_id):
-    """Seed only the isolated journey member's own workspace, without starting Docker: the workspace of the kind of
-    computer this data folder gives the member (its own, or the one every member shares)."""
     import shutil
     from .brain.db import connect
     from .brain.settings import SettingsStore
@@ -189,7 +182,6 @@ def vm_signin_fixture(directory, member_id):
 
 
 async def vm_image(directory):
-    """Make the computer image before the app starts, so a member's first turn does not wait for a build."""
     from .computer.vm import LocalVm
     if not native_enabled(True):
         raise RuntimeError("VM image requires the native runner")
@@ -206,7 +198,6 @@ async def vm_image(directory):
 
 
 async def vm_windows(directory):
-    """Every window of this journey's shared computer, as the window manager lists it (id, class, geometry)."""
     from .brain.db import connect
     from .brain.settings import SettingsStore
     from .computer.vm import LocalVm, exec_args
@@ -227,7 +218,6 @@ async def vm_windows(directory):
 
 
 async def vm_cleanup(directory):
-    """Remove all containers owned by this isolated journey data directory."""
     from .computer.vm import LocalVm
     if not native_enabled(True):
         raise RuntimeError("VM cleanup requires the native runner")
@@ -252,7 +242,6 @@ def computer_speed_summary(samples):
 
 
 async def computer_speed(directory):
-    """Opt-in measurement, never implicit in smoke/verify. Own name, root and exact cleanup."""
     import base64
     import secrets
     import time
@@ -272,7 +261,6 @@ async def computer_speed(directory):
     root = Path(directory) / ("computer-speed-" + secrets.token_hex(12))
     root.mkdir(parents=True, exist_ok=False)
     vm = LocalVm(root)
-    # Measurement cannot start Docker Desktop, build/pull an image or recover other containers.
     vm.desktop = None
     target = vm.target(0)
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(root))
@@ -338,7 +326,6 @@ async def computer_speed(directory):
             samples.append({"first_observation": observation_s, "browser_open": browser_s, "run_steps": steps_s})
     finally:
         await hub.aclose()
-        # Never enumerate, stop or remove another target; the random name is verified again.
         try:
             if owned_target:
                 raw = await vm.inspect(target)
@@ -358,7 +345,6 @@ def attachment_id(store):
 
 
 async def vm_timezone_smoke(directory):
-    """Run after the app's Home load, against the same owned desktop."""
     from .computer.vm import LocalVm
     from .computer.vm_tools import VmTools
     from .services.attachment_store import AttachmentStore
@@ -391,7 +377,6 @@ def native_enabled(fake_llm: bool) -> bool:
 
 
 async def native_think(messages=None) -> None:
-    """A native journey's model that takes as long as the journey says."""
     seconds = os.environ.get("RAPHAEL_NATIVE_THINK_S") if os.environ.get("RAPHAEL_TEST_NATIVE") == "1" else None
     if seconds and any(message.get("role") == "user" and "[native-typing:stream]" in str(message.get("content")) for message in messages or []):
         seconds = "1"
@@ -400,14 +385,12 @@ async def native_think(messages=None) -> None:
 
 
 async def wait_for_native_cancel(messages):
-    """Only the isolated fake brain can hold an answer for the native Escape journey."""
     if native_enabled(True) and any(message.get("role") == "user" and "[native-hold:wait]" in str(message.get("content")) for message in messages):
         import asyncio
         await asyncio.Event().wait()
 
 
 def record_model_request(model, effort):
-    """Record only public model/effort metadata at the fake provider boundary."""
     if native_enabled(True) and os.environ.get("RAPHAEL_TEST_NATIVE_MODEL_PICKER") == "1":
         path = Path(os.environ["RAPHAEL_DATA_DIR"]) / "model-requests.jsonl"
         with path.open("a", encoding="utf-8") as output:
@@ -420,7 +403,6 @@ def gmail_enabled(fake_llm: bool) -> bool:
 
 
 def bot_homes_brain(fake_llm: bool, data: Path):
-    """An offline child at the CLI transport boundary of the isolated native journey."""
     if not native_enabled(fake_llm) or os.environ.get("RAPHAEL_TEST_NATIVE_HOMES") != "1":
         return None
     from .agent.cli.discovery import CliBrains
@@ -459,7 +441,6 @@ def catalog_enabled(fake_llm: bool) -> bool:
 
 
 def native_connect(messages, offered, seen):
-    """Script only the provider's choice; catalog, card, policy and login remain production code."""
     if not catalog_enabled(True):
         return None
     latest = next((str(message.get("content", "")) for message in reversed(messages) if message.get("role") == "user"), "")
@@ -471,15 +452,11 @@ def native_connect(messages, offered, seen):
 
 
 def native_computer(messages, offered, seen):
-    """Script only fake-provider choices; the real VM, task, lease and viewer execute them."""
     if not native_enabled(True) or os.environ.get("RAPHAEL_TEST_NATIVE_COMPUTER") != "1":
         return None
-    # Desktop screenshots are appended as user image blocks by the shared loop.
     latest = next((message["content"] for message in reversed(messages)
                    if message.get("role") == "user" and isinstance(message.get("content"), str)), "")
     if "[native-computer:seat-signin]" in latest:
-        # At a seat the shell has no screen: the page is opened in the member's own window of the computer's browser,
-        # which is where an owner signs in for every member.
         calls = [
             ("computer__vm_exec", {"command": "nohup /opt/venv/bin/python /home/cua/workspace/native-signin.py >/dev/null 2>&1 &\nsleep 1"}),
             ("computer__browser_open", {"url": "http://127.0.0.1:8765"}),
@@ -528,9 +505,6 @@ def native_consult(messages: list[dict], offered: set[str], seen: int) -> dict |
 
 
 def native_steering(messages, offered, seen):
-    """Script only the provider's choice: a member still at work when the owner writes ends its turn with a question for the
-    owner, so that turn never reads the words written meanwhile. The inbox, the card and the turn those words become are
-    production code."""
     if not native_enabled(True):
         return None
     latest = next((str(message.get("content", "")) for message in reversed(messages)
@@ -544,7 +518,6 @@ def native_steering(messages, offered, seen):
 
 
 def native_diagnosis(messages, offered, seen):
-    """Script only the fake provider; cards, vault checks and continuation stay production code."""
     if not native_enabled(True):
         return None
     task = " ".join(str(message.get("content", "")) for message in messages if message.get("role") == "user")
@@ -565,7 +538,6 @@ def native_diagnosis(messages, offered, seen):
 
 
 def native_memory(messages, offered, seen):
-    """Script only provider choices; production recall, tools and homes do the work."""
     if not native_enabled(True):
         return None
     latest = next((str(message.get("content", "")) for message in reversed(messages)
@@ -590,7 +562,6 @@ def native_memory(messages, offered, seen):
 
 
 def native_calendar(messages, offered, seen):
-    """Script only the provider's choice; the tool, its gate, the store and Home are production code."""
     if not native_enabled(True):
         return None
     latest = next((str(message.get("content", "")) for message in reversed(messages)
@@ -605,7 +576,6 @@ def native_calendar(messages, offered, seen):
 
 
 def native_skill_review(user):
-    """The offline provider proposes a skill; the real reviewer validates and persists it."""
     if not native_enabled(True) or "[native-skills:learn]" not in user:
         return {"changes": []}
     return {"changes": [{"text": "---\nname: clock-audit\ndescription: Audit repeated clock observations\n---\n"
@@ -614,7 +584,6 @@ def native_skill_review(user):
 
 
 def native_learn_review(user):
-    """The offline provider names each word replaced one for one; the real review checks and stores it."""
     found = re.fullmatch(r"<pasted>(.*)</pasted>\n<sent>(.*)</sent>", user, re.S)
     if not native_enabled(True) or not found:
         return {"words": []}
@@ -649,7 +618,6 @@ def native_skills(messages, offered, seen):
 
 
 def native_codex_model(environ=None):
-    """Use the owner's public model selection, never a guessed CLI model alias."""
     environ = os.environ if environ is None else environ
     home = Path(environ.get("CODEX_HOME") or Path(environ.get("USERPROFILE") or environ.get("HOME") or Path.home()) / ".codex")
     config = home / "config.toml"
@@ -679,7 +647,6 @@ class GmailJourneyVault(MemoryVault):
             return CredentialVault().get(name)
         return super().get(name)
 
-    # Whether the owner's Composio key is kept is asked of the owner's vault too, without reading it (keychain.py).
     def has(self, name: str) -> bool:
         return CredentialVault().has(name) if name == KEY else super().has(name)
 

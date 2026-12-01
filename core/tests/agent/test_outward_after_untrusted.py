@@ -1,8 +1,3 @@
-"""A call that can send data out of the owner's machine asks first once outside content was read in the same turn or task
-(R-AG-36): in every mode but 全部允許, whatever the tool's tier, and with no safety judge at all. In 全部允許 only the
-owner's own 先問我 rules hold it. The plugins are real ones over in-memory servers and the model is a fake; no test spends
-money or touches the network."""
-
 import base64
 
 import pytest
@@ -42,7 +37,7 @@ def send_only(client):
 
 
 async def test_combined_data_and_egress_requires_consent_in_auto(owner, plugins, calls, client):
-    assert not owner.gate.full_permission and not owner.gate.ask_first  # 自動
+    assert not owner.gate.full_permission and not owner.gate.ask_first
     await plugins.connect(look="T0", note="T1")
     read_then_send(client)
     asked = await typed(owner.rig)

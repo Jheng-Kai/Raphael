@@ -1,13 +1,3 @@
-"""Turn a measured tools/list into the two files kept with the code.
-
-`core/src/raphael_core/computer/driver_schemas.json`: the offered tools' schemas as the driver gives them, from
-which a member is offered its tools before a driver has been asked. `driver_tools_0.37.0.json` here: the same
-schemas as the bridge reads them, reduced to what a call is checked against, for the doubles.
-
-From core/: PYTHONPATH=src python tests/computer/fixtures/generate_driver_tools.py <live-tools.json>
-The computer acceptance writes a list to feed it (driver-tools.json in its --out folder).
-"""
-
 import json
 from pathlib import Path
 import sys
@@ -21,7 +11,6 @@ def reduce_schema(schema):
         return [reduce_schema(value) for value in schema]
     if not isinstance(schema, dict):
         return schema
-    # Recurse only into schemas: names and literal values must keep annotation-like keys.
     mappings = {"properties", "patternProperties", "$defs", "definitions", "dependentSchemas"}
     arrays = {"allOf", "anyOf", "oneOf", "prefixItems"}
     singles = {"items", "additionalItems", "additionalProperties", "unevaluatedItems", "unevaluatedProperties",
@@ -37,15 +26,12 @@ def reduce_schema(schema):
         elif key == "dependencies":
             value = {name: reduce_schema(child) if isinstance(child, dict) else child for name, child in value.items()}
         result[key] = value
-    # Keep the existing fixture's ordering so added constraints remain a small diff.
     nested = ("properties", "items", "anyOf", "oneOf", "allOf")
     return {**{key: value for key, value in result.items() if key not in nested},
             **{key: result[key] for key in nested if key in result}}
 
 
 def listed(source):
-    """Each offered tool's schema as the driver gives it. A list taken through the bridge carries that beside the
-    bridge's own reading of it (originalInputSchema, inputSchema); one taken from the driver has it alone."""
     tools = {tool["name"]: tool for tool in json.loads(source.read_text(encoding="utf-8"))}
     return {name: tools[name].get("originalInputSchema", tools[name]["inputSchema"]) for name in DRIVER_TOOLS}
 
@@ -55,8 +41,6 @@ def generate(source):
 
 
 def snapshot(source):
-    """The offered tools' schemas exactly as given, key order included: what is offered before a driver is asked
-    has to be what the driver then lists, or a member's tool list changes at its first use of the computer."""
     return {"driver": "cua-driver 0.37.0 (Linux)",
             "source": "tools/list of the driver in Raphael's computer image, captured from a running computer.",
             "verification": "The computer acceptance compares a running driver's list with this file (driver schema).",

@@ -1,23 +1,3 @@
-//! Pausing the music and video that play while Raphael listens.
-//!
-//! When a recording starts, whatever plays on the computer is paused, and when the recording ends
-//! exactly what Raphael paused is played again, so the person can focus on speaking. It is the
-//! same for a dictation and a question. The system side is the Windows media controls (the ones
-//! behind the volume flyout and the keyboard's media keys): a player that publishes to them can
-//! be told to pause and to play, as two different verbs, so nothing is ever toggled and a player
-//! that was not playing is never started. A player that does not publish to them (some games and
-//! players) is not paused.
-//!
-//! - [`MediaHold`] is what the dictation controller keeps: it knows whether Raphael is holding
-//!   media paused for the recording that is under way, and pairs each pause with one resume.
-//! - [`MediaPauser`] is what the controller asks of the system: two calls that return at once.
-//! - [`Worker`] carries them out on a thread of its own, one request after the other, so the
-//!   hotkey thread and the recording never wait for a player that is slow to answer, and a resume
-//!   can never get ahead of the pause it follows. What it asks of the system is [`Transport`];
-//!   the Windows one is in `windows.rs`.
-//!
-//! The log has counts and error codes only, never the name of a player or of what it plays.
-
 use std::fmt;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -34,31 +14,18 @@ pub use self::macos::MacMedia;
 #[cfg(windows)]
 pub use self::windows::WindowsMedia;
 
-/// The [`MediaPauser`] of the system the app runs on.
 #[cfg(windows)]
 pub type SystemMedia = WindowsMedia;
-/// The [`MediaPauser`] of the system the app runs on.
 #[cfg(target_os = "macos")]
 pub type SystemMedia = MacMedia;
 
-/// How long a pause waits for the recording to be cancelled before it acts. Right Alt+V (paste the
-/// last dictation) starts a dictation with its first key and drops it with its second a moment
-/// later; pausing and resuming the music for that would only make it stutter. The recording does
-/// not wait for this, and a sentence takes longer to begin than a chord to be pressed.
 pub const SETTLE: Duration = Duration::from_millis(250);
 
-/// What the dictation controller asks of the system's media. Both calls return at once: the work
-/// is done elsewhere, in order.
 pub trait MediaPauser: Send + Sync + 'static {
-    /// A recording begins: pauses everything that plays now and remembers what it paused.
     fn pause(&self);
-    /// The recording is over: plays what the last `pause` paused, if it is still paused.
     fn resume(&self);
 }
 
-/// The controller's side of it: whether Raphael is holding media paused for the recording that is
-/// under way. It lives in the controller's state, and both of its calls are only a channel send,
-/// like the cancel switch's, so the state lock may be held while they are made.
 #[derive(Default)]
 pub struct MediaHold {
     media: Option<Arc<dyn MediaPauser>>,
@@ -66,7 +33,6 @@ pub struct MediaHold {
 }
 
 impl MediaHold {
-    /// A hold that pauses with `media`.
     pub fn new(media: Arc<dyn MediaPauser>) -> Self {
         Self {
             media: Some(media),
@@ -74,8 +40,6 @@ impl MediaHold {
         }
     }
 
-    /// A recording begins. Pauses the media, unless this recording already holds it: a question
-    /// that takes over a dictation is the same recording.
     pub fn begin(&mut self) {
         if self.held {
             return;
@@ -86,8 +50,6 @@ impl MediaHold {
         }
     }
 
-    /// The recording is over, however it ended. Resumes what `begin` paused; does nothing if it
-    /// paused nothing, or if this already has.
     pub fn end(&mut self) {
         if !std::mem::take(&mut self.held) {
             return;
@@ -98,12 +60,9 @@ impl MediaHold {
     }
 }
 
-/// Why a call to the system's media failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
-    /// The player did not answer in time. What it was asked may still happen.
     TimedOut,
-    /// The system refused or failed, with its error code.
     Os(i32),
 }
 
@@ -116,12 +75,8 @@ impl fmt::Display for Failure {
     }
 }
 
-/// What came of a request to a player: it did it (`true`), it declined (`false`), or the call
-/// failed.
 pub type Outcome = Result<bool, Failure>;
 
-/// Whether a player plays, as far as pausing is concerned. A player that has stopped (a song that
-/// ended, a video closed by the person) is neither: it is not paused, and it is not started again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Playback {
     Playing,
@@ -129,33 +84,22 @@ pub enum Playback {
     Other,
 }
 
-/// One player in the system's list, as it was at one moment.
 pub struct Listed<S> {
-    /// Which application the player belongs to. Only compared, never logged.
     pub app: String,
     pub playback: Playback,
     pub session: S,
 }
 
-/// What the system's media controls offer, as far as this module goes.
 pub trait Transport {
-    /// A player, which can be asked to pause and to play.
     type Session;
 
-    /// Every player the system lists now.
     fn list(&mut self) -> Result<Vec<Listed<Self::Session>>, Failure>;
-    /// Asks each of `sessions` to pause, all together, and says how each answered, in order.
     fn pause(&mut self, sessions: Vec<Self::Session>) -> Vec<Outcome>;
-    /// Asks each of `sessions` to play, all together, and says how each answered, in order.
     fn play(&mut self, sessions: Vec<Self::Session>) -> Vec<Outcome>;
 }
 
-/// What is paused for the recording that is under way, and the two ways of changing that.
 struct Held<T: Transport> {
     transport: T,
-    /// The applications whose players were paused. A player is looked for again by its
-    /// application when it is time to resume: one that is gone from the list has nothing to
-    /// resume. (Two players of one application are told apart by nothing more than their order.)
     paused: Vec<String>,
 }
 
@@ -167,10 +111,6 @@ impl<T: Transport> Held<T> {
         }
     }
 
-    /// Pauses every player that plays and remembers it. A player that declined or failed is not
-    /// remembered. One that did not answer in time is, because it may have paused after all, and
-    /// a resume plays only what is paused by then: better a look too many than a player left
-    /// paused for good.
     fn pause(&mut self) {
         let listed = match self.transport.list() {
             Ok(listed) => listed,
@@ -199,8 +139,6 @@ impl<T: Transport> Held<T> {
         log::info!("media: {playing} playing; {tally}");
     }
 
-    /// Plays what `pause` paused, if it is still paused: not what the person played or stopped
-    /// meanwhile, and not what is gone. Forgets everything either way.
     fn resume(&mut self) {
         let mut remembered = std::mem::take(&mut self.paused);
         if remembered.is_empty() {
@@ -232,7 +170,6 @@ impl<T: Transport> Held<T> {
     }
 }
 
-/// How the requests of one round came out, for the log.
 struct Tally {
     done: usize,
     declined: usize,
@@ -283,10 +220,6 @@ enum Command {
     Resume,
 }
 
-/// Handles the requests in the order they came, until the sender is gone. A pause waits `settle`
-/// first, and a resume that comes in the meantime cancels it: the recording was dropped before
-/// anything was paused, so there is nothing to put back. A resume that comes during a pause that
-/// has begun waits for it to end, and then undoes it.
 fn run<T: Transport>(held: &mut Held<T>, settle: Duration, inbox: &Receiver<Command>) {
     let mut pausing = false;
     loop {
@@ -312,16 +245,12 @@ fn run<T: Transport>(held: &mut Held<T>, settle: Duration, inbox: &Receiver<Comm
     }
 }
 
-/// A thread that carries out pauses and resumes, one after the other. Dropping it ends the thread
-/// once the requests already sent have been handled.
 pub struct Worker {
     commands: Option<Sender<Command>>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Worker {
-    /// Starts the thread. `make` builds the [`Transport`] on it, because the system's objects must
-    /// live and die on the thread that uses them; if it returns `None` the worker does nothing.
     pub fn start<T, F>(make: F, settle: Duration) -> Self
     where
         T: Transport,
@@ -385,29 +314,20 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    /// The players of a pretend system, and what was asked of them.
     #[derive(Default)]
     struct System {
-        /// Application and state of each player, in the order the system lists them.
         players: Vec<(String, Playback)>,
-        /// Every request, as "pause app" or "play app".
         calls: Vec<String>,
-        /// The applications whose players answer with this instead of simply doing what they
-        /// are asked. A slow player (`TimedOut`) does it all the same, late.
         answers: Vec<(String, Outcome)>,
         listing_fails: bool,
     }
 
-    /// Says that a pause has begun, then waits to be let go.
     type Stuck = (Sender<()>, Receiver<()>);
 
-    /// A [`Transport`] over a [`System`] that the test can change meanwhile, as a person does.
     #[derive(Clone, Default)]
     struct Fake {
         system: Arc<Mutex<System>>,
-        /// One message per round of requests, for a test that waits for the worker's thread.
         pings: Arc<Mutex<Option<Sender<()>>>>,
-        /// A pause waits here until the test lets it go: a player that is slow to answer.
         stuck: Arc<Mutex<Option<Stuck>>>,
     }
 
@@ -421,7 +341,6 @@ mod tests {
             fake
         }
 
-        /// The person pressed play, pause or stop in `app`.
         fn set(&self, app: &str, playback: Playback) {
             let mut system = self.system.lock().unwrap();
             for player in system.players.iter_mut().filter(|player| player.0 == app) {
@@ -429,7 +348,6 @@ mod tests {
             }
         }
 
-        /// The person closed `app`.
         fn close(&self, app: &str) {
             self.system
                 .lock()
@@ -438,7 +356,6 @@ mod tests {
                 .retain(|player| player.0 != app);
         }
 
-        /// The person opened `app`, and it plays.
         fn open(&self, app: &str) {
             self.system
                 .lock()
@@ -469,15 +386,12 @@ mod tests {
                 .1
         }
 
-        /// Reports every round of requests on the returned receiver.
         fn pings(&self) -> Receiver<()> {
             let (ping, pings) = mpsc::channel();
             *self.pings.lock().unwrap() = Some(ping);
             pings
         }
 
-        /// Makes the next pause wait until the returned sender lets it go. The receiver says that
-        /// the pause has begun.
         fn stick(&self) -> (Receiver<()>, Sender<()>) {
             let (entered, began) = mpsc::channel();
             let (release, released) = mpsc::channel();
@@ -485,8 +399,6 @@ mod tests {
             (began, release)
         }
 
-        /// Asks each player in `apps` to move to `to`, as the real ones do unless they answer
-        /// otherwise.
         fn request(&mut self, verb: &str, to: Playback, apps: Vec<String>) -> Vec<Outcome> {
             if verb == "pause"
                 && let Some((entered, released)) = self.stuck.lock().unwrap().take()
@@ -553,8 +465,6 @@ mod tests {
         Held::new(fake.clone())
     }
 
-    // ---------- what is paused, and what is resumed ----------
-
     #[test]
     fn only_what_plays_is_paused_and_it_is_played_again() {
         let fake = Fake::with(&[("music", Playing), ("video", Playing)]);
@@ -572,7 +482,6 @@ mod tests {
 
     #[test]
     fn what_was_not_playing_is_never_touched() {
-        // One the person had paused, one that ended, and one that plays.
         let fake = Fake::with(&[("paused", Paused), ("ended", Other), ("music", Playing)]);
         let mut held = held(&fake);
         held.pause();
@@ -587,8 +496,6 @@ mod tests {
         let fake = Fake::with(&[("music", Playing), ("podcast", Paused)]);
         let mut held = held(&fake);
         held.pause();
-        // The person starts another player while talking, and pauses it again: it is not
-        // Raphael's to play.
         fake.open("video");
         fake.set("video", Paused);
         held.resume();
@@ -643,7 +550,6 @@ mod tests {
         let mut held = held(&fake);
         held.pause();
         held.resume();
-        // The person pauses it again by hand; a second resume must not undo that.
         fake.set("music", Paused);
         held.resume();
         assert_eq!(fake.calls(), ["pause music", "play music"]);
@@ -685,8 +591,6 @@ mod tests {
         );
     }
 
-    // ---------- when the system does not cooperate ----------
-
     #[test]
     fn a_player_that_declined_or_failed_to_pause_is_not_resumed() {
         let fake = Fake::with(&[("a", Playing), ("b", Playing), ("c", Playing)]);
@@ -695,7 +599,6 @@ mod tests {
         let mut held = held(&fake);
         held.pause();
         held.resume();
-        // a and b play on; only c was paused, so only c is played.
         assert_eq!(fake.calls(), ["pause a", "pause b", "pause c", "play c"]);
     }
 
@@ -717,7 +620,6 @@ mod tests {
         let fake = Fake::with(&[("music", Playing)]);
         let mut held = held(&fake);
         held.paused.push("music".to_owned());
-        // It was slow, and it is still playing: a play would only be a second command.
         held.resume();
         assert!(fake.calls().is_empty());
     }
@@ -741,16 +643,12 @@ mod tests {
         fake.system.lock().unwrap().listing_fails = true;
         held.resume();
         fake.system.lock().unwrap().listing_fails = false;
-        // The person pauses it by hand later; a later resume must not undo that.
         held.resume();
         assert_eq!(fake.calls(), ["pause music"]);
     }
 
-    // ---------- the thread ----------
-
     #[test]
     fn a_pause_that_is_taken_back_at_once_pauses_nothing() {
-        // Right Alt+V: the dictation that Right Alt started is dropped by the V.
         let fake = Fake::with(&[("music", Playing)]);
         let (outbox, inbox) = mpsc::channel();
         outbox.send(Command::Pause).unwrap();
@@ -783,7 +681,6 @@ mod tests {
         let worker = Worker::start(move || Some(transport), Duration::from_secs(60));
         worker.pause();
         worker.resume();
-        // Dropping the worker waits for the thread to handle both.
         drop(worker);
         assert!(fake.calls().is_empty());
         assert_eq!(fake.playback("music"), Playing);
@@ -797,7 +694,6 @@ mod tests {
         let worker = Worker::start(move || Some(transport), Duration::ZERO);
         worker.pause();
         began.recv_timeout(Duration::from_secs(10)).unwrap();
-        // The recording is over while the player is still answering the pause.
         worker.resume();
         assert!(fake.calls().is_empty(), "nothing has been resumed yet");
         release.send(()).unwrap();
@@ -813,8 +709,6 @@ mod tests {
         worker.resume();
         drop(worker);
     }
-
-    // ---------- the controller's side ----------
 
     #[derive(Default)]
     struct Calls(Mutex<Vec<&'static str>>);
@@ -857,7 +751,6 @@ mod tests {
 
     #[test]
     fn the_log_never_names_a_player() {
-        // The log is global, so the source is read: no log call mentions an application.
         let source = include_str!("mod.rs").replace("\r\n", "\n");
         let production = source.split("#[cfg(test)]").next().unwrap();
         let mut calls = 0;

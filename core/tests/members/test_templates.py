@@ -1,4 +1,3 @@
-"""Portable recipes never carry private state or grant connected-app access."""
 import json
 from pathlib import Path
 
@@ -142,8 +141,6 @@ async def test_template_matches_an_app_name_without_its_transport_suffix(rig, mo
     assert value["connections"] == ["Moodboard MCP"]
 
 
-# One recipe holding every field raphael-member v1 has. The front end reads the same file
-# (app/src/main/template-contract.test.ts), so a field added or dropped on one side fails the other.
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "member-template" / "full.raphael-member"
 CATALOG_SCHEMA = Path(__file__).resolve().parents[3] / "catalog-template" / "member.schema.json"
 
@@ -157,7 +154,6 @@ def test_the_shared_recipe_is_accepted_whole_by_the_core_and_the_catalogue_schem
     from raphael_core.members.templates import checked, findings
     value = fixture()
     assert checked(value) == value and findings(value) == []
-    # What the author writes may be published, so the catalogue's CI must accept it too.
     jsonschema.validate(value, json.loads(CATALOG_SCHEMA.read_text(encoding="utf-8")))
 
 
@@ -171,7 +167,6 @@ def test_only_the_description_may_be_left_out_and_no_other_field_is_accepted():
         else:
             with pytest.raises(RpcError):
                 checked(rest)
-    # The fields the front end once expected: memory is never shared, a routine holds exactly what it runs and when.
     for patch in ({"memories": ["x"]}, {"updated_at_ms": 1}):
         with pytest.raises(RpcError):
             checked({**value, **patch})
@@ -188,7 +183,6 @@ def test_what_the_author_may_write_is_inside_the_core_contract():
     from raphael_core.members.template_author import SCHEMA
     from raphael_core.members.templates import checked
     value = fixture()
-    # The author asks the model for every top-level field, a routine in full and the text of each skill.
     assert set(SCHEMA["properties"]) == set(value)
     routine = SCHEMA["properties"]["routines"]["items"]["properties"]
     assert set(routine) == set(value["routines"][0])

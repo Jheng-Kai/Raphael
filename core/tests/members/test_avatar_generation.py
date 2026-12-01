@@ -1,5 +1,3 @@
-"""One owner press generates one unapplied candidate, never a provider fallback."""
-
 import asyncio
 import base64
 import json

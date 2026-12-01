@@ -1,5 +1,3 @@
-"""A clash names the skill and the package on both sides, and one skill of a package is renamed or deleted alone (#355)."""
-
 import pytest
 
 from raphael_core.protocol import RpcError
@@ -47,7 +45,6 @@ async def test_one_skill_of_a_package_is_renamed_and_its_old_name_is_free(rig):
     renamed = (await rig.call("skills.library.update", {"key": first["key"], "rename": {"id": skill_id(first, "tdd"), "name": "My TDD"}}))["package"]
     assert sorted(s["name"] for s in renamed["skills"]) == ["my-tdd", "review"]
     assert "name: my-tdd" in await read(rig, next(s for s in renamed["skills"] if s["name"] == "my-tdd"))
-    # The name it had is free for the package that wanted it.
     other = (await rig.call("skills.library.import", pack("tdd", "lint", name="more.zip")))["package"]
     assert sorted(s["name"] for s in other["skills"]) == ["lint", "tdd"] and "skipped" not in other
 

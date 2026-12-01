@@ -1,5 +1,3 @@
-"""Media tools use configured capabilities and deliver bounded attachment receipts."""
-
 import asyncio
 import base64
 import json

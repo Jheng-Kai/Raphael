@@ -1,5 +1,3 @@
-"""Legacy history is backfilled once; deleted dictations are recovered as explicit estimates."""
-
 from raphael_core.brain import db
 from raphael_core.brain.history import HistoryStore
 from .test_stats import NOW, at, store_at, period, say
@@ -14,7 +12,6 @@ def legacy(tmp_path, monkeypatch):
 
 
 def old_dictation(conn, when, text, *, audio=1, stt=300, llm=700, kind="dictation", model="m"):
-    # A version-19 fixture predates the aggregate-aware HistoryStore writer.
     conn.execute(
         "INSERT INTO history (created_at_ms,kind,raw_text,text,cleaned,audio_seconds,stt_ms,llm_ms,model)"
         " VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)", (when, kind, text, text, audio, stt, llm, model),
@@ -23,7 +20,6 @@ def old_dictation(conn, when, text, *, audio=1, stt=300, llm=700, kind="dictatio
 
 
 def cleanup(conn, when, tokens, *, purpose="cleanup", model="m"):
-    # A version-19 fixture predates the spend's usage columns (migration 76): the row is written as v19 wrote it.
     conn.execute(
         "INSERT INTO spend (created_at_ms, purpose, model, cost_usd, prompt_tokens, completion_tokens)"
         " VALUES (?, ?, ?, 0, 1, ?)", (when, purpose, model, tokens),
@@ -62,8 +58,8 @@ def test_a_partial_day_preserves_exact_rows_and_new_dictations_add_to_the_estima
     path, conn = legacy(tmp_path, monkeypatch)
     old_dictation(conn, NOW, "字" * 40, audio=4)
     cleanup(conn, NOW - 500, 10)
-    cleanup(conn, NOW - 10, 10)  # two chunks of the retained dictation, 40 / 20 = 2
-    cleanup(conn, NOW - 60_000, 10)  # the deleted dictation, outside the retained cleanup's window
+    cleanup(conn, NOW - 10, 10)
+    cleanup(conn, NOW - 60_000, 10)
     conn.close()
     conn = db.connect(path)
     try:
@@ -93,7 +89,6 @@ def test_model_ratios_are_used_when_supported_otherwise_the_pooled_ratio_is_used
     conn = db.connect(path)
     try:
         result = store_at(conn, NOW).summary()
-        # m: 20, n: 5, unknown: 13.33 (pooled 36/27); round the daily total once.
         assert result["estimated_words"] == 38
         assert result["estimated_dictations"] == 3
         assert result["all"]["words"] == 74
@@ -135,7 +130,6 @@ def test_missing_cleanup_dictations_use_a_paired_word_token_ratio_without_double
         assert result["time_saved_seconds"] == 220
         assert result["by_day"][-3] == {"date": "2026-10-12", "dictations": 2, "words": 120}
         assert result["today"] == period(2, 40, 4)
-        # Further retention and a reopen cannot replay the recovery.
         HistoryStore(conn).clear()
     finally:
         conn.close()

@@ -1,51 +1,3 @@
-"""One task as the core sees it while it runs: the answers to the worker's `host.chat` and `host.tool`.
-
-A `TaskRun` is the gate between a task and the world. The worker asks it for a model reply or for a
-tool call; it decides whether to give them, and gives them itself. In order:
-
-- **Limits.** Before every call it checks that the task was not cancelled, that it has not stalled
-  (no model reply and no tool came back for `RunLimits.seconds`: a task has no clock, only
-  silence ends it), that it has model calls and tool calls left, and, for a paid model, that it has
-  not spent the money cap (`cost_cap`; a subscription spends nothing and has none). A call it
-  refuses is answered with `WORKER_STOPPED` and the kind, and the task ends there with no more
-  spend, but for one last model call with no tools (`WRAP_UP`) that says where the task stands. The
-  worker counts the limits too; this is the count that counts.
-- **The model.** The key is read here, by the client, and nowhere else. The tools the model is offered
-  are the snapshot's, whatever the worker sent; every reply is paid for into the spend (purpose
-  "agent") and into the task's own total, with `data_collection: deny` as for every call.
-- **The tools.** A name that is not in the snapshot is not a tool. A tool of a plugin goes through the
-  gate (`agent.gate`), which asks the tier it has now, not the one it had when the task began, and
-  writes the audit with the task's id; a tool of Raphael's own (the weather, a web search, the time)
-  is checked by the gate too and audited the same way. What a tool returns goes back as it is: the
-  worker marks it as untrusted data.
-- **The owner's safety rules.** A plugin's tool that its server does not say only reads is judged
-  by the rules before it is called (`ToolGate.screen`, paid into the task's ledger). A rule that
-  forbids it refuses the call ("forbidden": the model is told which rule, and the call is not
-  made). A rule that asks, or a tier of T2 or more, makes the call wait for the owner: the run
-  keeps it (`waiting`) and stops the task with "waiting", and the background service turns that
-  into a question in the app (`service`). Only a run that may wait (`can_wait`, the service's) does
-  so; any other refuses such a call as before. When the owner has answered, the service has the
-  run make the call itself with the yes (`answer_call`), and the task goes on from where it was.
-- **Addresses.** `web_read` reads a page only at an address the task has seen (`SeenUrls`): in the
-  task's request, or in what one of its tools returned before (search results, a page read, a
-  plugin's answer), exactly or as the same page (the same origin and path). Any other is refused
-  with the kind "url_not_seen", and nothing is fetched: a page cannot make the task send what it
-  knows to an address of the page's making. The addresses are kept in the run, in memory.
-- **Files.** `read_attachment` reads one of the files handed over with the task, by its number,
-  from memory: never a path.
-- **The team.** `ask_member` and `create_member` (`agent.team`) are made by the assistant for the
-  task's speaker (`team`), through the gate like the rest; the member asked answers on this task's
-  ledger, so what it spends counts toward the task's own limit and the month's. `create_member` is
-  judged by the safety rules first, like a plugin's tool that changes something: forbidden, or made
-  to wait for the owner (and then made by `answer_call` too).
-
-Each call, whatever came of it, leaves a step (`TaskStore.add_step`): the tool, its tier, how it
-ended, what it cost; never an argument or a result. A task that was cancelled while a plugin's tool
-was under way is told so (`call_cut_off`): the call may or may not have been made.
-
-Nothing here logs an argument, a result or what the task is about.
-"""
-
 import asyncio
 from ..computer.local_tools import command_context, run_context, is_local
 import hashlib
@@ -109,29 +61,17 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
-# One model reply may be this long. How long it may take is up to the model: the call ends when its connection has been
-# silent for `MODEL_SILENCE_S` (or the task has stalled), not at a clock of its own.
 CHAT_MAX_TOKENS = REPLY_TOKENS
-# A long task's checkpoint: longer than a reply, as it reads a long conversation (`worker.context`).
 SUMMARY_TIMEOUT_S = 120.0
-# The most of a tool's result that goes to the worker, in characters. It cuts it to what the model's
-# window holds, keeping both ends (`worker.guards.result_limit`), so this only bounds the message.
 MAX_RESULT_CHARS = 200_000
-# The tools whose call is paid: the search (by a model, or a service), the reading of a file, and
-# asking another member (who answers with model calls of its own, on this task's ledger).
 _PAID_TOOLS = ("web_search", "read_attachment", ASK_MEMBER)
 
 
-# A model call whose cost is not known, and whose model has no price we know, is charged this.
 UNKNOWN_COST_FLOOR_USD = 0.02
-# A character is counted as a third of a token in the estimate, which is more than the usual
-# quarter: the estimate is meant to be too high rather than too low.
 _CHARS_PER_TOKEN = 3.0
 
 
 def task_cache_session(task) -> str | None:
-    """The name a task's calls give their provider's cache (brain/prompt_cache.py): a member speaking in one
-    group thread is one conversation, as is a task with everything it handed on."""
     if task is None:
         return None
     if task.scope == "room" and task.room_id is not None:
@@ -140,11 +80,6 @@ def task_cache_session(task) -> str | None:
 
 
 def estimate_cost(model: str, request_chars: int) -> float:
-    """What a model call is charged when nobody said what it cost (the reply had no usage, or it was
-    given up on after a time-out or a cancel, when the provider may still bill it): the request's
-    characters as input tokens plus the most the reply may be (`CHAT_MAX_TOKENS`), at the model's
-    price; a model whose price is not known costs the floor, US$0.02."""
-    # The owner's plan has no price per call.
     if model.startswith("@chatgpt:"):
         return 0.0
     entry = find(builtin_catalog(), LLM, model)
@@ -158,18 +93,12 @@ def estimate_cost(model: str, request_chars: int) -> float:
 
 @dataclass(frozen=True)
 class RunLimits:
-    """Safety bounds of one task. They are far from what honest work reaches: a task that keeps
-    working goes on for hours. `seconds` is the stall time, the longest the task may go without a
-    model reply or a tool coming back. The money cap is the owner's setting (`TaskRun.cost_cap`)."""
-
     model_calls: int = 1000
     tool_calls: int = 2000
     seconds: float = 1800.0
 
 
 def stopped(kind: str, detail: str | None = None, *, window: int | None = None, not_sent: bool = False) -> RpcError:
-    """The answer to a call the task may not make: it ends the task. `kind` is one of
-    `worker.loop.Stop`'s kinds."""
     data = {"stop": kind, "detail": detail, **({"window": window} if window is not None else {})}
     if not_sent:
         data["not_sent"] = True
@@ -178,9 +107,6 @@ def stopped(kind: str, detail: str | None = None, *, window: int | None = None, 
 
 async def summary_reply(client: ModelProvider, model: str, *, system: str, user: str, max_tokens: int,
                         ledger: Ledger) -> TextCompletion:
-    """A model's reply for a long task's checkpoint: on the memory's model, as a conversation's summary
-    is (the task's own, unless the owner chose another). One chosen for it that cannot answer, for want
-    of a key say, gets no more tries than this: the task's own model is asked once."""
     call = dict(model=model, system=system, user=user, timeout_s=SUMMARY_TIMEOUT_S,
                 max_tokens=max_tokens, reasoning_effort="none")
     memory = for_purpose(client, "memory")
@@ -209,17 +135,15 @@ async def summary_reply(client: ModelProvider, model: str, *, system: str, user:
     return await ask(client, client.model_for(model))
 
 
-# The same call of a connected app that has failed this many times in a row with the same error is not made again.
 REPEAT_REFUSED_AT = 2
 
 
 def _outcome_of(result: PluginResult) -> str:
-    """How a call of a plugin's tool ended, as the audit and the steps say it."""
     if result.ok:
         return "ok"
     if result.kind == "timeout":
         return "timeout"
-    if result.kind == "cancelled":  # sent, and the connection ended: it may have been made
+    if result.kind == "cancelled":
         return "cancelled"
     if result.kind in ("blocked", "changed", "descriptor_changed", "gone", "approval_required", "secret_store", "forbidden"):
         return "blocked"
@@ -230,8 +154,6 @@ def _refused() -> dict[str, Any]:
     return {"ok": False, "kind": "blocked", "content": "", "truncated": False}
 
 
-# What the model is told of a call that a rule of the owner's forbids, and of one the owner said no
-# to (the rule is in the owner's own words).
 FORBIDDEN_BY_RULE = (
     "The owner's safety rule 「{rule}」 forbids this call, so it was not made. Do not try it another "
     "way: do the rest of the task without it, and say in the report what was not done."
@@ -260,11 +182,6 @@ NOT_MADE_WHILE_WAITING = (
 
 @dataclass
 class Waiting:
-    """A call that waits for the owner's yes (a plugin's tool, or `create_member` that a rule asks
-    about): the alias the worker called it by,
-    the tool, what it is given (in memory only), the id of the call, the tier it was asked at, and
-    what the safety rules said of it."""
-
     alias: str
     ref: ToolRef
     arguments: dict
@@ -285,14 +202,6 @@ class Waiting:
 
 
 class TaskRun:
-    """A task that is running. Everything here runs on the event loop.
-
-    `client` is the OpenRouter client, `gate` the one gate, `tools` Raphael's own lookups, `ledger`
-    the task's paid calls (it writes the spend). `spend` and `monthly_limit` remain compatible
-    constructor arguments; monetary settings do not stop a task. `city` reads its setting when
-    asked. `changed` is told after each step so whoever shows the task can update it.
-    """
-
     def __init__(
         self,
         *,
@@ -329,16 +238,11 @@ class TaskRun:
     ) -> None:
         self._attachment_store, self._artifact = attachment_store, artifact
         self.activity = current()
-        # The most this task may spend, as the owner's setting says now; None for none.
         self._cost_cap = cost_cap
         self.spent_by_children = 0.0
         self._wrapped_up = False
-        # The ceiling a CLI task was told to report at (its own model calls are not ours to refuse).
         self.ceiling: str | None = None
-        # What a call of a tool is made inside: whose turn at the shared screen it is, and where to say that it
-        # waits. A call comes in on the worker's request, not in the task's own context, so the service gives it.
         self.scope: Callable[[], AbstractContextManager] = nullcontext
-        # The app's own calendar (`own_calendar.OwnCalendar.tool`), for this task's speaker.
         self._calendar = calendar
         self._owner_tool = owner_tool
         self._memory = memory
@@ -348,27 +252,17 @@ class TaskRun:
             for step in store.steps(task_id))
         self.outside_request = False
         self._diagnostics = diagnostics
-        # The team tools (`agent.team`), made for this task's speaker on this task's ledger.
         self._team = team
         self.handoff_receipts = []
         self.model_failure: Failure | None = None
-        # Whether a call that needs the owner's yes pauses the task (the background service's runs)
-        # or is refused (any other).
         self.can_wait = can_wait
         self.ask_before_members = ask_before_members
-        # The call the task paused on, until the service takes it.
         self.waiting: Waiting | None = None
-        # The tools the owner said no to in this task: none of them is tried again, and no other tool of a
-        # connection that changes something is tried in its place (a synonym is no way round a no).
         self._declined: set[str] = set()
-        # The tools whose question nobody answered in time: they are not asked about again in this task, and nothing
-        # else is held back by it (what needs no yes goes on).
         self._unanswered: set[str] = set()
         self._denied: set[str] = set()
-        # The files of the task, by number from 1, and the addresses it has seen (see the module).
         self.attachments = list(attachments)
         self.seen_urls = SeenUrls([request])
-        # The task's own words: a tool that names something per language names it in theirs, never the interface's.
         self._request = request
         self.tool_allowed = lambda _key, _arguments=None: True
         self.task_id = task_id
@@ -381,22 +275,15 @@ class TaskRun:
         self._max_tokens = CHAT_MAX_TOKENS
         self.model_calls = 0
         self.tool_calls = 0
-        # Something was done outside: a call succeeded and was not a read (`_note_action`). Reading is not acting.
         self.acted = False
-        # The tools of the run that went through, and the last call of a tool that was refused with nothing after it
-        # that went through: how a routine's run is told to have ended well or not (`routine_outcome`).
         self.succeeded: set[str] = set()
-        # The tools of connected apps whose calls went through and changed something (a page written, a draft saved).
         self.written: set[str] = set()
-        # The files the task wrote with the file tools, in the order it first did (a sub-worker's result names them).
         self.files_changed: list[str] = []
-        # A connected app's call (tool, arguments) -> the digest of the error it last failed with and how many times in a row.
         self._failed_calls: dict[tuple[str, str], tuple[str, int]] = {}
         self._failures_told: dict[tuple[str, str], str] = {}
         self.last_refused: tuple[str, str] | None = None
         self.cancelled = False
         self.timed_out = False
-        # A call of a plugin's tool was under way when the task was cancelled: it may have been made.
         self.call_cut_off = False
         self._client = client
         self._gate = gate
@@ -412,8 +299,6 @@ class TaskRun:
         self._city = city
         self._changed = changed
         self._progress, self._reply = progress, reply
-        # When the owner was last shown a message of the task (agent/progress_updates.py), set by the service for a task
-        # the owner reads as it works; None owes no word (a meeting's reply, a routine). A CLI task's loop keeps it too.
         self.updates: ProgressUpdates | None = None
         self.public_progress = ""
         self.action = lambda name, arguments: nullcontext()
@@ -421,32 +306,17 @@ class TaskRun:
         self.deadline = clock() + limits.seconds
         self._live: set[asyncio.Task[Any]] = set()
         self._in_plugin_call = False
-        # The connections of the task's plugin calls: one for each server, kept for the task and
-        # closed by whoever ends it (`pool.aclose`).
         self.pool = McpPool()
-        # One call at a time: the worker may send several at once. A call waits for the one before it and checks the
-        # limits only when its turn comes.
         self._turn = asyncio.Lock()
         self.room_budget = None
-        # A reply in a room: each of its model attempts has the whole stall time, and one that hears nothing for all of
-        # it has stalled and ends the reply rather than being tried again. A reply is no work to ride an outage out for.
         self.room_speech = False
-        # The language the owner writes in, which what the model says while it works is held to (R-LANG-05); None holds nothing back.
         self.owner_language: str | None = None
-        # How long one tool call may be out before the task counts as stalled, where that is longer than the
-        # window of the model's silence (`limits.seconds`); None: the same.
         self.tool_seconds: float | None = None
-        # The task's stall time ran out (`limit_time`).
         self.stalled = False
-        # Told the ticket (a message's turn id) of words of the owner the task was handed, the moment its model reads them
-        # (the worker's `host.read`); the service settles that message then (BackgroundService._owner_read).
         self.owner_read: Callable[[int], None] = lambda ticket: None
         self.owner_withdrawn: Callable[[int], bool] = lambda ticket: False
 
-    # --- cancelling -----------------------------------------------------------------------------
-
     def cancel(self) -> None:
-        """The user stopped the task: nothing more is answered, and the call under way is given up."""
         self.cancelled = True
         if self._in_plugin_call:
             self.call_cut_off = True
@@ -454,8 +324,6 @@ class TaskRun:
             task.cancel()
 
     async def _guarded(self, work: Awaitable[T]) -> T:
-        """Await `work` as a task of its own, so that `cancel` can end it. A call ended that way
-        is `stopped("cancelled")`; being cancelled from outside passes through."""
         task = asyncio.ensure_future(work)
         self._live.add(task)
         try:
@@ -470,8 +338,6 @@ class TaskRun:
                 task.cancel()
 
     def _check(self, *, model: bool = False, tool: bool = False, paid: bool = False, final: bool = False) -> None:
-        """Refuse a call the task may not make: `stopped(kind)`. The `final` call that says where a
-        stopped task stands is held to nothing but the owner's stop."""
         current = self._store.get(self.task_id)
         if self.cancelled or (current and (current.generation != self.generation or current.state in ("cancelled", "interrupted"))):
             raise stopped("cancelled")
@@ -499,19 +365,12 @@ class TaskRun:
         return max(self.deadline - self._clock(), 0.0)
 
     def remaining_s(self) -> float:
-        """How long the task may still stay silent before it counts as stalled."""
         return self._remaining_s()
 
     def touch(self, waiting: float = 0.0) -> None:
-        """The task did something (a model replied, a tool came back): the stall time starts again. `waiting` is a wait
-        the task chose before its next attempt, which is no stall either: the stall time starts after it."""
         self.deadline = self._clock() + self.limits.seconds + waiting
 
     async def watch(self, work: Awaitable[T], *, extra: float = 0.0, stalled: Callable[[], Any] | None = None) -> T:
-        """Await `work` for as long as the task is not stalled: `TimeoutError` once `seconds` (and
-        `extra`, for what `work` does before the task can speak: a worker that is started first) have
-        passed with nothing heard. `work` is given up on then; with `stalled`, which is told first, it
-        is left to end itself."""
         task = asyncio.ensure_future(work)
         try:
             while True:
@@ -530,17 +389,12 @@ class TaskRun:
                 await asyncio.gather(task, return_exceptions=True)
 
     def reopen(self) -> None:
-        """Make the run ready to go on after a pause: the time it waited was not the task's, so its
-        stall time starts again; it has a new pool of connections (the old one was closed when it
-        paused), and no call waits."""
         self.touch()
         self.timed_out = self.stalled = False
         self.waiting = None
         self.pool = McpPool()
         if self.updates is not None:
             self.updates.restart()
-
-    # --- the steps ------------------------------------------------------------------------------
 
     def _step(self, **fields: Any) -> int | None:
         step_id = None
@@ -558,8 +412,6 @@ class TaskRun:
         return step_id
 
     def _end_step(self, step_id: int | None, **fields: Any) -> None:
-        """End the step of a call that was written when it was sent; or write it now if that
-        could not be done."""
         if step_id is None:
             self._step(kind="tool", **fields)
             return
@@ -583,11 +435,7 @@ class TaskRun:
             logger.warning("Could not write down a step: %s", type(exc).__name__)
         self._changed()
 
-    # --- host.chat ------------------------------------------------------------------------------
-
     async def chat(self, params: dict) -> dict:
-        """A reply of the model to the conversation the worker sends, with the tools of the
-        snapshot."""
         messages = params.get("messages")
         if not isinstance(messages, list) or not all(isinstance(m, dict) for m in messages):
             raise invalid_params("messages must be a list of messages")
@@ -599,8 +447,6 @@ class TaskRun:
         max_tokens = params.get("max_tokens")
         if max_tokens is not None and (type(max_tokens) is not int or max_tokens <= 0):
             raise invalid_params("max_tokens must be a positive whole number")
-        # Desktop images have a separate byte budget; they must not consume the
-        # text cap or be estimated as millions of text tokens.
         request_chars = 0
         image_chars = 0
         for message in messages:
@@ -617,15 +463,11 @@ class TaskRun:
         async with self._turn:
             if messages[-1].get("role") == "user" and messages[-1].get("content") in (WRAP_UP, FINAL_REPORT):
                 return await self._wrap_up(messages, request_chars, max_tokens=max_tokens)
-            # A conversation's length is the worker's to keep to the window (`worker.context`), and the provider's
-            # to refuse: it is no reason to stop a job. Screenshots have no window to answer to.
             if image_chars > 14_000_000:
                 raise stopped("limit_model")
             return await self._chat(messages, request_chars, room, max_tokens=max_tokens)
 
     async def summarize(self, params: dict) -> dict:
-        """A long task's checkpoint, on the task's ledger. It is the run's upkeep: no model call of
-        the limits, and no step. A model that fails is the worker's to deal with (`worker.context`)."""
         system, user, max_tokens = params.get("system"), params.get("user"), params.get("max_tokens")
         if not isinstance(system, str) or not isinstance(user, str) or type(max_tokens) is not int or max_tokens <= 0:
             raise invalid_params("system and user must be strings and max_tokens a positive whole number")
@@ -637,13 +479,10 @@ class TaskRun:
             return {"text": reply.text}
 
     async def _wrap_up(self, messages: list[dict], request_chars: int, *, max_tokens: int | None = None) -> dict:
-        """The one model call after a ceiling: no tools, held to nothing but the owner's stop. A task
-        that was stalled gets a fresh stall time for it."""
         self._check(final=True)
         if self._wrapped_up:
             raise stopped("limit_model")
         if self.room_speech and self.stalled:
-            # A room shows a reply that stalled as a status line, so its last word would only take another stall time.
             raise stopped("limit_time")
         self._wrapped_up = True
         self.touch()
@@ -661,9 +500,6 @@ class TaskRun:
             from ..failures import PATIENT_WAITS, RETRY_WAITS, classify
             from ..agent.narration import OUTPUT_HINT_RETRIES
             output_hints = 0
-            # Asking again repeats nothing, since the tools run only after a reply: a task that has done something outside
-            # rides a failed call out for as long as its time lasts. Before that, and after reads alone, it fails in
-            # seconds, as a question does.
             outage = Outage(RETRY_WAITS, PATIENT_WAITS, patient_ok=self.acted and not self.room_speech)
             while True:
                 remaining = self._remaining_s()
@@ -683,16 +519,12 @@ class TaskRun:
                     request.sent()
                     turn = await self._guarded(asyncio.wait_for(self._client.chat_tools(
                         model=self.model,
-                        # The task's own model answers with all of its time: live, a fallback model
-                        # took over slow replies, each attempt getting a third of the time.
                         fallbacks=[],
                         messages=messages,
-                        # The snapshot's tools, whatever the worker sent; none for the last word of a stopped task.
                         tools=tools,
                         timeout_s=min(MODEL_SILENCE_S, remaining),
                         max_tokens=output,
                         reasoning_effort="none",
-                        # Work that calls every few seconds and is done: one place, five minutes (decisions 1, 4).
                         **cache_options(task_cache_session(task), "5m"),
                     ), remaining))
                     break
@@ -714,8 +546,6 @@ class TaskRun:
                     if is_context_overflow(error):
                         raise
                     wait = outage.wait(failure.retry_after) if failure.transient else None
-                    # A room reply's attempt that heard nothing for its whole stall time has stalled, and ends the
-                    # reply; any other failure is tried again with all of its own time.
                     if wait is None or (failure.kind == "timeout" if self.room_speech else wait >= self._remaining_s()):
                         raise
                     if failure.kind == "timeout" and request is not None:
@@ -729,7 +559,7 @@ class TaskRun:
                     if self.room_speech:
                         self.touch()
         except OpenRouterError as error:
-            if is_context_overflow(error):  # refused unread: no cost and no failed step, as the worker sends it again
+            if is_context_overflow(error):
                 window = provider_window(error)
                 if window is not None and (self.context_window is None or window < self.context_window):
                     self.context_window = window
@@ -737,7 +567,6 @@ class TaskRun:
             logger.warning(
                 "The task's model failed: kind=%s status=%s", error.kind, error.status
             )
-            # With every parameter required, "no endpoint found" is a model that takes no tools.
             detail = "tools" if error.status == HTTPStatus.NOT_FOUND else failure_kind(error)
             if request is not None:
                 request.cut()
@@ -756,8 +585,6 @@ class TaskRun:
             if request is not None:
                 request.cut()
             self._step(kind="model", outcome="timeout", ms=_ms(began), reason="timeout")
-            # The only clock a call has is the task's time: not the monotonic clock, which a timer that fires a
-            # tick early leaves just short of the deadline.
             raise stopped("limit_time") from None
         except RpcError:
             if request is not None:
@@ -775,7 +602,7 @@ class TaskRun:
             raise stopped("failed", "error") from None
         self.touch()
         cost = turn.cost_usd
-        if not turn.usage_known:  # no usage is not a free call
+        if not turn.usage_known:
             cost = max(cost, estimate_cost(self.model, request_chars))
         request.paid(
             model=turn.model,
@@ -789,13 +616,10 @@ class TaskRun:
         if turn.calls and turn.content.strip():
             from ..agent.answers import public_reply
             authored = public_reply(turn.content, self.language, plain=True, explicit=True)
-            # What it says with its next steps is progress, unless the owner has heard nothing for a while: then it is
-            # the update its last result asked for (`reminded`), and a message, as on a CLI brain.
             update = authored is None and self._reply is not None and self.updates is not None and self.updates.due()
             if update:
                 authored = public_reply(turn.content, self.language, plain=True)
             if authored is not None:
-                # Said while working, so shown only in the owner's language: the step it came with keeps its label.
                 lines = [line for line in (authored.messages or [authored.text]) if in_language(line, self.owner_language)]
                 authored = dataclasses.replace(authored, messages=lines, text="\n\n".join(lines)) if lines else None
             if authored is not None and self._reply is not None:
@@ -820,11 +644,7 @@ class TaskRun:
             ],
         }
 
-    # --- host.tool ------------------------------------------------------------------------------
-
     async def tool(self, params: dict) -> dict:
-        """The result of a call of a tool of the snapshot. A use_tool call is the call of the tool it names,
-        listed or found: the same limits, gate, steps and audit, under that tool's name."""
         if params.get("name") == USE_TOOL:
             task = self._store.get(self.task_id)
             self.snapshot.refresh_plugins(self._gate.plugins, task.member_id if task else 0)
@@ -834,9 +654,6 @@ class TaskRun:
         return await self._call(params)
 
     def reminded(self, reply: dict) -> dict:
-        """`reply` for the worker's loop, with the line that asks for a word to the owner when one is owed (`note`, which
-        the loop puts after the result: agent/progress_updates.py). The tool events were kept before, as the tool said
-        them. A CLI task's loop asks on its own (agent/cli/loop.py)."""
         if self._reply is None or self.updates is None or not (reminder := self.updates.reminder()):
             return reply
         return {**reply, "note": reminder}
@@ -851,10 +668,6 @@ class TaskRun:
         if not isinstance(call_id, str) or not call_id:
             call_id = uuid4().hex
         async with self._turn:
-            # A tool in flight is no stall: the window watches the model's silence. A reply in
-            # a group has a short one, and asking a colleague (ask_member) takes that colleague's whole turn: the
-            # call has as long as any task's step (`tool_seconds`), and the window starts again when it returns.
-            # A task already out of time stays so: its call is refused below, as before.
             longer = (self.tool_seconds or 0.0) - self.limits.seconds
             if longer > 0 and self._clock() < self.deadline:
                 self.touch(waiting=longer)
@@ -903,7 +716,6 @@ class TaskRun:
         self.tool_calls += 1
         began = time.perf_counter()
         if ref is None or len(json.dumps(arguments, ensure_ascii=False)) > argument_limit(name):
-            # Not a tool the task was given: nothing to call, and nothing to audit.
             self._step(kind="tool", outcome="blocked", ms=_ms(began), reason="blocked")
             if ref is None:
                 self.last_refused = (name, "unknown_tool")
@@ -936,7 +748,7 @@ class TaskRun:
         self._note_action(ref, arguments, made)
         self._note_file(ref, arguments, bool(reply.get("ok")))
         if reply.get("ok") and isinstance(reply.get("content"), str):
-            self.seen_urls.add_from(reply["content"])  # what it returned may be read next
+            self.seen_urls.add_from(reply["content"])
         if ref.name == 'handoff' and reply.get('ok'):
             self.handoff_receipts.append(json.loads(reply['content']))
             reply['kind'] = 'handoff'
@@ -945,13 +757,11 @@ class TaskRun:
                 uri=ref.key,digest=hashlib.sha256(reply.get('content','').encode()).hexdigest(),mime='text/plain')
         named = arguments.get("name") if ref.kind == USE else None
         fields = {
-            # A refused use_tool call is the step of the tool it named: the owner never reads "use_tool".
             "tool": named if isinstance(named, str) and named else ref.name,
             "server": ref.server,
             "tier": tier,
             "outcome": outcome,
             "ms": _ms(began),
-            # The kind the reply carries, never its content: a service's own words stay out.
             "reason": reason_of(outcome, reply.get("kind")),
         }
         if detail is not None:
@@ -965,7 +775,6 @@ class TaskRun:
             if payload:
                 self._artifact(payload)
         elif reply.get("ok") and ref is not None and ref.server == "computer":
-            # The files a page's download left for the owner are cards, as a file the member attached is (#347).
             from ..services.artifacts import delivered_payloads
             for payload in delivered_payloads(reply.get("content", ""), self._attachment_store):
                 self._artifact(payload)
@@ -1050,9 +859,6 @@ class TaskRun:
         return ref.key, hashlib.sha256(json.dumps(arguments, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
 
     def _note_failure(self, ref: ToolRef, arguments: dict, reply: dict) -> None:
-        """What a connected app's call failed with, to know the same call again (`_repeat_refusal`). Only a failure that is
-        the same on every try counts (the service's own error, or arguments that do not fit); a wait, a timeout, a missing
-        yes or a lost connection is tried again as often as the model likes."""
         key = self._call_key(ref, arguments)
         if (reply.get("ok") or reply.get("result_class") in CHECK_EXISTING_EFFECT
                 or reply.get("kind") not in ("tool_error", "bad_arguments")):
@@ -1064,9 +870,6 @@ class TaskRun:
         self._failures_told[key] = (reply.get("instruction") or reply.get("content") or "")
 
     def _repeat_refusal(self, ref: ToolRef, arguments: dict, alias: str) -> str | None:
-        """Why the same call is not made again: it failed twice in a row with the same error. The model is told what that error
-        was, the shape the tool takes, and to find another way (R-TOOL-02). The run goes on: only the task's own budget ends it, and
-        a refused repeat is counted in it like any call."""
         key = self._call_key(ref, arguments)
         failed = self._failed_calls.get(key)
         if failed is None or failed[1] < REPEAT_REFUSED_AT:
@@ -1074,7 +877,7 @@ class TaskRun:
         from ..agent.plugins import argument_shape
         try:
             offered = self._gate.plugins.offered() if self._gate.plugins is not None else []
-        except Exception:  # a hub that cannot say: the shape is left out, the rest is told
+        except Exception:
             offered = []
         shape = argument_shape(next((tool.schema for tool in offered if tool.key == ref.key), {}))
         error = " ".join(str(self._failures_told.get(key, "")).split())[:300]
@@ -1084,8 +887,6 @@ class TaskRun:
                 + "Try a different way: other arguments, another tool, or another source. Do not give up while another way is open.")
 
     def _note_result(self, ref: ToolRef, reply: dict) -> None:
-        """What the run did with its tools, for the judgement of how it ended (`routine_outcome`): the tools that
-        succeeded, and the last call of a real tool when it was refused and nothing after it went through."""
         if ref.kind not in (BUILTIN, MCP):
             return
         if reply.get("ok"):
@@ -1095,8 +896,6 @@ class TaskRun:
             self.last_refused = (ref.name, reply["kind"])
 
     def _note_action(self, ref: ToolRef, arguments: dict, ok: bool) -> None:
-        """A call that succeeded and was not a read is something done outside. What reads is told as the conversation
-        tells it (its `made`): a plugin's tool by what its server says (`reads_only`), Raphael's own by the tier T0."""
         if not ok or ref.kind not in (MCP, BUILTIN):
             return
         if self._writes(ref, arguments):
@@ -1105,7 +904,6 @@ class TaskRun:
                 self.written.add(ref.name)
 
     def _note_file(self, ref: ToolRef, arguments: dict, ok: bool) -> None:
-        """Write down the path of a file a call of the file tools wrote or edited."""
         path = arguments.get("path") if ok and ref.name in ("write_file", "edit_file") else None
         if isinstance(path, str) and path and path not in self.files_changed:
             self.files_changed.append(path)
@@ -1132,16 +930,12 @@ class TaskRun:
         self.conversation_cost = state.get("conversation_cost", 0.0)
 
     async def _screen(self, ref: ToolRef, arguments: dict) -> Screening:
-        """What the owner's safety rules say of a call: PASS for a tool its server says only reads,
-        and for Raphael's own except `create_member` and calendar writes. The judge is paid, so the
-        limits on money are read first."""
         if self._gate.is_vm_tool(ref.key) or is_local(ref.key):
             return PASS
         if ref.name == ASK_MEMBER and self.ask_before_members:
             return Screening(ASK)
         descriptor = None
         if ref.kind == BUILTIN:
-            # Of Raphael's own, only adding a member (`agent.team`) and writing to the calendar are judged, by their own names.
             if ref.name in CALENDAR_WRITES or ref.name == "manage_connection":
                 self._check(paid=True)
                 proposed = Proposed(ref.name, HARNESS_DEFINITIONS[ref.name]["description"], summarize(arguments), narrow_scope(ref.name))
@@ -1176,7 +970,6 @@ class TaskRun:
         if self._gate.data_floor.access(ref.key, arguments) == "write":
             return {"ok": False, "kind": "protected_data", "content": WRITE_REFUSAL, "truncated": False}, "blocked", None, None
         if words := self._gate.refused_for_call(ref.key, arguments):
-            # A write into a project that is not the member's is refused before anything is asked, in every mode (R-FILE-06).
             self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
             return {"ok": False, "kind": "forbidden", "content": words, "truncated": False}, "blocked", None, None
         now = self._gate.tier_now(ref.key, arguments)
@@ -1185,8 +978,6 @@ class TaskRun:
             reply = {"ok": False, "kind": "unanswered", "content": NO_ANSWER_BEFORE, "truncated": False}
             return reply, "blocked", None if now is None else now.name, None
         if self._declined and (ref.key in self._declined or not self._gate.reads_only(ref.server, ref.name, arguments)):
-            # The owner said no to something in this task: this tool is not tried again, and no other that changes
-            # something is, whatever it is called. Nothing is asked and nothing is made.
             self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
             reply = {"ok": False, "kind": "declined", "content": OWNER_SAID_NO_BEFORE, "truncated": False}
             return reply, "blocked", None if now is None else now.name, None
@@ -1208,7 +999,6 @@ class TaskRun:
             if (descriptor is not None and screening.verdict == ASK) or needs_yes((now >= Tier.T2 or self._gate.mode_asks(ref.key, arguments) or screening.outside) and (not self._gate.full_permission or self._gate.firm_confirmation(ref.key, arguments)),
                          screening, firm=now >= Tier.T3):
                 if self.can_wait:
-                    # The task pauses here; the service asks the owner (see the module).
                     self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, now, screening,
                                            effect_id=effect.call_id if effect else None)
                     raise stopped(WAITING)
@@ -1217,13 +1007,10 @@ class TaskRun:
                     return {"ok": False, "kind": "descriptor_changed", "content": HELD_DESCRIPTOR,
                             "truncated": False}, "blocked", now.name, None
                 if screening.verdict != PASS.verdict or screening.outside:
-                    # A rule asks, and nobody can be asked: the call is not made.
                     self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
                     return _refused(), "blocked", now.name, None
         self._in_plugin_call = True
         began = time.perf_counter()
-        # Written before the call is sent: if the core dies in the middle of it, the step is
-        # still there, and a later attempt is told the call may have been made.
         sent = self._step(
             kind="tool",
             tool=ref.name,
@@ -1240,8 +1027,6 @@ class TaskRun:
                     self._gate.call_plugin(ref.key, arguments, action=action, task_id=self.task_id, pool=self.pool)
                 ), effect=effect, plugin=True, alias=alias, live=None if descriptor is None else descriptor.tool)
         except (RpcError, asyncio.CancelledError):
-            # The call did not come back: it may or may not have been made. A later attempt is
-            # told so.
             self._end_step(
                 sent,
                 tool=ref.name,
@@ -1288,17 +1073,13 @@ class TaskRun:
                 return outcome if typed else result_text(waiting.alias, outcome)
 
     async def _answered_call(self, waiting: Waiting, approval: Approval | None, action: Action | None, status, *, expired: bool = False) -> ToolOutcome:
-        """The call the task paused on, now that the owner answered: made with the yes (`approval`,
-        for `action`, the very action the question was asked about), or not made after a no
-        (`action` None). Either way it is a step of the task, and the audit says what came of it.
-        Returns what the model is shown of it, as the worker shows a result."""
         ref = waiting.ref
         if action is None:
             why = "expired" if expired else "denied"
             if status is not None:
                 status.update(outcome="blocked", reason=why)
             if expired:
-                self._unanswered.add(ref.key)  # the service wrote that it ran out when it did
+                self._unanswered.add(ref.key)
             else:
                 if ref.kind == MCP:
                     self._declined.add(ref.key)
@@ -1314,7 +1095,6 @@ class TaskRun:
         live = waiting.live
         effect = self.effect_for(ref, waiting.arguments, waiting.receipt_id, live)
         if ref.kind == BUILTIN:
-            # Adding a member that a rule asked about (T1: the owner's yes is all it waited for).
             began = time.perf_counter()
             step = {"tool": ref.name, "server": ref.server, "tier": waiting.tier.name}
             sent = self._step(kind="tool", outcome="in_progress", ms=0, **step) if effect is not None else None
@@ -1341,8 +1121,6 @@ class TaskRun:
         if not self.tool_allowed(ref.key, waiting.arguments):
             return ToolOutcome(False, "tool_disabled", "The owner disabled this connection for this member.")
         now = self._gate.tier_now(ref.key, waiting.arguments)
-        # The yes is for the tier the question was asked at: a tool that has none now, or a higher
-        # one, is not covered by it.
         if now is None or now > waiting.tier:
             approval = None
         began = time.perf_counter()
@@ -1405,9 +1183,6 @@ class TaskRun:
         return outcome
 
     def _find(self, arguments: dict) -> tuple[dict, str, str | None]:
-        """The snapshot's tools that fit what the task says it wants to do, with what calling one takes.
-        It makes no call to a service and no model call, and lists nothing: the task calls what it
-        found with use_tool, and its list (the provider's cache) stays as it is."""
         query = arguments.get("query")
         if not isinstance(query, str) or not query.strip():
             return {"ok": False, "kind": "bad_arguments", "content": "", "truncated": False}, "error", "T0"
@@ -1415,13 +1190,10 @@ class TaskRun:
         return {"ok": True, "kind": None, "content": "\n".join(lines) or NOTHING_FITS, "truncated": False}, "ok", "T0"
 
     def _nearby(self, name: object) -> str:
-        """The tools of the task closest to a name that is none of them, said to the model so that the run goes on."""
         near = self.snapshot.nearest(name)
         return f" The nearest tools of this task: {', '.join(near)}." if near else ""
 
     def _refused_use(self, arguments: dict) -> tuple[dict, str, str | None]:
-        """A use_tool call that names no tool of the task, or gives it no object of arguments: `tool` makes
-        every other as the call of the tool it names."""
         kind = self.snapshot.use(arguments)
         kind = kind if isinstance(kind, str) else "unknown_tool"
         named = arguments.get("name") if isinstance(arguments, dict) else None
@@ -1442,13 +1214,10 @@ class TaskRun:
     async def _builtin(
         self, ref: ToolRef, arguments: dict, alias: str = "", call_id: str = "", *, effect=None
     ) -> tuple[dict, str, str | None, str | None, int | None]:
-        """(the reply, how it ended, the tier, the service it used) of one of Raphael's own."""
         gate = self._gate
         tier = gate.tier_now(ref.key, arguments)
         firm = gate.firm_confirmation(ref.key, arguments)
         from ..agent.harness_tools import CONNECTION_TOOLS
-        # A change that cannot be undone is judged by the owner's rules in every mode: in 全部允許 nothing asks about it
-        # any more (`firm` is false), but a rule that forbids still does.
         judged = (firm or gate.destructive_change(ref.key, arguments) or ref.name == CREATE_MEMBER
                   or ref.name in CALENDAR_WRITES or ref.name == "manage_connection")
         try:
@@ -1469,7 +1238,7 @@ class TaskRun:
                 }
                 return reply, "blocked", tier.name, None, None
             if needs_yes(tier >= Tier.T2 and (firm or not gate.full_permission), screening, firm=firm):
-                if ref.key in self._unanswered:  # an earlier question about this tool ran out: not asked again in this task
+                if ref.key in self._unanswered:
                     gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
                     return {"ok": False, "kind": "unanswered", "content": NO_ANSWER_BEFORE, "truncated": False}, "blocked", tier.name, None, None
                 if Action(ref.key, arguments).digest in self._denied:
@@ -1522,7 +1291,6 @@ class TaskRun:
         return reply, outcome, tier_name, detail, sent
 
     async def _lookup(self, name: str, arguments: dict, *, approval: Approval | None = None, action: Action | None = None) -> ToolResult:
-        """One of Raphael's own lookups. It never raises for a failure of the world."""
         try:
             if name == "cli_permission":
                 self._gate.check_for(action, name, arguments, approval)
@@ -1591,7 +1359,6 @@ class TaskRun:
 
 
     async def _read_page(self, arguments: dict) -> ToolResult:
-        """A page at an address the task has seen; "url_not_seen" for any other, unfetched."""
         url = arguments.get("url")
         if not isinstance(url, str) or not url.strip():
             return ToolResult("web_read", False, None, "bad_arguments")
@@ -1605,7 +1372,6 @@ class TaskRun:
         return result
 
     async def _read_attachment(self, arguments: dict) -> ToolResult:
-        """One of the task's own files, by its number from 1: never anything else."""
         index = arguments.get("index")
         if type(index) is not int or not 1 <= index <= len(self.attachments):
             task = self._store.get(self.task_id)
@@ -1625,7 +1391,6 @@ class TaskRun:
         )
 
     async def _search_history(self, arguments: dict) -> ToolResult:
-        """The past turns searched."""
         if self._memory is None:
             return ToolResult("history_search", False, None, "blocked")
         query = arguments.get("query")
@@ -1635,13 +1400,9 @@ class TaskRun:
 
 
 class MemoryReader(Protocol):
-    """What a task may do with the memory (`memory.service.MemoryService`, or a member's
-    `MemberMemory`): search its past turns; the growth tools, where it has them."""
-
     async def search_async(self, query: str, *, limit: int = 5, exclude: Sequence[int] = ()) -> ToolResult: ...
 
 
-# A team tool (`agent.team`) made for a task: its name and arguments to what came of it.
 TeamCall = Callable[[str, dict], Awaitable[ToolResult]]
 
 

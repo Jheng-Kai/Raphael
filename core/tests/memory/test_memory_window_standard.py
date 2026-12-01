@@ -1,5 +1,3 @@
-"""Compression and recall contracts, entirely synthetic and offline."""
-
 import json
 from datetime import timedelta
 
@@ -56,7 +54,7 @@ async def test_backlog_reads_early_names_and_dates_before_advancing_watermark(co
     assert len(seen) >= 2
     assert 'Turn 2:' in seen[0] and 'Turn 80:' not in seen[0]
     assert 'Alice 2026-12-04' in conversation.summary().text
-    assert len(conversation.context().turns) >= 12  # opening plus newest 20 messages
+    assert len(conversation.context().turns) >= 12
     assert len(history.after(0)) == 90
 
 
@@ -179,7 +177,6 @@ async def test_tool_result_is_redacted_searchable_private_and_deleted_with_turn(
     identifier = add_turn(history, 'Read the synthetic page')
     record(conn, identifier, 'call-1', 'web_read', {'token':'synthetic-sensitive-value','query':'aurora'},
            {'password':'synthetic-sensitive-value','text':'aurora evidence ' + 'x' * 40000}, ok=True, external=True)
-    # One native retry keeps a single event rather than duplicating evidence.
     record(conn, identifier, 'call-1', 'web_read', {'query':'aurora'},
            {'password':'synthetic-sensitive-value','text':'aurora evidence ' + 'x' * 40000}, ok=True, external=True)
     assert conn.execute('SELECT count(*) FROM turn_tool_events').fetchone()[0] == 1
@@ -269,7 +266,6 @@ async def test_automatic_expiry_keeps_the_half_file_floor(memory, clock):
 async def test_new_similar_entry_does_not_inherit_an_unchanged_entry_expiry(memory, clock, conn):
     own = memory.own(2)
     assert own.apply([{'action':'add','content':'The amber release is scheduled for Thursday.', 'until':'2026-12-01'}])['success']
-    # A whole owner edit can insert a similar independent entry before the original.
     assert own.edit_document('The amber release is scheduled for Friday.\n\nThe amber release is scheduled for Thursday.', None)['success']
     from raphael_core.memory.entry_metadata import entry_id
     row = conn.execute('SELECT until_date FROM memory_entry_metadata WHERE scope=? AND entry_id=?',
@@ -307,8 +303,6 @@ async def test_auxiliary_failure_falls_back_once_and_keeps_memory_spend(conn, hi
 
 
 async def test_a_timed_out_auxiliary_summariser_is_not_paid_for_again_on_the_member_brain(conn, history, clock, caplog):
-    # The app's log: the auxiliary summariser cut off at its limit, then the member's own brain asked the same and cut
-    # off at the same limit, seventeen times; each pass paid twice and folded nothing.
     from raphael_core.memory.brain import MemoryBrainError
     for failure in (TimeoutError(), MemoryBrainError(0, 'timeout', 'Memory brain timed out')):
         model = FakeModel()
@@ -324,7 +318,6 @@ async def test_a_timed_out_auxiliary_summariser_is_not_paid_for_again_on_the_mem
 
 
 async def test_a_fold_has_the_time_a_summary_takes(conn, history, clock):
-    # Folds that worked took 20 to 30 s, and every slower one was cut off at 30 s (the app's log).
     from raphael_core.memory.conversation import FOLD_TIMEOUT_S
     model = FakeModel({'summary': 'Context:\nSynthetic.'})
     conversation = Conversation(conn, model, now_ms=clock.ms)

@@ -1,7 +1,3 @@
-"""A task's model call that fails is asked again for as long as the task has time, wherever the task has got to: asking
-again repeats nothing, since the tools run only after a reply. The wait is the one the provider asked for, the owner is
-told once, and what waiting cannot mend ends the task."""
-
 import asyncio
 import sys
 
@@ -17,7 +13,6 @@ from .test_run import MESSAGES, Rig, rig, stop_of  # noqa: F401
 
 @pytest.fixture
 def sleeps(monkeypatch):
-    """The waits before a failed call is made again, noted and not waited; any other sleep is a real one."""
     waited = []
     real = asyncio.sleep
 
@@ -44,7 +39,6 @@ def asking(kind, status, seconds, message="slow down"):
 
 
 async def done_something(rig):
-    """The task changes something outside: a plugin's write succeeds."""
     await rig.plugins.connect(note="T0")
     rig.resnap()
     assert (await rig.tool("Notes__note", {"text": "x"}))["ok"] and rig.run.acted
@@ -55,7 +49,6 @@ async def test_a_task_that_has_done_something_asks_again_after_a_failed_call(rig
     rig.client.replies = [OpenRouterError(503, "server", "down"), OpenRouterError(429, "rate_limit", "x")] * 3 + [turn("Done.")]
     reply = await rig.chat()
     assert reply["content"] == "Done." and len(rig.client.chat_calls) == 7
-    # It is the same call each time: nothing the task knew or did is lost.
     assert all(call["messages"] == MESSAGES for call in rig.client.chat_calls)
 
 
@@ -72,7 +65,7 @@ async def test_a_task_that_only_read_has_done_nothing_and_gives_up_after_the_qui
 async def test_a_write_that_failed_is_no_action_and_one_that_succeeded_is(rig):
     await rig.plugins.connect(note="T0")
     rig.resnap()
-    assert not (await rig.tool("Notes__note", {}))["ok"] and not rig.run.acted  # missing argument: nothing was done
+    assert not (await rig.tool("Notes__note", {}))["ok"] and not rig.run.acted
     assert (await rig.tool("Notes__note", {"text": "x"}))["ok"] and rig.run.acted
 
 
@@ -85,7 +78,6 @@ async def test_a_task_that_goes_on_after_a_pause_remembers_whether_it_acted(rig)
     assert rig.run.acted
     rig.run.restore_continuation({**state, "acted": False})
     assert not rig.run.acted
-    # A continuation written before it was kept says nothing, and leaves what the run was told.
     rig.run.acted = True
     rig.run.restore_continuation({key: value for key, value in state.items() if key != "acted"})
     assert rig.run.acted
@@ -126,7 +118,7 @@ async def test_a_wait_longer_than_the_task_has_left_ends_it_instead_of_sleeping_
         (asking("usage_limit", 429, 4 * 3600, "The usage limit has been reached"), "usage_limit"),
         (OpenRouterError(402, "credits", "no credit"), "credits"),
         (OpenRouterError(400, "context_overflow", "maximum context length"), "context_overflow"),
-        (OpenRouterError(413, "payload_too_large", "too big"), "context_overflow"),  # the worker makes it smaller
+        (OpenRouterError(413, "payload_too_large", "too big"), "context_overflow"),
         (OpenRouterError(400, "content_policy", "flagged"), "content_policy"),
     ],
 )

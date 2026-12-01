@@ -1,7 +1,3 @@
-"""A seat is a desktop a person can use (watching a member's screen): its windows come back from the
-panel, the Browser icon is a dock's, no marker page stays on screen, members use tabs, and a window stays inside its
-screen above the panel. The image's scripts are read and run here without Docker; the members' tools against fakes."""
-
 import json
 from pathlib import Path
 import re
@@ -21,8 +17,6 @@ LAYER = IMAGE / "layer12"
 
 
 def load(name, path):
-    """The image's script run from its text: an import would write bytecode into the image's build context, which every
-    other test that reads that folder (and the image build) refuses (test_screens.py, test_computer_acceptance.py)."""
     found = ModuleType(name)
     found.__file__ = str(path)
     exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), found.__dict__)
@@ -46,14 +40,12 @@ def test_layer_twelve_writes_over_what_earlier_steps_installed_and_only_layer_fo
                  "/opt/raphael-layer12/xfce4-panel.xml /home/cua/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml",
                  "rm -rf /opt/raphael-layer12"):
         assert line in step
-    # Nothing before it changes, so a PC that built layer 11 runs this one step again.
     assert "COPY layer12/" not in dockerfile[:eleven] and dockerfile.count("COPY desktop/") == 1
     for path in LAYER.iterdir():
         assert b"\r\n" not in path.read_bytes(), f"{path.name} must keep LF line ends inside Linux"
 
 
 def test_every_panel_lists_its_own_screens_windows_with_icons_only():
-    # An owner minimized a member's browser and could not find it again; the panel had no window list.
     options = dict((name, value) for name, _, value in screens.TASKLIST_OPTIONS)
     assert options["show-labels"] == "false" and options["include-all-monitors"] == "false"
     assert options["grouping"] == "false" and options["window-scrolling"] == "false" and options["middle-click"] == "0"
@@ -62,7 +54,6 @@ def test_every_panel_lists_its_own_screens_windows_with_icons_only():
         for panel in range(1, count + 1):
             assert commands[f"/panels/panel-{panel}/plugin-ids"] == [*map(str, range(panel * 3 - 2, panel * 3 + 1)), str(18 + panel)]
             assert commands[f"/plugins/plugin-{18 + panel}"] == ["tasklist"]
-    # A computer of one screen has no helper-written panels: its panel is the image's own configuration file.
     panel = (LAYER / "xfce4-panel.xml").read_text(encoding="utf-8")
     assert re.search(r'<value type="int" value="1"/><value type="int" value="2"/><value type="int" value="3"/><value type="int" value="19"/>', panel)
     assert '<property name="plugin-19" type="string" value="tasklist">' in panel
@@ -71,7 +62,6 @@ def test_every_panel_lists_its_own_screens_windows_with_icons_only():
 
 
 def test_the_window_manager_draws_no_compositor_so_the_browser_draws_no_shadow(monkeypatch):
-    # With one, a seat's browser window was maximized to 1312x893 with the panel over its page, 8 launches of 8.
     calls = []
 
     def command(args):
@@ -85,7 +75,7 @@ def test_the_window_manager_draws_no_compositor_so_the_browser_draws_no_shadow(m
     calls.clear()
     monkeypatch.setattr(screens, "command", lambda args: calls.append(args) or "false\n")
     screens.configure_compositor()
-    assert len(calls) == 1  # already off: nothing written
+    assert len(calls) == 1
 
 
 STUCK = "_NET_WM_STATE(ATOM) = _NET_WM_STATE_MAXIMIZED_HORZ, _NET_WM_STATE_MAXIMIZED_VERT\n_GTK_FRAME_EXTENTS:  not found.\n"
@@ -94,17 +84,13 @@ DECORATED = "_NET_WM_STATE(ATOM) = \n_NET_FRAME_EXTENTS(CARDINAL) = 5, 5, 29, 5\
 
 
 @pytest.mark.parametrize("place,properties,expected", [
-    # Measured: maximized with the shadow's size kept, cut on three sides.
     ((2544, 890, 1312, 893), STUCK, "fill"),
     ((2560, 900, 1280, 851), STUCK, None),
-    # Restored and dragged half onto the screen beside: what is seen of it is put back inside, its shadow aside.
     ((3200, 950, 1200, 780), SHADOWED, ("move", 2656, 950)),
-    ((2544, 890, 1232, 800), SHADOWED, None),  # only the shadow is outside
-    ((2544, 890, 1400, 1000), SHADOWED, "fill"),  # larger than the screen: filled
+    ((2544, 890, 1232, 800), SHADOWED, None),
+    ((2544, 890, 1400, 1000), SHADOWED, "fill"),
     ((3200, 950, 1200, 780), "_NET_WM_STATE(ATOM) = _NET_WM_STATE_HIDDEN\n", None),
     ((2560, 900, 1280, 900), "_NET_WM_STATE(ATOM) = _NET_WM_STATE_FULLSCREEN\n", None),
-    # A decorated window is listed at its frame's corner plus twice its decoration (measured: frame at 0,0 listed at
-    # 10,58), and is moved by its frame's corner: inside as listed here, and one 5 px over the next screen put back.
     ((2570, 958, 817, 483), DECORATED, None),
     ((3028, 1321, 817, 483), DECORATED, ("move", 3013, 1234)),
 ])
@@ -136,12 +122,10 @@ def test_a_window_is_put_back_only_after_two_looks_in_the_same_place(monkeypatch
     rectangles = screens.grid(2)[0]
     looks = {}
     screens.keep_windows_inside(rectangles, looks)
-    assert not ran and not [args for args in calls if args[0] == "xprop"]  # first look: it may still be moving
+    assert not ran and not [args for args in calls if args[0] == "xprop"]
     screens.keep_windows_inside(rectangles, looks)
-    # The browser maximizes its own window again; another window is moved back inside its screen, frame and all.
     assert ran == [["raphael-browser-tabs", "fit", "0x01e00003", "0", "0", "1280", "900"]]
     assert ["wmctrl", "-i", "-r", "0x01e00005", "-e", "0,272,44,-1,-1"] in calls
-    # The panels and the desktop are never looked at as a person's windows.
     assert not [args for args in calls if args[0] == "xprop" and args[2] in ("0x00a00028", "0x00c00003", "0x00c00007")]
 
 
@@ -151,7 +135,6 @@ def test_the_seat_launcher_settles_its_marker_and_has_the_browser_place_its_wind
     fit = launcher.index('raphael-browser-tabs fit "$new" "$x" "$y" "$width" "$height"')
     settle = launcher.index('raphael-browser-tabs settle "$new" "$marker" "$shows"')
     assert found < fit < settle < launcher.index('echo "pid=$main window_id=$((new))"')
-    # The window manager's own sequence stays only as what is done when the browser cannot be asked.
     assert launcher.index("if ! raphael-browser-tabs fit") < launcher.index("-b add,maximized_vert,maximized_horz")
 
 
@@ -164,8 +147,6 @@ def test_the_browser_icon_is_a_docks_and_makes_a_window_only_where_there_is_none
 
 
 class Tools:
-    """The browser's DevTools as raphael-browser-tabs uses it, with the answers measured on Chrome 157."""
-
     def __init__(self, pages, *, swap=0, lands=()):
         self.pages_list, self.swap, self.lands, self.calls = pages, swap, list(lands), []
         self.history = [{"url": "data:text/html,<title>raphael-seat-x</title>", "title": "raphael-seat-x"}]
@@ -196,8 +177,6 @@ class Tools:
 
 
 def test_the_marker_tab_leaves_its_page_and_back_does_not_lead_to_it(monkeypatch):
-    # Measured: the tab moves to another process on its way to the new tab page, and a session attached before answers
-    # "Not attached to an active page" for a moment.
     tools = Tools([{"target": "T", "title": "raphael-seat-x", "url": "data:...", "window": 7}], swap=2)
     monkeypatch.setattr(tabs_helper.time, "sleep", lambda seconds: None)
     assert tabs_helper.settle(tools, 0x1e00003, "raphael-seat-x", tabs_helper.NEW_TAB)["target"] == "T"
@@ -206,7 +185,6 @@ def test_the_marker_tab_leaves_its_page_and_back_does_not_lead_to_it(monkeypatch
 
 
 def test_a_new_tab_that_opens_in_another_window_is_closed_and_opened_again(monkeypatch):
-    # The browser opens a tab in the window brought to the front last; another seat's may be brought there between.
     tools = Tools([], lands=[99, 7])
     monkeypatch.setattr(tabs_helper, "browser_window", lambda tools, window: (7, [], {}))
     monkeypatch.setattr(tabs_helper, "activate", lambda window: True)
@@ -241,7 +219,6 @@ def test_which_tab_is_shown_is_the_drivers_word_or_the_browsers_for_a_tab_with_n
                         dict(url=BLANK, title="", shown=False)]}
     assert [row["shown"] for row in rows(driver, listing)] == [True, False, False]
     driver.append(dict(tab_id="4", url="chrome://newtab/", title="New Tab", active=None))
-    # Two new tab pages: which of the two is shown cannot be told, and nothing is guessed.
     assert [row["shown"] for row in rows(driver, listing)] == [None, False, False, None] and shown_tab(driver, listing) is None
 
 
@@ -294,7 +271,6 @@ async def test_a_new_tab_is_opened_in_the_members_window_under_the_unit_lock_and
     vm.browser_tabs.assert_awaited_once()
     assert vm.browser_tabs.await_args.args[1:] == ("new", 50, BLANK)
     assert navigated == [("new", "https://task.example/")]
-    # The member is told what else the window holds, with ids it can use.
     assert '"tab_id": "old"' in result.text and '"shown": true' in result.text
 
 
@@ -302,7 +278,6 @@ async def test_a_page_goes_to_the_tab_shown_and_never_to_one_behind_it(seat_tool
     hub, vm, _ = seat_tools
     client, _ = hub.connections[vm.target(2).key]
     await own_browser(vm, client)
-    # The driver says nothing of which is shown among the browser's own pages; the browser says the second.
     tabs = [dict(tab_id="first", url="https://owner.example/", title="Owner", active=None),
             dict(tab_id="second", url="chrome://newtab/", title="New Tab", active=None)]
     navigated = []
@@ -311,7 +286,6 @@ async def test_a_page_goes_to_the_tab_shown_and_never_to_one_behind_it(seat_tool
     vm.browser_tabs = AsyncMock(return_value=listing)
     assert (await call(hub, 2, "browser_open", dict(url="https://task.example/"))).ok
     assert navigated == [("second", "https://task.example/")]
-    # When which one is shown cannot be told at all, a new tab is shown rather than a page behind it replaced.
     tabs[:] = [dict(tab_id="a", url="chrome://newtab/", title="New Tab", active=None),
                dict(tab_id="b", url="chrome://newtab/", title="New Tab", active=None)]
     listing = {"tabs": [dict(url="chrome://newtab/", title="New Tab", shown=True), dict(url="chrome://newtab/", title="New Tab", shown=False)]}
@@ -337,7 +311,7 @@ async def test_a_member_lists_its_tabs_and_brings_one_to_the_front(seat_tools):
     vm.browser_tabs = AsyncMock(return_value={"tabs": []})
     listed = await call(hub, 2, "browser_tabs", {})
     state = json.loads(listed.text.splitlines()[-1])
-    state.pop("elapsed_seconds", None)  # the core says how long a call took
+    state.pop("elapsed_seconds", None)
     assert state == {"target_id": "bt-1", "tab_id": "t2", "tabs": [
         dict(tab_id="t1", title="Owner", url="https://owner.example/", shown=False),
         dict(tab_id="t2", title="Task", url="https://task.example/", shown=True)]}
@@ -355,8 +329,6 @@ async def test_a_member_lists_its_tabs_and_brings_one_to_the_front(seat_tools):
 
 
 async def test_a_minimized_window_is_brought_back_and_no_second_window_is_made(seat_tools):
-    # Measured on layer 11: the minimized window stayed listed, a member's browser_open went on in it unseen, and the
-    # Browser icon gave the owner a second window with the marker page.
     hub, vm, _ = seat_tools
     client, _ = hub.connections[vm.target(2).key]
     await own_browser(vm, client, minimized=True)

@@ -12,7 +12,6 @@ test("typed replies preserve ordered text, aligned tables, code, diagrams and im
   expect(el.querySelectorAll(".ans")).toHaveLength(3);
   expect(el.querySelector(".ans .rich-block")).toBeNull();
   expect(el.querySelectorAll(".message-table th")).toHaveLength(3);
-  // The first column holds a long cell; the other two hold only short words, which stay on one line.
   expect([...el.querySelectorAll("th")].map(cell => cell.className)).toEqual(["align-left", "align-center short", "align-right short"]);
   expect(el.querySelector("td code")?.textContent).toBe("a|b");
   expect(el.querySelectorAll(".message-table strong, .message-table a")).toHaveLength(2);

@@ -1,5 +1,3 @@
-"""Usage analytics through the read-only RPC, with real synthetic database rows."""
-
 from datetime import UTC, datetime, timedelta, timezone
 import sys
 
@@ -30,7 +28,6 @@ def spend(conn, at, cost, model="vendor/model", purpose="agent"):
 
 
 async def test_local_period_includes_midnight_and_excludes_next_midnight(conn):
-    # Oct 17 00:00 in Taipei; the seven-day period ends Oct 23 inclusive.
     start = int(datetime(2026, 10, 16, 16, tzinfo=UTC).timestamp() * 1000)
     spend(conn, start - 1, 99)
     spend(conn, start, 0.25)
@@ -65,7 +62,6 @@ async def test_top_five_other_and_historical_provider_identity(conn):
 
 
 async def test_timezone_uses_dst_calendar_days_and_explicit_end_day(conn):
-    # The New York fallback day is 25 hours; both 01:30 occurrences belong to Nov 1.
     for hour in (5, 6):
         spend(conn, int(datetime(2026, 11, 1, hour, 30, tzinfo=UTC).timestamp() * 1000), 1)
     spend(conn, int(datetime(2026, 11, 2, 4, 30, tzinfo=UTC).timestamp() * 1000), 1)
@@ -196,10 +192,8 @@ async def test_zero_cost_turns_have_finite_shares_and_empty_periods_are_zero_fil
 
 
 async def test_requested_timezone_controls_today_and_the_default_end_day(conn):
-    # It is midnight October 23 at UTC-12 at this injected clock.
     result = await router_for(conn).call("usage.analytics", {"range": "7d", "tz": "Etc/GMT+12"})
     assert result["end_day"] == "2026-10-23"
-    # UTC+14 is already October 24, unlike the injected Taipei default.
     east = await router_for(conn).call("usage.analytics", {"range": "7d", "tz": "Pacific/Kiritimati"})
     assert east["today_day"] == "2026-10-24"
     assert east["end_day"] == "2026-10-24"
@@ -237,6 +231,5 @@ async def test_unsupported_windows_local_dates_are_invalid_params_not_internal_e
     with pytest.raises(RpcError) as error:
         await router.call("usage.analytics", {"range": "7d", "end_day": "0002-01-01"})
     assert error.value.code == INVALID_PARAMS
-    # Explicit IANA data can represent this date even when the system cannot.
     result = await router.call("usage.analytics", {"range": "7d", "end_day": "0002-01-01", "tz": "UTC"})
     assert result["end_day"] == "0002-01-01"

@@ -1,5 +1,3 @@
-"""What the shell says is on screen, read with suspicion and written out for the model."""
-
 from raphael_core.computer import snapshot as snap
 from raphael_core.computer.snapshot import (
     describe,

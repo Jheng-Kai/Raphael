@@ -1,9 +1,3 @@
-"""R-FILE-06: the files a command names are read where they are, so that one outside the work folder asks first.
-
-A reading of the command's words and nothing more (it is no sandbox): what a command names outright is judged, what a
-program it starts writes is not. The work folder here is a project; relative names are taken from it.
-"""
-
 import os
 
 import pytest
@@ -22,7 +16,7 @@ def folders(tmp_path):
 
 def outside(folders, command, cwd=None, **more):
     project, other = folders
-    posix = lambda path: path.as_posix()  # noqa: E731  (a slash is a separator on every system the tests run on)
+    posix = lambda path: path.as_posix()  # noqa: E731
     command = command.replace("{project}", posix(project)).replace("{other}", posix(other))
     return writes(command, str(cwd or project), [str(project)], home=str(project.parent / "home"), **more)
 
@@ -65,8 +59,8 @@ def test_an_explicit_folder_for_the_command_decides_where_a_relative_name_is(fol
     project, other = folders
     assert outside(folders, "echo x > out.txt") == []
     assert outside(folders, "echo x > out.txt", cwd=other) == ["out.txt"]
-    assert outside(folders, "Get-ChildItem", cwd=other) == []  # a read names no file
-    assert writes("echo x > out.txt", None, [str(project)]) == ["out.txt"]  # a folder it cannot name: asked
+    assert outside(folders, "Get-ChildItem", cwd=other) == []
+    assert writes("echo x > out.txt", None, [str(project)]) == ["out.txt"]
     assert writes("echo x > " + (project / "out.txt").as_posix(), None, [str(project)]) == []
 
 

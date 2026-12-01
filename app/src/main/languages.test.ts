@@ -17,7 +17,6 @@ import {
 
 afterEach(() => setLocale("zh-TW"));
 
-/** A representative `languages.list` response, including names that must be escaped. */
 const GROUPS: LanguageGroup[] = [
   { id: "zh", name: "中文", variants: [{ id: "zh-TW", name: "繁體中文（台灣）" }, { id: "zh-HK", name: "繁體中文（香港）" }, { id: "zh-CN", name: "簡體中文（中國）" }, { id: "yue-HK", name: "粵語（香港）" }] },
   { id: "en", name: "English", variants: [{ id: "en-US", name: "English (US)" }, { id: "en-GB", name: "English (UK)" }] },
@@ -75,7 +74,6 @@ describe("language variants", () => {
   });
 
   test("a written form of a language not chosen chooses the language with that form, up to five", () => {
-    // The chip stands on every row with several forms (R-UI-165), so its forms can be picked before the language is.
     expect(chooseLanguageVariant(GROUPS, ["zh-TW"], "en-GB")).toEqual({ ok: true, languages: ["zh-TW", "en-GB"] });
     expect(chooseLanguageVariant(GROUPS, ["zh-TW", "ja-JP", "ko-KR", "fr-FR", "de-DE"], "en-GB")).toMatchObject({ ok: false });
     expect(chooseLanguageVariant(GROUPS, ["zh-TW"], "unknown")).toMatchObject({ ok: false });
@@ -91,7 +89,6 @@ describe("the language row's dropdown", () => {
     expect(html).toContain("<span>繁體中文（香港）、English (UK)、日本語</span>");
     expect(html).toContain('aria-label="你說的語言：繁體中文（香港）、English (UK)、日本語"');
     expect(html).toContain('title="繁體中文（香港）、English (UK)、日本語"');
-    // a chevron like the other dropdowns: not chips, not a pencil
     expect(html).toContain(ico("down"));
     expect(html).not.toContain("lchip");
   });
@@ -128,13 +125,11 @@ describe("the language picker", () => {
     const chip = html.indexOf('data-variant-menu="zh"');
     expect(zh).toBeLessThan(chip);
     expect(chip).toBeLessThan(html.indexOf('data-language="en"'));
-    // The settings rows' dropdown, one translated name for it, and no tooltip repeating the form it shows.
     expect(html).toContain('data-variant-menu="zh" aria-haspopup="menu" aria-expanded="false" aria-label="中文的寫法：繁體中文（香港）"><span>繁體中文（香港）</span>');
     expect(html).toContain('<button type="button" class="sel lang-variant-sel" data-variant-menu="zh"');
     expect(html).not.toMatch(/class="sel lang-variant-sel"[^>]*title=/);
     expect(html).not.toContain("btn lang-variant");
     expect(html).toContain('data-variant-menu="en"');
-    // The variants themselves are not in the list: they open beside it, so the list never grows.
     expect(html).not.toContain("data-variant=");
     expect(html).not.toContain('role="radiogroup"');
   });
@@ -148,7 +143,6 @@ describe("the language picker", () => {
   });
 
   test("marks a language's own name with its lang, and a name written in the window's language with none", () => {
-    // A screen reader says "English" as English, and the look audit does not take it for English interface copy.
     const html = languagePanelHTML(GROUPS, ["en-GB", "zh-HK", "ja-JP"]);
     expect(html).toContain('<span class="mt" lang="en">English</span>');
     expect(html).toContain('<span class="mt" lang="ja">日本語</span>');
@@ -161,7 +155,6 @@ describe("the language picker", () => {
   });
 
   test("a language with several written forms always carries its dropdown, chosen or not, and one with a single form none", () => {
-    // R-UI-165: the row is one button; the dropdown on it names the form in use, or the one choosing the language starts with.
     const html = languagePanelHTML(GROUPS, ["ja-JP"]);
     expect(html).toContain('<div class="lang-row has-variants"><button type="button" class="lang-item lang-language" data-language="zh" aria-pressed="false"><span class="ck"></span><span class="mt">中文</span></button><button type="button" class="sel lang-variant-sel" data-variant-menu="zh"');
     expect(html).toContain('data-variant-menu="zh" aria-haspopup="menu" aria-expanded="false" aria-label="中文的寫法：繁體中文（台灣）"><span>繁體中文（台灣）</span>');
@@ -194,7 +187,6 @@ describe("the language picker", () => {
   });
 });
 
-// R-DEFAULT-03: the dictation language that goes with each interface language is one the core's list (languages.py) has.
 test("every interface language has a dictation language of the core's list, and one language only", () => {
   const core = ["zh-TW", "zh-HK", "zh-CN", "yue-HK", "en-US", "en-GB", "en-AU", "en-IN", "ja-JP", "ko-KR", "fr-FR", "de-DE", "es-ES", "es-MX", "it-IT", "pt-BR", "vi-VN", "th-TH", "id-ID"];
   for (const { id } of LOCALES) {
@@ -204,7 +196,6 @@ test("every interface language has a dictation language of the core's list, and 
   }
   expect(dictationLanguagesFor("fr")).toEqual(["fr-FR"]);
   expect(dictationLanguagesFor("zh-CN")).toEqual(["zh-CN"]);
-  // no Russian or Turkish variant is listed: English stands for "no Chinese script to convert to"
   expect(dictationLanguagesFor("ru")).toEqual(["en-US"]);
   expect(dictationLanguagesFor("unknown")).toEqual(["en-US"]);
 });

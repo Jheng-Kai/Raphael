@@ -1,10 +1,3 @@
-"""Fixtures for the background worker's tests: a worker that lives in the test (a `Worker` joined to
-the host by two queues, so no process starts), the plugins as the window would set them up, and a
-model that plays the replies it is told to. The database fixture `conn` is the whole suite's.
-
-No test here spends money, presses a key or touches the network.
-"""
-
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -27,7 +20,6 @@ from raphael_core.router import Router as RpcRouter
 from raphael_core.worker.channel import Peer
 from raphael_core.worker.runner import Worker
 
-# The fake servers of the plugins' own tests (tests/integrations/fake_server.py).
 from integrations import fake_server  # isort: skip
 from harness_kit import Clock, ScriptedModel
 
@@ -46,11 +38,10 @@ FORECAST = {
 
 TASK_TEXT = "PRIVATE-TASK-TEXT look things up for me"
 ARGUMENT = "PRIVATE-ARGUMENT"
-RESULT = "found PRIVATE-ARGUMENT"  # what the fake server's `look` returns for it
+RESULT = "found PRIVATE-ARGUMENT"
 
 
 async def until(predicate, timeout=5.0):
-    """Wait until `predicate()` is true; a test that waits for ever is a failed test."""
     deadline = asyncio.get_running_loop().time() + timeout
     while not predicate():
         assert asyncio.get_running_loop().time() < deadline, "timed out waiting for a condition"
@@ -63,9 +54,6 @@ async def _lines(queue: asyncio.Queue):
 
 
 class LoopbackLink:
-    """A worker that runs in this event loop: the host's peer on one end of two queues, a `Worker`
-    on the other. `kill` is the worker dying."""
-
     def __init__(self):
         self.to_worker: asyncio.Queue = asyncio.Queue()
         self.to_host: asyncio.Queue = asyncio.Queue()
@@ -89,8 +77,6 @@ class LoopbackLink:
 
 
 class Links:
-    """`connect` for a WorkerHost: makes loopback workers and keeps them."""
-
     def __init__(self):
         self.made: list[LoopbackLink] = []
 
@@ -112,8 +98,6 @@ def call(name, arguments, id=None):
 
 
 def use(name, arguments, id=None):
-    """A call of a tool that is found, not listed (a connection's tools, management, the seldom ones): the list is
-    fixed, so the model calls it through use_tool."""
     return call("use_tool", {"name": name, "arguments": arguments}, id)
 
 
@@ -128,11 +112,6 @@ def report(text="All looked up.", prefix="告", detail="", cost=0.001):
 
 
 class FakeModel(ScriptedModel):
-    """Stands in for the OpenRouter client. The replies of `chat_tools` are queued; one that is an
-    exception is raised, one that is a function is called with the keyword arguments (and awaited if
-    it is a coroutine function). The arguments of every call are kept, with the conversation as it
-    was at the time. `chat_text` answers a web search."""
-
     def __init__(self):
         super().__init__()
         self.search_text = "Searched."
@@ -147,8 +126,6 @@ class FakeModel(ScriptedModel):
 
 
 class Meteo:
-    """Open-Meteo, as an httpx client."""
-
     def __init__(self):
         self.requests: list[httpx.Request] = []
         self.http = httpx.AsyncClient(transport=httpx.MockTransport(self._handle))
@@ -160,12 +137,10 @@ class Meteo:
 
 
 class Servers:
-    """The opener of the plugins: a server is in-process, found by its name."""
-
     def __init__(self):
         self.by_name = {}
-        self.opened = 0  # connections made
-        self.active = 0  # connections open now
+        self.opened = 0
+        self.active = 0
 
     def __call__(self, server, secrets):
         return self._open(server)
@@ -182,9 +157,6 @@ class Servers:
 
 
 class StrictHub(IntegrationsService):
-    """A hub whose tools can have a tier above the one of a tool that is on, to test what a task is
-    kept from (a tool that would have to ask: the worker cannot)."""
-
     strict: dict[str, Tier]
 
     def _tier_for(self, tool):
@@ -192,8 +164,6 @@ class StrictHub(IntegrationsService):
 
 
 class Plugins:
-    """The plugins as the window would set them up, for a test to connect servers to."""
-
     def __init__(self, conn, directory):
         self.vault = MemoryVault()
         self.servers = Servers()
@@ -204,9 +174,6 @@ class Plugins:
         self.hub.register(self.rpc)
 
     async def connect(self, name="Notes", **only):
-        """Connect a server, read its tools and leave on the tools named (one given as None is
-        off too) and no others; returns its id. Every tool of a new server is on, so the rest
-        are turned off here."""
         self.servers.by_name[name] = fake_server.build()
         added = await self.rpc.call(
             "integrations.add", {"name": name, "transport": "stdio", "command": "unused"}
@@ -216,7 +183,6 @@ class Plugins:
         tools = (await self.rpc.call("integrations.refresh", {"id": server_id}))["tools"]
         for tool in tools:
             await self.set_on(server_id, tool["name"], only.get(tool["name"]) is not None)
-        # a tier above the one of a tool that is on: the tool would have to ask
         self.hub.strict.update({tool: Tier[tier] for tool, tier in only.items() if tier in ("T2", "T3")})
         return server_id
 
@@ -226,7 +192,6 @@ class Plugins:
         )
 
     def audit(self):
-        """Every row of the audit, oldest first: (server, tool, tier, approver, outcome, task_id)."""
         return [
             (e.server, e.tool, e.tier, e.approver, e.outcome, e.task_id)
             for e in reversed(self.hub._audit.recent(200))
@@ -235,7 +200,6 @@ class Plugins:
 
 @pytest.fixture(autouse=True)
 def no_routine_cli_gap(monkeypatch):
-    """Routine runs on one CLI start 10 seconds apart in production (R-CLI-SIGNIN-03); a test that hands several over is not made to wait."""
     from raphael_core.background import service
 
     monkeypatch.setattr(service, "ROUTINE_CLI_GAP_S", 0.0)
@@ -243,7 +207,6 @@ def no_routine_cli_gap(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def calls():
-    """What the fake servers' tools were asked to do, by tool name; empty at the start."""
     fake_server.CALLS.clear()
     yield fake_server.CALLS
     fake_server.CALLS.clear()
@@ -255,9 +218,6 @@ def plugins(conn, tmp_path):
 
 
 class Rig:
-    """A background service with a worker in the test, a model that plays what it is told to, and
-    the plugins; `notifications` is what the app would be sent."""
-
     def __init__(
         self, conn, plugins, *, limits=RunLimits(), host=None, links=None, safety=None, clock=None
     ):

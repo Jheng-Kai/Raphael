@@ -40,8 +40,6 @@ class AgentInbox:
         return self.conn.execute("SELECT * FROM agent_inbox WHERE turn_id=?", (turn_id,)).fetchone()
 
     def claim(self, scope, *, aside=()):
-        """The first queued message of `scope`, started, unless work of the conversation runs or holds a message: `aside`
-        are those held by work that is not the conversation's (a background task's), which hold nothing up."""
         aside = sorted(aside)
         with self.conn:
             row = self.conn.execute(
@@ -60,7 +58,6 @@ class AgentInbox:
             return self.get(row['turn_id']) if claimed.rowcount else None
 
     def promote(self, turn_id):
-        """Put a queued row ahead of the others of its conversation, so that the next claim takes it. Whether it was queued."""
         with self.conn:
             row = self.get(turn_id)
             if not row or row['state'] != 'queued':
@@ -108,8 +105,6 @@ class AgentInbox:
             self._requeue(turn_id, True, settled=True)
 
     def requeue(self, turn_id, *, front=False):
-        """A message handed to running work goes back to waiting. `front` puts it before every message queued in its
-        conversation: it was said before them, and the work it was meant for ended without reading it."""
         with self.conn:
             self._requeue(turn_id, front)
 

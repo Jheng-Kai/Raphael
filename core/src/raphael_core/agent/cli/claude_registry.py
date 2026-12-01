@@ -1,14 +1,3 @@
-"""The models Claude Code itself knows, read from the CLI's own program file.
-
-Its `initialize` answer (models.py) names only the few models it offers the account now. The program also carries
-the table it maps every model it knows to (the id the API takes, the name and version it shows, what depth of
-thought the model has) and the table of the models that are retired or about to be. This reads both from the file.
-It starts no CLI and no turn, reads nothing but the program and spends nothing.
-
-This is not a public interface of the CLI, so a reader of it trusts nothing: a file that cannot be read, a table that
-is not found or one that has changed its shape gives nothing, and a model is listed only when the retirement table was
-read and does not name it, so that a model that no longer answers is never offered because a table was missing."""
-
 import mmap
 import re
 from datetime import date
@@ -23,12 +12,10 @@ CAPABILITIES = re.compile(rb'capabilities:\[([^\]]{0,2000})\]')
 DEFAULT_EFFORT = re.compile(rb'default_effort:"(\w{1,10})"')
 RETIREMENT = re.compile(rb'\{family:"[^"]{1,60}",name:"[^"]{1,80}",ids:\[(?P<ids>[^\]]{1,600})\],'
                         rb'status:"(?P<status>retired|deprecated)",date:"(?P<date>\d{4}-\d{2}-\d{2})"')
-# What is read of a file is kept, by the file's size and time: the program is large and is the same until it is updated.
 _READ = {}
 
 
 def claude_program(command):
-    """The file that holds the CLI's code: the script an npm install runs, else the executable itself."""
     if not command:
         return None
     last = Path(command[-1])
@@ -36,8 +23,6 @@ def claude_program(command):
 
 
 def parse_models(data):
-    """Every model of the registry table with an id the API takes: its id, family, name ("Opus 4.5"), the id to run,
-    the depths of thought it has and its own default. Empty when the table is not there."""
     at = 0
     while True:
         at = data.find(b'{id:"claude-', at)
@@ -65,7 +50,6 @@ def parse_models(data):
 
 
 def parse_retirements(data):
-    """{id: (status, date)} of the models the CLI knows to be retired or to be: None when the table is not found."""
     at = 0
     while (at := data.find(b'status:"retired"', at)) >= 0:
         start = data.rfind(b'[{family:"', max(0, at - 8000), at)
@@ -83,8 +67,6 @@ def parse_retirements(data):
 
 
 def running(models, retirements, today):
-    """The models of the registry that still run, each with `retires` (the day it stops, or None). None of them when
-    the retirement table was not found: nothing can be said of what runs."""
     if retirements is None:
         return []
     kept = []
@@ -97,8 +79,6 @@ def running(models, retirements, today):
 
 
 def claude_registry(command, today=None):
-    """What the CLI's program says still runs; [] when it cannot be read or understood, for whatever reason: the
-    list is then the CLI's own answer alone."""
     try:
         program = claude_program(command)
         stat = program.stat()
@@ -109,5 +89,5 @@ def claude_registry(command, today=None):
             _READ.clear()
             _READ[key] = found
         return running(*_READ[key], today or date.today())
-    except Exception:  # noqa: BLE001 - someone else's file: whatever it trips on, the list stays the CLI's own answer
+    except Exception:  # noqa: BLE001
         return []

@@ -1,5 +1,3 @@
-"""Speaker identity must never silently remove shared abilities."""
-
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -56,7 +54,7 @@ def test_every_speaker_gets_the_same_tools_and_capabilities(path, primary):
         assert prompt.count(SHARED_CAPABILITIES) == 1
         assert "Replies are text" in prompt
         assert "generate_audio" not in prompt
-        assert "your own isolated computer" in prompt and "owner's Windows computer" not in prompt and "owner's Mac" not in prompt  # R-PC-01
+        assert "your own isolated computer" in prompt and "owner's Windows computer" not in prompt and "owner's Mac" not in prompt
     for offered in offers:
         assert all("[Raphael]" not in item["description"] for item in offered.values())
 

@@ -1,5 +1,3 @@
-"""Tests for the guardrails of the tool loop: what they say to the model, and when they end a task nobody is in."""
-
 import json
 
 import pytest
@@ -62,7 +60,7 @@ def test_a_failure_with_the_same_arguments_is_noted_the_second_time_and_a_change
     guard = ToolGuardrails()
     assert guard.after_call("send", {"to": "a"}, bad()).note == ""
     assert "failed 2 times with the same arguments" in guard.after_call("send", {"to": "a"}, bad()).note
-    guard.after_call("write", {"text": "x"}, ok())  # something changed
+    guard.after_call("write", {"text": "x"}, ok())
     assert guard.after_call("send", {"to": "a"}, bad()).note == ""
 
 
@@ -77,7 +75,7 @@ def test_a_throttled_call_tried_again_after_its_wait_is_not_called_a_replay():
     guard = ToolGuardrails(hard_stop=True)
     verdicts = [guard.after_call("search", {"q": "x"}, bad("rate_limit", f"429, wait {n} s")) for n in range(5)]
     assert not any("with the same arguments" in verdict.note for verdict in verdicts)
-    assert not any(verdict.halt for verdict in verdicts)  # five in a row is under what a dead endpoint costs
+    assert not any(verdict.halt for verdict in verdicts)
 
 
 @pytest.mark.parametrize("kind", ["rate_limit", "rate_limited", "overloaded", "server", "network", "timeout"])

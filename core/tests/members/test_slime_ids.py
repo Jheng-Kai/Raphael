@@ -1,5 +1,3 @@
-"""A renamed slime face keeps wearing its face: the one table of retired ids, the migration that rewrites what is stored, and
-every boundary an old id can arrive through."""
 import hashlib
 import json
 
@@ -11,7 +9,6 @@ from raphael_core.members.member_catalog import AVATARS, schema
 from raphael_core.members.store import MemberError, clean_avatar
 from raphael_core.slime_ids import LEGACY, RETIRED, current_avatar, current_id
 
-# A made-up id stands in for the retired ones: the repository never spells them, so a test adds the digest of its own.
 OLD = "face-from-before"
 NEW = "horns-red"
 
@@ -28,7 +25,6 @@ def renamed(monkeypatch):
 def test_the_table_has_one_entry_for_each_retired_face_and_every_value_is_a_name_the_app_accepts():
     assert len(RETIRED) == 24
     assert all(len(key) == 64 and set(key) <= set("0123456789abcdef") for key in RETIRED)
-    # The keys as a whole: dropping, adding or changing one changes this.
     assert digest("\n".join(sorted(RETIRED))) == "fa8fcb14cc33e624ebc35502f0c206407ba471d2f26a8b8d320cb03cdf7a86a7"
     assert len(set(RETIRED.values())) == 24
     for new in [*RETIRED.values(), *LEGACY.values()]:
@@ -43,7 +39,6 @@ def test_every_catalogue_face_is_a_current_id():
 def test_a_retired_id_is_renamed_in_every_form_a_face_is_stored_in(renamed):
     assert current_id(OLD) == NEW
     assert current_avatar(f"slime:{OLD}") == f"slime:{NEW}"
-    # The first builds kept a colour after the shape; the face is the first part and the tail stays as it was.
     assert current_avatar(f"slime:{OLD}:coral") == f"slime:{NEW}:coral"
 
 
@@ -101,7 +96,6 @@ def at_85(path):
 
 
 def to_86(conn):
-    """The migrations up to the renaming (86), not the ones that came after it."""
     from unittest.mock import patch
     with patch.object(db, "LATEST_VERSION", 86):
         db.migrate(conn)
@@ -141,7 +135,6 @@ def test_the_migration_leaves_a_database_without_faces_alone(tmp_path):
 
 
 def test_the_app_keeps_the_same_table():
-    """app/src/main/slime-ids.ts holds the second copy; it is read here as text so that neither can drift from the other."""
     from pathlib import Path
     source = (Path(slime_ids.__file__).parents[3] / "app/src/main/slime-ids.ts").read_text(encoding="utf-8")
     table = source[source.index("RETIRED_SLIME_IDS"):source.index("};", source.index("RETIRED_SLIME_IDS"))]

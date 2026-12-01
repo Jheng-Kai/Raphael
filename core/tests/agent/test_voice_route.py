@@ -1,5 +1,3 @@
-"""Voice routing failures fall through to the narrated answer without losing the turn."""
-
 import asyncio
 import json
 
@@ -81,7 +79,6 @@ async def test_an_indecisive_router_never_dead_ends_even_without_prior_context(m
 
 
 async def test_a_turn_said_into_a_conversation_has_the_time_a_typed_one_has(make_rig, client, monkeypatch):
-    """Seen live: a brain at a high depth took more than the overlay's deadline and the owner was told it had timed out."""
     from raphael_core.agent import service
 
     monkeypatch.setattr(service, "VOICE_TURN_TIMEOUT_S", 0.05)

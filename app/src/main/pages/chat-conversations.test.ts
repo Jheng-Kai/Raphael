@@ -22,13 +22,11 @@ test("the stacked member and conversation title toggles details with one state, 
   expect(title.querySelector(".conversation-caption")).toBeNull();
   expect(title.querySelector("button")).toBeNull();
   expect(page.el.querySelector(".conversation-head")?.textContent).not.toContain(" / ");
-  // Share sits at the right of the header: Raphael is the app's own and is never shared as a template, and nothing takes its place.
   expect([...page.el.querySelector('.mb-head .ra-tools')!.children].map(tool => (tool as HTMLElement).dataset.act)).toEqual(["share-member"]);
   expect(page.el.querySelector<HTMLElement>('[data-act="share-member"]')!.hidden).toBe(true);
   expect(page.el.querySelector('.desktop-panel')?.closest('.mb-det')).not.toBeNull();
   expect(page.el.querySelector('[data-act="clear"]')).toBeNull();
   expect(title.hasAttribute("aria-haspopup")).toBe(false);
-  // The header pill's only icon is the chevron shown on hover.
   expect([...title.querySelectorAll(".i")].every(icon => icon.closest(".mb-pill-go"))).toBe(true);
   const initial = title.getAttribute("aria-expanded") === "true";
   title.click(); await flush();
@@ -86,13 +84,11 @@ test("an answer's history is scoped to its conversation, quoted whole and sent w
   page.el.querySelector<HTMLButtonElement>('.ra [data-act="more-message"]')!.click(); await flush();
   document.querySelector<HTMLButtonElement>('#app-popover [data-lead="+"]')!.click();
   expect(document.querySelector("#app-popover.emoji-picker")).not.toBeNull();
-  // The picker reads its emoji on first use: that takes more than the default second on a busy machine.
   await vi.waitFor(() => expect(document.querySelector('#app-popover .emoji-cell[data-emoji="🚀"]')).not.toBeNull(), { timeout: 10_000 });
   document.querySelector<HTMLButtonElement>('#app-popover .emoji-cell[data-emoji="🚀"]')!.click(); await flush();
   expect(api.core).toHaveBeenCalledWith("agent.react", { member_id: 0, conversation_id: 1, turn_id: 1, message_key: "reply", emoji: "🚀", active: true });
   expect(api.core).not.toHaveBeenCalledWith("agent.speak", expect.anything());
   page.el.querySelector<HTMLButtonElement>('.owner-message [data-act="more-message"]')!.click(); await flush();
-  // The owner's own message adds Edit, which no longer stands beside the bubble (R-UI-104).
   expect([...document.querySelectorAll<HTMLElement>('#app-popover [data-pick]')].map(item => item.dataset.pick)).toEqual(["reply", "copy", "edit"]);
   expect(document.querySelector('#app-popover .menu-reactions')).toBeNull();
   page.hide();

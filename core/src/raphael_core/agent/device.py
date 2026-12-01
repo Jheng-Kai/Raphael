@@ -1,17 +1,3 @@
-"""What the assistant does to this computer, behind an interface a test can replace.
-
-`DeviceActions` is everything the assistant does that only the system can do: open a page or a page
-of the settings, press a media key, lock the screen, list and start the apps of the Start menu (the
-Applications folders on a Mac), and put text on the clipboard. `WindowsActions` does them with
-ctypes, `os.startfile` and PowerShell, and imports nothing of Windows at import time; `MacActions`
-does them with `open`, `osascript` and `pbcopy`; the tests give both fakes for all of it.
-`NullActions` does nothing, for a core that runs without a device (the fake LLM of the end-to-end
-runs). `system_actions` is the one of the system the core runs on.
-
-Every method blocks for a moment or more (PowerShell takes seconds), so the assistant calls them
-on a worker thread, never on the event loop.
-"""
-
 import base64
 import binascii
 import ctypes
@@ -30,7 +16,6 @@ from typing import Any, Protocol
 
 from .opening import SETTINGS_URIS, validate_url
 
-# The virtual-key codes of the keys that change the volume and drive the media that plays.
 VIRTUAL_KEYS = {
     "volume_up": 0xAF,
     "volume_down": 0xAE,
@@ -40,43 +25,32 @@ VIRTUAL_KEYS = {
     "previous_track": 0xB1,
 }
 KEYEVENTF_KEYUP = 0x0002
-# No console window flashes up for the helper processes.
 CREATE_NO_WINDOW = 0x08000000
 CF_UNICODETEXT = 13
 GMEM_MOVEABLE = 0x0002
-# Get-StartApps takes a few seconds the first time; this is the longest it is waited for.
 START_APPS_TIMEOUT_S = 30.0
-# Another program may hold the clipboard for a moment: it is tried this many times, this far apart.
 CLIPBOARD_ATTEMPTS = 10
 CLIPBOARD_RETRY_S = 0.05
 _MAX_KEY_PRESSES = 20
 
-# The names and ids of the Start menu apps, as JSON in base64: the bytes are plain ASCII, so the
-# console's code page cannot garble a Chinese or Japanese name on the way out of PowerShell.
 _LIST_APPS_SCRIPT = (
     "Get-StartApps | ConvertTo-Json -Compress | ForEach-Object "
     "{ [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($_)) }"
 )
-# The Start menu folders hold a shortcut for each app that was installed the old way. Some of
-# them are not apps: the one that uninstalls the app.
 _START_MENU_FOLDER = ("Microsoft", "Windows", "Start Menu", "Programs")
 _NOT_APPS = ("uninstall", "解除安裝", "解除安装", "アンインストール")
 _MAX_SHORTCUTS = 5000
 _NOT_AN_ID = re.compile(r"[\x00-\x1f]")
-# The Start menu also holds links to web pages and settings, with an id such as "https://..." or
-# "ms-settings:about"; explorer.exe does not start those as apps. (An id such as "C:\..." is a
-# path, and a colon followed by a backslash is no link.)
 _A_LINK = re.compile(r"[A-Za-z][A-Za-z0-9+.-]+:(?!\\)")
 
 
 @dataclass(frozen=True)
 class StartApp:
-    name: str  # as the Start menu shows it, in the language of Windows
-    app_id: str  # what `explorer.exe shell:AppsFolder\<id>` starts
+    name: str
+    app_id: str
 
 
 def _start_menu_folders() -> list[Path]:
-    """The Start menu folders of this user and of all users."""
     folders = []
     for variable in ("APPDATA", "PROGRAMDATA"):
         base = os.environ.get(variable)
@@ -91,37 +65,27 @@ def _name_key(name: str) -> str:
 
 class DeviceActions(Protocol):
     def open_url(self, url: str) -> None:
-        """Open a web page (`https://`, or `http://` when it was asked for so) in the default
-        browser; ValueError for an address `opening.validate_url` refuses."""
         ...
 
     def open_settings(self, uri: str) -> None:
-        """Open a page of the Windows settings (an `ms-settings:` address of
-        `opening.SETTINGS_URIS`); ValueError for any other."""
         ...
 
     def press_key(self, name: str, times: int = 1) -> None:
-        """Press and release a key of VIRTUAL_KEYS, `times` times."""
         ...
 
     def lock_screen(self) -> None: ...
 
     def list_start_apps(self) -> list[StartApp]:
-        """The apps of the Start menu. OSError if they cannot be listed."""
         ...
 
     def launch_app(self, app_id: str) -> None:
-        """Start an app of the Start menu by its id."""
         ...
 
     def copy_to_clipboard(self, text: str) -> None:
-        """Replace the clipboard with `text`. OSError if the clipboard cannot be written."""
         ...
 
 
 class NullActions:
-    """A device that does nothing."""
-
     def open_url(self, url: str) -> None:
         pass
 
@@ -179,11 +143,6 @@ def _bind_kernel32() -> Any:
 
 
 class WindowsActions:
-    """`DeviceActions` on Windows. The libraries it calls are loaded when first needed, and can be
-    given instead (`user32`, `kernel32`, `startfile`, `run`, `popen`, `sleep`) so that a test
-    presses nothing. `start_menu` is the Start menu folders to read shortcuts from (the user's and
-    all users', by default)."""
-
     def __init__(
         self,
         *,
@@ -216,8 +175,6 @@ class WindowsActions:
         return self._kernel32
 
     def open_url(self, url: str) -> None:
-        # startfile runs whatever it is given (a program, a document, any protocol), so nothing
-        # but a page of the public web goes to it.
         if validate_url(url, allow_http=True) is None:
             raise ValueError("Only a page of the public web can be opened")
         self._start(url)
@@ -246,10 +203,6 @@ class WindowsActions:
             raise OSError("The screen could not be locked")
 
     def list_start_apps(self) -> list[StartApp]:
-        """The apps of the Start menu: those PowerShell lists (the store's apps, and the others
-        by their id) and the shortcuts of the Start menu folders, which need no PowerShell and so
-        are there when it is slow or fails. OSError if neither gives anything and PowerShell
-        failed."""
         failure: Exception | None = None
         try:
             apps = self._powershell_apps()
@@ -268,7 +221,6 @@ class WindowsActions:
         return _start_menu_folders() if self._start_menu is None else self._start_menu
 
     def _shortcuts(self) -> list[StartApp]:
-        """The shortcuts of the Start menu folders, each as an app whose id is the path."""
         found: list[StartApp] = []
         for folder in self._folders():
             for directory, _, files in os.walk(folder):
@@ -298,9 +250,9 @@ class WindowsActions:
             if not output:
                 return []
             listed = json.loads(base64.b64decode(output, validate=True).decode("utf-8"))
-        except (binascii.Error, ValueError):  # not base64, not UTF-8, not JSON
+        except (binascii.Error, ValueError):
             raise OSError("The list of apps could not be read") from None
-        if isinstance(listed, dict):  # ConvertTo-Json writes one app as an object
+        if isinstance(listed, dict):
             listed = [listed]
         if not isinstance(listed, list):
             raise OSError("The list of apps could not be read")
@@ -321,15 +273,12 @@ class WindowsActions:
         if app_id.strip().lower().endswith(".lnk"):
             self._start(str(self._shortcut(app_id.strip())))
             return
-        # Not waited for: explorer.exe ends with an exit code that means nothing here.
         self._popen(
             ["explorer.exe", f"shell:AppsFolder\\{app_id.strip()}"],
             creationflags=CREATE_NO_WINDOW,
         )
 
     def _shortcut(self, path: str) -> Path:
-        """`path` if it is a shortcut that is in a folder of the Start menu: nothing else is
-        started by its path. ValueError if it is not."""
         resolved = Path(path).resolve()
         for folder in self._folders():
             if resolved.is_file() and folder.resolve() in resolved.parents:
@@ -355,7 +304,7 @@ class WindowsActions:
                 user32.EmptyClipboard()
                 if not user32.SetClipboardData(CF_UNICODETEXT, handle):
                     raise OSError("The clipboard did not take the text")
-                handle = None  # the clipboard owns the memory now
+                handle = None
             finally:
                 user32.CloseClipboard()
         finally:
@@ -371,12 +320,6 @@ class WindowsActions:
         raise OSError("The clipboard is busy")
 
 
-# ---------- macOS ----------
-
-# The pane of System Settings that does on a Mac what each page of the Windows settings does. The
-# model names the pages as on Windows (`opening.SETTINGS_PAGES`); a page with no pane of its own opens
-# the nearest one (proxies and the data used are in Network, the night light is in Displays). An entry
-# that is a path is an app (fonts are Font Book's).
 _PANE = "x-apple.systempreferences:"
 MAC_SETTINGS = {
     "ms-settings:about": _PANE + "com.apple.SystemProfiler.AboutExtension",
@@ -442,13 +385,8 @@ MAC_SETTINGS = {
     "ms-settings:windowsupdate": _PANE + "com.apple.Software-Update-Settings.extension",
     "ms-settings:yourinfo": _PANE + "com.apple.systempreferences.AppleIDSettings",
 }
-# How far one press of a volume key moves the output volume (of 100): a sixteenth, as the Mac's own
-# keys do.
 MAC_VOLUME_STEP = 6.25
-# NX_KEYTYPE_PLAY, NX_KEYTYPE_NEXT, NX_KEYTYPE_PREVIOUS: the media keys of a Mac keyboard, which go to
-# the app that plays now as they do on the keyboard.
 MAC_MEDIA_KEYS = {"play_pause": 16, "next_track": 17, "previous_track": 18}
-# A media key as the keyboard sends it: a system-defined event (14) of subtype 8, down then up.
 _MEDIA_KEY_SCRIPT = (
     "ObjC.import('AppKit'); ObjC.import('CoreGraphics');"
     "function key(code, down) {"
@@ -457,10 +395,8 @@ _MEDIA_KEY_SCRIPT = (
     " $.CGEventPost(0, ev.CGEvent); }"
     "for (var i = 0; i < TIMES; i++) { key(CODE, true); key(CODE, false); }"
 )
-# The players told directly when the media key cannot be sent; one that does not run is never started.
 _MAC_PLAYERS = ("com.apple.Music", "com.spotify.client")
 _MAC_PLAYER_COMMANDS = {"play_pause": "playpause", "next_track": "next track", "previous_track": "previous track"}
-# The folders whose apps are the Mac's Start menu, each with its subfolders one level down.
 MAC_APP_FOLDERS = (
     Path("/Applications"),
     Path("/Applications/Utilities"),
@@ -474,7 +410,6 @@ _LOGIN_FRAMEWORK = "/System/Library/PrivateFrameworks/login.framework/Versions/C
 
 
 def _lock_with_login_framework() -> None:
-    """Locks the screen at once, as Control-Command-Q does, with the login framework's own call."""
     login = ctypes.CDLL(_LOGIN_FRAMEWORK)
     login.SACLockScreenImmediate.restype = ctypes.c_int
     if login.SACLockScreenImmediate() != 0:
@@ -482,9 +417,6 @@ def _lock_with_login_framework() -> None:
 
 
 class MacActions:
-    """`DeviceActions` on macOS. The processes it starts (`run`), the lock (`lock`) and the folders of
-    apps (`app_folders`) can be given instead, so that a test opens, presses and locks nothing."""
-
     def __init__(
         self,
         *,
@@ -506,8 +438,6 @@ class MacActions:
         return completed
 
     def open_url(self, url: str) -> None:
-        # `open` opens whatever it is given (an app, a file, any scheme), so nothing but a page of the
-        # public web goes to it.
         if validate_url(url, allow_http=True) is None:
             raise ValueError("Only a page of the public web can be opened")
         self._helper(["/usr/bin/open", "--", url])
@@ -531,7 +461,6 @@ class MacActions:
             self._helper(["/usr/bin/osascript", "-e",
                           f"set volume output volume ((output volume of (get volume settings)) + {step:g})"])
         elif name == "volume_mute":
-            # A press turns the sound off or back on: an even number of presses changes nothing.
             if times % 2:
                 self._helper(["/usr/bin/osascript", "-e",
                               "set volume output muted (not (output muted of (get volume settings)))"])
@@ -568,8 +497,6 @@ class MacActions:
                       'tell application "System Events" to keystroke "q" using {control down, command down}'])
 
     def list_start_apps(self) -> list[StartApp]:
-        """The apps of the Applications folders (the system's, the person's), each named as Finder
-        names it and known by its bundle identifier."""
         apps: list[StartApp] = []
         seen: set[str] = set()
         for bundle in self._bundles():
@@ -625,8 +552,6 @@ class MacActions:
         self._helper(["/usr/bin/open", "-a", str(self._bundle(app_id))])
 
     def _bundle(self, path: str) -> Path:
-        """`path` if it is an app in one of the Applications folders: nothing else is started by its
-        path. ValueError if it is not."""
         resolved = Path(path).resolve()
         if resolved.suffix == ".app" and resolved.is_dir():
             for folder in self._folders:
@@ -638,10 +563,8 @@ class MacActions:
         self._helper(["/usr/bin/pbcopy"], input=text.encode("utf-8"))
 
 
-# The system the core runs on, as `system_actions` reads it (a test replaces it, not `sys.platform`).
 PLATFORM = sys.platform
 
 
 def system_actions() -> DeviceActions:
-    """The actions of the system the core runs on."""
     return MacActions() if PLATFORM == "darwin" else WindowsActions()

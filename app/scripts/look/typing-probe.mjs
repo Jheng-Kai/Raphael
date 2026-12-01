@@ -4,7 +4,6 @@ const percentile = (values, quantile) => round([...values].sort((a, b) => a - b)
 const targets = { plain: 4, slashFilter: 8, mentionFilter: 8 };
 const limits = { plain: 8, slashOpen: 85, slashArrows: 9, slashFilter: 21, mentionOpen: 110, mentionArrows: 9, mentionFilter: 12 };
 
-/** Real keyboard input, one key per painted frame, with main-thread counters from the renderer. */
 export async function typingProbe(page) {
   const client = await page.createCDPSession();
   await client.send("Performance.enable");
@@ -140,7 +139,6 @@ export async function typingProbe(page) {
       const quantile = (key, percentileOf) => percentile(samples.map(sample => sample[key]), percentileOf);
       cases[name] = { medianMs: quantile("mainMs", 0.5), p95Ms: quantile("mainMs", 0.95),
         medianFrames: quantile("frames", 0.5), p95Frames: quantile("frames", 0.95), samples };
-      // Detailed invalidation tracing instruments every affected element and changes renderer timing.
       if (process.env.LOOK_TRACE !== "1" && cases[name].p95Ms > limits[name]) failures.push(`${name} p95 ${cases[name].p95Ms} > ${limits[name]} ms`);
       for (const [index, entry] of samples.entries()) {
         if (entry.nodes.thread || entry.nodes.sidebar) failures.push(`${name} key ${index + 1} changed the thread or sidebar`);

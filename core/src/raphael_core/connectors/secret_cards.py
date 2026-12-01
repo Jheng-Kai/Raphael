@@ -1,29 +1,3 @@
-"""Secret cards: the card a chat shows in its own conversation when the task in it needs a key or a
-token that a connection declares and the vault holds no value for, and the one resume of that task
-once the owner has saved it.
-
-A card is a row of `secret_cards`, bound to the turn whose task asked (the model's `request_secret`)
-and to one secret a connection of the owner's own declares (an environment variable or a header):
-the model names the connection, never a vault name, so a card can fill only a slot the owner already
-gave a connection. Its state moves only along `MOVES`:
-
-    pending ── save ──> saved ── resume ──> resuming ──> resumed
-       |                  ^                      |
-       +──> failed ───────+ (the vault refused;  +──> saved again, with resume_failed (retry)
-            save again)
-    pending, failed or saved ── Stop ──> cancelled;  pending, failed or saved ── CARD_WAIT_MS ──> expired
-
-`integrations.card_save {id, value}` is the one way a value leaves the window: straight to the
-connection's secure save path, including `ConnectorsService.set_key` for Composio. The value is
-never put in a row, a notification, a reply, an exception or a log, and the model learns only that
-the key is saved. "Saved" and "resumed" are different things: when every card of the turn is saved,
-that turn's task resumes once (`resume`, which the agent supplies) with a conditional update, so a
-replayed save finds nothing to do (and does not touch the vault); a resume that failed leaves the
-card saved, and `integrations.card_resume {id}` carries the task on without asking for the key
-again. A cancelled or expired card never resumes anything; a resume under way when the core ended
-is over: the card is saved, with `interrupted`.
-"""
-
 import asyncio
 from ..failures import classify
 import json
@@ -44,7 +18,6 @@ from .http import ConnectorFailure
 
 logger = logging.getLogger(__name__)
 
-# The only moves a card's state makes.
 MOVES: dict[str, tuple[str, ...]] = {
     "pending": ("saved", "failed", "cancelled", "expired"),
     "failed": ("failed", "saved", "cancelled", "expired"),
@@ -73,14 +46,13 @@ class SecretCard:
     state: str
     error: str
     attempts: int
-    done: tuple[tuple[str, str], ...]  # (tool key, argument digest) of what the task did before it asked
+    done: tuple[tuple[str, str], ...]
     created_at_ms: int
     expires_at_ms: int
     resumed: bool
 
     def view(self) -> dict:
-        """The card as the window draws it: the connection and the secret it declares, never a value."""
-        if self.kind == "key":  # the variable's name is the title; what the key is for is the line beside it
+        if self.kind == "key":
             return {"id": self.id, "name": self.server_id, "secret": self.server_id, "state": self.state,
                     "error": self.error or None, "expires_at_ms": self.expires_at_ms, "resumed": self.resumed,
                     "key": True, "purpose": self.name}
@@ -106,9 +78,6 @@ def _card(row: sqlite3.Row) -> SecretCard:
 
 
 class SecretCardStore:
-    """The cards, in the database. A resume that was under way when the core last ended is over: its
-    cards are `saved` with `interrupted`, from which the task can be carried on again."""
-
     def __init__(self, conn: sqlite3.Connection, now_ms: Callable[[], int] = wall_clock_ms,
                  wait_ms: int = CARD_WAIT_MS) -> None:
         self._conn, self._now_ms, self._wait_ms = conn, now_ms, wait_ms
@@ -118,7 +87,6 @@ class SecretCardStore:
 
     def open(self, *, turn_id: int, member_id: int, conversation_id: int | None, server_id: str, kind: str,
              secret: str, name: str, language: str, done: Iterable[tuple[str, str]] = ()) -> SecretCard:
-        """The card of one secret for `turn_id`: a new one, or the one the turn has (a task asks once)."""
         now = self._now_ms()
         with self._conn:
             self._conn.execute(
@@ -133,7 +101,6 @@ class SecretCardStore:
         return _card(row)
 
     def expire_due(self) -> None:
-        """Cards whose time ran out while they waited for the owner (or for the resume) are expired."""
         now = self._now_ms()
         with self._conn:
             self._conn.execute("UPDATE secret_cards SET state='expired', updated_at_ms=?"
@@ -158,7 +125,6 @@ class SecretCardStore:
         return found
 
     def move(self, card_id: str, to: str, *, error: str = "") -> SecretCard | None:
-        """Move a card to `to` from a state that may move there; None (and nothing changed) otherwise."""
         sources = [state for state, targets in MOVES.items() if to in targets]
         with self._conn:
             moved = self._conn.execute(
@@ -168,8 +134,6 @@ class SecretCardStore:
         return self.get(card_id) if moved else None
 
     def claim_resume(self, turn_id: int) -> bool:
-        """True once per attempt, when every card of the turn is saved and none is resuming or done:
-        the cards all move to `resuming` in one update, so a replayed save or retry finds nothing."""
         self.expire_due()
         with self._conn:
             return self._conn.execute(
@@ -179,13 +143,10 @@ class SecretCardStore:
                 (self._now_ms(), turn_id, turn_id)).rowcount > 0
 
     def attempt(self, turn_id: int) -> int:
-        """How many times the task of the turn was carried on (the latest claim's number)."""
         row = self._conn.execute("SELECT MAX(attempts) FROM secret_cards WHERE turn_id=?", (turn_id,)).fetchone()
         return int(row[0] or 0)
 
     def resume_finished(self, turn_id: int, ok: bool, made: Iterable[tuple[str, str]] = ()) -> None:
-        """The task of the turn went on (`resumed`), or did not: the cards are saved again, with
-        `resume_failed` and what the attempt did that changes something, which is not done twice."""
         now = self._now_ms()
         with self._conn:
             if ok:
@@ -200,8 +161,6 @@ class SecretCardStore:
                                    " WHERE id=?", (json.dumps(done), now, row["id"]))
 
     def cancel_session(self, session_id: str, *, turn_id: int | None = None) -> list[SecretCard]:
-        """Stop: the cards of the turns of this session that still wait are cancelled and never resume
-        anything. The cards that changed."""
         with self._conn:
             ids = [row["id"] for row in self._conn.execute(
                 "SELECT c.id FROM secret_cards c JOIN agent_turns t ON t.id=c.turn_id"
@@ -215,10 +174,6 @@ class SecretCardStore:
 
 
 class SecretCards:
-    """The cards' flow. `integrations` knows which secrets a connection declares and keeps the value
-    (`missing_secrets`, `fill_secret`); `resume`, set by the agent, carries on the task of a turn once
-    its cards are saved and answers whether it went on (`.ok`) and what it did (`.made`)."""
-
     waiting_states = ("pending", "failed")
 
     def __init__(self, conn: sqlite3.Connection, integrations, *, notify: Callable[[str, dict], None] | None = None,
@@ -237,8 +192,6 @@ class SecretCards:
     def register(self, router) -> None:
         router.register("integrations.card_save", self._save)
         router.register("integrations.card_resume", self._retry)
-
-    # --- what the agent asks ----------------------------------------------------------------------
 
     def show_composio(self, *, turn_id, member_id, conversation_id, language, app=None, done=()):
         connectors = self._integrations.managed
@@ -287,8 +240,6 @@ class SecretCards:
             server_id=reference, kind="login", secret="login", name=site, language=language, done=done)]
 
     def show_key(self, *, turn_id, member_id, conversation_id, name, purpose, language, replace=False, done=()):
-        """The card of a key a program in the member's computer needs, as the environment variable `name`; its
-        `purpose` is the short line the owner reads. An already saved key needs an explicit replacement request."""
         from ..computer.vault_entries import key_name_ok
         if self.logins is None or not hasattr(self.logins, "put_key"):
             raise LookupError("key")
@@ -303,9 +254,6 @@ class SecretCards:
 
     def show(self, *, turn_id: int, member_id: int, conversation_id: int | None, connection: str, secret: str | None,
              language: str, done: Iterable[tuple[str, str]] = ()) -> list[SecretCard]:
-        """The cards of the secrets `connection` (its id or its name) declares and the vault holds no
-        value for, or only of the one named; none when nothing is missing. LookupError when the owner
-        has no such connection, or the connection declares no such secret."""
         found = self._integrations.missing_secrets(connection)
         if found is None:
             raise LookupError("connection")
@@ -335,11 +283,8 @@ class SecretCards:
         return moved
 
     def cancel_session(self, session_id: str, *, turn_id: int | None = None) -> None:
-        """Stop for the session of a turn whose cards still wait: they never resume."""
         for card in self.store.cancel_session(session_id, turn_id=turn_id):
             self._changed(card)
-
-    # --- the window's methods ---------------------------------------------------------------------
 
     def _card(self, params: dict) -> SecretCard:
         card_id = params.get("id")
@@ -355,12 +300,10 @@ class SecretCards:
             return await self._save_locked(params)
 
     async def _save_locked(self, params: dict) -> dict:
-        """Serialize saves and keep async validation from writing after a card stops waiting."""
         card = self._card(params)
         value = params.get("value")
         if not isinstance(value, str):
             raise invalid_params("value must be text")
-        # A program key the owner marked as no secret (a user name, an address): short, and shown where it appears (#281).
         if card.state not in ("pending", "failed"):
             return {"card": card.view(), "saved": False}
 
@@ -410,7 +353,7 @@ class SecretCards:
                 error = "gone"
             except ValueError:
                 error = "invalid"
-            except Exception as exc:  # the vault: its message could hold anything
+            except Exception as exc:
                 logger.warning("A card's secret could not be kept: %s", type(exc).__name__)
                 error = "vault"
         value = ""
@@ -429,7 +372,6 @@ class SecretCards:
         return {"card": (self.store.get(card.id) or card).view(), "saved": moved is not None}
 
     async def _retry(self, params: dict) -> dict:
-        """Carry the task on again after a resume that failed, without asking for the key again."""
         card = self._card(params)
         started = card.state == "saved" and not (self.defer_resume and self.defer_resume(card.turn_id)) and self.store.claim_resume(card.turn_id)
         if started:
@@ -454,10 +396,8 @@ class SecretCards:
             cancelled = True
             raise
         except Exception as exc:
-            # A vault exception may contain the submitted value; retain its class only.
             self._report_failure(turn_id, classify({"kind": "tool_broken", "message": type(exc).__name__}))
         finally:
-            # A resume cut off (the core closing) is one that did not continue, like a failed one.
             self.store.resume_finished(turn_id, ok, made)
             if not ok and not cancelled:
                 self._report_failure(turn_id, classify("resume_failed"))
@@ -483,7 +423,6 @@ class SecretCards:
             self._notify("agent.turn", {"turn_id": card.turn_id, "member_id": card.member_id})
 
     async def idle(self) -> None:
-        """Wait until no resume is under way (for a test or a scenario that reads back)."""
         while self._tasks:
             await asyncio.gather(*list(self._tasks), return_exceptions=True)
 

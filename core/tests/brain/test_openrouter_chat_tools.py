@@ -1,9 +1,3 @@
-"""Tests for one turn of a conversation in which the model may call tools (`chat_tools`), which the
-background worker's loop is built on.
-
-Every request goes to an httpx.MockTransport, so no test touches the network.
-"""
-
 import json
 import logging
 
@@ -107,7 +101,6 @@ async def test_the_whole_conversation_and_the_tools_are_sent_and_every_parameter
     body = json.loads(request.content)
     assert body["messages"] == MESSAGES
     assert body["tools"] == TOOLS and body["tool_choice"] == "auto"
-    # A provider that cannot take tools is left out, and the text is not kept or trained on.
     assert body["provider"] == {"require_parameters": True, "sort": "latency", "data_collection": "deny"}
     assert body["reasoning"] == {"effort": "none"}
     assert body["max_tokens"] == 900
@@ -165,7 +158,7 @@ async def test_the_words_and_the_calls_come_back_with_the_ids_and_the_arguments_
         ChatToolCall("call_3", "Notes__wipe", {}, ""),
         ChatToolCall("call_4", "Notes__big", {"already": "parsed"}, '{"already": "parsed"}'),
     ]
-    last = result.calls[4]  # a call with no id is given one
+    last = result.calls[4]
     assert (last.name, last.arguments, last.raw_arguments) == ("Notes__look", {}, "{}")
     assert last.id == "unnamed_call_4"
     assert (result.model, result.cost_usd, result.prompt_tokens, result.completion_tokens) == (

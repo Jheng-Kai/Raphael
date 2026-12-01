@@ -1,5 +1,3 @@
-"""Trigger snapshots extend run history without rewriting saved routines."""
-
 import sqlite3
 
 from raphael_core.brain import db
@@ -16,7 +14,7 @@ def test_v55_leaves_existing_routines_and_runs_intact(tmp_path):
     conn.commit()
     cursor = conn.execute("SELECT * FROM routines")
     before = cursor.fetchall()
-    saved = ",".join(column[0] for column in cursor.description)  # later migrations add columns; the saved ones stay as they were
+    saved = ",".join(column[0] for column in cursor.description)
     conn.close()
     upgraded = db.connect(path)
     assert [tuple(row) for row in upgraded.execute(f"SELECT {saved} FROM routines")] == before

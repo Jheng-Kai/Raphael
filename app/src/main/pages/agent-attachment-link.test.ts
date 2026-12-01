@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// A reply's `[words](attachment:<id>)` link in the real page (happy-dom), with the app and the core faked (R-MSG-LINK-01).
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MainEvent } from "../types";
 

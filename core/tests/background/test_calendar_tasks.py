@@ -1,5 +1,3 @@
-"""A routine that runs by itself at 09:00 can add what it finds to today, on an API brain or a subscription CLI."""
-
 import json
 from datetime import timezone
 

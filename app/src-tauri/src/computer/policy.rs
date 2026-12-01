@@ -1,29 +1,7 @@
-//! Which windows a run may touch at all, before any question of the owner's.
-//!
-//! - **Raphael's own** windows (the main window, the overlay) never: a run could otherwise click
-//!   its own 「是」 or change its own settings. They are left out of the listing and refused.
-//! - **The shell's** (the taskbar, the desktop, the Start menu's host windows) are not apps: they
-//!   are left out of the listing.
-//! - **Apps Raphael never operates**: terminals and command prompts (a typed line there is a
-//!   program run), the registry editor, the task manager, password managers and the system's
-//!   credential and consent windows. They are listed, so that the model knows they are open, and
-//!   refused (`refused_app`).
-//!
-//! An app is known by its executable's file name, in lower case (`excel.exe`), as the
-//! always-allowed list of the device settings keeps it; on macOS by its bundle identifier, in
-//! lower case (`com.apple.textedit`).
-//!
-//! Within a window, an element called like a sign-in, a payment field or a one-time code
-//! ([`is_handoff_name`]) is never clicked, typed into or sent keys: the step is the owner's. What
-//! keys and typed text reach is read live just before they are sent, and held to what the core
-//! judged ([`may_reach`]).
-
 use super::Failure;
 use super::keys::{Chord, Key};
 
-/// The executables Raphael never operates.
 const REFUSED: &[&str] = &[
-    // terminals and shells
     "cmd.exe",
     "powershell.exe",
     "powershell_ise.exe",
@@ -38,21 +16,18 @@ const REFUSED: &[&str] = &[
     "mintty.exe",
     "alacritty.exe",
     "wezterm-gui.exe",
-    // the system's tools of power
     "regedit.exe",
     "taskmgr.exe",
     "mmc.exe",
     "msiexec.exe",
     "useraccountcontrolsettings.exe",
     "systemsettingsadminflows.exe",
-    // sign-in, consent and credentials
     "consent.exe",
     "credentialuibroker.exe",
     "logonui.exe",
     "lockapp.exe",
     "securityhealthsystray.exe",
     "sechealthui.exe",
-    // password managers
     "keepass.exe",
     "keepassxc.exe",
     "1password.exe",
@@ -63,7 +38,6 @@ const REFUSED: &[&str] = &[
     "nordpass.exe",
     "roboform.exe",
     "proton pass.exe",
-    // macOS, by bundle identifier in lower case: terminals and shells
     "com.apple.terminal",
     "com.googlecode.iterm2",
     "com.github.wez.wezterm",
@@ -72,7 +46,6 @@ const REFUSED: &[&str] = &[
     "dev.warp.warp-stable",
     "com.mitchellh.ghostty",
     "co.zeit.hyper",
-    // the system's tools of power: settings, processes, disks, installers, scripts
     "com.apple.systempreferences",
     "com.apple.activitymonitor",
     "com.apple.diskutility",
@@ -80,11 +53,9 @@ const REFUSED: &[&str] = &[
     "com.apple.scripteditor2",
     "com.apple.automator",
     "com.apple.keychainaccess",
-    // sign-in, consent and credentials
     "com.apple.securityagent",
     "com.apple.loginwindow",
     "com.apple.coreservices.uiagent",
-    // password managers
     "com.apple.passwords",
     "com.1password.1password",
     "com.agilebits.onepassword7",
@@ -98,7 +69,6 @@ const REFUSED: &[&str] = &[
     "me.proton.pass.electron",
 ];
 
-/// The window classes of the shell, which are not apps.
 const SHELL_CLASSES: &[&str] = &[
     "Shell_TrayWnd",
     "Shell_SecondaryTrayWnd",
@@ -113,10 +83,6 @@ const SHELL_CLASSES: &[&str] = &[
     "Shell_InputSwitchTopLevelWindow",
 ];
 
-/// The words that make an element a step of the owner's: signing in, paying, a payment form's
-/// fields, one-time codes. The core's lists (`raphael_core.computer.safety`, `_HANDOFF_EN` and
-/// `_HANDOFF_CJK`), word for word: a test of the core's reads them here and fails when the two
-/// part.
 const HANDOFF_EN: &[&str] = &[
     "sign in",
     "signin",
@@ -174,10 +140,6 @@ const HANDOFF_CJK: &[&str] = &[
     "パスワード",
 ];
 
-/// The words that make an element one that sends, submits, publishes, deletes, buys or orders:
-/// Enter or Space on the live element with the focus called so is pressed only with the owner's
-/// yes. The core's `_CONFIRM_EN` and `_CONFIRM_CJK`, word for word (a test of the core's holds
-/// them together).
 const CONFIRM_EN: &[&str] = &[
     "send",
     "send now",
@@ -257,8 +219,6 @@ const CONFIRM_CJK: &[&str] = &[
     "転送",
     "全員に返信",
 ];
-/// What a box for a message is called: Enter in it sends. The core's `_MESSAGE_EN` and
-/// `_MESSAGE_CJK`, word for word.
 const MESSAGE_EN: &[&str] = &[
     "message", "chat", "reply", "comment", "post", "tweet", "compose", "write a",
 ];
@@ -274,14 +234,9 @@ const MESSAGE_CJK: &[&str] = &[
     "返信",
     "コメント",
 ];
-/// What a button that closes a window, a tab or the app is called (a title bar's Close, a tab's
-/// "Close tab", File > Exit). The core's `_CLOSE_EN` and `_CLOSE_CJK`, word for word.
 const CLOSE_EN: &[&str] = &["close", "exit", "quit"];
 const CLOSE_CJK: &[&str] = &["關閉", "关闭", "閉じる"];
 
-/// A name the way it is matched: full-width letters and digits folded to their ASCII forms, lower
-/// case, each run of spaces, underscores and hyphens one space (the core folds with NFKC, which
-/// does this and more).
 fn normal(text: &str) -> String {
     let folded: String = text
         .chars()
@@ -299,8 +254,6 @@ fn normal(text: &str) -> String {
         .join(" ")
 }
 
-/// Whether `word` (normal already) is in `text` (normal already) as a whole word: no ASCII letter
-/// or digit right before or after it.
 fn has_word(text: &str, word: &str) -> bool {
     let alnum = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric());
     text.match_indices(word).any(|(at, _)| {
@@ -308,106 +261,54 @@ fn has_word(text: &str, word: &str) -> bool {
     })
 }
 
-/// Whether an element called `name` is a step of the owner's: a sign-in, a payment, a field of a
-/// payment form or a one-time code. Checked on the live element just before keys or text reach
-/// it, whatever the core's look said.
 pub fn is_handoff_name(name: &str) -> bool {
     names(name, HANDOFF_EN, HANDOFF_CJK)
 }
 
-/// Whether an element called `name` sends, submits, publishes, deletes, buys or orders (the
-/// core's `safety.confirm_by_name`).
 pub fn is_confirm_name(name: &str) -> bool {
     names(name, CONFIRM_EN, CONFIRM_CJK)
 }
 
-/// Whether a text field called `name` is a box a message is written in, where Enter sends (the
-/// core's `safety.is_message_box`, for an Edit or a Document).
 pub fn is_message_name(name: &str) -> bool {
     names(name, MESSAGE_EN, MESSAGE_CJK)
 }
 
-/// What UI Automation says of a live element, beyond its name, that tells a button that closes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Closer<'a> {
     pub name: &'a str,
-    /// Its automation id: a title bar's buttons are "Close", "Minimize", "Maximize".
     pub automation_id: &'a str,
-    /// It is a part of a title bar (its parent is one): Close, Minimize, Maximize, Restore.
     pub in_title_bar: bool,
 }
 
-/// Whether a live element closes a window, a tab or the app, or changes the window itself: one
-/// called so ([`CLOSE_EN`], [`CLOSE_CJK`], the core's `safety.closes_by_name`), one whose
-/// automation id is `Close`, or any button of a title bar (minimizing or maximizing the window is
-/// no step of a task either). Raphael never presses one (`closes`).
 pub fn closes(element: Closer<'_>) -> bool {
     names(element.name, CLOSE_EN, CLOSE_CJK)
         || element.automation_id.eq_ignore_ascii_case("close")
         || element.in_title_bar
 }
 
-/// Whether `name` holds one of the English words as a whole word, or one of the others as it is
-/// written.
 fn names(name: &str, english: &[&str], cjk: &[&str]) -> bool {
     let text = normal(name);
     english.iter().any(|word| has_word(&text, &normal(word)))
         || cjk.iter().any(|word| text.contains(word))
 }
 
-/// What the keys or the typed text of a step would reach, read live just before they are sent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Reach {
-    /// The element with the focus is a password field.
     pub password: bool,
-    /// It is called like a sign-in, a payment field or a code ([`is_handoff_name`]).
     pub handoff: bool,
-    /// It is the element the step named, or a part of one that gives its focus to a part (the
-    /// edit field of a combo box); true when the step named none.
     pub on_target: bool,
-    /// It is a field whose text Delete and Backspace only edit: an Edit or a Document whose value
-    /// can be set.
     pub edits_text: bool,
-    /// It is called like an element that sends, submits, deletes or buys ([`is_confirm_name`]).
     pub sends: bool,
-    /// It is a box a message is written in: an Edit or a Document called so
-    /// ([`is_message_name`]).
     pub message_box: bool,
-    /// It closes a window, a tab or the app ([`closes`]).
     pub closes: bool,
 }
 
-/// What a step sends to the element with the focus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
     Keys(Chord),
-    /// Typed text, and whether it breaks a line (which is typed as Enter).
-    Text {
-        line_breaks: bool,
-    },
+    Text { line_breaks: bool },
 }
 
-/// Whether `press` may go to what it would reach, `confirmed` when the owner said yes to the
-/// step. The core judged the element the step named, or the one its look said had the focus; this
-/// holds the live focus to that judgement:
-///
-/// - never a password field (`password`), nor, unless the keys only move away from it, a sign-in,
-///   a payment field or a code (`handoff`);
-/// - only the element named, if one was (`focus` otherwise: it could not take the focus, or the
-///   focus is elsewhere, and nothing is pressed or typed: a harmless element named while the
-///   focus sits on a Send button must not press Send);
-/// - never Enter or Space (with any modifiers) on a button that closes a window, a tab or the app
-///   (`closes`), a yes or not;
-/// - without the owner's yes (`unconfirmed` otherwise), nothing that sends or deletes, judged
-///   again on the live focus, since the look the core judged by may not have known it (a window
-///   looked at in the background gets its focus back once it is in front): Enter or Space on an
-///   element called like Send, Delete or Buy ([`is_confirm_name`]), Enter in a message box, a
-///   chord that sends or deletes for good ([`Chord::always_asks`]), a line break typed (it is
-///   Enter), and keys that delete what is selected ([`Chord::deletes_items`]) anywhere but in a
-///   text field: Delete on a file in File Explorer deletes the file.
-///
-/// A yes to the step does not let keys reach another element than the one named: the owner said
-/// yes to the step the question showed.
 pub fn may_reach(reach: Reach, press: Press, confirmed: bool) -> Result<(), Failure> {
     if reach.password {
         return Err(Failure::Password);
@@ -419,7 +320,6 @@ pub fn may_reach(reach: Reach, press: Press, confirmed: bool) -> Result<(), Fail
     if reach.handoff && !moving_away {
         return Err(Failure::Handoff);
     }
-    // a button that closes is never pressed, a yes or not
     if reach.closes && matches!(press, Press::Keys(chord) if chord.presses()) {
         return Err(Failure::Closes);
     }
@@ -442,12 +342,6 @@ pub fn may_reach(reach: Reach, press: Press, confirmed: bool) -> Result<(), Fail
     }
 }
 
-/// Whether a click may go to `element` now, read live just before: the look the core judged may
-/// be older than a page that renamed the same button (Next became Submit or Delete), and it never
-/// sees an automation id or a title bar. Nothing that closes a window, a tab or the app is clicked
-/// at all (`closes`: the close keys are refused too); without the owner's yes, nothing called like
-/// an element that sends, submits, deletes or buys (`unconfirmed`: the core asks, and the model
-/// looks again).
 pub fn may_click(element: Closer<'_>, confirmed: bool) -> Result<(), Failure> {
     if closes(element) {
         return Err(Failure::Closes);
@@ -458,7 +352,6 @@ pub fn may_click(element: Closer<'_>, confirmed: bool) -> Result<(), Failure> {
     Ok(())
 }
 
-/// An executable's file name as the lists keep it: the last part of `path`, in lower case.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn exe_of(path: &str) -> String {
     path.rsplit(['\\', '/'])
@@ -468,23 +361,18 @@ pub fn exe_of(path: &str) -> String {
         .to_lowercase()
 }
 
-/// Whether Raphael never operates the app `exe` (a file name in lower case).
 pub fn is_refused(exe: &str) -> bool {
     REFUSED.contains(&exe)
 }
 
-/// Whether a top-level window of class `class` is the shell's rather than an app's.
 pub fn is_shell_class(class: &str) -> bool {
     SHELL_CLASSES.contains(&class)
 }
 
-/// The name an app goes by when its executable says none: its file name without `.exe`.
 pub fn fallback_name(exe: &str) -> String {
     exe.strip_suffix(".exe").unwrap_or(exe).to_owned()
 }
 
-/// A name of the screen or of a file, made fit to send: control characters out, runs of spaces
-/// one, cut to `limit` characters.
 pub fn clean(text: &str, limit: usize) -> String {
     let one_line: String = text
         .chars()
@@ -566,7 +454,6 @@ mod tests {
         ] {
             assert!(!is_refused(id), "{id}");
         }
-        // every entry is written as the lists keep apps: in lower case
         for exe in REFUSED {
             assert_eq!(*exe, exe.to_lowercase(), "{exe}");
         }
@@ -619,7 +506,6 @@ mod tests {
         Press::Keys(crate::computer::keys::parse_chord(text).unwrap())
     }
 
-    /// A live focus on the element named, which is no text field.
     const ON_TARGET: Reach = Reach {
         password: false,
         handoff: false,
@@ -629,12 +515,10 @@ mod tests {
         message_box: false,
         closes: false,
     };
-    /// Text on one line.
     const TEXT: Press = Press::Text { line_breaks: false };
 
     #[test]
     fn enter_or_space_on_a_live_send_button_or_in_a_message_box_needs_a_yes() {
-        // the look was of a window in the background: in front, the focus came back to Send
         let send = Reach {
             sends: true,
             ..ON_TARGET
@@ -644,7 +528,6 @@ mod tests {
             edits_text: true,
             ..ON_TARGET
         };
-        // with any modifiers: Shift+Enter or Shift+Space presses Send as Enter does
         for text in ["Enter", "Space", "Shift+Enter", "Shift+Space", "Alt+Enter"] {
             assert_eq!(
                 may_reach(send, keys(text), false),
@@ -661,11 +544,9 @@ mod tests {
             );
             assert_eq!(may_reach(message_box, keys(text), true), Ok(()));
         }
-        // Space in a message box types a space; Tab moves away from Send
         assert_eq!(may_reach(message_box, keys("Space"), false), Ok(()));
         assert_eq!(may_reach(send, keys("Tab"), false), Ok(()));
         assert_eq!(may_reach(send, keys("Ctrl+C"), false), Ok(()));
-        // typing a line break presses Enter: only with a yes, wherever it goes
         let lines = Press::Text { line_breaks: true };
         for reach in [ON_TARGET, message_box] {
             assert_eq!(may_reach(reach, lines, false), Err(Failure::Unconfirmed));
@@ -727,7 +608,6 @@ mod tests {
             named("關閉"),
             named("閉じる"),
             named("Exit"),
-            // a title bar's own buttons, whatever the app calls them
             Closer {
                 name: "",
                 automation_id: "Close",
@@ -787,7 +667,6 @@ mod tests {
 
     #[test]
     fn keys_and_text_go_only_to_the_element_named() {
-        // the element named could not take the focus, which stayed on a Send button
         let elsewhere = Reach {
             on_target: false,
             ..ON_TARGET
@@ -798,7 +677,6 @@ mod tests {
                 Err(Failure::Focus),
                 "{press:?}"
             );
-            // a yes to the step was a yes to the element named, not to what has the focus
             assert_eq!(may_reach(elsewhere, press, true), Err(Failure::Focus));
             assert_eq!(may_reach(ON_TARGET, press, false), Ok(()), "{press:?}");
         }
@@ -819,7 +697,6 @@ mod tests {
             assert_eq!(may_reach(password, press, true), Err(Failure::Password));
             assert_eq!(may_reach(sign_in, press, true), Err(Failure::Handoff));
         }
-        // keys that only move away from a sign-in may go
         assert_eq!(may_reach(sign_in, keys("Tab"), false), Ok(()));
         assert_eq!(
             may_reach(password, keys("Tab"), false),
@@ -841,15 +718,12 @@ mod tests {
             "Ctrl+Backspace",
             "Ctrl+D",
         ] {
-            // a selected file in File Explorer, a mail in a list
             assert_eq!(
                 may_reach(ON_TARGET, keys(text), false),
                 Err(Failure::Unconfirmed),
                 "{text}"
             );
             assert_eq!(may_reach(ON_TARGET, keys(text), true), Ok(()), "{text}");
-            // in a text field they edit its text (but Shift+Delete, which deletes a file for
-            // good, asks wherever it goes, as the core's question does)
             let in_text_field = may_reach(text_field, keys(text), false);
             if text == "Shift+Delete" {
                 assert_eq!(in_text_field, Err(Failure::Unconfirmed));
@@ -857,7 +731,6 @@ mod tests {
                 assert_eq!(in_text_field, Ok(()), "{text}");
             }
         }
-        // other keys on a selected file, and typed text, go as before
         for press in [keys("Left"), keys("Ctrl+C"), keys("F2"), TEXT] {
             assert_eq!(may_reach(ON_TARGET, press, false), Ok(()), "{press:?}");
         }

@@ -1,12 +1,3 @@
-/**
- * The members' mascots: one low dome with two white eyes, drawn in code. A character is that same slime in a colour
- * of its own with one or two small cues. Loop motion is
- * CSS keyed on `data-state` (slime.css); finite handovers use explicit keyframes from JS pose/timing state.
- * Nothing in script runs per animation frame: it only changes state and admits deferred strips, and turns resting eyes
- * toward the pointer once for each frame the pointer moved in.
- * Raphael is the first blue slime (`blue-plain`, members.ts `faceHTML`); the primary member wears a gold crown (crown.ts).
- * A member's `avatar` is `slime:<character>` or `slime:color:<color>`; one without a picture gets a colour from its id.
- */
 import "./slime.css";
 import { t } from "./i18n";
 import { motionStrips } from "./slime-cels";
@@ -17,10 +8,8 @@ import { currentSlimeId } from "./slime-ids";
 export type SlimeState = "idle" | "thinking" | "working" | "searching" | "computer" | "waiting" | "blocked" | "done" | "error" | "sleeping" | "arriving";
 type Hat = "witch" | "santa";
 
-/** Raphael's colour: the first blue slime's, its face (the `blue-plain` character below). */
 export const RAPHAEL_COLOR = "#3DB5FF";
 
-/** The plain slimes' colours, with clear, saturated swatches. */
 const COLORS = {
   sky: "#1EA7FD", lavender: "#905AFB", coral: "#FC2C3E", tangerine: "#F9670E", ochre: "#F69412",
   leaf: "#14C370", teal: "#13B8A3", ocean: "#1884FC", orchid: "#FB3499", charcoal: "#777777",
@@ -30,12 +19,6 @@ const COLORS = {
 export type SlimeColor = keyof typeof COLORS;
 
 
-/**
- * The shape picker puts eleven colours under the slimes (R-SLIME-PICK-01), six in the first row and five in the second,
- * and each colour holds the characters of about its hue, four across: as many as there are, nothing counts them. There is
- * no plain slime in it: a member that wears a plain one keeps it, drawn as before, and its picker opens on the colour
- * nearest its own.
- */
 const GROUPS = {
   black: { name: "slime.family.black", swatch: "#6B6977" }, brown: { name: "slime.family.brown", swatch: "#A0704A" },
   red: { name: "slime.family.red", swatch: "#F23B4F" }, orange: { name: "slime.family.orange", swatch: "#F97316" },
@@ -46,7 +29,6 @@ const GROUPS = {
 } as const;
 type ColourGroup = keyof typeof GROUPS;
 
-/** The picker's colour nearest a body colour, by its lightness and hue, for a face the picker does not offer. */
 function nearestGroup(hex: string): ColourGroup {
   const [r, g, b] = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16) / 255) as [number, number, number];
   const high = Math.max(r, g, b), low = Math.min(r, g, b), light = (high + low) / 2, span = high - low;
@@ -63,11 +45,9 @@ const BODY = "M 8 70 C 8 51 24 28 48 28 C 73 27 91 49 92 69 C 94 81 77 86 50 86 
 const fill = (path: string, color: string): string => `<path d="${path}" fill="${color}"/>`;
 const correction = (drawing: string, x = 50, y = 86): string => `<g class="slime-correction" style="--slime-origin-x:${x}px;--slime-origin-y:${y}px"><g class="slime-counterturn">${drawing}</g></g>`;
 
-/** A mark that hangs off the body follows it a moment late, about the point it is fixed at; `give` is how far it swings. Printed marks stay on the skin. */
 const loose = (marks: string, x: number, y: number, give = 1): string =>
   correction(`<g class="slime-mark" style="--mark-x:${x}px;--mark-y:${y}px;--mark-give:${give}">${marks}</g>`, x, y);
 
-// The marks several characters share.
 const ONE_HORN = "M 44 34 C 45 25 49 16 53 12 L 54 33 Q 50 37 44 34 Z";
 const TWO_HORNS = "M 32 36 C 30 28 30 20 34 14 C 37 20 40 27 41 33 Q 36 33 32 36 Z M 68 36 C 70 28 70 20 66 14 C 63 20 60 27 59 33 Q 64 33 68 36 Z";
 const SMALL_HORNS = "M 35 34 C 34 28 35 23 38 19 C 40 23 42 27 42 31 Q 38 31 35 34 Z M 65 34 C 66 28 65 23 62 19 C 60 23 58 27 58 31 Q 62 31 65 34 Z";
@@ -86,41 +66,25 @@ const star = (x: number, y: number, color: string, size = 1): string => `<path d
 const dots = (spots: readonly (readonly [number, number, number])[]): string => spots.map(([x, y, r]) => `M ${x - r} ${y} a ${r} ${r} 0 1 0 ${2 * r} 0 a ${r} ${r} 0 1 0 ${-2 * r} 0 Z`).join(" ");
 const BLUSH = `<ellipse cx="28" cy="64" rx="5" ry="3" fill="#F59AB4" opacity="0.75"/><ellipse cx="72" cy="64" rx="5" ry="3" fill="#F59AB4" opacity="0.75"/>`;
 const BEARD = "M 29 66 Q 40 70 50 65 Q 60 70 71 66 Q 68 79 59 81 L 50 86 L 41 81 Q 32 79 29 66 Z";
-/** A white mask over the face with ink scrolls round the eyes, a smile and a red seal, 85% as wide as the body's face: the live eyes do not show through it (`masked`). */
 const SPIRIT_MASK = `<g transform="translate(50 0) scale(0.85 1) translate(-50 0)">` +
   fill("M19 51 C19 36 32 28 50 29 C69 28 81 37 81 51 C81 66 65 79 52 82 Q50 83 48 82 C33 78 19 65 19 51Z", "#F8F3E9") +
   fill("M28 34 Q31 37 37 41 Q43 46 39 49 Q31 51 35 55 Q37 59 39 61 Q32 58 31 54 Q29 50 35 48 Q40 47 37 44 Q31 39 28 34Z M72 34 Q69 37 63 41 Q57 46 61 49 Q69 51 65 55 Q63 59 61 61 Q68 58 69 54 Q71 50 65 48 Q60 47 63 44 Q69 39 72 34Z M21 60 Q29 57 35 62 Q50 74 65 62 Q71 57 79 60 Q73 60 70 63 Q73 66 70 71 Q71 66 67 64 Q51 77 34 65 Q30 65 29 71 Q27 66 30 62 Q27 60 21 61Z", "#635866") +
   fill("M46.8 56 A3.2 3.2 0 1 0 53.2 56 A3.2 3.2 0 1 0 46.8 56Z", "#C84247") + "</g>";
-/** A scarf round the lower right, its end hanging. */
 const SCARF_END = "M 58 72 Q 72 75 83 66 Q 86 72 79 76 Q 86 78 89 85 Q 79 85 72 79 Q 65 79 58 76 Z";
-/**
- * A ponytail tied at the back of the head: it swings up and out over one side of the dome and hangs down beside it, a
- * lighter strand along it, and the band that ties it shows where it leaves the head.
- */
 const TAIL = {
   right: "M 63 31 Q 70 17 82 16 Q 93 17 95 30 Q 96 42 90 53 Q 92 40 86 32 Q 80 26 72 30 Q 68 32 66 35 Z",
   left: "M 37 31 Q 30 17 18 16 Q 7 17 5 30 Q 4 42 10 53 Q 8 40 14 32 Q 20 26 28 30 Q 32 32 34 35 Z",
 } as const;
 const TAIL_SHINE = { right: "M 70 24 Q 80 19 88 24 Q 80 21 71 26 Z", left: "M 30 24 Q 20 19 12 24 Q 20 21 29 26 Z" } as const;
 const TAIL_TIE = { right: [65, 32], left: [35, 32] } as const;
-/** The ponytail behind the slime, on `side`: its hair, then its shine. */
 const ponytail = (side: "left" | "right", hair: string, shine: string): string =>
   loose(fill(TAIL[side], hair) + fill(TAIL_SHINE[side], shine), TAIL_TIE[side][0], TAIL_TIE[side][1], 0.6);
-/** The band that ties it, worn over the head's outline. */
 const tailTie = (side: "left" | "right", color: string): string => `<circle cx="${TAIL_TIE[side][0]}" cy="${TAIL_TIE[side][1]}" r="3.2" fill="${color}"/>`;
-/** A small black ribbon tied at the chest, under the face. */
 const CHEST_RIBBON = "M 50 75 L 42 70 L 42 80 Z M 50 75 L 58 70 L 58 80 Z";
-/** The eye a half mask leaves bare, painted where the live right eye stands at rest (they are hidden under any mask). */
 const BARE_RIGHT_EYE = `<rect x="53.3" y="43.6" width="7.5" height="9.2" rx="3.75" fill="#FFFFFF"/>`;
 
 type Face = { group: ColourGroup; color: string; back?: string; marks?: string; masked?: boolean };
 
-/**
- * Each character: its colour, and on the same body what tells them: horns, a hat or an accessory, as many marks as that
- * takes, none over the eyes. Hair is never drawn over the body: only a ponytail, a bun, a tuft or strands beside the dome. The interface gives them no names. The
- * keys are stable so existing members keep their face; the first set leads each colour in its own order, and a new
- * character is one more entry under its colour (nothing counts them).
- */
 const CHARACTERS = {
   "blue-plain": { group: "blue", color: RAPHAEL_COLOR },
   "horn-lavender": { group: "purple", color: COLORS.lavender, marks: loose(fill(ONE_HORN, "#363140"), 49, 34) },
@@ -174,7 +138,6 @@ const CHARACTERS = {
   },
   "wings-yellow": { group: "yellow", color: "#FFC83D", back: loose(`<path d="M 16 54 C 2 48 -2 28 6 16 C 16 20 24 34 27 44 Z M 84 54 C 98 48 102 28 94 16 C 84 20 76 34 73 44 Z" fill="#F6C7DC"/>`, 50, 44, 0.3) },
 
-  // Black
   panda: { group: "black", color: "#4E4658",
     back: ponytail("right", "#17151C", "#3A3542"),
     marks: tailTie("right", "#F28C38") + fill(SCARF_END, "#CFE3EA") + fill("M 66 76 Q 74 77 80 72 L 81 74 Q 75 79 67 78 Z", "#A3C6D3") +
@@ -209,7 +172,6 @@ const CHARACTERS = {
       fill("M 25 48 Q 13 46 8 38 Q 14 40 18 37 Q 20 43 28 45 Z M 75 48 Q 87 46 92 38 Q 86 40 82 37 Q 80 43 72 45 Z", "#C9C6D6"), 50, 44, 0.3),
   },
 
-  // Brown
   "bear-ears": { group: "brown", color: "#9A6B48",
     marks: fill(BEARD, "#4A3A30") + fill("M 22 66 L 29 64 L 31 86 L 24 86 Z M 78 66 L 71 64 L 69 86 L 76 86 Z", "#6B4A32") + fill(dots([[27, 72, 1.6], [73, 72, 1.6]]), "#D6A14A"),
   },
@@ -236,7 +198,6 @@ const CHARACTERS = {
       `<circle cx="72" cy="77" r="5" fill="#E8C14E"/><circle cx="72" cy="77" r="2.4" fill="#C9A23A"/>`,
   },
 
-  // Red
   "demon-wings": { group: "red", color: "#C42A3E",
     back: loose(fill(BAT_WINGS, "#2A1D25") + fill("M 25 48 L 12 32 L 14 54 L 21 50 Z M 75 48 L 88 32 L 86 54 L 79 50 Z", "#4A2A36"), 50, 46, 0.3),
   },
@@ -253,7 +214,6 @@ const CHARACTERS = {
   },
   "oni-red": { group: "red", color: "#D04A3E", back: loose(fill("M 72 36 Q 86 30 90 42 Q 92 52 84 60 Q 84 49 77 44 Z", "#4A2E36"), 76, 38, 0.6), marks: loose(fill(SMALL_HORNS, "#3A2A30"), 50, 33, 0.4) },
 
-  // Orange
   astronaut: { group: "orange", color: "#E99335",
     back: ponytail("right", "#F5D06A", "#FFF0B8"),
     marks: tailTie("right", "#241C1C") + loose(fill(BOW, "#241C1C") + `<circle cx="50" cy="72" r="3" fill="#F6E3B0"/>`, 50, 72, 0.8),
@@ -287,7 +247,6 @@ const CHARACTERS = {
       fill("M 68 80 L 84 62 L 87 64 L 71 82 Z", "#C99A63") + fill("M 66 76 L 74 82 L 72 84 L 64 78 Z", "#7A4A2A"),
   },
 
-  // Yellow
   thunder: { group: "yellow", color: "#E6B42E", marks: loose(fill(TWO_HORNS, "#4A3A2A"), 50, 34, 0.4) + fill("M 46 63 H 55 L 52 69 H 60 L 46 83 L 49 74 H 41 Z", "#FFF6D0") },
   paladin: { group: "yellow", color: "#EFC85A",
     back: ponytail("right", "#FFF0B8", "#FFFFFF"),
@@ -311,7 +270,6 @@ const CHARACTERS = {
       fill("M 63 61 L 74 57 L 76 63 L 65 67 Z", "#FFE3C4") + fill(dots([[68, 62, 0.9], [71, 61, 0.9]]), "#D9A27A"),
   },
 
-  // Green
   "fairy-wings": { group: "green", color: "#3EA36A",
     marks: loose(fill("M 34 32 Q 28 20 36 16 Q 40 24 38 32 Z M 50 28 Q 46 14 52 10 Q 58 16 54 28 Z M 66 32 Q 72 20 64 16 Q 60 24 62 32 Z", "#A6E28A"), 50, 28, 0.4) +
       fill("M 14 66 Q 20 60 24 66 Q 28 72 34 70 Q 28 76 22 72 Q 18 70 14 72 Z", "#2E7D4F") + `<circle cx="78" cy="70" r="3" fill="#FFFFFF"/><circle cx="78" cy="70" r="1.4" fill="#F5C842"/>`,
@@ -327,7 +285,6 @@ const CHARACTERS = {
       fill("M 25 42 Q 50 30 75 42 L 75 46 Q 50 34 25 46 Z", "#6B3FA0") + fill(dots([[8, 22, 3.2], [92, 22, 3.2]]), "#F5C842"), 50, 36, 0.4),
   },
 
-  // Teal
   "dragon-ice": { group: "teal", color: "#7CCFE0",
     marks: loose(fill("M 32 35 L 35 24 L 42 30 L 50 17 L 58 30 L 65 24 L 68 35 Z", "#EFFBFF"), 50, 32, 0.3) +
       fill("M 76 74 L 77 71 L 78 74 L 81 75 L 78 76 L 77 79 L 76 76 L 73 75 Z M 22 78 L 23 76 L 24 78 L 26 79 L 24 80 L 23 82 L 22 80 L 20 79 Z", "#FFFFFF"),
@@ -354,7 +311,6 @@ const CHARACTERS = {
       fill(dots([[24, 70, 2], [30, 77, 1.6], [76, 70, 2], [70, 77, 1.6]]), "#7FC8D6"),
   },
 
-  // Blue
   "wizard-cap": { group: "blue", color: "#4A6CD6",
     marks: fill(HOOD, "#2C3E7A") + `<circle cx="50" cy="68" r="3.2" fill="#D6A14A"/>` + fill("M 72 84 L 82 62 L 84 63 L 74 85 Z", "#8A6A44") + star(83, 60, "#FFE35A", 0.9),
   },
@@ -363,7 +319,6 @@ const CHARACTERS = {
       fill("M 12 68 Q 15 57 28 59 L 33 66 L 29 75 Q 19 76 13 72 Z M 67 66 L 72 59 Q 85 57 88 68 L 87 72 Q 81 76 71 75 Z", "#C9D2DE"),
   },
 
-  // Purple
   candle: { group: "purple", color: "#8B6BB0",
     marks: loose(fill("M 38 32 L 40 12 Q 50 4 60 12 L 62 32 Q 50 29 38 32 Z", "#F1EBDD") + fill("M 48 13 H 52 V 17 H 56 V 21 H 52 V 27 H 48 V 21 H 44 V 17 H 48 Z", "#D6A14A"), 50, 30, 0.4),
   },
@@ -375,7 +330,6 @@ const CHARACTERS = {
   "maid-apron": { group: "purple", color: "#6E4E8E", marks: fill("M 14 70 Q 18 52 30 56 L 36 66 Z M 86 70 Q 82 52 70 56 L 64 66 Z", "#2A1E36") + fill(GEM, "#C8364E") },
   snow: { group: "purple", color: "#A070C8", marks: loose(fill(SMALL_HORNS, "#2E2240"), 50, 33, 0.4) + fill("M 50 70 L 54 75 L 50 81 L 46 75 Z", "#5A2E7A") },
 
-  // Pink
   "fairy-flower": { group: "pink", color: "#E07BB0",
     back: loose(fill(SOFT_WINGS, "#FCE8F1") + fill("M 25 48 Q 13 46 9 38 Q 15 40 18 37 Q 20 43 28 45 Z M 75 48 Q 87 46 91 38 Q 85 40 82 37 Q 80 43 72 45 Z", "#F2C2D8"), 50, 46, 0.3),
     marks: loose(fill("M 48 30 Q 44 16 52 10 Q 54 20 56 30 Z", "#FFFFFF"), 52, 29, 0.5),
@@ -394,7 +348,6 @@ const CHARACTERS = {
     marks: loose(fill(dots([[31, 30, 3.2], [36, 33, 3.2], [34, 38, 3.2], [28, 38, 3.2], [26, 33, 3.2]]), "#FFFFFF") + `<circle cx="31" cy="34.5" r="2.2" fill="#F5C842"/>`, 31, 34, 0.5),
   },
 
-  // Gray
   "dragon-storm": { group: "gray", color: "#D9D5E3",
     back: loose(fill(BAT_WINGS, "#3A2E46") + fill("M 25 48 L 12 32 L 14 54 L 21 50 Z M 75 48 L 88 32 L 86 54 L 79 50 Z", "#5A4A6E"), 50, 46, 0.3),
     marks: loose(fill("M 32 32 L 23 26 L 24 37 Z M 32 32 L 41 26 L 40 37 Z", "#2A2236") + `<circle cx="32" cy="32" r="2.6" fill="#C8364E"/>`, 32, 32, 0.5) +
@@ -416,28 +369,12 @@ const CHARACTERS = {
 } as const satisfies Record<string, Face>;
 export type SlimeCharacter = keyof typeof CHARACTERS;
 
-// ---------- the crown of the primary member ----------
-
-/**
- * One gold shape, no gem and no shine, drawn once on a slime. Its points are worked out into the drawing's own units
- * (crownMark below) and written as plain coordinates: the crown carries no `transform` of its own, since an engine that
- * reads a nested transform about the wrong origin set the crown down far from the head, beside the body.
- */
 const CROWN_GOLD = "#F6C141";
-/** The crown as drawn upright with its base's middle at (50, 30): the outline, with the points at its tips. */
 const CROWN_OUTLINE = [[37, 32.4], [36.2, 18], [43.6, 23.8], [50, 14.2], [56.4, 23.8], [63.8, 18], [63, 32.4]] as const;
 const CROWN_BASE_CONTROL = [50, 28] as const;
 const CROWN_TIPS = [[36.2, 17.2, 2.4], [50, 13.2, 2.6], [63.8, 17.2, 2.4]] as const;
 type CrownSpot = readonly [x: number, y: number, turn: number, size: number];
-/**
- * Stuck on the outline from outside, not worn: its base sits square to the edge line without sinking into the body, on the upper right where the dome slopes 30 degrees. Each spot is a point of the outline
- * moved 0.7 out along its normal.
- */
 const CROWN_EDGE: CrownSpot = [71.6, 33.7, 30, 0.62];
-/**
- * A character whose own marks are there gets a spot of its own: two horns hold it upright between them, the cornflower mask and the green goggles push it down the edge, the charcoal streaks to the left, and the star
- * wolf's ears and the yellow wings to the top. One horn in the middle leaves the edge free.
- */
 const CROWN_SPOTS: Partial<Record<SlimeCharacter, CrownSpot>> = {
   "horns-red": [50, 27.8, 0, 0.55], "horns-blue": [50, 27.8, 0, 0.55], "small-horns-pink": [50, 27.9, 0, 0.5],
   "mask-cornflower": [79.5, 40.1, 46, 0.6], "goggles-green": [81.7, 42.6, 50, 0.58], "streaks-charcoal": [28.4, 32.9, -32, 0.6],
@@ -450,14 +387,8 @@ const CROWN_SPOTS: Partial<Record<SlimeCharacter, CrownSpot>> = {
   "ranger-hood": [81.7, 42.6, 50, 0.55], "dragon-ember": [81.7, 42.6, 50, 0.55], "fairy-wings": [81.7, 42.6, 50, 0.55],
   "autumn-leaf": [28.4, 32.9, -32, 0.6], "cherry-blossom": [28.4, 32.9, -32, 0.6],
 };
-/** Where the crown of `slime` stands on its drawing. */
 export const crownSpotOf = (slime: Slime): CrownSpot => ("character" in slime && CROWN_SPOTS[slime.character]) || CROWN_EDGE;
 const unit = (value: number): string => String(+value.toFixed(2));
-/**
- * The crown, placed on its spot in the drawing's units. It swings a moment after the body about its base like horns do
- * (`loose`), and it is not part of the dark rim: gold stands out from any page on its own, and a second copy of it
- * behind the first showed as a second crown wherever the two were not drawn alike.
- */
 function crownMark(slime: Slime): string {
   const [x, y, turn, size] = crownSpotOf(slime);
   const cos = Math.cos(turn * Math.PI / 180) * size, sin = Math.sin(turn * Math.PI / 180) * size;
@@ -474,37 +405,29 @@ const COLOR_IDS = Object.keys(COLORS) as SlimeColor[];
 const isCharacter = (id: string): id is SlimeCharacter => id in CHARACTERS;
 const isColor = (id: string): id is SlimeColor => id in COLORS;
 
-/** The colours a member with no choice of its own is given. */
 const DEFAULT_COLORS = COLOR_IDS.filter(color => color !== "charcoal");
 
-/** What earlier builds stored: colours of the first set, and costumes since made characters or gone. */
 const OLD_COLORS: Record<string, SlimeColor> = { azure: "sky", mint: "teal", sunny: "ochre", coral: "coral", rose: "orchid", lilac: "lavender", slate: "charcoal", fox: "tangerine", sprout: "leaf", crown: "ochre" };
 
-/** Who a slime is: a character, or a plain slime of a colour. */
 export type Slime = { character: SlimeCharacter } | { color: SlimeColor };
 
 export function parseSlime(avatar: string | null | undefined): Slime | null {
   if (!avatar?.startsWith("slime:")) return null;
   const [first = "", second] = avatar.slice(6).split(":");
-  // A face stored under an old id is the same face under its new one (slime-ids.ts).
   const character = isCharacter(first) ? first : currentSlimeId(first);
   if (isCharacter(character)) return { character };
-  // `<shape>:<color>` was the build before characters: the colour survives the shape.
   if (second !== undefined) return isColor(second) ? { color: second } : null;
   return first in OLD_COLORS ? { color: OLD_COLORS[first]! } : null;
 }
 
 export const isSlimeAvatar = (avatar: string | null | undefined): boolean => parseSlime(avatar) !== null;
 const defaultColor = (id: number): SlimeColor => DEFAULT_COLORS[Math.abs(id) % DEFAULT_COLORS.length]!;
-/** What a member without a choice of its own shows, which the picture menu starts from. */
 export const defaultSlimeAvatar = (id: number): string => `slime:color:${defaultColor(id)}`;
-/** The colour of a member's slime, for what stands for that member elsewhere: its chips on the calendar. */
 export function slimeColorOf(member: { id: number; avatar?: string | null }): string {
   const slime = parseSlime(member.avatar) ?? { color: defaultColor(member.id) };
   return "character" in slime ? CHARACTERS[slime.character].color : COLORS[slime.color];
 }
 
-/** The hat of the season, on a plain slime: a character is recognised by its head. */
 export function seasonalHat(now: Date = new Date()): Hat | null {
   const month = now.getMonth() + 1, day = now.getDate();
   if ((month === 10 && day >= 24) || (month === 11 && day === 1)) return "witch";
@@ -518,8 +441,6 @@ const HATS: Record<Hat, string> = {
     fill("M 25 30 Q 47 26 67 31 Q 71 35 67 39 Q 47 35 25 39 Q 21 35 25 30 Z M 84 27 A 6 6 0 1 1 72 27 A 6 6 0 1 1 84 27 Z", "#FFF5E7"),
 };
 
-// The eyes carry the character at 40 px, so they are drawn larger than the sheets, about their own middle; a hat clears them.
-// A strip's eyes wear the same face from slime.css (.slime-loop-eyes), as a move and a scale.
 const FACE_SCALE = "translate(49.5 48) scale(1.25) translate(-49.5 -48)";
 
 const HAT_LIFT = -4;
@@ -530,58 +451,36 @@ function strips(state: SlimeState, drawing: {back: string; worn: string}): [stri
   return loopState(state) ? motionStrips(state,BODY,eyePath(state),drawing.back,drawing.worn) : ['',''];
 }
 
-/**
- * `moving` is the one switch of motion.
- * A slime drawn without it is a picture: the resting pose of its drawing (idle, or sleeping for a member that has been
- * silent for a day) with no strips, no clock, no motion variables and no state a handover could change, so it costs the
- * page nothing: nothing observes it and no event reaches it. Only the member list's rows and the conversation's thinking
- * line pass `moving`.
- */
 export interface SlimeDrawing { now?: Date; state?: SlimeState; delay?: number; tempo?: number; since?: number; member?: number; crown?: boolean; moving?: boolean }
 
-/** The shared vector surface; `slimeFaceHTML` supplies the member's fixed avatar box. */
 export function slimeSVG(slime: Slime, { now = new Date(), state = "idle", delay = 0, tempo = 1, since, member, crown = false, moving = false }: SlimeDrawing = {}): string {
   hearThePointer();
   const look: Pick<Face, "color" | "back" | "marks" | "masked"> = "character" in slime ? CHARACTERS[slime.character] : { color: COLORS[slime.color] };
-  // The primary member wears the crown in any season: a plain slime's hat gives way to it.
   const hat = "character" in slime || crown ? null : seasonalHat(now);
   const dressed = (look.marks ?? "") + (hat ? loose(`<g transform="translate(0 ${HAT_LIFT})">${HATS[hat]}</g>`, 50, 30, 0.6) : "");
   const worn = dressed + (crown ? crownMark(slime) : "");
   const maskAttribute = (look.masked ? ' data-slime-mask=""' : "") + (isDark(look.color) ? ' data-slime-dark=""' : "");
-  // A dark slime stands on a light silhouette of itself (its body, hair, horns, wings and hat) one stroke wider all round, drawn
-  // first and shown only in the dark theme (slime.css `.slime-rim`): the rim is its whole outline, and no filter is needed.
-  // A brighter slime that wears something dark (black horns, dark wings, a dark band) gets the same rim round what it wears
-  // alone: behind the body, only what stands out of it shows the line.
   const darkBody = isDark(look.color), darkWear = !darkBody && wearsDark(`${look.back ?? ''}${dressed}`);
-  // The crown is left out of it: it is the marker of the chief and is drawn once.
   const rim = darkBody ? `<g class="slime-rim">${look.back ?? ''}${correction(`<path d="${BODY}"/>`)}${dressed}</g>`
     : darkWear ? `<g class="slime-rim">${look.back ?? ''}${dressed}</g>` : '';
-  // The rim is in the resting picture only: in the strips of a moving slime it would be drawn again in every cel (R-PERF-01),
-  // so there a dark body keeps a stroke of its own instead (slime.css `.slime-cel-body`).
   const back = rim + (look.back ?? '');
   const key = `${look.back ?? ''}|${worn}`;
   let drawingId = drawingIds.get(key);
   if (!drawingId) { drawingId=String(drawings.size);drawingIds.set(key,drawingId);drawings.set(drawingId,{back:look.back ?? '',worn}); }
-  // The picture of a slime keeps only the pose a state gives without moving: asleep, or at rest.
   if (!moving) state = state === "sleeping" ? "sleeping" : "idle";
   const [bodyStrip,eyeStrip] = moving ? strips(state,drawings.get(drawingId)!) : ['',''];
-  // Each member glances to its own side at rest; neighbours in a list look different ways.
   const aside = member !== undefined && Math.abs(member) % 2 === 1 ? 3 : -3;
   const body = `<g class="slime-press"><g class="slime-settle"><g class="slime-counterturn"><g class="slime-motion">` +
     (back ? `<g class="slime-back">${back}</g>` : "") + correction(`<path d="${BODY}" fill="var(--slime-color)" class="slime-body"/>`) + `<g class="slime-marks">${worn}</g>` +
     `<g class="slime-face" transform="${FACE_SCALE}"><g class="slime-follow"><g class="slime-look"><g class="slime-counterturn"><g class="slime-gaze" fill="none" stroke="#fff" stroke-linecap="round"><path class="slime-eyes" d="${eyePath(state)}"/></g></g></g></g></g>` +
     `</g></g></g></g>`;
-  // A picture has no clock, no member to hand over to and no motion variables; `data-slime-still` names whose it is for patchHTML.
   if (!moving) return `<span class="slime-surface"${maskAttribute} data-slime-still="${member ?? ''}" data-slime-drawing="${drawingId}" data-slime-reuse="${drawingId}:${look.color}:still:${member ?? ''}" data-state="${state}" aria-hidden="true" style="--slime-color:${look.color}"><svg class="slime" viewBox="4 11 92 92" data-state="${state}" aria-hidden="true" focusable="false" style="--slime-color:${look.color};--slime-aside:${aside}px">${body}</svg></span>`;
   return `<span class="slime-surface"${maskAttribute} data-slime-drawing="${drawingId}" data-slime-reuse="${drawingId}:${look.color}:${tempo}:${member ?? ''}" data-state="${state}" aria-hidden="true" style="--slime-color:${look.color};--slime-delay:${delay}ms;--slime-tempo:${tempo}">${bodyStrip}<svg class="slime" viewBox="4 11 92 92" data-slime-mounted="${performance.now()}" data-state="${state}"${member === undefined ? "" : ` data-slime-member="${member}"`} aria-hidden="true" focusable="false" style="--slime-color:${look.color};--slime-delay:${delay}ms;--slime-tempo:${tempo};--slime-aside:${aside}px${since === undefined ? "" : `;--slime-since:${since}ms`}">` +
     body + `</svg>${eyeStrip}</span>`;
 }
 
-// ---------- under the pointer ----------
-
 let hearing = false;
 
-/** Whether a body colour is dark enough to sink into the dark theme's page (relative luminance under 0.1). */
 export function isDark(hex: string): boolean {
   const channel = (at: number): number => {
     const value = parseInt(hex.slice(at, at + 2), 16) / 255;
@@ -590,17 +489,10 @@ export function isDark(hex: string): boolean {
   return /^#[0-9a-f]{6}$/i.test(hex) && 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5) < 0.1;
 }
 
-/** Whether drawn marks hold a dark colour that would sink into the dark theme's page. */
 const wearsDark = (marks: string): boolean => [...marks.matchAll(/fill="(#[0-9A-Fa-f]{6})"/g)].some(([, hex]) => isDark(hex!));
 
-/** How far a resting slime's eyes go toward the pointer, in the drawing's units (the glance aside is 3). */
 export const GAZE_REACH = { x: 3.5, y: 3 } as const;
 
-/**
- * Where a slime's eyes look for a pointer at (`dx`, `dy`) from its middle, on a slime `size` wide: toward it, reaching
- * as far as they go once the pointer is `reach` slimes away (two by default; half a slime for a face whose own button the
- * pointer is on, so it follows the pointer across that button).
- */
 export function gazeToward(dx: number, dy: number, size: number, reach = 2): { x: number; y: number } {
   const distance = Math.hypot(dx, dy);
   if (distance === 0 || size <= 0) return { x: 0, y: 0 };
@@ -609,19 +501,11 @@ export function gazeToward(dx: number, dy: number, size: number, reach = 2): { x
   return { x: round((dx / distance) * GAZE_REACH.x * strength), y: round((dy / distance) * GAZE_REACH.y * strength) };
 }
 
-/** Where a face looks only while the pointer is on its own button: the member list (its rows and pinned tiles) and the slime pickers. */
 const HOVER_PLACES = ".mb-item, .mb-pinned, .mb-slime-characters";
 
 let pointer: { x: number; y: number; target: Element | null } | null = null;
 let gazeFrame = 0;
 
-/**
- * The resting faces on screen look at the pointer (slime.css `[data-slime-gazing]`). Anywhere in the window a face follows
- * it; in the member list and a picker a face follows it only while the pointer is on that face's own button (its row, its
- * tile, its choice), so the owner sees which one is under it, and is as before once the pointer leaves. The script runs
- * only when the pointer moves, at most once a frame; when it leaves the window or a touch takes over, every face glances
- * aside again.
- */
 function gaze(): void {
   gazeFrame = 0;
   for (const surface of document.querySelectorAll<HTMLElement>(".slime-surface:not([data-offscreen])")) {
@@ -643,17 +527,11 @@ function gaze(): void {
 }
 
 function lookAgain(next: { x: number; y: number; target: Element | null } | null): void {
-  // No pointer before and none now: every face already glances aside.
   if (next === null && pointer === null) return;
   pointer = next;
   if (!gazeFrame) gazeFrame = requestAnimationFrame(gaze);
 }
 
-/**
- * Under the pointer a slime does not wiggle any more: a resting face follows the pointer with its eyes, in the member list
- * and a picker only while the pointer is on its own button, and glances aside when there is no pointer (slime.css). Here
- * the following, and the end of a handover.
- */
 function hearThePointer(): void {
   if (hearing || typeof document === "undefined") return;
   hearing = true;
@@ -667,13 +545,11 @@ function hearThePointer(): void {
       const svg=(event.target as Element).closest<SVGElement>('svg.slime');
       if(!svg)return;
       const clock=clockOf(svg);
-      // The vector keeps its moving pose until the strips it makes way for are in and shown (mountSlice ends the moment then).
       if(!clock.mounting && !clock.pending)endTransition(svg);
     }
   });
 }
 
-/** The vector stops standing in for the strips: its animations and their delays go, and the strips (shown by then) are what is seen. */
 function endTransition(svg: SVGElement): void {
   delete svg.dataset.transitioning;
   for (const part of svg.querySelectorAll<SVGElement>('[style]')) part.style.removeProperty('animation-delay');
@@ -686,16 +562,13 @@ interface SlimeClock {
   sampled: boolean; transitionUntil: number;
   reveal?: Animation;
   surface: HTMLElement; drawingKey: string; drawing?: { back: string; worn: string }; pending: boolean;
-  /** The strips being put in, a slice a frame; a newer state or a redraw drops them. */
   mounting?: Mounting;
   settle: SVGElement; look: SVGElement; motion: SVGElement; gaze: SVGElement; eyes: SVGElement;
   marks: { part: SVGElement; bridge: SVGElement; give: number }[];
 }
 const clocks = new WeakMap<SVGElement, SlimeClock>();
-/** Hydrate once at mount; subsequent handovers only consult the JS clock and cached parts. */
 function clockOf(svg: SVGElement): SlimeClock {
   let clock = clocks.get(svg);
-  // A clock belongs to the drawing it was made for: one carried into another face is made again (ui.ts patchHTML).
   if (clock && clock.surface === svg.parentElement && clock.drawingKey === (clock.surface.dataset.slimeDrawing ?? '')) return clock;
   const surface = svg.parentElement!;
   const drawingKey = surface.dataset.slimeDrawing ?? '';
@@ -715,38 +588,28 @@ function clockOf(svg: SVGElement): SlimeClock {
   return clock;
 }
 
-// ---------- what each member is doing ----------
-
 const activity = new Map<number, SlimeState>();
 const labels = new Map<number, string>();
 const resting = new Map<number, SlimeState>();
 const fleeting = new Map<number, ReturnType<typeof setTimeout>>();
-/** When each member's state began, so that a redraw in the middle of a moment carries on instead of starting it again. */
 const began = new Map<number, number>();
 
-/** Long enough without a word and it dozes off. */
 const SLEEP_AFTER_MS = 24 * 60 * 60 * 1000;
 const FLEETING_MS: Partial<Record<SlimeState, number>> = { done: 2000, arriving: 1200 };
 
-/** The states the core tells (`member.activity`). */
 const LIVE_STATES: readonly string[] = ["thinking", "working", "searching", "computer", "waiting", "blocked", "done", "error"];
 
-/** The header's status light follows what members are doing (status-light.ts): a change is told once, after it is made. */
 const tellActivity = (): void => { if (typeof window !== "undefined") window.dispatchEvent(new Event("slime-activity")); };
-/** What each member is doing now, as the core last said: live states only, none for a member at rest. */
 export const liveStates = (): ReadonlyMap<number, SlimeState> => activity;
 
-/** `crowned` says it outright for a slime that is not in a roster yet (the guide's first one, who will be the chief). */
 interface SlimeFacts { id: number; waiting?: boolean; last_at?: number | null; crowned?: boolean }
 
-/** What a member's own row says, for when it is doing nothing: an answer it waits for, or sleep after a long silence. */
 function restingState(member: SlimeFacts, now: number): SlimeState {
   if (member.waiting) return "blocked";
   const last = member.last_at ?? NaN;
   return Number.isFinite(last) && now - last > SLEEP_AFTER_MS ? "sleeping" : "idle";
 }
 
-/** Poses follow the same keyframes and clock as the CSS strips, without asking layout or style. */
 function statePose(clock: SlimeClock, kind: 'body' | 'eyes' | 'mark', now: number, give = 1): DOMMatrix {
   const state = clock.state, elapsed = now - clock.mounted;
   let pose;
@@ -754,12 +617,10 @@ function statePose(clock: SlimeClock, kind: 'body' | 'eyes' | 'mark', now: numbe
     const loop = LOOPS[state], period = (kind === 'eyes' ? loop.eyes : kind === 'mark' && state === 'thinking' ? 3.6 : loop.body) * clock.tempo * 1000;
     const lag = kind === 'mark' ? state === 'thinking' ? 140 : state === 'searching' ? 120 : 0 : 0;
     const phase = Math.max(0, elapsed - clock.delay - lag) / period;
-    // Small avatars display sampled poses (about 24 a second), with independently timed eyes and props.
     const cels = celsOf(state, kind);
     const sampled = clock.sampled && now >= clock.transitionUntil ? Math.floor(((phase % 1) + 1) % 1 * cels) / cels : phase;
     pose = sample(`slime-${state}-${kind === 'eyes' ? 'gaze' : kind}`, sampled, kind === 'eyes' ? loop.gaze : loop.ease);
     if (state === 'blocked' && kind === 'eyes') pose.translate = [0, -6];
-    // The deflate of slime.css (`slime-error-body`: scale 1 to 1.08 .62 over 1.6s, ease-out): a slime that has only just failed is still whole.
     if (state === 'error' && kind === 'body') { const deflated = easing('ease-out', Math.min(1, Math.max(0, (elapsed - clock.since) / 1600))); pose.scale = [1 + .08 * deflated, 1 - .38 * deflated]; }
   } else if (state === 'done' || state === 'arriving') {
     const duration = state === 'done' ? 1900 : 1200;
@@ -778,7 +639,6 @@ function bridgePose(part: SVGElement, now: number): DOMMatrix {
   return new DOMMatrix().translate(x! * amount, y! * amount).rotate(angle! * amount)
     .scale(1 + (wide! - 1) * amount, 1 + (high! - 1) * amount).rotate(counter! * amount);
 }
-/** A finite bridge uses explicit keyframes, so starting it needs no forced style flush. */
 function startFrom(part: SVGElement, pose: DOMMatrix, now: number, duration = 320): void {
   for (const animation of settling.get(part)?.animations ?? []) animation.cancel();
   settling.delete(part);
@@ -788,8 +648,6 @@ function startFrom(part: SVGElement, pose: DOMMatrix, now: number, duration = 32
   const e = (pose.a + pose.d) / 2, f = (pose.a - pose.d) / 2, g = (pose.b + pose.c) / 2, h = (pose.b - pose.c) / 2;
   const q = Math.hypot(e, h), r = Math.hypot(f, g), first = Math.atan2(g, f), second = Math.atan2(h, e);
   const values = [pose.e, pose.f, (first + second) / 2 * 180 / Math.PI, q + r, q - r, (second - first) / 2 * 180 / Math.PI];
-  // Animate native transform properties rather than custom properties. The latter
-  // require main-thread style resolution on every tick of a finite handover.
   const from = { translate: `${values[0]}px ${values[1]}px`, rotate: `${values[2]}deg`, scale: `${values[3]} ${values[4]}` };
   const to = { translate: '0px 0px', rotate: '0deg', scale: '1 1' };
   part.classList.add('slime-in-between');
@@ -797,7 +655,7 @@ function startFrom(part: SVGElement, pose: DOMMatrix, now: number, duration = 32
   const counter = part.firstElementChild as SVGElement;
   const animations = typeof part.animate === 'function' ? [part.animate([from,to], options),
     counter.animate([{rotate: `${values[5]}deg`},{rotate:'0deg'}], options)] : [];
-  for (const animation of animations) void animation.finished.catch(() => { /* A newer state interrupts this finite bridge. */ });
+  for (const animation of animations) void animation.finished.catch(() => { });
   const bridge = { values, started: now, duration, animations };
   settling.set(part, bridge);
   if (animations[0]) animations[0].onfinish = () => {
@@ -806,17 +664,14 @@ function startFrom(part: SVGElement, pose: DOMMatrix, now: number, duration = 32
   };
 }
 
-// Keep parsed geometry bounded; colour and animation phase belong to each clone.
 const celTemplates = new Map<string, HTMLTemplateElement>();
 const CEL_TEMPLATE_LIMIT = 16;
-/** The slime takes `state` and the strips drawn for it. */
 function enter(svg: SVGElement, state: SlimeState, visible = true): void {
   const clock = clockOf(svg), surface = clock.surface;
   clock.mounting = undefined;
   if (clock.state !== state) {
     svg.dataset.state = svg.dataset.moved = state;
     surface.dataset.state = state;
-    // The new state's eyes are the drawing's own as well: WebKit has no CSS `d`, so it changes them here, at once.
     clock.eyes.setAttribute('d', eyePath(state));
     clock.state = state;
   }
@@ -838,18 +693,12 @@ function enter(svg: SVGElement, state: SlimeState, visible = true): void {
   }
 }
 
-/**
- * A strip is some thousands of nodes (a slime that thinks or searches: about 4,000), and styling them in one go held the
- * window for 100 ms and more at every change of state. They go in a slice
- * of about this many nodes a frame, out of sight (`data-slime-loading`), and show together when the last one is in.
- */
 const SLICE_NODES = 200;
 interface Mounting { svg: SVGElement; clock: SlimeClock; state: SlimeState; parts: { root: Element; target: Element; cells: ChildNode[]; per: number; at: number }[]; part: number }
 const mounts: Mounting[] = [];
 
 function mountStrips(svg: SVGElement, clock: SlimeClock, template: HTMLTemplateElement, state: SlimeState): void {
   const parts = [...template.content.children].map(strip => {
-    // The strip's wrappers, empty: its cells are cloned in below, a slice at a time.
     const source = strip.querySelector('svg')!;
     const root = strip.cloneNode(false) as Element;
     let from: Element = strip, target = root;
@@ -870,7 +719,6 @@ function mountStrips(svg: SVGElement, clock: SlimeClock, template: HTMLTemplateE
   if (clock.mounting === job) mounts.push(job);
 }
 
-/** Puts in the next slice of a mount; the last one shows the strips and starts their clocks. */
 function mountSlice(job: Mounting): void {
   let room = SLICE_NODES;
   while (room > 0 && job.part < job.parts.length) {
@@ -885,24 +733,17 @@ function mountSlice(job: Mounting): void {
   clock.mounting = undefined;
   for (const part of job.parts) part.root.removeAttribute('data-slime-loading');
   const surface = clock.surface;
-  // Motion retains the original phase. Each admitted surface reveals on its own
-  // frame's finite bridge instead of rasterizing an entire presence burst at once.
   const elapsed = Math.max(0, performance.now() - clock.mounted);
-  // animation-delay does not inherit into hundreds of static cel paths.
   const delay = clock.delay - elapsed;
   for (const part of surface.querySelectorAll<HTMLElement>('.slime-cels, .slime-eye-cels, .slime-blink-cels')) part.style.animationDelay = `${delay}ms`;
   const lag = state === 'thinking' ? 140 : state === 'searching' ? 120 : 0;
   for (const part of surface.querySelectorAll<HTMLElement>('.slime-prop-cels')) part.style.animationDelay = `${delay + lag}ms`;
   if (svg.dataset.transitioning) {
-    // A change of state: the vector has stood in since the change, on the clock these strips now join (the delay above), and its
-    // moment (320ms, or 1.6s for an error) ends by itself. The strips are shown when it does, however many frames they took to
-    // mount: their show animation is given the time already gone, so that a mount which outlived the moment shows them at once.
     for (const part of job.parts) (part.root as HTMLElement).style.animationDelay = `${-elapsed}ms`;
     if (!clock.reveal) endTransition(svg);
   } else holdVector(svg, clock, state === 'error' ? 1600 : 320);
 }
 
-/** The next slice of the mount under way, if any: a frame does one slice, or admits one more face, never both. */
 function continueMount(): boolean {
   while (mounts.length) {
     const job = mounts[0]!;
@@ -914,14 +755,13 @@ function continueMount(): boolean {
   return false;
 }
 
-/** Keep the vector visible until this surface's deferred strips can take over. */
 function holdVector(svg: SVGElement, clock: SlimeClock, duration: number): void {
   clock.reveal?.cancel(); clock.reveal = undefined;
   if (typeof svg.animate !== 'function' || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
   clock.transitionUntil = performance.now() + duration;
   const reveal = svg.animate([{visibility:'visible'},{visibility:'visible'}], {duration});
   clock.reveal = reveal;
-  void reveal.finished.catch(() => { /* A newer state or deferred admission owns visibility. */ });
+  void reveal.finished.catch(() => { });
   reveal.onfinish = () => {
     if (clock.reveal !== reveal) return;
     clock.reveal = undefined;
@@ -929,7 +769,6 @@ function holdVector(svg: SVGElement, clock: SlimeClock, duration: number): void 
   };
 }
 
-/** Deferred cels are mounted only after the visibility observer admits this surface. */
 export function showSlime(surface: Element): void {
   if (document.visibilityState === "hidden" || surface.closest("[hidden], details:not([open])")) return;
   const svg = surface.querySelector<SVGElement>("svg.slime");
@@ -943,7 +782,6 @@ function admitStrips(svg: SVGElement, clock: SlimeClock): void {
 
 const pendingStrips = new Set<SVGElement>();
 let stripsQueued = false;
-/** A presence burst must not parse every visible member's large strip in one IPC callback. */
 function scheduleStrips(): void {
   if (stripsQueued) return;
   stripsQueued = true;
@@ -960,12 +798,10 @@ function scheduleStrips(): void {
   });
 }
 
-/** A new state takes over from where the slime stands, however far through the old one it was, so nothing jumps. */
 export function handOver(svg: SVGElement, state: SlimeState): void {
   handOverTogether([svg], state);
 }
 
-/** Every occurrence transitions from its cached clock; there are no computed-style reads. */
 function handOverTogether(svgs: SVGElement[], state: SlimeState): void {
   const now = performance.now();
   for (const svg of svgs) {
@@ -983,8 +819,6 @@ function handOverTogether(svgs: SVGElement[], state: SlimeState): void {
     clock.mounted = now; clock.since = 0;
     clock.transitionUntil = now + (state === 'error' ? 1600 : 320);
     svg.style.setProperty('--slime-since', '0ms');
-    // Explicit visibility keyframes restart without flushing a reused CSS animation name.
-    // With no strip mounted the vector remains visible, even if a busy frame delays the queue.
     svg.style.animationName = 'none';
     if (loopState(state)) holdVector(svg, clock, clock.transitionUntil-now);
     const parts = [clock.motion, clock.gaze, ...clock.marks.map(mark => mark.part)];
@@ -1012,11 +846,6 @@ const paint = (id: number, state: SlimeState): void => {
   handOverTogether([...document.querySelectorAll<SVGElement>(`svg.slime[data-slime-member="${id}"]`)], state);
 };
 
-/**
- * The list the core just read says what each member is doing, for a window that opened late. A moment plays out first.
- * A face already on screen is handed over to it here, with the bridge every change of state has, so that the redraw
- * which follows finds it as it should be and keeps it (patchHTML) instead of drawing a new one in its place.
- */
 export function followSlimeRoster(members: readonly { id: number; activity?: string; activity_label?: string; waiting?: boolean }[]): void {
   for (const { id, activity: state, activity_label: label, waiting } of members) {
     if (label !== undefined && label !== (labels.get(id) ?? "")) setLabel(id, label);
@@ -1030,7 +859,6 @@ export function followSlimeRoster(members: readonly { id: number; activity?: str
   tellActivity();
 }
 
-/** The words for what a member is doing, on every face of it already drawn: a face is not drawn again for them. */
 function setLabel(id: number, label: string): void {
   labels.set(id, label);
   for (const face of document.querySelectorAll<HTMLElement>(`[data-presence-member="${id}"]`)) {
@@ -1039,11 +867,9 @@ function setLabel(id: number, label: string): void {
   }
 }
 
-/** What the core says a member is doing; `idle` hands it back to what its row says. A moment like `done` passes by itself. */
 export function setSlimeState(id: number, state: SlimeState, label?: string): void {
   if (label !== undefined) setLabel(id, label);
   if (activity.get(id) === state) return;
-  // The core says `idle` right after `done`: the moment plays out, and then the row has its say anyway.
   if (state === "idle" && fleeting.has(id)) return;
   const was = fleeting.get(id);
   if (was !== undefined) { clearTimeout(was); fleeting.delete(id); }
@@ -1061,40 +887,27 @@ export function setSlimeState(id: number, state: SlimeState, label?: string): vo
   }, lasts));
 }
 
-/** A small stable spread that follows the clock, so a list does not move in step and a redraw does not make it jump. */
 const delayOf = (seed: number, now: number): number => -Math.round(now + (Math.abs(seed) % 7) * 777);
-/** Each member keeps its own pace, a few hundredths either way, so that a list never falls into step for long. */
 const tempoOf = (seed: number): number => Number((0.94 + (Math.abs(seed * 37) % 13) * 0.01).toFixed(2));
 
-/**
- * The slime a member shows: its own choice, or a colour from its id. A picture unless `moving` (the member list's rows and
- * the conversation's thinking line): then it follows what the member is doing.
- */
 export function slimeFaceHTML(member: SlimeFacts & { avatar?: string | null }, size: number, cls = "", moving = false): string {
   const slime = parseSlime(member.avatar) ?? { color: defaultColor(member.id) };
   const rest = restingState(member, Date.now());
   resting.set(member.id, rest);
   const label = labels.get(member.id) ?? "";
   const frame = `<span class="av mb-av mb-av-slime${cls ? ` ${cls}` : ""}" data-presence-member="${member.id}"${label ? ` data-tooltip="${label.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"` : ""} style="--av:${Math.round(size)}px" aria-hidden="true">`;
-  // A picture shows no activity: whatever the member is doing, its drawing does not change, so a redraw that carries
-  // a new state touches nothing.
   if (!moving) return frame + slimeSVG(slime, { state: rest, member: member.id, crown: member.crowned ?? member.id === crownedId() }) + `</span>`;
   const state = member.waiting ? "blocked" : activity.get(member.id) ?? rest, now = performance.now(), start = began.get(member.id);
   return frame +
     slimeSVG(slime, { state, member: member.id, crown: member.crowned ?? member.id === crownedId(), delay: delayOf(member.id, now), tempo: tempoOf(member.id), since: start === undefined ? undefined : -Math.round(now - start), moving: true }) + `</span>`;
 }
 
-// ---------- the picture menu ----------
-
-/** Bareheaded in any season, so that a slime shows what it is. */
 const OFF_SEASON = new Date(2000, 5, 1);
 
 const IN_MENU = ' role="menuitem" tabindex="-1"';
 
-/** The characters under `group` (every one the picker offers without it), each as a button; `item` makes them a menu's items. */
 export function slimeCharactersHTML(avatar: string | null | undefined, esc: (text: string) => string, item = "", group?: SlimeGroup): string {
   const current = parseSlime(avatar), who = current && "character" in current ? current.character : null;
-  // A slime has no name: it is told by its look, and only a screen reader hears its colour and its place under it.
   const places = new Map<SlimeGroup, number>();
   return CHARACTER_IDS.filter(id => group === undefined || CHARACTERS[id].group === group).map(id => {
     const own = CHARACTERS[id].group, place = (places.get(own) ?? 0) + 1;
@@ -1104,25 +917,17 @@ export function slimeCharactersHTML(avatar: string | null | undefined, esc: (tex
   }).join("");
 }
 
-/**
- * The face a new member starts from in the maker, the `count`-th: a character the picker offers, a colour further on for
- * each member already there, so the team does not start alike.
- */
 export function newMemberSlime(count: number): string {
   const group = SLIME_GROUPS[Math.abs(count) % SLIME_GROUPS.length]!;
   const ids = CHARACTER_IDS.filter(id => CHARACTERS[id].group === group);
   return `slime:${ids[Math.floor(Math.abs(count) / SLIME_GROUPS.length) % ids.length]}`;
 }
 
-/** The colours of the picker, in the order of its swatches: six in the first row, five in the second. */
 export const SLIME_GROUPS = Object.keys(GROUPS) as ColourGroup[];
 export type SlimeGroup = ColourGroup;
-/** The words of a colour's swatch (it carries no words of its own). */
 export const slimeGroupName = (group: SlimeGroup): string => t(GROUPS[group].name);
-/** The colour of a swatch. */
 export const slimeGroupSwatch = (group: SlimeGroup): string => GROUPS[group].swatch;
 
-/** The colour that holds a face: where the picker opens. A face the picker does not offer opens on the colour nearest its own. */
 export function slimeGroupOf(avatar: string | null | undefined): SlimeGroup {
   const slime = parseSlime(avatar);
   if (slime === null) return SLIME_GROUPS[0];
@@ -1130,11 +935,6 @@ export function slimeGroupOf(avatar: string | null | undefined): SlimeGroup {
   return CHARACTERS[slime.character].group;
 }
 
-/**
- * The picker's slimes: one panel for each colour, its eight characters, none with a heading (its swatch says it). They are
- * all drawn and stand on one another in one cell, so a press on a swatch moves nothing; the one that is open is
- * `data-active`, and the others are `inert` (the keys and the pointer pass them by). `open` is the colour that shows first.
- */
 export function slimePickerHTML(avatar: string | null | undefined, esc: (text: string) => string, open: SlimeGroup = slimeGroupOf(avatar)): string {
   return SLIME_GROUPS.map(group => {
     const grid = `<div class="mb-presets mb-slime-characters">${slimeCharactersHTML(avatar, esc, IN_MENU, group)}</div>`;
@@ -1143,7 +943,6 @@ export function slimePickerHTML(avatar: string | null | undefined, esc: (text: s
   }).join("");
 }
 
-/** A press in that menu: the avatar it makes, with the menu showing it where it stands, or null when the press was on neither. */
 export function pickSlime(button: HTMLElement): string | null {
   const { slimeCharacter, slimeColor } = button.dataset;
   if (!slimeCharacter && !slimeColor) return null;

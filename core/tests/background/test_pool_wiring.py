@@ -1,6 +1,3 @@
-"""Tests that a background task keeps one connection to each server it calls, and that none is left
-when the task is done, stopped, timed out, or the core closes."""
-
 import asyncio
 
 from raphael_core.background.run import RunLimits
@@ -24,7 +21,7 @@ async def test_three_calls_of_one_task_open_one_connection_and_none_is_left_when
 ):
     rig = make_rig()
     await three_looks_then_report(rig)
-    plugins.servers.opened = 0  # connecting for the tests' own setup is not the task's
+    plugins.servers.opened = 0
     rig.submit()
     [done] = await rig.wait_for_reports()
     assert done["state"] == "done" and calls == ["look"] * 3
@@ -57,7 +54,7 @@ async def test_a_task_the_user_stops_leaves_no_connection(make_rig, plugins, cal
     await until(lambda: "slow" in calls)
     assert plugins.servers.active == 1
     await rig.rpc.call("worker.cancel", {})
-    await until(lambda: rig.task(task_id).state == "cancelled")  # a stop says nothing: no report (R-STOP-01)
+    await until(lambda: rig.task(task_id).state == "cancelled")
     await until(lambda: plugins.servers.active == 0)
 
 
@@ -77,7 +74,7 @@ async def test_a_call_that_times_out_closes_the_connection_and_the_next_call_ope
     rig = make_rig()
     await rig.plugins.connect(look="T0", slow="T0")
     rig.client.replies = [
-        turn("", [use("Notes__slow", {}, "c1")]),  # the hub gives a call 3 s
+        turn("", [use("Notes__slow", {}, "c1")]),
         turn("", [use("Notes__look", {"topic": "again"}, "c2")]),
         report("Went on."),
     ]

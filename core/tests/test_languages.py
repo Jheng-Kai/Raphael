@@ -26,9 +26,6 @@ def test_the_ids_are_exactly_the_contract_ones():
     assert MAX_LANGUAGES == 5
 
 
-# --- checked_languages ----------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     "value",
     [
@@ -52,25 +49,22 @@ def test_a_selection_that_is_not_a_list_of_strings_is_a_type_error(value):
 @pytest.mark.parametrize(
     "value",
     [
-        [],  # empty
-        ["auto"],  # not an id: several languages mean automatic detection
+        [],
+        ["auto"],
         ["zh"],
         ["zh-tw"],
         ["en-CA"],
         ["zh-TW", "zh-TW"],
-        ["zh-TW", "zh-CN"],  # two Chinese written forms
+        ["zh-TW", "zh-CN"],
         ["zh-HK", "yue-HK"],
         ["en-US", "en-GB"],
         ["es-ES", "es-MX"],
-        ["zh-TW", "en-US", "ja-JP", "ko-KR", "fr-FR", "de-DE"],  # six
+        ["zh-TW", "en-US", "ja-JP", "ko-KR", "fr-FR", "de-DE"],
     ],
 )
 def test_an_invalid_selection_is_a_value_error_naming_the_key(value):
     with pytest.raises(ValueError, match="'languages'"):
         checked_languages("languages", value)
-
-
-# --- languages.list -------------------------------------------------------------------------------
 
 
 def test_the_groups_hold_every_id_once_in_order():
@@ -121,9 +115,6 @@ def test_display_names():
     assert display_name("ja-JP") == "日本語"
 
 
-# --- speech-to-text hints -------------------------------------------------------------------------
-
-
 def test_the_codes_of_several_languages_keep_their_order():
     assert stt_languages(["ja-JP", "zh-TW", "en-GB"]) == ["ja", "zh", "en"]
     assert stt_languages(["yue-HK", "en-US"]) == ["yue", "en"]
@@ -132,9 +123,6 @@ def test_the_codes_of_several_languages_keep_their_order():
 def test_every_id_has_a_two_or_three_letter_code():
     for language_id in LANGUAGE_IDS:
         assert lang.iso_code(language_id) in lang.STT_CODES
-
-
-# --- the Chinese variant --------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(

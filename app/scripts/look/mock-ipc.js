@@ -1,10 +1,8 @@
-// Only the native boundary is replaced; the real index.html, modules and CSS still run.
 export function installMock(fixture, config = {}, target = window) {
   const data = structuredClone(fixture);
   const variant = config.fixture ?? {};
   const memberTelegram = structuredClone(variant.memberTelegram ?? {});
   const disconnectedMessaging = { connected: false, enabled: false, running: false, error: null, bot: null, allowed: [], pending: [] };
-  // What a server on this computer lists (LM Studio in the provider editor's scenes).
   const LOOK_LOCAL_MODELS = [
     { id: "qwen3-8b", name: "Qwen3 8B", context: 40960, vision: false, tools: true, audio_in: false, price_in: null, price_out: null },
     { id: "gemma-3-12b", name: "Gemma 3 12B", context: 131072, vision: true, tools: true, audio_in: false, price_in: null, price_out: null },
@@ -42,7 +40,6 @@ export function installMock(fixture, config = {}, target = window) {
     data.skillLibrary = [{ key: "pack:typing", name: "Field Notes", kind: "pack", source: "example/field-notes",
       description, version: "1.0", enabled: true, access: "all", skills: data.skills.slice(0, 60) }];
   }
-  /** The conversation in which the owner asked for their own Google: the member answers with the card that walks the steps (`connectors/cards.py`, the app `google`). */
   function ownGoogleTurn(data) {
     const turn = structuredClone(data.connectorTurns.server);
     const text = "Google 要用你自己的帳號連接：照卡片上的步驟在 Google Cloud 建立桌面應用程式，再把 Client ID 與 Client secret 貼進卡片，最後按「連接 Google」。";
@@ -61,8 +58,6 @@ export function installMock(fixture, config = {}, target = window) {
         { id: 716, name: "outline", description: "", enabled: true }] });
   }
   if (variant.skillPackages) {
-    // A library longer than the tab at every size (1920x1080 included): the way back from a package's page must land where the
-    // list was left. Its last kit (pack:45) is out of view until the list is scrolled.
     const kits = ["寫作工具", "資料分析", "客服回覆", "行銷素材", "財務報表", "招募流程", "產品規格", "設計檢查",
       "法務審閱", "會議準備", "教育訓練", "採購比價", "專案追蹤", "品質檢查", "社群經營", "翻譯校對"];
     data.skillLibrary = [...data.skillLibrary, ...kits.map((name, at) => ({
@@ -72,17 +67,14 @@ export function installMock(fixture, config = {}, target = window) {
   }
   if (variant.skillLibraryEmpty) data.skillLibrary = [];
   if (variant.hiddenMember) {
-    // One member and one group chat taken off the list: they wait in the sidebar's hidden folder.
     const member = data.members.find(item => item.id === 2), room = data.rooms.find(item => item.id === 1);
     if (member) member.hidden = true;
     if (room) room.hidden = true;
   }
   if (variant.chatMetadata === 'long') {
-    // A reply whose paragraphs run far past one line, with a list: the shape that once stretched a message to the column.
     data.chatMetadataSample = { ...data.chatMetadataSample, reply: `${'這份範例紀錄只有期限，沒有操作步驟，所以下面的步驟是依公開的說明整理的。'.repeat(4)}\n\n**準備**\n\n1. 範例卡片\n2. 電腦\n3. 讀卡機\n\n${'完成後系統會核對資料，帳號就註冊完成。'.repeat(3)}` };
   }
   if (variant.ownerEdit === 'long') {
-    // The owner's own words run over several lines: the editor must hold all of them.
     data.chatMetadataSample = { ...data.chatMetadataSample, question: `${'請整理這份範例研究摘要，並且把每一段的來源、日期和不確定的地方都分開列出來。'.repeat(3)}
 
 另外，請用三個重點收尾。` };
@@ -90,7 +82,6 @@ export function installMock(fixture, config = {}, target = window) {
   if (variant.chatMetadata) {
     const sample = data.chatMetadataSample, base = structuredClone(data.mailTurns.draft);
     data.members.forEach(member => Object.assign(member, {unread:false,unread_from:null,activity:"idle",waiting:false}));
-    // A scene of the member's analysis of a reaction (`reactionAsk`) starts with a reply nobody reacted to.
     const turn = {...base,id:8201,question:sample.question,text:sample.reply,created_at_ms:data.now, messages:[],drafts:[],reactions:{reply:variant.reactionAsk ? [] : ["👍"],...(variant.chatMetadata === 'owner' ? {owner:["🎉"]} : {})},owner_questions:[],permissions:[]};
     if (['slack','approval'].includes(variant.chatMetadata)) {
       const draft = {...structuredClone(base.drafts[0]),id:'slack-1',kind:'slack',to:sample.channel,subject:'',body:sample.body,from:{key:'mcp:slack/send_message',name:'Slack'},senders:[{key:'mcp:slack/send_message',name:'Slack'}]};
@@ -100,19 +91,13 @@ export function installMock(fixture, config = {}, target = window) {
       turn.owner_questions = [{...structuredClone(data.ownerQuestionCard),id:'metadata-question',turn_id:turn.id,question:sample.question}];
       turn.permissions = structuredClone(data.permissionTurns.local.turn.permissions);
     }
-    // The owner's message carries one screenshot (the message is stored with it; `attachments.get` gives its picture back).
     if (variant.ownerPicture) turn.attachments = [{ id: `${'a'.repeat(32)}.png`, name: '畫面截圖.png', mime: 'image/png', size: 4096 }];
-    // Several pictures in one message (R-ATTACH-02): `ownerPictures` of them, each drawn by `attachments.get` in its own colour and
-    // shape (square, landscape, portrait); `ownerFile` puts a document among them.
     if (variant.ownerPictures) {
       const shots = Array.from({ length: variant.ownerPictures }, (_, i) => ({ id: `${String(i + 1).padStart(2, '0').repeat(16)}.png`, name: `畫面-${i + 1}.png`, mime: 'image/png', size: 48_000 }));
       turn.attachments = variant.ownerFile ? [shots[0], { id: `${'d'.repeat(32)}.pdf`, name: '研究摘要.pdf', mime: 'application/pdf', size: 182_000 }, ...shots.slice(1)] : shots;
     }
-    // R-UI-163: the member is still thinking about the owner's message and has sent no bubble for it, so 編輯 takes it into the composer.
     if (variant.ownerSkillLinks) turn.messages.push({ seq: 1, kind: "event", at_ms: data.now, text: JSON.stringify({ type: "skill_unavailable", name: "code-review", reason: "archive" }) });
     if (variant.ownerThinking) Object.assign(turn, { status: 'running', prefix: '', text: '', messages: [], reactions: {} });
-    // What the member has shown of its reply when the owner presses Stop (R-CHAT-STOP-02): nothing (the message is taken back), a thinking line,
-    // words, a progress line or a step (the message stays, as it is).
     if (variant.stopShown) {
       Object.assign(turn, { steps: [], drafts: [], permissions: [], owner_questions: [], task: null });
       const said = { thinking: [{ seq: 1, kind: 'thinking', text: '先把摘要的來源、日期和不確定的地方分開，再挑出三個重點。' }],
@@ -121,22 +106,16 @@ export function installMock(fixture, config = {}, target = window) {
       if (variant.stopShown === 'card') Object.assign(turn, { status: 'confirm', permissions: structuredClone(data.permissionTurns.local.turn.permissions) });
       if (variant.stopShown === 'step') turn.steps = [{ kind: 'tool', tool: 'web_search', server: 'Raphael', outcome: 'ok', ms: 640, reason: null, at_ms: data.now }];
     }
-    // The owner's message was edited after its member answered it: the history's turn is its second version, the first is kept
-    // beside it for `agent.history.version` (the core's `agent_turn_versions`).
     if (variant.ownerVersions) {
       const first = structuredClone(turn);
       Object.assign(turn, { question: '改過的說法：請整理這份範例研究摘要，並列出三個重點。', text: '好，照新的說法整理好了：來源、日期和不確定的地方分開列出，最後三個重點。', reactions: {}, version: 2, versions: 2 });
       data.turnVersions = { [turn.id]: [first] };
     }
     data.turns = data.turns.filter(item=>item.member_id!==1).concat(turn);
-    // An earlier exchange stands before the message: taking the message back leaves a conversation that is not empty (an empty one greets, R-UI-183).
     if (variant.stopShown) data.turns.unshift({ ...structuredClone(base), id: 8200, session_id: 'look-earlier', question: '早安，今天可以先看哪些事？', text: '早安，先從範例研究摘要開始。', status: 'done',
       created_at_ms: data.now - 3_600_000, messages: [{ seq: 1, kind: 'reply', text: '早安，先從範例研究摘要開始。', at_ms: data.now - 3_600_000 }], steps: [], drafts: [], permissions: [], owner_questions: [], reactions: {}, attachments: [] });
-    // Something the owner sent after that message, answered: the earlier one is no longer their last, and offers no 編輯.
     if (variant.ownerLater) data.turns.push({ ...structuredClone(turn), id: 8205, session_id: 'look-later', question: '再幫我把時程表也加進去。', text: '好，時程表也加進去了。', created_at_ms: data.now + 60_000, reactions: {} });
     if (variant.ownerEdit === 'placed') {
-      // A member's thread as the owner's has it: routine turns posted after their message (07:00 and 08:00), so an edit that
-      // went to the end of the thread would be seen far from where they edited.
       const routine = (id, hour, words) => ({...structuredClone(base), id, session_id:`routine-${id}`, source:'routine', route:'routine', question:`${hour}:00 例行`, prefix:'', text:words, created_at_ms:data.now + (id - 8200) * 3_600_000,
         messages:[{seq:1,kind:'reply',text:words,at_ms:data.now + (id - 8200) * 3_600_000}], drafts:[], reactions:{}, owner_questions:[], permissions:[]});
       data.turns.push(routine(8203, '07', '早上七點的例行整理已送出。'), routine(8204, '08', '早上八點的例行整理已送出。'));
@@ -148,8 +127,6 @@ export function installMock(fixture, config = {}, target = window) {
       data.roomExchanges = []; data.roomHandoffs = [];
     }
   }
-  // A conversation long enough to read in the middle of (panel-drag-keeps-place); a number is how many turns, more than the
-  // thread draws at once (panel-close-keeps-place).
   if (variant.longThread) {
     const base = data.turns.find(turn => turn.member_id === 1 && turn.conversation_id === 11);
     const words = "這段回覆夠長，欄寬一變就會重新換行，看得出閱讀的位置有沒有跟著跑掉。".repeat(4);
@@ -160,9 +137,6 @@ export function installMock(fixture, config = {}, target = window) {
         messages: [{ seq: 1, kind: "reply", text: `${i + 1}. ${words}`, at_ms: at }], steps: [], attachments: [] };
     }));
   }
-  // A long conversation as it is really written, for the drags of the panes' edges (R-PERF-27): turns of every length, so each one wraps
-  // again at its own width and the lines change all the way down; owner messages long enough to reach the clip of their preview (eight
-  // lines) at the widths a drag goes through; lists, a code block and figures among the Chinese.
   if (variant.dragThread) {
     const base = data.turns.find(turn => turn.member_id === 1 && turn.conversation_id === 11);
     const count = typeof variant.dragThread === "number" ? variant.dragThread : 120;
@@ -174,7 +148,6 @@ export function installMock(fixture, config = {}, target = window) {
       const list = i % 3 === 0 ? `\n\n- ${said.slice(0, 12 + i % 9)}\n- ${figures.slice(0, 24 + i % 30)}\n- ${said.slice(4, 20 + (i * 3) % 14)}` : "";
       const code = i % 7 === 4 ? `\n\n\`\`\`python\nresult = ${i}\n\`\`\`` : "";
       const text = `${i + 1}. ${paragraphs.join("\n\n")}${list}${code}`;
-      // Every fourth question is a long one that fills the clip of its preview at a narrow pane and not at a wide one.
       const question = i % 4 === 1 ? Array.from({ length: 4 + i % 7 }, (_, k) => said.slice(0, 14 + (i * 5 + k * 9) % 40)).join("\n") : `第 ${i + 1} 個問題：${said.slice(0, 8 + (i * 5) % 30)}`;
       return { ...structuredClone(base), id: 9300 + i, session_id: `drag-${i}`, created_at_ms: at, question, text,
         messages: [{ seq: 1, kind: "reply", text, at_ms: at }], steps: [], attachments: [] };
@@ -190,19 +163,14 @@ export function installMock(fixture, config = {}, target = window) {
     const first = make(8101, start.getTime()), last = make(8102, start.getTime() + (variant.calmThread === "days" ? 86400000 : 3600000));
     first.source = "routine"; first.question = sample.routine; first.messages = []; first.routine = {...data.routines.find(routine => routine.member_id === 1),title:sample.routine};
     last.task = null;
-    // A routine's failed run alone, for the Run again that replaces it (`worker.rerun`).
     data.turns = data.turns.filter(turn => turn.member_id !== 1).concat(variant.routineRerun ? [first] : [first, last]);
   }
-  // A member's latest reply failed on ChatGPT's usage limit: the reply leads with Manage usage.
   if (variant.usageLimit) {
     const latest = data.turns.filter(turn => turn.member_id === 1 && turn.conversation_id === 11).sort((a, b) => b.id - a.id)[0];
     const sentence = "ChatGPT 的用量已達上限，請等額度重設或選擇其他模型。";
     Object.assign(latest, { status: "error", text: sentence, model: "@chatgpt:gpt-6-sol", failure: { kind: "usage_limit", provider: "chatgpt", resets_at: null },
       messages: [{ seq: 1, kind: "reply", text: sentence, at_ms: latest.created_at_ms }], task: null });
   }
-  // A member's latest reply failed because its subscription CLI has no usable sign-in, as the core words it
-  // (`failures.py` `_CAUSE_MESSAGES`): the reply carries the one button that mends it (cli-signin.ts).
-  // `cliSignin`: a cause, or { cause, cli }.
   if (variant.cliSignin) {
     const { cause = "expired", cli = "claude" } = typeof variant.cliSignin === "object" ? variant.cliSignin : { cause: variant.cliSignin };
     const latest = data.turns.filter(turn => turn.member_id === 1 && turn.conversation_id === 11).sort((a, b) => b.id - a.id)[0];
@@ -211,15 +179,10 @@ export function installMock(fixture, config = {}, target = window) {
     Object.assign(latest, { status: "error", text: sentence, model: `cli:${cli}`, failure: { kind: cause === "not_installed" ? "unknown" : "auth_expired", provider: `cli:${cli}`, resets_at: null, cause },
       messages: [{ seq: 1, kind: "reply", text: sentence, at_ms: latest.created_at_ms }], task: null });
     const row = data.clis.find(item => item.id === cli);
-    // An expired session still has its credentials; a CLI that was never signed in or is not there is not available.
     Object.assign(row, { installed: cause !== "not_installed", logged_in: cause === "expired", available: cause === "expired" });
-    // The core remembers a refused sign-in (R-CLI-SIGNIN-06): the newest reply's own button stands for it, so no line above the composer.
     if (cause !== "not_installed") row.sign_in_lost = cause;
-    // `reacted`: the failed reply also carries a reaction, to see where it stands with the button under the bubble.
     if (variant.reacted) latest.reactions = { 1: ["👎"] };
   }
-  // An earlier reply failed because Claude Code's sign-in ran out, and a newer one was answered after it (a routine's run at
-  // 07:00, the owner's question at 08:00): no reply carries a button, so the line above the composer mends it (R-CLI-SIGNIN-06).
   if (variant.cliSigninLine) {
     const failed = data.turns.filter(turn => turn.member_id === 1 && turn.conversation_id === 11).sort((a, b) => b.id - a.id)[0];
     const sentence = "Claude Code 的登入已過期。", answer = "現在是早上 8 點 12 分。";
@@ -230,23 +193,16 @@ export function installMock(fixture, config = {}, target = window) {
       model: "@openrouter:gpt-6-sol", failure: null, created_at_ms: at, messages: [{ seq: 1, kind: "reply", text: answer, at_ms: at }], reactions: undefined });
     Object.assign(data.clis.find(item => item.id === "claude"), { name: "Claude Code", installed: true, logged_in: true, available: true, sign_in_lost: "expired" });
   }
-  // The member settings page (member-settings.ts): two connections that are on.
   if (variant.memberSettings) {
     data.servers.forEach(server => { server.enabled = true; });
     data.servers.push({ ...structuredClone(data.servers[0]), id: "calendar", name: "行事曆" });
-    // An app named as its connector is named, drawn with its own mark.
     data.servers.push({ ...structuredClone(data.servers[0]), id: "mobbin", name: "Mobbin MCP" });
     data.commands.push({ id: 41, member_id: 1, name: "weekly", description: "每週整理", template: "整理本週：{input}" });
   }
-  // Every list draws each app's own mark at one size (R-UI-164): beside the fixture's own Google account, an app whose only
-  // mark is the catalogue's 128 px picture (Outlook, `imageResponses`). Its tool choices carry the managed connections too, as
-  // the core's do, so the 工具 tab lists Notion, Google and Outlook beside the servers.
   if (variant.appMarks) {
     data.managedConnectors.push({ id: "composio:outlook", kind: "composio", name: "Outlook", description: "讀取、搜尋與整理郵件", logo: "https://logos.composio.dev/api/outlook",
       status: "ACTIVE", enabled: true, enabled_tools: ["OUTLOOK_LIST_MESSAGES", "OUTLOOK_SEARCH_MESSAGES"], disabled_tools: [] });
   }
-  // A long conversation, as a daily user's are (pages of 100-440 KB): `count` answered turns of written words,
-  // a list, a table and a code card each, the newest with the id `heavyThread.newest`.
   if (variant.heavyThread) {
     const { member = 1, count = 50, newest = 300050 } = variant.heavyThread;
     const conversation = data.conversations.find(item => item.member_id === member && item.is_default) ?? data.conversations.find(item => item.member_id === member);
@@ -262,34 +218,26 @@ export function installMock(fixture, config = {}, target = window) {
         messages: [{ seq: 1, kind: "reply", text: reply(n), at_ms: created + 30_000 }], steps: [], attachments: [] });
     }
   }
-  // The owner's own picture as the member's cover (members.set_cover): a drawn landscape, so no photo is needed.
   if (variant.coverPicture) data.members.find(member => member.id === 1).cover = { kind: "image", url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='960' height='240'><rect width='960' height='240' fill='%233a6f5c'/><circle cx='760' cy='70' r='90' fill='%2396c8b0'/><rect y='170' width='960' height='70' fill='%23264d40'/></svg>" };
-  // Notion's sign-in ran out: the inventory says needs_sign_in, and the @ menu shows it with 「需要登入」.
   if (variant.mentionSignIn) data.managedConnectors.find(connector => connector.id === "composio:notion").status = "EXPIRED";
   if (variant.computerHost) data.settings.computer_ssh_alias = variant.computerHost;
-  // Speech to text on this PC with SenseVoice, the cloud model kept for later (issue 232).
   if (variant.localSpeech) {
     Object.assign(data.settings, { stt_engine: "local", stt_local_model: "sensevoice" });
     data.localModels = data.localModels.map(model => model.name === "sensevoice" ? { ...model, ready: true } : model);
   }
-  // Nothing connected (R-DEFAULT-05): no provider, no subscription, no model chosen.
   if (variant.noSources) {
     data.providers = [];
     data.clis = data.clis.map(cli => ({ ...cli, installed: false, logged_in: false, available: false, models: [] }));
     Object.assign(data.settings, { agent_model: "", quick_model: "" });
     for (const member of data.members) member.model = "";
   }
-  // The owner turned OpenRouter off: the models chosen on it stay chosen, and say so.
   if (variant.openrouterOff) data.providers = data.providers.map(provider => provider.id === "openrouter" ? { ...provider, enabled: false } : provider);
-  // Settings › 模型's editor for a provider: the kinds that carry a key's page and a server on this computer, and one such server saved.
   if (variant.moreProviders) data.providerKinds.push(
     { kind: "openai", name: "OpenAI", group: "official", fields: ["key"], default_base_url: "https://api.openai.com/v1", docs_url: "https://platform.openai.com/api-keys", available: true, features: ["text", "stt", "image"] },
     { kind: "lmstudio", name: "LM Studio", group: "local", fields: ["base_url", "key"], default_base_url: "http://localhost:1234/v1", docs_url: "https://lmstudio.ai/docs/developer/openai-compat", available: true, local_context_hint: true, features: ["text"] });
   if (variant.lmstudioSaved) data.providers.push({ id: "p-lmstudio", kind: "lmstudio", name: "LM Studio", base_url: "http://localhost:1234/v1", has_key: false, enabled: true, status: "ok", models: 2 });
-  // The quick questions chosen on the ChatGPT plan: signed out, ChatGPT stays listed to sign in again (R-DEFAULT-05).
   if (variant.quickChatgpt) data.settings.quick_model = "@chatgpt:gpt-6-sol";
   if (variant.routineEmpty) data.routines = [];
-  // What the first member's personality page holds (member-settings.ts): its name, role, personality and instructions as the scene gives them.
   if (variant.persona) Object.assign(data.members.find(member => member.id === 1), variant.persona);
 
   const gitProject = "C:\\Owner\\Notes";
@@ -320,8 +268,6 @@ export function installMock(fixture, config = {}, target = window) {
     }
   }
   if (variant.unreadDivider) {
-    // The unread run is the member's `unreadMember` (1 by default; 0 is Raphael, whose main conversation is 1) and is "long",
-    // "short", or "medium": 20 seen short turns, then 16 unseen ones, which a window centred on the line used to cut the tail off.
     const owner = variant.unreadMember ?? 1, conversation = owner === 0 ? 1 : 11;
     const base = structuredClone(data.turns.find(turn => turn.member_id === 1 && turn.conversation_id === 11));
     const sample = data.unreadSample;
@@ -395,7 +341,6 @@ export function installMock(fixture, config = {}, target = window) {
     target.MediaRecorder = class { state='inactive'; start(){this.state='recording';} stop(){this.state='inactive';this.onstop?.();} };
     target.AudioContext = class { async decodeAudioData(){return {numberOfChannels:1,sampleRate:16000,getChannelData:()=>new Float32Array([0])};} async close(){} };
   }
-  // Every service of Settings > Tools with its options, so each provider's page can be opened: no key stored, or every key stored.
   if (variant.servicePages) {
     const keyed = variant.servicePages === "keyed";
     const option = (id, extra = {}) => ({ id, needs_key: false, has_key: false, key_optional: false, ...extra });
@@ -438,7 +383,6 @@ export function installMock(fixture, config = {}, target = window) {
       session_id:`routine:${routine.id}`,routine:structuredClone(routine),status:'error',text:'範例工作未完成，可開啟例行任務檢查。',messages:[],steps:[],task:null});
   }
   if (variant.routineRunning) {
-    // A routine that is running now: its run is a live turn of the member's conversation, with its task under way.
     const routine = data.routines.find(r => r.member_id === 1);
     const template = data.turns.find(t => t.member_id === 1);
     data.turns.push({...structuredClone(template),id:991,member_id:1,source:'routine',route:'routine',question:routine.title,
@@ -451,7 +395,6 @@ export function installMock(fixture, config = {}, target = window) {
     const unit = { ...media, provider: "Example", input_per_mtok: null, output_per_mtok: null, image_output_per_mtok: null };
     data.catalog.image = [media, { ...unit, id: "test/image-unit", name: "圖片單價範例", per_image: .04 },
       { ...unit, id: "test/image-request", name: "請求單價範例", per_request: .025 }];
-    // The core's own drawing model on the owner's Codex subscription (agent/cli/images.py): a source of its own beside OpenRouter.
     if (variant.mediaCodex) data.catalog.image.push({ ...media, id: "@codex:gpt-image-2", name: "Codex (subscription)", provider: "Codex", provider_id: "codex", provider_name: "Codex", billing_source: "subscription",
       input_per_mtok: null, output_per_mtok: null, image_output_per_mtok: null });
     data.catalog.video = [];
@@ -474,8 +417,6 @@ export function installMock(fixture, config = {}, target = window) {
     data.pluginCatalog.push(data.pluginCatalog[6]);
   }
   Object.assign(data.device, { appearance: config.theme ?? "light", ui_language: config.locale ?? "zh-TW", onboarded: !variant.onboarding, tour_offered: !variant.tourUnanswered });
-  // The composer's row at its fullest (R-UI-160): a permission mode with a long word (`mode`, in `language` when one is named)
-  // and the scene's `model`, with a depth beside it.
   if (variant.composerLongRow) {
     data.settings.action_mode = variant.composerLongRow.mode ?? "bypass";
     if (variant.composerLongRow.language) data.device.ui_language = variant.composerLongRow.language;
@@ -492,8 +433,6 @@ export function installMock(fixture, config = {}, target = window) {
     for (const cli of data.clis) if (roster.models[cli.id]) cli.models.push(structuredClone(roster.models[cli.id]));
     data.settings.agent_model = "cli:codex:gpt-6.1-sol?effort=high";
   }
-  // The owner's own sidebar, as the drag-to-reorder reports describe it (R-SIDE-03): three folders of five, five and three members and
-  // three members in none, fifteen faces in all, held by a core that numbers places the way members/store.py `_move` does.
   if (variant.sidebarDrag) {
     const base = data.members.find(item => item.id === 1), folders = [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, null, null];
     const numerals = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二", "十三", "十四", "十五"];
@@ -505,10 +444,7 @@ export function installMock(fixture, config = {}, target = window) {
     data.members[1].last_at = data.now;
     data.messages.push({ ...data.messages.at(-1), id: Math.max(...data.messages.map(message => message.id)) + 1, room_id: data.rooms[0].id, text: "週五計畫已準備完成", created: data.now, status: "done" });
   }
-  // `noNews`: nobody works, waits or has finished anything unread, so the status list is empty (「沒有人在工作」).
   if (variant.noNews) for (const member of data.members) Object.assign(member, { unread: false, unread_kind: null, unread_threads: [], waiting: false, waiting_cards: [], activity: null });
-  // The one light of a row (sidebar-light.ts): `sidebarLights` maps a member id to what that member is in. A member that
-  // thinks has said nothing, so it has no news; one that waits for the owner has news too, which its orange question outranks.
   if (variant.sidebarLights) {
     const states = {
       thinking: { activity: "thinking", activity_label: "思考中", unread: false, unread_kind: null, waiting: false },
@@ -522,10 +458,8 @@ export function installMock(fixture, config = {}, target = window) {
       member.main_conversation_id = data.conversations.find(conversation => conversation.member_id === member.id && conversation.is_default)?.id ?? null;
       member.unread_threads = member.unread ? [{ conversation_id: member.main_conversation_id, from: null, kind: member.unread_kind }] : [];
     }
-    // What the scene's check expects, said here by the owner's rule and not read back from the app: thinking is no light, a question is orange.
     data.expectedLights = { members: Object.fromEntries(data.members.filter(member => member.id !== 0).map(member => [member.id, { thinking: null, message: "message", done: "done", failed: "failed", waiting: "waiting" }[variant.sidebarLights[member.id]] ?? null])), rooms: {} };
   }
-  // The group chats of the same sidebar: room 1 has a message (the fixture's own), room 2 a meeting that ended, room 3 a question that waits.
   if (variant.sidebarLightRooms) {
     data.expectedLights ??= { members: {}, rooms: {} };
     const next = Math.max(...data.messages.map(message => message.id)) + 1, spoken = { ...data.messages.find(message => message.member_id != null), status: "done" };
@@ -534,11 +468,8 @@ export function installMock(fixture, config = {}, target = window) {
     data.messages.push({ ...spoken, id: next, room_id: 2, text: "會議結束，結論已整理好" }, { ...spoken, id: next + 1, room_id: 3, text: "要先確認預算嗎？" });
     Object.assign(data.expectedLights.rooms, { 1: "message", 2: "done", 3: "waiting" });
   }
-  // Pinned tiles (`pinnedTiles`: slime ids; Raphael is never pinned): the core lists the pinned first, then by
-  // position, and a `position` written to a member is a place in the order of all of them, numbered again from 0.
   if (variant.pinnedTiles) for (const id of variant.pinnedTiles) data.members.find(member => member.id === id).pinned = true;
   if (variant.onlyRaphael || variant.onboarding) data.members = data.members.filter(member => member.id === 0);
-  // With no slime there is no folder of slimes and no group chat of them either.
   if (variant.onlyRaphael) { data.groups = []; data.rooms = []; }
   if (variant.chatgptSignedIn) {
     data.chatgpt = { signed_in: true, email: "owner@example.test", plan_scope_granted: true };
@@ -549,26 +480,19 @@ export function installMock(fixture, config = {}, target = window) {
     for (let index = 1; index <= 40; index++) data.catalog.llm.push({ ...data.catalog.llm[0], id: `maker/model-${index}`, name: `Model ${index}`, created_at_ms: index });
     data.catalog.llm.push({ ...data.catalog.llm[0], id: "maker/no-depth", name: "Model 99", created_at_ms: 99, reasoning_efforts: [], default_effort: null });
   }
-  // A member saved before Claude Code's list named exact models: it holds the alias the CLI takes for its newest Haiku.
   if (variant.claudeAlias) data.members.find(member => member.id === 3).model = "cli:claude:haiku";
   if (variant.waitingMember !== undefined) data.members.find(member => member.id === variant.waitingMember).waiting = true;
-  // The owner's chief of staff: a slime, the first one ever made unless `primaryMember` seeds another (null: nobody, as with no slime
-  // at all). Raphael is never the chief. The roster says it, as the core does. The app opens on the chief's conversation, which reads it,
-  // so the default is the first slime with nothing unread, waited for or running that a scene is about to look at.
   const quiet = member => !member.unread && !member.waiting && !member.activity && !member.unread_threads?.length;
   const slimes = data.members.filter(member => member.id !== 0 && !member.hidden);
   data.primaryId = variant.primaryMember === undefined ? ((slimes.find(quiet) ?? slimes[0])?.id ?? null) : variant.primaryMember;
   data.roomWrapupMessage.member_id = data.primaryId;
   if (variant.problem) data.status.openrouter.state = "no_key";
-  // The dictation days moved on to end on another day (`statsUntil`, YYYY-MM-DD): the first days of a month put its name
-  // in the heatmap's last column.
   if (variant.statsUntil) {
     const end = Date.parse(`${variant.statsUntil}T12:00:00Z`), count = data.stats.by_day.length;
     data.stats = { ...data.stats, by_day: data.stats.by_day.map((day, index) => ({ ...day, date: new Date(end - (count - 1 - index) * 86400000).toISOString().slice(0, 10) })) };
   }
   let adminQuestion = variant.adminApproval ? data.adminQuestions[variant.adminApproval] : null;
   let adminTurn = adminQuestion ? data.turns.find(turn => turn.id === adminQuestion.turn_id) : null;
-  // No slime and nothing said yet: the app opens on Raphael's conversation, empty.
   if (variant.unconfiguredRaphael) {
     data.members = [data.members[0]];
     data.groups = [];
@@ -582,11 +506,9 @@ export function installMock(fixture, config = {}, target = window) {
     adminTurn.text = "";
   }
   if (variant.running || variant.quickRunning) {
-    // `quickRunning`: the Alt+Space turn of Raphael's one conversation (90) is the one that runs.
     const conversation = data.conversations.find(item => item.member_id === (variant.runningMember ?? 0) && item.is_default);
     const runningTurn = variant.quickRunning ? data.turns.find(turn => turn.id === 90) : data.turns.find(turn => turn.member_id === conversation?.member_id && turn.conversation_id === conversation?.id);
     runningTurn.status = "running";
-    // "fresh": the reply has only just started, before any step or progress line.
     runningTurn.messages = variant.running === "fresh" ? [] : runningTurn.messages.filter(message => message.kind !== "reply");
     if (variant.running === "fresh") runningTurn.steps = [];
     runningTurn.text = "";
@@ -594,7 +516,6 @@ export function installMock(fixture, config = {}, target = window) {
       runningTurn.messages = [{seq:1,kind:'reply',text:data.lowDiskSample,at_ms:data.now-1000}];
     }
     if (variant.wokeLine) {
-      // The one line a member's own tool leaves when it wakes a sleeping computer (R-COMP-WAKE-01): an event of the conversation, never a reply (R-TEXT-08).
       runningTurn.messages = [{seq:1,kind:'event',text:JSON.stringify({type:'computer_woke',text:data.wokeSample}),at_ms:data.now-1000}];
     }
     if (variant.generatedProgress) {
@@ -607,8 +528,6 @@ export function installMock(fixture, config = {}, target = window) {
       runningTurn.task = { id: 71, state: "running", started_at_ms: data.now - 5000, finished_at_ms: null };
     }
     if (variant.oneSlime) {
-      // R-SLIME-03: a reply that queued research in the background, its task that waits (an empty
-      // slime under the reply) and a task that works with its progress words. One member, one working slime: only the line that works.
       const sample = data.presenceSample;
       runningTurn.status = "done";
       runningTurn.text = sample.backgroundReply;
@@ -619,7 +538,6 @@ export function installMock(fixture, config = {}, target = window) {
         question: "", text: "", messages: [], task: { id: 72, state: "running", started_at_ms: data.now - 4000, finished_at_ms: null, progress: sample.backgroundProgress } });
     }
     if (variant.linkedThread) {
-      // A long conversation the way a team leaves it: earlier replies hold links, and the newest turn's work is still running.
       const link = variant.linkedThreadURL;
       const reply = (id, at) => ({ ...structuredClone(runningTurn), id, status: "done", task: null, steps: [], session_id: `linked-${id}`, created_at_ms: at, question: `第 ${id} 個問題`,
         text: `已依[新參考規格](${link})整理好第 ${id} 項。\n\n${link}`, detail: null, messages: [{ seq: 1, kind: "reply", text: `已依[新參考規格](${link})整理好第 ${id} 項。\n\n${link}`, at_ms: at }] });
@@ -636,7 +554,6 @@ export function installMock(fixture, config = {}, target = window) {
       created: data.now - (variant.linkedRoom - index) * 60000, status: "done", turn: null,
       text: `${variant.linkedRoomText} ${variant.linkedRoomURL}` }));
   }
-  // Turns the core writes later and then announces (agent.turn), such as an Alt+Space answer.
   const arrivals = new Map((variant.arrivals ?? []).map(turn => [turn.id, structuredClone(turn)]));
   const pendingReplies = new Map();
   if (variant.p04Blocked) {
@@ -680,7 +597,6 @@ export function installMock(fixture, config = {}, target = window) {
   }
   if (variant.p02Meeting) data.turns.find(turn => turn.member_id === 0 && turn.conversation_id === 1).messages.push({ seq: 99, kind: "event", text: JSON.stringify(data.p02MeetingEvent), at_ms: data.now });
   if (variant.splitReply) {
-    // The core writes a long reply as messages of one 《答。…》 line (agent/service.py `_message`).
     const turn = data.turns.find(turn => turn.id === 1), reply = turn.messages.find(message => message.kind === "reply");
     const [first, last] = reply.text.split("\n\n我已");
     turn.messages = [...turn.messages.filter(message => message !== reply), { ...reply, text: first }, { ...reply, seq: reply.seq + 1, text: `我已${last}`, at_ms: reply.at_ms + 500 }];
@@ -690,12 +606,8 @@ export function installMock(fixture, config = {}, target = window) {
     turn.handoffs = [{ ...data.roomHandoff, state: "done" }, { ...data.roomHandoff, task_id: 43, member_id: 2, member_name: "小森", mode: "consult", state: "running", result: "", evidence: [] }];
     turn.messages.push({ seq: 99, kind: "event", text: JSON.stringify(data.p02MeetingEvent), at_ms: data.now });
   }
-  // Raphael as its emblem, with no picture of the owner's in its place.
-  // A first run has no picture of the owner's own for the first member: the guide's slime is its face.
   if (variant.emblem || variant.onboarding) data.avatar = null;
   if (variant.peerChat) {
-    // Raphael asked 小晴 twenty minutes ago and now, and 小森 once in between: today's line opens only Raphael ⇄ 小晴 (R-UI-72).
-    // Yesterday's exchange with 小晴 is another conversation with its own line, so it is not in this one.
     const turn = data.turns.find(turn => turn.id === 1), sample = data.peerChatSample, DAY = 86_400_000, EARLIER = 20 * 60_000;
     const exchange = (id, member, name, created, request, result) => ({ ...structuredClone(data.roomHandoff), task_id: id, work_turn_id: id + 100,
       member_id: member, member_name: name, mode: "consult", state: "done", created_at_ms: created, started_at_ms: created, finished_at_ms: created + 40_000,
@@ -707,8 +619,6 @@ export function installMock(fixture, config = {}, target = window) {
         exchange(62, 2, "小森", turn.created_at_ms - EARLIER + 6_000, sample.otherRequest, sample.otherResult)] });
     turn.handoffs = [exchange(61, 1, "小晴", turn.created_at_ms + 5_000, sample.request, sample.result)];
   }
-  // The sub-workers a member started with `delegate_task`: one line under the answer, its rows open to each one's goal, model,
-  // steps and state (R-DELEGATE-03). "running": one is done, one works, one waits for a place, one waits for the owner's yes.
   if (variant.delegateGroup) {
     const sample = data.delegateSample, done = variant.delegateGroup === "done", turn = data.turns.find(turn => turn.id === 1);
     const states = done ? ["done", "done", "done"] : ["done", "running", "queued", "running"];
@@ -721,7 +631,6 @@ export function installMock(fixture, config = {}, target = window) {
     data.turns = [{ ...turn, question: sample.request, text: sample.answer, messages: [], steps: [], handoffs: [], delegates }];
   }
   if (variant.identifiers) {
-    // Identifiers with underscores in the owner's words, a member's reply and both sides of a hand-off (never emphasis).
     const turn = data.turns.find(turn => turn.id === 1), sample = data.identifiersSample;
     turn.question = sample.owner; turn.text = sample.reply;
     turn.messages = [{ seq: 1, kind: "reply", text: sample.reply, at_ms: turn.created_at_ms }];
@@ -740,8 +649,6 @@ export function installMock(fixture, config = {}, target = window) {
     const turn = data.turns.find(turn => turn.id === 1);
     data.turns = [{ ...turn, question: sample.request, text: sample.answer, messages: [], steps: [], handoffs: tasks }];
     if (variant.handoffGroup === "room") {
-      // A room takes nobody's side: one line per pair of members in a row (Raphael and Ada twice), and work a member
-      // handed itself (Ben, waiting for the owner) is a line of its own that opens Ben's conversation.
       tasks.forEach((task, i) => Object.assign(task, i === 2 ? { member_id: 2, member_name: people[1], from_member_id: 2, own_work: true, mode: "work" }
         : { member_id: i < 2 ? 1 : i < 5 ? 3 : 4, member_name: people[i < 2 ? 0 : i < 5 ? 2 : 3] }));
       data.roomHandoffs = tasks;
@@ -749,22 +656,14 @@ export function installMock(fixture, config = {}, target = window) {
       data.messages = [first, { ...data.messages[1], id: 800, created: tasks[4].created_at_ms + .5, text: sample.separator }];
     }
   }
-  // A task that waits for an app shows its connector card; `cardSignIn` "approve" finishes the sign-in the
-  // way the core reports it (authorizing, then connected) and adds the turn that resumes the task.
   if (variant.connectorCard) {
     const turn = structuredClone(variant.connectorCard === "google" ? ownGoogleTurn(data) : data.connectorTurns[variant.connectorCard]);
     if (variant.connectorState) turn.connectors[0].state = variant.connectorState;
-    // A card that failed, as the core words it: the cause (`error`), whether pressing again helps (`retry`), what to put right
-    // first (`fix`) and the short `detail` (`connectors/cards.py`, CAUSES).
     if (variant.connectorFailure) Object.assign(turn.connectors[0], { state: "failed", detail: null, retry: true, fix: null }, variant.connectorFailure);
     if (variant.connectorMember) Object.assign(turn, { member_id: variant.connectorMember,
       conversation_id: data.conversations.find(item => item.member_id === variant.connectorMember && item.is_default).id, prefix: "" });
     data.turns.push(turn);
   }
-  // A task that waits for a key shows its secret card, and one paused for the owner's hands its computer card. The
-  // fixture reports their states as the core does and keeps only the states: the key typed into a card is
-  // received by `integrations.card_save` and forgotten (`resumeFails`: the task does not continue; `signedIn`:
-  // the page no longer asks for the sign-in when the owner presses 我完成了).
   if (variant.secretCard) data.turns.push(structuredClone(data.secretTurns[variant.secretCard]));
   if (variant.mcpProposal) {
     const card = structuredClone(data.mcpProposalCard);
@@ -782,7 +681,6 @@ export function installMock(fixture, config = {}, target = window) {
     turn.secrets = [{...turn.secrets[0], id: "card-login", name: "https://research.example", secret: "login", login: true}];
     data.turns.push(turn);
   }
-  // A key a member asked for, for a program in its computer (`request_secret` with `key`): the secure card names the variable and its purpose.
   if (variant.keyCard) {
     const member = variant.keyCardMember ?? 1;
     const conversation = data.conversations.find(item => item.member_id === member && item.is_default);
@@ -791,14 +689,12 @@ export function installMock(fixture, config = {}, target = window) {
     turn.secrets = [{...turn.secrets[0], id: "card-key", name: "OPENROUTER_API_KEY", secret: "OPENROUTER_API_KEY", key: true, purpose: "價格腳本要呼叫模型"}];
     data.turns.push(turn);
   }
-  // Talk after the key request, so that the waiting card can be read out of sight (card-float.ts).
   if (variant.keyCard && variant.keyCardLater) {
     const base = structuredClone(data.turns.find(turn => turn.id === 133));
     for (let index = 0; index < 12; index++) data.turns.push({ ...base, id: 140 + index, session_id: `look-later-${index}`,
       created_at_ms: (base.created_at_ms ?? data.now) + (index + 1) * 1000, question: `另一個問題 ${index + 1}`,
       text: "這是之後的回答。卡片還在上面等你，捲出畫面後會在頂端留下一個小卡。", secrets: [], steps: [], messages: [] });
   }
-  // The same key asked for by work the member handed to itself: a turn with no words of the owner's, still running.
   if (variant.keyCardWork) {
     const asked = structuredClone(data.secretTurns.notion);
     Object.assign(asked, {id: 134, session_id: "look-key-asked", member_id: 1, conversation_id: 11, question: "用真模型評測新舊兩版提示詞。", text: "我在背景跑評測，需要金鑰時會請你貼上。", steps: [], messages: [], secrets: []});
@@ -806,29 +702,22 @@ export function installMock(fixture, config = {}, target = window) {
     Object.assign(work, {id: 135, session_id: "work:look", route: "worker", source: "worker", peer_id: 1, source_turn_id: 134, member_id: 1, conversation_id: 11,
       question: "", text: "", status: "running", steps: [], messages: [], created_at_ms: asked.created_at_ms + 1000});
     work.secrets = [{...work.secrets[0], id: "card-key", name: "OPENROUTER_API_KEY", secret: "OPENROUTER_API_KEY", key: true, purpose: "評測要呼叫模型（舊金鑰已失效）"}];
-    // The work waits on the card through its background question (the core's request_secret owner card).
     work.owner_questions = [{ id: "q-key", task_id: 9, turn_id: 135, member_id: 1, kind: "request_secret", card_id: "card-key", question: "", options: [], free_text: true, state: "asked", result: null }];
     data.turns.push(asked, work);
   }
-  // The panel's 設定 and share answered in the member's conversation: a bot token card, a pairing
-  // request to that bot, and the template the member made of itself.
   if (variant.chatCards) {
     const base = structuredClone(data.secretTurns.notion);
     const turn = (id, question, text, extra) => ({ ...base, id, member_id: 1, conversation_id: 11, question, text, steps: [], messages: [], secrets: [], ...extra });
     data.turns.push(turn(141, "幫我設定 Slack", "我需要一個 Slack 機器人權杖：照卡片上的步驟建立機器人，再把權杖貼進來。", { secrets: [{ id: "card-slack", name: "Slack", secret: "bot_token", state: "pending", error: null, expires_at_ms: data.now + 600000, resumed: false, platform: "slack", link: "https://api.slack.com/apps" }],
       pairings: [{ id: "pair-1", platform: "slack", member_id: 1, code: "SL7Q2K", who: "Sam", expires_at_ms: data.now + 300000, state: "pending" }] }));
     data.turns.push(turn(142, "把你自己打包成範本，讓別人也能用", "範本做好了，可以先看內容，再儲存成檔案。", { templates: [{ id: "tpl-1", state: "draft", name: "研究與資訊整理", avatar: "slime:horn-lavender", description: "幫人查證來源、整理成一份能直接讀的研究摘要。", counts: { skills: 2, routines: 1 }, connections: ["Gmail", "Notion"], findings: [] }] }));
-    // With the owner's share service set, the template card offers its link (R-SHARE-01).
     if (variant.templateShare) data.turns.at(-1).templates[0].shareable = true;
     if (variant.legacyTemplate) Object.assign(data.turns.at(-1).templates[0], {
       state: "published", url: "https://github.example/compare", folder: "C:/Raphael/template-exports/3f9a1c07d2e84b56", folder_id: "3f9a1c07d2e84b56",
     });
-    // A code that came later is a turn of its own at the bottom, with no words (the core's pairing turn).
     if (variant.latePairing) data.turns.push(turn(143, "", "", { route: "pairing", source: "messaging", session_id: "pairing-late", created_at_ms: data.now + 1000,
       pairings: [{ id: "pair-late", platform: "slack", member_id: 1, code: "SL9X4M", who: "Sam", expires_at_ms: data.now + 600000, state: "pending" }] }));
   }
-  // A turn with two replies, the computer's card and one question: it stands at the end only while it waits
-  // ("asked"); "answered" it stands where it was asked, before either reply was published.
   if (variant.ownerQuestionOrder) {
     const question = structuredClone(data.ownerQuestionCard), waiting = variant.ownerQuestionOrder === "asked";
     Object.assign(question, { after_turn_id: question.turn_id, after_message_seq: -1 });
@@ -841,7 +730,6 @@ export function installMock(fixture, config = {}, target = window) {
   }
   if (variant.ownerQuestion) {
     const question = structuredClone(data.ownerQuestionCard);
-    // The shapes of the card the member may ask for: a grey line, a grey line under some rows, several choices, a skip row.
     Object.assign(question, {
       described: { subtitle: "選最重要的一個。", descriptions: ["", "今天與本週的行程", "", "會議與待辦的紀錄"], skip: true },
       multiple: { multiple: true }, skip: { skip: true },
@@ -880,9 +768,6 @@ export function installMock(fixture, config = {}, target = window) {
       steps:[{kind:"tool",server:"Composio",tool:"COMPOSIO_MULTI_EXECUTE_TOOL",outcome:"ok",ms:100,at_ms:data.now,detail:raw}]});
     data.turns = [turn];
   }
-  // A step that needs the owner's yes shows its permission card, and the question it follows is the one the window holds
-  // (`agent_question_open`), answered with `agent_question_answer`; the card follows the answer as the core reports it.
-  // `memberDraftFirst` sets whether 小晴 writes mail as a draft first.
   let permission = null;
   const messagePreview = { workspace: "範例工作室", to: "#規劃", thread: "123.456", body: "請確認範例排程，並回覆方便討論的時間。" };
   if (variant.permissionCard) {
@@ -894,7 +779,6 @@ export function installMock(fixture, config = {}, target = window) {
       Object.assign(made.turn, { question: "幫我填入出差住宿的付款資料。", text: "", messages: [] });
     }
     if (variant.cardMessagePreview) Object.assign(made.turn.permissions[0], { service: "Slack", tool: "SLACK_SEND_MESSAGE", summary: "透過 Slack 傳送規劃訊息。", message: messagePreview });
-    // The member's reason in the card's words holds a long address in brackets, with Chinese words right after it (R-LINK-01).
     if (variant.linkedReason) made.turn.permissions[0].reason = data.linkSample.reason;
     data.turns.push(made.turn);
     permission = { ...made, card: made.turn.permissions[0] };
@@ -913,9 +797,6 @@ export function installMock(fixture, config = {}, target = window) {
     }
   }
   if (variant.memberDraftFirst !== undefined) data.members.find(member => member.id === 1).draft_first = variant.memberDraftFirst;
-  // A member's email draft is a card in its chat. The fixture keeps the states and the digests only: what the owner types
-  // is received by `integrations.draft_save` as a new version, and nothing is ever sent (`sent` lists what 傳送 would send).
-  // `mailOffer` has the member ask whether 小森 may send it.
   if (variant.mailDraft) {
     const mail = structuredClone(data.mailTurns[variant.mailDraft]);
     if (typeof variant.mailCopy === "string") mail.drafts[0].cc = variant.mailCopy;
@@ -924,10 +805,8 @@ export function installMock(fixture, config = {}, target = window) {
     data.turns.push(mail);
     if (!data.conversations.some(item => item.id === data.colleagueConversation.id)) data.conversations.push(structuredClone(data.colleagueConversation));
   }
-  // `pageNews`: a page far taller than its card (a day's Japanese news, 900 px), alone ("only") or after the product page ("both").
   if (variant.pageTurn) {
     const base = data.turns.find(turn => turn.member_id === 1);
-    // Older than a long thread's turns (`longThread`), so the page's card stands high up in it, not at its bottom.
     const created = variant.longThread ? base.created_at_ms - 13 * 60000 : base.created_at_ms;
     if (variant.pageNews !== "only") data.turns.push({ ...structuredClone(base), id: 801, created_at_ms: created, question: "幫我找一個輕量後背包。", text: "這款符合你的需求,可以直接在下面操作。", status: "done", route: "answer", steps: [],
       messages: [{ seq: 1, kind: "reply", text: "這款符合你的需求,可以直接在下面操作。", at_ms: data.now }], attachments: [],
@@ -936,7 +815,6 @@ export function installMock(fixture, config = {}, target = window) {
       messages: [{ seq: 1, kind: "reply", text: "整理好了，點開就能讀。", at_ms: data.now }], attachments: [],
       pages: [{ id: "page-news", title: "每日新聞日文學習 2026-11-11", rev: 1, height: 900, source: "html", server: null, fallback: "三則新聞、今日單字與練習問題。" }] });
   }
-  // A member said a word first, then made the report (core agent/report_page.py) and sent it as a link card.
   if (variant.reportTurn) {
     const base = data.turns.find(turn => turn.member_id === 1);
     const opening = "好，我把每位成員的紀錄整理成一頁。", done = "整理好了。卡住的兩件都在「重點發現」，等你回答就能繼續。";
@@ -944,14 +822,10 @@ export function installMock(fixture, config = {}, target = window) {
       messages: [{ seq: 1, kind: "reply", text: opening, at_ms: data.now - 60000 }, { seq: 2, kind: "reply", text: done, at_ms: data.now }], attachments: [],
       pages: [{ id: "page-report", title: data.pageReport.title, rev: 1, height: 320, source: "html", server: null, fallback: data.pageReport.title, kind: "report" }] });
   }
-  // `libraryOlder`: the pages were made in an older conversation of the member, not the one that is open (a page opened from
-  // the Library then takes its own conversation, and putting it away brings back the one that was open).
   if (variant.libraryOlder) {
     data.conversations.push({ id: 12, member_id: 1, title: "較早的整理", is_default: false, kind: "standard", created_at_ms: data.now - 9 * 86400000, updated_at_ms: data.now - 8 * 86400000 });
     for (const turn of data.turns) if ([801, 802, 803].includes(turn.id)) turn.conversation_id = 12;
   }
-  // A document-style report and an HTML page that writes no style of its own, so that
-  // only the app's base style (core agent/page_style.py) draws it: each is a member's turn with the page's card.
   for (const [flag, id, title, kind, text] of [["documentTurn", "page-document", () => data.pageDocument.title, "report", "整理好了，點開就能用篩選慢慢挑。"],
     ["baseTurn", "page-base", () => "東京行程候選清單", undefined, "整理好了，點開就能讀。"],
     ["stateTurn", "page-state", () => "出發前清單", undefined, "清單在這裡，勾完的會幫你記住。"]]) {
@@ -961,11 +835,8 @@ export function installMock(fixture, config = {}, target = window) {
       messages: [{ seq: 1, kind: "reply", text, at_ms: data.now }], attachments: [],
       pages: [{ id, title: title(), rev: 1, height: id === "page-base" ? 900 : 320, source: "html", server: null, fallback: title(), ...(kind ? { kind } : {}) }] });
   }
-  // Raphael's daily overview (the page a 07:00 routine sends to Raphael's conversation):
-  // a routine's turn that says in a few words what it did, and the page.
   if (variant.dashboardTurn) {
     const base = data.turns.find(turn => turn.member_id === 0 && turn.conversation_id === 1);
-    // The newest thing in the conversation, as it is when the owner opens the app in the morning.
     const start = new Date(data.now - 60000);
     const said = "早安。今天的總覽好了：台北午後有雨、三個行程，台股昨天收漲 1.35%；專案有 14 件待處理，小森的掃描沒跑完，重新登入後會補跑。";
     data.turns.push({ ...structuredClone(base), id: 804, created_at_ms: start.getTime(), session_id: "routine-dashboard", source: "routine", route: "routine",
@@ -975,8 +846,6 @@ export function installMock(fixture, config = {}, target = window) {
       pages: [{ id: "page-dashboard", title: data.pageDashboard.title, rev: 1, height: 320, source: "html", server: null, fallback: data.pageDashboard.title, kind: "report" }] });
   }
   if (variant.attachmentLink) {
-    // R-MSG-LINK-01: a routine's message that ends with a model's markdown link to the file it delivered
-    // in the same turn, `[words](attachment:<id>)`, and one to a file no turn of the conversation holds.
     const sample = data.presenceSample;
     const base = data.turns.find(turn => turn.member_id === 1 && turn.conversation_id === 11);
     const at = data.now - 60000;
@@ -1000,7 +869,6 @@ export function installMock(fixture, config = {}, target = window) {
     data.messages = [{ ...structuredClone(data.messages.find(message => message.member_id === 1)), id: 950, room_id: 1, member_id: 1, text: turn.text, status: "done", turn_id: turn.id, turn }];
   }
   if (variant.colleagues) {
-    // 小森 asked 小晴 from its own chat; 小晴's main chat shows each question where it came.
     data.conversations.push(data.colleagueConversation);
     data.turns.push(data.colleagueTurn, ...data.colleagueExchanges.slice(0, variant.colleagues));
   }
@@ -1008,8 +876,6 @@ export function installMock(fixture, config = {}, target = window) {
   if (variant.p02Blocked || variant.p02Fallback || variant.p02LongExchange || variant.roomReplyStatus) {
     const exchange = { ...data.roomActiveExchange, state: "stopped", active_turn: null };
     if (variant.p02Blocked || variant.roomReplyStatus) {
-      // p02Blocked: 小森's first reply hit the CLI rate limit; the owner then stopped a second request.
-      // roomReplyStatus: 小森's reply went silent for the room's whole stall time; 小晴, named next, passed anyway.
       data.messages = [data.messages[0], data.messages[1], data.p02BlockedMessage];
       exchange.origin_message_id = data.p02BlockedMessage.id;
       exchange.reply_intents = variant.roomReplyStatus ? data.roomReplyStatusIntents : data.p02BlockedIntents;
@@ -1027,7 +893,6 @@ export function installMock(fixture, config = {}, target = window) {
     data.allowances = { brains: [], quotas: [] };
   }
   if (variant.calendarSparse) data.routines = data.routines.slice(0, 1);
-  // The owner has chosen an image model (Settings › Models), so the face picker's 生成 can draw.
   if (variant.imageModel) data.settings = { ...data.settings, image_model: "openrouter:sample-image" };
   if (variant.calendarAllDay) {
     const event = data.home.calendar.find(item => item.kind === "event");
@@ -1067,7 +932,6 @@ export function installMock(fixture, config = {}, target = window) {
     own(2, "供應商會議", octoberAt(23, 13), octoberAt(23, 14, 30), { ...addedBy(1), notes: "從今天的信件整理：對方想確認交期。" }),
     own(3, "交付截止日", octoberAt(22, 0), octoberAt(23, 0), { all_day: true }),
   ];
-  // An all-day item a member synced from another app, its notes a Chinese sentence holding the page's address with a full stop right after it (R-LINK-01).
   if (variant.linkedNotes) data.home.calendar_events.push(own(4, "專案週報", octoberAt(24, 0), octoberAt(25, 0), { all_day: true, ...addedBy(1), notes: data.linkSample.notes }));
   if (variant.presence === "calendar") data.home.calendar_events.find(item => item.id === "own:1").title = data.presenceSample.calendar;
   if (variant.calendarGoogle && variant.calendarGoogle !== "connected") data.home.calendar_events = data.home.calendar_events.filter(item => item.kind === "own");
@@ -1085,14 +949,12 @@ export function installMock(fixture, config = {}, target = window) {
     own(21, "發薪日", octoberAt(20, 0), octoberAt(21, 0), { all_day: true }),
     ...[8, 9, 10, 11, 13, 14, 16].map((hour, index) => own(30 + index, `第 ${index + 1} 場訪談`, octoberAt(28, hour), octoberAt(28, hour + 1))),
   );
-  // A busy day of the owner's task board, read through a connected calendar: `calendarManyAllDay` all-day items on today, some of them a day overdue (逾期：), some due (今天：), and one long enough to run on into the next day.
   if (variant.calendarManyAllDay) {
     const prefix = ["逾期：", "今天：", ""], names = ["預留角色素材的雲端儲存空間", "健康報告裡的其他問題", "在正式環境建立供應商隔離設定", "整理本週要寄出的合約與附件", "回覆供應商關於交期的來信", "校對標題非常長的一份文件與所有附件，確認每一個版本都一致"];
     const sample = data.home.calendar_events.find(item => item.kind === "event");
     data.home.calendar_events.push(...Array.from({ length: variant.calendarManyAllDay }, (_, index) => ({ ...sample, id: `event:many-${String(index).padStart(2, "0")}`, kind: "event", routine_id: null, all_day: true,
       at_ms: octoberAt(24, 0), end_ms: octoberAt(index === 3 ? 26 : 25, 0), title: `${prefix[index % 3]}${names[index % names.length]}${index >= names.length ? ` ${index + 1}` : ""}` })));
   }
-  // A busy week with two busy days (Thursday 22 and Saturday 24) and four bars that run Saturday into Sunday, so the fourth is below the fold of both: each day opens by itself and that bar must keep its place on the open Saturday while Sunday stays folded.
   if (variant.calendarBusyWeek) {
     const sample = data.home.calendar_events.find(item => item.kind === "event");
     const day = (id, title, from, to = from) => ({ ...sample, id: `event:busy-${id}`, kind: "event", routine_id: null, all_day: true, at_ms: octoberAt(from, 0), end_ms: octoberAt(to + 1, 0), title });
@@ -1114,7 +976,6 @@ export function installMock(fixture, config = {}, target = window) {
   };
   reproject();
   if (variant.calendarRhythm) {
-    // `calendarLongTitle`: the run's chips carry a title longer than any chip, so that a mark beside it has a title to cut (check `calendar-chip-marks-cut`).
     const rhythmTitle = variant.calendarLongTitle ? "每三小時檢查 Gmail、行程與尚未回覆的客戶來信，再整理成一頁簡報" : "Gmail 與行程檢查";
     const rhythm = { id:91, member_id:1, title:rhythmTitle, prompt:"整理樣本狀態。", schedule:{kind:"every",hours:3,from:"08:00",to:"23:00"}, enabled:true,last_run:octoberAt(24,14),next_run:octoberAt(24,17) };
     data.routines = [rhythm,{...rhythm,id:92,title:"每日摘要",schedule:{kind:"daily",time:"09:00"},next_run:octoberAt(24,9)}];
@@ -1131,8 +992,6 @@ export function installMock(fixture, config = {}, target = window) {
     data.home.calendar_counts['2026-10-24']=4;
     data.home.calendar_days=Object.keys(data.home.calendar_counts);
   }
-  // The owner has not set up their own Google yet: its row is in the store (R-CONNECT-02).
-  // One store row for each mark of the set (`iconMarks`): the tile of each is checked in the real browser (check `icon-colours`).
   if (variant.iconMarks) for (const id of variant.iconMarks) data.services.push({ ...data.services[0], id: `mark-${id}`, name: `Mark ${id}`, publisher: "icon-mark", icon: id, category: "other", popular: false, server_id: null, auth: "oauth" });
   if (variant.noOwnGoogle) data.managedConnectors = data.managedConnectors.filter(c => c.id !== "google");
   if (variant.calendarComposio) {
@@ -1140,8 +999,6 @@ export function installMock(fixture, config = {}, target = window) {
     data.managedConnectors.push({id:"composio:googlecalendar",kind:"composio",name:"Google Calendar",status:"ACTIVE",enabled:true,enabled_tools:["GOOGLECALENDAR_EVENTS_LIST"],disabled_tools:[]});
     data.home.calendar_google="connected";
   }
-  // Subscriptions nearly used up, as the account menu's 用量 lists them (each one's tightest window): Codex's weekly window 96% used, resetting in six days,
-  // and Claude's 97% used, resetting in three (what its last turn reported, stamped 20 minutes ago). `allowanceTwo` leaves the two the owner has connected.
   if (variant.allowanceTight || variant.allowanceTwo) {
     const codex = data.allowances.brains.find(brain => brain.id === "codex"), claude = data.allowances.brains.find(brain => brain.id === "claude");
     codex.source = "live";
@@ -1149,15 +1006,12 @@ export function installMock(fixture, config = {}, target = window) {
     claude.windows = [{ period: "weekly", remaining_percent: 3, resets_at: Math.round(data.now / 1000) + 3 * 86400, updated_at_ms: data.now - 20 * 60000 }, ...claude.windows.filter(window => window.period !== "weekly")];
   }
   if (variant.allowanceTwo) data.allowances.brains = data.allowances.brains.filter(brain => brain.id === "claude" || brain.id === "codex");
-  // The owner's Codex on 11/28 (R-QUOTA-02): its five-hour window spent, the weekly one at 84% left, and 20,636 credits it ran on.
   if (variant.allowanceCredits) {
     const codex = data.allowances.brains.find(brain => brain.id === "codex"), now = Math.round(data.now / 1000);
     codex.source = "live";
     codex.windows = [{ period: "fiveHour", remaining_percent: 0, resets_at: now + 3600, status: "rejected" }, { period: "weekly", remaining_percent: 84, resets_at: now + 6 * 86400, status: "allowed" }];
     codex.credits = { has_credits: true, unlimited: false, balance: 20636.3 };
   }
-  // A mix of every source (R-SIDE-02): Codex read live at 65% used with five days to go; Claude's last report named a window whose reset has since passed
-  // (allowed, no percentage); the ChatGPT sign-in, whose plan has no number to read; and an OpenRouter key with its own monthly usage and a limit.
   if (variant.usageOwner) {
     const stamp = Math.round(data.now / 1000);
     data.allowances = { quotas: [], brains: [
@@ -1167,7 +1021,6 @@ export function installMock(fixture, config = {}, target = window) {
     data.chatgpt = { signed_in: true, email: "owner@example.test", plan_scope_granted: true };
     data.status.openrouter = { ...data.status.openrouter, state: "ok", usage: { daily: 0.1, weekly: 1, monthly: 3.21, total: 9, limit: 20, limit_remaining: 16.79 } };
   }
-  // Nothing is connected: no key either.
   if (variant.usageEmpty) data.status.openrouter = { ...data.status.openrouter, state: "no_key", usage: null };
   if (variant.homeEmpty) {
     data.home.calendar_days = []; data.home.calendar_items = []; data.home.calendar_counts = {}; data.home.calendar_events = [];
@@ -1175,7 +1028,6 @@ export function installMock(fixture, config = {}, target = window) {
     data.home.counts = { today: 0, reports: 0, calendar: 0 };
     data.status.spend = { ...data.status.spend, month_usd: 0, today_usd: 0, daily: Array(14).fill(0) };
   }
-  // The overview as the core sends it (the calendar's projection): every item of today, routine runs included.
   {
     const home = data.home, now = home.generated_at_ms;
     const dayKey = at => { const d = new Date(at); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
@@ -1187,7 +1039,6 @@ export function installMock(fixture, config = {}, target = window) {
     home.counts.today = home.today.length;
   }
   function usageBill(period) {
-    // The shared fixture clock and browser run in Asia/Taipei.
     const local = new Date(data.now + 8 * 3600000);
     const midnight = (year, month, day) => Date.UTC(year, month, day) - 8 * 3600000;
     const year = local.getUTCFullYear(), month = local.getUTCMonth(), day = local.getUTCDate();
@@ -1207,7 +1058,6 @@ export function installMock(fixture, config = {}, target = window) {
     }
     return { cost_usd: total, purposes: Object.entries(amounts).map(([purpose, cost_usd]) => ({ purpose, cost_usd, share: total ? cost_usd / total : 0 })) };
   }
-  // Sidebar and overview use the same ledger rows, including floating-point totals.
   if (!variant.homeEmpty) data.status.spend.month_usd = usageBill("month").cost_usd;
   if (variant.cardDeck || variant.cardTaskResult) {
     const base = structuredClone(data.mailTurns.draft);
@@ -1240,10 +1090,7 @@ export function installMock(fixture, config = {}, target = window) {
   } };
   let maximized = false;
   target.__look = state;
-  // The late CLI models (`codexLate`) come now, and the window is told as the core tells it.
   state.codexArrives = () => { codexArrived = true; notify("BrainsChanged", {}); };
-  // A member changes a page it showed (core `update_page`): the page keeps its id, its revision goes up in every turn that holds
-  // its card (a member's, or a room message's), and the window is told as the core tells it.
   state.pageRevs = {};
   state.viewing = [];
   state.updatePage = id => {
@@ -1253,10 +1100,7 @@ export function installMock(fixture, config = {}, target = window) {
     for (const turn of data.turns) if ((turn.pages ?? []).some(page => page.id === id)) notify("AgentTurn", { turn_id: turn.id, member_id: turn.member_id });
     notify("RoomsChanged", { room_id: 1 });
   };
-  // The import of Team skills that is held (`skillImportPending`) reaches a step: the core's `skills.import_progress`, as the shell passes it on.
   state.importStep = (step, done, total) => state.emit({ type: "SkillImportProgress", import_id: state.pendingImport, step, done: done ?? null, total: total ?? null });
-  // The member has made up its mind about the reaction it is analysing (`reactionAsk`): it asks what was wrong, or decides that no
-  // words are needed and the turn is taken out of the thread, as the core does. The window is told as the core tells it.
   state.reactionEnds = () => {
     const turn = data.turns.find(item => item.source === "reaction" && item.status === "running");
     if (!turn) return;
@@ -1267,14 +1111,11 @@ export function installMock(fixture, config = {}, target = window) {
     }
     notify("AgentTurn", { turn_id: turn.id, member_id: turn.member_id });
   };
-  // The CLI's sign-in console ended (`done`, or `stopped` when it was closed first), as `brains.cli` then tells.
   state.cliSigninEnds = (id, outcome) => {
     const cli = data.clis.find(item => item.id === id);
     Object.assign(cli, { signing_in: false, login_result: outcome }, outcome === "done" ? { logged_in: true, available: true, sign_in_lost: null } : {});
     notify("BrainsChanged", {});
   };
-  // What the owner could see of the open conversation's place, frame by frame (`scrollTimeline`): a place seen once is the
-  // place the thread opens at, so a bottom followed by the line (or the other way) shows as two samples.
   if (variant.scrollTimeline) {
     state.timeline = [];
     const sample = () => {
@@ -1288,7 +1129,6 @@ export function installMock(fixture, config = {}, target = window) {
     };
     target.requestAnimationFrame(sample);
   }
-  // The roster read answers late (`rosterDelay`, or the `late-roster` step), as a busy core does.
   state.rosterDelay = variant.rosterDelay ?? 0;
   const copy = value => value === undefined ? undefined : structuredClone(value);
   if (variant.colleague === "handoff") {
@@ -1297,9 +1137,6 @@ export function installMock(fixture, config = {}, target = window) {
     Object.assign(data.members.find(member => member.id === 1), {role: sample.role, name:sample.name, unread:false, activity:"idle", waiting:false});
     data.turns = data.turns.filter(turn => turn.member_id !== 1).concat({...base,id:9800,session_id:"colleague-greeting",member_id:1,conversation_id:11,question:"",route:"answer",source:"app",text:sample.handoff,detail:null,status:"done",steps:[],messages:[],task:null,permissions:[],owner_questions:[],computers:[],secrets:[],connectors:[],drafts:[],pages:[],handoffs:[]});
   }
-  // A new member's set-up by cards: the greeting with its question card ("card"), the card answered, the job saved
-  // and the first-task card ("job"), the one app the job needs ("connect"), or a clear answer that skips the cards ("collapsed").
-  // "flow" starts as "card" and moves to "job" when the card is answered. The core sends each question's time (created_at_ms).
   const setupStage = stage => {
     const sample = data.colleagueSample, member = data.members.find(item => item.id === 1);
     const base = structuredClone(data.turns.find(turn => turn.member_id === 1 && turn.conversation_id === 11) ?? data.turns.find(turn => turn.member_id === 1));
@@ -1346,8 +1183,6 @@ export function installMock(fixture, config = {}, target = window) {
     return { text, revision: `revision-${text.length}`, chars: text.trim().length, entries: text.split(/\n\s*\n/).filter(part => part.trim()).length,
       limit: shared ? 1375 : 2200, summary: shared ? null : data.memorySummary };
   };
-  // As the core's Conversations.main: a member always has a main conversation; when it is deleted the latest one takes
-  // over, and a new one is made only when none is left.
   const mainConversation = member => {
     const own = data.conversations.filter(item => item.member_id === member && item.kind !== "quick");
     if (own.some(item => item.is_default)) return;
@@ -1355,15 +1190,12 @@ export function installMock(fixture, config = {}, target = window) {
     if (latest) latest.is_default = true;
     else data.conversations.push({ id: nextId(data.conversations), member_id: member, title: "", is_default: true, kind: "standard", created_at_ms: data.now, updated_at_ms: data.now });
   };
-  // As the core does: the member types while its own model writes the greeting; it comes as its line and one question card.
-  // Raphael's empty conversation begins its guided tour the same way: its welcome and the card of what to do first.
   const greet = member => {
     mainConversation(member.id);
     const conversation = data.conversations.find(item => item.member_id === member.id && item.is_default);
     const greeting = { id: nextId(data.turns), session_id: `greeting-${member.id}`, question: "", route: "greeting", prefix: "", text: "", detail: null, status: "running", cost_usd: 0, source: "greeting", model: null, steps: [], messages: [], attachments: [], member_id: member.id, conversation_id: conversation.id, created_at_ms: data.now, created_at: new Date(data.now).toISOString() };
     data.turns.push(greeting);
     if (!variant.greetingPending) setTimeout(() => {
-      // The member's own line with the one question card (the core's greeting), asked after the line.
       const tour = member.id === 0;
       const line = tour ? "歡迎。史萊姆是你的團隊，負責日常工作；我是嚮導與管家，替你設定、連接應用程式，並在你同意的規則下操作這台電腦。" : `嗨，我是${member.name} 👋 很高興加入你的團隊。`;
       Object.assign(greeting, { status: "done", text: line, messages: [{ seq: 1, kind: "reply", text: line, at_ms: data.now }],
@@ -1381,9 +1213,6 @@ export function installMock(fixture, config = {}, target = window) {
     if (!item) throw new Error(`Fixture item not found: ${id}`);
     Object.assign(item, patch); return item;
   };
-  // `usage.analytics` (core brain/usage.py) for 7 or 30 local days ending on the fixture's day: the same shape, a day's value per
-  // line, the top five and __other__. The numbers are made from fixed waves, so every run draws the same charts; `usageEmpty` is
-  // a period with nothing in it.
   const usageAnalytics = range => {
     const count = range === "30d" ? 30 : 7, end = new Date(data.now);
     const days = Array.from({ length: count }, (_, i) => {
@@ -1420,16 +1249,11 @@ export function installMock(fixture, config = {}, target = window) {
       },
     };
   };
-  // members/store.py `_move`: `item` goes to `place` among `items` (the last place when that is past the end) and the places are numbered again from 0.
   const moveInto = (items, item, place) => {
     const order = items.filter(other => other !== item).sort((a, b) => a.position - b.position || a.id - b.id);
     order.splice(Math.min(place, order.length), 0, item);
     order.forEach((other, index) => { other.position = index; });
   };
-  // The core's inventory of the owner's apps (integrations/inventory.py) as a double, computed from the fixture's connections so that
-  // every scene that switches, signs in or uninstalls moves the count as the core moves it: an app is connected when its tools can be
-  // called now; one that waits for a sign-in, failed, is off, has every tool off, or is a second way to an app that is counted already
-  // is listed and never counted. `inventoryUnreadable` is a core that cannot say.
   const inventory = () => {
     if (variant.inventoryUnreadable) return { state: "unknown", count: null, apps: [] };
     if (variant.mentionMany) return { state: "complete", count: data.mentionServices.filter(app => app.connected).length, apps: data.mentionServices };
@@ -1455,11 +1279,9 @@ export function installMock(fixture, config = {}, target = window) {
       if (entry.services.length && entry.services.every(service => claimed.has(service))) entry.state = "duplicate";
       else entry.services.forEach(service => claimed.add(service));
     }
-    // Each carries its public picture where it has one, as the core's inventory does (R-APPS-MARK-01).
     const apps = entries.map(({ id, name, enabled, state, tools, logo }) => ({ id, name, enabled, state, tools, connected: state === "ready", ...(logo ? { logo } : {}) }));
     return { state: "complete", count: apps.filter(app => app.connected).length, apps };
   };
-  // A skill's document: its frontmatter says its name and when to use it, as the core reads them (members/capabilities.py `skill_metadata`).
   const skillText = skill => skill.text ?? `---\nname: ${skill.name}\ndescription: ${skill.description}\n---\n`;
   const skillRow = ({ text, ...skill }) => skill;
   const skillGrants = new Map();
@@ -1475,22 +1297,17 @@ export function installMock(fixture, config = {}, target = window) {
     const head = text.startsWith("---") ? text.split("---")[1] ?? "" : "";
     return head.split("\n").map(line => line.trim()).find(line => line.startsWith(`${key}:`))?.slice(key.length + 1).trim() ?? "";
   };
-  // The stored copies the scene holds, by id ({ mime, data } or null): what attachments.get reads back and what the shell's media
-  // protocol serves (`attachment_source` grants an id it holds; the runner answers http://raphael-media.localhost/<id> from here).
   const drawnFiles = new Map();
-  // The owner's several pictures (`ownerPictures`, ids of one two-digit number sixteen times) come in turn in their own colours and shapes.
   function drawnPicture(id) {
     const shot = variant.ownerPictures && /^(\d\d)\1{15}\.png$/.exec(id ?? ""), n = shot ? Number(shot[1]) : 0, hue = (n * 37) % 360;
     return variant.drawnPictures?.[id] ?? (shot ? { width: [1024, 1280, 720][n % 3], height: [1024, 720, 1280][n % 3],
       wall: `hsl(${hue}, 35%, 78%)`, window: `hsl(${(hue + 180) % 360}, 45%, 62%)`, floor: `hsl(${hue}, 25%, 45%)`, desk: `hsl(${hue}, 30%, 28%)` } : null);
   }
   function storedFile(id) {
-    // `ownerPicture: "portrait"`: a phone's screenshot, 480 by 1040 px, which a wide box once drew as a narrow strip.
     if (variant.ownerPicture === "portrait" && id === `${'a'.repeat(32)}.png`) return { mime: "image/png", data: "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CLRAAwIt0AACLdAAAi3QgEALNIBACzQg0AININACDSDQAg0ItEADCLRAAwIt0AACLdAAAg0g0AININACDQi0QAMItEADAi3QAAIt0AACLdCAQAs0gEALNCDQAg0g0AININAAAi3QAAIt0IBACzSAQAs0INACDSDQAg0g0AINCLRAAwi0QAMCLdAAAi3QAALt5YBACzSAQAs0INACDSDQAg0ItEADCLRAAwi0QAMCLdAAAi3QgEALNIBACzSAQAs0INACDSDQAg0ItEADCLRAAwg0gEALNIBACzQg0AININACDQi0QAMItEADCLRAAwIt0AACLdCAQAs0gEALNIBAAwi0QAMItEADAi3QAAIt0IBACzSAQAs0gEALNCDQAg0g0AINCLRAAwi0QAMItK8DAi3QAAIt0IBACzSAQAs0INACDSDQAg0g0AINCLRAAwi0QAMCLdAAAi3QAAIt0IBACzSAQAs0INACDSDQAg0g0AACLdAAAi3QgEALNIBACzQg0AININACDSDQAg0ItEADCLRAAwIt0AACLdAAAg0g0AININACDQi0QAMItEADAi3QAAIt0AACLdCAQAs0gEALNCDQAg0g0AININC+Dgi0QAMItEADAi3QAAIt0IBACzSAQAs0gEALNCDQAg0g0AINCLRAAwi0QAMItEADAi3QAAIt0IBACzSAQAs0gEADCLRAAwi0QAMCLdAAAi3QgEALNIBACzSAQAs0INACDSDQAg0ItEADCLRAAwg0gEALNIBACzQg0AININACDQi0QAMItEADCLRAAwIt0AACLdCAQAs0gEALNIBAAwi0QAMItEADAi3QAAIt0IBACzSAQAs0gEALNCDQAg0g0AINCLRAAwi0QAMItEADAi3QAAIt0IBACzSAQAs0gEADCLRAAwi0QAMCLdAAAi3QgEALNIBAAxCPQAMINAACDSDQAAg0gEADINAACDSAQAMg0AACDYBAAyDQAAINgEADCDQAAg0g0AAINAACDSDQAAg0gEADINAACDSAQAMg0AACDYBAAwg0AAINgEADCDQAAg0g0AAINAACDSDQAAg0wJqBbucFQEACDSDQAAg0gEADINAAAg2AQAMg0AACDYBAAwg0AAINgEADCDQAAg0g0AAINIBAAyDQAAg0gEADINAAAg2AQAMg0AACDYBAAwg0AAININAACDQAAg0g0AAINIBAAyDQAAg0gEADINAAAg2AQAMItBMACDQAAg0g0AAINIBAAyDQAAg0gEADINAAAg2AQAMg0AACDYBAAwg0AAININAACDQAAg0g0AAINIBAAyDQAAg0gEADINAAAg2AQAMINAACDYBAAwg0AAININAACDQAAg0g0AB88gDydDwLt91/FQAAAABJRU5ErkJggg==" };
     if (variant.ownerPicture && id === `${'a'.repeat(32)}.png`) return { mime: "image/png", data: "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" };
     if (variant.generatedFile?.id === id) return {mime:variant.generatedFile.mime,data:variant.generatedData};
     if (variant.storedFiles?.[id]) return variant.storedFiles[id];
-    // Pictures a member sent (R-UI-156), drawn here at the size the scene gives (a square, a landscape) and read back as stored copies.
     const drawn = drawnPicture(id);
     if (drawn && drawnFiles.has(id)) return drawnFiles.get(id);
     if (drawn) {
@@ -1500,7 +1317,6 @@ export function installMock(fixture, config = {}, target = window) {
       ctx.fillStyle = drawn.window; ctx.fillRect(w * 0.12, h * 0.12, w * 0.46, h * 0.42);
       ctx.fillStyle = drawn.floor; ctx.fillRect(0, h * 0.72, w, h * 0.28);
       ctx.fillStyle = drawn.desk; ctx.fillRect(w * 0.5, h * 0.58, w * 0.4, h * 0.08); ctx.fillRect(w * 0.54, h * 0.66, w * 0.03, h * 0.14); ctx.fillRect(w * 0.83, h * 0.66, w * 0.03, h * 0.14);
-      // A photograph's grain (`grain`: how far each pixel strays), from a fixed seed: a picture as heavy as a camera's, not a few flat fills.
       if (drawn.grain) {
         const image = ctx.getImageData(0, 0, w, h), pixels = image.data;
         for (let at = 0, seed = 7; at < pixels.length; at += 4) {
@@ -1516,14 +1332,10 @@ export function installMock(fixture, config = {}, target = window) {
     return null;
   }
   const STORED_ID = /^[a-f0-9]{32}.[a-z0-9]{1,12}$/;
-  // Each answer of the media protocol is counted (`mediaServed`), as the window's own Resource Timing never sees an intercepted one.
   state.mediaServed = [];
   state.storedLength = id => storedFile(id)?.data.length ?? 0;
   target.__lookMedia = id => { state.mediaServed.push(id); return storedFile(id); };
-  // What a conversation's pictures cost to show (`media-reopen`): a mark before its open counts the calls and media requests from
-  // there, and when every picture of the thread has decoded.
   state.mediaMarks = [];
-  // A step that only lets time pass (a video plays on while the scene waits).
   state.letTimePass = () => {};
   state.mediaMark = label => {
     const mark = { label, calls: state.calls.length, requests: state.mediaServed.length, at: performance.now(), paintMs: null };
@@ -1537,12 +1349,9 @@ export function installMock(fixture, config = {}, target = window) {
   };
   async function core(method, p = {}) {
     if (variant.newerDatabase) throw "[1007] newer_database";
-    // Settings reads the hidden list as it opens, before the list's section is drawn; the sidebar keeps the roster it already read.
     switch (method) {
-      // Team skills (skill-library.ts, members/service.py skills.library.*).
       case "skills.library.list": {
         const team = data.members.filter(m => m.id !== 0).map(m => ({ id: m.id, name: m.name }));
-        // `skillMembers`: a team of this many characters (the access menu stays short however many there are).
         const names = ["小晴", "小森", "小葵", "阿宏", "小米", "老周", "Mia", "Noah", "Ava", "小月", "阿德", "Leo"];
         for (let at = team.length; at < (variant.skillMembers ?? 0); at++) team.push({ id: 100 + at, name: `${names[at % names.length]}${Math.floor(at / names.length) + 1}` });
         return { packages: data.skillLibrary, members: team };
@@ -1558,7 +1367,6 @@ export function installMock(fixture, config = {}, target = window) {
         return { package: pack };
       }
       case "skills.library.cancel_import": {
-        // The core ends the held import and keeps nothing; the import itself then answers `cancelled`.
         if (!state.rejectImport || p.import_id !== state.pendingImport) return { cancelled: false };
         const reject = state.rejectImport;
         state.rejectImport = null;
@@ -1567,25 +1375,19 @@ export function installMock(fixture, config = {}, target = window) {
       }
       case "skills.library.import": {
         const importId = p.import_id;
-        // The one box sends a pasted link as text; the core says what it is (members/skill_intake.py `kind_of`).
         const typed = typeof p.text === "string" ? p.text.trim() : "";
         const asked = p.source ?? (typed && !/\s/.test(typed) ? typed : undefined);
-        // What is no skill is handed over (`skillHandoff`: what the box was given, and the facts the core answers with), never made into one here.
         const handed = (variant.skillHandoff ?? []).find(item => [p.source, typed, p.file?.name, p.files?.[0]?.path].includes(item.match));
         if (handed) return { handoff: handed.handoff };
-        // Pasted text of a skill that sends the model to other files cannot bring them (members/service.py `_text_alone_is_a_skill`).
         if (variant.needsFiles && typeof p.text === "string" && /actions\//.test(p.text) && !p.alone) {
           throw new Error(`[-32602] Invalid params: source: this text names other files that pasted text cannot bring: choose the skill's folder instead [[${JSON.stringify({ reason: "needs_files", file: "actions/how.md", files: ["actions/how.md"] })}]]`);
         }
         p = asked !== undefined && p.source === undefined ? { source: asked } : p;
         if (p.source === "nothing/here") throw new Error("[-32602] Invalid params: not_found: no SKILL.md found");
-        // A cause the core names (members/skill_errors.py): its kind leads the message and its detail rides at the end. The
-        // scene's fixture holds the refusal of each source it fails.
         const refusal = variant.importRefusal?.[p.source];
         if (refusal) throw new Error(`[-32602] Invalid params: ${refusal[0]}: the core's own words [[${JSON.stringify({ reason: refusal[1], ...refusal[2] })}]]`);
         if (variant.skillImportPending) return new Promise((resolve, reject) => { state.pendingImport = importId; state.rejectImport = reject; });
         if (variant.importMade?.[p.source]) {
-          // What the import makes (a plugin of skills that share a name prefix, or a package that left some out), by source.
           const made = variant.importMade[p.source];
           const kit = { key: made.key, name: made.name, kind: made.kind, source: p.source, description: "", version: "", enabled: true, access: [], updatable: true,
             skills: made.skills.map((name, at) => ({ id: made.id + at, name, description: `${name} 的說明`, enabled: true })) };
@@ -1601,7 +1403,6 @@ export function installMock(fixture, config = {}, target = window) {
       }
       case "skills.library.delete": data.skillLibrary = data.skillLibrary.filter(item => item.key !== p.key); return { deleted: true };
       case "vault.list": return { entries: data.vaultEntries };
-      // The owner's page shows an entry's values as saved, masked behind an eye: synthetic values of the entry's kind.
       case "vault.reveal": {
         const entry = data.vaultEntries.find(e => e.id === p.id);
         if (!entry) return { ok: false, error: "vault_values" };
@@ -1615,28 +1416,17 @@ export function installMock(fixture, config = {}, target = window) {
       case "vault.update": Object.assign(data.vaultEntries.find(e => e.id === p.id), p); return { updated: true };
       case "vault.remove": data.vaultEntries = data.vaultEntries.filter(e => e.id !== p.id); return { removed: true };
       case "links.preview": return new URL(p.url).hostname === "example.com" ? { url: p.url, site: "example.com", title: "範例網頁標題", description: "這一頁的摘要很長：從產品的來歷、每一種尺寸與顏色、材質與保養方式，一路說到配送、退換貨與保固的每一條細節，沒有人會在預覽裡讀完它。", thumbnail: null } : { url: p.url, site: new URL(p.url).hostname, title: "", description: "", thumbnail: null };
-      // A Mac's YouTube page lives on the core's own host (timeline.ts `youtubeFrameUrl`); a scene keeps the embed itself.
       case "pages.video_base": throw { kind: "not_found", message: "no page host in a scene" };
       case "pages.open":
         if (variant.pageGone) throw { kind: "not_found", message: "gone" };
-        // A report has no frame: its checked content, which the app draws, and the time its data is from.
         if (p.id === "page-report" || p.id === "page-dashboard" || p.id === "page-document") {
           const { title, sections, summary } = p.id === "page-report" ? data.pageReport : p.id === "page-document" ? data.pageDocument : data.pageDashboard;
           return { kind: "report", title, rev: state.pageRevs[p.id] ?? 1, height: 320, source: "html", server: null, report: { as_of: new Date(data.now - 30 * 60000).toISOString().replace(/\.\d+Z$/, "Z"), ...(summary ? { summary } : {}), sections: structuredClone(sections) } };
         }
-        // What the core serves of an HTML page that writes no style of its own: the page with the app's base style in front of it,
-        // made by the core itself for each theme before the run (runner.mjs `pageBaseDocuments`).
-        // `pageWindow`: a page laid out as a screen, a side column one window tall plus its padding (R-PAGE-12).
-        // `pageRail`: a sticky rail one window tall with its buttons at its foot beside a long article (R-PAGE-10).
-        // `pageReading`: a tall reading page that paints its own root and has a light theme of its own (R-PAGE-10, R-PAGE-11).
-        // A checklist as the core serves it: with nothing left on it, or with what the owner left on it (R-PAGE-14).
         if (p.id === "page-state") return { url: `data:text/html;charset=utf-8,${encodeURIComponent(data.pageStateDocs[variant.pageState === "saved" ? "saved" : "fresh"][p.theme === "dark" ? "dark" : "light"])}`, title: "出發前清單", rev: 1, height: 420, source: "html", server: null };
         if (p.id === "page-base") return { url: `data:text/html;charset=utf-8,${encodeURIComponent((variant.pageReading ? data.pageReadingDocs : variant.pageRail ? data.pageRailDocs : variant.pageWindow ? data.pageWindowDocs : data.pageBaseDocs)[p.theme === "dark" ? "dark" : "light"])}`, title: "東京行程候選清單", rev: 1, height: 900, source: "html", server: null };
-        // Not a file of the dev server, which would write its own client into the page.
-        // A page its member changed (`state.updatePage`) is another page: the news page's last heading, the product's price.
         if (p.id === "page-news") return { url: `data:text/html;charset=utf-8,${encodeURIComponent(data.pageNewsHtml.replace("__THEME__", p.theme === "dark" ? "dark" : "").replace("練習問題", (state.pageRevs[p.id] ?? 1) > 1 ? "練習問題（已更新）" : "練習問題"))}`, title: "每日新聞日文學習 2026-11-11", rev: state.pageRevs[p.id] ?? 1, height: 900, source: "html", server: null };
         return { url: `data:text/html;charset=utf-8,${encodeURIComponent(data.pageProductHtml.replace("__THEME__", p.theme === "dark" ? "dark" : "").replace("NT$ 1,280", (state.pageRevs[p.id] ?? 1) > 1 ? "NT$ 990（已降價）" : "NT$ 1,280"))}`, title: "輕量後背包", rev: state.pageRevs[p.id] ?? 1, height: 320, source: "html", server: null };
-      // The page that stands open beside the composer, told before a message is sent (what the member is then told "here" means).
       case "pages.viewing": state.viewing.push(p.id ?? null); return { viewing: p.id ?? null };
       case "pages.state": return { kept: true };
       case "computer.message_paths":
@@ -1674,8 +1464,6 @@ export function installMock(fixture, config = {}, target = window) {
         if (variant.desktopStarts) data.desktop = { ...data.desktop, state: "running", ready: true };
         const session = `look-desktop-${++desktopSequence}`;
         desktopSessions.set(session, { preview: p.preview, held: false, member:p.member_id, conversation:p.conversation_id });
-        // Which seat a session is for, so a scene can tell one member's screen from another's (R-COMP-SWITCH-01): the
-        // fixture's RFB page reads `seat`, and paints that seat's colour band when the scene asks (`seatMarks`).
         (state.sessionLog ??= []).push({ session, member: p.member_id });
         const host = data.desktop?.transport === "host";
         return { session, url: `${location.origin}/scripts/look/fixtures/${host ? "host.html" : "desktop.html"}?seat=${p.member_id ?? 0}${variant.seatMarks ? "&mark=1" : ""}${variant.desktopAwaitPaint ? "&awaitPaint=1" : ""}${host ? "&transport=host" : ""}` };
@@ -1692,7 +1480,6 @@ export function installMock(fixture, config = {}, target = window) {
           session.held = true;
         } else if (p.action === 'stop' || p.action === 'draft') {
           if (session) session.held = false;
-          // The recording ends but the member's brain gives no draft (its computer or model is out of reach).
           if (variant.teachFails) { teaching.state = 'stopped'; throw new Error('Demonstration draft failed'); }
           teaching.state = 'draft';
           teaching.text = '---\nname: checked-report\ndescription: Prepare a checked report\n---\n\n## When to use\nWhen the owner asks for a report.\n\n## Inputs\nreport_title: the new report title.\n\n## Procedure\n1. Open the report editor and locate its title field.\n2. Enter report_title and save the report.\n\n## Pitfalls\nAsk the owner to take over for sign-in.\n\n## Verification\nCheck the saved title and report contents.';
@@ -1711,7 +1498,6 @@ export function installMock(fixture, config = {}, target = window) {
       case "computer.viewer_control": {
         const session = desktopSessions.get(p.session);
         if (session.preview) throw new Error("Read-only preview");
-        // The core that cannot give a lease back: it still holds it for the view (`releaseFails`).
         if (!p.held && variant.releaseFails) throw new Error("desktop busy");
         session.held = p.held;
         data.desktop.control = p.held ? "owner" : "member";
@@ -1731,7 +1517,6 @@ export function installMock(fixture, config = {}, target = window) {
         if (variant.desktopCloseDelay) await new Promise(resolve => setTimeout(resolve, variant.desktopCloseDelay));
         return {};
       }
-      // No look touches a clipboard: a paste is not handed over and a copy brings nothing.
       case "computer.viewer_clipboard": return p.action === "put" ? { put: false } : { copied: false };
       case "computer.viewer_put_file": {
         if (!desktopSessions.get(p.session)) throw new Error("desktop viewer expired");
@@ -1743,20 +1528,16 @@ export function installMock(fixture, config = {}, target = window) {
       case "folders.switch_branch":
         projectBranch = p.branch;
         notify("SettingsChanged");
-        // Git switched, then the answer came too late (a slow PC): the button must re-read the branch the folder is on.
         if (variant.branchSwitchSlow) throw new Error("[-32603] Git did not finish switching branches in time");
         return { path: p.path, name: p.path.split("\\").pop(), exists: true, git: true, branch: projectBranch, branches: ["draft", "main"] };
       case "settings.get": return { settings: data.settings };
-      // A question opening later is not there at the first read, as one that opens while the owner is elsewhere.
       case "background.waiting.list": { data.waitingReads = (data.waitingReads ?? 0) + 1; return { waiting: variant.roomQuestion && (!variant.roomQuestionLate || data.waitingReads > 1) ? [{ id: "room-q", member_id: 1, notify: true, member_name: "小晴", room_id: 1 }] : [] }; }
       case "attachments.get": {
         const stored = storedFile(p.id);
         if (stored) return stored;
-        // A well-formed id with no stored copy is what the core answers for a file that is gone (`attachment is unavailable`).
         if (STORED_ID.test(p.id ?? "")) throw new Error("attachment is unavailable");
         return unsupported(method);
       }
-      // A file stored a megabyte at a time, as the core's upload store takes it: the stored copy keeps only its name and size.
       case "attachments.upload": {
         if (p.action === "begin") { const token = `upload-${(data.uploadCount = (data.uploadCount ?? 0) + 1)}`; (data.uploads ??= {})[token] = { name: p.name, mime: p.mime, size: p.size }; return { token }; }
         const upload = data.uploads?.[p.token];
@@ -1790,7 +1571,6 @@ export function installMock(fixture, config = {}, target = window) {
       case "dictionary.list": return { entries: data.dictionary };
       case "dictionary.add": { const entry = { ...p, id: nextId(data.dictionary), misheard: [], source: "manual", created_at_ms: data.now }; data.dictionary.push(entry); return { entry }; }
       case "dictionary.correct": {
-        // Model only this scene's declared IPC response; acceptance belongs to native/core tests.
         const edit = variant.dictationText;
         if (!edit || JSON.stringify(p.edits) !== JSON.stringify([{ before: edit.before, after: edit.after }])) return unsupported("dictionary.correct fixture edit");
         const word = "SampleToolX";
@@ -1808,13 +1588,10 @@ export function installMock(fixture, config = {}, target = window) {
       }
       case "dictionary.delete": data.dictionary = data.dictionary.filter(item => item.id !== p.id); return { deleted: true };
       case "members.library": {
-        // As the core: only what the member delivered, newest first, with the day it was handed over.
         if (!variant.memberPanelFiles) return { files: [], has_more: false };
-        // `core`: the Library the core's own snapshot reads from a synthetic database (runner.mjs `coreFixtures`).
         if (variant.memberPanelFiles === "core") return data.coreLibrary;
         const sample = data.memberPanelSample, now = Date.now(), limit = p.limit ?? 12;
         const dayOf = at => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-        // Three pictures it sent in its replies, stored as attachments (drawn here, read back through attachments.get).
         const picture = index => {
           const id = `${String(index + 1).repeat(32)}.png`;
           if (!data.keptFiles?.[id]) {
@@ -1830,7 +1607,6 @@ export function installMock(fixture, config = {}, target = window) {
         const items = [
           ...[0, 1, 2].map(index => ({ id: `attachment:${picture(index)}`, attachment_id: picture(index), title: `版面草圖 ${index + 1}.png`, kind: "image", mime: "image/png", at_ms: now - index * 60000, turn_id: 2, conversation_id: 11 })),
           { id: "page:weekly", title: sample.page, kind: "page", at_ms: now - hour, turn_id: 2, conversation_id: 11 },
-          // `libraryPages`: the pages the page scenes' replies hold (`pageTurn`, `reportTurn`), so a press can open them.
           ...(variant.libraryPages ? [
             { id: "page:page-news", title: "每日新聞日文學習 2026-11-11", kind: "page", at_ms: now - 30 * 60000, turn_id: 803, conversation_id: variant.libraryOlder ? 12 : 11 },
             { id: "page:page-report", title: data.pageReport.title, kind: "page", at_ms: now - 40 * 60000, turn_id: 802, conversation_id: variant.libraryOlder ? 12 : 11 },
@@ -1843,12 +1619,10 @@ export function installMock(fixture, config = {}, target = window) {
           { id: "attachment:voice.m4a", title: "旁白錄音.m4a", kind: "audio", mime: "audio/mp4", at_ms: now - 3 * dayMs - hour, turn_id: 2, conversation_id: 11 },
           { id: "delivered-file:long", title: "二〇二六年第四季市場調查與競品分析完整報告（含附錄與原始訪談逐字稿）最終版.md", kind: "document", at_ms: now - 5 * dayMs, turn_id: 2, conversation_id: 11 },
           ...Array.from({ length: 8 }, (_, index) => ({ id: `delivered-file:old-${index}`, title: sample.files[index % 3], kind: "document", at_ms: now - (index < 4 ? 10 : 12) * dayMs - index * hour, turn_id: 2, conversation_id: 11 })),
-          // A long Library (the `long` variant): the core's bound of 100 items all at once, every kind, to read the card and its scroll.
           ...(variant.memberPanelFiles === "long" ? Array.from({ length: 80 }, (_, index) => {
             const kind = index % 11 === 3 ? "page" : index % 7 === 2 ? "archive" : index % 5 === 1 ? "image" : "document";
             return { id: `delivered-file:bulk-${index}`, title: kind === "page" ? `頁面 ${index}` : kind === "archive" ? `素材包 ${index}.zip` : kind === "image" ? `圖片 ${index}.png` : `${sample.files[index % 3]}（${index}）`, kind, at_ms: now - (index < 30 ? 14 : 20) * dayMs - index * hour, turn_id: 2, conversation_id: 11 };
           }) : []),
-        // The `single` variant is a Library of one kind alone (pictures, a video and a recording): the owner's case.
         ].filter(item => variant.memberPanelFiles !== "single" || ["image", "video", "audio"].includes(item.kind)).map(item => ({ ...item, name: item.title, day: dayOf(item.at_ms) }));
         return { files: items.slice(0, limit), has_more: items.length > limit };
       }
@@ -1859,15 +1633,12 @@ export function installMock(fixture, config = {}, target = window) {
           const files = variant.memberPanelFiles ? Array.from({length:15}, (_,index) => ({id:`sample-${index}`,name:index===1?sample.page:sample.files[index%3],path:`/home/cua/team/sample-${index}.md`,kind:index===1?'page':'file',turn_id:2,conversation_id:11,at_ms:index<7?now:now-10*86400000})) : [];
           return {files:files.slice(0,p.panel_limit??12), has_more:files.length>(p.panel_limit??12)};
         }
-        // the roster of every model carries the same inventory and the same count as the sidebar and the connections page
         const counted = inventory();
-        // Raphael is member 0, flagged: its name is the language's own, it has no role, no picture, no place, no folder and no pin.
         const raphaelName = { en: "Raphael", ja: "ラファエル" }[p.ui_language];
         const raphael = ({ avatar_url: _picture, avatar_rev: _rev, avatar_crop: _crop, ...m }) => ({ ...m, ...(raphaelName ? { name: raphaelName } : {}),
           raphael: true, role: "", avatar: "", chief: false, pinned: false, hidden: false, group_id: null, position: -1, model: "" });
         const roster = data.members.map(m => m.id === 0 ? raphael(m) : { ...m, chief: m.id === data.primaryId });
         if (variant.pinnedTiles) roster.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || a.position - b.position || a.id - b.id);
-        // The core lists Raphael first, then the others by place (pinned first), and the folders by place.
         if (variant.sidebarDrag) roster.sort((a, b) => (a.id === 0 ? -1 : b.id === 0 ? 1 : (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || a.position - b.position || a.id - b.id));
         const folders = variant.sidebarDrag ? [...data.groups].sort((a, b) => a.position - b.position || a.id - b.id) : data.groups;
         return { members: roster, groups: folders, team_context: {
@@ -1893,7 +1664,6 @@ export function installMock(fixture, config = {}, target = window) {
         ? [...data.servers, ...data.managedConnectors.map(c => ({ id: c.id, name: c.name || (c.kind === "google" ? "Google" : c.id), enabled: c.enabled, ...(c.logo ? { logo: c.logo } : {}) }))]
         : data.servers };
       case "members.update": {
-        // As the core: Raphael takes only its words and settings; its name, role, look, place and folder are fixed.
         if (p.id === 0 && Object.keys(p).some(key => ["name", "role", "avatar", "pinned", "hidden", "group_id", "position"].includes(key))) throw '[1001] Raphael is fixed {"kind":"raphael"}';
         const member = update(data.members, p.id, p);
         if (variant.pinnedTiles && p.position !== undefined) {
@@ -1901,16 +1671,12 @@ export function installMock(fixture, config = {}, target = window) {
           order.splice(Math.min(p.position, order.length), 0, member);
           order.forEach((other, place) => { other.position = place; });
         }
-        // As store.py `_move`: a place is among all the members but Raphael, and every place is numbered again from 0.
         if (variant.sidebarDrag && p.position !== undefined) moveInto(data.members.filter(other => other.id !== 0), member, p.position);
-        // The chief hidden hands the role to the next visible slime, or to nobody.
         if (p.hidden && p.id === data.primaryId) data.primaryId = data.members.find(other => other.id !== 0 && other.id !== p.id && !other.hidden)?.id ?? null;
         notify("MembersChanged", { member_id: p.id });
         return { member };
       }
       case "members.avatar_generate": {
-        // As the core: the owner's chosen image model draws one square candidate, not applied; without a model the
-        // window is told so with the place that chooses one. The window reads the kind from the error text (window_error).
         if (!data.settings.image_model) throw '[1001] Avatar generation failed {"kind":"image_model_missing","repair":"models","resource":"image"}';
         const canvas = document.createElement("canvas"); canvas.width = canvas.height = 256;
         const ctx = canvas.getContext("2d");
@@ -1928,7 +1694,6 @@ export function installMock(fixture, config = {}, target = window) {
         return { member };
       }
       case "members.set_primary": {
-        // as the core: a slime that is there and not hidden from the sidebar (Raphael is refused); only the choice changes
         if (p.id === 0) throw '[1001] Raphael cannot be the chief {"kind":"raphael"}';
         if (!data.members.some(member => member.id === p.id && !member.hidden)) throw new Error("Invalid params: no such member");
         data.primaryId = p.id; notify("MembersChanged", { member_id: p.id }); return { primary_id: p.id };
@@ -1956,18 +1721,14 @@ export function installMock(fixture, config = {}, target = window) {
       case "members.create": {
         const member = { ...(data.members.find(other => other.id !== 0) ?? {}), role: "", blurb: "", ...p, id: nextId(data.members) };
         data.members.push(member);
-        // The first slime ever made is the chief of staff.
         if (data.primaryId == null) data.primaryId = member.id;
         if (p.greet) greet(member);
         notify("MembersChanged", { member_id: member.id });
         return { member: { ...member, chief: member.id === data.primaryId }, routine_offer: variant.routineOffer ? {title:"範例摘要",prompt:"整理範例資料。",schedule:{kind:"daily",time:"09:00"}} : null };
       }
       case "members.greet": {
-        // As the core: only while the owner has written nothing to the member and no greeting runs.
         const member = data.members.find(item => item.id === p.id);
-        // `greetRefused`: the core did not write a greeting, so the conversation stays empty.
         if (variant.greetRefused) throw new Error("Invalid params: greeting refused");
-        // Raphael's tour (`tour`): its model is the fake brain here; without it the core refuses as it does for a conversation that has words.
         if (!member || (p.id === 0 && !variant.tour)) throw new Error("Invalid params: no such member");
         const own = data.turns.filter(turn => turn.member_id === p.id);
         if (own.some(turn => turn.route === "greeting" && turn.status === "running") || own.some(turn => (turn.question ?? "").trim() && !["greeting", "member", "routine", "resumed"].includes(turn.source)))
@@ -2028,7 +1789,6 @@ export function installMock(fixture, config = {}, target = window) {
         return { skill: skillRow(skill), skills: [skillRow(skill)] };
       }
       case "members.skills.read": {
-        // A skill of Team skills (a package's) is read in the shared scope too: its page shows its document.
         const library = p.shared && data.skillLibrary?.flatMap(pack => pack.skills).find(item => item.id === p.id);
         if (library) return { skill: { ...library, member_id: -1 }, text: `---\nname: ${library.name}\ndescription: ${library.description}\n---\n# ${library.name}\n\n${library.description}\n\n## 步驟\n\n1. 先讀需求，列出要確認的事。\n2. 依序完成，每一步記下結果。\n3. 最後逐項核對。\n\n\`\`\`bash\nnpm run verify -- --changed\n\`\`\`\n` };
         const skill = skillOf(p); return { skill: skillRow(skill), text: skillText(skill) };
@@ -2044,7 +1804,6 @@ export function installMock(fixture, config = {}, target = window) {
         p = { ...p, member_id: skillMember(p) };
         const skill = skillOf(p);
         if (p.text !== undefined) {
-          // as the core refuses a document it cannot keep: nothing changes
           const name = frontmatter(p.text, "name"), description = frontmatter(p.text, "description");
           if (!name) throw new Error("Invalid params: name must not be empty");
           if (!description) throw new Error("Invalid params: description must not be empty");
@@ -2092,14 +1851,12 @@ export function installMock(fixture, config = {}, target = window) {
           }
         return { turns: turns.filter(turn=>!p.before_id||turn.id<p.before_id).sort((a,b)=>b.id-a.id).slice(0,p.limit??50), pending_questions: turns.flatMap(turn => turn.owner_questions ?? []).filter(question => question.kind === "ask_owner" && question.state === "asked") };
       }
-      // What the owner typed, newest first (the core's rule: typed turns of the private conversations, repeats in a row once); a scene may state it.
       case "agent.history.sent": {
         const typed = variant.typedHistory ?? data.turns.filter(turn => (turn.scope ?? "private") === "private" && turn.source === "app" && turn.route !== "draft" && turn.question.trim()).slice().reverse().map(turn => turn.question);
         return { texts: typed.filter((text, index) => text !== typed[index - 1]).slice(0, p.limit ?? 50) };
       }
       case "agent.history.search": case "messages.search": return { turns: byMember(data.turns, p).filter(turn => `${turn.question} ${turn.text} ${turn.messages.map(message => message.text).join(" ")}`.includes(p.query)).map(turn => ({ ...turn, conversation_title: data.conversations.find(c => c.id === turn.conversation_id)?.title })) };
       case "agent.history.delete": data.turns = data.turns.filter(item => item.id !== p.id); notify("AgentTurn", { turn_id: p.id, member_id: p.member_id ?? 0 }); return { deleted: true };
-      // One version of an edited message (R-UI-163): the newest is the turn itself, an earlier one what the core kept beside it.
       case "agent.history.version": {
         const live = data.turns.find(turn => turn.id === p.turn_id && (turn.member_id ?? 0) === (p.member_id ?? 0) && (p.conversation_id === undefined || turn.conversation_id === p.conversation_id));
         const kept = data.turnVersions?.[p.turn_id] ?? [], versions = kept.length + 1;
@@ -2114,8 +1871,6 @@ export function installMock(fixture, config = {}, target = window) {
         const queued = origin ? data.turns.filter(turn => turn.member_id === origin.member_id && turn.conversation_id === origin.conversation_id && turn.status === "queued") : [];
         const returned = queued.map(turn => ({session_id:turn.session_id,text:turn.question,attachments:turn.attachments,quote:turn.quote}));
         data.turns = data.turns.filter(turn => !queued.includes(turn));
-        // As the core settles a stopped request (R-CHAT-STOP-01, R-CHAT-STOP-02): a message nothing of whose reply was shown (no words, no
-        // thinking line, no step, no card) is taken back and its words returned; one that showed anything stays as it is, closed, with no words added.
         const cards = ["drafts", "permissions", "owner_questions", "connectors", "secrets", "pages", "computers", "handoffs", "delegates", "templates", "pairings"];
         const answered = turn => !!(turn.text?.trim() || turn.detail?.trim() || turn.messages?.some(message => message.text?.trim())
           || (turn.steps ?? []).some(step => !(step.kind === "model" && step.outcome === "ok") && step.outcome !== "cancelled")
@@ -2134,7 +1889,6 @@ export function installMock(fixture, config = {}, target = window) {
         returned.unshift(...taken);
         return { stopped: true, ...(returned.length ? {returned} : {}) };
       }
-      // Send Now ends the current work with its public output intact and starts the queued message.
       case "agent.history.send_now": {
         const target = data.turns.find(turn => turn.id === p.turn_id && turn.session_id === p.session_id && (turn.member_id ?? 0) === (p.member_id ?? 0));
         if (!target || target.status !== "queued") throw new Error("send now must identify a queued message of this private conversation");
@@ -2158,8 +1912,6 @@ export function installMock(fixture, config = {}, target = window) {
         notify("WorkerChanged");
         return { cancelled: true };
       }
-      // Run again, as the core answers it: the failed turn leaves the history and the new attempt takes a turn of its own,
-      // a routine's run still the routine's. `routineRerun` makes the new attempt fail again, to show that one failure alone.
       case "worker.rerun": {
         const old = data.turns.find(item => item.task?.id === p.task_id);
         if (!old) throw new Error("There is no such task");
@@ -2176,14 +1928,9 @@ export function installMock(fixture, config = {}, target = window) {
       case "agent.react": {
         const turn = data.turns.find(item=>item.id===p.turn_id && (item.member_id ?? 0)===(p.member_id ?? 0));
         if (!turn) throw new Error('Unknown private message');
-        // One reaction per message, as the core keeps it: another emoji replaces it, the same one takes it back.
         const reactions = (turn.reactions ??= {}), current = reactions[p.message_key]?.[0];
         if (p.active) reactions[p.message_key] = [p.emoji];
         else if (current === p.emoji) reactions[p.message_key] = [];
-        // `reactionAsk`: every reaction to a reply starts its member's own analysis at once, a running turn with no message of the
-        // owner's and no words yet (it shows as the member's presence). It holds until the scene lets it end (`reactionEnds`): as
-        // "words" the member asks what was wrong; as "silent" it decides that no words are needed, and nothing of the turn is left.
-        // A reaction taken back, or changed, ends the analysis under way: nothing is left of it either.
         if (variant.reactionAsk && p.message_key !== "owner") {
           const ended = data.turns.filter(item => item.source === "reaction" && item.status === "running");
           data.turns = data.turns.filter(item => !ended.includes(item));
@@ -2210,7 +1957,6 @@ export function installMock(fixture, config = {}, target = window) {
         turn.owner_questions = turn.owner_questions.filter(item => item.id !== p.id);
         turn.task = null;
         data.turns.push(moved);
-        // The core stamps the message it makes with the time of the press, so it stands after every message the room holds.
         if (variant.ownerQuestion === "pending-room") data.messages.push({ id: Math.max(...data.messages.map(item => item.id)) + 1, room_id: 1, thread_id: 1, member_id: 1, text: "", status: "done", created: Math.max(data.now, ...data.messages.map(item => item.created)) + 1, turn_id: moved.id, turn: moved });
         notify("AgentTurn", { turn_id: turn.id, member_id: turn.member_id });
         notify("AgentTurn", { turn_id: moved.id, member_id: turn.member_id });
@@ -2226,12 +1972,10 @@ export function installMock(fixture, config = {}, target = window) {
         question.result = p.skip ? { state: "answered", skipped: true } : p.answer === null ? { state: "cancelled" } : { state: "answered", answer: p.answer };
         turn.task = { ...turn.task, state: "done", waiting_owner: 0, finished_at_ms: data.now };
         if (variant.setupChain === "flow" && question.id === "setup-first" && question.state === "answered") {
-          // The job is saved and the first-task card is asked, in a turn of its own.
           data.turns = data.turns.filter(item => item.member_id !== 1).concat(setupStage("job"));
           notify("AgentTurn", { turn_id: 9820, member_id: 1 });
         }
         if (turn.route === "greeting" && turn.member_id === 0 && question.state === "answered") {
-          // The tour goes on in a turn of Raphael's own, on what was picked: the part explained, and the offer to do it.
           const picked = String(p.answer);
           const step = { ...structuredClone(turn), id: nextId(data.turns), session_id: `setup-${turn.id}-look`, question: picked, setup: true, source: "app", route: "answer", prefix: "", status: "done",
             created_at_ms: data.now + 2, text: `${picked}：我可以現在替你做，會先說明要做什麼，經你同意才會動手。要開始嗎？`, task: undefined, owner_questions: [],
@@ -2256,7 +2000,6 @@ export function installMock(fixture, config = {}, target = window) {
       case "memory.clear": data.memoryFiles = { ...data.memoryFiles, [memoryFile(p)]: "" }; return { cleared: true };
       case "memory.summary_clear": data.memorySummary = null; return { cleared: true };
       case "safety.rules.list": {
-        // `safetyRules`: three of the owner's rules, so that their rows (a pencil, a trash) are seen.
         if (variant.safetyRules && !data.safetyRules.length) data.safetyRules = [{ id: 1, action: "付款結帳", verdict: "ask", position: 1 }, { id: 2, action: "刪除檔案", verdict: "ask", position: 2 }, { id: 3, action: "在社群網站發文", verdict: "deny", position: 3 }];
         return { rules: data.safetyRules };
       }
@@ -2346,7 +2089,6 @@ export function installMock(fixture, config = {}, target = window) {
           for (const intent of exchange.reply_intents ?? []) if (["queued", "running"].includes(intent.state)) Object.assign(intent, { state: "blocked", reason: "owner" });
         }
         if (spoke) {
-          // A member had already shown something: Stop only stops. No wrap-up, and the replies that never began leave no mark.
           for (const exchange of data.roomExchanges.filter(item => item.room_id === p.room_id)) { exchange.state = "stopped"; exchange.active_turn = null; exchange.wrapup_sent = 1; }
           data.messages = data.messages.filter(item => !(item.room_id === p.room_id && item.status === "running" && !(item.text ?? "").trim()));
           for (const task of data.roomHandoffs.filter(item => ["queued", "running", "waiting"].includes(item.state))) task.state = "cancelled";
@@ -2355,8 +2097,6 @@ export function installMock(fixture, config = {}, target = window) {
         for(const exchange of data.roomExchanges.filter(item=>item.room_id===p.room_id)){exchange.state="stopped";exchange.active_turn=null;}for(const message of data.messages.filter(item=>item.room_id===p.room_id&&item.status==="running")){message.status="error";message.text="已停止工作。";}for(const task of data.roomHandoffs.filter(item=>["queued","running","waiting"].includes(item.state)))task.state="cancelled";data.messages.push({...data.roomWrapupMessage,id:nextId(data.messages),reply_to:null,reply_to_member:null,text:"### 結論\n已停止本次工作，已完成的動作保留。\n\n### 待決定\n尚未完成的工作已取消。\n\n### 下一步\n等待你的新指示。"});notify("RoomsChanged", { room_id: p.room_id }); return { stopped: true }; }
       case "rooms.send": { if (variant.ownerQuestion) for (const turn of data.turns) for (const item of turn.owner_questions ?? []) if (item.state === "asked" && item.kind === "ask_owner") { item.state = "cancelled"; item.result = { state: "cancelled", by: "message", said: p.text }; turn.task = { ...turn.task, state: "done", waiting_owner: 0 }; } const message = { thread_id:p.thread_id ?? 1, id: nextId(data.messages), room_id: p.room_id, member_id: null, text: p.text, request_id: p.request_id, status: "done", created: data.now, reply_to: p.reply_to ?? null, turn_id: null, reply_to_member: data.messages.find(item => item.id === p.reply_to)?.member_id ?? null, origin_message_id: nextId(data.messages), kind: "message", attachments: (p.attachments ?? []).map((file, index) => { const id = `${"f".repeat(30)}${String(index).padStart(2, "0")}.png`; (data.keptFiles ??= {})[id] = { mime: file.mime, data: file.data }; return { id, name: file.name, mime: file.mime }; }) }; data.messages.push(message); return { message_id: message.id, duplicate: false }; }
       case "brains.cli":
-        // As the core does: a CLI's models come after the first read, in the background. With `codexLate` they come when the scene's
-        // `codex-arrives` step says so, not after a wall-clock delay: a slow or busy run must see the same two states in the same order.
         if (variant.codexLate && !codexArrived) {
           return { clis: data.clis.map(cli => cli.id === "codex" ? { ...cli, models: [] } : cli) };
         }
@@ -2375,8 +2115,6 @@ export function installMock(fixture, config = {}, target = window) {
       }
       case "brains.cli_login": {
         const cli = data.clis.find(cli => cli.id === p.id);
-        // As the core does: a sign-in that ran out starts again (`again`), its console stays open until the scene's
-        // `cli-signin-ends` step says how it ended, and a cancel ends it without a failure to tell.
         if (p.cancel) { Object.assign(cli, { signing_in: false, login_result: null }); notify("BrainsChanged", {}); return { cancelled: true }; }
         if (p.again) {
           if (cli.signing_in) return { started: true, running: true };
@@ -2421,10 +2159,8 @@ export function installMock(fixture, config = {}, target = window) {
         account.label = p.label; return {connector:entry};
       }
       case "connectors.status":
-        // A sign-in given up leaves no account (R-ACCT-01): the core gives back a waiting one older than ten minutes when the list is read.
         for (const c of data.managedConnectors) c.accounts = c.accounts?.filter(a => !a.stale);
         return { connectors: data.managedConnectors, composio_configured: data.composioConfigured, google_configured: true };
-      // The vault's page shows the saved Composio key masked behind an eye: a synthetic one.
       case "connectors.reveal_key": return { key: data.composioConfigured ? "look-synthetic-composio-key" : "" };
       case "connectors.remove_account": {
         const entry = data.managedConnectors.find(c => c.id === p.id);
@@ -2437,20 +2173,17 @@ export function installMock(fixture, config = {}, target = window) {
       }
       case "connectors.catalog": {
         if (!data.composioConfigured) return { ok: false, error: "missing_key" };
-        // `composioKeyRefused`: Composio refuses the saved key (revoked) until a new one is saved (#320).
         if (variant.composioKeyRefused && !state.composioKeyReplaced) return { ok: false, error: "auth" };
         return { items: data.pluginCatalog, categories: data.pluginCategories, next_cursor: null };
       }
       case "connectors.categories": return { items: data.pluginCategories };
       case "connectors.tools":
-        // `toolsLate` ms: the tools of an app arrive late (a press can land while they are on the way); `toolsFail`: they never come.
         if (variant.toolsLate) await new Promise(resolve => setTimeout(resolve, variant.toolsLate));
         if (variant.toolsFail) return { ok: false, error: "network" };
         return { items: data.pluginTools[p.id] ?? [] };
       case "connectors.set_key": {
         if (p.key.startsWith("sk-or-")) return { ok: false, error: "openrouter_key" };
         if (p.key.startsWith("ck_")) return { ok: false, error: "consumer_key" };
-        // A key in the place of another: the core forgets the apps connected through the old one (ConnectorsService.set_key).
         if (data.composioConfigured) { data.managedConnectors = data.managedConnectors.filter(c => c.kind !== "composio"); state.composioKeyReplaced = true; }
         data.composioConfigured = true; return { configured: true };
       }
@@ -2472,7 +2205,6 @@ export function installMock(fixture, config = {}, target = window) {
         if (variant.connectorLinkRefused) return { ok: false, error: "toolkit_not_allowed" };
         if (variant.pluginsConnecting) return new Promise(resolve => { state.signInEnds = resolve; });
         const entry = data.pluginCatalog.find(s => s.slug === p.toolkit);
-        // An app that asks for a key or a developer app is not added without it; the fixture never keeps what was given.
         if (entry.needs !== "sign_in" && !p.fields) return { ok: false, error: entry.needs === "key" ? "needs_key" : "needs_own_app" };
         if (variant.connectFails) return { ok: false, error: variant.connectFails };
         data.managedConnectors.push({ id: `composio:${entry.slug}`, kind: "composio", name: entry.name, description: entry.description, status: "ACTIVE", enabled: true, enabled_tools: [], disabled_tools: [] });
@@ -2523,7 +2255,6 @@ export function installMock(fixture, config = {}, target = window) {
       }
       case "members.template_card": return { template: structuredClone(data.colleagueSample.template), findings: [] };
       case "members.template_card_export": {
-        // As the core: asking for the text saves nothing; the card is saved when the page says the owner's dialog wrote a file.
         const turn = data.turns.find(item => item.templates?.some(card => card.id === p.id));
         if (p.saved !== true) return { text: JSON.stringify(data.colleagueSample.template, null, 2) };
         turn.templates[0].state = "saved"; notify("AgentTurn", { turn_id: turn.id, member_id: turn.member_id });
@@ -2636,7 +2367,6 @@ export function installMock(fixture, config = {}, target = window) {
           const fields = { to: p.to ?? draft.to, cc: p.cc ?? draft.cc, subject: p.subject ?? draft.subject, body: p.body ?? draft.body };
           const from = draft.senders.find(sender => sender.key === p.via) ?? draft.from;
           if (from.key === draft.from.key && Object.keys(fields).every(key => fields[key] === draft[key])) return { draft: copy(draft), saved: false };
-          // A new version with a new digest, as the core makes one.
           const version = draft.version + 1;
           Object.assign(draft, fields, { from, version, digest: String(version).padStart(64, "b"), error: null, state: "draft" });
           changed();
@@ -2658,8 +2388,6 @@ export function installMock(fixture, config = {}, target = window) {
           if (discarded) { draft.state = "discarded"; changed(); }
           return { draft: copy(draft), discarded };
         }
-        // The owner's answer to 「這封回信可以交給…寄嗎？」: yes moves the same version to the colleague's chat, as a card
-        // on a turn of that chat, and leaves one centred line in this one. It never sends.
         if (!draft.offer || draft.state !== "draft") return { draft: copy(draft), handed: false };
         if (p.choice === "no") { draft.offer = null; changed(); return { draft: copy(draft), handed: false, declined: true }; }
         const author = data.members.find(member => member.id === turn.member_id).name;
@@ -2678,7 +2406,6 @@ export function installMock(fixture, config = {}, target = window) {
         if (variant.pluginsConnecting) return new Promise(resolve => { state.signInEnds = resolve; });
         return { connected: false, error: "cancelled" };
       }
-      // The core ends the wait for a sign-in and gives back the account it made (R-ACCT-01); the call that waited answers 「cancelled」.
       case "integrations.connect_cancel": {
         const ends = state.signInEnds; state.signInEnds = null;
         ends?.({ connected: false, error: "cancelled" });
@@ -2707,7 +2434,6 @@ export function installMock(fixture, config = {}, target = window) {
       case "usage.allowances": return data.allowances;
       case "usage.analytics": return usageAnalytics(p.range);
       case "messaging.telegram.status": return data.messaging;
-      // A member's own bot (its panel's 建議) and the overview of who has one: none set up in the fixture.
       case "messaging.accounts": return {accounts: []};
       case "messaging.member.status": {
         const kind = p.platform ?? "telegram";
@@ -2740,17 +2466,13 @@ export function installMock(fixture, config = {}, target = window) {
     transformCallback(fn) { callbacks.set(++callbackId, fn); return callbackId; },
     unregisterCallback(id) { callbacks.delete(id); },
     runCallback(id, value) { callbacks.get(id)?.(value); },
-    // Tauri's own form on Windows: http://<protocol>.localhost/<path>.
     convertFileSrc(path, protocol = "asset") { return protocol === "raphael-media" ? `http://raphael-media.localhost/${encodeURIComponent(path)}` : path; },
     async invoke(command, args = {}) {
       const recorded = command === "core_call" && args.method === "integrations.card_save" && ["card-login", "card-key"].includes(args.params?.id) ? {...args,params:{...args.params,value:"[private value]"}} : args;
-      // `traceCalls` keeps where in the app each call came from, to find who asks for what.
       const entry = { command, ...copy(command === "main_events" ? {} : recorded), ...(variant.traceCalls ? { from: new Error().stack.split("\n").slice(2, 9).map(line => line.trim().replace(/\s*\(?https?:\/\/[^/]+\/src\/main\//, " ").replace(/\?[^:]*/, "")).join(" < ") } : {}) };
-      // Not enumerable: the stamps stay out of every comparison and copy of the trace.
       Object.defineProperty(entry, "t0", { value: performance.now(), writable: true });
       Object.defineProperty(entry, "t1", { value: undefined, writable: true });
       state.calls.push(entry);
-      // Native Channel instances contain callbacks; do not serialize them before registration.
       if (command === "overlay_subscribe") {
         state.overlayChannel = args.channel;
         for (const event of variant.overlayEvents ?? []) args.channel.onmessage(copy(event));
@@ -2769,11 +2491,9 @@ export function installMock(fixture, config = {}, target = window) {
       if (command === "permission_guide_layout" || command === "permission_guide_close") return;
       if (command === "floating_controls") return;
       if (command === "overlay_log") return;
-      // The page answering the native frame probe (recovery.rs); the check overlay-frame-ack reads it from the calls.
       if (command === "overlay_frame") return;
       if (command === "overlay_confirm") return;
       if (command === "overlay_cancel") { state.overlayChannel?.onmessage({type:"hide"});return; }
-      // The composer's words, files and quote handed to the recording the voice button is ending: taken.
       if (command === "agent_voice_composed") return true;
       if (command === "agent_retract") {
         data.turns=data.turns.filter(turn=>turn.session_id!==args.sessionId&&turn.id!==args.turnId);
@@ -2794,25 +2514,20 @@ export function installMock(fixture, config = {}, target = window) {
         if (!data.conversations.some(c => c.id === args.conversationId && c.member_id === member)) throw new Error("Composer voice must name its own conversation");
         notify("Dictation", { phase: args.kind === "agent_down" ? "listening" : "processing", agent: true, member_id: member });
         if (args.kind === "agent_up" && variant.ownerVoice === "answer") {
-          // As the core writes it: the newest turn of the thread, made now.
           const turn = { ...copy(data.conversationSamples.voiceReply), id: Math.max(0, ...data.turns.map(item => item.id)) + 1, created_at_ms: Date.now(), member_id: member, conversation_id: args.conversationId };
           data.turns.push(turn); notify("AgentTurn", { turn_id: turn.id, member_id: member });
         }
         return;
       }
-      // Escape reaches the native worker even when no capture is active.
       if (command === "window_hotkey" && (args.kind === "cancel" || args.kind === "cancel_key")) {
         if (variant.stopVoice) notify("Dictation", { phase: "cancelled", agent: true, member_id: variant.stopVoiceMember ?? 0 });
         return;
       }
-      // The voice button's press and release reach the native recorder; here it simply starts listening.
       if (command === "window_hotkey" && variant.voicePress) {
         if (args.kind === "down" || args.state === "down") notify("Dictation", { phase: "listening", agent: true, member_id: args.memberId ?? 0 });
         return null;
       }
       if (command === "agent_ask_text" && args.intent === "import-skill") {
-        // Raphael takes up what the importer handed over (the owner's words and files, as the message they are): it says what it found,
-        // and asks which skill the owner wants with a question card, before it writes anything.
         const base = structuredClone(data.turns.find(turn => (turn.member_id ?? 0) === 0 && turn.conversation_id === 1));
         const id = nextId(data.turns);
         const question = { ...structuredClone(data.ownerQuestionCard), id: "skill-choice", turn_id: id, task_id: id, member_id: 0,
@@ -2845,13 +2560,9 @@ export function installMock(fixture, config = {}, target = window) {
           notify("AgentTurn", {turn_id: addition, member_id: active.member_id});
           return null;
         }
-        // A message sent again from its editor, as the core does it (`replace_turn_id`): it retracts the old turn (and tells the
-        // app), then writes the edit with the id and the time of the turn it replaces; the call lasts until the member has answered.
         if (variant.ownerEdit && args.replaceTurnId !== undefined) {
           const old = data.turns.find(turn => turn.id === args.replaceTurnId);
           if (!old) throw new Error("replace_turn_id must name an owner message in this thread");
-          // A message its member answered keeps that first exchange as a version (R-UI-163, `AgentHistory.answered` and `snapshot`);
-          // one it had not answered is only replaced.
           const lines = old.messages ?? [];
           const answered = lines.some(line => (line.kind === "reply" || line.kind === "media") && line.text.trim())
             || (!lines.some(line => line.kind === "reply") && old.status !== "confirm" && (old.text ?? "").trim() !== "");
@@ -2867,10 +2578,8 @@ export function installMock(fixture, config = {}, target = window) {
             notify("AgentTurn", { turn_id: edit.id, member_id: old.member_id });
             return edit;
           };
-          // The member is answering the new version: the call lasts as long as the scene looks at it.
           if (variant.ownerEdit === 'answering') { write(); return new Promise(() => {}); }
           if (variant.ownerEdit !== 'placed') { write(); return null; }
-          // The scene looks at the edit on its way, then lets the core write it, then lets the member answer.
           return new Promise(resolve => {
             window.__look.writeEdit = () => {
               const edit = write();
@@ -2882,7 +2591,6 @@ export function installMock(fixture, config = {}, target = window) {
             };
           });
         }
-        // A member answering what was written under an open page (`pageAsk`): its turn is running until the scene lets it say its reply.
         if (variant.pageAsk) {
           const base = data.turns.find(turn => turn.member_id === args.memberId);
           const turn = { ...structuredClone(base), id: nextId(data.turns), session_id: args.requestId, route: "answer", source: "app", question: args.text, text: "", detail: null, status: "running", prefix: "", messages: [], steps: [], attachments: [], pages: [], task: null, created_at_ms: data.now };
@@ -2896,7 +2604,6 @@ export function installMock(fixture, config = {}, target = window) {
             };
           });
         }
-        // Writing in a conversation where a question card waits closes the card unanswered and is answered as an ordinary message (the core's close_for_message).
         if (variant.ownerQuestion) {
           const asked = data.turns.flatMap(turn => (turn.owner_questions ?? []).filter(item => item.state === "asked" && item.kind === "ask_owner").map(item => [turn, item]));
           for (const [turn, item] of asked) {
@@ -2912,13 +2619,11 @@ export function installMock(fixture, config = {}, target = window) {
             return null;
           }
         }
-        // The native call stays pending until the reply ends, including before the first agent.turn.
         if (variant.stopPending) return new Promise(resolve => pendingReplies.set(args.requestId, resolve));
         if (variant.askUntilAnswered) return new Promise(resolve => { window.__look.answerAsk = () => resolve(null); });
         return null;
       }
       if (command === "core_call") {
-        // A core that takes a moment to answer, as the real one does; the order of reads then shows in the trace.
         if (variant.coreLatencyMs) await new Promise(resolve => setTimeout(resolve, variant.coreLatencyMs));
         try { return copy(await core(args.method, args.params)); } finally { entry.t1 = performance.now(); }
       }
@@ -2927,10 +2632,7 @@ export function installMock(fixture, config = {}, target = window) {
         const sample = data.appUpdateSample;
         return { state: variant.appUpdate === "ready" || (variant.appUpdate && data.device.auto_update) ? "ready" : variant.appUpdate ? "found" : "idle", version: variant.appUpdate ? sample.version : "", notes: variant.appUpdate ? sample.notes : "", error: "" };
       }
-      // The shell grants a stored id it can serve and answers with the id; the page asks for http://raphael-media.localhost/<id>
-      // (convertFileSrc below), which the runner answers from storedFile with the native protocol's headers (media_protocol.rs).
       if (command === "attachment_source") {
-        // A busy core answers for a stored picture late (`pictureLate`, ms): the thread is drawn and placed before it comes.
         if (variant.pictureLate && drawnPicture(args.id)) await new Promise(resolve => setTimeout(resolve, variant.pictureLate));
         if (storedFile(args.id)) return args.id;
         throw new Error("attachment unavailable");
@@ -2938,13 +2640,11 @@ export function installMock(fixture, config = {}, target = window) {
       if (command === "device_settings_get") return copy(data.device);
       if (command === "device_settings_set") { Object.assign(data.device, args.patch); notify("DeviceSettings", { settings: copy(data.device) }); return copy(data.device); }
       if (command === "avatar_get") return copy(data.avatar);
-      // As the shell: the owner's own picture is deleted and the first member wears its slime again.
       if (command === "avatar_clear") { data.avatar = null; return null; }
       if (command === "agent_question_open") return copy(adminQuestion ?? permission?.question ?? null);
       if (command === "agent_question_answer" && permission) {
         if (args.id !== permission.question.id) throw new Error("Unknown permission question");
         if (variant.cardPermissionFailure && !variant.cardPermissionRetried) { variant.cardPermissionRetried = true; throw new Error("Synthetic approval unavailable"); }
-        // The core settles the card once, and the turn with what Raphael says of it.
         const { turn, card } = permission;
         if (card.kind === "local_access" && args.approved && args.always) data.settings.local_commands_mode = "always";
         card.state = !args.approved ? "denied" : args.always ? "always" : "allowed";
@@ -2986,7 +2686,6 @@ export function installMock(fixture, config = {}, target = window) {
                 position: data.members.length,
               });
               data.conversations.push({ id: 80 + id, member_id: id, title: "", is_default: true, created_at_ms: data.now, updated_at_ms: data.now });
-              // As the core's member_create tool: a member made by a member greets the owner too.
               greet(data.members.find(member => member.id === id));
             }
             notify("MembersChanged", { member_id: 8 });
@@ -3028,28 +2727,20 @@ export function installMock(fixture, config = {}, target = window) {
       if (command === "plugin:event|listen") return ++callbackId;
       if (command === "plugin:window|is_maximized") return maximized;
       if (command === "plugin:window|toggle_maximize") { maximized = !maximized; return; }
-      // The guide makes the window its card and gives it back afterwards (guide-window.ts).
       if (command === "plugin:window|outer_size") return { width: 1280, height: 800 };
       if (command === "plugin:window|outer_position") return { x: 0, y: 0 };
-      // A full HD screen with a taskbar: room for the guide's whole card.
       if (command === "plugin:window|current_monitor") return { name: "look", size: { width: 1920, height: 1080 }, position: { x: 0, y: 0 }, workArea: { position: { x: 0, y: 0 }, size: { width: 1920, height: 1032 } }, scaleFactor: 1 };
-      // The window zoom's floor follows the screen's scale (R-UI-13): a look's screen is the browser's own pixel ratio,
-      // 1 by default and 1.25 or 1.5 under --scale.
       if (command === "plugin:window|scale_factor") return window.devicePixelRatio || 1;
       if (["plugin:window|set_size", "plugin:window|set_position", "plugin:window|set_resizable", "plugin:window|set_maximizable", "plugin:window|center", "plugin:window|maximize", "plugin:window|unmaximize"].includes(command)) {
         (state.windowCalls ??= []).push({ command: command.slice("plugin:window|".length), args });
         return;
       }
       if (command === "keyboard_has_altgr") return false;
-      // A Mac's Accessibility (R-PRIV-AX-01): a scene says false to show it off; elsewhere there is no such permission.
       if (command === "accessibility_access") return variant.accessibility ?? null;
-      // The owner's clipboard is never read by a look: the live view's paste asks only while they hold a real screen.
       if (command === "owner_clipboard_text") return null;
       if (command === "owner_clipboard_sequence") return null;
-      // The shell's read of the clipboard (macOS, where the page may not read it): a scene's clipboard is the browser's own.
       if (command === "clipboard_text") return navigator.clipboard.readText().catch(() => "");
       if (command === "mic_access") return { allowed: true, blocked_by: null };
-      // macOS's answer for the microphone (a scene says "undecided" or "denied"); Windows has none.
       if (command === "microphone_permission") return variant.microphone ?? null;
       if (command === "microphone_ask") return false;
       if (command === "schedule_keep_awake_get") return data.awake ?? false;
@@ -3061,13 +2752,10 @@ export function installMock(fixture, config = {}, target = window) {
       if (command === "open_team_file") { state.openedTeamFile = args.path; return; }
       if (command === "open_attachment") { (state.openedAttachments ??= []).push(args.id); return; }
       if (command === "open_library_file") { state.openedLibraryFile = { member_id: args.memberId, id: args.id }; return; }
-      // A report saved as a file (report_save, which the core writes): in Downloads when the work folder cannot be used.
       if (command === "report_save") return { place: "downloads", folder: "Downloads" };
-      // The one panel of 選擇檔案 gives the path the owner chose (`pickedSource`), or none when they cancel.
       if (command === "pick_import_source") return variant.pickedSource ?? null;
       if (command === "pick_output_folder") return variant.folderCancel ? null : data.colleagueSample.path;
       if (command === "member_template_file") {
-        // `templateFile`: what the owner's file holds ("broken": cut short, "other": no template at all, "bom": saved by Notepad).
         if (args.action === "open") return variant.templateFile === "broken" ? JSON.stringify(data.colleagueSample.template).slice(0, 60) : variant.templateFile === "other" ? "hello" : (variant.templateFile === "bom" ? String.fromCharCode(0xfeff) : "") + JSON.stringify(data.colleagueSample.template);
         if (variant.templateSaveCancel) return null;
         state.exportedTemplate = args.text; return "";

@@ -1,5 +1,3 @@
-"""Read-only daily analytics. Costs have one source of truth: the spend ledger."""
-
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -10,7 +8,6 @@ from .spend import _day_start_ms
 
 
 def grouped(rows, days, labels=None):
-    """Rank by period total, preserving all daily values and deterministic ties."""
     values = defaultdict(lambda: [0] * len(days))
     indices = {day: i for i, day in enumerate(days)}
     for day, key, value in rows:
@@ -28,7 +25,6 @@ def grouped(rows, days, labels=None):
 
 
 def tool_group(kind, tool, server):
-    """Only recorded call metadata is read; model calls are not tools."""
     if kind == "model":
         return None
     if kind in ("computer", "command") or tool == "computer":
@@ -80,7 +76,6 @@ class UsageAnalytics:
         count = 7 if params["range"] == "7d" else 30
         days = [(end - timedelta(days=count - 1 - i)).isoformat() for i in range(count)]
         def midnight(day):
-            # None means the system's rules at this midnight, not today's fixed UTC offset.
             try:
                 local_zone = zone or datetime(day.year, day.month, day.day).astimezone().tzinfo
             except (OSError, OverflowError, ValueError):
@@ -104,7 +99,7 @@ class UsageAnalytics:
                 try:
                     provider_labels[pid] = self.providers.config(pid)["name"]
                 except ValueError:
-                    pass  # Deleted providers keep their historical identity.
+                    pass
             return pid
 
         cost_rows = {key: [] for key in ("purpose", "model", "provider")}
@@ -119,7 +114,6 @@ class UsageAnalytics:
         members = {}
         for mid, model, source, cost, at in turns:
             model = model.partition("?effort=")[0] if model else model
-            # A member that is gone has no name to show, so it is not listed; the totals keep its cost.
             if mid != 0 and mid not in member_info:
                 continue
             if mid not in members:

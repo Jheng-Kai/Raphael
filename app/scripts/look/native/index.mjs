@@ -39,8 +39,6 @@ async function run(options) {
   const python = process.env.RAPHAEL_CORE_PYTHON || join(root, "core/.venv/Scripts/python.exe");
   const target = process.env.CARGO_TARGET_DIR || resolve(root, "../.target");
   const executable = process.env.RAPHAEL_NATIVE_BINARY || join(target, "debug/app.exe");
-  // The installed speech models: an explicit folder, else where the app keeps them now (LOCALAPPDATA since the
-  // models moved out of the roaming profile), else the old roaming folder.
   const installedModels = () => process.env.RAPHAEL_MODELS_DIR ||
     [join(process.env.LOCALAPPDATA ?? "", "Raphael/models"), join(process.env.APPDATA ?? "", "Raphael/models")].find(folder => existsSync(join(folder, "silero-vad"))) ||
     join(process.env.LOCALAPPDATA ?? "", "Raphael/models");
@@ -79,10 +77,8 @@ async function run(options) {
         env.RAPHAEL_TEST_NATIVE_WINDOW_LIFECYCLE = "1";
         env.RAPHAEL_NATIVE_THINK_S = "4";
       }
-      // The owner's frozen return: WebView2 refused one power step and the rest never ran.
       if (journey.name === "hidden-window-refused") env.RAPHAEL_TEST_NATIVE_POWER_REFUSE = "normal memory";
       if (journey.name === "openrouter-turn") delete env.RAPHAEL_FAKE_LLM;
-      // The owner's real speech-to-text and cleanup through their OpenRouter key, a fraction of a cent.
       if (journey.name === "dictation-dictionary") delete env.RAPHAEL_FAKE_LLM;
       if (journey.name === "owner-words") env.RAPHAEL_TEST_NATIVE_LOCAL = "1";
       if (journey.name === "long-think") env.RAPHAEL_NATIVE_THINK_S = "75";
@@ -105,7 +101,6 @@ async function run(options) {
           await cp(process.env.RAPHAEL_NATIVE_UPGRADE_FROM, data, { recursive: true });
         } else await database("init", journey.name);
         if (journey.name === "computer-speed") result.computer = await database("computer-speed");
-        // The image is made before the app starts: a member's first turn then waits for a start, not for a build.
         if (journey.name === "shared-computer") result.computer = { image: await database("vm-image") };
         if (journey.name === "member-computer") {
           result.computer = await database("vm-smoke");
@@ -123,7 +118,6 @@ async function run(options) {
           env.RAPHAEL_MODELS_DIR = installedModels();
           const { stdout } = await execute(python, ["-c", "import sys,wave; w=wave.open(sys.argv[1]); print(round(w.getnframes()/w.getframerate()*1000))", sample.file], { windowsHide: true });
           audioMs = Number(stdout.trim()); result.audio = { ...sample, milliseconds: audioMs, engine: "local qwen3-asr" };
-          // Use the core's registry, before launching the app or attempting speech capture.
           result.modelReadiness = await database("voice-models", env.RAPHAEL_MODELS_DIR);
           requireVoiceModels(result.modelReadiness);
         } else {
@@ -134,7 +128,6 @@ async function run(options) {
             audioMs = Number(stdout.trim()); result.audio = { ...sample, milliseconds: audioMs, engine: "cloud microsoft/mai-transcribe-2" };
           }
           env.RAPHAEL_MODELS_DIR = join(data, "models");
-          // VAD is a startup prerequisite even when no speech journey is selected.
           const installed = installedModels();
           await cp(join(installed, "silero-vad"), join(env.RAPHAEL_MODELS_DIR, "silero-vad"), { recursive: true });
         }
@@ -159,7 +152,6 @@ async function run(options) {
         await collectErrors(page, result.runtimeErrors);
         if (!journey.startup) {
           await page.reload({ waitUntil: "domcontentloaded" });
-          // Keep every CDP call bounded while the real core imports and starts its workers.
           const readyBy = Date.now() + 90000;
           for (;;) {
             if (await page.$eval("body", body => !!body.querySelector(".page-agent:not([hidden]) .conversation-trigger"))) break;
@@ -195,12 +187,11 @@ async function run(options) {
           } catch (error) { result.failures.push(`Failure screenshot: ${error.message}`); }
         }
       } finally {
-        // The lifecycle journey keeps CloseRequested's real hide path; terminate only its owned PID below.
         if (activePage && !journey.name.startsWith("hidden-window")) {
           try {
             await activePage.evaluate(() => window.__TAURI_INTERNALS__.invoke("plugin:window|close", { label: "main" }));
             await Promise.race([owned.closed, pause(2000)]);
-          } catch { /* A closing webview can disconnect before its close reply. */ }
+          } catch { }
         }
         try { await browser?.disconnect(); } catch (error) { result.failures.push(`CDP cleanup: ${error.message}`); }
         browser = null;
@@ -232,7 +223,6 @@ async function run(options) {
         await save();
       }
     }
-    // The app is closed before the contact-sheet renderer starts (one heavy process at a time).
     if (report.captures.length) {
       browser = await puppeteer.launch({ executablePath: browserPath(), headless: true, userDataDir: join(directory, "contact-profile"), args: BROWSER_ARGS });
       report.contactSheets = await contactSheets(browser, report.captures, directory);

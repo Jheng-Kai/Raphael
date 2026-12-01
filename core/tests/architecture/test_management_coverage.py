@@ -1,5 +1,3 @@
-"""Every UI core method and settings key requires an explicit boundary decision."""
-
 import re
 from pathlib import Path
 
@@ -29,7 +27,6 @@ def test_every_ui_rpc_has_an_explicit_management_or_owner_boundary():
     api = (ROOT / "app/src/main/api.ts").read_text(encoding="utf-8")
     rust = (ROOT / "app/src-tauri/src/commands.rs").read_text(encoding="utf-8")
     assert not unclassified(ui_methods(api, rust))
-    # A future mutation must fail even if it uses an allowed prefix.
     assert unclassified(ui_methods(api + '\ncore("integrations.erase_everything", {});', rust)) == {"integrations.erase_everything"}
     assert unclassified(ui_methods(api, rust.replace('"rooms.update",', '"rooms.update",\n"rooms.erase_everything",'))) == {"rooms.erase_everything"}
 
@@ -67,7 +64,6 @@ def test_revealing_a_private_value_is_owner_only_and_no_model_or_member_tool_rea
     assert not methods & ({item.rpc for item in ACTIONS} | READ_ONLY_RPCS | INTERACTION_RPCS.keys())
     assert not any("reveal" in item.name or "reveal" in repr(item.schema) for item in ACTIONS)
     assert "reveal" not in repr(DEFINITIONS)
-    # Only the management table names them: no tool, prompt or other service calls them by name.
     source = ROOT / "core/src/raphael_core"
     named = {path.relative_to(source).as_posix() for path in source.rglob("*.py")
              if any(method in path.read_text(encoding="utf-8") for method in methods)}
@@ -108,9 +104,8 @@ def test_primary_native_offer_stays_bounded_with_all_management_areas():
     snapshot = take_snapshot(None, speaker=Speaker(capabilities=frozenset({"chief"})), team=TEAM_TOOLS,
                              memory=True, interactive=True)
     from raphael_core.agent.plugins import MAX_OFFERED
-    # Every management area is found and called through use_tool; none is listed (decision 2).
     assert "member_create" in snapshot.management and "member_create" not in snapshot.refs
     assert "create_member" not in snapshot.refs
     assert "slack_draft" not in snapshot.refs
     assert "slack_draft" in {item["function"]["name"] for item in snapshot.find("slack_draft")[0]}
-    assert len(snapshot.definitions) + MAX_OFFERED + 1 <= 128  # Reserve the core's plugins and Claude's approval tool.
+    assert len(snapshot.definitions) + MAX_OFFERED + 1 <= 128

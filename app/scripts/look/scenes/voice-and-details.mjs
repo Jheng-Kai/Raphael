@@ -1,11 +1,8 @@
 import { accountMenu, check, click, hold, key, member, page, scene, settings, wait, waitGone } from "./steps.mjs";
 
 const details = [{ action: "open-details" }, wait('.mb-det:not([hidden])')];
-// The voice button records a voice message while held; voice chat waits for a later release.
 const voice = id => [click('.mb-det [data-det="close"]'), wait('.conversation-trigger[aria-expanded="false"]'), id ? hold('.cmp-voice') : click('.cmp-voice')];
 const language = locale => [click('[data-k="ui-language"]'), click(`#app-popover [data-value="${locale}"]`), wait(`html[lang="${locale}"]`), check(`locale-${locale}`)];
-// 連結應用程式 is walked from the sidebar below: it is a dialog of its own, not a tab of Settings (R-UI-111).
-// The tabs as Settings lists them; appearance is a section of 一般.
 const panes = ["general", "models", "tools", "dictation", "safety", "about"];
 
 export default [

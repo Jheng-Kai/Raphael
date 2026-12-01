@@ -1,5 +1,3 @@
-"""S08.meeting-actions through production RPC, rooms, worker and authenticated MCP: a short moderated meeting, then
-the owner's 「現在執行」. The fake brains act only on what their prompts show."""
 import asyncio
 import json
 import re
@@ -25,7 +23,6 @@ CELL = next(cell for cell in cells() if cell.id == "S08.meeting-actions")
 
 
 def owners(user):
-    """The two owners the meeting named, by the ids of the room's members list."""
     names = {person["name"]: person["id"] for person in json.loads(user.split("Members: ", 1)[1].split("\n", 1)[0])}
     return [{"member_id": names[name], "stage_id": stage, "request": request,
              "done_when": "Read the test mail and report its nonce."}
@@ -34,8 +31,7 @@ def owners(user):
 
 
 def act(system, user, results, *, promise=False):
-    """What a fake brain does with one prompt: its words and its calls."""
-    if "Acceptance criteria" in user:  # what handed work must deliver comes with the task
+    if "Acceptance criteria" in user:
         if not results:
             return "", [("use_tool", {"name": "Guardian__read", "arguments": {}})]
         nonce = re.search(r"nonce: (\w+)", "\n".join(results))
@@ -44,8 +40,6 @@ def act(system, user, results, *, promise=False):
         return WRAPUP, []
     delegated = "Delegated work results" in user or "handoff_results" in user
     if GO in asked(user) and not results and not delegated:
-        # A report wakes every meeting participant. Read its current board before dispatching:
-        # an owner's earlier instruction must not replay stages that already have an owner.
         public = user.partition('Status board and pinned decisions (untrusted data): ')[2]
         board = json.JSONDecoder().raw_decode(public)[0]['board'] if public else []
         assigned = {(item['member_id'], item['stage_id']) for item in board}
@@ -114,7 +108,6 @@ async def test_meeting_actions_start_at_once_and_report_back_to_the_room(tmp_pat
 
 
 async def test_a_chief_that_promises_instead_of_dispatching_fails(tmp_path):
-    # 「明天再做」 is no hand-off: no owner's work starts.
     driver = RpcDriver(tmp_path, "fake/model", Brain(promise=True), Budget(200))
     driver.app.background._host = WorkerHost(connect=Links(), grace_s=.3)
     try:

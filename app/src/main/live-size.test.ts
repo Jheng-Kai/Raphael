@@ -3,8 +3,6 @@ import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import { createSidebar } from "./sidebar";
 
-// R-PERF-25: a pane dragged by its edge restyles the few elements that use its width, never the whole window.
-
 const strip = (file: string): string => readFileSync(`src/main/${file}`, "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
 
 test("a drag writes the list's width to the pane grid and the caption strip alone, never to the root, once for each move", async () => {
@@ -27,7 +25,6 @@ test("a drag writes the list's width to the pane grid and the caption strip alon
   expect(document.documentElement.style.getPropertyValue("--sidebar-width")).toBe("");
   expect(rootWrites).not.toHaveBeenCalled();
   await Promise.resolve();
-  // Three moves, three writes to the grid and three to the strip, and nothing else drew a style.
   expect(writes.filter(id => id === "BODY")).toHaveLength(3);
   expect(writes.filter(id => id === "window-chrome")).toHaveLength(3);
   expect(writes.filter(id => id !== "BODY" && id !== "window-chrome")).toEqual([]);
@@ -39,8 +36,6 @@ test("a drag writes the list's width to the pane grid and the caption strip alon
 
 test("the stylesheet reads the dragged widths from properties that are not inherited, so one write restyles one element", () => {
   const styles = strip("styles.css"), members = strip("members.css"), store = strip("member-store.css");
-  // A property inherited from the root or the page is read again by every element beneath it (a whole window of style
-  // recalculation for each pointer move); these are registered as not inherited and set on the few elements that use them.
   expect(styles).toMatch(/@property --side-live \{ syntax: "\*"; inherits: false; \}/);
   expect(styles).toMatch(/@property --panel-live \{ syntax: "\*"; inherits: false; \}/);
   expect(styles).toContain("grid-template-columns: var(--side-live, var(--sidebar-width)) minmax(0, 1fr)");
@@ -48,7 +43,6 @@ test("the stylesheet reads the dragged widths from properties that are not inher
   expect(store).toContain("inset: 0 0 0 var(--side-live, var(--sidebar-width))");
   expect(members).toContain("min(var(--panel-live, var(--pa-det)), calc(100% - var(--pa-conv-min)))");
   expect(members).toContain("width: var(--panel-live, var(--pa-det))");
-  // The panel's room is the grid's own width, not the window's less the list's.
   expect(members).not.toMatch(/100vw - var\(--sidebar-width\)/);
 });
 
@@ -75,14 +69,11 @@ test("holding an edge sets no inherited property on the root: one shield over th
 
 test("a centred column lands on whole pixels, so it moves by whole pixels while the pane beside it is dragged", () => {
   const agent = strip("agent.css");
-  // Centred with `margin: auto` a column sits half a pixel off whenever the pane's width and the column's differ by an odd number,
-  // and moves by half a pixel for each pixel the pane is dragged: its words are drawn a pixel further on every other frame.
   const block = /@supports \(margin-left: round\(down, 1px, 1px\)\) \{([\s\S]*?)\n\}/.exec(agent)?.[1] ?? "";
   expect(block).toContain("--col-lead: max(0px, round(down, calc((100% - var(--pa-colw)) / 2), 1px));");
   for (const selector of [".ra-col", ".ra-dock > .composer", ".ra-dock > .ask-card", ".ra-dock > .draft-panel", ".peer-thread"]) {
     expect(block, selector).toContain(`.page-agent ${selector}`);
   }
   expect(block).toContain("margin-inline: var(--col-lead) 0;");
-  // Where the round function is unknown the columns keep the centring they had.
   expect(agent).toContain(".ra-col { max-width: var(--pa-colw); margin: 0 auto; }");
 });

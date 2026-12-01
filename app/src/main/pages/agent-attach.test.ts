@@ -1,7 +1,5 @@
 // @vitest-environment happy-dom
 /// <reference types="node" />
-// The composer's 「＋」 with images and PDFs, in a page of its own (happy-dom), with the app and the
-// core faked: what it takes, what it refuses, the chips it shows, and what it sends to `agent.ask`.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -47,7 +45,6 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2
 const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
 const png = (name = "photo.png"): File => new File([PNG], name, { type: "image/png" });
 const pdf = (name = "report.pdf"): File => new File([PDF], name, { type: "application/pdf" });
-/** A file whose size says more than it holds: the limits are read from the size, before the bytes. */
 const sized = (file: File, size: number): File => Object.defineProperty(file, "size", { value: size });
 
 const flush = async (): Promise<void> => {
@@ -69,16 +66,13 @@ function mount() {
   const agent = createAgent(app);
   document.body.append(agent.el);
   agent.show();
-  // The composer is put on the page once the conversation is loaded: it is looked for each time.
   const picker = (): HTMLInputElement => agent.el.querySelector<HTMLInputElement>(".cmp-picker")!;
   const field = (): HTMLTextAreaElement => agent.el.querySelector<HTMLTextAreaElement>(".cmp-input")!;
-  /** Picks `files` with 「＋」's file dialog. */
   const pick = async (...files: File[]): Promise<void> => {
     Object.defineProperty(picker(), "files", { value: files, configurable: true });
     picker().dispatchEvent(new Event("change"));
     await flush();
   };
-  // A picture's chip prints nothing; its name is the thumbnail's accessible name.
   const chips = (): string[] => [...agent.el.querySelectorAll(".cmp-file .cmp-chip")].map((c) => c.querySelector(".cmp-chip-t")?.textContent ?? c.querySelector(".cmp-pic")?.getAttribute("aria-label") ?? "");
   return { agent, picker, field, pick, chips };
 }
@@ -121,7 +115,6 @@ describe("files dropped onto the thread", () => {
     agent.el.querySelector<HTMLFormElement>(".composer")!.requestSubmit();
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
     finishRead(PNG.buffer); await flush();
-    // Nothing went while the file was read, and nothing goes by itself once it is in.
     expect(api.agentAskText).not.toHaveBeenCalled();
     expect(send.disabled).toBe(false);
     agent.el.querySelector<HTMLFormElement>(".composer")!.requestSubmit(); await flush();
@@ -138,7 +131,6 @@ describe("files dropped onto the thread", () => {
     const slow = (file: File): File => { Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>(resolve => { reads.push(resolve); }) }); return file; };
     Object.defineProperty(picker(), "files", { value: [slow(png("a.png")), slow(pdf())], configurable: true });
     picker().dispatchEvent(new Event("change"));
-    // Both chips, in the same task as the change, before any byte was read.
     expect(chips()).toEqual(["a.png", "report.pdf"]);
     const [picture, document_] = [...agent.el.querySelectorAll<HTMLElement>(".cmp-file .cmp-chip")];
     expect(picture.getAttribute("aria-busy")).toBe("true");
@@ -149,7 +141,6 @@ describe("files dropped onto the thread", () => {
     reads.shift()!(PNG.buffer); await flush();
     expect(picture.hasAttribute("aria-busy")).toBe(false);
     expect(document_.getAttribute("aria-busy")).toBe("true");
-    // The PDF is taken away while it is read: its bytes arrive and nothing comes back.
     document_.querySelector<HTMLButtonElement>("button.chip-x")!.click();
     reads.shift()!(new Uint8Array([37, 80, 68, 70, 45]).buffer); await flush();
     expect(chips()).toEqual(["a.png"]);
@@ -217,7 +208,6 @@ describe("files dropped onto the thread", () => {
     for (const [ext, mime, tag] of [["mp4", "video/mp4", "video"], ["mp3", "audio/mpeg", "audio"]]) {
       const html = sentFileHTML({ id: `${id}.${ext}`, name: `clip.${ext}`, mime });
       expect(html).toContain(`<${tag}`);
-      // Our own players (R-MEDIA-01): the browser's controls are never drawn.
       expect(html).toContain('data-mp-act="toggle"');
       expect(html).not.toMatch(/<(?:video|audio)[^>]*\scontrols[\s>=]/);
       expect(html).toContain(`data-attachment="${id}.${ext}"`);
@@ -248,7 +238,6 @@ describe("what 「＋」 takes", () => {
     expect(ATTACH_MAX).toBe(20);
     expect(attachRefusal(19, "video/mp4", 1024 * 1024 * 1024)).toBeNull();
     expect(attachRefusal(0, "video/mp4", 1024 * 1024 * 1024 + 1)).toBe("size");
-    // the app's own limit is the same (commands.rs)
     const commands = readFileSync(path.resolve(import.meta.dirname, "..", "..", "..", "src-tauri", "src", "commands.rs"), "utf8");
     expect(commands).toContain(`pub const TYPED_MAX_ATTACHMENTS: usize = ${ATTACH_MAX};`);
     expect(attachRefusal(3, "image/png", IMAGE_MAX_BYTES)).toBeNull();
@@ -281,7 +270,6 @@ describe("the composer with images and PDFs", () => {
     expect(agent.el.querySelector<HTMLButtonElement>(".cmp-send")!.disabled).toBe(false);
     field().value = "original draft";
     agent.el.querySelector<HTMLFormElement>(".composer")!.requestSubmit(); await flush();
-    // Cancel lives in the sending message's ⋯ menu (R-UI-104).
     agent.el.querySelector<HTMLButtonElement>('.is-pending [data-act="more-message"]')!.click(); await flush();
     document.querySelector<HTMLButtonElement>('#app-popover [data-pick="cancel"]')!.click(); await flush();
     expect(field().value).toBe("original draft");
@@ -300,7 +288,6 @@ describe("the composer with images and PDFs", () => {
     await pick(png(), pdf());
     expect(chips()).toEqual(["photo.png", "report.pdf"]);
     const [image, file] = [...agent.el.querySelectorAll<HTMLElement>(".cmp-file .cmp-chip")];
-    // The small picture is the picture's own file, shown before its bytes were read (R-ATTACH-03).
     expect(image.querySelector<HTMLImageElement>("img.cmp-thumb")!.src).toMatch(/^blob:/);
     expect(file.querySelector("img")).toBeNull();
     for (const chip of [image, file]) {
@@ -308,7 +295,6 @@ describe("the composer with images and PDFs", () => {
       expect(x.getAttribute("aria-label")).toBe("移除檔案");
     }
     expect(agent.el.querySelector<HTMLElement>(".cmp-file")!.hidden).toBe(false);
-    // The picture prints no name or size; the document still does.
     expect(image.textContent!.trim()).toBe("");
     expect(file.querySelector(".cmp-chip-t")!.textContent).toBe("report.pdf");
   });
@@ -349,7 +335,7 @@ describe("the composer with images and PDFs", () => {
     await pick(...Array.from({length:19}, (_,i)=>png(`${i+3}.png`)));
     expect(chips()).toHaveLength(20);
     expect(toaster.info).toHaveBeenLastCalledWith("最多只能附加 20 個檔案");
-    expect(toaster.info).toHaveBeenCalledTimes(2); // Reading stops at the first file beyond the count limit.
+    expect(toaster.info).toHaveBeenCalledTimes(2);
   });
 
   test("any file type is attached and the picker has no accept filter", async () => {
@@ -370,7 +356,6 @@ describe("the composer with images and PDFs", () => {
       field().dispatchEvent(event);
       return event;
     };
-    // Words alone go into the field, where the editor writes them, and attach nothing.
     paste([], "只是文字");
     expect(field().value).toBe("只是文字");
     expect(chips()).toEqual([]);
@@ -503,7 +488,6 @@ describe("a picture between being sent and being stored", () => {
     agent.el.querySelector<HTMLButtonElement>('.tn[data-id="5"] .ra [data-act="more-message"]')!.click(); await flush();
     document.querySelector<HTMLButtonElement>('[data-pick="regenerate"]')!.click(); await flush();
     expect(api.agentAskText).toHaveBeenCalledWith("這是什麼？", [{ name: "photo.png", mime: "image/png", data: "", stored_id: id }], 0, expect.objectContaining({ replaceTurnId: 5 }));
-    // While the answer is on its way the message stands where it stood, once, with its picture by its stored id; the old answer is gone.
     expect(agent.el.querySelectorAll(".owner-message")).toHaveLength(1);
     expect(agent.el.querySelector(".tn.is-pending img")?.getAttribute("data-attachment")).toBe(id);
     expect(agent.el.textContent).not.toContain("是一張收據");

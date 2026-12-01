@@ -3,11 +3,6 @@ import { dayNumber } from "./format";
 import { t } from "./i18n";
 import { esc, ico, tabs, type IconName } from "./ui";
 
-// The member panel's Library: only what the member delivered, never the screenshots and scratch files of
-// its work. Four chips (全部 / 頁面 / 媒體 / 檔案) always stand at the top, then the items grouped
-// by recency, each group one rounded card of one-line rows: a 20 px mark (a picture's own thumbnail, else its kind's icon)
-// and the title. A chip whose kind has nothing shows one quiet line in the cards' place.
-// A press opens it (`members.library`).
 export type LibraryKind = "document" | "page" | "image" | "video" | "audio" | "archive" | "file" | "link";
 export interface LibraryItem {
   id: string;
@@ -16,22 +11,18 @@ export interface LibraryItem {
   kind: LibraryKind;
   mime?: string;
   at_ms: number;
-  /** The day it was delivered, `YYYY-MM-DD` in the core's time zone. */
   day: string;
   turn_id?: number | null;
   conversation_id?: number | null;
-  /** A delivered attachment's stored id (its picture loads like a chat attachment's). */
   attachment_id?: string;
   url?: string;
 }
 export interface PanelWork { files: LibraryItem[]; has_more: boolean }
-/** Everything the member delivered at once (the core's bound): sorted and filtered here, never paged by a 「顯示更多」. */
 export const LIBRARY_LIMIT = 100;
 export const readPanelWork = (member: number, limit = LIBRARY_LIMIT): Promise<PanelWork> => api.core("members.library", { member_id: member, limit });
 
 const ICONS: Record<LibraryKind, IconName> = { document: "fileText", page: "report", image: "image", video: "play", audio: "voice", archive: "fileArchive", file: "file", link: "link" };
 
-/** A 20 px mark: a delivered picture's own thumbnail (loaded like a chat attachment's), else the icon of its kind. */
 function markHTML(item: LibraryItem): string {
   if (item.kind === "image" && item.attachment_id) return `<span class="lib-icon lib-thumb" data-kind="image"><img data-attachment="${esc(item.attachment_id)}" alt=""></span>`;
   return `<span class="lib-icon" data-kind="${item.kind}">${ico(ICONS[item.kind] ?? "file")}</span>`;
@@ -41,7 +32,6 @@ function rowHTML(item: LibraryItem): string {
   return `<button type="button" class="btn lib-row" data-panel-file="${esc(item.id)}">${markHTML(item)}<span class="lib-title">${esc(item.title)}</span></button>`;
 }
 
-/** The Library's chips: 頁面 pages, 媒體 pictures, videos and audio, 檔案 documents, archives and other files. */
 export type LibraryFilter = "all" | "pages" | "media" | "files";
 const FILTERS: readonly LibraryFilter[] = ["all", "pages", "media", "files"];
 const FILTER_OF: Record<LibraryKind, Exclude<LibraryFilter, "all"> | null> = {
@@ -50,7 +40,6 @@ const FILTER_OF: Record<LibraryKind, Exclude<LibraryFilter, "all"> | null> = {
 const FILTER_KEYS = { all: "members.libraryAll", pages: "members.libraryPages", media: "members.libraryMedia", files: "members.libraryFiles" } as const;
 const EMPTY_KEYS = { all: "members.panelNoFiles", pages: "members.libraryNoPages", media: "members.libraryNoMedia", files: "members.libraryNoFiles" } as const;
 
-/** Recency groups, newest first: today, yesterday, the rest of the past week, older. */
 const GROUPS = [
   { id: "today", label: () => t("format.001") },
   { id: "yesterday", label: () => t("format.002") },
@@ -63,7 +52,6 @@ function groupOf(at: number, now: number): (typeof GROUPS)[number]["id"] {
 }
 
 export function panelLibraryHTML(work: PanelWork | null, failed: boolean, now = Date.now(), filter: LibraryFilter = "all"): string {
-  // A link is no deliverable: a member is asked for it again.
   const all = (work?.files ?? []).filter(item => FILTER_OF[item.kind] !== null);
   const shown = FILTERS.includes(filter) ? filter : "all";
   const files = (shown === "all" ? all : all.filter(item => FILTER_OF[item.kind] === shown)).sort((a, b) => b.at_ms - a.at_ms);

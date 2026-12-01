@@ -1,6 +1,5 @@
 import {scene,click,type,wait,waitGone,member,settings,check,scroll} from "./steps.mjs";
 
-// The gallery is reached from the store page (the sidebar's + › 商店), no longer from 新增角色.
 const maker = [{action:"member-column",collapsed:false},click('[data-col="add"]'),click('#app-popover [data-pick="member-store"]'),wait(".member-store"),click('.member-store [data-dlg="templates"]'),wait(".template-gallery")];
 const preview = [...maker,click('[data-dlg="open"]'),wait(".template-preview"),check("template-content")];
 const accountFixture = {managedConnectors:[{id:"composio:gmail",kind:"composio",name:"Gmail",description:"整理重要來信與準備回覆",status:"ACTIVE",enabled:true,enabled_tools:["GMAIL_FETCH_EMAILS"],disabled_tools:[],accounts:[{id:"work",status:"ACTIVE",label:"工作信箱 · work@example.test"},{id:"personal",status:"ACTIVE",label:"私人信箱 · personal@example.test"}]}]};
@@ -18,8 +17,6 @@ export default [
   scene("member-template-bad-file","A file that is cut short, is no template or comes from a newer Raphael is said so in plain words, and nothing is previewed",[...maker,click('[data-dlg="open"]'),wait(".toast"),check("colleague-bad-file")],{templateFile:"broken"}),
   scene("member-template-notepad-file","A template saved by Notepad, with a byte-order mark in front, opens in the import review",[...maker,click('[data-dlg="open"]'),wait(".template-preview"),check("template-content")],{templateFile:"bom"}),
   scene("member-template-name-empty","An empty name is refused in the field with one line saying what to do; nothing is added",[...preview,type('[data-template-name]',""),click('.template-preview [data-dlg="import"]'),wait(".template-preview .field-error"),check("colleague-name-empty")]),
-  // A new member sets itself up by cards: its line with one question card, then, one at a time, the job saved with
-  // one quiet line, the one app it needs with a line under it, the first task; a clear answer skips the cards.
   scene("member-greeting-choices","The first message is the member's own line with the one question card: four options and the owner's own answer",[member(1),wait('[data-owner-question="setup-first"][data-card-state="asked"]'),check("colleague-setup-card")],{setupChain:"card"}),
   scene("member-greeting-goal","Choosing an option answers the card in place, saves the job with one quiet line and asks the first task on one more card",[member(1),wait('[data-owner-question="setup-first"][data-card-state="asked"]'),click('[data-owner-question="setup-first"] [data-owner-option]'),wait('[data-owner-question="setup-task"][data-card-state="asked"]'),check("colleague-setup-job")],{setupChain:"flow"}),
   scene("member-setup-connect","The one app the job needs is the existing connect card, with one quiet line under it",[member(1),wait('[data-connector]'),check("colleague-setup-connect")],{setupChain:"connect"}),

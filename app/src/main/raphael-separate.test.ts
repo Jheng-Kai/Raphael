@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Raphael is not one of the owner's slimes: id 0 is the app's guide and keeper, with its own fixed name and look, and the
-// sidebar lists slimes only. The chief of staff is the first slime's role (a real member), and there may be none.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 vi.mock("./group-chats", () => ({ createRoomsSection: () => document.createElement("section"), openNewGroupChat: vi.fn() }));
 import { crownPrimary, crownedId } from "./crown";
@@ -136,7 +134,6 @@ describe("@-mentions keep Raphael by its names", () => {
     expect(targets.map(target => target.id)).toEqual([4, 3, 5, 0]);
     expect(targets.find(target => target.id === 0)?.aliases).toEqual(expect.arrayContaining(["拉斐爾", "Raphael"]));
     expect(mentionTargets(roster(undefined, [])).filter(target => target.kind === "member").map(target => target.id)).toEqual([0]);
-    // A room's members are the slimes it names: Raphael is not one.
     expect(mentionTargets(roster(4), [4, 3]).filter(target => target.kind === "member").map(target => target.id)).toEqual([4, 3]);
   });
 });

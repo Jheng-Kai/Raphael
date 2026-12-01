@@ -1,5 +1,3 @@
-"""Owner-editable MCP proposals, backed by the existing config, connector and secret cards."""
-
 import asyncio
 import hashlib
 import json

@@ -1,20 +1,13 @@
-"""Context-compression policy with independent session lifecycle.
-
-"""
-
 DEFAULT_THRESHOLD_CAP = 24_000
 SUMMARY_RATIO = 0.20
 SUMMARY_MIN_TOKENS = 2_000
 SUMMARY_MAX_TOKENS = 10_000
 PROTECT_FIRST_MESSAGES = 3
 PROTECT_LAST_MESSAGES = 20
-# The base of a meeting room's prompt (members/exchanges.py). A fresh CLI session's first message is no longer bound by it:
-# its budget follows the model's window (agent/cli/context.py `fresh_budget`).
 FRESH_CONTEXT_CHARS = 16000
 
 
 def recent_turns(turns, chars, byte_limit=float("inf")):
-    """Select recent records whole, in chronological order, within both transport budgets."""
     recent = []
     for identifier, text in reversed(turns):
         size = len(text.encode("utf-8")) + 2
@@ -47,5 +40,4 @@ def summary_budget(content_tokens):
 
 
 def message_count(turn):
-    # Keep a whole question/reply pair when a protected boundary falls inside it.
     return 1 + max(1, len(turn.messages or ()))

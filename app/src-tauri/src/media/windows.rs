@@ -1,10 +1,3 @@
-//! The Windows media controls as a [`Transport`]: `Windows.Media.Control`, the system's list of
-//! players that publish what they play (browsers, Spotify, the Media Player, VLC and the like).
-//!
-//! Everything here runs on the worker's thread, which has the Windows Runtime to itself
-//! ([`Apartment`]). A request to a player is asynchronous; it is waited for with a time limit, so
-//! that a player that hangs holds nothing up for long.
-
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
@@ -20,18 +13,12 @@ use windows_future::IAsyncOperation;
 
 use super::{Failure, Listed, MediaPauser, Outcome, Playback, SETTLE, Transport, Worker};
 
-/// How long the system's list of players may take to be handed over. It is asked for once, and
-/// the first time can be slow.
 const MANAGER_TIMEOUT: Duration = Duration::from_secs(2);
-/// How long all the players together may take to answer a pause or a play.
 const PLAYERS_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// Pauses and resumes the media of this computer. See [`Worker`].
 pub struct WindowsMedia(Worker);
 
 impl WindowsMedia {
-    /// Starts the thread that talks to the media controls. Nothing is asked of them until the
-    /// first recording.
     pub fn start() -> Self {
         Self(Worker::start(Winrt::new, SETTLE))
     }
@@ -47,12 +34,10 @@ impl MediaPauser for WindowsMedia {
     }
 }
 
-/// The thread's membership in the Windows Runtime, ended when it is dropped.
 struct Apartment;
 
 impl Apartment {
     fn enter() -> windows::core::Result<Self> {
-        // SAFETY: balanced by the `RoUninitialize` in `drop`, on this same thread.
         unsafe { RoInitialize(RO_INIT_MULTITHREADED) }?;
         Ok(Self)
     }
@@ -60,16 +45,12 @@ impl Apartment {
 
 impl Drop for Apartment {
     fn drop(&mut self) {
-        // SAFETY: balanced with the successful `RoInitialize` of `enter`, on the same thread.
         unsafe { RoUninitialize() };
     }
 }
 
 struct Winrt {
-    /// The system's list of players, once it has been asked for. It is dropped when the system
-    /// stops answering for it (the service restarted, say), and asked for again.
     manager: Option<Manager>,
-    /// Last, so that it ends after the objects above.
     _apartment: Apartment,
 }
 
@@ -113,7 +94,6 @@ impl Transport for Winrt {
         let size = sessions.Size().map_err(|err| failure(&err))?;
         let mut listed = Vec::new();
         for at in 0..size {
-            // A player that closes while the list is read has nothing to offer: it is left out.
             let Ok(session) = sessions.GetAt(at) else {
                 continue;
             };
@@ -146,8 +126,6 @@ impl Transport for Winrt {
     }
 }
 
-/// The answers to requests that were all made first, so that a player that is slow does not hold
-/// up the others, each waited for until the time for all of them is up.
 fn answers(
     requests: impl Iterator<Item = windows::core::Result<IAsyncOperation<bool>>>,
 ) -> Vec<Outcome> {
@@ -159,7 +137,6 @@ fn answers(
         .collect()
 }
 
-/// A request to the system that has been made and not answered.
 struct Pending<T>(Result<mpsc::Receiver<windows::core::Result<T>>, Failure>);
 
 impl<T: RuntimeType + Send + 'static> Pending<T> {
@@ -169,8 +146,6 @@ impl<T: RuntimeType + Send + 'static> Pending<T> {
             Err(err) => return Self(Err(failure(&err))),
         };
         let (done, answer) = mpsc::channel();
-        // The answer comes from a thread of the system's pool. If nobody waits for it any more,
-        // it is dropped there.
         let started = operation.when(move |result| {
             let _ = done.send(result);
         });
@@ -198,9 +173,6 @@ fn failure(err: &windows::core::Error) -> Failure {
 mod tests {
     use super::*;
 
-    /// Reads the real list of players of this computer and counts them. It asks nothing of them:
-    /// it never pauses or plays anything. Run by hand (`cargo test -- --ignored media`) to see
-    /// that the Windows Runtime can be reached from the worker's thread.
     #[test]
     #[ignore = "reads the media players of the computer it runs on"]
     fn the_real_list_can_be_read() {

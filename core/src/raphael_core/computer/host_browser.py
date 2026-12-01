@@ -1,5 +1,3 @@
-"""Raphael's Chrome, with member-owned tabs and tab-local input."""
-
 import asyncio
 import errno
 import json
@@ -55,8 +53,6 @@ class BrowserError(ValueError):
 
 
 class ChromeProcessTree:
-    """Own the Raphael Chrome process group, including children that outlive Chrome's leader."""
-
     def __init__(self, process):
         self.process = process
         self.job = None
@@ -91,7 +87,6 @@ class ChromeProcessTree:
                                 while not self.job.empty():
                                     await asyncio.sleep(0.05)
                 finally:
-                    # The kernel's kill-on-close covers any member still running.
                     self.job.close()
             elif not self.empty():
                 with suppress(ProcessLookupError):
@@ -100,14 +95,11 @@ class ChromeProcessTree:
             await asyncio.wait_for(self.process.wait(), 2)
 
     def detach(self):
-        """Let Chrome go on running without this tree: the job no longer ends it with its last handle (Windows). A Chrome
-        whose job cannot be released is not left running (OSError)."""
         if self.job:
             self.job.release()
 
 
 def process_alive(pid):
-    """Whether the process `pid` is running."""
     if not isinstance(pid, int) or pid <= 0:
         return False
     if os.name == "nt":
@@ -118,12 +110,12 @@ def process_alive(pid):
         kernel.OpenProcess.restype = wintypes.HANDLE
         kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
         kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-        handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        handle = kernel.OpenProcess(0x1000, False, pid)
         if not handle:
             return False
         try:
             code = wintypes.DWORD()
-            return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+            return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259
         finally:
             kernel.CloseHandle(handle)
     try:
@@ -136,7 +128,6 @@ def process_alive(pid):
 
 
 async def kill_process_tree(pid):
-    """End Chrome and everything it started, by its process id."""
     if os.name == "nt":
         with suppress(OSError):
             killer = await asyncio.create_subprocess_exec(
@@ -149,17 +140,13 @@ async def kill_process_tree(pid):
                     killer.kill()
         return
     try:
-        os.killpg(pid, signal.SIGKILL)  # Chrome leads a process group of its own
+        os.killpg(pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
         with suppress(ProcessLookupError, PermissionError):
             os.kill(pid, signal.SIGKILL)
 
 
 class LaunchedChrome:
-    """A Chrome started to outlive the core (the one shown for a certificate, off Windows): a plain subprocess, which an
-    event loop closing its transport never kills, unlike an asyncio one."""
-
-    # Chrome left running when the core lets go of it, kept referenced so that no finalizer reports a running process.
     DETACHED = []
 
     def __init__(self, argv):
@@ -187,9 +174,6 @@ class LaunchedChrome:
 
 
 class AdoptedChrome:
-    """A Chrome that an earlier run of the core left running (`HostBrowser._adopt_shown`): this run has no handle on its
-    process, only its process id."""
-
     CLOSE_WAIT_S = 3
 
     def __init__(self, pid):
@@ -208,7 +192,6 @@ class AdoptedChrome:
         pass
 
     async def close(self):
-        """Once Chrome was asked to close: wait for it to end, and end it and what it started when it does not."""
         try:
             async with asyncio.timeout(self.CLOSE_WAIT_S):
                 await self.wait()
@@ -233,10 +216,6 @@ def chrome_executable():
     return None
 
 
-# What a page of Raphael's Chrome may do without asking, as a normal profile lets it, and what it is refused: no one
-# answers a permission prompt there (headless on a Mac, a desktop of its own on Windows), so a request would wait for
-# ever. Refusing agrees with what the page reads in Notification.permission. Adapted from OpenMausBot's table, without
-# clipboard-write: on Windows the clipboard is the owner's own.
 PERMISSIONS = (
     *(({"name": name}, "granted") for name in ("storage-access", "top-level-storage-access", "persistent-storage",
                                                 "background-sync")),
@@ -246,40 +225,20 @@ PERMISSIONS = (
         "display-capture", "nfc", "payment-handler")),
     ({"name": "midi", "sysex": True}, "denied"),
 )
-# A member's Chrome holds no passkey: the owner's passkeys live on their own phone or computer. A Chrome no one sees has
-# nowhere to show its passkey sheet, so a request never ended and the sheet held the tab. This authenticator holds no
-# passkey and verifies no one: every passkey or security-key request (sign-in, conditional, registration) ends at once
-# with NotAllowedError, as a dismissed sheet does, the page offers its other ways in, and no credential is ever made.
-# Adapted from OpenMausBot's.
 NO_PASSKEY = {"protocol": "ctap2", "ctap2Version": "ctap2_1", "transport": "internal", "hasResidentKey": True,
               "hasUserVerification": True, "isUserVerified": False, "automaticPresenceSimulation": True}
-# Each document request pauses for Chrome's sign-in prompt (HTTP authentication), which no one would see, and goes on at
-# once unchanged; the prompt waits for the owner in the view, and is cancelled when no one answers it in time.
 AUTH_PATTERNS = [{"urlPattern": "*", "resourceType": "Document", "requestStage": "Request"}]
 AUTH_WAIT_S = 300
-# What of a cookie Chrome is given again (`Storage.setCookies`) when it carries a session's over to another Chrome.
 COOKIE_FIELDS = ("name", "value", "domain", "path", "secure", "httpOnly", "sameSite", "priority", "sourceScheme",
                  "sourcePort", "partitionKey")
-# Where the profile says which Chrome is the one shown for a certificate and still running (`_write_shown_record`): a file of
-# its own in the profile's folder, which Chrome neither reads nor writes.
 SHOWN_RECORD = "raphael-shown-chrome.json"
-# The origins whose client certificate Chrome chooses by itself (R-COMP-CERT-02), and whether the owner was told what macOS may
-# ask the first time: a file of its own in the profile, which Chrome neither reads nor writes. Raphael writes the origins into
-# Chrome's own preferences (`write_auto_select`) before every start of a Chrome.
 AUTO_RECORD = "raphael-auto-certificates.json"
-AUTO_ORIGINS = 64  # origins kept; the oldest go first
-# How long a page gets to load once Chrome is told to choose the certificate by itself. macOS may ask the owner whether Chrome may
-# use the certificate's key meanwhile, and a Chrome that finds nothing to choose never answers.
+AUTO_ORIGINS = 64
 AUTO_WAIT_S = 60
-# Where nothing asks the owner anything while Chrome chooses (Windows), the page loads in about three seconds after Chrome is
-# started again (measured on a real Windows Chrome), so a page still waiting after this is waiting for a certificate that is not there.
 AUTO_WAIT_NO_PROMPT_S = 15
-# The value of the setting: one filter with nothing in it, which matches every certificate Chrome has to offer.
 AUTO_SETTING = {"filters": [{}]}
-DOWNLOADS = Path(".raphael") / "downloads"  # where a page's download is placed in the member's work folder (#331)
+DOWNLOADS = Path(".raphael") / "downloads"
 IGNORE = "# Raphael's own files, such as members' downloads.\n*\n"
-# Where a folder can be opened relative to another, each folder of `.raphael/downloads` is opened from the one before it
-# and never through a link, so nothing can swap a link in between a check and the write (macOS and Linux).
 HANDLES = (hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY")
            and {os.open, os.mkdir, os.unlink} <= os.supports_dir_fd)
 FOLDER = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
@@ -292,7 +251,7 @@ def place_by_handle(workspace, name, data):
         for part in DOWNLOADS.parts:
             with suppress(FileExistsError):
                 os.mkdir(part, dir_fd=folders[-1])
-            folders.append(os.open(part, FOLDER, dir_fd=folders[-1]))  # a link here fails to open (O_NOFOLLOW)
+            folders.append(os.open(part, FOLDER, dir_fd=folders[-1]))
             if part == DOWNLOADS.parts[0]:
                 try:
                     ignore = os.open(".gitignore", NEW_FILE, 0o644, dir_fd=folders[-1])
@@ -302,7 +261,6 @@ def place_by_handle(workspace, name, data):
                     with os.fdopen(ignore, "w", encoding="utf-8") as file:
                         file.write(IGNORE)
                 except OSError:
-                    # Half written, it would stand in for the whole one forever: gone, the next download writes it again.
                     with suppress(OSError):
                         os.unlink(".gitignore", dir_fd=folders[-1])
                     raise
@@ -327,8 +285,6 @@ def place_by_handle(workspace, name, data):
 
 
 def opened_path(descriptor):
-    """Where an open file really is on Windows, as its handle's final path says: a link or junction swapped in since its
-    path was checked does not change it. None when Windows cannot say."""
     import ctypes
     import msvcrt
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -342,15 +298,10 @@ def opened_path(descriptor):
     return Path("\\\\" + final[8:] if final.startswith("\\\\?\\UNC\\") else final.removeprefix("\\\\?\\"))
 
 
-# A folder opened only to pass through it (O_SEARCH on a Mac, O_PATH on Linux): one the owner may cross but not list still
-# opens, as it does for a path.
 PASS_THROUGH = (getattr(os, "O_SEARCH", 0) or getattr(os, "O_PATH", 0) or os.O_RDONLY) | FOLDER
 
 
 def opened_without_links(path):
-    """The file at the resolved `path`, opened for reading with every folder from the file system's root down opened from
-    the one before it and nothing opened through a link (macOS and Linux): no link swapped in anywhere on its way after a
-    check can lead elsewhere."""
     folder = os.open(path.anchor, PASS_THROUGH)
     try:
         for part in path.parts[1:-1]:
@@ -363,10 +314,6 @@ def opened_without_links(path):
 
 
 async def made_off_loop(make, *args):
-    """What `make(*args)` makes in the private profile (a path in a folder of its own), made in a thread. A caller gone
-    first (cancelled, or the core shutting down) leaves the thread to finish, and what it made is removed with its folder:
-    by the caller when the thread was done first, else by the thread itself. One lock hands it over, so it is never both
-    or neither. (Chrome's start also empties the profile's uploads.)"""
     lock, state = threading.Lock(), {"made": None, "abandoned": False}
 
     def run():
@@ -390,8 +337,6 @@ async def made_off_loop(make, *args):
 
 
 def opened_in(file, folder):
-    """Whether the file just created is in `folder`, as its open handle says on Windows: a link or junction swapped in
-    after the folders were checked is seen there, before anything is written."""
     if os.name != "nt":
         return Path(os.path.realpath(file.name)).parent == folder
     final = opened_path(file.fileno())
@@ -399,9 +344,6 @@ def opened_in(file, folder):
 
 
 def created(path):
-    """A new file at `path`, open for writing, and how to remove it again. Windows removes it through its own handle, so
-    no link or junction swapped in since can lead the removal to another file. Elsewhere this placer runs only under
-    test (every folder there opens relative to another), and the removal checks the path still leads to the file."""
     if os.name != "nt":
         file = path.open("xb")
         made = os.fstat(file.fileno())
@@ -423,11 +365,10 @@ def created(path):
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
     kernel.SetFileInformationByHandle.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
     kernel.SetFileInformationByHandle.restype = wintypes.BOOL
-    # GENERIC_WRITE | DELETE | FILE_READ_ATTRIBUTES, shared for reading, CREATE_NEW, FILE_ATTRIBUTE_NORMAL.
     handle = kernel.CreateFileW(str(path), 0x40000000 | 0x00010000 | 0x80, 0x1, None, 1, 0x80, None)
     if handle is None or handle == ctypes.c_void_p(-1).value:
         error = ctypes.get_last_error()
-        if error in (80, 183):  # ERROR_FILE_EXISTS, ERROR_ALREADY_EXISTS
+        if error in (80, 183):
             raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(path))
         raise ctypes.WinError(error)
 
@@ -435,13 +376,11 @@ def created(path):
         _fields_ = [("DeleteFile", wintypes.BOOLEAN)]
 
     def dispose(opened):
-        # FileDispositionInfo: the file this handle opened goes when the handle closes, wherever its path now leads.
         kernel.SetFileInformationByHandle(opened, 4, ctypes.byref(Disposition(True)), ctypes.sizeof(Disposition))
 
     try:
         descriptor = msvcrt.open_osfhandle(handle, os.O_WRONLY | os.O_BINARY)
     except OSError:
-        # Left empty, the new file would stand for a whole one: a first `.gitignore` would never be written again.
         dispose(handle)
         kernel.CloseHandle(handle)
         raise
@@ -455,9 +394,6 @@ def created(path):
 
 
 def create_in(folder, name, write):
-    """A new file `name` in `folder`, by path: True once written whole, False when the name is taken, None when it was
-    created where a link swapped in since leads (removed again, nothing written there). A failed write removes the
-    half-written file, which would otherwise stand for the whole one."""
     try:
         file, remove = created(folder / name)
     except FileExistsError:
@@ -476,8 +412,6 @@ def create_in(folder, name, write):
 
 
 def place_by_path(workspace, name, data):
-    """Windows, which opens no folder relative to another: each folder is checked to be no link or junction, and each
-    created file to be in its folder before anything is written."""
     folder = workspace / DOWNLOADS
     for part in (folder.parent, folder):
         if part.is_symlink() or part.is_junction():
@@ -498,17 +432,10 @@ def place_by_path(workspace, name, data):
 
 
 def headless_chrome(shown=False):
-    """Whether Raphael's Chrome runs with no window at all (#308). Windows hides it on a desktop of its own
-    (`DesktopChrome`), where it draws as any shown window does. A Mac has no such desktop: it keeps every window on a
-    screen and a Chrome it starts takes the front, so there Chrome runs in its own headless mode, the whole Chrome with no
-    window, as OpenMausBot runs its browser. The view streams it as before (`Screencast`) and the owner works it there.
-    RAPHAEL_MAC_HEADED=1 brings the old window back, to compare on a Mac. A Chrome started to be seen (`shown`, for a
-    certificate the owner chooses in Chrome's own window, #345) is never headless."""
     return not shown and sys.platform == "darwin" and os.environ.get("RAPHAEL_MAC_HEADED") != "1"
 
 
 def mac_chrome_version(executable):
-    """The installed Chrome's version from its app bundle (`Info.plist`), read without starting it: "" when it cannot be."""
     try:
         with open(Path(executable).parents[1] / "Info.plist", "rb") as file:
             version = plistlib.load(file).get("CFBundleShortVersionString", "")
@@ -518,15 +445,11 @@ def mac_chrome_version(executable):
 
 
 def mac_user_agent(version):
-    """The user agent of the ordinary Chrome of a Mac (Chrome reports its major version and a fixed macOS version), so a
-    page sees no HeadlessChrome in a request: a site that refuses headless browsers, Google's sign-in first, sees Chrome."""
     return (f"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
             f"Chrome/{version.split('.')[0]}.0.0.0 Safari/537.36")
 
 
 def mac_user_agent_metadata(version):
-    """What `navigator.userAgentData` and the client hints say, as the ordinary Chrome of a Mac says it: its brands
-    without HeadlessChrome."""
     major = version.split(".")[0]
     return {
         "brands": [{"brand": "Google Chrome", "version": major}, {"brand": "Chromium", "version": major},
@@ -540,9 +463,6 @@ def mac_user_agent_metadata(version):
 
 
 def mac_screen():
-    """The Mac's main display in points, as a page of its ordinary Chrome sees it, or a 14-inch MacBook Pro's when it
-    cannot be read or is smaller than Raphael's 1280 × 900 window: headless Chrome's own 800 × 600 screen, smaller than
-    its window, tells a page it is headless."""
     try:
         import ctypes
 
@@ -561,8 +481,6 @@ def mac_screen():
 
 
 def window_arguments(mac_version, screen=(1512, 982), shown=False):
-    """Where Chrome's window goes off Windows: none in headless (with the Mac's screen, and its user agent when its version
-    is known), else far off every screen, which Linux keeps. A Chrome started to be seen has its window where Chrome puts it."""
     if shown:
         return []
     if headless_chrome():
@@ -572,18 +490,12 @@ def window_arguments(mac_version, screen=(1512, 982), shown=False):
 
 
 def dialog_message(message):
-    """A dialog's message as the member and the owner see it: whole up to 2000 characters, else its first and last
-    thousand around a mark, with how many characters are left out between them, so that no long text pushes what it
-    asks out of sight. The safety check reads the whole message (`Tab.dialog_text`)."""
     if len(message) <= 2000:
         return {"message": message}
     return {"message": f"{message[:1000]}\n…\n{message[-1000:]}", "omitted": len(message) - 2000}
 
 
 def startup_pages(startup_url, shown=False):
-    """The pages Chrome opens at its start: the startup marker, and a blank tab left unowned that keeps a windowed Chrome
-    alive when the last member tab closes, even when that closure comes from the page. Headless Chrome takes one page only
-    (on more it exits at once: "Multiple targets are not supported in headless mode") and stays alive with none."""
     return [startup_url] if headless_chrome(shown) else [startup_url, "about:blank"]
 
 
@@ -599,14 +511,10 @@ def page_url(value):
 
 
 def auto_wait_s():
-    """How long the page that asked gets once Chrome is told to choose by itself: a minute on a Mac, where the keychain may ask
-    the owner whether Chrome may use the key meanwhile, and a quarter of that elsewhere, where nothing is asked."""
     return AUTO_WAIT_S if sys.platform == "darwin" else min(AUTO_WAIT_S, AUTO_WAIT_NO_PROMPT_S)
 
 
 def certificate_origin(url):
-    """The origin a client certificate is chosen for, as Chrome names it in its settings (`https://host:port`, the port always
-    written), or None for an address that is not a secure web page."""
     try:
         parts = urlsplit(url)
         host, port = parts.hostname, parts.port
@@ -618,16 +526,11 @@ def certificate_origin(url):
 
 
 def write_auto_select(profile, origins):
-    """Tell Chrome's profile to choose the client certificate for these origins by itself, with no chooser (the website setting
-    AUTO_SELECT_CERTIFICATE, which Chrome reads from the profile's preferences as it reads the enterprise policy
-    AutoSelectCertificateForUrls): an exception per origin whose filter matches every certificate the site accepts, since
-    Chrome offers only the ones the site's issuers name. Called while Chrome is not running (it writes the file itself as it
-    quits); the entries are Raphael's alone, so the whole setting is replaced. Whether the file is as wanted."""
     file = Path(profile) / "Default" / "Preferences"
     try:
         preferences = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
     except (OSError, ValueError):
-        return False  # a file Chrome cannot read is Chrome's to repair, never overwritten
+        return False
     if not isinstance(preferences, dict):
         return False
     settings = preferences.get("profile")
@@ -635,7 +538,7 @@ def write_auto_select(profile, origins):
     settings = settings.get("exceptions") if isinstance(settings, dict) else None
     before = settings.get("auto_select_certificate") if isinstance(settings, dict) else None
     before = before if isinstance(before, dict) else {}
-    stamp = str(int((time.time() + 11644473600) * 1_000_000))  # Chrome's time: microseconds since 1601
+    stamp = str(int((time.time() + 11644473600) * 1_000_000))
     wanted = {}
     for origin in origins:
         pattern = f"{origin},*"
@@ -667,10 +570,6 @@ def write_auto_select(profile, origins):
 
 
 def member_window(shown):
-    """Where a member's new tab opens: a window of its own (each has its own surface to stream), kept off the owner's screen.
-    Windows hides it far off every screen (`DesktopChrome`'s own desktop, or a position far off); a Mac moves a window placed
-    there back onto the screen, so a Chrome that has windows there (`shown`) opens each one minimized, which keeps it off the
-    screen with no flash and still loads, streams and takes input. A Mac's headless Chrome has no windows."""
     if sys.platform == "darwin" and not headless_chrome(shown):
         return {"left": -32000, "top": -32000, "width": VIEWPORT[0], "height": VIEWPORT[1], "windowState": "minimized"}
     return {"left": -32000, "top": -32000} if os.name != "nt" or shown else {}
@@ -755,26 +654,20 @@ class Tab:
     url: str = "about:blank"
     favicon: str = ""
     ready: bool = True
-    # Where the last navigation was going while it has not arrived (it asked for a certificate, or is still waiting for one).
     requested: str = ""
     main_frame: str = ""
     viewport: tuple = (0, 0)
     document: int = 0
-    # The JavaScript dialog that blocks the page (#336), set while it is open: Chrome holds every script and input of the
-    # page until the dialog is answered, which a headless Chrome never draws.
     dialog: dict | None = None
-    dialog_text: str | None = ""  # its whole message for the safety check (None: too long to judge); `dialog` shows its ends
+    dialog_text: str | None = ""
     dialog_opened: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
     dialog_session: str | None = None
-    # The site's sign-in prompt (HTTP authentication) waiting for the owner, which Chrome would draw as its own dialog.
     auth: dict | None = None
     auth_request: str | None = field(default=None, repr=False)
     auth_opened: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
     auth_timer: "asyncio.Task | None" = field(default=None, repr=False)
-    # The page's file chooser, which Chrome hands over instead of drawing: answered with browser_upload or by the owner.
     chooser: dict | None = None
     chooser_node: int | None = field(default=None, repr=False)
-    # The HTML5 drag Chrome reports while a member's drag intercepts them: what the page put in the drag, to drop it with.
     drag: dict | None = field(default=None, repr=False)
     close_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
@@ -784,7 +677,6 @@ class Tab:
 
 
 class HostBrowser:
-    # How long a change of Chrome waits for the actions in flight on its tabs.
     SWAP_WAIT_S = 15
 
     def __init__(self, profile):
@@ -794,29 +686,23 @@ class HostBrowser:
         self.process = self.cdp = None
         self.process_tree = None
         self.tabs, self.downloads = {}, {}
-        # Where a finished download is placed for a member (`HostComputerTools.download_folder`); its tab's folder without it.
         self.download_to = None
         self.owned_targets = {}
         self.closing_sessions = {}
         self.startup_url = None
-        self.mac_version = ""  # the installed Chrome's version where it runs headless (`headless_chrome`)
-        # Chrome was started to be seen, for a certificate the owner chooses in its own window (`show_for_owner`). It outlives
-        # the app (`_detach`, `_adopt_shown`) and is the background Chrome again only once it is gone: the next start is
-        # the background one again then.
+        self.mac_version = ""
         self.shown = False
-        self.shown_since = 0.0  # when that Chrome started, as the record in the profile says it
-        # Members whose page asks for a certificate that Chrome is trying to choose by itself (`sign_in_with_certificate`),
-        # for the Computer view to say so: the host's name and whether macOS may ask about the key.
+        self.shown_since = 0.0
         self.signing_in = {}
         self.current = {}
         self.owner_closed = {}
         self.owner_closed_current = {}
         self.transfers = {}
-        self.placed = {}  # member -> the downloads placed since its last Chrome result (#331, #347)
+        self.placed = {}
         self.held = {}
         self.handback = {}
         self.acknowledgements = set()
-        self.background = set()  # CDP answers sent from an event, which nothing waits for
+        self.background = set()
         self.popups = {}
         self.icons = {}
         self.changed = asyncio.Event()
@@ -942,7 +828,6 @@ class HostBrowser:
     @staticmethod
     async def _startup_page(reader, writer):
         try:
-            # An unused Chrome preconnection must not hold up shutdown of the marker server.
             async with asyncio.timeout(2):
                 await reader.readuntil(b"\r\n\r\n")
             writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -955,11 +840,10 @@ class HostBrowser:
                 await writer.wait_closed()
 
     async def start(self):
-        """Called under lock. Returns whether a new Chrome process was started."""
         if self.cdp is not None and not self.cdp.reader.done():
             return False
         if self.cdp is not None and not await self._detach():
-            await self._stop()  # a shown Chrome that is still running is connected to again below (`_adopt_shown`)
+            await self._stop()
         executable = chrome_executable()
         if executable is None:
             raise BrowserError("chrome_missing")
@@ -967,9 +851,7 @@ class HostBrowser:
             raise BrowserError("chrome_profile")
         owner_only_directory(self.profile)
         self.staging.mkdir(exist_ok=True)
-        # Copies of files the owner chose for pages, kept while this Chrome may still read them (`owner_upload`).
         shutil.rmtree(self.profile / "uploads", ignore_errors=True)
-        # Chrome's ordinary download setting also stays inside the private profile.
         preferences = self.profile / "Default" / "Preferences"
         if not preferences.exists() and not preferences.parent.exists():
             preferences.parent.mkdir()
@@ -977,8 +859,6 @@ class HostBrowser:
                                                               "prompt_for_download": False}}), encoding="utf-8")
         if not self.shown and await self._adopt_shown():
             return False
-        # An earlier Raphael release could leave a headed Chrome on this profile.
-        # Close that process before launching so startup cannot reuse its desktop UI.
         if (previous := await self._connect()) is not None:
             self.cdp = previous
             await self._stop()
@@ -986,14 +866,10 @@ class HostBrowser:
                 while (previous := await self._connect()) is not None:
                     await previous.close()
                     await asyncio.sleep(0.1)
-        # Chrome chooses the certificates of the origins it was told about without asking: Chrome is not running here, which is
-        # the only time its preferences can be changed (R-COMP-CERT-02).
         write_auto_select(self.profile, self._auto_record()["origins"])
         marker = await asyncio.start_server(self._startup_page, "127.0.0.1", 0)
         try:
             self.startup_url = f"http://127.0.0.1:{marker.sockets[0].getsockname()[1]}/{secrets.token_hex(16)}"
-            # Chrome treats port zero as an automation launch. Select a loopback
-            # port ourselves and verify the startup page before trusting it.
             with socket.socket() as listener:
                 listener.bind(("127.0.0.1", 0))
                 port = listener.getsockname()[1]
@@ -1010,7 +886,6 @@ class HostBrowser:
             if os.name == "nt":
                 self.process = DesktopChrome([*argv, *pages], visible=self.shown)
             elif self.shown:
-                # It outlives the app: no event loop closes its transport with a kill (`LaunchedChrome`).
                 self.process = LaunchedChrome([*argv, *window_arguments(self.mac_version, None, True), *pages])
             else:
                 screen = mac_screen() if headless else None
@@ -1041,16 +916,12 @@ class HostBrowser:
             await marker.wait_closed()
 
     async def _configure_chrome(self):
-        """What a Chrome is given once its connection is made, a Chrome started now or one found running (`_adopt_shown`)."""
         await self.cdp.call("Browser.setDownloadBehavior",
                             {"behavior": "allowAndName", "downloadPath": str(self.staging), "eventsEnabled": True})
-        # A Chrome that does not know a permission keeps its own default for it.
         await asyncio.gather(*(self.cdp.call("Browser.setPermission", {"permission": permission, "setting": setting})
                                for permission, setting in PERMISSIONS), return_exceptions=True)
 
     def _write_shown_record(self):
-        """Say in the profile that the Chrome now running is the one shown for a certificate: its process, how to connect to
-        it and when it started. A later run takes it over (`_adopt_shown`) instead of stopping it. Whether it was written."""
         socket = getattr(self.cdp, "socket", None)
         record = {"version": 1, "pid": getattr(self.process, "pid", None), "port": getattr(socket, "port", None),
                   "path": getattr(socket, "path", ""), "started": self.shown_since or time.time()}
@@ -1069,7 +940,6 @@ class HostBrowser:
         return True
 
     def _shown_record(self):
-        """What the profile says of a shown Chrome left running, or None when it says nothing that can be used."""
         try:
             record = json.loads((self.profile / SHOWN_RECORD).read_text(encoding="ascii"))
         except (OSError, ValueError):
@@ -1086,8 +956,6 @@ class HostBrowser:
             (self.profile / SHOWN_RECORD).unlink()
 
     def _auto_record(self):
-        """What the profile says of the certificates Chrome chooses by itself: the origins (oldest first) and whether the owner
-        was told what macOS may ask. Whatever is not whole is left out."""
         try:
             record = json.loads((self.profile / AUTO_RECORD).read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -1121,7 +989,6 @@ class HostBrowser:
             self._save_auto_record({**record, "origins": [item for item in record["origins"] if item != origin]})
 
     def _tell_keychain(self):
-        """Whether the owner is yet to be told what macOS may ask when Chrome first uses a certificate's key (once, ever)."""
         record = self._auto_record()
         if sys.platform != "darwin" or record["told"]:
             return False
@@ -1129,12 +996,6 @@ class HostBrowser:
         return True
 
     async def _adopt_shown(self):
-        """Take over the Chrome shown for a certificate that an earlier run left running (`_detach`), called under lock: it
-        holds the certificate the owner chose, which a Chrome stopped and started again would not. Only a Chrome the profile
-        says is the shown one, whose process still runs and answers where the record says, is taken over; any other Chrome on
-        the profile is stopped by `start`, and a record of a Chrome that is gone is removed. The pages it still has were its
-        earlier run's members' (their identities did not survive): all are closed but one blank one, which keeps the windowed
-        Chrome running, so that nothing stale is worked and no tab of this run meets one. Whether Chrome was taken over."""
         record = self._shown_record()
         cdp = None
         if record is not None and process_alive(record["pid"]):
@@ -1150,7 +1011,7 @@ class HostBrowser:
             await self._keep_one_blank_page(cdp)
             await cdp.call("Target.setDiscoverTargets", {"discover": True, "filter": [{"type": "page"}]})
         except (BrowserError, OSError, TimeoutError):
-            await self._stop()  # a Chrome that cannot be worked with is stopped, and a new one starts
+            await self._stop()
             return False
         except BaseException:
             self.cdp = self.process = None
@@ -1158,7 +1019,7 @@ class HostBrowser:
             with suppress(TimeoutError):
                 async with asyncio.timeout(0.5):
                     await cdp.close()
-            raise  # Chrome is left as it was, and the record with it
+            raise
         return True
 
     async def _keep_one_blank_page(self, cdp):
@@ -1173,11 +1034,6 @@ class HostBrowser:
             await self._window_of(cdp, keep, self._tucked_bounds())
 
     async def _detach(self):
-        """Let go of the Chrome shown for a certificate without stopping it, called under lock: when the app quits, the
-        certificate the owner chose lives in that Chrome's memory only, and the next run takes it over (`_adopt_shown`). The
-        profile is told which Chrome it is, nothing of this run's tabs is left bound to it, and its pages are closed but one
-        blank one. Whether Chrome was left running: not a Chrome that is not shown, nor one that is gone, nor one that
-        could not be noted or let go of (Windows keeps a Chrome in the job that ends it with the app until it is released)."""
         cdp, process, tree = self.cdp, self.process, self.process_tree
         if not (self.shown and cdp is not None and process is not None and process.returncode is None
                 and self._write_shown_record()):
@@ -1190,7 +1046,7 @@ class HostBrowser:
         if isinstance(process, LaunchedChrome):
             process.detach()
         elif isinstance(process, DesktopChrome):
-            process.close()  # only its handles: the Chrome runs on
+            process.close()
         self.cdp = self.process = self.process_tree = None
         await self._drop_state(keep_tabs=False)
         try:
@@ -1269,7 +1125,6 @@ class HostBrowser:
                 self._send(child_session, "Page.enable", {})
                 self._send(child_session, "Target.setAutoAttach", ATTACH_IFRAMES)
         elif method in ("Target.detachedFromTarget", "Target.targetDestroyed"):
-            # Losing the session does not destroy the target. Keep its owner for cleanup.
             for tab in list(self.tabs.values()):
                 if tab.session == params.get("sessionId") or tab.target == params.get("targetId"):
                     self._forget_tab(tab)
@@ -1287,8 +1142,6 @@ class HostBrowser:
                     if "parentId" not in params["frame"]:
                         tab.document += 1
                         tab.main_frame = params["frame"]["id"]
-                        # A new document: the old one's file input is gone, and a sign-in prompt still open belonged
-                        # to a navigation Chrome left for this one.
                         if tab.chooser is not None or tab.auth is not None:
                             tab.chooser = tab.chooser_node = None
                             self._clear_auth(tab, tab.auth)
@@ -1410,7 +1263,6 @@ class HostBrowser:
         task.add_done_callback(lambda done: self.icons.pop(tab.id, None) if self.icons.get(tab.id) is done else None)
 
     async def _read_icon(self, tab):
-        # Read the site's icon in Chrome, under the page's own origin and CORS policy.
         from . import host_page
 
         try:
@@ -1432,14 +1284,9 @@ class HostBrowser:
             self.placed.setdefault(member, []).append(path)
 
     def take_downloads(self, member):
-        """The downloads placed for the member since it was last told, as the paths they were placed at."""
         return self.placed.pop(member, [])
 
     def _place_download(self, guid, workspace, suggested):
-        """Place a finished download in `.raphael/downloads` of the work folder (#331), never at its root: a page can start
-        a download without a click, and a file such as conftest.py or a Makefile at a project's root runs with the
-        project's next test or build. A `.gitignore` there keeps the folder out of git, a link there is never followed,
-        and a name in use gets a numbered name. Returns the placed path, or None."""
         name = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "_", suggested)[:180].strip(" .")
         if not name or re.fullmatch(r"(?i)(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(?:\..*)?", name):
             name = "download"
@@ -1456,14 +1303,12 @@ class HostBrowser:
                 source.unlink()
             return placed
         except OSError:
-            # Chrome keeps the staged file if it could not be placed in the work folder.
             return None
 
     async def _take_startup_target(self):
         url, self.startup_url = self.startup_url, None
         if url is None:
             return None
-        # Chrome can publish the DevTools port before its command-line page appears.
         try:
             async with asyncio.timeout(3):
                 while True:
@@ -1489,12 +1334,6 @@ class HostBrowser:
                 await self.start()
 
     async def show_for_owner(self, tab):
-        """A page asked for a client certificate (#345). Chrome draws its chooser in a window, which a Chrome no one sees
-        has none, so Chrome is started once more where the owner sees it, with every member's tab bound to it again
-        (`_relaunch`), and the tab's window comes to the front. It stays so, the window out of the way once the owner is
-        done (`tuck_away`): the certificate they chose is kept in the memory of that Chrome only. It outlives the app
-        (`_detach`, taken over by the next run, `_adopt_shown`), and is the background Chrome again only when Chrome starts
-        anew (`_stop`), whether it was quit or crashed."""
         async with self.lock:
             if not self.live(tab):
                 raise BrowserError("browser_tab_changed")
@@ -1504,18 +1343,11 @@ class HostBrowser:
             await self._present(tab, fresh)
 
     async def sign_in_with_certificate(self, tab):
-        """A page asked for a client certificate (#345): first Chrome is told to choose it by itself (R-COMP-CERT-02), the way
-        the owner's own Chrome is by the enterprise policy that does it, so that no window opens on their screen. The origin is
-        written into the profile's preferences and the background Chrome starts again (`_relaunch`, as for the owner's choice),
-        and the page is opened again. Returns None when the page loaded, else why the owner has to choose: "" (nothing was
-        tried), "certificate_refused" (the keychain did not let Chrome use the key) or "certificate_unmatched" (Chrome has no
-        certificate to choose, or the origin was chosen for before and the page still asks). A Chrome that is shown already
-        keeps the choice the owner made in it."""
         origin = certificate_origin(tab.requested or tab.url)
         if origin is None or self.shown or not self.live(tab):
             return ""
         if origin in self._auto_record()["origins"]:
-            self._forget_auto(origin)  # it was chosen for and the page still asks: the owner chooses, and a later start may try again
+            self._forget_auto(origin)
             return "certificate_unmatched"
         self._remember_auto(origin)
         host = urlsplit(origin).hostname
@@ -1556,12 +1388,6 @@ class HostBrowser:
             self.notify_view()
 
     async def _relaunch(self, first, *, shown, wait_first=False):
-        """Stop Chrome and start it again, to be seen or the background one, called under lock. Each tab keeps its identity
-        (what the viewer, the owner's hold and a waiting card refer to) and is bound to a target of the new Chrome, given its
-        setup again and opened at its page again; session cookies, which no Chrome keeps once it stops, are carried over. What
-        a page held in memory is lost, as when Chrome starts anew. The tabs' locks are taken first, so no action runs on a tab
-        meanwhile and one in flight is waited for; a tab still held after `SWAP_WAIT_S` leaves everything as it was. With
-        `wait_first` the first tab's navigation is returned as a task, to be waited for once the locks are let go."""
         held = []
         navigation = None
         try:
@@ -1584,9 +1410,9 @@ class HostBrowser:
                     await self._rebind(item, first=item is first)
                 for item in list(self.tabs.values()):
                     if item not in tabs:
-                        self._forget_tab(item)  # it was being opened as Chrome stopped: nothing of it is left
+                        self._forget_tab(item)
             except BaseException:
-                await self._stop()  # no tab is left bound to a Chrome that is gone
+                await self._stop()
                 raise
             for item in tabs:
                 if urls[item.id]:
@@ -1606,7 +1432,6 @@ class HostBrowser:
 
     @staticmethod
     def _openable(url):
-        """The page to open for `url`: none for a blank page or an address Chrome would not be sent to."""
         try:
             url = page_url(url)
         except BrowserError:
@@ -1614,11 +1439,9 @@ class HostBrowser:
         return "" if url == "about:blank" else url
 
     def _reopen_url(self, tab):
-        """Where a tab goes again in another Chrome: where its last navigation was going, else the page it shows."""
         return self._openable(tab.requested or tab.url)
 
     async def _session_cookies(self):
-        """The cookies of this Chrome that end with it (a session's). The profile keeps the others."""
         try:
             listing = await self.cdp.call("Storage.getCookies")
         except (BrowserError, OSError, TimeoutError):
@@ -1632,13 +1455,11 @@ class HostBrowser:
         try:
             await self.cdp.call("Storage.setCookies", {"cookies": cookies})
         except BrowserError:
-            for cookie in cookies:  # one the new Chrome refuses must not cost the others
+            for cookie in cookies:
                 with suppress(BrowserError):
                     await self.cdp.call("Storage.setCookies", {"cookies": [cookie]})
 
     async def _rebind(self, tab, *, first):
-        """Bind the tab to a target of the Chrome just started: the window Chrome started with for the tab that asked for
-        the certificate (the owner's screen), a window far off every screen for the others."""
         target = await self._take_startup_target() if first else None
         if target is None:
             target = await self._create_target()
@@ -1668,15 +1489,10 @@ class HostBrowser:
 
     @staticmethod
     def _tucked_bounds():
-        """A window out of the way: minimized on a Mac, far off the screen elsewhere."""
         return {"windowState": "minimized"} if sys.platform == "darwin" else {"left": -32000, "top": -32000}
 
     async def _present(self, tab, fresh):
-        """The tab's window on the owner's screen, in front. A Chrome shown before may have it out of the way, and the page
-        still waiting for its certificate is asked for again, as the chooser the owner left may be gone."""
         if not fresh:
-            # In two steps: a window brought back from where it was tucked keeps its place unless it is moved once it is a
-            # normal window again (a Mac left it mostly off the screen).
             await self._window(tab, {"windowState": "normal"})
             await self._window(tab, {"left": 60, "top": 60, "width": VIEWPORT[0], "height": VIEWPORT[1] - 100})
             if url := self._openable(tab.requested):
@@ -1684,13 +1500,10 @@ class HostBrowser:
         await self.command(tab, "Page.bringToFront")
 
     async def tuck_away(self, tab):
-        """The owner is done choosing: Chrome keeps running, and its window goes out of the way (minimized on a Mac, far off
-        the screen on Windows). Only a Chrome shown for a certificate has anything to tuck away."""
         if self.shown and self.live(tab):
             await self._window(tab, self._tucked_bounds())
 
     async def _create_target(self):
-        # Each tab has its own compositor surface even while a peer's tab is shown.
         return (await self.cdp.call("Target.createTarget", {"url": "about:blank", "newWindow": True,
                                                             "background": True, **member_window(self.shown)}))["targetId"]
 
@@ -1728,18 +1541,15 @@ class HostBrowser:
             raise
 
     async def _set_up_tab(self, tab):
-        """What each tab is given on the Chrome it is bound to: again for the same tab when it is bound to another Chrome."""
         await self.command(tab, "Page.enable")
         with suppress(BrowserError):
             await self.command(tab, "Target.setAutoAttach", ATTACH_IFRAMES)
         await self.command(tab, "Page.setInterceptFileChooserDialog", {"enabled": True})
         await self.command(tab, "Fetch.enable", {"patterns": AUTH_PATTERNS, "handleAuthRequests": True})
-        with suppress(BrowserError):  # a Chrome without the WebAuthn domain leaves passkey requests as they were
+        with suppress(BrowserError):
             await self.command(tab, "WebAuthn.enable", {"enableUI": False})
             await self.command(tab, "WebAuthn.addVirtualAuthenticator", {"options": NO_PASSKEY})
         if headless_chrome(self.shown):
-            # No window holds the focus in headless: each page is told it has it, and it names itself as the ordinary
-            # Chrome of a Mac in navigator.userAgentData too (the request's user agent is set at the start).
             await self.command(tab, "Emulation.setFocusEmulationEnabled", {"enabled": True})
             if self.mac_version:
                 await self.command(tab, "Emulation.setUserAgentOverride", {
@@ -1764,8 +1574,6 @@ class HostBrowser:
     async def activate(self, tab):
         if not self.live(tab):
             raise BrowserError("browser_tab_changed")
-        # Bringing a minimized window to the front brings it back onto the screen: a Mac's Chrome that has windows keeps them
-        # where they are, and the view streams whichever tab is selected.
         if not (sys.platform == "darwin" and not headless_chrome(self.shown)):
             await self.command(tab, "Page.bringToFront")
         if not self.live(tab):
@@ -1784,16 +1592,14 @@ class HostBrowser:
             self.select(tab)
 
     async def answer_dialog(self, tab, dialog, accept, text=None):
-        """Answer the JavaScript dialog that blocks the tab (#336): the member's browser_dialog, or the owner in the view."""
         await self.frame_command(tab, tab.dialog_session, "Page.handleJavaScriptDialog",
                                  {"accept": accept, **({"promptText": text} if text is not None else {})})
-        if tab.dialog is dialog:  # unless Chrome already reported it closed and another opened
+        if tab.dialog is dialog:
             tab.dialog = tab.dialog_session = None
             tab.dialog_opened.clear()
         tab.refs.clear()
 
     def _send(self, session, method, params):
-        """A CDP command an event answers, which nothing waits for: Chrome may have dropped what it answers meanwhile."""
         cdp = self.cdp
         if cdp is None:
             return
@@ -1807,8 +1613,6 @@ class HostBrowser:
         task.add_done_callback(self.background.discard)
 
     def _auth_required(self, params, session):
-        """The site asks for a sign-in in Chrome's own prompt (HTTP authentication), which no one would see. A proxy's is
-        never answered; a site's waits on its tab for the owner, the newest one when another comes."""
         challenge = params.get("authChallenge") or {}
         tab = next((tab for tab in self.tabs.values() if tab.session == session), None)
         if tab is None or challenge.get("source") == "Proxy":
@@ -1846,7 +1650,6 @@ class HostBrowser:
         self.notify_view()
 
     async def answer_auth(self, tab, auth, credentials):
-        """Answer the sign-in prompt that waits on the tab: the owner's (user name, password), or None to cancel it."""
         request = tab.auth_request
         self._clear_auth(tab, auth)
         response = ({"response": "ProvideCredentials", "username": credentials[0], "password": credentials[1]}
@@ -1854,8 +1657,6 @@ class HostBrowser:
         await self.command(tab, "Fetch.continueWithAuth", {"requestId": request, "authChallengeResponse": response})
 
     async def choose_files(self, tab, chooser, paths):
-        """Give the page's file chooser these files, as choosing them in Chrome's own dialog would: its input changes. Only
-        the chooser they were chosen for takes them: one gone or replaced while they were made ready takes none."""
         if tab.chooser is not chooser:
             raise BrowserError("browser_chooser_changed")
         node = tab.chooser_node
@@ -1864,12 +1665,6 @@ class HostBrowser:
         await self.command(tab, "DOM.setFileInputFiles", {"files": [str(path) for path in paths], "backendNodeId": node})
 
     async def member_upload(self, path, allowed, limit):
-        """A copy, in a folder of its own in the private profile, of the member's file at the resolved and checked `path`
-        for a page's file chooser, kept until this Chrome starts again. It is read through the file opened there, never
-        through a link: on a Mac and on Linux every folder on its way is opened from the one before it and nothing opens
-        through a link, and on Windows `allowed` judges where the open file really is (its final path). A link swapped in
-        after the path was checked leads to no file outside the work folder (R-COMP-HOST-02). Nothing but a regular file
-        of at most `limit` bytes is copied."""
         try:
             descriptor = (opened_without_links(path) if HANDLES
                           else os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0)))
@@ -1887,7 +1682,6 @@ class HostBrowser:
         return await made_off_loop(self._copy_upload, source, path.name, limit)
 
     def _copy_upload(self, source, name, limit):
-        """The copy itself, in a thread that owns `source` from here on and closes it."""
         with source:
             folder = self.profile / "uploads" / secrets.token_hex(8)
             folder.mkdir(parents=True)
@@ -1898,7 +1692,7 @@ class HostBrowser:
                     while chunk := source.read(min(1 << 20, left + 1)):
                         left -= len(chunk)
                         if left < 0:
-                            raise BrowserError("browser_upload_path")  # it grew past the limit while copied
+                            raise BrowserError("browser_upload_path")
                         copy.write(chunk)
             except BaseException:
                 shutil.rmtree(folder, ignore_errors=True)
@@ -1906,15 +1700,12 @@ class HostBrowser:
         return target
 
     def owner_upload(self, source, name):
-        """A copy of a file the owner chose for a page, under its own name in a folder of its own in the private profile,
-        kept until this Chrome starts again: the page reads the file only when it sends it. A copy that fails leaves
-        nothing (a disk full partway, say)."""
         folder = self.profile / "uploads" / secrets.token_hex(8)
         folder.mkdir(parents=True)
         target = folder / name
         try:
             try:
-                os.link(source, target)  # the upload store is on the same disk: no second copy of a large file
+                os.link(source, target)
             except OSError:
                 shutil.copyfile(source, target)
         except BaseException:
@@ -2052,14 +1843,12 @@ class HostBrowser:
             await asyncio.gather(answer, return_exceptions=True)
 
     async def _drop_state(self, *, keep_tabs):
-        """What this run keeps of the Chrome it lets go of: its background work, and its tabs unless they are to be bound to the
-        next Chrome (`keep_tabs`)."""
         background = [*self.popups.values(), *self.icons.values(), *self.background]
         for task in background:
             task.cancel()
         await asyncio.gather(*background, return_exceptions=True)
         if not keep_tabs:
-            self.shown = False  # the next Chrome is the background one again
+            self.shown = False
             for tab in list(self.tabs.values()):
                 self._forget_tab(tab)
             self.current.clear()
@@ -2070,15 +1859,13 @@ class HostBrowser:
         self.downloads.clear()
 
     async def _stop(self, *, keep_tabs=False):
-        """Stop Chrome. With `keep_tabs` the tabs, and what refers to them, stay for `show_for_owner` to bind them to the
-        next Chrome; nothing else may use them meanwhile."""
         cdp, process, tree = self.cdp, self.process, self.process_tree
         self.cdp = self.process = None
         self.process_tree = None
         if self.shown:
-            self._forget_shown_record()  # this Chrome ends: no later run takes it over
+            self._forget_shown_record()
         if keep_tabs and cdp is not None:
-            cdp.event = lambda *args: None  # the old Chrome's targets going away forget no tab
+            cdp.event = lambda *args: None
         await self._drop_state(keep_tabs=keep_tabs)
         try:
             if cdp is not None:
@@ -2098,7 +1885,6 @@ class HostBrowser:
                     if isinstance(process, DesktopChrome):
                         process.close()
             elif isinstance(process, DesktopChrome):
-                # Job assignment failed before the suspended Chrome could spawn.
                 try:
                     if process.returncode is None:
                         process.kill()
@@ -2109,7 +1895,6 @@ class HostBrowser:
             elif isinstance(process, AdoptedChrome):
                 await process.close()
             elif process is not None and process.returncode is None:
-                # A failed job assignment must not leave an unowned Chrome tree.
                 if os.name == "nt":
                     with suppress(OSError):
                         killer = await asyncio.create_subprocess_exec(
@@ -2129,7 +1914,6 @@ class HostBrowser:
             await asyncio.gather(*self.acknowledgements, return_exceptions=True)
 
     async def aclose(self):
-        """The app quits: Raphael's Chrome ends with it, except the one shown for a certificate, which keeps running."""
         async with self.lock:
             if not await self._detach():
                 await self._stop()

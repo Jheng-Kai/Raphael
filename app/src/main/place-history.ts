@@ -31,7 +31,6 @@ export class PlaceHistory {
 
   currentVisit(): object | undefined { return this.places[this.at]; }
 
-  /** A conversation ID received after first opening a member identifies that same visit. */
   resolveConversation(member: number, conversation: number): void {
     for (const place of this.places) {
       if (place.page === "member" && place.member === member && place.conversation === undefined) {
@@ -52,7 +51,6 @@ export class PlaceHistory {
   }
 }
 
-/** A side press is spent on an open layer before the main area can move. */
 export function stepPlace(direction: NavStep, history: PlaceHistory, target: {
   layer(direction: NavStep): boolean;
   leave?(): boolean;

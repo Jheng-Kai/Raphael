@@ -26,7 +26,6 @@ it("rejects the store toolbar and Add action having different content edges", ()
     measure(results, 297, 937); measure(card, 297, 681);
     expect(() => checkRendered('content-width')).toThrow(/store rows fill/);
     measure(card, 297, 937);
-    // The general short-card check still applies; use a realistic two-column track.
     grid.style.gridTemplateColumns = '312px 312px'; measure(card, 297, 609);
     expect(() => checkRendered('content-width')).not.toThrow();
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
@@ -64,7 +63,6 @@ it("rejects the judge's 720 thread inset on 2d5e3cf8: the column starts and ends
   const measure = (element, left, right) => { element.getBoundingClientRect = () => ({ left, right, width: right - left, top: 0, bottom: 40, height: 40 }); };
   const $ = selector => doc.querySelector(selector);
   measure($('.ra-stage'), 0, 720); measure($('.ra-dock .composer'), 32, 688);
-  // What the judge saw: the messages at 20 px, the composer at 32.
   measure($('.ra-col'), 20, 700); measure($('.bubble'), 500, 700); measure($('.thread .ra'), 20, 300);
   measure($('.peer-chat'), 0, 720); measure($('.peer-thread'), 32, 688); measure($('.peer-line .ra'), 32, 400);
   measure($('.room-side-thread'), 720, 1160); measure($('.room-side-scroll'), 720, 1160); measure($('.room-thread-origin'), 744, 1136); measure($('.room-thread-origin .ra'), 744, 900); measure($('.room-thread-dock .composer'), 744, 1136);
@@ -96,13 +94,11 @@ it("rejects a reply that wraps and ends short of the composer's right edge, and 
   const $ = selector => doc.querySelector(selector);
   measure($('.ra-stage'), 0, 720); measure($('.ra-dock .composer'), 32, 688); measure($('.ra-col'), 32, 688); measure($('.thread .ra'), 32, 688);
   measure($('.day'), 32, 688); measure($('.chat-message'), 32, 688);
-  // Words in one piece drawn on two lines, as a long reply is.
   doc.createRange = () => ({ selectNodeContents() {}, getClientRects: () => [{ top: 0 }, { top: 24 }] });
   vi.stubGlobal('document', doc);
   vi.stubGlobal('getComputedStyle', browser.getComputedStyle.bind(browser));
   try {
     expect(checkRendered('thread-edges').edges[0].where).toBe('the thread');
-    // The reading measure that ended a long reply at 60 characters.
     measure($('.chat-message'), 32, 560);
     expect(() => checkRendered('thread-edges')).toThrow(/a reply that wraps ends at the composer's right edge \(560 against 688\)/);
     measure($('.chat-message'), 32, 700);
@@ -120,13 +116,11 @@ it("rejects the judge's room inset on 6e2ca315: a group's words and cards begin 
     '<li class="tn"><div class="ra"><span class="ra-face"></span><div class="ra-body"></div></div></li></ol></div></div><div class="ra-dock"><form class="composer"></form></div></div></section>';
   const measure = (element, left, right) => { element.getBoundingClientRect = () => ({ left, right, width: right - left, top: 0, bottom: 40, height: 40 }); };
   const $ = selector => doc.querySelector(selector);
-  // 720 wide: the composer and the column at 32-688, the scroll the whole pane, so the gutter is the 32 px beside them.
   measure($('.ra-stage'), 0, 720); measure($('.ra-scroll'), 0, 720); measure($('.ra-dock .composer'), 32, 688); measure($('.ra-col'), 32, 688);
   measure($('.bubble'), 488, 688); measure($('.owner-face'), 692, 712); measure($('.ra'), 32, 688); measure($('.ra-body'), 64, 400); measure($('.ra-face'), 8, 28);
   vi.stubGlobal('document', doc);
   vi.stubGlobal('getComputedStyle', browser.getComputedStyle.bind(browser));
   try {
-    // What the judge saw: the face's slot made the words begin 32 px inside the composer.
     expect(() => checkRendered('thread-edges')).toThrow(/words and cards begin at the composer's left edge \(64 against 32\)/);
     measure($('.ra-body'), 32, 400);
     measure($('.ra-face'), -4, 16);

@@ -1,5 +1,3 @@
-"""Immutable member recipes offered for the owner to review in their conversation."""
-
 import asyncio
 import json
 import secrets
@@ -68,7 +66,6 @@ class TemplateCards:
         return checked(json.loads(row["template"]))
 
     async def save(self, params):
-        """The text of the file. The card becomes `saved` only when the page then says the owner's dialog really wrote it."""
         row = self._row(params)
         value = self._safe(row)
         if params.get("saved") is not True:
@@ -89,7 +86,6 @@ class TemplateCards:
         return result
 
     async def share(self, params):
-        """The card's link (R-SHARE-01): made once, the same link every later press. Refused while the recipe holds a credential."""
         row = self._row(params)
         value = self._safe(row)
         if row["link"]:
@@ -110,7 +106,6 @@ class TemplateCards:
         return {"share_url": link}
 
     async def unshare(self, params):
-        """Takes the card's link down at the service, then forgets it; the card can be shared again with a new link."""
         row = self._row(params)
         if not row["link"]:
             return {}
@@ -141,6 +136,5 @@ class TemplateCards:
         return result
 
     def _prepared(self, value):
-        """Where a published card's files are: the same recipe is always the same folder, so nothing more is stored."""
         _, _, folder = export_files(self.service, checked(value))
         return {"folder": str(folder), "folder_id": folder.name}

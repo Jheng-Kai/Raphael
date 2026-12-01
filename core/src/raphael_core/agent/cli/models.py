@@ -1,5 +1,3 @@
-"""Public CLI model metadata. Discovery never starts a conversation."""
-
 import asyncio
 import contextlib
 import json
@@ -11,8 +9,6 @@ from pathlib import Path
 from .claude_registry import claude_registry
 from .process import PRIVATE_PREFIX, Child
 
-# What is shown until the CLI has answered (`claude_cli_models`), and if it never does: the CLI's own words for the
-# newest model of each family, which name no version because this list knows none.
 CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 CLAUDE_MODELS = (
     ("opus", "Claude Opus", "Complex reasoning and demanding work", CLAUDE_EFFORTS),
@@ -22,7 +18,6 @@ CLAUDE_MODELS = (
 )
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 RUNNABLE = re.compile(r"[\w./-]{1,200}")
-# `claude-opus-5-5`, `claude-opus-4-1-20250805`, and the older `claude-3-5-haiku-20241022`.
 ID_VERSION = (re.compile(r"claude-(?P<family>[a-z]+)-(?P<major>\d{1,2})(?:-(?P<minor>\d{1,2}))?(?:-\d{8})?"),
               re.compile(r"claude-(?P<major>\d{1,2})(?:-(?P<minor>\d{1,2}))?-(?P<family>[a-z]+)(?:-\d{8})?"))
 
@@ -50,7 +45,6 @@ def claude_models(folder):
 
 
 def claude_identity(identifier):
-    """The family and version an id names: `("opus", "5.5")`, or None for an id that names neither."""
     for pattern in ID_VERSION:
         match = pattern.fullmatch(identifier)
         if match:
@@ -59,8 +53,6 @@ def claude_identity(identifier):
 
 
 def claude_name(display, description, identifier):
-    """Claude Code's name for a model with its version: its own `displayName` when that has one ("Opus 5.5"), else the
-    first words of its description ("Opus 5.5 · Best for ..."), else the version its id names."""
     display = display.removeprefix("Claude ").strip()
     if re.search(r"\d", display):
         return f"Claude {display}"
@@ -74,7 +66,6 @@ def claude_name(display, description, identifier):
 
 
 def claude_description(display, description):
-    """What the CLI says of a model, without its own name and its price: the list is not a price list."""
     parts = [part.strip() for part in (description or "").split(" · ")]
     if parts and display and re.fullmatch(rf"{re.escape(display)} \d+(?:\.\d+)*", parts[0], flags=re.I):
         parts = parts[1:]
@@ -82,19 +73,15 @@ def claude_description(display, description):
 
 
 def alias_ids(model):
-    """The ids a model is also saved under: Claude Code takes a family's alias (`opus`) for its newest model."""
     prefix = model["id"].rpartition(":")[0]
     return [f"{prefix}:{alias}" for alias in model.get("aliases", ())]
 
 
 def find_model(models, reference):
-    """The row a saved reference (an id or an alias) stands for, or None."""
     return next((m for m in models if m["id"] == reference), None) or next((m for m in models if reference in alias_ids(m)), None)
 
 
 def claude_older(registry, listed, families):
-    """The models of the CLI's registry that still run and are not in its answer, of the families it offers: a family
-    at a time, in the order the CLI gave them, the newest first."""
     def version(entry):
         return tuple(int(part) for part in re.findall(r"\d+", entry["name"]))
     fresh = [entry for entry in registry if entry["family"] in families and entry["model"] not in listed and entry["id"] not in listed]
@@ -111,9 +98,6 @@ def claude_older(registry, listed, families):
 
 
 def claude_rows(rows, config, registry=()):
-    """The CLI's own list (`initialize`) as this app's rows, in its order, then the older models of its registry that
-    still run. A row's id is the exact model it runs; the alias the CLI also takes for it (`opus`) is kept in
-    `aliases`, so that a member saved with the alias finds its model. The CLI's "default" names one of the others."""
     chosen = config.get("model")
     chosen = re.sub(r"\[\w+\]$", "", chosen) if isinstance(chosen, str) else None
     fallback = next((row.get("resolvedModel") for row in rows if row.get("value") == "default"), None)
@@ -145,11 +129,6 @@ def claude_rows(rows, config, registry=()):
 
 
 async def claude_cli_models(command, environ, folder, *, cwd=None):
-    """Asks the CLI what it offers over its control channel: no message is sent, so no turn runs and nothing is
-    spent. No settings are loaded, so the owner's hooks do not run either; their default is read from the file.
-    The older models it still runs come from its own program file (claude_registry.py); when that gives none, the
-    list is what the CLI said. It is asked in `cwd`, an empty folder kept for it: Claude Code keeps a records folder
-    for every folder it starts in, and a new temporary folder for each listing left one behind every time."""
     if cwd is not None:
         Path(cwd).mkdir(parents=True, exist_ok=True)
     with (contextlib.nullcontext(str(cwd)) if cwd is not None
@@ -181,13 +160,11 @@ async def claude_cli_models(command, environ, folder, *, cwd=None):
 
 
 def runnable_model(row):
-    """A grouped effort row runs the listed default variant, or its first listed variant."""
     variants = row.get("effort_models") or {}
     return variants.get(row.get("default_effort")) or next(iter(variants.values()), row["id"])
 
 
 def agy_models(output, settings):
-    """Group public model variants while retaining the exact runnable model refs."""
     default = read_settings(settings).get("model")
     families = {}
     for line in output.splitlines():
@@ -211,16 +188,10 @@ def agy_models(output, settings):
     return list(families.values())
 
 
-# How `agy models` refuses when it has no sign-in to list them with: "Please sign in to view available models.", "You are not
-# logged into Antigravity.", or "Authentication expired. Please log back in." for one it can no longer use.
 AGY_SIGNED_OUT = re.compile(r"please sign in|not (?:logged|signed) in|log back in|sign in again", re.I)
 
 
 async def antigravity_models(command, environ, settings, *, gemini_dir=None, cwd=None):
-    """Antigravity's models, asked in `gemini_dir` when one is given (`--gemini_dir`, the folder a member's run uses) with the
-    owner's own home, so its sign-in is read where agy keeps it. Raises ValueError `signed_out` when agy says it has no sign-in,
-    whatever its exit code (its own verdict, R-CLI-SIGNIN-07), and `model_list_unavailable` for any other failure, an empty
-    list included: only models listed say it is signed in."""
     child = Child([*command, *([f"--gemini_dir={gemini_dir}"] if gemini_dir else []), "models"], environ=environ, cwd=cwd,
                   low_priority=False)
     output = bytearray()
@@ -261,7 +232,6 @@ async def codex_models(command, environ, config_path):
                 return packet.get("result") or {}
 
     try:
-        # A first start on a busy computer can take this long, and nothing waits on it but the list.
         async with asyncio.timeout(30):
             await child.start()
             await request("initialize", {"clientInfo": {"name": "raphael", "version": "0.2.0"}, "capabilities": {}})

@@ -1,6 +1,3 @@
-"""Tests for the Telegram gateway and its service, against a fake Bot API (an httpx transport that
-answers like api.telegram.org). Nothing here touches the network."""
-
 import asyncio
 import json
 import logging
@@ -26,14 +23,12 @@ TOKEN_SECRET = secret_name("telegram", "bot_token")
 
 
 class FakeTelegram:
-    """The Bot API: updates queued for getUpdates, every sent message recorded."""
-
     def __init__(self):
         self.updates: list[dict] = []
         self.sent: list[tuple[int, str]] = []
         self.actions: list[int] = []
         self.requests: list[tuple[str, dict]] = []
-        self.fail_polls: list[int] = []  # status codes to answer the next polls with
+        self.fail_polls: list[int] = []
         self.valid_token = TOKEN
         self.polled = asyncio.Event()
 
@@ -66,7 +61,7 @@ class FakeTelegram:
             offset = payload.get("offset") or 0
             fresh = [u for u in self.updates if u["update_id"] >= offset]
             if not fresh:
-                await asyncio.sleep(0.01)  # a long poll that found nothing: the loop must get a turn
+                await asyncio.sleep(0.01)
             return httpx.Response(200, json={"ok": True, "result": fresh})
         if method == "sendMessage":
             self.sent.append((payload["chat_id"], payload["text"]))
@@ -135,9 +130,6 @@ async def run_until(gateway, predicate):
         await asyncio.gather(task, return_exceptions=True)
 
 
-# --- pure helpers ---
-
-
 def test_short_text_is_one_piece():
     assert split_message("hello") == ["hello"]
 
@@ -162,24 +154,17 @@ def test_emoji_count_as_two_units():
 
 
 def test_compose_adds_detail_only_when_it_says_more():
-    # The same line as the overlay and the app: 《prefix。text》, the stop of the prefix's script.
     assert compose("答", "臺中今日有短暫陣雨。", None) == "《答。臺中今日有短暫陣雨。》"
     assert compose("《答》", "好", "好") == "《答。好》"
     assert compose("答", "好", "longer") == "《答。好》\n\nlonger"
     assert compose("Answer", "Light rain in Taichung.", None) == "《Answer. Light rain in Taichung.》"
-    # A member speaks plainly: no prefix, no brackets.
     assert compose("", "好的", None) == "好的"
 
 
-# --- formatting and sending ---
-
-
 class RecordingApi:
-    """A Bot API whose sendMessage can be told to refuse: records (text, parse_mode)."""
-
     def __init__(self, refuse=()):
         self.sent: list[tuple[str, str | None]] = []
-        self.refuse = list(refuse)  # errors raised by the next calls, in order
+        self.refuse = list(refuse)
 
     async def send_message(self, chat_id, text, *, parse_mode=None):
         if self.refuse:
@@ -225,12 +210,11 @@ async def test_a_long_code_block_is_split_without_breaking_it():
     assert len(api.sent) > 1
     assert all(telegram._units(text) <= 4096 and mode == "HTML" for text, mode in api.sent)
     for text, _ in api.sent:
-        # tags are balanced in every message
         assert text.count("<pre>") == text.count("</pre>") and text.count("<code") == text.count("</code>")
     joined = "\n".join(text for text, _ in api.sent)
     assert all(f"line {i} &lt;x&gt;" in joined for i in (0, 750, 1499))
     assert api.sent[-1][0].endswith("The end.")
-    assert api.sent[1][0].startswith('<pre><code class="language-python">')  # reopened
+    assert api.sent[1][0].startswith('<pre><code class="language-python">')
 
 
 async def test_a_rate_limit_is_waited_out_and_the_rest_still_goes_out():
@@ -239,9 +223,9 @@ async def test_a_rate_limit_is_waited_out_and_the_rest_still_goes_out():
     async def nap(seconds):
         waits.append(seconds)
 
-    api = RecordingApi(refuse=[None, ChannelError("rate_limited", 2.0)])  # 1st ok, 2nd limited once
+    api = RecordingApi(refuse=[None, ChannelError("rate_limited", 2.0)])
     channel = TelegramChannel(api, sleep=nap)
-    await channel.send("5", ("word " * 1500).strip())  # two messages
+    await channel.send("5", ("word " * 1500).strip())
     assert waits == [2.0]
     assert len(api.sent) == 2
 
@@ -253,7 +237,7 @@ async def test_a_rate_limit_that_never_lifts_gives_up():
     api = RecordingApi(refuse=[ChannelError("rate_limited", 1.0)] * 5)
     with pytest.raises(ChannelError):
         await TelegramChannel(api, sleep=nap).send("5", "hi")
-    assert api.sent == [] and len(api.refuse) == 2  # three tries
+    assert api.sent == [] and len(api.refuse) == 2
 
 
 async def test_the_switchboard_retries_a_rate_limited_message_and_goes_on():
@@ -285,9 +269,6 @@ async def test_the_switchboard_retries_a_rate_limited_message_and_goes_on():
     assert sent == ["one", "two", "three"] and waits == [1.5]
 
 
-# --- pairing ---
-
-
 def test_a_code_is_six_characters_and_told_once_per_user():
     pairing = Pairing()
     code = pairing.issue("1", "1", "Ann")
@@ -305,7 +286,7 @@ def test_a_code_expires_after_ten_minutes():
     now[0] = 601
     assert pairing.pending() == []
     assert pairing.take(code) is None
-    assert pairing.issue("1", "1", "Ann") is not None  # may ask again
+    assert pairing.issue("1", "1", "Ann") is not None
 
 
 def test_take_ignores_case_and_spaces():
@@ -318,9 +299,6 @@ def test_only_ten_codes_wait_at_once():
     pairing = Pairing()
     assert all(pairing.issue(str(i), str(i), "") for i in range(10))
     assert pairing.issue("99", "99", "") is None
-
-
-# --- the gateway ---
 
 
 async def test_a_stranger_gets_one_code_and_never_reaches_the_assistant(fake, http):
@@ -498,9 +476,6 @@ def test_httpx_request_lines_with_the_token_are_filtered(caplog):
     assert TOKEN not in caplog.text
 
 
-# --- the service ---
-
-
 @pytest.fixture
 def rig(tmp_path, fake, http):
     vault = MemoryVault()
@@ -562,10 +537,9 @@ async def test_pairing_flow_from_stranger_to_allowed_user(rig, fake):
     assert approved["approved"] is True
     assert approved["status"]["allowed"] == [{"user_id": "555", "name": "Ann"}]
     assert approved["status"]["pending"] == []
-    await settle(lambda: len(fake.sent) == 2)  # the welcome
+    await settle(lambda: len(fake.sent) == 2)
     fake.message(555, "now talk")
     await settle(lambda: len(fake.sent) == 3)
-    # the allowlist is on disk and survives a restart
     assert MessagingStore(rig.dir).load().channel("telegram").allowed[0].user_id == "555"
     await rig.service.aclose()
 
@@ -590,7 +564,7 @@ async def test_a_telegram_message_cannot_approve_a_pairing(rig, fake):
     fake.message(555, "hi")
     await settle(lambda: fake.sent)
     code = (await rig.call("status"))["pending"][0]["code"]
-    fake.message(OWNER, f"/approve {code}")  # not allowed itself
+    fake.message(OWNER, f"/approve {code}")
     fake.message(555, code)
     await asyncio.sleep(0.1)
     status = await rig.call("status")

@@ -1,5 +1,3 @@
-"""Semantic and viewport operations in a member-owned Chrome tab."""
-
 import asyncio
 import json
 import re
@@ -68,8 +66,6 @@ ELEMENT_ACTION = r"""function(action, text, replace, identity, matchLabel) {
     return "";
 }"""
 
-# Hit-test or inspect focus in the page's own coordinate space. Keep an opaque
-# frame or a native picker outside the member's input route.
 INPUT_TARGET = r"""(point, checkSubmit) => {
     let doc = document, node, x = point?.[0], y = point?.[1];
     for (;;) {
@@ -110,8 +106,6 @@ INPUT_TARGET = r"""(point, checkSubmit) => {
         submits: Boolean(el.form && (el.type === "submit" || (checkSubmit && editable && el.localName === "input")))};
 }"""
 
-# The visible middle of the element a ref names (of its text, for a text node), in the page's viewport; null when none of
-# it shows.
 DRAG_POINT = r"""function() {
     if (!this.isConnected) return "browser_ref_changed";
     let box;
@@ -182,14 +176,12 @@ KEYS = {
     **{f"f{n}": (f"F{n}", 111 + n) for n in range(1, 13)},
 }
 CLICKABLE = {"button", "link", "tab", "checkbox", "radio", "menuitem", "option", "switch"}
-# What a page offers to drag or drop on besides its controls: a slider, a list's items, a card, a drop zone.
 DRAGGABLE = {"slider", "scrollbar", "separator", "listitem", "treeitem", "row", "cell", "gridcell", "group", "article",
              "region", "heading", "img", "image", "StaticText"}
 MODIFIERS = {"alt": 1, "ctrl": 2, "control": 2, "shift": 8, "super": 4, "meta": 4, "cmd": 4, "option": 1}
 
 
 async def evaluate(browser, tab, expression, *, await_promise=False):
-    """Evaluate a fixed expression in an isolated world on the current main frame."""
     tree = await browser.command(tab, "Page.getFrameTree")
     frame = tree["frameTree"]["frame"]
     return await evaluate_frame(browser, tab, PageFrame(frame["id"], frame["url"], None), expression,
@@ -250,7 +242,6 @@ async def navigate(browser, tab, url):
     tab.refs.clear()
     try:
         async with asyncio.timeout(12):
-            # Where it was going is kept while a certificate may still be what it waits for (`HostBrowser.show_for_owner`).
             tab.requested = browser.checked_url(url)
             result = await browser.command(tab, "Page.navigate", {"url": tab.requested})
             if result.get("errorText", "").startswith("net::ERR_SSL_CLIENT_AUTH_"):
@@ -261,7 +252,6 @@ async def navigate(browser, tab, url):
             if result.get("isDownload"):
                 tab.requested = ""
                 return False
-            # Ready after commit, before inspecting the new document. Sites may leave network requests open.
             while url != "about:blank":
                 tree = await browser.command(tab, "Page.getFrameTree")
                 frame = tree["frameTree"]["frame"]
@@ -496,8 +486,6 @@ async def snapshot(browser, tab, arguments, *, retry=None):
 
 
 async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False):
-    """What `function` returns when called on the page element a ref names (its backend node), or browser_ref_changed
-    when the element is gone."""
     command = partial(browser.command, tab)
     try:
         if isinstance(backend, FrameNode):
@@ -578,14 +566,10 @@ async def act(browser, tab, name, arguments, approver):
 
 
 def readable(text):
-    """Text as a reader sees it, for the safety check: compatibility forms folded (fullwidth letters) and invisible
-    characters (zero-width spaces and joiners, soft hyphens, combining marks) removed."""
     return "".join(char for char in unicodedata.normalize("NFKC", text) if unicodedata.category(char) not in ("Cf", "Mn"))
 
 
 def dialog_blocked(tab, *, opened_now):
-    """A tool's result while a JavaScript dialog blocks the page (#336). Chrome holds the page's scripts and input until
-    the dialog is answered, so the result says so at once instead of waiting for Chrome until the call times out."""
     note = ("This dialog opened during the request, and the page waits for it." if opened_now else
             "The page shows this dialog, so the request was not performed.")
     return {**tab_ids(tab), "status": "dialog_open", "dialog": tab.dialog,
@@ -593,15 +577,12 @@ def dialog_blocked(tab, *, opened_now):
 
 
 def auth_blocked(tab):
-    """A tool's result once the site asks for a sign-in in Chrome's own prompt (HTTP authentication). Only the owner
-    answers it, in the view; the navigation that asked waits for that, while the page shown before stays usable."""
     return {**tab_ids(tab), "status": "sign_in_prompt", "sign_in_prompt": tab.auth,
             "note": "The site asks for a user name and password in Chrome's own sign-in prompt, which only the owner "
                     "answers: use request_takeover with reason sign_in. Unanswered, it is cancelled in 5 minutes."}
 
 
 async def dialog_action(browser, tab, arguments, approver):
-    """Inspect, accept or dismiss the dialog that blocks the tab, as the Docker browser's browser_dialog does (#336)."""
     dialog, action = tab.dialog, arguments["action"]
     if dialog is None:
         return {**tab_ids(tab), "dialog": None, **({"status": "no_dialog"} if action != "inspect" else {})}
@@ -613,10 +594,6 @@ async def dialog_action(browser, tab, arguments, approver):
     if text is not None and (action != "accept" or dialog["type"] != "prompt"):
         raise BrowserError("browser_dialog_text")
     if action == "accept":
-        # Accepting is pressing the dialog's OK: judged as a click on a button named by its message, and an answer to a
-        # prompt as typing it there too. A headless dialog has no window the owner could answer, so a private answer is
-        # refused. The whole message is judged as it reads (a payment past what the result shows, or split by an
-        # invisible character, must not slip by), and one too long to judge is only dismissed.
         if tab.dialog_text is None:
             raise BrowserError("browser_dialog_private")
         message = readable(tab.dialog_text)
@@ -659,8 +636,6 @@ HISTORY_STEPS = {("alt", "left"): -1, ("alt", "right"): 1}
 
 
 async def history_step(browser, tab, step):
-    """Back or forward in this tab's own history, as the browser's Alt+Left and Alt+Right do. A headless page never
-    handles those keys, so they are never sent to it; the target must be a page `navigate` may open."""
     history = await browser.command(tab, "Page.getNavigationHistory")
     index = history["currentIndex"] + step
     if not 0 <= index < len(history["entries"]):
@@ -735,8 +710,6 @@ async def viewport_action(browser, tab, name, arguments, approver):
             raise BrowserError("browser_action_refused")
         params = {"x": x, "y": y, "button": button, "modifiers": sum({MODIFIERS[mod] for mod in mods})}
         buttons = {"left": 1, "right": 2, "middle": 4}[button]
-        # Sent back to back and awaited together: on a page that re-renders under the pointer, a round trip
-        # between a press and its release can land them on different elements, and the browser drops that click.
         events = [{**params, "type": kind, "buttons": buttons if kind == "mousePressed" else 0, "clickCount": click_count}
                   for click_count in range(1, count + 1) for kind in ("mousePressed", "mouseReleased")]
         await asyncio.gather(*(browser.command(tab, "Input.dispatchMouseEvent", event) for event in events))
@@ -784,9 +757,6 @@ async def frame_drag_end(browser, tab, frame, point):
 
 
 async def drag_checked(browser, tab, point, approver, target=None):
-    """What the page has under one end of a drag, judged as a click on it is: an owner's step (sign-in, code, payment)
-    is answered with what it needs, a control that closes is refused, and one that sends, deletes or buys waits for the
-    owner's yes. None when the drag may go on."""
     if target is None:
         target, _ = await evaluate(browser, tab, f"({INPUT_TARGET})({json.dumps(list(point))}, false)")
     if not isinstance(target, dict) or target.get("opaque") or target.get("file"):
@@ -806,9 +776,6 @@ async def drag_checked(browser, tab, point, approver, target=None):
 
 
 async def drag(browser, tab, arguments, approver):
-    """Press at the start, move to the end in steps and release, in the member's own tab (#337), so a page sees a real
-    pointer drag. A page that starts an HTML5 drag (draggable, dragstart) has Chrome's intercepted drag handed back as
-    dragenter, dragover and drop at the end, since a native drag has no place to run in a tab nobody sees."""
     if arguments.get("delivery_mode") == "foreground":
         raise BrowserError("browser_background_only")
     mods = {mod.casefold() for mod in arguments.get("modifier", [])}
@@ -846,7 +813,6 @@ async def drag(browser, tab, arguments, approver):
             await asyncio.sleep(pause)
             await mouse("mouseMoved", at(step), buttons=1)
             if tab.drag is not None:
-                # Chrome took the drag from the page's own pointer: what follows is the drag's own events.
                 html5 = True
                 await dropped("dragEnter", at(step))
                 for later in range(step, steps + 1):
@@ -857,7 +823,6 @@ async def drag(browser, tab, arguments, approver):
         await mouse("mouseReleased", end, buttons=0, clickCount=1)
         pressed = False
     finally:
-        # A drag that failed or was stopped must not leave the button down or the drag taken from the page.
         with suppress(BrowserError, TimeoutError):
             async with asyncio.timeout(3):
                 if pressed:

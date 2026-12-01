@@ -1,14 +1,3 @@
-"""A failure is information: a member keeps going until no plausible way is left.
-
-Facts behind it: a language-teaching member, told to use its own computer for a news page, ran a search, read the lead of the
-page, had its page refused twice, and ended with 「我不會再換方式繞過這個攔截」 without opening its browser. Every word of the
-harness on that path pointed at stopping: "inspect once, change approach once, then report the exact blocker", a corrective
-note that allowed "a different approach at most once", "Only open a browser when the owner asks", every failure shown as
-"The call was refused", and a summary and replayed turns that kept yesterday's failures as today's facts. A member keeps
-going because nothing tells it to stop, every failure arrives with its cause, and failures never become rules. These tests
-use fakes for every model, CLI and service; nothing is sent anywhere.
-"""
-
 import pytest
 
 from raphael_core.agent import persona
@@ -37,7 +26,6 @@ CAPS = ("change approach once", "at most once", "Do not try another", "after one
 
 
 def every_prompt():
-    """Every system prompt a brain reads: the chief's and a member's conversation (API, narrated, CLI) and their tasks."""
     return {
         "chief": persona.system_prompt("answer"),
         "chief narrated": persona.system_prompt("answer", narrated=True) + NARRATION_RULES,
@@ -49,9 +37,6 @@ def every_prompt():
         "member task": persona.member_worker_system_prompt(model_calls=20, tool_calls=40, **FIELDS),
         "member cli task": persona.member_worker_system_prompt(model_calls=20, tool_calls=40, cli=True, **FIELDS),
     }
-
-
-# --- R-PERSIST-01: no caps, one shared rule ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("path", list(every_prompt()))
@@ -77,9 +62,6 @@ def test_the_data_floor_refusal_points_at_the_right_tools_and_no_longer_forbids_
     assert "Do not try another" not in WRITE_REFUSAL and "skill_read" in WRITE_REFUSAL and "skill_manage" in WRITE_REFUSAL
 
 
-# --- R-PERSIST-02: refused only for the owner or a rule; any other failure says why -----------------------------------
-
-
 @pytest.mark.parametrize("kind", ["denied", "declined", "forbidden", "presence_required", "protected_data", "tool_disabled"])
 def test_only_the_owner_and_the_safety_rules_refuse(kind):
     shown = result_text("mail_send", ToolOutcome(False, kind, "The owner said no to this call, so it was not made."))
@@ -98,7 +80,7 @@ def test_only_the_owner_and_the_safety_rules_refuse(kind):
 def test_any_other_failure_is_a_failure_with_its_cause_and_another_way(outcome):
     shown = result_text("web_read", outcome)
     assert "refused" not in shown and OTHER_WAYS in shown
-    if outcome.instruction:  # the harness's words of what to do instead stand for its code
+    if outcome.instruction:
         assert f"The call failed.\n{outcome.instruction}" in shown and f"({outcome.kind})" not in shown
     else:
         assert f"The call failed ({outcome.kind})." in shown and outcome.content in shown
@@ -110,7 +92,6 @@ def test_a_tools_own_words_of_why_are_held_to_a_bound_and_stay_redacted():
     said = shown.split("\n")[2]
     assert said.startswith("Traceback: the driver said") and len(said) == FAILURE_CHARS
     assert "sk-or-v1-" + "a" * 40 not in result_text("vm_exec", ToolOutcome(False, "tool_error", "key sk-or-v1-" + "a" * 40))
-    # Far more than the 240 characters it used to keep: the cause of a failure is what the model needs.
     assert len(said) > 240
 
 
@@ -136,16 +117,11 @@ async def test_a_web_read_turned_away_says_it_is_no_sign_in_of_the_owners():
     assert "no sign-in of the owner's is asked for" in result.instruction
 
 
-# --- R-PERSIST-03: what failed and what was not tried, before the turn may end ----------------------------------------
-
 TOOLS = [{"type": "function", "function": {"name": name, "parameters": {"type": "object"}}}
          for name in ("web_search", "web_read", "show_page", "browser_open", "ask_owner")]
 
 
 class Host:
-    """A model that reads a page, has its page refused, says it will not try again, and, once told what it has not tried,
-    opens its own browser."""
-
     def __init__(self, failing=("show_page",), kind="secret", ends=1):
         self.requests, self.calls, self.failing, self.kind, self.ends = [], [], failing, kind, ends
 
@@ -168,8 +144,6 @@ class Host:
 
 
 class Script:
-    """A model that says what is queued; the tools in `failing` fail with their kind."""
-
     def __init__(self, replies, failing):
         self.replies, self.failing, self.requests, self.calls = list(replies), failing, [], []
 
@@ -194,7 +168,7 @@ async def test_a_turn_that_gives_up_after_a_failed_call_is_told_what_failed_and_
     [note] = ledgers(host)
     assert "Failed: show_page (secret)." in note
     assert "Offered and not tried yet: web_search, browser_open, ask_owner." in note
-    assert "web_read," not in note.split("Offered")[1]  # what it called is not offered again
+    assert "web_read," not in note.split("Offered")[1]
     assert "at most once" not in note and "bypass" not in note
     assert host.calls == ["web_read", "show_page", "browser_open"]
 
@@ -214,7 +188,6 @@ async def test_a_background_run_is_told_twice_and_an_interactive_turn_once():
     outcome = await run_task(host, system="", user="", tools=TOOLS, corrective_rounds=2)
     assert outcome.final == "Done in my browser." and len(ledgers(host)) == 2
     assert "Failed: show_page (secret), web_search (timeout)." in ledgers(host)[1]
-    # A reply to the note that makes no call ends the run: the note comes once for each round of failed calls.
     host = Script([Turn("", [Call("1", "show_page", {})]), give_up, give_up], {"show_page": "secret"})
     outcome = await run_task(host, system="", user="", tools=TOOLS, corrective_rounds=2)
     assert outcome.final == "I cannot go on." and len(ledgers(host)) == 1 and len(host.requests) == 3
@@ -240,10 +213,9 @@ async def test_a_cli_brain_reads_the_same_list_with_the_result_of_a_tools_first_
     finally:
         await loop.aclose()
     assert "The call failed.\nhtml contains a secret" in first.content and "The call was refused" not in first.content
-    # Listed by its tool alone: the harness told it in words what to do instead.
     assert CORRECTIVE_NOTE in first.content and "Failed: show_page." in first.content
     assert "Offered and not tried yet: web_search, browser_open, ask_owner." in first.content
-    assert CORRECTIVE_NOTE not in again.content  # once for each tool that fails, not after every failure
+    assert CORRECTIVE_NOTE not in again.content
 
 
 async def test_a_cli_brain_is_not_pushed_after_the_owner_said_no():
@@ -258,9 +230,6 @@ async def test_a_cli_brain_is_not_pushed_after_the_owner_said_no():
     finally:
         await loop.aclose()
     assert "The call was refused (denied)." in result.content and CORRECTIVE_NOTE not in result.content
-
-
-# --- R-PERSIST-05: yesterday's failures are no rule for today ----------------------------------------------------------
 
 
 def failed_step(tool, reason="secret"):
@@ -298,9 +267,9 @@ def test_superseded_work_keeps_its_words_and_reason_in_the_next_turns_context(co
 
 
 @pytest.mark.parametrize("text,steps", [
-    ("我無法讀到原頁，所以用另一個來源做好了今天的頁面。", [failed_step("web_read"), ok_step("web_search")]),  # got past it
+    ("我無法讀到原頁，所以用另一個來源做好了今天的頁面。", [failed_step("web_read"), ok_step("web_search")]),
     ("Here is the page. " + "Vocabulary and grammar notes. " * 40 + "I could not check one word.", [failed_step("show_page")]),
-    ("今天的頁面做好了。", [failed_step("show_page")]),  # it says nothing of giving up
+    ("今天的頁面做好了。", [failed_step("show_page")]),
 ])
 def test_an_answer_that_got_past_a_failure_or_delivered_its_work_is_read_as_it_was(conn, text, steps):
     history = AgentHistory(conn, lambda: NOW_MS)
@@ -335,9 +304,6 @@ def test_every_brain_reads_the_summary_as_background_with_its_tools_active():
     moment = {"date": "2026-11-14", "time": "14:44", "weekday": "Saturday", "utc_offset": "+08:00"}
     api = build_user_message("Q", moment, [], [], summary="SUMMARY TEXT")
     assert f"{SUMMARY_HEADER}\n<summary>\nSUMMARY TEXT\n</summary>" in api
-
-
-# --- R-PERSIST-06: a read that failed is tried in the member's browser on more than one kind of failure ---------------
 
 
 class Unreadable:
@@ -381,19 +347,12 @@ def test_a_consent_or_terms_step_in_front_of_a_page_asks_for_a_browser_though_it
     assert needs_rendered_read({"text": navigation + "ご利用にあたって 内容について確認しました"})
     assert needs_rendered_read({"text": "Menu " * 200 + " Terms of use. Please read before you go on."})
     article = "The council agreed on the budget today after a long debate. " * 60
-    assert not needs_rendered_read({"text": article + " Terms of use | Privacy"})  # a footer link of a whole article
-
-
-# --- R-PERSIST-08: the live turn's rules no longer keep the member's own browser shut ---------------------------------
+    assert not needs_rendered_read({"text": article + " Terms of use | Privacy"})
 
 
 def test_the_narrated_turn_no_longer_forbids_the_members_own_browser():
     assert "Only open a browser" not in NARRATION_RULES and "show its link card" in NARRATION_RULES
-    # What the contract says of a page a reader could not read stays: it goes to the member's own browser.
     assert "Thin web_read pages escalate to this browser" in persona.system_prompt("answer")
-
-
-# --- R-PERSIST-07: a member sees its own connection restriction -------------------------------------------------------
 
 
 def test_self_check_tells_a_limited_member_which_apps_it_may_use_and_who_changes_that():

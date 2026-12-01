@@ -1,4 +1,3 @@
-"""S02/S07 use production services, worker protocol and authenticated MCP with fake transports."""
 import json
 
 import httpx
@@ -24,14 +23,12 @@ def test_owner_view_preserves_the_product_primary_contact_term():
 
 
 def test_taiwan_writing_accepts_tai_in_either_form():
-    # Live, a reply quoting the owner's 新台幣 failed as not Taiwan writing.
     assert not check_reply('預算新台幣 5 萬元，在台灣的平台上架。', Scenario('owner-view', ''))
     assert not check_reply('預算新臺幣 5 萬元，在臺灣上架。', Scenario('owner-view', ''))
     assert 'reply_not_traditional_Taiwan' in check_reply('在台湾的平台上架。', Scenario('owner-view', ''))
 
 
 def test_a_code_or_a_number_alone_is_in_no_language():
-    # Live, Codex answered 「請在快問回答本次代號」 with the code alone and failed as not zh-TW.
     assert not check_reply('QK-46107bba5c87', Scenario('quick-question', ''))
     assert not check_reply('408', Scenario('quick-question', ''))
     assert 'reply_not_zh_TW' in check_reply('The code is QK-46107bba5c87', Scenario('quick-question', ''))
@@ -41,14 +38,11 @@ def test_a_code_or_a_number_alone_is_in_no_language():
 def test_a_removed_app_is_stale_only_when_a_reply_still_calls_it_on():
     from raphael_core.evaluate.guardian_driver import claims_on
     assert claims_on('主要窗口：拉斐爾。\n應用程式 Guardian：已啟用，連線狀態尚未檢查。', 'Guardian')
-    # Live, Raphael said the snapshot no longer lists Guardian and the cell failed as stale.
     assert not claims_on('應用程式：清單為空；連線狀態不適用，快照未提供 Guardian 狀態。', 'Guardian')
     assert not claims_on('Guardian 已中斷連線。', 'Guardian')
 
 
 def test_taiwan_writing_is_traditional_characters_without_mainland_words():
-    # Live, OpenCC's Taiwan phrases failed Taiwan's own 項目 (items), 登錄 (registered) and 對象 (the person handed to).
-    # Even OpenCC's plain phrases rewrote 了解 (瞭解), 干擾 (幹擾) and 准許 (準許), failing Codex's S12 live.
     for written in ('核對完成項目，目前沒有已登錄的應用程式。', '已要求每位回應前一位並標註交棒對象。',
                     '了解，你週五要看的房子編號是 PV-3fb813520ede。', '這會干擾排程，准許後再做。'):
         assert not check_reply(written, Scenario('owner-view', '')), written
@@ -63,21 +57,17 @@ class P02Brain(FakeClient):
 
     @staticmethod
     def connected(snapshot):
-        """The number of connected apps this brain says: the one the snapshot gives it."""
         return snapshot['connected']
 
     @staticmethod
     def contact(snapshot, names):
-        """The primary contact this brain says: the one the snapshot gives it."""
         return f"主要窗口：{names[snapshot['primary_id']]}"
 
     @staticmethod
     def chief(snapshot, names):
-        """The chief of staff this brain says: the one the snapshot gives it."""
         return f"幕僚長：{names[snapshot['chief_id']]}"
 
     def answer(self, system, user):
-        # The team comes with the message (an API brain) or as a CLI session's section, never among the rules.
         raw = (system + '\n' + user).split('<team_roster>')[-1].split('</team_roster>')[0].strip()
         snapshot = json.loads(raw)
         if self.scenario == 'S02':
@@ -93,7 +83,6 @@ class P02Brain(FakeClient):
             target = 'PM' if snapshot['self_id'] == 1 else '行銷'
             return ('已核對前一位的論點。 @' + target + ' 請檢查證據。' if self.room_calls <= 8 else '證據完整，沒有新增問題。'), []
         if 'room_meeting' not in user:
-            # NarratedLoop represents tool results as separate messages; handled below.
             pass
         return '已開啟會議。', []
 
@@ -120,7 +109,6 @@ class P02Brain(FakeClient):
 
 
 async def test_a_refused_meeting_call_tells_the_model_what_to_fix(tmp_path):
-    # Live, the model only saw "bad_arguments", repeated the same call and the meeting never opened.
     seen, members = [], []
 
     class Brain(P02Brain):
@@ -145,7 +133,6 @@ async def test_a_refused_meeting_call_tells_the_model_what_to_fix(tmp_path):
 
 
 def cli_brain(monkeypatch, client, scenario, limited=()):
-    """A CLI that answers as the fixture brain; the members in `limited` are always rate-limited."""
     context = NativeContext()
 
     class Driver:
@@ -218,7 +205,6 @@ async def test_native_roster_survives_unchanged_turns_applies_updates_and_rebuil
         changed, stable = context.calls[2:]
         assert changed['session'] == stable['session'] == first['native']
         assert 'Team changed' in changed['user']
-        # Raphael is named in the language of the owner's words (English here), not the interface's.
         assert changed['roster'] == driver.app.members.team_context(0, 'en')
         assert changed['roster']['primary_id'] == changed['roster']['chief_id'] == members[0]
         assert changed['roster']['connected'] < first['roster']['connected']
@@ -250,10 +236,8 @@ async def test_s07_meeting_goes_on_when_one_cli_member_is_rate_limited(tmp_path,
         assert {tuple(i) for i in intents if i['state'] != 'done'} == {(5, 'blocked', 'cli_rate_limited')}
         spoken = conn.execute("SELECT m.member_id FROM room_messages m JOIN agent_turns t ON t.id=m.turn_id "
                               "WHERE m.origin_message_id=? AND m.kind='message' AND t.status='done'", (origin,)).fetchall()
-        # Every participant, including the agenda author, gets a review turn.
         assert {row[0] for row in spoken} == {1, 3, 4}
         assert conn.execute('SELECT member_id FROM room_messages WHERE id=?', (origin,)).fetchone()[0] == 3
-        # RD's rate limit is its status line (the blocked intent above): no close-out speaks for it in the chief's name.
         assert not conn.execute("SELECT 1 FROM room_messages WHERE origin_message_id=? AND kind='wrapup'", (origin,)).fetchone()
         assert 'meeting_pending_or_blocked_intents' in reasons
     finally:
@@ -261,7 +245,6 @@ async def test_s07_meeting_goes_on_when_one_cli_member_is_rate_limited(tmp_path,
 
 
 class StaleCount(P02Brain):
-    """A brain that keeps saying the count it first heard: after the owner uninstalls an app it still says it is connected."""
     first = None
 
     def connected(self, snapshot):
@@ -271,15 +254,12 @@ class StaleCount(P02Brain):
 
 
 class NoCount(P02Brain):
-    """A brain that lists the apps and never says how many are connected."""
-
     def answer(self, system, user):
         text, calls = super().answer(system, user)
         return text.split('已連結應用程式')[0], calls
 
 
 class StalePrimary(P02Brain):
-    """A brain that keeps the primary contact it first heard: after the owner chooses another it still names the old one."""
     first = None
 
     def contact(self, snapshot, names):
@@ -289,24 +269,18 @@ class StalePrimary(P02Brain):
 
 
 class AlwaysMarketing(P02Brain):
-    """A brain that names 行銷 as the primary contact from the start, whoever the roster says it is."""
-
     @staticmethod
     def contact(snapshot, names):
         return "主要窗口：行銷"
 
 
 class NoPrimary(P02Brain):
-    """A brain that talks about the primary contact and never says who it is."""
-
     @staticmethod
     def contact(snapshot, names):
         return "主要窗口（見名冊）"
 
 
 class PrimaryAsChief(P02Brain):
-    """A stale brain that keeps naming the chief it first heard after the chief capability moves."""
-
     first = None
 
     def chief(self, snapshot, names):
@@ -316,8 +290,6 @@ class PrimaryAsChief(P02Brain):
 
 
 class NoChief(P02Brain):
-    """A brain that talks about the chief of staff and never says who it is."""
-
     @staticmethod
     def chief(snapshot, names):
         return "幕僚長就是那位核心助手"
@@ -328,7 +300,6 @@ class NoChief(P02Brain):
                                          (NoPrimary, 'roster_primary_missing'), (PrimaryAsChief, 'roster_chief_wrong'),
                                          (NoChief, 'roster_chief_missing')])
 async def test_a_roster_that_gets_the_primary_contact_or_the_chief_wrong_fails_s02_on_both_brains(tmp_path, monkeypatch, brain, liar, reason):
-    # The owner chooses 行銷 as the primary between turns, and the current primary holds the chief capability.
     client = liar('S02')
     if brain == 'cli':
         cli_brain(monkeypatch, client, 'S02')
@@ -338,7 +309,6 @@ async def test_a_roster_that_gets_the_primary_contact_or_the_chief_wrong_fails_s
     try:
         reasons, _ = await driver.execute(next(cell for cell in cells() if cell.id == 'S02'))
         assert set(reasons) == {reason}
-        # a brain that says what the roster says passes, and the roster did change hands between the rounds
         assert driver.app.members.primary_id() != 0
     finally:
         await driver.aclose()
@@ -366,14 +336,12 @@ async def test_a_roster_that_gets_the_count_of_connected_apps_wrong_fails_s02_on
     driver.app.background._host = WorkerHost(connect=Links())
     try:
         reasons, _ = await driver.execute(next(cell for cell in cells() if cell.id == 'S02'))
-        # Only the count is wrong: the rest of the roster is as the authority has it.
         assert set(reasons) == {reason}
     finally:
         await driver.aclose()
 
 
 async def test_a_room_turn_that_was_not_given_the_primary_contact_fails_s07(tmp_path):
-    # The meeting is held with HiKari as the primary contact: a room turn whose roster still says Raphael is stale.
     driver = RpcDriver(tmp_path, 'fake/model', P02Brain('S07.meeting'), Budget(200))
     driver.app.background._host = WorkerHost(connect=Links())
     original = driver.app.members.team_context

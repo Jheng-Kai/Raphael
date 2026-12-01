@@ -1,59 +1,3 @@
-//! Raphael operates the owner's own desktop: the shell's half, the hands.
-//!
-//! The core decides what to do (`raphael_core.computer`); it cannot reach UI Automation, so it
-//! asks this side with a notification, `computer.request {id, op, args}`, which is answered with a
-//! request of ours, `computer.reply {id, ok, result | error}`. The operations:
-//!
-//! - `apps`: the top-level windows of the apps on the desktop, each with its executable's file
-//!   name (`excel.exe`), the name the app goes by, its title (kept in memory only), whether it is in
-//!   front and whether it is on the always-allowed list. Raphael's own windows and the shell's
-//!   (the taskbar, the desktop) are left out.
-//! - `look {window}`: a compact accessibility snapshot of one window ([`tree`]), never with the
-//!   value of a password field. Its elements are kept until the next look at that window, so that a
-//!   step can name one by its id.
-//! - `act {window, element, action, text, keys, direction, confirmed}`: one step. UI Automation's
-//!   patterns come first (Invoke, Toggle, SelectionItem, ExpandCollapse for a click; Value for
-//!   typing; Scroll), a mouse click at the element's centre or typed keys only when there is none.
-//!   Keys come from an allowlist ([`keys`]). Typed keys break a line with Enter, which may send a
-//!   message or a form, so text with a line break is typed only in a step the owner said yes to
-//!   (`confirmed`); text with any other control character is refused. Keys and typed text never
-//!   go to a sign-in, a payment field or a one-time code ([`policy::is_handoff_name`]): the live
-//!   element with the focus is read again just before, and such a step fails with `handoff`.
-//!   Keys and typed text for an element named go only to that element once it has the focus
-//!   (`focus` otherwise: nothing is sent to what had the focus before), and keys that delete what
-//!   is selected (Delete, Backspace, Ctrl+D) reach no live focus but a text field unless the step
-//!   is `confirmed` (`unconfirmed` otherwise).
-//! - `focus {window}`: the window is brought to the front.
-//! - `check`: nothing is done; it fails as any request of the run would (`stopped`, `watch`), so
-//!   that the core opens an app itself only for a run the shell has taken.
-//! - `allow {exe, name}`: the app joins the always-allowed list of the device settings.
-//!
-//! What may never be touched is refused here whatever the core asks ([`policy`], [`Service`]): a
-//! window of Raphael's own (`own_window`), an app Raphael never operates (a terminal, a password
-//! manager: `refused_app`), an elevated window (an administrator's: `elevated`, which the core
-//! hands to the owner), and a password field, which is never typed into or read (`password`). The
-//! secure desktop of UAC cannot be reached from here at all.
-//!
-//! `computer.state {phase, line, run}` says where a run is: `begin` and `step` show the overlay's
-//! 「操作中」 line and arm the watch on the owner's own input ([`watch`]), `pause` disarms it while
-//! a question is on screen, `end` takes everything down, the elements kept with it, and shows the
-//! line it brings (《了。已停止。》 after Esc, which hid the overlay). When the owner touches the
-//! mouse or the keyboard, the core is told (`computer.interrupt`) and stops the run.
-//!
-//! A run is revocable ([`Runs`]). `begin` makes its id (`run`, which every request says too) the
-//! shell's run; `end`, the owner's own input and the core going away revoke it at once, on the
-//! thread that hears of it. Every request is given a [`Ticket`] for the run it says when it comes
-//! in, and the desktop's thread checks it just before each thing that changes the desktop (a
-//! window brought to the front, a pattern called, a value set, each batch of keys or of a mouse
-//! click sent), so that a step asked for before the run ended, waiting behind a slow look or
-//! halfway through its keys, does nothing more once the overlay says the run is over. A request
-//! of a run that is not the shell's fails with `stopped`. A run whose watch on the owner's input
-//! could not be started is refused as it begins ([`Runs::refuse`]): its requests fail with
-//! `watch`, and the core ends it.
-//!
-//! Nothing here logs a window's title, an element's name or value, or what is typed: only
-//! operations, kinds of failure and counts.
-
 pub mod keys;
 pub mod policy;
 pub mod tree;
@@ -69,12 +13,8 @@ mod uia;
 #[cfg(any(windows, target_os = "macos"))]
 pub use app::spawn;
 
-/// The [`Desktop`] of the system the app runs on: UI Automation on Windows, the accessibility API
-/// on macOS.
 #[cfg(windows)]
 type SystemDesktop = uia::UiaDesktop;
-/// The [`Desktop`] of the system the app runs on: UI Automation on Windows, the accessibility API
-/// on macOS.
 #[cfg(target_os = "macos")]
 type SystemDesktop = ax::AxDesktop;
 
@@ -86,51 +26,28 @@ use serde_json::{Value, json};
 use keys::Chord;
 use tree::Entry;
 
-/// The longest text one step may type, in characters (the core's limit too).
 pub const MAX_TEXT_CHARS: usize = 1000;
 
-/// Why a request could not be done, as the core is told it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
-    /// The window is gone.
     Gone,
-    /// The element is no longer there, or the id is of no look.
     Stale,
-    /// A password field: the owner's.
     Password,
-    /// An elevated window: the owner's.
     Elevated,
-    /// An app Raphael never operates.
     RefusedApp,
-    /// A window of Raphael's own.
     OwnWindow,
-    /// Not a request of the expected shape.
     BadRequest,
-    /// Keys outside the allowlist.
     KeysNotAllowed,
-    /// The run the request is for is over (or was never the shell's): nothing more is done.
     Stopped,
-    /// What the keys or the text would reach is a sign-in, a payment field or a code: the owner's.
     Handoff,
-    /// The element named could not be given the keyboard focus, or the live focus is on another:
-    /// nothing was pressed or typed.
     Focus,
-    /// What the live focus is makes the step one that sends or deletes (Enter on a Send button or
-    /// in a message box, a line break typed, Delete on a file), in a step the owner did not say
-    /// yes to.
     Unconfirmed,
-    /// The watch on the owner's own input could not be started: the run is revoked, and nothing
-    /// is done for it.
     Watch,
-    /// The live element closes a window, a tab or the app (a title bar's button, a tab's ×,
-    /// Exit): Raphael never presses one.
     Closes,
-    /// Anything else.
     Failed,
 }
 
 impl Failure {
-    /// The word the core reads (`computer.bridge.KINDS`).
     pub fn kind(self) -> &'static str {
         match self {
             Failure::Gone => "gone",
@@ -152,25 +69,12 @@ impl Failure {
     }
 }
 
-/// The run the shell works for, revocable at once.
-///
-/// The core names each run (`run`, 32 hexadecimal characters). `begin` makes it the shell's and
-/// gives it a generation of its own; `end` of that run, or `revoke`, takes it away. A [`Ticket`]
-/// is made for each request when it comes in, for the run the request says: it is live while that
-/// run is the shell's, and never again after (a later run has another generation). Checking a
-/// ticket is one atomic load, cheap enough to do before every input sent.
 #[derive(Debug, Default)]
 pub struct Runs {
-    /// The id and the generation of the run under way.
     active: Mutex<Option<(String, u64)>>,
-    /// The generation of the run under way, 0 when there is none.
     live: Arc<AtomicU64>,
-    /// The last generation given.
     given: AtomicU64,
-    /// The id and the generation of the last run refused because it could not be watched, until
-    /// another begins.
     refused: Mutex<Option<(String, u64)>>,
-    /// The generation of that run, 0 for none: its tickets fail with `watch`.
     unwatched: Arc<AtomicU64>,
 }
 
@@ -179,7 +83,6 @@ impl Runs {
         Self::default()
     }
 
-    /// The run `run` begins: it is the shell's from now on, in place of any other.
     pub fn begin(&self, run: &str) {
         let generation = self.given.fetch_add(1, Ordering::SeqCst) + 1;
         let mut active = crate::rpc::lock(&self.active);
@@ -188,14 +91,10 @@ impl Runs {
         self.live.store(generation, Ordering::SeqCst);
     }
 
-    /// Whether `run` is the shell's run.
     pub fn is_active(&self, run: &str) -> bool {
         matches!(crate::rpc::lock(&self.active).as_ref(), Some((id, _)) if id == run)
     }
 
-    /// The run `run` ends: revoked at once. False, and nothing changes, when another run is the
-    /// shell's (the late `end` of a run that a newer one replaced); true otherwise, a run the
-    /// owner's own input revoked already included.
     pub fn end(&self, run: &str) -> bool {
         let mut active = crate::rpc::lock(&self.active);
         if matches!(active.as_ref(), Some((id, _)) if id != run) {
@@ -206,16 +105,11 @@ impl Runs {
         true
     }
 
-    /// Whatever run is under way is revoked at once: the owner's own input, the core gone.
     pub fn revoke(&self) {
         self.live.store(0, Ordering::SeqCst);
         *crate::rpc::lock(&self.active) = None;
     }
 
-    /// The run `run` cannot be watched (the hooks on the owner's input did not go in): revoked
-    /// at once, and every request of it fails with `watch`, so that the core ends it with the
-    /// reason instead of operating a desktop the owner could not stop.
-    /// A run that is not the shell's (replaced already) is left alone.
     pub fn refuse(&self, run: &str) {
         let mut active = crate::rpc::lock(&self.active);
         let Some((id, generation)) = active.take_if(|(id, _)| id.as_str() == run) else {
@@ -226,7 +120,6 @@ impl Runs {
         *crate::rpc::lock(&self.refused) = Some((id, generation));
     }
 
-    /// The ticket of a request for the run `run`: live while that run is the shell's.
     pub fn ticket(&self, run: Option<&str>) -> Ticket {
         let active = crate::rpc::lock(&self.active);
         let refused = crate::rpc::lock(&self.refused);
@@ -243,24 +136,18 @@ impl Runs {
     }
 }
 
-/// What a request may do on the desktop: something only while its run is the shell's.
 #[derive(Clone, Debug)]
 pub struct Ticket {
     live: Arc<AtomicU64>,
-    /// The generation of the run refused because it could not be watched ([`Runs::refuse`]).
     unwatched: Arc<AtomicU64>,
-    /// The generation of its run; 0 for none, never live.
     generation: u64,
 }
 
 impl Ticket {
-    /// Whether the run of the request is still under way.
     pub fn is_live(&self) -> bool {
         self.generation != 0 && self.live.load(Ordering::SeqCst) == self.generation
     }
 
-    /// `Stopped` once the run of the request is over (`Watch` when it was refused because the
-    /// owner's input could not be watched): checked just before every change to the desktop.
     pub fn check(&self) -> Result<(), Failure> {
         if self.is_live() {
             Ok(())
@@ -272,15 +159,11 @@ impl Ticket {
     }
 }
 
-/// A top-level window of an app, as the desktop describes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WindowInfo {
-    /// The window's handle, which is its id for the core.
     pub id: i64,
     pub pid: u32,
-    /// The executable's file name in lower case.
     pub exe: String,
-    /// The name the app goes by (its file description, or the file name without `.exe`).
     pub name: String,
     pub title: String,
     pub class: String,
@@ -288,7 +171,6 @@ pub struct WindowInfo {
     pub elevated: bool,
 }
 
-/// One step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     Click,
@@ -306,8 +188,6 @@ pub enum Direction {
     Right,
 }
 
-/// A step in a window, on one of the elements of its latest look (or, for typing and keys, on
-/// whatever has the focus). `confirmed`: the owner said yes to this very step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
     pub window: i64,
@@ -316,28 +196,17 @@ pub struct Step {
     pub confirmed: bool,
 }
 
-/// The desktop: UI Automation in the app, a fake in the tests. Whatever changes the desktop is
-/// done only while `ticket` is live, checked again just before each change.
 pub trait Desktop: Send + Sync + 'static {
-    /// The top-level windows that may be apps, in front first.
     fn windows(&self) -> Vec<WindowInfo>;
-    /// One window, if it is still there.
     fn window(&self, id: i64) -> Option<WindowInfo>;
-    /// A snapshot of the window (its entries, and whether some were left out); its elements are
-    /// kept for the steps that follow, if the run is still under way when it is done.
     fn look(&self, id: i64, ticket: &Ticket) -> Result<(Vec<Entry>, bool), Failure>;
-    /// One step; the way it was done (`invoke`, `toggle`, `value`, `keyboard`, `mouse`...).
     fn act(&self, step: &Step, ticket: &Ticket) -> Result<&'static str, Failure>;
-    /// Brings the window to the front.
     fn focus(&self, id: i64, ticket: &Ticket) -> Result<(), Failure>;
-    /// Drops every element kept: the run is over.
     fn forget(&self);
 }
 
-/// The requests of the core, checked and handed to the desktop.
 pub struct Service<D: Desktop> {
     desktop: D,
-    /// This process: its windows are never operated.
     own_pid: u32,
 }
 
@@ -350,9 +219,6 @@ impl<D: Desktop> Service<D> {
         &self.desktop
     }
 
-    /// Does `op` with `args` for the run of `ticket`; `allowed` is the always-allowed list
-    /// (executables). `allow` is not one of these: it changes the device settings, which the
-    /// caller holds. Nothing is done for a run that is over (`Stopped`).
     pub fn handle(
         &self,
         op: &str,
@@ -415,7 +281,6 @@ impl<D: Desktop> Service<D> {
         json!({ "windows": windows })
     }
 
-    /// The window `id`, if a run may touch it.
     fn checked(&self, id: i64) -> Result<WindowInfo, Failure> {
         let window = self.desktop.window(id).ok_or(Failure::Gone)?;
         if window.pid == self.own_pid {
@@ -438,15 +303,10 @@ fn window_arg(args: &Value) -> Result<i64, Failure> {
         .ok_or(Failure::BadRequest)
 }
 
-/// Whether typing `text` breaks a line: a line feed or a carriage return, which typed keys press
-/// as Enter.
 pub fn breaks_lines(text: &str) -> bool {
     text.contains(['\n', '\r'])
 }
 
-/// The `act` request as a step: `{window, element, action, text, keys, direction, confirmed}`.
-/// Typed text may hold no control character but a tab and line breaks: one typed as a character
-/// may be taken for the key it is (a carriage return for Enter, an escape, a backspace).
 pub fn parse_step(args: &Value) -> Result<Step, Failure> {
     let window = window_arg(args)?;
     let element = match args.get("element") {
@@ -500,23 +360,19 @@ pub fn parse_step(args: &Value) -> Result<Step, Failure> {
     })
 }
 
-/// An id of the core's (a request's, a run's): 32 hexadecimal characters.
 fn core_id(value: Option<&Value>) -> Option<String> {
     let id = value?.as_str()?;
     (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then(|| id.to_owned())
 }
 
-/// A `computer.request` notification.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Request {
     pub id: String,
     pub op: String,
     pub args: Value,
-    /// The run it is for; None when it says none (nothing is done for it on the desktop).
     pub run: Option<String>,
 }
 
-/// A `computer.request` notification: `{id, op, args, run}`.
 pub fn parse_request(params: &Value) -> Option<Request> {
     let id = core_id(params.get("id"))?;
     let op = params.get("op")?.as_str()?;
@@ -529,7 +385,6 @@ pub fn parse_request(params: &Value) -> Option<Request> {
     })
 }
 
-/// Where a run is (`computer.state`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Phase {
     Begin(String),
@@ -538,10 +393,8 @@ pub enum Phase {
     End(Option<String>),
 }
 
-/// The longest line the overlay is given, in characters.
 const MAX_LINE_CHARS: usize = 120;
 
-/// A `computer.state` notification: `{phase, line, run}`, as the phase and the run it is of.
 pub fn parse_state(params: &Value) -> Option<(Phase, String)> {
     let line = params
         .get("line")
@@ -559,7 +412,6 @@ pub fn parse_state(params: &Value) -> Option<(Phase, String)> {
     Some((phase, run))
 }
 
-/// The reply to the request `id`, as the core's `computer.reply` takes it.
 pub fn reply(id: &str, outcome: Result<Value, Failure>) -> Value {
     match outcome {
         Ok(result) => json!({ "id": id, "ok": true, "result": result }),
@@ -575,7 +427,6 @@ mod tests {
     const RUN: &str = "0123456789abcdef0123456789abcdef";
     const OTHER_RUN: &str = "fedcba9876543210fedcba9876543210";
 
-    /// The ticket of a request of a run that is under way.
     fn live() -> Ticket {
         let runs = Runs::new();
         runs.begin(RUN);
@@ -800,7 +651,6 @@ mod tests {
                 run: Some(RUN.to_owned()),
             })
         );
-        // a request that says no run, or no run of the core's, is read, for no run
         for run in [json!(null), json!("short"), json!(7)] {
             let request = parse_request(&json!({"id": id, "op": "apps", "run": run})).unwrap();
             assert_eq!(request.run, None, "{run}");
@@ -835,7 +685,6 @@ mod tests {
             parse_state(&json!({"phase": "dance", "line": "x", "run": RUN})),
             None
         );
-        // a state of no run is of nothing the shell can tell apart
         assert_eq!(parse_state(&json!({"phase": "end", "line": null})), None);
     }
 
@@ -875,8 +724,6 @@ mod tests {
         }
     }
 
-    // --- a run is revocable ----------------------------------------------------------------------
-
     #[test]
     fn a_ticket_is_live_only_while_its_run_is_the_shells() {
         let runs = Runs::new();
@@ -888,7 +735,6 @@ mod tests {
         assert!(!runs.ticket(None).is_live(), "of no run");
         assert!(runs.end(RUN));
         assert_eq!(ticket.check(), Err(Failure::Stopped));
-        // the same id begun again is a run of its own: the old ticket stays dead
         runs.begin(RUN);
         assert!(!ticket.is_live());
         assert!(runs.ticket(Some(RUN)).is_live());
@@ -920,7 +766,6 @@ mod tests {
             "no new ticket for it either"
         );
         assert!(!runs.is_active(RUN));
-        // the core's own end of it, which comes later, still takes the run down
         assert!(runs.end(RUN));
     }
 
@@ -929,7 +774,6 @@ mod tests {
         let service = service();
         let runs = Runs::new();
         runs.begin(RUN);
-        // asked for while the run went on, then the run ended (Esc) before it was done
         let ticket = runs.ticket(Some(RUN));
         runs.end(RUN);
         for (op, args) in [
@@ -1009,15 +853,12 @@ mod tests {
         }
         assert!(service.desktop().steps.lock().unwrap().is_empty());
         assert!(service.desktop().looks.lock().unwrap().is_empty());
-        // another run's requests are not told of it, and the next run is watched afresh
         assert_eq!(runs.ticket(Some(OTHER_RUN)).check(), Err(Failure::Stopped));
         runs.begin(OTHER_RUN);
         assert!(runs.ticket(Some(OTHER_RUN)).is_live());
         assert_eq!(runs.ticket(Some(RUN)).check(), Err(Failure::Stopped));
         assert_eq!(Failure::Watch.kind(), "watch");
     }
-
-    // --- typing: line breaks only with a yes, no other control characters -------------------------
 
     #[test]
     fn a_step_says_whether_the_owner_said_yes_to_it() {

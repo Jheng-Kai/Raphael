@@ -22,7 +22,6 @@ export function parseOptions(args, scenes) {
       options.widths = [...new Set(sizes.map(([w]) => w))];
       options.heights = Object.fromEntries(sizes.filter(size => size.length > 1));
     } else if (flag === "--scale") {
-      // The screen's pixel ratio (Windows at 125% is 1.25): what a drawn picture's sharpness depends on. Every other run is at 1.
       const scale = Number(value);
       if (!/^\d+(\.\d+)?$/.test(value) || scale < 1 || scale > 3) throw new Error(`Invalid scale: ${value} (1..3)`);
       options.scale = scale;

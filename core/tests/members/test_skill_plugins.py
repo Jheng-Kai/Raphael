@@ -1,5 +1,3 @@
-"""Synthetic plugin sets and pinned GitHub downloads; no real network or home."""
-
 import json
 import os
 import sys
@@ -98,7 +96,6 @@ async def test_local_plugin_is_one_set_with_individual_imports_and_all_member_ac
         shared = [s for s in cap.skills(identifier) if s.get("set_id")]
         assert len(shared) == 3 and all(s["shared"] for s in shared)
         write = next(s for s in shared if s["name"] == "write")
-        # The reference is named with the document and read when it is needed (progressive disclosure).
         document = cap.read_skill(identifier, write["slash_name"])
         assert "REFERENCE-DESK" not in document and "- references/check.md" in document
         assert "REFERENCE-DESK" in cap.read_skill_file(identifier, write["slash_name"], "references/check.md")
@@ -144,7 +141,6 @@ async def test_a_version_folder_that_is_named_imports_exactly_that_version(rig, 
     result = await cap.import_plugin("local:" + str(older), access="all")
     assert result["version"] == "1.0.0" and result["source"] == "local:" + str(older)
     assert cap.skills(0)
-    # Only an update follows the cache to its newest version.
     again = await cap.import_plugin(set_id=result["id"])
     assert again["id"] == result["id"] and again["version"] == "2.0.0" and again["source"] == "local:" + str(newer)
 
@@ -359,8 +355,6 @@ for line in sys.stdin:
 
 
 def test_skipped_parts_are_matched_to_their_files_ignoring_case_and_separators():
-    # skills/Outer is skipped while skills/outer/inner stays: Windows keeps both in one folder tree, so the files of the
-    # Outer folder go and every file under the nested skill's folder stays, whatever case its path was recorded in (#313).
     parts = [{"kind": "skill", "key": "skills/Outer/SKILL.md"}, {"kind": "skill", "key": "skills/outer/inner/SKILL.md"}]
     files = {path: b"" for path in ("skills/Outer/SKILL.md", "skills/Outer/notes.md", "skills/OUTER/inner/data.txt",
                                     "skills/outer/inner/SKILL.md", "skills/outer/Inner/more.txt", "skills/other/SKILL.md")}

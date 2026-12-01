@@ -1,5 +1,3 @@
-"""Shared-computer seat allocation and transaction contracts, without containers."""
-
 import sqlite3
 
 import pytest
@@ -231,8 +229,6 @@ def test_a_conflicting_eviction_rolls_back_its_delete_before_reloading(conn):
     second.release("", 2)
     second.take("", 2)
     second.take("", 3)
-    # The stale first store deletes member 2, then finds member 3 in its chosen seat.
-    # That delete must roll back, even though it succeeded before the insert failed.
     with pytest.raises(sqlite3.IntegrityError):
         first.take("", 4, busy=lambda member: member == 1)
     assert_database_matches(first, conn)

@@ -1,5 +1,3 @@
-"""Persistent subscription exhaustion hints. Provider text is parsed and discarded at ingress."""
-
 import json
 import math
 import re
@@ -10,29 +8,21 @@ from ..clock import wall_clock_ms
 
 _LIMIT = re.compile(r"quota|usage.?limit|limit.{0,24}(?:reached|exceeded)|resource_exhausted|out of.{0,10}(?:usage|credits)|hit your limit", re.I)
 
-# A subscription window with this share or less left is nine-tenths used: the owner hears it once.
 WARN_AT_REMAINING = 10
-# A told window read again with this share or more left was reset (a new window, a voucher): its next fall to the last
-# tenth is told again. The gap keeps two sources that round one window differently from telling it twice.
 REARM_AT_REMAINING = 20
-# settings: "provider/period" -> when the window the owner was last told about resets (unix seconds, or null).
 _WARNED = "quota_warned"
-# A reset derived from "resets in N s" moves by a second or two between readings of one window; the next window of a
-# period resets five hours or more later.
 _SAME_WINDOW_S = 600
 
 
 def _same_window(told, stamp, now_s: int) -> bool:
-    """Whether a reading that resets at `stamp` is the window the owner was told about, which resets at `told`."""
     if type(told) is int and type(stamp) is int:
         return abs(told - stamp) <= _SAME_WINDOW_S
     if told is None:
-        return True  # told with no reset time: no reset can be seen until one is read
-    return type(told) is int and told > now_s  # read with no reset time: the told window until it is over
+        return True
+    return type(told) is int and told > now_s
 
 
 def credit_state(packet: dict) -> dict | None:
-    """Normalize only Codex credit fields, without retaining account/provider text."""
     if not isinstance(packet, dict):
         return None
     credits = packet.get("credits")
@@ -52,7 +42,6 @@ def credit_state(packet: dict) -> dict | None:
 
 
 def can_use_credits(state: dict | None) -> bool:
-    # hasCredits is authoritative; a balance alone does not establish entitlement.
     return bool(state and (state.get("has_credits") is True or state.get("unlimited") is True))
 
 
@@ -68,7 +57,6 @@ def _timestamp(value):
 
 
 def parse_quota(packet: dict, now_ms: int) -> dict | None:
-    """Accept Codex windows or CLI error messages; never return any provider prose."""
     if packet.get("type") == "rate_limit_event" and "rate_limit_info" in packet:
         info = packet["rate_limit_info"]
         if not isinstance(info, dict):
@@ -168,10 +156,6 @@ class Quotas:
         self.credits: dict[str, dict] = {}
 
     def record(self, provider: str, data: dict, *, notify: bool = True, replace: bool = False) -> None:
-        """Store a reading. `notify` is for `quota.changed` alone, and it fires only when what is stored really changed
-        (so a reading that finds the same numbers moves nothing); a window that reaches its last tenth is told once as
-        `quota.warning`, whoever read it. `replace` is for a complete live reading: the windows it did not name are
-        gone, so a window the provider no longer reports cannot go on blocking or showing an old number."""
         if provider not in ("codex", "claude", "gemini"):
             return
         before = self._state(provider)
@@ -192,7 +176,6 @@ class Quotas:
                     risen.append(period)
                 self.conn.execute("INSERT INTO subscription_allowances VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(provider, period) DO UPDATE SET remaining_percent=excluded.remaining_percent, resets_at=excluded.resets_at, status=excluded.status, updated_at_ms=excluded.updated_at_ms",
                                   (provider, period, remaining, stamp, status, self.now_ms()))
-                # A spent window has its own notice; a report of a window already over says nothing about now.
                 if remaining is not None and remaining <= WARN_AT_REMAINING and status != "rejected" and (stamp is None or stamp * 1000 > self.now_ms()):
                     low.append({"period": period, "remaining_percent": remaining, "resets_at": stamp})
             if replace and kept:
@@ -201,7 +184,6 @@ class Quotas:
             if risen:
                 self._rearm(provider, risen)
             if not data.get("terminal") and (data.get("windows") or not data.get("exhausted") and self.allowances(provider)):
-                # A healthy short window must not clear a still-rejected weekly window.
                 rejected = [w for w in self.allowances(provider) if w["status"] == "rejected"
                             and (w["resets_at"] is None or w["resets_at"] * 1000 > self.now_ms())]
                 data = {"exhausted": bool(rejected)}
@@ -214,16 +196,12 @@ class Quotas:
                 self.conn.execute("INSERT INTO subscription_quotas VALUES (?, ?, ?) ON CONFLICT(provider) DO UPDATE SET reset_at_ms = excluded.reset_at_ms, updated_at_ms = excluded.updated_at_ms",
                                   (provider, reset if type(reset) is int else None, self.now_ms()))
             warnings = self._unwarned(provider, low) if low else []
-        # Usage reads record live windows; only a real change may notify, or every reader reloads forever.
         if notify and self.notify and self._state(provider) != before:
             self.notify("quota.changed", {})
-        # Only words for the owner: which model answers stays the owner's choice (R-MODEL-02).
         for warning in warnings:
             self.notify("quota.warning", warning)
 
     def _rearm(self, provider: str, periods: list[str]) -> None:
-        """A window read with more than its last tenth left is no longer the one the owner was told about (a reset, a
-        voucher): when it falls to the last tenth again they hear it again."""
         row = self.conn.execute("SELECT value FROM settings WHERE key = ?", (_WARNED,)).fetchone()
         try:
             told = json.loads(row[0]) if row else {}
@@ -237,8 +215,6 @@ class Quotas:
                           (_WARNED, json.dumps(told, sort_keys=True)))
 
     def _unwarned(self, provider: str, low: list[dict]) -> list[dict]:
-        """The windows of `low` the owner was not told about yet, marked as told. None while no one listens, or while
-        the subscription is blocked anyway (its own notice says so)."""
         if self.notify is None or self.conn.execute("SELECT 1 FROM subscription_quotas WHERE provider = ?", (provider,)).fetchone():
             return []
         row = self.conn.execute("SELECT value FROM settings WHERE key = ?", (_WARNED,)).fetchone()
@@ -252,7 +228,7 @@ class Quotas:
             key, stamp = f"{provider}/{window['period']}", window["resets_at"]
             if key in told and _same_window(told[key], stamp, now_s):
                 if told[key] is None and stamp is not None:
-                    told[key], changed = stamp, True  # the same window, now with its reset: the next one can be seen
+                    told[key], changed = stamp, True
                 continue
             told[key], changed = stamp, True
             fresh.append({"provider": provider, **window})

@@ -1,24 +1,17 @@
 import { onLocaleChange, t } from "./i18n";
 import { iconButton } from "./ui";
 
-/**
- * The conversation's header stands over the top of its thread (members.css), so a wheel turned over it would stop at the header. It
- * moves what the thread, or the report open in its place, would have moved (an HTML page scrolls in its own frame, which a wheel over the header does not reach): the header takes no room from the thread and no
- * wheel from it either.
- */
 export function passWheelUnder(head: HTMLElement, stage: HTMLElement): void {
   head.addEventListener("wheel", event => {
     if (event.ctrlKey || !event.deltaY) return;
     const under = stage.classList.contains("is-page") ? stage.querySelector<HTMLElement>(".rp-scroll") : stage.querySelector<HTMLElement>(":scope > .ra-scroll");
     if (!under || under.scrollHeight <= under.clientHeight) return;
     event.preventDefault();
-    // What listens for the owner's wheel on the thread hears this one too (message-rich.ts lets go of the bottom on a wheel up).
     under.dispatchEvent(new WheelEvent("wheel", { deltaY: event.deltaY, deltaMode: event.deltaMode }));
     under.scrollTop += event.deltaY * (event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? under.clientHeight : 1);
   }, { passive: false });
 }
 
-/** One scroll affordance for chief, member and room timelines. */
 export function mountConversationScroll(scroller: HTMLElement): void {
   const stage = scroller.parentElement!;
   stage.insertAdjacentHTML("beforeend", iconButton("arrowDown", t("chat.latest"), ' hidden', "conversation-latest"));
@@ -54,8 +47,6 @@ export function mountConversationScroll(scroller: HTMLElement): void {
     requestAnimationFrame(() => { queued = false; sync(); });
   };
   if (!observed) scroller.addEventListener("scroll", schedule, { passive: true });
-  // Visibility and window range are the only attributes relevant to this affordance.
-  // Rich content/animated descendants cannot request a container-height measurement.
   new MutationObserver(schedule).observe(scroller, { attributes: true, attributeFilter: ["hidden", "data-window-later"] });
   if (typeof ResizeObserver === "function") {
     const resize = new ResizeObserver(position);

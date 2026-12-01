@@ -1,4 +1,3 @@
-// Local colleague recipes for common team roles.
 import * as api from "./api";
 import { cardDisclosureHTML, cardHTML } from "./card";
 import { describeError } from "./format";
@@ -14,19 +13,13 @@ import { appMarkHTML } from "./connector-card";
 import { btn, esc, ico, toaster } from "./ui";
 
 export interface TemplateSkill { text: string; files?: Record<string, string> }
-/** What a routine runs and when; it starts paused, and an importer is asked nothing. */
 export interface TemplateRoutine { title: string; prompt: string; schedule: Routine["schedule"]; when: Exclude<Routine["when"], undefined> }
-/**
- * The recipe a shared member is: exactly the fields core/src/raphael_core/members/templates.py accepts, which refuses any other
- * (core/tests/fixtures/member-template/full.raphael-member pins both sides). Memory and history are never part of it.
- */
 export interface MemberTemplate {
   format: "raphael-member"; version: 1;
   name: string; role: string; personality: string; instructions: string; reply_style: "full" | "conversational";
   skills: TemplateSkill[];
   routines: TemplateRoutine[];
   connections: string[];
-  /** What it is for, in a sentence the member wrote for strangers (optional). */
   description?: string;
 }
 const STARTERS = [
@@ -61,11 +54,6 @@ export function openTemplateGallery(create: (member: NewMember) => Promise<Membe
     }});
 }
 
-/**
- * The import review of a template file's text, as the owner chose it in the file dialog or opened it from the file manager:
- * a file that is no template, comes from a newer Raphael or is damaged says so in the owner's words, and nothing is added
- * before the owner presses 加入.
- */
 export function previewTemplateFile(text: string, create: (member: NewMember) => Promise<Member | null>, groupId: number | null, done: () => void): Promise<void> {
   let raw: unknown;
   try { raw = parseTemplateFile(text); }
@@ -82,13 +70,11 @@ function scanLocation(warning: ScanFinding): string {
   return (labels[field] || t("store.facts")) + (index ? ` ${Number(index[1]) + 1}` : "");
 }
 
-/** Reuse the local service catalogue's brand spelling, preserving custom server ids. */
 export function connectionName(id: string): string {
   const key = id.replace(/^composio:/i, "").toLowerCase();
   return Object.prototype.hasOwnProperty.call(SERVICE_ICONS, key) ? SERVICE_ICONS[key as keyof typeof SERVICE_ICONS].title : id;
 }
 
-/** Read plain skill metadata using the same scalar forms accepted by the skill store. */
 export function skillContents(text: string): { name: string; description: string; body: string } {
   const frontmatter = /^\uFEFF?[ \t]*---[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*---[ \t]*(?:\r?\n|$)/.exec(text);
   const values: Record<string, string> = {};
@@ -105,14 +91,6 @@ export function skillContents(text: string): { name: string; description: string
   return {name: values.name?.trim() || t("template.skill"), description: values.description?.trim() || "", body: frontmatter ? text.slice(frontmatter[0].length) : text};
 }
 
-/**
- * What a member template holds: who it is, then each part as a
- * short card of rows: the instructions and personality as a few lines that open in full, one row per skill (its name and
- * one line; its text behind 顯示內容), one row per routine (its name and when), the apps it needs by their marks. A
- * warning stands at the top only when there is something to warn of: a third-party template being added, or a secret
- * or an injected instruction found in it.
- */
-/** The warnings a review shows first: a third-party template, a secret or an injected instruction found in it. */
 export function reviewNotes(warnings: ScanFinding[] = [], thirdParty = false): { text: string; risk: boolean }[] {
   const risks = [...new Set(warnings.map(w => t(w.kind === "secret" ? "store.secret" : "store.injection", {p0:scanLocation(w)})))];
   return [...(thirdParty ? [{ text: t("store.thirdParty"), risk: false }] : []), ...risks.map(text => ({ text, risk: true }))];
@@ -136,7 +114,6 @@ export function templateContents(template: MemberTemplate, warnings: ScanFinding
     }).join("") + `</div><p class="tpl-foot">${esc(t("store.arriveOff"))}</p></section>` : "";
   const routines = template.routines.length ? `<section class="tpl-sec">${count(t("template.routines"), template.routines.length)}<div class="tpl-card">` +
     template.routines.map((r, index) => `<div class="tpl-row" data-tpl-routine>${ico("repeat")}<div class="tpl-row-t"><b>${esc(r.title)}</b><span>${routineSentenceHTML(r)} · ${esc(t("computer.routinePaused"))}</span>` +
-      // A prompt that only repeats the instructions shown above opens nothing new, so it has no disclosure.
       (r.prompt.trim() && r.prompt.trim() !== template.instructions.trim() ? cardDisclosureHTML(`template-routine-${index}`, full(r.prompt)) : "") + `</div></div>`).join("") + `</div></section>` : "";
   const apps = template.connections.length ? `<section class="tpl-sec"><h4>${esc(t("template.connections"))}</h4><div class="tpl-apps">` +
     template.connections.map(app => `<span class="tpl-app">${appMarkHTML(app)}<span>${esc(connectionName(app))}</span></span>`).join("") + `</div></section>` : "";
@@ -144,7 +121,6 @@ export function templateContents(template: MemberTemplate, warnings: ScanFinding
     alert + text(t("members.instructions"), template.instructions) + text(t("members.personality"), template.personality) + skills + routines + apps;
 }
 
-// 顯示全部 opens a long instruction or personality in full, and 收起 closes it again.
 if (typeof document !== "undefined") document.addEventListener("click", event => {
   const more = (event.target as Element).closest?.<HTMLElement>("[data-tpl-more]");
   if (!more) return;
@@ -159,15 +135,12 @@ export async function previewTemplate(raw: unknown, avatar: string, create: (mem
     const {template, findings = []} = await api.core<{template: MemberTemplate; findings?: ScanFinding[]}>("members.template", catalogId ? {action: "catalog-preview", catalog_id: catalogId} : {action: "preview", template: raw});
     let made: Member | null = null, busy = false, typed = template.name, empty = false;
     const connected = new Set<string>();
-    // The name to give it, then what it holds, in the dialog itself rather than inside another card. The
-    // name is at most what the core takes of any member (NAME_MAX), and what the owner typed stays when adding it is refused.
     const body = (): string => `<div class="tpl-import" data-member-template>` +
       `<label class="mp-label">${esc(t("members.name"))}<input class="mb-fin" data-template-name value="${esc(made?.name || typed)}"${made ? " disabled" : ""}${empty ? ' aria-invalid="true"' : ""}></label>` +
       (empty ? `<p class="note field-error" role="alert">${esc(t("members.nameEmpty"))}</p>` : "") +
       templateContents({...template, connections: []}, findings, {thirdParty: true}) +
       (template.connections.length ? `<section class="tpl-sec"><h4>${esc(t("template.connections"))}</h4>${template.connections.map(app => cardHTML({title: connectionName(app), status: "done", statusText: t("conn.signedIn"), hideStatus: !connected.has(app), attrs: ` data-template-connection="${esc(app)}" data-connected="${connected.has(app)}"`, body: made ? t("template.connectHelp") : undefined, actions: btn(esc(t(connected.has(app) ? "conn.signedIn" : "template.connect")), "sm", ` data-dlg="connect" data-app="${esc(app)}"${!made || busy || connected.has(app) ? " disabled" : ""}`)})).join("")}</section>` : "") + `</div>`;
     const dialog = openDialog({title: t("template.preview"), cls: "template-preview", body: body(),
-      // Its × closes it; no 「關閉」 beside 加入.
       actions: {secondary: `<p class="note" data-template-notice>${esc(t("template.noGrants"))}</p>`, primary: {label: esc(t("template.import")), attrs: ' data-dlg="import"'}}, canClose: () => !busy,
       onAct(action, button) {
         if (action === "close") return dialog.close();
@@ -197,7 +170,6 @@ export async function previewTemplate(raw: unknown, avatar: string, create: (mem
           }
         });
       }});
-    // Typing a name again takes the complaint back.
     dialog.el.addEventListener("input", event => {
       const field = event.target as Element;
       if (!empty || !field.matches?.("[data-template-name]")) return;

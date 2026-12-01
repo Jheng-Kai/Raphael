@@ -1,49 +1,4 @@
 # Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
-"""The plugins as RPC methods (`integrations.*`), and the hub the assistant calls tools through.
-
-The window manages the plugins with:
-
-- `toolsets.list` the servers of the 「連接」 tab (`toolsets.py` groups their tools): for each, its
-  name, how to reach it, whether it is on, how it is doing, how many tools it has and how many are
-  on, and the tools kept, each on or off and a `kind` (`write` or `read`, for the screen only);
-- `integrations.catalog` the store (`catalog`): every service that can be added with one login, and
-  the server each is added as, if it is;
-- `integrations.connect {catalog_id}` add a service of the store, or `{id}` sign in to a server again:
-  opens the browser for the login and waits for the user (up to five minutes, which is why it is not
-  a job like the others). It answers `{connected: true, server, tools}`, or `{connected: false, error}`
-  with the kind of what went wrong (`denied` for a login the user refused, `cancelled`, `timeout`...);
-  `integrations.connect_cancel` ends the wait. The tokens go to the vault and nowhere else. A service
-  with the device flow (GitHub) opens no browser: when the code is issued the core sends the
-  notification `integrations.device_code {catalog_id, name, user_code, verification_uri, expires_in}`,
-  the window shows it, and the call waits for the user to type it at the service. Whoever started
-  the login (the 「連接」 tab, a chat's card, the guide, a template), `integrations.device_done
-  {catalog_id}` follows when it ends, however it ended, and the window takes the code down;
-- `integrations.add {name, transport, command, args, env, url, headers}` connect a server of the
-  user's own. The values of `env` and `headers` are secrets: they go to the vault at once and are
-  never sent back, logged or kept anywhere else; the list shows only their names;
-- `integrations.set_enabled {id, enabled}` the whole service on or off; `integrations.disconnect {id}`
-  revokes the login if the server takes revocations (a device login has no revocation: the user
-  takes it back on the service's page), forgets the secrets and removes the server;
-- `integrations.refresh {id}` connect, read the tool list, keep it, and answer with the server and
-  its tools;
-- `integrations.set_tool_enabled {id, tool, enabled}` the user's decision about one tool. Every tool
-  is on until the user turns it off, new ones and ones described differently later included;
-  `integrations.set_tools_enabled {id, tools, enabled}` does the same for a list of tools at once,
-  all or none, with one write of the file;
-- `integrations.audit {limit}` the latest calls;
-- `integrations.inventory` the owner's apps and how many of them are connected, the one count the
-  sidebar, the 「連接」 tab and the roster of every model share (`inventory.py` says what connected
-  means). A failure of a server's call, or the end of one, is announced like any other change, so
-  that the count of a window that is open does not go stale.
-
-The assistant reaches the tools through `PluginHub` (`agent.plugins`): `offered`, `tier_of`,
-`call` and `record_unrun`, by way of the one gate (`agent.gate`). A tool that is on has the tier
-that runs at once (`ON_TIER`), one that is off has none, so it is never offered and never run. Every
-call goes through `call`, which checks again that the tool is on and writes the audit whatever
-happens.
-
-Nothing here logs a name, a command, an address, a value, an argument or a result.
-"""
 
 import asyncio
 import datetime
@@ -93,30 +48,21 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# The tier of a tool that is on: the one the gate lets through without a yes. A tool that is off has
-# none. (The tiers T2 and T3, which ask first, are for Raphael's own commands.)
 ON_TIER = Tier.T1
 
-# A tool its service answered is not in this account's plan is not called again for this long, or until the connection
-# is refreshed or signed in again: a morning routine's member was refused the same way every morning, while its other
-# tools worked. An allowance that is used up holds a tool only until the time the service said, and never when it said
-# none. A server that routes to many apps (`managed_by`) is never held: one app's answer is not another's.
 PLAN_HOLD_MS = 24 * 3600 * 1000
 ALLOWANCE_HOLD_MAX_MS = 24 * 3600 * 1000
-# How many of the app's other tools the words name, and how much of the service's own words they keep.
 OTHER_TOOLS_NAMED = 12
 SERVICE_WORDS_CHARS = 300
 
 
 def _not_saved(exc: OSError) -> RpcError:
-    """The error for a change that could not be written to the file. Only the type is logged and
-    nothing of the message goes on: it holds the file's path."""
     logger.warning("Could not save the plugins: %s", type(exc).__name__)
     return RpcError(INTERNAL_ERROR, "Could not save the plugins")
 
 
 class NoSuchSecret(LookupError):
-    """A secret that no connection of the owner's declares (any more): it is not kept."""
+    pass
 
 
 def _str(params: dict, name: str) -> str:
@@ -127,7 +73,6 @@ def _str(params: dict, name: str) -> str:
 
 
 def _parse_key(key: str) -> tuple[str, str] | None:
-    """`(server id, tool)` of the name a plugin tool has in the policy."""
     rest = key.removeprefix(PLUGIN_PREFIX) if key.startswith(PLUGIN_PREFIX) else None
     if rest is None or "/" not in rest:
         return None
@@ -136,11 +81,6 @@ def _parse_key(key: str) -> tuple[str, str] | None:
 
 
 class IntegrationsService:
-    """The plugins. `conn` is the open database (used on the event loop only, for the audit),
-    `directory` holds `integrations.json`, `vault` the secrets. `connector` talks to the servers
-    (tests give one with servers of their own); `call_timeout_s` is how long a call of the
-    assistant may take, connecting included."""
-
     def __init__(
         self,
         conn: Any,
@@ -162,18 +102,15 @@ class IntegrationsService:
         self._audit = AuditLog(conn, now_ms)
         self._now_ms = now_ms
         self._call_timeout_s = call_timeout_s
-        # server id -> the kind of failure of the latest job with it; a server not here is fine.
         self._failure: dict[str, str] = {}
-        # tool key -> (kind, until in ms, the service's words): tools not called again for now (`PLAN_HOLD_MS`).
         self._held: dict[str, tuple[str, int, str]] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._open_browser = open_browser
         self._login_timeout_s = login_timeout_s
         self._notify = notify
         self._imports = McpImports(import_home)
-        # The login that is under way (one at a time: there is one browser and one user).
         self._login: asyncio.Task | None = None
-        self._login_for = ""  # the id of the server it signs in to
+        self._login_for = ""
         self.managed: Any = None
 
     def register(self, router: Router) -> None:
@@ -201,10 +138,7 @@ class IntegrationsService:
             router.register(method, handler)
         self._notify_change = lambda: router.notify("integrations.changed", {})
 
-    # --- views ----------------------------------------------------------------------------------
-
     def _status(self, server: ServerConfig) -> str:
-        """`disabled`, `error` (the latest job with it failed), `unchecked` (its tools were never read) or `ready`."""
         if not server.enabled:
             return "disabled"
         if server.id in self._failure:
@@ -212,23 +146,15 @@ class IntegrationsService:
         return "unchecked" if server.tools_checked_at_ms is None else "ready"
 
     def _fail(self, server_id: str, kind: str) -> None:
-        """Note that the latest job with a server failed, and tell the windows when that is news: the
-        server is no longer one of the connected apps."""
         if self._failure.get(server_id) != kind:
             self._failure[server_id] = kind
             self._changed()
 
     def _recover(self, server_id: str) -> None:
-        """Note that the latest job with a server worked, and tell the windows if it had failed before."""
         if self._failure.pop(server_id, None) is not None:
             self._changed()
 
-    # --- answers that stay the same for a while -------------------------------------------------
-
     def _hold(self, key: str, said: str) -> tuple[str, int, str] | None:
-        """Keep `key` from being called again when its service's answer `said` will be the same for a while: a plan
-        that does not include it (`PLAN_HOLD_MS`), or an allowance used up until a time the service named. None for
-        any other failure, and for a spent allowance that named no time: those may pass on the next try."""
         from ..failures import allowance_wait, plan_refusal, redact
         now = self._now_ms()
         words = redact(said, limit=SERVICE_WORDS_CHARS)
@@ -254,13 +180,10 @@ class IntegrationsService:
         return held
 
     def _release(self, server_id: str) -> None:
-        """Forget what was held of a server: the owner refreshed or signed in to it again, so its answers may differ."""
         for key in [key for key in self._held if (_parse_key(key) or ("",))[0] == server_id]:
             del self._held[key]
 
     def _held_words(self, server: ServerConfig, name: str, held: tuple[str, int, str], *, made: bool) -> str:
-        """What the member is told of a held tool: what the service said, until when nothing is sent, and which of the
-        app's other tools were not refused so; the service's own words follow, held short."""
         kind, until, said = held
         others = [tool.name for tool in self.approved_tools(server) if tool.name != name and server.tool_on(tool)
                   and self._still_held(tool_key(server.id, tool.name)) is None][:OTHER_TOOLS_NAMED]
@@ -283,7 +206,6 @@ class IntegrationsService:
         return f"{head} {still}\nThe service said: {said}"
 
     def _view(self, server: ServerConfig) -> dict[str, Any]:
-        """A server as the window sees it: nothing secret, only the names of what is."""
         failure = self._failure.get(server.id)
         status = self._status(server)
         usable = self.approved_tools(server)
@@ -325,7 +247,7 @@ class IntegrationsService:
             "description": tool.description,
             "enabled": server.tool_on(tool),
             "title": tool.title,
-            "kind": tool_kind(tool),  # how the screen groups it; decides nothing
+            "kind": tool_kind(tool),
         }
 
     def _server(self, params: dict) -> ServerConfig:
@@ -347,8 +269,6 @@ class IntegrationsService:
         if hasattr(self, "_notify_change"):
             self._notify_change()
 
-    # --- the methods of the window --------------------------------------------------------------
-
 
     async def _catalog(self, params: dict) -> dict:
         added = {s.catalog_id: s.id for s in self._config.servers() if s.catalog_id}
@@ -363,8 +283,6 @@ class IntegrationsService:
         return candidate
 
     async def _connect(self, params: dict) -> dict:
-        """Sign in to a service of the store, or to a server again. Waits for the user in the
-        browser, so it can take minutes; `connect_cancel` ends it."""
         if (self._login is not None and not self._login.done()) or (self.managed and self.managed.login_pending):
             raise invalid_params("A login is under way already")
         ident = params.get("id")
@@ -388,7 +306,7 @@ class IntegrationsService:
                 catalog_id=entry.id,
             )
             new = True
-        self._connector.invalidate(server.id)  # a login again: the old one is not to be used
+        self._connector.invalidate(server.id)
         async def bounded_login():
             if server.auth == "device":
                 from .device import TOTAL_S
@@ -397,7 +315,6 @@ class IntegrationsService:
                 budget = self._login_timeout_s + REFRESH_TOTAL_S
             async with asyncio.timeout(budget):
                 if server.auth == "none":
-                    # Public servers read their tools without opening a browser.
                     return await self._join_public(server)
                 return await self._connector.login(
                     server, self._open_browser, timeout_s=self._login_timeout_s, on_code=self._code_sender(server)
@@ -413,7 +330,7 @@ class IntegrationsService:
             return self._login_failed(server, new, failure.kind)
         except asyncio.CancelledError:
             task = asyncio.current_task()
-            if task is not None and task.cancelling():  # the core is closing, not the user cancelling
+            if task is not None and task.cancelling():
                 login.cancel()
                 self._wipe_login(server, new)
                 raise
@@ -425,12 +342,12 @@ class IntegrationsService:
             if server.auth == "device" and self._notify is not None:
                 self._notify("integrations.device_done", {"catalog_id": server.catalog_id})
         if not new and self._config.get(server.id) is not server:
-            return {"connected": False, "error": "cancelled"}  # removed while the browser was open
+            return {"connected": False, "error": "cancelled"}
         server.tools = self._approved_listing(server, result.tools)
         server.accept_initial_tools()
         server.tools_checked_at_ms = self._now_ms()
         server.revocation_url = result.revocation_url
-        self._release(server.id)  # signed in again: the account, and with it the plan, may be another
+        self._release(server.id)
         try:
             if new:
                 self._config.add(server)
@@ -442,13 +359,11 @@ class IntegrationsService:
                 raise invalid_params(str(exc)) from None
             raise _not_saved(exc) from None
         self._failure.pop(server.id, None)
-        self._connector.invalidate(server.id)  # the connections of before used the old login
-        self._changed()  # a service joined, or signed in again: the count of apps is another
+        self._connector.invalidate(server.id)
+        self._changed()
         return {"connected": True, "server": self._view(server), "tools": self._tool_views(server)}
 
     def _code_sender(self, server: ServerConfig) -> Any:
-        """What tells the window the code of a device login (nothing is logged)."""
-
         async def send(code: Any) -> None:
             if self._notify is not None:
                 self._notify(
@@ -468,8 +383,6 @@ class IntegrationsService:
         return LoginResult(await self._connector.list_tools(server))
 
     def _wipe_login(self, server: ServerConfig, new: bool) -> None:
-        """Take what a login that did not finish left in the vault (a server added by it goes whole;
-        one that was there keeps its settings but no tokens)."""
         try:
             VaultTokenStorage(self._vault, server.id).forget()
         except Exception as exc:
@@ -492,7 +405,7 @@ class IntegrationsService:
     async def _add(self, params: dict) -> dict:
         try:
             new = parse_new_server(params, [s.name for s in self._config.servers()])
-        except ValueError as exc:  # says what is wrong, never a value
+        except ValueError as exc:
             raise invalid_params(str(exc)) from None
         server = new.config
         stored: list[str] = []
@@ -513,7 +426,7 @@ class IntegrationsService:
         except OSError as exc:
             self._forget(stored)
             raise _not_saved(exc) from None
-        except Exception as exc:  # the vault: its message could hold anything
+        except Exception as exc:
             self._forget(stored)
             logger.warning("Could not store a plugin's secrets: %s", type(exc).__name__)
             raise RpcError(INTERNAL_ERROR, "Could not store the secrets") from None
@@ -521,8 +434,6 @@ class IntegrationsService:
         return {"server": self._view(server)}
 
     def _draft(self, params: dict) -> tuple[Any, ServerConfig | None]:
-        """Validate an edit without revealing saved values to the page. Blank keeps a named
-        secret, omission removes it. Validation and vault reads precede every mutation."""
         old = self._server(params) if params.get("id") else None
         raw = copy.deepcopy(params)
         if old:
@@ -582,7 +493,6 @@ class IntegrationsService:
             except McpFailure as failure:
                 return {"ok": False, "error": failure.kind, "tools": []}
             except Exception:
-                # Unexpected connector errors may contain the server address or a header value.
                 raise RpcError(INTERNAL_ERROR, "Could not test the MCP server") from None
         new, _ = self._draft(params)
         server, stored = new.config, []
@@ -638,7 +548,6 @@ class IntegrationsService:
         return {"servers": added}
 
     def _forget(self, names: list[str]) -> None:
-        """Take secrets out of the vault again (best effort: a failure is logged by its type)."""
         for name in names:
             try:
                 self._vault.delete(name)
@@ -663,15 +572,12 @@ class IntegrationsService:
         try:
             removed = self._config.remove(server.id)
         except OSError as exc:
-            # The file still has the server, so it is still connected and keeps its secrets.
             raise _not_saved(exc) from None
         if removed is None:
             return {"removed": False, "revoked": False}
         self._failure.pop(server.id, None)
         self._locks.pop(server.id, None)
         self._connector.invalidate(server.id)
-        # The server is out of the list and its tools are gone from every offer: say so now, not after the
-        # provider has answered the revocation, which can take a while.
         self._changed()
         revoked = False
         if server.auth in ("oauth", "device"):
@@ -700,21 +606,15 @@ class IntegrationsService:
             else:
                 self._failure.pop(server.id, None)
                 self._release(server.id)
-                if self._config.get(server.id) is server:  # not removed while it was away
+                if self._config.get(server.id) is server:
                     server.tools = self._approved_listing(server, tools)
                     server.accept_initial_tools()
                     server.tools_checked_at_ms = self._now_ms()
                     self._save()
-                    # A connection kept open knows the tools of before.
                     self._connector.invalidate(server.id)
         return {"server": self._view(server), "tools": self._tool_views(server)}
 
     def kind_of(self, server_name: str, tool_name: str, live: ToolRecord | None = None) -> str:
-        """`"read"` for a tool its server says only reads (`readOnlyHint` true and not destructive),
-        `"write"` for any other, one not known too. The screen groups by a guess from the name as
-        well (`toolsets.tool_kind`); here a guess would let a task repeat a call that changed
-        something, so only the server's own word counts. A call made after a change was accepted
-        runs the live tool (`live`), so its hints are the ones that count."""
         for server in self._config.servers():
             if server.name == server_name:
                 if server.managed_by and self.managed is not None:
@@ -752,8 +652,6 @@ class IntegrationsService:
         return {"tool": self._tool_view(server, tool)}
 
     async def _set_tools_enabled(self, params: dict) -> dict:
-        """A whole group switched at once. The list is checked in full before anything changes, so a
-        bad name leaves every tool as it was."""
         server = self._server(params)
         names = params.get("tools")
         enabled = params.get("enabled")
@@ -799,10 +697,6 @@ class IntegrationsService:
         return {**self._view(server), "tools": self._tool_views(server)}
 
     def connections(self) -> list[dict[str, Any]]:
-        """The connections, as the 工具 tab of a member and the roster list them: each one's id, name,
-        whether it is on, how many of its tools can be used now and its `state`, the one word the count of the
-        owner's apps is made from (`inventory.py`). `services` and `source` are for finding duplicates and
-        stay here. Nothing secret."""
         entries = [self._server_entry(server) for server in self._config.servers() if not server.managed_by]
         if self.managed is not None:
             entries += [self._managed_entry(entry) for entry in self.managed.store.connectors.values()]
@@ -824,12 +718,11 @@ class IntegrationsService:
                 **({"plugin": entry.name} if server.catalog_id and (entry := catalog.find(server.catalog_id)) else {})}
 
     def _managed_entry(self, entry: Any) -> dict[str, Any]:
-        """A Composio toolkit or the owner's own Google, by what the gate would let through now."""
         name = entry.name or ("Google" if entry.kind == "google" else entry.id)
         try:
             ready = self.managed.ready_tools_of(entry) if entry.enabled and entry.status == "ACTIVE" else []
             services = self.managed.services_of(entry, ready)
-        except Exception as exc:  # a vault that cannot be read: what is unknown is never counted
+        except Exception as exc:
             logger.warning("Could not read a connection: %s", type(exc).__name__)
             return unreadable(entry.id, name, entry.enabled)
         failed = entry.status == "FAILED"
@@ -844,7 +737,6 @@ class IntegrationsService:
                 "accounts": [{"id": a["id"], "status": a["status"], "label": a.get("label", ""),
                               **{key: a[key] for key in ("display_name", "alias") if a.get(key)}}
                              for a in entry.accounts],
-                # The app's own mark, so every place that names it (the @ menu, the list, a card) draws the same one.
                 **({"logo": entry.logo} if getattr(entry, "logo", "") else {}),
                 **({"last_used_at": entry.last_used_at} if entry.last_used_at else {})}
 
@@ -852,10 +744,6 @@ class IntegrationsService:
         return read_inventory(self.connections).wire()
 
     def missing_secrets(self, ref: str) -> tuple[ServerConfig, list[tuple[str, str]]] | None:
-        """The connection of the owner's own that `ref` names (its id, else its name), and which of
-        the secrets it declares the vault holds no value for, as (kind, name) in the order they are
-        declared; None when there is no such connection. Only names are read here, never a value;
-        a vault that cannot be read raises, since unknown is not missing."""
         servers = [server for server in self._config.servers() if not server.managed_by]
         server = next((s for s in servers if s.id == ref), None) or next(
             (s for s in servers if s.name.casefold() == ref.strip().casefold()), None
@@ -866,13 +754,6 @@ class IntegrationsService:
         return server, [(kind, key) for kind, key in declared if not self._vault.has(secret_name(server.id, kind, key))]
 
     def fill_secret(self, server_id: str, kind: str, key: str, value: str) -> None:
-        """Keep the value of a secret a connection of the owner's declares, in the vault and nowhere
-        else, and forget what the connection's last failure said: its next call is made with it.
-        NoSuchSecret when the connection or the secret is not declared; SecretTooLong for a value the
-        vault cannot hold; any other failure is the vault's, whose message could hold anything.
-
-        An Authorization header given as a bare token is kept as a bearer, which is what a token
-        is for there; a value with a scheme in it (a space) is kept as it was typed."""
         server = self._config.get(server_id)
         if server is None or server.managed_by:
             raise NoSuchSecret(kind)
@@ -882,7 +763,7 @@ class IntegrationsService:
         if kind == "header" and key.casefold() == "authorization" and not any(c.isspace() for c in value):
             value = "Bearer " + value
         self._vault.set(secret_name(server.id, kind, key), value)
-        self._connector.invalidate(server.id)  # a connection kept open was made without it
+        self._connector.invalidate(server.id)
         self._failure.pop(server.id, None)
         self._changed()
 
@@ -909,15 +790,10 @@ class IntegrationsService:
             ]
         }
 
-    # --- the hub the assistant calls tools through ----------------------------------------------
-
     def _tier_for(self, tool: ToolRecord) -> Tier:
-        """The tier a tool that is on has. Always `ON_TIER`; a test gives a hub whose tools ask."""
         return ON_TIER
 
     def _usable(self, key: str) -> tuple[ServerConfig, ToolRecord] | None:
-        """The server and the tool of a tool that may be used now: its plugin is on, it is a tool the
-        plugin has, and the user did not turn it off."""
         parsed = _parse_key(key)
         if parsed is None:
             return None
@@ -962,9 +838,6 @@ class IntegrationsService:
                             description=description,
                             schema=schema,
                             tier=self.managed.tier(server.id, tool.name) if server.managed_by else self._tier_for(tool),
-                            # Composio's router is one door to every app connected through it: the tool that
-                            # executes what the search found shares no word with any request, so a turn's
-                            # narrowing by its words must never leave the three of them out.
                             pinned=server.managed_by == "composio",
                             whole=description != tool.description,
                         )
@@ -979,7 +852,6 @@ class IntegrationsService:
         return self.managed.tier(server.id, tool.name) if server.managed_by else self._tier_for(tool)
 
     def event_tool_belongs(self, app: str, key: str, arguments: dict) -> bool:
-        """A router's read must belong to the named connection, not another linked account."""
         parsed = _parse_key(key)
         if parsed is None:
             return False
@@ -997,9 +869,6 @@ class IntegrationsService:
         return server == app
 
     def connections_of_call(self, key: str, arguments: Any) -> list[frozenset[str]]:
-        """For one execution through Composio's router, the connections each of its calls goes to: the toolkits
-        (`composio:<toolkit>`) whose tools include the one it names, as the router's own check finds them. Empty for any
-        other tool, which reaches only its own server, and for an envelope that is not one (the router refuses it)."""
         parsed = _parse_key(key)
         if self.managed is None or parsed is None or not isinstance(arguments, Mapping):
             return []
@@ -1026,7 +895,6 @@ class IntegrationsService:
         return server is not None and server.managed_by == "google"
 
     def _names(self, key: str) -> tuple[str, str]:
-        """What the audit calls a tool: its server's name and its own, as far as they are known."""
         parsed = _parse_key(key)
         server = self._config.get(parsed[0]) if parsed else None
         if parsed is None or server is None:
@@ -1129,7 +997,7 @@ class IntegrationsService:
             self._audit.add(
                 server=server_name,
                 tool=tool_name,
-                tier=None,  # a plugin's tool has no tier: it is on or off
+                tier=None,
                 approver=approver if outcome not in ("blocked",) else "none",
                 outcome=outcome,
                 task_id=task_id,
@@ -1150,8 +1018,6 @@ class IntegrationsService:
         if usable is None:
             return end("blocked", PluginResult(False, "blocked"))
         server, tool = usable
-        # A call is made with the gate's word for it (`ToolGate.call_plugin`): "none" is a call the
-        # gate refused, which is written down and not made.
         if approver not in ("auto", "user"):
             return end("blocked", PluginResult(False, "blocked"))
         if not isinstance(arguments, Mapping) or len(
@@ -1176,9 +1042,7 @@ class IntegrationsService:
             if not self.managed.allow_call(server.id, tool.name, arguments, approver):
                 return end("blocked", PluginResult(False, "blocked"))
         if (held := self._still_held(key)) is not None:
-            # Not sent: the service's answer would be the same, and an allowance would be spent on hearing it.
             return end("blocked", PluginResult(False, held[0], self._held_words(server, tool.name, held, made=False)))
-        # A pool is passed on only when there is one: a connector of a test may not know it.
         from ..agent.effects import CURRENT_EFFECT_KEY, UNCERTAIN_KINDS
 
         admission = ADMITTED_DESCRIPTOR.get()
@@ -1234,7 +1098,6 @@ class IntegrationsService:
                 **kept,
             )
         except asyncio.CancelledError:
-            # Esc, or the core closing, ended the call part way: whether it was done is not known.
             end("error", PluginResult(False, "cancelled"))
             raise
         except McpFailure as failure:
@@ -1266,7 +1129,6 @@ class IntegrationsService:
                 return end("error", PluginResult(False, "failed_before_effect", outcome.text, outcome.truncated,
                                                  mcp_result=outcome.mcp_result))
         if outcome.is_error:
-            # A server that says the arguments did not fit is answered with what it said and the shape that fits (R-TOOL-01).
             fitted = outcome.fresh or {t.name: t for t in outcome.listed or []}.get(tool.name) or tool
             if self._inputs_trusted(server, fitted) and (
                 advice := shape_advice(tool.name, offered_schema(fitted.input_schema), outcome.text)
@@ -1281,7 +1143,6 @@ class IntegrationsService:
                                      page=getattr(outcome, "page", None), mcp_result=getattr(outcome, "mcp_result", None)))
 
     def page_tool(self, server_id: str, name: str) -> PluginTool:
-        """Resolve an app's exact server/tool using current connection and visibility state."""
         server = self._config.get(server_id)
         kind = ("server_removed" if server is None else "server_disabled" if not server.enabled else
                 "server_disconnected" if self._failure.get(server_id) in ("auth", "missing_secret", "denied") else None)

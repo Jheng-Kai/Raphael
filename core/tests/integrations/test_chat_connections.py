@@ -1,5 +1,3 @@
-"""Conversation connection changes use the production hub and synthetic servers only."""
-
 import json
 from types import SimpleNamespace
 
@@ -22,7 +20,6 @@ def test_running_offer_removes_revoked_tools_and_discovers_new_ones(interactive)
     hub = SimpleNamespace(offered=lambda: list(current))
     snapshot = take_snapshot(hub, interactive=interactive)
     listed = json.dumps(snapshot.definitions)
-    # A connection's tools are found, never listed (decision 2): the list stays as grants change.
     assert "sample__read" in snapshot.pool.by_alias and "sample__read" not in listed
     assert snapshot.reveal("sample__read") is not None
     current[:] = [second]
@@ -34,7 +31,6 @@ def test_running_offer_removes_revoked_tools_and_discovers_new_ones(interactive)
     found, _ = snapshot.find("Read sample")
     assert "sample__read" not in {item["function"]["name"] for item in found}
     if interactive:
-        # Self-owned read tools may match the generic word even after this plugin is revoked.
         assert "memory_document_read" in snapshot.management
 
 
@@ -130,7 +126,6 @@ async def test_model_adds_custom_mcp_and_uses_its_tools_after_owner_enables(chat
     client.chats = [chat("Read sample.", use("Sample__look", {"topic": "sample"})), chat("Read complete.")]
     await rig.call("integrations.proposal", {"id": card["id"], "revision": 1, "operation": "enable"})
     await asyncio_sleep_for_resume(rig)
-    # The new server's tool is found and called through use_tool; the list stays fixed (decision 2).
     assert not any(any(d["function"]["name"] == "Sample__look" for d in call["tools"]) for call in client.chat_calls)
     assert 'tool="use_tool" status="ok"' in client.chat_calls[-1]["messages"][-1]["content"]
     assert next(turn for turn in await rig.turns() if turn["source"] == "connector")["text"] == "Read complete."
@@ -157,8 +152,6 @@ async def test_chat_revocation_changes_next_model_offer_and_refuses_an_old_alias
         return chat("Old cached call.", use("Sample__look", {"topic": "sample"}))
     client.chats = [chat("Change access.", use("manage_connection", {"connection": server.id, "operation": operation, "tool": "look"})), after, chat("Access was revoked."), chat("Access was revoked.")]
     if operation == "disconnect" and mode != "bypass":
-        # R-AG-MGMT-02: a disconnect is held until the turn is in and the owner says yes, so the old alias is tried after it
-        # (全部允許 is that yes already: it is made at once).
         client.chats.insert(1, chat("Asked."))
     result = await typed(rig, "Turn off Sample access")
     if operation == "disconnect" and mode != "bypass":
@@ -221,7 +214,7 @@ async def test_chat_enabling_restores_the_next_model_offer(chat_rig, client, ope
         await hub._set_tool_enabled({"id": server.id, "tool": "look", "enabled": False})
     rig.settings.set("action_mode", "bypass")
     async def after(**kwargs):
-        assert "Sample__look" not in {item["function"]["name"] for item in kwargs["tools"]}  # found, not listed
+        assert "Sample__look" not in {item["function"]["name"] for item in kwargs["tools"]}
         return chat("Use it.", use("Sample__look", {"topic": "sample"}))
     client.chats = [chat("Enable.", use("manage_connection", {"connection": server.id, "operation": operation, "tool": "look"})), after, chat("Read complete.")]
     assert (await typed(rig, "Enable sample and read"))["text"] == "Read complete."

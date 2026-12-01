@@ -1,10 +1,3 @@
-"""Bounded, ephemeral RFB input gate for a persistent noVNC WebSocket.
-
-Only negotiated RFB 3.7/3.8 with None/VNC authentication is accepted. Unknown
-messages fail closed. Framebuffer requests continue while owner input is denied.
-Accepted messages are exposed transiently to the viewer's explicit owner recorder.
-This parser never logs or writes payloads to disk.
-"""
 import secrets
 import struct
 
@@ -29,7 +22,6 @@ class RfbInputGate:
         self.packets = []
 
     def release(self):
-        """Release only currently held keys/buttons before the member can act again."""
         messages = list(self.keys.values())
         if self.pointer:
             messages.append(self.pointer)

@@ -8,12 +8,6 @@ const indexed = new WeakMap<StoreService, string>();
 const preparedNames = new WeakMap<StoreService, PreparedName[]>();
 const normalize = (text: string): string => text.normalize("NFKC").toLowerCase().trim();
 
-/**
- * How well a found app's own names answer the query, best first (a search for 「line」 must not list apps whose descriptions
- * say "timeline" or "online" before LINE itself): 0 the name (or id, or another name) is the query, 1 the name starts with
- * it, 2 a word of the name starts with it, 3 the name holds it, 4 its id, publisher or other names hold it, 5 only its
- * description does.
- */
 export function storeNameRank(item: StoreService, query: string): number {
   const q = normalize(query);
   const name = normalize(item.name);
@@ -36,11 +30,6 @@ export function storeMatches(item: StoreService, query: string): boolean {
   return normalize(query).split(/\s+/).every(token => text.includes(token));
 }
 
-/**
- * How near a query that finds nothing as typed comes to an app's names (its name, id, publisher and other names), with
- * typos and swapped letters forgiven (`find-match.ts`: 「gamil」 finds Gmail); Infinity when it does not.
- * Only the names, never the long descriptions: a near miss in a paragraph is noise.
- */
 export function storeNear(item: StoreService, query: string): number {
   let names = preparedNames.get(item);
   if (!names) {
@@ -63,7 +52,6 @@ export function storeGroup(item: StoreService): string {
 
 export const popularApp = (item: StoreService): boolean => data.popular.includes(item.id);
 
-/** Where an app stands among the popular ones; the unlisted come after all of them. */
 export const popularRank = (item: StoreService): number => {
   const at = data.popular.indexOf(item.id);
   return at < 0 ? data.popular.length : at;

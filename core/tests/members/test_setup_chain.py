@@ -1,9 +1,3 @@
-"""A new member sets itself up by cards, one step at a time (R-COLLEAGUE-02, R-JOB-01).
-
-The greeting is the member's own line with one question card; the owner's answer starts a turn of its own in which the
-member saves its job, connects the one missing app, asks which first task and starts it. Fake brains only: the API one
-is scripted, the CLI one is a driver that speaks to the member's MCP server as a native CLI does.
-"""
 import asyncio
 import json
 
@@ -26,7 +20,6 @@ ANSWER = "Mail: keep my inbox answered every day"
 
 @pytest.fixture
 async def chain(conn, tmp_path, client, plugins):
-    """The agent with a real background worker for its cards, and the members' service for the team."""
     team = Team(conn, tmp_path)
     background = BackgroundRig(conn, plugins)
     rig = Rig(conn, client, FakeActions(), team=team.members, memory=team.memory, background=background.service,
@@ -36,7 +29,6 @@ async def chain(conn, tmp_path, client, plugins):
     background.service.use_owner_tools(rig.service.background_owner_tool)
     background.service.owner_questions.on_cancel = rig.service.cancel_owner_card
     team.members.register(rig.rpc)
-    # The first member made is the chief of staff, which has no job to ask for: the members set up here come after it.
     team.members.store.create_member(name="Lead", role="Chief of staff")
     rig.background, rig.team = background, team
     yield rig
@@ -46,7 +38,6 @@ async def chain(conn, tmp_path, client, plugins):
 
 
 async def greet(rig, client, *, name="Mia", line="Hi, I'm Mia, your new colleague.", card=FIRST_CARD, language="en", **fields):
-    """Make a member whose model greets with `line` and the question card; the member and its greeting turn."""
     client.chats.append(chat(line, ("ask_owner", card)))
     new = (await rig.call("members.create", {"name": name, "greet": True, "ui_language": language, **fields}))["member"]
     [turn] = await rig.turns(member_id=new["id"])
@@ -64,7 +55,6 @@ async def say(rig, text, member_id):
 
 
 async def setup_turn(rig, member_id, count=2):
-    """The turn that goes on from the answer, once it is there and done."""
     await until(lambda: len(rig.conn.execute("SELECT id FROM agent_turns WHERE member_id=?", (member_id,)).fetchall()) >= count)
     turns = await rig.turns(member_id=member_id)
     return next(turn for turn in turns if turn["session_id"].startswith("setup-"))
@@ -78,9 +68,6 @@ def offered(call):
     return [item["function"]["name"] for item in call["tools"]]
 
 
-# --- the first message ---------------------------------------------------------------------------------------------------
-
-
 async def test_the_greeting_is_the_members_own_line_with_one_question_card(chain, client):
     rig = chain
     new, turn = await greet(rig, client)
@@ -90,15 +77,13 @@ async def test_the_greeting_is_the_members_own_line_with_one_question_card(chain
     assert (question["kind"], question["state"], question["question"], question["options"], question["free_text"]) == (
         "ask_owner", "asked", FIRST_CARD["question"], FIRST_CARD["options"], True)
     assert turn["task"]["state"] == "waiting"
-    # The card stands after the words that came with it: it is sent with the time it was asked.
     [line] = [item for item in turn["messages"] if item["kind"] == "reply"]
     assert question["created_at_ms"] >= line["at_ms"]
-    assert rig.background.task(question["task_id"]).text == ""  # the request of a greeting is no words of the owner's
+    assert rig.background.task(question["task_id"]).text == ""
     assert offered(client.chat_calls[0]) == ["ask_owner"]
     system = client.chat_calls[0]["messages"][0]["content"]
     assert "call ask_owner once" in system and "<new_member" not in system
     assert not client.chat_calls[0]["fallbacks"]
-    # The card is a question like any other: durable, found in the conversation, answerable.
     page = await rig.call("agent.history.list", {"member_id": new["id"]})
     assert [item["id"] for item in page["pending_questions"]] == [question["id"]]
 
@@ -133,7 +118,6 @@ async def test_a_card_without_the_members_words_is_sent_back_and_the_greeting_go
     await until(lambda: rig.history.get(turn["id"]).status == "done")
     [saved] = await rig.turns(member_id=new["id"])
     assert saved["text"] == "Hi, I'm Mia, your new colleague." and [item["state"] for item in saved["owner_questions"]] == ["asked"]
-    # The model was told in the same turn what was missing, and wrote it.
     assert len(client.chat_calls) == 2
     sent_back = [m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool"]
     assert len(sent_back) == 1 and "Write your greeting now" in sent_back[0]
@@ -141,7 +125,6 @@ async def test_a_card_without_the_members_words_is_sent_back_and_the_greeting_go
 
 async def test_a_card_without_the_members_words_is_a_failed_greeting_that_is_written_again(chain, client):
     rig = chain
-    # Sent back twice, and the model still writes nothing: the greeting fails, as a failed one does.
     client.chats += [chat("", ("ask_owner", FIRST_CARD)) for _ in range(3)]
     new = (await rig.call("members.create", {"name": "Mia", "greet": True}))["member"]
     [turn] = await rig.turns(member_id=new["id"])
@@ -149,7 +132,6 @@ async def test_a_card_without_the_members_words_is_a_failed_greeting_that_is_wri
     assert len(client.chat_calls) == 3
     assert not rig.background.service.owner_questions.for_turn(turn["id"])
     assert rig.conn.execute("SELECT count(*) FROM worker_tasks WHERE state='waiting'").fetchone()[0] == 0
-    # The same retry as before: the failed one goes, the new one is a line and a card.
     client.chats.append(chat("Hi again, I'm Mia.", ("ask_owner", FIRST_CARD)))
     retry = await rig.call("members.greet", {"id": new["id"]})
     await until(lambda: rig.history.get(retry["turn_id"]).status == "done")
@@ -200,7 +182,6 @@ async def test_a_cli_brain_greets_with_its_line_and_the_one_card(chain, monkeypa
 
     async def run(driver, **kwargs):
         seen["system"], seen["no_tools"] = kwargs["system"], kwargs["no_tools"]
-        # Native permission stays denied; the card is a call to the member's own MCP server.
         assert await kwargs["permission"]({"method": "synthetic_action"}) == "deny"
         async with httpx.AsyncClient(headers={"Authorization": "Bearer " + kwargs["token"]}, trust_env=False) as http:
             async def rpc(method, params):
@@ -227,8 +208,6 @@ async def test_a_cli_brain_greets_with_its_line_and_the_one_card(chain, monkeypa
     assert not rig.service._cli_loops
 
 
-# A Codex app-server as it was seen live (gpt-6-luna, low effort): the greeting turn's first act is the card, with no
-# words before it. It speaks JSON-RPC on stdin and stdout and reaches the member's MCP server over HTTP.
 CODEX_CARD_FIRST = '''import json, os, sys, urllib.request
 from pathlib import Path
 def send(value): print(json.dumps(value), flush=True)
@@ -272,13 +251,12 @@ async def test_a_codex_that_calls_the_card_before_any_words_still_greets(chain, 
     [turn] = await rig.turns(member_id=new["id"])
     await until(lambda: rig.history.get(turn["id"]).status != "running", timeout=30)
     [saved] = await rig.turns(member_id=new["id"])
-    # Main: the first call parked the greeting at once, no words came with it, and the turn ended in an error.
     assert saved["status"] == "done" and saved["text"] == "Hi, I'm Mia, your new colleague."
     assert "Write your greeting now" in json.loads(record.read_text(encoding="utf-8"))["content"][0]["text"]
-    if again:  # the card comes with the words, as an API brain's does
+    if again:
         [question] = saved["owner_questions"]
         assert question["state"] == "asked" and question["options"] == FIRST_CARD["options"] and saved["task"]["state"] == "waiting"
-    else:  # the model wrote its line and ended the turn: a greeting without the card, never an error
+    else:
         assert not saved.get("owner_questions")
     assert not rig.service._cli_loops
 
@@ -294,10 +272,10 @@ async def test_a_cli_member_goes_through_the_same_steps(chain, monkeypatch):
                 reply = (await http.post(kwargs["endpoint"], json={"jsonrpc": "2.0", "id": method, "method": method, "params": params})).json()
                 return reply.get("result") or {"isError": True, **reply}
             yield Event("session", f"synthetic-session-{len(runs)}")
-            if len(runs) == 1:  # the greeting
+            if len(runs) == 1:
                 yield Event("text_delta", "Hi, I'm Mia, your new colleague.")
                 await rpc("tools/call", {"name": "ask_owner", "arguments": FIRST_CARD})
-            else:  # the turn that goes on from the answer: the job, one sentence, the next card
+            else:
                 assert "set_my_job" in [tool["name"] for tool in (await rpc("tools/list", {}))["tools"]]
                 saved = await rpc("tools/call", {"name": "set_my_job", "arguments": {"role": "Inbox colleague", "instructions": "Answer my mail daily"}})
                 assert saved["isError"] is False
@@ -324,9 +302,6 @@ async def test_a_cli_member_goes_through_the_same_steps(chain, monkeypatch):
     assert not rig.service._cli_loops
 
 
-# --- the steps after the answer ------------------------------------------------------------------------------------------
-
-
 async def test_the_answer_starts_a_turn_that_saves_the_job_says_so_and_asks_the_first_task(chain, client):
     rig = chain
     new, turn = await greet(rig, client)
@@ -337,27 +312,22 @@ async def test_the_answer_starts_a_turn_that_saves_the_job_says_so_and_asks_the_
     step = await setup_turn(rig, new["id"])
     await until(lambda: rig.history.get(step["id"]).status == "done")
     step = next(item for item in await rig.turns(member_id=new["id"]) if item["id"] == step["id"])
-    # (a) the job is saved, the thread says so in one quiet line, and the member says it in one sentence
     saved = rig.team.members.store.member(new["id"])
     assert (saved.role, saved.instructions) == ("Inbox colleague", "Keep my inbox answered every day")
     events = [json.loads(item["text"]) for item in step["messages"] if item["kind"] == "event" and item["text"].startswith("{")]
     assert {"type": "job_set", "name": "Inbox colleague"} in events
     assert [item["text"] for item in step["messages"] if item["kind"] == "reply"] == ["Got it, I keep your inbox answered."]
-    # (c) one more card, and the first one stays answered where it was asked
     [second] = step["owner_questions"]
     assert (second["state"], second["question"], second["options"]) == ("asked", TASK_CARD["question"], TASK_CARD["options"])
     first = next(item for item in await rig.turns(member_id=new["id"]) if item["id"] == turn["id"])
     assert [(q["state"], q["result"]["answer"]) for q in first["owner_questions"]] == [("answered", ANSWER)]
     assert first["task"]["state"] == "done" and first["text"] == "Hi, I'm Mia, your new colleague."
-    # The owner's answer is the card's: the turn is marked, its words are the answer
     assert step["setup"] is True and step["question"] == ANSWER
-    # What the model is told: the card it asked, the order, and that the job tool is there
     call = client.chat_calls[1]
     assert "set_my_job" in offered(call) and "have no job yet" in call["messages"][0]["content"]
     told = call["messages"][-1]["content"]
     assert "<new_member_setup>" in told and FIRST_CARD["question"] in told and "<new_member_step>" not in told
     assert "ask_owner" in offered(call)
-    # One open card at a time
     assert [item["id"] for item in (await rig.call("agent.history.list", {"member_id": new["id"]}))["pending_questions"]] == [second["id"]]
 
 
@@ -376,7 +346,7 @@ async def test_the_first_task_answer_starts_that_task(chain, client):
     assert rig.background.task(second["task_id"]).state == "done"
     assert "Sort today's mail" in rig.background.client.chat_calls[-1]["messages"][-1]["content"]
     turns = await rig.turns(member_id=new["id"])
-    assert len(turns) == 2  # the greeting, and the turn that set up and started the task
+    assert len(turns) == 2
 
 
 async def test_a_clear_job_and_task_in_the_answer_collapse_the_steps(chain, client):
@@ -418,9 +388,6 @@ async def test_a_one_off_answer_saves_nothing_and_is_just_answered(chain, client
     assert not step_view(await rig.turns(member_id=new["id"]), step["id"]).get("owner_questions")
 
 
-# --- leaving the chain -----------------------------------------------------------------------------------------------
-
-
 async def test_typing_instead_of_answering_closes_the_card_and_is_an_ordinary_message(chain, client):
     rig = chain
     new, turn = await greet(rig, client)
@@ -431,7 +398,6 @@ async def test_typing_instead_of_answering_closes_the_card_and_is_an_ordinary_me
     [first, typed_turn] = sorted(await rig.turns(member_id=new["id"]), key=lambda item: item["id"])
     assert [q["state"] for q in first["owner_questions"]] == ["cancelled"] and first["task"]["state"] == "done"
     assert typed_turn["question"] == "What can you do?" and not typed_turn.get("setup")
-    # No set-up is pushed: the ordinary new-member rule is all it is told, and no second card is asked.
     told = client.chat_calls[1]["messages"][-1]["content"]
     assert "<new_member_step>" in told and "never bring the set-up up again" in told and "<new_member_setup>" not in told
     assert not rig.background.service.owner_questions.pending()
@@ -470,9 +436,6 @@ async def test_closing_the_card_ends_the_set_up_quietly(chain, client):
     assert not rig.background.service.owner_questions.pending()
 
 
-# --- the name ----------------------------------------------------------------------------------------------------------
-
-
 async def test_a_new_name_given_in_the_answer_is_taken_with_the_rename_path_and_a_line(chain, client):
     rig = chain
     rig.settings.set("action_mode", "bypass")
@@ -504,9 +467,6 @@ async def test_without_a_name_in_the_answer_the_name_is_never_touched(chain, cli
     assert "owner_name_required" in refused["content"] or "did not give you a new one" in refused["content"]
 
 
-# --- the app that is missing ---------------------------------------------------------------------------------------------
-
-
 async def test_a_missing_app_is_asked_once_and_then_the_first_task(chain, client, tmp_path):
     from test_connect_cards import Rig as Connectors, GoogleFixture
     rig = chain
@@ -527,7 +487,6 @@ async def test_a_missing_app_is_asked_once_and_then_the_first_task(chain, client
         [shown] = step["connectors"]
         assert shown["app"] == "gmail" and shown["state"] == "pending" and step["setup"] is True
         assert not step.get("owner_questions")
-        # Nothing but the connect card is asked, and the connect card is for that one app.
         client.chats += [chat("The mail is connected.", ("ask_owner", TASK_CARD))]
         await connectors.connect(connectors.cards.store.get(shown["id"]))
         await until(lambda: any(item.source == "connector" for item in rig.history.list(member_id=new["id"])))
@@ -541,14 +500,10 @@ async def test_a_missing_app_is_asked_once_and_then_the_first_task(chain, client
         await connectors.cards.aclose()
 
 
-# --- a restart ---------------------------------------------------------------------------------------------------------
-
-
 async def test_a_restart_keeps_the_card_and_the_chain_goes_on_from_the_answer(chain, client, conn, plugins):
     rig = chain
     new, turn = await greet(rig, client)
     [question] = turn["owner_questions"]
-    # Another process opens the same data (the first one is not asked for anything again).
     background = BackgroundRig(conn, plugins)
     restarted = Rig(conn, client, FakeActions(), team=rig.team.members, memory=rig.team.memory, background=background.service,
                     plugins=plugins.hub, gate=background.gate)
@@ -578,7 +533,7 @@ async def test_an_answer_given_before_the_agent_took_over_is_carried_on_when_it_
     new, turn = await greet(rig, client)
     [question] = turn["owner_questions"]
     service = rig.background.service
-    service._setup = None  # the last run ended between the answer and the start of the set-up
+    service._setup = None
     await answer(rig, question, ANSWER)
     assert rig.background.task(question["task_id"]).state == "waiting" and len(client.chat_calls) == 1
     client.chats += [chat("", ("set_my_job", {"role": "Inbox colleague", "instructions": "Answer my mail daily"})),
@@ -590,10 +545,7 @@ async def test_an_answer_given_before_the_agent_took_over_is_carried_on_when_it_
     assert rig.team.members.store.member(new["id"]).role == "Inbox colleague"
     assert rig.background.task(question["task_id"]).state == "done"
     service.recover_owner_waits()
-    assert len(client.chat_calls) == 3  # the answer starts the set-up once
-
-
-# --- the everyday rule -------------------------------------------------------------------------------------------------
+    assert len(client.chat_calls) == 3
 
 
 def test_the_question_tool_says_when_to_ask_in_the_words_of_the_rule():

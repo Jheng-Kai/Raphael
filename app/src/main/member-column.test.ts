@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The member column (member-column.ts): the chief of staff at the top when there is one, the groups and 未分組, the search,
-// and how a row shows a question that waits and a thread with news. Raphael is never in it.
 import { type Mock, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { type ColumnHost, columnHTML, createMemberColumn, memberRowHTML, openActions, openConfirmMenu } from "./member-column";
 import { openNewGroupChat } from "./group-chats";
@@ -50,11 +48,9 @@ describe("the column, drawn", () => {
     expect([...folder.querySelectorAll("[data-member]")].map(row => row.getAttribute("data-member"))).toEqual(["3"]);
     expect(el.querySelectorAll('[data-member="3"]')).toHaveLength(1);
     expect(folder.querySelector("[data-hidden-rooms]")).not.toBeNull();
-    // Hidden stays hidden until the owner presses the header: the folder starts closed and out of the keyboard's way.
     expect((folder as HTMLElement).dataset.open).toBe("false");
     expect(folder.querySelector(".mb-gbody")!.hasAttribute("inert")).toBe(true);
     expect(folder.querySelector("[data-group-fold]")!.getAttribute("aria-expanded")).toBe("false");
-    // With nothing hidden the folder is empty and does not show (sidebar.css).
     expect(dom(columnHTML(view())).querySelector(".mb-hidden")?.hasAttribute("data-empty")).toBe(true);
   });
 
@@ -106,13 +102,11 @@ describe("the column, drawn", () => {
 
   test("only owner-created groups have headers, followed by ungrouped rows", () => {
     const el = dom(columnHTML(view()));
-    // The hidden folder is drawn too, empty, and stays out of sight until something is hidden (R-UI-112).
     expect([...el.querySelectorAll(".mb-sec:not([data-empty]) .mb-gname")].map((n) => n.textContent)).toEqual(["專案", "學習"]);
     const ids = (group: string) => [...el.querySelectorAll(`[data-group="${group}"] .mb-row`)].map((n) => (n as HTMLElement).dataset.member);
     expect(ids("10")).toEqual(["1", "2"]);
     expect(ids("20")).toEqual(["3"]);
     expect(ids("none")).toEqual(["4"]);
-    // 未分組 has no menu, the groups have one
     expect(el.querySelector('[data-group="none"] [data-group-more]')).toBeNull();
     expect(el.querySelector('[data-group="10"] [data-group-more]')).not.toBeNull();
   });
@@ -193,7 +187,6 @@ describe("the column, used", () => {
 
   test("the hidden folder starts closed every time, opens on its header for the session, and is never stored open", () => {
     host.view = () => ({ list: { ...LIST, members: LIST.members.map(m => m.id === 3 ? { ...m, hidden: true } : m) }, current: 0, previews, fresh: new Set() });
-    // An older build stored the hidden folder's id among the folded ones; it no longer means anything.
     localStorage.setItem("raphael.sidebar.folders", "[-1,10]");
     const column = mount();
     const folder = (): HTMLElement => column.el.querySelector<HTMLElement>(".mb-hidden")!;
@@ -207,13 +200,11 @@ describe("the column, used", () => {
     folder().querySelector<HTMLElement>("[data-group-fold]")!.click();
     expect(folder().dataset.open).toBe("false");
     folder().querySelector<HTMLElement>("[data-group-fold]")!.click();
-    // A new start (a new column) closes it again: the open state lives only in the session.
     document.body.innerHTML = "";
     const next = createMemberColumn(host);
     document.body.append(next.el);
     next.draw();
     expect(next.el.querySelector<HTMLElement>(".mb-hidden")!.dataset.open).toBe("false");
-    // Opening it stored nothing; folding another folder writes only real folders.
     expect(localStorage.getItem("raphael.sidebar.folders")).toBe("[-1,10]");
     next.el.querySelector<HTMLElement>('[data-group-fold="20"]')!.click();
     expect(JSON.parse(localStorage.getItem("raphael.sidebar.folders")!)).toEqual([10, 20]);
@@ -268,7 +259,6 @@ describe("the column, used", () => {
     const column = mount(), anchor = document.createElement("button");
     document.body.append(anchor); column.openSearch(anchor);
     expect(document.activeElement).toBe(document.querySelector("#app-popover input"));
-    // Wherever it was asked from, it takes the middle of the window (R-MENU-03).
     expect(document.querySelector<HTMLElement>("#app-popover.side-search")!.style.left).not.toBe("");
     document.querySelector<HTMLButtonElement>('#app-popover [data-member="3"]')!.click();
     expect(host.select).toHaveBeenCalledWith(3);
@@ -284,7 +274,6 @@ describe("the column, used", () => {
     items[0].click();
     expect(host.newMember).toHaveBeenCalled();
     column.el.remove(); closeMenu();
-    // With no slime there is nobody to meet: the same menu without the group chat.
     host.view = () => ({ list: { members: [member(0, { name: "拉斐爾", raphael: true })], groups: [] }, current: 0, previews, fresh: new Set() });
     column = mount();
     column.el.querySelector<HTMLElement>('[data-col="add"]')!.click();
@@ -316,7 +305,6 @@ describe("the column, used", () => {
     const menu = document.querySelector<HTMLElement>("#app-popover")!;
     expect([...menu.children].map(node => node.matches('[role="separator"]') ? "|" : (node as HTMLElement).dataset.pick)).toEqual(["pin", "move", "unread", "|", "edit", "|", "export-template", "|", "hide", "delete"]);
     expect(menu.querySelector('[data-pick="delete"]')!.classList.contains("danger")).toBe(true);
-    // The ⋯ is the toggle of its own menu (R-UI-124): pressing it again closes the menu, so each choice below opens its own.
     closeMenu();
     column.el.querySelector<HTMLElement>('[data-member-more="2"]')!.click();
     document.querySelector<HTMLElement>('#app-popover [data-pick="delete"]')!.click();
@@ -342,11 +330,9 @@ describe("the column, used", () => {
     column.el.querySelector<HTMLElement>('[data-member-more="2"]')!.click();
     expect(shape()).not.toContain("primary");
     closeMenu();
-    // Raphael has no row to open a menu from, and no menu if one is asked for.
     expect(column.el.querySelector('[data-member-more="0"]')).toBeNull();
     expect(column.menu(0, column.el)).toBeUndefined();
     expect(document.getElementById("app-popover")).toBeNull();
-    // The only slime has nobody to hand the role to.
     column.el.remove();
     host.view = () => ({ list: { members: [member(0, { raphael: true }), member(1, { name: "進度官" })], groups: [], team_context: { primary_id: 1 } } as unknown as MembersList, current: 1, previews, fresh: new Set() });
     mount().el.querySelector<HTMLElement>('[data-member-more="1"]')!.click();
@@ -365,7 +351,6 @@ describe("the column, used", () => {
       const items = [...document.querySelectorAll<HTMLElement>("#app-popover [data-pick]")];
       expect(items.map(item => item.textContent!.trim())).toEqual(["取消釘選", "標為未讀", "編輯", "分享為範本", "隱藏", "刪除", "換成其他角色"]);
       expect(items.every(item => item.querySelector(".ck svg.i"))).toBe(true);
-      // A tile has no 移到分組: its folder is where it goes back to. Nothing offers an id (owner: never shown ids).
       expect(shape()).not.toContain("move");
       expect(document.querySelector("#app-popover")!.textContent).not.toMatch(/ID|id/);
       document.querySelector<HTMLElement>('#app-popover [data-pick="replace-pinned"]')!.click();
@@ -383,7 +368,6 @@ describe("the column, used", () => {
       column.el.querySelector<HTMLElement>('.mb-pinned [data-member-more="3"]')!.click();
       const tile = [...document.querySelectorAll<HTMLElement>("#app-popover [data-pick]")];
       expect(tile[1].querySelector(".ck")!.innerHTML).toBe(unreadIcon);
-      // 取消釘選 is drawn with the unpinned pin, 釘選 with the plain one.
       expect(tile[0].querySelector(".ck")!.innerHTML).not.toBe(row[0].querySelector(".ck")!.innerHTML);
     });
 
@@ -449,7 +433,6 @@ describe("the column, used", () => {
     const column = mount();
     host.dropMember = vi.fn().mockResolvedValue(undefined);
     host.reorderGroup = vi.fn().mockResolvedValue(undefined);
-    // Rows and folders where the window would draw them: a drop above a row's middle lands before it.
     const place = (selector: string, top: number, height: number): void => {
       column.el.querySelector<HTMLElement>(selector)!.getBoundingClientRect = () => ({ top, bottom: top + height, height, left: 0, right: 240, width: 240, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
     };
@@ -490,7 +473,6 @@ describe("the line that says where a dragged row lands", () => {
     const column = createMemberColumn(host);
     document.body.append(column.el);
     column.draw();
-    // The rows and folders where the window draws them: a heading 30 px high, rows 40 px each, folders 10 px apart.
     const place = (selector: string, top: number, height: number): void => {
       column.el.querySelector<HTMLElement>(selector)!.getBoundingClientRect = () => ({ top, bottom: top + height, height, left: 0, right: 240, width: 240, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
     };
@@ -499,7 +481,6 @@ describe("the line that says where a dragged row lands", () => {
     place('[data-group="none"]', 260, 70); place('[data-group="none"] [data-member-item="4"]', 290, 40);
     return column;
   };
-  /** The pointer takes `source` and rests over `destination` at `clientY`: whether the page draws a line and allows the drop, then lets go. */
   const carry = (column: ReturnType<typeof mount>, source: string, destination: string, clientY: number) => {
     column.el.querySelector(source)!.dispatchEvent(new Event("dragstart", { bubbles: true, cancelable: true }));
     const over = new MouseEvent("dragover", { bubbles: true, cancelable: true, clientY });
@@ -512,7 +493,6 @@ describe("the line that says where a dragged row lands", () => {
 
   test("is drawn only where a drop changes something: the row's own place draws none and lets nothing land", () => {
     const column = mount();
-    // Member 1 already stands before member 2, and last in folder 10 is after member 2: only the second is somewhere else.
     expect(carry(column, '[data-member-item="1"]', '[data-group="10"] [data-member-item="2"]', 135)).toEqual({ shown: false, allowed: false });
     expect(host.dropMember).not.toHaveBeenCalled();
     expect(carry(column, '[data-member-item="1"]', '[data-group="10"] [data-member-item="2"]', 165)).toEqual({ shown: true, allowed: true });
@@ -529,7 +509,6 @@ describe("the line that says where a dragged row lands", () => {
 
   test("a folder is drawn a line only where it would stand elsewhere", () => {
     const column = mount();
-    // Folder 10 is first: before folder 20 is where it stands, and last is not.
     expect(carry(column, '[data-group="10"] .mb-gname', '[data-group="20"]', 185)).toEqual({ shown: false, allowed: false });
     expect(host.reorderGroup).not.toHaveBeenCalled();
     expect(carry(column, '[data-group="10"] .mb-gname', '[data-group="20"]', 240)).toEqual({ shown: true, allowed: true });
@@ -578,7 +557,6 @@ describe("words not yet sent (R-SIDE-05)", () => {
   });
 });
 
-// R-UI-56: an item can ask for confirmation before its action runs.
 describe("a menu item that destroys", () => {
   const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve));
   const words = { title: "移除「pstack」？", hint: "移除後就不能再用它，也無法復原。", action: "移除" };

@@ -111,7 +111,6 @@ describe("step 1: the AI tools", () => {
       expect([...el.children].map((child) => child.className)).toEqual(["ob-ic", "ob-tx", "ob-ctl"]);
       expect(el.querySelectorAll(".ob-tx > span")).toHaveLength(2);
     }
-    // signed in, the account is the whole line: the check says it is ready
     expect(host.querySelector('[data-item="chatgpt"] .ds')!.textContent).toBe("someone.with.a.long.address@example.test");
   });
 
@@ -153,7 +152,6 @@ describe("step 1: the AI tools", () => {
       kinds: [kind("ollama", "Ollama", "local"), kind("openrouter", "OpenRouter", "gateway"), kind("xai", "xAI", "official"), kind("anthropic", "Anthropic", "official"), kind("future", "Future AI", "official", false)],
       providers: [{ id: "p1", kind: "anthropic", name: "Anthropic", enabled: true, status: "ok", models: 3 } as unknown as ModelProvider] };
     const host = dom(toolsHTML(accounts(), "", providers));
-    // Anthropic is popular, OpenRouter a gateway like the others; the rest of the catalog follows by group, each group by name, under its own label
     expect(items(host.querySelector<HTMLElement>('[data-ob-group="popular"]')!)).toEqual(["chatgpt", "claude", "codex", "provider:anthropic"]);
     expect([...host.querySelectorAll("[data-ob-group]")].map((el) => el.getAttribute("data-ob-group"))).toEqual(["popular", "accounts", "official", "gateway", "local"]);
     expect(items(host.querySelector<HTMLElement>('[data-ob-group="official"]')!)).toEqual(["provider:future", "provider:xai"]);

@@ -1,5 +1,3 @@
-"""Owner-private abilities do not depend on the primary contact; colleague requests stay bounded."""
-
 import pytest
 
 from agent.test_narration import chat, use
@@ -59,7 +57,6 @@ async def test_template_createagent_creates_members_and_same_events_for_both_con
 
 
 def delete_a_member(rig, team, client, monkeypatch, brain, mode):
-    """A non-primary member is asked to delete another in the permission `mode`, by an API model or a CLI brain."""
     team.members.register(rig.rpc)
     actor = team.members.store.create_member(name="Coordinator", role="Coordinate")
     target = team.members.store.create_member(name="Remove me", role="Review")

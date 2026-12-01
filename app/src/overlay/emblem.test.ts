@@ -22,8 +22,6 @@ afterEach(() => {
   vi.resetModules();
 });
 
-// ---- the timing and keyframe numbers of the animation ----
-
 test("tick quantizes to 24 fps", () => {
   expect(tick(0.05)).toBeCloseTo(1 / 24);
   expect(tick(0.0416)).toBe(0);
@@ -35,7 +33,7 @@ test("kf interpolates linearly", () => {
 });
 
 test("appear keyframes", () => {
-  expect(params("appear", 0.1, 0)!.ringA).toBe(0); // point stage before 0.15 s
+  expect(params("appear", 0.1, 0)!.ringA).toBe(0);
   expect(params("appear", 0.433, 0)!.ringR).toBeCloseTo(0.6);
   expect(params("appear", 0.833, 0)!.glyphR).toBeCloseTo(0.86);
   expect(params("appear", 0.7, 0)!.glyphMix).toBeCloseTo(1);
@@ -51,11 +49,8 @@ test("rotation rate", () => {
 });
 
 test("the glyph ring turns at exactly 3.55 degrees a second", () => {
-  // (the check above only has two digits of precision, which cannot tell 3.5 from 3.55)
   expect((RATE * 180) / Math.PI).toBeCloseTo(3.55, 10);
 });
-
-// ---- the renderer's other numbers and the port itself ----
 
 test("the appear and vanish animations last 0.833 s and 0.467 s", () => {
   expect(AP.dur).toBe(0.833);
@@ -77,7 +72,6 @@ test("the canvas leaves room for the rays: 1.3 times the diameter", () => {
   expect([120, 150, 194].map(canvasSize)).toEqual([156, 195, 252]);
 });
 
-// A canvas context that records every call, so the port can be exercised without a browser.
 function recordingContext() {
   const calls: Array<{ name: string; args: unknown[]; alpha?: number; op?: string; style?: string; width?: number }> = [];
   const state: Record<string, unknown> = {
@@ -138,8 +132,6 @@ test("a small still keeps its rays inside the white ring and draws whole-pixel s
     drawEmblem(ctx, R, { ...params("steady", 0, 0.3)!, rays: 0, coreA: 0 }, { tq: 0, rot: 0, dim: 1, calm: 0.7, lvl: 0.15, surface: "transparent", small });
     return calls.filter((call) => call.name === "stroke").map((call) => call.width);
   };
-  // After the runes (plain strokes here, without the texture): the faint circle at the letters' feet, the white ring's warm
-  // edge, the white ring; a small still leaves the circle out and draws one pixel of edge around a whole pixel of ring.
   expect(strokes(false).slice(-3)).toEqual([0.5, R * 0.075 + 3, R * 0.075]);
   const plain = strokes(false);
   expect(strokes(true).slice(-3)).toEqual([plain[plain.length - 4], 2, 1]);
@@ -151,7 +143,6 @@ test("hidden draws nothing at all", () => {
   expect(calls).toEqual([]);
 });
 
-/** The calls that paint the photo's dark ground: a radial gradient as wide as the backdrop. */
 const grounds = (calls: ReturnType<typeof recordingContext>["calls"], R: number) =>
   calls.filter((call) => call.name === "createRadialGradient" && Math.abs((call.args[5] as number) - R * BACKDROP.r) < 1e-6);
 
@@ -208,8 +199,6 @@ test("an app emblem follows its document theme: the dark ground only on a light 
   emblem.dispose();
 });
 
-// ---- the glyph texture ----
-
 class FakeImage {
   static outcome: "load" | "error" = "load";
   naturalWidth = 0;
@@ -239,7 +228,7 @@ test("a texture that fails to load gives null and the vector ring is drawn", asy
   const p = emblem.params("steady", 0, 0.3)!;
   emblem.drawEmblem(ctx, 75, p, { tq: 0, rot: 0, dim: 1, calm: 1, lvl: 0.3 });
   expect(calls.some((c) => c.name === "drawImage")).toBe(false);
-  expect(calls.some((c) => c.name === "setLineDash")).toBe(true); // the dashed vector ring
+  expect(calls.some((c) => c.name === "setLineDash")).toBe(true);
 });
 
 test("a texture that loads is returned and drawn instead of the vector ring", async () => {
@@ -275,7 +264,6 @@ test("light and dark pages draw the same repaired texture, the light one over it
   const light = recordingContext(), dark = recordingContext();
   emblem.drawEmblem(light.ctx, 64, p, { ...options, surface: "light" });
   emblem.drawEmblem(dark.ctx, 64, p, { ...options, surface: "dark" });
-  // The texture is repaired once, then put in the photo's colours once (its pixels read back and rewritten).
   const inked = buffers[0]!, repaired = buffers[1]!;
   expect(repaired.rec.calls.find((call) => call.name === "drawImage")?.args[0]).toBe(image);
   expect(inked.rec.calls.find((call) => call.name === "drawImage")?.args[0]).toBe(repaired.canvas);
@@ -329,8 +317,6 @@ test("the transparent recording overlay draws the photo-coloured texture, never 
   emblem.dispose();
 });
 
-// ---- the Emblem class ----
-
 function fakeCanvas(): HTMLCanvasElement {
   return {
     style: {},
@@ -347,7 +333,7 @@ test("the canvas is sized from the diameter", () => {
   new Emblem(canvas, 150);
   expect(canvas.style.width).toBe("195px");
   expect(canvas.style.height).toBe("195px");
-  expect(canvas.width).toBe(195); // device pixel ratio 1 outside a browser
+  expect(canvas.width).toBe(195);
 });
 
 test("at a ratio that does not divide it, the canvas box is its bitmap exactly, never resampled to the rounded side", () => {
@@ -355,7 +341,7 @@ test("at a ratio that does not divide it, the canvas box is its bitmap exactly, 
   try {
     const canvas = fakeCanvas();
     new Emblem(canvas, 132);
-    expect(canvas.width).toBe(189); // 172 × 1.1 = 189.2
+    expect(canvas.width).toBe(189);
     expect(parseFloat(canvas.style.width) * 1.1).toBeCloseTo(189, 9);
     expect(parseFloat(canvas.style.height) * 1.1).toBeCloseTo(189, 9);
   } finally {
@@ -398,7 +384,6 @@ test("vanish while already vanishing does not start the animation over", () => {
   e.step(0.3);
   e.vanish();
   expect(e.phase).toBe("vanish");
-  // 0.3 s in already: hidden at 0.467 s, not 0.3 s later than that
   e.step(0.17);
   expect(e.phase).toBe("hidden");
 });
@@ -442,7 +427,7 @@ test("the ring follows the level only while listening", () => {
 
   e.set("thinking");
   e.step(1 / 24);
-  expect(e.lvl).toBeCloseTo(0.05); // the quiet base width
+  expect(e.lvl).toBeCloseTo(0.05);
 
   e.set("steady");
   e.level = 0.5;
@@ -463,10 +448,10 @@ test("a level outside 0..1 or not a number cannot break the ring", () => {
 
 test("the ring is redrawn on the 24 fps clock only", () => {
   const e = new Emblem(fakeCanvas(), 150, { visible: true });
-  expect(e.step(1 / 24 + 1e-3)).toBe(true); // first tick
-  expect(e.step(0.01)).toBe(false); // same tick
+  expect(e.step(1 / 24 + 1e-3)).toBe(true);
   expect(e.step(0.01)).toBe(false);
-  expect(e.step(1 / 24)).toBe(true); // the next one
+  expect(e.step(0.01)).toBe(false);
+  expect(e.step(1 / 24)).toBe(true);
 });
 
 test("speak makes the ring move for the given seconds and then it rests", () => {
@@ -484,20 +469,18 @@ test("speak makes the ring move for the given seconds and then it rests", () => 
 });
 
 test("with reduced motion the two animations are skipped and the glyph ring stands still", () => {
-  // Windows' "animation effects" switch reaches the page as prefers-reduced-motion.
   vi.stubGlobal("window", { matchMedia: () => ({ matches: true }), devicePixelRatio: 1 });
   const e = new Emblem(fakeCanvas(), 150, { rot0: 0 });
   e.set("listening");
   e.appear();
-  expect(e.phase).toBe("listening"); // no appear animation
+  expect(e.phase).toBe("listening");
   e.step(1);
   expect(e.rot).toBe(0);
   e.vanish();
-  expect(e.phase).toBe("hidden"); // no vanish animation
+  expect(e.phase).toBe("hidden");
 });
 
 test("the animation loop runs only while the emblem is on screen", async () => {
-  // A browser that hands out animation frames one at a time, on request.
   const frames: FrameRequestCallback[] = [];
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
   let now = performance.now();
@@ -512,25 +495,22 @@ test("the animation loop runs only while the emblem is on screen", async () => {
   const { ctx } = recordingContext();
   const canvas = { ...fakeCanvas(), getContext: () => ctx } as unknown as HTMLCanvasElement;
   const emblem = await import("./emblem");
-  const e = new emblem.Emblem(canvas, 150); // hidden
+  const e = new emblem.Emblem(canvas, 150);
 
-  // A hidden emblem needs one frame to clear its canvas, then the loop stops by itself.
   expect(nextFrame()).toBe(true);
   expect(frames).toHaveLength(0);
 
-  // Appearing starts the loop again, and it keeps running while the emblem is shown.
   e.appear();
   expect(frames).toHaveLength(1);
-  for (let i = 0; i < 90; i++) expect(nextFrame()).toBe(true); // 1.5 s: appeared, now steady
+  for (let i = 0; i < 90; i++) expect(nextFrame()).toBe(true);
   expect(e.phase).toBe("steady");
   expect(frames).toHaveLength(1);
 
-  // The vanish animation takes 0.467 s; after it one last frame clears the canvas and the loop ends.
   e.vanish();
   let played = 0;
   while (nextFrame()) played++;
   expect(e.phase).toBe("hidden");
-  expect(played).toBeGreaterThanOrEqual(28); // 0.467 s at 60 frames a second
+  expect(played).toBeGreaterThanOrEqual(28);
   expect(played).toBeLessThan(40);
   expect(frames).toHaveLength(0);
 });
@@ -549,14 +529,14 @@ test("a canvas that is not on screen does not animate and does not keep the loop
   const { ctx } = recordingContext();
   const canvas = { ...fakeCanvas(), getContext: () => ctx, getClientRects: () => [] } as unknown as HTMLCanvasElement;
   const emblem = await import("./emblem");
-  const e = new emblem.Emblem(canvas, 150); // hidden and display: none
+  const e = new emblem.Emblem(canvas, 150);
   nextFrame();
   expect(frames).toHaveLength(0);
 
   e.appear();
   for (let i = 0; i < 120; i++) nextFrame();
-  expect(e.phase).toBe("appear"); // the clock does not run while nobody can see the canvas
-  expect(frames).toHaveLength(1); // but the emblem is waiting to be seen, so the loop goes on
+  expect(e.phase).toBe("appear");
+  expect(frames).toHaveLength(1);
 });
 
 test("while listening only the microphone moves the ring, not a made-up speech", () => {
@@ -587,9 +567,6 @@ test("frames counts the animation steps, so the page can tell a stalled loop", (
   expect(e.frames).toBe(2);
 });
 
-// ---- recording: the whole emblem as always, the ring a little brighter with the voice ----
-
-/** The calls that draw the glyph ring: the texture, or the plain ring's strokes at 0.73 R and beyond. */
 function glyphCalls(calls: { name: string; args: unknown[] }[], R = 75): number {
   return calls.filter(
     (c) =>
@@ -624,7 +601,7 @@ test("the ring fades with the glyphs when the emblem vanishes", () => {
 
 test("the boost is 0 when quiet, grows with the voice and stays modest", () => {
   expect(boostAmount(0)).toBe(0);
-  expect(boostAmount(0.05)).toBe(0); // the white ring's rest level
+  expect(boostAmount(0.05)).toBe(0);
   expect(boostAmount(Number.NaN)).toBe(0);
   expect(boostAmount(-1)).toBe(0);
   let last = 0;
@@ -643,14 +620,12 @@ test("the boost is 0 when quiet, grows with the voice and stays modest", () => {
 });
 
 test("while recording the whole ring is drawn at its normal look, and the boost adds a little light on top", () => {
-  const plain = frame("listening", 0); // the emblem as always
+  const plain = frame("listening", 0);
   expect(glyphCalls(frame("listening", 0, 0))).toBe(glyphCalls(plain));
-  expect(plain.some((c) => c.name === "clip")).toBe(false); // one piece, all around
+  expect(plain.some((c) => c.name === "clip")).toBe(false);
   const loud = frame("listening", 0, 5);
   expect(glyphCalls(loud)).toBeGreaterThan(glyphCalls(plain));
   expect(loud.some((c) => c.name === "clip")).toBe(false);
-  // the ring's draws (the texture, or the plain ring's strokes where there is none): the normal ones at full strength, the
-  // boost added on top and capped; the thin circle inside the letters' feet is not part of the ring
   const glyphStrokes = loud.filter((c, i) => {
     const before = loud[i - 1];
     return c.name === "drawImage" || c.name === "stroke" && before?.name === "arc" && (before.args[2] as number) > 75 * 0.7 && !String(c.style).includes("242,200,40");
@@ -663,7 +638,6 @@ test("while recording the whole ring is drawn at its normal look, and the boost 
   for (const c of added) expect(c.alpha).toBeLessThanOrEqual(BOOST_MAX + 1e-9);
 });
 
-/** An emblem whose frames are recorded. */
 function recordedEmblem() {
   const rec = recordingContext();
   const canvas = { ...fakeCanvas(), getContext: () => rec.ctx } as unknown as HTMLCanvasElement;
@@ -676,7 +650,7 @@ test("a dictation keeps the whole ring from the recording to the end: no sweep, 
   e.appear();
   e.set("listening");
   for (let i = 0; i < 30; i++) e.step(1 / 24);
-  e.set("thinking"); // the key is released
+  e.set("thinking");
   for (let round = 0; round < 3; round++) {
     for (let i = 0; i < 24; i++) e.step(1 / 24);
     rec.calls.length = 0;
@@ -693,7 +667,7 @@ test("recording shows the whole emblem, never hides the ring, and the boost foll
   const e = new Emblem(canvas, 150);
   e.appear();
   e.set("listening");
-  for (let i = 0; i < 24; i++) e.step(1 / 24); // the appear animation
+  for (let i = 0; i < 24; i++) e.step(1 / 24);
   e.step(1e-3);
   expect(e.phase).toBe("listening");
   const levels = [0, 0.05, 0.3, 0.9, 0.1, 1, 0.5, 0, 0.7, 0.2];
@@ -715,10 +689,10 @@ test("the boost ends as the key is released, and a notice has none", () => {
   e.set("listening");
   e.level = 0.8;
   for (let i = 0; i < 24; i++) e.step(1 / 24);
-  e.step(1 / 48); // half way through a tick
+  e.step(1 / 48);
   expect(e.boost).toBeGreaterThan(0.2);
   e.set("thinking");
-  expect(e.boost).toBe(0); // at once, not at the next tick
+  expect(e.boost).toBe(0);
   e.step(1 / 24);
   expect(e.boost).toBe(0);
   e.set("steady");

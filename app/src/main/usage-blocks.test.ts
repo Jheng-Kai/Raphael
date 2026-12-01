@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// What the account menu and Settings' usage cards say of each provider (R-SIDE-02, R-UI-109): one block for every provider the owner uses,
-// never a stale number, and no number that was not read.
 import { afterEach, expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import type { Status } from "./types";
@@ -15,7 +13,6 @@ const at = (ms: number): number => ms / 1000;
 const key = (patch: Partial<Status["openrouter"]> = {}): Status => ({ openrouter: { state: "ok", latency_ms: 90, checked_at_ms: NOW, error: null, key: null,
   usage: { daily: 0.1, weekly: 1, monthly: 3.21, total: 9, limit: null, limit_remaining: null }, ...patch }, spend: { month_usd: 1.24, today_usd: 0, limit_usd: 20, forecast_usd: 2, daily: [] }, last: null });
 
-/** The owner's mix: Codex read live at 65% used, Claude's last report a window that has since reset, the ChatGPT sign-in, an OpenRouter key. */
 const owner = (): Parameters<typeof usageBlocks>[0] => ({
   allowances: { brains: [
     { id: "codex", name: "Codex", source: "live", windows: [{ period: "weekly", remaining_percent: 35, resets_at: at(NOW + 5 * DAY) }] },
@@ -30,7 +27,6 @@ test("every provider the owner uses has its block, in a stable order: the subscr
   expect(blocks.map(block => block.id)).toEqual(["codex", "claude", "chatgpt", "openrouter"]);
   expect(blocks.map(block => block.state)).toEqual(["percent", "reset", "unreadable", "spend"]);
   expect(blocks[0]).toMatchObject({ name: "Codex 每週", used: 65, value: "已使用 65%", resetsAt: at(NOW + 5 * DAY) });
-  // Claude's last report named a window that has since reset: it says so and keeps no stale number.
   expect(blocks[1]).toMatchObject({ name: "Claude 5 小時", value: "已重置", resetsAt: null });
   expect(blocks[1]!.used).toBeUndefined();
   expect(blocks[2]).toMatchObject({ name: "ChatGPT", value: "無法讀取" });
@@ -50,7 +46,6 @@ test("a window with no percentage says what it does know, and never a number", (
   expect(first(brains([{ period: "fiveHour", remaining_percent: null, resets_at: at(NOW + 3 * 3_600_000), status: "allowed" }]))).toMatchObject({ state: "status", value: "可使用", resetsAt: at(NOW + 3 * 3_600_000) });
   expect(first(brains([{ period: "weekly", remaining_percent: null, resets_at: at(NOW + DAY), status: "allowed_warning" }]))).toMatchObject({ state: "status", value: "接近額度上限" });
   expect(first(brains([{ period: "weekly", remaining_percent: null, resets_at: at(NOW + DAY), status: "rejected" }]))).toMatchObject({ state: "status", value: "額度已用完" });
-  // A window nobody told anything about, and a subscription with no window at all, cannot be read.
   expect(first(brains([{ period: "weekly", remaining_percent: null, resets_at: null }]))).toMatchObject({ state: "unreadable", value: "無法讀取" });
   expect(first(brains([]))).toMatchObject({ state: "unreadable", name: "Claude" });
   expect(first({ brains: [{ id: "gemini", name: "Gemini CLI", source: "unavailable", windows: [] }] })).toMatchObject({ state: "unreadable", name: "Antigravity" });
@@ -65,7 +60,6 @@ test("the window that speaks is the blocked one, then the most used, and a windo
   expect(claude([{ period: "fiveHour", remaining_percent: 1, resets_at: earlier }, { period: "weekly", remaining_percent: null, resets_at: later, status: "allowed" }])).toMatchObject({ name: "Claude 每週", state: "status" });
   expect(claude([{ period: "fiveHour", remaining_percent: 1, resets_at: earlier }, { period: "weekly", remaining_percent: 5, resets_at: earlier }])).toMatchObject({ state: "reset", value: "已重置" });
   expect(claude([{ period: "fiveHour", remaining_percent: 50, resets_at: later }, { period: "weekly", remaining_percent: null, resets_at: later, status: "rejected" }])).toMatchObject({ name: "Claude 每週", state: "status", value: "額度已用完" });
-  // A live reading is current whatever its reset says.
   expect(usageBlocks({ allowances: { brains: [{ id: "codex", name: "Codex", source: "live", windows: [{ period: "weekly", remaining_percent: 10, resets_at: earlier }] }] }, chatgpt: null, status: null }, NOW)[0]).toMatchObject({ state: "percent", used: 90 });
 });
 
@@ -89,7 +83,6 @@ test("the ChatGPT sign-in is a provider only while its plan is one the app speak
 test("OpenRouter says what OpenRouter reported for the key, and nothing it did not", () => {
   expect(openRouterBlock(null)).toBeNull();
   expect(openRouterBlock(key({ state: "no_key", usage: null }))).toBeNull();
-  // Not asked yet is not a failure to read.
   expect(openRouterBlock(key({ state: "unknown", usage: null }))).toBeNull();
   expect(openRouterBlock(key())).toMatchObject({ state: "spend", name: "OpenRouter 本月", value: "US$3.21" });
   expect(openRouterBlock(key())!.detail).toBeUndefined();
@@ -107,8 +100,6 @@ test("a window is judged once, for the menu and the cards alike", () => {
 });
 
 test("a spent window with credits to draw says the subscription runs on credits, with what is left, never 額度已用完", async () => {
-  // The owner's Codex five-hour window was spent while 20,636 credits were left: Codex ran on them, yet the menu and the
-  // card said the allowance was exhausted (R-QUOTA-02).
   const spentWithCredits = (credits: CliAllowances["brains"][number]["credits"]): Parameters<typeof usageBlocks>[0] => ({
     allowances: { brains: [{ id: "codex", name: "Codex", source: "live", credits, windows: [
       { period: "fiveHour", remaining_percent: 0, resets_at: at(NOW + 3_600_000), status: "rejected" },
@@ -118,12 +109,10 @@ test("a spent window with credits to draw says the subscription runs on credits,
   const [codex] = usageBlocks(spentWithCredits({ has_credits: true, unlimited: false, balance: 20636.3 }), NOW);
   expect(codex).toMatchObject({ state: "credits", name: "Codex 5 小時", value: "改用點數", detail: "點數餘額 20,636" });
   expect(usageBlocks(spentWithCredits({ has_credits: false, unlimited: true, balance: null }), NOW)[0]).toMatchObject({ state: "credits", detail: "點數不限" });
-  // No credits to draw: the spent window speaks as before.
   expect(usageBlocks(spentWithCredits({ has_credits: false, unlimited: false, balance: 0 }), NOW)[0]).toMatchObject({ state: "percent", used: 100 });
   expect(usageBlocks(spentWithCredits(undefined), NOW)[0]).toMatchObject({ state: "percent", used: 100 });
   setLocale("en");
   expect(usageBlocks(spentWithCredits({ has_credits: true, unlimited: false, balance: 20636.3 }), NOW)[0]).toMatchObject({ value: "Using credits", detail: "20,636 credits left" });
-  // Settings' card says the same of the spent window, with the balance under the windows.
   const { allowanceCardsHTML } = await import("./usage-analytics");
   setLocale("zh-TW");
   const card = document.createElement("div");

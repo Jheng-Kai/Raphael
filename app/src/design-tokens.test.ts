@@ -6,8 +6,6 @@ const source = __dirname;
 const cssFiles = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap(entry =>
   entry.isDirectory() ? cssFiles(join(directory, entry.name)) : entry.name.endsWith(".css") ? [join(directory, entry.name)] : []);
 
-// Frozen exceptions: the separately styled native overlay.
-// Remove entries as those owners adopt tokens; never add entries or increase counts.
 const legacy: Record<string, number> = {
   "overlay/overlay.css | #picture | border-radius: 50%": 1,
   "overlay/overlay.css | .progress, .sub-line | font: 600 14px/1.45 var(--zh-sub)": 1,
@@ -24,7 +22,6 @@ test("type and radius literals outside styles.css cannot grow beyond the frozen 
       const selector = selectors.trim().replace(/\s+/g, " ");
       for (const [, property, raw] of body.matchAll(/(?<![\w-])(font-size|font|border-(?:(?:top|bottom)-(?:left|right)-)?radius)\s*:\s*([^;{}]+)/g)) {
         const value = raw.trim();
-        // Font shorthand may contain a numeric weight and a separate line height.
         const size = property === "font" ? value.split("/")[0] : value;
         if (!/\d(?:px|em|rem|%|vw|vh|pt)(?![\w])/.test(size.replace(/var\([^)]*\)/g, ""))) continue;
         const key = `${file} | ${selector} | ${property}: ${value}`;

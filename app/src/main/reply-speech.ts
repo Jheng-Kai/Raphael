@@ -63,17 +63,12 @@ export function stopReplySpeech(root?: Element): void {
 const SENTENCE_END = "。！？!?…\n";
 const CJK_END = /[　-鿿＀-￯]$/;
 
-/** A sentence too long to start with is cut at its first pause (a comma) past a few words, so the voice starts soon. */
 function firstPart(sentence: string, limit: number): [string, string] {
   if (sentence.length <= limit) return [sentence, ""];
   const at = sentence.slice(16, limit * 2).search(/[，,、；;]/);
   return at < 0 ? [sentence, ""] : [sentence.slice(0, at + 17).trim(), sentence.slice(at + 17).trim()];
 }
 
-/**
- * The reply cut where it can be spoken in turns: its first sentence alone, so the voice starts at once, then parts of a
- * few sentences each. Each part is made while the one before it plays.
- */
 export function speechParts(text: string, first = 80, size = 240): string[] {
   const flat = text.trim();
   const sentences: string[] = [];
@@ -104,7 +99,6 @@ export function speechParts(text: string, first = 80, size = 240): string[] {
   return parts;
 }
 
-/** One part made into speech: the address the player reads it from. A refusal rejects. */
 async function partSource(text: string): Promise<string> {
   const reply = await speechSay(text, getLocale());
   if (!reply.id) throw new Error(reply.error ?? "failed");
@@ -156,7 +150,6 @@ export async function playReplySpeech(button: HTMLElement, text: string): Promis
     }
     stopReplySpeech();
   } catch {
-    // Quiet: the button goes back to its speaker and nothing is written into the conversation, which never changes.
     if (current === attempt) stopReplySpeech();
   }
 }

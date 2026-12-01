@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { GUIDE_HEIGHT, GUIDE_WIDTH, fitGuideWindow, releaseGuideWindow, type GuideWindow } from "./guide-window";
 
-/** A window that, maximized, reports itself as the whole screen, as Windows does. */
 function fakeWindow(maximized: boolean) {
   const calls: string[] = [];
   const win: GuideWindow = {
@@ -19,8 +18,6 @@ function fakeWindow(maximized: boolean) {
 }
 
 describe("the guide's window", () => {
-  // Leaving the guide changes nothing about where the window stands or how large it is: a resize on the way into the app
-  // showed the webview's white at the window's edge and made the app a new window.
   test("is the card under the control strip, fixed, and leaving gives back only its resizing, never a size or a place", async () => {
     const root = document.createElement("div");
     const { win, calls } = fakeWindow(true);
@@ -47,8 +44,6 @@ describe("the guide's window", () => {
   });
 
   test("the shell opens a first run's window at the size the guide fixes it at, under the same control strip", () => {
-    // lib.rs `GUIDE_WINDOW` and the page's guide are one size: a window opened at the designed 1280x800 and then made the card
-    // resized under the owner's eyes, and the end of the guide resized it again.
     const shell = readFileSync(resolve(__dirname, "../../src-tauri/src/lib.rs"), "utf8");
     const sized = shell.match(/const GUIDE_WINDOW: \(f64, f64\) = \((\d+)\.0, (\d+)\.0 \+ (\d+)\.0\);/);
     expect(sized).toBeTruthy();
@@ -60,7 +55,6 @@ describe("the guide's window", () => {
   test("the webview's own white is never what shows at the window's edge: the shell paints the window's backdrop with its theme", () => {
     const shell = readFileSync(resolve(__dirname, "../../src-tauri/src/lib.rs"), "utf8");
     const device = readFileSync(resolve(__dirname, "../../src-tauri/src/commands.rs"), "utf8");
-    // when it is created, when the system's theme changes and when the owner's appearance does
     expect(shell).toMatch(/\.background_color\(backdrop\(first_paint\)\)/);
     expect(shell).toMatch(/let window = builder\.build\(\)\?;\s+paint_backdrop\(&window\);/);
     expect(shell).toMatch(/WindowEvent::ThemeChanged\(_\)\)[^}]*paint_backdrop\(&webview\)/);

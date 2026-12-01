@@ -1,5 +1,3 @@
-// The small panels of the calendar: one beside the slot or the event it is about, never over the whole window. A press
-// outside closes one that holds nothing typed; what was typed stays until Cancel or Escape.
 import * as api from "./api";
 import { googleMark, clockRange, skipReason, type CalendarEntry } from "./calendar-view";
 import { describeError, formatClock } from "./format";
@@ -12,7 +10,6 @@ import { dateKey, localDay, openDatePicker } from "./schedule-picker";
 import type { RoutineRun } from "./types";
 import { actionRow, btn, closeMenu, esc, headerCloseButton, ico, iconButton, openMenu, sel, tg, toaster, type Choice } from "./ui";
 
-/** An event as the editor holds it. No id: one that is being made. */
 export interface EventDraft { id?: number; title: string; start: number; end: number; allDay: boolean; notes: string }
 
 interface Panel { el: HTMLElement; close(): void }
@@ -21,18 +18,12 @@ let current: Panel | null = null;
 export const panelOpen = (): boolean => current !== null;
 export function closePanel(): void { current?.close(); }
 
-/**
- * Beside the thing it is about: to its right, or its left where the right has no room, its top level with the thing's and
- * kept inside the window. Where neither side has room it lies over the thing, against the window's edge.
- */
 export function besidePlacement(
   anchor: Pick<DOMRect, "left" | "right" | "top">,
   size: { width: number; height: number },
   viewport: { width: number; height: number; top: number },
   area: { left: number } = { left: 0 },
 ): { left: number; top: number } {
-  // Beside it on the right, else on the left while that stays on the calendar (never over its rail or the sidebar), else
-  // centred over it: a wide event of the day view keeps its time and title in view, and the panel stays inside the grid.
   const gap = 8, right = anchor.right + gap, left = anchor.left - gap - size.width;
   const centred = anchor.left + (anchor.right - anchor.left - size.width) / 2;
   const x = right + size.width <= viewport.width - gap ? right : left >= Math.max(gap, area.left) ? left
@@ -62,7 +53,6 @@ function openPanel(rect: Pick<DOMRect, "left" | "right" | "top">, cls: string, l
       document.removeEventListener("keydown", onKey, true);
       closeMenu();
       el.remove();
-      // A press that went on to something else leaves the focus where it put it.
       if (opener?.isConnected && !pressWentThrough()) opener.focus({ preventScroll: true });
       o.onClose?.();
     },
@@ -91,30 +81,24 @@ const whenDay = (at: number | Date): string => new Date(at).toLocaleDateString(g
 const clockOf = (at: number): string => formatClock(at);
 const momentOf = (day: string, time: string): number => new Date(`${day}T${time}`).getTime();
 
-/** Every quarter of an hour, and the time an event has if it is none of those: a member may have set it to the minute. */
 function timeChoices(current: string, after = ""): Choice[] {
   const times = Array.from({ length: 96 }, (_, n) => `${String(Math.floor(n / 4)).padStart(2, "0")}:${String((n % 4) * 15).padStart(2, "0")}`);
   return [...new Set([...times, current])].filter(time => time > after || time === current).sort().map(time => ({ value: time, label: time }));
 }
 
 export interface EditorOptions {
-  /** The time or the day was changed: what stands in the grid for it follows. */
   onChange?(draft: EventDraft): void;
   onTitle?(title: string): void;
-  /** The core has it. The panel closes when this is done, so that what it draws takes the placeholder's place. */
   onSaved(): void | Promise<void>;
   onClose?(): void;
   reopen?(): void;
   parent?(): void;
-  /** Make it a routine instead: only for something new. */
   onRoutine?(draft: EventDraft): void;
 }
 
-/** The one form of an event: for one being made, from a slot or 建立, and for one being changed. */
 export function openEventEditor(rect: Pick<DOMRect, "left" | "right" | "top">, draft: EventDraft, o: EditorOptions): Panel {
   let title = draft.title, notes = draft.notes, allDay = draft.allDay, saving = false;
   let startDay = dateKey(new Date(draft.start)), startTime = clockOf(draft.start);
-  // An all-day event is over at the midnight after its last date; the form shows that date.
   let endDay = dateKey(new Date(draft.allDay ? Math.max(draft.end - 1, draft.start) : draft.end)), endTime = clockOf(draft.end);
   const first = { title, notes, allDay, startDay, startTime, endDay, endTime };
   const editing = (): boolean => title !== first.title || notes !== first.notes || allDay !== first.allDay
@@ -148,7 +132,6 @@ export function openEventEditor(rect: Pick<DOMRect, "left" | "right" | "top">, d
     o.onChange?.(asDraft());
     if (focus) panel.el.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
   };
-  /** A new start moves the event: it keeps how long it lasts. */
   const moveStart = (day: string, time: string): void => {
     const length = momentOf(endDay, endTime) - momentOf(startDay, startTime);
     const days = (localDay(endDay).getTime() - localDay(startDay).getTime());
@@ -208,7 +191,6 @@ export function openEventEditor(rect: Pick<DOMRect, "left" | "right" | "top">, d
 
 export interface DetailOptions {
   onEdit?(): void;
-  /** The ⋯ of an own event: it holds what destroys it (R-UI-56). */
   onMore?(button: HTMLElement): void;
   onOpenRoutine?(): void;
   onClose?(): void;
@@ -218,7 +200,6 @@ export interface DetailOptions {
   onOff?(): void;
 }
 
-/** What one entry is: its time, notes, who added it or where it comes from, and what can be done with it. */
 export function openEventDetail(rect: Pick<DOMRect, "left" | "right" | "top">, entry: CalendarEntry, o: DetailOptions): Panel {
   const when = entry.rhythm ? entry.timing ?? "" : entry.allDay && entry.end - entry.start > 86_400_000
     ? `${whenDay(entry.start)} – ${whenDay(entry.end - 1)}`
@@ -245,7 +226,6 @@ export function openEventDetail(rect: Pick<DOMRect, "left" | "right" | "top">, e
     (o.onMore ? iconButton("more", t("members.more", { p0: entry.title }), ' data-pop="more" aria-haspopup="menu" aria-expanded="false"') : "") +
     headerCloseButton(t("common.close"), ' data-pop="close"') + `</header>` +
     `${entry.rhythm && entry.routine ? "" : `<p class="au-pop-time">${esc(when)}</p>`}` +
-    // Notes are read whole here, so an address in them is a link (the editor's field keeps them as words to type in).
     (entry.notes ? `<p class="au-pop-notes">${linkedText(entry.notes)}</p>` : "") +
     `<p class="au-pop-from">${from}</p>` +
     runsHTML +

@@ -1,9 +1,3 @@
-"""The app's verdict on finished work, for every kind of thing a routine can be set to make and every ending it judges.
-
-A verdict is the app's own word on work: a wrong one fails a good run ("made nothing" for a reply that held the whole draft) or
-passes an empty one. Each table lists instructions that must and must not make a routine need something, in the four languages
-the owner writes in, with the near misses (a word that names a page or a draft where the work is words in the reply)."""
-
 import pytest
 
 from raphael_core.agent.persona import PHRASES, phrase
@@ -12,9 +6,7 @@ from raphael_core.background.routine_outcome import PRODUCERS, expected, failure
 PAGE = "page"
 DRAFT = "draft"
 
-# (instructions, what a run must make). Each near miss names a page or a draft that is read, checked or said in the reply.
 PAGES = [
-    # English
     ("Make a web page of today's news and show it with show_page.", PAGE),
     ("Create a page that summarises the day", PAGE),
     ("Build an HTML page with the sales chart every Monday", PAGE),
@@ -27,7 +19,6 @@ PAGES = [
     ("Generate an HTML report page", PAGE),
     ("Use update_page to refresh the dashboard", PAGE),
     ("Do not repeat yesterday's items, make a web page", PAGE),
-    # The page is where the result goes.
     ("Write the results to a web page.", PAGE),
     ("Make the report into a page.", PAGE),
     ("Put today's summary on a page I can open.", PAGE),
@@ -51,7 +42,6 @@ PAGES = [
     ("Write a post announcing the new landing page", None),
     ("Check the home page every hour; if it is down, tell me", None),
     ("Read the page and tell me if the price changed", None),
-    # Traditional Chinese
     ("每天早上製作今日新聞的網頁", PAGE),
     ("把今天的銷售整理成網頁並顯示", PAGE),
     ("請做一個頁面顯示今天的待辦", PAGE),
@@ -72,7 +62,6 @@ PAGES = [
     ("檢查官網首頁是否正常，並在對話裡回覆結果", None),
     ("寫一份關於首頁頁面改版的建議給我", None),
     ("寫一篇關於網頁效能的分析，直接回覆我", None),
-    # Simplified Chinese
     ("每天早上制作今日新闻的网页", PAGE),
     ("把销售数据整理成网页并展示", PAGE),
     ("生成一个页面显示今天的待办", PAGE),
@@ -86,7 +75,6 @@ PAGES = [
     ("不要做网页，直接回报", None),
     ("检查官网首页是否正常并直接回复", None),
     ("写一篇关于网页性能的分析直接回复我", None),
-    # Japanese
     ("ニュースをまとめてページを作成する", PAGE),
     ("毎朝、今日のニュースのWebページを作って", PAGE),
     ("レポートページを生成して公開", PAGE),
@@ -106,7 +94,6 @@ PAGES = [
 ]
 
 DRAFTS = [
-    # English
     ("Write an email draft to the client about the delay", DRAFT),
     ("Draft an email to the client about the delay", DRAFT),
     ("Save a draft in Gmail for each unread thread", DRAFT),
@@ -126,7 +113,6 @@ DRAFTS = [
     ("Review the draft email Bob sent and summarise it", None),
     ("Check my email and tell me if I have a draft", None),
     ("Summarise my Gmail drafts folder in the conversation", None),
-    # Traditional Chinese
     ("每天早上先擬好給客戶的郵件草稿", DRAFT),
     ("把 Slack 的回覆先寫成草稿", DRAFT),
     ("幫我把回信寫成草稿", DRAFT),
@@ -134,11 +120,9 @@ DRAFTS = [
     ("不要寫郵件草稿，直接在對話裡告訴我", None),
     ("確認郵件草稿夾裡有沒有舊的草稿", None),
     ("檢查郵件草稿有沒有寄出", None),
-    # Simplified Chinese
     ("每天早上先拟好给客户的邮件草稿", DRAFT),
     ("帮我写一份文章草稿，直接回复", None),
     ("检查邮件草稿夹", None),
-    # Japanese
     ("取引先へのメールの下書きを作って", DRAFT),
     ("返信のメール下書きを用意して", DRAFT),
     ("メールの下書きを保存して", DRAFT),
@@ -183,9 +167,6 @@ def test_a_routine_that_needs_nothing_made_is_judged_on_what_ran():
         assert expected(prompt) is None
 
 
-# --- what the run did -------------------------------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("kind", [PAGE, DRAFT])
 def test_what_a_run_made_is_what_its_tools_say_it_made(kind):
     mine = sorted(PRODUCERS[kind])[0]
@@ -214,11 +195,8 @@ def test_the_tool_that_runs_any_other_tool_of_an_app_counts_when_it_went_through
 
 
 def test_a_read_of_an_app_is_never_what_a_run_made():
-    # `written` holds only calls that changed something; reading a page leaves it empty.
     assert failure("Make a web page of the news", {"notion-fetch"}, None, 1, set()) == "routine_nothing"
 
-
-# --- the words of every judged ending ---------------------------------------------------------------------------------------
 
 JUDGED_PHRASES = ["routine_refused", "routine_nothing", "work_only_words", "work_file_missing", "work_file_unreadable", "work_children_open", "no_answer"]
 
@@ -232,8 +210,6 @@ def test_every_judged_ending_says_what_was_missing_in_every_language(language, n
         assert words != phrase("en", name), f"{language} falls back to English for {name}"
 
 
-# --- no brain failure for what the app judged ------------------------------------------------------------------------------
-
 from raphael_core.agent.history import AgentHistory  # noqa: E402
 from raphael_core.background.service import _APP_ENDINGS, _JUDGED_ENDINGS  # noqa: E402
 
@@ -242,7 +218,6 @@ BRAIN_REASONS = ["usage_limit", "credits", "context_overflow", "model_error", "c
 
 @pytest.mark.parametrize("reason", sorted(_JUDGED_ENDINGS | _APP_ENDINGS) + ["worker_ValueError"])
 async def test_an_ending_that_the_app_judged_records_no_brain_failure(make_rig, conn, reason):
-    """A member asked about the run later reads the turn: a failure recorded for the app's own word is a model error."""
     rig = make_rig()
     history = AgentHistory(conn)
     turn_id = history.add(session_id="s", question="q", route="routine", prefix="", text="", status="running", source="routine")
@@ -272,7 +247,6 @@ from .test_run import rig  # noqa: E402,F401
 
 
 async def test_a_run_remembers_the_tools_of_connected_apps_that_changed_something(rig):  # noqa: F811
-    """`written` is what the judgement of a routine reads: a write that went through, never a read, and kept across a pause."""
     await rig.plugins.connect(look="T0", note="T0")
     rig.resnap()
     assert (await rig.tool("Notes__note", {"text": "x"}, call_id="c2"))["ok"] and rig.run.written == {"note"}
@@ -285,8 +259,6 @@ async def test_a_run_remembers_the_tools_of_connected_apps_that_changed_somethin
     assert rig.run.written == {"note"}, "a continuation written before this was kept leaves what the run was told"
 
 
-# --- a file the work was to leave ---------------------------------------------------------------------------------------------
-
 import os  # noqa: E402
 
 from raphael_core.background import service as background_service  # noqa: E402
@@ -297,7 +269,6 @@ from .test_handoff import setup  # noqa: E402
 
 
 async def made_files(make_rig, tmp_path, condition, make, *, reply="Done."):
-    """Run work whose condition is `condition`; `make(workspace, team, fresh)` leaves its files; the task as it ended."""
     rig = make_rig()
     target, source = setup(rig)
     workspace, team = _team_rig(rig, tmp_path)
@@ -316,7 +287,6 @@ def leave(folder, name, text="Synthetic work"):
     return path
 
 
-# (what the condition says, the name of the file that is left, whether it counts)
 NAMES = [
     ("report.md exists with sources", "report.md", True),
     ("Save the summary as my report.md", "my report.md", True),
@@ -383,22 +353,18 @@ async def test_a_file_named_only_in_the_report_counts_when_the_condition_names_n
 
 @pytest.mark.parametrize("where", ["workspace", "team"])
 async def test_a_huge_folder_beside_the_file_does_not_hide_it(make_rig, tmp_path, monkeypatch, where):
-    """The scan has a budget so that a tree of thousands of files cannot stall the end of a task; it must not be spent on
-    the files whose names are not the one the condition names."""
     monkeypatch.setattr(background_service, "ARTIFACT_SCAN", 5)
 
     def make(workspace, team, fresh):
         folder = workspace if where == "workspace" else team
         fresh(leave(folder, "zzz/plan.txt"))
-        for number in range(12):  # made after it, so this folder is the one touched last, and the scan comes to it first
+        for number in range(12):
             leave(folder, f"aaa/part{number}/file.txt")
     task = await made_files(make_rig, tmp_path, "plan.txt exists", make)
     assert (task.state, task.reason) == ("done", None)
 
 
 async def test_a_run_of_unreadable_files_does_not_hide_the_file_the_report_names(make_rig, tmp_path, monkeypatch):
-    """The newest files being ones this PC cannot read must not use the places kept as evidence, nor the budget of tries
-    (R-WORK-FILE-01), when the condition names no file and the report names the path."""
     from raphael_core.background import tasks
     digest = tasks._artifact_digest
 
@@ -418,7 +384,6 @@ async def test_a_run_of_unreadable_files_does_not_hide_the_file_the_report_names
 
 
 async def test_the_newest_files_being_unreadable_take_none_of_the_places_kept_as_evidence(make_rig, tmp_path, monkeypatch):
-    """R-WORK-FILE-01 (2): a browser's cache this PC cannot read was the newest of the member's files, and took every place."""
     from raphael_core.background import tasks
     digest = tasks._artifact_digest
 
@@ -437,7 +402,6 @@ async def test_the_newest_files_being_unreadable_take_none_of_the_places_kept_as
 
 
 async def test_a_tree_nothing_touched_does_not_use_the_budget_before_the_folder_that_was(make_rig, tmp_path, monkeypatch):
-    """When the condition names no file the scan reads every file it comes to; the folders touched last come first."""
     monkeypatch.setattr(background_service, "ARTIFACT_SCAN", 5)
 
     def make(workspace, team, fresh):
@@ -452,7 +416,6 @@ async def test_a_tree_nothing_touched_does_not_use_the_budget_before_the_folder_
 
 @pytest.mark.parametrize("writes, state", [(True, "done"), (False, "failed")])
 async def test_a_routine_that_wrote_what_it_was_set_to_make_in_a_connected_app_is_done(make_rig, monkeypatch, writes, state):
-    """The run's own record of what a connected app changed reaches the judgement of how it ended."""
     from raphael_core.background import routine_outcome
     from .conftest import turn, use
     from .test_members import ended
@@ -467,8 +430,6 @@ async def test_a_routine_that_wrote_what_it_was_set_to_make_in_a_connected_app_i
 
 
 def test_every_reason_the_background_names_for_a_failed_end_is_the_apps_or_says_its_failure():
-    """A failure seen twice becomes a rule: a reason written into `_conclude` for a failed task records an "unknown" brain failure
-    unless the app's own endings name it, so a new one must be put in the right set or hand `_conclude` its failure."""
     import ast
     from pathlib import Path
     from raphael_core.background import service
@@ -532,8 +493,6 @@ async def test_work_that_did_not_count_says_why_in_the_owners_language(make_rig,
     ("Bを選びます。コストが低く、すでにテスト済みで、公開までの時間も短いです。" * 3, True),
 ])
 async def test_a_reply_that_is_the_work_in_its_words_counts_in_any_language(make_rig, said, counts):
-    """Work whose whole result is words (a plan, a choice with its reasons) used no tool; how much is enough is read in the
-    letters of a language, not in the characters, so that a paragraph of Chinese is as much as a paragraph of English."""
     from raphael_core.agent.speaker import RAPHAEL
     from .test_handoff import args
     rig = make_rig()
@@ -544,7 +503,6 @@ async def test_a_reply_that_is_the_work_in_its_words_counts_in_any_language(make
 
 
 async def test_each_folder_has_its_own_budget_when_the_condition_names_no_file(make_rig, tmp_path, monkeypatch):
-    """The member's folder using up the budget never hides the team's (R-WORK-FILE-01): checked where every file is read."""
     monkeypatch.setattr(background_service, "ARTIFACT_SCAN", 5)
 
     def make(workspace, team, fresh):
@@ -556,7 +514,6 @@ async def test_each_folder_has_its_own_budget_when_the_condition_names_no_file(m
     assert (task.state, task.reason) == ("done", None)
 
 
-# A file the condition names only as what the work reads is no file the work was to leave.
 INPUTS = [
     "Read server.log and write up what failed",
     "Use config.yaml and write down the result",
@@ -593,7 +550,6 @@ async def test_a_file_the_condition_reads_and_one_it_names_to_leave_are_told_apa
 
 
 async def test_a_task_that_does_not_require_a_file_keeps_no_file_as_evidence_and_is_judged_on_what_it_did(make_rig, tmp_path):
-    """The scan runs only for work that must leave a file: a condition that names a log as input changes nothing here."""
     from raphael_core.agent.speaker import RAPHAEL
     from .conftest import call, turn, until
     from .test_handoff import args
@@ -613,7 +569,6 @@ async def test_a_task_that_does_not_require_a_file_keeps_no_file_as_evidence_and
 
 @pytest.mark.parametrize("went_through, kind, ok", [(True, None, True), (False, "tool_error", False), (False, "approval_required", False)])
 async def test_a_tool_of_a_connected_app_is_written_only_when_its_call_went_through(went_through, kind, ok):
-    """`written` is evidence that something was changed: a refused or failed call, or a read, is none."""
     from types import SimpleNamespace
     from raphael_core.background.run import TaskRun
     from raphael_core.background.snapshot import MCP, ToolRef

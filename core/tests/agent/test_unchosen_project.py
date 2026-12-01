@@ -1,12 +1,3 @@
-"""R-FILE-06 (issue 325): a remembered project that is not the member's chosen one is never written, in any permission mode.
-
-The owner adds projects to a list and chooses one for each member in the composer. A write into another remembered project is
-refused in every mode, 全部允許 included, with or without a yes, from any turn or task. Nothing asks for it: a question about
-what is refused anyway is wrong, so the call is T0 and not firm and the tool itself refuses (as for a place of keys). The
-member's work folder wins first (a project inside the chosen one is written), then an unchosen project (refused), then any
-other place outside (asked in 自動, 手動 and 計畫, free in 全部允許, as before). The files are real ones in the test's folder.
-"""
-
 import os
 
 import pytest
@@ -34,24 +25,18 @@ def reach(place, path, member=0):
     return work_area.reach(place.settings, member, str(path), folders_of(place))
 
 
-# --- the decision itself -------------------------------------------------------------------------------------------------
-
-
 def test_the_reach_of_a_path_is_inside_the_work_folder_an_unchosen_project_or_outside(place):
     choose(place)
     assert reach(place, place.project / "sub" / "a.md") == "inside"
     assert reach(place, place.other / "a.md") == "project" and reach(place, place.other) == "project"
     for folder in (place.own, place.team, place.elsewhere, place.home):
         assert reach(place, folder / "a.md") == "outside", folder
-    # With none chosen, the member's own folder and the team's are the work folder and every remembered project is not.
     place.settings.set("member_work_folder", {})
     assert reach(place, place.own / "a.md") == "inside" and reach(place, place.team / "a.md") == "inside"
     assert reach(place, place.project / "a.md") == "project" and reach(place, place.other / "a.md") == "project"
     assert reach(place, place.elsewhere / "a.md") == "outside"
-    # Another member's choice is its own.
     place.settings.set("member_work_folder", {"0": str(place.project)})
     assert reach(place, place.project / "a.md", 3) == "project" and reach(place, place.own / "a.md", 3) == "inside"
-    # Without settings there is no project to be unchosen.
     assert work_area.reach(None, 0, str(place.other / "a.md"), folders_of(place)) == "outside"
     assert work_area.reach(None, 0, str(place.own / "a.md"), folders_of(place)) == "inside"
 
@@ -85,9 +70,6 @@ def test_a_project_that_is_not_on_the_disk_is_still_unchosen_by_its_resolved_nam
     assert reach(place, place.home / "gone-not" / "a.md") == "outside"
 
 
-# --- the owner's file tools ----------------------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("mode", MODES)
 async def test_a_write_into_an_unchosen_project_is_refused_in_every_mode_and_asks_nothing(place, mode):
     choose(place)
@@ -98,7 +80,6 @@ async def test_a_write_into_an_unchosen_project_is_refused_in_every_mode_and_ask
     assert not gate.needs_confirmation(WRITE, target) and not gate.firm_confirmation(WRITE, target)
     refused = await gate.call_plugin(WRITE, target)
     assert refused.kind == REFUSED and work_area.UNCHOSEN_WORDS in refused.text and not (place.other / "a.md").exists()
-    # With the owner's yes for this very change, or from a hub that came with one, it is still refused.
     action = Action(WRITE, target)
     confirmations = Confirmations()
     yes = confirmations.resolve(confirmations.open("s", 1, action, Tier.T3, "en").id, True).approval
@@ -162,7 +143,6 @@ async def test_a_link_inside_the_chosen_project_that_leads_into_an_unchosen_one_
         for approver in ("auto", "user"):
             assert (await write(place, path, approver=approver)).kind == REFUSED
     assert not (place.other / "a.md").exists()
-    # A link from elsewhere is the folder it leads to: here an unchosen project.
     _link_folder(place.home / "shortcut", place.other)
     assert (await write(place, place.home / "shortcut" / "a.md", approver="user")).kind == REFUSED
     assert not (place.other / "a.md").exists()
@@ -186,7 +166,7 @@ async def test_a_relative_name_and_a_tilde_reach_an_unchosen_project_where_they_
 
 async def test_an_unchosen_project_is_refused_from_a_task_with_nobody_to_ask_in_every_mode(place):
     choose(place)
-    token = _CONTEXT.set((("task", 7), False, False, "", False, 0))  # a routine, a phone, Telegram: no card to show
+    token = _CONTEXT.set((("task", 7), False, False, "", False, 0))
     try:
         for mode in MODES:
             place.settings.set("action_mode", mode)
@@ -207,16 +187,13 @@ async def test_allow_all_does_not_write_an_unchosen_project_and_shows_no_card(ma
     assert done["status"] != "confirm" and not target.exists()
 
 
-# --- a command ----------------------------------------------------------------------------------------------------------
-
-
 def project_commands(place):
     project = place.other.as_posix()
     return [f"Set-Content -Path '{project}/a.txt' -Value hello",
             f"echo hi > {project}/out.txt",
             "echo hi >> ../other/out.txt",
             f"Move-Item a.txt {project}/b.txt",
-            f"mv {project}/b.txt moved.txt",  # what moves out of a project changes it too
+            f"mv {project}/b.txt moved.txt",
             f"Remove-Item {project}/a.txt",
             f"cp x.txt {project}/",
             f"cd {project}; echo hi > out.txt",
@@ -288,12 +265,8 @@ def test_the_files_a_command_names_in_an_unchosen_project_are_told_apart_from_th
     assert [os.path.basename(path) for path in outside] == ["b.txt"]
     assert place.hub.shell_outside({"command": command}) == outside
     assert place.hub.shell_reach({"command": "echo c > c.txt"}) == ([], [])
-    # A command that starts in another project names its files there.
     started = place.hub.shell_reach({"command": "echo c > c.txt", "cwd": str(place.other)})
     assert [os.path.basename(path) for path in started[0]] == ["c.txt"] and started[1] == []
-
-
-# --- refused before any question, in every place a question can be asked ---------------------------------------------------
 
 
 def test_the_gate_says_which_calls_are_refused_before_any_question(place):
@@ -305,10 +278,8 @@ def test_the_gate_says_which_calls_are_refused_before_any_question(place):
         assert gate.refused_for_call(WRITE, args(place.other / "a.md")) == work_area.UNCHOSEN_WORDS, mode
         assert gate.refused_for_call(EDIT, {"path": str(place.other / "a.md"), "old_string": "a", "new_string": "b"}) == work_area.UNCHOSEN_WORDS
         assert gate.refused_for_call(EXEC, project_command) == work_area.UNCHOSEN_WORDS, mode
-        # A native command of a CLI brain is judged by the same files it names.
         assert gate.refused_for_call("cli_permission", {"command": project_command["command"]}) == work_area.UNCHOSEN_WORDS
         assert gate.refused_for_call("cli_permission", {"input": {"command": project_command["command"]}}) == work_area.UNCHOSEN_WORDS
-    # What is asked about as before, or not a write, is not refused.
     for call, arguments in ((WRITE, args(place.project / "a.md")), (WRITE, args(place.elsewhere / "a.md")),
                             ("mcp:owner_files/read_file", {"path": str(place.other / "a.md")}),
                             (EXEC, {"command": "echo hi > out.txt"}), (EXEC, outside_command(place)),
@@ -352,7 +323,6 @@ async def test_a_write_into_an_unchosen_project_is_refused_before_the_owner_is_a
     client.chats = [chat("Saving.", ("owner_files__write_file", args(target, "hello\n"))), chat('{"text":"Not saved."}')]
     done = await typed(rig, "Save a note")
     assert done["status"] != "confirm" and not target.exists()
-    # The model is told it is refused, in the words of the rule.
     told = [message["content"] for message in client.chat_calls[-1]["messages"] if message["role"] == "tool"]
     assert any("not chosen for you" in text for text in told), told
 
@@ -368,9 +338,6 @@ async def test_a_command_naming_an_unchosen_project_is_refused_before_the_owner_
     done = await typed(rig, "Save a note")
     assert done["status"] != "confirm" and place.host.execute.await_count == 0
     assert not (place.other / "out.txt").exists()
-
-
-# --- round two: the audit of a refusal in a conversation ---------------------------------------------------------------------
 
 
 async def test_a_refusal_before_any_question_is_audited_as_a_call_that_was_not_made(make_rig, client, conn, place):

@@ -1,21 +1,3 @@
-"""Speech-to-text on the CPU with sherpa-onnx: the engines behind one interface.
-
-`Qwen3AsrEngine` is the one dictation uses unless the user chose another of the catalogue
-(`device.models.LOCAL_STT_MODELS`): `SenseVoiceEngine` is smaller and quicker, `WhisperOnnxEngine`
-runs Breeze-ASR-25 and `WhisperSmallEngine` and `WhisperTurboEngine` OpenAI's Whisper,
-`ParaformerEngine`, `DolphinEngine` and `FireRedAsrEngine` the models of their names. The
-evaluation compares them on the user's own recordings. `create_engine` builds the engine a name
-asks for from the models folder.
-
-Building an engine loads its model, which takes a while, so it is done once; `transcribe` then turns
-one segment of speech (20 seconds at most) into text.
-
-sherpa-onnx ends the whole process, with no exception to catch, when it is given a path that does
-not exist, and when `create_stream` is given hotwords for Qwen3-ASR or SenseVoice. So every engine
-checks its files before it builds the recognizer, and the hints reach the stream through
-`set_option`, never through `create_stream`.
-"""
-
 import logging
 import re
 import threading
@@ -34,8 +16,6 @@ logger = logging.getLogger(__name__)
 
 SAMPLE_RATE = 16_000
 
-# The language Qwen3-ASR is told, by the code of raphael_core.languages (Qwen3-ASR knows all of
-# them, Cantonese included).
 LANGUAGE_NAMES = {
     "zh": "Chinese",
     "yue": "Cantonese",
@@ -52,35 +32,19 @@ LANGUAGE_NAMES = {
     "id": "Indonesian",
 }
 
-# Qwen3-ASR fits its prompt, the audio (about 13 tokens a second) and the text it writes into
-# max_total_len tokens, and cuts off the audio that does not fit. The default of 512 is too little
-# for a 20 second segment with hints.
 _QWEN3_MAX_TOTAL_LEN = 1024
 _QWEN3_MAX_NEW_TOKENS = 384
-# Hints take room in the prompt that the audio then lacks, and time: on the development laptop
-# (4 threads) 20 words added about 0.2 s to a segment of 5 s and 50 words about 0.8 s. So at most 20
-# words, and at most 200 characters in all, or one very long dictionary entry would take the prompt.
 _MAX_HINT_WORDS = 20
 _MAX_HINT_CHARS = 200
-# Qwen3-ASR writes "language Chinese<asr_text>" ahead of the text. sherpa-onnx takes that away, but
-# not when it is all the model wrote (for a short burst of noise, say): the marker is then the text.
 _QWEN3_MARKUP = re.compile(r"(?:language\s+\w+)?<asr_text>|<\|[^|<>]*\|>")
 
 
 class SttEngine(Protocol):
-    """Turns speech into text. `name` is the name of the engine's model in the registry."""
-
     name: str
 
     def transcribe(
         self, samples: np.ndarray, *, hints: Sequence[str] = (), language: str = "auto"
     ) -> str:
-        """The text of `samples`: 1-D float32 in [-1, 1] at 16 kHz, 20 seconds at most.
-
-        `hints` are words (the user's dictionary) the model should lean towards writing as given,
-        and `language` is "auto" or a key of LANGUAGE_NAMES. An engine that cannot use them
-        ignores them. Silence, and no samples at all, give "".
-        """
         ...
 
 
@@ -100,12 +64,6 @@ def _as_samples(samples: np.ndarray) -> np.ndarray:
 
 
 class _SherpaEngine:
-    """What the engines share: a sherpa-onnx recognizer that decodes one segment at a time.
-
-    A subclass names itself, lists the `_files` of its model (relative to the model directory) and
-    builds the recognizer in `_build`.
-    """
-
     name: str
     _files: tuple[str, ...]
 
@@ -114,9 +72,6 @@ class _SherpaEngine:
         _require_files(self.name, model_dir, self._files)
         started = time.perf_counter()
         self._recognizer = self._build(model_dir, num_threads)
-        # sherpa-onnx decodes outside the GIL, so two threads would really be inside the recognizer
-        # together, and nothing promises that it allows that. The dictation worker is one thread,
-        # but a caller such as the evaluation may use several.
         self._lock = threading.Lock()
         logger.info(
             "Loaded %s on %d threads in %.1f s",
@@ -129,12 +84,9 @@ class _SherpaEngine:
         raise NotImplementedError
 
     def _stream_options(self, hints: Sequence[str], language: str) -> dict[str, str]:
-        """What to tell the stream before decoding it. Most engines have no use for hints or a
-        language."""
         return {}
 
     def _text(self, recognized: str) -> str:
-        """The text the recognizer wrote, as the engine gives it."""
         return recognized.strip()
 
     def transcribe(
@@ -142,7 +94,7 @@ class _SherpaEngine:
     ) -> str:
         samples = _as_samples(samples)
         options = self._stream_options(hints, language)
-        if not samples.any():  # no samples, or all of them zero: there is nothing to hear
+        if not samples.any():
             return ""
         with self._lock:
             stream = self._recognizer.create_stream()
@@ -154,18 +106,9 @@ class _SherpaEngine:
 
 
 def _hotwords(hints: Sequence[str]) -> str:
-    """`hints` as the comma-separated list that sherpa-onnx takes for Qwen3-ASR.
-
-    A comma inside a hint would end a word there for sherpa-onnx too, so the hint is split at it.
-    Empty words are dropped. The words are taken in order until there are _MAX_HINT_WORDS of them.
-    A word that would take the list past _MAX_HINT_CHARS characters (commas included) is skipped,
-    and the later words are still tried, so one very long entry does not block the rest. The
-    dictation service puts the words the user chose first and the learned ones after, so a full
-    list loses the oldest learned words first.
-    """
     words = [word.strip() for hint in hints for word in hint.split(",")]
     kept: list[str] = []
-    length = -1  # the length of ",".join(kept); the first word has no comma before it
+    length = -1
     for word in filter(None, words):
         if len(kept) == _MAX_HINT_WORDS:
             break
@@ -177,8 +120,6 @@ def _hotwords(hints: Sequence[str]) -> str:
 
 
 class Qwen3AsrEngine(_SherpaEngine):
-    """Qwen3-ASR 0.6B, int8. Uses the hints and the language."""
-
     name = "qwen3-asr"
     _files = (
         "conv_frontend.onnx",
@@ -218,8 +159,6 @@ class Qwen3AsrEngine(_SherpaEngine):
 
 
 class SenseVoiceEngine(_SherpaEngine):
-    """SenseVoice-Small, int8. Finds the language itself and ignores the hints."""
-
     name = "sensevoice"
     _files = ("model.int8.onnx", "tokens.txt")
 
@@ -235,10 +174,6 @@ class SenseVoiceEngine(_SherpaEngine):
 
 
 class _Whisper(_SherpaEngine):
-    """Whisper in sherpa-onnx's int8 form: `<prefix>-encoder.int8.onnx`, `<prefix>-decoder.int8.onnx`
-    and `<prefix>-tokens.txt`. The language is fixed when the recognizer is built ("" finds it out
-    for each segment). The engines take neither hints nor a language."""
-
     _prefix: str
     _language: str
 
@@ -254,8 +189,6 @@ class _Whisper(_SherpaEngine):
 
 
 class WhisperOnnxEngine(_Whisper):
-    """Breeze-ASR-25, MediaTek's Whisper for Taiwanese Mandarin."""
-
     name = "breeze-asr-25"
     _prefix = "breeze-asr-25-half"
     _language = "zh"
@@ -267,8 +200,6 @@ class WhisperOnnxEngine(_Whisper):
 
 
 class WhisperSmallEngine(_Whisper):
-    """Whisper Small (multilingual)."""
-
     name = "whisper-small"
     _prefix = "small"
     _language = ""
@@ -276,8 +207,6 @@ class WhisperSmallEngine(_Whisper):
 
 
 class WhisperTurboEngine(_Whisper):
-    """Whisper Large-v3 Turbo (multilingual)."""
-
     name = "whisper-turbo"
     _prefix = "turbo"
     _language = ""
@@ -285,8 +214,6 @@ class WhisperTurboEngine(_Whisper):
 
 
 class ParaformerEngine(_SherpaEngine):
-    """Paraformer-large for Mandarin, int8. Ignores the hints."""
-
     name = "paraformer-zh"
     _files = ("model.int8.onnx", "tokens.txt")
 
@@ -300,9 +227,6 @@ class ParaformerEngine(_SherpaEngine):
 
 
 class DolphinEngine(_SherpaEngine):
-    """Dolphin Small, a CTC model for forty languages and many Chinese dialects, int8. Finds the
-    language itself and ignores the hints."""
-
     name = "dolphin-small"
     _files = ("model.int8.onnx", "tokens.txt")
 
@@ -316,8 +240,6 @@ class DolphinEngine(_SherpaEngine):
 
 
 class FireRedAsrEngine(_SherpaEngine):
-    """FireRedASR-AED-L for Mandarin and English, int8. Ignores the hints."""
-
     name = "fire-red-asr"
     _files = ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt")
 
@@ -347,10 +269,6 @@ _ENGINES: dict[str, type[_SherpaEngine]] = {
 
 
 def create_engine(name: str, models: ModelManager, num_threads: int = 4) -> SttEngine:
-    """The engine called `name`, loaded from its model in `models`.
-
-    ValueError if there is no such engine; FileNotFoundError if its model is not downloaded.
-    """
     try:
         engine = _ENGINES[name]
     except KeyError:
@@ -359,13 +277,6 @@ def create_engine(name: str, models: ModelManager, num_threads: int = 4) -> SttE
 
 
 def _resample(samples: np.ndarray, rate: int) -> np.ndarray:
-    """`samples` recorded at `rate` Hz, as 16 kHz samples.
-
-    The Fourier method: the spectrum is cut off at the new rate's Nyquist frequency (or padded out
-    with zeros, going up) and transformed back. Taking every n-th sample instead would fold what is
-    above 8 kHz down into the speech. The transform treats the clip as if it went on repeating, so
-    an end that is loud rings a little at the other end.
-    """
     count = round(samples.size * SAMPLE_RATE / rate)
     if samples.size == 0 or count == 0:
         return np.zeros(count, dtype=np.float32)
@@ -378,12 +289,6 @@ def _resample(samples: np.ndarray, rate: int) -> np.ndarray:
 
 
 def read_wav(path: Path) -> np.ndarray:
-    """A 16-bit PCM mono WAV file as float32 samples in [-1, 1] at 16 kHz.
-
-    A file at another sample rate is resampled; some of the test recordings that come with the
-    models are at 44.1 kHz. ValueError for anything else that is not 16-bit PCM mono: stereo, other
-    sample widths, float or compressed audio, a file that is not a WAV at all.
-    """
     try:
         with wave.open(str(path), "rb") as reader:
             channels = reader.getnchannels()

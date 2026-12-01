@@ -1,5 +1,3 @@
-"""Hostile filesystem and delayed permission changes, using only temporary data."""
-
 import os
 from pathlib import Path
 from unittest.mock import AsyncMock

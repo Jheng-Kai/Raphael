@@ -1,7 +1,3 @@
-"""Tests for the worker process as the core keeps it: starting it, a worker that dies or hangs, the
-crashes that switch it off, and its idle end. The workers here are small real programs (a few lines
-of Python, not the real worker), so the processes, pipes and kills are the real ones."""
-
 import asyncio
 import gc
 import logging
@@ -72,7 +68,6 @@ for line in sys.stdin:
 
 
 def connector(*modes):
-    """`connect` for a WorkerHost: each start runs the next mode (the last one repeats)."""
     queue = list(modes)
 
     async def connect():
@@ -99,7 +94,7 @@ async def hosts():
         return host
 
     yield make
-    for host in made:  # ends every worker a test left running
+    for host in made:
         await host.aclose()
 
 
@@ -118,7 +113,7 @@ async def test_a_worker_is_started_for_the_first_task_and_kept_for_the_next(host
     assert first["status"] == "done" and host.running is True
     pid = host.pid
     await run_once(host, rig)
-    assert host.pid == pid  # the same process
+    assert host.pid == pid
     await host.aclose()
     assert host.running is False
 
@@ -128,7 +123,7 @@ async def test_the_worker_has_a_lower_priority_and_no_window(hosts, rig):
         pytest.skip("Windows priority classes")
     host = hosts("priority")
     reply = await run_once(host, rig)
-    assert int(reply["final"]) == 0x4000  # BELOW_NORMAL_PRIORITY_CLASS
+    assert int(reply["final"]) == 0x4000
     await host.aclose()
 
 
@@ -164,7 +159,7 @@ def test_the_environment_of_the_worker_leaves_out_what_looks_like_a_key():
 def test_the_worker_is_this_executable_with_the_worker_flag(monkeypatch):
     assert worker_command() == [sys.executable, "-m", "raphael_core", "--worker"]
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    assert worker_command() == [sys.executable, "--worker"]  # the frozen executable runs itself
+    assert worker_command() == [sys.executable, "--worker"]
 
 
 async def test_a_worker_that_dies_with_a_task_is_a_crash_and_the_task_is_not_started_again(hosts, rig):
@@ -172,7 +167,6 @@ async def test_a_worker_that_dies_with_a_task_is_a_crash_and_the_task_is_not_sta
     with pytest.raises(WorkerCrashed):
         await run_once(host, rig)
     assert not host.disabled
-    # The next task finds a new worker; the one that died took its task with it.
     assert (await run_once(host, rig))["status"] == "done"
     await host.aclose()
 
@@ -195,7 +189,7 @@ async def test_crashes_far_apart_do_not_add_up(hosts, rig):
     for _ in range(6):
         with pytest.raises(WorkerCrashed):
             await run_once(host, rig)
-        now[0] += 400  # two crashes within the window at most
+        now[0] += 400
     assert host.disabled is False
 
 
@@ -207,8 +201,8 @@ async def test_a_worker_that_does_not_stop_when_told_to_is_ended_after_the_grace
     host.cancel(rig.run)
     with pytest.raises(WorkerStopped):
         await asyncio.wait_for(waiting, 10)
-    assert not host.disabled  # ending a worker that was told to stop is no crash
-    assert (await run_once(host, rig))["status"] == "done"  # and a new one takes the next task
+    assert not host.disabled
+    assert (await run_once(host, rig))["status"] == "done"
     await host.aclose()
 
 
@@ -225,7 +219,6 @@ async def test_a_task_that_ran_out_of_time_is_ended_with_its_worker(hosts, rig):
 
 
 def test_a_worker_is_given_a_minute_to_say_hello():
-    # It starts below normal priority: on a busy machine that takes a while.
     assert HELLO_TIMEOUT_S == 60.0
     assert WorkerHost().start_s == HELLO_TIMEOUT_S
     assert WorkerHost(hello_timeout_s=3.0).start_s == 3.0
@@ -237,15 +230,11 @@ async def test_a_worker_that_never_says_hello_is_unavailable_and_counts_as_a_cra
         assert not host.disabled
         with pytest.raises(WorkerUnavailable):
             await run_once(host, rig)
-    assert host.disabled  # it will not be started for a fourth time
+    assert host.disabled
     await host.aclose()
 
 
 class Starts:
-    """`connect` for a WorkerHost: real worker processes of one mode, kept so that a test can look
-    at them. With `gate`, a start waits for it after the process is there, before it is handed
-    over: a start that is still under way."""
-
     def __init__(self, mode, gate=None):
         self.mode = mode
         self.gate = gate
@@ -259,7 +248,6 @@ class Starts:
         return link
 
     async def ended(self, timeout=5.0):
-        """Whether every worker that was started has ended within `timeout` seconds."""
         try:
             await asyncio.wait_for(
                 asyncio.gather(*(link.process.wait() for link in self.links)), timeout
@@ -270,18 +258,16 @@ class Starts:
 
 
 async def test_a_start_that_is_cancelled_during_the_hello_ends_the_worker_at_once(rig):
-    # The core closes, or the task's time is up, while the worker is still saying hello (it may
-    # take a minute): the worker is ended there and then, not left behind until the core exits.
     starts = Starts("never_hello")
     host = WorkerHost(connect=starts, hello_timeout_s=60.0, grace_s=0.3)
     running = asyncio.ensure_future(run_once(host, rig))
     await until(lambda: starts.links)
-    await asyncio.sleep(0.2)  # in the hello
+    await asyncio.sleep(0.2)
     running.cancel()
     with pytest.raises(asyncio.CancelledError):
         await running
     assert await starts.ended()
-    assert not host.running and host._crashes == []  # being cancelled is no crash
+    assert not host.running and host._crashes == []
     await host.aclose()
 
 
@@ -292,7 +278,7 @@ async def test_a_task_the_user_stops_during_the_hello_ends_the_starting_worker(r
     await until(lambda: starts.links)
     await asyncio.sleep(0.2)
     host.cancel(rig.run)
-    with pytest.raises(WorkerStopped):  # stopped, as a task that was cancelled is
+    with pytest.raises(WorkerStopped):
         await asyncio.wait_for(running, 5)
     assert await starts.ended()
     assert host._crashes == [] and not host.disabled
@@ -304,7 +290,7 @@ async def test_a_task_stopped_while_its_worker_is_being_started_ends_that_worker
     starts = Starts("done", gate=gate)
     host = WorkerHost(connect=starts, hello_timeout_s=60.0, grace_s=0.3)
     running = asyncio.ensure_future(run_once(host, rig))
-    await until(lambda: starts.links)  # the process is there; the start is not over
+    await until(lambda: starts.links)
     host.cancel(rig.run)
     gate.set()
     with pytest.raises(WorkerStopped):
@@ -323,7 +309,7 @@ async def test_closing_the_host_during_the_hello_ends_the_starting_worker(rig):
     await asyncio.wait_for(host.aclose(), 10)
     with pytest.raises(WorkerStopped):
         await asyncio.wait_for(running, 5)
-    assert await starts.ended(timeout=0.5)  # aclose returned once it was over
+    assert await starts.ended(timeout=0.5)
     assert not host.running
 
 
@@ -354,7 +340,7 @@ async def test_a_worker_with_a_task_is_not_ended_for_idling(hosts, rig):
     waiting = asyncio.ensure_future(run_once(host, rig))
     await until(lambda: host.running, timeout=WORKER_HELLO_S)
     await asyncio.sleep(0.6)
-    assert host.running  # a task is under way: that is not idle
+    assert host.running
     host.kill()
     with pytest.raises(WorkerCrashed):
         await asyncio.wait_for(waiting, 10)
@@ -378,7 +364,6 @@ async def test_closing_the_host_ends_the_worker_and_is_safe_twice(hosts, rig):
     await host.aclose()
     assert host.running is False
     with pytest.raises(WorkerUnavailable):
-        # a closed host starts nothing new... and the one that ended is no worker
         host._disabled = True
         await run_once(host, rig)
 
@@ -387,16 +372,11 @@ async def test_closing_the_host_ends_the_worker_and_is_safe_twice(hosts, rig):
 async def test_the_real_worker_process_starts_and_answers_a_task(rig):
     host = WorkerHost()
     rig.client.replies = []
-    # A task whose first model call the TaskRun refuses (the task is already cancelled): the real
-    # worker is started, says hello, is asked for the task and ends it as cancelled.
     rig.run.cancel()
     spec = {**SPEC, "task_id": rig.task_id, "system": "S", "user": "U"}
     reply = await host.run(rig.run, spec)
     assert (reply["status"], reply["kind"]) == ("cancelled", "cancelled")
     await host.aclose()
-
-
-# --- the module, the pipes, the environment -------------------------------------------------------
 
 
 def test_the_host_module_defines_each_name_once():
@@ -443,7 +423,7 @@ async def test_stopping_a_process_waits_for_its_stdin_pipe_to_finish_closing():
             await closed.wait()
 
     async def exited():
-        return 0  # A process may exit before its Proactor pipe callbacks finish.
+        return 0
 
     link = ProcessLink(SimpleNamespace(stdin=Stdin(), wait=exited))
     stop = asyncio.create_task(link.stop())
@@ -541,7 +521,7 @@ async def test_a_log_line_longer_than_the_limit_is_dropped_and_the_pipe_keeps_dr
     monkeypatch.setattr(module, "LINE_LIMIT", 1024)
     host = hosts("bigerr")
     with caplog.at_level(logging.INFO, logger="raphael_core.background.host"):
-        reply = await asyncio.wait_for(run_once(host, rig), 15)  # a stalled pipe would hang here
+        reply = await asyncio.wait_for(run_once(host, rig), 15)
         await host.aclose()
     assert reply["status"] == "done"
     assert "after the big line" in " ".join(r.getMessage() for r in caplog.records)

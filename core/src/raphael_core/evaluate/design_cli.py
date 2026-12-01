@@ -1,5 +1,3 @@
-"""Subscription-only, read-only image review through installed CLIs."""
-
 import asyncio
 import json
 import os
@@ -21,7 +19,6 @@ REVIEW_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["
 
 
 def subscription_environment(environ=None):
-    """Keep subscription login, never API keys, custom API endpoints or provider switches."""
     return {key: value for key, value in (os.environ if environ is None else environ).items()
             if key == "CLAUDE_CODE_OAUTH_TOKEN" or not (re.search(r"API_KEY|AUTH_TOKEN|BASE_URL|API_BASE|API_KEY_HELPER", key, re.I)
                     or key.startswith(("CLAUDE_CODE_USE_", "CLAUDECODE")) or "openrouter" in value.lower())}
@@ -30,7 +27,6 @@ def subscription_environment(environ=None):
 def default_model(brain):
     if brain == "claude":
         return "sonnet"
-    # Reuse only the owner's model choice; ignore all provider/tool configuration.
     from ..native_journeys import native_codex_model
     return native_codex_model().removeprefix("cli:codex:")
 
@@ -65,7 +61,6 @@ class CliReviewer:
                 private.write("auth.json", json.dumps({"auth_mode": "chatgpt", "tokens": tokens, "last_refresh": source.get("last_refresh")}))
                 environ["CODEX_HOME"] = str(private.path)
             child = Child(command, environ=environ, cwd=str(cwd))
-            # Judge artifacts retain only a redacted, bounded diagnostic tail.
             child.stderr_tail = b""
             async with asyncio.timeout(self.timeout):
                 await child.start()
@@ -99,8 +94,6 @@ class CliReviewer:
             code, text, stderr = await self.execute([*self.command, "-c", 'cli_auth_credentials_store="file"', "login", "status"], "", Path.cwd())
             logged_in = not code and "using ChatGPT" in text + stderr
             if not logged_in:
-                # Restricted shells may read auth.json while the CLI cannot read its original directory.
-                # Borrow access only; never refresh a copy and invalidate the owner's rotating credentials.
                 self.isolated_auth = True
                 code, text, stderr = await self.execute([*self.command, "-c", 'cli_auth_credentials_store="file"', "login", "status"], "", Path.cwd())
                 logged_in = not code and "using ChatGPT" in text + stderr

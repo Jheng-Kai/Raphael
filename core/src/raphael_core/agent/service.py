@@ -1,122 +1,3 @@
-"""The voice assistant as RPC methods: `agent.ask`, `agent.confirm`, `agent.cancel` and the history.
-
-A request travels like this. The app records the user with `dictation.start {purpose: "agent"}`,
-gets the transcript from `dictation.stop`, and sends it with `agent.ask {session_id, text,
-ui_language, target_app}`. The router (Jev, and the language model when Jev fails or is unsure;
-`routing`) says what it is:
-
-- a command runs at once if it is T0 or T1 (`commands`, `policy`) and Raphael says 《了。》: every
-  command for this computer is T1, copying to the clipboard too. A command at T2 or T3, if one is
-  ever added, does not run: the answer is a question for a yes or a no (`status: "confirm"`),
-  which `agent.confirm` answers within 30 seconds;
-- the command `open` opens a web page, an app or a page of the Windows settings, and what it opens
-  is found with no list of sites (`opening`): a domain said outright, a settings page named with
-  the word for settings, an app of the Start menu, a name that opened before (`targets`), a
-  settings page by its name, and only then one call to the language model, which names the site,
-  the app or the search; what it names is checked as strictly as the rest, and learned when it
-  opened. It runs only from the user's own request, never from what a service or the web returned;
-- an answer looks up what it needs, together (`tools`: the weather, a web search, the time), and one
-  call to the language model words it (`answers`); a discussion and small talk are worded the same
-  way, with no lookup. Every one of them reads the one continuous conversation
-  (`memory.conversation`): the summary of the earlier turns and the latest turns as they were said
-  (a discussion all the turns after the summary, an answer and small talk the last few);
-- with a memory (`raphael_core.memory`), every answer also reads the memory files as they are when
-  the turn begins, and its reply may edit them (`memory_update`, T1: at once, with no yes), as when
-  the owner asks it to remember or forget something, or corrects it: Raphael then says 《了。已記下。》
-  (the reply's `notice`, which the overlay shows after the line). What a reply writes after it was
-  shown what the web or a connected service returned goes in marked as unconfirmed, and changes
-  nothing else. The reply may also ask to search the past turns (`history_search`, T0) before it
-  answers, which it then does with what was found. A request to remember that the router took for
-  a task or a command is answered as small talk, where the file is edited; an unclear request goes
-  to the narrated harness, which can edit it too;
-- when the user has connected plugins (`integrations`), an answer may use the tools that are on:
-  one call to the language model picks the tools it needs from those alone (`plugins`), the
-  program makes the calls, and the results are given to the call that words the answer as data,
-  not instructions. A tool that is on runs at once (`integrations.service.ON_TIER`, T1); a hub
-  that gives a tool a higher tier (the tests' do) makes its call a question for a yes or a no
-  like a command at that tier, one to a turn, made when the yes comes. Every call of a tool goes
-  through the one gate (`gate`), the worker's too. A tool that is off is never offered, and a
-  model that takes no tools (`plugins.ToolSupport`) leaves the plugins out of the request;
-- before a call of a plugin's tool that its server does not say only reads, the owner's safety
-  rules are read (`safety`, through the gate's `screen`, one paid call to Jev when there are
-  rules): a rule that forbids it is a 否 reply that names the rule, with nothing done; one that asks
-  makes it a question for a yes or a no (that names the rule) even at T1; one that allows it
-  changes nothing that is built in (a T2 tool still asks). A judge that fails counts as one that
-  asks. The commands for this computer are not judged (see `safety`);
-- a task done by operating an app on the screen (`operate`) is a run on the owner's desktop
-  (`raphael_core.computer`), and only for a request made at this computer, spoken or typed: the
-  model looks at the app's window and acts one step at a time through the shell, asking the owner
-  before it uses an app for the first time and before every step that sends, deletes or buys. Its
-  questions are the replies of `agent.ask` and `agent.confirm` like any other, so one turn can ask
-  several in a row (`agent.confirm {id, approved, always}`, `always` for 「一律允許」), and its
-  steps are the turn's. A run reads the conversation as a quick answer does (the summary, the last
-  turns) and the memory's index, as data, but never writes a note: what it saw on the screen is
-  untrusted;
-- a task for the background (`delegate`: several steps, or a connected service) is handed to the
-  background worker (`raphael_core.background`) and answered at once with 《了。》; the worker does
-  it step by step through the same gate, and reports on the overlay when it is done;
-- a voice request the router cannot place, or could not route, goes to the narrated harness
-  with the conversation, just as a typed request does. Routing and answering together have a
-  45-second deadline while the overlay waits; an empty request gets a fixed negative reply.
-
-Whatever goes wrong is answered, never raised: no key, the monthly limit reached, no network, a
-model that fails each get a short 否 reason in the user's language, and the commands still work (a
-list of words finds them, `local`). Every paid call is written to the spend with the purpose
-"agent". Every turn is written to the history (`agent.history.list`, `agent.history.search`,
-`agent.history.clear`), with
-its steps (`steps`): each lookup, plugin call and command it made, how it ended, how long it took
-and, when it failed, why in one word. `agent.history.list` gives each turn its steps and, for a turn
-that handed a task to the worker, the task and the worker's steps, so the app can show what happened
-between the question and the answer. `agent.history.search {query, limit}` finds the answered turns
-that hold the words in the whole history (the search of the memory, `AgentHistory.search`), and
-gives them in the same shape. `agent.turn {turn_id}` tells the app a turn was written or
-completed. `agent.ask` takes an optional `source`, where the request came from ("voice", the
-default; "app", typed in the conversation page of the app; or a chat app such as "telegram"), and
-`destination: "quick"` (Alt+Space) for the quick model: Raphael keeps one conversation, and a quick
-question is written to it like any other, answered the quick way (`_read_settings`).
-
-The services of the tools (`raphael_core.services`, chosen by the owner) come in three ways. A web
-search uses the search service chosen: "openrouter" as before, or a search engine whose results the
-answer words (its step says which, in `detail`, never what was searched). An http(s) address in the
-owner's own request (typed, spoken, or sent from a chat app) is read with the page reader chosen
-before an answer, a discussion or small talk is worded, and addresses returned by tools stay out of the fast tier. And `agent.ask` takes `attachments`,
-the images and PDFs the owner handed over (`services.attachments`, `from_wire`; a list that cannot
-be taken fails the request as a bad request, with its kind in the error's data): the images go to
-the vision model together, with the question, and each PDF is read by the PDF service chosen; what
-they hold is data for the call that words the answer. A request of only files (no words) asks
-「看這個」 in the language of the conversation (`ui_language` is the window's: it picks the words the app draws
-and reaches no model). The files are kept in memory for the turn, and for the
-task when the request is handed to the background worker: never in the database, on disk or in a
-log. The history keeps their names and types (`attachments: [{name, mime}]` of a turn), for the
-conversation view. A request routed to `operate` or to a command makes nothing of them.
-
-The members of the owner's team (`raphael_core.members`) are a parameter of all this, not a path of
-their own (`speaker.Speaker`). `agent.ask` takes `member_id` (0, Raphael, by default): a message
-typed in the app or a chat connection is answered by the same narrated harness, gate and worker,
-as the chosen speaker: its persona, model, conversation and memory. Every speaker has the same
-tools, team administration included (the owner confirms its changes). Desktop operations require the owner's local presence.
-The voice alone may use the fast router, with recent conversation included. The team tools (`team`)
-let any assistant ask any other (`ask_member`), and add a member at the owner's request
-(`create_member`, 《了。已建立「…」。》). The one asked answers through `answer_for`, as itself and
-never on the desktop, within a chain at most two deep and with no cycle (`Speaker.can_ask`); the
-exchange is kept in both members' records: the asker keeps the receipt and the respondent keeps the question and answer in its own thread. Nobody waits at the overlay for such an answer, so
-when one of its calls needs a yes (a tier, or a safety rule that asks) none of its calls is made
-there: the request goes to the background as a task of the one asked (`ask_in_background`), which
-stops at that call with a question waiting in that thread, answered in the app alone (the
-background's waiting question), and the one asked says back that it waits there. Adding a member is
-judged by the safety rules like a plugin's tool (`create_member`): a rule may forbid it or have it
-asked about first. `agent.history.list` and `agent.history.search` take `member_id` too, and read
-that thread alone; `agent.turn` names the thread of the turn (`member_id`).
-
-`agent.cancel {session_id}` ends a request that is still being thought about and denies the
-question that session is waiting on, and stops its run on the desktop. A new request replaces the
-questions that wait in its conversation, and any run.
-
-Threads: this runs on the event loop, which owns the database. The device actions (a key, a page, the
-clipboard, PowerShell) run on worker threads. Nothing here logs what the user said, what Raphael
-answered, a city or a key: only routes, kinds, latencies and costs.
-"""
-
 from raphael_core.ui_words import ui_word, with_ui_words
 import asyncio
 import contextlib
@@ -310,40 +191,23 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 HISTORY_DEFAULT_LIMIT = 50
-# A session agent.cancel named is remembered this long: its request may still be on its way (Esc
-# and the request can cross on the pipe), and it is then answered as cancelled, with nothing run.
 CANCELLED_MEMORY_S = 60.0
 HISTORY_MAX_LIMIT = 200
-# The search of the conversation page: how many turns it gives, by default and at most, and the
-# longest words it takes.
-# The words the owner typed that the arrow keys of a composer walk back through: how many, by default and at most.
 HISTORY_SENT_DEFAULT_LIMIT = 50
 HISTORY_SENT_MAX_LIMIT = 200
-# Where a request may come from: a short lower-case word ("voice", "app", "telegram").
 _SOURCE = re.compile(r"[a-z]{1,20}")
-# A question typed in the app's conversation page: asked at this computer, like a spoken one.
 TYPED = "app"
-# The session of the turn that goes on from the answer to a new member's first card (`begin_setup`).
 SETUP_PREFIX = "setup-"
-# The source of a turn that carries on a task whose connector cards were connected (`resume_turn`).
 RESUMED = "connector"
-# The sources of a turn a member starts with its own words and no message of the owner's: its first greeting, and what it
-# says to a reaction of the owner's to one of its replies, if it says anything (`_ask_about_reaction`).
 _NO_OWNER_WORDS = ("greeting", "reaction")
-# The sources of the requests made at this computer: a new one replaces every question that waits.
 _QUICK_SOURCES = (VOICE, "overlay")
 _AT_THIS_COMPUTER = frozenset({*_QUICK_SOURCES, TYPED})
-# Private owner management has the same offer across authenticated chat transports.
 _OWNER_CHAT_SOURCES = _AT_THIS_COMPUTER | {"telegram", "slack", "discord", RESUMED}
-# What the owner writes in a conversation with a member: typed in the app, or sent from a messaging chat.
 _PLATFORMS = frozenset({"telegram", "slack", "discord"})
 _OWNER_TEXT_SOURCES = _PLATFORMS | {TYPED}
 
 
 def owner_words_language(history, *, member_id: int, conversation_id: int | None, profile: str = "") -> str | None:
-    """The language of the owner's latest words in a conversation with a member, as the words say it firmly (a message of
-    one English word says nothing of it), else of the member's own profile; None when no words say it. What a member says
-    while it works is held to this (R-LANG-05), in a turn and in the task a turn handed on."""
     try:
         earlier = history.list(limit=12, member_id=member_id, conversation_id=conversation_id)
     except sqlite3.Error:
@@ -354,33 +218,17 @@ def owner_words_language(history, *, member_id: int, conversation_id: int | None
     return detect_language(profile, firm=True)
 
 
-# Routing and answering share this deadline while the voice overlay waits. A turn said into a conversation is not
-# waited on there, and has the time a typed one has: a brain thinking hard takes minutes, and the composer can stop it.
 VOICE_TURN_TIMEOUT_S = 180.0
-# The statuses of a turn that ended with a denial or a question that ran out: they are not answered back,
-# as the owner knows (a "no", an Esc) or was not there.
 _UNSPOKEN = ("denied", "expired", "cancelled")
-# How much of what a reading gave back (a held reading, after the owner's yes) the model is shown.
 _READ_CHARS = 6000
-# How much of a failed change's own words the member is told on a card of several.
 _FAILURE_CHARS = 600
-# Route classification retained for callers; all routes now share the full-history
-# and selected half-window context policy.
 _FULL_CONTEXT_ROUTES = ("discuss",)
-# A connection to a plugin's server that nobody uses is closed after this long.
 PLUGIN_IDLE_S = 120.0
 _DAY_MS = 86_400_000
-# The most addresses of the owner's request that are read before the answer.
-# How much of what a call is given a permission card says, in characters (the overlay's question keeps its short line).
 CARD_PREVIEW_CHARS = 240
-# What a request of only files asks, in the language of the conversation (`_chat_language`), never the interface's: it
-# is the owner's message the model reads.
 _LOOK_AT_THIS = with_ui_words({"zh-TW": "看這個", "en": "Look at this", "ja": "これを見て"})
-# The routes that word a reply, which read the pages and the files of the request first.
 _READING_ROUTES = ("answer", "discuss", "chat")
-# The routes that give an answer a later "copy that" can copy. Small talk ("不客氣。") is none.
 _ANSWER_ROUTES = ("answer", "discuss")
-# What Raphael says (a phrase of persona.Phrases) after a confirmed action; none says only 了.
 _DONE_PHRASE = {"copy_text": "copied"}
 _QUOTES = (
     re.compile(r"「([^」]+)」"),
@@ -391,10 +239,6 @@ _QUOTES = (
 
 
 class _Silent(dict):
-    """The reply of `agent.ask` or `agent.confirm` that is not answered back: the owner's own
-    "no" or Esc, a question that ran out, a run that was stopped. It is an ordinary
-    dict on the wire; empty completed replies carry a silent marker for the native controller."""
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if self.get("status") == "done" and not str(self.get("text", "")).strip():
@@ -402,7 +246,6 @@ class _Silent(dict):
 
 
 def _sent_file(text: str) -> str:
-    """A file a member sent in a media message, as a reaction's note names it: its name and type, or "" for anything else."""
     try:
         file = json.loads(text).get("attachment")
     except (ValueError, AttributeError):
@@ -421,7 +264,6 @@ def _steered_words(ask) -> str:
 
 
 def _plugin_outcome(result: PluginResult) -> str:
-    """How a call of a plugin's tool ended, in the words of the steps and the audit."""
     if result.ok:
         return "ok"
     if result.kind == "timeout":
@@ -434,7 +276,6 @@ def _plugin_outcome(result: PluginResult) -> str:
 
 
 def _unmade(call: PlannedCall) -> ToolResult:
-    """The result for a call that was not made because the turn can ask about one only."""
     return ToolResult(_label(call), False, None, "not_made")
 
 
@@ -443,21 +284,14 @@ def _label(call: PlannedCall) -> str:
 
 
 def _tool_result(call: PlannedCall, outcome: PluginResult) -> ToolResult:
-    """What a plugin's tool answered, as the answer is shown it: data that nobody vetted. A tool
-    that said it failed has its words kept, since they tell what went wrong; the failures of the
-    call itself have a kind only."""
     if outcome.ok:
         data = {"content": outcome.text, "cut_short": outcome.truncated}
         if outcome.kind in NON_ACTION_RESULTS:
             data["status"] = outcome.kind
         return ToolResult(_label(call), True, data, untrusted=True, blocks=outcome.blocks)
     if outcome.kind in SAID_WHOLE and outcome.text:
-        # The core's own words (the shape that fits, `shape_problem`; a tool held, integrations/service.py): shown whole,
-        # never cut as a service's are.
         return ToolResult(_label(call), False, None, outcome.kind, instruction=outcome.text)
     if outcome.text:
-        # Not written down here: every loop that reads this result notes its failure once (`tool_failure`), and noting
-        # it here too made each failed call two lines of the log and two of self_check's last ten.
         failure = classify({"message": outcome.text, "kind": outcome.kind if outcome.kind != "tool_error" else None},
                            record=False)
         return ToolResult(
@@ -468,7 +302,6 @@ def _tool_result(call: PlannedCall, outcome: PluginResult) -> ToolResult:
 
 
 def _label_of(opening: Opening, decision: RouteDecision, text: str) -> str:
-    """What an opening is called when it is said to be done: a site's address without `www.`, otherwise the name the speaker used."""
     if opening.kind == "url":
         from urllib.parse import urlparse
         host = urlparse(opening.target).hostname or opening.target
@@ -478,8 +311,6 @@ def _label_of(opening: Opening, decision: RouteDecision, text: str) -> str:
 
 
 def _copy_text(turn: Turn) -> str:
-    """What "copy that" copies of an answer: its line and its detail, each once. The detail is
-    the whole answer when the line had to be cut, and what the line left out otherwise."""
     text, detail = turn.text or "", turn.detail or ""
     if not detail or detail == text:
         return text
@@ -489,13 +320,10 @@ def _copy_text(turn: Turn) -> str:
 
 
 def _prefix(language: str, which: str) -> str:
-    """The prefix of `language` that `which` names ("understood", "negative", ...); `which` itself
-    when it is a prefix already, as the model wrote it."""
     return PREFIXES[language]._asdict().get(which, which)
 
 
 def _text_or(value: Any, default: str) -> str:
-    """`value` without the spaces around it, or `default` if it is not text or is blank."""
     return value.strip() if isinstance(value, str) and value.strip() else default
 
 
@@ -533,31 +361,20 @@ class _Ask:
     effect_replay_turn: int = 0
     effect_replay_limit: int | None = None
     replay_effect_positions: dict[tuple[str, str], int] = field(default_factory=dict)
-    # What was done for the request so far; written with its turn.
     steps: list[Step] = field(default_factory=list)
-    # The files handed with the request, in memory only.
     attachments: list[Attachment] = field(default_factory=list)
     quote: dict[str, str] | None = None
-    # The page the owner had open beside this request when they typed it (`Pages.viewed_by`).
     viewing: dict | None = None
     skipped_cards: dict[str, str] = field(default_factory=dict)
     intent: str | None = None
-    # Who answers: Raphael, or a member of the team (`speaker`), in whose thread the turn is.
     speaker: Speaker = RAPHAEL
-    # For a request one member hands another (`answer_for`): the one who asked. The turn is then an
-    # exchange audit, outside private threads; nothing in it is the owner's own words.
     peer: int | None = None
-    # Speaker direction retained by the exchange audit, independent of the requesting thread.
     exchange_speakers: tuple[str, str] | None = None
     exchange_owner_sources: tuple[str, ...] = ()
     exchange_answer: str = ""
-    # What the ledger held before this request: a request answered inside another's shares its
-    # ledger, and its turn costs only what was added.
     cost_base: float = 0.0
     turn_id: int = 0
-    # Where an edited message stands: the id and time of the turn it replaces, which it takes over (`_ask`).
     place: tuple[int, int] | None = None
-    # Identity of the version being replaced, checked again after storing its files.
     replacing_session: str | None = None
     keep_answer: bool = False
     draft_text: str | None = None
@@ -578,40 +395,24 @@ class _Ask:
     trace_logged: bool = False
     admin_pending: list[PlannedCall] = field(default_factory=list)
     admin_screenings: list[Screening] = field(default_factory=list)
-    # The administrative changes that need a yes (the ones that cannot be undone, and any other the mode or a rule has
-    # asked), proposed in this turn, held for one card at its end;
-    # each is shown to the owner exactly, and none is made before their yes.
     management_pending: list[PlannedCall] = field(default_factory=list)
     management_screenings: list[Screening] = field(default_factory=list)
     memory_untrusted: bool = False
     skill_notices: list[dict] = field(default_factory=list)
-    # (tool key, argument digest) of each call made that changes something, in order.
     made: list[tuple[str, str]] = field(default_factory=list)
-    # The apps whose connector cards this turn showed: it then waits for them and calls nothing else.
     waiting_apps: list[str] = field(default_factory=list)
-    # The same for the connections whose secret cards it showed, and for a computer task that is
-    # paused for the owner: one kind of card waits in a turn.
     waiting_secrets: list[str] = field(default_factory=list)
     waiting_computer: bool = False
     background_owner: bool = False
-    # For the turn that goes on from the answer to a new member's first card: the question the card asked.
     setup: str = ""
     owner_question: tuple | None = None
-    # How many times a greeting's card came with none of the member's words and was sent back (`GREETING_WORDS_ASKS`).
     greeting_asks: int = 0
     owner_card_ids: list[str] = field(default_factory=list)
-    # The digest of the computer request under way: kept with the card, so that a resume never makes it again.
     computer_digest: str = ""
     computer_effect: tuple[Effect, dict] | None = None
     resumption: "Resumption | None" = None
-    # What the owner said no to in this request: (tool key, the rule that had it asked). Nothing else that
-    # needs their yes is asked after it, and the tool is not tried again, whichever other tool is tried.
     declined: list[tuple[str, str | None]] = field(default_factory=list)
-    # How many calls of this request the data floor has refused. Each of the first `FLOOR_REFUSALS` is told to the model,
-    # which goes on with the right tool or with what it can still answer; one past them ends the request in the owner's
-    # words (`protected_data`).
     floor_refusals: int = 0
-    # A reaction's analysis whose member decided that no words are needed: nothing of its turn is left.
     silent: bool = False
 
     @property
@@ -620,27 +421,17 @@ class _Ask:
 
     @property
     def own_computer(self) -> bool:
-        """A quick question that may mean the member's own computer: it takes no fast-router shortcut, which can only open
-        things on the owner's PC, and goes to the member's turn (`whose_computer`). That turn holds both computers and the
-        model picks by the owner's words; nothing here takes a tool away."""
         return self.quick and whose_computer(self.text) == MEMBER
 
 
 @dataclass(frozen=True)
 class Resumed:
-    """How a resume went: whether the task carried on (a turn was written and did not fail), and
-    what the attempt did that changes something, which a retry does not do again."""
-
     ok: bool
     made: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
 class Resumption:
-    """A task carried on after the cards it waited for were done: the turn that asked, the apps now
-    connected, the connections whose key the owner saved, what the task already did before it asked,
-    which is not done again, and `made`, what the resumed turn itself does that changes something."""
-
     turn_id: int
     apps: tuple[str, ...]
     done: frozenset[tuple[str, str]]
@@ -650,13 +441,11 @@ class Resumption:
     report: "ComputerReport | None" = None
     made: list[tuple[str, str]] = field(default_factory=list, compare=False)
     failure: Failure | None = None
-    # What the owner's yes to a proposal of team changes made, with the real IDs.
     changes: tuple[dict, ...] = ()
-    # What came of each change the owner approved on one card (`_carry_out_management_batch`), failures included.
     management: tuple[dict, ...] = ()
     composio_key_saved: bool = False
     composio_app: str = ""
-    computer_switched: str = ""  # the computer the owner chose on a suggestion card: "docker" or "host"
+    computer_switched: str = ""
 
     @property
     def needs_composio_key(self) -> bool:
@@ -723,30 +512,22 @@ class Resumption:
         return text
 
 
-# What the owner took over, as the resumed task is told it.
 _WHY = {
     "sign_in": "a sign-in", "password": "a password", "payment": "a payment",
     "captcha": "a check only a person can pass", "other": "a step that was theirs",
 }
-# What the model is told of the owner's no, and when it tries to do what that no was about by another way. Live, a
-# bare "denied" read as the app refusing ("Guardian 拒絕了寄送操作"), and the next request asked for permission itself.
 DECLINED_NOTE = (
     "The owner said no to an action in this request. It was not done, and nothing else that needs their yes is "
     "done now: do not try another way or another tool to get the same thing done. Say in one short sentence that "
     "it was not done because the owner said no; never say that an app or a service refused it."
 )
-# The first turn has no owner message. Keep its language instruction beside the request as well as in the system prompt.
 GREETING_NOW = "Write your greeting now. " + FIRST_MESSAGE_LANGUAGE
-# A new member's first message is its own words and one card (R-COLLEAGUE-02). Live, a Codex model called the card as its
-# first act with nothing written before it; the call is sent back, and the same turn goes on, rather than the greeting
-# failing. The number of times it is sent back; a model that still writes nothing leaves a failed greeting.
 GREETING_WORDS_ASKS = 2
 GREETING_WORDS_FIRST = (
     "Your greeting is missing: nothing was written before this call, and a card alone is no first message. Write your "
     "greeting now as plain text (who you are, at most two sentences, no question in it), then call ask_owner again "
     "with the same card in the same turn."
 )
-# What the model is told when it calls a tool that sends mail and it writes drafts first (the owner sends them).
 DRAFT_FIRST_NOTE = (
     "Do not send this mail yourself. Write it with email_draft (mail) or slack_draft (Slack): the owner reviews it in this chat, edits it and sends it "
     "from the card. Then end your turn with one short sentence, and never say it was sent."
@@ -755,14 +536,10 @@ OWN_CALENDAR_NOTE = (
     "The owner means this app's own calendar, not Google Calendar: read and change it with calendar_list, calendar_add, "
     "calendar_update and calendar_delete. Connect nothing for it."
 )
-# What the model is told when one of Raphael's own tools refuses it, by the kind of the refusal.
-# How many refusals of the data floor a request gets told to its model before it ends in the owner's words (R-FLOOR-04).
 FLOOR_REFUSALS = 3
 FLOOR_AGAIN = (" This is the second refusal: do not try another command or path. Answer the owner now, in their language, "
                "with what you can: say in one plain sentence what you could not do, and go on with the rest of what they asked.")
 
-# What the team skill library answered, as a member is told it (members/service.py `_library_error`): its kind, its own
-# words and, where one is clear, the next step. Such an answer is a state of the library, never a wrong argument.
 _LIBRARY_NEXT = {
     "taken": (" A skill with this name is already in the library, possibly switched off; the answer names the package that "
               "holds it (and the package that brings the other). Read member_library_list, then rename one of the two skills "
@@ -789,7 +566,6 @@ _HARNESS_NOTES = {
     ),
     "own_calendar": OWN_CALENDAR_NOTE,
 }
-# What a turn that showed a card is told when it calls anything else, by the kind of card it waits for.
 _WAITING_NOTES = {
     "apps": ("A card to connect an app is waiting for the owner, and this request resumes after it. "
              "Call nothing else now: end this turn with one short sentence."),
@@ -798,7 +574,6 @@ _WAITING_NOTES = {
     "computer": ("The computer is with the owner, who was handed a card in this chat, and the task carries on after it. "
                  "Call nothing else now: end this turn with one short sentence."),
 }
-# The source of an exchange between two members: neither the owner's voice nor a chat app.
 EXCHANGE_SOURCE = "member"
 
 
@@ -813,32 +588,21 @@ class _Settings:
 
 @dataclass
 class _Followup:
-    """What a call of a plugin's tool that waits for a yes needs to go on once it comes: the
-    request, the call, and what the answer already has (the results of the calls that needed no
-    yes, and of the lookups)."""
-
     ask: _Ask
     call: PlannedCall
     results: list[ToolResult]
     loop: NarratedLoop | CliLoop | None = None
     memory_reply: tuple[str, Reply, Ledger] | None = None
     admin_batch: bool = False
-    # The question is one card for several changes that cannot be undone (`_propose_management`): `batch` are
-    # the calls it lists, in the order the owner read them.
     management_batch: bool = False
     batch: list[PlannedCall] = field(default_factory=list)
-    # For a proposal (`admin_batch`) made inside a narrated turn: the loop that made it. The turn does not end
-    # at the owner's yes; it goes on with the real IDs of what the yes made (`_go_on_after_admin`).
     carry: NarratedLoop | CliLoop | None = None
-    # Whether the card offered 一律允許 (a narrow rule can take effect for this call), and the rule that asked.
     always_ok: bool = False
     rule: str | None = None
 
 
 @dataclass(frozen=True)
 class _CardSpec:
-    """What a permission card says of the question it follows (`agent.permissions`)."""
-
     kind: str
     service: str
     tool: str
@@ -850,27 +614,6 @@ class _CardSpec:
 
 
 class AgentService:
-    """The voice assistant: it keeps the history, the questions that wait for a yes, and the
-    requests that are being thought about.
-
-    `conn` is the open database (used on the event loop only), `client` the OpenRouter client,
-    `keys` where the key lives, and `actions` what is done to this computer. `now_ms` is the wall
-    clock and `tz` the time zone of the months of the spend; `clock` is a monotonic clock in
-    seconds (the thirty seconds of a question), `now` the local time. `http` is the httpx client for
-    Open-Meteo, which the caller then owns; `decider` is the router of requests; `plugins` is the
-    hub of the tools the user connected (none: the assistant has only its own); `models` gives the
-    catalog of OpenRouter's models as it was last read (`Brain.known_models`), by which a request
-    is told whether the answer model takes tools. `gate` is the one gate every tool call goes
-    through, shared with the background worker (one is made when none is given), and `background`
-    is the worker that takes the tasks of the `delegate` route. `notify` sends a notification to
-    the app (`agent.turn`). `computer` holds the run on the owner's desktop (the `operate` route);
-    without it nothing on the desktop is operated. `memory` is Raphael's memory (`memory.service`),
-    which also keeps the conversation's summary; without one there is no memory, and the
-    conversation is read without a summary (its last turns, within the same limits). `services` is
-    the hub of the services the owner chose for the tools (`services.hub`); without it the search is
-    OpenRouter's, and no page or file is read (a file handed over is answered as unreadable).
-    """
-
     def __init__(
         self,
         conn: sqlite3.Connection,
@@ -911,23 +654,17 @@ class AgentService:
         self._model_observer = model_observer
         self._attachment_store = attachment_store
         self._computer_folder = None
-        # The connector cards a turn shows for an app its task needs (`connectors.cards`); their
-        # connection resumes that task here (`resume_turn`).
         self._cards = cards
         if cards is not None:
             cards.resume = self.resume_turn
             cards.failure = self.failure_turn
-        # The secret cards: a key the owner saved resumes the task that asked for it, once (`resume_turn`).
         self._secret_cards = secret_cards
         if secret_cards is not None:
             secret_cards.resume = self.resume_turn
             secret_cards.failure = self.failure_turn
-        # The cards of the owner's turn at the computer: a run that ended after it resumes the task, once.
         self._handbacks = handbacks
         if handbacks is not None:
             handbacks.resume = lambda turn_id, report: self.resume_turn(turn_id, report=report)
-        # The permission cards of a typed private chat (`agent.permissions`), and the email drafts a member
-        # writes there for the owner to edit and send (`agent.drafts`).
         self._permissions = permissions
         from .permissions import PermissionCardStore
         self._confirmation_cards = permissions.store if permissions is not None else PermissionCardStore(conn, now_ms)
@@ -946,16 +683,11 @@ class AgentService:
             secret_cards.defer_resume = lambda turn: self._connection_proposals.pending(turn) and not self._gate.full_permission
         self._keys = keys
         self._client = client
-        # turn id -> the quick request whose latency is logged (`_traced`).
         self._latency_traces: dict[int, _Ask] = {}
-        # The owner's team (raphael_core.members): who a `member_id` is, and the team tools. Without
-        # one there is only Raphael.
         self._team = team
         if team is not None and hasattr(team, "greeting"):
             team.greeting = self.start_greeting
-        # The members' conversations when there is no memory to keep them.
         self._conversations: dict[int, Conversation] = {}
-        # The run on the owner's desktop, through the shell; None where there is no shell to ask.
         self._computer = computer
         self._memory = memory
         self._conversation = (
@@ -986,7 +718,6 @@ class AgentService:
         self.pages.tool_call = self._page_tool_call
         self.conversations = Conversations(conn, now_ms)
         self.quotas = Quotas(conn, now_ms, notify)
-        # The one live allowance read under way (`_allowances`): a second asker joins it, never a second CLI process.
         self._allowance_read: asyncio.Task | None = None
         self._named_conversations: dict[int, Conversation] = {}
         self._confirmations = Confirmations(clock)
@@ -1006,30 +737,21 @@ class AgentService:
                                                       scope=row[1] if row else "background"))
         background.diagnostics = task_diagnostics
         background.messaging_context = self._messaging_context
-        # A message handed to a task under way is settled when the task's model reads it, and comes back to its conversation
-        # as a turn of its own when the task stops running without reading it (R-QUEUE-11).
         background.owner_read = self._steered
         background.owner_steer_refused = self._steer_refused
         background.owner_unread = self._given_back
         background.turn_removed = self._turn_removed
-        # The connections to the plugins' servers, kept for a short while: a second question about
-        # the same service does not start it again.
         self._pool = McpPool(idle_s=PLUGIN_IDLE_S)
         self._planner = Planner(client)
         self._picker = ToolPicker(client)
         self._tool_support = ToolSupport(models, clock=clock)
-        # pending id -> what the call of a plugin's tool that waits for that yes needs.
         self._followups: dict[str, _Followup] = {}
-        # Conversation turns under way that consulted a colleague durably: when one ends, the
-        # background answers the owner once with what came back (`BackgroundService.settle_asker`).
         self._consulting: set[int] = set()
         self._catalog = AppCatalog(actions, clock=clock)
         self._targets = OpenTargets(conn, now_ms)
         self._warming: set[asyncio.Task[None]] = set()
         self._greeting_tasks: set[asyncio.Task] = set()
         from .reaction_asks import ReactionAsks
-        # (turn id, message key) -> the analysis of the owner's reaction to that message that is under way: its task, its ask
-        # and the emoji it is for.
         self._reaction_runs: dict[tuple, tuple[asyncio.Task, _Ask, str]] = {}
         self._reaction_asks = ReactionAsks(conn, self._ask_about_reaction, self._withdraw_reaction)
         self._tools = Tools(client, http=http, now=now, services=services)
@@ -1048,11 +770,9 @@ class AgentService:
         self._effects = EffectReceipts(conn)
         self._effect_recovery: asyncio.Task | None = None
         self._queued_asks = {}
-        # Turns of messages being handed to running work right now: theirs is the steer's answer, not `_release_steering`'s.
         self._handing = set()
         self._drains = {}
         self.report_platform_reply = None
-        # What the app needs from this computer (setup_facts.py), read by self_check; None where the app has no such reader.
         self.setup_facts = None
         self._admissions = {}
         self._admitting: list[_Ask] = []
@@ -1060,7 +780,6 @@ class AgentService:
         self._direct_scopes = {}
         self._closing = False
         self._clock = clock
-        # session id -> when agent.cancel named it (the monotonic clock).
         self._cancelled: dict[str, float] = {}
         self._last_language = DEFAULT_LANGUAGE
         self._owner_language = owner_language or (lambda: None)
@@ -1068,7 +787,6 @@ class AgentService:
             background.owner_language = lambda: self._owner_language()
         self._pruned_at_ms: int | None = None
         self._prune_if_due()
-        # A question waits in this process only: one that was left by the last is long past.
         try:
             self._history.expire_pending()
         except sqlite3.Error as exc:
@@ -1076,14 +794,9 @@ class AgentService:
 
     @property
     def language(self) -> str:
-        """The interface language for fixed copy and the fallback for authored speech without an owner message."""
         return normalize_language(self._owner_language() or DEFAULT_LANGUAGE)
 
     def _chat_language(self, ask: "_Ask") -> str:
-        """The language the conversation of `ask` is in, read from its own words: the owner's message, else the owner's
-        latest words in that conversation, else the speaker's own profile, else English. It picks what a model is given
-        per language (Raphael's name in the roster, a place's name, the words of a request of only files); the interface
-        language never does."""
         if ask.source not in ("greeting", "reaction") and (language := detect_language(ask.text)):
             return language
         try:
@@ -1096,10 +809,6 @@ class AgentService:
         return chat_language(said, " ".join((speaker.instructions, speaker.role, speaker.personality, speaker.name)))
 
     def _words_language(self, ask: "_Ask") -> str | None:
-        """The language the owner writes in, as the words say it firmly: this message, else the owner's latest words in the
-        conversation (a message of one English word, `continue`, says nothing of it), else the speaker's own profile.
-        None when no words say it. What a member says while it works is held to this (R-LANG-05); the interface language
-        never decides it."""
         if ask.source not in ("greeting", "reaction") and (language := detect_language(ask.text, firm=True)):
             return language
         speaker = ask.speaker
@@ -1107,14 +816,12 @@ class AgentService:
                                     profile=" ".join((speaker.instructions, speaker.role, speaker.personality, speaker.name)))
 
     def turn(self, turn_id: int) -> Turn | None:
-        """A turn of the history, for a caller that needs the longer text of an answer."""
         try:
             return self._history.get(turn_id)
         except sqlite3.Error:
             return None
 
     def register(self, router: RpcRouter) -> None:
-        """Put the six methods of the assistant on `router`."""
         methods = {
             "agent.ask": self._ask,
             "agent.computer_choice": self._computer_choice,
@@ -1152,7 +859,6 @@ class AgentService:
             raise invalid_params("refresh must be a boolean")
         if not params.get("refresh", True):
             return await cached_allowances(self._cli_brains, self.quotas)
-        # Several askers at once (Settings opened twice, Settings and another reader) share one read and one CLI process.
         task = self._allowance_read
         if task is None or task.done():
             task = self._allowance_read = asyncio.ensure_future(self._read_allowances_live())
@@ -1160,8 +866,6 @@ class AgentService:
         return copy.deepcopy(await asyncio.shield(task))
 
     async def _read_allowances_live(self) -> dict:
-        """One live read. What it finds replaces the stored windows, and every reader is told when that changed them;
-        a read that fails or finds no window leaves the last known numbers and says nothing."""
         from .cli.allowances import cached_allowances, read_allowances
         try:
             result = await read_allowances(self._cli_brains)
@@ -1187,7 +891,6 @@ class AgentService:
         if name not in ("claude", "codex", "gemini"):
             raise invalid_params("Unknown CLI")
         result = self._cli_brains.disconnect(name)
-        # Stop already-running turns before purging again: a driver may have been creating its copy.
         loops = [loop for loop in self._cli_loops if brain_ref(loop.model)[0] == name]
         await asyncio.gather(*(loop.disconnect() for loop in loops))
         self._cli_brains._purge_raphael_credentials(name)
@@ -1205,8 +908,6 @@ class AgentService:
             raise invalid_params("Install the CLI before signing in") from None
 
     def prewarm(self) -> None:
-        """Read the apps of the Start menu now, in the background, so that the first "open" finds
-        them read. Needs the running loop; does nothing without one."""
         try:
             task = asyncio.get_running_loop().create_task(self._catalog.warm())
         except RuntimeError:
@@ -1215,8 +916,6 @@ class AgentService:
         task.add_done_callback(self._warming.discard)
 
     def start_greeting(self, member_id: int, language: str) -> dict:
-        """Admit the hidden first turn before returning to the member maker, or, for Raphael (0), when the owner opens its
-        empty conversation: its guided tour begins (`persona.TOUR`)."""
         speaker = self._speaker(member_id)
         conversation_id = self.conversations.main(member_id)
         language = self._last_language = normalize_language(language)
@@ -1240,13 +939,10 @@ class AgentService:
         return {"turn_id": ask.turn_id}
 
     def begin_setup(self, turn_id: int, member_id: int, question: str, answer: str, language: str) -> bool:
-        """The owner answered the card of a new member's first message: what the member does about it is a turn of its own,
-        in the same conversation, with the steps of its set-up (`SETUP_STEPS`), or, for Raphael, the next part of its tour
-        (`TOUR_ANSWER`). False where nothing could be started yet."""
         speaker = self._speaker(member_id)
         origin = self._history.get(turn_id)
         if speaker is None or origin is None:
-            return True  # the member or the conversation is gone: nothing waits for this answer
+            return True
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
@@ -1264,7 +960,6 @@ class AgentService:
         return True
 
     def _carries_setup(self, ask: _Ask) -> bool:
-        """Whether `ask` carries on a set-up turn once the app it asked for is connected."""
         origin = self._history.get(ask.source_turn_id) if ask.source_turn_id else None
         return origin is not None and origin.session_id.startswith(SETUP_PREFIX)
 
@@ -1276,8 +971,6 @@ class AgentService:
                    for followup in self._followups.values()))
 
     async def aclose(self) -> None:
-        """End the requests being thought about and close the HTTP client of the tools. A fold of
-        the conversation that runs is ended too (the memory's own, by the memory)."""
         self._closing = True
         drains = list(self._drains.values())
         if self._effect_recovery is not None:
@@ -1310,17 +1003,14 @@ class AgentService:
         await self._pool.aclose()
         await self._tools.aclose()
 
-    # --- agent.ask ------------------------------------------------------------------------------
-
     async def _ask(self, params: dict) -> dict:
-        """`agent.ask`: the params checked, then `ask`."""
         try:
             attachments = from_wire(params.get("attachments"), self._attachment_store.resolve if self._attachment_store else None)
         except AttachmentError as error:
             raise RpcError(
                 INVALID_PARAMS, f"Invalid params: attachments ({error.kind})", {"kind": error.kind}
             ) from None
-        target_app = params.get("target_app")  # for the apps to come; not used yet
+        target_app = params.get("target_app")
         if target_app is not None and not isinstance(target_app, str):
             raise invalid_params("target_app must be a string or null")
         member_id = params.get("member_id", 0)
@@ -1376,12 +1066,9 @@ class AgentService:
         )
 
     def _destination(self, member_id: int, conversation_id: int | None, *, quick: bool) -> int:
-        """The conversation a request is written to (`Conversations.destination`): the one it names, or the
-        member's own. Raphael has only one, so a spoken question needs to name nothing."""
         return self.conversations.destination(member_id, conversation_id, quick=quick)
 
     def _stored_path(self, key: str | None) -> dict[str, str]:
-        """`{"path"}` of a stored file on this computer, or nothing when it is not stored or is gone."""
         if self._attachment_store is None or not key:
             return {}
         try:
@@ -1390,15 +1077,9 @@ class AgentService:
             return {}
 
     def use_computer_folder(self, folder) -> None:
-        """`folder(member_id)`: the shared folder of the member's own computer on this PC and the path it has inside that
-        computer, as (a folder, "/home/cua/team"), or None when it has none here (a computer on another host)."""
         self._computer_folder = folder
 
     async def _place_videos(self, ask: "_Ask") -> dict[str, str]:
-        """The original of each video of the message, put in the member's own computer (R-ATTACH-VIDEO-02): stored ID ->
-        its path there. A member works in its own computer, where the owner's copy on the owner's PC cannot be opened:
-        a path there is the one it can use. Nothing when the member has no computer on this PC or the copy fails; the
-        turn never stops for it."""
         videos = [a for a in ask.attachments if a.stored_id and is_video(a)]
         if not videos or self._computer is None or self._computer_folder is None or self._attachment_store is None:
             return {}
@@ -1410,11 +1091,9 @@ class AgentService:
             return {}
 
     def _earlier_files(self, turns, current) -> list[dict[str, str]]:
-        """The conversation's earlier files (`earlier_files`) that are still stored, each with its path."""
         return [{**item, **found} for item in earlier_files(turns, current) if (found := self._stored_path(item["id"]))]
 
     def _speaker(self, member_id: int) -> Speaker | None:
-        """Who `member_id` is: Raphael for 0, a member of the team, or None for nobody."""
         if member_id == 0:
             return self._team.speaker(0) if self._team is not None else RAPHAEL
         if self._team is None:
@@ -1444,20 +1123,12 @@ class AgentService:
         replacing_session: str | None = None,
         channel_message: str | None = None,
     ) -> dict:
-        """One request, as `agent.ask` answers it. `attachments` are the files handed with it
-        (`services.attachments.Attachment`, at most MAX_ATTACHMENTS), saved on typed admission; with
-        files and no words, the request asks 「看這個」 in its language. `member_id` is who it is
-        for: Raphael (0), or a member of the team addressed by its thread's composer, in writing
-        or by voice. The global voice hotkey and chat apps default to Raphael. `quick` has the quick model
-        answer it and gives it the owner's screen (Raphael's one conversation keeps it). `resumption`
-        carries on a task whose connector cards were connected (`resume_turn`)."""
         async with self._history_clear_lock:
             generation = self._history_generation
         speaker = self._speaker(member_id)
         if speaker is None:
             raise invalid_params("there is no such member")
         conversation_id = self._destination(member_id, conversation_id, quick=quick)
-        # A typed request is about the page the owner had open when it arrived.
         viewing = self.pages.viewed_by(speaker.id, conversation_id) if source == TYPED and not quick else None
         original_text = None
         skill_loaded = False
@@ -1526,16 +1197,13 @@ class AgentService:
         if ask.attachments and not ask.text.strip():
             ask.text = _LOOK_AT_THIS[self._chat_language(ask)]
         self._last_language = ask.language
-        # The owner moved on: what the member was thinking about a reaction of theirs does not hold up what they ask now.
         self._yield_reactions((speaker.id, conversation_id))
         if resumption is None and not ask.quick and ask.source in _OWNER_TEXT_SOURCES and self._close_waiting_question(ask):
-            # A messaging chat's reply that answers the question waiting there is that answer, and nothing else to run.
             self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
         if resumption is None and (ask.place or not ask.quick and ask.source in (_OWNER_TEXT_SOURCES | {VOICE})):
             return await self._queue_ask(ask)
         if self._was_cancelled(ask.session_id):
-            # Esc came first: the request is answered as cancelled and nothing runs or is kept.
             return self._done(
                 0, ask.language, "understood", phrase(ask.language, "denied"), silent=True
             )
@@ -1576,9 +1244,6 @@ class AgentService:
         return duplicate if stored is None else {**stored, "redelivered": True}
 
     def _close_waiting_question(self, ask) -> bool:
-        """Something the owner wrote, in a conversation where a question card waits, closes that card unanswered (one
-        question is open at a time, and writing something else leaves it). The member that asked is told, with the owner's
-        words, when its task goes on. True when the words were the answer itself (a messaging chat's reply)."""
         questions = getattr(self._background, "owner_questions", None)
         if questions is None or ask.conversation_id is None:
             return False
@@ -1586,7 +1251,6 @@ class AgentService:
                                            source=None if ask.source == TYPED or ask.attachments else ask.source)
 
     async def _join_running_work(self, ask):
-        """A quick question or a messaging app's message said while its conversation works goes to that work."""
         return await self._steer_scope((ask.speaker.id, ask.conversation_id), _steered_words(ask))
 
     async def _computer_choice(self, params):
@@ -1671,7 +1335,6 @@ class AgentService:
                     ).fetchone()
                     if not terminal:
                         return self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
-                    # A settled request ID may be reused; a cancel before first delivery still wins.
                     self._cancelled.pop(ask.session_id, None)
                 if self._attachment_store and ask.attachments:
                     for index, file in enumerate(ask.attachments):
@@ -1709,13 +1372,11 @@ class AgentService:
         if active and (origin := self._history.get(active.owner_turn_id)) is not None and origin.status not in ("running", "confirm"):
             self._owner_loops.pop(scope, None)
             active = None
-        # What was left with work that has ended goes first: this message neither steers past it nor runs before it.
         self._release_steering(scope)
         older = self._conn.execute(
             "SELECT 1 FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' AND seq<?",
             (*scope, row['seq']),
         ).fetchone()
-        # A message that closes a card needs a turn of its own to tell the member what closed.
         may_steer = not older and not ask.attachments and not self._waiting_cards_before(ask)
         if active and may_steer and not active.owner_input.closed:
             self._inbox.transfer(ask.turn_id)
@@ -1735,15 +1396,12 @@ class AgentService:
             self._inbox.transfer(ask.turn_id)
             self._handing.add(ask.turn_id)
             try:
-                # The ticket goes with the words: the message is settled when the task's model reads them (`_steered`), and
-                # comes back here as a turn of its own when the task stops running first (`_given_back`).
                 steered = await steer(ask.speaker.id, ask.conversation_id, _steered_words(ask), ticket=ask.turn_id)
             finally:
                 self._handing.discard(ask.turn_id)
             if not steered:
                 self._inbox.requeue(ask.turn_id)
             else:
-                # A task that ended while it took them has given them back unread: they wait for their turn below.
                 self._release_steering(scope)
                 if self._inbox.get(ask.turn_id)['state'] != 'queued':
                     self._turn_changed(ask.turn_id, ask.speaker.id)
@@ -1764,7 +1422,6 @@ class AgentService:
             self._effect_recovery = asyncio.create_task(self._recover_effects(unfinished))
         for scope in self._inbox.scopes():
             self._start_drain(scope)
-        # An answer to a new member's first card that the last run did not get to carry on from.
         if hasattr(self._background, "recover_owner_waits"):
             self._background.recover_owner_waits()
 
@@ -1887,7 +1544,6 @@ class AgentService:
                 turn_id = row['turn_id']
                 try:
                     ask = await self._restore_queued_ask(row)
-                    # Admission can be withdrawn after claim but before the model or any side effect.
                     checkpoint = asyncio.get_running_loop().create_future()
                     asyncio.get_running_loop().call_soon(checkpoint.set_result, None)
                     await checkpoint
@@ -1935,25 +1591,18 @@ class AgentService:
             self._drains.pop(scope, None)
 
     def _claim(self, scope):
-        """The next message of `scope` to run, after what ended work left unread has gone back ahead of it. Messages a
-        background task holds unread hold nothing up: that work is not the conversation's turn."""
         self._release_steering(scope)
         return self._inbox.claim(scope, aside=self._held_by_background())
 
     def _held_by_background(self):
-        """The turn ids of the messages background tasks were handed and hold unread (`BackgroundService.words_held`)."""
         held = getattr(self._background, "words_held", None)
         return held() if callable(held) else set()
 
     def _turn_removed(self, turn):
-        """The background took a finished turn out of the history (the failed runs a CLI sign-in refused): its conversation
-        forgets what it summed up, as when the owner deletes a turn."""
         self._conversation_of(turn.member_id, turn.conversation_id).clear_summary()
         self._forget_cli_thread(turn.conversation_id)
 
     def _given_back(self, turn_ids):
-        """A background task stopped running without reading the messages `turn_ids` handed to it: each conversation they
-        were said in takes them back at its front, in the order they were said, to answer each as a turn of its own."""
         scopes = []
         for turn_id in turn_ids:
             row = self._inbox.get(turn_id)
@@ -1975,12 +1624,6 @@ class AgentService:
         self._start_drain(scope)
 
     def _release_steering(self, scope):
-        """Every message of `scope` handed to running work, never read by its model and held by no work that still runs,
-        goes back to the front of the inbox in the order it was said, to be a turn of its own. The work may have answered,
-        handed off, asked the owner, failed, been stopped or lost its CLI, or wait on a card that will never be answered:
-        its loop is closed, or gone from `_owner_loops`, or its turn no longer runs. A background task holds its own until
-        it stops running (`BackgroundService.words_held`, `_given_back`). What a model read was settled as it read it
-        (`_steered`), so nothing here is read twice."""
         loop = self._owner_loops.get(scope)
         origin = self._history.get(loop.owner_turn_id) if loop is not None else None
         held = (set(loop.owner_input.leftover()) if loop is not None and not loop.owner_input.closed
@@ -2023,8 +1666,6 @@ class AgentService:
                 return self._finish(ask, "greeting" if ask.source == "greeting" else "answer", "understood", phrase(ask.language, "denied"),
                                     Ledger(self._spend), status="cancelled")
             return self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
-        # The questions that ran out are expired, and a new request replaces those that still wait
-        # in its conversation (Raphael's quick question is one of its conversation's turns like any other).
         self._expire(self._confirmations.sweep())
         for cards, identifier in self._waiting_cards_before(ask):
             if (card := cards.store.get(identifier)) and (closed := self._close_card(cards, card, error="skipped")):
@@ -2036,7 +1677,7 @@ class AgentService:
                                  getattr(self.turn(pending.turn_id), "conversation_id", None)) == (ask.speaker.id, ask.conversation_id)))
             if self._computer is not None:
                 self._computer.stop_scope(ask.speaker.id, ask.conversation_id, "replaced", spare_owner=True)
-        else:  # a message from a messaging app leaves a question asked at this computer alone
+        else:
             self._deny(self._confirmations.cancel_session(ask.session_id))
         self._prune_if_due()
         earlier = self._inflight.pop(ask.session_id, None)
@@ -2066,7 +1707,6 @@ class AgentService:
             if task.cancelled() and (current is None or not current.cancelling()):
                 if ask.superseded:
                     return _Silent({"status": "done", "turn_id": 0, "prefix": "", "text": ""})
-                # Ended by agent.cancel (or by a newer request of the session), not by the caller.
                 return self._done(
                     0, ask.language, "understood", phrase(ask.language, "denied"), silent=True
                 )
@@ -2086,8 +1726,6 @@ class AgentService:
         return "expired" if self._closing and not ask.superseded else "cancelled"
 
     def _leave(self, session_id, task, scope):
-        """The work of `task` in `scope` is over, however it began (a request, an answered card, a run on the desktop that
-        went on): the conversation's inbox goes on with its next message, or with what that work left unread."""
         if self._inflight.get(session_id) is task:
             self._running_requests.pop(session_id, None)
             del self._inflight[session_id]
@@ -2098,7 +1736,6 @@ class AgentService:
     @member_turn(lambda self, ask: ask.speaker.id,
                  waiting=lambda self, ask: ask.waiting_apps or ask.waiting_secrets or ask.waiting_computer)
     async def _voice_answer(self, ask: _Ask) -> dict:
-        """Bound the whole voice turn, including routing and any harness tool rounds."""
         try:
             return await asyncio.wait_for(self._answer(ask), VOICE_TURN_TIMEOUT_S)
         except TimeoutError:
@@ -2108,7 +1745,6 @@ class AgentService:
     @member_turn(lambda self, ask: ask.speaker.id,
                  waiting=lambda self, ask: ask.waiting_apps or ask.waiting_secrets or ask.waiting_computer)
     async def _answer(self, ask: _Ask) -> dict:
-        """One request, from the router to the reply. Never raises for a failure of the world."""
         began = time.perf_counter()
         ledger = Ledger(self._spend)
         ledger.job, ledger.member_id = "chat", ask.speaker.id
@@ -2117,14 +1753,9 @@ class AgentService:
             return self._finish(ask, "unclear", "negative", phrase(ask.language, "unclear"), ledger)
         off = self._files_off(ask)
         if off is not None:
-            # A file of a kind the owner turned off is refused in one line, before any model is asked.
             return self._finish(ask, "chat", "negative", phrase(ask.language, off), ledger)
         settings = self._ask_settings(ask)
         blocked = self._blocked(settings)
-        # Only a quick question is routed by the fast router, which can pick a command for this PC or a run on its
-        # desktop; a conversation, spoken into or typed, goes to the narrated harness, which has no such tool (R-PC-01).
-        # A quick question that names the member's own computer never takes that shortcut, which can only use the owner's
-        # PC: it goes to the member's turn, where the model reads the owner's words and picks the computer (R-COMP-OWN-01).
         if (not ask.quick or brain_ref(settings.model) or ask.source != VOICE or not ask.speaker.is_raphael
                 or ask.own_computer):
             if blocked is not None:
@@ -2140,7 +1771,6 @@ class AgentService:
                 return self._failed(ask, "answer", failure_kind(exc), ledger)
         decision: RouteDecision | None = None
         failure = blocked
-        # The transcript is ready even when the fast router or its answer is still pending.
         routing_turn_id = 0
         if not ask.turn_id:
             self._record(ask, "answer", "", "", "running", None, ledger)
@@ -2153,8 +1783,6 @@ class AgentService:
                     context=await self._before_run_async(ask),
                 )
             except asyncio.CancelledError:
-                # A cancel during routing used to leave no turn. An edit cancels by turn ID and
-                # keeps the row so the replacement can take its place.
                 if routing_turn_id and self._was_cancelled(ask.session_id):
                     try:
                         self._history.delete(routing_turn_id)
@@ -2166,11 +1794,10 @@ class AgentService:
                 raise
             except AgentFailure as error:
                 failure = error.kind
-            except Exception as exc:  # a bug in the router must not become an RPC error
+            except Exception as exc:
                 logger.warning("Routing failed unexpectedly: %s", type(exc).__name__)
                 failure = "error"
         if decision is None:
-            # No model could say what it is: a plain command needs none.
             decision = match_command(ask.text)
             if decision is None and blocked is not None:
                 return self._failed(ask, "unclear", blocked, ledger)
@@ -2185,7 +1812,7 @@ class AgentService:
             result = await self._route(ask, decision, settings, ledger)
         except AgentFailure as error:
             result = self._failed(ask, route, error, ledger)
-        except Exception as exc:  # the shell shows no raw errors: this too is a 否 reply
+        except Exception as exc:
             logger.warning("The %s route failed unexpectedly: %s", route, type(exc).__name__)
             result = self._failed(ask, route, failure_kind(exc), ledger)
         logger.info(
@@ -2210,15 +1837,13 @@ class AgentService:
                 or (route == "command" and COMMANDS.get(decision.command) is None)
             )
         ):
-            # "記住…" is no task and no command: it is answered where the note is written.
             route = "chat"
         if route == "unclear" and ask.attachments:
-            route = "chat"  # what is unclear is the words: the files say what it is about
+            route = "chat"
         if self._about_the_team(ask) and (
             route in ("unclear", "chat", "discuss")
             or (route == "command" and COMMANDS.get(decision.command) is None)
         ):
-            # 「幫我加一個管行程的成員」, 「問小行程明天的事」: answered where the team tools are offered.
             route = "answer"
         if route == "command":
             return await self._command(ask, decision, settings, ledger)
@@ -2237,8 +1862,6 @@ class AgentService:
             return self._finish_reply(ask, route, reply, seen, ledger)
         return self._finish(ask, "unclear", "negative", phrase(ask.language, "unclear"), ledger)
 
-    # --- the words of an answer, and the memory ---------------------------------------------------
-
     async def _reply(
         self,
         ask: _Ask,
@@ -2250,11 +1873,6 @@ class AgentService:
         background: str = "",
         question: str | None = None,
     ) -> tuple[Reply, list[ToolResult]]:
-        """Raphael's words for the request, from the conversation (`memory.conversation`) and
-        the memory's index, and the tool results the model was shown in the end. When the model
-        asks to read notes or to search the past turns, that is done and it is asked once more,
-        with what was found. AgentFailure as `Voice.reply` raises it. A member of the team reads
-        its own conversation and memory, and speaks as itself."""
         member_id = ask.speaker.id
         context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick, omit_cards=ask.skipped_cards)
         memory = None if self._memory is None else await self._memory.snapshot_async(member_id)
@@ -2300,8 +1918,6 @@ class AgentService:
         return again, found
 
     async def _look_up(self, ask: _Ask, reply: Reply, shown: list[int]) -> list[ToolResult]:
-        """The lookup the reply asked for (`history_search`), through the gate, a step of the request.
-        The turns the model already reads are not found again."""
         memory = self._memory
         assert memory is not None
         member_id = ask.speaker.id
@@ -2320,11 +1936,6 @@ class AgentService:
         return [result]
 
     def _remember(self, ask: _Ask, reply: Reply, seen: list[ToolResult], *, approval: Approval | None = None, action: Action | None = None) -> "Applied | None":
-        """Make the edits of the memory files the reply asked for. After what the web or a connected
-        service returned (which could have put the words in its mouth) they go in marked, and touch nothing
-        else (`memory.store`). The change goes through the gate and is a step of the request. None when
-        there was nothing to do. A request one member handed another is not the owner's turn, and writes
-        none."""
         if self._memory is None or not reply.memory:
             return None
         if ask.nested:
@@ -2357,10 +1968,6 @@ class AgentService:
     def _finish_reply(
         self, ask: _Ask, route: str, reply: Reply, seen: list[ToolResult], ledger: Ledger
     ) -> dict:
-        """Write the turn of a worded reply down and answer, with the notes it asked for. A
-        reply whose line is empty beside a note says what became of the note; one that wrote a
-        note and said something else has the notice "remembered", which the overlay shows after
-        the line."""
         reply = owner_script(reply, chinese_variant(self._settings.get("languages")))
         language = ask.language
         if (self._gate.ask_first and reply.memory and self._memory is not None and not ask.nested
@@ -2382,7 +1989,7 @@ class AgentService:
             secret = any(kind == "secret" for kind in applied.refused)
             text = phrase(language, "secret_not_kept" if secret else "not_remembered")
         if not text:
-            raise AgentFailure("error")  # a lookup and nothing after it, or a note it could not take
+            raise AgentFailure("error")
         if not ask.turn_id and reply.text:
             self._record(ask, route, "", "", "running", None, ledger)
         self._publish_reply(ask, reply, final=True)
@@ -2392,14 +1999,9 @@ class AgentService:
             result["notice"] = notice
         return result
 
-    # --- the owner's desktop ----------------------------------------------------------------------
-
     @tool_step(lambda self, *args, **kwargs: "computer")
     async def _operate(self, ask: _Ask, settings: _Settings, ledger: Ledger, *,
                        narration: NarratedLoop | None = None, request: str | None = None) -> dict:
-        """A run on the owner's desktop (`raphael_core.computer.run`). Only for a request made at
-        this computer: a message from a phone is a 否 reply, as is a shell that cannot be reached
-        and a model that takes no tools. The reply is the run's first question or how it ended."""
         language = ask.language
         if not self._owner_screen(ask):
             return self._finish(ask, "operate", "negative", phrase(language, "computer_away"), ledger)
@@ -2427,8 +2029,6 @@ class AgentService:
             background=await self._before_run_async(ask),
             clock=self._clock,
             now_ms=self._now_ms,
-            # A sign-in is the owner's to do: in a private chat they are at the run waits for them
-            # (a card), anywhere else it ends with the hand-off line.
             handback=(narration is not None and self._handbacks is not None and bool(ask.turn_id)
                       and ask.source in AT_A_CHAT and not ask.quick and not ask.nested and ask.scope == "private"),
         )
@@ -2452,14 +2052,9 @@ class AgentService:
 
     def _before_run(self, speaker: Speaker = RAPHAEL, conversation_id: int | None = None, *,
                     source: str = "", skipped: dict[str, str] | None = None, memory=None) -> str:
-        """What a run is told of what came before its request: the memory's index, and the
-        conversation as a quick answer reads it (the summary and the last few turns). A run
-        writes no note, now or later: its turn holds what the model read on the screen, which is
-        untrusted, and a note is written only from the owner's own words (see `_remember`, and the
-        reflection pass, which reads only the owner's question of an `operate` turn)."""
         context = self._conversation_of(speaker.id, conversation_id).context(omit_cards=skipped or ())
         index = memory if memory is not None else "" if self._memory is None else self._memory.snapshot(speaker.id)
-        if isinstance(index, MemorySnapshot):  # USER.md, then the speaker's own file
+        if isinstance(index, MemorySnapshot):
             index = "\n".join(part for part in (index.shared, index.own) if part)
         persona = "" if speaker.is_raphael and not any((speaker.personality, speaker.instructions)) else (
             f"Speaker: {speaker.name or RAPHAEL_NAMES[self._last_language]}\nRole: {speaker.role}\n"
@@ -2474,11 +2069,6 @@ class AgentService:
     @member_turn(lambda self, run: run.context.speaker.id)
     @tool_step(lambda self, run: "computer")
     async def _next_from_run(self, run: ComputerRun) -> dict:
-        """What the run says next, as the reply of `agent.ask` or `agent.confirm`: its question
-        (the turn waits for a yes), or how it ended (the turn is complete). The turn is written
-        when the run first asks or ends, and brought up to date after. A wait that is given up
-        (Esc, a newer request) stops the run, whose end is then written by itself, as is the end
-        of a run stopped while its question waited, which nobody waits for either."""
         run.listening = True
         try:
             event = await run.next_event()
@@ -2496,14 +2086,11 @@ class AgentService:
         return self._run_question(run, event, steps)
 
     def _run_handback(self, run: ComputerRun, event: Handback, steps: list[Step]) -> dict:
-        """The run waits for the owner's hands: their card is shown in this turn's chat, and from now on
-        the card follows the run, which ends the turn's part in it (what the run says when it ends is
-        written by the task that resumes, not here)."""
         ask: _Ask = run.context
         assert self._handbacks is not None
         ask.steps.extend(steps)
         if ask.computer_digest and run.actions:
-            ask.made.append(("computer", ask.computer_digest))  # the resumed task never starts this one again
+            ask.made.append(("computer", ask.computer_digest))
         card = self._handbacks.show(run, event, turn_id=ask.turn_id, member_id=ask.speaker.id,
                                     conversation_id=ask.conversation_id, language=ask.language, done=ask.made,
                                     on_end=lambda final: self._settle_computer_effect(run, final, handback=True))
@@ -2540,8 +2127,6 @@ class AgentService:
             confirm.update(yes=labels["once"], no=labels["deny"], always=labels["always"])
         if (self._permissions is not None and run.turn_id
                 and permission_cards_for(source=ask.source, quick=ask.quick, nested=ask.nested, scope=ask.scope)):
-            # In a private chat the owner is at the question is also a card in the thread: the app's
-            # (the first use of an app: once, always, or not) or the step's that sends, deletes or buys.
             self._permissions.show(
                 card_id=question.id, turn_id=run.turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
                 source="ask", kind="app" if question.always else "step", service="", tool="", summary=question.text,
@@ -2570,7 +2155,6 @@ class AgentService:
         return result
 
     def _write_final(self, run: ComputerRun, final: Final, steps: list[Step]) -> dict:
-        """Complete the turn of a run that ended, and answer with what Raphael says."""
         ask: _Ask = run.context
         run.written = True
         if getattr(run, "narration", None) is not None:
@@ -2625,8 +2209,6 @@ class AgentService:
         self._turn_changed(turn_id)
 
     def _settle_unheard(self, run: ComputerRun) -> None:
-        """A run that ended while nobody waited for it (its request was cancelled, or it was
-        stopped while its question waited) has its turn written here."""
         if not run.listening and not run.written and run.final is not None:
             final = self._write_final(run, run.final, run.take_steps())
             if getattr(run, "narration", None) is not None:
@@ -2642,8 +2224,6 @@ class AgentService:
         return self._spend.is_over(limit_usd)
 
     async def _open_for_run(self, name: str) -> str | None:
-        """Open the app of the Start menu that `name` names, for a run, through the gate like the
-        `open` command: the name it goes by, or None when there is none."""
         app = await self._catalog.find(name, loose=False) or await self._catalog.lookup(name)
         if app is None:
             app = await self._catalog.find(name)
@@ -2655,22 +2235,14 @@ class AgentService:
         await run_command(command, args, self._actions)
         return app.name
 
-    # --- the background ---------------------------------------------------------------------------
-
     def _briefs(self, member_id: int = 0) -> list:
-        """The tasks in the background as a few facts (running, waiting, or ended in the last half
-        hour), for the router and the answer. Empty when the worker cannot say."""
         try:
             return list(self._background.brief_for_assistant(member_id=member_id))
-        except Exception as exc:  # what the background knows must not stop a request
+        except Exception as exc:
             logger.warning("Could not read the background for a request: %s", type(exc).__name__)
             return []
 
     def _hand_over(self, ask: _Ask, settings: _Settings, ledger: Ledger) -> dict:
-        """A task for the background worker: it is queued, and Raphael says 《了。》 at once. The
-        worker reports on the overlay when it is done; the turn of the history is then completed
-        with the report. A model that takes no tools, a queue that is full and a worker that was
-        switched off for crashing too often are a 否 reply with the reason."""
         language = ask.language
         background = self._background
         if self._tool_support.supports(settings.model) is False:
@@ -2689,14 +2261,12 @@ class AgentService:
             )
         except Refused as refused:
             return self._finish(ask, "delegate", "negative", phrase(language, refused.kind), ledger)
-        except Exception as exc:  # a worker that cannot take a task is a 否 reply, not a raise
+        except Exception as exc:
             logger.warning("A task could not be handed over: %s", type(exc).__name__)
             return self._failed(ask, "delegate", "error", ledger)
         reply = self._finish(ask, "delegate", "understood", phrase(language, "handoff"), ledger)
         background.attach_turn(task_id, reply["turn_id"])
         return reply
-
-    # --- answers --------------------------------------------------------------------------------
 
     def _moment(self) -> Mapping[str, str]:
         return self._tools.local_time().data or {}
@@ -2741,7 +2311,6 @@ class AgentService:
             ask.latency[stage] = round(float(ask.latency.get("transcript") or 0) + (time.perf_counter() - ask.began) * 1000, 3)
 
     def _publish_reply(self, ask: _Ask, reply: Reply, *, final: bool = False) -> None:
-        """Commit each complete authored message before any subsequent tool or terminal state."""
         from .answers import pending_replies
         current = self._history.get(ask.turn_id) if ask.turn_id else None
         if current is None or current.status not in ("running", "confirm") or self._was_cancelled(ask.session_id):
@@ -2757,15 +2326,12 @@ class AgentService:
                           first=number == 0, last=number == len(lines) - 1)
 
     def _message(self, ask: _Ask, kind: str, text: str, prefix: str = "", *, first: bool = True, last: bool = True) -> None:
-        """Publish only public words; each commit is visible before the next model/tool call."""
         if ask.history_generation != self._history_generation or not ask.turn_id or not text.strip():
             return
         if kind == "reply":
-            # Whatever loop made it, planning the model wrote to itself is never stored as a reply (R-TEXT-05).
             text = split_notes(text, ask.language)[0]
             if not text.strip():
                 return
-        # Greetings already chose their Chinese script through the persona and interface fallback.
         if ask.source != "greeting" and kind in ("progress", "thinking", "reply"):
             text = authored_chinese(text, chinese_variant(self._settings.get("languages")))
         if kind == "progress" and prefix:
@@ -2792,7 +2358,6 @@ class AgentService:
 
     @staticmethod
     def _loop_result(result: ToolResult) -> ToolOutcome:
-        # A call that failed has no data: its kind is what the model is shown, not a "null".
         status = (result.data or {}).get("status")
         kind = status if result.ok and status in NON_ACTION_RESULTS else result.error
         return ToolOutcome(result.ok, kind, "" if result.data is None and not result.ok else json.dumps(result.shown, ensure_ascii=False),
@@ -2800,7 +2365,6 @@ class AgentService:
                            result_class=result.result_class, effect_tool=result.name)
 
     def _computer_result(self, loop: NarratedLoop | None, result: dict) -> ToolOutcome:
-        """Screen-derived answers remain untrusted for memory and future tool input."""
         if result["status"] == "handback":
             return ToolOutcome(True, "handback", content=json.dumps({
                 "paused": True, "card": "shown", "note": (
@@ -2819,7 +2383,6 @@ class AgentService:
     async def _narrated(
         self, ask: _Ask, settings: _Settings, ledger: Ledger, loop: NarratedLoop | CliLoop | None = None
     ) -> dict:
-        """A narrated turn, sharing the fast tier's safety gate and permission cards."""
         if loop is None and ask.source == "greeting":
             loop = await self._greeting_loop(ask, settings, ledger)
         elif loop is None and ask.source == "reaction":
@@ -2852,16 +2415,12 @@ class AgentService:
             permission = PLAN_MODE if self._gate.plan_first else FULL_PERMISSION if self._gate.full_permission else ""
             if native:
                 system += permission
-            # A CLI's own session already holds what it was told: it gets the team and the files as sections
-            # below, whole at first and then only their edits.
             standing = [] if native else [
                 roster_prompt(self._team, ask.speaker, self._chat_language(ask)).strip(),
                 memory_files(memory) if memory is not None else "", permission.strip()]
             from ..management import tools_for_request
             management_tools = tools_for_request(ask.text, member_named=bool(
                 self._team and getattr(self._team, "named_in", lambda _: [])(ask.text)))
-            # The system prompt stays the same turn after turn, or the whole conversation is cached again: the
-            # management guidance a request needs goes with that turn's message.
             leadership = self._management_chat(ask) and bool(management_tools)
             if self._management_chat(ask):
                 system += ("\nEvery member has the same owner-private management tools. Find them with find_tools when needed "
@@ -2900,7 +2459,6 @@ class AgentService:
             )
             user = build_user_message(**message_args)
             native_base = user
-            # Native history already holds this conversation; memory changes travel separately below.
             native_turn = build_user_message(**{**message_args, "context": [], "summary": ""}) if brain_ref(settings.model) else None
             native_sections = {}
             if ask.exchange_speakers is not None:
@@ -2926,7 +2484,6 @@ class AgentService:
                 if self._carries_setup(ask):
                     user += SETUP_AFTER_CONNECT
             if brain_ref(settings.model):
-                # The initial snapshot is sent once; checkpoints carry only later edits.
                 native_sections["Team"] = roster_prompt(self._team, ask.speaker, self._chat_language(ask))
                 native_sections["Memory"] = str(memory) if memory is not None else "No memory files."
             earlier = self._earlier_files(context.turns, ask.attachments)
@@ -2963,12 +2520,10 @@ class AgentService:
                         ), ok=result.ok)
                     for n, a in enumerate(ask.attachments, 1):
                         if is_video(a):
-                            # Antigravity takes no pictures with its message: the frames and the transcript are read for it.
                             result = await self._tool(ask, self._tools.read_attachment(a, ask.text, ledger, number=n), "read_attachment")
                             user += "\n" + wrap_untrusted("read_attachment", json.dumps(
                                 result.data if result.ok else {"error": result.error}, ensure_ascii=False,
                             ), ok=result.ok)
-            # The same tools every turn of the conversation, whatever it asks.
             snapshot = take_snapshot(
                 self._plugins, memory=self._memory is not None, speaker=ask.speaker,
                 team=team_tools_for(self._team, ask.speaker, always=True), max_tier=Tier.T3,
@@ -2985,7 +2540,7 @@ class AgentService:
             snapshot.tool_allowed = lambda key: bool(allowed(key) and (current := self._speaker(ask.speaker.id)) and current.uses_plugin(key))
 
             def plan(name: str, args: dict) -> PlannedCall | None:
-                if name == USE_TOOL:  # a batch's own screening judges the tool a use_tool call names
+                if name == USE_TOOL:
                     used = snapshot.use(args)
                     if isinstance(used, str):
                         return None
@@ -3021,11 +2576,9 @@ class AgentService:
                     if isinstance(loop, CliLoop):
                         loop.approval_wait_s = float("inf")
                     raise Stop(WAITING)
-                # Include results supplied after a permission pause, as well as ordinary rounds.
                 if loop.seen:
                     urls.add_from(json.dumps(loop.seen[-1].data, ensure_ascii=False))
                 if ask.nested and checked_batch is not loop.batch_calls:
-                    # A handed-over request must not partially run and then restart in the worker.
                     checked_batch = loop.batch_calls
                     batch = [(call.id, planned) for call in loop.batch_calls
                              if isinstance(call.arguments, dict)
@@ -3050,7 +2603,7 @@ class AgentService:
                     self._gate.check(Action(name, args), None)
                     if not self._owner_screen(ask):
                         return ToolOutcome(False, "presence_required")
-                    if ask.declined:  # the owner said no in this request: not another way to the same end
+                    if ask.declined:
                         return ToolOutcome(False, "declined", instruction=DECLINED_NOTE)
                     if self._computer is None or self._tool_support.supports(self._on_its_service(settings.model)) is False:
                         return ToolOutcome(False, "unavailable")
@@ -3065,17 +2618,15 @@ class AgentService:
                         raise Stop(WAITING)
                     return self._computer_result(loop, result)
                 if ref is not None and ref.kind == FIND:
-                    # What it finds is called with use_tool: the list, and the provider's cache, stay as they are.
                     _, lines = snapshot.find(str(args.get("query", "")))
                     return ToolOutcome(True, content="\n".join(lines) or NOTHING_FITS)
-                if ref.kind == USE:  # unwrapped before it gets here (`unwrap`), unless it names nothing callable
+                if ref.kind == USE:
                     return ToolOutcome(False, "unknown_tool", instruction=USE_REFUSALS["unknown_tool"])
                 planned = plan(name, args)
                 if planned is not None:
                     planned = replace(planned, call_id=receipt_id)
                 if (planned is not None and ask.setup and planned.tool.key == "member_update"
                         and "name" in planned.arguments and str(planned.arguments["name"]).strip() not in ask.text):
-                    # A new member takes a new name only when the owner's answer gives it in so many words.
                     return ToolOutcome(False, "owner_name_required", instruction="Your name stays as it is: the owner did not give you a new one.")
                 screened = [screenings[call_id]] if call_id in screenings else None
                 if name in BATCH_TOOLS and ask.nested:
@@ -3088,9 +2639,6 @@ class AgentService:
                         ask.admin_pending.clear()
                         loop.response = self._finish(ask, "answer", "negative", forbidden(ask.language, screening), ledger)
                         raise Stop("finished")
-                    # Where the owner asks first (or a rule of theirs asks), team changes are editable proposals,
-                    # on every brain; the turn goes on with the real IDs once they say yes. Otherwise they are made
-                    # now, like any other tool of its tier, and the model has the IDs at once.
                     if self._gate.ask_first or screening.verdict == ASK:
                         creates = sum(call.tool.key in ("member_create", "create_member") for call in ask.admin_pending)
                         if name in ("member_create", "create_member") and ask.member_creates + creates >= 10:
@@ -3100,7 +2648,7 @@ class AgentService:
                         return ToolOutcome(True, content="pending_approval: true. This is only a proposal awaiting the owner's edits and confirmation at the end of this turn. Nothing has been created or updated; no new ID exists. Continue collecting requested changes; do not retry or claim success.")
                 if planned is not None and self._stageable(ask, planned):
                     if (why := self._malformed(planned)) is not None:
-                        return ToolOutcome(False, "bad_arguments", instruction=why)  # nothing runs, so nothing is asked
+                        return ToolOutcome(False, "bad_arguments", instruction=why)
                     screening = screened[0] if screened else await self._screen_call(ask, planned, ledger)
                     screened = [screening]
                     if screening.verdict == DENY:
@@ -3132,7 +2680,6 @@ class AgentService:
                         query = args.get("query")
                         if not isinstance(query, str) or not query.strip():
                             return ToolOutcome(False, "bad_arguments")
-                        # Only for the search service the owner picked in Settings, OpenRouter's, which takes no other model.
                         search_model = api_model(self._settings, settings.model)
                         result = await self._tool(ask, self._tools.web_search(query, search_model, ledger), name)
                     elif name in ("web_read", "show"):
@@ -3239,7 +2786,6 @@ class AgentService:
                     )
                     result = self._observed_result(name, result, outcome, writes)
                 if result.ok and digest and writes and result.kind != "handback":
-                    # Preserve completed effects even if cancellation arrives during transcript preparation.
                     ask.made.append((key, digest))
                 from ..memory.tool_events import record_async as record_tool_event
                 if effect is None and (planned is None or not writes or result.result_class is None):
@@ -3253,7 +2799,6 @@ class AgentService:
                     if payload:
                         self._message(ask, "media", json.dumps(payload, ensure_ascii=False))
                 elif result.ok and ref is not None and ref.server == "computer":
-                    # The files a page's download left for the owner are cards, as a file the member attached is (#347).
                     from ..services.artifacts import delivered_payloads
                     for payload in delivered_payloads(result.content, self._attachment_store):
                         self._message(ask, "media", json.dumps(payload, ensure_ascii=False))
@@ -3275,8 +2820,6 @@ class AgentService:
                 return name == "computer" and ask.resumption is not None and ask.resumption.report is not None
 
             def unwrap(name: str, args: dict) -> tuple[str, dict] | ToolOutcome:
-                """The tool a use_tool call names and its arguments, or why it is refused. A found tool is called
-                down the same path as a listed one: the steps, the history and the gate name the tool it runs."""
                 if name != USE_TOOL:
                     return name, args
                 snapshot.refresh_plugins(self._plugins, ask.speaker.id)
@@ -3308,8 +2851,6 @@ class AgentService:
                 thinking=lambda text: self._message(ask, "thinking", text),
                 reply=lambda value: self._publish_reply(ask, value),
                 execute=bridged_execute,
-                # The owner's own turn tells them how long work goes (agent/progress_updates.py); a colleague's question
-                # is answered to the colleague.
                 updates=ProgressUpdates(self._clock) if ask.scope == "private" and not ask.nested else None,
             )
             if brain_ref(settings.model):
@@ -3328,7 +2869,6 @@ class AgentService:
                     conversation_id=ask.conversation_id, quota=self.quotas.record,
                     member_id=ask.speaker.id, event=lambda text: self._message(ask, "event", text),
                     expire=lambda: self._expire(self._confirmations.sweep()), owner_language=self._words_language(ask),
-                    # `ask.made` is the calls that succeeded and were not reads, kept for the turn and for what it resumed.
                     acted=lambda: bool(ask.made or ask.resumption is not None and ask.resumption.done),
                     stall_s=CLI_SILENCE_S, tool_s=CLI_TOOL_S, **common)
                 self._cli_loops.add(loop)
@@ -3336,8 +2876,6 @@ class AgentService:
             else:
                 loop = NarratedLoop(client=self._client, reasoning_effort=self._effort(settings), owner_language=self._words_language(ask),
                                     context_window=context_window(self._tool_support._catalog() or builtin_catalog(), settings.model), **common)
-                # The owner waits on this conversation and comes back to it: its provider keeps it in one place,
-                # cached for an hour.
                 loop.cache_session = f"raphael-{ask.speaker.id}-{ask.conversation_id}"
                 loop.cache_ttl = "1h"
                 if cache_format:
@@ -3383,8 +2921,6 @@ class AgentService:
             if isinstance(loop, CliLoop) and self._model_observer is not None:
                 self._model_observer(loop.actual_model)
         finally:
-            # The loop is over, however it ended, unless it waits for the owner's yes to go on from there: a question for
-            # the owner parks the turn in the background and closes this loop as well.
             if outcome is None or outcome.kind != WAITING or ask.owner_question:
                 loop.owner_input.closed = True
                 try:
@@ -3401,14 +2937,12 @@ class AgentService:
         if ask.owner_question:
             call_id, arguments = ask.owner_question
             greeting = ask.source == "greeting"
-            # A new member's first words and each step after the owner's answer say something with the card.
             said = self._said_with_card(loop, call_id, ask.language) if greeting or ask.setup else ""
             if greeting and not said:
                 if isinstance(loop, CliLoop):
                     await loop.aclose()
-                raise AgentFailure("error")  # a card with no words of the member's own is no greeting; it is written again
+                raise AgentFailure("error")
             if said:
-                # Said before the card is asked, so that the thread reads the words and then the card.
                 if not greeting:
                     said = authored_chinese(said, chinese_variant(self._settings.get("languages")))
                 self._message(ask, "reply", said)
@@ -3424,8 +2958,6 @@ class AgentService:
         reply = loop.reply(outcome)
         if outcome.kind == ESCALATION:
             return self._finish(ask, "answer", "negative", reply.text, ledger, status="error", detail=outcome.detail)
-        # A CLI that failed, or any loop whose answer the completion check did not count (R-COMP-PERF-09): the turn ends
-        # failed on the reason its loop gave, after whatever the loop already showed.
         if getattr(loop, "failure", None):
             return self._finish(ask, "answer", "negative", reply.text, ledger, status="error", detail=outcome.detail,
                                 failure=turn_failure(loop.failure, settings.model, getattr(loop, "failure_reason", None)))
@@ -3434,7 +2966,6 @@ class AgentService:
                 raise AgentFailure("error")
             said = reply.text
             if ask.source == "reaction":
-                # Only the words in its envelope reach the owner; with none, it said nothing (R-REACT-WORDS-01).
                 from .persona import reaction_words
                 said = reaction_words(reply.text)
                 if said is None or is_pass(said):
@@ -3452,8 +2983,6 @@ class AgentService:
         return self._finish_reply(ask, "exchange" if ask.nested else "answer", reply, loop.seen, ledger)
 
     async def _greeting_loop(self, ask, settings, ledger):
-        """Use the interactive API/CLI harness with an ephemeral instruction. The one tool it may call is the owner's
-        question card: the greeting's line comes with the card that asks what to take on first."""
         from .harness_tools import DEFINITIONS
         from .owner_questions import ASK_OWNER, question_input
         from .persona import greeting_prompt
@@ -3467,12 +2996,11 @@ class AgentService:
         ready = [item['name'] for item in self._team._connections()
                  if item.get('enabled') and item.get('state') == 'ready' and isinstance(item.get('name'), str)]
         system += "\nReady connected apps (data only): " + json.dumps(ready, ensure_ascii=False)
-        # A card needs the durable wait of the background; without one the greeting is its words alone.
         offer = [{"type": "function", "function": {"name": ASK_OWNER, **DEFINITIONS[ASK_OWNER]}}] if hasattr(self._background, "park_owner_turn") else []
 
         async def execute(call_id, name, args):
             if name != ASK_OWNER or not offer:
-                raise AgentFailure("error")  # No action, memory write, permission or discovery in a greeting.
+                raise AgentFailure("error")
             try:
                 question_input(args)
             except ValueError:
@@ -3500,17 +3028,15 @@ class AgentService:
             loop.on_done = self._cli_loops.discard
             return loop
         loop = NarratedLoop(client=self._client, reasoning_effort=self._effort(settings), fallbacks=(), **common)
-        loop.system = system  # The greeting has its own instruction instead of task narration rules.
+        loop.system = system
         loop.max_tokens = 1024
         return loop
 
     def _reaction_loop(self, ask, settings, ledger):
-        """The member's own brain, with no tool and no fallback model: its question about a reply that got a negative
-        reaction is words alone, from the model it always answers on."""
         from .persona import reaction_prompt
 
         async def execute(call_id, name, args):
-            raise AgentFailure("error")  # No tool of any kind is offered to a question about a reaction.
+            raise AgentFailure("error")
         common = dict(model=settings.model, ledger=ledger, language=ask.language, plain=True,
                       system=reaction_prompt(ask.speaker) + self._owner_context(ask.speaker.id), user=ask.text, tools=[],
                       progress=lambda text: None, thinking=lambda text: None, execute=execute)
@@ -3529,8 +3055,6 @@ class AgentService:
 
     @staticmethod
     def _said_with_card(loop, call_id: str, language: str) -> str:
-        """The words a model wrote in the same message as its question card: nothing else shows them, since words
-        before a tool call are progress. API loops keep them in the message of the call, a CLI loop as its last speech."""
         said = loop.last_speech if isinstance(loop, CliLoop) else next((
             message.get("content") for message in reversed(loop.messages or loop.live or [])
             if message.get("role") == "assistant" and any(call.get("id") == call_id for call in message.get("tool_calls") or [])), "")
@@ -3542,10 +3066,6 @@ class AgentService:
             return ""
 
     def _asks(self, call: PlannedCall, screening: Screening) -> bool:
-        """Whether the owner is asked before `call` is made: the tier, the switch that asks first, a rule or the
-        screening says so (the owner's 全部允許 mode waives all of them but the two floors that are no permission:
-        reading Raphael's own data and the cards only the owner can fill, `ToolGate.firm_confirmation`, and the owner's
-        own Ask-first rules)."""
         tier = self._tier_now(call)
         if screening.descriptor is not None and screening.verdict == ASK:
             return tier is not None
@@ -3554,14 +3074,9 @@ class AgentService:
         return tier is not None and needs_yes(builtin, screening, firm=tier >= Tier.T3)
 
     def _stageable(self, ask: _Ask, call: PlannedCall) -> bool:
-        """Whether a call is an administrative change (or reading) of the owner's own management chat: these are not asked
-        one by one (a second never reached the owner until the first was answered, and a card nobody saw ran out) but,
-        where they need a yes (`_held`), kept until the model's turn is in, then asked on one card."""
         return self._team is not None and self._management_chat(ask) and call.tool.key in STAGED_TOOLS
 
     def _malformed(self, call: PlannedCall) -> str | None:
-        """Why a management call cannot be carried out as it is given, or None. Such a call is refused without a card:
-        nothing would run on a yes, and a card cannot word what it cannot read."""
         from ..management import MANAGEMENT_TOOLS, resolve, validate
 
         if call.tool.key == REMOVE_KEY:
@@ -3588,9 +3103,6 @@ class AgentService:
         return DEFINITIONS[name]["parameters"] if name in DEFINITIONS else REGISTRY[name].schema
 
     def _held(self, ask: _Ask, call: PlannedCall, screening: Screening) -> bool:
-        """Whether a change of the management chat is held for the card at the end of the turn: one that cannot be
-        undone (not in the owner's 全部允許 mode, whose name is their yes to it), and any other that is asked now. The
-        team proposals (members and folders: `BATCH_TOOLS`, which the owner edits) keep their own card."""
         from ..management import destructive
 
         if not self._stageable(ask, call):
@@ -3601,7 +3113,6 @@ class AgentService:
 
     @staticmethod
     def _asker(ask: _Ask) -> str:
-        """Who asks on a card: the member whose turn it is, by name; Raphael's own turns carry no name (the app words them)."""
         return "" if ask.speaker.is_raphael else ask.speaker.name
 
     def _stage(self, ask: _Ask, call: PlannedCall, screening: Screening) -> ToolOutcome:
@@ -3612,7 +3123,6 @@ class AgentService:
             entry = vault.private_key_entry(ask.speaker.id, call.arguments["key"])
             if entry is None:
                 return ToolOutcome(False, "key_not_private_or_missing")
-            # Bind approval to this revision so a newer card saved while it waits is safe.
             call = PlannedCall(call.tool, {**call.arguments, "entry": entry["id"]})
         digest = action_digest(call.tool.key, call.arguments)
         if all(action_digest(held.tool.key, held.arguments) != digest for held in ask.management_pending):
@@ -3624,12 +3134,8 @@ class AgentService:
                            "A reading you proposed gives its result after their yes, in the note you go on from; do not guess it.")
 
     def _propose_management(self, ask: _Ask, ledger: Ledger, seen: list[ToolResult]) -> dict:
-        """One question for every change of this turn that cannot be undone: a line each, one yes or no. What the yes is for
-        is the whole list (its digest), so a change proposed after the card was shown is a card of its own."""
         operations = [{"name": call.tool.key, "arguments": dict(call.arguments)} for call in ask.management_pending]
         text = self._team.admin_batch_confirmation(operations, ask.language, asker=self._asker(ask))
-        # The lines the owner reads are part of what the yes is for: what is said afterwards (done, not done, ran out) is
-        # said in those words, even when a name is gone by then.
         lines = [self._team.admin_line(op["name"], op["arguments"], ask.language) for op in operations]
         why = next((screening for screening in ask.management_screenings if screening.verdict == ASK), None)
         if why is not None:
@@ -3641,7 +3147,6 @@ class AgentService:
 
     @staticmethod
     def _reading(call: PlannedCall) -> bool:
-        """Whether a held call only reads (`management.READS`): its result is what the owner's yes was for."""
         from ..management import READS, resolve
 
         try:
@@ -3652,14 +3157,11 @@ class AgentService:
 
     @staticmethod
     def _left_out(result: ToolResult) -> dict:
-        """What an import that was made could not take (a skill library package's `skipped_references`, `skipped_links`)."""
         package = result.data.get("package") if isinstance(result.data, dict) else None
         left = {key: package[key] for key in ("skipped_references", "skipped_links") if isinstance(package, dict) and package.get(key)}
         return {"left_out": left} if left else {}
 
     async def _carry_out_management_batch(self, pending: Pending, approval: Approval | None, followup: _Followup) -> dict:
-        """The owner said yes to the card of several changes: each is carried out in order under its own part of that
-        one yes. One that fails does not stop the others, and the failure is said plainly, to the owner and to the member."""
         from ..management_words import outcome as worded
         language, ask = pending.language, followup.ask
         ledger = ask.ledger or Ledger(self._spend)
@@ -3679,7 +3181,7 @@ class AgentService:
             line = pending.action.args["lines"][index]
             try:
                 result = await self._make_call(ask, call, part, ledger, part.action if part is not None else None, steps=steps)
-            except Exception as exc:  # one change must not stop the others
+            except Exception as exc:
                 logger.warning("A change on a card of several failed: %s", type(exc).__name__)
                 result = ToolResult(call.tool.key, False, None, "error")
             gone = not result.ok and isinstance(result.data, dict) and result.data.get("field") == "not_found"
@@ -3702,7 +3204,6 @@ class AgentService:
         return self._outcome(pending, "understood" if done else "negative", text, "done" if done else "error", cost_usd=ledger.total)
 
     async def _propose_admin(self, ask: _Ask, ledger: Ledger, seen: list[ToolResult]) -> dict:
-        """One editable proposal and one apply path for every conversational brain."""
         from .team_admin import proposal_operations
 
         operations = proposal_operations([{"name": call.tool.key, "arguments": call.arguments} for call in ask.admin_pending])
@@ -3737,7 +3238,7 @@ class AgentService:
                 return ToolOutcome(False, "assigned_computer_required", instruction=INSTALL_IN_VM)
             if refusal := on_screen_refusal(command):
                 return ToolOutcome(False, "shows_on_screen", instruction=refusal)
-        if ask.declined:  # the owner said no in this request: the CLI's own actions wait for a new one
+        if ask.declined:
             return ToolOutcome(False, "declined", instruction=DECLINED_NOTE)
         screening = await self._gate.screen(Proposed("cli_permission", "CLI native action", summarize(args)), language=ask.language, ledger=ledger)
         if screening.verdict == DENY:
@@ -3768,13 +3269,9 @@ class AgentService:
         ledger: Ledger,
         offer: Offer | None = None,
     ) -> dict:
-        """An answer, with what it needs looked up first. With an `offer` (the plugin tools that may
-        be used, and the team's), a model picks the tools the request needs while the lookups run.
-        All speakers share the enabled lookup tools."""
         uses = ask.speaker.uses
         jobs = []
         if decision.needs_weather and uses("weather"):
-            # Each city the question names, else the one in the settings.
             for city in cities_in(ask.text) or [settings.city]:
                 jobs.append(self._tool(ask, self._tools.weather(city, self._chat_language(ask)), "weather"))
         if decision.needs_search and uses("web_search"):
@@ -3791,13 +3288,11 @@ class AgentService:
         if decision.needs_time and uses("local_time"):
             results.append(self._tools.local_time())
         if offer is not None:
-            # The answer model takes no tools (None), or the pick failed: the answer goes on
-            # without the services.
             if picked is None or isinstance(picked, AgentFailure):
                 picked = []
             outcome = await self._carry_out(ask, picked, results, ledger)
             if isinstance(outcome, dict):
-                return outcome  # a question for a yes
+                return outcome
             results = outcome
             if ask.admin_pending:
                 return await self._propose_admin(ask, ledger, results)
@@ -3805,7 +3300,6 @@ class AgentService:
                 return self._propose_management(ask, ledger, results)
             created = [r for r in results if r.name == CREATE_MEMBER]
             if picked and created and len(created) == len(picked) and all(r.ok for r in created):
-                # 《了。已建立「小行程」。》: nothing more to word.
                 names = "、".join(str((r.data or {}).get("created", "")) for r in created)
                 text = phrase(ask.language, "member_created", member=names)
                 return self._finish(ask, "answer", "understood", text, ledger)
@@ -3816,8 +3310,6 @@ class AgentService:
 
     @tool_step(lambda self, ask, job, name: name)
     async def _tool(self, ask: _Ask, job: Any, name: str) -> ToolResult:
-        """A tool's result, whatever happens: one that breaks is a tool that failed. It is a step
-        of the request."""
         began = time.perf_counter()
         try:
             async with asyncio.timeout(worker_loop.TOOL_DEADLINE_S):
@@ -3834,11 +3326,6 @@ class AgentService:
         return result
 
     async def _inputs(self, ask: _Ask, ledger: Ledger) -> list[ToolResult]:
-        """What the request brings besides its words, read before the reply is worded: the pages
-        of the http(s) addresses in the owner's own words, and the files
-        handed over (the images together, in one call of the vision model, and each PDF), each a
-        step of the request. Never an address a tool returned. Without the services, no page is
-        read (and a file is answered as unreadable)."""
         jobs = []
         if self._tools.services is not None and ask.speaker.uses("web_read"):
             for url in urls_in(ask.text):
@@ -3865,8 +3352,6 @@ class AgentService:
         return list(await asyncio.gather(*jobs)) if jobs else []
 
     def _on_its_service(self, model: str) -> str:
-        """The model for a small job of this turn, on the service the owner chose. Only a CLI brain, which takes no such
-        call, has its small jobs done elsewhere."""
         return api_model(self._settings, model, api_providers=hosted_providers(self._client))
 
     def _step(
@@ -3879,8 +3364,6 @@ class AgentService:
         why: str | None,
         detail: str | None = None,
     ) -> Step:
-        """A step that ended now, begun at `began` (`time.perf_counter`), with the reason of
-        `why`, the kind of its failure, and the service it used (`detail`)."""
         return Step(
             kind=kind,
             tool=tool,
@@ -3895,8 +3378,6 @@ class AgentService:
     def _context(
         self, count: int, member_id: int = 0, conversation_id: int | None = None, *, unfinished: bool = False
     ) -> list[Turn]:
-        """The last `count` answered turns of the conversation; with `unfinished`, the owner's
-        requests that did not finish too, as a model that picks the tools for "try again" must read them."""
         try:
             return self._history.recent(
                 count, member_id=member_id, conversation_id=self.conversations.resolve(member_id, conversation_id),
@@ -3906,19 +3387,14 @@ class AgentService:
             logger.warning("Could not read the conversation so far: %s", type(exc).__name__)
             return []
 
-    # --- the tools of the plugins ---------------------------------------------------------------
-
     def _offer(self, ask: _Ask | None = None) -> Offer | None:
-        """The tools a model may be offered now for `ask`, or None when there are none: the plugin
-        tools that have a tier (a tool with no tier is never offered) and that the speaker may use,
-        and the team tools the request is about (`team.team_tools_for`)."""
         speaker = (self._speaker(0) or RAPHAEL) if ask is None else ask.speaker
         tools = []
         if self._plugins is not None:
             try:
                 offered = getattr(self._plugins, "offered_for", lambda member: self._plugins.offered())
                 tools = [tool for tool in offered(speaker.id) if speaker.uses_plugin(tool.key)]
-            except Exception as exc:  # a plugin that breaks must not break the answer
+            except Exception as exc:
                 logger.warning("Could not list the plugins' tools: %s", type(exc).__name__)
         if ask is not None:
             tools += [team_tool(name) for name in self._team_tools(ask)]
@@ -3926,15 +3402,9 @@ class AgentService:
 
     @staticmethod
     def _owner_screen(ask: _Ask) -> bool:
-        """Whether this turn may show things on the owner's own screen and drive it: only a quick question asked at this
-        computer (the overlay's Alt+Space), never an ordinary conversation, a room, an exchange between members, a task or
-        a phone, in any permission mode (R-PC-01). What those show they show on the member's own computer; their hidden
-        commands on the owner's PC ask with the card (R-PC-02)."""
         return reaches_owner_screen(source=ask.source, quick=ask.quick, nested=ask.nested)
 
     def _team_tools(self, ask: _Ask) -> list[str]:
-        """The team tools the request `ask` is about. Never for a request one member handed another
-        (it asks nobody in turn). A team that cannot be read offers none."""
         try:
             tools = team_tools_for(self._team, ask.speaker, ask.text)
             return [name for name in tools if name not in (CREATE_MEMBER, "room_meeting") or self._management_chat(ask)]
@@ -3943,16 +3413,11 @@ class AgentService:
             return []
 
     def _about_the_team(self, ask: _Ask) -> bool:
-        """Whether the request is about the team: it names a member to ask, or Raphael in a
-        member's thread, or asks for a new member."""
         return bool(self._team_tools(ask))
 
     async def _pick_tools(
         self, ask: _Ask, settings: _Settings, ledger: Ledger, offer: Offer | None
     ) -> list[PlannedCall] | AgentFailure | None:
-        """The calls the answer model picks for the request out of the tools in `offer`; the
-        failure itself when it cannot (the answer decides what that means); None when the model
-        takes no tools, in which case the request goes on without the plugins."""
         if offer is None:
             return []
         model = settings.model
@@ -3962,7 +3427,6 @@ class AgentService:
         try:
             selectable = offer.unpinned()
             if len(selectable.by_alias) > MAX_OFFERED:
-                # More tools than fit: the request is shown the ones it needs, not the first few.
                 chosen = await self._picker.pick(
                     selectable,
                     ask.text,
@@ -3989,7 +3453,6 @@ class AgentService:
             return AgentFailure("error")
 
     def _tier_now(self, call: PlannedCall) -> Tier | None:
-        """The tier the user has given the tool of `call` now; None if it has none any more."""
         return self._gate.tier_now(call.tool.key, call.arguments)
 
     @command_context(lambda self, ask, calls, results, *args, **kwargs: ask_context(ask, results))
@@ -3997,9 +3460,6 @@ class AgentService:
         self, ask: _Ask, calls: list[PlannedCall], results: list[ToolResult], ledger: Ledger,
         *, screenings: list[Screening] | None = None,
     ) -> list[ToolResult] | dict:
-        """Make the picked calls that need no yes, together, and add their results to `results`.
-        If a call needs a yes the answer waits for it: that is the question to return instead, for
-        the first such call; any others are not made (one question to a turn)."""
         calls = [call if call.call_id else replace(call, call_id=uuid.uuid4().hex) for call in calls]
         if len(calls) == 1 and (effect := self._planned_effect(ask, calls[0])) is not None:
             if (previous := self._effects.previous(effect)) is not None:
@@ -4007,11 +3467,10 @@ class AgentService:
                                              result_class=previous)]
         if refusing := {index: words for index, call in enumerate(calls)
                         if (words := self._gate.refused_for_call(call.tool.key, call.arguments))}:
-            # A write into a project that is not the member's is refused before anything is asked, in every mode (R-FILE-06).
             for index, words in refusing.items():
                 call = calls[index]
                 ask.steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "forbidden"))
-                self._gate.record_unrun(call.tool.key, outcome="blocked")  # the audit of a call that was not made
+                self._gate.record_unrun(call.tool.key, outcome="blocked")
                 results.append(ToolResult(_label(call), False, None, "forbidden", instruction=words))
             kept = [index for index in range(len(calls)) if index not in refusing]
             calls = [calls[index] for index in kept]
@@ -4020,9 +3479,6 @@ class AgentService:
             if not calls:
                 return results
         if self._drafts is not None and ask.speaker.draft_first and not self._gate.full_permission:
-            # This speaker writes mail as a draft for the owner to send (`email_draft`); a call of a tool that
-            # sends it is not made, whatever the owner's rules say of sending (they still have the last word
-            # over the speakers that may send).
             sends = [call for call in calls if call.tool.key.startswith(PLUGIN_PREFIX) and (is_mail_sender(call.tool) or is_slack_sender(call.tool))]
             if sends:
                 for call in sends:
@@ -4035,9 +3491,6 @@ class AgentService:
                 if not calls:
                     return results
         if ask.declined:
-            # The owner said no to something in this request: the tool they refused is not tried again,
-            # whatever the arguments, no other tool of a connection that changes something is tried in its place
-            # (a synonym is no way round a no), and (below) nothing else that needs their yes is asked.
             refused_keys = {key for key, _ in ask.declined}
             refused = [index for index, call in enumerate(calls)
                        if call.tool.key in refused_keys
@@ -4051,14 +3504,9 @@ class AgentService:
                     screenings = [screenings[index] for index in kept]
                 if not calls:
                     return results
-        # The owner's safety rules judge every call that changes something, together, before any is
-        # made: one that a rule forbids ends the turn with Raphael saying so, and no call is made.
         if screenings is None:
             screenings = await asyncio.gather(*(self._screen_call(ask, c, ledger) for c in calls))
         if ask.floor_refusals < FLOOR_REFUSALS and any(s.verdict == DENY and s.protected for s in screenings):
-            # The data floor is not a rule of the owner's. A refusal is a tool result: the model is told to use its own
-            # tools (skill_manage, the management tools), and from the second on to answer with what it can, and goes on.
-            # Nothing is written.
             blocked = [i for i, s in enumerate(screenings) if s.verdict == DENY and s.protected]
             ask.floor_refusals += 1
             for index in blocked:
@@ -4106,23 +3554,15 @@ class AgentService:
                 ask.admin_pending.append(call)
                 ask.admin_screenings.append(screening)
                 continue
-            # The 手動 switch asks for what the door asks for, whatever the screening said: a plugin's tool that only
-            # reads passes the screening, and the door would refuse it with no question ever opened (`mode_asks`).
             if self._asks(call, screening):
                 asking.append((call, screening))
             else:
                 automatic.append((call, screening))
         if asking and ask.declined:
-            # Another way to the same end: the owner already said no in this request, so nothing else that
-            # needs their yes is asked, and the card is not shown again until they ask for it anew.
             for call, _ in asking:
                 results.append(self._declined(ask, call))
             asking = []
         if asking and ask.nested:
-            # Nobody waits at the overlay for a request one assistant handed another. None of its
-            # calls is made here (making the others first would have the task make them again):
-            # the request goes to the background as a task of the one asked, which stops at such a
-            # call with a question that waits in its thread, answered in the app alone.
             return self.ask_in_background(ask, ledger)
         made = await asyncio.gather(*(self._make_call(
             ask, call, None, ledger, Action(call.tool.key, call.arguments, screening.descriptor.fingerprint,
@@ -4141,20 +3581,15 @@ class AgentService:
         return self._ask_plugin(ask, first, results, ledger, why)
 
     def _declined(self, ask: _Ask, call: PlannedCall) -> ToolResult:
-        """The result for a call after the owner said no in this request: it is not made, and the model is
-        told not to look for another way."""
         ask.steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "declined"))
         return ToolResult(_label(call), False, None, "declined", instruction=DECLINED_NOTE)
 
     async def _screen_call(self, ask: _Ask, call: PlannedCall, ledger: Ledger) -> Screening:
-        """What the owner's safety rules say of a call of a plugin's tool or a team tool: PASS for a
-        tool its server says only reads. Member contact preferences can require the owner's yes."""
         tool = call.tool
         from .data_floor import WRITE_REFUSAL
         access = self._gate.data_floor.access(tool.key, call.arguments)
         if access == "write":
             return Screening(DENY, WRITE_REFUSAL, protected=True)
-        # Refused whatever is said (`_carry_out`), for the member that makes the call: nothing is asked about it.
         with command_scope(ask_context(ask)) if isinstance(ask, _Ask) else contextlib.nullcontext():
             refused = self._gate.refused_for_call(tool.key, call.arguments)
         if refused:
@@ -4164,19 +3599,14 @@ class AgentService:
         if is_local(tool.key):
             return PASS
         if tool.key in GROWTH_TOOLS:
-            # Local journalled writes are reversible. After external ingestion the memory
-            # boundary marks what is written, rather than granting a model permission.
             return Screening(ASK) if self._gate.ask_first and tool.key in GROWTH_WRITES else PASS
         if self._gate.is_vm_tool(tool.key):
             return PASS
         if tool.key in HARNESS_TOOLS:
-            # A card only shows a card: the owner's own sign-in, or the key they type, is the consent.
             if tool.key in ("ask_owner", "routine_list", CALENDAR_LIST, "team_overview", "team_work", "show", "computer", "show_page", "update_page", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SET_MY_JOB, "connections_list", "add_mcp_server"):
                 return PASS
             return await self._gate.screen(Proposed(tool.key, tool.description, summarize(call.arguments), narrow_scope(tool.key)), language=ask.language, ledger=ledger)
         if tool.key in TEAM_TOOLS:
-            # Asking another assistant changes nothing (what the one asked does is judged as it
-            # does it); adding a member does, and is judged by its own name.
             if tool.key == ASK_MEMBER and ask.speaker.ask_before_members:
                 return Screening(ASK)
             if tool.key != CREATE_MEMBER:
@@ -4295,20 +3725,17 @@ class AgentService:
         return None
 
     def _reads_images(self, ask: _Ask) -> bool:
-        """Whether the model answering `ask` reads a picture itself: a CLI brain does; an API model as OpenRouter's list
-        says, and one the list does not know is sent the picture, as a computer's screenshots are."""
         try:
             model = self._ask_settings(ask).model
             if brain_ref(model):
                 return True
             services = self._tools.services
             return services is None or services.reads_images(self._on_its_service(model)) is not False
-        except Exception as exc:  # what the catalog knows must not stop a read
+        except Exception as exc:
             logger.warning("Could not tell whether a model reads pictures: %s", type(exc).__name__)
             return True
 
     async def _describe_images(self, ask: _Ask, images: list[Attachment], ledger: Ledger) -> tuple[bool, str, str | None]:
-        """What the owner's vision service sees in pictures a member read from its computer, for a model that reads none."""
         found = await self._tools.look(images, ask.text, ledger)
         return found.ok, str((found.data or {}).get("text") or ""), found.error
 
@@ -4322,9 +3749,6 @@ class AgentService:
         *,
         steps: list[Step] | None = None,
     ) -> ToolResult:
-        """Make a picked call: a team tool through `team_tool` (T1: it needs no yes of a tier), a
-        plugin's tool through the gate with `approval`. A step of `steps` (the request's own when
-        none is given), whatever came of it."""
         if call.tool.key == "cli_permission":
             began = time.perf_counter()
             try:
@@ -4364,7 +3788,6 @@ class AgentService:
                 result = (self._memory.log_memory(member, args, untrusted=external) if private else
                           ToolResult(name, False, None, "private_only"))
             else:
-                # A room's turn writes only what the room may read; an exchange only its own file.
                 if not private:
                     args = {**args, "target": "user" if ask.scope == "room" else "memory"}
                 result = self._memory.update_memory(member, args, untrusted=external,
@@ -4386,12 +3809,9 @@ class AgentService:
         self, ask: _Ask, call: PlannedCall, approval: Approval | None, action: Action | None,
         *, steps: list[Step] | None = None, ledger: Ledger | None = None,
     ) -> ToolResult:
-        """Native writes use the same screening, approval and metadata-only audit as plugins."""
         name, args = call.tool.key, call.arguments
         began = time.perf_counter()
         try:
-            # Authorization comes before screening/approval consumption and is
-            # checked again by MembersService immediately before persistence.
             from ..management import MANAGEMENT_TOOLS
             if name in MANAGEMENT_TOOLS:
                 current = self._speaker(ask.speaker.id)
@@ -4423,7 +3843,6 @@ class AgentService:
                         ORIGIN_TURN.reset(token)
                 if (name == "member_update" and ask.speaker.id and args.get("id") == ask.speaker.id and isinstance(args.get("name"), str)
                         and (renamed := (data.get("member") or {}).get("name")) and renamed != ask.speaker.name):
-                    # A member's new name stands in the thread as the first Bot's does (`bot-renamed`).
                     words = with_ui_words({"en": "Renamed to ", "zh-TW": "已重新命名為 ", "ja": "名前を変更："}).get(ask.language, "Renamed to ")
                     self._message(ask, "event", json.dumps({"type": "renamed", "name": renamed, "text": words + renamed}, ensure_ascii=False))
                 if name == "member_create":
@@ -4477,7 +3896,6 @@ class AgentService:
                 try:
                     expected = args.get("entry")
                     if expected is None:
-                        # Nothing was held for a card (全部允許): the key as it is now is the one deleted.
                         current = self._secret_cards.logins.private_key_entry(ask.speaker.id, args.get("key"))
                         expected = current["id"] if current else None
                     removed = self._secret_cards.logins.remove_member_key(ask.speaker.id, args.get("key"), expected=expected)
@@ -4496,7 +3914,6 @@ class AgentService:
                 if self._team is None:
                     raise HarnessToolError("unavailable")
                 data = await self._team.set_my_job(ask.speaker.id, args)
-                # The thread says so in one quiet line (the words are the app's: `members.jobSetNotice`).
                 self._message(ask, "event", json.dumps({"type": "job_set", "name": data["role"]}, ensure_ascii=False))
             elif name in ("self_check", "raphael_help"):
                 from .self_check import ABOUT, snapshot
@@ -4504,7 +3921,7 @@ class AgentService:
                 if name == "self_check" and self.setup_facts is not None:
                     try:
                         data["setup"] = await self.setup_facts()
-                    except Exception as error:  # the class only: a fact that cannot be read is unknown, never a guess
+                    except Exception as error:
                         logger.warning("The setup facts could not be read: %s", type(error).__name__)
                         data["setup"] = {"state": "unknown"}
             elif name in COMMANDS:
@@ -4532,7 +3949,6 @@ class AgentService:
                 data = {"done": name}
             else:
                 raise HarnessToolError("unknown_tool")
-            # A listing holds what others wrote: Google titles, a colleague's notes. It stays data.
             result = ToolResult(name, True, data, untrusted=name == CALENDAR_LIST)
         except PageError as error:
             terminal = ResultClass.REFUSED if error.kind in ("private_only", "secret") else ResultClass.NOT_SENT
@@ -4554,7 +3970,6 @@ class AgentService:
             elif error.code == INVALID_PARAMS:
                 result = ToolResult(name, False, {"field": (error.data or {}).get("kind", "")}, "bad_arguments", instruction=error.message)
             else:
-                # Not the member's arguments (#279): the handler failed, and its own words say why.
                 failure = classify(error, record=False)
                 result = ToolResult(name, False, failure.wire(), failure.kind, instruction=error.message)
         except (ValueError, NotApproved, UnknownTool):
@@ -4595,8 +4010,6 @@ class AgentService:
 
     @staticmethod
     def _owner_requested_model(text) -> bool:
-        # A request must actually mention a model/effort change; provider failures
-        # do not authorize automatic substitution. Keep the same guard on API/CLI.
         return bool(re.search(r"(?:change|set|switch|use|choose|select|star|favour|favor).{0,80}(?:model|effort|reasoning)|"
                               r"(?:model|effort|reasoning).{0,80}(?:change|set|switch|use|choose|select)|"
                               r"(?:模型|推理|思考|お気に入り).{0,40}(?:改|換|用|設|選|調|收藏|お気に入り)|"
@@ -4632,13 +4045,11 @@ class AgentService:
             else:
                 page = self.pages.store.update(page_id, args.get("html"), title, tool_input={})
         self.pages.changed(page)
-        # For the model alone: a plain fact, with nothing in it to ask or to say to the owner (R-PAGE-09).
         note = ("The report is in the conversation as a link card that opens over it. It needs no word from you about it."
                 if is_report(page) else "The page is in the conversation as a card. It needs no word from you about it.")
         return {"page_id": page["id"], "rev": page["rev"], "note": note}
 
     def _report_page(self, title: str, report: Any) -> dict:
-        """A report's checked content and its plain rendition (agent/report_page.py)."""
         def name(member_id):
             try:
                 speaker = self._speaker(member_id)
@@ -4683,7 +4094,6 @@ class AgentService:
         return self._page_result(ask, result[-1])
 
     def _page_result(self, ask, result):
-        # Finish without asking a brain to narrate the app's RPC response.
         turn = self._history.get(ask.turn_id)
         if turn is not None:
             with self._conn:
@@ -4778,8 +4188,6 @@ class AgentService:
         return {"connection": row["name"], "operation": operation, "changed": True}
 
     async def _show_card(self, ask: _Ask, args: Mapping[str, Any], *, app=None) -> dict:
-        """`connect_app`: the card of an app the request needs, in this private chat, holding what
-        the request already did. The turn then waits for it; its connection resumes the request."""
         if self._cards is None or not ask.turn_id:
             raise HarnessToolError("unavailable")
         if not ask.background_owner and (ask.nested or ask.quick or ask.scope != "private" or ask.source not in AT_A_CHAT):
@@ -4794,7 +4202,7 @@ class AgentService:
         if app is None:
             raise ValueError("unknown app")
         if args.get("reconnect") is not True:
-            await self._cards.verify(app)  # an app held as connected is read at Composio before it is called connected
+            await self._cards.verify(app)
         card = self._cards.show(turn_id=ask.turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
                                 app=app, language=ask.language, done=ask.made, reconnect=args.get("reconnect") is True)
         if card is None:
@@ -4837,10 +4245,6 @@ class AgentService:
         return {"text": f"The {card.name} bot-token card is shown. Explain how to create the bot and copy its token to the card. Never ask for it in chat. End this turn; saving resumes it once."}
 
     def _show_secret(self, ask: _Ask, args: Mapping[str, Any]) -> dict:
-        """`request_secret`: the card of a key a connection declares and the vault holds none of, in
-        this private chat, holding what the request already did. The model names the connection and,
-        if it must, the secret by the name the connection declares it with, never a place in the vault,
-        and learns only that a card is shown; the key itself goes from the window to the vault."""
         connection, secret = args.get("connection"), args.get("secret")
         site, key = args.get("site"), args.get("key")
         replace = args.get("replace", False)
@@ -4888,7 +4292,7 @@ class AgentService:
                                             connection=connection, secret=secret or None, language=ask.language, done=ask.made)
         except LookupError as error:
             raise HarnessToolError("unknown_" + str(error)) from None
-        except Exception as exc:  # the vault could not be read: unknown is not missing
+        except Exception as exc:
             logger.warning("A connection's secrets could not be read: %s", type(exc).__name__)
             raise HarnessToolError("unavailable") from None
         if not cards:
@@ -4909,10 +4313,6 @@ class AgentService:
             "after the owner saves it; never claim the connection's data now.")}
 
     def _show_draft(self, ask: _Ask, args: Mapping[str, Any], *, kind="email") -> dict:
-        """`email_draft`: the mail a member wrote for the owner, as an editable card in this private chat. The
-        member cannot send it: the owner edits it and presses 傳送, and only that sends it (`agent.drafts`). A
-        draft offered to a colleague (`hand_to`) also asks the owner whether that colleague may send it. Never in
-        a room, an exchange between members, a quick question or a phone request."""
         if self._drafts is None or not ask.turn_id:
             raise HarnessToolError("unavailable")
         if (kind == "slack" and ask.scope != "private") or (not ask.background_owner and (ask.nested or ask.quick or ask.scope != "private" or ask.source not in AT_A_CHAT)):
@@ -4941,9 +4341,6 @@ class AgentService:
         return {"draft": "shown", "version": draft.version, "note": note}
 
     def _approve_by_click(self, action: Action, turn_id: int, language: str) -> Approval:
-        """The yes of the gate for an action the owner decided with a click on a card that shows exactly that
-        action (the 傳送 of a draft's version): the question is opened and answered here, in the one place that
-        makes an approval, and the approval is for that action's digest."""
         try:
             tier = max(Tier.T2, self._gate.tier(action.tool))
         except UnknownTool:
@@ -4954,17 +4351,14 @@ class AgentService:
         return resolution.approval
 
     def _member_name(self, member_id: int) -> str:
-        """The name a member goes by in the window's language (Raphael's for 0)."""
         speaker = self._speaker(member_id)
         return (speaker.name if speaker is not None else "") or RAPHAEL_NAMES[self._last_language]
 
     def _colleague_id(self, name: str) -> int | None:
-        """The member a name stands for (Raphael's included), or None when it names nobody."""
         found = self._team.find(name) if self._team is not None else None
         return None if found is None else found.id
 
     async def background_owner_tool(self, task, name, arguments, *, approval=None, action=None):
-        """Use read-only app discovery and existing card services without granting desktop presence."""
         from .owner_questions import BACKGROUND_TOOLS
         from ..management import BACKGROUND_MEMBER_TOOLS, BACKGROUND_READS, background_management
         if name not in BACKGROUND_TOOLS | ROUTINE_TOOLS | CONNECTION_TOOLS | BACKGROUND_MEMBER_TOOLS | TEAM_READS | BACKGROUND_READS or not task.turn_id:
@@ -4992,9 +4386,6 @@ class AgentService:
         elif name in (EMAIL_DRAFT, SLACK_DRAFT):
             drafts = self._drafts.store.shown_in([task.turn_id]).get(task.turn_id, [])
             card = {"kind": name, "id": drafts[-1].id}
-        # A page shown is already a card in the thread: the work goes on without asking the owner to confirm that they can
-        # see it (R-PAGE-09), and no sentence meant for the model is ever the words of a card. A member that needs the owner's
-        # choice asks with ask_owner, in its own words.
         elif name == "add_mcp_server" and ask.owner_card_ids:
             card = {"kind": name, "id": ask.owner_card_ids[0]}
         elif name == "manage_connection" and ask.owner_card_ids:
@@ -5057,7 +4448,6 @@ class AgentService:
             await self._connection_proposals.act({"id": identifier, "revision": row["revision"], "operation": "cancel"})
 
     def sync_owner_cards(self):
-        """Only completion metadata crosses back to the model; secret values never do."""
         questions = getattr(self._background, "owner_questions", None)
         if questions is None:
             return
@@ -5100,10 +4490,6 @@ class AgentService:
 
     async def resume_turn(self, turn_id: int, attempt: int = 1, *, report: "ComputerReport | None" = None,
                           failure: Failure | None = None) -> Resumed:
-        """Carry on, once, the request of `turn_id` now that every card it showed is done (the apps
-        connected, the keys saved, the computer task ended after the owner's turn): the same request in
-        the same thread, which now has what it needs. Whether it went on, and what it did, so that a
-        retry after a failure repeats nothing."""
         origin = self._history.get(turn_id)
         proposals = self._connection_proposals
         if proposals and proposals.pending(turn_id):
@@ -5125,7 +4511,7 @@ class AgentService:
         if origin is None or not (apps or keys or report or proposed):
             return Resumed(True)
         asking = self._inflight.get(origin.session_id)
-        if asking is not None and not asking.done():  # the turn that asked ends first
+        if asking is not None and not asking.done():
             await asyncio.wait({asking}, timeout=600.0)
         if failure is not None and (self._history.get(turn_id) is None or self._was_cancelled(origin.session_id)):
             return Resumed(True)
@@ -5156,10 +4542,6 @@ class AgentService:
         ask: _Ask | None = None,
         ledger: Ledger | None = None,
     ) -> ToolResult:
-        """Make a call of a plugin's tool through the policy's one door, and give its result as
-        the answer is shown it. `approval` is the yes for it, if it had to be asked about; a call
-        that the door refuses is not made, and the hub writes down that it was refused. The call
-        is added to `steps`, whatever came of it."""
         if ask is not None and not ((current := self._speaker(ask.speaker.id)) and current.uses_plugin(call.tool.key)):
             return ToolResult(call.tool.name, False, None, "tool_disabled", instruction="The owner disabled this connection for this member. Ask the owner to change the member's tool list.")
         if ask is not None and (outside := current.apps_outside(call_reaches(self._plugins, call.tool.key, call.arguments))):
@@ -5224,16 +4606,11 @@ class AgentService:
         ledger: Ledger,
         screening: Screening = PASS,
     ) -> dict:
-        """The question for a yes before the call is made: which service, which tool, and the
-        start of what it is given, after the rule that has it asked, if one does. The call itself
-        waits in `_followups`."""
         language = ask.language
         arguments = card_arguments(call.tool.key, call.arguments)
         landing = getattr(self._plugins, "landing", None)
         if callable(landing) and isinstance(placed := landing(call.tool.key, call.arguments, ask.speaker.id), dict):
-            arguments = {**arguments, **placed}  # a computer's write shows the place it lands, not the path as written
-        # What cannot be undone is asked about with the whole of what it is given (a write outside the work folder names its
-        # file at the end of a long path), not with the overlay's short line.
+            arguments = {**arguments, **placed}
         shown = preview(arguments, CARD_PREVIEW_CHARS) if (self._tier_now(call) or Tier.T0) >= Tier.T3 else preview(arguments)
         question = phrase(
             language,
@@ -5255,8 +4632,6 @@ class AgentService:
                               self._team.admin_confirmation(call.tool.key, call.arguments, language))
         card = None
         if call.tool.key.startswith(PLUGIN_PREFIX):
-            # What the card of a connection's tool says: the exact action in plain words, the rule that had
-            # it asked, and whether 一律允許 can take effect (not where a rule asks: Ask first wins).
             descriptor = screening.descriptor
             named = descriptor.tool.name if descriptor is not None else call.tool.name
             exact = phrase(language, "confirm_plugin", server=call.tool.server, tool=named,
@@ -5290,23 +4665,11 @@ class AgentService:
         return reply
 
     def _always_offered(self, call: PlannedCall, screening: Screening) -> bool:
-        """Whether 一律允許 can be offered on the card of `call`: a narrow rule for this tool takes effect
-        only where nothing the owner wrote asks first or could not be read (a rule that asks, a judge that
-        failed) and the tool can be undone."""
         tier = self._tier_now(call)
         return (tier is not None and tier < Tier.T3 and call.tool.key.startswith(PLUGIN_PREFIX)
                 and not screening.unchecked and (screening.verdict != ASK or screening.switch))
 
     def ask_in_background(self, ask: _Ask, ledger: Ledger) -> dict:
-        """A request one assistant handed another (`answer_for`) with a call that needs the owner's
-        yes: nobody waits at the overlay for it, so it goes to the background worker as a task of
-        the one asked, in its thread (`BackgroundService.submit`, with the depth and the chain it
-        was asked at, so that it asks no further than it could here). When the task comes to that
-        call it pauses with a question that waits in that thread, answered in the app alone (the
-        background's waiting question), and goes on after the owner's answer. The thread holds the
-        task as a turn of its own, which the report completes. What the one asked says back to the
-        asker is that the question waits there; a worker that cannot take the task is a 否 reply
-        with the reason, as a hand-over of the owner's is."""
         language = ask.language
         speaker = ask.speaker
         settings = self._read_settings(speaker)
@@ -5321,7 +4684,7 @@ class AgentService:
             )
         except Refused as refused:
             return self._finish(ask, "answer", "negative", phrase(language, refused.kind), ledger)
-        except Exception as exc:  # a worker that cannot take a task is a 否 reply, not a raise
+        except Exception as exc:
             logger.warning("A request was not handed to the background: %s", type(exc).__name__)
             return self._failed(ask, "answer", "error", ledger)
         try:
@@ -5336,7 +4699,6 @@ class AgentService:
                 member_id=speaker.id, conversation_id=ask.conversation_id,
                 scope=ask.scope, room_id=ask.room_id, thread_id=ask.thread_id,
                 source_turn_id=ask.turn_id or ask.source_turn_id,
-                # who handed it over: the thread shows it as an exchange with that member
                 peer_id=ask.peer,
             )
         except sqlite3.Error as exc:
@@ -5349,8 +4711,6 @@ class AgentService:
         return self._finish(
             ask, "answer", "understood", phrase(language, "exchange_waits", member=who), ledger
         )
-
-    # --- the team ---------------------------------------------------------------------------------
 
     def _recall(self, ask, context):
         if self._memory is None:
@@ -5376,8 +4736,6 @@ class AgentService:
         return conversation.context(omit_cards=omit_cards)
 
     def _conversation_of(self, member_id: int, conversation_id: int | None = None) -> Conversation:
-        """The conversation of the thread of `member_id`: Raphael's for 0. A request of it that did
-        not finish is told what it already did by the rule of the gate (`ToolGate.step_changes`)."""
         conversation = self._find_conversation(member_id, conversation_id)
         conversation.changes = self._gate.step_changes
         return conversation
@@ -5410,8 +4768,6 @@ class AgentService:
     async def _team_call(
         self, ask: _Ask, call: PlannedCall, ledger: Ledger, *, approval: Approval | None = None, action: Action | None = None, steps: list[Step] | None = None
     ) -> ToolResult:
-        """A team tool the picking call asked for, made for `ask` (see `team_tool`); a step of
-        `steps` (the request's own when none is given), whatever came of it."""
         began = time.perf_counter()
         if call.tool.key == CREATE_MEMBER and not self._management_chat(ask):
             result = ToolResult(CREATE_MEMBER, False, None, "owner_private_chat_only")
@@ -5452,11 +4808,6 @@ class AgentService:
         action: Action | None = None,
         owner_interactive: bool = False,
     ) -> ToolResult:
-        """Make the team tool `name` (`team.ASK_MEMBER`, `team.CREATE_MEMBER`) for `speaker`, through
-        the gate, and give what came of it as a tool's result. The fast tier calls it for a call
-        the picking model asked for, and the background worker for its model's call. Never raises
-        for a failure of the world: "blocked" when the speaker may not, "bad_arguments" for
-        arguments it cannot take, "not_found" for nobody of that name."""
         team = self._team
         if team is None or name not in TEAM_TOOLS:
             return ToolResult(name, False, None, "blocked", instruction="This team tool is unavailable here. Answer with the information already available or tell the owner what is missing.")
@@ -5480,8 +4831,6 @@ class AgentService:
                 return ToolResult(name, False, None, "unavailable")
             return await self._background.answer_work(speaker, dict(arguments), source_turn_id=source_turn_id)
         if name == DELEGATE_TASK:
-            # Sub-workers of the member's own, whose results come back in this very turn (agent/delegate.py). What the member
-            # was asked by another assistant is no work of its own to split.
             if speaker.depth:
                 return ToolResult(name, False, None, "nested", instruction=delegation.refusal("nested"))
             if self._background is None:
@@ -5521,8 +4870,6 @@ class AgentService:
             try:
                 result = await rooms.meeting(dict(arguments), language, source_turn_id)
             except RpcError as error:
-                # The room's own validation names what to fix, never a value; "bad_arguments" alone
-                # left the model repeating the same call.
                 return ToolResult(name, False, None, 'bad_arguments',
                                   instruction=error.message.removeprefix('Invalid params: ')
                                   + '. Fix the arguments and call room_meeting again.')
@@ -5560,8 +4907,6 @@ class AgentService:
                               None if text is not None else "not_found", untrusted=True)
         if name == CREATE_MEMBER:
             try:
-                # The trusted caller already checked the interactive owner scope;
-                # quick voice creation can precede its first persisted turn.
                 created = await team.admin_tool(speaker.id, "member_create", dict(arguments), interactive=True, approval=approval)
             except RpcError as error:
                 return ToolResult(name, False, {"field": (error.data or {}).get("kind", "")}, "bad_arguments")
@@ -5569,7 +4914,6 @@ class AgentService:
                 logger.warning("Could not add a member: %s", type(exc).__name__)
                 return ToolResult(name, False, None, "error")
             logger.info("A member was added by the assistant")
-            # The ID is what the model hands the new member its work with.
             return ToolResult(name, True, {"created": created["member"]["name"], "id": created["member"]["id"]})
         wanted = arguments.get("member")
         request = arguments.get("request")
@@ -5585,13 +4929,11 @@ class AgentService:
             return ToolResult(name, False, None, "error")
         if target is None:
             return ToolResult(name, False, None, "not_found")
-        if not speaker.can_ask(target):  # itself, someone already in the chain, or too deep
+        if not speaker.can_ask(target):
             cause = "You cannot consult yourself." if target.id == speaker.id else "That colleague is already in this consultation chain and is waiting for your result."
             return ToolResult(name, False, None, "blocked", instruction=cause + (
                 " Answer with what you have and say what is missing; "
                 "use handoff for separate work by another available colleague."))
-        # No clock on the colleague: it answers when it has, as long as that takes. The depth and the cycle
-        # guard above bound the chain, the owner's stop ends it, and the colleague's own model calls bound themselves.
         ok, said = await self.answer_for(
             target,
             request.strip()[:REQUEST_MAX_CHARS],
@@ -5620,16 +4962,6 @@ class AgentService:
         asker_conversation_id: int | None = None,
         source_turn_id: int | None = None,
     ) -> tuple[bool, str]:
-        """`target` answers `request`, which `asker` handed it (`ask_member`): whether it could,
-        and what it said. It answers through the same path as a question of the owner's (the
-        narrated harness, enabled tools, its own conversation, its own memory and the shared
-        one, its persona), as an answer, one step deeper in the chain (it may ask one more only if
-        the chain allows: `Speaker.can_ask`). It never acts on the desktop: a request that would is
-        answered that the owner must ask for it directly. It writes no note (the request is not
-        the owner's), asks no yes at the overlay (a call that needs one sends the request to the
-        background, `ask_in_background`), and its costs go to
-        `ledger`, the asker's, so they count toward the asker's limits and the month's. The
-        exchange is retained once as audit linked to its source, outside private history."""
         requester = asker.name or "Raphael"
         respondent = target.name or "Raphael"
         origin = self._history.get(source_turn_id) if source_turn_id else next(
@@ -5669,19 +5001,15 @@ class AgentService:
         if not ok:
             result = self._failed(ask, "exchange", failure or "error", ledger)
         assert result is not None
-        # The saved exchange contains all final replies, with provenance added by _record.
         said = ask.exchange_answer or relayed_answer(respondent, result.get("text", ""), sources)
         logger.info("An exchange between members: ok=%s", ok)
         return ok, said
 
     def _drop_followup(self, pending: Pending, outcome: str) -> None:
-        """The question of a plugin's call ended without a yes ("denied" or "expired"): its call is
-        forgotten, and the audit says it was asked about and not made."""
         followup = self._followups.pop(pending.id, None)
         if followup is not None:
             self._gate.record_unrun(pending.action.tool, outcome=outcome)
             if followup.loop is not None:
-                # The loop that waited never goes on: what the owner said to it and it did not read is a turn of its own.
                 followup.loop.owner_input.closed = True
                 if isinstance(followup.loop, CliLoop):
                     followup.loop.cancel()
@@ -5691,10 +5019,6 @@ class AgentService:
         self, followup: _Followup, step: Step, made: list[dict], text: str, detail: str | None, ledger: Ledger,
         *, management: tuple[dict, ...] = (),
     ) -> dict:
-        """The owner said yes to a proposal of team changes: the turn does not end there. It goes on, told
-        what exists now with the real IDs (so a chief that was asked to create a team and start it can hand
-        the new members their work in the same turn): on the same conversation for an API brain, in a new
-        run of the same native thread for a CLI brain."""
         ask = followup.ask
         if management:
             ask.management_pending.clear()
@@ -5706,7 +5030,7 @@ class AgentService:
         ask.recorded_steps = len(ask.steps)
         ask.member_creates += sum(item["did"] == "member_create" for item in made)
         ask.resumption = Resumption(ask.turn_id, (), frozenset(ask.made), changes=tuple(made), management=management)
-        self._message(ask, "event", text)  # the owner sees what the yes made, as the turn goes on
+        self._message(ask, "event", text)
         self._record(ask, "answer", "", "", "running", None, ledger)
         loop = followup.carry
         if isinstance(loop, NarratedLoop):
@@ -5730,7 +5054,6 @@ class AgentService:
         groups: list[dict] | None = None,
         expired: bool = False,
     ) -> dict:
-        """Resolve the waiting call, then word what came of it and continue the turn."""
         language = pending.language
         if followup.management_batch:
             return await self._carry_out_management_batch(pending, approval, followup)
@@ -5740,7 +5063,6 @@ class AgentService:
             began = time.perf_counter()
             try:
                 planned = self._team.plan_admin_batch(operations, drafts=drafts, groups=groups)
-                # Recheck current rules against owner-edited arguments before consuming approval.
                 for operation in planned:
                     tool = team_tool(operation["name"]) if operation["name"] in TEAM_TOOLS else harness_tool(operation["name"])
                     screening = await self._screen_call(followup.ask, PlannedCall(tool, operation["arguments"]), ledger)
@@ -5764,7 +5086,7 @@ class AgentService:
             created_names = []
             updated_names = []
             detail_lines = []
-            made = []  # what the yes made, with the real IDs, for the turn that goes on
+            made = []
             groups_by_id = {g.id: g.name for g in self._team.store.groups()} if hasattr(self._team, "store") else {}
             for operation, result in zip(planned, results):
                 self._gate.record_builtin(operation["name"], outcome="ok", approver="user")
@@ -5824,14 +5146,11 @@ class AgentService:
             return self._finish_reply(followup.ask, route, remaining, followup.results, ledger)
         ledger = followup.loop.ledger if followup.loop else Ledger(self._spend)
         call = followup.call
-        # The yes is for the tier the question was asked at. A tool that has none now, or a higher
-        # one, is not covered by it.
         now = self._tier_now(call)
         if now is None or now > pending.tier:
             approval = None
         steps: list[Step] = []
         if approval is not None and (is_local(call.tool.key) or call.tool.key == "cli_permission" and command_of(call.arguments)):
-            # Publish admission before a local command can wait on its subprocess.
             self._record(followup.ask, "answer", "", "", "running", None, ledger)
         if approval is None and (isinstance(followup.loop, CliLoop) or pending.action.descriptor):
             kind = "expired" if expired else "denied"
@@ -5859,7 +5178,6 @@ class AgentService:
                 ))
             if not expired:
                 loop.continue_with(self._loop_result(result))
-            # The confirmed step was written above; future snapshots must not duplicate it.
             followup.ask.steps.extend(steps)
             followup.ask.recorded_steps = len(followup.ask.steps)
             self._record(followup.ask, "answer", "", "", "running", None, ledger)
@@ -5870,7 +5188,6 @@ class AgentService:
             except AgentFailure as error:
                 return self._failed(followup.ask, "answer", error, ledger)
         if call.tool.key == CREATE_MEMBER and result.ok:
-            # 《了。已建立「小行程」。》, after the yes a rule asked for: nothing more to word.
             created = str((result.data or {}).get("created", ""))
             text = phrase(language, "member_created", member=created)
             return self._outcome(pending, "understood", text, "done", cost_usd=ledger.total)
@@ -5895,7 +5212,6 @@ class AgentService:
             if not reply.text:
                 raise AgentFailure("error")
         except AgentFailure:
-            # It was done, and Raphael cannot say more than that.
             return self._outcome(pending, "understood", "", "done", cost_usd=ledger.total)
         return self._outcome(
             pending,
@@ -5907,16 +5223,14 @@ class AgentService:
             model=ledger.model,
         )
 
-    # --- commands -------------------------------------------------------------------------------
-
     async def _command(
         self, ask: _Ask, decision: RouteDecision, settings: _Settings, ledger: Ledger
     ) -> dict:
         command = COMMANDS.get(decision.command)
         language = ask.language
-        if command is None:  # none of the fixed commands covers it
+        if command is None:
             return self._finish(ask, "command", "negative", phrase(language, "cannot"), ledger)
-        if not self._owner_screen(ask):  # the router is only asked for a quick question, so this is a second lock
+        if not self._owner_screen(ask):
             return self._finish(ask, "command", "negative", phrase(language, "computer_away"), ledger)
         args: dict[str, Any] = {}
         question = ""
@@ -5939,8 +5253,6 @@ class AgentService:
                 )
             args, question = {"text": copy[0]}, copy[1]
         action = Action(command.name, args)
-        # Not judged by the owner's safety rules (`safety`): a command is T1, local and easily
-        # undone, and must stay instant and work with no key.
         if self._gate.needs_confirmation(command.name):
             return self._ask_to_confirm(ask, action, question, ledger)
         began = time.perf_counter()
@@ -5956,10 +5268,9 @@ class AgentService:
             )
         ask.steps.append(self._step("command", command.name, None, "ok", began, None))
         if opening is not None and opening.learn_as:
-            self._learn(opening.learn_as, opening.target)  # it opened: now it is known
+            self._learn(opening.learn_as, opening.target)
         done = _DONE_PHRASE.get(command.name)
         if opening is not None:
-            # What was done is said in one line, never an empty reply: it is the owner's own PC that it was done on.
             return self._finish(ask, "command", "understood", phrase(language, "opened", target=said), ledger)
         return self._finish(
             ask, "command", "understood", phrase(language, done) if done else "", ledger
@@ -5968,15 +5279,6 @@ class AgentService:
     async def _find_opening(
         self, ask: _Ask, decision: RouteDecision, settings: _Settings, ledger: Ledger
     ) -> Opening | None:
-        """What the request asks to open, or None when nothing is found. AgentFailure if the
-        model was needed and failed, and nothing else found it.
-
-        In order: a domain said outright; a settings page named with the word for settings; an
-        app of the Start menu whose whole name is in the request; a name that opened before; a
-        settings page named alone (after the apps: the camera is the app); one call to the model,
-        which sees the request and the names of the apps; and, last, an app that the request
-        only half names. Only the fifth step costs anything.
-        """
         text = ask.text
         heard = decision.target or extract_target(text)
         target = clean_target(heard) if heard else None
@@ -6021,9 +5323,6 @@ class AgentService:
     async def _from_answer(
         self, answer: OpenAnswer, target: str | None, text: str
     ) -> Opening | None:
-        """The model's answer as something to open, if it may be opened: an app only if it is in
-        the Start menu; an address only if it passes `validate_url` (`http://` made `https://`,
-        unless the speaker said it)."""
         if answer.kind == "app":
             app = await self._catalog.lookup(answer.name)
             return None if app is None else Opening("app", app.app_id, "model", label=app.name)
@@ -6034,7 +5333,6 @@ class AgentService:
         checked = validate_url(url, allow_http=said_http)
         if checked is None:
             return None
-        # A search is not learned: what was searched for is what was said.
         name = (target or clean_target(answer.name)) if answer.kind == "site" else None
         return Opening("url", checked, "model", name or None, label=answer.name.strip() if answer.name else "")
 
@@ -6052,8 +5350,6 @@ class AgentService:
             logger.warning("Could not keep a name that opened: %s", type(exc).__name__)
 
     def _what_to_copy(self, text: str, member_id: int = 0, conversation_id: int | None = None) -> tuple[str, str] | None:
-        """`(what to copy, the phrase that asks about it)`, or None when there is nothing to copy:
-        a text the speaker quoted, else Raphael's last answer, with its detail (`_copy_text`)."""
         for quote in _QUOTES:
             found = quote.search(text)
             if found and found.group(1).strip():
@@ -6070,8 +5366,6 @@ class AgentService:
             return None
         return _copy_text(last), "copy_last"
 
-    # --- confirmations --------------------------------------------------------------------------
-
     def _ask_to_confirm(self, ask: _Ask, action: Action, question: str, ledger: Ledger) -> dict:
         text = phrase(ask.language, question or "confirm_action")
         return self._open_question(ask, action, "command", text, ledger)
@@ -6079,14 +5373,7 @@ class AgentService:
     def _open_question(
         self, ask: _Ask, action: Action, route: str, text: str, ledger: Ledger, *, card: _CardSpec | None = None
     ) -> dict:
-        """Record the turn as waiting for a yes or a no and open the question for `action`, at the
-        tier it has; the reply is the question as the overlay is given it. In a private chat typed at
-        this computer a `card` says it in the thread (`agent.permissions`): the exact action in plain
-        words, the rule that had it asked and the digest, with 允許一次, 拒絕 and, where it can take
-        effect, 一律允許; the answer is still `agent.confirm`."""
         language = ask.language
-        # The tier the yes is for is that of this very call: `_confirm_plugin` compares it with the tier the call
-        # has after the yes (`_tier_now`, with the arguments), so the two are told the same way.
         tier = max(Tier.T2, self._gate.tier(action.tool, action.args))
         command = command_of(action.args)
         local = is_local(action.tool) or action.tool == "cli_permission" and bool(command)
@@ -6098,9 +5385,6 @@ class AgentService:
                 card = _CardSpec("step", ask.speaker.name or "Raphael", "local_exec",
                                  command, reason if isinstance(reason, str) else "", False)
         prefix = PREFIXES[language].question
-        # An administrative change the owner is asked about in a conversation waits for them (R-AG-MGMT-04), as a local
-        # command does: it is never held in a tool call of a CLI brain (the turn is in before it is asked), and the
-        # overlay's spoken yes or no keeps its ten-minute deadline.
         untimed = local or self._owner_decides_at_leisure(ask, action)
         turn_id = self._record(ask, route, prefix, "" if local else text, "confirm", None, ledger)
         pending = self._confirmations.open(ask.session_id, turn_id, action, tier, language,
@@ -6114,7 +5398,6 @@ class AgentService:
             "no": phrase(language, "no"),
             "timeout_ms": 0 if untimed else CONFIRM_TIMEOUT_MS,
         }
-        # T3 questions (and the card of several changes) are answered in the window's own card, in one press, not in a permission card of the thread, except for the explicit local-command and payment permission cards.
         if (card is not None and self._permissions is not None and turn_id and (tier < Tier.T3 or local or action.tool.endswith("/fill_card"))
                 and permission_cards_for(source=ask.source, quick=ask.quick, nested=ask.nested, scope=ask.scope)):
             self._permissions.show(
@@ -6138,24 +5421,20 @@ class AgentService:
         return {"status": "confirm", "turn_id": turn_id, "confirm": confirm}
 
     def _owner_decides_at_leisure(self, ask: _Ask, action: Action) -> bool:
-        """Whether the card of `action` has no timer: an administrative change asked in the owner's private conversation
-        (typed, or from a phone), not in the overlay's quick question."""
         return (action.tool in ADMIN_CARD_TOOLS and self._management_chat(ask)
                 and not ask.quick and ask.source not in _QUICK_SOURCES)
 
     async def _confirm(self, params: dict) -> dict:
-        """Resolve a question."""
         reply = await self._resolve(params)
         if reply.get("status") == "done" and isinstance(reply.get("text"), str) and not reply["text"].strip():
             reply["silent"] = True
         return self._traced(reply)
 
     def _member_of_turn(self, turn_id: object) -> int | None:
-        """Whose thread the turn is in (0 is Raphael), or None if that cannot be told."""
         if type(turn_id) is not int:
             return None
         if turn_id <= 0:
-            return 0  # a turn that could not be written is Raphael's (no member runs on the desktop)
+            return 0
         try:
             turn = self._history.get(turn_id)
         except sqlite3.Error:
@@ -6189,8 +5468,6 @@ class AgentService:
                 raise invalid_params("Local commands are approved at this computer only")
         run = None if self._computer is None else self._computer.for_question(confirm_id)
         if run is not None:
-            # A question of a run on the desktop: the run goes on, and says what comes next. An answer for
-            # the digest of another action (a card that is not this question) answers nothing.
             if not run.answer(confirm_id, approved, always, digest):
                 return self._done(0, self._last_language, "negative", phrase(self._last_language, "expired"), silent=True)
             self._card_state(confirm_id, "denied" if not approved else "always" if always else "allowed")
@@ -6201,7 +5478,6 @@ class AgentService:
         resolution = self._confirmations.resolve(confirm_id, approved, digest)
         await asyncio.gather(*(loop.aclose() for loop in list(self._cli_loops) if loop.task and loop.task.cancelling()))
         if resolution.outcome is Outcome.CHANGED:
-            # A card of another action than the one that waits: nothing was answered, the question still waits.
             return self._done(0, self._last_language, "negative", phrase(self._last_language, "expired"), silent=True)
         pending = resolution.pending
         if resolution.outcome is Outcome.UNKNOWN or pending is None:
@@ -6221,7 +5497,6 @@ class AgentService:
                     self._settings.set("local_commands_mode", "never")
             self._card_state(pending.id, "denied")
             if followup is not None:
-                # The owner said no: nothing else that needs their yes is asked, or made, in this request.
                 followup.ask.declined.append((followup.call.tool.key, followup.rule))
             if followup is not None and (isinstance(followup.loop, CliLoop)
                                          or pending.action.descriptor and followup.loop is not None):
@@ -6235,7 +5510,6 @@ class AgentService:
         if followup is not None:
             made = False
             if always and followup.always_ok:
-                # 一律允許: the narrow rule for this tool, which a card offers where it can take effect.
                 tool = followup.call.tool
                 if is_local(tool.key):
                     self._settings.set("local_commands_mode", "always")
@@ -6273,7 +5547,7 @@ class AgentService:
         try:
             self._gate.check(pending.action, approval)
             await run_command(command, pending.action.args, self._actions)
-        except Exception as exc:  # NotApproved among them: it is a failure all the same
+        except Exception as exc:
             logger.warning("The confirmed command %s failed: %s", command.name, type(exc).__name__)
             step = self._step("command", command.name, None, "error", began, None)
             self._write(lambda: self._history.add_steps(pending.turn_id, [step]))
@@ -6285,7 +5559,6 @@ class AgentService:
 
     @member_turn(lambda self, run: run.context.speaker.id)
     async def _resume_computer(self, run: ComputerRun) -> dict:
-        """Keep desktop confirmation and the enclosing harness in one cancellable turn."""
         ask: _Ask = run.context
         loop = run.narration
 
@@ -6329,7 +5602,6 @@ class AgentService:
         drafts: list[dict] | None = None,
         groups: list[dict] | None = None,
     ) -> dict:
-        """Keep the approved call and all later rounds cancellable as one live request."""
         task = self._start_narrated(pending, approval, followup, drafts=drafts, groups=groups)
         try:
             return await task
@@ -6342,7 +5614,6 @@ class AgentService:
         self, pending: Pending, approval: Approval | None, followup: _Followup, *,
         drafts: list[dict] | None = None, groups: list[dict] | None = None, expired: bool = False,
     ) -> asyncio.Task:
-        """Register a continued turn immediately, even when no RPC is waiting for its answer."""
         task = asyncio.ensure_future(
             self._confirm_plugin(pending, approval, followup, drafts=drafts, groups=groups, expired=expired)
         )
@@ -6376,11 +5647,10 @@ class AgentService:
         cost_usd: float = 0.0,
         model: str | None = None,
     ) -> dict:
-        """End the turn of a question: what Raphael says now, and how it ended."""
         turn = self._history.get(pending.turn_id)
         prefix = _prefix(pending.language, which) if turn is None or turn.member_id == 0 else ""
         if status == 'cancelled' and not text:
-            prefix = ""  # a stop says nothing (R-CHAT-STOP-02): no 「了解」 left alone under the message
+            prefix = ""
         reply_text = text
         if status == 'cancelled':
             saved = [message['text'] for message in self._history.messages([pending.turn_id]).get(pending.turn_id, [])
@@ -6403,11 +5673,7 @@ class AgentService:
                 pending.turn_id, "reply", compose(prefix, reply_text, None)
             ))
         if turn is not None:
-            # Raphael, not the brain, says how this turn ended, so a CLI brain's own thread still ends where the brain
-            # left it. Live, after the owner cancelled five member drafts, Codex resumed at "the drafts are ready" and
-            # showed none: the next request starts a new thread from the history instead, as after a deleted turn.
             self._write(lambda: self._forget_cli_thread(turn.conversation_id))
-        # The owner's own "no", and a question nobody answered, are not said back.
         silent = status in _UNSPOKEN
         self._close_turn_browser(pending.turn_id)
         self._turn_changed(pending.turn_id)
@@ -6415,7 +5681,6 @@ class AgentService:
         return _Silent(result) if silent else result
 
     def _forget_cli_thread(self, conversation_id: int | None) -> None:
-        """Drop a CLI brain's own thread of a conversation: its next request starts a new one from the history."""
         self._cli_sessions.invalidate(conversation_id)
 
     def _deny(self, pendings: list[Pending], *, superseded: bool = False) -> None:
@@ -6434,7 +5699,6 @@ class AgentService:
 
     def _computer_refusal(self, pending, kind):
         if pending.action.tool == "management_batch" and kind == "expired" and self._team is not None:
-            # A card nobody answered says that it ran out and what it was, so the owner can ask again.
             from ..management_words import expired
             return "\n".join([expired(pending.language), *pending.action.args["lines"]])
         return phrase(pending.language, kind)
@@ -6445,8 +5709,6 @@ class AgentService:
             followup = self._followups.get(pending.id)
             if followup is not None and isinstance(followup.loop, CliLoop):
                 self._followups.pop(pending.id)
-                # Release this card's waiter before scheduling its history continuation;
-                # a late continuation must never answer the next card the CLI opens.
                 followup.loop.continue_with(ToolOutcome(False, "expired", EXPIRED_NOTE))
                 self._start_narrated(pending, None, followup, expired=True)
                 continue
@@ -6454,7 +5716,6 @@ class AgentService:
             self._outcome(pending, "negative", self._computer_refusal(pending, "expired"), "expired")
 
     def _card_state(self, card_id: str, state: str, *, persist=None) -> None:
-        """What became of the question a permission card follows, as the history keeps it (once)."""
         if self._permissions is None:
             self._confirmation_cards.move(card_id, state, persist=persist)
         else:
@@ -6465,8 +5726,6 @@ class AgentService:
                     raise
                 logger.warning("Could not write a permission card: %s", type(exc).__name__)
 
-    # --- agent.cancel ---------------------------------------------------------------------------
-
     async def _history_stop(self, params):
         session = _str(params, 'session_id')
         member = self._member_param(params)
@@ -6476,9 +5735,6 @@ class AgentService:
             " WHERE t.session_id=? AND i.state!='terminal' ORDER BY (i.state='started'),i.seq", (session,),
         ).fetchall()
         if not rows and not pending:
-            # An exchange the work had with a colleague (ask_member) is written under the same session in that colleague's
-            # thread: it is not a message of this conversation, and counting it refused every Stop of the work that asked
-            # (seen on a real computer: the owner's Stop did nothing while a member waited on Raphael's answer).
             rows = self._conn.execute("SELECT member_id,scope,conversation_id FROM agent_turns WHERE session_id=? AND scope!='exchange'",
                                       (session,)).fetchall()
         if any(row['member_id'] != member or row['scope'] != 'private' for row in rows):
@@ -6496,9 +5752,6 @@ class AgentService:
                 ask.admission_stopped = True
                 preparing.append(ask)
         returned = []
-        # The message being worked on that nothing has answered yet (no line or thinking said, no step or card shown) is taken
-        # back as a waiting one is: its words go back to the composer and its turn goes (R-CHAT-STOP-01). Once anything of
-        # the reply was shown, Stop only stops it: the message stays, what was shown stays, and nothing is written (R-CHAT-STOP-02).
         untouched = []
         if scope:
             untouched = [row for row in self._conn.execute(
@@ -6522,7 +5775,6 @@ class AgentService:
             mark_work(session)
         self._inbox.stopping(session)
         inflight = self._inflight.get(session)
-        # What exists when Stop is pressed is what was said and done; the words a stop writes come after this mark.
         mark = self._marks()
         await self._cancel({'session_id':session})
         if untouched and inflight is not None:
@@ -6531,7 +5783,6 @@ class AgentService:
             await self._background.cancel_session(session)
         taken = []
         for row in untouched:
-            # Read again once the work has stopped: an answer may have come between the look and the stop.
             turn = self._history.get(row['turn_id'])
             if turn is None or not self._untouched(row['turn_id'], mark):
                 continue
@@ -6542,10 +5793,8 @@ class AgentService:
                 self._forget_removed_turns(member, [turn])
             else:
                 self._remove_turns(member, [turn])
-        # What was being worked on was said before what waited, and goes back first.
         returned = taken + returned
         for ask in preparing:
-            # Inline files need their stored IDs for a composer that no longer has its local copy.
             if self._attachment_store and any(not file.stored_id for file in ask.attachments):
                 await ask.files_ready.wait()
             returned.append(dict(session_id=ask.session_id, text=ask.draft_text,
@@ -6553,20 +5802,14 @@ class AgentService:
         return {'stopped':True, **({'returned': returned} if returned else {})}
 
     def _marks(self) -> tuple[int, int]:
-        """The last line and the last step written so far, to tell what came before a moment from what came after."""
         line = self._conn.execute("SELECT COALESCE(MAX(rowid),0) FROM agent_messages").fetchone()[0]
         step = self._conn.execute("SELECT COALESCE(MAX(rowid),0) FROM agent_steps").fetchone()[0]
         return line, step
 
-    # What a turn's view carries besides its words: cards and the work handed on, each of them drawn in the thread.
     _CARDS = ("task", "handoffs", "delegates", "connectors", "secrets", "connection_proposals", "computers", "computer_suggestion", "permissions",
               "drafts", "pages", "templates", "pairings", "owner_questions")
 
     def _untouched(self, turn_id: int, before: tuple[int, int] | None = None) -> bool:
-        """Whether nothing of the reply has been shown to the owner yet: no line said (words, a thinking line, a note, a
-        picture), no step shown, no card or task, so taking the message back loses nothing and hides nothing that was done
-        (R-CHAT-STOP-01). `before` counts only the lines and steps written up to those marks: what a stop writes comes
-        after them and is no answer."""
         if before is None:
             turn = self._history.get(turn_id)
             if turn is not None and (turn.text.strip() or (turn.detail or "").strip()) and turn.status != "running":
@@ -6579,13 +5822,6 @@ class AgentService:
         return True
 
     async def _history_send_now(self, params):
-        """「立即送出」: a message that waits its turn is read now. It goes to the front of its conversation's inbox and the
-        work in that conversation yields to it (its words kept, its question denied), without a cancellation reply or
-        memory that would refuse the next request. The drain starts the message as its own turn. A Codex turn is told to stop
-        (`turn/interrupt`); a Claude Code or Antigravity child is ended and its native session is resumed by that turn; an
-        API loop's task is cancelled. Whatever the stopped work had started is never run again. Words that ended work left
-        unread go just ahead of it, in the order they were said (`_release_steering`): the drain takes them all. Private
-        conversations only."""
         member = self._member_param(params)
         turn_id = _opt_int(params, 'turn_id')
         session = _str(params, 'session_id')
@@ -6596,8 +5832,6 @@ class AgentService:
             raise invalid_params('send now must identify a message of this private conversation')
         scope = (member, row['conversation_id'])
         if row['state'] == 'steering':
-            # Handed to work but not read by its model (a read one was settled as it was read): it is taken back and goes
-            # first as its own turn, whether that work still runs or has ended without it.
             active = self._owner_loops.get(scope)
             if active is not None:
                 active.owner_input.withdraw(row['turn_id'])
@@ -6670,8 +5904,6 @@ class AgentService:
             self._connection_proposals.cancel_session(session, turn_id=turn_id)
 
     def stop_session(self, session_id: str) -> bool:
-        """End the request of a session that still thinks and deny its question, like Esc but
-        without the memory that would cancel its next request. Whether anything was stopped."""
         if hasattr(self._plugins, "stop_session"):
             self._plugins.stop_session(session_id)
         task = self._inflight.get(session_id)
@@ -6693,8 +5925,6 @@ class AgentService:
         self._forget_old_cancels()
         return session_id in self._cancelled
 
-    # --- the history ----------------------------------------------------------------------------
-
     async def _quota_list(self, params: dict) -> dict:
         return {"quotas": self.quotas.list()}
 
@@ -6712,27 +5942,16 @@ class AgentService:
         return {"ok": True}
 
     def _busy_with_owner(self, scope: tuple) -> bool:
-        """Whether the member works for the owner in that conversation: a turn under way, one queued behind it, or a message
-        being admitted. The analyses of reactions do not count, for they wait on each other in the conversation's own lock."""
         reactions = {ask.session_id for _, ask, _ in self._reaction_runs.values()}
         return (any(held == scope for session, held in self._inflight_scopes.items() if session not in reactions)
                 or scope in self._drains or scope in self._admissions and self._admissions[scope].locked())
 
     def _ask_about_reaction(self, kind: str, ref: tuple, emoji: str) -> bool:
-        """The owner reacted to one reply of a member's, whatever the emoji: that member analyses it at once, in a turn of
-        its own on its own model. It sees the emoji, its reply and what was said around it, as data, and either says
-        something short in its own voice or decides that no words are needed, and then nothing of the turn is left. The
-        turn shows as the member's usual presence while it thinks. Nothing starts where the reply is not the member's own
-        finished one, or where it is itself the member's answer to a reaction. A member that is
-        working for the owner starts none: the owner's own turn comes first, it already shows the member at work, and an
-        answer to a reaction would come after it, out of its place; the reaction is then not recorded, so it is analysed
-        when given again."""
         turn_id, key = ref
         turn = self._history.get(turn_id)
         speaker = self._speaker(turn.member_id) if turn is not None else None
         reacted = next((item for item in self._history.messages([turn.id]).get(turn.id, [])
                         if str(item["seq"]) == key and item["kind"] in ("reply", "media")), None) if turn is not None else None
-        # A picture (any file) the member sent is a message of its own (R-UI-156): the member is told which file it was.
         sent = _sent_file(reacted["text"]) if reacted is not None and reacted["kind"] == "media" else ""
         if (turn is None or speaker is None or turn.scope != "private" or turn.status != "done" or turn.source == "reaction"
                 or not (turn.text or turn.detail or sent) or self._closing):
@@ -6743,7 +5962,6 @@ class AgentService:
         said = sent or (reacted["text"] if reacted is not None else "") or turn.text or turn.detail or ""
         language = normalize_language(self._owner_language() or self._last_language)
         from ..worker.guards import wrap_untrusted
-        # The few turns before it, so that the emoji is read in its place: what was asked and answered just before.
         around = [{"owner": (item.question or "")[:300], "you": (item.text or item.detail or "")[:300]}
                   for item in reversed(self._history.list(limit=4, before_id=turn.id, member_id=turn.member_id, conversation_id=turn.conversation_id))
                   if item.status == "done" and (item.question or item.text or item.detail)][-3:]
@@ -6770,48 +5988,38 @@ class AgentService:
                 del self._reaction_runs[ref]
             if not done.cancelled() and done.exception() is not None:
                 logger.warning("A reaction's analysis failed: %s", type(done.exception()).__name__)
-            # An analysis nobody wrote is not left behind as a failed card: the owner asked for none.
             written = self._history.get(ask.turn_id) if ask.turn_id else None
             if written is not None and written.status != "done":
                 self._history.delete(ask.turn_id)
                 self._turn_changed(ask.turn_id, ask.speaker.id)
                 written = None
-            # One that failed was not made: the same emoji given again is analysed. (One that was ended has been released.)
             if mine and written is None and not ask.silent:
                 self._reaction_asks.release(kind, ref, emoji)
         task.add_done_callback(finished)
         return True
 
     def _withdraw_reaction(self, kind: str, ref: tuple) -> str | None:
-        """End the analysis under way of the reaction to that message, and leave nothing of it: not its turn, which shows no
-        failure either. The emoji it was for, or None when nothing was under way."""
         run = self._reaction_runs.get(ref)
         if run is None or run[0].done():
             return None
         written = self._history.get(run[1].turn_id) if run[1].turn_id else None
         if run[1].silent or written is not None and written.status != "running":
-            return None  # it has made up its mind (said its words, or passed) and only ends now: nothing to take back
+            return None
         del self._reaction_runs[ref]
         task, ask, emoji = run
         task.cancel()
-        # It no longer holds the conversation, though it takes a moment to end: what the owner writes next is not queued behind it.
         self._inflight_scopes.pop(ask.session_id, None)
-        turn_id, ask.turn_id = ask.turn_id, 0  # a turn that is gone is never written again by the task that ends
+        turn_id, ask.turn_id = ask.turn_id, 0
         if turn_id and self._history.delete(turn_id):
             self._turn_changed(turn_id, ask.speaker.id)
         return emoji
 
     def _yield_reactions(self, scope: tuple) -> None:
-        """The owner writes in this conversation: the analyses of reactions in it end, and are made again if the owner
-        gives their reaction again."""
         for ref, (_, ask, _) in list(self._reaction_runs.items()):
             if (ask.speaker.id, ask.conversation_id) == scope and (emoji := self._withdraw_reaction("turn", ref)):
                 self._reaction_asks.release("turn", ref, emoji)
 
     def _reaction_needs_no_words(self, ask: _Ask) -> dict:
-        """The member decided, in its own turn, that the reaction needs no words (it answered with a pass, as a member does
-        in a room that has nothing to add): the turn is taken out of the thread, so that no message, card or failure shows
-        that it ever ran."""
         turn_id, ask.turn_id, ask.silent = ask.turn_id, 0, True
         if turn_id and self._history.delete(turn_id):
             self._turn_changed(turn_id, ask.speaker.id)
@@ -6878,7 +6086,6 @@ class AgentService:
         member = conversation["member_id"]
         conversation_id = conversation["id"]
         await self._discard_inbox((member, conversation_id))
-        # Stop writers before removing their rows, including background reports and pending yeses.
         while rows := self._conn.execute("SELECT id FROM agent_turns WHERE conversation_id = ? AND scope IN ('private','exchange') LIMIT 200", (conversation_id,)).fetchall():
             for row in rows:
                 if turn := self._history.get(row[0]):
@@ -6909,7 +6116,6 @@ class AgentService:
             await self._background.cancel_session(session, turn_id=turn.id)
 
     async def _history_retract(self, params: dict) -> dict:
-        """Stop and remove the specified owner message."""
         member = self._member_param(params)
         session = _str(params, "session_id")
         turn_id = _opt_int(params, "turn_id")
@@ -6936,14 +6142,11 @@ class AgentService:
         if inflight is not None:
             await asyncio.gather(inflight, return_exceptions=True)
         await self._background.cancel_session(session)
-        # Read again after stopping: a request may have written its first row before cancellation.
         own = [turn for turn in self._history.for_session(session)
                if turn.scope == "private" and turn.member_id == member and turn.source not in ("member", "routine")]
         return {"deleted": self._remove_turns(member, own)}
 
     def _remove_turns(self, member: int, own: list[Turn]) -> int:
-        """Removes the owner's turns for good (a message taken back), with what their conversations kept of them: the summary
-        and the subscription program's session, which would remember them."""
         deleted = sum(self._history.delete(turn.id) for turn in own if turn.id is not None)
         if deleted:
             self._forget_removed_turns(member, own)
@@ -6955,15 +6158,11 @@ class AgentService:
             self._forget_cli_thread(conversation_id)
         forget = getattr(self._team, "forget_delivery", None)
         for turn in own:
-            # A turn written in its place (an edit) is told as finished again, not taken for the one that was.
             if forget is not None and turn.id is not None:
                 forget(turn.id)
             self._turn_changed(turn.id or 0, member)
 
     async def _history_version(self, params: dict) -> dict:
-        """`agent.history.version`: one version of an owner's message they edited, as the app reads a turn, for the owner to
-        read again with what its member answered it with (`turn`, `version`, `versions`). The newest is the turn itself; an
-        earlier one is kept beside it (`AgentHistory.version_view`) and is never read by a model."""
         member_id = self._member_param(params)
         conversation_id = self.conversations.resolve(member_id, _opt_int(params, "conversation_id"))
         turn_id, version = _opt_int(params, "turn_id"), _opt_int(params, "version")
@@ -6981,8 +6180,6 @@ class AgentService:
         return {"turn": view, "version": version, "versions": versions}
 
     def _member_param(self, params: dict) -> int:
-        """The thread a method of the history is about: `member_id`, 0 (Raphael's) by default. One
-        that is nobody's is refused."""
         member_id = _opt_int(params, "member_id")
         if member_id is None or member_id == 0:
             return 0
@@ -6991,16 +6188,13 @@ class AgentService:
         return member_id
 
     async def _history_list(self, params: dict) -> dict:
-        """The thread of `member_id` (Raphael's by default), newest first."""
         member_id = self._member_param(params)
         limit = _opt_int(params, "limit")
         before_id = _opt_int(params, "before_id")
         around_id = _opt_int(params, "around_id")
-        # A limit is clamped into 1..200: SQLite reads a negative LIMIT as "no limit".
         limit = HISTORY_DEFAULT_LIMIT if limit is None else min(max(limit, 1), HISTORY_MAX_LIMIT)
         self._expire(self._confirmations.sweep())
         conversation_id = self.conversations.resolve(member_id, _opt_int(params, "conversation_id"))
-        # Every delivery belongs to the conversation that received it, including exchanges.
         exchanges = True
         after_id = _opt_int(params, "after_id")
         turn_ids = params.get("turn_ids", [])
@@ -7031,7 +6225,6 @@ class AgentService:
             conversation_id=conversation_id, member_id=member_id) if questions is not None else []}
 
     async def _history_search(self, params: dict) -> dict:
-        """Search the member's thread, best first, with an optional caller-selected result count."""
         member_id = self._member_param(params)
         query = _str(params, "query").strip()
         if not query:
@@ -7046,18 +6239,11 @@ class AgentService:
         return {"turns": self._turn_views(turns)}
 
     async def _history_sent(self, params: dict) -> dict:
-        """What the owner typed into a composer, newest first, for its arrow keys: the private conversations of every
-        member and every room alike, so that a conversation just made still has the last thing typed. Their own words
-        only, never an answer or another member's; what was spoken, said by a routine or a colleague, resumed after a
-        connector card, written for a draft or sent from a phone is not typed. Words sent twice in a row are one entry.
-        `limit` is clamped into 1..200 (50 by default)."""
         limit = _opt_int(params, "limit")
         limit = HISTORY_SENT_DEFAULT_LIMIT if limit is None else min(max(limit, 1), HISTORY_SENT_MAX_LIMIT)
         return {"texts": self._history.sent(limit)}
 
     def _turn_views(self, turns: list[Turn]) -> list[dict]:
-        """The turns as the app reads them: each with its steps and, for a turn that handed a task
-        to the worker, the task and the steps the worker took for it."""
         ids = [turn.id for turn in turns if turn.id is not None]
         from ..members.store import run_triggers
         triggers = run_triggers(self._conn, ids)
@@ -7065,7 +6251,6 @@ class AgentService:
         messages = self._history.messages(ids)
         tasks = self._background.tasks_for_turns(ids)
         asked = self._history.asked_from(ids)
-        # The connector cards a turn showed, and for a turn that resumed a task, the apps it waited for.
         resumed = [turn.source_turn_id for turn in turns if turn.source == RESUMED and turn.source_turn_id]
         cards = self._cards.views([*ids, *resumed]) if self._cards is not None else {}
         keys = self._secret_cards.views([*ids, *resumed]) if self._secret_cards is not None else {}
@@ -7084,7 +6269,6 @@ class AgentService:
         questions = self._background.owner_questions.for_turns(ids) if hasattr(self._background, "owner_questions") else {}
         handoffs_by_turn = self._background.handoff_views_for_turns(ids)
         delegates_by_turn = getattr(self._background, "delegate_views_for_turns", lambda turn_ids: {})(ids)
-        # An owner's message edited after it was answered: the turn is its newest version, of these many.
         edited = self._history.version_counts(ids)
         work_ids = {int(turn.session_id.removeprefix("handoff:")) for turn in turns
                     if turn.scope == "exchange" and turn.session_id.startswith("handoff:")
@@ -7093,7 +6277,6 @@ class AgentService:
         views = []
         for turn in turns:
             task, task_steps = tasks.get(turn.id or 0, (None, []))
-            # Routine worker steps are also mirrored in history; prefer the complete task audit.
             turn_steps = task_steps if turn.route == "routine" and task else (
                 [_step_view(step) for step in steps.get(turn.id or 0, [])] + task_steps)
             handoffs = self._colleague_events(turn, asked.get(turn.id or 0, []), handoffs_by_turn.get(turn.id, []))
@@ -7115,7 +6298,6 @@ class AgentService:
                     "session_id": turn.session_id,
                     "source": turn.source,
                     "question": turn.question,
-                    # The turn that goes on from the answer to a new member's first card: the answer is the card's, not a message.
                     **({"setup": True} if turn.session_id.startswith(SETUP_PREFIX) else {}),
                     **({"routine": triggers[turn.id]} if triggers.get(turn.id) else {}),
                     "route": turn.route,
@@ -7126,7 +6308,6 @@ class AgentService:
                     "failure": turn.failure,
                     "cost_usd": turn.cost_usd,
                     "model": turn.model,
-                    # Whose thread it is in, and for an exchange the member on the other side.
                     "member_id": turn.member_id,
                     "conversation_id": turn.conversation_id,
                     "scope": turn.scope,
@@ -7134,11 +6315,9 @@ class AgentService:
                     "thread_id": turn.thread_id,
                     "reactions": reactions.get(turn.id, {}),
                     "peer_id": turn.peer_id,
-                    # The files handed with the request: their names and types, never more.
                     "attachments": list(turn.attachments or []),
                     **({"quote": turn.quote} if turn.quote else {}),
                     **({"version": edited[turn.id], "versions": edited[turn.id]} if edited.get(turn.id) else {}),
-                    # What the fast tier did, then what the worker did for the task it was given.
                     "steps": turn_steps,
                     "task": task,
                     **({"handoffs": handoffs} if handoffs else {}),
@@ -7180,8 +6359,6 @@ class AgentService:
                 "report_at_ms":max((m["at_ms"] for m in messages if m["kind"] == "reply"), default=None)}
 
     def _colleague_events(self, turn: Turn, asked: list[Turn], handoffs=None) -> list[dict]:
-        """What a turn asked or handed colleagues, as its centred lines: its durable hand-offs, and
-        each quick question (`ask_member`), which has no task, read from the colleague's record."""
         views = self._background.handoff_views(source_turn_id=turn.id) if handoffs is None else list(handoffs)
         tasked = {view[key] for view in views for key in ("work_turn_id", "exchange_turn_id") if view.get(key)}
         for exchange in asked:
@@ -7201,8 +6378,6 @@ class AgentService:
         return sorted(views, key=lambda view: (view["work_turn_id"] or 0, view["task_id"] or 0))
 
     async def _history_clear(self, params: dict) -> dict:
-        """Clear the conversations: every thread, with every summary (each member's too), what
-        opening taught Raphael and the background tasks."""
         from ..management import ORIGIN_TURN
         origin = self._history.get(ORIGIN_TURN.get()) if ORIGIN_TURN.get() else None
         if "member_id" in params:
@@ -7263,7 +6438,6 @@ class AgentService:
         self._cli_sessions.clear()
         deleted = self._history.clear()
         try:
-            # The summary is made of the turns, and the reflection pass starts over with the ids.
             self._conversation.clear_summary()
             for conversation in self._named_conversations.values():
                 conversation.clear_summary()
@@ -7276,13 +6450,12 @@ class AgentService:
         except sqlite3.Error as exc:
             logger.warning("Could not clear the summary: %s", type(exc).__name__)
         try:
-            self._targets.clear()  # what opening taught Raphael goes with what was said
+            self._targets.clear()
         except sqlite3.Error as exc:
             logger.warning("Could not clear the names that opened: %s", type(exc).__name__)
         return {"deleted": deleted}
 
     def _member_ids(self) -> list[int]:
-        """The members whose conversation has a summary, or a fold under way."""
         rows = self._conn.execute(
             "SELECT member_id FROM conversation_summaries WHERE member_id != 0"
         ).fetchall()
@@ -7292,9 +6465,6 @@ class AgentService:
         return sorted({int(row[0]) for row in rows} | known)
 
     def _prune_if_due(self) -> None:
-        """Forget the names that opened a page and were not used within the history retention,
-        at most once a day. The conversation itself is not pruned: there is one, and it stays
-        until the user clears it (the retention is the dictations'), with its background tasks."""
         now = self._now_ms()
         last = self._pruned_at_ms
         if last is not None and 0 <= now - last < _DAY_MS:
@@ -7307,14 +6477,10 @@ class AgentService:
         except sqlite3.Error as exc:
             logger.warning("Could not prune the names that opened: %s", type(exc).__name__)
 
-    # --- the parts every reply uses -------------------------------------------------------------
-
     def _ask_settings(self, ask: _Ask) -> _Settings:
-        """The brain that answers `ask`: the quick model for a quick question, the member's own otherwise."""
         return self._read_settings(ask.speaker, quick=ask.quick)
 
     def _read_settings(self, speaker: Speaker = RAPHAEL, *, quick: bool = False) -> _Settings:
-        """Use the selected brain, or the connected default for a member without its own model."""
         model = speaker.model or self._settings.get("agent_model")
         if not quick and not speaker.is_raphael and not speaker.model and isinstance(self._client, ProviderRouter):
             model = self._client.registry.starting_answer_model()
@@ -7325,7 +6491,6 @@ class AgentService:
             if brain_ref(model):
                 model = self._cli_brains.with_effort(model, effort)
             else:
-                # The quick row's separate effort overrides an inherited answer effort.
                 model, _ = split_api_ref(model)
         city = self._settings.get("agent_city")
         return _Settings(
@@ -7350,8 +6515,6 @@ class AgentService:
             (e for e in ("low", "medium", "none", "minimal") if e in levels), levels[0] if levels else "none")
 
     def _files_off(self, ask: _Ask) -> str | None:
-        """The phrase that refuses the files of `ask` when one is an image and reading images is
-        off ("vision_off"), or a PDF and reading PDFs is off ("pdf_off"); None otherwise."""
         services = self._tools.services
         if services is None:
             return None
@@ -7362,7 +6525,6 @@ class AgentService:
         return None
 
     def _blocked(self, settings: _Settings) -> str | AgentFailure | None:
-        """The known provider prerequisite, a failed key-store read, or None."""
         if not settings.model:
             return "no_model"
         if brain_ref(settings.model):
@@ -7373,7 +6535,7 @@ class AgentService:
             if isinstance(self._client, ProviderRouter):
                 return None if self._client.available(settings.model) else AgentFailure("auth_expired", diagnostic=self._client.missing(settings.model), model=settings.model)
             key = self._keys.get()
-        except Exception as exc:  # its message could hold the key
+        except Exception as exc:
             logger.warning("The key store failed to read the key: %s", type(exc).__name__)
             if isinstance(self._client, ProviderRouter):
                 diagnostic = self._client.missing(settings.model)
@@ -7385,17 +6547,14 @@ class AgentService:
         return None
 
     def _model_name(self, reference: str) -> str:
-        """A model as the owner knows it: never a reference with its source and depth in it."""
         return self._cli_brains.model_name(reference) or re.sub(r"^@[^:]+:", "", reference.partition("?effort=")[0])
 
     def _failed(self, ask: _Ask, route: str, kind: str, ledger: Ledger) -> dict:
-        """The 否 reply for a request that could not be answered, with the reason."""
         model = kind.model if isinstance(kind, AgentFailure) else None
         diagnostic = kind.diagnostic if isinstance(kind, AgentFailure) else None
         kind = kind.kind if isinstance(kind, AgentFailure) else kind
         if model and not brain_ref(model) and (diagnostic is None and kind in ("auth", "auth_expired", "no_key")
                                               or diagnostic is not None and diagnostic.kind == "auth_expired" and diagnostic.missing is None):
-            # The key of an API model was refused: its provider's card is where it is put right (the 開啟設定 button), not "sign in".
             diagnostic = Failure("auth_expired", "Provider refused the credentials", missing=Missing(provider_of(model), "provider", "broken", "models"))
         failure = turn_failure(kind, model or self._ask_settings(ask).model, diagnostic)
         if diagnostic is not None and diagnostic.missing is not None:
@@ -7437,13 +6596,8 @@ class AgentService:
         status: str = "done",
         failure: dict | None = None,
     ) -> dict:
-        """Write the turn down and answer. `which` is a prefix of the language (understood,
-        negative, ...) or a prefix as the model wrote it. A member of the team says it with no
-        prefix: it speaks in plain sentences."""
         prefix = _prefix(ask.language, which) if ask.speaker.is_raphael else ""
         if status in ("cancelled", "expired") and ask.exchange_speakers is None:
-            # A stop says nothing: the turn keeps the words it already had and is closed, with no 已取消 (R-CHAT-STOP-02). Only a
-            # colleague's exchange keeps the words, which the member that asked reads as the answer.
             prefix, text = "", ""
         if status == "cancelled" and ask.superseded:
             status, text = "superseded", ""
@@ -7453,7 +6607,6 @@ class AgentService:
                      if message["kind"] == "reply"]
             text = "\n\n".join(saved or ask.replies) or text
         if status == "cancelled" and self._has_computer_handoff(ask, ask.turn_id):
-            # Keep the member's existing replies and add no cancellation bubble for a handoff.
             prefix, text = "", ""
         turn_id = self._record(ask, route, prefix, text, status, detail, ledger, failure=failure)
         if status != "confirm":
@@ -7469,7 +6622,6 @@ class AgentService:
             ask.replies = []
         result = {"status": "done", "turn_id": turn_id, "prefix": prefix, "text": text}
         if len(replies) > 1:
-            # Every message written above, for a caller that sends them on (a messaging chat).
             result["messages"] = list(replies)
         return result
 
@@ -7480,8 +6632,6 @@ class AgentService:
 
     @staticmethod
     def _done(turn_id: int, language: str, which: str, text: str, *, silent: bool = False) -> dict:
-        """The reply of a request that is over. `silent`: one the owner already knows, a "no", an Esc or a
-        question that ran out (`_Silent`)."""
         reply = {
             "status": "done",
             "turn_id": turn_id,
@@ -7491,7 +6641,6 @@ class AgentService:
         return _Silent(reply) if silent else reply
 
     def _traced(self, reply: dict) -> dict:
-        """`reply`, with the latency of a quick turn that is answered logged (`Quick latency ms`)."""
         turn_id = reply.get("turn_id")
         trace = self._latency_traces.get(turn_id) if type(turn_id) is int else None
         if trace is not None and reply.get("status") == "done":
@@ -7516,10 +6665,6 @@ class AgentService:
         *,
         failure: dict | None = None,
     ) -> int:
-        """Write a turn to the history, in the thread of the request's speaker, with the steps of
-        its request; 0 if that fails, since the answer matters more. A request one member handed
-        another is written as an exchange with the asker (`peer_id`): the plain request and answer,
-        which the exchange's line shows; the asker's model is handed the answer with its speaker."""
         if ask.history_generation != self._history_generation:
             return 0
         member_id = ask.speaker.id
@@ -7539,9 +6684,7 @@ class AgentService:
             cost = max(ledger.total - ask.cost_base, 0.0)
             if ask.turn_id and self._history.get(ask.turn_id) is None:
                 if ask.source in _NO_OWNER_WORDS:
-                    return 0  # Deleting a member/conversation must never revive its greeting elsewhere.
-                # The owner approved deleting this chat's records. Keep only a
-                # fresh receipt after the deletion, in a surviving conversation.
+                    return 0
                 ask.turn_id = 0
                 ask.recorded_steps = 0
                 ask.recorded_cost = 0
@@ -7595,7 +6738,6 @@ class AgentService:
             self._background.settle_asker(turn_id, answered=status == "done")
         if self._memory is not None and not ask.nested and ask.source not in _NO_OWNER_WORDS and status not in ("running", "confirm"):
             try:
-                # The fold and, for Raphael's, the reflection pass, in the background.
                 model = self._ask_settings(ask).model
                 if ask.conversation_id != self.conversations.main(member_id) and (self._memory.may_spend(member_id) or self._memory.summary_model(model) != model):
                     conversation = self._conversation_of(member_id, ask.conversation_id)
@@ -7606,7 +6748,7 @@ class AgentService:
                     self._memory.after_turn(member_id)
                 else:
                     self._memory.after_turn()
-            except Exception as exc:  # the memory must not cost the turn
+            except Exception as exc:
                 logger.warning("The memory could not follow the turn: %s", type(exc).__name__)
         return turn_id
 
@@ -7615,8 +6757,6 @@ class AgentService:
             self._notify("agent.turn", {"turn_id": ask.turn_id, "member_id": ask.speaker.id, "activity_only": True})
 
     def _turn_changed(self, turn_id: int, member_id: int | None = None) -> None:
-        """Tell the app a turn was written or completed, so that a conversation on screen follows:
-        its id and whose thread it is in."""
         if self._notify is None or not turn_id:
             return
         if member_id is None:

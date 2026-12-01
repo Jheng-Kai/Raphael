@@ -66,7 +66,7 @@ async def test_saved_field_selection_and_replacement(desktop, tmp_path, shared, 
                 await hub._type_page_fields(target, 0, "own", fields(), lambda *_: None)
             assert "browser_type" not in calls
             if case != "fresh-frame":
-                assert not calls  # Original ambiguity/frame is refused even before an internal read.
+                assert not calls
                 assert "request_takeover" in str(error.value)
                 assert ("embedded frame" if case == "frame" else "same name") in str(error.value)
                 from types import SimpleNamespace

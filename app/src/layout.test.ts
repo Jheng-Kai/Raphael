@@ -1,8 +1,3 @@
-// Layout rules that keep every window from scrolling sideways. A real layout needs a browser, so
-// these read the style sheets: they catch the patterns that made content wider than its window
-// (a grid whose implicit column is as wide as its longest unbroken line, a scroll container
-// without a horizontal guard, 100vw inside a container that has a scrollbar).
-
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -21,7 +16,6 @@ interface Rule {
   body: string;
 }
 
-/** Every `selector { declarations }` of the sheets, at any depth of @media and @container. */
 function rulesOf(files: { file: string; css: string }[]): Rule[] {
   const rules: Rule[] = [];
   for (const { file, css } of files) {
@@ -78,13 +72,10 @@ describe("no sideways scrolling", () => {
     }
   });
 
-  // `display: grid` alone makes one implicit column as wide as the widest unbroken line in it, so a
-  // long nowrap line pushes the whole column past its container. The column must be able to shrink.
   it("every grid either names its columns or has a fixed size", () => {
     const fixed = /(^|[;\s])(width|inset|grid-template-areas):/;
     for (const r of mainRules) {
       if (!/display:\s*(inline-)?grid/.test(r.body)) continue;
-      // A subgrid takes its parent's columns, which are checked on the parent.
       const named = /grid-template-columns:\s*[^;]*(minmax\(0|\d+px|repeat\(|var\(|subgrid)/.test(r.body);
       expect(named || fixed.test(r.body) || /grid-template-rows/.test(r.body), `${r.file}: ${r.selector}`).toBe(true);
     }
@@ -94,7 +85,6 @@ describe("no sideways scrolling", () => {
     for (const r of mainRules) {
       const columns = /grid-template-columns:\s*([^;]*)/.exec(r.body)?.[1];
       if (columns === undefined) continue;
-      // 1fr alone means minmax(auto, 1fr): it cannot get narrower than the content.
       expect(columns, `${r.file}: ${r.selector}`).not.toMatch(/(^|\s)1fr(\s|$)/);
     }
   });

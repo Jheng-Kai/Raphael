@@ -1,5 +1,3 @@
-"""History, search, pending questions and admission use the folded main conversation."""
-
 from types import SimpleNamespace
 
 import pytest

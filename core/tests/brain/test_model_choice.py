@@ -1,11 +1,3 @@
-"""Tests for `models.catalog` as a method of the brain, and for choosing a model with it.
-
-A model is chosen with `settings.set` of `cleanup_model`, `agent_model` or `stt_cloud_model`, and
-checked against the catalog OpenRouter gave last; a chosen model that OpenRouter no longer lists
-goes back to its default when `models.catalog` finds out. No test touches the network: the client
-answers with the recorded list of test_catalog.py, or fails as told.
-"""
-
 import logging
 
 import pytest
@@ -89,9 +81,6 @@ async def test_an_effort_the_model_does_not_offer_is_refused(router, client, eff
     await refused(router, "agent_model", f"test/limited?effort={effort}")
 
 
-# --- the roles ----------------------------------------------------------------------------------
-
-
 def test_each_setting_of_a_model_is_a_role_with_its_default():
     assert [(role.name, role.setting, role.kind) for role in ROLES] == [
         ("cleanup", "cleanup_model", "llm"),
@@ -101,9 +90,6 @@ def test_each_setting_of_a_model_is_a_role_with_its_default():
     assert set(ROLE_OF_SETTING) == set(MODEL_SETTINGS)
     for role in ROLES:
         assert role.default == DEFAULTS[role.setting]
-
-
-# --- the method ---------------------------------------------------------------------------------
 
 
 async def test_the_catalog_is_fetched_once_and_then_kept_for_the_day(router, client, clock):
@@ -136,9 +122,6 @@ async def test_models_catalog_needs_no_key(conn, client, clock):
     assert (await rpc.call("models.catalog", {}))["source"] == "live"
 
 
-# --- choosing a model ---------------------------------------------------------------------------
-
-
 async def test_any_model_the_catalog_lists_for_the_role_can_be_chosen(router, client):
     await router.call("models.catalog", {})
     assert await choose(router, "cleanup_model", "tencent/hunyuan-a13b-instruct") == (
@@ -147,7 +130,7 @@ async def test_any_model_the_catalog_lists_for_the_role_can_be_chosen(router, cl
     free = "nvidia/nemotron-3-super-120b-a12b:free"
     assert await choose(router, "agent_model", free) == free
     assert await choose(router, "stt_cloud_model", " deepgram/nova-3 ") == "deepgram/nova-3"
-    assert client.calls == 1  # choosing fetches nothing
+    assert client.calls == 1
 
 
 async def test_a_listed_model_the_role_cannot_use_is_refused(router):
@@ -158,7 +141,6 @@ async def test_a_listed_model_the_role_cannot_use_is_refused(router):
     assert "no_structured_output" in await refused(
         router, "agent_model", "moondream/moondream3-preview"
     )
-    # A batch variant is no model of the catalog: it answers within a day.
     assert "lists" in await refused(router, "agent_model", "anthropic/claude-haiku-5.5:batch")
     settings = (await router.call("settings.get", {}))["settings"]
     assert (settings["cleanup_model"], settings["agent_model"]) == (
@@ -170,9 +152,9 @@ async def test_a_listed_model_the_role_cannot_use_is_refused(router):
 async def test_a_model_of_the_other_kind_or_off_the_list_is_refused(router):
     await router.call("models.catalog", {})
     for key, model in [
-        ("stt_cloud_model", "openai/gpt-6-luna"),  # no transcription model
+        ("stt_cloud_model", "openai/gpt-6-luna"),
         ("cleanup_model", "elevenlabs/scribe-v2"),
-        ("cleanup_model", "google/gemini-3.1-flash-image"),  # left out of the catalog
+        ("cleanup_model", "google/gemini-3.1-flash-image"),
         ("agent_model", "nobody/no-such-model"),
     ]:
         assert "lists" in await refused(router, key, model)
@@ -193,20 +175,17 @@ async def test_the_assistant_can_ask_what_the_catalog_says_without_a_fetch(conn,
     brain = Brain(conn, client, MemoryKeyStore(), now_ms=clock)
     rpc = Router()
     brain.register(rpc)
-    assert brain.known_models() is None and client.calls == 0  # never read: nothing is known
+    assert brain.known_models() is None and client.calls == 0
     await rpc.call("models.catalog", {})
     known = brain.known_models()
     assert [e.id for e in known] == [e.id for e in parse_catalog(RECORDED)]
     assert client.calls == 1
-    # However old the list is, asking fetches nothing: a request does not wait for the network.
     clock.now_ms += 3 * PRICING_TTL_MS
     assert [e.id for e in brain.known_models()] == [e.id for e in known]
     assert client.calls == 1
 
 
 async def test_before_the_list_is_read_only_the_builtin_models_can_be_chosen(router, client):
-    # No call to models.catalog yet: nothing is known, and settings.set fetches nothing. The
-    # choice is checked against the builtin table, which is what the page shows then.
     assert await choose(router, "cleanup_model", "anthropic/claude-haiku-5.5") == (
         "anthropic/claude-haiku-5.5"
     )
@@ -214,7 +193,6 @@ async def test_before_the_list_is_read_only_the_builtin_models_can_be_chosen(rou
     assert "OpenRouter lists" in message
     await refused(router, "stt_cloud_model", "qwen/qwen3-asr-1.7b")
     assert client.calls == 0
-    # Once the list has been read, every transcription model it lists can be.
     await router.call("models.catalog", {})
     assert await choose(router, "stt_cloud_model", "qwen/qwen3-asr-1.7b") == "qwen/qwen3-asr-1.7b"
 
@@ -229,7 +207,6 @@ async def test_when_the_list_cannot_be_had_the_builtin_models_can_be_chosen(rout
 
 
 async def test_without_the_list_the_current_model_is_kept_and_can_be_set_again(conn, router):
-    # A model an older Raphael took for an answer, before models were checked against the list.
     SettingsStore(conn).set("agent_model", "some/older-choice")
     assert await choose(router, "agent_model", "some/older-choice") == "some/older-choice"
     assert (await router.call("settings.get", {}))["settings"]["agent_model"] == "some/older-choice"
@@ -239,7 +216,6 @@ async def test_the_default_can_always_be_chosen(router, client):
     client.reply = [m for m in RECORDED if m["id"] != "openai/gpt-6-luna"]
     await router.call("models.catalog", {})
     await choose(router, "cleanup_model", "tencent/hunyuan-a13b-instruct")
-    # The list lacks the default, but the setting reads as it anyway when nobody chose.
     assert await choose(router, "cleanup_model", "") == ""
 
 
@@ -253,9 +229,6 @@ async def test_a_stale_catalog_kept_from_before_a_restart_is_what_a_choice_is_ch
     assert await choose(rpc, "stt_cloud_model", "deepgram/nova-3") == "deepgram/nova-3"
     assert await choose(rpc, "cleanup_model", "google/gemini-3.8-flash") == "google/gemini-3.8-flash"
     assert client.calls == 1
-
-
-# --- a chosen model that OpenRouter no longer lists ---------------------------------------------
 
 
 async def test_a_model_gone_from_the_list_keeps_its_setting_across_refreshes(
@@ -285,7 +258,6 @@ async def test_a_model_kept_from_an_older_raphael_that_is_not_listed_stays_selec
 
 @pytest.mark.parametrize("chosen", ["cli:gemini:gemini-3.8-flash-high", "cli:claude:opus?effort=high", "@p1:gpt-6-luna"])
 async def test_a_subscription_or_another_providers_model_is_never_replaced(conn, router, chosen):
-    # they are not on OpenRouter's list, and never were: the list says nothing about them
     SettingsStore(conn).set("agent_model", chosen)
     assert (await router.call("models.catalog", {}))["replaced"] == []
     assert (await router.call("settings.get", {}))["settings"]["agent_model"] == chosen
@@ -331,7 +303,7 @@ async def test_the_lists_models_and_prices_are_not_logged(router, client, clock,
         await router.call("models.catalog", {})
     assert "cleanup_model" not in caplog.text
     for model in RECORDED:
-        assert model["id"] not in caplog.text  # ...but no model
+        assert model["id"] not in caplog.text
     assert "0.1" not in caplog.text and "$" not in caplog.text
 
 

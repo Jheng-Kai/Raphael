@@ -1,12 +1,9 @@
-"""Explicit file requirements and value-free worker diagnostics."""
-
 import re
 import traceback
 from pathlib import Path, PurePosixPath
 
 
 def named_files(text):
-    """Yield absolute paths, including quoted paths and paths followed by prose."""
     seen = set()
     pattern = r'''(?i)[a-z]:[\\/][^\r\n<>"`|?*]+|(?<![\w:/])/[\w.][^\r\n<>"`|?*]+'''
     for match in re.finditer(pattern, text):
@@ -22,8 +19,6 @@ def named_files(text):
 
 
 def file_named_in(text, name):
-    """Whether `text` names the file `name`: its whole name, whatever it holds (spaces, Chinese or Japanese characters), and not the
-    end of a longer one. Prose in those languages has no spaces, so a name can stand right against the words around it."""
     text, name = text.lower(), name.lower()
     start = text.find(name) if name else -1
     while start != -1:
@@ -39,21 +34,15 @@ def file_named_in(text, name):
 
 
 def exists_unreadable(path, error):
-    """Whether `error`, raised on reading the file `path`, says it is there but cannot be read (a folder of that name, no
-    permission, held open by another program), and not that it is missing, too large or outside the folder it may be in."""
     if isinstance(error, (FileNotFoundError, NotADirectoryError)):
         return False
     return path.exists() if isinstance(error, OSError) else path.is_dir()
 
 
-# A member names the files it made by the path they have inside its own computer: its folder or its team's shared folder.
 COMPUTER_PATH = re.compile(r"""/home/cua/(?:workspace|team)/[^\s"'`<>|?*]+""")
 
 
 def computer_files(text):
-    """Yield, for each file `text` names by its path inside a member's computer, the path below its folder (the folder
-    of the member or of its team: the caller knows where this PC keeps each). Prose may follow the name, so each place
-    a file name could end is offered, the longest first."""
     seen = set()
     for match in COMPUTER_PATH.finditer(text):
         named = match.group().rstrip("' ).,;。")
@@ -66,8 +55,6 @@ def computer_files(text):
 
 
 def worker_trace(error, *, frames_kept=3, size=400):
-    """Keep only our frame locations and exception type, never values or source text. The last `frames_kept` frames
-    of ours (all of them for a log line), cut at `size` characters."""
     root = Path(__file__).resolve().parent.parent
     frames = []
     for frame in traceback.extract_tb(error.__traceback__):

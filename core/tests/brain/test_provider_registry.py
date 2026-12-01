@@ -1,5 +1,3 @@
-"""Provider lifecycle, vault isolation, persistence and malformed model-reference contracts."""
-
 import asyncio
 import httpx
 import pytest

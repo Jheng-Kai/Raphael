@@ -1,5 +1,3 @@
-"""Model content is published as public narration and clean replies, in every thread."""
-
 import json
 
 import pytest
@@ -33,15 +31,11 @@ async def test_tool_narration_precedes_the_complete_final_messages(setup, client
     ('```json\n{"text":"A clean answer."}\n```', "A clean answer."),
     ('```\n{"messages":["A clean answer."]}\n```', "A clean answer."),
     ("A clean answer.", "A clean answer."),
-    # Objects at the start, words, then objects that end the text are one reply: what the earlier objects said for the owner,
-    # the words, then what the last object says. No protocol is shown.
     ('{"thinking":"Check the example."}\nDuplicate prose.\n{"text":"A clean answer."}', "Duplicate prose.\n\nA clean answer."),
-    # An object with no field of the protocol is the member's own content and stays where it stands.
     ('{"thinking":"Check the example."}\nA clean answer.\n{"metadata":{"ignored":true}}',
      'A clean answer.\n{"metadata":{"ignored":true}}'),
     ('A clean answer.\n```json\n{"text": broken, "need": {}}\n```', None),
     ('```json\n{"text": "unfinished\n```\nA clean answer.', None),
-    # Words followed by a cut protocol object are the answer with a broken tail: the tail goes, the words stay.
     ('A clean answer.\n{"text": "unfinished', "A clean answer."),
     (json.dumps({"text": 'A clean answer.\n```json\n{"progress":"Echoed protocol."}\n```',
                  "detail": 'Details.\n{"thinking":"Echoed protocol."}'}), 'A clean answer.\n```json\n{"progress":"Echoed protocol."}\n```'),
@@ -59,7 +53,6 @@ async def test_final_content_uses_reply_objects_or_prose_without_protocol(setup,
     [turn] = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
     assert result["text"] == turn["text"] == expected
     replies = [m["text"] for m in turn["messages"] if m["kind"] == "reply"]
-    # The words among the objects and what the last object says are two messages, in the order they were written.
     assert replies == (expected.split("\n\n") if content.startswith('{"thinking":"Check the example."}\nDuplicate') else [expected])
     if "Details." in content:
         assert turn["detail"] == 'Details.\n{"thinking":"Echoed protocol."}'
@@ -104,8 +97,6 @@ async def test_public_narration_has_hard_length_and_sentence_caps(setup, client,
     final = '{"text":"Done."}'
     client.chats = ([chat(public, ("local_time", {})), chat(final)] if before_tool
                     else [chat(public + "\n" + final)])
-    # Both scripts remain bounded independently of the interface language. The owner's words say their language firmly, in
-    # the language of the narration, so that what the member says while it works is shown (R-LANG-05).
     await typed(rig, "Please explain this article to me" if content.isascii() else "請幫我解釋這段文章", teacher.id,
                 language="en" if content.isascii() else "zh-TW")
     [turn] = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
@@ -150,8 +141,6 @@ async def test_live_prompt_keeps_narration_and_replies_independent_of_ui_languag
     ("請幫我解釋這段文章給我聽", "en", [("progress", "我先打開頁面。")]),
 ], ids=["english-owner-chinese-interface", "chinese-owner-english-interface"])
 async def test_the_interface_language_never_filters_narration_the_owners_words_do(setup, client, words, interface, shown):
-    """The interface language decides no word of what a member says: an owner who writes English sees the English line and
-    not the Chinese one with a Chinese interface, and the mirror case with firm Chinese words and an English interface."""
     rig, team = setup
     teacher = member(team)
     client.chats = [chat('{"thinking": "Let me open the page.", "progress": "我先打開頁面。"}', ("local_time", {})),
@@ -164,10 +153,6 @@ async def test_the_interface_language_never_filters_narration_the_owners_words_d
 @pytest.mark.parametrize("brain", ["api", "cli"])
 async def test_two_english_words_in_a_new_conversation_do_not_say_a_language_so_the_profile_does_on_both_brains(
         setup, client, monkeypatch, brain):
-    """The owner's first message is two English words (no firm language), the member's profile is Chinese, and the model
-    narrates in English. The language is the profile's, and the English note is held back, on an API and on a CLI brain
-    alike: both read it through `AgentService._words_language`. The owner's later words in the conversation decide
-    instead (the test after this one)."""
     rig, team = setup
     teacher = member(team)
     note = "I will read the notes first."
@@ -195,7 +180,7 @@ async def test_two_english_words_in_a_new_conversation_do_not_say_a_language_so_
     await typed(rig, "Explain this", teacher.id, language="en")
     [turn] = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
     assert [m["text"] for m in turn["messages"] if m["kind"] in ("thinking", "progress")] == []
-    assert turn["text"] == "好了。"  # the answer is never held back
+    assert turn["text"] == "好了。"
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])

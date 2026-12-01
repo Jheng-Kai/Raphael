@@ -1,6 +1,3 @@
-"""A room reply has no clock of its own (progress counts, not total seconds): each attempt has
-the whole no-progress window, a chosen wait before the next attempt is not a stall, and only silence ends a reply. A total
-of 60 seconds used to end long rooms as 「未能回覆：發生錯誤」."""
 import asyncio
 
 from raphael_core.agent.cli.drivers import Event
@@ -10,8 +7,6 @@ from raphael_core.brain.openrouter import OpenRouterError
 from .conftest import report, until
 from .test_room_cli import Brains, scripted_cli, submit_room
 
-# The rooms' no-progress window in these tests: every case runs longer than it in all. Starting a CLI turn takes part of
-# it, so it is wide enough for a busy machine.
 WINDOW = 2.0
 
 

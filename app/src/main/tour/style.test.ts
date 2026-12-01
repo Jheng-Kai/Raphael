@@ -4,7 +4,6 @@ import { expect, test } from "vitest";
 
 test("the tour primary button has a solid border in its fill color at rest, on hover and on press", () => {
   const style = document.createElement("style");
-  // Happy DOM cannot drive pointer states. Attribute selectors preserve their specificity.
   style.textContent = ["../styles.css", "./tour.css"]
     .map(path => readFileSync(new URL(path, import.meta.url), "utf8"))
     .join("\n")

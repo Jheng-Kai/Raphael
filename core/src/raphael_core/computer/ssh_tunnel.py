@@ -1,9 +1,4 @@
-"""Temporary loopback viewer forwards.
-
-Uses the owner's SSH config alias, never keys or an interactive password prompt.
-
-Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
-"""
+# Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
 
 import asyncio
 import ipaddress
@@ -27,19 +22,16 @@ def viewer_target(address, port):
 
 
 async def verify_viewer(port):
-    # A local SSH listener alone says nothing about the remote destination.
     async with asyncio.timeout(5):
         async with httpx.AsyncClient(trust_env=False, timeout=5) as client:
             async with client.stream("GET", f"http://127.0.0.1:{port}/vnc.html") as response:
                 if response.status_code != 200:
                     raise OSError("Viewer HTTP unavailable")
-                # Exercise the forward's response body too, without retaining the page.
                 async for _ in response.aiter_bytes():
                     pass
 
 
 async def viewer_stderr(stream):
-    """Drain owned SSH stderr, retaining only a bounded, redacted diagnostic."""
     kept = bytearray()
     while chunk := await stream.read(4096):
         kept.extend(chunk[:max(0, 4096 - len(kept))])

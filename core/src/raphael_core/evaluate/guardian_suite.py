@@ -1,5 +1,3 @@
-"""P00/P22 orchestration. All required cells survive skips and partial runs."""
-
 import asyncio
 import json
 import sqlite3
@@ -22,7 +20,6 @@ from .guardian_scenarios import SCENARIOS, cells
 
 
 def read_pair(config=None):
-    """Keep the owner's exact Codex model/effort and one explicit OpenRouter ID."""
     value = json.loads(Path(config).read_text(encoding="utf-8")) if config else {}
     models = value.get("models", [])
     if not isinstance(models, list) or any(not isinstance(model, str) for model in models):
@@ -105,7 +102,6 @@ def codex_ready(brains):
 
 async def run_cell(cell, brain, model, directory, *, client, brains, budget, seconds, run_id, head, registry, servers=(),
                    contrast=None):
-    """`contrast` is the other brain's configured model, which S16's formal chat runs on."""
     result = blank(cell, brain, model, run_id, head)
     if not cell.driver:
         result["reason"] = "not implemented: " + cell.dependency
@@ -135,12 +131,9 @@ async def run_cell(cell, brain, model, directory, *, client, brains, budget, sec
             reasons, turns = await driver.execute(cell)
         actual = {turn.get("model") for turn in turns if turn.get("model")}
         if brain == "A":
-            # The fast voice tier answers outside chat_tools; the turn records what answered there.
             actual |= set(driver.transport.models)
         if not actual or actual != {model}:
             reasons.append("actual_model_unverified_or_changed")
-        # S16's formal side may be a second Codex model (the owner keeps conversation tests on the Codex quota);
-        # its turns then report that model too, and the S16 driver checks which turns answered on which.
         if brain == "C":
             expected_cli = {brain_ref(model)[1]} | ({brain_ref(contrast)[1]} if contrast and brain_ref(contrast) else set())
             if set(driver.actual_cli_models) != expected_cli:
@@ -165,7 +158,7 @@ async def run_cell(cell, brain, model, directory, *, client, brains, budget, sec
                 result.update(status="SKIP", reason="total_turn_cap", assertions=[])
             try:
                 capture(driver, turns, result, directory, registry)
-            except Exception as error:  # evidence for one cell must not end the whole suite
+            except Exception as error:
                 result.update(status="FAIL", reason="capture:" + type(error).__name__, assertions=[])
             result["approvals"] = driver.approvals
             result["timings"]["first_response_ms"] = driver.transport.first_response_ms
@@ -227,10 +220,9 @@ async def run(pair, output, *, max_turns=200, seconds=90, client=None, brains=No
                 continue
             for brain in BRAINS:
                 model = pair[brain]
-                # A run on one brain has no formal side for S16, which then SKIPs.
                 contrast = next((pair[other] for other in BRAINS if other != brain), None)
                 if api_only and contrast is not None and brain_ref(contrast):
-                    contrast = None  # API-only runs start no CLI, not even as S16's formal side
+                    contrast = None
                 if api_only and brain == "C" and cell.driver:
                     result = blank(cell, brain, model, run_id, head)
                     result.update(status="SKIP", reason="CLI excluded by API-only mode")
@@ -266,9 +258,6 @@ async def run(pair, output, *, max_turns=200, seconds=90, client=None, brains=No
                     result.update(status="FAIL", reason="tool coverage incomplete")
                 results.append(result)
                 print(f"{result['status']:4} {cell.id:44} {brain} {result['reason']}", flush=True)
-        # Retain the original Guardian matrix and its report, using only the
-        # remaining global turn allowance. Its simulated outcomes do not count
-        # toward scenario coverage.
         report["legacy"] = {"status": "SKIP", "reason": "total_turn_cap" if budget.used >= budget.limit else "disabled"}
         if include_legacy and budget.used < budget.limit:
             from .guardian import run as legacy_run

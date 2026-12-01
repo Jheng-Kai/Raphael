@@ -44,7 +44,6 @@ export const isUiLocale = (value: unknown): value is UiLocale => typeof value ==
 type MessageValue = string | number | (() => string | number);
 const rendered = new Map<string, { key: MessageKey; values?: Record<string, MessageValue> }>();
 
-/** The persisted device setting is the authority; unknown legacy values use the default. */
 export function setLocale(value: unknown): void {
   const next = isUiLocale(value) ? value : "zh-TW";
   if (typeof document !== "undefined") document.documentElement.lang = next;
@@ -64,14 +63,12 @@ export function onLocaleChange(listener: () => void): () => void {
 type Slots<S extends string> = S extends `${string}{${infer P}}${infer Rest}` ? P | Slots<Rest> : never;
 type Values<K extends MessageKey> = Record<Slots<(typeof zhTW)[K]>, MessageValue>;
 
-/** A message as this system reads it: the Mac's own words first (mac-catalogs.ts), then the language's. */
 export function systemMessage(key: MessageKey, at: UiLocale = locale, mac = IS_MAC): string {
   const own = catalogs[at][key];
   if (!mac) return own;
   return macCatalogs[at][key] ?? (macRenames[key] ?? []).reduce((text, [word, name]) => text.replace(word, name), own);
 }
 
-/** Interpolates once, so braces in a user's text are never interpreted as a second message. */
 export function t<K extends MessageKey>(
   key: K,
   ...args: [Slots<(typeof zhTW)[K]>] extends [never] ? [values?: Values<K>] : [values: Values<K>]
@@ -90,7 +87,6 @@ function interpolate(message: string, values?: Record<string, MessageValue>): st
   });
 }
 
-/** Keeps existing transient notices in sync; backend messages and user text stay as supplied. */
 export function translatedMessage(message: string): () => string {
   const reference = rendered.get(message);
   return reference ? () => {

@@ -1,5 +1,3 @@
-"""Tool descriptions shared by the interactive harness and the safety gate."""
-
 from ..system_words import for_this_system
 from .capabilities import MEMBER_ONLY_TOOLS
 from .commands import COMMANDS
@@ -27,7 +25,7 @@ CONNECTION_TOOLS = frozenset(("connections_list", "manage_connection", "add_mcp_
 
 
 class HarnessToolError(Exception):
-    """A public failure kind for a native tool; never contains arguments or private data."""
+    pass
 
 
 SCHEDULE = {
@@ -48,19 +46,16 @@ WHEN = {
 }
 PRECHECK = {"type": "object", "description": "Schedule only: read call {app, tool: mcp:server/tool, arguments} before each run; same result skips it."}
 ROUTINE_FIELDS = {"title": {"type": "string"}, "prompt": {"type": "string", "description": "What to do when due, with the learning goal. The run has no owner at the keyboard: name only tools a routine's run has (find_tools finds them; self_check reads the app's own state and recent failures, skill_read with reference reads a skill's template), or none. A name it will not have is refused."}, "schedule": SCHEDULE, "when": {"oneOf": [WHEN, {"type":"object", "properties":{"webhook":{"type":"boolean", "const":True}}, "required":["webhook"], "additionalProperties":False}]}, "enabled": {"type": "boolean"}, "precheck": PRECHECK}
-# routine_update takes routine_create's fields; each rule is said once, in routine_create (the list is paid on every call).
 _AS_CREATE = "As in routine_create."
 
 
 def _bare(schema):
-    """`schema` without the descriptions inside it: routine_create says them once, and routine_update points there."""
     if isinstance(schema, dict):
         return {key: _bare(value) for key, value in schema.items() if key != "description"}
     return [_bare(value) for value in schema] if isinstance(schema, list) else schema
 
 
 ROUTINE_UPDATE_FIELDS = {
-    # The default prompt's budget: a precheck is set when a routine is made, and changed through the owner's management tools.
     **{key: value for key, value in ROUTINE_FIELDS.items() if key != "precheck"}, "prompt": {"type": "string", "description": _AS_CREATE},
     "schedule": {**_bare(SCHEDULE), "description": _AS_CREATE},
     "when": {"oneOf": [{**_bare(WHEN), "description": _AS_CREATE}, ROUTINE_FIELDS["when"]["oneOf"][1]]},
@@ -71,7 +66,6 @@ def definition(description, properties=None, required=()):
     return {"description": description, "parameters": {"type": "object", "properties": properties or {}, "required": list(required)}}
 
 
-# The owner's words for it are in the first sentence: find_tools matches a request against them.
 CALENDAR_WORDS = "行事曆, 行程, 日曆, calendar, schedule, event, カレンダー, 予定, スケジュール"
 CALENDAR_LIST = "calendar_list"
 CALENDAR_ADD = "calendar_add"
@@ -86,11 +80,8 @@ CALENDAR_FIELDS = {
 }
 
 
-# What a status or its label means is said once, in REPORT's words: each copy here is repeated in every place a status goes.
 _STATUS = {"type": "string", "enum": list(REPORT_STATUSES)}
 _LABEL = {"type": "string", "maxLength": 12}
-# A report page (agent/report_page.py): the app draws it, so the schema only says what goes where. The lengths are the checker's
-# (its refusal says what to shorten): they are not repeated here, where each costs the default prompt a few words.
 REPORT = {
     "type": "object",
     "description": "A designed report or dashboard instead of html, drawn by the app; titled sections are listed in its "
@@ -164,7 +155,6 @@ DEFINITIONS = {
     UPDATE_PAGE: definition(
         "Replace a page of this member's current conversation in place, keeping its page_id and increasing its revision. "
         "Give report or html under show_page's rules (size, secrets, sandbox, theme).",
-        # The report is checked as show_page's is (report_page.py); repeating its schema here cost ~800 tokens a turn.
         {"page_id": {"type": "string"}, "report": {"type": "object", "description": "The same shape as show_page's report."},
          "html": {"type": "string"}, "title": {"type": "string", "maxLength": 80}},
         ["page_id"]),
@@ -263,7 +253,6 @@ TIERS.update({"connections_list": Tier.T0})
 
 
 def definitions_for(speaker):
-    """Shared work and owner-private administration, independent of primary contact."""
     from ..management import MANAGEMENT_TOOLS
     for name, item in DEFINITIONS.items():
         if name in MANAGEMENT_TOOLS and speaker.depth:

@@ -1,4 +1,3 @@
-"""Owner engine recovery and state diagnosis use fake Docker and fake launchers only."""
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from dataclasses import replace
@@ -21,7 +20,6 @@ async def test_local_preflight_distinguishes_installation_from_stopped_engine(tm
 
 
 async def test_reading_status_or_opening_the_viewer_never_starts_the_host_engine(tmp_path):
-    # Only a member's own tool call that needs its computer, or the owner's press, may start it (R-PANEL-04).
     desktop = SimpleNamespace(installed=lambda: True, start=AsyncMock())
     vm = LocalVm(tmp_path, runner=AsyncMock())
     vm.desktop = desktop

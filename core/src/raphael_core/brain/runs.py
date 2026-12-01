@@ -1,9 +1,3 @@
-"""Run-level analytics over retained conversations and tasks, with measured timing metadata.
-
-The spend ledger remains the source for the monthly bill. Run totals describe retained work;
-legacy rows without metrics remain untimed. The RPC returns aggregates; CSV includes all matching runs.
-"""
-
 import csv
 import io
 import json
@@ -83,8 +77,6 @@ class RunAnalytics:
                 args += (only[1],)
             for raw in self.conn.execute(query, args):
                 item = dict(raw)
-                # A routine's report is also copied into its member's conversation. The task is
-                # the measured run; its copied report is not another run that spent the same cost.
                 if kind == "turn" and (item["route"] == "routine" or self.conn.execute("SELECT 1 FROM routine_runs WHERE turn_id=? LIMIT 1", (item["id"],)).fetchone() or self.conn.execute("SELECT 1 FROM worker_tasks WHERE turn_id=? LIMIT 1", (item["id"],)).fetchone()): continue
                 if kind == "task" and (item["state"], item["reason"]) == ("cancelled", "outside_window"): continue
                 if kind == "task" and not only and self.conn.execute("SELECT 1 FROM routine_runs WHERE turn_id=?", (item["turn_id"],)).fetchone():
@@ -121,7 +113,6 @@ class RunAnalytics:
                 record = dict(raw)
                 source_kind, source = self._routine_source(record)
                 backing = self._rows(0, 2**53, (source_kind, source["id"])) if source and source_kind == "task" else []
-                # A routine turn is excluded from regular runs; collect its metadata directly.
                 if source and source_kind == "turn":
                     metric = self.conn.execute("SELECT * FROM run_metrics WHERE kind='turn' AND run_id=?", (source["id"],)).fetchone()
                     steps = self.conn.execute("SELECT COUNT(CASE WHEN kind!='model' THEN 1 END), COUNT(CASE WHEN outcome NOT IN ('ok','running') THEN 1 END), COUNT(CASE WHEN kind='model' THEN 1 END) FROM agent_steps WHERE turn_id=?", (source["id"],)).fetchone()
@@ -161,7 +152,6 @@ class RunAnalytics:
                         label = (span.get("model") or "").partition("?effort=")[0] or "unknown"
                         entry = values[label]
                         entry["tokens"] += span.get("tokens") or 0
-                        # Old single-model metrics omitted the cost; their run total is attributable.
                         if span.get("billing_source") == "subscription":
                             subscription_models.add(label)
                         entry["cost_usd"] += span.get("cost_usd", row["cost_usd"] if len(spans) == 1 else 0) or 0
@@ -169,7 +159,6 @@ class RunAnalytics:
                             entry["runs"] += 1
                             seen.add(label)
                     continue
-                # A member that is gone has no name to show, so it is no group of its own.
                 if grouping == "member" and not row["member_name"]:
                     continue
                 label = (row["member_name"] if grouping == "member" else
@@ -196,7 +185,6 @@ class RunAnalytics:
         for row in self._rows(lower, upper):
             values = {**row, "time": datetime.fromtimestamp(row["at_ms"]/1000, UTC).isoformat(), "member": row["member_name"]}
             safe = {key: values.get(key) for key in columns}
-            # Quoting alone does not stop formula evaluation when a spreadsheet opens a CSV.
             safe = {k: ("'" + v if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@", "\t", "\r")) else v) for k,v in safe.items()}
             writer.writerow(safe)
         return {"csv": output.getvalue()}

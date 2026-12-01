@@ -1,11 +1,3 @@
-"""A run's first file checkpoint has the time the store takes, and one that cannot be had says why and after how long.
-
-The app's log held 18 "File checkpoint skipped: VmError" (one TimeoutError) in three days, and listing the checkpoints
-took 8.6 to 12.1 s (median 8.8 s over 255 calls) inside a guest limit of 10 s: a begin reads the same records, walks the
-workspace for up to eight seconds and writes, so it was ended by the guest's `timeout` before it wrote anything. That
-run's changes then had no checkpoint of their own (the undo of the changed-files card covers a run from it), and only
-the log said so, by the exception's type alone."""
-
 import logging
 import time
 from types import SimpleNamespace
@@ -26,12 +18,11 @@ def test_a_begin_that_has_used_its_time_on_the_records_writes_what_it_walked_as_
     for n in range(30):
         (root / f"note-{n:02}.txt").write_text(f"text {n}")
     store = CheckpointStore(tmp_path / "archive", [root])
-    # The script began long enough ago that one second is left before it must stop walking.
     monkeypatch.setattr(store_module, "STARTED", time.monotonic() - (store_module.GUEST_SECONDS - store_module.WRITE_SECONDS - 1))
     began = time.monotonic()
     identifier = store.begin(member=2, turn=7)
     assert identifier and time.monotonic() - began < store_module.WRITE_SECONDS
-    assert store_module.GUEST_SECONDS - store_module.WRITE_SECONDS > store_module.WALK_SECONDS + 9  # records, then a walk
+    assert store_module.GUEST_SECONDS - store_module.WRITE_SECONDS > store_module.WALK_SECONDS + 9
 
 
 def test_a_begin_with_no_time_left_writes_no_empty_checkpoint(tmp_path, monkeypatch):

@@ -1,4 +1,3 @@
-"""Offline envelopes and production agent/gate/MCP execution, with no live sessions."""
 import json
 
 import httpx

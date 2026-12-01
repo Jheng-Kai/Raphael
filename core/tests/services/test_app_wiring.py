@@ -1,7 +1,3 @@
-"""The services inside the whole core: their methods are the app's, the assistant and the worker
-stand on them, and a message from a chat app hands its files on to `agent.ask`. With the fake LLM
-every service is offline."""
-
 from types import SimpleNamespace
 
 import pytest
@@ -141,7 +137,6 @@ async def test_the_assistant_and_the_worker_stand_on_the_same_services(app):
 
 async def test_a_photo_from_a_chat_is_asked_about_with_its_file_and_lands_in_the_history(app):
     photo = checked("photo.png", "image/png", PNG)
-    # The words put in the owner's place follow the conversation's own language, never the window's.
     await app._ask_from_messaging("telegram:42", "早安", "zh-TW", "telegram")
     text = await app._ask_from_messaging("telegram:42", "", "zh-TW", "telegram", attachments=[photo])
     assert text.strip()

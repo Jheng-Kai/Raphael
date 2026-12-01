@@ -1,5 +1,3 @@
-"""Native CLI protocols expose only complete public assistant messages."""
-
 import sys
 
 import pytest

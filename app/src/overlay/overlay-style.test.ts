@@ -1,8 +1,4 @@
 /// <reference types="node" />
-// How the words beside the emblem look and where they stand is written in overlay.css. There is no
-// browser here, so these tests read the style sheet, work out its calc()s for each emblem size the
-// app offers (device_settings.rs) in the window the app makes for it (overlay.rs), and check that
-// every line is written one way, in one place, and that a question's line never covers its buttons.
 
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
@@ -30,14 +26,12 @@ const styles = readFileSync(path.join(here, "overlay.css"), "utf8")
   .replace(/\/\*[\s\S]*?\*\//g, "")
   .replace(/@import\s+[^;]+;/g, "");
 
-/** A constant of the Rust shell, as it is written there. */
 function rustNumber(file: string, name: string): number {
   const found = rust(file).match(new RegExp(`const ${name}: f64 = ([\\d.]+);`));
   if (!found) throw new Error(`${name} is not in ${file}`);
   return Number(found[1]);
 }
 
-/** The emblem sizes of the settings, smallest first. */
 const SIZES: number[] = (() => {
   const found = rust("device_settings.rs").match(/pub const EMBLEM_SIZES: \[u32; \d+\] = \[([\d, ]+)\];/);
   if (!found) throw new Error("EMBLEM_SIZES is not in device_settings.rs");
@@ -46,7 +40,6 @@ const SIZES: number[] = (() => {
 const WINDOW_WIDTH = rustNumber("overlay.rs", "WINDOW_WIDTH");
 const SUBTITLE_ROOM = rustNumber("overlay.rs", "SUBTITLE_ROOM");
 
-/** Every rule as its selectors and declarations, in the order they are written. */
 const RULES: Array<{ selectors: string[]; declarations: Array<[string, string]> }> = [
   ...styles.matchAll(/([^{}]+)\{([^{}]*)\}/g),
 ].map(([, selectors, body]) => ({
@@ -54,7 +47,6 @@ const RULES: Array<{ selectors: string[]; declarations: Array<[string, string]> 
   declarations: [...body.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)].map(([, property, value]) => [property, value.trim()]),
 }));
 
-/** The value the last declaration of `property` for exactly `selector` gives. */
 function value(selector: string, property: string): string | undefined {
   return RULES.filter((rule) => rule.selectors.includes(selector))
     .flatMap((rule) => rule.declarations)
@@ -62,15 +54,8 @@ function value(selector: string, property: string): string | undefined {
     .pop()?.[1];
 }
 
-// ---------- calc() ----------
-
-/**
- * `expression` (a length of the style sheet: px, vw, var(), calc(), min()) in px, for an emblem of
- * `px` in its window. Enough of CSS for this style sheet, and an error for anything else.
- */
 function px(expression: string, emblem: number): number {
   const root = new Map<string, string>(RULES.filter((rule) => rule.selectors.includes(":root")).flatMap((rule) => rule.declarations));
-  // overlay.ts sets these from the settings.
   root.set("--e", `${emblem}px`);
   root.set("--c", `${canvasSize(emblem)}px`);
   const tokens = expression.match(/-?\d*\.?\d+(?:px|vw)?|var\(\s*--[\w-]+\s*\)|calc\(|min\(|max\(|[()+\-*/,]/g) ?? [];
@@ -119,20 +104,17 @@ function px(expression: string, emblem: number): number {
   return result;
 }
 
-/** The length `property` of `selector` gives, for an emblem of `emblem` px. */
 function length(selector: string, property: string, emblem: number): number {
   const written = value(selector, property);
   if (written === undefined) throw new Error(`${selector} has no ${property}`);
   return px(written, emblem);
 }
 
-/** Everything about where the words and the buttons stand, from the window's bottom-right corner. */
 function stage(emblem: number) {
   const canvas = canvasSize(emblem);
   const lineHeight = 14 * 1.45;
   return {
     window: { width: WINDOW_WIDTH, height: canvas + SUBTITLE_ROOM },
-    // The canvas is square and in the corner: the circle is as far from the bottom as from the right.
     circle: { edge: px("var(--margin)", emblem), far: px("var(--margin) + var(--e)", emblem) },
     lineHeight,
     caption: { right: length(".progress", "right", emblem), bottom: length(".progress", "bottom", emblem) },
@@ -146,7 +128,6 @@ function stage(emblem: number) {
       right: length(".ask", "right", emblem),
       bottom: length(".ask", "bottom", emblem),
       top: length(".ask", "bottom", emblem) + px("var(--ask-h)", emblem),
-      // two pills, 260 px at most together (overlay.css)
       left: length(".ask", "right", emblem) + 260,
     },
   };
@@ -163,8 +144,6 @@ test("the reader of the style sheet works", () => {
 test("the app offers three emblem sizes, and the overlay is checked at each", () => {
   expect(SIZES).toEqual([120, 150, 194]);
 });
-
-// ---------- one look ----------
 
 describe("every line is written one way", () => {
   const LOOK = ["color", "font", "font-size", "font-weight", "font-style", "line-height", "letter-spacing", "text-shadow"];
@@ -206,8 +185,6 @@ describe("every line is written one way", () => {
   });
 });
 
-// ---------- one place ----------
-
 describe.each(SIZES)("beside an emblem of %i px", (emblem) => {
   const at = stage(emblem);
 
@@ -218,7 +195,6 @@ describe.each(SIZES)("beside an emblem of %i px", (emblem) => {
 
   test("the words stay to the left of the emblem's circle, and beside it", () => {
     expect(at.line.right).toBeGreaterThan(at.circle.far);
-    // a line of one row stands between the bottom and the top of the circle, not under it
     expect(at.line.bottom).toBeGreaterThan(at.circle.edge);
     expect(at.line.bottom + at.lineHeight).toBeLessThan(at.circle.far);
   });
@@ -247,7 +223,6 @@ describe.each(SIZES)("beside an emblem of %i px", (emblem) => {
 });
 
 test("the room beside the largest emblem holds the longest waiting line notices.rs allows", () => {
-  // notices.rs holds every waiting line to about this many px at 14 px.
   const allowed = Number(rust("notices.rs").match(/const CAPTION_ROOM_PX: usize = (\d+);/)?.[1]);
   expect(allowed).toBeGreaterThan(0);
   const largest = stage(SIZES[SIZES.length - 1]);

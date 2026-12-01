@@ -5,8 +5,6 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { hitsOf, isScanned, trackedHits } from "./repo-clean.mjs";
 
-// A "~" marks where a sample word is broken, so that this file does not hold the very marks it proves the
-// lint finds. `rules` gives the rule of each hit a sample earns under a path.
 const sample = (text) => text.replaceAll("~", "");
 const rules = (path, text) => hitsOf(path, sample(text)).map((hit) => hit.rule);
 

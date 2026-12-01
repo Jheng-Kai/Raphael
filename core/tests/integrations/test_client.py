@@ -1,5 +1,3 @@
-"""Tests for the connector: lists, calls, limits and failures, against servers in the test."""
-
 import asyncio
 import logging
 import sys
@@ -37,13 +35,8 @@ def notes(servers):
 
 
 class NoSecrets:
-    """A vault with nothing in it, for servers that need no secret."""
-
     def get(self, name):
         return None
-
-
-# --- the list of tools -------------------------------------------------------------------------
 
 
 async def test_the_tools_of_a_server_are_listed_as_plain_records(connector, notes):
@@ -53,7 +46,6 @@ async def test_the_tools_of_a_server_are_listed_as_plain_records(connector, note
     assert look.description == "Look something up."
     assert look.input_schema["properties"]["topic"]["type"] == "string"
     assert look.fingerprint == fingerprint("look", look.description, look.input_schema)
-    # What the server says about itself is kept, to be shown as a suggestion and nothing else.
     assert look.read_only_hint is True
     assert tools["note"].read_only_hint is None
 
@@ -64,8 +56,6 @@ class FakeTool:
 
 
 def lister(*pages):
-    """An opener whose client lists the given pages of tool names in turn."""
-
     class Pager:
         def __init__(self):
             self.cursors = []
@@ -90,7 +80,7 @@ def lister(*pages):
 async def test_a_server_that_lists_many_pages_is_read_to_the_end(notes):
     opener = lister(["a", "b"], ["c", "a"])
     tools = await McpConnector(NoSecrets(), opener).list_tools(notes)
-    assert [t.name for t in tools] == ["a", "b", "c"]  # "a" twice is one tool
+    assert [t.name for t in tools] == ["a", "b", "c"]
     assert opener.pager.cursors == [None, "1"]
 
 
@@ -105,9 +95,6 @@ async def test_a_tool_with_a_name_that_cannot_be_kept_is_left_out(notes):
     opener = lister(["good", "bad name", "<x>"])
     tools = await McpConnector(NoSecrets(), opener).list_tools(notes)
     assert [t.name for t in tools] == ["good"]
-
-
-# --- calling a tool ----------------------------------------------------------------------------
 
 
 async def current(connector, notes, name):
@@ -194,9 +181,6 @@ async def test_cancelling_a_call_passes_through(connector, notes):
         await task
 
 
-# --- results -----------------------------------------------------------------------------------
-
-
 class Item:
     def __init__(self, type, **fields):
         self.type = type
@@ -236,9 +220,6 @@ def test_only_the_text_of_a_result_is_kept():
 def test_a_result_with_only_structured_content_is_that_content_as_text():
     assert render_result(Result([], {"result": 3})) == ('{"result": 3}', False)
     assert render_result(Result([], None)) == ("", False)
-
-
-# --- failures ----------------------------------------------------------------------------------
 
 
 def wrapped(error):
@@ -285,9 +266,6 @@ async def test_a_failure_is_reported_by_its_kind_and_logs_no_message(notes, capl
     assert "ConnectError" in caplog.text
 
 
-# --- secrets -----------------------------------------------------------------------------------
-
-
 async def test_the_secrets_reach_the_server_and_nothing_else(vault, servers, caplog):
     servers.add("Notes")
     config = server_config(env=["API_KEY"], headers=["Authorization"])
@@ -327,8 +305,6 @@ def test_the_secrets_do_not_show_in_a_printout():
     assert "API_KEY" in repr(secrets)
 
 
-# --- a real server, started as a program -------------------------------------------------------
-
 FAKE = str(Path(__file__).with_name("fake_server.py"))
 
 
@@ -342,7 +318,7 @@ async def test_a_real_stdio_server_gets_its_environment_and_not_the_cores(vault,
     monkeypatch.setenv("RAPHAEL_TEST_ONLY_IN_THE_CORE", "visible-to-the-core")
     config = stdio_server(env=["PLUGIN_TOKEN"])
     vault.set(secret_name("abc123", "env", "PLUGIN_TOKEN"), SECRET)
-    connector = McpConnector(vault)  # the real opener
+    connector = McpConnector(vault)
 
     tools = {t.name: t for t in await connector.list_tools(config, timeout_s=30)}
     assert "read_env" in tools
@@ -392,8 +368,6 @@ async def test_stdio_records_dispatch_when_the_server_exits_after_writing(vault,
 async def test_a_job_leaves_no_server_running(vault, monkeypatch):
     import mcp.client.stdio as stdio
 
-    # Track the actual owned process; a denied OS inventory must never look like
-    # an empty process list, and localized shell diagnostics are not PID evidence.
     processes = []
     create = stdio._create_platform_compatible_process
 
@@ -448,7 +422,6 @@ async def test_a_real_http_server_gets_the_headers_and_its_tools_are_called(
         await serving
     assert outcome.text == "found tea"
     assert seen and all(value == f"Bearer {SECRET}".encode() for value in seen)
-    # Neither the SDK nor its HTTP client logged the address or what was said.
     assert not [r for r in caplog.records if r.name.split(".")[0] in ("mcp", "httpx2", "httpcore2")]
 
 
@@ -492,7 +465,6 @@ async def test_an_http_server_that_is_not_there_is_a_network_failure(vault, free
 
 
 def test_what_the_sdk_and_its_http_client_log_never_reaches_the_log():
-    # They log addresses (a token can be in one), what a server said and what a tool was called.
     for name in ("mcp", "mcp.client.stdio", "httpx2", "httpcore2"):
         assert logging.getLogger(name).getEffectiveLevel() == logging.CRITICAL, name
 

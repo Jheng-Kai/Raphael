@@ -1,5 +1,3 @@
-// Each member has one conversation, Raphael included: its quick questions (Alt+Space) are turns of it. What the pages
-// share about conversations is here: which one opens, when it changed and how long ago.
 import { t } from "./i18n";
 import "./conversations.css";
 
@@ -12,7 +10,6 @@ export interface ConversationInfo {
   is_default?: number;
 }
 
-/** The conversation a window opens: the member's one, or the newest where a database still holds more. */
 export const newestConversation = (conversations: ConversationInfo[]): ConversationInfo | undefined =>
   [...conversations].sort((a, b) => (b.updated_at_ms ?? 0) - (a.updated_at_ms ?? 0) || Number(!!b.is_default) - Number(!!a.is_default) || b.id - a.id)[0];
 export const conversationChange = (memberId: number): void => {

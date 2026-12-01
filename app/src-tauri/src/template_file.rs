@@ -1,22 +1,11 @@
-//! A member template opened from outside the app. The Windows installer gives `.raphael-member` files to Raphael
-//! (`bundle.fileAssociations` of tauri.conf.json), so a double-click starts the app with the file's path as an argument,
-//! or hands it to the copy that already runs (the single-instance path of lib.rs).
-//!
-//! The shell reads the file itself, bounded and only by that extension, and keeps its text until the window asks for it
-//! (`member_template_pending`): the page never names a path, and it only shows the import review. Nothing is added to the
-//! team before the owner presses 加入 there.
-
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-/// The extension of a template file, without its dot.
 pub const EXTENSION: &str = "raphael-member";
 
-/// The largest template file, as the core's `MAX_BYTES` of members/templates.py.
 pub const MAX_BYTES: usize = 512 * 1024;
 
-/// The text of the file that was opened, until the window takes it.
 static PENDING: Mutex<Option<String>> = Mutex::new(None);
 
 fn is_template(path: &Path) -> bool {
@@ -25,8 +14,6 @@ fn is_template(path: &Path) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case(EXTENSION))
 }
 
-/// The template file a launch was given: the first argument after the program's own that names a `.raphael-member` file.
-/// Options (`--autostart`) and every other argument are not it.
 pub fn path_in(args: &[String]) -> Option<PathBuf> {
     args.iter()
         .skip(1)
@@ -35,8 +22,6 @@ pub fn path_in(args: &[String]) -> Option<PathBuf> {
         .find(|path| is_template(path))
 }
 
-/// A template's text with any byte-order mark gone. Notepad writes UTF-8 with one, and older versions of it write
-/// UTF-16; both are the same file to the owner.
 pub fn decode(bytes: &[u8]) -> Result<String, String> {
     let utf16 = |rest: &[u8], unit: fn([u8; 2]) -> u16| -> Result<String, String> {
         let (pairs, odd) = rest.as_chunks::<2>();
@@ -55,7 +40,6 @@ pub fn decode(bytes: &[u8]) -> Result<String, String> {
     .map_err(|_| "member template must be text".to_owned())
 }
 
-/// The text of a template file: at most [`MAX_BYTES`], decoded by [`decode`].
 pub fn read(path: &Path) -> Result<String, String> {
     let mut bytes = Vec::new();
     std::fs::File::open(path)
@@ -69,8 +53,6 @@ pub fn read(path: &Path) -> Result<String, String> {
     decode(&bytes)
 }
 
-/// Keeps the text of the template file a launch was given, for the window to take. False when it was given none, or the
-/// file cannot be read (the window is then not told of a file it could not show; it is logged).
 pub fn offer(args: &[String]) -> bool {
     let Some(path) = path_in(args) else {
         return false;
@@ -87,7 +69,6 @@ pub fn offer(args: &[String]) -> bool {
     }
 }
 
-/// The text of the file that was opened, once.
 pub fn take() -> Option<String> {
     PENDING
         .lock()
@@ -114,7 +95,6 @@ mod tests {
                 r"C:\Users\me\Downloads\editor.raphael-member"
             ))
         );
-        // the extension is the Windows kind: any case
         assert!(path_in(&args(&["Raphael.exe", "Editor.RAPHAEL-MEMBER"])).is_some());
         assert_eq!(path_in(&args(&["Raphael.exe"])), None);
         assert_eq!(path_in(&args(&[])), None);
@@ -203,7 +183,6 @@ mod tests {
         let file = folder.join("editor.raphael-member");
         std::fs::write(&file, "{\"format\":\"raphael-member\"}").unwrap();
         let launch = args(&["Raphael.exe", file.to_str().unwrap()]);
-        // a launch without a file, or with one that cannot be read, leaves nothing to take
         assert!(!offer(&args(&["Raphael.exe"])));
         assert!(!offer(&args(&[
             "Raphael.exe",

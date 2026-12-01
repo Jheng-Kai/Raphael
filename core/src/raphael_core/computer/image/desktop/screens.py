@@ -1,5 +1,3 @@
-"""Create real TigerVNC outputs and supervise private, clipped screen views."""
-
 import math
 import os
 from pathlib import Path
@@ -33,7 +31,6 @@ def grid(count, width=1280, height=900):
             (columns * width, rows * height))
 
 
-# DES permutations and S-boxes (FIPS PUB 46-3). Bit positions are one-based, MSB first.
 IP = (
     58,50,42,34,26,18,10,2,60,52,44,36,28,20,12,4,
     62,54,46,38,30,22,14,6,64,56,48,40,32,24,16,8,
@@ -89,7 +86,6 @@ def permute(value, table, bits):
 
 
 def des_encrypt(key, block):
-    """Encrypt one 8-byte block with single DES; used only for VNC authentication."""
     if len(key) != 8 or len(block) != 8:
         raise ValueError('DES needs an 8-byte key and block')
     key = permute(int.from_bytes(key, 'big'), PC1, 64)
@@ -120,18 +116,13 @@ def desktop_size(rectangles, canvas):
 
 
 def extended_desktop_reply(header, payload):
-    """Return status only for this client's request, validating the screen list."""
     reason, status, width, height, encoding = struct.unpack('>HHHHi', header)
     if encoding != -308 or len(payload) < 4 or len(payload) != 4 + payload[0] * 16:
         raise ValueError('Invalid ExtendedDesktopSize reply')
     return status if reason == 1 else None
 
 
-# One deadline covers the whole RFB conversation, so a stalled or trickling server cannot hold the helper.
 LAYOUT_DEADLINE_S = 15
-# What may be skipped while waiting for the layout reply. The helper asks for one pixel, so a raw rectangle is one
-# pixel (4 bytes at 32 bits); a colour map has at most 256 entries of 6 bytes; clipboard text it never asked for
-# is skipped up to 4096 bytes. Anything larger is refused before it is read.
 MAX_RAW_PIXELS, MAX_COLOURS, MAX_CUT_TEXT = 1, 256, 4096
 
 
@@ -211,7 +202,7 @@ def set_layout(rectangles, canvas, password):
         sock.sendall(des_encrypt(key, challenge[:8]) + des_encrypt(key, challenge[8:]))
         if receive(sock, 4, deadline) != b'\0\0\0\0':
             raise ValueError('VNC authentication failed')
-        sock.sendall(b'\x01')  # Shared ClientInit keeps existing viewers connected.
+        sock.sendall(b'\x01')
         initial = receive(sock, 24, deadline)
         bits = initial[4]
         if bits not in (8, 16, 32):
@@ -243,7 +234,6 @@ def monitors_match(text, rectangles):
 
 
 def panel_commands(count):
-    """Return (property, type, values) for xfconf, preserving panel 1's launchers."""
     result = [('/panels', 'int', [str(i) for i in range(1, screen_count(count) + 1)])]
     for panel in range(1, screen_count(count) + 1):
         path = f'/panels/panel-{panel}'
@@ -311,7 +301,6 @@ def configure_panels(count):
             current = command(['xfconf-query', '-c', 'xfce4-panel', '-p', property]).splitlines()
         except subprocess.CalledProcessError:
             current = []
-        # xfconf prints an array header and blank line before its values.
         current = [line.strip() for line in current if line.strip() and not line.startswith('Value is an array')]
         if current != values:
             command(xfconf_args('xfce4-panel', property, kind, values))
@@ -331,19 +320,14 @@ def configure_dock_shadow(count):
         command(xfconf_args('xfwm4', '/general/show_dock_shadow', 'bool', ['false']))
 
 
-# What the window manager does to the whole desktop at a key: with these bound, ctrl+F2 (and ctrl+F4, an ordinary
-# "close this tab") moved the computer to another workspace and every window was gone from every screen.
 WHOLE_DESKTOP_KEYS = re.compile(
     r'^(workspace_\d+|(left|right|up|down)_workspace|move_window_(left|right|up|down)|move_window_(next|prev)_workspace'
     r'|move_window_workspace_\d+|add_workspace|add_adjacent_workspace|del_workspace|del_active_workspace|show_desktop)_key$')
-# With several screens these walk over every screen's windows, and a program started by a key opens wherever the
-# one pointer happens to be.
 EVERY_SCREEN_KEYS = re.compile(r'^(cycle_windows|cycle_reverse_windows|switch_window|switch_application)_key$')
 WHOLE_DESKTOP_COMMANDS = ('xfce4-session-logout', 'xflock4', 'xkill', 'xfce4-display-settings')
 
 
 def shortcut_removals(listing, count):
-    """The bound keys to take away, from `xfconf-query -c xfce4-keyboard-shortcuts -l -v`."""
     removals = []
     for line in listing.splitlines():
         property, _, value = line.strip().partition(' ')
@@ -360,11 +344,8 @@ def shortcut_removals(listing, count):
 
 
 def configure_shortcuts(count):
-    """One workspace and no whole-desktop keys; shared screens require a verified wall."""
     try:
         command(xfconf_args('xfwm4', '/general/workspace_count', 'int', ['1']))
-        # The session copies its default keys into these two branches when it starts; before that there is
-        # nothing to take away, and what is copied afterwards would all be bound.
         for branch in ('xfwm4', 'commands'):
             wait_for(['xfconf-query', '-c', 'xfce4-keyboard-shortcuts', '-p', f'/{branch}/custom/override'], attempts=20)
         listing = command(['xfconf-query', '-c', 'xfce4-keyboard-shortcuts', '-l', '-v'])
@@ -389,7 +370,6 @@ X_SOCKET = '/tmp/.X11-unix/X1'
 
 
 def x_alive():
-    """Whether the X server still takes a connection: a look that starts no process."""
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             sock.settimeout(2)
@@ -416,7 +396,7 @@ def cleanup_views():
     try:
         command(['pkill', '-x', 'X0tigervnc'])
     except subprocess.CalledProcessError as error:
-        if error.returncode != 1:  # No matching process is already clean.
+        if error.returncode != 1:
             raise
     for _ in range(50):
         text = Path('/proc/net/tcp').read_text(encoding='ascii')
@@ -430,7 +410,7 @@ def layout_intact(rectangles):
     try:
         return monitors_match(command(['xrandr', '--listmonitors']), rectangles)
     except (subprocess.SubprocessError, OSError):
-        return False  # An X server that does not answer has lost the layout too.
+        return False
 
 
 def serve(count, rectangles):
@@ -447,24 +427,18 @@ def serve(count, rectangles):
         cleanup_views()
         for i, rectangle in enumerate(rectangles if count > 1 else []):
             children[i] = subprocess.Popen(view_command(i, rectangle))
-        # Publish only once every clipped listener has bound its private port.
         for i in children:
             wait_for_port(5911 + i, children[i])
         atomic_write(TOKENS, token_text(count))
-        # The mark says this boot's screens are set up. It stays while a view or this helper restarts: the members'
-        # work needs the screens, not a view, and a viewer reports a refused connection itself.
         atomic_write(READY, str(count) + '\n')
         ticks = 0
         while not stopping:
             ticks += 1
-            # One screen has no view that dies with its X server, and a computer whose X server was gone kept its
-            # mark and was called ready for good. Look at the server itself, for any number of screens.
             if ticks % 4 == 0 and not x_alive():
                 READY.unlink(missing_ok=True)
                 raise RuntimeError('The X server is gone; setting the screens up again')
             for i, child in list(children.items()):
                 if child.poll() is not None:
-                    # A view also dies with its X server. On a lost layout the mark goes and the set-up runs again.
                     if not layout_intact(rectangles):
                         READY.unlink(missing_ok=True)
                         raise RuntimeError('The screen layout was lost; setting the screens up again')
@@ -496,8 +470,6 @@ def wait_for_port(port, child):
 
 
 def main():
-    # The mark lives on a tmpfs that is empty at every boot, so one found here is this boot's: a restarted helper
-    # leaves it, and takes it away only when the layout it stands for is gone.
     TOKENS.unlink(missing_ok=True)
     os.environ['DISPLAY'] = ':1'
     count = screen_count(os.environ.get('RAPHAEL_SCREENS', '1'))

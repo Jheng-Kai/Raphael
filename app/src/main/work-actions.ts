@@ -20,7 +20,6 @@ export function liveAction(turn: AgentTurn): string | undefined {
   return workActions(turn).filter(action => action.state === "running").slice(-1)[0]?.present;
 }
 
-/** Old turns have no arguments: describe the action without guessing its target. */
 export function pastStep(step: AgentStep): string {
   const name = (step.tool ?? "").toLowerCase(), words = name.split(/[^a-z]+/);
   if (step.kind === "model") return t("work.thought");

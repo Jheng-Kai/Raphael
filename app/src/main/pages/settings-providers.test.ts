@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Exercise provider notifications through the real settings panel with a fake core API.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AppContext, MainEvent, ModelCatalog, ServicesStatus, SettingsPane, SpeechOption } from "../types";
 import { setLocale, t } from "../i18n";
@@ -21,7 +20,6 @@ const api = vi.hoisted(() => ({
   brainsCli: vi.fn(), brainsCliLogin: vi.fn(), brainsCliDisconnect: vi.fn(), openExternalUrl: vi.fn(),
   chatgptStatus: vi.fn(async () => ({ signed_in: false })), chatgptSignIn: vi.fn(), chatgptCancel: vi.fn(), chatgptSignOut: vi.fn(), chatgptModels: vi.fn(async () => ({ models: [] })),
   usageAllowances: vi.fn(), usageAnalytics: vi.fn(), membersList: vi.fn(),
-  // The read-ahead after start-up also reads 連接 (connections.ts load); here that core does not answer it.
   toolsetsList: vi.fn(async () => { throw new Error("offline"); }), connectorsStatus: vi.fn(async () => { throw new Error("offline"); }),
   integrationsAudit: vi.fn(async () => { throw new Error("offline"); }), integrationsInventory: vi.fn(async () => { throw new Error("offline"); }),
   integrationsCatalog: vi.fn(),
@@ -181,7 +179,6 @@ test.each(navInputs)("Back on a vault page with a private draft asks whether to 
   pressLayer(input, "forward");
   expect(field.value).toBe("unsaved");
   pressLayer(input);
-  // The page stays with what was typed, under the dialog that asks; 不儲存 leaves the page, and Settings stays open.
   expect(field.value).toBe("unsaved");
   expect(document.querySelector(".mb-dialog.vault-unsaved")).not.toBeNull();
   click('.vault-unsaved [data-dlg="discard"]');
@@ -256,7 +253,6 @@ test("快速提問 picks its effort inside the model list, as the answer model d
   expect(page.el.querySelector('[data-k="quick-model"] .mp-source')!.textContent).toContain("Codex");
   expect(page.el.querySelector('[data-price="quick-model"]')!.textContent).toBe(t("brains.subscription"));
   expect(page.el.querySelector('[data-row="quick-model"] [data-k="quick-effort"]')).toBeNull();
-  // 與回答相同: the list shows the answer model's effort row, from the saved effort
   click('[data-k="quick-model"]');
   expect(document.querySelector('.model-chooser .mc-inherit')!.getAttribute("aria-pressed")).toBe("true");
   expect([...document.querySelectorAll<HTMLElement>('.model-chooser [data-effort]')].map(b => b.dataset.effort)).toEqual(["low", "medium", "", "", ""]);
@@ -264,7 +260,6 @@ test("快速提問 picks its effort inside the model list, as the answer model d
   slideTo("medium"); click('.model-chooser [data-dlg="use"]'); await flush();
   expect(api.settingsSet).toHaveBeenCalledWith("quick_model", "");
   expect(api.settingsSet).toHaveBeenLastCalledWith("quick_effort", "medium");
-  // a model of its own starts quick (low) and takes its effort in the same list
   click('[data-k="quick-model"]'); click('[data-source="cli:codex"]');
   expect(document.querySelector('.model-chooser [data-dlg="sources"]')!.classList.contains("ghost")).toBe(false);
   click('.model-chooser [data-model="cli:codex:fast"]');
@@ -297,13 +292,11 @@ beforeEach(() => {
   api.brainsCli.mockResolvedValue({ clis: [] });
   api.usageAllowances.mockResolvedValue({ brains: [{ id: "codex", name: "Codex", source: "live", windows: [{ period: "weekly", remaining_percent: 89, resets_at: 1792900000 }] }] });
   api.usageAnalytics.mockResolvedValue(ANALYTICS);
-  // The roster is not read by these tests (the vault reads it too): 分析's own test answers it.
   api.membersList.mockRejectedValue(new Error("offline"));
   api.settingsSet.mockImplementation(async (key: string, value: string) => ({ settings: { stt_engine: "cloud", [key]: value } }));
 });
 afterEach(() => { clearLayerForward(); page?.hide(); document.body.innerHTML = ""; setLocale("zh-TW"); });
 
-/** A week of `usage.analytics`, as the core answers it (brain/usage.py). */
 const DAYS = ["2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21"];
 const series = (key: string, values: number[], share: number, label = key) => ({ key, label, values, total: values.reduce((a, b) => a + b, 0), share });
 const ANALYTICS = {
@@ -335,7 +328,6 @@ test("the gear of this month's card opens the monthly limit: no limit, or a limi
   expect(popover()!.querySelector('[data-cap-mode][aria-pressed="true"]')!.textContent).toBe("No limit");
   expect([...popover()!.querySelectorAll("[data-cap-mode]")].map(tab => tab.textContent)).toEqual(["No limit", "Set a limit"]);
   expect(popover()!.querySelector("#limit-input")).toBeNull();
-  // 設上限: the amount's field comes, focused; nothing is stored until an amount is typed.
   click('#app-popover [data-cap-mode="set"]');
   const field = popover()!.querySelector<HTMLInputElement>("#limit-input")!;
   expect(document.activeElement).toBe(field);
@@ -344,21 +336,17 @@ test("the gear of this month's card opens the monthly limit: no limit, or a limi
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("monthly_limit_usd", 30);
   expect(note()).toContain("Limit US$30.00, 10% used");
   expect(bar()!.getAttribute("aria-valuenow")).toBe("10");
-  // The popover stayed open over the page drawn again, with what was typed, on the gear drawn again.
   expect(popover()!.querySelector<HTMLInputElement>("#limit-input")!.value).toBe("30");
   expect(page.el.querySelector('[data-act="usage-cap"]')!.getAttribute("aria-expanded")).toBe("true");
-  // What is not a number is said under the field and stored nowhere.
   const again = popover()!.querySelector<HTMLInputElement>("#limit-input")!;
   again.value = "lots"; again.dispatchEvent(new Event("input", { bubbles: true })); again.dispatchEvent(new Event("change", { bubbles: true })); await flush();
   expect(popover()!.querySelector('.cap-error[role="alert"]')!.textContent).toBe("Enter a number greater than or equal to 0");
   expect(api.settingsSet).toHaveBeenCalledTimes(1);
-  // 不設上限: null, at once.
   click('#app-popover [data-cap-mode="none"]'); await flush();
   expect(api.settingsSet).toHaveBeenLastCalledWith("monthly_limit_usd", null);
   expect(note()).toContain("No limit");
   expect(bar()).toBeNull();
   expect(popover()!.querySelector("#limit-input")).toBeNull();
-  // The gear closes it again.
   click('[data-act="usage-cap"]');
   expect(popover()).toBeNull();
 });
@@ -384,7 +372,6 @@ test("分析 reads its period from the core when it is opened, draws its four se
   expect(api.usageAnalytics).toHaveBeenCalledExactlyOnceWith("7d");
   expect([...page.el.querySelectorAll<HTMLElement>("[data-ua-section]")].map((s) => s.dataset.uaSection)).toEqual(["cost", "people", "tools", "messages"]);
   expect([...page.el.querySelectorAll('[data-ua-card="cost"] .ua-lname')].map((n) => n.textContent)).toEqual(["Conversations", "Dictation tidying"]);
-  // The members' names come from the list: Raphael and Mori, the one who cost most first.
   expect([...page.el.querySelectorAll(".ua-table tbody th")].map((n) => n.textContent)).toEqual(["Raphael", "Mori"]);
   click('[data-k="ua-group"]');
   click('#app-popover [data-value="provider"]'); await flush();
@@ -523,7 +510,6 @@ test("settings delegates the CLI's unplug and refreshes an open model chooser on
   click('.mb-delete [data-dlg="delete"]'); await flush();
   expect(api.brainsCliDisconnect).toHaveBeenCalledExactlyOnceWith("claude");
   expect(page.el.querySelector('[data-cli="claude"]')?.textContent).toBe("Connect");
-  // A subscription disconnected is no longer offered (it holds no choice here), and comes back once it is connected again.
   click('[data-model-picker="answer"] .mp-trigger');
   expect(document.querySelector('[data-source="cli:claude"]')).toBeNull();
   api.brainsCli.mockResolvedValue({ clis: [claude] });
@@ -539,27 +525,22 @@ test("Models contains no spending and Usage mounts its allowances once, plainly,
   expect(page.el.querySelector("#set-title")?.textContent).toBe("Models");
   expect(page.el.querySelector('[data-row="openrouter-usage"]')).toBeNull();
   expect(page.el.querySelector('[data-row="raphael-spend"]')).toBeNull();
-  // Opening Settings read the allowances already, on the tab that was not the usage.
   expect(mountAnalytics).toHaveBeenCalledTimes(1);
   expect(api.usageAllowances).toHaveBeenCalledTimes(1);
   click('[data-pane="usage"]'); await flush();
   expect(mountAnalytics).toHaveBeenCalledTimes(1);
   expect(api.usageAllowances).toHaveBeenCalledTimes(1);
-  // Only what the app itself spent: an OpenRouter account's usage is read on OpenRouter.
   expect(page.el.querySelector('[data-row="openrouter-usage"]')).toBeNull();
   const spend = page.el.querySelector('[data-row="raphael-spend"]')!;
   expect(spend.classList.contains("spend-card")).toBe(true);
   expect(page.el.querySelector('[data-pv="directory"]')).toBeNull();
   const node = page.el.querySelector(".usage-analytics")!;
-  // This month's spending leads in a card, then the allowances, and nothing else is on the page.
   expect(spend.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  // Opening Settings reads the usage data. The header's only button is Close.
   expect(node.querySelector("button.icon")).toBeNull();
   expect(page.el.querySelector('[data-act="models-refresh"], .models-refresh')).toBeNull();
   const header = page.el.querySelector(".set-content > .set-head")!;
   expect(Array.from(header.querySelectorAll("button")).map(button => button.dataset.act)).toEqual(["close"]);
   expect(header.nextElementSibling?.classList.contains("usage-page")).toBe(true);
-  // 概覽 has no chart: the charts of a period are 分析's.
   expect(page.el.querySelector(".ua-card, .ua-chart, .run-tiles, .run-bill, [data-ua-range], .foot")).toBeNull();
   setLocale("ja"); await flush();
   expect(page.el.querySelector(".usage-analytics")).toBe(node);
@@ -586,14 +567,12 @@ test("the allowances are kept across tabs and Settings closing, refresh on compl
   click('[data-usage-tab="analysis"]');
   send({ type: "AgentTurn", turn_id: 43 }); await flush();
   expect(api.usageAllowances).toHaveBeenCalledTimes(calls + 2);
-  // Leaving the tab keeps what was read and reads nothing; closing Settings keeps it too, and the next opening reads once.
   click('[data-pane="general"]'); click('[data-pane="usage"]'); await flush();
   expect(api.usageAllowances).toHaveBeenCalledTimes(calls + 2);
   page.hide(); await page.show("usage"); await flush();
   expect(destroyed).not.toHaveBeenCalled();
   expect(mountAnalytics).toHaveBeenCalledTimes(1);
   expect(api.usageAllowances).toHaveBeenCalledTimes(calls + 3);
-  // Every opening starts afresh: 用量 is at 概覽 again, not at the 分析 looked at last.
   click('[data-usage-tab="analysis"]'); await flush();
   await page.show("general"); click('[data-pane="usage"]'); await flush();
   expect(page.el.querySelector('[data-usage-tab="overview"][aria-selected="true"]')).not.toBeNull();
@@ -626,25 +605,20 @@ test("every opening of Settings reads the allowances again at once, on any tab, 
     const mountAnalytics = vi.spyOn(analytics, "mountUsageAnalytics");
     const windowsOf = (left: number) => ({ brains: [{ id: "codex", name: "Codex", source: "live", windows: [{ period: "weekly", remaining_percent: left, resets_at: 1792900000 }] }] });
     api.usageAllowances.mockResolvedValue(windowsOf(89));
-    // Opened on 一般: the reading starts with the opening, before the tab with the allowances is ever reached.
     await mount("general");
     expect(page.pane()).toBe("general");
     expect(mountAnalytics).toHaveBeenCalledTimes(1);
     expect(api.usageAllowances).toHaveBeenCalledTimes(1);
     expect(page.el.querySelector('[data-act="models-refresh"]')).toBeNull();
     click('[data-pane="usage"]');
-    // The numbers are on the page the moment the tab is: nothing is waited for.
     expect(cardsOf()).toHaveLength(1);
     expect(cardsOf()[0]).toContain("89%");
     expect(document.querySelector(".usage-analytics")!.getAttribute("aria-busy")).toBe("false");
     expect(api.usageAllowances).toHaveBeenCalledTimes(1);
 
-    // Opened again at once after a good reading: the allowances are asked again all the same (a reset
-    // must show at the very next opening), however soon, and the same numbers touch nothing.
     page.hide(); await page.show("safety"); await flush();
     expect(api.usageAllowances).toHaveBeenCalledTimes(2);
 
-    // On another tab, a new value replaces the old one in place: the same card, no busy state at any moment.
     api.usageAllowances.mockResolvedValue(windowsOf(72));
     page.hide(); await page.show("usage");
     const card = document.querySelector(".usage-analytics .run-subscription");
@@ -690,7 +664,6 @@ test("a reading at an opening that finds the same numbers touches nothing, and o
     expect(touched).toEqual([]);
     expect(root.innerHTML).toBe(before);
     expect(root.querySelector(".run-subscription")).toBe(card);
-    // The core does not answer at the next opening: the page still shows what it last knew, and says nothing about it.
     vi.setSystemTime(Date.now() + 31_000);
     api.usageAllowances.mockRejectedValue(new Error("offline"));
     page.hide(); await page.show("usage"); await flush();
@@ -699,7 +672,6 @@ test("a reading at an opening that finds the same numbers touches nothing, and o
     expect(touched).toEqual([]);
     expect(document.querySelector(".usage-analytics")!.innerHTML).toBe(before);
     expect(document.querySelector(".toast, [role=status]")).toBeNull();
-    // A failed reading is tried again at the very next opening, not kept for the reuse window.
     api.usageAllowances.mockResolvedValue({ brains: [] });
     page.hide(); await page.show("models"); await flush();
     expect(api.usageAllowances).toHaveBeenCalledTimes(4);
@@ -799,7 +771,6 @@ test("opening on the allowances waits for their first reading, other tabs never 
   const requests = api.usageAllowances.mock.calls.length;
   send({ type: "AgentTurn", turn_id: 44 }); await flush();
   expect(api.usageAllowances).toHaveBeenCalledTimes(requests);
-  // Opened on another tab while the first reading is still out: the opening is not held up by it.
   page.hide();
   let pending!: (value: unknown) => void;
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -879,7 +850,6 @@ test.each([
   const legacy = { ...direct, llm: direct.llm.map((model) => ({ ...model, id: "openai/example", provider_id: "openrouter", provider_name: "OpenRouter", name: "OpenRouter example" })) };
   legacy.stt = legacy.llm;
   api.modelsCatalog.mockResolvedValue(legacy);
-  // OpenRouter is offered once it is connected, never before (R-DEFAULT-05).
   api.providersList.mockResolvedValue({ providers: [{ id: "openrouter", kind: "openrouter", name: "OpenRouter", enabled: true, has_key: true }] });
   send({ type: "ProvidersChanged" }); await flush();
   click(`[data-model-picker="${role}"] .mp-trigger`);
@@ -1078,14 +1048,12 @@ test("a Mac's microphone is not opened by the meter until macOS allows it: 測�
   const ask = page.el.querySelector<HTMLButtonElement>('.missing-note [data-act="mic-ask"]');
   expect(ask?.textContent?.trim()).toBe(t("settings.micAsk"));
   expect(opened()).toBe(0);
-  // The owner's own press asks macOS once; the answer is read again, and an allowed microphone opens the meter.
   api.microphoneAsk.mockResolvedValue(true);
   api.microphonePermission.mockResolvedValue("allowed");
   ask!.click(); await flush();
   expect(api.microphoneAsk).toHaveBeenCalledOnce();
   expect(page.el.querySelector('[data-act="mic-ask"]')).toBeNull();
   expect(opened()).toBe(1);
-  // A refused microphone is not asked again from the page: its note says so (and, on a Mac, opens the Microphone pane).
   page.hide(); document.body.innerHTML = ""; api.audioMonitor.mockClear(); api.microphoneAsk.mockClear();
   api.microphonePermission.mockResolvedValue("denied");
   await mount("dictation");

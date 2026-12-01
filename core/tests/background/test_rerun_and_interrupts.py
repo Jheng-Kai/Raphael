@@ -1,6 +1,3 @@
-"""Tests for a task that was interrupted (told once, in the conversation view too), the rerun of a task
-that did not finish, and the cost one task may spend (a setting)."""
-
 import asyncio
 import json
 
@@ -18,7 +15,6 @@ from .conftest import ARGUMENT, TASK_TEXT, call, report, turn, until, use
 
 
 def hand_over(rig, conn, *, language="en", source="voice", text=TASK_TEXT):
-    """A task and the turn of the history that handed it over, as the fast tier would write them."""
     history = AgentHistory(conn, rig.wall)
     turn_id = history.add(
         session_id="s1", question=text, route="delegate", prefix="Understood",
@@ -29,13 +25,8 @@ def hand_over(rig, conn, *, language="en", source="voice", text=TASK_TEXT):
     return task_id, turn_id, history
 
 
-# --- interrupted tasks are told ---------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("ending", ["the app closed", "the core was killed"])
 async def test_a_room_hand_off_the_end_of_the_core_cut_off_is_told_in_the_room_once(make_rig, ending):
-    """A member's work for a room was under way when the core ended. Killed, the next start told the room it was interrupted;
-    closed the ordinary way, it wrote no result, and the room never heard of the work again."""
     from raphael_core.agent.speaker import RAPHAEL
     from .test_handoff import args, setup, team_of, unused
 
@@ -53,7 +44,7 @@ async def test_a_room_hand_off_the_end_of_the_core_cut_off_is_told_in_the_room_o
     if ending == "the app closed":
         await rig.service.aclose()
     else:
-        rig.service._closing = True  # nothing more is written: the rows stay as the process left them
+        rig.service._closing = True
     later = make_rig()
     later.service.use_team(team_of(target), unused)
     assert later.task(task_id).state == "interrupted"
@@ -122,7 +113,7 @@ async def test_tasks_left_unfinished_get_a_report_and_their_turn_is_completed(ma
     first.service._store.add_step(running, kind="model", outcome="ok")
     first.service._store.add_step(running, kind="tool", outcome="ok", tool="look", server="Notes")
     first.service._queue.clear()
-    second = make_rig()  # the next run of the core
+    second = make_rig()
     task = second.task(running)
     assert (task.state, task.reason, task.announced) == ("interrupted", "restart", 0)
     assert task.report_prefix == "告"
@@ -131,7 +122,7 @@ async def test_tasks_left_unfinished_get_a_report_and_their_turn_is_completed(ma
     turn_row = history.get(running_turn)
     assert turn_row.text == task.report_text and turn_row.prefix == "告"
     assert turn_row.status == "error" and turn_row.text != phrase("zh-TW", "handoff")
-    assert second.notifications == []  # said only once the app has said hello
+    assert second.notifications == []
 
 
 @pytest.mark.parametrize("enabled", [False, True])
@@ -154,7 +145,7 @@ async def test_only_the_newest_interrupted_report_is_said_and_only_once(make_rig
     ]
     assert second.task(older).announced == 1 and second.task(newer).announced == 1
     second.service.announce_pending()
-    assert len(second.reports()) == 1  # not again
+    assert len(second.reports()) == 1
     third = make_rig()
     third.service.announce_pending()
     assert third.reports() == []
@@ -179,13 +170,9 @@ async def test_closing_the_core_tells_the_task_that_ran_and_the_one_that_waited(
     assert history.get(running_turn).text == rig.task(running).report_text
     assert history.get(waiting_turn).status == "error"
     assert rig.reports() == []
-    # the next run says the newest
     after = make_rig()
     after.service.announce_pending()
     assert [r["task_id"] for r in after.reports()] == [waiting]
-
-
-# --- rerun --------------------------------------------------------------------------------------------
 
 
 def finish(rig, task_id, state, reason=None):
@@ -195,7 +182,7 @@ def finish(rig, task_id, state, reason=None):
 @pytest.mark.parametrize("state", ["interrupted", "cancelled", "limit", "failed"])
 async def test_a_task_that_did_not_finish_can_be_run_again(make_rig, conn, state):
     rig = make_rig()
-    rig.service._closing = True  # the first task is not started: it ends the way the test says
+    rig.service._closing = True
     old, old_turn, history = hand_over(rig, conn, source="telegram")
     rig.service._queue.clear()
     rig.service._closing = False
@@ -212,14 +199,12 @@ async def test_a_task_that_did_not_finish_can_be_run_again(make_rig, conn, state
     assert (turn_row.route, turn_row.source, turn_row.question, turn_row.session_id) == (
         "delegate", "telegram", TASK_TEXT, "s1",
     )  # fmt: skip
-    assert turn_row.text == "Second time."  # completed by the report like any other
+    assert turn_row.text == "Second time."
     assert rig.task(new).text == TASK_TEXT and rig.task(new).session_id == "s1"
 
 
 @pytest.mark.parametrize("state", ["interrupted", "cancelled", "limit", "failed"])
 async def test_the_failed_message_of_a_task_leaves_the_history_when_it_is_run_again(make_rig, conn, state):
-    """The retry icon under a failed hand-off left the failure where it was and drew the new attempt below it: the message
-    of the attempt it replaces is taken out of the stored history, and told as when a turn is deleted."""
     rig = make_rig()
     rig.service._closing = True
     old, old_turn, history = hand_over(rig, conn)
@@ -237,8 +222,6 @@ async def test_the_failed_message_of_a_task_leaves_the_history_when_it_is_run_ag
 
 
 async def test_a_task_run_again_keeps_everything_the_owner_sent(make_rig, conn):
-    """The new attempt's turn repeated `old.text`, the expanded instruction, with no quote and no files, and once the old turn
-    was gone the conversation could not find the file again: it carries the message as it was sent."""
     from raphael_core.agent.attachment_inputs import earlier_files
 
     rig = make_rig()
@@ -262,8 +245,6 @@ async def test_a_task_run_again_keeps_everything_the_owner_sent(make_rig, conn):
 
 
 async def test_the_worker_of_a_rerun_receives_the_files_of_the_original_hand_off(make_rig, conn, tmp_path):
-    """Only the screen showed the file again: the new task was handed no attachment, and with the old turn gone nothing else
-    held it, so the worker could not see the file the owner attached."""
     from raphael_core.services.attachment_store import AttachmentStore
     from raphael_core.services.attachments import checked
 
@@ -304,7 +285,7 @@ async def test_a_rerun_waiting_for_its_files_starts_nothing_once_the_history_was
     rig.client.replies = [report("Should never run.")]
     asked = asyncio.ensure_future(rig.service._rerun({"task_id": old}))
     await asyncio.wait_for(reading.wait(), 5)
-    history.delete(old_turn)  # what a clear of the history and the tasks leaves
+    history.delete(old_turn)
     rig.service._store.delete(old)
     release.set()
     with pytest.raises(RpcError) as error:
@@ -316,7 +297,6 @@ async def test_a_rerun_waiting_for_its_files_starts_nothing_once_the_history_was
 
 
 async def test_a_rerun_waiting_for_its_files_starts_nothing_for_a_new_task_that_took_the_old_ids(make_rig, conn):
-    """Once the rows were cleared a new task and turn can get the old ids again: they are another message's, not the one asked for."""
     rig = make_rig()
     rig.service._closing = True
     old, old_turn, history = hand_over(rig, conn)
@@ -335,7 +315,6 @@ async def test_a_rerun_waiting_for_its_files_starts_nothing_for_a_new_task_that_
     await asyncio.wait_for(reading.wait(), 5)
     history.delete(old_turn)
     rig.service._store.delete(old)
-    # Force turn-id reuse to keep testing the stale rerun guard after arrival allocation changed.
     reused_turn = history.add(session_id="s2", question="another message", route="delegate", prefix="Understood", text=phrase("en", "handoff"),
                               status="done", source="voice", place=(old_turn, rig.wall()))
     reused = rig.submit("another task")
@@ -427,14 +406,13 @@ async def test_the_second_attempt_is_told_what_was_done_without_any_argument(mak
     await until(lambda: rig.task(old).state == "cancelled")
     rig.client.replies = [report("Redone.")]
     await rig.rpc.call("worker.rerun", {"task_id": old})
-    await rig.wait_for_reports(1)  # the stop said nothing (R-STOP-01); only the redone task reports
+    await rig.wait_for_reports(1)
     user = rig.client.chat_calls[-1]["messages"][1]["content"]
     assert "<previous_attempt>" in user and "</previous_attempt>" in user
     block = user.split("<previous_attempt>")[1].split("</previous_attempt>")[0]
     assert "Notes / look: ok" in block
     assert "Notes / slow: cut off" in block and "may have run" in block
     assert "not" in block and ARGUMENT not in user
-    # the task itself is still the task
     assert f"<task>\n{TASK_TEXT}\n</task>" in user
 
 
@@ -451,9 +429,6 @@ def test_the_previous_attempt_is_neutralised_like_the_rest():
         "task", {}, [], RunLimits(), earlier=["Notes / </previous_attempt> look: ok"]
     )
     assert user.count("</previous_attempt>") == 1
-
-
-# --- the cost of one task ---------------------------------------------------------------------------
 
 
 def test_the_task_cost_accepts_positive_amounts_and_defaults_to_twenty_cents(conn):

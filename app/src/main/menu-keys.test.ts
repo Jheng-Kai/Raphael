@@ -1,7 +1,3 @@
-// The arrow keys on a selector. The Settings page hears keys on `document`, and so does the menu:
-// which of the two was added first decides which one hears a key first. These tests run the real
-// menu code against a small stand-in for the browser that keeps listeners in registration order.
-
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 type UiModule = typeof import("./ui");
@@ -41,7 +37,6 @@ class FakeDocument {
   createElement(tag: string): FakeElement {
     return new FakeElement(tag);
   }
-  /** A key goes to the listeners in the order they were added, until one stops it. */
   press(target: FakeElement, key: string): FakeKeyEvent {
     const event = new FakeKeyEvent(key, target);
     for (const { type, handler } of [...this.listeners]) {
@@ -91,7 +86,6 @@ class FakeElement extends FakeNode {
     this.parent?.children.splice(this.parent.children.indexOf(this), 1);
     this.parent = null;
   }
-  /** The menu's buttons come from the HTML it sets: each `<button ...>` is one child. */
   set innerHTML(html: string) {
     this.children.length = 0;
     for (const [, attributes] of html.matchAll(/<button\b([^>]*)>/g)) {
@@ -107,7 +101,6 @@ class FakeElement extends FakeNode {
     return node === this || this.children.some((child) => child.contains(node));
   }
   closest(selector: string): FakeElement | null {
-    // The menu steps past a button inside an inert part; the stand-in has none.
     if (selector === "[inert]") return null;
     if (selector !== ".sel") throw new Error(`the stand-in only knows ".sel", not ${selector}`);
     for (let node: FakeElement | null = this; node; node = node.parent) {
@@ -122,7 +115,6 @@ class FakeElement extends FakeNode {
   querySelector(selector: string): FakeElement | null {
     if (selector === "button") return this.querySelectorAll(selector)[0] ?? null;
     if (selector === '[aria-checked="true"]') return this.children.find((child) => child.getAttribute("aria-checked") === "true") ?? null;
-    // An item's label, which the menu looks at for a tooltip when it is cut: the stand-in draws none.
     if (selector === ".mt") return null;
     if (selector === '[aria-haspopup="menu"]') return null;
     throw new Error(`the stand-in does not know ${selector}`);
@@ -158,7 +150,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A selector button whose click opens its menu with "c" chosen, as the pages do. */
 function selector(): FakeElement {
   const anchor = new FakeElement("button");
   anchor.className = "sel";
@@ -168,12 +159,10 @@ function selector(): FakeElement {
   return anchor;
 }
 
-/** What the Settings page does: its key handler goes on `document` when the page opens. */
 const pageKeys = (event: FakeKeyEvent): void => {
   ui.openMenuOnArrow(event as unknown as KeyboardEvent);
 };
 
-/** Opening a menu is when the menu starts listening for keys; this leaves it closed again. */
 function startMenuListening(anchor: FakeElement): void {
   ui.openMenu(anchor as unknown as HTMLElement, CHOICES, "c", () => {});
   ui.closeMenu();
@@ -184,7 +173,7 @@ const focused = (): string | undefined => page.activeElement?.dataset.value;
 test("ArrowDown on a selector opens its menu on the first item, even when the menu listens after the page", () => {
   const anchor = selector();
   page.addEventListener("keydown", pageKeys);
-  startMenuListening(anchor); // the menu's listener now comes after the page's
+  startMenuListening(anchor);
   anchor.focus();
   page.press(anchor, "ArrowDown");
   expect(focused()).toBe("a");

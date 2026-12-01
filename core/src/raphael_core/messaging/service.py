@@ -1,12 +1,3 @@
-"""The messaging connections as the app uses them: `messaging.<app>.*`, for each app in `channels`.
-
-What a connection needs to be secret is in the vault (`messaging:<app>:<name>`, or
-`messaging:member:<id>:<platform>:<name>`) and nowhere else;
-it never comes back to the window. Only the main window may call these methods (the Rust
-allowlist); the switchboard has no way to reach them, so a message cannot approve a pairing or
-change a setting.
-"""
-
 import asyncio
 import logging
 from collections.abc import Callable, Sequence
@@ -33,12 +24,10 @@ RESEND_WINDOW_SECONDS = 24 * 3600
 
 
 def secret_name(kind: str, name: str) -> str:
-    """The vault entry of a secret of a messaging app."""
     return f"messaging:{kind}:{name}"
 
 
 def member_account(member_id: int, platform: str = "telegram") -> str:
-    """An account key shared by the nonsecret config and the existing secret vault."""
     return platform if member_id == 0 else f"member:{member_id}:{platform}"
 
 
@@ -50,10 +39,6 @@ class _Running:
 
 
 class MessagingService:
-    """`ask` and `stop` are what a switchboard reaches the assistant by, `transcribe` turns the
-    audio of a voice message into text, and `language` selects fixed app notices, not authored replies. `http`
-    is a client for tests (a fake server); otherwise one is made."""
-
     def __init__(
         self,
         store: MessagingStore,
@@ -89,10 +74,7 @@ class MessagingService:
         self._ended = False
         self._approved_pairings: dict[tuple[str, str], str] = {}
         self.cards = None
-        # Where the file a link of an outgoing message names is found (`links.LinkedFiles`, set by the app): called with
-        # the member whose message it is, the link's kind and its target.
         self.linked_files = None
-        # One lock for the changes of the connections, so a switch and a disconnect cannot cross.
         self._lock = asyncio.Lock()
 
     def register(self, router: Router) -> None:
@@ -144,10 +126,7 @@ class MessagingService:
     def _for(kind: str, handler: Callable[..., Any]) -> Callable[[dict], Any]:
         return lambda params: handler(kind, params)
 
-    # --- lifecycle ---
-
     def start(self) -> None:
-        """Begin receiving on the connections that are on. Needs the running loop."""
         for member in self._members():
             for platform in self._base_types:
                 self._member_type(member, platform)
@@ -171,7 +150,6 @@ class MessagingService:
         return self._http
 
     def _secrets(self, kind: str) -> dict[str, str] | None:
-        """What the vault keeps for an app, or None when any of it is missing."""
         found: dict[str, str] = {}
         for name in self._types[kind].secrets:
             try:
@@ -217,8 +195,6 @@ class MessagingService:
             return await self._stop(f"member:{member}:{session}" if member else session)
 
         async def find(speaker, kind, target):
-            # The links of a message are looked for in the computer of the member that wrote it: the bot's own member,
-            # unless a report says it was another one's work.
             found = self.linked_files
             return None if found is None else await found(member if speaker is None else speaker, kind, target)
 
@@ -254,10 +230,7 @@ class MessagingService:
         if self.cards:
             self.cards.stopped(kind)
 
-    # --- what the worker says when a task ends ---
-
     def handles(self, session: str) -> bool:
-        """Whether a session is a conversation with a chat of one of the apps."""
         target = session_target(session)
         return target is not None and target[1] in self._base_types and (target[0] == 0 or target[0] in self._members())
 
@@ -291,8 +264,6 @@ class MessagingService:
     async def report(
         self, session: str, text: "str | Sequence[str]", *, files=(), member: int | None = None, turn: int | None = None,
     ) -> None:
-        """A background task of a chat has ended: tell that chat (one message, or several in order). `member` is whose
-        work it was when that is not the chat's own member (a member's task handed over in Raphael's chat)."""
         target = session_target(session)
         if target is None or not self.handles(session):
             return
@@ -302,7 +273,6 @@ class MessagingService:
             await running.switchboard.tell(chat, text, files=files, member=member, turn=turn)
 
     async def remove_member(self, member: int) -> None:
-        """Stop the member's owned poller and in-flight requests before its history is removed."""
         if member <= 0:
             return
         for platform in self._base_types:
@@ -311,8 +281,6 @@ class MessagingService:
             self._config.channels.pop(kind, None)
             self._types.pop(kind, None)
         self._store.save(self._config)
-
-    # --- the methods ---
 
     def _token_present(self, kind: str) -> bool | None:
         try:
@@ -347,8 +315,6 @@ class MessagingService:
         return self._view(kind)
 
     async def _connect(self, kind: str, params: dict, *, guard=None, card_id=None) -> dict:
-        """Check the credentials, keep them in the vault and turn the connection on. They are
-        never returned. Credentials that do not work come back as `ok: false` with the reason."""
         channel_type = self._types[kind]
         try:
             secrets = channel_type.read_secrets(params)
@@ -384,7 +350,6 @@ class MessagingService:
                 enabled=True,
                 bot_id=identity.id,
                 bot_username=identity.name,
-                # A different bot has other people talking to it: the allowlist starts empty.
                 allowed=previous.allowed if same_bot else [],
             )
             self._store.save(self._config)
@@ -469,7 +434,6 @@ class MessagingService:
         return self._view(kind)
 
     async def _disconnect(self, kind: str, params: dict) -> dict:
-        """Forget the connection: its secrets are deleted from the vault and nobody stays allowed."""
         self._approved_pairings = {key: user for key, user in self._approved_pairings.items() if key[0] != kind}
         async with self._lock:
             await self._stop_receiving(kind)
@@ -479,7 +443,7 @@ class MessagingService:
             for name in self._types[kind].secrets:
                 try:
                     self._vault.delete(secret_name(kind, name))
-                except Exception as error:  # the class only: what a vault says may hold a name
+                except Exception as error:
                     logger.warning("A messaging secret could not be deleted: %s", type(error).__name__)
                     refused = True
             if refused or self._any_left(kind):
@@ -489,8 +453,6 @@ class MessagingService:
         return self._view(kind)
 
     def _any_left(self, kind: str) -> bool:
-        """Whether a secret the vault said it deleted is still there. A vault that cannot say (the macOS Keychain's lookup
-        failing) leaves the deletion's own answer standing: every delete above returned without an error."""
         for name in self._types[kind].secrets:
             try:
                 if self._vault.has(secret_name(kind, name)):

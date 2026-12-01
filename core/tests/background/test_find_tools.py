@@ -1,8 +1,3 @@
-"""Tests for a task finding the tools it is not listed, and calling them by use_tool.
-
-The list is fixed: many tools of a connection stay out of it, and
-find_tools returns the ones that fit what the task wants, each with its input schema."""
-
 import json
 
 from raphael_core.agent.plugins import PluginTool
@@ -14,7 +9,6 @@ from .test_run import Rig
 
 
 def notion_tools(count=65):
-    """`count` tools of one service; search and update sort after the listing tools."""
     tools = [
         PluginTool(
             f"mcp:n/notion-a{n:03d}-list",
@@ -57,7 +51,6 @@ def test_find_returns_the_tools_that_fit_with_their_schemas_and_lists_nothing():
     snapshot = take_snapshot(Hub(notion_tools()))
     before = json.dumps(snapshot.definitions)
     found, lines = snapshot.find("update a page")
-    # The connection's page tool fits; its listing tools do not, and Raphael's own update_page is listed already.
     assert [d["function"]["name"] for d in found] == ["Notion__notion-update-page"]
     assert len(found) <= FIND_MAX and FOUND in lines
     assert json.loads(lines[lines.index(FOUND) + 1]) == found[0]["function"], "a line is the whole definition"
@@ -94,8 +87,6 @@ async def test_find_tools_counts_as_a_tool_call_and_use_tool_calls_what_it_found
     await rig.meteo.http.aclose()
 
 
-# --- the worker's loop ---------------------------------------------------------------------
-
 FIND_TOOLS = {"type": "function", "function": {"name": "find_tools", "parameters": {}}}
 USE_TOOL = {"type": "function", "function": {"name": "use_tool", "parameters": {}}}
 
@@ -127,6 +118,6 @@ async def test_the_loop_sends_an_unlisted_name_to_find_tools_and_never_grows_its
     host = Host()
     outcome = await run_task(host, system="s", user="u", tools=[FIND_TOOLS, USE_TOOL])
     assert outcome.status == "done"
-    assert host.made == ["find_tools", "use_tool"]  # the first call, by a name not listed, was refused
+    assert host.made == ["find_tools", "use_tool"]
     assert NOT_LISTED in host.results[0]
     assert host.seen == [["find_tools", "use_tool"]] * 4

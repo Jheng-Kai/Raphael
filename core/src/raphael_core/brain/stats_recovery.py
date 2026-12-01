@@ -1,12 +1,3 @@
-"""Read-only recovery plan for legacy dictation statistics. Never retains or logs field text.
-
-Cleanup has no language tag. Fit words/token from retained successful cleanups paired by model
-and completion time; use a model-specific ratio with at least three samples, otherwise the pooled
-ratio. Without overlap use one word/token, explicitly estimated, rather than claiming precision.
-Missing cleanup calls approximate dictations (old deleted chunked/cancelled calls are ambiguous).
-Retained chunks are matched together and never treated as missing dictations.
-"""
-
 import sqlite3
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
@@ -41,14 +32,6 @@ class RecoveryPlan:
 
 
 def estimate_recovery(conn: sqlite3.Connection, tz: tzinfo | None = None) -> RecoveryPlan:
-    """Build exact daily totals plus marked estimates using SELECTs only, even on a mode=ro DB.
-
-    A cleanup is paid just before a history row is finalized. Match unclaimed calls of that row's
-    model within its measured cleanup duration plus a two-second bookkeeping allowance. Only
-    successful nonempty matches calibrate words/token. Unmatched retained rows still offset the
-    cleanup count, conservatively covering local-only/fallback dictations. Recover the oldest
-    unmatched calls first on partially pruned days. Costs are never estimated or rewritten.
-    """
     plan = RecoveryPlan()
     calls = list(conn.execute(
         "SELECT id, created_at_ms, completion_tokens, model FROM spend"
@@ -57,7 +40,6 @@ def estimate_recovery(conn: sqlite3.Connection, tz: tzinfo | None = None) -> Rec
     times = [row[1] for row in calls]
     used: set[int] = set()
     unpaired_history: dict[str, int] = defaultdict(int)
-    # model -> [sample count, words, tokens]
     models: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
     audio = processing = words_total = count = 0
     for ms, text, seconds, stt, llm, model, cleaned in conn.execute(

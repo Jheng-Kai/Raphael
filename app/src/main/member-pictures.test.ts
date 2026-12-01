@@ -3,7 +3,6 @@ import { beforeEach, expect, test, vi } from "vitest";
 type Call = { method: string; params: Record<string, unknown> };
 const { invoke, picture } = vi.hoisted(() => ({
   invoke: vi.fn(),
-  // What the core holds: the picture of each (kind, member) and its revision.
   picture: { avatar: { 1: { rev: "a1", url: "data:image/png;base64,AAAA" }, 0: { rev: "z0", url: "data:image/png;base64,ZZZZ" } },
     cover: { 1: { rev: "c1", url: "data:image/jpeg;base64,CCCC" } } } as Record<string, Record<number, { rev: string; url: string }>>,
 }));
@@ -43,7 +42,6 @@ test("the roster carries no picture and the faces get theirs from the core once"
   expect(list.members[2]!.avatar_url).toBeUndefined();
   expect(pictureReads()).toHaveLength(3);
 
-  // Read again, the same revisions are shown from what is kept: no picture is asked for twice.
   const again = await membersList();
   expect(again.members[1]!.avatar_url).toBe("data:image/png;base64,AAAA");
   expect(pictureReads()).toHaveLength(3);
@@ -54,7 +52,6 @@ test("a picture the owner changed has a new revision and is read again", async (
   picture.avatar[1] = { rev: "a2", url: "data:image/png;base64,BBBB" };
   expect((await membersList()).members[1]!.avatar_url).toBe("data:image/png;base64,BBBB");
   expect(pictureReads().filter(call => call.params.id === 1 && call.params.kind === "avatar")).toHaveLength(2);
-  // Going back to the old revision reads it again: the one that was replaced is not kept.
   picture.avatar[1] = { rev: "a1", url: "data:image/png;base64,AAAA" };
   expect((await membersList()).members[1]!.avatar_url).toBe("data:image/png;base64,AAAA");
   expect(pictureReads().filter(call => call.params.id === 1 && call.params.kind === "avatar")).toHaveLength(3);

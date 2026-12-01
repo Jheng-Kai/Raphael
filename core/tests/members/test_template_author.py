@@ -1,5 +1,3 @@
-"""Public recipe authors use the existing selected-brain adapters and immutable gate."""
-
 import json
 
 import pytest

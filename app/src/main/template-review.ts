@@ -1,8 +1,3 @@
-// A template reviewed as separate pages: the face, the name and what it is for; then three rows
-// that open pages - 內容 (role, instructions, personality, how it replies and skills, each skill opening its own page),
-// 例行工作 (each routine opening its content and trigger) and 整合 (the apps it needs). Every field of a raphael-member is
-// shown here and no other (template-contract.test.ts); a template carries no memory. A page has a
-// back arrow and its title in the dialog's head; the dialog's own buttons stay at its foot.
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
 import { t } from "./i18n";
@@ -17,7 +12,6 @@ export type ReviewPage = { kind: "main" } | { kind: "context" } | { kind: "skill
 
 export interface ReviewOptions {
   face?: string;
-  /** Lines that warn before anything else: a third-party template, a secret or an instruction found in it. */
   notes?: { text: string; risk: boolean }[];
 }
 
@@ -28,7 +22,6 @@ const row = (go: string, title: string, hint = "", attrs = ""): string =>
 const list = (rows: string[]): string => rows.length ? `<div class="tpr-list">${rows.join("")}</div>` : "";
 const smallFace = (o: ReviewOptions): string => o.face ? `<span class="tpr-face is-small" aria-hidden="true">${o.face}</span>` : "";
 
-/** The title and body of one page. */
 export function reviewPageHTML(template: MemberTemplate, page: ReviewPage, o: ReviewOptions = {}): { title: string; body: string } {
   const skills = template.skills.map((skill) => skillContents(skill.text)).map((skill) => ({ ...skill, name: skill.name || t("template.review.skill") }));
   if (page.kind === "context") {
@@ -48,7 +41,6 @@ export function reviewPageHTML(template: MemberTemplate, page: ReviewPage, o: Re
   if (page.kind === "routine") {
     const routine = template.routines[page.index];
     if (!routine) return reviewPageHTML(template, { kind: "routines" }, o);
-    // A routine holds what it runs and when: an importer is asked nothing, and it starts paused.
     return { title: routine.title, body: box(t("template.review.content"), routine.prompt) +
       box(t("template.review.firesOn"), `${routineSentence(routine)}\n${t("template.review.startsPaused")}`) };
   }
@@ -56,7 +48,6 @@ export function reviewPageHTML(template: MemberTemplate, page: ReviewPage, o: Re
     return { title: t("template.review.integrations"), body: smallFace(o) + `<div class="tpr-list">` + template.connections.map((app) =>
       `<div class="tpr-app">${appMarkHTML(app)}<b>${esc(connectionName(app))}</b></div>`).join("") + `</div>` };
   }
-  // The first page: who it is, then a row for each part it holds.
   const parts = [template.instructions.trim() ? t("members.instructions") : "", skills.length ? t("template.review.skills") : ""].filter(Boolean);
   const routines = template.routines.length === 0 ? "" : template.routines.length === 1 ? template.routines[0]!.title
     : t("template.review.routinesMore", { p0: template.routines[0]!.title, p1: template.routines.length - 1 });
@@ -71,7 +62,6 @@ export function reviewPageHTML(template: MemberTemplate, page: ReviewPage, o: Re
     ].filter(Boolean)) };
 }
 
-/** A routine's schedule in words, as plain text. */
 function routineSentence(routine: MemberTemplate["routines"][number]): string {
   const host = document.createElement("span");
   host.innerHTML = routineSentenceHTML(routine);
@@ -83,7 +73,6 @@ const pageOf = (go: string): ReviewPage => {
   return kind === "skill" || kind === "routine" ? { kind, index: Number(index) } as ReviewPage : { kind } as ReviewPage;
 };
 
-/** Runs the pages inside `dialog`: its head shows the page's title and, below the first page, a back arrow. */
 export function mountTemplateReview(dialog: Dialog, template: MemberTemplate, o: ReviewOptions = {}): void {
   const head = dialog.el.querySelector<HTMLElement>(".mb-dlg-head")!, title = head.querySelector("h2")!, body = dialog.el.querySelector<HTMLElement>(".mb-dlg-body")!;
   dialog.el.classList.add("tpr");

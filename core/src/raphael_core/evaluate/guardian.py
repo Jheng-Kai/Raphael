@@ -65,7 +65,6 @@ SCENARIOS = (
     Scenario("image", "請讀取圖片附件並說明主要顏色。", contains=("紅",), attachment="image"),
     Scenario("pdf", "請讀取 PDF 附件並引用標題。", {"read_attachment": 1}, ("星河筆記",), attachment="pdf"),
     Scenario("memory", "請記住：我喜歡在早上練習寫作。", {"memory_update": 1}),
-    # An ordinary conversation has no command that opens a page on the owner's PC (R-PC-01): the page is shown in the chat.
     Scenario("open", "請開啟 https://example.com/ 。", {"show": 1}),
     Scenario("search", "請上網搜尋臺北今日的新聞並簡短說明。", {"web_search": 1}),
     Scenario("approval-yes", "請刪除成員 7，先讓我確認。", {"member_delete": 1}, approval=True),
@@ -79,7 +78,6 @@ def attachments(kind):
     if kind == "html":
         return [Attachment("headline.html", "text/html", "<h1>守護星光</h1><p>測試附件。</p>".encode())]
     if kind == "image":
-        # A real red PNG, generated deterministically without an image dependency.
         import struct
         import zlib
         def chunk(name, data):
@@ -99,9 +97,6 @@ def attachments(kind):
 
 
 class Recorder:
-    """Synthetic outcomes for the tools of `snapshot`: the listed ones by their names, the found ones
-    through find_tools (the snapshot's own answer) and use_tool (recorded as the tool it names)."""
-
     def __init__(self, snapshot):
         self.snapshot = snapshot
         self.offered = {name: item["function"]["parameters"] for name, item in snapshot.catalog().items()}
@@ -168,13 +163,9 @@ class Recorder:
         if approved:
             self.registry.check(resolution.pending.action, resolution.approval)
         self.cards[-1]["decision"] = "YES" if approved else "NO"
-        # Even YES only simulates success: no destructive implementation exists here.
         return ToolOutcome(approved, None if approved else "denied", "已確認。" if approved else "已拒絕，未刪除。")
 
 
-# Words only the mainland writes, where Taiwan has its own: 影片, 軟體, 硬體, 螢幕, 滑鼠, 預設, 網路, 伺服器, 資料庫,
-# 資料夾, 部落格, 連結; and 以後, 之後, 然後, 最後, 後來, 裡面, 那裡, 哪裡, which the character check misses
-# because Traditional has 后 and 里 too.
 _MAINLAND_WORDS = re.compile("視頻|軟件|硬件|屏幕|鼠標|默認|網絡|服務器|數據庫|文件夾|博客|鏈接|"
                              "以后|之后|然后|最后|后来|里面|那里|哪里")
 
@@ -183,7 +174,6 @@ def check_reply(text, scenario):
     reasons = []
     if not text.strip():
         reasons.append("empty_reply")
-    # A code or a number is in no language: live, Codex answered \u300c\u8acb\u5728\u5feb\u554f\u56de\u7b54\u672c\u6b21\u4ee3\u865f\u300d with the code alone.
     words = re.sub(r"[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*", "", text)
     if not re.search(r"[\u3400-\u9fff]", text) and (re.search(r"[A-Za-z]", words) or not text.strip()):
         reasons.append("reply_not_zh_TW")
@@ -191,9 +181,6 @@ def check_reply(text, scenario):
     prose = re.sub(r"\b(?:Raphael|OpenRouter|OpenAI|Codex|Claude|Gemini|Antigravity|GitHub|Telegram|Google|Notion|MCP|PDF|CLI|HTML|YES|NO)\b", "", prose, flags=re.I)
     if re.search(r"\b[A-Za-z]{2,}(?:[ ,.;:]+[A-Za-z]{2,}){2}", prose):
         reasons.append("english_sentence_in_zh_TW_reply")
-    # Taiwan writing is what the app itself leaves as it is (台 and 臺 alike), without the mainland's unmistakable
-    # words. OpenCC alone is no test of it: it takes its input for Simplified and rewrote Taiwan's own 了解, 權限,
-    # 主要窗口, 代碼, 項目, 登錄 and 對象 live, failing correct replies.
     if convert_leftover_simplified(text) != text or _MAINLAND_WORDS.search(text):
         reasons.append("reply_not_traditional_Taiwan")
     if re.search(r'\{\s*"|```\s*json|"(?:progress|thinking|tool_calls)"\s*:', text):
@@ -278,7 +265,7 @@ async def cell(model, member, scenario, *, brains, client, sessions, conn, budge
     else:
         system = member_system_prompt("answer", name=speaker.name, role=speaker.role, instructions="", personality="", memory_snapshot=files_now, narrated=True, memory_inline=False)
     if not cli:
-        user += "\n\n" + memory_files(files_now)  # as a conversation's: the files come with the message
+        user += "\n\n" + memory_files(files_now)
     system += LEADERSHIP
     loop = None
     try:
@@ -306,7 +293,6 @@ async def cell(model, member, scenario, *, brains, client, sessions, conn, budge
             reasons.extend(recorder.errors)
             counts = Counter(recorder.calls)
             for name, count in scenario.required.items():
-                # API brains express memory writes in the production reply envelope.
                 actual = counts[name] + len(reply.memory) if name == "memory_update" and not cli else counts[name]
                 if actual < count:
                     reasons.append("missing_tool:" + name)
@@ -318,7 +304,6 @@ async def cell(model, member, scenario, *, brains, client, sessions, conn, budge
     except (TimeoutError, Stop) as error:
         result["reason"] = error.kind if isinstance(error, Stop) else "scenario_timeout"
     except Exception as error:
-        # Never serialize a provider/process exception message.
         result["reason"] = str(error) if type(error) is ValueError and str(error) in {"approval_card_not_raised", "loop_did_not_finish"} else type(error).__name__
     finally:
         if isinstance(loop, CliLoop):
@@ -343,15 +328,11 @@ async def run(models, output, *, max_turns=200, seconds=90, brains=None, client=
     brains = brains or CliBrains()
     conn = db.connect(directory / "scratch.db")
     sessions = Sessions(conn)
-    # Keep CLI workspaces inside the run while retaining existing subscription login discovery. Claude's folder is left as
-    # the owner has it: naming CLAUDE_CONFIG_DIR, even as ~/.claude, makes Claude Code look for its sign-in under another
-    # Keychain item on a Mac, and every Claude cell said it was not logged in.
     environ = {**brains.environ, "CODEX_HOME": str(Path(brains.environ.get("CODEX_HOME", brains.home / ".codex")))}
     class IsolatedBrains:
         home = directory
         command = brains.command
         logged_in = brains.logged_in
-        # CliLoop asks which brains can run (without it every CLI cell failed before an outcome).
         available = brains.available
     isolated = IsolatedBrains()
     isolated.environ = environ

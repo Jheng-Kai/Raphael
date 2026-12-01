@@ -26,7 +26,6 @@ test.each([true, false])("a virtual-machine suggestion has one close button and 
   expect(host.querySelector(".card-title")!.textContent).toBe(t("memberComputer.suggestionTitle"));
   expect(host.querySelector(".card-body")!.textContent).toBe("The package needs a shell.");
   const action = host.querySelector<HTMLButtonElement>(".computer-suggestion-action")!;
-  // The install is asked of the first member, by the name the owner gave it.
   expect(action.textContent).toBe(installed ? t("memberComputer.suggestionSwitch") : t("memberComputer.suggestionInstall", { p0: t("agent.title") }));
   const handoff = vi.fn();
   api.core.mockResolvedValue(installed ? {} : { setup: true });
@@ -52,7 +51,6 @@ test("a suggestion to come back to this computer names it, has one close button 
   await Promise.resolve();
   expect(api.core).toHaveBeenCalledExactlyOnceWith("agent.computer_suggestion", { turn_id: 1, action: "switch" });
   expect(handoff).not.toHaveBeenCalled();
-  // Closing declines; a card the owner has answered has no action left.
   api.core.mockClear();
   expect(chatCardAction(host.querySelector<HTMLElement>(".card-close")!)).toBe(true);
   await Promise.resolve();
@@ -67,7 +65,6 @@ describe("cards a member shows in its conversation for the panel's buttons", () 
     const buttons = [...host.querySelectorAll<HTMLButtonElement>(".card-actions button")];
     expect(buttons.map((button) => button.dataset.act)).toEqual(["pairing-allow"]);
     expect(buttons[0].classList.contains("pri")).toBe(true);
-    // Declining is the × at the card's top right.
     expect(host.querySelector<HTMLButtonElement>(".card-head .card-close")!.dataset.act).toBe("pairing-deny");
     api.core.mockResolvedValue({ card: pairing({ state: "approved" }) });
     expect(chatCardAction(buttons[0])).toBe(true);
@@ -136,7 +133,6 @@ describe("cards a member shows in its conversation for the panel's buttons", () 
     expect(chatCardAction(host.querySelector<HTMLElement>('[data-act="template-share"]')!)).toBe(true);
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("https://share.example/s/Ab3dE5gH9k"));
     expect(api.core).toHaveBeenCalledWith("members.template_card_share", { id: "tpl-1" });
-    // The card shows the link and its copy button: no toast repeats it (R-TOAST-01).
     expect(document.querySelector(".toast")).toBeNull();
     writeText.mockClear();
     api.core.mockRejectedValueOnce(new Error("The share service answered 500"));

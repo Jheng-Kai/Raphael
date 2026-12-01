@@ -1,13 +1,3 @@
-// The small windows of the 拉斐爾 page's members: 新增角色 (the mockup's `new-member`: picture, name,
-// role, instructions and group, with 「取消」 and 「建立」), the routine the core offers with a
-// new member of a group with places to look (taken only with 「加入」), the question before a member
-// or a group is deleted, a group's name, a group's 看的地方, and the popover that changes a picture
-// (the slimes and, for the owner and Raphael, also 「從電腦選…」).
-//
-// Each dialog sits over the window on a dimmed scrim, grows in as the settings' dialogs do (styles.css,
-// nothing under reduced motion), closes on Escape, on its × and on a click beside it, and gives the
-// focus back to what had it. What a person types goes into the page through `esc` only.
-
 import { pickSlime } from "./slime";
 import { selectSlimeTab, slimeKeys, slimePickerHTML as slimeTabsPickerHTML } from "./slime-tabs";
 import { onLocaleChange, t } from "./i18n";
@@ -25,8 +15,6 @@ import {
 import type { MemberGroup, MemberSource, RoutineOffer, WireAttachment } from "./types";
 import { type ActionRowOptions, actionRow, btn, closeMenu, esc, ico, headerCloseButton, openPopover, toaster } from "./ui";
 
-// ---------- the dialog ----------
-
 export interface Dialog {
   readonly el: HTMLElement;
   close(): void;
@@ -34,37 +22,23 @@ export interface Dialog {
 
 export interface DialogOptions {
   title: string;
-  /** The fields, as HTML. */
   body: string;
-  /** Plain-text content that describes the dialog to assistive technology. */
   describedByBody?: boolean;
-  /** The footer's actions, ordered by the shared action row. */
   actions: ActionRowOptions;
-  /** A click on something with a `data-dlg` in the dialog. */
   onAct(act: string, target: HTMLElement, dialog: Dialog): void;
-  /** Enter in a one-line field: the dialog's main action, if it has one. */
   onEnter?(dialog: Dialog): void;
-  /** Whether the dialog may be closed by Escape, the backdrop or × right now. */
   canClose?(): boolean;
-  /** It is about to leave the document: the last moment something running in it can be carried out alive. */
   onClosing?(): void;
-  /** The dialog closed, however it was. */
   onClose?(): void;
-  /** A class of the dialog's own, for its layout. */
   cls?: string;
-  /** No × in the head: the dialog is answered by its buttons, Escape and a press beside it (a question's compact box). */
   noClose?: boolean;
-  /** Confirmation and setup dialogs own their answer buttons. */
   blockNavigation?: boolean;
   navigationRestore?(): () => void;
-  /** Draft state held outside form controls. */
   navigationDirty?(): boolean;
   navigationSuspend?: boolean;
-  /** Controls of what the dialog shows, as HTML, in its head before the × (a larger diagram's zoom); a `data-dlg` reaches onAct. */
   tools?: string;
 }
 
-/** Opens a dialog over the window (see the top of the file). The first field, or the first button, has the focus. */
 export function openDialog(o: DialogOptions): Dialog {
   closeMenu();
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -75,7 +49,6 @@ export function openDialog(o: DialogOptions): Dialog {
     `<div class="mb-dialog${o.cls ? ` ${o.cls}` : ""}" role="dialog" aria-modal="true" aria-labelledby="${id}"${o.describedByBody ? ` aria-describedby="${id}-body"` : ""}>` +
     `<div class="mb-dlg-head"><h2 id="${id}">${esc(o.title)}</h2>${o.tools ?? ""}${o.noClose ? "" : headerCloseButton(t("common.close"), ' data-dlg="close"')}</div>` +
     `<div class="mb-dlg-body" id="${id}-body">${o.body}</div>` +
-    // A dialog that only shows something has no footer: its × closes it.
     (o.actions.primary || o.actions.secondary || o.actions.destructive ? actionRow({ ...o.actions, cls: "mb-dlg-act" }) : "") +
     `</div>`;
   let open = true;
@@ -145,7 +118,6 @@ export function openDialog(o: DialogOptions): Dialog {
       if (mayClose()) dialog.close();
     } else o.onAct(target.dataset.dlg ?? "", target, dialog);
   });
-  // A clean dialog without close-side effects can return with its controls and listeners intact.
   let backFocus: HTMLElement | null = null;
   const detach = (): void => {
     backFocus = dialog.el.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
@@ -180,24 +152,12 @@ export function openDialog(o: DialogOptions): Dialog {
   return dialog;
 }
 
-/** The words of the confirmation dialog: the question, the consequence and the action. */
 export interface ConfirmWords { title: string; hint: string; action: string }
 
-/**
- * Confirms a deletion with the app's one delete dialog: a small box with the
- * title, one sentence and one row of two equal buttons, Cancel then the action, no × and no lines (members.css `.mb-delete`).
- * Every question is red: the primary is the app's solid red whatever is removed, deleted, disconnected or reset (R-UI-184).
- * A member's own says that the member and its conversation go for good. Nothing is asked about what the deletion also clears
- * (a member's computer is the app's to remove, without a word to the owner). The focus starts on Cancel, so Enter never deletes.
- */
 export function confirmDelete(name: string, options: { member?: boolean; words?: ConfirmWords } = {}): Promise<boolean> {
   return confirmIn(name, options, false);
 }
 
-/**
- * The same small question for an action that removes nothing and is no safety switch (leaving the guided tour): its
- * primary is the ordinary one, since red is only for what deletes, removes, disconnects, resets or turns off a protection.
- */
 export function confirmAsk(words: ConfirmWords): Promise<boolean> {
   return confirmIn("", { words }, true);
 }
@@ -221,10 +181,6 @@ function confirmIn(name: string, options: { member?: boolean; words?: ConfirmWor
   });
 }
 
-/**
- * The routine the core offers with a new member (`members.create`'s `routine_offer`): its title and
- * when it runs, with 「不用」 and 「加入」. It is offered, never made unasked: resolves true for 加入.
- */
 export function offerRoutine(offer: RoutineOffer): Promise<boolean> {
   return new Promise((resolve) => {
     let answer = false;
@@ -243,7 +199,6 @@ export function offerRoutine(offer: RoutineOffer): Promise<boolean> {
   });
 }
 
-/** A group's name: a new group's (`title` 新增分組) or a new name. Resolves with the name, or null when it is left. */
 export function askGroupName(title: string, current = "", label = t("members.groupName")): Promise<string | null> {
   return new Promise((resolve) => {
     let result: string | null = null;
@@ -273,7 +228,6 @@ export function askGroupName(title: string, current = "", label = t("members.gro
   });
 }
 
-/** A labelled one-line field of a dialog. */
 function field(id: string, label: string, value: string, max: number): string {
   return (
     `<label class="mb-frow" for="${id}"><span>${esc(label)}</span>` +
@@ -281,10 +235,6 @@ function field(id: string, label: string, value: string, max: number): string {
   );
 }
 
-/**
- * A group's 看的地方: its places as chips with ×, and a field that adds a GitHub `owner/repo` or a
- * Notion page. Resolves with the list to keep, or null when it is left.
- */
 export function editSources(group: MemberGroup): Promise<MemberSource[] | null> {
   return new Promise((resolve) => {
     let sources = [...group.sources];
@@ -337,14 +287,10 @@ export function editSources(group: MemberGroup): Promise<MemberSource[] | null> 
   });
 }
 
-// ---------- a picture ----------
-
-/** The kinds of picture a member may have, and the largest (the composer's limits for images, services/attachments.py). */
 const PICTURE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
 export const PICTURE_ACCEPT = ".png,.jpg,.jpeg,.webp,.gif,image/png,image/jpeg,image/webp,image/gif";
 export const PICTURE_MAX_BYTES = 10 * 1024 * 1024;
 
-/** The type of a picture of this PC, from the system or from the end of its name; null for anything else. */
 export function pictureType(file: { name: string; type: string }): string | null {
   const type = file.type.trim().toLowerCase().replace("image/jpg", "image/jpeg");
   if (Object.values(PICTURE_TYPES).includes(type)) return type;
@@ -352,14 +298,12 @@ export function pictureType(file: { name: string; type: string }): string | null
   return type === "" || type === "application/octet-stream" ? (PICTURE_TYPES[extension] ?? null) : null;
 }
 
-/** `bytes` in base64, a slice at a time. */
 function base64(bytes: Uint8Array): string {
   let binary = "";
   for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
   return btoa(binary);
 }
 
-/** A picture of this PC as `members.set_avatar` takes it, or null (with a toast) when it is not one or is too big. */
 export async function readPicture(file: File): Promise<WireAttachment | null> {
   const mime = pictureType(file);
   if (mime === null) {
@@ -378,11 +322,9 @@ export async function readPicture(file: File): Promise<WireAttachment | null> {
   }
 }
 
-/** The one hidden file input of the pictures: outside the popover, which closes when the file dialog takes the focus. */
 let picker: HTMLInputElement | null = null;
 let picked: ((file: File) => void) | null = null;
 
-/** Opens the file dialog for a picture; `then` gets the file chosen. */
 export function pickPicture(then: (file: File) => void): void {
   if (!picker?.isConnected) {
     picker = document.createElement("input");
@@ -395,8 +337,6 @@ export function pickPicture(then: (file: File) => void): void {
       if (file && picked) picked(file);
     });
   }
-  // The native chooser starts with a synthetic click. Keep its hidden input inside the active
-  // modal so the shared outside-click dismissal does not consume that click and close it.
   const dialogs = document.querySelectorAll<HTMLElement>(".mb-dialog, .modal-scrim:not([hidden]) .modal");
   (dialogs[dialogs.length - 1] ?? document.body).append(picker);
   picked = then;
@@ -405,22 +345,13 @@ export function pickPicture(then: (file: File) => void): void {
 }
 
 export interface AvatarPickerOptions {
-  /** A slime was chosen: its avatar value. */
   onSlime?(avatar: string): void;
-  /** 「從電腦選…」, for a picture that is the owner's own or Raphael's; a member is a slime. */
   onComputer?(): void;
-  /** More actions under 從電腦選 (Raphael's 還原). */
   more?: readonly { label: string; run(): void }[];
-  /** Whether the slimes are offered: a member's picture, not the owner's. */
   slimes?: boolean;
-  /** The picture it has now, which the slimes start from. */
   current?: string | null;
 }
 
-/**
- * The small popover of a picture: the slimes and, for the owner and Raphael, also 「從電腦選…」. A member's face is a slime:
- * there is no picture drawn by an image model.
- */
 export function openAvatarPicker(anchor: HTMLElement, o: AvatarPickerOptions, tab?: string): void {
   const actions = [...(o.onComputer ? [{ label: t("members.fromPc"), run: o.onComputer }] : []), ...(o.more ?? [])];
   const slimes = (o.slimes ? slimeTabsPickerHTML(o.current, esc) : "") +
@@ -439,10 +370,8 @@ export function openAvatarPicker(anchor: HTMLElement, o: AvatarPickerOptions, ta
   el.addEventListener("click", (e) => {
     const target = (e.target as Element).closest<HTMLElement>("button");
     if (!target) return;
-    // A tab shows its group in the place the others stand in; the chip row's arrows scroll the row (chip-scroll.ts).
     if (target.dataset.slimeTab) { selectSlimeTab(el, target.dataset.slimeTab); return; }
     if (target.dataset.chipStep) return;
-    // Trying slimes is the point of this menu, so a press on one leaves it where it is.
     const slime = pickSlime(target);
     if (slime) { o.onSlime?.(slime); return; }
     closeMenu();
@@ -451,13 +380,9 @@ export function openAvatarPicker(anchor: HTMLElement, o: AvatarPickerOptions, ta
   (el.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? el.querySelector<HTMLElement>("button"))?.focus();
 }
 
-// ---------- the groups' dropdowns ----------
-
-/** The value of a group in the dropdowns: its id, or `none` for 未分組. */
 export const groupValue = (id: number | null): string => (id === null ? "none" : String(id));
 export const groupFromValue = (value: string): number | null => (value === "none" ? null : Number(value));
 
-/** The choices of a group dropdown: 未分組, then the groups. */
 export const groupChoices = (groups: readonly MemberGroup[]): { value: string; label: string }[] => [
   { value: "none", label: t("members.ungrouped") },
   ...groups.map((group) => ({ value: String(group.id), label: group.name })),

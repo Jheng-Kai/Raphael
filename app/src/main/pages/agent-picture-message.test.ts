@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// A picture a member sends is a message the owner can act on, as a text bubble is (R-UI-156): the real
-// page (happy-dom) with the app, the core and the clipboard faked.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MainEvent } from "../types";
 
@@ -65,11 +63,9 @@ test("a picture the member sent stands as a message with the actions of a reply 
   const pictures = [...agent.el.querySelectorAll<HTMLElement>('.tn[data-id="7"] .chat-message[data-picture]')];
   expect(pictures.map(picture => picture.dataset.message)).toEqual(["1", "2"]);
   const reply = agent.el.querySelector<HTMLElement>('.tn[data-id="7"] .chat-message[data-reply]')!;
-  // The same bare buttons, in the same order, as beside the reply's words: react, reply and ⋯.
   expect(acts(reply)).toEqual(["read-aloud", "react-message", "reply-message", "more-message"]);
   for (const picture of pictures) {
     expect(acts(picture)).toEqual(acts(reply).filter(act => act !== "read-aloud"));
-    // The very same markup, but for the message each button belongs to (its focus key) and the reply's Regenerate flag.
     const row = (message: Element): string => {
       const actions = message.querySelector(":scope > .message-actions")!.cloneNode(true) as Element;
       actions.querySelector('[data-act="read-aloud"]')?.remove();
@@ -78,10 +74,8 @@ test("a picture the member sent stands as a message with the actions of a reply 
     expect(row(picture)).toBe(row(reply));
     expect(picture.querySelector(":scope > .attachment-image .attachment-picture[data-act='attachment-image'] img[data-attachment]")).not.toBeNull();
   }
-  // The owner's reaction to a picture stands on the picture's own frame, never on the side of its actions.
   expect(pictures[1]!.querySelector(":scope > .attachment-image > .message-reactions [data-reaction]")?.textContent).toBe("❤️");
   expect(pictures[0]!.querySelector(".message-reactions")).toBeNull();
-  // A file that is not a picture stays as it was, with nothing beside it.
   const report = agent.el.querySelector<HTMLElement>('.tn[data-id="7"] .chat-message[data-message="3"]')!;
   expect(report.hasAttribute("data-picture")).toBe(false);
   expect(report.querySelector(".message-actions")).toBeNull();
@@ -111,7 +105,6 @@ test("a picture's ⋯ offers 複製圖片, which puts the picture itself on the 
   agent.el.querySelector<HTMLElement>('.chat-message[data-message="1"] [data-act="more-message"]')!.click(); await flush();
   const items = [...document.querySelectorAll<HTMLElement>("#app-popover [data-pick]")];
   expect(items.map(item => [item.dataset.pick, item.textContent])).toEqual([["reply", "回覆"], ["copy", "複製圖片"]]);
-  // Its reactions lead the menu, as a reply's do.
   expect(document.querySelector("#app-popover .menu-reactions")).not.toBeNull();
   items[1]!.click(); await flush();
   expect(api.core).toHaveBeenCalledWith("attachments.get", { id: FIRST });
@@ -164,13 +157,11 @@ test("a video the member sent is a message with react, reply and ⋯ beside our 
   const video = agent.el.querySelector<HTMLElement>('.tn[data-id="7"] .chat-message[data-video][data-message="1"]')!;
   const reply = agent.el.querySelector<HTMLElement>('.tn[data-id="7"] .chat-message[data-reply]')!;
   expect(acts(video)).toEqual(acts(reply).filter(act => act !== "read-aloud"));
-  // Our player, never the browser's, with no button to open it elsewhere; its reaction stands on its corner.
   const player = video.querySelector<HTMLElement>(':scope > .attachment-video.mp[data-mp="video"]')!;
   expect(player.querySelector("video[controls]")).toBeNull();
   expect(player.querySelector("video")!.getAttribute("data-attachment")).toBe(CLIP);
   expect(player.querySelector('[data-act="attachment-open"]')).toBeNull();
   expect(player.querySelector(":scope > .message-reactions [data-reaction]")?.textContent).toBe("🔥");
-  // Its ⋯ has Reply and no Copy: no clipboard takes a video.
   video.querySelector<HTMLElement>('[data-act="more-message"]')!.click(); await flush();
   expect([...document.querySelectorAll<HTMLElement>("#app-popover [data-pick]")].map(item => item.dataset.pick)).toEqual(["reply"]);
   document.querySelector<HTMLElement>('#app-popover [data-pick="reply"]')!.click(); await flush();

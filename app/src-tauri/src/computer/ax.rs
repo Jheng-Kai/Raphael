@@ -1,55 +1,3 @@
-//! The desktop on macOS: the accessibility API to read windows and act on their elements, posted
-//! keys and clicks where an element offers nothing for what is wanted. The counterpart of
-//! `uia.rs`, with the same order of means and the same checks.
-//!
-//! Every accessibility call goes to the app that owns the element, so the desktop's work runs on
-//! one thread of its own ([`AxDesktop`]), each element with a short messaging timeout
-//! (`macos::ax::TIMEOUT_S`); the rest of the app hands it jobs and waits for each, for a bounded
-//! time.
-//!
-//! - The listing asks every ordinary app (`NSApplicationActivationPolicyRegular`) for its windows
-//!   (`AXWindows`), keeps the standard windows and dialogs that have a title, and puts the ones on
-//!   screen first in the window server's order (`CGWindowListCopyWindowInfo`, front first); the
-//!   minimized and hidden ones follow, as Windows lists iconic windows too. A window's id is its
-//!   window server number. An app is known by its bundle identifier in lower case
-//!   (`com.apple.textedit`), as the always-allowed list keeps it, and goes by its localized name.
-//!   Raphael's own windows are never asked about (its own main thread answers them), and the
-//!   system's own processes (the Dock, the menu bar, Control Center) are not apps.
-//! - A look walks the window's `AXChildren` breadth first ([`tree::build`]), reading each element's
-//!   attributes in one call (`AXUIElementCopyMultipleAttributeValues`) and only as many children as
-//!   there is room for (`AXUIElementCopyAttributeValues` with a count), within the caps and four
-//!   seconds. Roles are given as the UI Automation control types the core reads ([`control_type`]),
-//!   rectangles in physical pixels of the screen.
-//! - A step checks the element again first (a password field, a secure text field, is refused
-//!   whatever the look said, and so is a click on or text for an element now called like a
-//!   sign-in, a payment field or a code; a click on one now called like Send, Delete or Buy goes
-//!   only with the owner's yes; one that closes a window, a tab or the app, by its name or by being
-//!   a title bar button (`AXCloseButton`, `AXMinimizeButton`, `AXZoomButton`,
-//!   `AXFullScreenButton`), never), brings the window to the front and uses the element's own
-//!   actions (`AXPress`, `AXSelected`, `AXExpanded`, `AXShowMenu`, a scroll bar's `AXIncrement`);
-//!   a click at the element's centre only when there is none, and only when the point is the
-//!   window's (no other window, the overlay least of all, covers it). Typing into a text field
-//!   sets its value; elsewhere the text is typed at the caret as Unicode, in batches, each after
-//!   the element with the focus is read once more; a line break is Return, typed only in a step
-//!   the owner said yes to. Keys go the same way, and the live focus is held to what the core
-//!   judged ([`policy::may_reach`]).
-//! - Keys are written as Windows chords (the core's allowlist); on macOS a shortcut held with
-//!   Ctrl is held with ⌘ ([`mac_chord`]): Ctrl+S is ⌘S, Ctrl+Enter ⌘Return, Ctrl+Home ⌘↑. Ctrl
-//!   with an arrow moves by word as Option does on macOS (Control with an arrow is Mission
-//!   Control's), Ctrl+Tab stays Control+Tab. What has no meaning or is the system's on macOS is
-//!   not pressed (`keys_not_allowed`): Alt chords (Option types characters, there are no menu
-//!   accelerators), Ctrl+Space (the input source), Ctrl with an F key, Insert, and ⌘H and ⌘M,
-//!   which hide the app and minimize the window.
-//! - The window is in front only when the app in front is the step's and its focused window is
-//!   the step's own, or a modal dialog of that app; another window of the same app (a second
-//!   Chrome window) is not, and the step brings its own to the front first.
-//! - Every job is for a run ([`Ticket`]): one whose run is over by the time it comes up does
-//!   nothing, and one under way checks again just before each change it makes.
-//!
-//! Every event posted carries Raphael's marker (`handy_keys::RAPHAEL_INPUT_MARKER`), so the watch
-//! on the owner's input and the hotkeys never take it for the owner's. Nothing here logs a title,
-//! a name, a value or what is typed.
-
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
@@ -63,23 +11,14 @@ use crate::macos::ffi::*;
 use crate::macos::keys::{self as input, Modifier, code};
 use crate::macos::{ax, workspace};
 
-/// How long one job of the desktop's thread may take before its caller gives up on it.
 const JOB_TIMEOUT: Duration = Duration::from_secs(60);
-/// How long a look may walk the tree.
 const LOOK_BUDGET: Duration = Duration::from_secs(4);
-/// The most windows a listing gives.
 const MAX_WINDOWS: usize = 40;
-/// How long a window is given to come to the front, and an app to take a step in.
 const SETTLE: Duration = Duration::from_millis(120);
-/// The most ancestors looked through for a scroll area.
 const SCROLL_ANCESTORS: usize = 6;
-/// The most ancestors of the element with the focus looked through for the combo box or stepper
-/// the step named, which gives its focus to a part of it.
 const FOCUS_HOLDER_ANCESTORS: usize = 3;
-/// How many lines a wheel scroll moves.
 const WHEEL_LINES: i32 = 10;
 
-/// The system's own processes, which show windows but are not apps.
 const SHELL_APPS: &[&str] = &[
     "com.apple.dock",
     "com.apple.systemuiserver",
@@ -92,11 +31,8 @@ const SHELL_APPS: &[&str] = &[
     "com.apple.windowserver",
 ];
 
-/// The window subroles a listing keeps: an app's ordinary windows and its dialogs. Floating
-/// palettes and the system's floating windows are the tool windows of macOS.
 const WINDOW_SUBROLES: &[&str] = &["AXStandardWindow", "AXDialog", "AXSystemDialog", ""];
 
-/// The UI Automation control type ids the core reads (`tree::role_name`).
 mod control {
     pub const BUTTON: i32 = 50_000;
     pub const CHECK_BOX: i32 = 50_002;
@@ -134,7 +70,6 @@ mod control {
     pub const SEPARATOR: i32 = 50_038;
 }
 
-/// The control type of an element of accessibility role `role` and subrole `subrole`.
 pub(crate) fn control_type(role: &str, subrole: &str) -> i32 {
     use control::*;
     match role {
@@ -178,12 +113,10 @@ pub(crate) fn control_type(role: &str, subrole: &str) -> i32 {
     }
 }
 
-/// Whether an element of `role`/`subrole` is a password field.
 fn is_secure(role: &str, subrole: &str) -> bool {
     role == "AXSecureTextField" || subrole == "AXSecureTextField"
 }
 
-/// Whether an element of `subrole` is a button of a window's title bar.
 fn in_title_bar(subrole: &str) -> bool {
     matches!(
         subrole,
@@ -193,14 +126,11 @@ fn in_title_bar(subrole: &str) -> bool {
 
 type Job = Box<dyn FnOnce(&mut State) + Send>;
 
-/// The desktop's thread, reached through jobs.
 pub struct AxDesktop {
     jobs: Mutex<mpsc::Sender<Job>>,
 }
 
 impl AxDesktop {
-    /// Starts the desktop's thread. The accessibility permission is asked for by each job, so that
-    /// one granted while Raphael runs counts from the next request.
     pub fn start() -> Option<Self> {
         let (jobs, inbox) = mpsc::channel::<Job>();
         std::thread::Builder::new()
@@ -217,7 +147,6 @@ impl AxDesktop {
         })
     }
 
-    /// Runs `work` on the desktop's thread and waits for what it returns, for a bounded time.
     fn run<T: Send + 'static>(
         &self,
         work: impl FnOnce(&mut State) -> T + Send + 'static,
@@ -274,16 +203,11 @@ impl Desktop for AxDesktop {
     }
 }
 
-/// What the desktop's thread holds.
 struct State {
     own_pid: i32,
-    /// Each window of the latest listing: its app's process and its element.
     windows: HashMap<i64, (i32, ax::Element)>,
-    /// The elements of the latest look at each window, in the order of their ids.
     looks: HashMap<i64, Vec<ax::Element>>,
-    /// Each process's app: identifier, name, elevated.
     apps: HashMap<i32, (String, String, bool)>,
-    /// Whether the missing permission was logged already.
     told_untrusted: bool,
 }
 
@@ -298,7 +222,6 @@ impl State {
         }
     }
 
-    /// Whether the accessibility API may be used; logged once when it may not.
     fn trusted(&mut self) -> bool {
         let trusted = ax::trusted(false);
         if !trusted && !self.told_untrusted {
@@ -308,8 +231,6 @@ impl State {
         trusted
     }
 
-    /// The window `id` of the latest listing (listed again when it is not in it), if it is still
-    /// there.
     fn window_element(&mut self, id: i64) -> Result<(i32, ax::Element), Failure> {
         if !self.trusted() {
             return Err(Failure::Failed);
@@ -364,8 +285,6 @@ impl State {
                 found.push((place, info));
             }
         }
-        // On screen in the window server's order; the others (minimized, hidden) after, in the
-        // order their apps run.
         found.sort_by_key(|(place, _)| *place);
         let mut windows: Vec<WindowInfo> = found
             .into_iter()
@@ -385,7 +304,6 @@ impl State {
         self.describe(pid, &element, front, focused)
     }
 
-    /// A window as the listing gives it, if it is one an app shows.
     fn describe(
         &mut self,
         pid: i32,
@@ -456,10 +374,8 @@ impl State {
                 look: &look,
             },
             Caps::default(),
-            // out of time, or the run is over: the walk stops where it is, between two elements
             || began.elapsed() > LOOK_BUDGET || !ticket.is_live(),
         );
-        // A run that ended while the look walked the tree keeps nothing.
         ticket.check()?;
         let elements = shot.nodes.into_iter().map(|node| node.element).collect();
         self.looks.insert(id, elements);
@@ -481,7 +397,6 @@ impl State {
             .get(index.wrapping_sub(1))
             .ok_or(Failure::Stale)?
             .clone();
-        // Asked again, now: the look may be old, and the element gone or changed.
         let role = element
             .attribute_result("AXRole")
             .map_err(|_| Failure::Stale)?
@@ -490,8 +405,6 @@ impl State {
         if is_secure(&role, &element.subrole()) {
             return Err(Failure::Password);
         }
-        // A click on it or text for it: the element is the step's target. Keys are checked on
-        // the element with the focus, which they reach (`check_focus`).
         if matches!(step.action, Action::Click | Action::Type(_))
             && policy::is_handoff_name(&name_of(&element))
         {
@@ -501,10 +414,7 @@ impl State {
     }
 
     fn act(&mut self, step: &Step, ticket: &Ticket) -> Result<&'static str, Failure> {
-        // A job that waited behind another (a slow look) for a run that ended meanwhile.
         ticket.check()?;
-        // Keys that mean nothing on macOS, or the system's there, are refused before anything is
-        // done.
         let pressed = match &step.action {
             Action::Keys(chord) => Some(mac_chord(*chord).ok_or(Failure::KeysNotAllowed)?),
             _ => None,
@@ -514,7 +424,6 @@ impl State {
         bring_to_front(pid, step.window, &window, ticket)?;
         match (&step.action, element) {
             (Action::Click, Some(element)) => {
-                // The element now, not the look's: a page may have renamed the same button.
                 let (name, identifier) = (name_of(&element), identifier_of(&element));
                 policy::may_click(closer(&element, &name, &identifier), step.confirmed)?;
                 click(&element, step.window, ticket)
@@ -561,9 +470,6 @@ impl State {
     }
 }
 
-// ---------- reading elements ----------
-
-/// What every node of one look shares: the window's frame and the screen's scale.
 struct Look {
     window_frame: Option<CGRect>,
     scale: f64,
@@ -574,7 +480,6 @@ struct AxNode<'a> {
     look: &'a Look,
 }
 
-/// The attributes a look reads of each element, in one call, in this order.
 const FIELDS: [&str; 13] = [
     "AXRole",
     "AXSubrole",
@@ -609,7 +514,6 @@ fn field_names() -> &'static Cf {
     NAMES.get_or_init(|| {
         let strings: Vec<Cf> = FIELDS.iter().map(|name| cf::string(name)).collect();
         let pointers: Vec<CFTypeRef> = strings.iter().map(Cf::as_ptr).collect();
-        // SAFETY: the array retains each string (CoreFoundation's own callbacks for CF types).
         unsafe {
             Cf::owned(CFArrayCreate(
                 kCFAllocatorDefault,
@@ -627,19 +531,15 @@ fn children_name() -> &'static Cf {
     NAME.get_or_init(|| cf::string("AXChildren"))
 }
 
-/// Whether a value is the placeholder of an attribute that could not be read.
 fn is_ax_error(value: &Cf) -> bool {
-    // SAFETY: plain queries of a valid object.
     unsafe {
         value.type_id() == AXValueGetTypeID()
             && AXValueGetType(value.as_ptr()) == kAXValueTypeAXError
     }
 }
 
-/// The [`FIELDS`] of `element`, each `None` when it could not be read.
 fn read_fields(element: &ax::Element) -> Vec<Option<Cf>> {
     let mut values: CFArrayRef = std::ptr::null();
-    // SAFETY: a valid element and array of names; the result is owned when the call succeeds.
     let error = unsafe {
         AXUIElementCopyMultipleAttributeValues(
             element.as_ptr(),
@@ -651,7 +551,6 @@ fn read_fields(element: &ax::Element) -> Vec<Option<Cf>> {
     if error != kAXErrorSuccess {
         return FIELDS.iter().map(|name| element.attribute(name)).collect();
     }
-    // SAFETY: a Copy function's result.
     let array = unsafe { Cf::owned(values) }
         .and_then(|array| array.array())
         .unwrap_or_default();
@@ -665,9 +564,7 @@ fn read_fields(element: &ax::Element) -> Vec<Option<Cf>> {
         .collect()
 }
 
-/// An `AXValue` holding a `T` of the accessibility value type `kind`.
 fn ax_struct<T: Default>(value: &Cf, kind: u32) -> Option<T> {
-    // SAFETY: plain queries, then a read into a value of the type `kind` names.
     unsafe {
         if value.type_id() != AXValueGetTypeID() || AXValueGetType(value.as_ptr()) != kind {
             return None;
@@ -677,7 +574,6 @@ fn ax_struct<T: Default>(value: &Cf, kind: u32) -> Option<T> {
     }
 }
 
-/// A value as text: a string, or a number written out.
 fn value_text(value: &Cf) -> Option<String> {
     if let Some(text) = value.string() {
         return Some(text);
@@ -692,8 +588,6 @@ fn value_text(value: &Cf) -> Option<String> {
     None
 }
 
-/// The name an element goes by: its title, its description, a text field's placeholder, a
-/// text's value.
 fn element_name(
     role: &str,
     title: Option<String>,
@@ -717,7 +611,6 @@ fn element_name(
     String::new()
 }
 
-/// The live element's name, read now.
 fn name_of(element: &ax::Element) -> String {
     let role = element.role();
     let value = if matches!(role.as_str(), "AXStaticText" | "AXHeading") {
@@ -734,12 +627,10 @@ fn name_of(element: &ax::Element) -> String {
     )
 }
 
-/// The live element's identifier (the app's own name for it), or none.
 fn identifier_of(element: &ax::Element) -> String {
     element.string("AXIdentifier").unwrap_or_default()
 }
 
-/// What tells whether the live `element` closes a window, a tab or the app.
 fn closer<'a>(element: &ax::Element, name: &'a str, identifier: &'a str) -> policy::Closer<'a> {
     policy::Closer {
         name,
@@ -748,7 +639,6 @@ fn closer<'a>(element: &ax::Element, name: &'a str, identifier: &'a str) -> poli
     }
 }
 
-/// `frame` in physical pixels of the screen, if it has an area.
 fn physical(frame: CGRect, scale: f64) -> Option<[i32; 4]> {
     let (w, h) = (frame.size.width * scale, frame.size.height * scale);
     (w >= 1.0 && h >= 1.0).then(|| {
@@ -761,7 +651,6 @@ fn physical(frame: CGRect, scale: f64) -> Option<[i32; 4]> {
     })
 }
 
-/// Whether two frames overlap.
 fn overlaps(a: CGRect, b: CGRect) -> bool {
     a.origin.x < b.origin.x + b.size.width
         && b.origin.x < a.origin.x + a.size.width
@@ -769,11 +658,9 @@ fn overlaps(a: CGRect, b: CGRect) -> bool {
         && b.origin.y < a.origin.y + a.size.height
 }
 
-/// Pixels per point of the screen at `point`.
 fn scale_at(point: CGPoint) -> f64 {
     let mut display: CGDirectDisplayID = 0;
     let mut count = 0u32;
-    // SAFETY: plain queries with out pointers; the mode is released here.
     unsafe {
         if CGGetDisplaysWithPoint(point, 1, &mut display, &mut count) != 0 || count == 0 {
             display = CGMainDisplayID();
@@ -877,7 +764,6 @@ impl UiNode for AxNode<'_> {
         if role == "AXScrollArea" {
             actions.push("scroll");
         }
-        // A password field's value is never read.
         let value = if password || !value_role {
             None
         } else {
@@ -918,7 +804,6 @@ impl UiNode for AxNode<'_> {
             control_type,
             name,
             value,
-            // An element that says nothing of it (a group, a text) is not disabled.
             enabled: flag(ENABLED).unwrap_or(true),
             focused: flag(FOCUSED).unwrap_or(false),
             password,
@@ -929,12 +814,9 @@ impl UiNode for AxNode<'_> {
         }
     }
 
-    /// Only as many children as there is room for, in one call: a list of a hundred thousand
-    /// rows costs no more than the room left.
     fn children(&self, room: usize, stop: &dyn Fn() -> bool) -> (Vec<Self>, bool) {
         let name = children_name();
         let mut count: CFIndex = 0;
-        // SAFETY: a valid element and name, and an out pointer.
         let counted = unsafe {
             AXUIElementGetAttributeValueCount(self.element.as_ptr(), name.as_ptr(), &mut count)
         } == kAXErrorSuccess;
@@ -947,7 +829,6 @@ impl UiNode for AxNode<'_> {
         let elements: Vec<ax::Element> = if counted {
             let wanted = room.min(count as usize) as CFIndex;
             let mut values: CFArrayRef = std::ptr::null();
-            // SAFETY: a valid element and name; the array is owned when the call succeeds.
             let error = unsafe {
                 AXUIElementCopyAttributeValues(
                     self.element.as_ptr(),
@@ -958,10 +839,8 @@ impl UiNode for AxNode<'_> {
                 )
             };
             if error != kAXErrorSuccess {
-                // Children that cannot be read are none.
                 return (Vec::new(), false);
             }
-            // SAFETY: a Copy function's result.
             unsafe { Cf::owned(values) }
                 .and_then(|array| array.array())
                 .unwrap_or_default()
@@ -991,10 +870,6 @@ impl UiNode for AxNode<'_> {
     }
 }
 
-// ---------- acting ----------
-
-/// A window of the window server's list: its number, its frame (points), its layer and its
-/// opacity.
 struct ScreenWindow {
     id: CGWindowID,
     bounds: CGRect,
@@ -1002,9 +877,7 @@ struct ScreenWindow {
     alpha: f64,
 }
 
-/// The windows on screen, front first.
 fn on_screen_windows() -> Vec<ScreenWindow> {
-    // SAFETY: a Copy function's result is owned; the dictionary keys are framework constants.
     unsafe {
         let Some(list) = Cf::owned(CGWindowListCopyWindowInfo(
             kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
@@ -1038,7 +911,6 @@ fn on_screen_windows() -> Vec<ScreenWindow> {
     }
 }
 
-/// The window a click at `point` lands in: the first window, front first, that is drawn there.
 fn window_at(windows: &[ScreenWindow], point: CGPoint) -> Option<CGWindowID> {
     windows
         .iter()
@@ -1052,13 +924,10 @@ fn window_at(windows: &[ScreenWindow], point: CGPoint) -> Option<CGWindowID> {
         .map(|window| window.id)
 }
 
-/// Whether a click at `point` lands in the window `id`: no other window (the overlay least of
-/// all) is over it there.
 fn point_is_windows(point: CGPoint, id: i64) -> bool {
     window_at(&on_screen_windows(), point).map(i64::from) == Some(id)
 }
 
-/// The centre of an element on the screen, in points.
 fn centre(element: &ax::Element) -> Result<CGPoint, Failure> {
     let frame = element.frame().ok_or(Failure::Stale)?;
     if frame.size.width <= 0.0 || frame.size.height <= 0.0 {
@@ -1070,11 +939,9 @@ fn centre(element: &ax::Element) -> Result<CGPoint, Failure> {
     })
 }
 
-/// The window in front, as far as a step goes.
 struct Front {
     pid: i32,
     window: Option<CGWindowID>,
-    /// The focused window is a modal dialog of the app.
     modal_dialog: bool,
 }
 
@@ -1092,21 +959,16 @@ fn front() -> Option<Front> {
     })
 }
 
-/// Whether the window in front is the target window itself, or a modal dialog of the target's
-/// app. Another window of the same app (a second Chrome window) is not the target's.
 fn fronts(front: &Front, target_pid: i32, target_window: i64) -> bool {
     target_window > 0
         && front.pid == target_pid
         && (front.window.map(i64::from) == Some(target_window) || front.modal_dialog)
 }
 
-/// Whether the window in front is the step's.
 fn in_front(pid: i32, window: i64) -> bool {
     front().is_some_and(|front| fronts(&front, pid, window))
 }
 
-/// Brings the window to the front, restored if it was minimized. `Stopped`, with nothing done,
-/// once the run is over. macOS may refuse all the same; the step then finds out (`in_front`).
 fn bring_to_front(pid: i32, id: i64, window: &ax::Element, ticket: &Ticket) -> Result<(), Failure> {
     if in_front(pid, id) {
         return Ok(());
@@ -1122,14 +984,10 @@ fn bring_to_front(pid: i32, id: i64, window: &ax::Element, ticket: &Ticket) -> R
     Ok(())
 }
 
-/// Whether an action call was made: it succeeded, or the app is busy with it (a button that opens
-/// a modal dialog does not return until the dialog closes, and the call then runs out of time).
 fn made(result: Result<(), AXError>) -> bool {
     result.is_ok() || result == Err(kAXErrorCannotComplete)
 }
 
-/// A click: the element's own action for it if it has one, else the mouse at its centre. The
-/// run's ticket is checked before each action.
 fn click(element: &ax::Element, window: i64, ticket: &Ticket) -> Result<&'static str, Failure> {
     let control_type = control_type(&element.role(), &element.subrole());
     let actions = element.actions();
@@ -1178,8 +1036,6 @@ fn click(element: &ax::Element, window: i64, ticket: &Ticket) -> Result<&'static
     Ok("mouse")
 }
 
-/// Gives `element` the keyboard focus for keys or typed text, and the app a moment to move it
-/// there. `Focus` when the element cannot take it: nothing is then sent.
 fn give_focus(element: &ax::Element, ticket: &Ticket) -> Result<(), Failure> {
     ticket.check()?;
     element
@@ -1189,8 +1045,6 @@ fn give_focus(element: &ax::Element, ticket: &Ticket) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Whether `focused`, the element with the focus, is `target`, or a part of a combo box or a
-/// stepper `target` is. Any other element that holds the focus inside `target` is not it.
 fn holds_focus(target: &ax::Element, focused: &ax::Element) -> bool {
     if target == focused {
         return true;
@@ -1210,8 +1064,6 @@ fn holds_focus(target: &ax::Element, focused: &ax::Element) -> bool {
     false
 }
 
-/// What keys or typed text would reach, read live, just before they are sent (see
-/// `uia.rs`'s `check_focus`).
 fn check_focus(
     pid: i32,
     window: i64,
@@ -1257,7 +1109,6 @@ fn type_text(
 ) -> Result<&'static str, Failure> {
     if let Some(element) = element {
         let kind = control_type(&element.role(), &element.subrole());
-        // A text field takes the text as its value (a line break in it is no Return).
         if (kind == control::EDIT || kind == control::COMBO_BOX) && element.is_settable("AXValue") {
             ticket.check()?;
             if element.set("AXValue", &cf::string(text)).is_ok() {
@@ -1265,8 +1116,6 @@ fn type_text(
             }
         }
     }
-    // Typed keys press Return for a line break, which may send a message or a form: only in a
-    // step the owner said yes to.
     if breaks_lines(text) && !confirmed {
         return Err(Failure::Unconfirmed);
     }
@@ -1338,9 +1187,6 @@ fn scroll(
         Direction::Right => (0, -WHEEL_LINES),
     };
     ticket.check()?;
-    // A wheel event goes to the window under the pointer: the pointer is put on the element first
-    // (a warp posts no mouse event, so the watch does not take it for the owner's).
-    // SAFETY: a plain call.
     unsafe { CGWarpMouseCursorPosition(point) };
     if !input::scroll(vertical, horizontal) {
         return Err(Failure::Failed);
@@ -1349,13 +1195,8 @@ fn scroll(
     Ok("wheel")
 }
 
-// ---------- keys ----------
-
-/// Letters that, with ⌘, hide the app (H) or minimize the window (M): window management, which a
-/// step never does. Ctrl+W and Ctrl+Q (⌘W, ⌘Q) are refused by the allowlist already.
 const SYSTEM_LETTERS: &[char] = &['h', 'm'];
 
-/// The ANSI keyboard's key for a letter or a digit, when the layout cannot be read.
 fn ansi_key(c: char) -> Option<u16> {
     let key = match c {
         'a' => 0x00,
@@ -1399,7 +1240,6 @@ fn ansi_key(c: char) -> Option<u16> {
     Some(key)
 }
 
-/// The key a chord ends in, pressed with no Ctrl.
 fn plain_key(key: Key) -> Option<u16> {
     let code = match key {
         Key::Enter => code::RETURN,
@@ -1431,15 +1271,11 @@ fn plain_key(key: Key) -> Option<u16> {
             code::F12,
         ]
         .get(usize::from(n).checked_sub(1)?)?,
-        // There is no Insert key on a Mac; a letter alone is typing.
         Key::Insert | Key::Char(_) => return None,
     };
     Some(code)
 }
 
-/// A chord of the allowlist (written for Windows) as macOS keys: the modifiers and the key, with
-/// `letter` giving the key that types a letter or a digit on the current layout. `None` for what
-/// means nothing or is the system's on macOS (see the module documentation).
 fn mac_chord_with(
     chord: Chord,
     letter: impl Fn(char) -> Option<u16>,
@@ -1464,7 +1300,6 @@ fn mac_chord_with(
             Key::Delete => (Modifier::Option, code::FORWARD_DELETE),
             Key::PageUp => (Modifier::Control, code::PAGE_UP),
             Key::PageDown => (Modifier::Control, code::PAGE_DOWN),
-            // Ctrl+Space switches the input source, Ctrl with an F key is the system's.
             Key::Space | Key::F(_) | Key::Insert | Key::Escape => return None,
         };
         modifiers.push(modifier);
@@ -1478,7 +1313,6 @@ fn mac_chord_with(
     Some((modifiers, key))
 }
 
-/// [`mac_chord_with`] on the current keyboard layout.
 fn mac_chord(chord: Chord) -> Option<(Vec<Modifier>, u16)> {
     mac_chord_with(chord, input::key_for)
 }
@@ -1565,7 +1399,6 @@ mod tests {
             element_name("AXTextField", None, None, some("Search"), some("typed")),
             "Search"
         );
-        // a field's typed value is never its name
         assert_eq!(
             element_name("AXTextField", None, None, None, some("typed")),
             ""
@@ -1597,7 +1430,6 @@ mod tests {
             chord("Ctrl+End"),
             Some((vec![Modifier::Command], code::DOWN))
         );
-        // tabs keep Control; words move with Option
         assert_eq!(
             chord("Ctrl+Tab"),
             Some((vec![Modifier::Control], code::TAB))
@@ -1614,7 +1446,6 @@ mod tests {
             chord("Ctrl+Backspace"),
             Some((vec![Modifier::Option], code::DELETE))
         );
-        // the layout's own key for the letter comes first
         assert_eq!(
             mac_chord_with(parse_chord("Ctrl+V").unwrap(), |c| (c == 'v')
                 .then_some(0x2F)),
@@ -1695,7 +1526,6 @@ mod tests {
     #[test]
     fn a_click_lands_in_the_front_window_drawn_at_its_point() {
         let windows = [
-            // the overlay in the corner, then a transparent window, then the target, then another
             screen(9, 900.0, 700.0, 100.0, 100.0, 1.0),
             screen(8, 0.0, 0.0, 2000.0, 2000.0, 0.0),
             screen(5, 0.0, 0.0, 1000.0, 800.0, 1.0),
@@ -1733,13 +1563,9 @@ mod tests {
             modal_dialog,
         };
         assert!(fronts(&front(7, Some(100), false), 7, 100));
-        // a modal dialog of the app, in front of its window
         assert!(fronts(&front(7, Some(300), true), 7, 100));
-        // a second window of the same browser
         assert!(!fronts(&front(7, Some(200), false), 7, 100));
-        // another app, even with a modal dialog
         assert!(!fronts(&front(8, Some(100), true), 7, 100));
-        // nothing focused, or no target
         assert!(!fronts(&front(7, None, false), 7, 100));
         assert!(!fronts(&front(7, Some(100), false), 7, 0));
     }

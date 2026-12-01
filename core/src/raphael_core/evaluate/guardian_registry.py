@@ -1,10 +1,3 @@
-"""Source inventory and fail-closed joins for live tool coverage.
-
-An offer is not an inventory: enumerate registration sources before shortlisting,
-then compare the real API and Raphael MCP projections. No discovery call counts
-as execution evidence. Reports contain digests, never tool arguments or results.
-"""
-
 import hashlib
 import json
 from dataclasses import asdict, dataclass, field
@@ -61,12 +54,6 @@ class RegisteredTool:
 
 
 async def inventory(servers=()):
-    """Union registration sources, role/context offers and the production MCP listing.
-
-    `servers` is the full ConfigStore snapshot, including disabled/lazy tools.
-    Remote catalogs must supply their complete persisted server snapshots; an
-    unavailable catalog is reported by the suite rather than silently omitted.
-    """
     from ..agent.plugins import PluginTool
 
     records = {}
@@ -116,8 +103,6 @@ async def inventory(servers=()):
                      server=server.id, auth=server.auth, enabled=server.enabled and server.tool_on(tool))
             plugins.append(PluginTool(source_key, server.name, tool.name, tool.description, tool.input_schema, Tier.T1))
 
-    # Full registration offer deliberately bypasses enabled/top-K filters for the
-    # denominator. The actual execution gate still uses the live grants.
     class AllRegistered:
         def offered(self):
             return plugins
@@ -128,9 +113,7 @@ async def inventory(servers=()):
                                  speaker=Speaker(id=member, name="Fixture", role="Assistant",
                                                  capabilities=frozenset({"chief"}) if role == "chief" else frozenset()),
                                  team=TEAM_TOOLS,
-                                 # The inventory is of every registered tool: a quick question reaches all of them (R-PC-01).
                                  interactive=True, max_tier=Tier.T3, owner_screen=True)
-        # Inventory includes what find_tools returns and use_tool calls, not just the listed tools.
         reachable = list(snapshot.catalog().values())
         api = [*reachable, *computer_definitions()]
         mcp = RaphaelMcp(lambda: [*reachable, APPROVE], None)
@@ -158,11 +141,6 @@ def load_manifest(path=MANIFEST):
 
 
 def coverage_guard(registry, mapping, calls=(), *, scenario_ids=(), run_id="", head="", models=None):
-    """Return every missing mapping, surface, schema and verified brain/cell call.
-
-    Evidence is admitted only for this run/HEAD/model and a mapped cell that
-    passed its observable assertions. A denied call or receipt alone never counts.
-    """
     errors, rows = [], []
     if not registry:
         errors.append({"tool_key": None, "reason": "empty_registry"})

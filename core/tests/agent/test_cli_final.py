@@ -1,5 +1,3 @@
-"""Progress is public while a CLI works, but is never a missing final answer."""
-
 import sys
 
 import pytest

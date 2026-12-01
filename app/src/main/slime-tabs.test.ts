@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The slime picker of a member's face: the open colour's slimes, and under them a row of colour swatches that choose the
-// colour, in a place whose size a press on a swatch does not change.
 import { beforeEach, expect, test, vi } from "vitest";
 
 vi.mock("./api", () => ({ core: vi.fn() }));
@@ -41,18 +39,14 @@ test("the colours are swatches in one tablist under the slimes, in their order, 
   const row = picker.querySelector<HTMLElement>(".mb-slime-tabs > .mb-slime-tablist")!;
   expect(row.getAttribute("role")).toBe("tablist");
   expect(tabsOf(picker).map(tab => tab.parentElement)).toEqual(tabsOf(picker).map(() => row));
-  // The slimes come first and the swatches under them, as a colour picker is laid out.
   const panels = picker.querySelector(".mb-slime-panels")!;
   expect(panels.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(tabsOf(picker).map(tab => tab.dataset.slimeTab)).toEqual([...SLIME_GROUPS]);
   expect(tabsOf(picker).map(tab => tab.getAttribute("aria-label"))).toEqual(SLIME_GROUPS.map(group => slimeGroupName(group)));
-  // A swatch carries no words: its colour is its face, its name its tooltip.
   expect(tabsOf(picker).every(tab => tab.textContent === "" && tab.title === tab.getAttribute("aria-label"))).toBe(true);
   expect(tabsOf(picker).map(tab => tab.style.getPropertyValue("--family"))).toEqual(SLIME_GROUPS.map(group => slimeGroupSwatch(group)));
-  // Exactly one is chosen, and it is the one that is the tab stop.
   expect(chosen(picker)).toHaveLength(1);
   expect(tabsOf(picker).filter(tab => tab.tabIndex === 0)).toEqual(tabsOf(picker).filter(tab => tab.getAttribute("aria-selected") === "true"));
-  // Each swatch controls the panel of its colour, which it names, and no heading stands inside a panel.
   for (const tab of tabsOf(picker)) {
     const panel = picker.querySelector<HTMLElement>(`#${tab.getAttribute("aria-controls")}`)!;
     expect(panel.getAttribute("role")).toBe("tabpanel");
@@ -74,7 +68,6 @@ test.each([
   const picker = open(avatar);
   expect(chosen(picker)).toEqual([group]);
   expect(openPanel(picker)).toEqual([group]);
-  // A character is marked where it stands; a plain colour is offered nowhere, so nothing is marked.
   const marked = [...picker.querySelectorAll<HTMLElement>('[aria-pressed="true"]')];
   expect(marked).toHaveLength(avatar.startsWith("slime:color:") ? 0 : 1);
   for (const one of marked) expect(one.closest("[data-slime-group]")!.getAttribute("data-slime-group")).toBe(group);
@@ -92,13 +85,11 @@ test("pressing a swatch swaps the slimes and leaves the picker's size, place and
   green.click();
   expect(chosen(picker)).toEqual(["green"]);
   expect(openPanel(picker)).toEqual(["green"]);
-  // The others are out of the keys' and the pointer's way, not removed: the place is still as big as before.
   expect([...picker.querySelectorAll("[data-slime-group]")].filter(panel => panel.hasAttribute("inert")).length).toBe(SLIME_GROUPS.length - 1);
   expect(picker.getAttribute("style")).toBe(before.style);
   expect(picker.className).toBe(before.cls);
   expect(picker.querySelector(".mb-slime-tabs")!.outerHTML.replace(/aria-selected="\w+"|tabindex="-?\d"/g, "")).toBe(before.row);
   expect(picker.querySelectorAll("[data-slime-group]").length).toBe(before.panels);
-  // The menu is still the same one, open, and the colour shows its eight slimes.
   expect(document.getElementById("app-popover")).toBe(picker);
   expect(picker.querySelectorAll("[data-slime-group][data-active] [data-slime-character]")).toHaveLength(8);
   expect(picker.querySelector("[data-slime-group][data-active] [aria-pressed='true']")).toBeNull();
@@ -128,7 +119,7 @@ test("Left and Right move between the swatches and open the one they reach; Esca
   key(all[start - 1]!, "ArrowRight");
   key(all[0]!, "Home");
   expect(chosen(picker)).toEqual([SLIME_GROUPS[0]!]);
-  key(all[0]!, "ArrowLeft"); // before the first: round to the last
+  key(all[0]!, "ArrowLeft");
   expect(chosen(picker)).toEqual([SLIME_GROUPS[SLIME_GROUPS.length - 1]!]);
   key(document.activeElement!, "Escape");
   expect(document.getElementById("app-popover")).toBeNull();
@@ -144,7 +135,7 @@ test("Up goes from a swatch into the open colour, Up and Down step over its slim
   expect(document.activeElement).toBe(grid.find(button => button.getAttribute("aria-pressed") === "true"));
   key(document.activeElement!, "End");
   expect(document.activeElement).toBe(grid[grid.length - 1]);
-  key(document.activeElement!, "ArrowDown"); // round: the swatch, then the slimes again
+  key(document.activeElement!, "ArrowDown");
   expect(document.activeElement).toBe(tab);
   key(tab, "ArrowDown");
   expect(document.activeElement).toBe(grid[0]);

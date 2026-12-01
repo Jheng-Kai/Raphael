@@ -1,7 +1,3 @@
-"""What blocked a member on Raphael Chrome in the owner's Mac test of the headless Chrome (#308): a JavaScript dialog
-that held the page (#336), an HTML select a ref could not choose (#329), and a download placed at the root of the
-owner's project (#331)."""
-
 import asyncio
 import contextlib
 import os
@@ -30,7 +26,6 @@ def open_dialog(browser, kind="alert", message="Saved", **extra):
 
 
 async def test_a_dialog_that_opens_during_a_call_ends_the_wait_at_once(tmp_path):
-    # Chrome answers no command of a page while its dialog is open: the call reports the dialog instead of timing out.
     browser, tab = dialog_tab(tmp_path)
     held = asyncio.get_running_loop().create_future()
 
@@ -48,7 +43,6 @@ async def test_a_dialog_that_opens_during_a_call_ends_the_wait_at_once(tmp_path)
     assert data["status"] == "dialog_open" and blocks == []
     assert data["dialog"]["type"] == "confirm" and data["dialog"]["message"] == "Delete the draft?"
     assert "browser_dialog" in data["note"]
-    # Every later page tool says the same without sending Chrome anything, until the dialog is answered.
     again, _ = await HostComputerTools.page_call(browser, tab, "click", {"x": 10, "y": 10}, "user")
     assert again["status"] == "dialog_open" and again["dialog"] == data["dialog"]
     held.cancel()
@@ -85,14 +79,11 @@ async def test_browser_dialog_answers_only_the_reported_dialog(tmp_path):
 
 @pytest.mark.parametrize(("kind", "message", "text"), [
     ("prompt", "Enter your password to continue", "hunter2"), ("confirm", "Pay $40 now?", None),
-    # Past the 2000 characters a result shows, the payment is still read, and an invisible character does not hide it.
     ("confirm", "Context. " * 300 + "Pay $40 now?", None), ("confirm", "Pa\u200by $40 now?", None),
     ("confirm", "Ｐａｙ $40 now?", None),
-    # A message too long to judge is only dismissed.
     ("alert", "Context. " * 25_000 + "Saved", None),
 ], ids=["password", "payment", "payment-past-what-is-shown", "zero-width", "fullwidth", "too-long"])
 async def test_a_dialog_that_asks_for_the_owners_step_is_never_accepted(tmp_path, kind, message, text):
-    # A headless dialog has no window the owner could answer: a sign-in or payment answer is refused, and it can be dismissed.
     browser, tab = dialog_tab(tmp_path)
     sent = []
 
@@ -111,7 +102,6 @@ async def test_a_dialog_that_asks_for_the_owners_step_is_never_accepted(tmp_path
 
 
 async def test_an_answered_prompt_is_judged_as_pressing_ok_too(tmp_path):
-    # An answer typed into a prompt that deletes still asks the owner first, as pressing OK on it would.
     browser, tab = dialog_tab(tmp_path)
 
     async def call(method, params=None, *, session=None):
@@ -125,7 +115,6 @@ async def test_an_answered_prompt_is_judged_as_pressing_ok_too(tmp_path):
 
 
 def test_a_long_dialog_shows_both_its_ends_and_says_what_is_left_out(tmp_path):
-    # What a long message asks is often at its end: the owner and the member see both ends and how much is between.
     browser, tab = dialog_tab(tmp_path)
     open_dialog(browser, "confirm", "Context. " * 300 + "Pay $40 now?")
     message = tab.dialog["message"]
@@ -149,16 +138,11 @@ GUID = "0f5c2a1e-7d64-4b8a-9a51-3c2e8f6d1b70"
 
 
 async def downloads_placed(browser):
-    """Wait until every download Chrome finished is placed and recorded for its member (what `take_downloads` reads).
-    A transfer task is done one loop turn before its done callbacks record the file, and `gather` of a task that is
-    already done returns without yielding (Python 3.12): a bare `gather` can return in that gap, with the file on disk
-    and nothing recorded yet. The file appearing is no sign of it either: it is created before it is written."""
     await asyncio.gather(*browser.transfers)
     await asyncio.sleep(0)
 
 
 def test_a_download_lands_in_raphaels_own_folder_never_at_the_projects_root(tmp_path):
-    # A page can start a download with no click; at a project's root, conftest.py or a Makefile runs with its next build.
     browser = HostBrowser(tmp_path / "profile")
     project = (tmp_path / "project").resolve()
     project.mkdir()
@@ -192,7 +176,6 @@ def test_a_projects_own_raphael_link_is_never_followed(tmp_path, monkeypatch, li
 
 
 def test_a_file_created_where_a_swapped_link_led_gets_nothing_written(tmp_path, monkeypatch):
-    # By path (Windows), a link swapped in after the folders were checked is seen on the created file's handle.
     monkeypatch.setattr(host_browser, "HANDLES", False)
     monkeypatch.setattr(host_browser, "opened_in", lambda file, folder: False)
     browser = HostBrowser(tmp_path / "profile")
@@ -255,8 +238,6 @@ def test_a_half_written_gitignore_is_removed_so_the_next_download_writes_it(tmp_
 @pytest.mark.skipif(os.name == "nt", reason="making a symbolic link needs a privilege on Windows")
 @pytest.mark.parametrize("swapped", [".raphael", ".raphael/downloads"])
 def test_a_failed_write_never_removes_the_file_a_link_swapped_in_meanwhile_leads_to(tmp_path, monkeypatch, swapped):
-    # By path, a link swapped in while a file is written would lead the clean-up of the half-written file to the
-    # project's own file of that name.
     monkeypatch.setattr(host_browser, "HANDLES", False)
     project = (tmp_path / "project").resolve()
     project.mkdir()
@@ -293,7 +274,6 @@ def test_a_failed_write_never_removes_the_file_a_link_swapped_in_meanwhile_leads
 
 
 def test_a_download_is_placed_the_same_way_where_no_folder_opens_relative_to_another(tmp_path, monkeypatch):
-    # Windows places by path, checking each folder for a link or junction.
     monkeypatch.setattr(host_browser, "HANDLES", False)
     test_a_download_lands_in_raphaels_own_folder_never_at_the_projects_root(tmp_path)
 
@@ -350,7 +330,7 @@ async def refs(browser, tab, role):
 
 
 async def page_value(browser, tab, expression):
-    return (await host_page.evaluate(browser, tab, expression))[0]  # an isolated world: the DOM, not the page's globals
+    return (await host_page.evaluate(browser, tab, expression))[0]
 
 
 @NATIVE

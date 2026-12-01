@@ -1,21 +1,3 @@
-//! Where Raphael keeps its files on Windows, and the move from where earlier builds kept them.
-//!
-//! - `%APPDATA%\Raphael` (Roaming): small user data (the database, `device.json`,
-//!   `integrations.json`, the window position). It may follow a profile from PC to PC.
-//! - `%LOCALAPPDATA%\Raphael` (this PC only): `models` (large, can be downloaded again), `logs`
-//!   and `WebView2` (the webview's cache and local storage).
-//!
-//! Earlier builds put the models in the Roaming folder and the logs, the webview data and the
-//! window position under the folders named after the app identifier. `migrate` moves what is
-//! worth keeping and removes what is not, and does nothing the second time. It runs once, before
-//! any window exists and before the core starts, and it touches only the exact paths named below.
-//!
-//! The speech models are never left out of reach. They are renamed into place, which on one
-//! volume is instant (the usual case: both folders are on the user's profile drive). When a
-//! rename is not possible they are copied by a background thread while the core keeps using the
-//! old folder, and the old folder is removed by the next start, after the core that used it has
-//! exited. A dictation therefore never waits for the move and never loses its models.
-
 use std::ffi::OsString;
 use std::fs;
 use std::io;
@@ -24,29 +6,19 @@ use std::time::{Duration, SystemTime};
 
 use log::Level;
 
-/// The webview's data folder, inside the local folder.
 pub const WEBVIEW_DIR: &str = "WebView2";
-/// The identifier of earlier builds, which named their folders.
 const OLD_IDENTIFIER: &str = "app.raphael.desktop";
-/// A `device.json.bad` (a settings file that could not be read) is kept this long, then deleted.
 const BAD_SETTINGS_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
-/// The four folders involved.
 #[derive(Debug, Clone)]
 pub struct Roots {
-    /// `%APPDATA%\Raphael`
     pub roaming: PathBuf,
-    /// `%LOCALAPPDATA%\Raphael`
     pub local: PathBuf,
-    /// `%APPDATA%\app.raphael.desktop`
     pub old_roaming: PathBuf,
-    /// `%LOCALAPPDATA%\app.raphael.desktop`
     pub old_local: PathBuf,
 }
 
 impl Roots {
-    /// The folders for the values of `APPDATA` and `LOCALAPPDATA`; `None` when either is missing
-    /// or empty (not Windows).
     pub fn new(appdata: Option<OsString>, local_appdata: Option<OsString>) -> Option<Self> {
         let appdata = PathBuf::from(appdata.filter(|dir| !dir.is_empty())?);
         let local = PathBuf::from(local_appdata.filter(|dir| !dir.is_empty())?);
@@ -81,13 +53,11 @@ impl Roots {
         self.old_local.join("EBWebView")
     }
 
-    /// The webview's data folder, shared by every window of the app.
     pub fn webview(&self) -> PathBuf {
         self.local.join(WEBVIEW_DIR)
     }
 }
 
-/// Copying the models by hand, for when they could not be renamed.
 #[derive(Debug, PartialEq, Eq)]
 pub struct CopyJob {
     pub from: PathBuf,
@@ -95,15 +65,10 @@ pub struct CopyJob {
     partial: PathBuf,
 }
 
-/// What `migrate` did and what the app has to do next.
 #[derive(Debug, Default)]
 pub struct Outcome {
-    /// What happened, for the log (which does not exist yet when `migrate` runs).
     pub notes: Vec<(Level, String)>,
-    /// The folder the core must use for the models instead of the default, when the models could
-    /// not be moved and are still where earlier builds left them.
     pub models_dir: Option<PathBuf>,
-    /// A copy to run in the background; the core uses `models_dir` meanwhile.
     pub copy: Option<CopyJob>,
 }
 
@@ -113,21 +78,16 @@ impl Outcome {
     }
 }
 
-/// What is not worth a note: a thing that is already gone.
 fn gone(err: &io::Error) -> bool {
     err.kind() == io::ErrorKind::NotFound
 }
 
-/// The names in `dir` (empty when it is not there).
 fn names(dir: &Path) -> Vec<OsString> {
     fs::read_dir(dir)
         .map(|entries| entries.flatten().map(|entry| entry.file_name()).collect())
         .unwrap_or_default()
 }
 
-/// Moves what earlier builds left in the wrong place. `models` says whether to deal with the
-/// models (not when `RAPHAEL_MODELS_DIR` puts them elsewhere). Never fails: whatever cannot be
-/// done is noted and tried again at the next start.
 pub fn migrate(roots: &Roots, models: bool, now: SystemTime) -> Outcome {
     let mut outcome = Outcome::default();
     if models {
@@ -152,7 +112,6 @@ fn migrate_models(roots: &Roots, outcome: &mut Outcome) {
             .collect()
     };
     if missing.is_empty() {
-        // Everything in the old folder is in the new one: left over from a copy, or empty.
         match fs::remove_dir_all(&old) {
             Ok(()) => outcome.note(
                 Level::Info,
@@ -210,7 +169,6 @@ fn migrate_models(roots: &Roots, outcome: &mut Outcome) {
             }
         }
     }
-    // The new folder exists but lacks some of the models (a partial earlier move): move those.
     let mut failed = false;
     for name in &missing {
         if let Err(err) = fs::rename(old.join(name), new.join(name)) {
@@ -236,8 +194,6 @@ fn migrate_models(roots: &Roots, outcome: &mut Outcome) {
     }
 }
 
-/// Copies the models into `models.partial` and renames that to `models`, so that `models` is
-/// either absent or complete. The old folder is removed by the next start.
 pub fn run_copy(job: &CopyJob) -> io::Result<()> {
     if job.to.exists() {
         return Ok(());
@@ -269,13 +225,10 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The webview folder keeps its cache and the local storage, so the whole folder is renamed.
-/// Old logs are only history: they go.
 fn migrate_webview(roots: &Roots, outcome: &mut Outcome) {
     let (old, new) = (roots.old_webview(), roots.webview());
     if old.is_dir() {
         if new.exists() {
-            // Already in use at the new place: the old copy is only a cache nobody reads.
             remove_tree(&old, outcome);
         } else {
             let moved = fs::create_dir_all(&roots.local).and_then(|()| fs::rename(&old, &new));
@@ -295,7 +248,6 @@ fn migrate_webview(roots: &Roots, outcome: &mut Outcome) {
     remove_empty(&roots.old_local, outcome);
 }
 
-/// `.window-state.json` (the main window's place and size) moves with the other small data.
 fn migrate_window_state(roots: &Roots, outcome: &mut Outcome) {
     let name = ".window-state.json";
     let (old, new) = (roots.old_roaming.join(name), roots.roaming.join(name));
@@ -313,7 +265,6 @@ fn migrate_window_state(roots: &Roots, outcome: &mut Outcome) {
     remove_empty(&roots.old_roaming, outcome);
 }
 
-/// The old Roaming folder if it is empty, and a `device.json.bad` that has been kept long enough.
 fn remove_stale(roots: &Roots, now: SystemTime, outcome: &mut Outcome) {
     remove_empty(&roots.old_roaming, outcome);
 
@@ -349,9 +300,7 @@ fn remove_tree(path: &Path, outcome: &mut Outcome) {
     }
 }
 
-/// Removes a folder only if nothing is in it.
 fn remove_empty(path: &Path, outcome: &mut Outcome) {
-    // A folder that is gone already or not empty needs nothing done.
     if fs::remove_dir(path).is_ok() {
         outcome.note(
             Level::Info,
@@ -360,8 +309,6 @@ fn remove_empty(path: &Path, outcome: &mut Outcome) {
     }
 }
 
-/// What the app does at start: migrates unless `RAPHAEL_DATA_DIR` isolates the run (tests and
-/// end-to-end runs must never move the real user's files).
 pub fn migrate_at_start() -> Outcome {
     let isolated = std::env::var_os("RAPHAEL_DATA_DIR").is_some_and(|dir| !dir.is_empty());
     let models_elsewhere =
@@ -407,8 +354,6 @@ mod tests {
 
     #[test]
     fn the_app_directories_in_the_config_are_the_ones_migrated_to() {
-        // Tauri resolves the log, config and webview folders from these, so a change of one
-        // without the other would put files where the migration does not look.
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let overrides = &config["app"]["appDirectoriesOverride"];
@@ -435,7 +380,6 @@ mod tests {
         ] {
             assert!(removals.contains(&folder), "{folder} in {removals:?}");
         }
-        // Only when the user ticked the box, and never on an update.
         assert!(hook.contains("$DeleteAppDataCheckboxState = 1"));
         assert!(hook.contains("$UpdateMode <> 1"));
     }
@@ -493,7 +437,6 @@ mod tests {
             "old b"
         );
         assert!(outcome.models_dir.is_none());
-        // `a` is in both, so the old folder still has it until the next start sees it is covered.
         migrate(&r, true, now());
         assert!(!r.old_models().exists());
     }
@@ -503,7 +446,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let r = roots(dir.path());
         write(&r.old_models().join("a/model"), "old a");
-        // A file where the new folder should be: nothing can be moved into it.
         write(&r.models(), "not a folder");
         let outcome = migrate(&r, true, now());
         assert_eq!(
@@ -522,7 +464,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let r = roots(dir.path());
         write(&r.old_models().join("a/model"), "weights");
-        // Hand the copy job over directly: rename failure itself cannot be forced portably.
         let job = CopyJob {
             from: r.old_models(),
             to: r.models(),
@@ -567,7 +508,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let r = roots(dir.path());
         let job = CopyJob {
-            from: r.old_models(), // does not exist
+            from: r.old_models(),
             to: r.models(),
             partial: r.models_partial(),
         };
@@ -653,7 +594,6 @@ mod tests {
             "{}"
         );
         assert!(!r.old_roaming.exists());
-        // An existing one is not replaced.
         write(&r.old_roaming.join(".window-state.json"), "{old}");
         migrate(&r, true, now());
         assert_eq!(
@@ -706,11 +646,8 @@ mod tests {
 
     #[test]
     fn nothing_is_migrated_while_the_data_folder_is_overridden() {
-        // The environment is shared by the tests of this process, so this one is the only test
-        // that sets RAPHAEL_DATA_DIR, and it restores it.
         let dir = tempfile::tempdir().unwrap();
         let before = std::env::var_os("RAPHAEL_DATA_DIR");
-        // SAFETY: no other test of this crate reads or writes this variable concurrently.
         unsafe { std::env::set_var("RAPHAEL_DATA_DIR", dir.path()) };
         let outcome = migrate_at_start();
         match before {

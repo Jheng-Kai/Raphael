@@ -1,121 +1,73 @@
-/* Black and white only: neutral greys, with no hue. Colour comes from portraits and service logos.
-   Text, links and filled controls use separate contrast-tested colors in each theme. */
-
 @import "../assets/fonts/inter.css";
 
-/* The widths a pointer drags (live-size.ts). Not inherited: a write restyles the elements that read it and nothing beneath them, where a
-   property inherited from the root would style the whole window again for each move. Unset, the stylesheet's own widths below apply. */
 @property --side-live { syntax: "*"; inherits: false; }
 @property --panel-live { syntax: "*"; inherits: false; }
 
-/* ---------- tokens ---------- */
 :root {
   --card-primary: #ffffff; --card-primary-ink: #171717; --card-primary-edge: #d6d6d6;
   --desktop-frame-bg: #171717; --desktop-frame-text: #f0f0f0;
-  /* The list is 348 px wide from 952 px of window up, and gives way to the conversation below that so
-     that it never gets narrower than it is on a 900 px window (604 px); under 860 px it is a rail of faces (sidebar.css). */
   --sidebar-width: min(348px, calc(100vw - 604px)); --window-controls-height: 32px;
-  /* The window's three caption buttons are 46 px cells (.window-button). What stands at the top right of a pane that reaches the
-     window's edge ends this far short of them: a gap of 14 px. */
   --window-controls-width: calc(3 * 46px); --window-controls-gap: 14px;
-  /* scale: spacing, type, radius, control heights (docs/ui.md) */
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
-  /* Content measures: see the verification feature map's content-width contract. */
   --layout-word-min: calc(7 * var(--sp-6));
   --layout-word-max: calc(10 * var(--sp-6));
   --layout-card-min: calc(9 * var(--sp-6));
   --layout-card-max: calc(12 * var(--sp-6));
   --layout-reading-max: calc(20 * var(--sp-6));
-  /* The message column is 960 px. */
   --layout-thread-max: calc(30 * var(--sp-6));
-  /* The composer over an open page is one small floating pill (R-PAGE-18): its height with the border, the most it is wide, and how far its
-     foot stands above the window's foot. */
   --pgv-pill-h: 52px; --pgv-pill-max: 660px; --pgv-pill-gap: 14px;
   --layout-page-max: calc(3 * var(--layout-card-max) + 2 * var(--sp-5) + 2 * var(--sp-6));
   --layout-workspace-max: calc(55 * var(--sp-6));
   --fs-2xs: 12px; --fs-xs: 13px; --fs-sm: 14px; --fs-md: 15px; --fs-lg: 18px; --fs-h1: 22px;
   --weight-regular: 400; --weight-medium: 500; --weight-semibold: 500;
   --r-sm: 8px; --r-md: 12px; --r-lg: 12px; --r-pill: 999px;
-  /* Controls are slim: a button's height hugs its
-     words (「上下高度會剛好貼齊文字」), every button and every menu row takes its height from these and nowhere else
-     (「全部一致…共用同一個」), and a menu row is short so a menu reads at a glance. A field keeps a little more room to type. */
   --h-ctl: 26px; --h-ctl-sm: 22px; --h-menu: 28px; --h-field: 30px; --h-row: 48px; --h-tab: 26px;
-  /* A page in a conversation shows only its top, this tall, under its title row; the page opens whole when it is pressed. */
   --h-page-peek: 160px;
-  /* official brand colours of service logos: the only colours outside the app palette */
   --brand-telegram: #26a5e4;
-  /* marks drawn over a photo (the picture crop frame): one set for both themes, as the photo under them is the same */
   --photo-mark: #ffffff; --photo-edge: rgba(255, 255, 255, 0.72); --photo-grid: rgba(255, 255, 255, 0.55); --photo-dim: rgba(0, 0, 0, 0.52);
-  /* the unplayed rail of a video's scrubber, on the photo scrim, and the ground of a video's full screen (media-player.ts) */
   --photo-rail: rgba(255, 255, 255, 0.3); --photo-ground: #050505;
-  /* Chinese uses Noto Sans TC first; JhengHei is the fallback when it is not installed. */
   --ui: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", system-ui, sans-serif;
   --display: var(--ui);
-  /* Windows' own fixed-width faces for Latin, the UI face for Chinese: the generic family is MingLiU on zh-TW Windows. */
   --mono: "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", monospace;
   --ja: "Yu Gothic UI", "Yu Gothic", "Meiryo UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif;
   --zh-sub: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
 
-  /* surfaces: the window (sidebar), the page, the panels on it, a recessed fill */
   --side: #f7f7f7; --content: #ffffff; --panel: #f7f7f7; --surface-2: #efefef;
   --edge: #e5e5e5; --line: #ebebeb;
-  /* A dividing line under the pointer (a sidebar's edge, the composer) and the composer being written in. */
   --line-lit: #c8c8c8; --line-focus: #a8a8a8;
   --hover: #ededed; --pressed: #e2e2e2; --hover-edge: #8f8f8f; --edge-rim: #e3e3e3; --rail-line: #ececec;
   --danger-hover: #fdf0f0; --danger-pressed: #fbe5e5;
-  /* text: body, secondary, muted (all at least AA on every surface above) */
   --text: #0a0a0a; --text-2: #404040; --text-3: #595959;
   --accent: #0a0a0a; --accent-text: #0a0a0a; --accent-icon: #0a0a0a; --on-accent: #ffffff; --accent-soft: #ededed;
-  /* Links are blue. */
   --link: #1f63d1;
   --accent-hover: #262626; --accent-pressed: #404040;
   --accent-ring: rgba(0, 0, 0, 0.14); --conversation-glow: transparent; --focus: #0a0a0a;
   --selected: #e8e8e8; --selection: #d4d4d4; --on-selection: #0a0a0a;
-  /* Message surfaces and the ink on the neutral or member-coloured owner bubble. */
   --bubble: var(--surface-2); --on-bubble: var(--text); --on-tint-light: #ffffff; --on-tint-dark: #0a0a0a;
   --ok: #15703f; --warn: #80560f; --err: #b3261e; --warn-soft: #f7f7f7; --warn-edge: #d4d4d4;
-  /* The sidebar dot of a question that waits for the owner: orange, told from the red of a failure (3:1 on every row surface, check-palette.mjs). */
   --wait: #d05f00;
   --computer-active: #7138bd;
-  /* Raphael's blue: its own colour, and the usage bars'. */
   --raphael-color: #1f9fe8;
-  /* Raphael's blue for icons and control outlines on light surfaces. */
   --raphael-icon: #0a7cc4;
   --meter: var(--raphael-color);
   --reply-surface: var(--panel); --ans-edge: #ececec;
   --btn: #ffffff; --btn-edge: #d4d4d4; --key: #f7f7f7; --key-edge: #d4d4d4;
   --track: #e5e5e5; --menu: var(--float); --scrim: rgba(0, 0, 0, 0.3);
-  /* One rule for everything that floats (a dialog, a menu and its submenu, a popover, a floating card): the surface, its edge,
-     the fill of a control standing on it (a chip, a button), what a hovered or pressed row takes, and the chosen chip. */
-  /* Three layers in a dialog: the window dimmed by --scrim is the outermost and darkest, the dialog itself (--dialog, its nav included) the
-     middle, and the cards and groups inside it (--float) the lightest. The light theme keeps the order of lightness: the outside is dimmed, the dialog a quiet
-     off-white, the cards white with a hairline. A menu, a popover and a tooltip are on --float too, told from a card by their edge and shadow. */
   --dialog: #f5f5f5;
   --float: #ffffff; --float-edge: #e5e5e5; --float-ctl: #ececec; --float-ctl-hover: #e3e3e3; --float-ctl-raised: #d6d6d6; --float-ctl-raised-hover: #c8c8c8; --float-ctl-raised-press: #bcbcbc; --float-hover: #eaeaea; --float-pressed: #e3e3e3;
   --float-ctl-edge: #e0e0e0; --float-sel: #0a0a0a; --float-on-sel: #ffffff;
-  /* The white rounded tile an app's mark stands on in 連結應用程式, the same in both themes: the marks are drawn for a white ground. */
   --tile: #ffffff; --on-tile: #0a0a0a; --tile-edge: rgba(0, 0, 0, 0.08);
   --pop: 0 20px 64px rgba(0, 0, 0, 0.14), 0 3px 10px rgba(0, 0, 0, 0.07);
   --tab-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
   --composer-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
-  /* the window's close button under the pointer, and the delete question's button: Windows' red nudged to keep 3:1 on the floating surface, the same in both themes */
   --close: #c9301f; --on-close: #ffffff;
-  /* The window's own buttons over an open page are drawn in the ink the page's own ground asks for, whatever the app's theme is (page-view.css, R-PAGE-17). */
   --caption-ink-on-light: #0a0a0a; --caption-ink-on-dark: #f5f5f5;
-  /* What is drawn on a slime's colour: white, as its eyes are, in both themes. */
   --on-slime: #ffffff;
-  /* Activity levels are one hue, the accent, from the empty day up: more reads as stronger. */
   --heat-0: #efefef; --hatch: #d4d4d4;
   --heat-1: color-mix(in srgb, var(--accent) 30%, var(--heat-0)); --heat-2: color-mix(in srgb, var(--accent) 55%, var(--heat-0));
   --heat-3: color-mix(in srgb, var(--accent) 78%, var(--heat-0)); --heat-4: var(--accent);
   --scroll-thumb: #cfcfcf; --scroll-hover: #8f8f8f;
-  /* The card of Raphael's own YES/NO question: strong and neutral. */
   --rg-bg: #f7f7f7; --rg-edge: #8f8f8f; --rg-ink: #0a0a0a; --rg-btn: #0a0a0a; --rg-on: #ffffff; --rg-glow: rgba(0, 0, 0, 0.1);
-  /* A report's charts (report-chart.ts) and the HTML pages members make (core agent/pages.py, the same values): eight series
-     colours in a fixed order, the same hues stepped for each theme and checked as a set for colour-blind readers on this
-     theme's page (neighbours apart by ΔE 9.1 here, 8.4 in the dark: check-palette.mjs). Three of them stand under 3:1 on the
-     light page, so a chart always names its series in words (legend, values, the box under the pointer). A data mark (a
-     column, a bar) rounds only its end, by half a small radius. */
   --chart-1: #2a78d6; --chart-2: #eb6834; --chart-3: #1baf7a; --chart-4: #eda100;
   --chart-5: #e87ba4; --chart-6: #008300; --chart-7: #6250d6; --chart-8: #e34948;
   --mark-radius: 4px;
@@ -125,13 +77,8 @@
   --side: #000000; --content: #0a0a0a; --panel: #161616; --surface-2: #1f1f1f;
   --edge: #262626; --line: #262626;
   --line-lit: #474747; --line-focus: #5c5c5c;
-  /* No bright edges in the dark: controls are told apart by their fill. What stands apart from the page on its own (a pill,
-     a round button, the Connections pill) wears a hairline a shade above its fill (`--edge-rim`, +12);
-     a fill inside another surface (a chosen row, a tab, the composer's +) wears none. */
   --hover: #262626; --pressed: #303030; --hover-edge: #3d3d3d; --edge-rim: #2b2b2b; --rail-line: #1c1c1c;
   --danger-hover: #322023; --danger-pressed: #3c2429;
-  /* Three steps of grey, a little lighter to keep the small words readable: primary, secondary, quiet.
-     The quiet grey keeps 4.5:1 on the pressed surface (check-palette.mjs). */
   --text: #f5f5f5; --text-2: #b4b4b4; --text-3: #999999;
   --accent: #f5f5f5; --accent-text: #eeeeee; --accent-icon: #eeeeee; --on-accent: #0a0a0a; --accent-soft: #262626;
   --link: #7aaef5;
@@ -145,18 +92,14 @@
   --raphael-color: #5cc4ff;
   --raphael-icon: var(--raphael-color);
   --meter: var(--raphael-color);
-  /* A member's reply keeps the faintest hairline, a step above its fill. */
   --reply-surface: var(--surface-2); --ans-edge: var(--edge);
   --btn: #1f1f1f; --btn-edge: #2e2e2e; --key: #1f1f1f; --key-edge: #2e2e2e;
   --track: #333333; --menu: var(--float); --scrim: rgba(0, 0, 0, 0.65);
-  /* The dark theme's floating greys: the window under the scrim is #050505, the dialog and its nav #121212, the cards in it #1f1f1f with a
-     #2b2b2b edge; a menu is #1f1f1f with a #292929 edge, a control on a card #282828, a hovered row #292929, the chosen chip a light fill with dark words. */
   --dialog: #121212;
   --float: #1f1f1f; --float-edge: #2b2b2b; --float-ctl: #282828; --float-ctl-hover: #303030; --float-ctl-raised: #3d3d3d; --float-ctl-raised-hover: #4a4a4a; --float-ctl-raised-press: #575757; --float-hover: #292929; --float-pressed: #303030;
   --float-ctl-edge: #282828; --float-sel: #f5f5f5; --float-on-sel: #0a0a0a;
   --pop: 0 20px 64px rgba(0, 0, 0, 0.5), 0 3px 10px rgba(0, 0, 0, 0.3);
   --tab-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-  /* Black in the dark theme too: a shadow in the text colour would be a light halo (R-UI-118). */
   --composer-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
   --heat-0: #202020; --hatch: #555555;
   --scroll-thumb: #555555; --scroll-hover: #929292;
@@ -166,33 +109,22 @@
   color-scheme: dark;
 }
 
-/* Raphael's words and the person's: the face of the language of the window. */
 :root { --voice: var(--zh-sub); }
 :root[lang="ja"] { --voice: var(--ja); }
 :root[lang="en"] { --voice: var(--ui); }
 
-/* ---------- base ---------- */
 * { box-sizing: border-box; }
-/* Nothing in the app scrolls sideways: a page that is wider than its window has a bug to fix, and a scrollbar along the bottom is no answer. The scrolling parts below set overflow-x: hidden as a last guard; the layouts shrink and wrap so that nothing is cut off. */
 html, body { margin: 0; height: 100%; overflow-x: hidden; }
 body { font: var(--fs-md)/1.6 var(--ui); color: var(--text); background: var(--side); -webkit-font-smoothing: antialiased; overflow: hidden; }
 button, input, select, textarea { font: inherit; color: inherit; }
-/* A picture in the app (a cover, a face, a wallpaper, a reply's image) stays where it is: it cannot be dragged out of the
-   window, as nothing in a desktop app comes loose under the pointer (R-UI-119). */
 img { -webkit-user-drag: none; }
-/* What is typed is never heavier than the words around it: a field inside a label does not take the label's weight. */
 input, textarea { font-weight: var(--weight-regular); }
 h1, h2, h3, h4, h5, h6, b, strong { font-weight: var(--weight-semibold); }
 button { cursor: pointer; }
-/* No focus ring under the pointer, the browser's own included: a click shows where it went, and the
-   caret shows where typing goes. The rings are drawn only while Tab moves the focus, when
-   focus-keys.ts has set data-keys on <html>. :where() keeps each gated rule at the specificity it
-   had before the gate, so the rules that turn a ring off or move it still win as they did. */
 :focus-visible { outline: none; }
 :where(:root[data-keys]) :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
 button:active:not(:disabled) { filter: brightness(0.97); }
 button:disabled { cursor: default; }
-/* A scrollbar shows only on a wide page, where it costs nothing. Everywhere else the room belongs to the content, and everyone knows a list scrolls (R-UI-62). */
 * { scrollbar-width: none; scrollbar-color: var(--scroll-thumb) transparent; }
 *:hover { scrollbar-color: var(--scroll-hover) transparent; }
 .main, .modal-body, .cs-results { scrollbar-width: thin; }
@@ -206,40 +138,20 @@ input::placeholder { color: var(--text-3); opacity: 1; }
 .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 [data-price] { font-feature-settings: "tnum"; }
 [hidden] { display: none !important; }
-/* Every icon is Lucide's 24 x 24 drawing (icon-set.ts) with its stroke of 2, shown at 16 px (1.33 px lines), or 18 on the
-   round edge buttons (1.5 px) and 20 where a larger one is meant: never 12 to 15 px, nor with a stroke of its own. */
 svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* ---------- window: sidebar and content ---------- */
 .window-chrome { position: fixed; inset: 0 0 auto; z-index: 150; display: flex; height: var(--window-controls-height); background: var(--content); user-select: none; }
 :root[data-window-layout="main"] .window-chrome { left: var(--side-live, var(--sidebar-width)); border-top-left-radius: var(--r-lg); border-top: 0; border-left: 0; }
 :root[data-window-modal="true"] .window-chrome { background: transparent; border-color: transparent; }
-/* Over the conversations the caption buttons are drawn into the window itself, with no
-   strip of their own; the right panel reaches the window's top under them, and the columns below keep their room. */
 :root[data-window-layout="main"] .window-chrome[data-conversation-caption] { background: transparent; }
-/* The new member's page lies over a conversation from just under the strip down, so the right panel behind the conversation would show
-   as a bar of its own colour across the top of a wide window: the strip takes the page's own surface instead. */
 :root[data-window-layout="main"] .window-chrome[data-conversation-caption][data-creator-caption] { background: var(--content); }
-/* A dialog dims the caption with everything else; its buttons still answer on top of the dim. */
 .window-chrome[data-caption-dimmed], .ob:has(.cs-scrim) ~ .window-chrome { background: transparent; border-color: transparent; }
 .window-drag { flex: 1; min-width: 0; }
-/* A conversation's header is the window's top row (members.css): its own empty stretch moves the window (it carries
-   data-window-drag, window-chrome.ts), and this strip, whose drag cell would lie over the pill and the round buttons, lets the pointer
-   through to it; the window's buttons in it still answer.
-   Anything that dims or replaces the header keeps the cell: a dialog, the store (a page over the conversation), the narrow sidebar,
-   the member's settings page and the larger computer view. The details panel lying over the chat (under 1120 px) dims the row with its scrim, whose own top row moves the window
-   instead (members.css). */
 :where(:root[data-window-layout="main"]:not([data-window-modal="true"], [data-desktop-expanded], [data-sidebar-open])) .window-chrome:where([data-conversation-drag]) { pointer-events: none; }
 :where(:root[data-window-layout="main"]:not([data-window-modal="true"], [data-desktop-expanded], [data-sidebar-open])) .window-chrome:where([data-conversation-drag]) > :not(.window-drag) { pointer-events: auto; }
-/* Windows' own caption buttons, 46 px cells the strip's full height with square
-   corners; under the pointer the whole cell fills, and close turns red with a white cross. */
 .window-controls { display: flex; flex: none; gap: 0; padding: 0; }
-/* macOS draws its own traffic lights at the top left of the frame (tauri.macos.conf.json: 20 px in, their middle
-   25 px down, level with the sidebar's round buttons), so the page's Windows-style controls are not drawn there,
-   and the drag strip starts after the lights. */
 :root[data-platform="macos"] .window-controls { display: none; }
 :root[data-platform="macos"] .window-chrome { padding-left: 92px; }
-/* Nor does the top row keep their room at its right end: there it keeps the details panel's own padding, the same as at its left. */
 :root[data-platform="macos"] { --window-controls-width: 0px; --window-controls-gap: var(--sp-4); }
 .window-button { display: grid; place-items: center; width: 46px; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text); cursor: default; transition: background-color 120ms ease, color 120ms ease; }
 .window-button svg { grid-area: 1 / 1; width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1; }
@@ -247,7 +159,6 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .window-button:hover { background: var(--hover); }
 .window-button:active { background: var(--pressed); }
 .window-button:focus-visible { outline-offset: -3px; }
-/* Caption actions retain a visible keyboard outline inside the window. */
 .window-close:hover:focus-visible { outline-color: var(--focus); }
 :root[data-window-modal="true"] .window-button:focus-visible:not(:hover) { background: transparent; }
 .window-chrome[data-caption-dimmed] .window-button:focus-visible:not(:hover), .ob:has(.cs-scrim) ~ .window-chrome .window-button:focus-visible:not(:hover) { background: transparent; }
@@ -267,7 +178,6 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .resize-se { bottom: 0; right: 0; cursor: nwse-resize; }
 .resize-sw { bottom: 0; left: 0; cursor: nesw-resize; }
 :root[data-window-maximized="true"] .window-resize { display: none; }
-/* macOS resizes the window by its own edges (tao has no resize drag there): the strips would only take the clicks at the edges. */
 :root[data-platform="macos"] .window-resize { display: none; }
 .wbody { display: grid; grid-template-columns: var(--side-live, var(--sidebar-width)) minmax(0, 1fr); height: 100%; min-height: 0; }
 
@@ -279,7 +189,6 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .nav[aria-current="page"] { background: var(--selected); color: var(--text); }
 .nav[aria-current="page"]:active { background: var(--pressed); }
 .nav[aria-current="page"] .i { color: var(--accent-text); }
-/* 拉斐爾 is Raphael's face, and a gold dot while it waits for a YES or a NO */
 .nav .nav-face { margin: -1px; }
 .nav-dot { position: absolute; right: 12px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: var(--r-pill); background: var(--rg-btn); }
 @media (prefers-reduced-motion: no-preference) {
@@ -287,7 +196,6 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
   @keyframes nav-dot-pulse { 50% { opacity: 0.35; } }
 }
 .side-fill { flex: 1; min-height: 12px; }
-/* This month's spend, a way into the settings. */
 .usage-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); width: 100%; padding: var(--sp-3) var(--sp-3) var(--sp-3); border-radius: var(--r-lg); border: 1px solid var(--edge); background: var(--panel); text-align: left; color: var(--text); }
 .usage-box:hover { background-color: var(--hover); }
 .usage-t { font-size: var(--fs-xs); color: var(--text-2); }
@@ -295,9 +203,7 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .side-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
 .main { position: relative; overflow-x: hidden; overflow-y: auto; background: var(--content); border-top-left-radius: var(--r-lg); border-left: 0; border-top: 0; min-height: 0; container: main / inline-size; scrollbar-gutter: stable; }
 .main.startup-failed { grid-column: 1 / -1; border-top-left-radius: 0; }
-/* A conversation scrolls inside itself, so the main area keeps no empty strip beside its details panel. */
 .main:has(> .page-agent:not([hidden])) { scrollbar-gutter: auto; }
-/* Each page is a column centred in the window: wide windows get margins, nothing stretches edge to edge. */
 .page { width: 100%; max-width: var(--layout-page-max); margin: 0 auto; padding: calc(var(--window-controls-height) + 8px) 32px 40px; }
 .page h1 { font: 500 var(--fs-h1)/1.3 var(--display); margin: 0; letter-spacing: -0.015em; }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 36px; }
@@ -320,28 +226,19 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .row .d { font-size: var(--fs-sm); line-height: 1.5; color: var(--text-3); margin-top: var(--sp-1); text-wrap: pretty; }
 .row .ctl { flex: none; display: flex; align-items: center; gap: var(--sp-2); color: var(--text-2); font-size: var(--fs-sm); }
 .row .val { color: var(--text-2); font-size: var(--fs-sm); }
-/* A line under a row: a warning about it, or what is wrong with what was typed. */
 .list > .note, .slist > .note { padding: 0 0 var(--sp-2); font-size: var(--fs-xs); line-height: 1.45; }
-/* A surface on the page: insight numbers, the activity grid, a day of history. */
 .card { background: transparent; border: 0; border-radius: 0; }
 
-/* ---------- controls ---------- */
 .tg { position: relative; width: 38px; height: 22px; border-radius: var(--r-lg); border: 1px solid var(--text-3); background: transparent; padding: 0; flex: none; transition: background 0.16s, border-color 0.16s; }
 .tg::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: var(--r-pill); background: var(--text-2); transition: transform 0.16s ease, background 0.16s; }
 .tg[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
 .tg[aria-checked="true"]::after { transform: translateX(16px); background: var(--on-accent); }
-/* A switch answers the pointer on its own, also where it stands on a lit row: off, its rim and knob brighten; on, its colour does. */
 .tg:hover:not(:disabled):not([aria-checked="true"]) { border-color: var(--text-2); }
 .tg:hover:not(:disabled):not([aria-checked="true"])::after { background: var(--text); }
 .tg[aria-checked="true"]:hover:not(:disabled) { filter: brightness(0.9); }
 :root[data-theme="dark"] .tg[aria-checked="true"]:hover:not(:disabled) { filter: brightness(1.12); }
-/* Some on, some off (the switch of a whole list): the knob stays in the middle, in the accent, on an accent border. */
 .tg[aria-checked="mixed"] { background: var(--accent-soft); border-color: var(--accent-text); }
 .tg[aria-checked="mixed"]::after { transform: translateX(8px); background: var(--accent-text); }
-/* A member's own places (its panel and its settings page: pages/agent.ts drawFaces sets the custom properties and the mark) show a
-   switch that is on in the member's colour, as the owner's bubble in its conversation: the bubble's colour on the
-   white theme, a lighter one on the black, outlined by the colour that stands off the panel. The knob is white, or dark on a light
-   colour, as the bubble's words; the off state is as everywhere. Raphael's panel wears Raphael's. */
 [data-member-switch] .tg[aria-checked="true"] { background: var(--member-switch); border-color: var(--member-accent); }
 [data-member-switch] .tg[aria-checked="true"]::after { background: var(--member-knob); }
 .sel { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--h-ctl); max-width: 260px; padding: 0 var(--sp-2) 0 var(--sp-3); border-radius: var(--r-sm); border: 1px solid var(--btn-edge); background: var(--btn); font-size: var(--fs-sm); color: var(--text); }
@@ -351,12 +248,9 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .sel:disabled:hover { border-color: var(--btn-edge); }
 .sel .i { color: var(--text-2); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); min-height: var(--h-ctl); padding: 3px calc(var(--sp-2) + 2px); border-radius: var(--r-sm); border: 1px solid var(--btn-edge); background: var(--btn); font-size: var(--fs-xs); line-height: calc(var(--h-ctl) - 8px); color: var(--text); white-space: nowrap; }
-/* Every action is a button with a shape: an edge at rest, a fill under the pointer, a deeper one
-   when pressed. Never a word alone that can be clicked. */
 .btn:hover:not(:disabled) { background: var(--btn-hover, var(--hover)); }
 .btn:active:not(:disabled) { background: var(--btn-pressed, var(--pressed)); filter: none; }
 .btn:disabled { opacity: 0.55; cursor: default; }
-/* A filled pill carries a row's secondary action. It stays distinct as the row and then the pill light up. */
 .btn.cs-connect { flex: none; padding-inline: var(--sp-4); border-radius: var(--r-pill); border-color: transparent; font-size: var(--fs-sm); }
 .cs-card > .btn.cs-connect { font-weight: var(--weight-medium); }
 .cs-card:hover > .btn.cs-connect { background: var(--float-ctl-raised); }
@@ -369,7 +263,6 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .btn.pri:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn.pri:active:not(:disabled) { background: var(--accent-pressed); border-color: var(--accent-pressed); }
 .btn.sm { min-height: var(--h-ctl-sm); padding: 1px var(--sp-2); font-size: var(--fs-xs); line-height: calc(var(--h-ctl-sm) - 4px); }
-/* Icon-only actions use color for hover and selection; keyboard focus retains its ring. */
 .btn.icon { width: var(--h-ctl); padding: 0; border-color: transparent; background: transparent; color: var(--text-2); }
 .btn.icon:hover:not(:disabled) { background: transparent; border-color: transparent; color: var(--text); }
 .btn.icon:active:not(:disabled) { background: transparent; border-color: transparent; color: color-mix(in srgb, var(--text) 85%, transparent); }
@@ -377,33 +270,26 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .btn.icon.pri { background: transparent; border-color: transparent; color: var(--accent-icon); }
 .btn.icon.pri:hover:not(:disabled) { background: transparent; border-color: transparent; color: var(--accent-icon); }
 .btn.icon.pri:active:not(:disabled) { background: transparent; border-color: transparent; color: color-mix(in srgb, var(--accent-icon) 85%, transparent); }
-/* The small one on a row: copy, delete, close, previous month. */
 .btn.icon.row { width: var(--h-ctl-sm); min-height: var(--h-ctl-sm); padding: 0; }
-/* Scope warning colors to controls explicitly marked for high-impact actions. */
 .danger { --hover: var(--danger-hover); --pressed: var(--danger-pressed); --hover-edge: var(--err); --btn-edge: var(--err); --text: var(--err); --text-2: var(--err); --text-3: var(--err); --accent-text: var(--err); color: var(--err); }
 .btn.pri.danger { border-color: var(--close); background: var(--close); color: var(--on-close); }
 .btn.pri.danger:hover:not(:disabled), .btn.pri.danger:active:not(:disabled) { border-color: var(--close); background: var(--close); filter: brightness(0.9); }
-/* Form actions share their visual and keyboard order, including narrow, wrapped rows. */
 .action-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); min-width: 0; }
 .action-destructive { display: flex; margin-inline-end: auto; }
 .action-row.is-sticky { position: sticky; bottom: 0; z-index: 2; padding-block: var(--sp-3); border-top: 1px solid var(--line); background: var(--panel); }
 .keys { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--text-3); font-size: var(--fs-xs); }
 code, pre, samp { font-family: var(--mono); }
-/* A sideways row of chips: an arrow and a fade stand only at an end with more chips behind it (chip-scroll.ts). */
 [data-chip-row] { --chip-fade: 56px; position: relative; min-width: 0; }
 [data-chip-scroll] { --cut-l: 0px; --fade-l: 0px; --cut-r: 0px; --fade-r: 0px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; mask-image: linear-gradient(to right, transparent var(--cut-l), var(--text) var(--fade-l), var(--text) calc(100% - var(--fade-r)), transparent calc(100% - var(--cut-r))); }
 [data-chip-scroll]::-webkit-scrollbar { display: none; }
 [data-chip-row][data-more-before] > [data-chip-scroll] { --cut-l: 24px; --fade-l: var(--chip-fade); }
 [data-chip-row][data-more-after] > [data-chip-scroll] { --cut-r: 24px; --fade-r: var(--chip-fade); }
-/* The arrow stands over the row's faded end on purpose, a layer of its own above the chips there (R-UI-145). */
 [data-chip-row] > .btn.icon.chip-step { position: absolute; z-index: 1; top: 50%; translate: 0 -50%; display: none; width: 28px; height: 28px; min-height: 28px; padding: 0; color: var(--text-2); }
 [data-chip-row] > .chip-step[data-chip-step="-1"] { left: 0; }
 [data-chip-row] > .chip-step[data-chip-step="1"] { right: 0; }
 [data-chip-row][data-more-before] > .chip-step[data-chip-step="-1"], [data-chip-row][data-more-after] > .chip-step[data-chip-step="1"] { display: inline-flex; align-items: center; justify-content: center; }
 kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 24px; padding: 0 var(--sp-2); border-radius: var(--r-sm); background: var(--key); border: 1px solid var(--key-edge); border-bottom-width: 2px; font: 500 var(--fs-xs)/1 var(--ui); color: var(--text); }
 .rec-hint { color: var(--accent-text); font-size: var(--fs-xs); }
-/* The one link of the window's words, in a reply, a card, the calendar or a dialog: blue, underlined only under the pointer
-   (an underline takes no room, so nothing moves), and a long address breaks anywhere instead of widening what holds it. */
 .message-link { overflow-wrap: anywhere; color: var(--link); text-decoration: none; cursor: pointer; }
 .message-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 :root[data-keys] .message-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: var(--r-sm); }
@@ -431,7 +317,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 [data-computer-host-health] .st { white-space: normal; align-items: baseline; }
 [data-computer-host-repair] .message-code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* ---------- the stage: the emblem and Raphael's words (home, first run) ---------- */
 .stage { position: relative; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--sp-4); align-items: center; min-height: 132px; color: var(--text); border-bottom: 1px solid var(--line); padding: 0 0 var(--sp-4); }
 .stage canvas.emb { position: relative; width: 112px !important; height: 112px !important; }
 .stage .subs { position: relative; min-width: 0; padding: var(--sp-3) 0; text-align: left; }
@@ -440,7 +325,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .subs .line.on { opacity: 1; }
 .stage .act { display: flex; justify-content: flex-start; gap: var(--sp-2); margin-top: var(--sp-2); }
 
-/* What keeps dictation from working fully, with the way to fix it (the dictionary page's editor hints). */
 .alert { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--warn-soft); border: 1px solid var(--warn-edge); }
 .alert .st { white-space: normal; flex: 1; min-width: 0; }
 
@@ -455,7 +339,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .hint { margin-top: var(--sp-5); display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-3); }
 .dash-empty .hint { margin-top: var(--sp-4); }
 
-/* ---------- history ---------- */
 .hist-top { margin-top: var(--sp-5); padding: var(--sp-1) var(--sp-4); }
 .hist-top .row { min-height: 66px; padding: var(--sp-3) 0; }
 .hist-top .row + .row::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--line); }
@@ -463,9 +346,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .hist-top .t .i { margin-right: var(--sp-2); vertical-align: -3px; color: var(--text-2); }
 .tools { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-5); flex-wrap: wrap; }
 .tools .field { flex: 1; min-width: 160px; max-width: 300px; margin-left: auto; }
-/* The one tab component (ui.ts tabs()), drawn with shared compact pills: short
-   pills of small type, each on a soft fill, the open or pressed one a step darker in the body ink. .seg narrows one list
-   (History, Dictionary, the Library), .switch and .plain switch views; all three look alike. */
 .tabs { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
 .tabs .tab { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); min-height: var(--h-tab); padding: 0 calc(var(--sp-2) + 2px); border: 0; border-radius: var(--r-pill); background: var(--surface-2); box-shadow: none; white-space: nowrap; font-size: var(--fs-xs); line-height: 1.3; color: var(--text-2); }
 .tabs .tab:hover { background: var(--hover); color: var(--text); }
@@ -478,7 +358,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) .n { color: var(--text-2); }
 .tabs.fill { display: flex; }
 .tabs.fill .tab { flex: 1; text-align: center; }
-/* The day of the history that Home's activity grid opened it at, with the way back to all of them. */
 .day-row { margin-top: var(--sp-3); }
 .chip.day-chip { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
 .chip.day-chip .chip-label { padding: 0 var(--sp-1) 0 var(--sp-2); font-weight: var(--weight-semibold); }
@@ -493,7 +372,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .hrow .txt { font-size: var(--fs-md); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .hrow[aria-expanded="true"] .txt { display: block; -webkit-line-clamp: unset; }
 .hrow .meta { font-size: var(--fs-xs); color: var(--text-3); margin-top: var(--sp-1); }
-/* Reserve a stable action column so hover and expanded controls never cover the transcript. */
 .hrow .acts { display: flex; gap: var(--sp-1); padding: var(--sp-1); margin-top: -3px; visibility: hidden; }
 .hrow:hover .acts, .hrow:focus-within .acts, .hrow[aria-expanded="true"] .acts { visibility: visible; }
 .hdetail { padding: 0 var(--sp-2) var(--sp-3) 68px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
@@ -501,10 +379,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .hdetail .raw { font-size: var(--fs-sm); line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; user-select: text; }
 .empty { padding: 36px 0; text-align: center; color: var(--text-3); font-size: var(--fs-sm); }
 .empty .say { font-family: var(--voice); font-weight: var(--weight-semibold); color: var(--text); font-size: var(--fs-md); margin-bottom: var(--sp-1); }
-/* The end of a paged list: an empty mark that loads the next page as it comes near (no 「顯示更多」 button). */
 .more { display: block; height: 1px; margin-top: var(--sp-3); }
 
-/* ---------- dictionary ---------- */
 .addword { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); padding: var(--sp-3); }
 .addword .field:first-child { flex: 1.2; min-width: 180px; }
 .addword .field { flex: 1; min-width: 160px; }
@@ -530,17 +406,13 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .mis { color: var(--text-3); font-size: var(--fs-xs); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wrow .acts { color: var(--text-3); }
 
-/* ---------- settings: a panel over the window ---------- */
 .modal-scrim { --modal-gap: 24px; --set-nav: 196px; position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: calc(var(--window-controls-height) + var(--modal-gap)) var(--modal-gap) var(--modal-gap); background: var(--scrim); }
 .modal { position: relative; display: grid; grid-template-columns: var(--set-nav) minmax(0, 1fr); width: min(1000px, 100%); height: min(760px, 100%); border-radius: var(--r-lg); overflow: hidden; background: var(--dialog); border: 1px solid var(--float-edge); box-shadow: var(--pop); }
 .modal-nav { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-4) var(--sp-2); background: transparent; border-right: 1px solid var(--line); overflow-x: hidden; overflow-y: auto; min-height: 0; }
-/* 連結應用程式 opens alone: one column, no list of Settings (R-UI-111). */
 .modal-scrim[data-standalone] > .modal { grid-template-columns: minmax(0, 1fr); width: min(900px, 100%); }
 .modal-scrim[data-standalone] .modal-nav { display: none; }
-/* Its title, chip and search stand at the top of the dialog, with the apps scrolling under them to its lower edge. */
 .modal-scrim[data-standalone] .modal-body { --body-top: var(--sp-5); padding: var(--body-top) var(--sp-6) 0; }
 .modal-nav .nav { min-height: 34px; padding: var(--sp-1) var(--sp-2); }
-/* Six tabs, flat: no group names and no search. */
 .set-list { display: flex; flex-direction: column; gap: var(--sp-1); min-height: 0; }
 .nav-em { display: inline-grid; width: 18px; height: 18px; margin: -1px; flex: none; }
 .nav-em img { width: 100%; height: 100%; display: block; }
@@ -548,10 +420,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 :root[data-theme="dark"] .nav-em .em-l { display: none; }
 :root[data-theme="dark"] .nav-em .em-d { display: block; }
 .modal-body { --body-top: var(--sp-6); overflow-x: hidden; overflow-y: auto; padding: var(--body-top) 40px 44px; min-width: 0; min-height: 0; scrollbar-gutter: stable; }
-/* A settings pane fills its dialog, header, tools and grids alike: the close button stands at the right with the body's
-   own margin beside it, and no empty band is left between the content and the dialog's edge. */
 .modal-body > *, .modal-body :is(.list, .slist, .cs-list, .cs) { max-width: none; }
-/* A settings section has a small name at the card's left edge, then its rows on one rounded card. */
 :is(.modal-body, .svc-page, .ms-pane) .slist { --slist-pad: var(--sp-4); padding-inline: var(--slist-pad); border-radius: var(--r-lg); border: 1px solid var(--float-edge); background: var(--panel); }
 :is(.modal-body, .svc-page, .ms-pane) .slist > .row { min-height: 52px; padding: var(--sp-2) 0; }
 .modal-body .slist > .row + .row::before, .modal-body .slist > .note + .row::before { display: none; }
@@ -566,34 +435,23 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .modal-body h1:focus { outline: none; }
 .modal-body .core-note { margin-top: var(--sp-4); }
 .set-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 36px; }
-/* A long page scrolls under its header (R-UI-182): the back button, the title and the close stay where they are, on the
-   dialog's own colour, and a hairline shows under them only once something has scrolled beneath. A plugin's skill page
-   has its header straight in the page, a package's page and a skill alone inside the package's wrapper; a vault entry's page keeps its 儲存 there. */
 .modal-scrim .modal-body :is(.set-content > .set-head, .cs > .cs-top, .cs-page > .cs-head, .skl-page > .skl-pack, .skl-page > .set-head, .vault-page > .set-head) { position: sticky; top: 0; z-index: 3;
   --head-cover: inset 0 0 0 100vmax var(--dialog), 0 calc(-1 * var(--body-top)) 0 var(--dialog);
   box-shadow: var(--head-cover); animation: set-head-edge linear both; animation-timeline: scroll(nearest block); animation-range: 0 12px; }
 @keyframes set-head-edge { from { box-shadow: var(--head-cover), 0 1px 0 transparent; } to { box-shadow: var(--head-cover), 0 var(--sp-3) 0 var(--dialog), 0 calc(var(--sp-3) + 1px) 0 var(--line); } }
-/* On the Connectors pages and a plugin's page the way back is the title itself: the chevron and the words, plain text with
-   nothing drawn around them, dimmed at rest and full under the pointer. */
 .modal-body .back-title { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; min-height: 36px; cursor: pointer; color: var(--text-2); }
 .modal-body .back-title:hover { color: var(--text); }
 .modal-body .back-title > :is(h1, h2) { min-width: 0; margin: 0; padding: 0; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modal-body .btn.icon.back-button.back-link { flex: none; width: auto; min-width: 0; height: 36px; min-height: 36px; padding: 0; margin: 0;
   border-color: transparent; background: transparent; box-shadow: none; color: inherit; }
-/* A dialog's close ends the first row of its header, on the content's own right edge: the content takes the dialog's whole
-   width and keeps no column free for the close (R-UI-179). */
 :is(.modal-body, .mb-dialog:not(.mb-confirm, .model-chooser, .store-dialog, .tpr), .cs-dialog:not(.pv-editor)) :is(.set-head, .cs-top, .cs-head, .cs-dlg-head, .mb-dlg-head) > .close-button { flex: none; margin: 0 0 0 auto; }
-/* A group of settings: a short name, then its rows on one card with hairlines between them. */
 .sgroup { margin-top: var(--sp-5); }
-/* A section whose one control is a button named for what it does: no row repeating its name. */
 .sgroup-act { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .sgroup > h2 { margin: 0 0 var(--sp-2) var(--sp-1); }
 .sgroup > h2, .sgroup > .data-heading > h2 { font: 500 var(--fs-sm)/1.4 var(--ui); color: var(--text-2); }
 .slist { background: transparent; border: 0; border-radius: 0; --slist-pad: 18px; padding: 0 var(--slist-pad); }
 .slist > .row { min-height: 60px; padding: var(--sp-3) 0; flex-wrap: wrap; row-gap: var(--sp-2); }
 .slist > .row + .row::before, .slist > .note + .row::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--line); }
-/* Navigable settings rows fill through the card's padding. The separate layer leaves
-   the hairline and controls above it, including where a dialog hides the hairline. */
 .slist > .row.row-open { isolation: isolate; }
 .slist > .row.row-open::after { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--slist-pad)); pointer-events: none; }
 .slist > .row.row-open:hover:not(:disabled)::after { background: var(--hover); }
@@ -604,15 +462,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .slist > .row > .lbl { min-width: 12em; }
 .slist > .row > .ctl { flex: 0 1 auto; min-width: 0; max-width: 100%; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 .slist .d { max-width: 52ch; margin-top: var(--sp-1); }
-/* The dropdowns of a card share one width, so that their edges line up down the card. */
 .slist .ctl .sel { width: 232px; max-width: 100%; justify-content: space-between; }
-/* A warning or an error under a row belongs to it: no line between them. */
 .slist > .note { margin-top: -4px; padding: 0 0 var(--sp-3); }
 .slist.about { margin-top: var(--sp-4); }
 .sgroup > .foot { margin: var(--sp-2) var(--sp-1) 0; max-width: none; }
-/* A shortcut: its keys as caps, then the button that changes them. */
 .row-shortcut .caps { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--h-ctl); }
-/* A model: its dropdown is wider for the models' names; the price of what is chosen is under its name. */
 .slist .row-model .ctl .sel { width: 272px; }
 @media (max-width: 820px) {
   .slist > .row-model { flex-direction: column; align-items: stretch; }
@@ -621,12 +475,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .slist .row-model .ctl .sel { width: 100%; }
   .row-model .mp-slot { width: 100%; }
 }
-/* The key: how OpenRouter took it, then what came of the latest check. */
 .row-key .d { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) 0; }
 .status-more { color: var(--text-3); font-size: var(--fs-sm); }
 .status-more::before { content: "·"; margin: 0 var(--sp-2); }
-/* The microphone: its dropdown, and under it a meter as wide as it, whose small bars light up with
-   its loudness. The column is the box's width, not the label's, so a long name is cut, not let out. */
 .mic-ctl { display: inline-grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); width: 232px; max-width: 100%; }
 .slist .mic-ctl .sel { width: 100%; }
 .mic-ctl .meter { display: flex; justify-content: space-between; gap: var(--sp-1); }
@@ -637,21 +488,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .modal-body { --body-top: var(--sp-5); padding: var(--body-top) var(--sp-5) var(--sp-6); }
   .modal-nav { padding: var(--sp-3) var(--sp-2); }
   .modal-nav .nav { padding-inline: var(--sp-2); gap: var(--sp-2); }
-  /* A long tab name (Dictation & shortcuts) takes two lines rather than losing its end. */
   .modal-nav .nav span { line-height: 1.3; overflow-wrap: anywhere; }
   .slist > .row > .lbl { min-width: min(12em, 100%); }
   .slist { --slist-pad: 14px; }
 }
 
-/* ---------- everything that floats: one rule ----------
-   Three layers in a dialog: outside it the window under --scrim, the
-   darkest; the dialog itself and its nav, `--dialog`, the middle; and the cards and groups on it, `--float` with a 1 px --float-edge hairline, the lightest.
-   A menu and its submenu, a popover, a floating card and a tooltip are on --float too (the card layer), lifted from what is under them by their edge and shadow.
-   What is on a surface (a chip, a button, a field) is filled --float-ctl, and a hovered row takes --float-hover. So `--panel`, which cards stand on, is --float
-   there, `--field`, which fields stand on, is the control fill, and `--content`, which a sticky bar stands on, is the dialog's own colour.
-   The surfaces below say it once: inside any of them the ordinary tokens point at the floating ones, so a card or a control needs no rule of its own.
-   The window, the sidebar, the pages, the thread and the composer keep their own colours. A toast floats too: the soft pill at the window's foot, on
-   --float with its edge, never the inverse of the page (a white box on the dark theme). */
 :where(.menu, .modal, .mb-dialog, .cs-dialog, .av-crop, .au-pop, .cb-card, .link-hover, .message-tooltip, .toast) {
   --btn: var(--float-ctl); --btn-edge: var(--float-ctl-edge); --btn-hover: var(--float-ctl-hover); --btn-pressed: var(--float-pressed);
   --key: var(--float-ctl); --key-edge: var(--float-ctl-edge);
@@ -659,14 +500,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   --panel: var(--float); --surface-2: var(--float-ctl); --field: var(--float-ctl);
 }
 .modal { --content: var(--dialog); }
-/* The cards that were a recessed grey of their own (a template's rows, a review's box, a secret's row) and the boxes that had only a line (an app's information and tools)
-   are the card layer with a hairline on a floating surface. */
 :is(.menu, .modal, .mb-dialog, .cs-dialog, .av-crop, .au-pop, .cb-card) :is(.tpl-card, .tpl-alert, .tpr-list, .tpr-box, .secret-row, .au-rows, .handoff-detail, .cs-box) { background: var(--panel); border: 1px solid var(--float-edge); }
 
-/* ---------- menu, toast ---------- */
-/* A menu is only so wide, and never wider than the window: a longer label is cut, with its whole
-   text as a tooltip (ui.ts). Its right edge lines up with its button's, inside the window (placeMenu). A dropdown that
-   stands in a menu's row (the written form of a language) is no menu item: it keeps the settings rows' look and ring. */
 .menu { position: fixed; z-index: 130; min-width: 180px; max-width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-x: hidden; overflow-y: auto; padding: var(--sp-1); border-radius: var(--r-md); background: var(--float); border: 1px solid var(--float-edge); box-shadow: var(--pop); }
 .menu button:where(:not(.lang-variant-sel)) { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--h-menu); padding: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--r-sm); background: transparent; font-size: var(--fs-sm); line-height: calc(var(--h-menu) - 8px); text-align: left; }
 .menu button:where(:not(.lang-variant-sel)):hover { background: var(--hover); }
@@ -675,7 +510,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .menu button:where(:not(.lang-variant-sel)):focus-visible { background: var(--hover); outline: none; }
 :where(:root[data-keys]) .menu button:where(:not(.lang-variant-sel)):focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
 .menu .ck { width: 16px; height: 16px; flex: none; color: var(--accent-text); }
-/* The check stands at the end of a choice, so that the names line up. An action's icon leads; without one it needs no room. */
 .menu .menu-action .ck:empty { display: none; }
 .menu .menu-group-scroll { max-height: min(calc(var(--h-menu) * 7.5), 42vh); overflow-y: auto; overscroll-behavior: contain; }
 .menu .menu-choice-row { display: flex; align-items: center; border-radius: var(--r-sm); }
@@ -690,32 +524,24 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .menu .menu-secondary .i { width: 16px; height: 16px; }
 .menu .ck svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .menu .mt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A face or a mark before the label (mentions): one 20px column, and the item's state quieter on the right. */
 .menu .mlead { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; color: var(--text-3); }
 .menu .mlead .av { --av: 20px !important; }
 .menu .mlead .mono { width: 20px; height: 20px; margin: 0; color: var(--text-2); }
 .menu .mlead .logo-mono[style] { color: var(--brand); }
 .menu .mlead ~ .mtag { flex: none; margin-left: var(--sp-3); font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
-/* The @ menu: 360 px, rows of the menu's own height, a 16 px face or logo, the name with what is wrong with it
-   (「需要登入」) right after it, and what the row is, quietly, at the right edge. */
 .menu .mtrail { flex: none; margin-left: auto; padding-left: var(--sp-3); font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
 .menu .menu-action-detail { min-width: 0; max-width: 56%; overflow: hidden; text-overflow: ellipsis; }
 .menu.team-mentions-menu { width: 360px; }
-/* Every member and app on one list in a menu of a fixed height: seven rows and half of the next, so that the cut row says it scrolls (the scrollbar is hidden, R-UI-62). */
 .menu.menu-scroll { max-height: calc(var(--h-menu) * 7.5 + var(--sp-1) * 2); overflow-y: auto; overscroll-behavior: contain; }
-/* Choices of two lines (the / menu's commands and skills with what they do) under their group's heading: six of them and
-   most of the next, so that the cut row says it scrolls. */
 .menu.menu-scroll.described { max-height: calc(var(--h-row) * 7 + var(--sp-1) * 2); }
 .menu.team-mentions-menu .mt { flex: 0 1 auto; }
 .menu.team-mentions-menu .mlead { width: 16px; height: 16px; }
 .menu.team-mentions-menu .mlead .av { --av: 16px !important; }
 .menu.team-mentions-menu .mlead .mono { width: 16px; height: 16px; }
 .menu.team-mentions-menu .mlead .mono svg { width: 16px; height: 16px; }
-/* A menu whose choices have a detail (a price): the details line up on the right. */
 .menu.detailed { min-width: 340px; }
 .menu .md { flex: none; margin-left: var(--sp-4); font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
 .menu button[aria-checked="true"] .md { color: var(--text-2); }
-/* A menu whose choices say what they do: the name, and a quieter line under it. */
 .menu.described { min-width: 260px; max-width: min(340px, calc(100vw - 16px)); }
 .menu.described button { align-items: flex-start; }
 .menu.described .ck { margin-top: 2px; }
@@ -723,20 +549,15 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .menu .mtd .mt { white-space: normal; }
 .menu .mdesc { font-size: var(--fs-xs); line-height: 1.4; color: var(--text-3); text-wrap: pretty; }
 .menu-head { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-xs); color: var(--text-3); text-align: left; border-bottom: 1px solid var(--line); margin-bottom: var(--sp-1); }
-/* A menu with nothing under its heading (「沒有人在工作」) is the heading alone: no line under it. */
 .menu-head:last-child { border-bottom: 0; margin-bottom: 0; }
 .completion-menu { contain: layout; overflow-anchor: none; }
 .completion-menu button.is-active { background: var(--hover); }
 .completion-menu button:hover:not(.is-active) { background: transparent; }
-/* A skill's or a command's description is one line in the / and @ menus, as on the settings' rows. */
 .completion-menu .mdesc, .completion-menu.is-virtual .mtd .mt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu .msource { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-3); }
-/* An item that does something rather than choose (「重新搜尋麥克風」), after a line under the choices. */
 .menu-sep { height: 1px; margin: var(--sp-1) var(--sp-1); background: var(--line); }
 .menu .menu-action { color: var(--text); }
 .menu .menu-action[aria-disabled="true"] { color: var(--text-3); cursor: default; }
-/* The share card: what the header's share opens is one row whose mark is drawn for
-   it alone, the member's own face twice, the copy standing behind the one that is. Any menu item may carry such a mark (ui.ts `mark`). */
 .menu .mmark { display: inline-flex; flex: none; align-items: center; justify-content: center; }
 .menu.share-card { min-width: 248px; }
 .menu.share-card .menu-action { align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2); }
@@ -744,21 +565,15 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .share-faces > * { position: absolute; }
 .share-faces > :first-child { top: 0; right: 0; opacity: 0.45; }
 .share-faces > :last-child { bottom: 0; left: 0; filter: drop-shadow(1.5px 0 0 var(--menu)) drop-shadow(-1.5px 0 0 var(--menu)) drop-shadow(0 -1.5px 0 var(--menu)); }
-/* The languages: one dropdown that says which are chosen, and a panel of them in which a chosen
-   language with several written forms has them under it. */
 .slist .row-lang .ctl .sel { width: 360px; }
-/* In a narrow settings dialog the label and 360 px do not fit side by side, so the dropdown dropped under its label while the microphone row
-   under it (232 px) stayed beside its own: one card, two layouts. At that width the language row takes the card's shared width too (R-UI-144). */
 @media (max-width: 820px) { .slist .row-lang .ctl .sel { width: 232px; } }
 .menu.lang-panel { width: 340px; max-width: calc(100vw - 24px); padding: var(--sp-1); overflow: hidden; display: flex; flex-direction: column; }
 .lang-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-2) var(--sp-1); }
 .lang-title { font-size: var(--fs-xs); font-weight: var(--weight-semibold); color: var(--text-2); }
 .lang-count { font-size: var(--fs-xs); color: var(--text-3); }
-/* Room above and below the rows, so the keyboard ring of the first or last dropdown is not cut by the list's own edge. */
 .lang-list { overflow-x: hidden; overflow-y: auto; max-height: min(340px, calc(100vh - 140px)); padding-block: var(--sp-1); }
 .menu .lang-item .md { margin-left: var(--sp-3); }
 .menu .lang-item[aria-disabled="true"] { color: var(--text-3); cursor: not-allowed; }
-/* A language row lights across its whole width. Its written-form dropdown stands on that fill (R-UI-165). */
 .lang-row { display: flex; align-items: center; border-radius: var(--r-sm); }
 .lang-row > .lang-item { flex: 1; min-width: 0; }
 .menu .lang-row > .lang-item:hover, .menu .lang-row > .lang-item:focus-visible { background: transparent; }
@@ -771,13 +586,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .window-chrome[data-conversation-caption] ~ .toasts { bottom: max(152px, var(--toast-lift, 0px)); }
 .window-chrome[data-conversation-details] ~ .toasts { right: calc(var(--pa-det) + 20px); }
 .window-chrome[data-conversation-details] ~ .toasts .toast { max-width: min(480px, calc(100vw - var(--pa-det) - 40px)); }
-/* Placed over the composer (ui.ts), a note is no wider than the composer itself. */
 .toasts[style*="--toast-max"] .toast { max-width: min(480px, var(--toast-max)); }
-/* A toast is a soft pill on the floating surface, like the question reminder beside it (R-FLOAT-01): its words, and a button framed by the
-   control fill when it has one, never a box in the inverse of the page. */
 .toast { position: relative; overflow: hidden; pointer-events: auto; display: flex; align-items: center; gap: var(--sp-3); min-height: var(--h-field); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-4); border: 1px solid var(--float-edge); border-radius: var(--r-pill); background: var(--float); color: var(--text); font-size: var(--fs-sm); box-shadow: var(--pop); max-width: min(480px, calc(100vw - 40px)); animation: toast-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .toast:not(:has(.btn)) { padding-right: var(--sp-4); }
-/* The time a toast has left, a hairline along its foot. */
 .toast-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--float-ctl-raised); transform-origin: left; animation: toast-count linear forwards; }
 .toast .btn { border-radius: var(--r-pill); }
 .toast.question-reminder-toast { overflow: visible; min-height: 0; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; box-shadow: none; }
@@ -791,19 +602,13 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .toast > span { min-width: 0; overflow-wrap: anywhere; }
 .toast .btn { flex: none; }
 .main, .modal-body, .menu, .lang-list, .ob-body { scroll-padding-block: 16px; }
-/* The window controls are opaque and fixed over the top of the page: focus scrolls to below them. */
 .main { scroll-padding-top: calc(var(--window-controls-height) + 16px); }
 
-/* ---------- the guide (first run, and from the settings) ---------- */
-/* One card of a designed size in the middle of the window. Each step is one calm centred column: a title with two small slimes floating by it, the choice (tiles in a grid of three), one wide black
-   pill with a round arrow beside it for the way back. No progress bar, no side. A smaller window shrinks the card. */
 .ob { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; height: 100%; min-height: 0; padding: calc(var(--window-controls-height) + var(--sp-4)) var(--sp-5) var(--sp-5); background: var(--side); }
-/* The guide's window is the card itself (guide-window.ts): no gutter, frame or way to make it larger. */
 :root[data-window-fixed] .ob { padding: var(--window-controls-height) 0 0; background: var(--content); }
 :root[data-window-fixed] .ob-card { border: 0; border-radius: 0; box-shadow: none; }
 :root[data-window-fixed] :is([data-window-action="maximize"], [data-window-resize]) { display: none; }
 .ob-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); width: min(1080px, 100%); height: min(720px, 100%); min-height: 0; overflow: hidden; border: 1px solid var(--edge-rim); border-radius: var(--r-lg); background: var(--content); box-shadow: var(--pop); }
-/* A choice opened in the guide dims the whole window like every dialog, the caption strip with it (R-UI-141): the card alone would leave the strip bright over the dim. */
 .ob .cs-scrim { position: fixed; }
 .ob-pane { display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
 .ob-body { overflow-x: hidden; overflow-y: auto; padding: calc(var(--sp-6) + var(--sp-2)) var(--sp-6) var(--sp-5); }
@@ -811,21 +616,15 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .ob-col > h2 { margin: 0; font: 500 30px/1.3 var(--display); text-align: center; text-wrap: balance; }
 .ob-col > h2:focus { outline: none; }
 .ob[data-step="abilities"] .ob-col { width: min(100%, 560px); }
-/* The two stores are wide enough for three tiles of one row each. */
 .ob:is([data-step="tools"], [data-step="services"]) .ob-col { width: min(100%, 900px); }
-/* The welcome is short: it stands in the middle of the card, its emblem over its name and an ask it answers. */
 .ob[data-step="welcome"] .ob-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; padding-top: var(--sp-4); }
 .ob[data-step="welcome"] .ob-col { justify-items: center; width: min(100%, 440px); text-align: center; }
 .ob[data-step="welcome"] .ob-col > h2 { margin-top: var(--sp-3); font-size: 40px; }
-/* Raphael's wordmark (public/brand/wordmark.svg, 425.3 × 120), one for every language, in the text's own colour. */
 .ob-col > h2.ob-wordmark { display: flex; justify-content: center; }
 .ob-wm { display: block; flex: none; width: 300px; max-width: 100%; height: 85px; background: currentColor; -webkit-mask: url(/brand/wordmark.svg) center / contain no-repeat; mask: url(/brand/wordmark.svg) center / contain no-repeat; }
 .ob-wordmark > .ob-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ob-emblem { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; height: 125px; }
 .ob-emblem canvas { display: block; }
-/* What the team can do, typed: an ask appears a letter at a time with a caret, its answer (告。…)
-   fades in under it in a quieter grey, then the ask is deleted and the next one typed. Both lines keep their height, so
-   nothing under them moves. A reader hears one sentence instead (.ob-sr). */
 .ob-demo { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-2); width: 100%; margin-top: var(--sp-4); }
 .ob-demo-ask { display: flex; align-items: center; justify-content: center; min-height: 1.6em; margin: 0; font: 500 var(--fs-lg)/1.6 var(--voice, var(--ui)); color: var(--text); white-space: nowrap; }
 .ob-caret { display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; border-radius: 1px; background: var(--text); }
@@ -836,64 +635,40 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 @media (prefers-reduced-motion: reduce) { .ob-demo-reply { opacity: 1; transition: none; } .ob-caret { display: none; } }
 .ob-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
 .ob-main { margin-top: var(--sp-5); }
-/* The first slime: its face large in the middle, its name under it in the guide's own pill field, and the members' slime
-   picker under that (slime.css), stood in the column with only the popover's chrome taken off, as 新增角色 stands it. */
 .ob[data-step="slime"] .ob-col { width: min(100%, 520px); }
 .ob-first { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-3); margin-top: var(--sp-4); }
 .ob-first-face { display: flex; align-items: center; justify-content: center; height: 112px; }
 .ob-find.ob-first-name { width: 100%; margin-bottom: 0; }
 .ob-first-name .field input { text-align: center; }
 .ob .menu.mb-avpop.ob-first-picker:has(.mb-slime-tabs) { position: static; z-index: auto; max-height: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-/* The language at the card's top left, a quiet pill: a globe, its own name, a chevron. */
 .ob-lang { position: absolute; top: var(--sp-4); left: var(--sp-4); z-index: 2; }
 .lang-btn.btn { gap: 6px; min-height: var(--h-ctl-sm); padding: 0 var(--sp-2) 0 calc(var(--sp-2) + 2px); border: 0; border-radius: var(--r-pill); background: transparent; font-size: var(--fs-xs); color: var(--text-2); }
 .lang-btn.btn:hover:not(:disabled), .lang-btn.btn[aria-expanded="true"] { background: var(--hover); color: var(--text); }
 .lang-btn .i { width: 16px; height: 16px; }
-/* The picker: a search field once there are many languages, then each language in its own script, its English name quiet. */
 .lang-menu { min-width: 220px; max-height: min(420px, 70vh); overflow-y: auto; }
 .lang-search { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-1) var(--sp-1) var(--sp-2); padding: 0 var(--sp-2); height: var(--h-ctl-sm); border-radius: var(--r-sm); background: var(--surface-2); color: var(--text-3); }
 .lang-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: var(--fs-sm); color: var(--text); }
 .lang-search .i { width: 16px; height: 16px; }
 :where(:root[data-keys]) .lang-search:focus-within { box-shadow: inset 0 0 0 2px var(--focus); }
 .lang-none { margin: 0; padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); color: var(--text-3); }
-/* Under a step: two round buttons together in the middle, the way back at the left and the way on at the right, each a
-   filled triangle that points where it goes (one row, not two worded pills at the row's ends).
-   The pair stands in the same place on every step. The welcome keeps its one wide pill in the middle, and a rerun's
-   welcome a round × before it. The grid fades out over the foot. */
 .ob-foot { --ob-pill: 44px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; padding: var(--sp-3) var(--sp-6) var(--sp-5); }
 .ob-foot::before { content: ""; position: absolute; inset: auto 0 100% 0; height: 28px; background: linear-gradient(to bottom, color-mix(in srgb, var(--content) 0%, transparent), var(--content)); pointer-events: none; }
-/* The guide keeps its own tall pills, the one exception to the shared button height. */
 .ob-foot .ob-actions { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: var(--sp-2); width: min(100%, 360px); }
 .ob-foot .btn { min-height: var(--ob-pill); border-radius: 999px; font-size: var(--fs-md); }
-/* The welcome's one pill fills its row. */
 .ob-foot .ob-actions:not(.ob-pair) .btn.pri { flex: 1 1 0; min-width: 0; }
-/* A step's pair: two circles side by side, as wide together as they are, so the foot centres them. Each
-   takes its surface and its ink from its own variables, in every state, and has no edge. */
 .ob-foot .ob-pair { --ob-round: 48px; justify-content: center; align-items: center; gap: var(--sp-3); width: auto; }
 .ob-foot .ob-pair .btn.icon.ob-go { flex: none; width: var(--ob-round); height: var(--ob-round); min-height: var(--ob-round); border-color: transparent; border-radius: 50%; background: var(--ob-fill); color: var(--ob-ink); }
 .ob-foot .ob-pair .btn.icon.ob-go:hover:not(:disabled) { border-color: transparent; background: var(--ob-fill-over); color: var(--ob-ink); }
 .ob-foot .ob-pair .btn.icon.ob-go:active:not(:disabled) { border-color: transparent; background: var(--ob-fill-down); color: var(--ob-ink); }
-/* The way back is on a quiet grey, one step lighter under the pointer; the way on is the solid accent, a circle of ink. */
 .ob-foot .ob-pair .ob-go { --ob-fill: var(--accent); --ob-fill-over: var(--accent-hover); --ob-fill-down: var(--accent-pressed); --ob-ink: var(--on-accent); }
 .ob-foot .ob-pair .btn.icon.ob-go svg.i { width: 20px; height: 20px; }
-/* The triangle is the app's own play drawing, filled for the way forward. The drawing's box stays in the
-   middle of its circle; the triangle is moved inside the box toward its point (1.5 of the box's 24 units), since a
-   triangle's weight sits away from its point and it would look pushed back otherwise. */
 .ob-foot .ob-pair .ob-tri svg.i { fill: currentColor; }
 .ob-foot .ob-pair .ob-tri svg.i path { transform: translateX(1.5px); }
-/* The team's characters float by a step's title, each where screens.ts puts it: they take no room, and a narrow card
-   drops them. */
 .ob-floaters { position: relative; height: 0; pointer-events: none; }
 .ob-fl { position: absolute; display: block; pointer-events: auto; }
-/* Every choice is a store of tiles, three to a row where they fit, each one row as
-   a store's app is:
-   the mark in a soft square, the name over one quiet line that ends in … rather than wrapping, and on the right the
-   control, then the check of a tile that is on. A tile that is a button is pressed whole; a wide one spans its row while
-   a key or an address is typed in it. */
 .ob-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(256px, 1fr)); gap: var(--sp-2); }
 .ob-tile { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; column-gap: var(--sp-3); min-width: 0; min-height: 60px; padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); color: var(--text); font: inherit; text-align: left; }
 .ob-tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-/* No light edge in the dark theme: a chosen tile there is a lifted fill with its tick. */
 :root[data-theme="dark"] .ob-tile.on { border-color: transparent; box-shadow: none; background: var(--surface-2); }
 button.ob-tile { cursor: pointer; }
 button.ob-tile:hover:not(:disabled) { background: var(--hover); }
@@ -901,47 +676,37 @@ button.ob-tile:disabled { opacity: 0.55; cursor: default; }
 .ob-tile.wide { grid-column: 1 / -1; }
 .ob-tick { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 6px; background: var(--accent); color: var(--on-accent); }
 .ob-tick svg.i { width: 16px; height: 16px; }
-/* Every mark in the same soft square at the same size, so a heavy one (OpenRouter's) weighs as much as a light one. */
 .ob-ic { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 6%, transparent); }
 .ob-ic .mono.md { width: 20px; height: 20px; font-size: var(--fs-md); }
 .ob-ic .mono .i, .ob-ic .mono svg { width: 20px; height: 20px; }
 .ob-tx { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; min-width: 0; }
 .ob-tx .nm { font-size: var(--fs-md); font-weight: var(--weight-medium); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ob-tx .ds { color: var(--text-2); font-size: var(--fs-sm); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A status wraps inside its tile in every language. */
 .ob-tx .ds:has(> .st) { white-space: normal; }
 .ob-tx .ds .st { display: flex; align-items: flex-start; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .ob-tx .ds .st > .dot { flex: none; margin-top: 0.45em; }
-/* A wide tile has room to say more: its line wraps (Composio's way to its key, an address's example). */
 .ob-tile.wide .ds { white-space: normal; overflow-wrap: anywhere; }
 .ob-ctl { display: inline-flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); min-width: 0; }
 .ob-ctl:empty { display: none; }
-/* A key or an address being typed: the name and its line on top, the fields and buttons under them from the line's
-   left edge, the fields sharing what the row has. */
 .ob-tile.entry { grid-template-columns: 36px minmax(0, 1fr); align-items: start; row-gap: var(--sp-3); padding-block: var(--sp-3); }
 .ob-tile.entry > .ob-ctl { grid-column: 2; justify-content: flex-start; flex-wrap: wrap; }
 .ob-tile.entry .field { flex: 1 1 200px; min-width: 0; max-width: 360px; }
-/* What pressing a sign-in tile does, on its right as a store's 「取得」: a word in a pill, not a second button. */
 .ob-get { display: inline-flex; align-items: center; height: var(--h-ctl-sm); padding: 0 var(--sp-3); border-radius: var(--r-pill); background: var(--hover); font-size: var(--fs-sm); font-weight: var(--weight-medium); color: var(--text); white-space: nowrap; }
 button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
-/* Composio before its key: one card across the step, above the apps that need none. */
 .ob-composio { margin-bottom: var(--sp-4); }
 .ob-composio > .ob-tile { min-height: 68px; }
 .ob-composio > .ob-alert { margin-top: var(--sp-2); }
 .ob-find { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; margin-bottom: var(--sp-4); }
 .ob-find .field { width: min(100%, 340px); height: 40px; padding: 0 var(--sp-4); gap: var(--sp-2); border-color: transparent; border-radius: 999px; background: var(--hover); font-size: var(--fs-md); }
 .ob-find .field input { font-size: var(--fs-md); }
-/* A search field shows its frame only while keys move the focus (focus-rings.test). */
 :root[data-keys] .ob-find .field:focus-within { border-color: var(--btn-edge); }
 .ob-alert { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); font-size: var(--fs-sm); }
-/* A refusal may be long (Composio's names its menu): it wraps in the column instead of running out of it. */
 .ob-alert > .st { display: flex; align-items: flex-start; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .ob-alert > .st > .dot { flex: none; margin-top: 0.45em; }
 .ob-grid > .ob-alert { grid-column: 1 / -1; margin-top: 0; }
 .ob-section { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--fs-xs); font-weight: var(--weight-semibold); color: var(--text-3); letter-spacing: 0.02em; }
 :is(.ob-main, [data-ob-tools], [data-ob-services-list]) > .ob-section:first-child { margin-top: 0; }
 .ob-state { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 72px; margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
-/* The abilities are the same rows and dialogs as Settings › 工具; the section's own heading is the step's title here. */
 .ob .svc > h2 { display: none; }
 .dot.busy { background: var(--accent); animation: ob-pulse 1.2s ease-in-out infinite; }
 @keyframes ob-pulse { 50% { opacity: 0.35; } }
@@ -949,7 +714,6 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
 @media (max-width: 640px) {
   .ob-floaters { display: none; }
 }
-/* Short windows (the smallest is 720 x 480) give the card less air. */
 @media (max-height: 600px) {
   .ob { padding-block: calc(var(--window-controls-height) + var(--sp-2)) var(--sp-3); }
   .ob-col > h2 { font-size: 28px; }
@@ -958,7 +722,6 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
   .ob-foot { padding-block: var(--sp-2) var(--sp-3); }
 }
 
-/* Wide, tall windows give the same focused pages more readable space. */
 @media (min-width: 1440px) and (min-height: 800px) {
   .side { padding: var(--sp-2) var(--sp-3) var(--sp-4); }
   .side .nav { min-height: 44px; padding: var(--sp-2) var(--sp-3); font-size: var(--fs-md); }
@@ -980,7 +743,6 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
   .mis { font-size: var(--fs-md); }
 }
 
-/* Short windows keep every card open and scroll through the same page. */
 @media (max-height: 700px), (max-width: 960px) and (max-height: 820px) {
   .stage { min-height: 100px; grid-template-columns: 84px minmax(0, 1fr); gap: var(--sp-3); padding-bottom: var(--sp-3); }
   .stage canvas.emb { width: 84px !important; height: 84px !important; }
@@ -991,7 +753,6 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
   .sgroup { margin-top: var(--sp-5); }
 }
 
-/* ---------- motion: only where something changes (ui.ts, the design's table) ---------- */
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes row-in { from { opacity: 0; transform: translateY(4px); } }
 @keyframes scrim-in { from { opacity: 0; } }
@@ -1003,10 +764,8 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
 @keyframes tint { from { background-color: var(--accent-soft); box-shadow: calc(-1 * var(--slist-pad, 0px)) 0 0 var(--accent-soft), var(--slist-pad, 0px) 0 0 var(--accent-soft); } }
 @keyframes toast-in { from { opacity: 0; transform: translateX(24px); } }
 @keyframes toast-count { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-/* A page that comes on screen: it fades in and rises 6 px. So does the tab the settings change to. */
 .main > [data-page]:not([hidden]) { animation: page-in 0.18s ease-out backwards; }
 .modal-body.pane-in { animation: page-in 0.18s ease-out backwards; }
-/* The rows of a list drawn fresh come in 25 ms apart, the last at most 300 ms after the first. */
 [data-stagger]:not(.again) > * { animation: row-in 0.2s ease-out backwards; }
 [data-stagger]:not(.again) > :nth-child(2) { animation-delay: 25ms; }
 [data-stagger]:not(.again) > :nth-child(3) { animation-delay: 50ms; }
@@ -1020,12 +779,10 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
 [data-stagger]:not(.again) > :nth-child(11) { animation-delay: 250ms; }
 [data-stagger]:not(.again) > :nth-child(12) { animation-delay: 275ms; }
 [data-stagger]:not(.again) > :nth-child(n+13) { animation-delay: 300ms; }
-/* The settings, and a dialog over them: the dimming fades and the panel grows from 96 %; out, the same in reverse and quicker. */
 .modal-scrim:not([hidden]) { animation: scrim-in 0.2s ease-out; }
 .modal-scrim:not([hidden]) > .modal { animation: dialog-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .modal-scrim.leaving { animation: scrim-out 0.14s ease-in forwards; pointer-events: none; }
 .modal-scrim.leaving > .modal { animation: dialog-out 0.14s ease-in forwards; }
-/* A switch that was just turned slides there, and its row is tinted for a moment. */
 .tg.flip[aria-checked="true"]::after { animation: tg-on 0.16s ease; }
 .tg.flip[aria-checked="false"]::after { animation: tg-off 0.16s ease; }
 .tinted { animation: tint 0.16s ease-out; }
@@ -1035,23 +792,11 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
   .toast-bar { display: none; }
 }
 
-/* Custom icon controls share the same interaction policy as iconButton. */
-/* Window controls use caption hover surfaces. */
 :is(.btn.icon, .cmp-attach, .cmp-voice, .mp-star, .chip-x):is(:hover, :active) { background: transparent; color: var(--text); filter: none; }
 :is(.btn.icon, .cmp-attach, .cmp-voice, .mp-star, .chip-x):is([aria-pressed="true"], [aria-expanded="true"], [aria-selected="true"]):not(:disabled) { background: transparent; color: var(--accent-icon); }
 :is(.btn.icon, .cmp-attach, .cmp-voice, .mp-star, .chip-x):active:not(:disabled) { background: transparent; color: color-mix(in srgb, var(--text) 85%, transparent); }
-/* No row, list item or card draws a ⋯: a right click on it, or Shift+F10 and the Menu key,
-   opens its menu (context-menu.ts presses the button, which stays in the page for that). A message keeps its ⋯ beside the
-   bubble; a dialog's or the computer's header keeps its own. */
 :is([data-member-more], [data-group-more], [data-conversation-more], [data-room-more], [data-room-menu], [data-panel-task-menu], [data-det="routine-menu"], [data-dlg="routine-menu"], [data-res="skill-menu"], [data-res="command-menu"], [data-act="key-menu"], [data-vault="menu"], [data-act="word-menu"], [data-act="history-menu"], [data-act="computer-menu"], [data-au="event-more"], [data-msg="user-menu"])[data-overflow]:not(.modal-scrim [data-overflow]) { display: none; }
-/* Settings keep their ⋯ beside what they act on: an account's sign-out, a key's removal, a rule's menu. */
-/* The round edge buttons: the panel's back, settings and close, the icons of a conversation's
-   header, a dialog's close and the composer's attach are an icon in a soft round button, a little lighter under the
-   pointer. Small actions beside a message or inside a bar stay bare icons; the sidebar's search and plus
-   are the same buttons (sidebar.css). So are the member page's way back and its cover's change icon, which stand on a
-   picture and need the solid surface in every state. */
 :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon, .page-agent .cmp-bar .btn.cmp-attach { flex: none; width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; border-color: transparent; border-radius: var(--r-pill); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--edge-rim); color: var(--text-2); }
-/* The composer's + stands inside the composer, whose edge it shares: a fill, no rim of its own. */
 .page-agent .cmp-bar .btn.cmp-attach { width: 32px; min-width: 32px; height: 32px; min-height: 32px; box-shadow: none; }
 :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon:is(:hover, [aria-expanded="true"]):not(:disabled), .page-agent .cmp-bar .btn.cmp-attach:is(:hover, [aria-expanded="true"]):not(:disabled) { border-color: transparent; background: var(--hover); color: var(--text); }
 :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon:active:not(:disabled), .page-agent .cmp-bar .btn.cmp-attach:active:not(:disabled) { background: var(--pressed); color: var(--text); }
@@ -1067,11 +812,9 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
 :where(:root[data-keys]) .side .nav:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .window-controls .window-button:focus-visible { outline-offset: -3px; }
 
-/* The member page's round navigation control, shared by every back button. */
 .btn.icon.close-button, .btn.icon.back-button { flex: none; width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; border-color: transparent; border-radius: var(--r-pill); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--edge-rim); color: var(--text-2); }
 .btn.icon:is(.back-button, .close-button):hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .btn.icon:is(.back-button, .close-button):active:not(:disabled) { background: var(--pressed); color: var(--text); }
-/* The plain way back beside a title is only a chevron: its own states draw nothing, and it takes its title's colour. */
 .btn.icon.back-button.back-link, .btn.icon.back-button.back-link:is(:hover, :active):not(:disabled) { border-color: transparent; background: transparent; box-shadow: none; }
 .btn.icon:is(.back-button, .close-button) .i { width: 18px; height: 18px; }
 :root[data-keys] .btn.icon.back-button:focus-visible,

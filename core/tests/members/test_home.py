@@ -1,5 +1,3 @@
-"""The calendar's projection (`home.overview`) aggregates existing records without changing read state or storage."""
-
 import pytest
 import asyncio
 import json
@@ -27,7 +25,6 @@ async def test_empty_overview_has_no_connector_and_asks_no_other_service(home, r
     before = rig.conn.total_changes
     value = await rig.call("home.overview")
     assert value["today"] == value["reports"] == value["calendar"] == []
-    # What only Home read is gone: no usage, dictation, report, health, activity or model-written line.
     assert not {"usage", "dictation", "report", "today_plan", "health", "activity"} & value.keys()
     assert rig.conn.total_changes == before
 
@@ -294,7 +291,7 @@ async def test_today_keeps_recorded_runs_of_a_paused_or_exhausted_routine(home, 
 
 async def test_audited_hourly_calendar_uses_saved_phase_and_recorded_past(home, rig):
     hour = 3_600_000
-    rig.wall.now -= 42 * 60_000  # Created at 08:17, first run at 09:17.
+    rig.wall.now -= 42 * 60_000
     created = rig.wall.now
     routine = (await rig.call("routines.create", {"member_id": 0, "title": "Review", "prompt": "Review",
         "schedule": {"kind": "every", "hours": 1}}))["routine"]

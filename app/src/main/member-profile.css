@@ -1,4 +1,3 @@
-/* The cards and rows of the skill and command editor (member-profile-resources.ts) and the small dialogs of the members. */
 .mp-label.mb-frow, .mp-label { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-2); margin: 0; min-width: 0; font-size: var(--fs-xs); }
 .mp-label > span:first-child { color: var(--text-2); width: auto; flex: initial; }
 .mp-label .mb-fin { width: 100%; min-width: 0; }

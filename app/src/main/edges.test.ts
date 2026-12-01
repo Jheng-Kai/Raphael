@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 
-// R-UI-162: what stands apart from the page on its own wears a hairline a shade above its fill; a fill inside another surface wears none.
 const read = (file: string): string => readFileSync(join(__dirname, file), "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
 const styles = read("styles.css");
 const block = (opener: RegExp): string => {
@@ -15,7 +14,6 @@ const block = (opener: RegExp): string => {
 const light = block(/^:root\s*\{/m);
 const dark = block(/^:root\[data-theme="dark"\]\s*\{/m);
 const token = (body: string, name: string): string | undefined => new RegExp(`--${name}:\\s*([^;]+);`).exec(body)?.[1]?.trim();
-/** Every declaration the stylesheet gives `selector` in rules of its own, in order. */
 const rule = (css: string, selector: string): string => {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const bodies = [...css.matchAll(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`, "g"))].map(match => match[1]!);

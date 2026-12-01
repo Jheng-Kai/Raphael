@@ -1,5 +1,3 @@
-"""Migration 84: a routine's precheck, the hash it last saw and when a run was last skipped (R-ROUTINE-10)."""
-
 from raphael_core.brain import db
 
 
