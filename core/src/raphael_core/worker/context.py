@@ -749,9 +749,13 @@ def sanitize_tool_pairs(messages: Sequence[dict[str, Any]]) -> list[dict[str, An
 
 def _transcript(middle: Sequence[dict[str, Any]], calls: dict[str, tuple[str, str]]) -> str:
     """The rounds as the summariser reads them: as text, bounded, with no credentials and no tag of ours."""
+    from .loop import is_harness_user_message
+
     parts = []
     for message in middle:
         role, content = message.get("role"), message.get("content")
+        if is_harness_user_message(message):
+            role = "app"
         if role == "tool":
             name = calls.get(message.get("tool_call_id"), ("tool", ""))[0]
             ok, body, footer = _unwrapped(content)

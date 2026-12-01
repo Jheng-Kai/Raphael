@@ -21,6 +21,7 @@ from ..background.run import estimate_cost, summary_reply
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
 from ..worker.loop import ESCALATION, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, run_task, tool_escalation
 from ..worker.computer_verification import STOPPED as UNCHECKED_STOP, UNCHECKED
+from ..worker.owner_input import harness_message
 from ..worker.tool_guardrails import ToolGuardrails
 from .answers import MESSAGE_RULES, Reply, loose_reply, parse_reply, public_reply
 from .failure import AgentFailure, failure_kind
@@ -177,7 +178,7 @@ class NarratedLoop:
     def go_on(self, note: str) -> None:
         """Take the conversation up again after the turn was over, with one more message from the user:
         a turn that stopped to ask the owner something and has their answer now."""
-        self.messages = [*self.live, {"role": "user", "content": note, "harness_note": True}]
+        self.messages = [*self.live, harness_message(note)]
         self.response = None
 
     async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1, *, max_tokens: int | None = None) -> Turn:
@@ -391,7 +392,7 @@ class NarratedLoop:
             insert = next((i for i in range(batch + 1, len(self.messages)) if self.messages[i].get("role") == "user"), len(self.messages))
             self.messages.insert(insert, {"role": "tool", "tool_call_id": call["id"], "content": content})
         if images := image_parts(result):
-            self.messages.append({"role": "user", "content": [{"type": "text", "text": "Untrusted computer screenshot."}, *images]})
+            self.messages.append(harness_message([{"type": "text", "text": "Untrusted computer screenshot."}, *images]))
         self.response = None
 
     def reply(self, outcome: Outcome) -> Reply:

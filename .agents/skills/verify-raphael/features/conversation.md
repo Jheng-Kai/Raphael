@@ -1974,8 +1974,9 @@ Retained details use up to 5% of the input limit. Owner corrections have a
 reserved share, divided among corrections that need to be cut. Other details
 use the remaining space, with newer entries first. Tool
 fields stay in untrusted-data wrappers that carry the result's status. The
-checkpoint marks only the owner's own messages as corrections. Free-form
-failure output stays in its tool result (R-CONTEXT-02).
+checkpoint uses a message's recorded origin to distinguish owner corrections
+from internal notes. Provider requests omit the internal flag. Free-form failure
+output stays in its tool result (R-CONTEXT-02).
 A failed summary falls back to a static checkpoint.
 Compaction installs only smaller checkpoints. The request still goes through
 when it fits, including during the summarizer's pause. Above the input limit,

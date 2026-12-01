@@ -233,7 +233,7 @@ class Worker:
         if type(task_id) is not int or not _owner_words(text) or (ticket is not None and type(ticket) is not int):
             raise invalid_params("invalid owner input")
         inbox = self._owner_inputs.get(task_id)
-        return {"accepted": bool(inbox and inbox.add(text, ticket=ticket))}
+        return {"accepted": bool(inbox and inbox.add(text, ticket=ticket, harness_note=params.get("harness_note") is True))}
 
     async def _withdraw(self, params: dict) -> dict:
         task_id, ticket = params.get("task_id"), params.get("ticket")

@@ -1626,16 +1626,17 @@ class AgentService:
                        attachments=attachments,
                        resumption=Resumption(turn_id, (), frozenset(), computer_switched=target))
 
-    async def _steer_scope(self, scope, text):
+    async def _steer_scope(self, scope, text, *, harness_note=False):
+        options = {"harness_note": True} if harness_note else {}
         active = self._owner_loops.get(scope)
         if active and (origin := self._history.get(active.owner_turn_id)) is not None and origin.status not in ("running", "confirm"):
             self._owner_loops.pop(scope, None)
             active = None
         if active and not active.owner_input.closed:
-            if await active.steer(text) if isinstance(active, CliLoop) else active.owner_input.add(text):
+            if await active.steer(text, **options) if isinstance(active, CliLoop) else active.owner_input.add(text, **options):
                 return True
         steer = getattr(self._background, "steer", None)
-        return bool(steer is not None and await steer(*scope, text))
+        return bool(steer is not None and await steer(*scope, text, **options))
 
     async def computer_view_problem(self, member, conversation, transport, problem):
         recovery = ("Check whether your Chrome tab still exists and reopen it if needed." if transport == "host" else
@@ -1645,6 +1646,7 @@ class AgentService:
             f"[Internal note from the app, not from the owner or an approval. "
             f"The Computer panel could not {problem}. {recovery} "
             "Continue the current task if possible. If you cannot recover, tell the owner in your own words.]",
+            harness_note=True,
         )
 
     async def _queue_ask(self, ask):

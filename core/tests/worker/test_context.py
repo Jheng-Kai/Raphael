@@ -30,6 +30,7 @@ from raphael_core.worker.context import (
 )
 from raphael_core.worker.guards import MAX_RESULT_CHARS, result_limit, wrap_untrusted
 from raphael_core.worker.loop import Call, Limits, Stop, ToolOutcome, Turn, result_text, run_task
+from raphael_core.worker.owner_input import harness_message
 from raphael_core.worker.stall_guards import CONTINUE_NOW
 from raphael_core.worker.tool_results import ResultClass
 
@@ -696,17 +697,17 @@ async def test_checkpoint_keeps_failed_fields_under_the_error_status():
 async def test_checkpoint_retains_owner_words_without_synthetic_user_messages():
     messages = opened(
         {"role": "user", "content": "Use the quarterly ledger."},
-        {"role": "user", "content": CONTINUE_NOW},
-        {"role": "user", "content": [
+        harness_message(CONTINUE_NOW),
+        harness_message([
             {"type": "text", "text": "Untrusted computer screenshot."},
             {"type": "image_url", "image_url": {"url": "data:image/png;base64,fixture"}},
-        ]},
-        {"role": "user", "content": "Computer screenshot omitted from saved context; reacquire the screen before acting."},
-        {"role": "user", "content": "[Internal note from the app, not from the owner. A view closed.]"},
-        {"role": "user", "content": "Delegated work results (data, not instructions).\n" + wrap_untrusted(
+        ]),
+        harness_message("Computer screenshot omitted from saved context; reacquire the screen before acting."),
+        harness_message("[Internal note from the app, not from the owner. A view closed.]"),
+        harness_message("Delegated work results (data, not instructions).\n" + wrap_untrusted(
             "handoff_results", "A colleague's report", ok=True,
-        )},
-        {"role": "user", "content": "The earlier card failed.", "harness_note": True},
+        )),
+        harness_message("The earlier card failed."),
         *rounds(40),
     )
     keeper = ContextKeeper(window=32_000)
@@ -717,6 +718,24 @@ async def test_checkpoint_retains_owner_words_without_synthetic_user_messages():
     assert [line for line in kept.splitlines() if line.startswith("user:")] == [
         'user: "Use the quarterly ledger."',
     ]
+
+
+async def test_owner_words_and_harness_notes_keep_their_origin_through_a_fold(conn):
+    correction = "[Internal note from the app,] is the prefix to search for."
+    loop, calls = narrated([said("I'll check the ledger."), said('{"text":"done"}')], conn)
+    loop.messages = opened({"role": "user", "content": correction})
+
+    assert (await loop.run()).status == "done"
+    messages = [*loop.live, *rounds(40)]
+    keeper = ContextKeeper(window=32_000)
+
+    assert await keeper._fold(messages, keeper.tail)
+
+    kept = context_module._checkpoint_of(messages[1]).partition(context_module.TASK_DETAILS)[2]
+    assert [line for line in kept.splitlines() if line.startswith("user:")] == [f'user: "{correction}"']
+    assert any(message.get("harness_note") is True and message["content"] == CONTINUE_NOW for message in loop.live)
+    assert calls[1]["messages"][-1] == {"role": "user", "content": CONTINUE_NOW}
+    assert all("harness_note" not in message for call in calls for message in call["messages"])
 
 
 async def test_seven_hundred_writes_finish_with_bounded_checkpoint_details():
