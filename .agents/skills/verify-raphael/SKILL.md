@@ -270,7 +270,7 @@ core Python with `RAPHAEL_CORE_PYTHON` and sign in once:
 ```powershell
 $env:PYTHONPATH = (Resolve-Path ../core/src).Path
 & $env:RAPHAEL_CORE_PYTHON -m raphael_core.evaluate.harness_live sign-in
-npm.cmd run verify -- --harness-live --harness-model '@chatgpt:gpt-6-sol?effort=low'
+npm.cmd run verify -- --harness-live --harness-model '@chatgpt:gpt-6-sol?effort=medium'
 ```
 
 Omit `--harness-model` to use `DEFAULT_MODEL` in `evaluate/harness_live.py`. This standalone
@@ -282,10 +282,21 @@ their own gates. CI and signed-out runs exit nonzero before any inference.
 Each run saves `scorecard.json` and `scorecard.md` in
 `core/.live/chatgpt-plan/runs/run-*/`. It lists Guardian cells awaiting a driver and
 scores each executed cell. First visible text comes from core reply or progress
-notifications. Recoveries are successful tool calls after an error for the same tool
-and scope. Compactions count distinct checkpoints sent to the provider. Turns count
-model requests, including retries and safety decisions, up to the Guardian hard cap.
-The limits in `evaluate/harness_thresholds.json` fail the command and name each miss.
+notifications; first activity is the time from each owner send to the next turn,
+progress, member, report or room notification. Errors are failed tool calls other than
+refusals and calls not made; a recovery is a success of the same tool and scope within
+the next three calls of that member there. Steady cache is the cached share of input
+from the third request of each conversation on, summed over the run. Repeats are runs
+of three identical calls with identical results in one turn, and wrong answerers are
+questions a member answered that only the owner or the delegating member may answer.
+Cost is tokens per passing scenario, since the plan bills no money. Compactions count
+distinct checkpoints sent to the provider. Turns count model requests, including
+retries and safety decisions, up to the Guardian hard cap. The limits in
+`evaluate/harness_thresholds.json` (the release thresholds of the harness standard)
+fail the command and name each miss; a steady cache 20 points below the last
+scorecard's, or tokens per passing scenario 25% above it, is a miss whose reason the
+release pull request gives. Thresholds the run cannot measure are listed there under
+`not_measured` with the reason, and every scorecard prints them as not measured.
 
 Use the PR template to record rule IDs, commands/exits, look/judge/live artifacts,
 images inspected and all incomplete/native acceptance. Never infer deployed or native
