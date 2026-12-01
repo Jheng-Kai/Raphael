@@ -125,6 +125,11 @@ class SpendTracker:
                     "UPDATE pending_spend SET receipt = ? WHERE request_id = ? AND receipt IS NULL",
                     (json.dumps(charge), request_id),
                 )
+                if self._conn.execute(
+                    "SELECT 1 FROM pending_spend WHERE request_id = ?", (request_id,),
+                ).fetchone() is None:
+                    self._insert(self._now_ms(), request_id, charge)
+                    return
             self._post_pending(request_id)
             return
         with self._conn:

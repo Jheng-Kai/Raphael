@@ -199,6 +199,26 @@ def test_a_failing_pending_write_does_not_stop_the_call_and_the_charge_is_still_
     assert rows(conn) == [("agent", "fake/model", 0.25, 0, 0)] and ledger.total == 0.25
 
 
+def test_a_charge_whose_pending_row_was_removed_by_another_start_is_still_recorded(conn, spend):
+    ledger = Ledger(spend)
+    request_id = ledger.begin("fake/model", 0.02)
+    ledger.sent(request_id)
+    conn.execute("DELETE FROM pending_spend WHERE request_id = ?", (request_id,))
+    ledger.add(model="fake/model", cost_usd=0.25, request_id=request_id)
+    assert rows(conn) == [("agent", "fake/model", 0.25, 0, 0)]
+    assert conn.execute("SELECT request_id FROM spend").fetchone()[0] == request_id
+
+
+def test_a_charge_that_another_start_already_reconciled_is_not_charged_twice(conn, spend):
+    ledger = Ledger(spend)
+    request_id = ledger.begin("fake/model", 0.02)
+    ledger.sent(request_id)
+    SpendTracker(conn, now_ms=lambda: 1_000).reconcile()
+    assert rows(conn) == [("agent", "fake/model", 0.02, 0, 0)]
+    ledger.add(model="fake/model", cost_usd=0.25, request_id=request_id)
+    assert rows(conn) == [("agent", "fake/model", 0.02, 0, 0)]
+
+
 class Silent:
     def __init__(self):
         self.started = asyncio.Event()
