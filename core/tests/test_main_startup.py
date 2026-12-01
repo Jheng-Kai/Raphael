@@ -302,6 +302,20 @@ def test_a_background_worker_trusts_the_system_certificates_too(monkeypatch):
     assert events == ["trust", "worker"]
 
 
+def test_the_core_writes_its_log_in_utf8_whatever_the_system_code_page(tmp_path, monkeypatch):
+    from raphael_core.worker import runner
+
+    log = tmp_path / "stderr.txt"
+    with open(log, "w", encoding="cp950", newline="") as stderr:
+        monkeypatch.setattr(entry.sys, "stderr", stderr)
+        monkeypatch.setattr(entry.faulthandler, "enable", lambda **kwargs: None)
+        monkeypatch.setattr(entry, "trust_the_system_certificates", lambda: None)
+        monkeypatch.setattr(runner, "main", lambda: print("OSError: 目錄不是空的。", file=entry.sys.stderr))
+        monkeypatch.setattr(entry.sys, "argv", ["raphael_core", "--worker"])
+        entry.main()
+    assert log.read_bytes().decode("utf-8") == "OSError: 目錄不是空的。\n"
+
+
 def test_tls_is_verified_against_the_systems_store_for_every_client():
     """A root that security software adds to the system store (Kaspersky's HTTPS scanning) is trusted as in the
     browser: the contexts `httpx` and a plain `ssl` socket make are truststore's, which asks the operating system."""

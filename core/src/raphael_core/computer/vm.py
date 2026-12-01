@@ -952,12 +952,12 @@ class LocalVm:
         """The key a member's own computer on `host` ("" is this PC) is named by."""
         return hashlib.sha256((host + ":" + str(member_id) if host else str(member_id)).encode()).hexdigest()[:16]
 
-    def target_for(self, host, key):
+    def target_for(self, host, key, *, mounts=True):
         name = f"raphael-computer-{self.owner}-{key}"
         return Target(key, name,
                       PurePosixPath(name + "-workspace") if host else self.homes / key,
                       PurePosixPath(f"raphael-computer-{self.owner}-team") if host else self.team,
-                      host, projects=self.projects() if not host else (), library=None if host else self.library)
+                      host, projects=self.projects() if mounts and not host else (), library=None if host else self.library)
 
     def projects(self):
         projects = self.settings.get("project_folders") if self.settings is not None else None
@@ -980,8 +980,8 @@ class LocalVm:
                        library=self.mounted_libraries.get(target.physical, target.library))
 
     def local_folders(self, member):
-        target = (self.shared_target("", member, 0) if self.mode == "shared" and not self.remote
-                  else self.target_for("", self.key_for("", member)))
+        target = (self.shared_target("", member, 0, mounts=False) if self.mode == "shared" and not self.remote
+                  else self.target_for("", self.key_for("", member), mounts=False))
         return self.member_workspace(target), target.shared
 
     def guest_work_folder(self, target, member):
@@ -1168,8 +1168,8 @@ class LocalVm:
         """A member's own folder in the shared computer's workspace on this PC (#314)."""
         return self.shared_members_folder() / self.key_for("", member_id)
 
-    def shared_target(self, host, member, screen):
-        return replace(self.target_for(host, "shared"), key=self.key_for(host, member),
+    def shared_target(self, host, member, screen, *, mounts=True):
+        return replace(self.target_for(host, "shared", mounts=mounts), key=self.key_for(host, member),
                        container="shared", screen=screen, screens=6)
 
     async def seat(self, member_id=0):

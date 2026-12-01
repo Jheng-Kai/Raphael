@@ -1,8 +1,10 @@
 import errno
 import json
 import logging
+import shutil
 import sqlite3
 import sys
+import tempfile
 from contextlib import closing
 from pathlib import Path
 
@@ -420,6 +422,53 @@ def test_newer_committed_schema_in_wal_is_refused_without_touching_sidecars(tmp_
         with pytest.raises(db.NewerDatabaseError):
             db.connect(path)
         assert {file.name: file.read_bytes() for file in tmp_path.iterdir()} == original
+
+
+def test_a_private_copy_held_open_for_a_moment_neither_stops_startup_nor_stays_behind(tmp_path, monkeypatch):
+    path, scratch = tmp_path / "held.db", tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    with closing(db.connect(path)):
+        pass
+    rmtree, refusals = shutil.rmtree, []
+
+    def held(folder, *args, **kwargs):
+        if Path(folder).name.startswith("raphael-schema-") and len(refusals) < 2:
+            refusals.append(folder)
+            raise OSError(errno.ENOTEMPTY, "The directory is not empty", str(folder))
+        return rmtree(folder, *args, **kwargs)
+
+    with closing(sqlite3.connect(path)) as writer:
+        with writer:
+            writer.execute("CREATE TABLE kept(value)")
+            writer.execute("INSERT INTO kept VALUES (1)")
+        assert (tmp_path / "held.db-wal").exists()
+        monkeypatch.setattr(shutil, "rmtree", held)
+        with closing(db.connect(path)) as conn:
+            assert [tuple(row) for row in conn.execute("SELECT value FROM kept")] == [(1,)]
+    assert len(refusals) == 2
+    assert list(scratch.iterdir()) == []
+
+
+def test_a_private_copy_that_cannot_be_removed_is_left_with_a_warning(tmp_path, monkeypatch, caplog):
+    path, scratch = tmp_path / "stuck.db", tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    monkeypatch.setattr(db.time, "sleep", lambda seconds: None)
+    with closing(db.connect(path)):
+        pass
+
+    def stuck(folder, *args, **kwargs):
+        raise OSError(errno.ENOTEMPTY, "The directory is not empty", str(folder))
+
+    with closing(sqlite3.connect(path)) as writer:
+        with writer:
+            writer.execute("CREATE TABLE kept(value)")
+        monkeypatch.setattr(shutil, "rmtree", stuck)
+        with caplog.at_level(logging.WARNING, logger=db.__name__), closing(db.connect(path)) as conn:
+            assert conn.execute("SELECT count(*) FROM kept").fetchone()[0] == 0
+    assert "Could not remove the private copy of the database check" in caplog.text
+    assert [folder.name[:15] for folder in scratch.iterdir()] == ["raphael-schema-"]
 
 
 def test_startup_migration_logging_only_records_executed_steps(caplog, tmp_path):
