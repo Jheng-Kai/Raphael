@@ -532,6 +532,23 @@ async def test_checkpoint_preserves_older_task_details(needed):
     assert '<tool_result untrusted="true" tool="checkpoint_details"' in kept
 
 
+async def test_a_checkpoint_keeps_a_bounded_answer_to_ask_owner():
+    answer = "indigo " + "with a dark border " * 100
+    question, result = rounds(1, name="ask_owner")
+    result["content"] = wrap_untrusted("ask_owner", json.dumps({
+        "state": "answered", "question_id": "question-1", "answer": answer,
+    }), ok=True)
+    messages = opened(question, result, *rounds(40, start=1))
+    keeper = ContextKeeper(window=32_000)
+
+    assert await keeper._fold(messages, keeper.tail)
+
+    _, _, kept = context_module._checkpoint_of(messages[1]).partition(context_module.TASK_DETAILS)
+    assert '"question_id": "question-1"' in kept
+    assert json.dumps(" ".join(answer.split())[:237] + "...") in kept
+    assert answer.strip() not in kept
+
+
 @pytest.mark.parametrize("window", [8_000, 32_000])
 def test_a_long_owner_correction_leaves_room_for_older_write_receipts(window):
     messages = rounds(5, body="Saved", name="write_file")

@@ -1962,7 +1962,8 @@ Then old results become one-liners that mark failed and refused
 calls, and if that is not enough a checkpoint replaces the older rounds, inside the
 task's first user message. The checkpoint retains recent owner corrections and
 structured task fields for questions, cards, plan items, receipts, paths and short
-errors. It keeps the newest details within 5% of the input limit. An oversized
+errors. An answered owner question keeps up to 240 characters of the answer.
+It keeps the newest details within 5% of the input limit. An oversized
 entry keeps its start with a cut marker and leaves room for older details. Tool
 fields stay wrapped as untrusted data. Free-form failure output stays in its tool result
 (R-CONTEXT-02).

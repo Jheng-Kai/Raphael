@@ -454,6 +454,7 @@ def _calls_by_id(messages: Sequence[dict[str, Any]]) -> dict[str, tuple[str, str
 _TASK_FIELDS = ("id", "task_id", "receipt", "receipt_id", "question_id", "card_id", "status", "paused",
                 "path", "paths", "file", "files", "files_changed", "filename", "source", "destination")
 TASK_DETAIL_SHARE = 0.05
+OWNER_ANSWER_CHARS = 240
 
 
 def _detail_value(value: object) -> object:
@@ -478,6 +479,8 @@ def _tool_details(name: str, raw_arguments: str, content: object) -> dict:
     args = args if isinstance(args, dict) else {}
     values = _json_dict(body)
     details = _detail_fields(values, _TASK_FIELDS)
+    if name == "ask_owner" and values.get("state") == "answered" and isinstance(answer := values.get("answer"), str):
+        details["answer"] = _clip(answer, OWNER_ANSWER_CHARS)
     if name.rsplit("__", 1)[-1] not in READ_ONLY:
         details = {**_detail_fields(args, ("path", "file", "filename", "source", "destination")), **details}
 
