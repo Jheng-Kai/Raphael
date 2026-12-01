@@ -221,6 +221,7 @@ class OpenRouterError(Exception):
         self.kind = kind
         self.message = message
         self.retry_after: float | None = None
+        self.partial = ""
 
     def __str__(self) -> str:
         return self.message
@@ -252,6 +253,20 @@ def _failure(
     error = OpenRouterError(status, kind, failure.reason)
     error.diagnostic = failure
     error.retry_after = retry_after
+    return error
+
+
+def carrying_partial(error: OpenRouterError, cause: Exception) -> OpenRouterError:
+    error.partial = getattr(cause, "partial", "")
+    return error
+
+
+def keeping_words(error: OpenRouterError, body: object) -> OpenRouterError:
+    choices = body.get("choices") if isinstance(body, dict) else None
+    choice = choices[0] if isinstance(choices, list) and choices else None
+    message = choice.get("message") if isinstance(choice, dict) else None
+    content = message.get("content") if isinstance(message, dict) else None
+    error.partial = split_reasoning(content)[0] if isinstance(content, str) else ""
     return error
 
 
@@ -591,8 +606,8 @@ def _to_chat_turn(reply: _Reply, requested_model: str) -> ChatTurn:
     if not isinstance(choice, dict):
         raise _failure(reply.status, "bad_response", "The reply has no choices")
     if choice.get("finish_reason") == "error":
-        raise _reported_error(
-            _error_object(choice), reply.status, "The model ended its reply with an error"
+        raise keeping_words(
+            _reported_error(_error_object(choice), reply.status, "The model ended its reply with an error"), body
         )
     message = choice.get("message")
     message = message if isinstance(message, dict) else {}
@@ -1132,11 +1147,11 @@ class OpenRouterClient:
                 client, method, base_url + path, timeout_s, stream, headers=headers, json=body
             )
         except httpx.TimeoutException as exc:
-            raise _failure(0, "timeout", _described(exc)) from exc
+            raise carrying_partial(_failure(0, "timeout", _described(exc)), exc) from exc
         except httpx.DecodingError as exc:  # a body that does not match its Content-Encoding
             raise _failure(0, "bad_response", _described(exc)) from exc
         except httpx.TransportError as exc:
-            raise _failure(0, "network", _described(exc)) from exc
+            raise carrying_partial(_failure(0, "network", _described(exc)), exc) from exc
         except MalformedStream as exc:
             raise _failure(0, "bad_response", _described(exc)) from exc
         latency_ms = round((time.perf_counter() - started) * 1000)
@@ -1154,5 +1169,5 @@ class OpenRouterClient:
             # that is reported in the body.
             error = {**error, "message": redact(_message(error, "OpenRouter reported an error"),
                                                 secrets=headers.values())}
-            raise _reported_error(error, status, "OpenRouter reported an error")
+            raise keeping_words(_reported_error(error, status, "OpenRouter reported an error"), decoded)
         return _Reply(status, decoded, latency_ms)

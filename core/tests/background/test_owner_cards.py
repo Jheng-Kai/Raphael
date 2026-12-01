@@ -1,14 +1,19 @@
 """Owner questions use the real worker loop with fake models and durable waits."""
+import asyncio
+import sqlite3
+from contextlib import closing
 from dataclasses import replace
 
 import pytest
 
+from harness_kit import CrashPoint, InjectedCrash
 from raphael_core.agent.owner_questions import OWNER
+from raphael_core.brain.db import connect
 from raphael_core.background.snapshot import take_snapshot
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.tools import ToolResult
 
-from .conftest import call, report, turn, until
+from .conftest import Plugins, Rig, call, report, turn, until
 
 
 def test_background_offers_owner_cards_without_desktop_tools():
@@ -80,6 +85,55 @@ async def test_restart_keeps_question_and_never_runs_until_answered(make_rig):
     await restarted.rpc.call("owner_questions.answer", {"id": question["id"], "answer": "Blue"})
     await restarted.wait_for_reports()
     assert "Blue" in restarted.client.chat_calls[-1]["messages"][-1]["content"]
+
+
+async def test_answer_survives_clear_before_worker_dispatch(tmp_path, monkeypatch):
+    path = tmp_path / "question.sqlite3"
+    interrupted = tmp_path / "interrupted.sqlite3"
+    crash = CrashPoint("before_worker_dispatch")
+    with closing(connect(path)) as conn:
+        rig = Rig(conn, Plugins(conn, tmp_path))
+        try:
+            origin = AgentHistory(conn, rig.wall).add(session_id="choice", question="Choose a date",
+                route="delegate", prefix="", text="", status="running", source="app")
+            rig.client.replies = [turn("Which date?", [call("ask_owner", {"question": "Which date?"}, "original-call")])]
+            task_id = rig.submit(session="choice")
+            rig.service.attach_turn(task_id, origin)
+            await until(lambda: rig.task(task_id).state == "waiting" and task_id not in rig.service._active)
+            [question] = rig.service.owner_questions.for_turn(origin)
+
+            async def dispatch(*args):
+                with closing(sqlite3.connect(interrupted)) as snapshot:
+                    conn.backup(snapshot)
+                crash("before_worker_dispatch")
+
+            with monkeypatch.context() as fault:
+                fault.setattr(rig.host, "run", dispatch)
+                await rig.rpc.call("owner_questions.answer", {"id": question["id"], "answer": "Tuesday"})
+                carrying = rig.service._active[task_id][0]
+                with pytest.raises(InjectedCrash, match="before_worker_dispatch"):
+                    await asyncio.wait_for(carrying, 3)
+            assert len(rig.client.chat_calls) == 1
+
+            with closing(connect(interrupted)) as reopened:
+                restarted = Rig(reopened, Plugins(reopened, tmp_path))
+                try:
+                    restarted.client.replies = [report("Tuesday confirmed.")]
+                    restarted.service.use_team(None, None)
+                    await until(lambda: restarted.task(task_id).state in ("interrupted", "done"))
+                    resumed = restarted.task(task_id)
+                    assert (resumed.state, resumed.turn_id) == ("done", origin)
+                    assert resumed.continuation is None
+                    [request] = restarted.client.chat_calls
+                    [answer] = [message for message in request["messages"] if message.get("role") == "tool"]
+                    assert answer["tool_call_id"] == "original-call"
+                    assert '"answer": "Tuesday"' in answer["content"]
+                    await restarted.rpc.call("owner_questions.answer", {"id": question["id"], "answer": "Wednesday"})
+                    assert len(restarted.client.chat_calls) == 1
+                finally:
+                    await restarted.close()
+        finally:
+            await rig.close()
 
 
 @pytest.mark.parametrize("name", ["connect_app", "connect_messaging", "request_secret", "email_draft", "show_page"])

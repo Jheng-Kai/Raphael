@@ -1406,6 +1406,12 @@ async def test_google_api_http_boundary_and_private_logs(tool, args, caplog):
     client._access, client._expires = "access-private", float("inf")
     assert (await client.call(tool, args))["id"] == "test"
     assert len(seen) == 1
+    if tool == "calendar_create_event":
+        key = '["turn:1","call-1"]'
+        await client.call(tool, args, idempotency_key=key)
+        await client.call(tool, args, idempotency_key=key)
+        expected_id = hashlib.sha256(key.encode()).hexdigest()
+        assert [json.loads(request.content)["id"] for request in seen[1:]] == [expected_id, expected_id]
     assert not any(x in caplog.text for x in ("Bearer ", "private-mail", "private-event", "Private subject"))
 
 

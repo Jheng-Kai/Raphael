@@ -1,9 +1,157 @@
 """Tests for a call that was under way when the core ended (it leaves a step that says so), the
 tool calls of every earlier attempt of a rerun, and telling the app after it is listening."""
 
+import pytest
+
+from harness_kit import Clock, CrashPoint, InjectedCrash
+from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.persona import phrase
+from raphael_core.agent.policy import Action, Confirmations
+from raphael_core.agent.safety import ASK, Screening
+from raphael_core.background.run import RunLimits
+from raphael_core.integrations.client import CallOutcome
+from raphael_core.memory import tool_events
+from raphael_core.protocol import RpcError
 
 from .conftest import TASK_TEXT, call, report, turn, until, use
+from .test_run import Rig as ToolRig
+
+
+async def test_tool_cap_between_effect_and_receipt(make_rig, conn, plugins, monkeypatch):
+    clock = Clock()
+    effects = []
+
+    async def backend(server, tool, arguments, **kwargs):
+        effects.append(arguments)
+        clock.advance(11)
+        return CallOutcome("Saved the note.", False)
+
+    await plugins.connect(note="T0")
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    rig = make_rig(clock=clock, limits=RunLimits(seconds=10))
+    rig.client.replies = [turn("", [use("Notes__note", {"text": "sample"}, "save")]), report("A note was saved.")]
+    history = AgentHistory(conn)
+    turn_id = history.add(session_id="sample", question="Save a note.", route="answer", prefix="", text="", status="running")
+    task_id = rig.submit()
+    rig.service.attach_turn(task_id, turn_id)
+    await rig.wait_for_reports()
+    assert effects == [{"text": "sample"}]
+    assert rig.task(task_id).reason == "limit_time"
+    assert [entry["kind"] for entry in rig.service._store.evidence(task_id)] == ["tool_receipt"]
+    [event] = tool_events.read(conn, turn_id)
+    assert "Saved the note." in event["redacted_result"]
+    result = next(message for message in rig.client.chat_calls[-1]["messages"] if message["role"] == "tool")
+    assert result["tool_call_id"] == "save" and "Saved the note." in result["content"]
+
+
+async def test_background_approved_call_survives_restart(make_rig, conn, plugins, monkeypatch):
+    committed = []
+    crash = CrashPoint("approved")
+
+    async def backend(server, tool, arguments, **kwargs):
+        committed.append(arguments)
+        return CallOutcome("Saved the note.", False)
+
+    await plugins.connect(note="T2")
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    first = make_rig()
+    first.client.replies = [turn("", [use("Notes__note", {"text": "sample"}, "save")])]
+    history = AgentHistory(conn)
+    turn_id = history.add(session_id="sample", question="Save a note.", route="answer", prefix="", text="", status="running")
+    task_id = first.submit()
+    first.service.attach_turn(task_id, turn_id)
+    await until(lambda: first.task(task_id).state == "waiting")
+    [question] = first.service._store.waiting_questions()
+
+    def notify(method, params):
+        if method == "background.question" and params.get("state") == "approved":
+            crash("approved")
+
+    monkeypatch.setattr(first.service, "_notify", notify)
+    with pytest.raises(InjectedCrash, match="approved"):
+        await first.rpc.call("background.answer", {"task_id": task_id, "question_id": question.id, "approved": True})
+    assert committed == []
+    assert first.service._store.question(question.id).state == "approved"
+
+    restarted = make_rig()
+    restarted.client.replies = [report("The note was saved.")]
+    restarted.service.start()
+    assert restarted.task(task_id).state == "queued"
+    await restarted.wait_for_reports()
+    assert committed == [{"text": "sample"}]
+    assert "Saved the note." in restarted.client.chat_calls[-1]["messages"][-1]["content"]
+
+
+async def test_background_tasks_sharing_a_turn_get_distinct_receipts(make_rig, conn, plugins, monkeypatch):
+    keys = []
+
+    async def backend(server, tool, arguments, **kwargs):
+        keys.append(kwargs["idempotency_key"])
+        return CallOutcome("Saved the note.", False)
+
+    await plugins.connect(note="T0")
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    rig = make_rig()
+    turn_id = AgentHistory(conn).add(session_id="sample", question="Save two notes.", route="answer",
+                                    prefix="", text="", status="running")
+    for index in (1, 2):
+        rig.client.replies = [turn("", [use("Notes__note", {"text": "sample"}, "call_0")]), report("Saved.")]
+        task_id = rig.submit()
+        rig.service.attach_turn(task_id, turn_id)
+        await rig.wait_for_reports(index)
+    assert len(keys) == 2 and keys[0] != keys[1]
+    assert len(tool_events.read(conn, turn_id)) == 2
+
+
+async def test_background_completed_result_and_evidence_survive_approval_restart(make_rig, conn, plugins, monkeypatch):
+    calls = []
+    await plugins.connect(note="T2")
+
+    async def backend(server, tool, arguments, **kwargs):
+        calls.append(arguments)
+        return CallOutcome("Saved the note with reference 42.", False)
+
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    rig = make_rig()
+    rig.client.replies = [turn("", [use("Notes__note", {"text": "sample"}, "save")])]
+    turn_id = AgentHistory(conn).add(session_id="sample", question="Save a note.", route="answer",
+                                    prefix="", text="", status="running")
+    task_id = rig.submit()
+    rig.service.attach_turn(task_id, turn_id)
+    await until(lambda: rig.task(task_id).state == "waiting")
+    [question] = rig.service._store.waiting_questions()
+    approved = CrashPoint("approved")
+
+    def notify(method, params):
+        if method == "background.question" and params.get("state") == "approved":
+            approved("approved")
+
+    monkeypatch.setattr(rig.service, "_notify", notify)
+    with pytest.raises(InjectedCrash, match="approved"):
+        await rig.rpc.call("background.answer", {"task_id": task_id, "question_id": question.id, "approved": True})
+    carrying = make_rig()
+    assert carrying.service._queue.popleft() == task_id
+    crash = CrashPoint("committed")
+    original = carrying.service._effects.__class__.finish
+
+    def finish(receipts, effect, outcome, **kwargs):
+        original(receipts, effect, outcome, **kwargs)
+        if effect.task_id == task_id and outcome == "done":
+            crash("committed")
+
+    with monkeypatch.context() as boundary:
+        boundary.setattr(type(carrying.service._effects), "finish", finish)
+        with pytest.raises(InjectedCrash, match="committed"):
+            await carrying.service._carry_out(task_id)
+    assert [entry["kind"] for entry in carrying.service._store.evidence(task_id)] == ["tool_receipt"]
+    [event] = tool_events.read(conn, turn_id)
+    assert "reference 42" in event["redacted_result"]
+    restarted = make_rig()
+    restarted.client.replies = [report("Saved.")]
+    restarted.service.start()
+    await restarted.wait_for_reports()
+    assert calls == [{"text": "sample"}]
+    assert "reference 42" in restarted.client.chat_calls[-1]["messages"][-1]["content"]
 
 
 async def test_a_plugin_call_is_a_step_from_the_moment_it_is_sent(make_rig, calls):
@@ -50,6 +198,53 @@ async def test_a_call_left_in_progress_by_a_crash_is_cut_off_when_the_core_start
     await second.wait_for_reports()
     user = second.client.chat_calls[-1]["messages"][1]["content"]
     assert "Gmail / send_email: cut off, may have run" in user
+
+
+@pytest.mark.parametrize("approved", [False, True], ids=["ordinary", "approved"])
+async def test_builtin_effect_cut_by_restart_leaves_a_cut_off_step(conn, plugins, make_rig, monkeypatch, approved):
+    effects = []
+    crash = CrashPoint("event_added")
+
+    async def calendar(name, arguments):
+        effects.append((name, arguments))
+        crash("event_added")
+
+    name = "calendar_add"
+    arguments = {"title": "Sample event", "start": "2026-12-01T12:00:00"}
+    first = ToolRig(conn, plugins, calendar=calendar, can_wait=approved)
+    first.store.start(first.task_id)
+    try:
+        if approved:
+            async def ask(*args, **kwargs):
+                return Screening(ASK)
+
+            monkeypatch.setattr(first.gate, "screen", ask)
+            with pytest.raises(RpcError) as paused:
+                await first.tool("use_tool", {"name": name, "arguments": arguments}, "add_event")
+            assert paused.value.data["stop"] == "waiting"
+            waiting = first.run.waiting
+            action = Action(waiting.ref.key, waiting.arguments)
+            confirmations = Confirmations()
+            question = confirmations.open("sample", 0, action, waiting.tier, "en")
+            approval = confirmations.resolve(question.id, True).approval
+        with pytest.raises(InjectedCrash, match="event_added"):
+            if approved:
+                await first.run.answer_call(waiting, approval, action)
+            else:
+                await first.tool("use_tool", {"name": name, "arguments": arguments}, "add_event")
+    finally:
+        await first.meteo.http.aclose()
+    assert effects == [(name, arguments)]
+
+    restarted = make_rig()
+    assert restarted.task(first.task_id).state == "interrupted"
+    assert [(step.tool, step.outcome, step.reason) for step in restarted.steps(first.task_id)
+            if step.kind == "tool"] == [(name, "cancelled", "cancelled")]
+    restarted.client.replies = [report("Checked the calendar.")]
+    await restarted.rpc.call("worker.rerun", {"task_id": first.task_id})
+    await restarted.wait_for_reports()
+    prompt = restarted.client.chat_calls[-1]["messages"][1]["content"]
+    assert f"Raphael / {name}: cut off, may have run" in prompt
 
 
 async def test_a_rerun_of_a_rerun_still_knows_what_the_first_attempt_did(make_rig):

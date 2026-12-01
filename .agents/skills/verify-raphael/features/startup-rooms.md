@@ -14,10 +14,30 @@ core. First start and successful restarts reach the same CoreReady consumers.
 Notifications from a starting core reach existing subscribers in arrival order
 just after its readiness event. The startup queue drops the oldest notification
 when full and is discarded when the handshake fails, the core is replaced or it
-refuses a newer database. Failures use the restart budget and its existing
+refuses to open the database. Failures use the restart budget and its existing
 unavailable notice. A refusal to open a newer database still reaches the startup
 update screen (R-START-08). Optional core maintenance remains deferred. Buffered
 replies and notifications from a replaced core are discarded.
+
+R-START-10: the core runs SQLite quick check during startup and writes a recovery
+point next to the database with the SQLite backup API before applying pending
+migrations. The core clears unfinished recovery drafts at startup and, while database work
+runs, repeats its database notice every few seconds only while the work moves (a
+statement running, a batch of backup pages copied, a migration step finished); the shell
+restarts its handshake deadline on each one and on the notice that the work ended, so a core that is alive but stuck, or
+stops reporting, is timed out. A failed backup
+prevents migration. While it is written, a database lock, an I/O error, an interrupted
+copy or a low-memory error is retried through the restart budget; a full disk, a
+read-only or unopenable backup location, or any file error of the backup shows the
+startup screen saying that no recovery copy could be saved.
+Raphael keeps the three latest recovery points per schema version. A fresh empty
+database needs no backup. If integrity or migration
+fails, the startup notice shows the database path and localized recovery steps,
+including the latest backup path when available. The same screen offers the signed
+update action. File access errors, I/O and disk errors, and database locks, also during a
+migration, use the restart budget: the core exits and the shell restarts it. During a migration only a file error of the
+database's own folder or a disk condition does; any other file error of the migration's own code shows the recovery screen. The core, handshake and window
+tests cover this path through a failed migration and a corrupt database.
 
 Manual launch must not suspend the main webview before its first successful show.
 The shared show path resumes before showing and marks the successful first show;

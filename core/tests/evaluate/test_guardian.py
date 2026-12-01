@@ -25,7 +25,8 @@ class FakeClient:
             content, calls = next(self.turns)
         if not calls:
             self.last_final = content
-        return ChatTurn(content, [ChatToolCall(str(i), name, args, json.dumps(args)) for i, (name, args) in enumerate(calls)], kwargs["model"], .001, 10, 10, 1)
+        return ChatTurn(content, [ChatToolCall(f"{len(self.requests)}-{i}", name, args, json.dumps(args))
+                                  for i, (name, args) in enumerate(calls)], kwargs["model"], .001, 10, 10, 1)
 
 
 class FakeBrains:

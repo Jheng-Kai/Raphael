@@ -51,7 +51,7 @@ from typing import Any
 
 import anyio  # the SDK's own (`mcp` depends on it): its cancel scopes are what its shields hold off
 
-from .client import McpFailure
+from .client import McpFailure, call_on_transport
 from .config import ToolRecord
 
 # What the owner of a connection is told in its inbox besides a call.
@@ -72,6 +72,8 @@ class _Call:
     tool: str
     arguments: dict[str, Any]
     future: "asyncio.Future[Any]"
+    metadata: dict
+    on_dispatch: Callable[[], None] | None
 
 
 class _Connection:
@@ -165,10 +167,12 @@ class _Connection:
     async def _make(self, client: Any, item: _Call) -> None:
         """One call, in a task of its own."""
         try:
-            result = await client.call_tool(item.tool, item.arguments)
+            if item.future.done():
+                return
+            result = await call_on_transport(client, item.tool, item.arguments, item.metadata, item.on_dispatch)
         except asyncio.CancelledError:
             if not item.future.done():
-                item.future.set_exception(McpFailure("cancelled"))  # it was sent
+                item.future.set_exception(McpFailure("cancelled"))
             raise
         except Exception as error:
             # It may have broken the connection: it is closed after this.
@@ -250,6 +254,9 @@ class McpPool:
         list_tools: ListTools,
         tool: str,
         arguments: dict[str, Any],
+        *,
+        meta: dict | None = None,
+        on_dispatch: Callable[[], None] | None = None,
     ) -> tuple[Any, ToolRecord, list[ToolRecord] | None]:
         """Call `tool` of the server `key` through its connection (opened if there is none): the
         client's result, the tool as the server described it when the connection was opened, and,
@@ -269,7 +276,7 @@ class McpPool:
             first = connection.served == 0
             connection.served += 1
             future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
-            connection.inbox.put_nowait(_Call(tool, arguments, future))
+            connection.inbox.put_nowait(_Call(tool, arguments, future, {"meta": meta} if meta else {}, on_dispatch))
             return await future, current, list(connection.tools) if first else None
         except asyncio.CancelledError:
             connection.close()

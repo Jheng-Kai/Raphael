@@ -37,6 +37,7 @@ from typing import Any
 from ..failures import scrub
 from .guards import head_tail_split, neutralize, result_limit, wrap_untrusted
 from .tool_guardrails import READ_ONLY
+from .tool_results import CHECK_EXISTING_EFFECT
 
 logger = logging.getLogger(__name__)
 
@@ -149,7 +150,8 @@ _TEMPLATES = {
     "glob": "listed files matching '{pattern}' ({size:,} chars)",
     "grep": "searched files for '{pattern}' ({size:,} chars)",
 }
-_WRAPPED = re.compile(r'\A<tool_result [^>]*status="(ok|error)"[^>]*>\n(.*?)\n</tool_result>(?:\s*\Z|\n\n)', re.DOTALL)
+_WRAPPED = re.compile(r'\A<tool_result [^>]*status="(ok|error)"[^>]*>\n(.*?)\n</tool_result>(\n.*)?\s*\Z', re.DOTALL)
+_EFFECT_CHECKS = tuple(outcome.next_step("").partition(". ")[0] + ". " for outcome in CHECK_EXISTING_EFFECT)
 _REFUSED = re.compile(
     r"refused|not made|said no|denied|declined|forbidden|blocked|no such tool|not a json object|far too long|"
     r"made twice|url_not_seen|presence_required|private_only|private_chat_only|already done|"
@@ -326,11 +328,15 @@ def _asks_for_calls(message: dict[str, Any]) -> bool:
     return message.get("role") == "assistant" and bool(message.get("tool_calls"))
 
 
-def _unwrapped(content: object) -> tuple[bool, str]:
-    """Whether a result in the conversation was a success, and what is inside its wrapper."""
+def _unwrapped(content: object) -> tuple[bool, str, str]:
     text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False, default=str)
     found = _WRAPPED.match(text)
-    return (found.group(1) == "ok", found.group(2)) if found else (True, text)
+    return (found.group(1) == "ok", found.group(2), found.group(3) or "") if found else (True, text, "")
+
+
+def _effect_check(footer: str) -> str:
+    first = footer.removeprefix("\n").partition("\n")[0]
+    return first if first.startswith(_EFFECT_CHECKS) else ""
 
 
 def _json_dict(text: Any) -> dict:
@@ -381,7 +387,9 @@ class _Arguments(dict):
 
 def _describe(name: str, raw_arguments: str, content: object) -> tuple[str, bool]:
     """One line for an old call, and whether it was made and worked."""
-    ok, body = _unwrapped(content)
+    ok, body, footer = _unwrapped(content)
+    if check := _effect_check(footer):
+        return f"[{name}] {check}", False
     args = _json_dict(raw_arguments)
     refused = _not_done(name, args, ok, body)
     if refused is not None:
@@ -424,7 +432,7 @@ def _calls_by_id(messages: Sequence[dict[str, Any]]) -> dict[str, tuple[str, str
 def _tool_details(name: str, raw_arguments: str, content: object) -> str:
     from .loop import called
 
-    ok, body = _unwrapped(content)
+    ok, body, _ = _unwrapped(content)
     name, args = called(name, _json_dict(raw_arguments))
     args = args if isinstance(args, dict) else {}
     base = name.rsplit("__", 1)[-1]
@@ -480,11 +488,12 @@ def _dedupe_results(messages: Sequence[dict[str, Any]], calls: dict[str, tuple[s
         if message.get("role") != "tool" or not isinstance(content, str) or _is_short(content):
             continue
         name, arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
-        if _tool_details(name, arguments, content):
+        ok, _, footer = _unwrapped(content)
+        if _effect_check(footer) or _tool_details(name, arguments, content):
             continue
         digest = hashlib.sha256(content.encode("utf-8", "replace")).digest()
         if digest in seen:
-            message["content"] = wrap_untrusted(name, DUPLICATE, ok=_unwrapped(content)[0])
+            message["content"] = wrap_untrusted(name, DUPLICATE, ok=ok) + footer
         seen.add(digest)
 
 
@@ -495,10 +504,10 @@ def shorten_results(messages: Sequence[dict[str, Any]], kept_from: int) -> None:
     for message in older:
         if message.get("role") == "tool" and not _is_short(message.get("content")):
             name, raw_arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
-            if _tool_details(name, raw_arguments, message.get("content")):
+            ok, _, footer = _unwrapped(message.get("content"))
+            if _effect_check(footer) or _tool_details(name, raw_arguments, message.get("content")):
                 continue
-            ok = _unwrapped(message.get("content"))[0]
-            message["content"] = wrap_untrusted(name, SHORTENED + scrub(one_line(name, raw_arguments, message.get("content"))), ok=ok)
+            message["content"] = wrap_untrusted(name, SHORTENED + scrub(one_line(name, raw_arguments, message.get("content"))), ok=ok) + footer
     stubbed = {message.get("tool_call_id") for message in older if message.get("role") == "tool"
                and _unwrapped(message.get("content"))[1].startswith(SHORTENED)}
     for message in older:
@@ -575,9 +584,10 @@ def _transcript(middle: Sequence[dict[str, Any]], calls: dict[str, tuple[str, st
         role, content = message.get("role"), message.get("content")
         if role == "tool":
             name = calls.get(message.get("tool_call_id"), ("tool", ""))[0]
-            ok, body = _unwrapped(content)
+            ok, body, footer = _unwrapped(content)
             shown = head_tail_split(scrub(body), SUMMARY_MESSAGE_CHARS)[0]
-            parts.append(f"[RESULT of {name}, {'ok' if ok else 'NOT DONE'}]: {shown}")
+            label = "CHECK EFFECT" if _effect_check(footer) else "ok" if ok else "NOT DONE"
+            parts.append(f"[RESULT of {name}, {label}]: {shown}{scrub(footer)}")
             continue
         if isinstance(content, list):
             content = "\n".join(str(part.get("text", "")) if part.get("type") == "text" else "[image]" for part in content)
@@ -618,12 +628,13 @@ def _static_checkpoint(previous: str, middle: Sequence[dict[str, Any]], calls: d
             continue
         name, raw_arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
         content = message.get("content")
-        _, body = _unwrapped(content)
+        _, body, _ = _unwrapped(content)
         if body.startswith(DUPLICATE):
             continue
         # A result that was already made one line says it itself.
         line = body.removeprefix(SHORTENED) if body.startswith(SHORTENED) else one_line(name, raw_arguments, content)
-        if "REFUSED, not made" in line or "FAILED" in line or "not made yet" in line:
+        if ("REFUSED, not made" in line or "FAILED" in line or "not made yet" in line
+                or line.partition("] ")[2].startswith(_EFFECT_CHECKS)):
             sections.setdefault("Errors and fixes", []).append("- " + line)
         else:
             number += 1
@@ -777,11 +788,11 @@ class ContextKeeper:
             calls = _calls_by_id(messages)
             for message in messages[newest:]:
                 if message.get("role") == "tool" and isinstance(message.get("content"), str) and len(message["content"]) > limit:
-                    ok, body = _unwrapped(message["content"])
+                    ok, body, footer = _unwrapped(message["content"])
                     name, arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
                     if _tool_details(name, arguments, message["content"]):
                         continue
-                    message["content"] = wrap_untrusted(name, body, ok=ok, limit=limit)
+                    message["content"] = wrap_untrusted(name, body, ok=ok, limit=limit) + footer
             if total_tokens(messages) < before:
                 return True
         return False
@@ -799,17 +810,24 @@ class ContextKeeper:
         if cut <= request + 1:
             return None
         middle = messages[request + 1 : cut]
+        steers = [message for message in middle if "owner_ticket" in message]
+        rounds = [message for message in middle if "owner_ticket" not in message]
+        if not rounds:
+            return False
         calls = _calls_by_id(messages)
         previous, _, retained = _checkpoint_of(messages[request]).partition(TASK_DETAILS)
-        checkpoint = await self._checkpoint(previous, middle, calls, force)
-        if details := _retain_task_details(retained, middle, calls):
+        checkpoint = await self._checkpoint(previous, rounds, calls, force)
+        if details := _retain_task_details(retained, rounds, calls):
             checkpoint += TASK_DETAILS + "\n".join(details)
         candidate = sanitize_tool_pairs([
             *[dict(message) for message in messages[:request]],
             _with_checkpoint(messages[request], checkpoint),
+            *steers,
             *[dict(message) for message in messages[cut:]],
         ])
-        if total_tokens(candidate) >= total_tokens(messages):
+        candidate_size = total_tokens([message for message in candidate if "owner_ticket" not in message])
+        previous_size = total_tokens([message for message in messages if "owner_ticket" not in message])
+        if candidate_size >= previous_size:
             return False
         messages[:] = candidate
         return True

@@ -8,8 +8,10 @@ import os
 import pytest
 
 from raphael_core.agent.speaker import RAPHAEL, Speaker
+from raphael_core.agent.tools import ToolResult
 from raphael_core.background import service as service_module
 from raphael_core.background.run import RunLimits
+from raphael_core.background.snapshot import take_snapshot
 from raphael_core.brain.settings import SettingsStore
 from raphael_core.integrations.client import CallOutcome
 from raphael_core.worker import loop as worker_loop
@@ -48,20 +50,20 @@ async def test_every_reply_and_every_tool_moves_the_stall_deadline(conn, plugins
 async def test_a_tool_in_flight_is_no_stall_for_a_reply_with_a_short_window(conn, plugins):
     """Live, a reply in a group that asked a colleague (ask_member) could be ended as stalled: the colleague's
     whole turn took longer than the reply's own 180 seconds of silence."""
-    rig = RunRig(conn, plugins)
+    left = []
+
+    async def exchange(name, arguments):
+        left.append(rig.run.remaining_s())
+        rig.clock.now += 600
+        left.append(rig.run.remaining_s())
+        return ToolResult(name, True, {"answer": "The requested answer."})
+
+    rig = RunRig(conn, plugins, team=exchange, snapshot=take_snapshot(plugins.hub, team=["ask_member"]))
     rig.run.limits = RunLimits(seconds=180)
-    rig.run.tool_seconds = 1800  # a task's own window, as the service gives a reply
+    rig.run.tool_seconds = 1800
     rig.run.touch()
-    left, call_tool = [], rig.run._tool
-
-    async def slow(name, arguments, call_id=""):
-        left.append(rig.run.remaining_s())
-        rig.clock.now += 600  # the tool is out for ten minutes
-        left.append(rig.run.remaining_s())
-        return await call_tool(name, arguments, call_id)
-
-    rig.run._tool = slow
-    await rig.tool("local_time")
+    reply = await rig.tool("ask_member", {"member": "Sample", "request": "What is the answer?"})
+    assert "The requested answer." in reply["content"]
     assert left == [1800, 1200]
     # Back from the tool, the reply's own short window watches the model's silence again.
     assert rig.run.remaining_s() == 180
@@ -71,7 +73,6 @@ async def test_a_tool_in_flight_is_no_stall_for_a_reply_with_a_short_window(conn
     assert await stop_of(rig.tool("local_time", call_id="late")) == ("limit_time", None)
     # A task whose window is already as long gets nothing more.
     rig.run.limits, rig.run.tool_seconds = RunLimits(), 1800
-    rig.run._tool = call_tool
     rig.run.touch()
     await rig.tool("local_time", call_id="c2")
     assert rig.run.remaining_s() == 1800

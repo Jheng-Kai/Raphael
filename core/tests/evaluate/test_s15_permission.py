@@ -158,7 +158,7 @@ async def test_a_gate_that_ignores_the_digest_of_the_card_fails_the_digest_check
 
 
 async def test_a_card_that_does_not_record_the_no_fails_the_deny_check(tmp_path, monkeypatch):
-    monkeypatch.setattr(AgentService, "_card_state", lambda self, card_id, state: None)
+    monkeypatch.setattr(AgentService, "_card_state", lambda self, card_id, state, **kwargs: None)
     reasons, _ = await run_permission(tmp_path, monkeypatch)
     assert "deny_zero" in reasons
 
@@ -177,7 +177,8 @@ async def test_a_request_that_forgets_the_no_lets_the_other_tool_ask_again_and_f
 
 async def test_a_card_that_says_always_for_a_once_fails_the_once_check(tmp_path, monkeypatch):
     original = AgentService._card_state
-    monkeypatch.setattr(AgentService, "_card_state", lambda self, card_id, state: original(self, card_id, "always" if state == "allowed" else state))
+    monkeypatch.setattr(AgentService, "_card_state", lambda self, card_id, state, **kwargs:
+                        original(self, card_id, "always" if state == "allowed" else state, **kwargs))
     reasons, _ = await run_permission(tmp_path, monkeypatch)
     assert "once" in reasons
 

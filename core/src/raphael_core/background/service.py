@@ -118,8 +118,11 @@ from ..agent.persona import (
 )
 from ..agent.plugins import preview
 from ..computer.local_tools import is_local, card_arguments, BACKGROUND_WAIT_S
+from ..agent.effects import Effect, EffectReceipts, replay_arguments
 from ..agent.policy import UNATTENDED_WAIT_S, Action, Approval, Confirmations, Outcome, Pending, Tier
-from ..agent.safety import asked_with
+from ..worker.loop import ToolOutcome, result_text
+from ..worker.tool_results import ResultClass
+from ..agent.safety import PASS, asked_with
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
 from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, handoff_refused, native_skills_for, team_tools_for, roster_prompt
@@ -152,7 +155,7 @@ from .routine_outcome import failure as routine_failure
 from .snapshot import BUILTIN_SERVER, SNAPSHOT_MAX_TIER, Snapshot, take_snapshot
 from .outcomes import computer_files, exists_unreadable, file_named_in, named_files, worker_trace
 from .handback import title
-from .tasks import FINAL_STATES, QUEUED, RUNNING, SCHEDULED_TASK_SQL, WAITING, Question, Refused, Step, Task, TaskStore, deliverable_names
+from .tasks import FINAL_STATES, QUEUED, ROUTINE_TASK_SQL, RUNNING, WAITING, Question, Refused, Step, Task, TaskStore, deliverable_names
 
 logger = logging.getLogger(__name__)
 
@@ -491,6 +494,7 @@ class BackgroundService:
         self._clock = clock
         self._now_ms = now_ms
         self._store = TaskStore(conn, now_ms)
+        self._effects = EffectReceipts(conn)
         self._history = AgentHistory(conn, now_ms)
         self._settings = SettingsStore(conn)
         from ..folders import default_folders
@@ -553,9 +557,9 @@ class BackgroundService:
         # task stops running without reading them (`_give_back`). A task that waits for the owner's yes keeps them for when
         # it goes on (R-QUEUE-11).
         self._handed: dict[int, tuple[TaskRun, str]] = {}
-        # Told (turn id, member id) when a task's model reads a message's words, and the turn ids of the words a task that
-        # stopped running never read, for their conversation to take back as a turn of their own (the agent service's).
-        self.owner_read: Callable[[int, int], None] | None = None
+        self._withdrawn: dict[int, int] = {}
+        self.owner_read: Callable[[int, int, int], None] | None = None
+        self.owner_steer_refused: Callable[[int, tuple[int, int]], None] | None = None
         self.owner_unread: Callable[[list[int]], None] | None = None
         # The questions of the background: only `Confirmations.resolve` makes a yes, for one call.
         self._questions = Confirmations(clock, timeout_s=QUESTION_WAIT_S)
@@ -572,9 +576,33 @@ class BackgroundService:
         self._member_name: Callable[[int], str | None] | None = None
         # A task that was under way when the last process ended is over: it is never started
         # again, and is told so once the app says hello (`announce_pending`).
+        self._recover_tool_approvals()
         interrupted = self._interrupt_unfinished("restart")
         if interrupted:
             logger.info("%d background tasks were left unfinished by the last run", interrupted)
+
+    def _recover_tool_approvals(self):
+        with self._metrics_conn:
+            rows = self._metrics_conn.execute(
+                "SELECT id, state, generation, continuation FROM worker_tasks "
+                "WHERE state IN ('queued','running') AND json_extract(continuation,'$.tool_approval') IS NOT NULL"
+            ).fetchall()
+            for row in rows:
+                saved = json.loads(row["continuation"])["tool_approval"]
+                if saved["generation"] != row["generation"]:
+                    continue
+                self._metrics_conn.execute("UPDATE worker_tasks SET state='queued' WHERE id=?", (row["id"],))
+                if row["state"] == "running":
+                    self._metrics_conn.execute("UPDATE worker_steps SET outcome='cancelled', reason='cancelled' "
+                                               "WHERE task_id=? AND outcome='in_progress'", (row["id"],))
+                self._metrics_conn.execute("UPDATE task_executions SET state='interrupted',ended_at_ms=?,outcome='restart' "
+                                           "WHERE task_id=? AND state='running'", (self._now_ms(), row["id"]))
+                self._queue.append(row["id"])
+        for effect, state, _ in self._effects.unfinished(background=True):
+            if state == "started":
+                self._effects.recover_started(effect)
+            elif effect.task_id not in self._queue:
+                self._effects.finish(effect, ResultClass.NOT_SENT, before="approved")
 
     def use_cli(self, brains, quota=None) -> None:
         """Share the assistant's installed CLI brains for room member worker turns."""
@@ -727,12 +755,15 @@ class BackgroundService:
         if ticket is not None:
             # Held before they are sent: a model may read them before the answer that it took them comes back.
             self._handed[ticket] = (run, text)
+            self._withdrawn.pop(ticket, None)
             run.owner_read = lambda read, task_id=run.task_id: self._owner_read(task_id, read)
+            run.owner_withdrawn = lambda withdrawn: withdrawn in self._withdrawn
         accepted = False
         try:
             loop = self._cli_loops.get(run.task_id)
             if loop is not None:
                 loop.owner_input.on_read = lambda read, task_id=run.task_id: self._owner_read(task_id, read)
+                loop.steer_refused = lambda refused, task_id=run.task_id: self._steer_refused(task_id, refused)
                 accepted = await loop.steer(text, ticket=ticket)
             else:
                 steer = getattr(self._host, "steer", None)
@@ -747,16 +778,39 @@ class BackgroundService:
         or one that waits for the owner's yes, so their conversation neither runs them nor waits behind them."""
         return set(self._handed)
 
+    def unacknowledged_steers(self, member_id, conversation_id) -> tuple[int, ...]:
+        tickets = []
+        for task_id, loop in self._cli_loops.items():
+            task = self._store.get(task_id)
+            origin = self._history.get(task.turn_id) if task and task.turn_id else None
+            if task and task.member_id == member_id and origin is not None and origin.conversation_id == conversation_id:
+                tickets.extend(loop.unacknowledged_steers())
+        return tuple(tickets)
+
     def _owner_read(self, task_id, ticket):
-        """The model of task `task_id` has just been given the owner's words of `ticket`: their message is settled now, and
-        never given back."""
         entry = self._handed.get(ticket)
         if entry is None or entry[0].task_id != task_id:
             return
-        del self._handed[ticket]
         task = self._store.get(task_id)
-        if self.owner_read is not None and task is not None:
-            self.owner_read(ticket, task.member_id)
+        if self.owner_read is not None and task is not None and task.turn_id is not None:
+            self.owner_read(ticket, task.member_id, task.turn_id)
+        del self._handed[ticket]
+
+    def _steer_refused(self, task_id, ticket):
+        task = self._store.get(task_id)
+        turn = self._history.get(task.turn_id) if task and task.turn_id else None
+        if turn is not None and self.owner_steer_refused is not None:
+            self.owner_steer_refused(ticket, (turn.member_id, turn.conversation_id))
+
+    def _restore_steers(self, turn_id, messages):
+        included = {message.get("owner_ticket") for message in messages}
+        steers = self._metrics_conn.execute(
+            "SELECT turn_id,payload_json FROM agent_inbox WHERE steered_into=? ORDER BY seq", (turn_id,),
+        )
+        return [*messages, *(
+            {"role": "user", "content": json.loads(row["payload_json"])["text"], "owner_ticket": row["turn_id"]}
+            for row in steers if row["turn_id"] not in included
+        )]
 
     def _give_back(self, run):
         """The task of `run` runs no more (it ended, handed its work off, or waits on its own question to the owner): what the
@@ -774,19 +828,22 @@ class BackgroundService:
         """The owner's words `run` holds unread, for its worker to read when the task goes on after a yes."""
         return [{"text": text, "ticket": ticket} for ticket, (held, text) in self._handed.items() if held is run]
 
-    async def take_back_words(self, ticket):
-        """The owner sends a message handed to a task now, as a turn of its own: the task lets go of the words if its model
-        has not read them. A worker that read them first has said so before it answers (`_owner_read`)."""
+    async def take_back_words(self, ticket) -> bool:
         entry = self._handed.get(ticket)
         if entry is None:
-            return
+            return False
         run = entry[0]
         if (loop := self._cli_loops.get(run.task_id)) is not None:
-            loop.owner_input.withdraw(ticket)
-        elif (withdraw := getattr(self._host, "withdraw", None)) is not None:
-            await withdraw(run, ticket)
-        if self._handed.get(ticket) is entry:
+            withdrawn = loop.owner_input.withdraw(ticket)
+        elif run.task_id in self._paused:
+            withdrawn = True
+        else:
+            withdraw = getattr(self._host, "withdraw", None)
+            withdrawn = withdraw is not None and await withdraw(run, ticket)
+        if withdrawn and self._handed.get(ticket) is entry:
             del self._handed[ticket]
+            return True
+        return False
 
     def drop_words(self, ticket):
         """The owner took back (deleted, stopped) a message handed to a task: the task drops its words unread, unwaited."""
@@ -794,6 +851,7 @@ class BackgroundService:
         if entry is None:
             return
         run = entry[0]
+        self._withdrawn[ticket] = run.task_id
         if (loop := self._cli_loops.get(run.task_id)) is not None:
             loop.owner_input.withdraw(ticket)
         elif (forget := getattr(self._host, "forget", None)) is not None:
@@ -935,6 +993,7 @@ class BackgroundService:
                                   scope=origin.scope, room_id=origin.room_id, thread_id=origin.thread_id)
         with self._metrics_conn:
             self._metrics_conn.execute("UPDATE owner_questions SET turn_id=? WHERE id=?", (moved, question["id"]))
+            self._metrics_conn.execute("UPDATE agent_inbox SET steered_into=? WHERE steered_into=?", (moved, origin.id))
         self.attach_turn(question["task_id"], moved)
         if origin.scope == "room":
             self._show_owner_wait(self._store.get(question["task_id"]), request_id=f"owner-question-{question['id']}-{moved}")
@@ -1065,7 +1124,7 @@ class BackgroundService:
         self.recover_owner_waits()
         self._deliver_handoffs()
         for row in self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE state='queued'"
-                f" AND (mode IS NOT NULL OR continuation IS NOT NULL OR {SCHEDULED_TASK_SQL})"):
+                f" AND (mode IS NOT NULL OR continuation IS NOT NULL OR {ROUTINE_TASK_SQL})"):
             if row[0] not in self._queue:
                 self._queue.append(row[0])
         for row in self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE state='waiting' AND continuation IS NOT NULL"):
@@ -1780,7 +1839,7 @@ class BackgroundService:
             logger.warning("Could not close the background tasks: %s", type(exc).__name__)
             return 0
         for task in tasks:
-            if task.reason == "stale_queue":
+            if task.reason in ("cancelled", "outside_window") or (task.reason == "stale_queue" and task.routine_id is None):
                 # Nobody was working on it and nobody is told: its turn just ends, empty (R-STOP-01).
                 self._resolve_interrupted(task.turn_id, "", "", status="cancelled")
                 continue
@@ -2235,7 +2294,7 @@ class BackgroundService:
         recovered = json.loads(task.continuation) if task.continuation else None
         # A conversation turn that consulted colleagues answers the owner with what came back, on
         # its own brain; any other continuation goes on from the run that paused.
-        answering = recovered is not None and 'spec' not in recovered
+        answering = recovered is not None and 'spec' not in recovered and 'tool_approval' not in recovered
         room_cli = selected_model.startswith("cli:")
         # What the owner chose is what answers. A brain that cannot do this says so in its own failure, on no one else's bill.
         model = selected_model
@@ -2454,6 +2513,9 @@ class BackgroundService:
             # room's own part: the time, the shared memory, the roster. Whatever wraps the request here wraps its turn part.
             if request and request in user:
                 spec["room"] = {**given, "user": user.replace(request, given["user"], 1)}
+        if recovered is not None and recovered.get("tool_approval"):
+            await self._resume_tool_approval(task, run, spec, recovered)
+            return
         if recovered is not None and recovered.get("owner_wait"):
             from ..worker.loop import ToolOutcome
             from .run import result_text
@@ -2472,24 +2534,39 @@ class BackgroundService:
             content = result_text(question["kind"], ToolOutcome(True, content=json.dumps(result, ensure_ascii=False)))
             messages = continued([message for message in recovered["messages"] if not (
                 message.get("role") == "tool" and message.get("tool_call_id") == recovered["call_id"])], recovered["call_id"], content)
+            messages = self._restore_steers(task.turn_id, messages)
             spec = {**spec, "messages": messages}
             if room_cli:
                 # The CLI's loop reads the conversation and records its steps (agent/cli/loop.py), without the
                 # system prompt: the run has its own, and a second copy cost every continuation 20 KB.
                 spec["tool_conversation"] = [message for message in messages if message.get("role") != "system"]
                 spec["steps"] = recovered.get("steps", [])
-            with self._metrics_conn:
-                self._metrics_conn.execute("UPDATE worker_tasks SET continuation=NULL WHERE id=?", (task.id,))
+            owner_step = recovered.get("owner_step")
+
+            def acknowledge_owner_resume():
+                if owner_step:
+                    self._store.update_step(owner_step["id"], outcome="ok", tier=owner_step["tier"], ms=owner_step["ms"])
+                self._store.acknowledge_owner_resume(task.id, task.continuation)
+                run.acknowledge_owner_resume = None
+
+            run.acknowledge_owner_resume = acknowledge_owner_resume
         elif recovered is not None:  # a pause that kept nothing but the wait is still a pause
             results = self._child_results(task.id)
             if answering:
                 told = origin.text.strip() if origin is not None else ''
                 spec['user'] += ('\nWhat you told the owner as you handed it on: ' + neutralize(told) if told else '') + '\n' + _results_message(results)
+                steers = self._restore_steers(task.turn_id, [])
+                if steers:
+                    spec["messages"] = [{"role": "system", "content": spec["system"]},
+                                        {"role": "user", "content": spec["user"]}, *steers]
+                    if room_cli:
+                        spec["tool_conversation"] = steers
             else:
-                spec = {**recovered['spec'],'messages':[*recovered['messages'],
+                spec = {**recovered['spec'],'messages':[*self._restore_steers(task.turn_id, recovered['messages']),
                     {'role':'user','content':_results_message(results)}]}
                 if room_cli:
                     spec['user'] += '\n'+HANDOFF_RESULTS_NOTE+'\n'+json.dumps(results,ensure_ascii=False)
+                    spec["tool_conversation"] = [message for message in spec["messages"] if "owner_ticket" in message]
         if origin is not None and origin.source == "room":
             def room_budget():
                 row = self._metrics_conn.execute("SELECT e.cost FROM room_exchanges e JOIN room_messages m "
@@ -2503,9 +2580,63 @@ class BackgroundService:
             from .cli import member_loop
             self._cli_loops[task.id] = member_loop(self._cli_brains, self._cli_quota, task, run, spec,
                 wait_s=CLI_QUESTION_WAIT_S, progress=lambda text: self._progress(task, text), sessions=self.room_sessions())
+            self._cli_loops[task.id].acknowledge_owner_resume = getattr(run, "acknowledge_owner_resume", None)
             await self._carry_cli(task, run, spec)
             return
         await self._carry(task, run, spec)
+
+    async def _resume_tool_approval(self, task, run, spec, continuation):
+        from .snapshot import ToolRef
+
+        saved = continuation["tool_approval"]
+        ref = ToolRef(saved["kind"], saved["key"], saved["server"], saved["name"], Tier[saved["tier"]])
+        waiting = Waiting(saved["alias"], ref, saved["arguments"] or {}, saved["call_id"], ref.tier, PASS,
+                          effect_id=saved.get("effect_id"))
+
+        async def prepare():
+            action = Action(ref.key, waiting.arguments)
+            question = self._store.question(saved["question"])
+            current = self._gate.tier_now(ref.key, waiting.arguments)
+            effect = Effect(task.turn_id, waiting.receipt_id, f"{ref.server}/{ref.name}", saved["digest"], task.id)
+            previous = self._effects.previous(effect)
+            if previous is not None:
+                content = self._effects.result(effect) or result_text(waiting.alias, ToolOutcome(previous == ResultClass.DONE,
+                                      result_class=previous, effect_tool=effect.tool))
+            elif (question is None or question.state != "approved" or question.task_id != task.id
+                  or saved["generation"] != task.generation or current is None or current > ref.tier
+                  or run.effect_for(ref, waiting.arguments, waiting.receipt_id) is None
+                  or saved["arguments"] is None or action.digest != saved["digest"]
+                  or not run.tool_allowed(ref.key, waiting.arguments)):
+                self._effects.finish(effect, ResultClass.NOT_SENT, before="approved")
+                outcome = run._record_answer(waiting, ToolOutcome(False, result_class=ResultClass.NOT_SENT), effect=effect)
+                content = result_text(waiting.alias, outcome)
+            else:
+                approval = self._questions.restore_approval(question.id, action, saved["digest"])
+                content = await run.answer_call(waiting, approval, action)
+            self._store.clear_tool_approval(task.id)
+            return [
+                {"role": "system", "content": spec["system"]},
+                {"role": "user", "content": spec["user"]},
+                {"role": "assistant", "content": None, "tool_calls": [
+                    {"id": waiting.call_id, "type": "function",
+                     "function": {"name": waiting.alias, "arguments": json.dumps(waiting.arguments)}},
+                ]},
+                {"role": "tool", "tool_call_id": waiting.call_id, "content": content},
+            ]
+
+        if run.model.startswith("cli:"):
+            if self._cli_brains is None:
+                self._conclude_run(task, run, {"status": "stopped", "kind": "failed"})
+                return
+            from .cli import member_loop
+
+            messages = await prepare()
+            spec["tool_conversation"] = [message for message in messages if message.get("role") != "system"]
+            self._cli_loops[task.id] = member_loop(self._cli_brains, self._cli_quota, task, run, spec,
+                wait_s=CLI_QUESTION_WAIT_S, progress=lambda text: self._progress(task, text), sessions=self.room_sessions())
+            await self._carry_cli(task, run, spec)
+            return
+        await self._carry(task, run, spec, prepare)
 
     def room_sessions(self):
         """The one store of the native sessions of room replies, shared by every reply (its locks are too)."""
@@ -2552,10 +2683,11 @@ class BackgroundService:
             logger.warning("Could not write down that a task goes on: %s", type(exc).__name__)
         run.reopen()
         if task.id in self._cli_loops:
-            from .cli import tool_outcome
             self._store.set_state(task.id, RUNNING)
-            content = await run.answer_call(paused.waiting, approval, paused.pending.action if approved else None, expired=paused.expired)
-            self._cli_loops[task.id].continue_with(tool_outcome(content))
+            outcome = await run.answer_call(paused.waiting, approval, paused.pending.action if approved else None,
+                                            expired=paused.expired, typed=True)
+            self._store.clear_tool_approval(task.id)
+            self._cli_loops[task.id].continue_with(outcome)
             await self._carry_cli(task, run)
             return
         limits = run.limits
@@ -2573,6 +2705,7 @@ class BackgroundService:
         async def prepare() -> list[dict]:
             action = paused.pending.action if approved else None
             content = await run.answer_call(paused.waiting, approval, action, expired=paused.expired)
+            self._store.clear_tool_approval(task.id)
             return continued(paused.messages, paused.waiting.call_id, content)
 
         logger.info("Background task %d goes on: approved=%s", task.id, approved)
@@ -2805,6 +2938,7 @@ class BackgroundService:
                 self._attachments[task.id] = list(run.attachments)
             self._store.progress(task.id, model_calls=run.model_calls, tool_calls=run.tool_calls, cost_usd=run.ledger.total)
             self._store.pause_for_children(task.id, {"owner_wait": waiting.owner_card, "call_id": waiting.call_id,
+                "owner_step": waiting.owner_step,
                 "spec": spec or {"task_id": task.id, "system": "", "user": task.text}, "messages": reply["messages"],
                 **({"steps": reply["steps"]} if reply.get("steps") else {}), "run_state": run.continuation_state()})
             self._show_owner_wait(task)
@@ -3047,17 +3181,34 @@ class BackgroundService:
             if state == "denied" and never:
                 self._settings.set("local_commands_mode", "never")
             self._settings.set("local_commands_seen", True)
+        waiting = paused.waiting
+        effect = paused.run.effect_for(waiting.ref, waiting.arguments, waiting.receipt_id) if state == "approved" else None
         paused.answer = (state == "approved", resolution.approval)
         try:
-            self._store.close_question(question_id, state)
-            self._store.set_state(task_id, QUEUED)
+            if effect is not None:
+                ref = waiting.ref
+                held = {"question": question_id, "digest": resolution.pending.digest, "generation": paused.run.generation,
+                        "alias": waiting.alias, "call_id": waiting.call_id, "effect_id": effect.call_id,
+                        "kind": ref.kind, "key": ref.key,
+                        "server": ref.server, "name": ref.name, "tier": waiting.tier.name,
+                        "arguments": replay_arguments(waiting.arguments)}
+                continuation = {"tool_approval": held, "run_state": paused.run.continuation_state()}
+                if not self._store.approve_tool(task_id, question_id, continuation,
+                        lambda: self._effects.approve(effect, None, in_transaction=True)):
+                    return "unknown"
+            else:
+                self._store.close_question(question_id, state)
+                self._store.set_state(task_id, QUEUED)
         except sqlite3.Error as exc:
+            if effect is not None:
+                paused.answer = None
+                raise
             logger.warning("Could not write down an answer: %s", type(exc).__name__)
         logger.info("Background task %d was answered: %s", task_id, state)
+        self._closed(paused, state)
         # The owner just answered: the task goes on before the ones that wait.
         self._queue.appendleft(task_id)
         self._ensure_pump()
-        self._closed(paused, state)
         self._changed(task_id, QUEUED)
         self._arm_expiry()
         return state
@@ -3159,6 +3310,8 @@ class BackgroundService:
                 self._store.delete(task.id)
             except sqlite3.Error as exc:
                 logger.warning("Could not delete a cleared task: %s", type(exc).__name__)
+            return
+        if self._closing and getattr(run, "acknowledge_owner_resume", None) is not None:
             return
         prefix, text = _interrupted_report(task.language, run.tool_calls)
         try:
@@ -3602,6 +3755,7 @@ class BackgroundService:
         line in the conversation, no count of the calls it made (R-STOP-01); the task simply ends."""
         # Its run reads nothing more: words of the owner it never read go back (scheduled only, so they come after this end).
         self._give_back(run)
+        self._withdrawn = {ticket: owner for ticket, owner in self._withdrawn.items() if owner != task.id}
         silent = state == "cancelled" and reason == "cancelled"
         if silent:
             prefix, text, detail, replies = "", "", None, ()
@@ -3973,6 +4127,9 @@ class BackgroundService:
             identifiers.update(self._store.invalidate_tree(row[0]))
         for identifier in sorted(identifiers,reverse=True):
             await self._cancel({'task_id':identifier,'_tree':True})
+
+    def mark_stopping(self, session_id: str) -> None:
+        self._store.mark_session_stopping(session_id)
 
     async def cancel_session(self, session_id: str, *, turn_id: int | None = None) -> bool:
         """Stop the task of this session that runs and take its queued ones out of the queue; the

@@ -12,7 +12,8 @@ from collections import Counter
 from contextlib import aclosing
 from dataclasses import replace
 
-from ...worker.loop import Call, Outcome, Stop, ToolOutcome, WAITING, FINAL_REPORT, NOT_MADE, OWNER_DENIED, called, failure_text
+from ...worker.loop import Call, Outcome, Stop, ToolOutcome, WAITING, FINAL_REPORT, NOT_MADE, OWNER_DENIED, called, result_text
+from ...worker.tool_results import CHECK_EXISTING_EFFECT
 from ...members.activity import StreamSteps, current, tool_step
 from ...worker.guards import wrap_untrusted
 from ...services.video import is_video, sample_all
@@ -312,15 +313,19 @@ class CliLoop:
             self.system = system + "\nThis is a tool-less structured turn. Return only JSON matching this schema:\n" + json.dumps(structured)
         if no_tools and structured is None:
             self.system = system + MESSAGE_RULES
-        from ...worker.owner_input import OwnerInput
-        self.owner_input = OwnerInput()
-        self._steering = set()
+        from ...worker.owner_input import OwnerInput, provider_messages
+        self.owner_input = OwnerInput(record_tickets=True)
+        self._steering = {}
+        self._steer_flush = None
+        self.steer_refused = None
+        self.acknowledge_owner_resume = None
         self.owner_text = user if owner_text is None else owner_text
         # A task that waited for the owner goes on from what it did: the tool conversation since its last wait
         # (`tool_conversation`), which this run reads, and the steps of its runs before that (`steps`). All of them are
         # recorded steps, so a fresh context or a recovery still holds the owner's answers, and a later wait carries them.
+        self._continuation_steers = [message["content"] for message in tool_conversation if "owner_ticket" in message]
         if tool_conversation:
-            user += PREVIOUS_CONVERSATION + json.dumps(list(tool_conversation), ensure_ascii=False)
+            user += PREVIOUS_CONVERSATION + json.dumps(provider_messages(tool_conversation), ensure_ascii=False)
         self.steps = [*map(dict, steps), *recorded_steps(tool_conversation)]
         self.user = user
         self._original_user = user
@@ -526,6 +531,7 @@ class CliLoop:
     @tool_step(lambda self, identifier, name, args: name,
                scope=lambda self, *args: self.activity_turn)
     async def _tool(self, identifier, name, args):
+        self._acknowledge_owner_input()
         if self.no_tools and name not in self._only:
             return ToolOutcome(False, "tools_disabled")
         async with self._serial:
@@ -560,12 +566,18 @@ class CliLoop:
             if not result.ok:
                 tool_failure(result.kind, result.content)  # noted for self_check
             note = self._guardrails.after_call(tool, arguments, result).note
-            if not result.ok and (ledger := self._ledger(tool, result.kind, bool(result.instruction))):
+            if (not result.ok and result.result_class not in CHECK_EXISTING_EFFECT
+                    and (ledger := self._ledger(tool, result.kind, bool(result.instruction)))):
                 note = (note + "\n\n" if note else "") + ledger
             if result.ok and result.kind == 'handoff':
                 self._handoff_pending = True
-            shown = wrap_untrusted(name, (result.instruction or result.content or result.kind or "") if result.ok
-                                   else failure_text(result), ok=result.ok, structured=result.ok)
+            if result.result_class or not result.ok:
+                shown = result_text(name, replace(result, content=result.instruction or result.content or result.kind or "")
+                                    if result.ok else result)
+            else:
+                shown = wrap_untrusted(name, result.instruction or result.content or result.kind or "", ok=True, structured=True)
+            if result.note:
+                note = (note + "\n\n" if note else "") + result.note
             receipt.update(status="completed" if result.ok else "failed", result=shown)
             self.tool_messages.extend([
                 {"role": "assistant", "content": None, "tool_calls": [{"id": identifier, "type": "function",
@@ -707,23 +719,58 @@ class CliLoop:
         send = getattr(self.driver, "steer", None)
         if send is None:
             return False
+        if self._open_calls or self._steering or (self._steer_flush is not None and not self._steer_flush.done()):
+            return self.owner_input.add(text, ticket=ticket)
+        accepted = await self._send_steer(send, text, ticket)
+        self._schedule_native_steers()
+        return accepted
+
+    async def _send_steer(self, send, text, ticket):
         settled = asyncio.get_running_loop().create_future()
-        self._steering.add(settled)
+        self._steering[settled] = ticket
         try:
-            if not await send(text):
+            if ticket is not None and self.owner_input.on_read is not None:
+                self.owner_input.on_read(ticket)
+            accepted = False
+            try:
+                accepted = await send(text)
+            except Exception as error:
+                logger.warning("Native steer failed: %s", type(error).__name__)
+            finally:
+                if not accepted and ticket is not None and self.steer_refused is not None:
+                    self.steer_refused(ticket)
+            if not accepted:
                 return False
-            # The native server owns delivery once it accepts the active turn id.
-            self.owner_input.mark_consumed(ticket)
-            self.tool_messages.append({"role": "user", "content": text})
+            self.owner_input.mark_consumed(ticket, settled=True)
+            message = {"role": "user", "content": text}
+            if ticket is not None:
+                message["owner_ticket"] = ticket
+            self.tool_messages.append(message)
             return True
         finally:
             if not settled.done():
                 settled.set_result(None)
-            self._steering.discard(settled)
+            del self._steering[settled]
+
+    async def _flush_steers(self, send):
+        while not self._open_calls and not self.owner_input.closed and self.owner_input.pending:
+            message, ticket = self.owner_input.take()
+            await self._send_steer(send, message["content"], ticket)
+
+    def _schedule_native_steers(self):
+        send = getattr(self.driver, "steer", None)
+        if (send is not None and not self._open_calls and not self._steering
+                and self.owner_input.pending and not self.owner_input.closed
+                and (self._steer_flush is None or self._steer_flush.done())):
+            self._steer_flush = asyncio.create_task(self._flush_steers(send))
+
+    def unacknowledged_steers(self):
+        return tuple(ticket for ticket in self._steering.values() if ticket is not None)
 
     async def finish_steering(self):
-        # A completion packet may arrive in the same read as a steer receipt.
         await asyncio.gather(*self._steering)
+        if self._steer_flush is not None:
+            await self._steer_flush
 
     async def aclose(self):
         self.cancel()
@@ -843,6 +890,8 @@ class CliLoop:
     def _recovery_user(self):
         owner_messages = [message["content"] for message in self.tool_messages if message["role"] == "user"]
         base = f"<question>\n{self.owner_text}\n</question>" if self._session else self._turn_user
+        if self._session:
+            owner_messages = [*self._continuation_steers, *owner_messages]
         request = "\n\n".join([base, *owner_messages])
         return request + "\n\n" + RECOVER + "\n" + self._recovery_block()
 
@@ -860,7 +909,7 @@ class CliLoop:
                        if type(value) is int and value > 0), None)
         self._context_window = window
         user = fresh_user(self.owner_text, self.attachments,
-            [message["content"] for message in self.tool_messages if message["role"] == "user"],
+            [*self._continuation_steers, *(message["content"] for message in self.tool_messages if message["role"] == "user")],
             RECOVER, self._recovery_block(8000), turns=self.context_turns,
             summary=self.context_summary, sections=self.context_sections,
             owner_words=self.context_owner_words, current_user=self.resume_user,
@@ -1208,6 +1257,11 @@ class CliLoop:
             self._frames = await asyncio.to_thread(sample_all, videos) if videos else []
         return [*self.images, *self._frames]
 
+    def _acknowledge_owner_input(self):
+        if self.acknowledge_owner_resume is not None:
+            self.acknowledge_owner_resume()
+            self.acknowledge_owner_resume = None
+
     async def _stream_attempt(self, name, command, model, server, session, workspace, steps, *, user, heard=None):
         """Run the CLI once for this turn: None once its answer is queued, else why it failed. What the CLI sent is
         counted in `heard` (kinds, lengths, the session it named; never its words)."""
@@ -1234,6 +1288,8 @@ class CliLoop:
                 cwd=str(workspace), images=await self._native_images(name))) as stream, \
                 aclosing(self._events(stream) if self.stall_s else stream) as events:
             async for event in events:
+                if event.kind in ("tool_start", "tool_end", "permission", "thinking", "text_delta", "message", "final"):
+                    self._acknowledge_owner_input()
                 self.alive()
                 hear(heard, event)
                 if self.catalog_changed and event.kind in ("tool_end", "text_delta", "final"):
@@ -1307,6 +1363,8 @@ class CliLoop:
                     steps.end(event.data)
                     key = event.data.get("id") or event.data.get("name")
                     self._open_calls.discard(key)
+                    if name == "codex":
+                        self._schedule_native_steers()
                     if key in stream_records:
                         stream_records[key]["status"] = "completed" if event.data.get("ok") else "failed"
                     if event.data.get("effect") and event.data.get("ok"):

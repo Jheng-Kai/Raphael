@@ -445,7 +445,20 @@ class WorkerHost:
         return run
 
     async def _chat(self, params: dict) -> dict:
-        return await self._run_for(params).chat(params)
+        from ..worker.owner_input import provider_messages
+
+        run = self._run_for(params)
+        if acknowledge := getattr(run, "acknowledge_owner_resume", None):
+            acknowledge()
+        messages = params.get("messages")
+        if isinstance(messages, list) and all(isinstance(message, dict) for message in messages):
+            messages = [message for message in messages
+                        if type(ticket := message.get("owner_ticket")) is not int or not run.owner_withdrawn(ticket)]
+            for message in messages:
+                if type(ticket := message.get("owner_ticket")) is int:
+                    run.owner_read(ticket)
+            params = {**params, "messages": provider_messages(messages)}
+        return await run.chat(params)
 
     async def _tool(self, params: dict) -> dict:
         run = self._run_for(params)

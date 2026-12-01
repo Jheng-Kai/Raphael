@@ -7,9 +7,10 @@ import { IS_MAC } from "../shared/platform";
 import { updateErrorText, UPDATE_STATUS_MS } from "./updates";
 import "./missing.css";
 
-export function mountNewerDataUpdate(panel: HTMLElement): void {
+function mountStartupUpdate(panel: HTMLElement, instructions: () => string): () => void {
   let view: api.UpdateView | null = null;
   let busy = false;
+  let disposed = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   const draw = (): void => {
     const state = view?.state;
@@ -18,21 +19,21 @@ export function mountNewerDataUpdate(panel: HTMLElement): void {
       : state === "idle" ? t("update.current") : state === "error" ? updateErrorText(view!.error) : "";
     const unavailable = state === "error" && view?.error === "not_configured";
     const label = busy ? status || t("update.checking") : t(state === "waiting" ? "update.cancel" : "update.now");
-    patchHTML(panel, `<div class="startup-update"><p class="missing-note" role="status">${esc(t("missing.newerDatabase"))}</p>` +
+    patchHTML(panel, `<div class="startup-update">${instructions()}` +
       (unavailable ? "" : btn(esc(label), "pri", ` data-startup-update${busy || state === "installing" ? " disabled" : ""}`)) +
       `<p class="startup-update-result" role="status"${!status || busy ? " hidden" : ""}>${esc(status)}</p></div>`);
   };
   const read = async (progress: boolean): Promise<void> => {
     try {
       const status = await api.updateControl("status");
-      if (busy !== progress) return;
+      if (disposed || busy !== progress) return;
       if (progress ? status.state !== "downloading" : view?.state !== "waiting") return;
       view = status;
       if (!busy && status.state !== "waiting") clearInterval(timer);
       draw();
     } catch { /* The action itself reports failures when it completes. */ }
   };
-  panel.addEventListener("click", async event => {
+  const click = async (event: MouseEvent): Promise<void> => {
     if (busy || !(event.target as Element).closest("[data-startup-update]")) return;
     const action = view?.state === "waiting" ? "cancel" : "install";
     busy = true;
@@ -45,11 +46,57 @@ export function mountNewerDataUpdate(panel: HTMLElement): void {
     finally {
       busy = false;
       if (view?.state !== "waiting") clearInterval(timer);
-      draw();
+      if (!disposed) draw();
     }
-  });
-  onLocaleChange(draw);
+  };
+  panel.addEventListener("click", click);
+  const stopLocale = onLocaleChange(draw);
   draw();
+  return () => {
+    disposed = true;
+    clearInterval(timer);
+    stopLocale();
+    panel.removeEventListener("click", click);
+  };
+}
+
+export function mountNewerDataUpdate(panel: HTMLElement): void {
+  mountStartupUpdate(panel, () => `<p class="missing-note" role="status">${esc(t("missing.newerDatabase"))}</p>`);
+}
+
+export interface DatabaseRecovery {
+  database: string | null;
+  backup: string | null;
+  reason?: "backup";
+}
+
+export function databaseRecovery(error: unknown): DatabaseRecovery | null {
+  const text = error instanceof Error ? error.message : error;
+  const prefix = "[1008] database_recovery";
+  if (typeof text !== "string" || (text !== prefix && !text.startsWith(prefix + " "))) return null;
+  try {
+    const data: unknown = JSON.parse(text.slice(prefix.length));
+    if (data && typeof data === "object") {
+      return {
+        database: "database" in data && typeof data.database === "string" ? data.database : null,
+        backup: "backup" in data && typeof data.backup === "string" ? data.backup : null,
+        ...("reason" in data && data.reason === "backup" ? { reason: "backup" as const } : {}),
+      };
+    }
+  } catch {}
+  return { database: null, backup: null };
+}
+
+export function mountDatabaseRecovery(panel: HTMLElement, recovery: DatabaseRecovery): () => void {
+  const { database, backup, reason } = recovery;
+  const path = database ? `<p class="startup-update-result">${esc(t("missing.databaseRecoveryPath", { p0: database }))}</p>` : "";
+  if (reason === "backup") {
+    return mountStartupUpdate(panel, () => `<p class="missing-note" role="status">${esc(t("missing.databaseBackupFailed"))}</p>${path}`);
+  }
+  return mountStartupUpdate(panel, () =>
+    `<p class="missing-note" role="status">${esc(t("missing.databaseRecovery"))}</p>` +
+      path +
+      `<p class="startup-update-result">${esc(backup ? t("missing.databaseRecoveryBackup", { p0: backup }) : t("missing.databaseRecoveryNoBackup"))}</p>`);
 }
 
 export interface Missing {
@@ -60,7 +107,8 @@ export interface Missing {
 }
 
 const repairs = new Set(["models", "connections", "store", "search", "read", "vision", "pdf", "computer", "dictation"]);
-type MissingKey = Extract<MessageKey, `missing.${string}`> | "conn.emptyInstalled";
+type MissingKey = Exclude<Extract<MessageKey, `missing.${string}`>,
+  "missing.databaseRecoveryPath" | "missing.databaseRecoveryBackup"> | "conn.emptyInstalled";
 const messages: Record<string, MissingKey> = {
   "hidden": "missing.hidden",
   "routines": "missing.routines",

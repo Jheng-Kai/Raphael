@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 import uuid
+from contextlib import nullcontext
 
 from ..clock import wall_clock_ms
 from ..failures import scrub
@@ -40,9 +41,9 @@ def _turn_exists(conn, turn_id):
     return turn_id and conn.execute("SELECT 1 FROM agent_turns WHERE id=?", (turn_id,)).fetchone()
 
 
-def record(conn, turn_id, call_id, tool, arguments, result, *, ok, kind=None, external=False):
+def record(conn, turn_id, call_id, tool, arguments, result, *, ok, kind=None, external=False, in_transaction=False):
     if _turn_exists(conn, turn_id):
-        _write(conn, turn_id, call_id, tool, _prepare(arguments, result), ok, kind, external)
+        _write(conn, turn_id, call_id, tool, _prepare(arguments, result), ok, kind, external, in_transaction=in_transaction)
 
 
 async def record_async(conn, turn_id, call_id, tool, arguments, result, *, ok, kind=None, external=False):
@@ -54,8 +55,8 @@ async def record_async(conn, turn_id, call_id, tool, arguments, result, *, ok, k
         _write(conn, turn_id, call_id, tool, prepared, ok, kind, external)
 
 
-def _write(conn, turn_id, call_id, tool, prepared, ok, kind, external):
-    with conn:
+def _write(conn, turn_id, call_id, tool, prepared, ok, kind, external, *, in_transaction=False):
+    with nullcontext() if in_transaction else conn:
         conn.execute("INSERT INTO turn_tool_events(turn_id,call_id,tool,redacted_args,redacted_result,outcome,external,created_at_ms) "
                      "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(turn_id,call_id) DO UPDATE SET "
                      "redacted_result=excluded.redacted_result,outcome=excluded.outcome,external=excluded.external",
