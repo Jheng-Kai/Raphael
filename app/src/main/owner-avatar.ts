@@ -5,7 +5,7 @@ import { esc, ico } from "./ui";
 
 let profile: Pick<BrainSettings, "owner_name" | "owner_photo"> = {};
 const listeners = new Set<() => void>();
-export function setOwnerProfile(settings: BrainSettings): void {
+export function setOwnerProfile(settings: Pick<BrainSettings, "owner_name" | "owner_photo">): void {
   profile = { owner_name: settings.owner_name, owner_photo: settings.owner_photo };
   document.querySelectorAll(".me > .owner-face").forEach(face => { face.outerHTML = ownerFaceHTML(); });
   for (const listener of listeners) listener();

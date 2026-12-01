@@ -8,7 +8,8 @@ const { invoke, picture } = vi.hoisted(() => ({
     cover: { 1: { rev: "c1", url: "data:image/jpeg;base64,CCCC" } } } as Record<string, Record<number, { rev: string; url: string }>>,
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class {} }));
-import { forgetPictures } from "./member-pictures";
+import { forgetPictures, usePictureStore } from "./member-pictures";
+import type { StoredPicture } from "./picture-store";
 import { membersList, membersUpdate } from "./api";
 
 const asked = (): Call[] => invoke.mock.calls.filter(([command]) => command === "core_call").map(([, args]) => args as Call);
@@ -70,6 +71,30 @@ test("a member that comes back from an update gets its picture too, and a pictur
   const list = await membersList();
   expect(list.members[1]!.avatar_url).toBeUndefined();
   expect(list.members[1]!.cover).toMatchObject({ kind: "image", url: "" });
+});
+
+test("a picture kept on disk under the revision the roster names is shown without asking the core, and another revision is read and kept", async () => {
+  const kept = new Map<string, StoredPicture>([["avatar:1", { rev: "a1", url: "data:kept" }], ["cover:1", { rev: "old", url: "data:old" }]]);
+  usePictureStore({ get: async slot => kept.get(slot), put: async (slot, picture) => { kept.set(slot, picture); } });
+  try {
+    const list = await membersList();
+    expect(list.members[1]!.avatar_url).toBe("data:kept");
+    expect(list.members[1]!.cover).toMatchObject({ url: "data:image/jpeg;base64,CCCC" });
+    expect(pictureReads().map(call => `${call.params.kind}:${call.params.id}`).sort()).toEqual(["avatar:0", "cover:1"]);
+    expect(kept.get("cover:1")).toEqual({ rev: "c1", url: "data:image/jpeg;base64,CCCC" });
+    expect(kept.get("avatar:0")).toEqual({ rev: "z0", url: "data:image/png;base64,ZZZZ" });
+  } finally {
+    usePictureStore(null);
+  }
+});
+
+test("a store that fails leaves the core to answer", async () => {
+  usePictureStore({ get: async () => { throw new Error("gone"); }, put: async () => { throw new Error("gone"); } });
+  try {
+    expect((await membersList()).members[1]!.avatar_url).toBe("data:image/png;base64,AAAA");
+  } finally {
+    usePictureStore(null);
+  }
 });
 
 test("a picture asked for at once from two places is read once", async () => {

@@ -3365,7 +3365,11 @@ export function createAgent(app: AppContext, places?: {
     members.follow(event);
     // A restarted core ended what the last run left (turns expired, tasks interrupted) and told the page only that it is ready:
     // the live turns are read again (R-PUMP-03).
-    if (event.type === "CoreReady") scheduleRefresh();
+    if (event.type === "CoreReady") {
+      for (const member of conversationCache.keys()) conversationsDirty.add(member);
+      staleHistory.set(memberId(), (staleHistory.get(memberId()) ?? 0) + 1);
+      scheduleRefresh();
+    }
     if (event.type === "ConversationsChanged") { conversationsDirty.add(event.member_id); staleHistory.set(event.member_id, (staleHistory.get(event.member_id) ?? 0) + 1); conversationChange(event.member_id); }
     if (event.type === "AgentTurn") { conversationsDirty.add(event.member_id ?? RAPHAEL_ID); conversationChange(event.member_id ?? RAPHAEL_ID); if (voiceDraft?.member === (event.member_id ?? RAPHAEL_ID)) voiceDraft = null; }
     if (event.type === "QuotaChanged") void readQuotas();

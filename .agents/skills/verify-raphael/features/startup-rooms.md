@@ -59,6 +59,21 @@ service took 193 ms (569 ms the first time) and now takes 2 ms; the time grows w
 the skills' files, which were all read, and each home's path, walked for links, and
 more on a cold disk.
 
+R-PERF-32: the window draws its last view before the core answers. `api.ts` `core`
+answers the roster, the rooms, a member's conversations and a conversation's newest
+page from `startup-snapshot.ts` (local storage under the app's version, no
+pictures, 24 newest, 800,000 characters each) until the first answer of any core call or a CoreReady; the core
+is not asked for those reads meanwhile, so the sidebar's first room snapshot
+(R-PERF-13) succeeds at once and its retries never start. Every CoreReady consumer
+reads again, and the conversation page reads its newest page whole (not a delta
+from the kept page). If a window drew from what was kept and no CoreReady arrives
+within 1.5 s of the first answer, `api.ts` delivers one. Settings are never served
+from what was kept, so the database recovery and newer-data screens still come
+from `settings.get`'s error; the owner's face and name are drawn from their own
+kept copy meanwhile. R-PERF-33: pictures come from `picture-store.ts` (IndexedDB,
+one entry per slot with its revision) before the core is asked, so neither the
+kept roster nor a fresh one waits for a picture already seen.
+
 R-START-12: when the log names a newer schema, the start-up check reads a private
 copy in the system's temporary folder (`raphael-schema-*`). Its removal is tried
 again for about 1.5 s, because Windows keeps a deleted file in its folder while

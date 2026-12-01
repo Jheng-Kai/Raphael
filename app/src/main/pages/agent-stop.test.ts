@@ -744,6 +744,20 @@ test.each([
   expect($(".cmp-voice").querySelector(".av")).not.toBeNull();
 });
 
+test("a core that became ready reads the open conversation's newest page whole, so turns drawn from the last start's snapshot are replaced", async () => {
+  turns = [live({ status: "done", text: "From the snapshot" })];
+  mount(); await flush();
+  turns = [live({ status: "done", text: "From the core" })];
+  api.agentHistoryList.mockClear(); api.core.mockClear();
+  await refresh({ type: "CoreReady" });
+  const pages = api.agentHistoryList.mock.calls.map(([query]) => query as Record<string, unknown>);
+  expect(pages.length).toBeGreaterThan(0);
+  expect(pages.every(query => !("after_id" in query) && !("turn_ids" in query))).toBe(true);
+  expect(api.core.mock.calls.some(([method]) => method === "conversations.list")).toBe(true);
+  expect(document.body.textContent).toContain("From the core");
+  expect(document.body.textContent).not.toContain("From the snapshot");
+});
+
 test("an end the page was never told of still takes Stop away, by the read it makes while Stop shows", async () => {
   turns = [live({ status: "done", task: seven("running") })];
   mount(); await flush(); expectStop();
