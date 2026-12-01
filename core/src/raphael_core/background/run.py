@@ -96,6 +96,7 @@ from ..services.file_reader import index_refusal, read_window, window_refusal
 from ..services.urls import SeenUrls
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
 from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, ToolOutcome, result_text
+from ..worker.stall_guards import LENGTH, PAUSE
 from ..worker.tool_results import CHECK_EXISTING_EFFECT, ResultClass
 from ..members.activity import current, tool_step
 from ..own_calendar import CalendarError
@@ -330,6 +331,7 @@ class TaskRun:
         self.activity = current()
         # The most this task may spend, as the owner's setting says now; None for none.
         self._cost_cap = cost_cap
+        self.spent_by_children = 0.0
         self._wrapped_up = False
         # The ceiling a CLI task was told to report at (its own model calls are not ours to refuse).
         self.ceiling: str | None = None
@@ -362,6 +364,7 @@ class TaskRun:
         # The tools whose question nobody answered in time: they are not asked about again in this task, and nothing
         # else is held back by it (what needs no yes goes on).
         self._unanswered: set[str] = set()
+        self._denied: set[str] = set()
         # The files of the task, by number from 1, and the addresses it has seen (see the module).
         self.attachments = list(attachments)
         self.seen_urls = SeenUrls([request])
@@ -479,10 +482,11 @@ class TaskRun:
         if self._clock() >= self.deadline:
             self.stalled = True
             raise stopped("limit_time", not_sent=True)
-        if (model or paid) and self._cost_cap is not None and self.ledger.total >= self._cost_cap():
+        spent = self.ledger.total + self.spent_by_children
+        if (model or paid) and self._cost_cap is not None and spent >= self._cost_cap():
             raise stopped("limit_cost")
         if self.room_budget is not None:
-            if self.ledger.total >= self.room_budget():
+            if spent >= self.room_budget():
                 raise stopped("limit_cost")
             if self._spend.is_over(self._monthly_limit()):
                 raise stopped("limit_month")
@@ -655,6 +659,8 @@ class TaskRun:
         request = None
         try:
             from ..failures import PATIENT_WAITS, RETRY_WAITS, classify
+            from ..agent.narration import OUTPUT_HINT_RETRIES
+            output_hints = 0
             # Asking again repeats nothing, since the tools run only after a reply: a task that has done something outside
             # rides a failed call out for as long as its time lasts. Before that, and after reads alone, it fails in
             # seconds, as a question does.
@@ -698,6 +704,11 @@ class TaskRun:
                         request.refused()
                         request = None
                     if (smaller := smaller_output(error, getattr(error, "attempted_output", output))) is not None:
+                        if output_hints == OUTPUT_HINT_RETRIES:
+                            self.model_failure = dataclasses.replace(classify(error), kind="invalid_request")
+                            self._step(kind="model", outcome="error", ms=_ms(began), reason="invalid_request")
+                            raise stopped("failed", "invalid_request") from None
+                        output_hints += 1
                         self._max_tokens, room = smaller, 1
                         continue
                     if is_context_overflow(error):
@@ -800,8 +811,7 @@ class TaskRun:
             **({"tools": list(self.snapshot.definitions)} if not wrap_up and previous_tools != self.snapshot.definitions else {}),
             **({"responses_output": turn.responses_output} if getattr(turn, "responses_output", None) else {}),
             **({"anthropic_output": turn.anthropic_output} if getattr(turn, "anthropic_output", None) else {}),
-            # Only a reply the output limit cut off is reported as such.
-            **({"finish_reason": "length"} if getattr(turn, "finish_reason", "") == "length" else {}),
+            **({"finish_reason": turn.finish_reason} if getattr(turn, "finish_reason", "") in (LENGTH, PAUSE, CONTEXT_OVERFLOW) else {}),
             **({"prompt_tokens": turn.prompt_tokens} if turn.prompt_tokens else {}),
             "calls": [
                 {"id": c.id, "name": c.name, "arguments": c.arguments, "raw": c.raw_arguments,
@@ -1292,6 +1302,7 @@ class TaskRun:
             else:
                 if ref.kind == MCP:
                     self._declined.add(ref.key)
+                self._denied.add(Action(ref.key, waiting.arguments).digest)
                 self._gate.record_unrun(ref.key, outcome="denied", task_id=self.task_id)
             self._step(
                 kind="tool", tool=ref.name, server=ref.server, tier=waiting.tier.name,
@@ -1461,6 +1472,9 @@ class TaskRun:
                 if ref.key in self._unanswered:  # an earlier question about this tool ran out: not asked again in this task
                     gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
                     return {"ok": False, "kind": "unanswered", "content": NO_ANSWER_BEFORE, "truncated": False}, "blocked", tier.name, None, None
+                if Action(ref.key, arguments).digest in self._denied:
+                    gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
+                    return {"ok": False, "kind": "declined", "content": OWNER_SAID_NO_BEFORE, "truncated": False}, "blocked", tier.name, None, None
                 if self.can_wait:
                     self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, tier, screening,
                                            effect_id=effect.call_id if effect else None)

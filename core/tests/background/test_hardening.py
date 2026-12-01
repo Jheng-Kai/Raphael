@@ -102,6 +102,20 @@ async def test_a_reply_too_long_for_the_model_is_asked_for_again_with_less(rig):
     assert rig.client.chat_calls[-1]["max_tokens"] == 1024 - 64
 
 
+async def test_successive_lower_output_hints_are_bounded_in_a_background_task(make_rig):
+    def less(**kwargs):
+        asked = kwargs["max_tokens"]
+        return OpenRouterError(400, "bad_request", f"max_tokens: {asked} > {asked - 500}, which is the maximum allowed number of output tokens")
+
+    rig = make_rig()
+    rig.client.replies = [less] * 20
+    task_id = rig.submit()
+    [done] = await rig.wait_for_reports()
+    assert [call["max_tokens"] for call in rig.client.chat_calls] == [8192, 7628, 7064, 6500]
+    assert done["state"] == "failed" and rig.task(task_id).reason == "invalid_request"
+    assert "Update Raphael" in done["text"]
+
+
 async def test_a_summary_is_written_by_the_tasks_own_model_and_paid_into_its_ledger(rig):
     rig.client.search_text = "## Goal\nThe checkpoint."
     reply = await rig.run.summarize({"task_id": rig.task_id, "system": "SUMMARISE", "user": "ROUNDS", "max_tokens": 2000})

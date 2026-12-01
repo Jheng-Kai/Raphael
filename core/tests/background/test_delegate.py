@@ -27,7 +27,7 @@ from raphael_core.brain.settings import SettingsStore
 from raphael_core.management import MANAGEMENT_TOOLS
 from raphael_core.memory.growth import DEFINITIONS as MEMORY_DEFINITIONS
 from raphael_core.worker.loop import Outcome
-from .conftest import ARGUMENT, Clock, report, turn, until, use
+from .conftest import ARGUMENT, Clock, call, report, turn, until, use
 from .test_handoff import setup, team_of
 from .test_questions import paused, questions
 
@@ -478,6 +478,39 @@ async def test_child_result_cannot_authorize_parent_effect(make_rig, plugins, ca
     assert rig.service.answer(task_id, asked["question_id"], True, answerer=OWNER) == "approved"
     await until(lambda: rig.task(task_id).state == "done")
     assert calls == ["note"]
+
+
+@pytest.mark.parametrize("ending,spent", [("done", 0.09), ("failed", 0.09), ("limit", 0.11)])
+async def test_child_cost_consumes_parent_budget(make_rig, conn, ending, spent):
+    SettingsStore(conn).set("worker_cost_cap_usd", 0.10)
+    rig = make_rig()
+    member, _ = member_turn(rig)
+    history = AgentHistory(rig.conn, rig.wall)
+    turn_id = history.add(session_id="work", question="Split the job", route="worker", source="worker", scope="private",
+                          member_id=member.id, prefix="", text="", status="running")
+
+    async def team_tool_of_the_assistant(speaker, name, arguments, *, language, ledger, session_id, source_turn_id=None, **_):
+        return await rig.service.delegate(speaker, arguments, source_turn_id=source_turn_id, language=language)
+
+    rig.service.use_team(team_of(member), team_tool_of_the_assistant)
+    child = {
+        "done": [report("Part one is written up and checked.", cost=spent)],
+        "failed": [turn("", [call("local_time", {}, "t1")], cost=spent), OpenRouterError(401, "auth", "x")],
+        "limit": [turn("", [call("local_time", {}, "t1")], cost=spent), report("Part one is half done.", cost=0.0)],
+    }[ending]
+    rig.client.replies.extend([
+        turn("Splitting.", [use(DELEGATE_TASK, {"goal": "Part one"}, "d1")], cost=0.02),
+        *child,
+        report("Part one came back; the rest is not done.", cost=0.0),
+    ])
+    task_id = rig.service.submit(session_id="work", text="Split the job", language="en", model="fake/model", member_id=member.id)
+    rig.service.attach_turn(task_id, turn_id)
+    await until(lambda: rig.task(task_id).state in ("done", "limit", "failed"))
+    assert [row["state"] for row in children(rig)] == [ending]
+    assert (rig.task(task_id).state, rig.task(task_id).reason) == ("limit", "limit_cost")
+    assert len(rig.client.chat_calls) == 2 + len(child) and rig.client.chat_calls[-1]["tools"] == []
+    assert rig.task(task_id).cost_usd == pytest.approx(0.02)
+    assert rig.conn.execute("SELECT SUM(cost_usd) FROM spend").fetchone()[0] == pytest.approx(0.02 + spent)
 
 
 # --- the files a child changed ---------------------------------------------------------------------------------------

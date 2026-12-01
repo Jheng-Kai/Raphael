@@ -68,7 +68,9 @@ from .stall_guards import (
     LOOPED,
     MAX_LOOPS,
     MAX_NUDGES,
+    MAX_PAUSES,
     MAX_PIECES,
+    PAUSE,
     stalled,
 )
 from .owner_input import harness_message
@@ -360,7 +362,7 @@ async def _run_task(
     # Counted in the conversation, so that a pause for the owner's yes does not start the count again.
     nudged = sum(is_harness_user_message(message) and message.get("content") == CONTINUE_NOW for message in messages)
     pieces: list[str] = []  # the parts of a text the output limit cut off, until it is whole
-    loops = 0
+    loops = paused = 0
     last_failed = owner_denied = False
     model_calls = tool_calls = 0
     keeper = ContextKeeper(getattr(host, "summarize", None), window=context_window, clock=clock)
@@ -421,6 +423,8 @@ async def _run_task(
                     except Stop as stop:
                         if stop.kind != "failed":  # a provider that takes no more leaves the call cut off
                             raise
+                if turn.finish_reason == CONTEXT_OVERFLOW:
+                    raise Stop("failed", CONTEXT_OVERFLOW)
             except Stop as stop:
                 if stop.detail == CONTEXT_OVERFLOW and await _until(keeper.overflowed(messages, stop.window), cancelled, stall(), clock):
                     retrying = True
@@ -440,6 +444,12 @@ async def _run_task(
                     if call.id.startswith("unnamed_call_") else call for call in turn.calls])
             messages.append(_assistant_message(turn))
             if not turn.calls:
+                if turn.finish_reason == PAUSE:
+                    if paused == MAX_PAUSES:
+                        raise Stop("failed", "no_answer")
+                    paused += 1
+                    pieces.append(turn.content)
+                    continue
                 if turn.finish_reason == LENGTH and turn.content.strip() and len(pieces) < MAX_PIECES:
                     pieces.append(turn.content)
                     messages.append(harness_message(CONTINUE_TEXT))

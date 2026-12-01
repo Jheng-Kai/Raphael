@@ -125,6 +125,48 @@ async def test_bedrock_converse_tools_images_usage_and_discovery():
         assert [row["id"] for row in rows] == ["anthropic.claude-test-v1:0"]
         assert rows[0]["vision"] and rows[0]["price_in"] is None
 
+async def test_pause_turn_is_distinct_from_end_turn():
+    from raphael_core.brain.providers.bedrock import BedrockProvider
+    from raphael_core.brain.providers.clients import AnthropicProvider
+    paused = [{"type": "text", "text": "Searching."},
+              {"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {"query": "tea"}}]
+    usage = {"input_tokens": 3, "output_tokens": 2}
+    replies, bodies = [], []
+
+    def anthropic(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json=replies.pop(0))
+    question = [{"role": "user", "content": "Tea?"}]
+    args = dict(model="claude-test", fallbacks=[], tools=[], timeout_s=1, max_tokens=20)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(anthropic)) as http:
+        client = AnthropicProvider("anthropic", "https://api.anthropic.com", lambda: "sk-test", http=http)
+        replies.append({"stop_reason": "pause_turn", "content": paused, "usage": usage})
+        turn = await client.chat_tools(messages=question, **args)
+        assert (turn.finish_reason, turn.content, turn.anthropic_output) == ("pause", "Searching.", paused)
+        replies.append({"stop_reason": "end_turn", "content": [{"type": "text", "text": " Green tea."}], "usage": usage})
+        again = [*question, {"role": "assistant", "content": turn.content, "anthropic_output": turn.anthropic_output}]
+        done = await client.chat_tools(messages=again, **args)
+        assert bodies[1]["messages"][-1] == {"role": "assistant", "content": paused}
+        assert (done.finish_reason, done.content, done.anthropic_output) == ("stop", " Green tea.", [])
+        for reason, expected in (("tool_use", "stop"), ("max_tokens", "length"),
+                                 ("model_context_window_exceeded", "context_overflow"), ("a_new_reason", "a_new_reason")):
+            replies.append({"stop_reason": reason, "content": [{"type": "text", "text": "Tea"}], "usage": usage})
+            assert (await client.chat_tools(messages=question, **args)).finish_reason == expected
+
+    def bedrock(request):
+        return httpx.Response(200, json={"stopReason": replies.pop(0), "output": {"message": {"content": [{"text": "Tea"}]}},
+                                         "usage": {"inputTokens": 3, "outputTokens": 2}})
+    credentials = json.dumps({"key_id": "access", "secret": "secret"})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(bedrock)) as http:
+        client = BedrockProvider("bedrock", "https://bedrock-runtime.us-east-1.amazonaws.com", lambda: credentials,
+                                 region="us-east-1", http=http)
+        for reason, expected in (("end_turn", "stop"), ("max_tokens", "length"),
+                                 ("model_context_window_exceeded", "context_overflow"),
+                                 ("malformed_model_output", "malformed_model_output")):
+            replies.append(reason)
+            assert (await client.chat_tools(messages=question, **{**args, "model": "anthropic.claude-test-v1:0"})).finish_reason == expected
+
+
 from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.brain.providers.registry import ProviderRouter
 from raphael_core.brain.settings import SettingsStore
