@@ -118,6 +118,16 @@ async def test_a_call_still_cut_off_after_more_room_is_told_it_was_cut_and_what_
     assert CUT_OFF in told and BAD_ARGUMENTS not in told
 
 
+@pytest.mark.parametrize("again", ["cut", "refused"])
+async def test_length_stop_cannot_execute_parseable_draft(again):
+    cut = lambda n: Turn("", [Call(f"c{n}", "Notes__look", {"topic": "te"}, '{"topic": "te"}')], finish_reason="length")  # noqa: E731
+    host = FakeHost([cut(1), cut(2) if again == "cut" else Stop("failed", "invalid_request"), report()])
+    outcome = await run(host)
+    assert outcome.status == "done" and host.tool_calls == []
+    told = host.conversations[2][-1]["content"]
+    assert CUT_OFF in told and BAD_ARGUMENTS not in told
+
+
 async def test_a_provider_that_takes_no_more_room_leaves_the_call_to_be_told_it_was_cut():
     cut = Turn("", [Call("c1", "Notes__look", None, '{"topic": "te')], finish_reason="length")
     host = FakeHost([cut, Stop("failed", "invalid_request"), report()])

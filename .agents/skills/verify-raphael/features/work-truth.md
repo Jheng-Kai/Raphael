@@ -250,3 +250,17 @@ Open-Meteo answers a second try when it hangs; the log line names the request, t
 - Not covered: the tiers the owner gives a connected server's tools, which the gate reads at each call; a member
   computer's live tool list beyond the offline one.
 
+## The worker loop's terminal results (R-LOOP-01 through R-LOOP-04)
+
+`worker/loop.py::_run_task`: `_refusal` answers `CUT_OFF` for every call of a reply that ended at the output limit, so a
+call whose arguments parse is still never made; an exception from `host.tool` other than `Stop` or a cancel becomes
+`_unfinished(call, "error", <type name>)`, failed before effect for a read and outcome unknown for a write; a second blank
+reply after `FINAL_REPORT` returns `Outcome("stopped", "", "missing_terminal", "no_answer")`, which the background
+service ends as failed `missing_terminal` and `NarratedLoop.reply` as `AgentFailure("no_answer")`; a cancel during a batch
+gives the running call `_unfinished(call, "cancelled")` and each unstarted one `STOPPED_NOT_MADE` (`_not_made`, the same
+receipt `_settled` gives at a limit). The owner's Stop arrives as `asyncio.CancelledError` and leaves the results in the
+narrated turn's live conversation; nothing stores them yet, and the agent service still writes tool events, steps and
+receipts only for calls it dispatched. One visible change: Raphael's own background task that ends this way reports with
+the negative prefix, as a CLI task with no answer already did. Offline: `core/tests/worker/test_stalls.py`,
+`core/tests/worker/test_loop.py`, `core/tests/background/test_outcomes.py`, `core/tests/agent/test_narration.py`.
+

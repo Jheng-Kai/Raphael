@@ -430,6 +430,30 @@ async def test_a_worker_that_does_not_answer_in_time_is_ended_by_the_core_alone(
     assert host.killed is True
 
 
+async def test_a_silent_worker_leaves_its_call_in_flight_as_one_that_may_have_been_made(make_rig, monkeypatch):
+    import raphael_core.background.service as module
+
+    monkeypatch.setattr(module, "TIME_NET_S", 0.3)
+    rigs = []
+
+    class Silent(WorkerHost):
+        def kill(self):
+            pass
+
+        async def run(self, run, spec):
+            store = rigs[0].service._store
+            [task_id] = store._conn.execute("SELECT id FROM worker_tasks").fetchone()
+            store.add_step(task_id, kind="tool", tool="write_file", outcome="in_progress")
+            await asyncio.sleep(30)
+
+    rig = make_rig(limits=RunLimits(seconds=0.2), host=Silent(hello_timeout_s=0.1))
+    rigs.append(rig)
+    rig.submit()
+    [done] = await rig.wait_for_reports()
+    assert done["state"] == "limit"
+    assert [tuple(row) for row in rig.conn.execute("SELECT tool, outcome FROM worker_steps")] == [("write_file", "cancelled")]
+
+
 async def test_a_worker_that_is_slow_to_start_is_waited_for_as_long_as_its_hello(
     make_rig, monkeypatch
 ):

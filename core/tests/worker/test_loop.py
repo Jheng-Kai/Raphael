@@ -8,6 +8,7 @@ import pytest
 
 from raphael_core.worker.loop import (
     BAD_ARGUMENTS,
+    FINAL_REPORT,
     TOO_LONG,
     UNKNOWN_TOOL,
     Call,
@@ -301,6 +302,59 @@ async def test_cancelling_gives_up_the_tool_call_under_way_and_makes_no_other():
     outcome = await asyncio.wait_for(task, 2)
     assert outcome.status == "cancelled" and len(host.tool_calls) == 1
     assert outcome.tool_calls == 1
+
+
+@pytest.mark.parametrize("stop", ["event", "task"])
+async def test_cancelled_batch_has_one_result_per_call(stop):
+    cancelled = asyncio.Event()
+    started = asyncio.Event()
+
+    async def slow(name, arguments):
+        started.set()
+        await asyncio.sleep(30)
+
+    class Host(FakeHost):
+        async def chat(self, messages, tools, room=1):
+            self.live = messages
+            return await super().chat(messages, tools, room)
+
+    batch = [ask("vm_exec", {"command": "make"}, "c1"), ask("Notes__look", {"topic": "b"}, "c2"), ask("local_time", {}, "c3")]
+    host = Host([Turn("", batch)], answer=slow)
+    task = asyncio.ensure_future(run(host, cancelled=cancelled))
+    await asyncio.wait_for(started.wait(), 2)
+    if stop == "event":
+        cancelled.set()
+        outcome = await asyncio.wait_for(task, 2)
+        assert outcome.status == "cancelled" and outcome.messages == host.live
+    else:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    assert len(host.tool_calls) == 1
+    results = [(m["tool_call_id"], m["content"]) for m in host.live if m["role"] == "tool"]
+    assert [call_id for call_id, _ in results] == ["c1", "c2", "c3"]
+    assert "may still take effect" in results[0][1] and "Outcome unknown" in results[0][1]
+    assert all("Not made" in content and "Outcome unknown" not in content for _, content in results[1:])
+
+
+async def test_executor_exception_is_one_classified_result():
+    host = FakeHost(
+        [Turn("", [ask("local_time", {}, "c1"), command("make", "c2")]), report()],
+        answer=lambda name, arguments: RuntimeError("private-value"),
+    )
+    outcome = await run(host)
+    assert outcome.status == "done" and len(host.tool_calls) == 2
+    results = [m for m in host.conversations[1] if m["role"] == "tool"]
+    assert [m["tool_call_id"] for m in results] == ["c1", "c2"]
+    assert "Failed before effect" in results[0]["content"] and "Outcome unknown" in results[1]["content"]
+    assert all("RuntimeError" in m["content"] and "private-value" not in m["content"] for m in results)
+
+
+async def test_worker_reports_one_missing_terminal_outcome_after_two_blanks():
+    host = FakeHost([Turn(""), Turn(" ")])
+    outcome = await run(host)
+    assert (outcome.status, outcome.kind, outcome.detail, outcome.final) == ("stopped", "missing_terminal", "no_answer", "")
+    assert outcome.model_calls == 2 and host.conversations[1][-1]["content"] == FINAL_REPORT
 
 
 async def test_the_loop_does_not_catch_a_bug_of_the_host():
