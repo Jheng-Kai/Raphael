@@ -382,8 +382,8 @@ async def _run_task(
         options = {"room": room} if room > 1 else {}
         requested = REPLY_TOKENS * room
         if max_tokens is not None:
-            limited = min(max_tokens, request_output_limit(keeper.known_window, requested, messages, tools)) < requested
-            if limited or getattr(host, "reasoning_effort", "none") != "none":
+            if (getattr(host, "reasoning_effort", "none") != "none"
+                    or min(max_tokens, request_output_limit(keeper.known_window, requested, messages, tools)) < requested):
                 options["max_tokens"] = max_tokens
         chat = host.chat(messages, tools, **options)
         turn = await _until(chat, cancelled, stall(), clock)
@@ -608,8 +608,11 @@ async def _wrap_up(
     max_tokens = keeper.output_room(asked)
     if max_tokens is not None and max_tokens < MIN_OUTPUT:
         return ""
-    limited = max_tokens is not None and min(max_tokens, request_output_limit(keeper.known_window, REPLY_TOKENS, asked, ())) < REPLY_TOKENS
-    options = {"max_tokens": max_tokens} if limited else {}
+    needs_room = max_tokens is not None and (
+        getattr(host, "reasoning_effort", "none") != "none"
+        or min(max_tokens, request_output_limit(keeper.known_window, REPLY_TOKENS, asked, ())) < REPLY_TOKENS
+    )
+    options = {"max_tokens": max_tokens} if needs_room else {}
     try:
         turn = await _until(host.chat(asked, [], **options), cancelled, clock() + WRAP_UP_S, clock)
     except Exception:  # a Stop of the host, or whatever else went wrong: not a second failure

@@ -1957,6 +1957,8 @@ from 512K, with room for a reply and the next ordinary tool result).
 With a known window, the worker checks each request, caps its reply to the space
 left, and reports the context limit when the input cannot fit. Dense JSON uses
 2.5 characters per token and 2% of the window covers remaining estimate error.
+The estimate excludes opaque native reasoning payloads. Continuations calculate
+reply room from provider usage and the estimated change since that request.
 With an unknown window, 32K guides compaction and the provider gets the usual
 reply budget (R-CONTEXT-01).
 Old read-only results can be shortened or deduplicated even when they contain

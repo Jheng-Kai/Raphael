@@ -1041,6 +1041,61 @@ async def test_window_headroom_absorbs_input_estimate_error(conn, dense):
     assert prompt_tokens + budgets[0] <= window
 
 
+@pytest.mark.parametrize(("key", "block", "field"), [
+    ("anthropic_output", {"type": "thinking", "thinking": "Check the ledger."}, "signature"),
+    ("anthropic_output", {"type": "redacted_thinking"}, "data"),
+    ("responses_output", {"type": "reasoning", "summary": []}, "encrypted_content"),
+])
+def test_opaque_reasoning_payload_does_not_change_estimate(key, block, field):
+    short = {"role": "assistant", key: [{**block, field: "opaque"}]}
+    long = {"role": "assistant", key: [{**block, field: "opaque" * 250}]}
+
+    assert context_module.estimate(long) == context_module.estimate(short)
+
+
+@pytest.mark.parametrize("continuing", [False, True])
+async def test_signed_continuation_gets_the_calibrated_reply_room(conn, continuing):
+    messages = opened(*rounds(20, body="r" * (3_620 if continuing else 3_880)))
+    for assistant in messages[2::2]:
+        call = assistant["tool_calls"][0]
+        assistant["anthropic_output"] = [
+            {"type": "thinking", "thinking": "Check the ledger.", "signature": "s" * 1_500},
+            {"type": "tool_use", "id": call["id"], "name": "read_file", "input": {"path": "ledger.md"}},
+        ]
+    if not continuing:
+        loop, calls = narrated([said('{"text":"done"}', prompt_tokens=20_500)],
+                               conn, context_window=32_000, reasoning_effort="high")
+        await loop.chat(messages, TOOLS)
+        assert calls[0]["output_room"] >= 8_700
+        assert calls[0]["max_tokens"] == 8_000
+        return
+
+    measured = 19_300
+    turn = said("", ("read_file", {"path": "ledger.md"}), prompt_tokens=measured)
+    turn.anthropic_output = [
+        {"type": "thinking", "thinking": "Read the next part.", "signature": "s" * 1_500},
+        {"type": "tool_use", "id": turn.calls[0].id, "name": "read_file", "input": {"path": "ledger.md"}},
+    ]
+    loop, calls = narrated([turn, said('{"text":"done"}')], conn, context_window=32_000, reasoning_effort="high")
+    loop.messages = copy.deepcopy(messages)
+
+    async def execute(*_):
+        return ToolOutcome(True, content="r" * 400)
+
+    loop.execute = execute
+    outcome = await loop.run()
+
+    assert outcome.status == "done"
+    assert len(calls) == 2, [list(call) for call in calls]
+    initial, continued = calls
+    assert initial["messages"] == messages
+    assert continued["messages"][:len(messages)] == messages
+    added = total_tokens(continued["messages"][len(messages):])
+    assert continued["output_room"] == 32_000 - measured - added - 640
+    assert continued["output_room"] >= 8_700
+    assert continued["max_tokens"] == 8_000
+
+
 async def test_last_tool_result_leaves_a_shorter_reply_instead_of_stopping(conn):
     async def execute(*_):
         return ToolOutcome(True, content="A short receipt.")

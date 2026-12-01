@@ -298,12 +298,23 @@ def _content_tokens(text: str) -> int:
     return ordinary
 
 
+_OPAQUE_REASONING_FIELDS = {
+    "thinking": "signature",
+    "redacted_thinking": "data",
+    "reasoning": "encrypted_content",
+}
+
+
 def estimate(message: dict[str, Any]) -> int:
     """About how many tokens `message` is to a provider."""
     total = 4
     native = message.get("responses_output") or message.get("anthropic_output")
     if native:
-        return total + _tokens(json.dumps(native, ensure_ascii=False, default=str))
+        counted = [
+            {field: value for field, value in block.items() if field != _OPAQUE_REASONING_FIELDS.get(block.get("type"))}
+            for block in native
+        ]
+        return total + _tokens(json.dumps(counted, ensure_ascii=False, default=str))
     content = message.get("content")
     if isinstance(content, str):
         total += _content_tokens(content)
