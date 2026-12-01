@@ -39,6 +39,23 @@ migration, use the restart budget: the core exits and the shell restarts it. Dur
 database's own folder or a disk condition does; any other file error of the migration's own code shows the recovery screen. The core, handshake and window
 tests cover this path through a failed migration and a corrupt database.
 
+R-START-12: the start-up check of a database with a write-ahead log reads a private
+copy in the system's temporary folder (`raphael-schema-*`). Its removal is tried
+again for about 1.5 s, because Windows keeps a deleted file in its folder while
+security software or the indexer holds it (`WinError 145`, the folder is not empty);
+a copy that still cannot be removed is left with a warning and the core starts.
+Before, that error ended the core and the shell restarted it, so calls made in that
+second failed with "the core is not running". R-START-13: the core's stderr is
+UTF-8 whatever the system code page, so a localized error reads in the shell's log.
+
+R-PERF-28: the composer's folder button (and the + menu's add-folder row, which
+asks it) shows once settings are read. A failed first read is retried with the
+room list's backoff until the first answer, and every CoreReady reads again, so a
+read made while the core restarted no longer hides the button until some setting
+changes. R-PERF-29: a member's own folders (`local_folders`, asked on every reach
+check and library view) no longer resolve every project folder; a gone folder or a
+sleeping drive no longer stalls `members.library`.
+
 Manual launch must not suspend the main webview before its first successful show.
 The shared show path resumes before showing and marks the successful first show;
 subsequent minimize/hide behavior retains R-PERF-11. Explicit --autostart can still

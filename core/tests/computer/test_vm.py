@@ -862,6 +862,25 @@ async def test_failed_project_mount_retries_once_and_uses_the_workspace(conn, tm
     assert runtime.attempts == 2
 
 
+@pytest.mark.parametrize("mode", ["per-bot", "shared"])
+def test_a_members_own_folders_are_found_without_resolving_any_project_folder(tmp_path, conn, monkeypatch, mode):
+    settings = SettingsStore(conn)
+    settings.set("computer_vm_mode", mode)
+    project = tmp_path / "Repo"
+    project.mkdir()
+    settings.set("project_folders", [str(project), str(tmp_path / "Gone" / "Repo")])
+    vm = LocalVm(tmp_path / "data", settings=settings)
+    expected = vm.local_folders(3)
+    assert expected[0] == (vm.target_for("", "shared").workspace / "members" / vm.key_for("", 3) if mode == "shared"
+                           else vm.homes / vm.key_for("", 3))
+
+    def unreachable(self, *args, **kwargs):
+        raise AssertionError(f"resolved {self}")
+
+    monkeypatch.setattr(Path, "resolve", unreachable)
+    assert vm.local_folders(3) == expected
+
+
 @pytest.mark.parametrize("change", [
     lambda r: r["Config"]["Labels"].update({f"{LABEL}.owner": "foreign"}),
     lambda r: r.update(Image="other"),

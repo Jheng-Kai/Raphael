@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test, vi } from "vitest";
-import type { BrainSettings, FolderInfo } from "./types";
+import type { BrainSettings, FolderInfo, MainEvent } from "./types";
 
 const api = vi.hoisted(() => ({
   settingsGet: vi.fn(), settingsSet: vi.fn(), folderInfo: vi.fn(), memberFolder: vi.fn(),
@@ -181,4 +181,33 @@ test("the ordinary remove icon asks before forgetting only its project", async (
   expect(api.settingsSet.mock.calls).toEqual([["project_folders", [plain]]]);
   expect(settings.member_work_folder).toEqual({ "7": plain });
   expect(find("#folder").textContent).toBe("選擇資料夾");
+});
+
+test("the folder button comes back after a first read made while the core was restarting", async () => {
+  vi.useFakeTimers();
+  try {
+    let send: (event: MainEvent) => void = () => {};
+    api.settingsGet.mockRejectedValueOnce(new Error("[-32000] the core is not running"));
+    document.body.innerHTML = '<button id="folder" aria-expanded="false"><span></span></button>';
+    const folder = mountComposerFolder(find("#folder"), () => ({ id: 3 }), { onEvent: handler => { send = handler; } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(folder.shown()).toBe(false);
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(folder.shown()).toBe(true);
+    expect(find("#folder").textContent).toBe("選擇資料夾");
+    const reads = api.settingsGet.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(api.settingsGet).toHaveBeenCalledTimes(reads);
+    api.settingsGet.mockRejectedValueOnce(new Error("[-32000] the core is not running"));
+    send({ type: "CoreReady" });
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(api.settingsGet).toHaveBeenCalledTimes(reads + 1);
+    expect(folder.shown()).toBe(true);
+    settings = { ...settings, project_folders: [repo, plain, added] };
+    send({ type: "CoreReady" });
+    await vi.advanceTimersByTimeAsync(0);
+    find("#folder").click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(find("#app-popover").textContent).toContain("New");
+  } finally { vi.useRealTimers(); }
 });
