@@ -5,7 +5,7 @@ license = "MIT"
 requires-python = ">=3.12.11,<3.13"
 dependencies = [
     "edge-tts>=7.2,<8",
-    "httpx[http2]>=0.28.1,<1",
+    "httpx[http2]>=0.29.0,<1",
     "jsonschema==4.26.0",
     "keyring==25.7.0",
     "mcp>=2.3.0",
