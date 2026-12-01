@@ -153,6 +153,15 @@ describe("an email card", () => {
     expect(failed.querySelector<HTMLButtonElement>('[data-act="mail-send"]')!.disabled).toBe(false);
   });
 
+  test("an uncertain send offers no retry and tells the owner to check", () => {
+    setLocale("en");
+    for (const kind of ["email", "slack"] as const) {
+      const card = draft({ state: "failed", error: "outcome_unknown", kind });
+      expect(actions(mailCardHTML(card))).not.toContain("mail-send");
+      expect(mailErrorText(card)).toContain("Check whether the message was sent");
+    }
+  });
+
   test("speaks only the window's language", () => {
     setLocale("en");
     expect(visible(mailCardHTML(draft({ cc: "copy@example.invalid", offer: { member_id: 2, name: "Jiao" } })))).toContain("Email draft Ready to send From Gmail To Cc Subject 您好， 週四下午三點可以開會。 Send Discard Can Jiao send this reply? Waiting for your answer Yes");

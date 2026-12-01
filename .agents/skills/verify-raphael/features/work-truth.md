@@ -13,6 +13,45 @@ tool snapshots and the single CLI driver.
 - Local foreground timeout returns a failed PluginResult with timeout and partial-output
   guidance. PowerShell process defaults cover UTF-8 input/output and encoding-aware
   cmdlets, including Get-Content and Set-Content. Explicit per-command encoding wins.
+- R-TOOL-08 covers foreground and background effects. Each dispatch has a receipt
+  scoped to its foreground turn or background task. The MCP key uses that scope,
+  the tool, the argument digest, and the occurrence number for those arguments.
+  A consecutive retry with the same arguments after a definite failure keeps the
+  key. Changed arguments and a new call after a success get a new key. Recovery
+  dispatches an approved call once and settles each interrupted dispatch
+  independently. A resumed foreground turn matches a completed call by the
+  original turn, tool, argument digest and completed occurrence for those arguments.
+  A match returns the saved result even with a fresh provider call ID. Later
+  resumes search the full chain, including receipts skipped by an intermediate
+  turn. A new occurrence or changed arguments go through the ordinary dispatch checks. An exact repeat of
+  an earlier uncertain effect still requires checking.
+- Delegated desktop requests track effects through confirmation and recovery.
+  Esc, expiry, and a replacement request settle the receipt when they end a
+  confirmation wait. A desktop handback keeps the receipt pending and gives the
+  original turn the pause instruction. Esc and expiry settle it as unknown and
+  end the task. After handback the card closes and the task resumes even if
+  persisting the final receipt fails. Only a narrated turn marks its activity
+  as waiting for the desktop. A repeat after handback gets the final desktop result
+  or an unknown outcome if the run could not confirm completion. Observations,
+  screenshots and display cards remain repeatable. A read deadline reports that nothing changed. Only
+  `ask_member` and `computer` keep their own longer limits. Other tools on the
+  computer server keep the general deadline.
+- The model reads the terminal class and the tool's instruction. Definite failures
+  remain retryable and count toward the loop's failure checks. A connection failure
+  or token refresh timeout before dispatch leaves the write safe to retry. A lost
+  or unreadable reply after dispatch directs the member to check the destination.
+  Background completion commits the model result and evidence with the receipt,
+  and approval recovery returns the saved result. An interrupted built-in write, including one the owner
+  approved, leaves a cut-off step. A rerun tells the model that the call may have
+  run. At a time limit, wrap-up reports that an unfinished dispatched write may
+  still take effect. Calls refused by the loop or host before dispatch are
+  reported as not made. A background tool that waits for an owner card keeps
+  one step, which the answer settles when the task resumes.
+  Shortening context preserves the guidance to check a possible effect.
+  See `core/tests/agent/test_effects.py`, `core/tests/agent/test_effect_boundaries.py`,
+  `core/tests/agent/test_effect_recovery.py`, `core/tests/background/test_in_progress.py`,
+  `core/tests/worker/test_wrap_up.py`, `core/tests/worker/test_loop.py` and
+  `core/tests/worker/test_context.py`.
 - Startup ends legacy queued work and repairs unfinished turns of already interrupted
   tasks. Durable queued handoffs and waiting continuations remain recoverable; running
   uncertain effects are never replayed. A worker that disappears closes as interrupted

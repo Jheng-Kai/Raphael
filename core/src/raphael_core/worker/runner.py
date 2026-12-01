@@ -67,7 +67,7 @@ class CoreHost:
             if error.code == WORKER_STOPPED and isinstance(data.get("stop"), str):
                 detail, window = data.get("detail"), data.get("window")
                 raise Stop(data["stop"], detail if isinstance(detail, str) else None,
-                           window=window if type(window) is int else None) from None
+                           window=window if type(window) is int else None, not_sent=data.get("not_sent") is True) from None
             raise
 
     async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1) -> Turn:
@@ -80,6 +80,7 @@ class CoreHost:
                 name=str(call.get("name", "")),
                 arguments=call.get("arguments"),
                 raw=str(call.get("raw", "")),
+                writes=call.get("writes"),
             )
             for call in reply.get("calls", [])
             if isinstance(call, dict)
@@ -113,6 +114,9 @@ class CoreHost:
             blocks=reply.get("blocks") or [],
             replace_tools=reply.get("replace_tools") is True,
             note=note if isinstance(note, str) else "",
+            result_class=reply.get("result_class"),
+            effect_tool=reply.get("effect_tool", ""),
+            stop_after=reply.get("stop_after"),
         )
 
 

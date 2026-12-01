@@ -197,6 +197,7 @@ class ToolResult:
     # it is shown in place of `error` (that stays in logs and receipts).
     instruction: str | None = None
     blocks: list[dict] | None = None
+    result_class: str | None = None
 
     @property
     def shown(self) -> dict | None:

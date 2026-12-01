@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 from ..failures import classify
+from ..integrations.client import dispatch_trace
 
 REQUEST_TIMEOUT_S = 120.0
 
@@ -38,7 +39,10 @@ class PrivateHttp:
     def __init__(self, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.transport = transport
 
-    async def response(self, method: str, url: str, *, max_bytes: int | None = None, **kwargs: Any) -> httpx.Response:
+    async def response(self, method: str, url: str, *, max_bytes: int | None = None,
+                       on_dispatch=None, **kwargs: Any) -> httpx.Response:
+        if on_dispatch is not None:
+            kwargs["extensions"] = {**kwargs.get("extensions", {}), "trace": dispatch_trace(on_dispatch)}
         try:
             headers = {"Accept-Encoding": "gzip"} if max_bytes is not None else None
             async with asyncio.timeout(REQUEST_TIMEOUT_S), httpx.AsyncClient(

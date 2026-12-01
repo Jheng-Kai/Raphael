@@ -166,6 +166,7 @@ from ..memory.store import MemorySnapshot
 from ..memory.growth import TOOLS as GROWTH_TOOLS, WRITE_TOOLS as GROWTH_WRITES
 from ..services.attachment_store import AttachmentStore
 from .attachment_inputs import earlier_files, text_context
+from ..worker import loop as worker_loop
 from ..worker.computer_verification import NON_ACTION_RESULTS
 from ..worker.guards import neutralize, wrap_untrusted
 from ..services.attachments import MAX_ATTACHMENTS, Attachment, AttachmentError, from_wire
@@ -175,7 +176,9 @@ from ..services.urls import urls_in
 from ..services.urls import SeenUrls
 from ..messaging.words import compose
 from ..worker.context import OUTPUT_RESERVE
-from ..worker.loop import Stop, ToolOutcome, WAITING
+from ..worker.loop import Stop, ToolOutcome, WAITING, result_text
+from ..worker.tool_results import ResultClass
+from .effects import Effect, EffectReceipts, builtin_writes, replay_arguments, tool_deadline
 from ..worker.guards import MAX_ARGUMENT_CHARS, argument_limit, canonical
 from .answers import Reply, Voice, build_user_message, history_blocks, owner_script, parse_reply, turn_text
 from .attribution import labelled_lines, owner_lines, owner_words, relayed_answer
@@ -454,9 +457,10 @@ def _tool_result(call: PlannedCall, outcome: PluginResult) -> ToolResult:
         failure = classify({"message": outcome.text, "kind": outcome.kind if outcome.kind != "tool_error" else None},
                            record=False)
         return ToolResult(
-            _label(call), False, {"content": failure.reason, **failure.wire()}, outcome.kind or failure.kind, untrusted=True
+            _label(call), False, {"content": failure.reason, **failure.wire()}, outcome.kind or failure.kind,
+            untrusted=True, result_class=outcome.result_class,
         )
-    return ToolResult(_label(call), False, None, outcome.kind or "error")
+    return ToolResult(_label(call), False, None, outcome.kind or "error", result_class=outcome.result_class)
 
 
 def _label_of(opening: Opening, decision: RouteDecision, text: str) -> str:
@@ -522,6 +526,9 @@ class _Ask:
     history_generation: int = field(default=0, kw_only=True)
     started_at_ms: int = field(default_factory=wall_clock_ms)
     call_base: int = 0
+    effect_replay_turn: int = 0
+    effect_replay_limit: int | None = None
+    replay_effect_positions: dict[tuple[str, str], int] = field(default_factory=dict)
     # What was done for the request so far; written with its turn.
     steps: list[Step] = field(default_factory=list)
     # The files handed with the request, in memory only.
@@ -591,6 +598,7 @@ class _Ask:
     owner_card_ids: list[str] = field(default_factory=list)
     # The digest of the computer request under way: kept with the card, so that a resume never makes it again.
     computer_digest: str = ""
+    computer_effect: tuple[Effect, dict] | None = None
     resumption: "Resumption | None" = None
     # What the owner said no to in this request: (tool key, the rule that had it asked). Nothing else that
     # needs their yes is asked after it, and the tool is not tried again, whichever other tool is tried.
@@ -1032,6 +1040,8 @@ class AgentService:
         from .inbox import AgentInbox
         self._inbox = AgentInbox(conn, self._history, now_ms)
         self._inbox.recover()
+        self._effects = EffectReceipts(conn)
+        self._effect_recovery: asyncio.Task | None = None
         self._queued_asks = {}
         # Turns of messages being handed to running work right now: theirs is the steer's answer, not `_release_steering`'s.
         self._handing = set()
@@ -1265,6 +1275,8 @@ class AgentService:
         the conversation that runs is ended too (the memory's own, by the memory)."""
         self._closing = True
         drains = list(self._drains.values())
+        if self._effect_recovery is not None:
+            drains.append(self._effect_recovery)
         for task in drains:
             task.cancel()
         await asyncio.gather(*drains, return_exceptions=True)
@@ -1740,11 +1752,83 @@ class AgentService:
         return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
 
     def start(self):
+        if self._effect_recovery is None and (unfinished := self._effects.unfinished()):
+            self._effect_recovery = asyncio.create_task(self._recover_effects(unfinished))
         for scope in self._inbox.scopes():
             self._start_drain(scope)
         # An answer to a new member's first card that the last run did not get to carry on from.
         if hasattr(self._background, "recover_owner_waits"):
             self._background.recover_owner_waits()
+
+    async def _recover_effects(self, unfinished):
+        for effect, state, saved in unfinished:
+            try:
+                await self._recover_effect(effect, state, saved)
+            except Exception as error:
+                logger.warning("Could not recover a tool effect: %s", type(error).__name__)
+                try:
+                    previous = self._effects.previous(effect)
+                    if previous is None:
+                        self._settle_unsent_effect(effect)
+                    else:
+                        if previous == ResultClass.OUTCOME_UNKNOWN:
+                            self._effects.recover_started(effect)
+                        self._restore_effect_status(effect, previous)
+                except Exception as failure:
+                    logger.warning("Could not settle a required tool effect: %s", type(failure).__name__)
+
+    async def _recover_effect(self, effect, state, saved):
+        if state == "started":
+            self._effects.recover_started(effect)
+            self._restore_effect_status(effect, ResultClass.OUTCOME_UNKNOWN)
+            return
+        turn = self._history.get(effect.turn_id)
+        card = self._confirmation_cards.get(saved["card"]) if saved else None
+        speaker = self._speaker(turn.member_id) if turn is not None else None
+        arguments = saved.get("arguments") if saved else None
+        if (turn is None or turn.status in ("cancelled", "superseded") or speaker is None
+                or card is None or card.state not in ("allowed", "always") or arguments is None):
+            self._settle_unsent_effect(effect)
+            return
+        action = Action(saved["key"], arguments)
+        now = self._gate.tier_now(action.tool, arguments)
+        if action.tool.startswith(PLUGIN_PREFIX):
+            offered_for = getattr(self._plugins, "offered_for", None)
+            offered = offered_for(speaker.id) if offered_for else self._plugins.offered() if self._plugins else ()
+            tool = next((item for item in offered if item.key == action.tool), None)
+        else:
+            tool = PluginTool(action.tool, BUILTIN_SERVER, effect.tool, "", {}, now)
+        call = PlannedCall(tool, arguments, effect.call_id) if tool is not None else None
+        if (call is None or now is None or now > Tier[saved["tier"]] or action.digest != effect.digest
+                or card.turn_id != effect.turn_id or action.digest != card.digest or not self._planned_writes(call)):
+            self._settle_unsent_effect(effect)
+            return
+        ask = _Ask(turn.session_id, turn.question, card.language, conversation_id=turn.conversation_id,
+                   turn_id=effect.turn_id, source=turn.source, speaker=speaker, scope=turn.scope,
+                   room_id=turn.room_id, thread_id=turn.thread_id, quick=saved["quick"],
+                   history_generation=self._history_generation)
+        approval = self._confirmations.restore_approval(card.id, action, card.digest)
+        ledger = Ledger(self._spend)
+        result = await self._make_call(ask, call, approval, ledger, action)
+        self._history.add_steps(effect.turn_id, ask.steps)
+        self._restore_effect_status(effect, ResultClass(result.result_class), cost=ledger.total)
+
+    def _settle_unsent_effect(self, effect):
+        from ..memory.tool_events import record
+
+        outcome = ResultClass.NOT_SENT
+        self._effects.finish(effect, outcome, before="approved", publish=lambda: record(
+            self._conn, effect.turn_id, effect.call_id, effect.tool, {},
+            outcome.next_step(effect.tool), ok=False, kind=outcome, in_transaction=True))
+        self._restore_effect_status(effect, outcome)
+
+    def _restore_effect_status(self, effect, outcome, *, cost=0.0):
+        turn = self._history.get(effect.turn_id)
+        if turn is not None and turn.status in ("running", "confirm", "expired", "interrupted"):
+            self._history.resolve(effect.turn_id, prefix="", text=turn.text,
+                                  status="done" if outcome == ResultClass.DONE else "error",
+                                  detail=outcome.next_step(effect.tool), cost_usd=cost)
+            self._turn_changed(effect.turn_id, turn.member_id)
 
     def _start_drain(self, scope):
         if self._closing or scope in self._drains:
@@ -1782,6 +1866,7 @@ class AgentService:
             data = await asyncio.to_thread(path.read_bytes)
             files.append(Attachment(item['name'], item['mime'], data, item['id']))
         return _Ask(history_generation=generation, session_id=payload.get('session_id', row['request_id']), turn_id=row['turn_id'], text=payload['text'],
+                    effect_replay_turn=row['turn_id'],
                     language=payload['language'], source=payload['source'], quick=payload.get('quick', False), speaker=speaker,
                     conversation_id=row['conversation_id'], original_text=payload.get('original_text'),
                     memory_untrusted=payload.get('memory_untrusted', False), skill_notices=payload.get('skill_notices', []),
@@ -2173,7 +2258,7 @@ class AgentService:
                 route=route,
                 question=ask.text if question is None else question,
                 context=context.turns,
-                tools=results,
+                tools=[self._effect_for_answer(item) for item in results],
                 moment=self._moment(),
                 ledger=ledger,
                 background=background,
@@ -2409,13 +2494,16 @@ class AgentService:
         ask: _Ask = run.context
         assert self._handbacks is not None
         ask.steps.extend(steps)
-        if ask.computer_digest:
+        if ask.computer_digest and run.actions:
             ask.made.append(("computer", ask.computer_digest))  # the resumed task never starts this one again
         card = self._handbacks.show(run, event, turn_id=ask.turn_id, member_id=ask.speaker.id,
-                                    conversation_id=ask.conversation_id, language=ask.language, done=ask.made)
+                                    conversation_id=ask.conversation_id, language=ask.language, done=ask.made,
+                                    on_end=lambda final: self._settle_computer_effect(run, final, handback=True))
+        result = {"status": "handback", "turn_id": ask.turn_id, "card": card.view()}
+        ask.waiting_computer = run.narration is not None
         run.written = True
         self._turn_changed(ask.turn_id, ask.speaker.id)
-        return {"status": "handback", "turn_id": ask.turn_id, "card": card.view()}
+        return result
 
     def _run_question(self, run: ComputerRun, question: Question, steps: list[Step]) -> dict:
         ask: _Ask = run.context
@@ -2458,13 +2546,28 @@ class AgentService:
                 digest=question.digest, always=False, language=language, wait_ms=CONFIRM_TIMEOUT_MS, context_only=True)
         return {"status": "confirm", "turn_id": run.turn_id, "confirm": confirm}
 
+    def _settle_computer_effect(self, run: ComputerRun, final: Final, *, handback: bool = False) -> dict:
+        ask = run.context
+        ok = final.status == "done"
+        result = {"status": final.status, "ok": ok, "text": final.text, "detail": final.detail}
+        if ask.computer_effect is not None:
+            effect, arguments = ask.computer_effect
+            terminal = (ResultClass.DONE if ok else ResultClass.OUTCOME_UNKNOWN if handback or run.actions
+                        else ResultClass.REFUSED if final.status == "denied" else ResultClass.FAILED_BEFORE_EFFECT)
+            result["result_class"] = terminal
+            shown = self._computer_result(None, result)
+            self._effects.finish(effect, terminal, publish=lambda: self._publish_foreground_effect(
+                effect, "computer", arguments, shown, True))
+            ask.computer_effect = None
+        return result
+
     def _write_final(self, run: ComputerRun, final: Final, steps: list[Step]) -> dict:
         """Complete the turn of a run that ended, and answer with what Raphael says."""
         ask: _Ask = run.context
         run.written = True
         if getattr(run, "narration", None) is not None:
             ask.steps.extend(steps)
-            return {"status": final.status, "ok": final.status == "done", "text": final.text, "detail": final.detail}
+            return self._settle_computer_effect(run, final)
         if ask.superseded and final.status == "cancelled":
             ask.steps.extend(steps)
             reply = self._finish(ask, "operate", final.which, final.text, run.ledger, status=final.status)
@@ -2685,13 +2788,24 @@ class AgentService:
         status = (result.data or {}).get("status")
         kind = status if result.ok and status in NON_ACTION_RESULTS else result.error
         return ToolOutcome(result.ok, kind, "" if result.data is None and not result.ok else json.dumps(result.shown, ensure_ascii=False),
-                           instruction=result.instruction or "", blocks=result.blocks or [])
+                           instruction=result.instruction or "", blocks=result.blocks or [],
+                           result_class=result.result_class, effect_tool=result.name)
 
-    def _computer_result(self, loop: NarratedLoop, result: dict) -> ToolOutcome:
+    def _computer_result(self, loop: NarratedLoop | None, result: dict) -> ToolOutcome:
         """Screen-derived answers remain untrusted for memory and future tool input."""
+        if result["status"] == "handback":
+            return ToolOutcome(True, "handback", content=json.dumps({
+                "paused": True, "card": "shown", "note": (
+                    "The task reached a sign-in, a password or a payment, which is the owner's to do. A card in this "
+                    "chat hands them the computer and the task is paused. End this turn now with one short sentence. "
+                    "The task carries on by itself, once, when the owner gives the computer back; never claim its "
+                    "result now."),
+            }))
         tool = ToolResult("computer", result["ok"], {"text": result["text"]},
-                          None if result["ok"] else result["status"], untrusted=True)
-        loop.seen.append(tool)
+                          None if result["ok"] else result["status"], untrusted=True,
+                          result_class=result.get("result_class"))
+        if loop is not None:
+            loop.seen.append(tool)
         return self._loop_result(tool)
 
     async def _narrated(
@@ -2878,7 +2992,7 @@ class AgentService:
                     return PlannedCall(harness_tool(name), args)
                 return None
 
-            async def execute(call_id: str, name: str, args: dict) -> ToolOutcome:
+            async def execute(call_id: str, name: str, args: dict, receipt_id: str, effect=None) -> ToolOutcome:
                 nonlocal checked_batch, screenings
                 assert loop is not None
                 snapshot.refresh_plugins(self._plugins, ask.speaker.id)
@@ -2936,17 +3050,11 @@ class AgentService:
                     if not isinstance(request, str) or not request.strip():
                         return ToolOutcome(False, "bad_arguments")
                     ask.computer_digest = hashlib.sha256(canonical(args).encode()).hexdigest()
+                    ask.computer_effect = (effect, args) if effect is not None else None
                     result = await self._operate(ask, settings, ledger, narration=loop, request=request)
                     if result["status"] == "confirm":
                         loop.response = result
                         raise Stop(WAITING)
-                    if result["status"] == "handback":
-                        ask.waiting_computer = True
-                        return ToolOutcome(True, content=json.dumps({"paused": True, "card": "shown", "note": (
-                            "The task reached a sign-in, a password or a payment, which is the owner's to do. A card in this "
-                            "chat hands them the computer and the task is paused. End this turn now with one short sentence. "
-                            "The task carries on by itself, once, when the owner gives the computer back; never claim its "
-                            "result now.")}))
                     return self._computer_result(loop, result)
                 if ref is not None and ref.kind == FIND:
                     # What it finds is called with use_tool: the list, and the provider's cache, stay as they are.
@@ -2955,6 +3063,8 @@ class AgentService:
                 if ref.kind == USE:  # unwrapped before it gets here (`unwrap`), unless it names nothing callable
                     return ToolOutcome(False, "unknown_tool", instruction=USE_REFUSALS["unknown_tool"])
                 planned = plan(name, args)
+                if planned is not None:
+                    planned = replace(planned, call_id=receipt_id)
                 if (planned is not None and ask.setup and planned.tool.key == "member_update"
                         and "name" in planned.arguments and str(planned.arguments["name"]).strip() not in ask.text):
                     # A new member takes a new name only when the owner's answer gives it in so many words.
@@ -3069,19 +3179,66 @@ class AgentService:
                     return ToolOutcome(False, "waiting_for_connection", instruction=_WAITING_NOTES[waiting])
                 ref = snapshot.ref(name)
                 key = ref.key if ref is not None else name
+                writes = ref is not None and (not self._gate.reads_only(ref.server, ref.name, args) if ref.kind == MCP
+                                              else builtin_writes(ref.key, ref.tier, args))
+                planned = plan(name, args)
+                label = _label(planned) if planned is not None else name
+                replay_turn = ask.effect_replay_turn
+                if ask.resumption is not None and ask.resumption.turn_id != ask.turn_id:
+                    replay_turn = ask.resumption.turn_id
+                replay_desktop = ref is None and desktop_replay(name)
                 digest = await asyncio.to_thread(lambda: hashlib.sha256(canonical(args).encode()).hexdigest()) if isinstance(args, dict) else ""
-                if ask.resumption is not None and (key, digest) in ask.resumption.done:
+                receipt_id = self._effects.new_call_id(ask.turn_id, call_id, writes=writes or replay_desktop) if ask.turn_id else call_id
+                if replay_turn and (writes or replay_desktop):
+                    if ask.effect_replay_limit is None:
+                        ask.effect_replay_limit = self._effects.foreground_replay_limit()
+                    effect_digest = action_digest(key, args)
+                    effect_signature = (label, effect_digest)
+                    position = ask.replay_effect_positions.get(effect_signature, 0)
+                    ask.replay_effect_positions[effect_signature] = position + 1
+                    effect = Effect(ask.turn_id, receipt_id, label, effect_digest)
+                    ask.memory_untrusted |= name == "computer" or ref is not None and ref.kind == MCP
+                    previous = self._effects.foreground_replay(
+                        effect, replay_turn, position, ask.effect_replay_limit, resume_source=RESUMED,
+                        publish=lambda outcome: self._publish_foreground_effect(effect, name, args, outcome, ask.memory_untrusted),
+                    )
+                    if previous is not None:
+                        if previous.ok and digest:
+                            ask.made.append((key, digest))
+                        return previous
+                if replay_desktop:
+                    return ToolOutcome(False, "presence_required")
+                if ((writes or key == "computer") and ask.resumption is not None
+                        and (key, digest) in ask.resumption.done and (key, digest) not in ask.made):
                     return ToolOutcome(False, "already_done", instruction=(
                         "This exact action was already done before the pause. Do not do it again."))
-                result = await execute(call_id, name, args)
-                reads = ref is not None and (self._gate.reads_only(ref.server, ref.name, args) if ref.kind == MCP else ref.tier == Tier.T0)
-                if result.ok and digest and not reads:
+                external = bool(ask.memory_untrusted or ref and
+                                (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment")))
+                effect = None
+                if planned is not None:
+                    result = await execute(call_id, name, args, receipt_id)
+                else:
+                    effect = Effect.of(ask.turn_id, receipt_id, name, args) if writes and ask.turn_id else None
+
+                    def received(item, terminal):
+                        shown = self._observed_result(name, item, terminal, writes)
+                        self._publish_foreground_effect(effect, name, args, shown, external or ask.memory_untrusted)
+
+                    result, outcome = await self._effects.dispatch(
+                        lambda: execute(call_id, name, args, receipt_id, effect),
+                        lambda item: (item.ok, item.kind, item.result_class), effect=effect, writes=writes, publish=received,
+                        seconds=tool_deadline(name), defer=lambda item: item.kind == "handback",
+                    )
+                    result = self._observed_result(name, result, outcome, writes)
+                if result.ok and digest and writes and result.kind != "handback":
                     # Preserve completed effects even if cancellation arrives during transcript preparation.
                     ask.made.append((key, digest))
                 from ..memory.tool_events import record_async as record_tool_event
-                await record_tool_event(self._conn, ask.turn_id, call_id, name, args, result.content,
-                                  ok=result.ok, kind=result.kind, external=bool(ask.memory_untrusted or ref and
-                                      (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment"))))
+                if effect is None and (planned is None or not writes or result.result_class is None):
+                    await record_tool_event(self._conn, ask.turn_id, receipt_id, name, args,
+                                      result_text(name, result) if result.result_class else result.content,
+                                      ok=result.ok, kind=result.result_class or result.kind,
+                                      external=external or ask.memory_untrusted)
                 if result.ok and (ref is not None and (ref.server == "media" or ref.server == "computer" and ref.name in ("attach_file", "dataset"))):
                     from ..services.artifacts import artifact_payload
                     payload = artifact_payload(result.content, self._attachment_store)
@@ -3106,6 +3263,9 @@ class AgentService:
                     self._tool_observer(name, args, result, ask.speaker.id, ask.conversation_id, schema)
                 return result
 
+            def desktop_replay(name: str) -> bool:
+                return name == "computer" and ask.resumption is not None and ask.resumption.report is not None
+
             def unwrap(name: str, args: dict) -> tuple[str, dict] | ToolOutcome:
                 """The tool a use_tool call names and its arguments, or why it is refused. A found tool is called
                 down the same path as a listed one: the steps, the history and the gate name the tool it runs."""
@@ -3113,6 +3273,9 @@ class AgentService:
                     return name, args
                 snapshot.refresh_plugins(self._plugins, ask.speaker.id)
                 used = snapshot.use(args)
+                if (used == "unknown_tool" and args.get("name") == "computer" and desktop_replay("computer")
+                        and isinstance(args.get("arguments"), dict)):
+                    return "computer", args["arguments"]
                 return ToolOutcome(False, used, instruction=USE_REFUSALS[used]) if isinstance(used, str) else used
 
             async def bridged_execute(call_id: str, name: str, args: dict) -> ToolOutcome:
@@ -3644,7 +3807,10 @@ class AgentService:
         of the request."""
         began = time.perf_counter()
         try:
-            result = await job
+            async with asyncio.timeout(worker_loop.TOOL_DEADLINE_S):
+                result = await job
+        except TimeoutError:
+            result = ToolResult(name, False, None, "timeout", result_class=ResultClass.FAILED_BEFORE_EFFECT)
         except Exception as exc:
             logger.warning("The %s tool failed unexpectedly: %s", name, type(exc).__name__)
             result = ToolResult(name, False, None, "error")
@@ -3821,6 +3987,11 @@ class AgentService:
         """Make the picked calls that need no yes, together, and add their results to `results`.
         If a call needs a yes the answer waits for it: that is the question to return instead, for
         the first such call; any others are not made (one question to a turn)."""
+        calls = [call if call.call_id else replace(call, call_id=uuid.uuid4().hex) for call in calls]
+        if len(calls) == 1 and (effect := self._planned_effect(ask, calls[0])) is not None:
+            if (previous := self._effects.previous(effect)) is not None:
+                return [*results, ToolResult(effect.tool, previous == ResultClass.DONE, None, previous,
+                                             result_class=previous)]
         if refusing := {index: words for index, call in enumerate(calls)
                         if (words := self._gate.refused_for_call(call.tool.key, call.arguments))}:
             # A write into a project that is not the member's is refused before anything is asked, in every mode (R-FILE-06).
@@ -4030,7 +4201,21 @@ class AgentService:
                       woke=lambda text: self._message(ask, "event", json.dumps({"type": "computer_woke", "text": text}, ensure_ascii=False)),
                       progress=lambda text: self._message(ask, "progress", text, PREFIXES[ask.language].notice),
                       see=(lambda: self._reads_images(ask), lambda images: self._describe_images(ask, images, ledger))):
-            result = await self._make_call_result(ask, call, approval, ledger, action, steps=steps)
+            call = call if call.call_id else replace(call, call_id=uuid.uuid4().hex)
+            writes = self._planned_writes(call)
+            effect = self._planned_effect(ask, call, writes=writes)
+
+            def publish(item, terminal):
+                shown = self._effect_result(call, item, terminal, writes)
+                self._publish_foreground_effect(effect, call.tool.name, call.arguments, self._loop_result(shown),
+                                                shown.untrusted or call.tool.key.startswith(PLUGIN_PREFIX))
+
+            result, outcome = await self._effects.dispatch(
+                lambda: self._make_call_result(ask, call, approval, ledger, action, steps=steps),
+                lambda item: (item.ok, item.error, item.result_class), effect=effect, writes=writes, publish=publish,
+                seconds=tool_deadline(call.tool.name),
+            )
+        result = self._effect_result(call, result, outcome, writes)
         if self._tool_observer is not None:
             from .harness_tools import definitions_for
             definition = dict(definitions_for(ask.speaker)).get(call.tool.key)
@@ -4038,6 +4223,55 @@ class AgentService:
             self._tool_observer(call.tool.key, call.arguments, self._loop_result(result),
                                 ask.speaker.id, ask.conversation_id, schema)
         return result
+
+    def _publish_foreground_effect(self, effect, name, arguments, outcome, external):
+        from ..memory.tool_events import RESULT_CHARS, record, safe_text
+
+        saved = {"content": safe_text(outcome.content, RESULT_CHARS), "truncated": outcome.truncated,
+                 "instruction": safe_text(outcome.instruction, RESULT_CHARS)}
+        self._effects.save_result(effect, json.dumps(saved, ensure_ascii=False))
+        record(self._conn, effect.turn_id, effect.call_id, name, arguments, result_text(name, outcome),
+               ok=outcome.ok, kind=outcome.result_class, external=external, in_transaction=True)
+
+    @staticmethod
+    def _observed_result(name, result, outcome, writes):
+        if result is None:
+            result = ToolOutcome(outcome == ResultClass.DONE, outcome if writes else "timeout", effect_tool=name)
+        if outcome is not None and (writes or not result.ok):
+            result.result_class = outcome
+        return result
+
+    @staticmethod
+    def _effect_result(call, result, outcome, writes):
+        if result is None:
+            result = ToolResult(_label(call), outcome == ResultClass.DONE, None,
+                                "timeout" if not writes else outcome)
+        if writes or not result.ok:
+            result.result_class = outcome
+        return result
+
+    @staticmethod
+    def _effect_for_answer(result):
+        if result.result_class is None:
+            return result
+        outcome = ResultClass(result.result_class)
+        guidance = outcome.next_step(result.name)
+        if outcome == ResultClass.REFUSED and result.instruction:
+            return replace(result, instruction=f"{result.instruction}\n{guidance}")
+        execution = f"{result.instruction}\n{guidance}" if result.instruction else guidance
+        return replace(result, data={**(result.data or {}), "execution": execution}, instruction=None)
+
+    def _planned_writes(self, call):
+        if call.tool.key.startswith(PLUGIN_PREFIX):
+            return not self._gate.reads_only(call.tool.server, call.tool.name, call.arguments)
+        return builtin_writes(call.tool.key, call.tool.tier, call.arguments)
+
+    def _planned_effect(self, ask, call, *, writes=None):
+        if writes is None:
+            writes = self._planned_writes(call)
+        if writes and ask.turn_id and call.call_id:
+            return Effect(ask.turn_id, call.call_id, _label(call), action_digest(call.tool.key, call.arguments))
+        return None
 
     def _reads_images(self, ask: _Ask) -> bool:
         """Whether the model answering `ask` reads a picture itself: a CLI brain does; an API model as OpenRouter's list
@@ -4280,9 +4514,11 @@ class AgentService:
             # A listing holds what others wrote: Google titles, a colleague's notes. It stays data.
             result = ToolResult(name, True, data, untrusted=name == CALENDAR_LIST)
         except PageError as error:
-            result = ToolResult(name, False, None, error.kind, instruction=str(error))
+            terminal = ResultClass.REFUSED if error.kind in ("private_only", "secret") else ResultClass.NOT_SENT
+            result = ToolResult(name, False, None, error.kind, instruction=str(error), result_class=terminal)
         except CalendarError as error:
-            result = ToolResult(name, False, None, error.kind, instruction=error.instruction)
+            result = ToolResult(name, False, None, error.kind, instruction=error.instruction,
+                                result_class=ResultClass.NOT_SENT)
         except HarnessToolError as error:
             kind = str(error)
             instruction = _HARNESS_NOTES.get(kind)
@@ -5967,7 +6203,16 @@ class AgentService:
                     made = self._gate.always_allow(tool.key, tool.server, tool.name, language)
             if is_local(followup.call.tool.key):
                 self._settings.set("local_commands_seen", True)
-            self._card_state(pending.id, "always" if made else "allowed")
+            if not followup.call.call_id:
+                followup.call = replace(followup.call, call_id=pending.id)
+            effect = self._planned_effect(followup.ask, followup.call)
+            persist = None
+            if (effect is not None and effect.digest == pending.digest and not followup.ask.page_call
+                    and followup.call.tool.key != "cli_permission"):
+                saved = {"card": pending.id, "key": pending.action.tool, "arguments": replay_arguments(dict(pending.action.args)),
+                         "tier": pending.tier.name, "quick": followup.ask.quick}
+                persist = lambda: self._effects.approve(effect, saved, in_transaction=True)
+            self._card_state(pending.id, "always" if made else "allowed", persist=persist)
             if isinstance(followup.loop, CliLoop) and followup.call.tool.key == "cli_permission":
                 followup.loop.permission_always = bool(approved and always)
             if followup.loop is not None or followup.carry is not None:
@@ -6167,14 +6412,16 @@ class AgentService:
             self._drop_followup(pending, "expired")
             self._outcome(pending, "negative", self._computer_refusal(pending, "expired"), "expired")
 
-    def _card_state(self, card_id: str, state: str) -> None:
+    def _card_state(self, card_id: str, state: str, *, persist=None) -> None:
         """What became of the question a permission card follows, as the history keeps it (once)."""
         if self._permissions is None:
-            self._confirmation_cards.move(card_id, state)
+            self._confirmation_cards.move(card_id, state, persist=persist)
         else:
             try:
-                self._permissions.answered(card_id, state)
+                self._permissions.answered(card_id, state, persist=persist)
             except sqlite3.Error as exc:
+                if persist is not None:
+                    raise
                 logger.warning("Could not write a permission card: %s", type(exc).__name__)
 
     # --- agent.cancel ---------------------------------------------------------------------------

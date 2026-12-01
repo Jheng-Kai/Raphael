@@ -45,6 +45,7 @@ from .speaker import RAPHAEL_NAMES, Speaker
 from .team_admin import DEFINITIONS as ADMIN_DEFINITIONS
 from .tools import ToolResult
 from ..members.skill_names import SKILL_NAME_RULE
+from ..worker.tool_results import ResultClass
 
 ASK_MEMBER = "ask_member"
 CREATE_MEMBER = "create_member"
@@ -130,7 +131,8 @@ HANDOFF_REFUSALS = {
 
 def handoff_refused(kind: str) -> ToolResult:
     """A refusal of the hand-off tool: its code, and what the model is told to do instead."""
-    return ToolResult(HANDOFF, False, None, kind, instruction=HANDOFF_REFUSALS.get(kind))
+    return ToolResult(HANDOFF, False, None, kind, instruction=HANDOFF_REFUSALS.get(kind),
+                      result_class=ResultClass.REFUSED)
 
 
 def _definition(name: str) -> dict[str, Any]:

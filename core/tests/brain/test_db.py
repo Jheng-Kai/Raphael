@@ -811,7 +811,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 109
+LATEST = 110
 
 
 def test_v59_existing_tasks_default_to_no_artifact_and_keep_their_reports(monkeypatch, tmp_path):
@@ -1172,7 +1172,45 @@ SCHEMA_V108 = {**SCHEMA_V107, "channel_receipts": [
 
 SCHEMA_V109 = {**SCHEMA_V108, "agent_inbox": [*SCHEMA_V108["agent_inbox"], "steered_into INTEGER"]}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109)
+SCHEMA_V110 = {**SCHEMA_V109, "tool_effects": [
+    "turn_key TEXT PK NOT NULL", "call_id TEXT PK NOT NULL", "turn_id INTEGER", "task_id INTEGER",
+    "tool TEXT NOT NULL", "digest TEXT NOT NULL", "state TEXT NOT NULL", "approval TEXT", "result TEXT",
+    "idempotency_key TEXT",
+]}
+
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110)
+
+
+def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):
+    path = tmp_path / "v109.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 109)
+        conn = db.connect(path)
+    with closing(conn):
+        with conn:
+            turn_id = conn.execute(
+                "INSERT INTO agent_turns (created_at_ms, session_id, question, route, prefix, text, status, plan_input) "
+                "VALUES (1, 'sample', 'Save a note', 'answer', '', '', 'running', 'Sample plan')"
+            ).lastrowid
+            task_id = conn.execute(
+                "INSERT INTO worker_tasks (created_at_ms, state, session_id, language, text, turn_id) "
+                "VALUES (1, 'running', 'sample', 'en', 'Save a note', ?)", (turn_id,)
+            ).lastrowid
+        turn_before = tuple(conn.execute("SELECT * FROM agent_turns WHERE id=?", (turn_id,)).fetchone())
+        task_before = tuple(conn.execute("SELECT * FROM worker_tasks WHERE id=?", (task_id,)).fetchone())
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 109
+
+    with caplog.at_level(logging.INFO, logger=db.__name__):
+        with closing(db.connect(path)) as upgraded:
+            assert "tool_effects" in schema_names(upgraded, "table")
+            assert describe_columns(upgraded, "tool_effects") == SCHEMA_V110["tool_effects"]
+            assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 110
+            assert "tool_effects_logical_call" not in schema_names(upgraded, "index")
+            assert tuple(upgraded.execute("SELECT * FROM agent_turns WHERE id=?", (turn_id,)).fetchone()) == turn_before
+            assert tuple(upgraded.execute("SELECT * FROM worker_tasks WHERE id=?", (task_id,)).fetchone()) == task_before
+        with closing(db.connect(path)) as reopened:
+            assert reopened.execute("PRAGMA user_version").fetchone()[0] == 110
+    assert [record.args[0] for record in caplog.records if record.msg.startswith("Startup migration=")] == [110]
 
 
 def test_upgrade_preserves_computer_choice_and_removes_desktop_control(monkeypatch, tmp_path):
@@ -1241,7 +1279,7 @@ def test_latest_upgrade_runs_only_pending_migrations_and_preserves_vault_entries
     db.migrate(conn)
     assert steps == expected_steps
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V109.items():
+    for table, columns in SCHEMA_V110.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     entry =conn.execute("SELECT kind,label,hint,origin,members,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
@@ -1410,7 +1448,7 @@ def describe_columns(conn, table):
 
 
 def test_connect_creates_the_latest_schema(conn):
-    assert schema_names(conn, "table") == set(SCHEMA_V109) | FTS_SHADOWS | SEQUENCE
+    assert schema_names(conn, "table") == set(SCHEMA_V110) | FTS_SHADOWS | SEQUENCE
     assert {
         "history_created",
         "agent_turns_created",
@@ -1430,9 +1468,12 @@ def test_connect_creates_the_latest_schema(conn):
         "agent_inbox_started",
         "one_standard_conversation",
         "room_message_arrivals",
+        "tool_effects_turn",
+        "tool_effects_task",
+        "tool_effects_unfinished",
     } <= schema_names(conn, "index")
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V109.items():
+    for table, columns in SCHEMA_V110.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     assert [c["name"] for c in conn.execute("PRAGMA table_info(agent_turns_fts)")] == [

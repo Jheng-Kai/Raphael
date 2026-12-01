@@ -143,6 +143,9 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
                 raise Stop(stop, data.get("detail")) from None
             raise
         outcome = tool_outcome(result)
+        if outcome.stop_after:
+            run.ceiling = outcome.stop_after
+            outcome.note = WRAP_UP
         if outcome.replace_tools:
             # The member's computer changed (the driver's own catalog): the one change of the list a
             # task takes, and the CLI starts again in its own session to read it. What find_tools finds is
@@ -182,8 +185,8 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
 
 
 def tool_outcome(result):
-    if isinstance(result, str):
-        return ToolOutcome('status="ok"' in result, content=result)
     return ToolOutcome(bool(result.get("ok")), result.get("kind"), result.get("content", ""),
                        instruction=result.get("instruction") or "", blocks=result.get("blocks") or [],
-                       tools=result.get("tools") or [], replace_tools=result.get("replace_tools") is True)
+                       tools=result.get("tools") or [], replace_tools=result.get("replace_tools") is True,
+                       result_class=result.get("result_class"), effect_tool=result.get("effect_tool", ""),
+                       stop_after=result.get("stop_after"))
