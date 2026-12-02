@@ -644,7 +644,9 @@ class Tab:
     conversation: int | None = None
     turn_id: int | None = None
     work: tuple | None = None
-    attachment_scope: str | None = None
+    download_scopes: set = field(default_factory=set, repr=False)
+    download_requests: dict = field(default_factory=dict, repr=False)
+    download_action: tuple | None = field(default=None, repr=False)
     finished: bool = False
     disconnected: bool = False
     cast: Screencast | None = field(default=None, repr=False)
@@ -1178,11 +1180,17 @@ class HostBrowser:
             if (tab := self._tab_for_session(session)) is not None and tab.dialog_session == session:
                 tab.dialog = tab.dialog_session = None
                 tab.dialog_opened.clear()
+        elif method == "Page.frameRequestedNavigation":
+            tab = self._tab_for_session(session)
+            if tab is not None and tab.download_action is not None:
+                tab.download_requests.setdefault(params.get("url"), set()).add(tab.download_action[0])
         elif method == "Browser.downloadWillBegin":
             guid, frame = params["guid"], params["frameId"]
             for tab in self.tabs.values():
                 if frame in tab.frames:
-                    self.downloads[guid] = (tab.member, tab.workspace, params["suggestedFilename"], tab.attachment_scope)
+                    scopes = tab.download_requests.pop(params.get("url"), None) or tab.download_scopes
+                    attachment_scope = next(iter(scopes)) if len(scopes) == 1 else None
+                    self.downloads[guid] = (tab.member, tab.workspace, params["suggestedFilename"], attachment_scope)
                     break
         elif method == "Browser.downloadProgress" and params["state"] in ("completed", "canceled"):
             guid = params["guid"]
@@ -1528,7 +1536,6 @@ class HostBrowser:
         previous = opener or self.selected(member)
         tab = Tab(secrets.token_urlsafe(18), target, session, member, workspace, conversation=conversation,
                   turn_id=opener.turn_id if opener else None, work=opener.work if opener else None,
-                  attachment_scope=opener.attachment_scope if opener else None,
                   finished=bool(opener and opener.finished), ready=False,
                   view_id=previous.view if previous else "", opener=opener)
         tab.cast = Screencast(self, tab)

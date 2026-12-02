@@ -2488,25 +2488,66 @@ CREATE TABLE attachment_shares (
     metadata TEXT NOT NULL,
     PRIMARY KEY(scope, id)
 );
-INSERT OR IGNORE INTO attachment_owners(id, scope, legacy_name)
-SELECT json_extract(a.value, '$.id'), 'room:' || m.room_id || ':' || coalesce(m.thread_id, 0), json_extract(a.value, '$.name')
-FROM room_messages m, json_each(CASE WHEN json_valid(m.attachments) THEN m.attachments END) a
-WHERE a.type = 'object' AND json_type(a.value, '$.id') = 'text' ORDER BY m.id;
-INSERT OR IGNORE INTO attachment_owners(id, scope, legacy_name)
-SELECT json_extract(a.value, '$.id'),
-    CASE WHEN t.scope = 'room' AND t.room_id IS NOT NULL THEN 'room:' || t.room_id || ':' || coalesce(t.thread_id, 0)
-         WHEN t.scope = 'private' AND t.conversation_id IS NOT NULL THEN 'conversation:' || t.conversation_id
-         ELSE 'turn:' || t.id END, json_extract(a.value, '$.name')
-FROM agent_turns t, json_each(CASE WHEN json_valid(t.attachments) THEN t.attachments END) a
-WHERE a.type = 'object' AND json_type(a.value, '$.id') = 'text' ORDER BY t.id;
-INSERT OR IGNORE INTO attachment_owners
-SELECT json_extract(m.text, '$.attachment.id'),
-    CASE WHEN t.scope = 'room' AND t.room_id IS NOT NULL THEN 'room:' || t.room_id || ':' || coalesce(t.thread_id, 0)
-         WHEN t.scope = 'private' AND t.conversation_id IS NOT NULL THEN 'conversation:' || t.conversation_id
-         ELSE 'turn:' || t.id END, json_extract(m.text, '$.attachment.name'), t.id
-FROM agent_messages m JOIN agent_turns t ON t.id = m.turn_id
-WHERE m.kind = 'media' AND json_type(CASE WHEN json_valid(m.text) THEN m.text END, '$.attachment.id') = 'text'
-ORDER BY t.id;
+CREATE TEMP TABLE attachment_occurrences AS
+WITH turns AS (
+    SELECT t.*, CASE
+        WHEN t.status = 'withdrawn' THEN 'version:' || t.id
+        WHEN t.scope = 'room' AND t.room_id IS NOT NULL THEN 'room:' || t.room_id || ':' || coalesce(t.thread_id, 0)
+        WHEN t.scope = 'private' AND t.conversation_id IS NOT NULL THEN 'conversation:' || t.conversation_id
+        ELSE 'turn:' || t.id END AS file_scope
+    FROM agent_turns t
+), uses AS (
+    SELECT a.value AS metadata, t.file_scope AS scope, t.id AS source_turn, t.created_at_ms AS used_at,
+           0 AS kind, t.id AS position
+    FROM turns t, json_each(CASE WHEN json_valid(t.attachments) THEN t.attachments END) a WHERE a.type = 'object'
+    UNION ALL
+    SELECT a.value, 'room:' || m.room_id || ':' || coalesce(m.thread_id, 0), NULL, m.created, 1, m.id
+    FROM room_messages m, json_each(CASE WHEN json_valid(m.attachments) THEN m.attachments END) a WHERE a.type = 'object'
+    UNION ALL
+    SELECT json_extract(CASE WHEN json_valid(m.text) THEN m.text END, '$.attachment'), t.file_scope, t.id, m.at_ms, 2, m.rowid
+    FROM agent_messages m JOIN turns t ON t.id = m.turn_id WHERE m.kind = 'media'
+    UNION ALL
+    SELECT a.value, 'version:' || v.turn_id, NULL, v.created_at_ms, 3, v.version
+    FROM agent_turn_versions v, json_each(CASE WHEN json_valid(v.attachments) THEN v.attachments END) a WHERE a.type = 'object'
+    UNION ALL
+    SELECT json_extract(CASE WHEN json_valid(m.value ->> '$.text') THEN m.value ->> '$.text' END, '$.attachment'),
+           'version:' || v.turn_id, NULL, coalesce(m.value ->> '$.at_ms', v.created_at_ms), 4, v.version
+    FROM agent_turn_versions v, json_each(CASE WHEN json_valid(v.messages) THEN v.messages END) m
+    WHERE m.type = 'object' AND m.value ->> '$.kind' = 'media'
+)
+SELECT json_extract(metadata, '$.id') AS id, metadata, scope, source_turn, used_at, kind, position
+FROM uses WHERE json_type(CASE WHEN json_valid(metadata) THEN metadata END, '$.id') = 'text';
+INSERT OR IGNORE INTO attachment_owners(id, scope, legacy_name, source_turn)
+SELECT id, scope, json_extract(metadata, '$.name'), source_turn
+FROM attachment_occurrences ORDER BY used_at, kind, position;
+INSERT OR IGNORE INTO attachment_shares(id, scope, metadata)
+SELECT u.id, u.scope, u.metadata FROM attachment_occurrences u JOIN attachment_owners o ON o.id=u.id
+WHERE u.scope <> o.scope AND u.scope NOT LIKE 'version:%' ORDER BY u.used_at, u.kind, u.position;
+DROP TABLE attachment_occurrences;
+CREATE TRIGGER attachment_turn_deleted AFTER DELETE ON agent_turns BEGIN
+    UPDATE attachment_owners SET scope='version:' || OLD.id, source_turn=NULL
+    WHERE source_turn=OLD.id OR scope='turn:' || OLD.id;
+    DELETE FROM attachment_shares WHERE scope='turn:' || OLD.id;
+END;
+CREATE TRIGGER attachment_turn_withdrawn AFTER UPDATE OF status ON agent_turns
+WHEN NEW.status='withdrawn' AND OLD.status<>'withdrawn' BEGIN
+    UPDATE attachment_owners SET scope='version:' || OLD.id, source_turn=NULL
+    WHERE source_turn=OLD.id OR scope='turn:' || OLD.id;
+    DELETE FROM attachment_shares WHERE scope='turn:' || OLD.id OR
+        scope IN (SELECT 'task:' || id FROM worker_tasks WHERE turn_id=OLD.id);
+END;
+CREATE TRIGGER attachment_task_detached AFTER UPDATE OF turn_id ON worker_tasks
+WHEN OLD.turn_id IS NOT NULL AND NEW.turn_id IS NULL BEGIN
+    DELETE FROM attachment_shares WHERE scope='task:' || OLD.id;
+END;
+CREATE TRIGGER attachment_task_deleted AFTER DELETE ON worker_tasks BEGIN
+    UPDATE attachment_owners SET scope='version:task:' || OLD.id WHERE scope='task:' || OLD.id;
+    DELETE FROM attachment_shares WHERE scope='task:' || OLD.id;
+END;
+CREATE TRIGGER attachment_task_retried AFTER INSERT ON worker_tasks WHEN NEW.rerun_of IS NOT NULL BEGIN
+    INSERT INTO attachment_shares(id, scope, metadata)
+    SELECT id, 'task:' || NEW.id, metadata FROM attachment_shares WHERE scope='task:' || NEW.rerun_of;
+END;
 PRAGMA user_version = 116;
 COMMIT;
 """

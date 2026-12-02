@@ -78,7 +78,7 @@ async def run_dataset(arguments, call, store=None, *, member_key=None):
     for destination, data in uploads:
         for offset in range(0, max(len(data), 1), 6000):
             encoded = base64.b64encode(data[offset:offset + 6000]).decode()
-            script = ("import base64,pathlib;root=pathlib.Path('/home/cua/workspace').resolve();"
+            script = ("import base64,os,pathlib;root=pathlib.Path('/home/cua/workspace').resolve();"
                       + (f"members=root/'.raphael-data/members';member=members/{member_key!r};"
                          "assert not members.is_symlink() and not member.is_symlink();"
                          "assert members.resolve().parent==root/'.raphael-data' and member.resolve().parent==members.resolve();"
@@ -88,7 +88,12 @@ async def run_dataset(arguments, call, store=None, *, member_key=None):
                          "assert path.resolve().is_relative_to(member.resolve());" if member_key is not None else "") +
                       "assert path.resolve().is_relative_to(root);path.parent.mkdir(parents=True,exist_ok=True);"
                       "assert path.resolve().is_relative_to(root);"
-                      f"path.open({'wb' if offset == 0 else 'ab'!r}).write(base64.b64decode({encoded!r}))")
+                      "partial=path.with_suffix('.part');assert not partial.is_symlink()\n"
+                      f"with partial.open({'xb' if offset == 0 else 'r+b'!r}) as stream:\n"
+                      f" assert stream.seek(0,os.SEEK_END)=={offset}\n"
+                      f" stream.write(base64.b64decode({encoded!r}))\n"
+                      + ("try:\n os.link(partial,path)\nfinally:\n partial.unlink()"
+                         if offset + 6000 >= len(data) else ""))
             uploaded = await call('vm_exec', {'command':'python3 -c ' + shlex.quote(script), 'timeout_seconds':60})
             if not uploaded.ok or getattr(uploaded, "kind", None) in NOTICES:
                 return uploaded

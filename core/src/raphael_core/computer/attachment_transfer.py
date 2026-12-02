@@ -3,13 +3,15 @@ import json
 import mimetypes
 from pathlib import Path
 
+from .. import work_area
+
 from ..agent.plugins import PluginResult
 from ..protocol import RpcError
 from ..services.attachment_store import FILE_REFERENCE, TRANSFER_NOTE
 from ..services.attachments import Attachment, MAX_FILE_BYTES
 from ..services.video import place
 from ..worker.guards import wrap_untrusted
-from .owner_transfer import place_remote
+from .owner_transfer import REMOTE_FILE_MAX, place_remote
 from .vm import SHARED, VmError
 
 ATTACHMENT_TO_COMPUTER = {
@@ -23,7 +25,7 @@ ATTACH = {
 }
 
 
-async def place_attachment(store, arguments, team, *, vm=None, target=None):
+async def place_attachment(store, arguments, team, *, vm=None, target=None, reach=None, guest_rules=None):
     if store is None:
         return PluginResult(False, "file_unavailable")
     try:
@@ -31,13 +33,27 @@ async def place_attachment(store, arguments, team, *, vm=None, target=None):
         source = store.owned_path(file["id"])
         name = store.transfer_name(source)
         if target is not None and target.remote:
-            name = await place_remote(vm, target, source, name, folder=f"{SHARED}/attachments", refuse_links=True)
-            path = f"{SHARED}/attachments/{name}"
+            folder = f"{SHARED}/attachments"
+            if reach is not None and reach(folder) == work_area.PROJECT:
+                raise VmError("forbidden")
+            refused, inside = guest_rules() if guest_rules is not None else ((), ())
+            name = await place_remote(vm, target, source, name, folder=folder, refuse_links=True,
+                                      refused=refused, inside=inside)
+            path = f"{folder}/{name}"
         else:
             folder = Path(team) / "attachments"
+            if reach is not None and reach(folder) == work_area.PROJECT:
+                raise VmError("forbidden")
             name = await asyncio.to_thread(place, source, folder, name)
             path = f"{SHARED}/attachments/{name}" if target is not None else str(folder / name)
-    except (RpcError, OSError, TypeError, ValueError, VmError):
+    except VmError as error:
+        if str(error) == "forbidden":
+            return PluginResult(False, "forbidden", work_area.UNCHOSEN_WORDS)
+        if str(error) == "file_too_large":
+            return PluginResult(False, "file_too_large",
+                                f"This file is too large for the remote computer. The limit is {REMOTE_FILE_MAX // (1024 * 1024)} MiB.")
+        return PluginResult(False, "file_unavailable")
+    except (RpcError, OSError, TypeError, ValueError):
         return PluginResult(False, "file_unavailable")
     return PluginResult(True, text=json.dumps({"computer_path": path, **({"host_path": path} if target is None else {}),
                                               "name": wrap_untrusted("attachment_to_computer", name, ok=True)}, ensure_ascii=False))

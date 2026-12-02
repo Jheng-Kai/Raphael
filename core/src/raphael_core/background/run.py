@@ -282,6 +282,7 @@ class TaskRun:
         self.succeeded: set[str] = set()
         self.written: set[str] = set()
         self.files_changed: list[str] = []
+        self.attachment_outputs: dict[str, dict] = {}
         self._failed_calls: dict[tuple[str, str], tuple[str, int]] = {}
         self._failures_told: dict[tuple[str, str], str] = {}
         self.last_refused: tuple[str, str] | None = None
@@ -792,10 +793,12 @@ class TaskRun:
             from ..services.artifacts import artifact_payload
             payload = artifact_payload(reply.get("content", ""), self._attachment_store)
             if payload:
+                self.attachment_outputs[payload["attachment"]["id"]] = payload["attachment"]
                 self._artifact(payload)
         elif reply.get("ok") and ref is not None and ref.server == "computer":
             from ..services.artifacts import delivered_payloads
             for payload in delivered_payloads(reply.get("content", ""), self._attachment_store):
+                self.attachment_outputs[payload["attachment"]["id"]] = payload["attachment"]
                 self._artifact(payload)
         if not reply.get("ok") and ref.server == "media":
             from ..failures import missing_for
@@ -1095,7 +1098,7 @@ class TaskRun:
         from ..management import background_management
         task = self._store.get(self.task_id)
         async with self.action(waiting.alias, waiting.arguments) as status:
-            with background_management(task.member_id if task else 0):
+            with self.scope(), background_management(task.member_id if task else 0):
                 outcome = await self._answered_call(waiting, approval, action, status, expired=expired)
                 return outcome if typed else result_text(waiting.alias, outcome)
 

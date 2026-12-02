@@ -29,6 +29,32 @@ async def create(rig, ids, **kwargs):
     return (await rig.call("rooms.create", {"name":"Team", "member_ids":ids, **kwargs}))["room"]
 
 
+async def test_rejected_cross_thread_reply_leaves_upload_staged_for_a_valid_send(rig, rooms, tmp_path):
+    room = await create(rig, [0])
+    thread = rig.conn.execute("SELECT id FROM room_threads WHERE room_id=?", (room["id"],)).fetchone()[0]
+    other_thread = rig.conn.execute("INSERT INTO room_threads(room_id,title,created) VALUES(?,'Side',1)",
+                                    (room["id"],)).lastrowid
+    reply = rig.conn.execute("INSERT INTO room_messages(room_id,thread_id,text,created,member_id) VALUES(?,?,'Other',1,0)",
+                             (room["id"], other_thread)).lastrowid
+    store = AttachmentStore(tmp_path, rig.conn)
+    rooms._attachment_store = store
+    token = (await store.upload({"action": "begin", "name": "notes.txt", "mime": "text/plain", "size": 3}))["token"]
+    await store.upload({"action": "append", "token": token, "offset": 0, "data": "YWJj"})
+    file = await store.upload({"action": "finish", "token": token})
+    request = {"room_id": room["id"], "thread_id": thread, "request_id": "send", "text": "File",
+               "attachments": [file]}
+    with pytest.raises(RpcError, match="cross-scope"):
+        await rig.call("rooms.send", {**request, "reply_to": reply})
+    key = file["stored_id"]
+    assert rig.conn.execute("SELECT scope FROM attachment_owners WHERE id=?", (key,)).fetchone()[0] == "upload"
+    with pytest.raises(RpcError, match="unavailable"):
+        store.owned_path(key, room_scope(room["id"], thread))
+    with pytest.raises(RpcError, match="unavailable"):
+        await store.get({"id": key})
+    await rig.call("rooms.send", request)
+    assert store.owned_path(key, room_scope(room["id"], thread)).read_bytes() == b"abc"
+
+
 async def test_room_post_shares_the_file_with_the_room_after_validating_the_list(rig, rooms, tmp_path):
     room = await create(rig, [0])
     history = AgentHistory(rig.conn)

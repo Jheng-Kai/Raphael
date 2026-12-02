@@ -216,7 +216,7 @@ def write(request):
         if (current or "absent") != request["expected"]:
             return {"error": "changed", "sha256": current}
         mode = stat.S_IMODE(info.st_mode) if info else 0o644
-        temporary = f".{name[:200]}.raphael-{secrets.token_hex(6)}.tmp"
+        temporary = f".raphael-{secrets.token_hex(6)}.tmp"
         fd = folder.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
         try:
             with os.fdopen(fd, "wb") as stream:

@@ -814,7 +814,7 @@ class App(Router):
             fetcher=PageFetcher(media=True, media_types=("image/png", "image/jpeg", "image/webp", "video/mp4"), max_bytes=MAX_FILE_BYTES, max_seconds=120,
                                 transport=offline_transport() if fake_llm else None))
         self.tool_hub = GenerationTools(self.tool_hub, self.generation, self._conn,
-                                        speech=self.speech_output, speech_file=self.vm_tools.place_speech_file)
+                                        speech=self.speech_output)
         self.gate = ToolGate(
             self.tool_hub,
             conn=self._conn,

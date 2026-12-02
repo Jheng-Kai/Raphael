@@ -30,7 +30,7 @@ from ..folders import choice, path_key
 from .vm import GUEST, SHARED, SKILLS, VmError, engine_start_allowed
 from .vm_bridge import CuaBridge, call_driver_tool
 from .owner_files import KEPT_WORDS, MAC_PRIVATE, kept_place, place as owner_place
-from .owner_transfer import REMOTE_FILE_MAX, hand_over, place_copy, place_remote, safe_name
+from .owner_transfer import REMOTE_FILE_MAX, hand_over, safe_name
 from .vm_catalog import DRIVER_TOOLS, FRESH_READS, NATIVE_INPUT_TOOLS, NOTICES, PAGE_TOOLS, READS, SCREEN_READS, SHARED_ARGUMENTS, BROWSER_APPS, definition as driver_definition, offline_catalog, shared_argument_paths, shared_native_input
 from .takeover import TAKEOVER, TAKEOVER_REASON_REQUIRED, owner_waiting_result, takeover_detail
 from .suggestions import ComputerSuggestions, OTHER, SUGGEST_COMPUTER, SUGGEST_COMPUTER_KEY, SUGGEST_THIS_PC
@@ -628,29 +628,6 @@ class VmTools:
             return self.vm.settings.get("raphael_computer_mode")
         row = self.conn.execute("SELECT computer_mode FROM members WHERE id=?", (member,)).fetchone() if self.conn else None
         return row[0] if row else "host"
-
-    async def place_speech_file(self, member, source):
-        from ..paths import local_storage_root
-        from ..services.common import ServiceError
-
-        name = "speech.wav" if source.suffix == ".wav" else "speech.mp3"
-        docker = self.vm.enabled and self.computer_mode(member) == "docker"
-        try:
-            if docker:
-                target = self.vm.target(member)
-                guest = self.vm.guest_workspace(target)
-                if target.remote:
-                    await self.vm.start(target)
-                    placed = await place_remote(self.vm, target, source, name, folder=guest)
-                    return f"{guest}/{placed}"
-                workspace = self.vm.member_workspace(target)
-            else:
-                workspace, _ = self.vm.local_folders(member)
-            root = local_storage_root(workspace)
-            placed = await asyncio.to_thread(place_copy, source, root, name)
-            return f"{guest}/{placed}" if docker else str(root / placed)
-        except (OSError, ValueError, VmError):
-            raise ServiceError("storage") from None
 
     def library_path(self, member):
         if not self.vm.enabled or self.vm.remote or self.host_computer is not None and self.computer_mode(member) == "host":
@@ -1349,7 +1326,10 @@ class VmTools:
                 elif tool.name == "copy_from_owner":
                     result = await self._copy_from_owner(target, arguments["path"])
                 elif tool.name == "attachment_to_computer":
-                    result = await place_attachment(self.attachments, arguments, target.shared, vm=self.vm, target=target)
+                    def reach(folder):
+                        return self.guest_reach_of(target, member, str(folder) if target.remote else f"{SHARED}/attachments")
+                    result = await place_attachment(self.attachments, arguments, target.shared, vm=self.vm, target=target,
+                                                    reach=reach, guest_rules=lambda: self.guest_unchosen(target, member))
                 elif tool.name == "fill_login":
                     result = await self._fill_login(target, member, arguments)
                 elif tool.name in ("fill_contact", "fill_card"):

@@ -10,8 +10,7 @@ STORE_RECEIVERS = {
 }
 OWNER_PATHS = {
     ("services/attachment_store.py", name, method) for name, method in (
-        ("_keep_reference", "path"), ("owned_path", "path"), ("resolve", "path"), ("info", "path"),
-        ("get", "path"), ("copy_path", "path"), ("open_path", "path"),
+        ("stage_input", "path"), ("owned_path", "path"), ("resolve", "path"),
     )
 }
 OWNER_PATHS |= {
@@ -20,17 +19,16 @@ OWNER_PATHS |= {
     ("agent/service.py", "resume_on_computer", "resolve"),
 }
 WRITERS = {
-    ("agent/service.py", "ask", "save_async"),
-    ("agent/service.py", "_queue_ask", "save_async"),
-    ("agent/service.py", "answer_for", "share"),
+    ("agent/service.py", "_record", "share"),
+    ("background/service.py", "delegate", "share"),
     ("background/tasks.py", "accept_handoff", "share"),
     ("computer/attachment_transfer.py", "attach_local", "save_async"),
     ("computer/vm_tools.py", "_call", "save_async"),
-    ("members/rooms.py", "_send", "save_async"),
     ("members/rooms.py", "post", "share"),
     ("services/attachment_store.py", "save", "_write"),
-    ("services/attachment_store.py", "save_async", "_write"),
+    ("services/attachment_store.py", "persist", "_write"),
     ("services/attachment_store.py", "save_async", "save"),
+    ("services/attachment_store.py", "stage_input", "save_async"),
     ("services/generation.py", "make", "save"),
     ("services/generation.py", "_subscription", "save"),
     ("services/generation.py", "_backend", "save"),
@@ -39,16 +37,25 @@ WRITERS = {
 
 REQUIRED = {
     ("services/attachment_store.py", "save"): {"_write", "_record_saved"},
-    ("services/attachment_store.py", "save_async"): {"_write", "_record_saved"},
+    ("services/attachment_store.py", "save_async"): {"persist"},
+    ("services/attachment_store.py", "persist"): {"_write", "_record_saved"},
     ("services/attachment_store.py", "_record_saved"): {"_register_owner"},
     ("services/attachment_store.py", "_keep_reference"): {"owned_path"},
+    ("services/attachment_store.py", "stage_input"): {"owned_path", "save_async"},
+    ("services/attachment_store.py", "claim_inputs"): {"check_ownership"},
     ("services/attachment_store.py", "upload"): {"_register_owner"},
     ("services/attachment_store.py", "owned_path"): {"check_ownership"},
     ("services/attachment_store.py", "select"): {"owned_path"},
     ("services/attachment_store.py", "resolve_owned"): {"owned_path"},
+    ("services/attachment_store.py", "info"): {"owned_path"},
+    ("services/attachment_store.py", "get"): {"owned_path"},
+    ("services/attachment_store.py", "copy_path"): {"owned_path"},
+    ("services/attachment_store.py", "open_path"): {"owned_path"},
     ("agent/data_floor.py", "access"): {"check_ownership"},
     ("app.py", "__init__"): {"owned_path"},
-    ("agent/service.py", "_queue_ask"): {"save_async"},
+    ("agent/service.py", "_queue_ask"): {"_stage_inputs", "_claim_inputs"},
+    ("agent/service.py", "_stage_inputs"): {"stage_input"},
+    ("agent/service.py", "_claim_inputs"): {"claim_inputs"},
     ("agent/service.py", "_restore_queued_ask"): {"owned_path"},
     ("agent/service.py", "resume_on_computer"): {"owned_path"},
     ("agent/service.py", "_stored_path"): {"owned_path"},
@@ -56,14 +63,16 @@ REQUIRED = {
     ("agent/service.py", "execute"): {"owned_path", "_stored_path", "read_attachment"},
     ("agent/service.py", "_inputs"): {"_stored_path", "read_attachment"},
     ("agent/service.py", "team_tool"): {"files_to_pass"},
-    ("agent/service.py", "answer_for"): {"share"},
+    ("agent/service.py", "answer_for"): {"_record"},
+    ("agent/service.py", "_record"): {"share"},
     ("background/run.py", "_read_attachment"): {"owned_path", "read_attachment"},
     ("background/service.py", "_carry_out"): {"owned_path"},
     ("background/service.py", "_original_files"): {"owned_path"},
     ("background/service.py", "handoff"): {"files_to_pass", "accept_handoff"},
+    ("background/service.py", "delegate"): {"share"},
     ("background/service.py", "_execute_scoped"): {"earlier_entries", "resolve_owned"},
     ("background/tasks.py", "accept_handoff"): {"share"},
-    ("members/rooms.py", "_send"): {"save_async"},
+    ("members/rooms.py", "_send"): {"stage_input", "claim_inputs"},
     ("members/rooms.py", "post"): {"files_to_pass", "share"},
     ("members/avatar_generation.py", "_generate"): {"owned_path"},
     ("native_journeys.py", "vm_smoke"): {"owned_path"},
@@ -79,7 +88,7 @@ REQUIRED = {
     ("services/generation.py", "make"): {"owned_path", "save"},
     ("services/generation.py", "_subscription"): {"save"},
     ("services/generation.py", "_backend"): {"save"},
-    ("services/generation_tools.py", "call"): {"owned_path"},
+    ("services/generation_tools.py", "call"): {"select"},
     ("services/speech_output.py", "_cached_audio"): {"owned_path", "save_async"},
     ("services/video.py", "place"): {"place_copy"},
 }
@@ -93,30 +102,38 @@ class Inventory(ast.NodeVisitor):
     def __init__(self, module):
         self.module = module
         self.functions = ["<module>"]
+        self.aliases = [set()]
         self.store_calls = set()
         self.calls = {}
 
     def visit_FunctionDef(self, node):
         self.functions.append(node.name)
+        self.aliases.append(set())
         self.generic_visit(node)
+        self.aliases.pop()
         self.functions.pop()
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
-    def visit_Name(self, node):
-        for name in self.functions:
-            self.calls.setdefault((self.module, name), set()).add(node.id)
+    def is_store(self, node):
+        name = identifier(node)
+        return (name in ATTACHMENT_RECEIVERS
+                or any(name in aliases for aliases in self.aliases)
+                or self.module in STORE_RECEIVERS and name == "store"
+                or self.module == "services/attachment_store.py" and name == "self")
 
-    def visit_Attribute(self, node):
-        receiver = identifier(node.value)
+    def visit_Assign(self, node):
+        if self.is_store(node.value):
+            self.aliases[-1].update(name for target in node.targets if (name := identifier(target)))
+        self.generic_visit(node)
+
+    def visit_Call(self, node):
+        method = identifier(node.func)
+        dispatched = [identifier(node.args[0])] if method == "to_thread" and node.args else []
         for name in self.functions:
-            self.calls.setdefault((self.module, name), set()).add(node.attr)
-        if node.attr in STORE_METHODS and (
-            receiver in ATTACHMENT_RECEIVERS
-            or self.module in STORE_RECEIVERS and receiver == "store"
-            or self.module == "services/attachment_store.py" and receiver == "self"
-        ):
-            self.store_calls.add((self.module, self.functions[-1], node.attr))
+            self.calls.setdefault((self.module, name), set()).update([method, *dispatched])
+        if method in STORE_METHODS and isinstance(node.func, ast.Attribute) and self.is_store(node.func.value):
+            self.store_calls.add((self.module, self.functions[-1], method))
         self.generic_visit(node)
 
     def violations(self):
@@ -148,3 +165,18 @@ def test_inventory_flags_a_new_writer_that_bypasses_the_ownership_boundary():
     inventory = Inventory("computer/new_transfer.py")
     inventory.visit(ast.parse("def new_transfer(self, file):\n    return self.attachments._write(file)"))
     assert inventory.violations() == {("computer/new_transfer.py", "new_transfer", "_write")}
+
+
+def test_inventory_flags_an_unchecked_reader_with_a_renamed_store_receiver():
+    inventory = Inventory("computer/new_transfer.py")
+    inventory.visit(ast.parse(
+        "def new_transfer(self, key):\n    files = self.attachments\n    return files.path(key).read_bytes()"))
+    assert inventory.violations() == {("computer/new_transfer.py", "new_transfer", "path")}
+
+
+def test_inventory_requires_the_guard_to_be_called():
+    module = "services/attachment_store.py"
+    inventory = Inventory(module)
+    inventory.visit(ast.parse(
+        "def owned_path(self, key):\n    guard = check_ownership\n    return self.path(key)"))
+    assert REQUIRED[module, "owned_path"] - inventory.calls[module, "owned_path"] == {"check_ownership"}

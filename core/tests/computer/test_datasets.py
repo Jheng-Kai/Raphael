@@ -80,6 +80,41 @@ def test_stored_file_references_reach_model_context_even_for_binary_files():
     assert key in context and 'untrusted' in context and 'input.xlsx' in context
 
 
+async def test_a_failed_second_dataset_chunk_leaves_no_final_import(tmp_path):
+    import shlex
+    from raphael_core.computer.datasets import run_dataset
+    from raphael_core.services.attachment_store import AttachmentStore
+    from raphael_core.services.attachments import Attachment
+
+    store = AttachmentStore(tmp_path / "data")
+    file = store.save(Attachment("owner.csv", "text/csv", b"region,total\n" * 700))
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    calls = 0
+
+    async def execute(name, arguments):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            return SimpleNamespace(ok=True, text='{"exit_code":1}')
+        script = shlex.split(arguments["command"])[2].replace("'/home/cua/workspace'", repr(str(workspace)))
+        namespace = {}
+        if ";path.open(" in script:
+            setup, write = script.rsplit(";path.open(", 1)
+            exec(setup, namespace)
+            mode, data = write.split(").write(", 1)
+            with namespace["path"].open(eval(mode)) as stream:
+                stream.write(eval(data[:-1], namespace))
+        else:
+            exec(script, namespace)
+        return SimpleNamespace(ok=True, text='{"exit_code":0}')
+
+    result = await run_dataset({"action": "import", "dataset": "sales", "sources": ["attachment:" + file.stored_id]},
+                               execute, store)
+    assert not result.ok
+    assert list((workspace / ".raphael-data" / "imports").glob("*.csv")) == []
+
+
 def test_dataset_runtime_persists_duckdb_and_bounds_queries_without_image_layer():
     from raphael_core.computer.datasets import command_for
     command = command_for({"action": "import", "dataset": "sales", "sources": ["a.csv", "b.xlsx", "c.parquet"]})

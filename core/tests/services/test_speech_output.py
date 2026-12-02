@@ -12,7 +12,6 @@ from raphael_core.brain.settings import DEFAULTS
 from raphael_core.services.attachment_store import AttachmentStore
 from raphael_core.services.generation_tools import SPEECH_KEY, GenerationTools
 from raphael_core.computer.local_tools import command_scope
-from raphael_core.computer.vm_tools import VmTools
 from raphael_core.services.speech_output import EDGE_VOICES, SpeechOutput, speech_chunks, mp3_stream_frames
 from raphael_core.ui_languages import LANGUAGES
 
@@ -145,7 +144,11 @@ async def test_openai_joins_all_mp3_chunks(output):
 
 
 @pytest.mark.parametrize("provider, suffix", [("edge", "mp3"), ("gemini", "wav")])
-async def test_member_speech_tool_places_audio_in_its_workspace(output, tmp_path, provider, suffix):
+async def test_member_speech_is_a_file_of_the_conversation_taken_with_attachment_to_computer(output, tmp_path, provider, suffix):
+    from raphael_core.brain.db import connect
+    from raphael_core.computer.attachment_transfer import place_attachment
+    from raphael_core.services.attachment_store import attachment_access
+
     service, settings, calls, keys = output
     settings["speech_provider"], keys["value"] = provider, "test-key"
     if provider == "gemini":
@@ -155,21 +158,25 @@ async def test_member_speech_tool_places_audio_in_its_workspace(output, tmp_path
 
         service.backends[provider] = synthesize
     workspace = tmp_path / "member-7"
-    vm = SimpleNamespace(enabled=False, local_folders=lambda member: (tmp_path / f"member-{member}", None))
-    computer = VmTools(None, vm, attachments=service.attachments)
+    service.attachments.conn = connect(":memory:")
     tools = GenerationTools(SimpleNamespace(offered_for=lambda member: []), SimpleNamespace(),
-                            speech=service, speech_file=computer.place_speech_file)
+                            speech=service)
     tools.choices_for = lambda *args: []
     assert SPEECH_KEY in {tool.key for tool in tools.offered_for(7)}
     assert not (await tools.call(SPEECH_KEY, {"text": "Hello"}, approver="none")).ok
     assert not calls
-    with command_scope((None, False, True, "", False, 7)):
+    with command_scope((None, False, True, "", False, 7)), attachment_access("conversation:7"):
         result = await tools.call(SPEECH_KEY, {"text": "Hello"}, approver="auto")
         another = await tools.call(SPEECH_KEY, {"text": "Hello"}, approver="auto")
-    assert result.ok and another.ok
-    assert json.loads(result.text) == {"path": str(workspace / f"speech.{suffix}")}
-    assert json.loads(another.text) == {"path": str(workspace / f"speech (2).{suffix}")}
-    contents = (workspace / f"speech.{suffix}").read_bytes()
+        assert result.ok and another.ok
+        assert not workspace.exists()
+        payload = json.loads(result.text)
+        assert payload == json.loads(another.text)
+        assert payload["tool"] == "attachment_to_computer" and "path" not in payload
+        file = payload["attachment"]
+        assert file["name"] == f"speech.{suffix}"
+        assert (await place_attachment(service.attachments, {"id": file["id"]}, workspace)).ok
+    contents = (workspace / "attachments" / f"speech.{suffix}").read_bytes()
     if provider == "gemini":
         assert contents.startswith(b"RIFF") and contents.endswith(b"\x01\x02")
         assert calls == [("Hello", "Kore", "test-key")]

@@ -66,7 +66,7 @@ from ..memory.store import UNCONFIRMED, MemorySnapshot
 from ..messaging.words import compose
 from ..services.attachments import Attachment, AttachmentError
 from ..services.video import video_notes
-from ..services.attachment_store import TRANSFER_NOTE, attachment_access, files_to_pass, turn_scope
+from ..services.attachment_store import TRANSFER_NOTE, attachment_access, files_to_pass, task_scope, turn_scope
 from contextlib import contextmanager
 from ..agent.attachment_inputs import earlier_files, text_context
 from ..router import Router
@@ -1267,6 +1267,7 @@ class BackgroundService:
         results = []
         try:
             timed_out = await self._wait_for_delegates(ids, timeout, parent)
+            attachments = {}
             for index, (identifier, piece) in enumerate(zip(ids, pieces), 1):
                 child = self._store.get(identifier)
                 stats = self._delegate_stats.get(identifier, {})
@@ -1277,6 +1278,17 @@ class BackgroundService:
                     files=stats.get("files", []), model=child.model_ref or default, tokens=stats.get("tokens", 0),
                     cost_usd=child.cost_usd, model_calls=child.model_calls, tool_calls=child.tool_calls,
                     duration_ms=max(0, ended - (child.started_at_ms or child.created_at_ms))))
+                if child.state == "done" and (files := stats.get("attachments")):
+                    results[-1]["attachments"] = files
+                    attachments.update((file["id"], file) for file in files)
+            if attachments:
+                with self._metrics_conn:
+                    current = self._history.get(source.id)
+                    if current is not None and current.session_id == source.session_id and current.status != "withdrawn":
+                        self._attachment_store.share(attachments.values(), f"turn:{source.id}")
+                    else:
+                        for result in results:
+                            result.pop("attachments", None)
             if parent is not None and (run := self._runs.get(parent.id)) is not None:
                 run.spent_by_children += sum(item["cost_usd"] for item in results)
         finally:
@@ -1322,7 +1334,8 @@ class BackgroundService:
             return
         calls = getattr(getattr(run, "ledger", None), "calls", None) or []
         self._delegate_stats[task.id] = {"tokens": sum(int(call.get("tokens") or 0) for call in calls),
-                                         "files": list(getattr(run, "files_changed", None) or [])}
+                                         "files": list(getattr(run, "files_changed", None) or []),
+                                         "attachments": list((getattr(run, "attachment_outputs", None) or {}).values())}
         future.set_result(None)
 
     def delegate_views_for_turns(self, turn_ids) -> dict[int, list[dict]]:
@@ -1925,7 +1938,7 @@ class BackgroundService:
     async def _execute(self, task: Task, files: Sequence[Attachment] = ()) -> None:
         from ..computer.vm_tools import vm_scope
         origin = self._history.get(task.turn_id) if task.turn_id else None
-        with attachment_access(turn_scope(origin), task.turn_id), vm_scope(("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text), woke=lambda text: self._computer_woke(task, text), language=task.language):
+        with attachment_access(turn_scope(origin) or task_scope(task.id), task.turn_id), vm_scope(("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text), woke=lambda text: self._computer_woke(task, text), language=task.language):
             try:
                 await self._execute_scoped(task, files)
             finally:
@@ -2007,7 +2020,8 @@ class BackgroundService:
         if self._attachment_store:
             paths = self._stored_paths(files)
             files = [file for file in files if not file.stored_id or file.stored_id in paths]
-            entries = self._attachment_store.earlier_entries(turn_scope(origin), task.turn_id, {file.stored_id for file in files})
+            entries = self._attachment_store.earlier_entries(turn_scope(origin) or task_scope(task.id), task.turn_id,
+                                                            {file.stored_id for file in files})
             entries.extend(earlier_files(context, files))
             for metadata in {item["id"]: item for item in entries}.values():
                 try:
@@ -2099,7 +2113,10 @@ class BackgroundService:
         from ..computer.vm_tools import vm_scope
         @contextmanager
         def scope():
-            with attachment_access(turn_scope(origin), task.turn_id, tuple(file.stored_id for file in files)), vm_scope(
+            current = self._store.get(task.id)
+            current_turn = self._history.get(current.turn_id) if current and current.turn_id else None
+            with attachment_access(turn_scope(current_turn) or task_scope(task.id),
+                                   current_turn.id if current_turn else None, tuple(file.stored_id for file in files)), vm_scope(
                 ("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text),
                 woke=lambda text: self._computer_woke(task, text), language=language,
             ):
@@ -2512,6 +2529,8 @@ class BackgroundService:
         assert make is not None
 
         async def call(name: str, arguments: dict, **consent) -> ToolResult:
+            current = self._store.get(task.id)
+            source_turn_id = current.turn_id if current else None
             if task.scope == 'room':
                 if name not in ('handoff','room_post','ask_member','work_status'):
                     return ToolResult(name,False,None,'room_speech_only',instruction='Start this as private work with handoff.')
@@ -2521,14 +2540,14 @@ class BackgroundService:
                     rooms = getattr(self._team,'rooms',None)
                     return ToolResult(name,True,rooms.speech_context(task.room_id,task.thread_id) if rooms else {})
             if name == 'handoff':
-                return self.handoff(speaker,arguments,source_turn_id=task.turn_id,language=task.language)
+                return self.handoff(speaker,arguments,source_turn_id=source_turn_id,language=task.language)
             return await make(
                 speaker,
                 name,
                 arguments,
                 language=task.language,
                 ledger=ledger,
-                session_id=task.session_id, source_turn_id=task.turn_id, **consent,
+                session_id=task.session_id, source_turn_id=source_turn_id, **consent,
             )
 
         return call

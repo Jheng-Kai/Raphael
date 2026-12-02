@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 from pathlib import Path
 
 from ..paths import local_storage_root
@@ -57,26 +58,64 @@ def numbered(name):
 def place_copy(source, root, name):
     root = local_storage_root(root)
     root.mkdir(parents=True, exist_ok=True)
-    partial = root / f".raphael-{secrets.token_hex(6)}.part"
+    partial = f".raphael-{secrets.token_hex(6)}.part"
+    from .files_guest import Folder, SAFE
+    if not SAFE:
+        return _place_checked_copy(source, root, name, partial)
+    folder = Folder(root.anchor, root.parts[1:], nofollow=True)
     try:
-        with open(source, "rb") as reader, open(partial, "xb") as writer:
-            shutil.copyfileobj(reader, writer, 1 << 20)
-        local_storage_root(root)
-        for candidate in numbered(name):
-            target = root / candidate
-            if target.is_symlink() or target.is_junction():
-                raise ValueError("outside_workspace")
-            try:
-                os.link(partial, target)
-            except FileExistsError:
-                continue
-            return candidate
-        raise OSError("no free name")
+        fd = folder.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+        try:
+            with os.fdopen(fd, "wb") as writer, open(source, "rb") as reader:
+                shutil.copyfileobj(reader, writer, 1 << 20)
+            for candidate in numbered(name):
+                try:
+                    if stat.S_ISLNK(folder.stat(candidate).st_mode):
+                        raise ValueError("outside_workspace")
+                except FileNotFoundError:
+                    pass
+                try:
+                    folder.link(partial, candidate)
+                except FileExistsError:
+                    continue
+                return candidate
+            raise OSError("no free name")
+        finally:
+            folder.remove(partial)
     finally:
-        partial.unlink(missing_ok=True)
+        folder.close()
 
 
-async def place_remote(vm, target, source, name, *, folder=SHARED, refuse_links=False):
+def _place_checked_copy(source, root, name, partial):
+    from .host_browser import created, opened_in
+
+    path = root / partial
+    writer, discard = created(path)
+    with writer:
+        try:
+            if not opened_in(writer, root):
+                raise ValueError("outside_workspace")
+            with open(source, "rb") as reader:
+                shutil.copyfileobj(reader, writer, 1 << 20)
+            writer.flush()
+            local_storage_root(root)
+            if not opened_in(writer, root):
+                raise ValueError("outside_workspace")
+            for candidate in numbered(name):
+                target = root / candidate
+                if target.is_symlink() or target.is_junction():
+                    raise ValueError("outside_workspace")
+                try:
+                    os.link(path, target)
+                except FileExistsError:
+                    continue
+                return candidate
+            raise OSError("no free name")
+        finally:
+            discard()
+
+
+async def place_remote(vm, target, source, name, *, folder=SHARED, refuse_links=False, refused=(), inside=()):
     size = await asyncio.to_thread(lambda: Path(source).stat().st_size)
     if size > REMOTE_FILE_MAX:
         raise VmError("file_too_large")
@@ -85,9 +124,13 @@ async def place_remote(vm, target, source, name, *, folder=SHARED, refuse_links=
         request = {"action": "write", "path": f"{folder}/{candidate}", "data": data, "expected": "absent"}
         if refuse_links:
             request["refuse_links"] = True
+        if refused:
+            request.update(refused=refused, inside=inside)
         answer = await vm.file_request(target, request)
         if answer.get("error") == "changed":
             continue
+        if answer.get("error") == "unchosen":
+            raise VmError("forbidden")
         if "error" in answer:
             raise VmError("file_unavailable")
         return candidate

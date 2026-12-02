@@ -832,6 +832,8 @@ class AgentHistory:
                 [(turn_id, line["seq"], line["kind"], line["text"], line["at_ms"], line.get("after_turn_id", turn_id))
                  for line in json.loads(last["messages"])],
             )
+            from ..services.attachment_store import restore_turn_files
+            restore_turn_files(self._conn, self.get(turn_id), last)
             self.reindex(turn_id)
             return True
 

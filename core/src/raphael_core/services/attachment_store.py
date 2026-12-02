@@ -8,7 +8,7 @@ import os
 import shutil
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import replace
 from pathlib import Path
@@ -28,6 +28,27 @@ _RESERVED_TRANSFER = re.compile(r"(?:con|prn|aux|nul|conin\$|conout\$|com[0-9\u0
 
 def room_scope(room_id, thread_id):
     return f"room:{room_id}:{thread_id or 0}"
+
+
+def task_scope(task_id):
+    return f"task:{task_id}"
+
+
+def restore_turn_files(conn, turn, version):
+    conn.execute(
+        "UPDATE attachment_owners SET scope=?, source_turn=? WHERE scope LIKE 'version:%' AND id IN ("
+        "SELECT value ->> '$.id' FROM json_each(?) WHERE type='object' UNION ALL "
+        "SELECT json_extract(CASE WHEN json_valid(value ->> '$.text') THEN value ->> '$.text' END, '$.attachment.id') "
+        "FROM json_each(?) WHERE type='object' AND value ->> '$.kind'='media')",
+        (turn_scope(turn), turn.id, version["attachments"], version["messages"]),
+    )
+
+
+def grant_scopes(scope, turn_id):
+    return scope, f"turn:{turn_id}" if turn_id else None, turn_id
+
+
+GRANT_SCOPES = "SELECT ? UNION ALL SELECT ? UNION ALL SELECT 'task:' || id FROM worker_tasks WHERE turn_id=?"
 
 
 def turn_scope(turn):
@@ -63,9 +84,10 @@ def check_ownership(conn, key, scope=None, *, turn_id=None, owner_approved=False
     if conn is None:
         return
     if not (scope or owner_approved) or not conn.execute(
-        "SELECT 1 FROM attachment_owners WHERE id=? AND (scope=? OR ?) "
-        "UNION ALL SELECT 1 FROM attachment_shares WHERE id=? AND scope IN (?, ?)",
-        (key, scope, owner_approved, key, scope, f"turn:{turn_id}" if turn_id else None),
+        "SELECT 1 FROM attachment_owners WHERE id=? AND scope<>'upload' "
+        "AND ((scope=? AND scope NOT LIKE 'version:%') OR ?) "
+        f"UNION ALL SELECT 1 FROM attachment_shares WHERE id=? AND scope IN ({GRANT_SCOPES})",
+        (key, scope, owner_approved, key, *grant_scopes(scope, turn_id)),
     ).fetchone():
         raise invalid_params("attachment is unavailable")
 
@@ -111,36 +133,64 @@ class AttachmentStore:
         except (OSError, ValueError):
             raise invalid_params("attachment is unavailable") from None
 
-    def save(self, attachment: Attachment, *, ownership=None, owner_input=False) -> Attachment:
+    def save(self, attachment: Attachment, *, ownership=None) -> Attachment:
         scope = ownership or active_scope() or "owner"
-        if attachment.stored_id and self._keep_reference(attachment, scope, owner_input):
+        if attachment.stored_id:
+            self._keep_reference(attachment, scope)
             return attachment
         saved = self._write(attachment)
         self._record_saved(saved, scope)
         return saved
 
-    async def save_async(self, attachment: Attachment, *, ownership=None, owner_input=False) -> Attachment:
+    async def save_async(self, attachment: Attachment, *, ownership=None) -> Attachment:
         if self.conn is None:
             return await asyncio.to_thread(self.save, attachment)
         scope = ownership or active_scope() or "owner"
-        if attachment.stored_id and self._keep_reference(attachment, scope, owner_input):
+        if attachment.stored_id:
+            self._keep_reference(attachment, scope)
             return attachment
-        saved = await asyncio.to_thread(self._write, attachment)
-        self._record_saved(saved, scope)
-        return saved
+        async def persist():
+            saved = await asyncio.to_thread(self._write, attachment)
+            self._record_saved(saved, scope)
+            return saved
 
-    def _keep_reference(self, attachment, scope, owner_input):
-        if self.conn is None or not owner_input:
-            self.owned_path(attachment.stored_id, scope)
-            return True
+        pending = asyncio.create_task(persist())
         try:
-            self.owned_path(attachment.stored_id, scope)
+            return await asyncio.shield(pending)
+        except asyncio.CancelledError:
+            pending.add_done_callback(self._consume_save)
+            await asyncio.gather(asyncio.shield(pending), return_exceptions=True)
+            raise
+
+    @staticmethod
+    def _consume_save(pending):
+        if not pending.cancelled():
+            pending.exception()
+
+    def _keep_reference(self, attachment, scope):
+        current, turn_id, _ = _ACCESS.get()
+        self.owned_path(attachment.stored_id, scope, turn_id=turn_id if scope == current else None)
+
+    async def stage_input(self, attachment, scope):
+        key = attachment.stored_id
+        if not key:
+            return await self.save_async(attachment, ownership="upload")
+        try:
+            self.owned_path(key, scope)
         except RpcError:
-            self.path(attachment.stored_id)
-            with self.conn:
-                return self.conn.execute("UPDATE attachment_owners SET scope=? WHERE id=? AND scope='upload'",
-                                         (scope, attachment.stored_id)).rowcount == 1
-        return True
+            self.path(key)
+            if not self.conn.execute("SELECT 1 FROM attachment_owners WHERE id=? AND scope='upload'", (key,)).fetchone():
+                return await self.save_async(replace(attachment, stored_id=None), ownership="upload")
+        return attachment
+
+    def claim_inputs(self, attachments, scope, turn_id=None, *, replaced=None):
+        if self.conn is None:
+            return
+        for attachment in attachments:
+            key = attachment.stored_id
+            self.conn.execute("UPDATE attachment_owners SET scope=?, source_turn=? WHERE id=? AND scope IN ('upload', ?)",
+                              (scope, turn_id, key, f"version:{replaced}" if replaced else None))
+            check_ownership(self.conn, key, scope, turn_id=turn_id)
 
     def _write(self, attachment):
         self.checked_root()
@@ -166,7 +216,8 @@ class AttachmentStore:
 
     def _record_saved(self, attachment, scope):
         try:
-            self._register_owner(attachment.stored_id, scope)
+            with self.conn if self.conn is not None else nullcontext():
+                self._register_owner(attachment.stored_id, scope)
         except BaseException:
             path = attachment.source_path
             path.unlink(missing_ok=True)
@@ -176,9 +227,8 @@ class AttachmentStore:
     def _register_owner(self, key, scope):
         if self.conn is not None:
             current, turn_id, _ = _ACCESS.get()
-            with self.conn:
-                self.conn.execute("INSERT INTO attachment_owners(id, scope, source_turn) VALUES (?, ?, ?)",
-                                  (key, scope, turn_id if current == scope else None))
+            self.conn.execute("INSERT INTO attachment_owners(id, scope, source_turn) VALUES (?, ?, ?)",
+                              (key, scope, turn_id if current == scope else None))
 
     def _metadata(self, path):
         sidecar = path.with_name(path.name + ".json")
@@ -245,8 +295,8 @@ class AttachmentStore:
         if self.conn is None:
             return []
         return [json.loads(row[0]) for row in self.conn.execute(
-            "SELECT metadata FROM attachment_shares WHERE scope IN (?, ?) ORDER BY rowid DESC LIMIT 20",
-            (scope, f"turn:{turn_id}" if turn_id else None))]
+            f"SELECT metadata FROM attachment_shares WHERE scope IN ({GRANT_SCOPES}) ORDER BY rowid DESC LIMIT 20",
+            grant_scopes(scope, turn_id))]
 
     def earlier_entries(self, scope, turn_id, exclude):
         if self.conn is None or not scope:
@@ -256,6 +306,17 @@ class AttachmentStore:
         ids.extend(row[0] for row in self.conn.execute(
             "SELECT a.id FROM attachment_owners a JOIN agent_turns t ON t.id=a.source_turn "
             "WHERE a.scope=? AND t.status<>'withdrawn' ORDER BY a.rowid DESC LIMIT ?", (scope, 8 + len(exclude))))
+        if scope.startswith("room:"):
+            _, room, thread = scope.split(":")
+            ids.extend(row[0] for row in self.conn.execute(
+                "SELECT a.value ->> '$.id' FROM room_messages m, "
+                "json_each(CASE WHEN json_valid(m.attachments) THEN m.attachments END) a "
+                "WHERE m.room_id=? AND m.thread_id=? AND a.type='object' ORDER BY m.id DESC, a.key LIMIT ?",
+                (room, thread, 8 + len(exclude))))
+        elif scope.startswith("task:"):
+            ids.extend(row[0] for row in self.conn.execute(
+                "SELECT id FROM attachment_owners WHERE scope=? AND source_turn IS NULL ORDER BY rowid DESC LIMIT ?",
+                (scope, 8 + len(exclude))))
         files = []
         with attachment_access(scope, turn_id):
             for key in dict.fromkeys(ids):
@@ -307,7 +368,7 @@ class AttachmentStore:
             raise AttachmentError("data") from None
 
     async def info(self, params):
-        path = self.path(params.get("id"))
+        path = self.owned_path(params.get("id"), owner_approved=True)
         meta = json.loads(path.with_name(path.name + ".json").read_text(encoding="utf-8"))
         return {**meta, "size": path.stat().st_size, "stored_id": path.name}
 
@@ -366,14 +427,24 @@ class AttachmentStore:
         suffix = Path(validated.name).suffix.lower().lstrip(".")
         key = f"{uuid.uuid4().hex}.{suffix if re.fullmatch(r'[a-z0-9]{1,12}', suffix) else 'bin'}"
         target = self.root / key
-        target.with_name(key + ".json").write_text(json.dumps({"name": validated.name, "mime": validated.mime}), encoding="utf-8")
-        os.replace(entry["path"], target)
-        self._register_owner(key, "upload")
+        sidecar = target.with_name(key + ".json")
+        moved = False
+        try:
+            with self.conn if self.conn is not None else nullcontext():
+                self._register_owner(key, "upload")
+                sidecar.write_text(json.dumps({"name": validated.name, "mime": validated.mime}), encoding="utf-8")
+                os.replace(entry["path"], target)
+                moved = True
+        except BaseException:
+            if moved:
+                os.replace(target, entry["path"])
+            sidecar.unlink(missing_ok=True)
+            raise
         del self.uploads[token]
         return {"stored_id": key, "size": entry["size"], "name": validated.name, "mime": validated.mime, "data": ""}
 
     async def get(self, params):
-        path = self.path(params.get("id"))
+        path = self.owned_path(params.get("id"), owner_approved=True)
         if path.stat().st_size > 8 * 1024 * 1024:
             raise invalid_params("large attachments require streaming")
         def read():
@@ -382,7 +453,7 @@ class AttachmentStore:
         return await asyncio.to_thread(read)
 
     async def copy_path(self, params):
-        path = self.path(params.get("id"))
+        path = self.owned_path(params.get("id"), owner_approved=True)
         try:
             metadata = self._metadata(path)
             stored = None if metadata.get("inline") else metadata.get("name")
@@ -414,7 +485,7 @@ class AttachmentStore:
         return {"path": await asyncio.to_thread(make)}
 
     async def open_path(self, params):
-        path = self.path(params.get("id"))
+        path = self.owned_path(params.get("id"), owner_approved=True)
         if path.suffix.lstrip(".").lower() not in OPENABLE:
             raise invalid_params("unreviewed attachment types cannot be opened")
         try:

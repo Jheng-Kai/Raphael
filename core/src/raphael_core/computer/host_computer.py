@@ -353,7 +353,8 @@ class HostComputerTools:
         if approver == "none":
             return PluginResult(False, "approval_required")
         if name == "attachment_to_computer":
-            return await place_attachment(self.attachments, arguments, self.folders(member)[1])
+            return await place_attachment(self.attachments, arguments, self.folders(member)[1],
+                                          reach=lambda folder: self.write_reach(folder, member))
         if name == "attach_file":
             try:
                 path = self.path(member, arguments["path"])
@@ -477,7 +478,6 @@ class HostComputerTools:
             if name == "browser_open" and tab.work != work and announce:
                 announce()
             tab.work, tab.turn_id, tab.conversation, tab.finished = work, turn_id, conversation, False
-            tab.attachment_scope = active_scope()
             if recovering:
                 data, blocks = await HostComputerTools.guarded(tab, lambda: host_page.snapshot(browser, tab, {}))
                 browser.owner_closed_current.pop(member, None)
@@ -487,10 +487,21 @@ class HostComputerTools:
                             note="The owner closed the previous tab. Use the current tab below or open the page again. "
                                  "The requested action was not performed. Read the page before using a ref or coordinates.")
                 return data, blocks, tab, None
-            if name == "browser_upload":
-                data, blocks = await self.upload(member, browser, tab, arguments, approver), []
-            else:
-                data, blocks = await self.page_call(browser, tab, name, arguments, approver)
+            starts_download = name in INPUT_ACTIONS or name in ("browser_open", "browser_navigate")
+            if starts_download:
+                file_scope = active_scope()
+                if len(tab.download_scopes) < 2:
+                    tab.download_scopes.add(file_scope)
+                tab.download_action = (file_scope,)
+                if name in ("browser_open", "browser_navigate"):
+                    tab.download_requests.setdefault(arguments.get("url"), set()).add(file_scope)
+            try:
+                if name == "browser_upload":
+                    data, blocks = await self.upload(member, browser, tab, arguments, approver), []
+                else:
+                    data, blocks = await self.page_call(browser, tab, name, arguments, approver)
+            finally:
+                tab.download_action = None
             if name == "browser_open":
                 browser.owner_closed_current.pop(member, None)
             reason = data.get("owner_needed") if name in INPUT_ACTIONS | {"request_takeover"} else None

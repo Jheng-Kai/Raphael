@@ -820,9 +820,9 @@ class RoomsService:
         if existing:
             return {"message_id":existing[0], "duplicate":True}
         self._targets(room, text, require_unique=True)
+        scope = room_scope(room["id"], thread_id)
         if self._attachment_store:
-            attachments = [await self._attachment_store.save_async(a, ownership=room_scope(room["id"], thread_id), owner_input=True)
-                           for a in attachments]
+            attachments = [await self._attachment_store.stage_input(a, scope) for a in attachments]
         metadata = [a.metadata() for a in attachments]
         language = normalize_language(params.get("ui_language") if isinstance(params.get("ui_language"), str) else "zh-TW")
         reply_to = params.get("reply_to")
@@ -833,12 +833,18 @@ class RoomsService:
                 raise invalid_params("reply_to must identify a room member message")
             recipient = reply["author_member_id"]
         with self._conn:
+            existing = self._conn.execute(
+                "SELECT id FROM room_messages WHERE room_id=? AND request_id=?", (room["id"], request_id)
+            ).fetchone()
+            if existing:
+                return {"message_id": existing[0], "duplicate": True}
             cursor = self._conn.execute(
                 "INSERT INTO room_messages (room_id, thread_id, text, created, request_id, attachments) VALUES (?, ?, ?, ?, ?, ?)",
                 (room["id"], thread_id, text.strip(), self._now(), request_id, json.dumps(metadata)),
             )
             owner_id = cursor.lastrowid
-        with self._conn:
+            if self._attachment_store:
+                self._attachment_store.claim_inputs(attachments, scope)
             self._conn.execute("UPDATE room_messages SET origin_message_id = ?, reply_to_member = ?, reply_to = ? WHERE id = ?",
                                (owner_id, recipient, reply_to, owner_id))
         self._changed(room["id"])

@@ -1,9 +1,13 @@
 import asyncio
+import base64
+import json
 
 import pytest
 
 from raphael_core.background.tasks import TaskStore
 from raphael_core.protocol import RpcError
+from raphael_core.services.attachment_store import AttachmentStore, attachment_access, turn_scope
+from raphael_core.services.attachments import Attachment
 from .conftest import FakeActions, FakeOpenRouter
 from .test_service import Rig, make_rig  # noqa: F401
 from .test_narration import chat
@@ -58,6 +62,68 @@ async def test_an_edit_replaces_the_old_turn_only_when_the_new_request_is_sent(r
     [turn] = (await rig.call("agent.history.list", {}))["turns"]
     assert turn["question"] == "Corrected" and turn["text"] == "Corrected answer"
     assert (await rig.call("agent.history.search", {"query": "Original"}))["turns"] == []
+
+
+async def test_replaced_and_deleted_turns_hide_generated_media_but_owner_can_preview_the_version(rig, tmp_path):
+    store = AttachmentStore(tmp_path, rig.history._conn)
+    rig.service._attachment_store = store
+    conversation = rig.service.conversations.main()
+    old_id = rig.history.add(session_id="original", question="Draw it", route="answer", prefix="", text="Done",
+                             source="app", status="done", conversation_id=conversation)
+    old = rig.history.get(old_id)
+    with attachment_access(turn_scope(old), old.id):
+        file = store.save(Attachment("picture.png", "image/png", b"picture"))
+    rig.history.add_message(old_id, "media", json.dumps({"attachment": file.metadata()}))
+    rig.client.chats.append(chat('{"text":"Done","detail":""}'))
+    await rig.call("agent.ask", {"session_id": "edit", "text": "Draw something else", "ui_language": "en",
+                                 "source": "app", "replace_turn_id": old_id})
+    replacement = rig.history.get(old_id)
+    assert replacement.session_id == "edit"
+    assert file.stored_id not in str(rig.client.chat_calls[-1]["messages"])
+    with pytest.raises(RpcError, match="unavailable"):
+        store.owned_path(file.stored_id, turn_scope(replacement), turn_id=replacement.id)
+    view = await rig.call("agent.history.version", {"turn_id": old_id, "version": 1})
+    assert file.stored_id in json.dumps(view)
+    assert base64.b64decode((await store.get({"id": file.stored_id}))["data"]) == b"picture"
+    with attachment_access(turn_scope(replacement), replacement.id):
+        second = store.save(Attachment("second.png", "image/png", b"second"))
+    assert (await rig.call("agent.history.delete", {"turn_id": old_id}))["deleted"] == 1
+    with pytest.raises(RpcError, match="unavailable"):
+        store.owned_path(second.stored_id, turn_scope(replacement))
+
+
+async def test_stale_replacement_leaves_the_upload_staged_for_a_valid_send(rig, monkeypatch, tmp_path):
+    conn = rig.history._conn
+    store = AttachmentStore(tmp_path, conn)
+    rig.service._attachment_store = store
+    token = (await store.upload({"action": "begin", "name": "notes.txt", "mime": "text/plain", "size": 3}))["token"]
+    await store.upload({"action": "append", "token": token, "offset": 0, "data": "YWJj"})
+    file = await store.upload({"action": "finish", "token": token})
+    old = rig.history.add(session_id="original", question="Old", route="answer", prefix="", text="Done",
+                          status="done", source="app", conversation_id=rig.service.conversations.main())
+    original_ask = rig.service.ask
+
+    async def changed(*args, **kwargs):
+        with conn:
+            conn.execute("UPDATE agent_turns SET session_id='changed' WHERE id=?", (old,))
+        return await original_ask(*args, **kwargs)
+
+    request = {"session_id": "fresh", "text": "Read this", "ui_language": "en", "source": "app",
+               "attachments": [file]}
+    with monkeypatch.context() as patch:
+        patch.setattr(rig.service, "ask", changed)
+        with pytest.raises(RpcError, match="message being edited has changed"):
+            await rig.call("agent.ask", {**request, "replace_turn_id": old})
+    key = file["stored_id"]
+    assert conn.execute("SELECT scope FROM attachment_owners WHERE id=?", (key,)).fetchone()[0] == "upload"
+    scope = turn_scope(rig.history.get(old))
+    with pytest.raises(RpcError, match="unavailable"):
+        store.owned_path(key, scope)
+    with pytest.raises(RpcError, match="unavailable"):
+        await store.get({"id": key})
+    rig.client.chats.append(chat('{"text":"Done","detail":""}'))
+    await rig.call("agent.ask", request)
+    assert store.owned_path(key, scope).read_bytes() == b"abc"
 
 
 async def test_retraction_cannot_target_a_different_thread_or_session(rig):

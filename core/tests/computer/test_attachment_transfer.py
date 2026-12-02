@@ -1,4 +1,7 @@
+import base64
 import json
+import os
+import shutil
 import stat
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,6 +23,117 @@ from raphael_core.services.video import place
 from .test_host_browser_prompts import prompt_tab
 from .test_host_computer import host_call
 from .test_vm import CatalogBridge, EmptyHub, desktop
+
+
+@pytest.mark.parametrize("chosen", [True, False])
+@pytest.mark.parametrize("route", ["host", "vm"])
+async def test_transfer_follows_the_project_rule_of_any_write(route, chosen, desktop, tmp_path, monkeypatch):
+    vm, target, _ = desktop
+    conn = connect(":memory:")
+    settings = SettingsStore(conn)
+    vm.settings = settings
+    store = AttachmentStore(tmp_path, conn)
+    file = store.save(Attachment("owner.png", "image/png", b"image"), ownership="conversation:1")
+    host = HostComputerTools(vm, conn, BROWSER_OPEN, attachments=store)
+    team = host.folders(1)[1] if route == "host" else Path(target.shared)
+    project = team / "attachments"
+    project.mkdir(parents=True, exist_ok=True)
+    elsewhere = tmp_path / "chosen-project"
+    elsewhere.mkdir()
+    settings.set("project_folders", [str(elsewhere), str(project)])
+    if chosen:
+        settings.set("member_work_folder", {"0": str(elsewhere), "1": str(elsewhere)})
+    monkeypatch.setattr(vm, "local_folders", lambda member: (tmp_path / "own-work", team))
+    with attachment_access("conversation:1"):
+        if route == "host":
+            monkeypatch.setattr(host, "folders", lambda member: (tmp_path / "own-work", team))
+            copied = await host_call(host, "attachment_to_computer", {"id": file.stored_id})
+        else:
+            hub = VmTools(EmptyHub(), vm, attachments=store, bridge=CatalogBridge)
+            await hub.prepare()
+            transfer = next(tool for tool in hub.offered() if tool.name == "attachment_to_computer")
+            copied = await hub.call(transfer.key, {"id": file.stored_id}, approver="auto")
+    if chosen:
+        assert not copied.ok and copied.kind == "forbidden", copied
+        assert list(project.iterdir()) == []
+    else:
+        assert copied.ok, copied
+        assert (project / "owner.png").read_bytes() == b"image"
+
+
+def test_copy_writes_no_bytes_after_the_destination_is_swapped_for_a_junction(tmp_path, monkeypatch):
+    source = tmp_path / "source.txt"
+    source.write_bytes(b"content")
+    destination = tmp_path / "attachments"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    mkdir, copy = Path.mkdir, shutil.copyfileobj
+    copied = []
+
+    def swap(path, *args, **kwargs):
+        mkdir(path, *args, **kwargs)
+        if path == destination:
+            path.rename(tmp_path / "original")
+            if os.name == "nt":
+                import _winapi
+                _winapi.CreateJunction(str(outside), str(path))
+            else:
+                path.symlink_to(outside, target_is_directory=True)
+
+    def observe(reader, writer, *args):
+        copy(reader, writer, *args)
+        writer.flush()
+        copied.extend(path.read_bytes() for path in outside.iterdir())
+
+    monkeypatch.setattr(Path, "mkdir", swap)
+    monkeypatch.setattr(shutil, "copyfileobj", observe)
+    with pytest.raises((ValueError, OSError)):
+        place(source, destination)
+    assert copied == []
+    assert list(outside.iterdir()) == []
+
+
+@pytest.mark.parametrize("name, size", [
+    ("\u6587" * 80 + ".mp4", 8),
+    ("limit.mp4", 32 * 1024 * 1024),
+    ("too-large.mp4", 32 * 1024 * 1024 + 1),
+])
+async def test_remote_attachment_obeys_byte_limits_on_names_and_content(tmp_path, monkeypatch, name, size):
+    store = AttachmentStore(tmp_path, connect(":memory:"))
+    file = store.save(Attachment(name, "video/mp4", b"video"), ownership="conversation:1")
+    with file.source_path.open("r+b") as stream:
+        stream.truncate(size)
+    team = tmp_path / "team"
+    team.mkdir()
+    opened = files_guest.Folder.open
+    writes = []
+
+    def open_guest(folder, name, flags, mode=0o644):
+        if len(name.encode("utf-8")) > 255:
+            raise OSError("guest filename too long")
+        return opened(folder, name, flags, mode)
+
+    async def request(target, action):
+        writes.append(action["path"])
+        if size > 1024:
+            assert len(base64.b64decode(action["data"])) == size
+            return {"size": size}
+        path = team.as_posix() + action["path"].removeprefix("/home/cua/team")
+        return files_guest.handle({**action, "path": path, "roots": [team.as_posix()]})
+
+    monkeypatch.setattr(files_guest.Folder, "open", open_guest)
+    with attachment_access("conversation:1"):
+        result = await place_attachment(store, {"id": file.stored_id}, None,
+                                        vm=SimpleNamespace(file_request=request), target=SimpleNamespace(remote=True))
+    if size > 32 * 1024 * 1024:
+        assert not result.ok and result.kind == "file_too_large"
+        assert "32 MiB" in result.text and "too large" in result.text
+        assert writes == []
+    else:
+        assert result.ok, result
+        assert writes == [f"/home/cua/team/attachments/{name}"]
+        if size < 1024:
+            assert (team / "attachments" / name).read_bytes() == file.source_path.read_bytes()
 
 
 def test_attachment_owner_is_checked_even_when_the_id_is_known(tmp_path):

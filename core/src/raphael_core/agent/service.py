@@ -1198,7 +1198,7 @@ class AgentService:
             ask.text = _LOOK_AT_THIS[self._chat_language(ask)]
         self._last_language = ask.language
         self._yield_reactions((speaker.id, conversation_id))
-        if resumption is None and not ask.quick and ask.source in _OWNER_TEXT_SOURCES and self._close_waiting_question(ask):
+        if resumption is None and not ask.quick and not ask.attachments and ask.source in _OWNER_TEXT_SOURCES and self._close_waiting_question(ask):
             self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
         if resumption is None and (ask.place or not ask.quick and ask.source in (_OWNER_TEXT_SOURCES | {VOICE})):
@@ -1207,8 +1207,6 @@ class AgentService:
             return self._done(
                 0, ask.language, "understood", phrase(ask.language, "denied"), silent=True
             )
-        if self._attachment_store and ask.attachments:
-            ask.attachments = [await self._attachment_store.save_async(a, ownership=turn_scope(ask), owner_input=True) for a in ask.attachments]
         if resumption is None and ask.source in _AT_THIS_COMPUTER and self._background_busy((speaker.id, conversation_id)):
             return await self._queue_ask(ask)
         if not ask.attachments and not self._waiting_cards_before(ask) and self._joinable((speaker.id, conversation_id)):
@@ -1347,13 +1345,6 @@ class AgentService:
                     if not terminal:
                         return self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
                     self._cancelled.pop(ask.session_id, None)
-                if self._attachment_store and ask.attachments:
-                    for index, file in enumerate(ask.attachments):
-                        ask.attachments[index] = await self._attachment_store.save_async(file, ownership=turn_scope(ask), owner_input=True)
-                if ask.admission_stopped or self._was_cancelled(ask.session_id):
-                    return self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
-                if ask.history_generation != self._history_generation:
-                    return self._done(0, ask.language, "understood", "", silent=True)
                 if ask.place:
                     old = self._history.get(ask.place[0])
                     if old is None or old.session_id != ask.replacing_session or old.status == "withdrawn":
@@ -1364,11 +1355,20 @@ class AgentService:
                         return self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
                     if ask.history_generation != self._history_generation:
                         return self._done(0, ask.language, "understood", "", silent=True)
+                await self._stage_inputs(ask)
+                if ask.admission_stopped or self._was_cancelled(ask.session_id):
+                    return self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
+                if ask.history_generation != self._history_generation:
+                    return self._done(0, ask.language, "understood", "", silent=True)
+                if ask.place:
+                    current = self._history.get(ask.place[0])
+                    if current is None or current.session_id != ask.replacing_session or current.status == "withdrawn":
+                        raise invalid_params("the message being edited has changed")
                 payload = dict(session_id=ask.session_id, draft_text=ask.draft_text, text=ask.text, original_text=ask.original_text, language=ask.language,
                                source=ask.source, quick=ask.quick, quote=ask.quote, memory_untrusted=ask.memory_untrusted,
                                skill_notices=ask.skill_notices,
                                attachments=[a.metadata() for a in ask.attachments])
-                row, _ = self._inbox.admit(ask, payload)
+                row, _ = self._inbox.admit(ask, payload, lambda turn_id: self._claim_inputs(ask, turn_id))
                 if ask.place and row['turn_id'] != old.id:
                     self._withdraw_admission(old.id, scope)
                 elif ask.place:
@@ -1695,11 +1695,27 @@ class AgentService:
                 tasks.append(task)
         await asyncio.gather(*tasks, return_exceptions=True)
 
+    async def _stage_inputs(self, ask):
+        if self._attachment_store:
+            for index, file in enumerate(ask.attachments):
+                ask.attachments[index] = await self._attachment_store.stage_input(file, turn_scope(ask))
+
+    def _claim_inputs(self, ask, turn_id):
+        if self._attachment_store:
+            self._attachment_store.claim_inputs(ask.attachments, turn_scope(ask), turn_id,
+                                                replaced=ask.place[0] if ask.place else None)
+
     async def _run_ask(self, ask):
         scope = (ask.speaker.id, ask.conversation_id)
         async with self._direct_scopes.setdefault(scope, asyncio.Lock()):
             if ask.history_generation != self._history_generation:
                 return self._done(0, ask.language, "understood", "", silent=True)
+            if ask.attachments and not ask.turn_id and self._attachment_store:
+                await self._stage_inputs(ask)
+                if self._was_cancelled(ask.session_id) or ask.history_generation != self._history_generation:
+                    return self._done(0, ask.language, "understood", "", silent=True)
+                if not self._record(ask, "answer", "", "", "running", None, Ledger(self._spend), claim_inputs=True):
+                    return self._done(0, ask.language, "understood", phrase(ask.language, "error"), silent=True)
             with attachment_access(turn_scope(ask), ask.turn_id):
                 return await self._execute_ask(ask)
 
@@ -5049,9 +5065,7 @@ class AgentService:
             speaker=target.asked_by(asker),
             conversation_id=self.conversations.main(target.id),
             source_turn_id=origin.id if origin else None,
-            scope="room" if origin and origin.scope == "room" else "exchange",
-            room_id=origin.room_id if origin and origin.scope == "room" else None,
-            thread_id=origin.thread_id if origin and origin.scope == "room" else None,
+            scope="exchange",
             peer=asker.id,
             exchange_speakers=(requester, respondent),
             exchange_owner_sources=sources,
@@ -5063,10 +5077,8 @@ class AgentService:
         result: dict | None = None
         if failure is None:
             try:
-                self._record(ask, "exchange", "", "", "running", None, ledger)
-                if files and ask.turn_id:
-                    with self._conn:
-                        self._attachment_store.share(files, f"turn:{ask.turn_id}")
+                if not self._record(ask, "exchange", "", "", "running", None, ledger, shared_files=files):
+                    return False, relayed_answer(respondent, phrase(ask.language, "error"), sources)
                 result = await self._narrated(ask, settings, ledger)
             except AgentFailure as error:
                 failure = error
@@ -6773,6 +6785,8 @@ class AgentService:
         ledger: Ledger,
         *,
         failure: dict | None = None,
+        shared_files=(),
+        claim_inputs=False,
     ) -> int:
         if ask.history_generation != self._history_generation:
             return 0
@@ -6829,6 +6843,10 @@ class AgentService:
                     )
                     if ask.channel_key:
                         self._inbox.receipts.claim(ask.channel_key, turn_id)
+                    if shared_files:
+                        self._attachment_store.share(shared_files, f"turn:{turn_id}")
+                    if claim_inputs:
+                        self._claim_inputs(ask, turn_id)
                 ask.turn_id = turn_id
             ledger.turn_id, ledger.conversation_id = turn_id, ask.conversation_id
             if ledger.member_id is None:

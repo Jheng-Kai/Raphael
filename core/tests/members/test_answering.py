@@ -1,4 +1,5 @@
 import json
+import sqlite3
 
 import pytest
 
@@ -88,15 +89,25 @@ def live_said(text, **fields):
     return chat(json.dumps({"text": text, "detail": "", "memory": [], **fields}))
 
 
-async def test_ask_member_lists_passed_files_in_the_receivers_exchange(setup, client, conn, tmp_path):
+@pytest.mark.parametrize("from_room", [False, True])
+async def test_ask_member_lists_passed_files_in_the_receivers_exchange(setup, client, conn, tmp_path, from_room):
     rig, team = setup
     receiver = member(team, name="Reviewer")
     history = AgentHistory(conn)
-    sender_turn = history.add(session_id="sender", question="Review", route="answer", prefix="", text="", status="running")
+    location = {}
+    if from_room:
+        room = conn.execute("INSERT INTO rooms(name,created) VALUES ('Files',1)").lastrowid
+        conn.execute("INSERT INTO room_members VALUES (?,?)", (room, RAPHAEL.id))
+        thread = conn.execute("SELECT id FROM room_threads WHERE room_id=?", (room,)).fetchone()[0]
+        location = {"scope": "room", "room_id": room, "thread_id": thread}
+    sender_turn = history.add(session_id="sender", question="Review", route="answer", prefix="", text="",
+                              status="running", **location)
     sender = history.get(sender_turn)
     store = AttachmentStore(tmp_path / "files", conn)
     rig.service._attachment_store = store
     file = store.save(Attachment("notes.txt", "text/plain", b"notes"), ownership=turn_scope(sender))
+    with attachment_access(turn_scope(sender), sender_turn):
+        other = store.save(Attachment("other.txt", "text/plain", b"other"))
     args = {"member": receiver.name, "request": "Can you review this?"}
 
     async def ask(files):
@@ -115,6 +126,36 @@ async def test_ask_member_lists_passed_files_in_the_receivers_exchange(setup, cl
     assert (tmp_path / "receiver" / "attachments" / "notes.txt").read_bytes() == b"notes"
     assert any("Files attached earlier in this conversation" in item["content"] and file.stored_id in item["content"]
                for item in client.chat_calls[-1]["messages"] if isinstance(item["content"], str))
+    assert other.stored_id not in str(client.chat_calls[-1]["messages"])
+    assert other.name not in str(client.chat_calls[-1]["messages"])
+    with attachment_access(turn_scope(exchange), exchange.id):
+        assert not (await place_attachment(store, {"id": other.stored_id}, tmp_path / "receiver")).ok
+    assert exchange.scope == "exchange"
+
+
+async def test_exchange_and_file_grant_roll_back_together(setup, client, conn, tmp_path):
+    rig, team = setup
+    receiver = member(team, name="Reviewer")
+    history = AgentHistory(conn)
+    sender_id = history.add(session_id="sender", question="Review", route="answer", prefix="", text="", status="running")
+    store = AttachmentStore(tmp_path / "files", conn)
+    rig.service._attachment_store = store
+    file = store.save(Attachment("notes.txt", "text/plain", b"notes"), ownership=turn_scope(history.get(sender_id)))
+    args = {"member": receiver.name, "request": "Review this", "files": [file.stored_id]}
+
+    async def ask():
+        return await rig.service.team_tool(RAPHAEL, "ask_member", args, language="en",
+                                           ledger=Ledger(rig.service._spend), session_id="sender", source_turn_id=sender_id)
+
+    conn.execute("CREATE TRIGGER reject_grant BEFORE INSERT ON attachment_shares "
+                 "BEGIN SELECT RAISE(ABORT, 'grant unavailable'); END")
+    assert not (await ask()).ok
+    assert not conn.execute("SELECT id FROM agent_turns WHERE member_id=?", (receiver.id,)).fetchone()
+    conn.execute("DROP TRIGGER reject_grant")
+    client.chats.append(live_said("Reviewed."))
+    assert (await ask()).ok
+    [exchange] = [turn for turn in history.for_session("sender") if turn.member_id == receiver.id]
+    assert store.owned_path(file.stored_id, turn_scope(exchange), turn_id=exchange.id).read_bytes() == b"notes"
 
 
 @pytest.mark.parametrize("as_member", [False, True])

@@ -268,7 +268,7 @@ class TaskStore:
             if (existing['member_id'],existing['text'],existing['mode'],existing['done_when'],existing['requires_artifact']) != (assignee,request,mode,done_when,requires_artifact):
                 raise Refused('stage_conflict')
             if attachment_store is not None and {file["id"] for file in files} != {
-                    file["id"] for file in attachment_store.shared_entries(f"turn:{existing['turn_id']}")}:
+                    file["id"] for file in attachment_store.shared_entries(f"task:{existing['id']}")}:
                 raise Refused('stage_conflict')
             return existing['id'], True
         scope_key = f"root:{parent.root_task_id or parent.id}" if parent else f"turn:{source.id}"
@@ -334,7 +334,7 @@ class TaskStore:
                  assignee,source.member_id,'private' if lane else 'exchange',None,None,source.id,model,conversation))
             self._conn.execute("UPDATE worker_tasks SET turn_id=? WHERE id=?", (cursor.lastrowid,task_id))
             if files:
-                attachment_store.share(files, f"turn:{cursor.lastrowid}")
+                attachment_store.share(files, f"task:{task_id}")
             if exchange_id is not None:
                 self._conn.execute('UPDATE agent_turns SET session_id=? WHERE id=?',
                                    (f'handoff:{cursor.lastrowid}',exchange_id))
