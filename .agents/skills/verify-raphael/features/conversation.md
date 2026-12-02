@@ -481,8 +481,9 @@ cancel, stopped), no toast or failure card, no failure styling or Run again, and
 call, the turn gone from the thread, its words in the composer, no word of the stop. `message-edit-open` is the separate action (編輯 in the ⋯ menu) and is unchanged;
 `composer-queued-stop` and `esc-main-armed` are the existing Stop consumers, and `owner-sendnow-order` keeps the wording of a card closed by a newer message (the turn is superseded, not stopped).
 `stop-closes-card` (`stopShown: 'card'`) presses Escape twice at a permission
-question: the card is `cancelled` in the core, keeps its action, has no status, buttons or ×, and the message stays; `stopped-cards.test.ts` holds the same for connection, key, question,
-proposal and draft cards. The group chat's scene is `room-stop-after-reply` in `team-and-rooms.md`. The card of a background task (`taskCardHTML`, `timeline.ts`) is drawn nowhere in the
+question: the card is `cancelled` in the core and leaves the thread, as every permission card that no longer waits does (R-CARD-PERM-01;
+`card-permission-once`, `-always`, `-deny` and `card-message-*` wait for the answered card to go), and the message stays; `stopped-cards.test.ts` holds that a connection, key,
+question, proposal or draft card closed by the stop keeps its action, with no status, buttons or ×. The group chat's scene is `room-stop-after-reply` in `team-and-rooms.md`. The card of a background task (`taskCardHTML`, `timeline.ts`) is drawn nowhere in the
 app's thread today (only tests call `stepsHTML`), so no scene can show it: a task the owner stopped keeps its count with no 已中止 and no empty `.task-mark` slot in `timeline.test.ts`.
 
 ## An answered message is edited in its own bubble, and keeps its first exchange as a version (R-UI-163)
@@ -2228,7 +2229,8 @@ See the feature map. A reply's words grow up to the reading column; a table, a d
 conversation's whole column, as wide as the composer, and a table's columns take the room their contents need (R-UI-167,
 `reply-measure` and `rich-table-example` measure it). A file linked by its `file://` address shows the path it names, which
 wraps in its cell, so the table fits its card (`rich-file-link-table`, the owner's disk-cleanup table, whose raw link once
-pushed the last columns out of the card); a table still wider than its card keeps a thin bar along its bottom to drag
+pushed the last columns out of the card); a table still wider than its card keeps the app's own bar along its bottom,
+always shown, to drag: the system's thin bar hid until the table was scrolled where the system draws overlay bars
 (`rich-wide-table` reads its style: the headless browser draws no bar). Selected acceptance:
 
 ```powershell

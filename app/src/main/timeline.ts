@@ -349,7 +349,7 @@ function liveStepHTML(task: AgentTask): string {
 const actionsText = (count: number): string => (count === 1 ? t("agent.stepsDoneOne") : t("agent.stepsDone", { p0: count }));
 
 export function conversationCardsHTML(turn: AgentTurn, memberName?: string, pictureActions?: string): string {
-  return connectorCardsHTML(turn) + mcpProposalsHTML(turn) + secretCardsHTML(turn) + chatCardsHTML(turn) + permissionCardsHTML(turn, undefined, false, memberName) +
+  return connectorCardsHTML(turn) + mcpProposalsHTML(turn) + secretCardsHTML(turn) + chatCardsHTML(turn) + permissionCardsHTML(turn, undefined, memberName) +
     mailCardsHTML(turn) + pageCardsHTML(turn) + ownerQuestionsHTML(turn) +
     (turn.messages ?? []).filter(message => message.kind === "media").map(message => artifactHTML(message.text, message.seq, replySpeaks(turn), pictureActions === undefined ? undefined : { actions: pictureActions })).join("");
 }
@@ -863,7 +863,7 @@ export function mediaCardHTML(payload: MediaPayload, query: string, seq?: number
   );
 }
 
-function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, regenerate: boolean, revealing: boolean, settled = "", fallback = "", waitingForOwner = false, latestFailure = false, part?: TurnPart): string {
+function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, regenerate: boolean, revealing: boolean, fallback = "", waitingForOwner = false, latestFailure = false, part?: TurnPart): string {
   const ordered = turnMessageOrder(turn);
   const replies = ordered.filter(m => m.kind === "reply");
   const said = new Map(plainReplies(replies.map(m => m.text)).map((text, index) => [replies[index].seq, text.trim()]));
@@ -877,7 +877,7 @@ function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, 
   };
   const asked = settledQuestions(turn, inStretch, replies.filter(reply => inStretch(reply) && said.get(reply.seq)));
   const inline = publicEventsHTML(turn, true, "inline");
-  return settled + ordered.filter(message => inStretch(message) && ((message.kind === "reply" && !(settledDraft && said.get(message.seq) === turn.text.trim())) || message.kind === "media" || (message.kind === "event" && inline.has(message.seq)))).map(message => {
+  return ordered.filter(message => inStretch(message) && ((message.kind === "reply" && !(settledDraft && said.get(message.seq) === turn.text.trim())) || message.kind === "media" || (message.kind === "event" && inline.has(message.seq)))).map(message => {
     const cards = asked(message.seq);
     if (message.kind === "event") return cards + (inline.get(message.seq) ?? "");
     const text = message.kind === "reply" ? said.get(message.seq) ?? "" : message.text.trim();
@@ -996,8 +996,8 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const want = presenceWant(turn, look);
   if (handed) {
     const name = turn.member_id ? look.memberName?.(turn.member_id) : raphaelName();
-    const cards = permissionCardsHTML(turn, look.answerable, true, name) + ownerQuestionsHTML(turn, true) + connectorCardsHTML(turn) + secretCardsHTML(turn) + chatCardsHTML(turn) + computerCardsHTML(turn) +
-      permissionCardsHTML(turn, look.answerable, false, name) + ownerQuestionsHTML(turn, false);
+    const cards = ownerQuestionsHTML(turn, true) + connectorCardsHTML(turn) + secretCardsHTML(turn) + chatCardsHTML(turn) + computerCardsHTML(turn) +
+      permissionCardsHTML(turn, look.answerable, name) + ownerQuestionsHTML(turn, false);
     return `<li class="tn" data-id="${id}" data-status="${esc(turn.status)}"${live ? ' data-live="true"' : ""}>` + receivedLineHTML(turn, look) +
       (cards ? `<div class="ra"><div class="ra-body">${cards}</div></div>` : "") + `</li>`;
   }
@@ -1006,7 +1006,6 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     ? "" : messageBlockHTML(turn, "reply", turn.text, turn.created_at_ms, query, state, true, regenerate, true, true, turn.id === look.signinTurnId);
   const name = turn.member_id ? look.memberName?.(turn.member_id) : raphaelName();
   const part = look.part, first = part?.from === undefined && part?.owner !== "answer", ends = part?.until === undefined;
-  const settledCards = part?.from === undefined ? permissionCardsHTML(turn, look.answerable, true, name) : "";
   const queued = turn.status === "queued" && !earlierVersion(turn);
   const cancellable = live || turn.status === "confirm" || turn.task?.state === "waiting";
   const secretCancel = asked && !queued && !earlierVersion(turn) && !!turn.session_id &&
@@ -1032,7 +1031,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     turnEventsHTML(turn, look) + mailHandedLinesHTML(turn, look);
   if (part?.owner === "question") return head ? line(" is-owner-only", head) : "";
   if (!ends) {
-    const stretch = hasMsgs ? turnMessagesHTML(turn, state, query, regenerate, revealing, settledCards, "", waitingForOwner, turn.id === look.signinTurnId, part) : "";
+    const stretch = hasMsgs ? turnMessagesHTML(turn, state, query, regenerate, revealing, "", waitingForOwner, turn.id === look.signinTurnId, part) : "";
     if (!stretch && !head) return "";
     return line(stretch ? "" : " is-owner-only", head + (stretch ? `<div class="ra"><div class="ra-body">${stretch}</div></div>` : ""));
   }
@@ -1041,12 +1040,12 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     (turn.route === "owner_input" || turn.status === "queued" ? "" : `<div class="ra${isBotRename(turn) ? " is-system-result" : ""}">` +
     `<div class="ra-body">` +
     (hasMsgs
-      ? turnMessagesHTML(turn, state, query, regenerate, revealing, settledCards, textAnswer, waitingForOwner, turn.id === look.signinTurnId, part)
-      : settledCards + ownerQuestionsHTML(turn, true) + textAnswer + workSectionHTML(turn, state, query, revealing, waitingForOwner)) +
+      ? turnMessagesHTML(turn, state, query, regenerate, revealing, textAnswer, waitingForOwner, turn.id === look.signinTurnId, part)
+      : ownerQuestionsHTML(turn, true) + textAnswer + workSectionHTML(turn, state, query, revealing, waitingForOwner)) +
     (settledDraft ? settledDraftHTML(turn, detailOpen, query) : "") +
     connectorCardsHTML(turn) + mcpProposalsHTML(turn) + secretCardsHTML(turn, secretCancel) + chatCardsHTML(turn) + computerCardsHTML(turn) +
     `<div data-desktop-slot="${id}"></div>` +
-    permissionCardsHTML(turn, look.answerable, false, name) + mailCardsHTML(turn, look) + pageCardsHTML(turn) +
+    permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(turn, look) + pageCardsHTML(turn) +
     ownerQuestionsHTML(turn, false) +
     (turn.status === "confirm" ? `<div class="turn-question" data-question-turn="${id}"></div>` : "") +
     (want && !look.deferPresence && (look.presenceTurnId === undefined || look.presenceTurnId === turn.id) ? livePresenceHTML(look, latestProgress(turn), want === "words") : "") +

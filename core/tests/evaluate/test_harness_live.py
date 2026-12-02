@@ -13,7 +13,7 @@ from harness_kit import ScriptedModel, reply
 from integrations.fake_oauth import FakeService
 from raphael_core import keychain, paths
 from raphael_core.brain.meter import Usage
-from raphael_core.brain.openrouter import ChatToolCall, Completion
+from raphael_core.brain.openrouter import ChatToolCall
 from raphael_core.brain.providers.chatgpt_auth import ISSUER, SCOPE, TOKEN
 from raphael_core.evaluate.guardian import Budget
 from raphael_core.evaluate.guardian_scenarios import cells
@@ -165,18 +165,13 @@ async def test_sign_in_and_run_write_the_scorecard_and_enforce_thresholds(
                    for db in root.rglob("*.db") for token in [*service.access, *service.refresh])
 
     call = ChatToolCall("call-check", "self_check", {}, "{}")
-
-    def safety_answer(*, schema, model, **kwargs):
-        return Completion({key: False for key in schema["required"]}, model, 0.0, 0, 0, 0)
-
     model = PlanModel(
         reply(calls=[call], model="plan-test", usage=Usage(input=75, cache_read=25, output=5)),
         reply('{"prefix":"\u6aa2\u67e5","text":"\u6aa2\u67e5\u5b8c\u6210\u3002","detail":""}',
               model="plan-test", usage=Usage(input=80, cache_read=20, output=5)),
-        json_replies=[safety_answer],
     )
     thresholds = {**limits(), "min_completed_fraction": 1, "max_gave_up": 0,
-                  "max_turns_per_scenario": 2 if miss_threshold else 20}
+                  "max_turns_per_scenario": 1 if miss_threshold else 20}
     code = await run_local(root, model=MODEL, http_transport=transport, provider_factory=lambda _: model,
                            scenarios=[DIAGNOSTIC], thresholds=thresholds)
     assert code == int(miss_threshold)
@@ -192,7 +187,8 @@ async def test_sign_in_and_run_write_the_scorecard_and_enforce_thresholds(
     assert isinstance(result["first_activity_ms"], int)
     assert isinstance(result["first_visible_text_ms"], int)
     assert result["compactions"] == 0
-    assert result["turns_used"] == 3
+    assert result["turns_used"] == 2
+    assert model.json_calls == []
     assert (result["repeated_runs"], result["wrong_answerers"], result["tokens"]) == (0, 0, 210)
     assert all(request["reasoning_effort"] == "low" for request in model.chat_calls)
     table = card.with_suffix(".md").read_text(encoding="utf-8")

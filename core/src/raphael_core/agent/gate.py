@@ -13,7 +13,7 @@ from .commands import COMMANDS
 from .harness_tools import REMOVE_KEY, TIERS as HARNESS_TIERS
 from .plugins import PluginHub, PluginResult
 from .ledger import Ledger
-from .policy import Action, Approval, NotApproved, Tier, ToolRegistry, UnknownTool, action_digest
+from .policy import Action, Approval, NotApproved, Tier, ToolRegistry, UnknownTool, action_digest, spend
 from .team import ASK_MEMBER, TEAM_TIER, TEAM_TOOLS
 from .safety import ALLOW, ASK, DENY, PASS, Proposed, SafetyGuard, Screening, narrow_scope
 from .speaker import own_server, plugin_server
@@ -221,7 +221,7 @@ class ToolGate:
             if operation["name"] not in STAGED_TOOLS or (
                     operation["name"] in BATCH_TOOLS and not destructive(operation["name"], operation["arguments"], retention)):
                 raise NotApproved(operation["name"])
-        self.check(action, approval)
+        spend(action, approval)
 
     @property
     def safety(self) -> SafetyGuard | None:

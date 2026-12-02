@@ -23,7 +23,6 @@ const proposal = { id: "p1", revision: 1, state: "cancelled", error: null, first
 const draft = { id: "m1", mode: "card", kind: "email", state: "discarded", subject: "週報", to: ["a@example.com"], from: { key: "mcp:gmail/send", name: "Gmail" }, senders: [], version: 1, digest: "d", body: "內容" };
 
 const cards = (t: AgentTurn): Record<string, string> => ({
-  permission: permissionCardsHTML(t, () => true, true),
   connector: connectorCardsHTML(t),
   secret: secretCardsHTML(t),
   question: ownerQuestionsHTML(t, true),
@@ -44,7 +43,6 @@ describe("a card closed by the owner's Stop (R-CHAT-STOP-02)", () => {
         expect(card, kind).not.toMatch(/已取消|已逾時|已中止|已停止/);
         expect(buttons(card), kind).toBe(0);
       }
-      expect(html.permission).toContain("Gmail");
       expect(html.question).toContain("哪一天寄出？");
     }
   });
@@ -52,10 +50,14 @@ describe("a card closed by the owner's Stop (R-CHAT-STOP-02)", () => {
   test("a card closed in any other turn keeps its own words, sent over by a newer message, or left as it was", () => {
     for (const other of ["superseded", "done"] as const) {
       const html = cards(content({ status: other }));
-      expect(status(html.permission)).toBe("已取消");
       expect(status(html.connector)).toBe("已取消");
       expect(status(html.question)).toBe("已取消");
-      expect(html.permission).toContain("已取消");
+    }
+  });
+
+  test("a permission card the stop or anything else closed leaves the conversation", () => {
+    for (const over of [{ status: "cancelled" as const }, { status: "superseded" as const }, { status: "done" as const }]) {
+      expect(permissionCardsHTML(content(over), () => true)).toBe("");
     }
   });
 });

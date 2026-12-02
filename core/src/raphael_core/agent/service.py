@@ -3603,7 +3603,7 @@ class AgentService:
         if self._gate.is_vm_tool(tool.key):
             return PASS
         if tool.key in HARNESS_TOOLS:
-            if tool.key in ("ask_owner", "routine_list", CALENDAR_LIST, "team_overview", "team_work", "show", "computer", "show_page", "update_page", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SET_MY_JOB, "connections_list", "add_mcp_server"):
+            if tool.key in ("ask_owner", "self_check", "raphael_help", "routine_list", CALENDAR_LIST, "team_overview", "team_work", "show", "computer", "show_page", "update_page", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SET_MY_JOB, "connections_list", "add_mcp_server"):
                 return PASS
             return await self._gate.screen(Proposed(tool.key, tool.description, summarize(call.arguments), narrow_scope(tool.key)), language=ask.language, ledger=ledger)
         if tool.key in TEAM_TOOLS:
@@ -5609,6 +5609,11 @@ class AgentService:
             if not task.cancelled() or asyncio.current_task().cancelling():
                 raise
             return _Silent({"status": "done", "turn_id": pending.turn_id, "prefix": "", "text": ""})
+        except Exception as exc:
+            logger.warning("A yes could not be carried out: %s", type(exc).__name__)
+            if isinstance(followup.loop, CliLoop):
+                followup.loop.cancel()
+            return self._failed(followup.ask, "answer", "error", (followup.loop or followup.ask).ledger or Ledger(self._spend))
 
     def _start_narrated(
         self, pending: Pending, approval: Approval | None, followup: _Followup, *,

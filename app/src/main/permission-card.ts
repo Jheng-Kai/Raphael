@@ -95,8 +95,8 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
   });
 }
 
-export function permissionCardsHTML(turn: AgentTurn, answerable: (id: string) => boolean = () => true, settled = false, memberName?: string): string {
-  return (turn.permissions ?? []).filter(card => waitsForYes(card) !== settled).map(card =>
+export function permissionCardsHTML(turn: AgentTurn, answerable: (id: string) => boolean = () => true, memberName?: string): string {
+  return (turn.permissions ?? []).filter(waitsForYes).map(card =>
     permissionCardHTML(card, card.source === "run" || answerable(card.id), memberName, stoppedTurn(turn))).join("");
 }
 
