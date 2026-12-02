@@ -206,25 +206,32 @@ async def test_inline_budget_does_not_enlarge_tool_result_or_reader_budgets():
         assert len(shown) < MAX_RESULT_CHARS + 200 and "cut_short=true" in shown
 
 
-async def test_gemini_cli_receives_image_reader_result(setup, tmp_path, monkeypatch):
+@pytest.mark.parametrize("image_read", [True, False])
+async def test_gemini_cli_receives_image_reader_result(setup, tmp_path, monkeypatch, image_read):
     from unittest.mock import AsyncMock
     from raphael_core.agent.tools import ToolResult
 
     rig, team = setup
     who = member(team, name="Reader", model="cli:gemini")
-    reader = AsyncMock(return_value=ToolResult("read_attachment", True,
-        {"files": [2], "text": "A synthetic blue bird"}, untrusted=True))
+    instruction = "Tell the owner in one plain sentence that you could not do this."
+    result = (ToolResult("read_attachment", True, {"files": [2], "text": "A synthetic blue bird"}, untrusted=True)
+              if image_read else ToolResult("read_attachment", False, None, "timeout", instruction=instruction))
+    reader = AsyncMock(return_value=result)
     monkeypatch.setattr(rig.service._tools, "look", reader)
-    fake_brain(rig, tmp_path, '''import json, sys
+    answer = "Image received" if image_read else "I couldn't read the image."
+    fake_brain(rig, tmp_path, f'''import json, sys
 content = json.loads(sys.stdin.readline())["message"]["content"]
-assert "A synthetic blue bird" in content
+if {image_read!r}:
+    assert "A synthetic blue bird" in content
+else:
+    assert content.index({instruction!r}) > content.index("</tool_result>")
 assert '<tool_result untrusted="true"' in content
 assert "data:image" not in content
-print(json.dumps({"event":"result", "result":{"status":"SUCCESS", "response":"Image received"}}), flush=True)
+print(json.dumps(dict(event="result", result=dict(status="SUCCESS", response={answer!r}))), flush=True)
 ''', name="gemini")
     signed_in_antigravity(rig)
     request = payload(who.id)
     request["attachments"].append({"name": "bird.png", "mime": "image/png",
         "data": base64.b64encode(b"\x89PNG\r\n\x1a\nsynthetic").decode()})
-    assert (await rig.call("agent.ask", request))["text"] == "Image received"
+    assert (await rig.call("agent.ask", request))["text"] == answer
     assert reader.await_count == 1 and reader.call_args.kwargs["numbers"] == [2]

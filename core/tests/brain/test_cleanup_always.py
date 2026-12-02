@@ -119,7 +119,6 @@ async def test_chosen_model_failure_never_switches_models(failure):
         return response()
 
     async with cleanup_case(handler) as case:
-        case.settings.set("cleanup_fallbacks", ["some/third-model"])
         result = await case.svc.clean("Hello world", audio_seconds=1)
         assert not result.cleaned and result.text == "Hello world"
         assert result.fallback_reason

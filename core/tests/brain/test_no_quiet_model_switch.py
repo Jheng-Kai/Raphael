@@ -53,3 +53,46 @@ def test_a_background_turn_keeps_the_members_model_whatever_it_is():
     text = (SOURCE / "background/service.py").read_text(encoding="utf-8")
     assert re.search(r"^\s*model = selected_model$", text, re.M)
     assert "api_model" not in text
+
+
+async def test_image_retry_only_calls_the_members_exact_model_and_provider(conn):
+    from types import SimpleNamespace
+
+    from raphael_core.agent.ledger import Ledger
+    from raphael_core.brain.catalog import CatalogEntry, IMAGE_INPUT, LLM, ModelPrice
+    from raphael_core.brain.openrouter import OpenRouterError, TextCompletion
+    from raphael_core.brain.providers.registry import ProviderRouter
+    from raphael_core.brain.settings import SettingsStore
+    from raphael_core.brain.spend import SpendTracker
+    from raphael_core.services.attachments import checked
+    from raphael_core.services.hub import ServiceHub
+    from raphael_core.services.keys import memory_keys
+
+    settings = SettingsStore(conn)
+    settings.set("agent_model", "default/model")
+    settings.set("vision_model", "@helper:vision")
+    settings.set("pdf_model", "@pdf:other")
+    settings.set("assistant_model", "assistant/model")
+    requested = []
+
+    def client(provider):
+        async def chat_text(*, model, reasoning_effort, **kwargs):
+            requested.append((provider, model, reasoning_effort))
+            if provider == "helper":
+                raise OpenRouterError(401, "auth", "Fixture")
+            return TextCompletion("A dog.", model, 0, 2, 2, 1, [])
+        return SimpleNamespace(chat_text=chat_text)
+
+    def resolve(reference):
+        provider, _, model = reference.removeprefix("@").partition(":")
+        return provider, model
+
+    registry = SimpleNamespace(settings=settings, resolve=resolve, client=client, available=lambda _: True,
+                               record_result=lambda *args: None)
+    model = "@member:chosen"
+    entry = CatalogEntry(model, LLM, "Chosen", "member", ModelPrice(), False, None, None, frozenset({IMAGE_INPUT}))
+    hub = ServiceHub(conn, ProviderRouter(registry, object()), memory_keys(), models=lambda: [entry])
+    image = checked("dog.png", "image/png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 32)
+    result = await hub.look([image], "What is it?", Ledger(SpendTracker(conn)), model=model + "?effort=high")
+    assert result["text"] == "A dog."
+    assert requested == [("helper", "vision", "none"), ("member", "chosen", "high")]

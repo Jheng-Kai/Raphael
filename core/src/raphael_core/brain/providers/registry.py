@@ -10,7 +10,7 @@ import httpx
 
 from ... import keychain
 from ...protocol import INTERNAL_ERROR, INVALID_PARAMS, RpcError
-from ..catalog import ROLE_OF_SETTING, CatalogEntry, ModelPrice, refusal
+from ..catalog import FILE_INPUT, ROLE_OF_SETTING, CatalogEntry, ModelPrice, refusal
 from ..model_ref import split_api_ref
 from ..openrouter import OpenRouterError
 from ..pricing import builtin_catalog
@@ -154,11 +154,6 @@ class ProviderRegistry:
         entries = builtin_catalog() if cached is None else cached
         role = ROLE_OF_SETTING["agent_model"]
         return next((entry.id for entry in entries if not entry.id.startswith("@") and refusal(entry, role) is None), "")
-
-    def configured_fallbacks(self, purpose):
-        key = purpose + "_fallbacks"
-        saved = self._conn.execute("SELECT 1 FROM settings WHERE key = ?", (key,)).fetchone()
-        return self.settings.get(key) if saved else None
 
     def resolve(self, reference: str) -> tuple[str, str]:
         if not isinstance(reference, str) or not reference or reference.startswith("cli:") or len(reference) > 2048 or any(c.isspace() for c in reference):
@@ -507,7 +502,7 @@ class ProviderRegistry:
     async def models(self, params):
         pid = _text(params["id"])
         rows = await self.discover(pid)
-        selected = {self.settings.get("agent_model"), *self.settings.get("agent_fallbacks")}
+        selected = {self.settings.get("agent_model")}
         selected.update(row[0] for row in self._conn.execute("SELECT model FROM members WHERE model != ''"))
         local = BY_KIND.get(self.config(pid)["kind"], {}).get("local_context_hint", False)
         return {"models": [{**row, "context_warning": bool(local and row["context"] is not None
@@ -546,6 +541,8 @@ class ProviderRegistry:
                     caps.add("tool_calling")
                 if row["vision"]:
                     caps.add("image_input")
+                if _takes_files(config["kind"], row):
+                    caps.add(FILE_INPUT)
                 audio = is_transcription(config["kind"], row["id"])
                 entries.append(CatalogEntry(f"@{pid}:{row['id']}", "stt" if audio else "llm", row["name"], config["name"],
                     ModelPrice(input_per_mtok=row["price_in"], output_per_mtok=row["price_out"]), False,
@@ -609,6 +606,19 @@ class ProviderRegistry:
             await self._own_http.aclose()
 
 
+def _takes_files(kind, row):
+    if row.get("file_input"):
+        return True
+    model = row["id"]
+    if kind == "chatgpt":
+        return model.startswith(("gpt-", "chatgpt-"))
+    if kind == "bedrock" and row["vision"]:
+        return model.startswith(("anthropic.claude-3", "anthropic.claude-sonnet-4",
+                                 "anthropic.claude-opus-4", "anthropic.claude-haiku-4"))
+    return kind == "anthropic" and model.startswith(("claude-3-5-sonnet-20241022", "claude-3-5-sonnet-latest",
+                                                     "claude-3-7", "claude-sonnet-4", "claude-opus-4", "claude-haiku-4"))
+
+
 def url_path(url):
     from urllib.parse import urlsplit
     return urlsplit(url).path
@@ -644,17 +654,10 @@ class ProviderRouter:
             return False
         if self.purpose != "cleanup" and self.model_for(model).startswith("@chatgpt:"):
             return True
-        references = [self.model_for(model), *self.owner_fallbacks()]
-        unreadable = False
-        for reference in references:
-            try:
-                if self.registry.available(reference):
-                    return True
-            except Exception:
-                unreadable = True
-        if unreadable:
+        try:
+            return bool(self.registry.available(self.model_for(model)))
+        except Exception:
             raise OpenRouterError(0, "auth", "Could not read provider credential") from None
-        return False
 
     def missing(self, model):
         from ...failures import Failure, Missing
@@ -680,41 +683,16 @@ class ProviderRouter:
             return "chatgpt"
         return None
 
-    def owner_fallbacks(self):
-        if self.purpose == "vision" and self.registry.settings.get("vision_model"):
-            return []
-        if self.purpose in ("agent", "router", "cleanup"):
-            return []
-        return self.registry.configured_fallbacks(self.purpose) or []
-
     async def _call(self, method, kwargs):
-        reference = self.model_for(kwargs["model"])
-        explicit = self.owner_fallbacks()
-        chain = list(dict.fromkeys([reference, *explicit]))
-        if reference.startswith("@chatgpt:"):
-            chain = [reference]
-        timeout = kwargs["timeout_s"]
-        for index, target in enumerate(chain):
-            attempt = {**kwargs, "model": target, "timeout_s": timeout}
-            try:
-                return await asyncio.wait_for(self._attempt(method, attempt), None if method == "chat_tools" else timeout)
-            except TimeoutError:
-                error = OpenRouterError(0, "timeout", "Provider request timed out")
-                pid, _ = self.registry.resolve(target)
-                self.registry.record_result(pid, error)
-            except OpenRouterError as caught:
-                error = caught
-            retryable = error.kind in ("offline", "network", "timeout", "rate_limit", "server") or (
-                error.kind == "error" and error.status >= 500) or (
-                error.kind in ("credits", "usage_limit") and error.status == 429)
-            if index + 1 == len(chain) or not (retryable or (error.kind == "auth" and explicit)):
-                raise error from None
-            source_id = target[1:].partition(":")[0] if target.startswith("@") else "openrouter"
-            next_ref = chain[index + 1]
-            next_id = next_ref[1:].partition(":")[0] if next_ref.startswith("@") else "openrouter"
-            logger.warning("Provider fallback: purpose=%s from=%s to=%s kind=%s attempt=%d",
-                           self.purpose, source_id, next_id, error.kind, index + 1)
-        raise AssertionError("Empty provider chain")
+        target = self.model_for(kwargs["model"])
+        try:
+            return await asyncio.wait_for(self._attempt(method, {**kwargs, "model": target}),
+                                          None if method == "chat_tools" else kwargs["timeout_s"])
+        except TimeoutError:
+            error = OpenRouterError(0, "timeout", "Provider request timed out")
+            pid, _ = self.registry.resolve(target)
+            self.registry.record_result(pid, error)
+            raise error from None
 
     async def _attempt(self, method, kwargs):
         reference = kwargs["model"]

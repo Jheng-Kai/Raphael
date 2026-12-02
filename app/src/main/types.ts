@@ -572,13 +572,6 @@ export interface BrainSettings {
   owner_photo?: string;
   action_mode?: "ask" | "direct" | "plan" | "bypass";
   local_commands_mode?: "ask" | "always" | "never";
-  agent_fallbacks?: string[];
-  cleanup_fallbacks?: string[];
-  router_fallbacks?: string[];
-  vision_fallbacks?: string[];
-  pdf_fallbacks?: string[];
-  stt_fallbacks?: string[];
-  memory_fallbacks?: string[];
   monthly_limit_usd: number | null;
   cleanup_model: string;
   languages: string[];

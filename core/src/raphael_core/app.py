@@ -1515,7 +1515,7 @@ class App(Router):
                 "dictation": setup_facts.dictation(self.agent._settings.get("stt_engine"), self._speech.engine_name,
                                                    self.manager.is_ready, VAD_MODEL),
                 "programs": setup_facts.programs(),
-                "services": self.services.setup_gaps()}
+                "services": self.services.setup_key_gaps()}
 
     async def _models_status(self, params: dict) -> dict:
         engine = self._speech.engine_name

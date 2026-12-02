@@ -1361,9 +1361,12 @@ class TaskRun:
                 query = arguments.get("query")
                 if not isinstance(query, str) or not query.strip():
                     return ToolResult(name, False, None, "bad_arguments")
-                return await self._guarded(
+                result = await self._guarded(
                     self._tools.web_search(query.strip(), self.model, self.ledger)
                 )
+                if not result.ok and (url := (result.data or {}).get("search_url")):
+                    self.seen_urls.add(url)
+                return result
             if name == "web_read":
                 return await self._read_page(arguments)
             if name == "read_attachment":
@@ -1415,7 +1418,8 @@ class TaskRun:
         attachment = self.attachments[index - 1]
         return await self._guarded(
             self._tools.read_attachment(
-                attachment, question or "What does this file hold?", self.ledger, number=index, **window
+                attachment, question or "What does this file hold?", self.ledger, number=index,
+                model=self.model, language=self.language, **window
             )
         )
 

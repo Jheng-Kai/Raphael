@@ -170,28 +170,32 @@ from raphael_core.brain.providers.registry import ProviderRouter
 from raphael_core.brain.settings import SettingsStore
 
 
-@pytest.mark.parametrize("purpose", ["agent", "cleanup", "router", "vision", "pdf", "stt", "memory"])
-def test_fallback_settings_roundtrip_and_validation(purpose):
+PURPOSES = ["agent", "cleanup", "router", "vision", "pdf", "stt", "memory"]
+
+
+def stale_fallbacks(conn, purpose, models):
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (purpose + "_fallbacks", json.dumps(models)))
+
+
+@pytest.mark.parametrize("purpose", PURPOSES)
+def test_no_purpose_keeps_a_list_of_other_models_to_switch_to(purpose):
     conn = connect(":memory:")
     settings = SettingsStore(conn)
-    assert settings.get(purpose + "_fallbacks") == []
-    settings.set(purpose + "_fallbacks", ["@p1:model:tag", "openai/gpt-4o"])
-    assert SettingsStore(conn).all()[purpose + "_fallbacks"] == ["@p1:model:tag", "openai/gpt-4o"]
-    for invalid in (["a"] * 4, [""], ["bad ref"], ["@p:"], [True], "model"):
-        with pytest.raises((TypeError, ValueError)):
-            settings.set(purpose + "_fallbacks", invalid)
+    with pytest.raises(KeyError):
+        settings.set(purpose + "_fallbacks", ["openai/gpt-4o"])
+    stale_fallbacks(conn, purpose, ["openai/gpt-4o"])
+    assert purpose + "_fallbacks" not in settings.all()
     conn.close()
 
 
-@pytest.mark.parametrize("status,explicit,expected", [(429, True, "answer"), (503, True, "answer"),
-    (401, True, "answer"), (401, False, "auth"), (400, True, "unknown"), (429, False, "rate_limit")])
-async def test_router_fallback_policy_and_secret_free_logs(status, explicit, expected, caplog):
-    conn, vault, requests = connect(":memory:"), {}, []
-    settings = SettingsStore(conn)
+@pytest.mark.parametrize("purpose", PURPOSES)
+@pytest.mark.parametrize("status,kind", [(429, "rate_limit"), (503, "server"), (401, "auth")])
+async def test_no_purpose_switches_to_another_model_when_its_helper_fails(purpose, status, kind, caplog):
+    conn, vault, seen = connect(":memory:"), {}, []
     def handler(request):
         if request.method == "GET":
             return httpx.Response(200, json={"data": []})
-        requests.append(request)
+        seen.append(request.url.host)
         if request.url.host == "api.openai.com":
             return httpx.Response(status, json={"error": "private-secret"})
         return httpx.Response(200, json={"model": "backup", "choices": [{"message": {"content": "answer"}}]})
@@ -200,43 +204,12 @@ async def test_router_fallback_policy_and_secret_free_logs(status, explicit, exp
             credential=lambda pid: vault.setdefault(pid, MemoryKeyStore()), http=http)
         primary = (await registry.add({"kind": "openai", "key": "private-secret"}))["provider"]["id"]
         backup = (await registry.add({"kind": "groq", "key": "private-secret"}))["provider"]["id"]
-        if explicit:
-            settings.set("pdf_fallbacks", [f"@{backup}:backup"])
-        client = ProviderRouter(registry, registry.openrouter).for_purpose("pdf")
-        args = dict(model=f"@{primary}:primary", system="private-prompt", user="private-text", timeout_s=1, max_tokens=10)
-        if expected == "answer":
-            result = await client.chat_text(**args)
-            assert result.text == "answer" and result.model == f"@{backup}:backup"
-            assert len(requests) == 2
-            assert "Provider fallback" in caplog.text
-        else:
-            with pytest.raises(OpenRouterError) as error:
-                await client.chat_text(**args)
-            assert error.value.kind == expected and len(requests) == 1
-        assert "private-secret" not in caplog.text and "private-prompt" not in caplog.text and "private-text" not in caplog.text
-        await registry.aclose()
-    conn.close()
-
-
-async def test_fallback_exhaustion_reports_last_error_kind():
-    conn, vault = connect(":memory:"), {}
-    requests = []
-    def handler(request):
-        if request.method == "GET":
-            return httpx.Response(200, json={"data": []})
-        requests.append(request)
-        return httpx.Response(429 if len(requests) == 1 else 504, json={})
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        registry = ProviderRegistry(conn, OpenRouterClient(lambda: "secret", http=http), MemoryKeyStore(),
-            credential=lambda pid: vault.setdefault(pid, MemoryKeyStore()), http=http)
-        primary = (await registry.add({"kind": "openai", "key": "secret"}))["provider"]["id"]
-        backup = (await registry.add({"kind": "groq", "key": "secret"}))["provider"]["id"]
-        SettingsStore(conn).set("pdf_fallbacks", [f"@{backup}:backup"])
-        client = ProviderRouter(registry, registry.openrouter).for_purpose("pdf")
+        stale_fallbacks(conn, purpose, [f"@{backup}:backup", "openai/gpt-4o"])
+        client = ProviderRouter(registry, registry.openrouter).for_purpose(purpose)
         with pytest.raises(OpenRouterError) as error:
-            await client.chat_text(model=f"@{primary}:primary", system="s", user="u", timeout_s=1, max_tokens=10)
-        assert error.value.kind == "server" and error.value.status == 504
-        assert len(requests) == 2
+            await client.chat_text(model=f"@{primary}:primary", system="private-prompt", user="private-text", timeout_s=1, max_tokens=10)
+        assert error.value.kind == kind and seen == ["api.openai.com"]
+        assert "private-secret" not in caplog.text and "private-prompt" not in caplog.text and "private-text" not in caplog.text
         await registry.aclose()
     conn.close()
 
@@ -305,28 +278,27 @@ def test_large_service_account_credential_fits_windows_vault_and_clears_all_part
     assert not values
 
 @pytest.mark.parametrize("failure", ["timeout", "offline", "hang"])
-async def test_transport_failures_and_per_attempt_deadlines_try_the_configured_fallback(failure):
+async def test_a_transport_failure_or_deadline_ends_the_call_on_the_chosen_model(failure):
     import asyncio
     conn, vault, seen = connect(":memory:"), {}, []
     async def handler(request):
         if request.method == "GET":
             return httpx.Response(200, json={"data": []})
         seen.append(request.url.host)
-        if len(seen) == 1:
-            if failure == "hang":
-                await asyncio.Event().wait()
-            if failure == "timeout":
-                raise httpx.ReadTimeout("private-secret", request=request)
-            raise httpx.ConnectError("private-secret", request=request)
-        return httpx.Response(200, json={"choices": [{"message": {"content": "answer"}}]})
+        if failure == "hang":
+            await asyncio.Event().wait()
+        if failure == "timeout":
+            raise httpx.ReadTimeout("private-secret", request=request)
+        raise httpx.ConnectError("private-secret", request=request)
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         registry = ProviderRegistry(conn, OpenRouterClient(lambda: None, http=http), MemoryKeyStore(),
             credential=lambda pid: vault.setdefault(pid, MemoryKeyStore()), http=http)
         pid = (await registry.add({"kind": "openai", "key": "secret"}))["provider"]["id"]
         backup = (await registry.add({"kind": "groq", "key": "secret"}))["provider"]["id"]
-        SettingsStore(conn).set("pdf_fallbacks", [f"@{backup}:backup"])
-        result = await ProviderRouter(registry, registry.openrouter).for_purpose("pdf").chat_text(model=f"@{pid}:primary", system="s", user="u", timeout_s=0.05, max_tokens=10)
-        assert result.text == "answer" and len(seen) == 2
+        stale_fallbacks(conn, "pdf", [f"@{backup}:backup"])
+        with pytest.raises(OpenRouterError) as error:
+            await ProviderRouter(registry, registry.openrouter).for_purpose("pdf").chat_text(model=f"@{pid}:primary", system="s", user="u", timeout_s=0.05, max_tokens=10)
+        assert error.value.kind in ("timeout", "network", "offline") and seen == ["api.openai.com"]
         assert registry.view(pid)["status"] == "offline"
         await registry.aclose()
     conn.close()
@@ -347,7 +319,7 @@ async def test_content_refusal_never_tries_another_provider(status):
             credential=lambda pid: vault.setdefault(pid, MemoryKeyStore()), http=http)
         pid = (await registry.add({"kind": "openai", "key": "secret"}))["provider"]["id"]
         backup = (await registry.add({"kind": "groq", "key": "secret"}))["provider"]["id"]
-        SettingsStore(conn).set("agent_fallbacks", [f"@{backup}:backup"])
+        stale_fallbacks(conn, "agent", [f"@{backup}:backup"])
         with pytest.raises(OpenRouterError) as error:
             await ProviderRouter(registry, registry.openrouter).chat_text(model=f"@{pid}:primary", system="s", user="u", timeout_s=1, max_tokens=10)
         assert error.value.kind == "refusal" and len(requests) == 1
@@ -379,8 +351,8 @@ async def test_brain_cleanup_rpc_ignores_saved_fallbacks_when_primary_is_unavail
         brain.register(rpc)
         registry.register(rpc)
         pid = (await rpc.call("providers.add", {"kind": "groq", "key": "secret"}))["provider"]["id"]
-        await rpc.call("settings.set", {"key": "cleanup_fallbacks", "value": [f"@{pid}:backup"]})
-        assert (await rpc.call("settings.get"))["settings"]["cleanup_fallbacks"] == [f"@{pid}:backup"]
+        stale_fallbacks(conn, "cleanup", [f"@{pid}:backup"])
+        assert "cleanup_fallbacks" not in (await rpc.call("settings.get"))["settings"]
         await rpc.call("status.get", {})
         result = await rpc.call("brain.finalize_dictation", {"raw_text": "Hello world", "audio_seconds": 1, "stt_ms": 1})
         assert not result["cleaned"] and result["text"] == "Hello world"
@@ -402,34 +374,25 @@ def test_large_credentials_use_the_real_store_on_the_in_memory_keyring(memory_ke
     store.clear()
     assert not memory_keyring.credentials
 
-@pytest.mark.parametrize("purpose", ["agent", "cleanup", "router", "vision", "pdf", "stt", "memory"])
-async def test_each_purpose_uses_only_its_ordered_chain(purpose):
+@pytest.mark.parametrize("purpose", PURPOSES)
+async def test_each_purpose_calls_only_the_model_chosen_for_it(purpose):
     conn, vault, seen = connect(":memory:"), {}, []
     def handler(request):
         if request.method == "GET":
             return httpx.Response(200, json={"data": []})
         seen.append(json.loads(request.content)["model"])
-        if len(seen) == 1:
-            return httpx.Response(429, json={})
-        return httpx.Response(200, json={"choices": [{"message": {"content": "answer"}}]})
+        return httpx.Response(429, json={})
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         registry = ProviderRegistry(conn, OpenRouterClient(lambda: None, http=http), MemoryKeyStore(),
             credential=lambda pid: vault.setdefault(pid, MemoryKeyStore()), http=http)
         pid = (await registry.add({"kind": "openai", "key": "secret"}))["provider"]["id"]
-        settings = SettingsStore(conn)
-        settings.set(purpose + "_fallbacks", [f"@{pid}:backup"])
         if purpose in ("router", "pdf", "memory"):
-            settings.set(purpose + "_model", f"@{pid}:override")
+            SettingsStore(conn).set(purpose + "_model", f"@{pid}:override")
         client = ProviderRouter(registry, registry.openrouter).for_purpose(purpose)
         assert client.available(f"@{pid}:primary")
-        first = "override" if purpose in ("router", "pdf", "memory") else "primary"
-        if purpose in ("agent", "router", "cleanup"):
-            with pytest.raises(OpenRouterError):
-                await client.chat_text(model=f"@{pid}:primary", system="s", user="u", timeout_s=1, max_tokens=10)
-            assert seen == [first]
-        else:
+        with pytest.raises(OpenRouterError):
             await client.chat_text(model=f"@{pid}:primary", system="s", user="u", timeout_s=1, max_tokens=10)
-            assert seen == [first, "backup"]
+        assert seen == ["override" if purpose in ("router", "pdf", "memory") else "primary"]
         await registry.aclose()
     conn.close()
 
@@ -503,18 +466,18 @@ def test_vault_chunk_write_failure_preserves_previous_value_and_removes_new_part
     assert memory_keyring.credentials == original
     store.clear()
 
-async def test_explicitly_empty_fallback_setting_disables_legacy_openrouter_defaults():
+async def test_a_fallback_list_handed_to_a_call_never_reaches_openrouter():
     conn, requests, keys = connect(":memory:"), [], MemoryKeyStore()
     keys.set("secret")
     def handler(request):
         if request.method == "GET":
             return httpx.Response(200, json={"data": []})
         requests.append(request)
+        assert "models" not in json.loads(request.content)
         return httpx.Response(429, json={})
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         legacy = OpenRouterClient(keys.get, http=http)
         registry = ProviderRegistry(conn, legacy, keys, http=http)
-        SettingsStore(conn).set("cleanup_fallbacks", [])
         with pytest.raises(OpenRouterError) as error:
             await ProviderRouter(registry, legacy).for_purpose("cleanup").complete_json(model="primary", fallbacks=["legacy-backup"], system="s", user="u", schema={}, schema_name="result", timeout_s=1, max_tokens=10)
         assert error.value.kind == "rate_limit" and len(requests) == 1
@@ -545,33 +508,7 @@ async def test_router_purpose_configuration_bypasses_jev_with_its_chosen_model()
     conn.close()
 
 
-async def test_vision_and_pdf_scans_use_distinct_chains():
-    from raphael_core.services.vision import Vision
-    from raphael_core.agent.ledger import Ledger
-    from raphael_core.brain.spend import SpendTracker
-    conn, vault, seen = connect(":memory:"), {}, []
-    def handler(request):
-        if request.method == "GET":
-            return httpx.Response(200, json={"data": []})
-        seen.append(json.loads(request.content)["model"])
-        return httpx.Response(200, json={"choices": [{"message": {"content": "answer"}}]})
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        registry = ProviderRegistry(conn, OpenRouterClient(lambda: None, http=http), MemoryKeyStore(),
-            credential=lambda pid: vault.setdefault(pid, MemoryKeyStore()), http=http)
-        pid = (await registry.add({"kind": "groq", "key": "secret"}))["provider"]["id"]
-        settings = SettingsStore(conn)
-        settings.set("vision_fallbacks", [f"@{pid}:vision-backup"])
-        settings.set("pdf_fallbacks", [f"@{pid}:pdf-backup"])
-        vision = Vision(ProviderRouter(registry, registry.openrouter), lambda: ("openai/gpt-6-luna", None))
-        ledger = Ledger(SpendTracker(conn))
-        assert (await vision.look(["data:image/png;base64,aW1hZ2U="], "question", ledger))["text"] == "answer"
-        assert (await vision.for_purpose("pdf").look(["data:image/png;base64,aW1hZ2U="], "question", ledger))["text"] == "answer"
-        assert seen == ["vision-backup", "pdf-backup"]
-        await registry.aclose()
-    conn.close()
-
-
-async def test_stt_rpc_uses_its_chain_without_a_primary_credential():
+async def test_stt_rpc_with_no_usable_speech_model_calls_no_other_model():
     import io
     import wave
     from raphael_core.brain.service import Brain
@@ -587,7 +524,6 @@ async def test_stt_rpc_uses_its_chain_without_a_primary_credential():
         if request.method == "GET":
             return httpx.Response(200, json={"data": []})
         seen.append(request)
-        assert request.url.host == "api.groq.com" and request.url.path.endswith("/audio/transcriptions")
         return httpx.Response(200, json={"text": "Hello", "duration": 1})
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         keys = MemoryKeyStore()
@@ -597,30 +533,35 @@ async def test_stt_rpc_uses_its_chain_without_a_primary_credential():
         brain.register(rpc)
         pid = (await registry.add({"kind": "groq", "key": "secret"}))["provider"]["id"]
         SettingsStore(conn).set("stt_cloud_model", "elevenlabs/scribe-v2")
-        await rpc.call("settings.set", {"key": "stt_fallbacks", "value": [f"@{pid}:whisper-large-v3"]})
-        result = await rpc.call("stt.transcribe", {"audio": base64.b64encode(buffer.getvalue()).decode()})
-        assert result["text"] == "Hello" and len(seen) == 1
+        stale_fallbacks(conn, "stt", [f"@{pid}:whisper-large-v3"])
+        with pytest.raises(Exception):
+            await rpc.call("stt.transcribe", {"audio": base64.b64encode(buffer.getvalue()).decode()})
+        assert seen == []
         await brain.aclose()
         await registry.aclose()
     conn.close()
 
-async def test_explicit_fallback_can_pass_preflight_when_primary_vault_read_fails():
-    conn, vault = connect(":memory:"), {}
+
+async def test_a_primary_whose_credential_cannot_be_read_is_not_replaced_by_another_provider():
+    conn, vault, seen = connect(":memory:"), {}, []
     class BrokenCredential:
         def get(self):
             raise RuntimeError("private-secret")
-    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={
-            "choices": [{"message": {"content": "answer"}}]}))) as http:
+    def handler(request):
+        seen.append(request.url.host)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "answer"}}]})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         registry = ProviderRegistry(conn, OpenRouterClient(lambda: None, http=http), MemoryKeyStore(),
             credential=lambda pid: vault.setdefault(pid, MemoryKeyStore()), http=http)
         pid = (await registry.add({"kind": "openai", "key": "secret"}))["provider"]["id"]
         backup = (await registry.add({"kind": "groq", "key": "secret"}))["provider"]["id"]
         vault[pid] = BrokenCredential()
         await registry.update({"id": pid, "name": "Primary"})
-        SettingsStore(conn).set("pdf_fallbacks", [f"@{backup}:backup"])
+        stale_fallbacks(conn, "pdf", [f"@{backup}:backup"])
         client = ProviderRouter(registry, registry.openrouter).for_purpose("pdf")
-        assert client.available(f"@{pid}:primary")
-        result = await client.chat_text(model=f"@{pid}:primary", system="s", user="u", timeout_s=1, max_tokens=10)
-        assert result.text == "answer" and result.model == f"@{backup}:backup"
+        seen.clear()
+        with pytest.raises(OpenRouterError) as error:
+            client.available(f"@{pid}:primary")
+        assert error.value.kind == "auth" and seen == []
         await registry.aclose()
     conn.close()
