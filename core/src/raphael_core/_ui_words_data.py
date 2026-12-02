@@ -18617,3 +18617,17 @@ WORDS.update({'{cause} I have stopped asking members to reply. Check the models 
                                                                                        'reddedildi çünkü bu işin zaten '
                                                                                        'bir sahibi var.'}})
 WORDS.update({'The file this work was to leave is there but cannot be opened (a folder of that name, no permission, or in use by another program), so it does not count.': {'zh-CN': '完成条件要的文件在，但无法打开（可能是同名文件夹、没有权限，或正被其他程序使用），这项工作不算完成。', 'ko': '이 작업의 결과 파일은 있지만 열 수 없어(같은 이름의 폴더, 권한 없음, 또는 다른 프로그램이 사용 중) 완료로 처리할 수 없습니다.', 'es': 'El archivo que debía producir este trabajo existe, pero no se puede abrir (una carpeta con ese nombre, sin permiso o en uso por otro programa), así que no cuenta como terminado.', 'fr': 'Le fichier attendu existe, mais il ne s’ouvre pas (un dossier du même nom, aucun droit d’accès ou un autre programme qui l’utilise) ; ce travail ne compte donc pas comme terminé.', 'de': 'Die erwartete Ergebnisdatei ist da, lässt sich aber nicht öffnen (ein gleichnamiger Ordner, fehlende Berechtigung oder von einem anderen Programm belegt); die Arbeit zählt daher nicht als erledigt.', 'pt-BR': 'O arquivo que este trabalho deveria produzir existe, mas não pode ser aberto (uma pasta com o mesmo nome, sem permissão ou em uso por outro programa), então não conta como concluído.', 'it': 'Il file che il lavoro doveva produrre c’è, ma non si riesce ad aprirlo (una cartella con lo stesso nome, nessun permesso o in uso da un altro programma), quindi non conta come completato.', 'ru': 'Файл, который должна была создать работа, есть, но открыть его нельзя (папка с таким же именем, нет доступа или файл занят другой программой); работа не считается завершённой.', 'vi': 'Tệp kết quả cần có đã tồn tại nhưng không mở được (thư mục trùng tên, không có quyền hoặc đang được chương trình khác dùng) nên công việc chưa được tính là hoàn tất.', 'th': 'มีไฟล์ที่งานนี้ต้องสร้างอยู่ แต่เปิดไม่ได้ (เป็นโฟลเดอร์ชื่อเดียวกัน ไม่มีสิทธิ์ หรือมีโปรแกรมอื่นใช้อยู่) จึงไม่นับว่าเสร็จ', 'id': 'Berkas hasil yang diperlukan ada, tetapi tidak dapat dibuka (folder dengan nama yang sama, tanpa izin, atau sedang dipakai program lain), jadi pekerjaan belum dianggap selesai.', 'tr': 'Bu çalışmanın üretmesi gereken dosya var ama açılamıyor (aynı adlı bir klasör, izin yok ya da başka bir program kullanıyor); çalışma tamamlanmış sayılmaz.'}})
+WORDS.update({"I couldn't transcribe this attachment.": {
+    "zh-CN": "我无法转录这个附件。",
+    "ko": "이 첨부 파일을 텍스트로 옮길 수 없었습니다.",
+    "es": "No pude transcribir este archivo adjunto.",
+    "fr": "Je n’ai pas pu transcrire cette pièce jointe.",
+    "de": "Ich konnte diesen Anhang nicht transkribieren.",
+    "pt-BR": "Não consegui transcrever este anexo.",
+    "it": "Non sono riuscito a trascrivere questo allegato.",
+    "ru": "Не удалось расшифровать это вложение.",
+    "vi": "Tôi không thể chuyển lời nói trong tệp đính kèm này thành văn bản.",
+    "th": "ฉันถอดเสียงไฟล์แนบนี้ไม่ได้",
+    "id": "Saya tidak dapat mentranskripsikan lampiran ini.",
+    "tr": "Bu ekin sesini yazıya dökemedim.",
+}})

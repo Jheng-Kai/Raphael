@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ..device.models import LOCAL_STT_MODELS
+from ..services.speech_backends import STT_IDS
 from ..services.tts_providers import PROVIDERS as SPEECH_PROVIDERS, valid_model, valid_voice
 from ..languages import DEFAULT_LANGUAGES, checked_languages
 from .clis import CLI_IDS
@@ -48,6 +49,8 @@ DEFAULTS: dict[str, Any] = {
     "speech_gemini_voice": "",
     "stt_local_model": "qwen3-asr",
     "stt_cloud_model": "",
+    "stt_service": "",
+    "stt_model": "",
     "agent_model": "",
     "quick_model": "",
     "image_model": "",
@@ -57,13 +60,6 @@ DEFAULTS: dict[str, Any] = {
     "router_model": "",
     "memory_model": "",
     "pdf_model": "",
-    "agent_fallbacks": [],
-    "cleanup_fallbacks": [],
-    "router_fallbacks": [],
-    "vision_fallbacks": [],
-    "pdf_fallbacks": [],
-    "stt_fallbacks": [],
-    "memory_fallbacks": [],
     "agent_city": "",
     "action_mode": "direct",
     "computer_vm_mode": "shared",
@@ -107,6 +103,7 @@ _CHOICES: dict[str, tuple[Any, ...]] = {
     "local_commands_mode": ("ask", "always", "never"),
     "action_mode": ("ask", "direct", "plan", "bypass"),
     "stt_engine": STT_ENGINES,
+    "stt_service": ("", *STT_IDS),
     "speech_provider": tuple(SPEECH_PROVIDERS),
     "stt_local_model": tuple(entry.name for entry in LOCAL_STT_MODELS),
     "web_search_service": WEB_SEARCH_SERVICES,
@@ -115,8 +112,6 @@ _CHOICES: dict[str, tuple[Any, ...]] = {
 }
 MODEL_SETTINGS = ("cleanup_model", "stt_cloud_model", "agent_model")
 OPTIONAL_MODEL_SETTINGS = ("vision_model", "router_model", "memory_model", "pdf_model", "assistant_model", "quick_model", "image_model", "video_model")
-FALLBACK_SETTINGS = tuple(purpose + "_fallbacks" for purpose in
-                          ("agent", "cleanup", "router", "vision", "pdf", "stt", "memory"))
 _TRIMMED = (*MODEL_SETTINGS, "agent_city")
 
 
@@ -284,6 +279,8 @@ def checked(key: str, value: Any) -> tuple[str, Any]:
             raise ValueError("Owner photo must be a small PNG, JPEG or WebP data URL")
     if key in _TRIMMED and not (key in MODEL_SETTINGS and value == ""):
         value = _trimmed(key, value)
+    if key == "stt_model":
+        value = value.strip()
     if key == "model_favorites":
         value = _favorites(value)
     if key == "disconnected_clis":
@@ -296,19 +293,6 @@ def checked(key: str, value: Any) -> tuple[str, Any]:
         from ..agent.cli.discovery import brain_ref
         if key in ("cleanup_model", "stt_cloud_model") or not brain_ref(value):
             raise ValueError(f"Invalid CLI model for {key}")
-    if key in FALLBACK_SETTINGS:
-        if len(value) > 3:
-            raise ValueError("At most three fallback models")
-        kept = []
-        for reference in value:
-            if not isinstance(reference, str):
-                raise TypeError("Fallbacks must contain model references")
-            reference = _trimmed("model_favorites", reference)
-            if reference.startswith("@") and not re.fullmatch(r"@[A-Za-z0-9_-]+:.+", reference):
-                raise ValueError("Invalid fallback model reference")
-            if reference not in kept:
-                kept.append(reference)
-        value = kept
     return key, value
 
 

@@ -30,13 +30,12 @@ def setup(conn, monkeypatch):
     return make
 
 
-async def test_the_built_in_reader_that_fails_is_followed_once_by_the_reader_the_owner_has_a_key_for(setup):
+async def test_a_failed_built_in_reader_does_not_call_another_provider(setup):
     hub, keys, readers = setup(builtin="timeout")
     keys.set("jina", "jina-the-owners-key-0123456789")
-    service, page = await hub.read("https://news.example/a")
-    assert (service, page["text"]) == ("jina", "read by jina")
-    assert page["reader_fallback"] == {"chosen": "builtin", "failed": "timeout"}
-    assert readers.calls == ["builtin", "jina"]
+    with pytest.raises(ServiceError) as failed:
+        await hub.read("https://news.example/a")
+    assert failed.value.kind == "timeout" and readers.calls == ["builtin"]
     readers.outcomes["builtin"] = "ok"
     assert (await hub.read("https://news.example/b"))[0] == "builtin"
 
@@ -48,20 +47,36 @@ async def test_with_no_other_reader_set_up_the_url_goes_to_no_service_and_the_fi
     assert failed.value.kind == "http_error" and readers.calls == ["builtin"]
 
 
-async def test_a_reading_service_that_fails_is_followed_by_the_built_in_reader(setup, conn):
+async def test_a_failed_reading_service_uses_the_members_browser(setup, conn):
+    from raphael_core.agent.tools import Tools
+    from raphael_core.agent.plugins import PluginResult
+
     hub, keys, readers = setup(firecrawl="credits")
     keys.set("firecrawl", "fc-the-owners-key-0123456789")
     SettingsStore(conn).set("web_read_service", "firecrawl")
-    service, page = await hub.read("https://news.example/a")
-    assert service == "builtin" and page["reader_fallback"] == {"chosen": "firecrawl", "failed": "credits"}
+    async def rendered(url):
+        assert url == "https://news.example/a"
+        return PluginResult(True, text="Read in the member's browser.")
+
+    result = await Tools(object(), services=hub, rendered_read=rendered).web_read("https://news.example/a")
+    assert result.ok and result.detail == "member_browser"
+    assert readers.calls == ["firecrawl"]
 
 
-async def test_when_both_fail_the_first_readers_failure_is_what_is_told(setup):
-    hub, keys, readers = setup(builtin="timeout", jina="rate_limit")
-    keys.set("jina", "jina-the-owners-key-0123456789")
-    with pytest.raises(ServiceError) as failed:
-        await hub.read("https://news.example/a")
-    assert failed.value.kind == "timeout" and readers.calls == ["builtin", "jina"]
+async def test_a_failed_browser_read_asks_for_one_sentence_without_a_missing_card(setup):
+    from raphael_core.agent.tools import Tools
+    from raphael_core.agent.plugins import PluginResult
+
+    hub, _, readers = setup(builtin="timeout")
+
+    async def rendered(url):
+        return PluginResult(False, "bad_response")
+
+    result = await Tools(object(), services=hub, rendered_read=rendered).web_read("https://news.example/a")
+    assert not result.ok and not result.data
+    assert "one plain sentence" in result.instruction
+    assert "Settings" not in result.instruction
+    assert readers.calls == ["builtin"]
 
 
 @pytest.mark.parametrize("kind", ["bad_url", "blocked_address", "too_large", "unsupported_type"])

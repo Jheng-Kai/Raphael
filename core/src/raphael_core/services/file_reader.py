@@ -9,11 +9,18 @@ from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from ..ui_languages import normalize_language
+from ..ui_words import with_ui_words
 from .attachments import Attachment
 from .common import TEXT_BUDGET, fit
 
 MAX_EXTRACT_BYTES = 8 * 1024 * 1024
 MAX_MEDIA_SECONDS = 300
+TRANSCRIPTION_UNAVAILABLE = with_ui_words({
+    "en": "I couldn't transcribe this attachment.",
+    "zh-TW": "我無法轉錄這個附件。",
+    "ja": "この添付ファイルを書き起こせませんでした。",
+})
 Transcribe = Callable[[bytes, str], Awaitable[str]]
 TEXT_EXTENSIONS = {
     ".txt", ".md", ".markdown", ".html", ".htm", ".csv", ".tsv", ".json", ".jsonl",
@@ -307,7 +314,7 @@ def convert_media(attachment: Attachment, start: float | None = None, end: float
 
 
 async def read_file(attachment: Attachment, transcribe: Transcribe | None = None, *,
-                    start: float | None = None, end: float | None = None) -> tuple[str, dict]:
+                    start: float | None = None, end: float | None = None, language: str = "en") -> tuple[str, dict]:
     if (text := read_text(attachment)) is not None:
         return "text", text
     extension = Path(attachment.name).suffix.lower()
@@ -317,8 +324,9 @@ async def read_file(attachment: Attachment, transcribe: Transcribe | None = None
     audio = attachment.mime.startswith("audio/") or extension in (".mp3", ".wav", ".m4a", ".ogg", ".flac", ".webm")
     if video or audio:
         kind = "video" if video else "audio"
+        limitation = TRANSCRIPTION_UNAVAILABLE[normalize_language(language)]
         if transcribe is None:
-            return kind, {**facts, "limitation_kind": "audio_transcriber", "limitation": "This installation cannot transcribe media attachments. Attach a text transcript and ask an administrator to check the speech recognition component; there is no setting here to add it."}
+            return kind, {**facts, "limitation_kind": "audio_transcriber", "limitation": limitation}
         try:
             direct = not video and len(attachment.data) <= MAX_EXTRACT_BYTES and extension in (".wav", ".mp3", ".ogg", ".flac")
             if direct:
@@ -332,14 +340,16 @@ async def read_file(attachment: Attachment, transcribe: Transcribe | None = None
             else:
                 data, duration, truncated = await asyncio.to_thread(convert_media, attachment, start, end)
             text = await transcribe(data, "auto")
+            if not text.strip():
+                return kind, {**facts, "limitation_kind": "audio_decode", "limitation": limitation}
             text, cut = fit(text)
             return kind, {**facts, "text": text, "duration": duration, "truncated": cut or truncated}
         except FileNotFoundError:
-            return kind, {**facts, "limitation_kind": "audio_ffmpeg", "limitation": "The ffmpeg decoding component is missing. Attach WAV audio or a text transcript and ask an administrator to repair the installation."}
+            return kind, {**facts, "limitation_kind": "audio_ffmpeg", "limitation": limitation}
         except asyncio.CancelledError:
             raise
         except Exception:
-            return kind, {**facts, "limitation_kind": "audio_decode", "limitation": "The media could not be decoded or transcribed. Attach WAV audio or a text transcript; ask an administrator to check the decoding component if it continues."}
+            return kind, {**facts, "limitation_kind": "audio_decode", "limitation": limitation}
     if extension in (".docx", ".xlsx", ".pptx"):
         try:
             text = await asyncio.to_thread(office_text, attachment.source_path or attachment.data, extension)

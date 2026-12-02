@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from ..agent.ledger import Ledger
 from .attachments import Attachment, AttachmentError, checked
-from .common import TEXT_BUDGET, ServiceError, fit
+from .common import HELPER_FAILURES, TEXT_BUDGET, ServiceError, fit
 from .vision import Vision
 
 logger = logging.getLogger(__name__)
@@ -107,19 +107,36 @@ async def read_pdf(
     vision: Vision | None = None,
     question: str = "",
     ledger: Ledger | None = None,
+    file_model: str = "",
+    image_model: str = "",
+    scan_images: bool = True,
 ) -> dict:
     if isinstance(vision, Vision):
         vision = vision.for_purpose("pdf")
-    if service == "openrouter":
+
+    async def read_document(model: str = "") -> dict:
         if vision is None or ledger is None:
             raise ServiceError("not_configured")
-        read = await vision.read_file(document, question, ledger)
+        read = await vision.read_file(document, question, ledger, **({"model": model} if model else {}))
         pages = await asyncio.to_thread(page_count, document.data)
         text, cut = fit(read["text"])
         return {"pages": pages, "text": text, "truncated": cut}
+
+    scan_model = ""
+    if service == "openrouter":
+        try:
+            return await read_document()
+        except ServiceError as error:
+            if error.kind not in HELPER_FAILURES:
+                raise
+            if file_model:
+                return await read_document(file_model)
+            if not image_model:
+                raise
+            scan_model = image_model
     found = await asyncio.to_thread(_read, document.data)
     parts = [(number, f"[Page {number}]\n{text}") for number, text in found.texts]
-    if found.scans and vision is not None and ledger is not None:
+    if found.scans and vision is not None and ledger is not None and scan_images:
         images = []
         for number, jpeg in found.scans:
             try:
@@ -128,7 +145,15 @@ async def read_pdf(
                 found.unread.append(number)
         if images:
             try:
-                seen = await vision.look(images, _SCAN_QUESTION, ledger)
+                if scan_model:
+                    seen = await vision.look(images, _SCAN_QUESTION, ledger, model=scan_model)
+                else:
+                    try:
+                        seen = await vision.look(images, _SCAN_QUESTION, ledger)
+                    except ServiceError as error:
+                        if error.kind not in HELPER_FAILURES or not image_model or file_model:
+                            raise
+                        seen = await vision.look(images, _SCAN_QUESTION, ledger, model=image_model)
                 numbers = ", ".join(str(n) for n, _ in found.scans)
                 heading = f"[Pages {numbers}, read from their images]"
                 parts.append((found.scans[0][0], f"{heading}\n{seen['text']}"))
@@ -137,6 +162,13 @@ async def read_pdf(
                 found.unread.extend(n for n, _ in found.scans)
     else:
         found.unread.extend(n for n, _ in found.scans)
+    if found.unread and file_model:
+        try:
+            return await read_document(file_model)
+        except ServiceError as error:
+            if not parts:
+                raise
+            logger.info("The member model could not read the rest of a PDF: %s", error.kind)
     parts.sort(key=lambda part: part[0])
     text = "\n\n".join(body for _, body in parts)
     if found.unread:

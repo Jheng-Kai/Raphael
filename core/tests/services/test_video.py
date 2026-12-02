@@ -234,7 +234,8 @@ async def test_a_model_that_cannot_see_still_gives_the_transcript_and_says_why(c
     try:
         _, found = await made.read(attached(clip))
         assert found["text"] == "Spoken part" and "visual" not in found
-        assert "cannot see" in found["visual_limitation"] and made.client.calls == []
+        assert found["visual_limitation"] == "The model that reads images cannot see."
+        assert made.client.calls == []
     finally:
         await made.hub.aclose()
 

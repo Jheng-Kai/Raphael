@@ -128,6 +128,7 @@ def model_info(raw: dict, *, kind: str) -> dict:
         "context": next((value for field in ("context_length", "inputTokenLimit", "max_model_len")
                          if (value := token_count(raw.get(field))) and value > 0), None),
         "vision": "image" in inputs or raw.get("vision") is True or vision,
+        **({"file_input": True} if "file" in inputs or raw.get("file_input") is True else {}),
         "tools": "tools" in params or raw.get("tools") is True or official_chat,
         "audio_in": "audio" in inputs or raw.get("audio_in") is True or is_transcription(kind, model_id),
         "price_in": price("prompt"), "price_out": price("completion"),
@@ -414,6 +415,12 @@ def _anthropic_content(content):
             else:
                 source = {"type": "url", "url": url}
             blocks.append({"type": "image", "source": source})
+        elif part.get("type") == "file":
+            data = part["file"]["file_data"].removeprefix("data:application/pdf;base64,")
+            if data == part["file"]["file_data"] or not data:
+                raise OpenRouterError(0, "unsupported", "Anthropic requires an inline PDF")
+            blocks.append({"type": "document",
+                           "source": {"type": "base64", "media_type": "application/pdf", "data": data}})
         else:
             raise OpenRouterError(0, "unsupported", "Unsupported Anthropic content type")
         if "cache_control" in part:

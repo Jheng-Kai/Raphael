@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 
 from ..agent.ledger import Ledger
-from ..brain.catalog import IMAGE_INPUT, LLM, VIDEO_INPUT, CatalogEntry, find
+from ..brain.catalog import FILE_INPUT, IMAGE_INPUT, LLM, VIDEO_INPUT, CatalogEntry, find
 from ..brain.providers.base import ModelProvider
 from ..brain.settings import DEFAULTS, SettingsStore, api_model, hosted_providers
 from ..protocol import INTERNAL_ERROR, INVALID_PARAMS, RpcError, invalid_params
@@ -18,7 +18,7 @@ from . import pdf, web
 from . import backends
 from .attachments import Attachment
 from .file_reader import read_file, Transcribe
-from .common import ServiceError
+from .common import HELPER_FAILURES, ServiceError
 from .fetch import PageFetcher, Resolver, system_resolver
 from .links import LinkPreviews, THUMBNAIL_BYTES
 from .keys import KEYED_SERVICES, KeyRefused, ServiceKeys
@@ -51,8 +51,6 @@ READ_OPTIONS = (
     *(Option(row.id, bool(row.key_service), row.key_optional) for row in backends.READ if row.id != "firecrawl"),
 )
 PDF_OPTIONS = (Option("builtin"), Option("openrouter"))
-WHOLE_READ_FAILURES = frozenset(("timeout", "network", "http_error", "bad_response", "auth", "credits", "rate_limit",
-                                 "missing_secret", "redirects", "not_found"))
 
 CAPABILITIES = {
     "search": "web_search_enabled",
@@ -144,16 +142,12 @@ class ServiceHub:
     def pdf_service(self) -> str:
         return _setting(self._settings, "pdf_service", PDF_OPTIONS)
 
-    def setup_gaps(self) -> list[dict[str, str]]:
+    def setup_key_gaps(self) -> list[dict[str, str]]:
         where = "Settings > Tools > Services"
         gaps: list[dict[str, str]] = []
-        if self.enabled("vision") and not self.vision.ready():
-            gaps.append({"tool": "vision", "missing": "model", "where": f"{where} > Images"})
         if self.enabled("search"):
             service = self.search_service()
-            if service == "none":
-                gaps.append({"tool": "search", "missing": "service", "where": f"{where} > Web search"})
-            elif self._lacks_key(SEARCH_OPTIONS, service):
+            if self._lacks_key(SEARCH_OPTIONS, service):
                 gaps.append({"tool": "search", "missing": "key", "where": f"{where} > Web search"})
         for tool, options, service, label in (("read", READ_OPTIONS, self.read_service(), "Read web pages"),
                                               ("pdf", PDF_OPTIONS, self.pdf_service(), "PDFs")):
@@ -231,58 +225,43 @@ class ServiceHub:
 
     async def read(self, url: str) -> tuple[str, dict]:
         service = self.read_service()
-        try:
-            return service, await self._read_with(service, url)
-        except ServiceError as error:
-            backup = self.backup_reader(service) if error.kind in WHOLE_READ_FAILURES else None
-            if backup is None:
-                raise
-            try:
-                page = await self._read_with(backup, url)
-            except ServiceError:
-                raise error from None
-            return backup, {**page, "reader_fallback": {"chosen": service, "failed": error.kind}}
-
-    def backup_reader(self, service: str) -> str | None:
-        if service != "builtin":
-            return "builtin"
-        return next((option.id for option in READ_OPTIONS
-                     if option.id != "builtin" and option.id in KEYED_SERVICES and self._keys.has(option.id)), None)
-
-    async def _read_with(self, service: str, url: str) -> dict:
         key = self._keys.get(service) if service in KEYED_SERVICES else None
-        return await web.read(
+        return service, await web.read(
             service, url, http=self._client(), fetcher=self.fetcher, read_pdf=pdf.read_pdf, key=key,
             firecrawl_url=self._optional_text("firecrawl_url"),
         )
 
     async def read_attachment(
         self, attachment: Attachment, question: str, ledger: Ledger, *,
-        start: float | None = None, end: float | None = None,
+        start: float | None = None, end: float | None = None, model: str = "", language: str = "en",
     ) -> tuple[str, dict]:
         if is_video(attachment):
-            return await self._read_video(attachment, question, ledger, start, end)
+            return await self._read_video(attachment, question, ledger, start, end, language)
         if attachment.is_pdf:
             service = self.pdf_service()
-            sees = service == "openrouter" or self.enabled("vision")
+            sees = self.enabled("vision")
+            api = bool(model and not model.startswith("cli:"))
+            file_model = model if api and self._reads(model, FILE_INPUT) is True else ""
+            image_model = model if api and sees and self._sees(model) is True else ""
             found = await pdf.read_pdf(
                 attachment,
                 service=service,
-                vision=self.vision if sees else None,
+                vision=self.vision,
                 question=question,
                 ledger=ledger,
+                file_model=file_model,
+                image_model=image_model,
+                scan_images=sees,
             )
             return "pdf", found
         if attachment.is_image:
-            return "image", await self.vision.look([attachment], question, ledger)
-        callback = self.transcribe if self._optional_text("stt_service") else self._transcribe
-        return await read_file(attachment, callback)
+            return "image", await self.look([attachment], question, ledger, model=model)
+        return await read_file(attachment, self._attachment_transcriber(), language=language)
 
     async def _read_video(
-        self, video: Attachment, question: str, ledger: Ledger, start: float | None, end: float | None
+        self, video: Attachment, question: str, ledger: Ledger, start: float | None, end: float | None, language: str
     ) -> tuple[str, dict]:
-        callback = self.transcribe if self._optional_text("stt_service") else self._transcribe
-        heard = asyncio.create_task(read_file(video, callback, start=start, end=end))
+        heard = asyncio.create_task(read_file(video, self._attachment_transcriber(), start=start, end=end, language=language))
         try:
             found = await self._watch_video(video, question, ledger, start, end)
             _, said = await heard
@@ -313,17 +292,30 @@ class ServiceHub:
         except (OSError, subprocess.SubprocessError):
             return {"visual_limitation": "The video could not be decoded into frames."}
         except ServiceError as error:
-            why = ("The model that reads images cannot see; choose another in Settings." if error.kind == "vision_unsupported"
+            why = ("The model that reads images cannot see." if error.kind == "vision_unsupported"
                    else f"The model that reads images failed ({error.kind}).")
             return {**shown, "visual_limitation": why}
         return {**shown, "visual": seen["text"], "visual_source": "frames"}
 
+    def _attachment_transcriber(self) -> Transcribe | None:
+        return self.transcribe if self._text("stt_service") else self._transcribe
+
     async def transcribe(self, audio: bytes, language: str = "auto") -> str:
         from .speech_backends import transcribe
-        service = self._optional_text("stt_service")
-        key = self._keys.get(service) if service in KEYED_SERVICES else None
-        return await transcribe(service, audio, language, http=self._client(), key=key,
-                                model=self._optional_text("stt_model"))
+        service = self._text("stt_service")
+        if service:
+            key = self._keys.get(service) if service in KEYED_SERVICES else None
+            try:
+                text = await transcribe(service, audio, language, http=self._client(), key=key,
+                                        model=self._text("stt_model"))
+            except (ServiceError, TimeoutError):
+                pass
+            else:
+                if text.strip():
+                    return text
+        if self._transcribe is None:
+            raise ServiceError("not_configured")
+        return await self._transcribe(audio, language)
 
     async def x_search(self, query: str) -> dict:
         from .web_backends import x_search
@@ -337,8 +329,14 @@ class ServiceHub:
         except (ValueError, TypeError, KeyError, AttributeError, IndexError):
             raise ServiceError("bad_response", service="xai") from None
 
-    async def look(self, images: Sequence[Attachment], question: str, ledger: Ledger) -> dict:
-        return await self.vision.look(images, question, ledger)
+    async def look(self, images: Sequence[Attachment], question: str, ledger: Ledger, *, model: str = "") -> dict:
+        try:
+            return await self.vision.look(images, question, ledger)
+        except ServiceError as error:
+            if (error.kind not in HELPER_FAILURES or not model or model.startswith("cli:")
+                    or self._sees(model) is not True):
+                raise
+        return await self.vision.look(images, question, ledger, model=model)
 
     def _options(self, options: Sequence[Option]) -> list[dict[str, Any]]:
         views = []
@@ -424,7 +422,7 @@ class ServiceHub:
                     view.setdefault("integration", "ready")
                     view.setdefault("selection_supported", True)
                     view.setdefault("billing", {"openrouter": "model", "brave": "free_tier", "tavily": "metered", "exa": "metered", "searxng": "self_hosted", "builtin": "local", "jina": "free_tier"}.get(view["id"], "unknown"))
-            result["transcription"]["service"] = self._optional_text("stt_service")
+            result["transcription"]["service"] = self._text("stt_service")
             result["transcription"]["enabled"] = bool(result["transcription"]["service"])
             for kind in ("image", "video"):
                 result[kind]["model"] = self._text(kind + "_model")

@@ -1267,7 +1267,7 @@ never names Raphael, on a member's turn or its; a connected service keeps its na
 (timeline.test.ts; the work itself is no longer shown, R-UI-120).
 
 Conversation and routing fallback controls are absent from the UI. Only the chosen
-model is called; hidden legacy agent_fallbacks/router_fallbacks confer no consent.
+model is called; the legacy fallback-model settings are gone, and a failing helper retries once on the member's own model and provider (R-HELPER-01).
 Implicit CLEANUP_FALLBACKS are removed from agent, tool-selection, computer and
 memory consumer defaults. Dictation cleanup retains its separate documented retry
 contract and saved fallback behavior. Each provider attempt receives the complete

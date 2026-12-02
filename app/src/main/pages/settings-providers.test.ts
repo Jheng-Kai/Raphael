@@ -506,15 +506,14 @@ test("models in use precede subscription accounts and providers, login uses the 
   expect(document.querySelector('[data-source="cli:claude"]')).toBeNull();
 });
 
-test("models opens Models with no tabs inside and no saved fallback settings, and usage opens its own tab at 概覽", async () => {
-  api.settingsGet.mockResolvedValue({ settings: { stt_engine: "cloud", cleanup_fallbacks: ["@p1:private-chain"] } });
+test("models opens Models with no tabs inside, and usage opens its own tab at 概覽", async () => {
+  api.settingsGet.mockResolvedValue({ settings: { stt_engine: "cloud" } });
   await mount(); await page.show("models"); await flush();
   expect(page.pane()).toBe("models");
   expect(page.el.querySelector("#set-title")?.textContent).toBe("Models");
   expect(page.el.querySelectorAll('.set-list [data-pane="models"]')).toHaveLength(1);
   expect(page.el.querySelector('.modal-body [role="tablist"], [data-models-tab], .models-content')).toBeNull();
   expect(page.el.querySelectorAll('[data-model-picker]')).toHaveLength(5);
-  expect(page.el.querySelector('[data-fallback-purpose]')).toBeNull();
   expect(page.el.textContent).not.toContain("Fallback models");
   await page.show("usage"); await flush();
   expect(page.pane()).toBe("usage");

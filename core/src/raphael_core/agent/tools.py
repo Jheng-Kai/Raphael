@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlencode
 
 import httpx
 
@@ -14,7 +15,7 @@ from ..brain.providers.base import ModelProvider
 from ..services.attachments import Attachment
 from ..services.file_reader import read_lines
 from ..services.video import is_video
-from ..services.common import ServiceError
+from ..services.common import HELPER_FAILURES, ServiceError
 from ..worker.makeup import text_parts
 from .cities import city_key, geocoding_queries
 from .ledger import Ledger
@@ -48,20 +49,22 @@ SEARCH_TIMEOUT_S = 125.0
 SEARCH_MAX_TOKENS = 500
 SEARCH_PLUGINS = [{"id": "web"}]
 READ_TIMEOUT_S = 125.0
-BROWSER_MAY_READ = frozenset(("bad_response", "http_error", "auth", "timeout", "network", "redirects"))
+BROWSER_MAY_READ = HELPER_FAILURES | {"bad_response", "redirects", "not_found"}
+HELPER_CANNOT = "Tell the owner in one plain sentence that you could not do this."
 READ_CAUSES = {
     "auth": "The site or the reading service refused the read (401 or 403), as sites often do to robots: no sign-in of the "
-            "owner's is asked for. A browser or another source may still work.",
-    "http_error": "The site answered with an error page (such as 403 or 404). A browser, another address or another source "
-                  "may still work.",
+            "owner's is asked for. " + HELPER_CANNOT,
+    "http_error": "The site answered with an error page (such as 403 or 404). " + HELPER_CANNOT,
 }
 READ_WITHOUT_BROWSER = (
     "This page was fetched without a browser. If its text stops short, asks for a consent or a click, or needs "
     "scripts, and you have a computer, open the page in its browser and read it there before saying it cannot be read."
 )
+OPEN_IN_BROWSER = "call browser_open with its address"
+SEARCH_PAGE = "https://html.duckduckgo.com/html/?"
 READ_NEEDS_BROWSER = (
     "This page needs a real browser: its text stops short, asks for a consent or a click, or needs scripts. Your computer "
-    "is asleep and reading a page does not wake it. If you need this page, call browser_open with its address yourself: "
+    f"is asleep and reading a page does not wake it. If you need this page, {OPEN_IN_BROWSER} yourself: "
     "that wakes the computer, the conversation says you did, and you read the page there. Do not say the page cannot be "
     "read before you have tried that."
 )
@@ -257,8 +260,10 @@ class Tools:
         from ..failures import missing_for
         missing = missing_for(kind, name, detail)
         data = {"error": kind, "missing": missing.wire()} if missing else None
-        return ToolResult(name, False, data, kind, detail=detail,
-                          instruction=missing.sentence("en") if missing else None)
+        instruction = missing.sentence("en") if missing else None
+        if kind != DISABLED and name in ("web_read", "read_attachment"):
+            instruction = HELPER_CANNOT
+        return ToolResult(name, False, data, kind, detail=detail, instruction=instruction)
 
     async def _get_json(self, url: str, params: dict[str, Any], deadline: float, stage: str) -> Any:
         loop = asyncio.get_running_loop()
@@ -388,7 +393,7 @@ class Tools:
         service = "openrouter" if self.services is None else self.services.search_service()
         if service != "openrouter":
             if service == "none":
-                return self._failed("web_search", "not_configured")
+                return self._search_page(question, "not_configured")
             return await self._search_with(service, question)
         try:
             found = await asyncio.wait_for(
@@ -404,9 +409,9 @@ class Tools:
                 SEARCH_TIMEOUT_S,
             )
         except TimeoutError:
-            return self._failed("web_search", "timeout", "openrouter")
+            return self._search_page(question, "timeout", "openrouter")
         except OpenRouterError as error:
-            return self._failed("web_search", error.kind, "openrouter")
+            return self._search_page(question, error.kind, "openrouter")
         ledger.add(
             model=found.model,
             cost_usd=found.cost_usd,
@@ -424,10 +429,19 @@ class Tools:
         try:
             service, found = await asyncio.wait_for(self.services.search(question), SEARCH_TIMEOUT_S)
         except TimeoutError:
-            return self._failed("web_search", "timeout", service)
+            return self._search_page(question, "timeout", service)
         except ServiceError as error:
-            return self._failed("web_search", error.kind, service)
+            return self._search_page(question, error.kind, service)
         return ToolResult("web_search", True, found, untrusted=True, detail=service)
+
+    def _search_page(self, question: str, kind: str, service: str | None = None) -> ToolResult:
+        url = SEARCH_PAGE + urlencode({"q": question})
+        failed = self._failed("web_search", kind, service)
+        failed.data = {**(failed.data or {}), "search_url": url}
+        failed.instruction = (f"Use web_read on this search-results page: {url}\n"
+                              f"If your computer is awake, you can also {OPEN_IN_BROWSER}. "
+                              "If you still cannot get search results, say so to the owner in one plain sentence.")
+        return failed
 
     async def show(self, url: str) -> ToolResult:
         from ..services.media import preview
@@ -462,7 +476,7 @@ class Tools:
                     failed.instruction = READ_NEEDS_BROWSER
                     return failed
             failed = self._failed("web_read", kind, service)
-            failed.instruction = failed.instruction or READ_CAUSES.get(kind)
+            failed.instruction = READ_CAUSES.get(kind, failed.instruction)
             return failed
         from ..services.web import needs_rendered_read
         asleep = False
@@ -479,6 +493,7 @@ class Tools:
     async def read_attachment(
         self, attachment: Attachment, question: str, ledger: Ledger, *, number: int = 1,
         offset: int | None = None, limit: int | None = None, start: float | None = None, end: float | None = None,
+        model: str = "", language: str = "en",
     ) -> ToolResult:
         video = is_video(attachment)
         kind = "pdf" if attachment.is_pdf else "image" if attachment.is_image else "video" if video else "file"
@@ -489,17 +504,26 @@ class Tools:
         if (attachment.is_pdf or attachment.is_image) and not self.services.enabled("pdf" if attachment.is_pdf else "vision"):
             return self._failed("read_attachment", DISABLED, kind)
         asked = {key: value for key, value in (("start", start), ("end", end)) if value is not None}
+        if model:
+            asked["model"] = model
+        if language != "en":
+            asked["language"] = language
+        timeout = ATTACHMENT_TIMEOUT_S * (2 if model and (attachment.is_image or attachment.is_pdf) else 1)
         try:
             kind, found = await asyncio.wait_for(
                 self.services.read_attachment(attachment, question, ledger, **asked),
-                VIDEO_TIMEOUT_S if video else ATTACHMENT_TIMEOUT_S,
+                VIDEO_TIMEOUT_S if video else timeout,
             )
         except TimeoutError:
             return self._failed("read_attachment", "timeout", kind)
         except ServiceError as error:
             return self._failed("read_attachment", error.kind, kind)
         data = {"file": number, "kind": kind, **found}
-        return ToolResult("read_attachment", True, data, untrusted=True, detail=found.get("limitation_kind", kind))
+        detail = found.get("limitation_kind", kind)
+        if kind == "audio" and detail != kind:
+            return ToolResult("read_attachment", False, data, "unavailable", untrusted=True, detail=detail,
+                              instruction=f"{HELPER_CANNOT} {found['limitation']}")
+        return ToolResult("read_attachment", True, data, untrusted=True, detail=detail)
 
     async def look(
         self,
@@ -508,6 +532,7 @@ class Tools:
         ledger: Ledger,
         *,
         numbers: list[int] | None = None,
+        model: str = "",
     ) -> ToolResult:
         if self.services is None:
             return self._failed("read_attachment", "unavailable", "image")
@@ -515,7 +540,8 @@ class Tools:
             return self._failed("read_attachment", DISABLED, "image")
         try:
             seen = await asyncio.wait_for(
-                self.services.look(images, question, ledger), ATTACHMENT_TIMEOUT_S
+                self.services.look(images, question, ledger, **({"model": model} if model else {})),
+                ATTACHMENT_TIMEOUT_S * (2 if model else 1),
             )
         except TimeoutError:
             return self._failed("read_attachment", "timeout", "image")

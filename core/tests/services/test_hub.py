@@ -129,13 +129,14 @@ async def test_a_search_with_no_service_set_up_says_so_and_calls_no_one(conn):
     assert raised.value.kind == "not_configured"
 
 
-async def test_the_answer_is_told_where_to_set_a_search_up_when_there_is_none(conn):
+async def test_a_search_without_a_configured_service_points_to_a_results_page(conn):
     from raphael_core.agent.tools import Tools
 
     rig = Rig(conn, models=lambda: parse_catalog(RECORDED))
     result = await Tools(object(), services=rig.hub).web_search("anything", "fake", None)
     assert not result.ok and result.error == "not_configured"
-    assert "Settings > Tools > Services > Web search" in result.instruction
+    assert "web_read" in result.instruction and "browser_open" in result.instruction
+    assert result.data == {"search_url": "https://html.duckduckgo.com/html/?q=anything"}
 
 
 async def test_the_status_follows_the_settings(rig, conn):
