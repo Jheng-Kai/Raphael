@@ -174,7 +174,8 @@ R-SPEND-03 to R-SPEND-06 make every row say what it was for and what it carried.
 `turn_id`, `task_id`, `context_window`, `makeup` and `grain` to `spend` (index `spend_conversation`) and pads each
 request left pending by schema 114 with five empty fields and `request`. The `Ledger` carries the work ids
 (`agent/service.py` sets the conversation and turn in `_record`, before the turn's first request; `background/service.py`
-`task_ledger` sets the task and the origin conversation) and a `window_of` for the window of a model. The make-up is
+`task_ledger` sets the task and the origin conversation) and a `window_of` for the window of a model (`brain/windows.py`
+`known_window`, R-CONTEXT-07). The make-up is
 `worker/makeup.py`: `prompt_parts` counts a request as sent (system, tools split built-in or connected by name, skills and
 memory found by their text in the prompt, messages, tool results by name with `use_tool` unwrapped), `text_parts` does the
 same for a system and user pair, and `scaled` fits the parts to the reported prompt by largest remainder. It is an

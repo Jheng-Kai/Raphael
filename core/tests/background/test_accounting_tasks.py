@@ -6,6 +6,7 @@ import pytest
 from raphael_core.background.service import task_ledger
 from raphael_core.brain.openrouter import ChatTurn
 from raphael_core.brain.spend import SpendTracker
+from raphael_core.brain.windows import remember
 
 from .test_run import Rig
 
@@ -30,10 +31,10 @@ def total(makeup):
 
 def test_accounting_a_task_ledger_names_its_task_the_conversation_it_came_from_and_its_job(conn):
     spend = SpendTracker(conn)
-    windows = {"vendor/model": 64_000}.get
+    remember("vendor/model", 64_000)
     work = task_ledger(spend, SimpleNamespace(id=42, member_id=3, scope="member", mode="work"),
-                       SimpleNamespace(conversation_id=7), windows)
-    room = task_ledger(spend, SimpleNamespace(id=43, member_id=None, scope="room", mode="delegate"), None, windows)
+                       SimpleNamespace(conversation_id=7))
+    room = task_ledger(spend, SimpleNamespace(id=43, member_id=None, scope="room", mode="delegate"), None)
     work.add(model="vendor/model", cost_usd=0.0, prompt_tokens=10)
     room.add(model="other/model", cost_usd=0.0, prompt_tokens=5)
     assert rows(conn) == [("work", 3, 7, None, 42, 64_000, "request"), ("room", None, None, None, 43, None, "request")]

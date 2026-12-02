@@ -8,7 +8,7 @@ from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.persona import monthly_budget_notice
 from raphael_core.agent.speaker import RAPHAEL
-from raphael_core.memory.conversation import DEFAULT_CONTEXT_WINDOW
+from raphael_core.brain.windows import DEFAULT_WINDOW, use_catalog
 from raphael_core.memory.terms import estimate_tokens
 from raphael_core.ui_languages import LANGUAGES
 from .test_memory_turns import memory  # noqa: F401
@@ -109,6 +109,7 @@ async def test_subscription_cli_turn_is_not_blocked_by_paid_monthly_cap(make_rig
 async def test_unknown_model_window_never_inherits_the_previous_models_window(make_rig):
     known = replace(llm("synthetic/large"), context_length=1000000)
     rig = make_rig(models=lambda: [known])
+    use_catalog(lambda: [known])
     conversation_id = rig.service.conversations.main(0)
     conversation = rig.service._conversation_of(0, conversation_id)
     rig.settings.set("agent_model", known.id)
@@ -117,7 +118,7 @@ async def test_unknown_model_window_never_inherits_the_previous_models_window(ma
     for unknown in ("synthetic/unknown", "cli:codex:unknown"):
         rig.settings.set("agent_model", unknown)
         rig.service._memory_context(RAPHAEL, conversation_id)
-        assert conversation.context_window == DEFAULT_CONTEXT_WINDOW
+        assert conversation.context_window == DEFAULT_WINDOW
 
 
 async def test_ten_turn_cli_measurement_uses_the_same_synthetic_conversation_before_and_after(

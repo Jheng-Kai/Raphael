@@ -1142,7 +1142,7 @@ async def test_reply_room_after_a_measured_prompt_leaves_room_for_the_hidden_rea
 
 @pytest.mark.parametrize("continuing", [False, True])
 async def test_signed_continuation_gets_the_calibrated_reply_room(conn, continuing):
-    messages = opened(*rounds(20, body="r" * (2_620 if continuing else 2_880)))
+    messages = opened(*rounds(20, body="r" * (2_200 if continuing else 2_880)))
     for assistant in messages[2::2]:
         call = assistant["tool_calls"][0]
         assistant["anthropic_output"] = [
@@ -1157,7 +1157,7 @@ async def test_signed_continuation_gets_the_calibrated_reply_room(conn, continui
         assert calls[0]["max_tokens"] == 8_000
         return
 
-    measured = 19_300
+    measured = 17_300
     turn = said("", ("read_file", {"path": "ledger.md"}), prompt_tokens=measured)
     turn.anthropic_output = [
         {"type": "thinking", "thinking": "Read the next part.", "signature": "s" * 1_500},

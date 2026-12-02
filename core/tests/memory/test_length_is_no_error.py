@@ -2,8 +2,8 @@ import logging
 
 import pytest
 
-from raphael_core.agent.cli.context import fresh_budget, window_of
 from raphael_core.agent.ledger import Ledger
+from raphael_core.brain.windows import fresh_budget
 from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.brain.spend import SpendTracker
@@ -105,13 +105,6 @@ def test_what_one_pass_reads_follows_the_models_window():
     assert reflection_limit(None) == REFLECTION_CHARS
 
 
-def test_a_window_is_the_catalogs_then_the_clis_then_the_default():
-    assert window_of("cli:claude:opus") == 200_000
-    assert window_of("cli:codex:gpt-6") == 200_000
-    assert window_of("cli:gemini:no-such-model") == 64_000
-    assert window_of("no/such-model-anywhere") == 64_000
-
-
 def seed(history, count, text="好。"):
     return [add_turn(history, f"第 {n} 句", text) for n in range(count)]
 
@@ -173,3 +166,19 @@ async def test_the_summariser_is_budgeted_by_its_own_window(conversation, histor
     conversation._client.replies.append({"summary": "ok"})
     assert await conversation.fold("m", ledger(conn, clock)) is True
     assert small < len(conversation._client.calls[1]["user"])
+
+
+async def test_an_api_summariser_is_budgeted_by_the_live_catalogs_window(memory, conversation, history, conn, clock):
+    from raphael_core.brain.catalog import LLM, CatalogEntry, ModelPrice
+    from raphael_core.brain.windows import use_catalog
+    from raphael_core.memory.terms import estimate_tokens
+
+    seed(history, 31, "字" * 900)
+    memory.configure_conversation(conversation)
+    use_catalog(lambda: [CatalogEntry(id=model, kind=LLM, name=model, provider="Maker",
+                                      price=ModelPrice(input_per_mtok=0.1, output_per_mtok=0.5), variable_price=False,
+                                      context_length=6_000, created_at_ms=None, capabilities=frozenset({"tool_calling"}))
+                         for model in {"m", memory.summary_model("m")}])
+    conversation._client.replies.append({"summary": "ok"})
+    assert await conversation.fold("m", ledger(conn, clock)) is True
+    assert estimate_tokens(conversation._client.calls[0]["user"]) < 6_000

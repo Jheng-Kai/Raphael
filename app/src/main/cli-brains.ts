@@ -45,7 +45,7 @@ export function cliModels(clis: readonly CliBrain[], availableOnly = true): Cata
       ...m, provider: m.provider ?? known.maker,
       provider_id: `cli:${c.id}`, provider_name: `${known.name} ${t("brains.subscription")}`,
       input_per_mtok: null, output_per_mtok: null, per_minute: null, free: false, variable_price: false,
-      context_length: null, created_at_ms: null, capabilities: {}, input_modalities: ["text"], roles: { answer: { usable: true, reason: null } },
+      context_length: m.context_length ?? null, created_at_ms: null, capabilities: {}, input_modalities: ["text"], roles: { answer: { usable: true, reason: null } },
     }));
   });
 }

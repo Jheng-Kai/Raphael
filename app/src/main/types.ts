@@ -143,6 +143,7 @@ export interface CliModel {
   is_default?: boolean;
   reasoning_efforts?: string[];
   default_effort?: string | null;
+  context_length?: number | null;
 }
 
 export interface CatalogModel {

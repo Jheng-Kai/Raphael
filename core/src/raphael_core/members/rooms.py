@@ -26,7 +26,7 @@ from ..protocol import RpcError, invalid_params
 from .service import _whole, _rpc_error
 from .store import MemberError, clean_group_name
 from .exchanges import RoomExchanges, is_pass, bounded_transcript, ROOM_CONTEXT_CHARS
-from ..brain.windows import fresh_budget, window_of
+from ..brain.windows import effective_window, fresh_budget
 from ..memory.compression import recent_turns
 from .room_summary import RoomSummaries, summary_block
 from ..worker.guards import neutralize
@@ -138,10 +138,6 @@ class RoomsService:
     def _room_turns(messages, limit):
         encoded = [(item["id"], neutralize(json.dumps(item, ensure_ascii=False))) for item in messages]
         return recent_turns(encoded, float("inf"), limit)
-
-    def _model_window(self, model):
-        known = getattr(self._background, "model_window", None)
-        return known(model) if callable(known) else window_of(model)
 
     def _changed(self, room_id):
         if self._notify:
@@ -953,8 +949,7 @@ class RoomsService:
         summary, summary_through = self.summaries.get(room['id'], thread_id)
         beside = 0
         used = len((prompt + header).encode("utf-8")) + beside + 256
-        window = self._model_window(model)
-        hard, soft = fresh_budget(window, used)
+        hard, soft = fresh_budget(effective_window(model), used)
         transcript, folded = bounded_transcript(transcript, required=(source_id,),
             chars=min(ROOM_CONTEXT_CHARS - len(prompt + header) - beside - 256, soft),
             byte_limit=min(ROOM_CONTEXT_CHARS - len((prompt + header).encode("utf-8")) - beside - 256, soft), hard=hard)

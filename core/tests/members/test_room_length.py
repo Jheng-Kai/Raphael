@@ -36,9 +36,9 @@ def test_without_a_hard_bound_nothing_required_is_ever_left_out():
     assert shown == [huge]
 
 
-async def test_a_small_window_leaves_out_a_message_that_cannot_be_read_and_the_reply_goes_on(rig, exchange):
+async def test_a_small_window_leaves_out_a_message_that_cannot_be_read_and_the_reply_goes_on(rig, exchange, monkeypatch):
     room, ids = await team(rig)
-    rig.background.model_window = lambda model: 3000
+    monkeypatch.setattr("raphael_core.members.rooms.effective_window", lambda model: 3000)
     await send(rig, room, "@Alice please read " + "字" * 6000)
     prompt = rig.background.submitted[-1]["text"]
     assert "left out because it does not fit here" in prompt and "字" * 100 not in prompt

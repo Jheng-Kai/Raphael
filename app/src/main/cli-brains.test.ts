@@ -160,6 +160,11 @@ test("a signed-in ChatGPT row says it is using the plan, with the account when t
   expect(status({ signed_in: false })).toBe("未登入");
 });
 
+test("a subscription model row keeps the window its CLI reported", () => {
+  const reported = [{ ...CLIS[0], models: [{ id: "cli:claude:sonnet", name: "sonnet", context_length: 1_000_000 }, { id: "cli:claude:opus", name: "opus" }] }];
+  expect(cliModels(reported).map((model) => [model.id, model.context_length])).toEqual([["cli:claude:sonnet", 1_000_000], ["cli:claude:opus", null]]);
+});
+
 test("model rows obey the core availability even when stale models and login remain", () => {
   expect(cliModels(CLIS.map(c => ({ ...c, available: false, disconnected: true })))).toEqual([]);
   expect(cliModels(CLIS.map(c => ({ ...c, available: false })), false)).toHaveLength(1);

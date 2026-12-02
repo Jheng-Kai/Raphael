@@ -209,13 +209,13 @@ async def test_the_catalog_is_read_only_for_a_request_that_may_use_a_plugin(
         await rig.ask("你好嗎")
     client.decisions.append(decision("command", "volume_up"))
     await rig.ask("大聲一點")
-    assert catalog.reads == 4
+    assert catalog.reads == 2
     [server] = (await plugins.rpc.call("toolsets.list"))["groups"]
     await plugins.set_on(server["id"], "look", False)
     route(client)
     client.replies.append(spoken("答", "好。"))
     await rig.ask("你好嗎")
-    assert catalog.reads == 6 and client.plan_calls == []
+    assert catalog.reads == 3 and client.plan_calls == []
 
 
 async def test_a_refusal_of_the_tools_leaves_the_plugins_out_and_is_remembered(
