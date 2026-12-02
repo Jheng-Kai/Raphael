@@ -244,31 +244,67 @@ async def test_brave_is_asked_with_its_key_in_its_header_and_its_results_are_rea
             {"title": "Raphael app", "url": "https://a.example/1", "snippet": "The best app."},
             {"title": "Two", "url": "https://b.example/2", "snippet": "B."},
         ],
-        "sources": [
-            {"title": "Raphael app", "url": "https://a.example/1"},
-            {"title": "Two", "url": "https://b.example/2"},
-        ],
     }
     (request,) = api.requests
     assert request.headers["x-subscription-token"] == KEY
-    assert request.url.params["q"] == "raphael app" and request.url.params["count"] == "20"
+    assert request.url.params["q"] == "raphael app" and request.url.params["count"] == "10"
 
 
-async def test_a_long_search_collects_all_provider_pages(fast_search):
+async def test_a_long_search_asks_one_page_and_keeps_only_the_first_ten_results(fast_search):
     query = "long query " * 40
+    asked = []
+
     def answer(request):
+        asked.append(request)
         assert request.url.params["q"] == query
-        offset = int(request.url.params["offset"])
         return httpx.Response(200, json={
-            "query": {"more_results_available": offset < 2},
-            "web": {"results": [
-                {"url": f"https://example.com/{offset}/{number}"} for number in range(20)
-            ]},
+            "query": {"more_results_available": True},
+            "web": {"results": [{"url": f"https://example.com/{number}"} for number in range(20)]},
         })
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
         result = await web.search("brave", query, http=client, key=KEY)
-    assert len(result["results"]) == 60
+    assert len(asked) == 1 and "offset" not in asked[0].url.params
+    assert [row["url"] for row in result["results"]] == [f"https://example.com/{number}" for number in range(10)]
+    assert "sources" not in result
+
+
+async def test_a_search_gives_the_model_a_short_list_without_a_second_copy_of_it(fast_search):
+    rows = [{"title": f"Title {n} " + "t" * 60, "url": f"https://example.com/{n}/" + "p" * 60,
+             "description": "snippet " * 80} for n in range(50)]
+    api = Api({"api.search.brave.com": httpx.Response(200, json={"web": {"results": rows}})})
+    found = await web.search("brave", "q", http=api.http, key=KEY)
+    assert len(found["results"]) == web.SEARCH_RESULTS == 10
+    assert all(len(row["snippet"]) <= web.SNIPPET_CHARS + 40 for row in found["results"])
+    assert len(json.dumps(found, ensure_ascii=False)) < 7_000
+
+
+async def test_every_search_service_is_asked_for_ten_and_gives_ten(fast_search):
+    rows = [{"title": f"T{n}", "url": f"https://example.com/{n}", "content": "c", "text": "c"} for n in range(40)]
+    seen = {}
+
+    def keyed(host):
+        def answer(request):
+            seen[host] = request
+            return httpx.Response(200, json={"results": rows})
+        return answer
+
+    api = Api({host: keyed(host) for host in ("api.tavily.com", "api.exa.ai", "searx.local")})
+    for service, kwargs in (("tavily", {"key": KEY}), ("exa", {"key": KEY}), ("searxng", {"searxng_url": "http://searx.local"})):
+        found = await web.search(service, "q", http=api.http, **kwargs)
+        assert len(found["results"]) == 10 and "sources" not in found
+    assert json.loads(seen["api.tavily.com"].content)["max_results"] == 10
+    assert json.loads(seen["api.exa.ai"].content)["numResults"] == 10
+
+
+async def test_a_keyless_backend_search_gives_ten_results_and_no_second_list():
+    from raphael_core.services import web_backends
+
+    async def call(method, url, **kwargs):
+        return {"results": [{"title": f"T{n}", "url": f"https://example.com/{n}", "snippet": "s"} for n in range(30)]}
+
+    found = await web_backends.search("keenable-free", "q", key=None, call=call)
+    assert len(found["results"]) == 10 and "sources" not in found
 
 
 async def test_tavily_gives_its_own_answer_besides_the_results():

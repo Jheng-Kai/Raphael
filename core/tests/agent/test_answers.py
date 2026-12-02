@@ -301,6 +301,13 @@ async def test_the_pages_a_search_drew_on_are_listed_in_the_detail(
     )
 
 
+async def test_the_pages_of_a_listed_search_are_the_detail_sources_too(voice, client, ledger):
+    client.replies.append(completion(spoken(detail="")))
+    results = [{"title": "CWA", "url": "https://www.cwa.gov.tw/", "snippet": "s"}, {"title": "", "url": "https://example.org/rain", "snippet": ""}]
+    result = await reply(voice, ledger, tools=[ToolResult("web_search", True, {"results": results})])
+    assert result.detail == "來源:\n- CWA https://www.cwa.gov.tw/\n- https://example.org/rain"
+
+
 async def test_a_search_with_no_pages_adds_nothing(voice, client, ledger):
     client.replies.append(completion(spoken(detail="")))
     tools = [ToolResult("web_search", True, {"answer": "x", "sources": []})]
