@@ -198,6 +198,7 @@ export const ptBR = {
   "update.restart": "Reiniciar para atualizar",
   "update.updating": "Atualizando",
   "update.now": "Atualizar",
+  "update.toLatest": "Atualizando para a versão mais recente…",
   "desktop.update": "Atualizar",
   "members.setUp": "Configurar",
   "chat.ask.setupTelegram": "Ajude-me a configurar o Telegram",
