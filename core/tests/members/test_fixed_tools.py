@@ -57,6 +57,24 @@ async def test_three_turns_of_one_conversation_send_the_same_tools(setup, client
     assert {"find_tools", "use_tool"} <= set(names) and not set(names) & MANAGEMENT_TOOLS
 
 
+async def test_consecutive_command_line_runs_of_one_member_share_the_tools_and_the_system_prompt(setup, tmp_path, monkeypatch):
+    rig, team = setup
+    team.members.register(rig.rpc)
+    cli_brain(rig, tmp_path)
+    prefixes = []
+
+    async def run(driver, *, endpoint, token, system, **kwargs):
+        http, rpc = mcp(endpoint, token)
+        async with http:
+            prefixes.append((json.dumps((await rpc("tools/list", {}))["tools"], ensure_ascii=False), system))
+        yield Event("final", "Noted.")
+    monkeypatch.setattr(Driver, "run", run)
+    for question in QUESTIONS:
+        assert (await typed(rig, question, 0, language="en"))["status"] == "done"
+    assert len(prefixes) == len(QUESTIONS)
+    assert prefixes[1] == prefixes[0] and prefixes[2] == prefixes[0]
+
+
 @pytest.mark.parametrize("brain", ["api", "cli"])
 async def test_a_tool_outside_the_list_is_found_and_called_while_the_list_stays(setup, client, tmp_path, monkeypatch, brain):
     rig, team = setup
