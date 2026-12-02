@@ -478,6 +478,18 @@ class TaskRun:
             self.touch()
             return {"text": reply.text}
 
+    def answered(self, text: object) -> None:
+        from ..agent.answers import parse_reply
+        from ..agent.failure import AgentFailure
+        from ..agent.persona import PREFIXES
+
+        if self._reply is None or not isinstance(text, str) or not text.strip():
+            return
+        try:
+            self._reply(parse_reply(text, self.language, plain=True, long=True, default_prefix=PREFIXES[self.language].notice))
+        except AgentFailure:
+            return
+
     async def _wrap_up(self, messages: list[dict], request_chars: int, *, max_tokens: int | None = None) -> dict:
         self._check(final=True)
         if self._wrapped_up:
@@ -819,12 +831,20 @@ class TaskRun:
             shown = self._tool_outcome(ref, item, terminal, plugin=plugin)
             self._publish_effect(effect, ref, alias or ref.name, arguments, shown)
 
+        budget = self._remaining_s()
+        seconds = budget if deadline is None else min(deadline, budget)
+        started = []
+
+        async def started_work():
+            started.append(True)
+            return await work()
+
         result, outcome = await self._effects.dispatch(
-            work, lambda item: (item.ok, item.kind if plugin else item.error, item.result_class),
-            effect=effect, writes=writes,
-            seconds=self._remaining_s() if deadline is None else min(deadline, self._remaining_s()),
-            publish=publish,
+            started_work, lambda item: (item.ok, item.kind if plugin else item.error, item.result_class),
+            effect=effect, writes=writes, seconds=seconds, publish=publish,
         )
+        if result is None and started and seconds == budget:
+            self.deadline = min(self.deadline, self._clock())
         if result is None:
             ok = outcome == ResultClass.DONE
             kind = None if ok else outcome if writes else "timeout"
@@ -1218,7 +1238,8 @@ class TaskRun:
         tier = gate.tier_now(ref.key, arguments)
         firm = gate.firm_confirmation(ref.key, arguments)
         from ..agent.harness_tools import CONNECTION_TOOLS
-        judged = (firm or gate.destructive_change(ref.key, arguments) or ref.name == CREATE_MEMBER
+        mode_asks = gate.mode_asks(ref.key, arguments)
+        judged = (firm or mode_asks or gate.destructive_change(ref.key, arguments) or ref.name == CREATE_MEMBER
                   or ref.name in CALENDAR_WRITES or ref.name == "manage_connection")
         try:
             if not judged:
@@ -1237,7 +1258,7 @@ class TaskRun:
                     "truncated": False,
                 }
                 return reply, "blocked", tier.name, None, None
-            if needs_yes(tier >= Tier.T2 and (firm or not gate.full_permission), screening, firm=firm):
+            if needs_yes((tier >= Tier.T2 or mode_asks) and (firm or not gate.full_permission), screening, firm=firm):
                 if ref.key in self._unanswered:
                     gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
                     return {"ok": False, "kind": "unanswered", "content": NO_ANSWER_BEFORE, "truncated": False}, "blocked", tier.name, None, None

@@ -20,7 +20,7 @@ class ScriptedJudge:
 
 
 def a_run(conn, shell, model, rules, judge):
-    async def no_app(name):
+    async def no_app(name, approval=None):
         return None
 
     return ComputerRun(

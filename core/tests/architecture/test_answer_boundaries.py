@@ -104,7 +104,8 @@ def test_the_owner_and_the_system_are_named_only_where_the_owner_acts_or_the_cor
     found, built = answerer_uses()
     assert {item for item in found if item[2] == "OWNER"} == {
         ("agent/owner_questions.py", "close_for_message", "OWNER"), ("background/service.py", "_answer_owner", "OWNER"),
-        ("background/service.py", "_answer", "OWNER"), ("background/service.py", "answer", "OWNER")}
+        ("background/service.py", "_answer", "OWNER"), ("background/service.py", "answer", "OWNER"),
+        ("background/service.py", "steer", "OWNER")}
     assert {item for item in found if item[2] == "SYSTEM"} == {
         ("agent/owner_questions.py", "close_for_card", "SYSTEM"), ("agent/service.py", "sync_owner_cards", "SYSTEM"),
         ("background/service.py", "_cancel", "SYSTEM")}

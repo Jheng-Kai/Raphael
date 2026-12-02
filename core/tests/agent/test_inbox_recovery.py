@@ -115,6 +115,27 @@ async def test_stopped_turn_is_not_resumed_after_restart(tmp_path, client, actio
             await rig.aclose()
 
 
+async def test_stop_hands_back_the_waiting_messages_even_when_stopping_background_work_fails(make_rig, monkeypatch, tmp_path):
+    rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
+    try:
+        queued = await typed(rig, "Second request")
+
+        async def unwritable(*args, **kwargs):
+            raise sqlite3.OperationalError("disk I/O error")
+
+        monkeypatch.setattr(rig.service._background, "cancel_session", unwritable)
+        stopped = await rig.call("agent.history.stop", {"session_id": "live"})
+        assert "Second request" in [item["text"] for item in stopped["returned"]]
+        assert rig.service._inbox.get(queued["turn_id"])["outcome"] == "cancelled"
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)
+        await until(lambda: not rig.service._drains)
+        assert len(calls) == 1
+    finally:
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)
+
+
 async def test_restart_does_not_replay_a_steer_from_a_failed_turn(make_rig, client, monkeypatch):
     rig = make_rig()
     correction = "Use the revised delivery date."
@@ -253,8 +274,9 @@ async def test_attachment_and_text_behind_it_keep_fifo_order(make_rig, monkeypat
         assert b['status'] == c['status'] == 'queued'
         release.set()
         await first
-        await until(lambda: len(calls) == 4 and not rig.service._drains)
-        assert all(text in call['user'] for text,call in zip(['Second','Third with file','Fourth'],calls[1:]))
+        await until(lambda: len(calls) == 3 and not rig.service._drains)
+        assert 'Second' in calls[1]['user'] and 'Third with file' not in calls[1]['user']
+        assert calls[2]['user'].index('Third with file') < calls[2]['user'].index('Fourth')
     finally:
         release.set()
         await asyncio.gather(first, return_exceptions=True)
@@ -391,10 +413,10 @@ async def test_withdrawn_request_can_be_sent_again_at_the_back(make_rig, monkeyp
         release.set()
         await first
         await until(lambda: not rig.service._drains)
-        assert len(calls) == 3
-        assert 'Already waiting' in calls[1]['user']
-        assert params['text'] in calls[2]['user']
-        assert rig.service.turn(final['turn_id']).text == 'Answer 3'
+        assert len(calls) == 2
+        assert calls[1]['user'].index('Already waiting') < calls[1]['user'].index(params['text'])
+        assert rig.service.turn(ahead['turn_id']).text == 'Answer 2'
+        assert rig.service._inbox.get(final['turn_id'])['outcome'] == 'steered'
     finally:
         release.set()
         await asyncio.gather(first, return_exceptions=True)

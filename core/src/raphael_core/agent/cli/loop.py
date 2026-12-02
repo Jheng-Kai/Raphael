@@ -276,6 +276,7 @@ class CliLoop:
         self.owner_input = OwnerInput(record_tickets=True)
         self._steering = {}
         self._steer_flush = None
+        self._turn_open = False
         self.steer_refused = None
         self.acknowledge_owner_resume = None
         self.owner_text = user if owner_text is None else owner_text
@@ -304,7 +305,6 @@ class CliLoop:
         self.seen, self.batch_calls = [], []
         self.tool_messages = []
         self.response = None
-        self.permission_always = False
         self.failure = None
         self.actual_model = None
         self.driver = None
@@ -467,7 +467,11 @@ class CliLoop:
             if name == "approve":
                 decision = await self._permission(args)
                 if decision in ("deny", "expired"):
-                    answer = {"behavior": "deny", "message": EXPIRED_NOTE if decision == "expired" else self._permission_denial}
+                    message = EXPIRED_NOTE if decision == "expired" else self._permission_denial
+                    if said := self.owner_input.drain():
+                        self.tool_messages.extend(said)
+                        message += "\n\n" + OWNER_NOW + "\n" + "\n\n".join(item["content"] for item in said)
+                    answer = {"behavior": "deny", "message": message}
                 else:
                     answer = {"behavior": "allow", "updatedInput": args.get("input", args.get("tool_input", {}))}
                     if decision == "always" and isinstance(args.get("tool_name"), str):
@@ -627,12 +631,11 @@ class CliLoop:
             return False
         if brain_ref(self.model)[0] != "codex":
             return not self.no_tools and self.owner_input.add(text, ticket=ticket, harness_note=harness_note)
-        if not self.driver:
-            return False
         send = getattr(self.driver, "steer", None)
-        if send is None:
+        if self.driver and send is None:
             return False
-        if self._open_calls or self._steering or (self._steer_flush is not None and not self._steer_flush.done()):
+        if (not self._turn_open or self._open_calls or self._steering
+                or (self._steer_flush is not None and not self._steer_flush.done())):
             return self.owner_input.add(text, ticket=ticket, harness_note=harness_note)
         accepted = await self._send_steer(send, text, ticket, harness_note=harness_note)
         self._schedule_native_steers()
@@ -672,7 +675,7 @@ class CliLoop:
 
     def _schedule_native_steers(self):
         send = getattr(self.driver, "steer", None)
-        if (send is not None and not self._open_calls and not self._steering
+        if (send is not None and self._turn_open and not self._open_calls and not self._steering
                 and self.owner_input.pending and not self.owner_input.closed
                 and (self._steer_flush is None or self._steer_flush.done())):
             self._steer_flush = asyncio.create_task(self._flush_steers(send))
@@ -1034,7 +1037,7 @@ class CliLoop:
             async with self._serial:
                 self._attempts += 1
                 self._guardrails.restart()
-                pending = self.owner_input.drain() if recovering else []
+                pending = self.owner_input.drain() if recovering or self._attempts == 1 else []
                 self.tool_messages.extend(pending)
                 if pending:
                     self.user += "\n\n" + "\n\n".join(message["content"] for message in pending)
@@ -1118,7 +1121,7 @@ class CliLoop:
         self._buffer = self._thought = ""
         self._completed_buffer, self._separated = False, []
         self._usage = {}
-        self._stalled = self._stalled_in_flight = False
+        self._stalled = self._stalled_in_flight = self._turn_open = False
         self._open_calls.clear()
         if getattr(self,"speech_only",False) and name == "claude":
             command = [*command,"--max-turns",str(getattr(self,"speech_max_turns",4))]
@@ -1162,6 +1165,9 @@ class CliLoop:
                     return self.failure_reason.kind
                 elif event.kind == "model":
                     self.actual_model = event.text
+                elif event.kind == "turn":
+                    self._turn_open = True
+                    self._schedule_native_steers()
                 elif event.kind == "text_delta":
                     if self._completed_buffer:
                         self._buffer = ""

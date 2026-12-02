@@ -31,6 +31,23 @@ test("a background local command uses the shared card and submits its digest and
   expect(api.core).toHaveBeenCalledWith("background.answer", { task_id: 7, question_id: "q-1", approved: true, digest: "local-digest", always: true, never: false });
 });
 
+test("a failed answer to a background permission shows its failure on the permission card itself, with one row of actions", async () => {
+  const question: BackgroundQuestion = { ...QUESTION, permission: { id: "q-1", source: "background", kind: "tool", service: "Notes", tool: "write", summary: "Save a note", reason: null, digest: "digest", always: true, state: "pending", expires_at_ms: 0 } };
+  api.core.mockImplementation(async (method: string) => {
+    if (method === "background.questions.list") return { questions: [question] };
+    throw new Error("Synthetic answer failure");
+  });
+  const questions = createBackgroundQuestions({ memberId: () => 0 });
+  document.body.append(questions.element);
+  await questions.load();
+  questions.element.querySelector<HTMLButtonElement>('[data-act="perm-once"]')!.click();
+  await vi.waitFor(() => expect(questions.element.querySelector("[data-card-retry]")).not.toBeNull());
+  const card = questions.element.querySelector<HTMLElement>(".permission-card")!;
+  expect(card.querySelector(":scope > .card-failure [data-card-retry]")).not.toBeNull();
+  expect([...questions.element.querySelectorAll<HTMLElement>(".card-actions")].filter(row => !row.hidden && !row.closest("[hidden]"))).toHaveLength(1);
+  questions.element.remove();
+});
+
 const QUESTION: BackgroundQuestion = {
   id: "q-1",
   task_id: 7,

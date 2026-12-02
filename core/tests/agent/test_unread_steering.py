@@ -12,9 +12,11 @@ from raphael_core.agent.service import _Ask
 from raphael_core.brain.settings import SettingsStore
 from raphael_core.worker.loop import ToolOutcome
 
+from .conftest import decision
 from .test_service import make_rig, until  # noqa: F401
 from .test_narration import chat, typed, use
 from .test_plugins import plugins, calls  # noqa: F401
+from .test_quick_questions import answered
 from .test_send_now import ask_with_file
 
 
@@ -96,6 +98,24 @@ async def test_unread_words_become_their_own_turn_however_the_work_ends(make_rig
     assert (turn.status, turn.route, turn.text) == ("done", "answer", "Answer 2")
 
 
+async def test_a_quick_question_that_joins_running_work_is_ticketed_and_becomes_its_own_turn_when_unread(make_rig, client, monkeypatch, tmp_path):
+    rig, state = working_cli(make_rig, monkeypatch, tmp_path)
+    first = asyncio.create_task(typed(rig, "Request A"))
+    await asyncio.wait_for(state.started.wait(), 2)
+    said = await asyncio.wait_for(rig.call("agent.ask", {"session_id": "spoken", "source": "voice", "text": "Request B",
+                                                          "ui_language": "en", "destination": "quick"}), .5)
+    assert said["steered"] is True
+    assert rig.service._inbox.get(said["turn_id"])["state"] == "steering"
+    client.decisions.append(decision("unclear"))
+    client.chats = [answered("Answer to B")]
+    state.release.set()
+    await first
+    await until(lambda: settled(rig, said["turn_id"]) and not rig.service._drains)
+    assert rig.service._inbox.get(said["turn_id"])["outcome"] == "completed"
+    assert rig.service.turn(said["turn_id"]).text == "Answer to B"
+    assert "Request B" in str(client.chat_calls[-1]["messages"])
+
+
 async def test_unread_words_become_their_own_turn_when_the_owner_says_no_to_the_card_the_work_waits_on(make_rig, plugins, calls, client):
     await plugins.connect(note="T2")
     rig = make_rig(plugins=plugins.hub)
@@ -121,6 +141,74 @@ async def test_unread_words_become_their_own_turn_when_the_owner_says_no_to_the_
     assert "Request B" in str(client.chat_calls[-1]["messages"])
     assert rig.service._inbox.get(said["turn_id"])["outcome"] == "completed"
     assert rig.service.turn(said["turn_id"]).text == "Answer to B"
+
+
+async def test_a_message_typed_while_a_card_waits_says_no_to_it_and_the_work_goes_on_with_the_message(make_rig, plugins, calls, client):
+    await plugins.connect(note="T2")
+    rig = make_rig(plugins=plugins.hub)
+    client.chats = [chat("I will save the example.", use("Notes__note", {"text": "example"})),
+                    answer("Nothing saved; I will use the other notebook")]
+    asked = await typed(rig, "Save an example")
+    assert asked["status"] == "confirm"
+    said = await asyncio.wait_for(typed(rig, "Use the other notebook instead"), .5)
+    assert said["steered"] is True
+    await until(lambda: settled(rig, said["turn_id"]) and rig.service.turn(asked["turn_id"]).status == "done"
+                and not rig.service._inflight)
+    assert calls == []
+    assert rig.service._confirmation_cards.get(asked["confirm"]["id"]).state == "denied"
+    assert rig.service._inbox.get(said["turn_id"])["outcome"] == "steered"
+    assert rig.service.turn(asked["turn_id"]).text == "Nothing saved; I will use the other notebook"
+    *_, denial, words = client.chat_calls[-1]["messages"]
+    assert denial["role"] == "tool" and "new message" in denial["content"]
+    assert words == {"role": "user", "content": "Use the other notebook instead"}
+
+
+@pytest.mark.parametrize("brain", ["claude", "gemini", "codex"])
+async def test_a_message_typed_while_a_cli_card_waits_says_no_to_it_and_reaches_the_model_with_the_refusal(make_rig, plugins, calls, monkeypatch, tmp_path, brain):
+    await plugins.connect(note="T2")
+    rig = make_rig(plugins=plugins.hub)
+    results, sent, waiting = [], [], asyncio.Event()
+
+    class Driver:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def interrupt(self):
+            pass
+
+        async def steer(self, text):
+            sent.append(text)
+            return True
+
+        async def run(self, **kwargs):
+            if brain == "codex":
+                yield Event("turn", "turn-1")
+            loop = next(iter(rig.service._owner_loops.values()))
+            asking = asyncio.create_task(loop._tool("n1", "use_tool", {"name": "Notes__note", "arguments": {"text": "example"}}))
+            waiting.set()
+            results.append(await asking)
+            yield Event("final", "Used the other notebook")
+
+    monkeypatch.setattr(cli, "Driver", Driver)
+    use_fake_cli(rig, monkeypatch, tmp_path)
+    SettingsStore(rig.conn).set("agent_model", f"cli:{brain}:fake")
+    first = asyncio.create_task(typed(rig, "Save an example"))
+    await asyncio.wait_for(waiting.wait(), 2)
+    asked = await asyncio.wait_for(first, 2)
+    assert asked["status"] == "confirm"
+    said = await asyncio.wait_for(typed(rig, "Use the other notebook instead"), .5)
+    assert said["steered"] is True
+    await until(lambda: settled(rig, said["turn_id"]) and rig.service.turn(asked["turn_id"]).status == "done"
+                and not rig.service._inflight)
+    assert calls == []
+    assert rig.service._confirmation_cards.get(asked["confirm"]["id"]).state == "denied"
+    [result] = results
+    assert not result.ok and "new message" in result.content
+    if brain == "codex":
+        assert sent == ["Use the other notebook instead"] and cli.OWNER_NOW not in result.content
+    else:
+        assert sent == [] and result.content.endswith(f"{cli.OWNER_NOW}\nUse the other notebook instead")
+    assert rig.service._inbox.get(said["turn_id"])["outcome"] == "steered"
 
 
 async def test_read_words_are_settled_as_they_are_read_and_a_restart_runs_only_the_unread_ones_once(make_rig, monkeypatch, tmp_path):
@@ -210,7 +298,7 @@ async def test_send_now_reads_a_message_that_no_work_holds_any_more(make_rig, cl
 
 async def test_send_now_behind_a_message_left_with_ended_work_takes_both_in_order(make_rig, client):
     rig = make_rig()
-    client.chats = [answer("Answer to the left message"), answer("Answer to the next message")]
+    client.chats = [answer("Answer to both messages")]
     left = left_steering(rig, "left", "Left with ended work")
     conversation = rig.service.conversations.main(0)
     ask = _Ask(session_id="next", text="The next message", language="en", source="app", conversation_id=conversation)
@@ -218,17 +306,18 @@ async def test_send_now_behind_a_message_left_with_ended_work_takes_both_in_orde
     sent = await rig.call("agent.history.send_now", {"session_id": "next", "member_id": 0, "turn_id": queued["turn_id"]})
     assert sent == {"sent": True, "stopped": False}
     await until(lambda: settled(rig, queued["turn_id"]) and not rig.service._drains)
-    assert "Left with ended work" in str(client.chat_calls[0]["messages"])
-    assert "The next message" in str(client.chat_calls[1]["messages"])
-    assert [rig.service._inbox.get(turn_id)["outcome"] for turn_id in (left, queued["turn_id"])] == ["completed", "completed"]
+    [call] = client.chat_calls
+    assert str(call["messages"]).index("Left with ended work") < str(call["messages"]).index("The next message")
+    assert [rig.service._inbox.get(turn_id)["outcome"] for turn_id in (left, queued["turn_id"])] == ["completed", "steered"]
 
 
-async def test_a_new_message_behind_one_left_with_ended_work_runs_right_after_it(make_rig, client):
+async def test_a_new_message_behind_one_left_with_ended_work_joins_it_when_it_starts(make_rig, client):
     rig = make_rig()
-    client.chats = [answer("Answer to the left message"), answer("Answer to the next message")]
+    client.chats = [answer("Answer to both messages")]
     left = left_steering(rig, "left", "Left with ended work")
     queued = await asyncio.wait_for(typed(rig, "The next message"), 2)
     assert queued["status"] == "queued"
     await until(lambda: settled(rig, queued["turn_id"]) and not rig.service._drains)
-    assert rig.service.turn(left).text == "Answer to the left message"
-    assert rig.service.turn(queued["turn_id"]).text == "Answer to the next message"
+    assert rig.service.turn(left).text == "Answer to both messages"
+    assert rig.service._inbox.get(queued["turn_id"])["steered_into"] == left
+    assert "The next message" in str(client.chat_calls[0]["messages"])

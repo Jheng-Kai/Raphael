@@ -17,6 +17,8 @@ import { createBackgroundQuestions } from "./background-questions";
 import { carryTyped } from "./secret-card";
 import { carryMail } from "./mail-card";
 import { faceHTML } from "./members";
+import { memberColor } from "./owner-bubble";
+import { mountPages } from "./page-card";
 import { mountMessageMetadata, reactionControlHTML, withReactions } from "./message-metadata";
 import type { AppContext, MembersList, RoomMessage } from "./types";
 import { roomOrder } from "./room-order";
@@ -32,8 +34,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   const thread = pane.querySelector<HTMLElement>("ol")!, origin = pane.querySelector<HTMLElement>(".room-thread-origin")!;
   const drawn = new WeakMap<Element, string>();
   const carryTranscript = (before: Element, after: HTMLElement): (() => void) => {
-    const restoreTyped = carryTyped(before, after), restoreMail = carryMail(before, after);
-    return () => { before.before(after); before.remove(); restoreTyped(); restoreMail(); };
+    const restorePages = pagesHost.carry(before, after), restoreTyped = carryTyped(before, after), restoreMail = carryMail(before, after);
+    return () => { before.before(after); restorePages(); before.remove(); restoreTyped(); restoreMail(); };
   };
   const media = createAttachmentMedia(pane, id => api.core("attachments.get", { id }));
   const render = (message: RoomMessage): string => {
@@ -52,6 +54,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     patchThread(origin.firstElementChild as HTMLElement, parent ? [line(parent)] : [], drawn, { carry: carryTranscript });
     patchThread(thread, replies.map(line), drawn, { carry: carryTranscript });
     media.sync();
+    pagesHost.sync();
   };
   const refresh = async (): Promise<void> => {
     const mine = ++generation;
@@ -80,6 +83,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     stopTask: async () => { await api.roomStop(roomId, result.thread_id); if (alive) await refresh(); },
   });
   pane.querySelector(".room-thread-dock")!.append(composer.el);
+  const pagesHost = mountPages(pane.querySelector<HTMLElement>(".room-side-scroll")!, { place: (id, text) => composer.placePageText(id, text),
+    people: () => ({ nameOf: id => people.members.find(person => person.id === id)?.name ?? "", colorOf: id => memberColor(people.members.find(person => person.id === id) ?? { id }) }) });
   const questions = createBackgroundQuestions({ memberId: () => 0, roomId: () => roomId, threadId: () => result.thread_id, changed });
   pane.querySelector(".room-thread-dock")!.prepend(questions.element);
   mountConversationCardActions(pane, () => app.go("settings", "connections"));
@@ -108,7 +113,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   });
   const stopSpeechChanges = onReplySpeechChanged(drawMessages);
   const unsubscribe = app.onEvent(event => { if (event.type === "WorkerChanged" || (event.type === "RoomsChanged" && event.room_id === roomId) || (event.type === "AgentTurn" && messages.some(message => message.turn_id === event.turn_id))) void refresh().catch(error => toaster.info(describeError(error))); });
-  const close = (): void => { if (!alive) return; alive = false; generation++; unsubscribe(); stopSpeechChanges(); unmount(); questions.reset(); composer.stopVoice(); media.reset(); stopReplySpeech(pane); pane.remove(); host.classList.remove("has-side-thread"); changed(); };
+  const close = (): void => { if (!alive) return; alive = false; generation++; unsubscribe(); stopSpeechChanges(); unmount(); questions.reset(); pagesHost.close(); composer.stopVoice(); media.reset(); stopReplySpeech(pane); pane.remove(); host.classList.remove("has-side-thread"); changed(); };
   bindNavLayer(pane, () => {
     if (questions.questions().length || questionWaits(messages.flatMap(message => message.turn ? [message.turn] : []))) return;
     const draft = composer.snapshot();

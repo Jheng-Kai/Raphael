@@ -25,6 +25,11 @@ async def core():
     wire.tools = []
     wire.chat_requests = []
     wire.tool_requests = []
+    wire.answered = []
+
+    async def answered(params):
+        wire.answered.append(params["text"])
+        return {}
 
     async def chat(params):
         wire.chat_requests.append(params)
@@ -46,6 +51,7 @@ async def core():
 
     wire.a.register("host.chat", chat)
     wire.a.register("host.tool", tool)
+    wire.a.register("host.answered", answered)
     yield wire
     await wire.end()
 

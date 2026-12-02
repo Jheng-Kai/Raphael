@@ -343,6 +343,30 @@ describe("loading the earlier turns", () => {
     await scrollEarlier();
     expect(api.agentHistoryList.mock.calls.some((call, i) => i > 2 && call[0]?.before_id !== undefined)).toBe(true);
   });
+
+  test("an earlier page whose conversation read outlasts a newer refresh does not keep its spinner or block paging up", async () => {
+    vi.useFakeTimers();
+    api.agentHistoryList.mockImplementation(async (q: { before_id?: number }) => ({ turns: q.before_id ? page(q.before_id - 1, 50) : page(200, 50) }));
+    mount();
+    await flush();
+    await scrollEarlier();
+    const slow = deferred<null>();
+    api.core.mockReturnValueOnce(slow.promise);
+    await scrollEarlier();
+    expect(api.agentHistoryList).toHaveBeenCalledTimes(1);
+    send({ type: "AgentTurn", turn_id: 201 });
+    await vi.advanceTimersByTimeAsync(200);
+    await flush();
+    slow.resolve(null);
+    await flush();
+    await vi.advanceTimersByTimeAsync(200);
+    await flush();
+    const reads = api.agentHistoryList.mock.calls.length;
+    await scrollEarlier();
+    await scrollEarlier();
+    expect(api.agentHistoryList.mock.calls.slice(reads).some(([query]) => query?.before_id !== undefined)).toBe(true);
+    expect(document.querySelector<HTMLElement>(".ra-older")?.hidden ?? true).toBe(true);
+  });
 });
 
 const shownIds = (): number[] => [...document.querySelectorAll<HTMLElement>(".tn[data-id]")].map((line) => Number(line.dataset.id));

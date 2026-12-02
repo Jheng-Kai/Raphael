@@ -28,6 +28,84 @@ async def test_owner_input_reaches_the_next_step_without_cancelling_the_tool(mak
                for m in client.chat_calls[-1]["messages"])
 
 
+async def test_messages_said_while_the_turn_starts_reach_its_first_model_call(make_rig, client, monkeypatch):
+    rig = make_rig()
+    starting, release = asyncio.Event(), asyncio.Event()
+    narrated = rig.service._narrated
+
+    async def held(ask, *args, **kwargs):
+        if ask.text == "Start the report":
+            starting.set()
+            await release.wait()
+        return await narrated(ask, *args, **kwargs)
+
+    monkeypatch.setattr(rig.service, "_narrated", held)
+    client.chats = [chat("Report with both conditions")]
+    first = asyncio.create_task(typed(rig, "Start the report"))
+    await asyncio.wait_for(starting.wait(), 2)
+    second = await asyncio.wait_for(typed(rig, "Use the 2026 numbers"), .5)
+    third = await asyncio.wait_for(typed(rig, "Keep it short"), .5)
+    release.set()
+    assert (await first)["text"] == "Report with both conditions"
+    await until(lambda: not rig.service._drains)
+    assert len(client.chat_calls) == 1
+    said = [m["content"] for m in client.chat_calls[0]["messages"] if m["role"] == "user"]
+    assert said[-2:] == ["Use the 2026 numbers", "Keep it short"]
+    for message in (second, third):
+        row = rig.service._inbox.get(message["turn_id"])
+        assert (row["state"], row["outcome"]) == ("terminal", "steered")
+        assert rig.service.turn(message["turn_id"]).route == "owner_input"
+
+
+async def test_a_steered_message_is_read_back_inside_the_turn_it_joined_before_its_answer(make_rig, client):
+    rig = make_rig()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow(**kwargs):
+        started.set()
+        await release.wait()
+        return chat("Checking", ("local_time", {}))
+
+    client.chats = [slow, chat("Report for 2026"), chat("Next answer")]
+    first = asyncio.create_task(typed(rig, "Write the report"))
+    await asyncio.wait_for(started.wait(), 2)
+    assert (await typed(rig, "Use the 2026 numbers"))["steered"]
+    release.set()
+    await first
+    await typed(rig, "What comes next?")
+    [prompt] = [m["content"] for m in client.chat_calls[-1]["messages"]
+                if m["role"] == "user" and "Write the report" in str(m["content"])]
+    assert "owner: Write the report\nowner: Use the 2026 numbers\nRaphael: " in prompt
+    assert prompt.count("Use the 2026 numbers") == 1
+
+
+async def test_a_file_waits_for_its_own_turn_and_words_typed_behind_it_join_that_turn_at_its_first_step(make_rig, client):
+    from raphael_core.services.attachments import Attachment
+    rig = make_rig()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow(**kwargs):
+        started.set()
+        await release.wait()
+        return chat("Report done")
+
+    client.chats = [slow, chat("File read for 2026")]
+    first = asyncio.create_task(typed(rig, "Write the report"))
+    await asyncio.wait_for(started.wait(), 2)
+    filed = await asyncio.wait_for(rig.service.ask("file", "Read the attached file", "en", "app",
+                                                   attachments=[Attachment("sample.txt", "text/plain", b"example")]), .5)
+    behind = await asyncio.wait_for(typed(rig, "Use the 2026 numbers"), .5)
+    assert filed["status"] == behind["status"] == "queued"
+    release.set()
+    assert (await first)["text"] == "Report done"
+    await until(lambda: len(client.chat_calls) == 2 and not rig.service._drains)
+    assert "Use the 2026 numbers" not in str(client.chat_calls[0]["messages"])
+    said = str(client.chat_calls[1]["messages"])
+    assert said.index("Read the attached file") < said.index("Use the 2026 numbers")
+    assert rig.service._inbox.get(filed["turn_id"])["outcome"] == "completed"
+    assert rig.service._inbox.get(behind["turn_id"])["outcome"] == "steered"
+
+
 async def test_input_after_the_loop_finishes_starts_a_new_turn(make_rig, client):
     rig = make_rig()
     client.chats = [chat("First answer"), chat("Second answer")]
@@ -37,7 +115,7 @@ async def test_input_after_the_loop_finishes_starts_a_new_turn(make_rig, client)
     assert result["text"] == "Second answer"
 
 
-async def test_input_during_the_final_model_reply_is_not_lost(make_rig, client):
+async def test_input_during_the_final_model_reply_is_not_lost_and_the_answer_already_written_is_shown(make_rig, client):
     rig = make_rig()
     started, release = asyncio.Event(), asyncio.Event()
 
@@ -51,8 +129,11 @@ async def test_input_during_the_final_model_reply_is_not_lost(make_rig, client):
     await asyncio.wait_for(started.wait(), 2)
     assert (await typed(rig, "The final condition"))["steered"]
     release.set()
-    assert (await first)["text"] == "Answer including the addition"
+    result = await first
+    assert result["text"] == "Answer including the addition"
     assert client.chat_calls[-1]["messages"][-1] == {"role": "user", "content": "The final condition"}
+    shown = [m["text"] for m in rig.history.messages([result["turn_id"]])[result["turn_id"]] if m["kind"] == "reply"]
+    assert len(shown) == 2 and "The old answer" in shown[0] and "Answer including the addition" in shown[1]
 
 
 async def test_a_running_tool_finishes_once_before_owner_input_reaches_the_model(make_rig, client, monkeypatch):

@@ -1,5 +1,21 @@
 # Conversation
 
+## Questions and cards after a quick press, a failed answer or a stop (R-CARD-23, R-CARD-24, R-STOP-05, R-STOP-06, R-AG-38)
+
+- A T3 question is armed 600 ms after it reaches the page (`armsAt` in `pages/agent.ts`). A yes before then is dropped, as the
+  shell's dictation controller drops one before its own `T3_ARMS_AFTER_MS`, and the buttons stay ready. A no always answers.
+- A failed answer lands on the open question's own card: its permission card, else the draft panel only when the question
+  carries drafts, else the ask card. A background permission's failure lands on its inner `.conversation-card`.
+- Stop and Send now answer the question the turn left open in the shell with a no (`declineLeftQuestion`), after the core
+  stopped the turn. The Stop of a recording does not.
+- The Stop of a conversation whose work runs as a worker sends `workerCancel` in a `finally` after `agentStop`, so a failed
+  `agentStop` still ends the worker.
+- An earlier-page read that a newer refresh made stale clears `loadingEarlier`, so the top spinner goes and paging up works.
+
+Offline checks from `app/`: `npx vitest run src/main/pages/agent-cards.test.ts src/main/pages/agent-stop.test.ts
+src/main/pages/agent-page.test.ts src/main/background-questions.test.ts`. On a test build: press yes on a T3 question at once
+and again a moment later; stop a turn that waits at a question and see the shell's question close.
+
 ## Sub-workers a member started (R-DELEGATE-01..04)
 
 A member splits a job with the team tool `delegate_task` (found with `find_tools`, never listed in the default prompt): one piece or a batch of up to eight, each a fresh task of the member with only its goal, the context the member wrote and the member's working folder, on the member's own model or one it names (`claude`, `codex`, `antigravity`, or a model reference the owner connected). It follows the owner's permission mode exactly as the member does: a call that asks is asked at the member's own card in its thread. The member's turn waits (at most 25 minutes) and reads one structured result for each (status, summary, files changed, model, tokens, cost); the owner's Stop ends every one of them. `delegate_parallel` (the owner's setting, 4 places: one for an API model, two for a subscription CLI) bounds how many run at once; the rest queue.
@@ -2384,9 +2400,13 @@ npm run look -- owner-sendnow-order owner-addition owner-addition-answered owner
 
 An owner message in an active private conversation is an ordinary owner bubble and
 enters the same loop as a user-role message at its next step, after the complete
-tool batch. Stop cancels the work. 「立即送出」 lets a queued turn take over. The inbox seals
-atomically at the final reply; a later message starts a new turn. Codex takes the addition
-natively (turn/steer); Claude Code and Antigravity read it with the result of their next
+tool batch, as Claude Code takes a message typed mid-turn. Stop cancels the work. 「立即送出」 lets a queued turn take over. The inbox seals
+atomically at the final reply; a later message starts a new turn that reads that reply. A message
+said while the turn is still starting (`AgentService._narrated` registers the loop before it runs,
+`_take_queued`) is part of its first request. An API brain whose final reply came back with words
+waiting shows that reply first (`NarratedLoop.answered`, the worker's `host.answered`) and goes on.
+Codex takes the addition natively (turn/steer) once its turn has started (the driver's `turn` event;
+words said before it wait in the loop); Claude Code and Antigravity read it with the result of their next
 call to Raphael's tools, or, when no call follows, in the next turn that resumes the
 existing native session (see Durable owner inbox). Background tasks use the same
 inbox inside the worker process, through internal task.steer admission; a typed message's
@@ -2410,6 +2430,10 @@ still under way, a background task, with other turns between. Each message and t
 after it stand in the message's stored arrival position, so that work's answer stands under the
 message, below the turns between, never up in the work's first line (issue 231).
 `owner-addition-older-work` checks that order.
+What the member reads back in later turns keeps the same order: `AgentHistory` gives each turn the
+messages that joined it (`Turn.added`, from inbox rows settled `steered` into it) and leaves a joined message
+out as a turn of its own (`Turn.joined`), so `turn_text` and `owner_lines` show it under the turn's request,
+before its answer (core/tests/agent/test_steering.py::test_a_steered_message_is_read_back_inside_the_turn_it_joined_before_its_answer).
 A colleague's exchange that comes while the work goes on breaks its line the same way, in the same list of the work's
 stretches (see Where an exchange stands in work that goes on, R-EXCHANGE-01).
 R-MSG-ORDER-01 uses stored arrival ids for private and room bubbles, including late Telegram inputs
@@ -3000,11 +3024,32 @@ records), and withdrawing it first removes it from the pending note. A turn that
 makes no further call before it ends leaves the message unread; it then starts the
 next turn in FIFO order, as before.
 
+Every way a text message reaches a member's work goes through `AgentService._queue_ask` with its turn id as the
+ticket (`_hand_words`: `AgentInbox.transfer` moves the queued row to `steering`, and the loop or the background
+task takes it), a quick question and a messaging app's message as much as a typed one; `_joinable` sends them there
+while an owner loop runs or waits on a card, or a background task of that conversation runs or waits. When a turn
+starts, `_take_queued` hands it the text messages queued behind its request, in order, up to the first one with files.
+Files and order (R-QUEUE-08): a message with files never joins running work. It is queued, and text said behind it
+queues behind it (it has an older queued row), so the order they were sent in is the order the model reads them:
+the work running now, then the file's turn, which takes the text behind it at its first step
+(core/tests/agent/test_steering.py::test_a_file_waits_for_its_own_turn_and_words_typed_behind_it_join_that_turn_at_its_first_step,
+core/tests/agent/test_inbox_recovery.py::test_attachment_and_text_behind_it_keep_fifo_order).
+
+R-QUEUE-13: a message typed while the work waits on a permission card is "no, do this instead". After `_hand_words`
+gives the loop the words, `_replace_cards` answers each card that loop waits on no through
+`Confirmations.resolve` (shown `denied`) and continues it with `REPLACED_NOTE` (`_confirm_plugin(replaced=True)`):
+an API loop reads the refusal and then the message; a CLI tool call returns the refusal, and Claude Code or
+Antigravity find the message under it (`OWNER_NOW`), as Codex gets it by turn/steer; a native approval
+(`approve`) carries it in its deny message. A background task waiting on a card holds the words
+(`BackgroundService._hold`, or its CLI loop's steer) and is answered no (`BackgroundService.answer`), so it goes on
+with them as `owner_input`. Only a ticket does this: a harness note leaves the card waiting.
+
 R-QUEUE-10: words handed to running work that its model never read are never left behind, however the work ends:
 answered, failed, stopped, its CLI gone, handed off to a colleague (a Claude Code turn that hands off sets them aside
 unread, `OwnerInput.set_aside`), ended on a question for the owner (the loop parks in the background and is closed), or
 waiting on a card that is refused or runs out (`_drop_followup`). They go back to the front of the inbox in the order
-they were said and are each answered as a turn of their own, before anything queued after them. One step does it,
+they were said and the next turn starts with them (the text after the first joins it at its first step,
+`_take_queued`), before anything queued after them. One step does it,
 `AgentService._release_steering`, wherever the inbox is read (`_claim` before every drain step, every admission,
 「立即送出」, the end of every loop): a steering row stays only while a live loop (its turn running or waiting on a card,
 its input open) still holds it unread. At a safe point the inbox settles the ticket and binds its stored words to
@@ -3032,7 +3077,8 @@ started as its own turn this way too (it never steers). Rooms keep a new exchang
 A message already steered and read, or already started, is not sent again (`sent: false`).
 Known gap: a message handed to a running Claude Code or Antigravity turn but not yet read
 shows as sent, not queued, so it has no 「立即送出」; Stop returns it to the field, and the
-messages with files or behind another queued one wait and offer it. Once that
+messages with files or behind another queued one wait and offer it (text behind a file joins the file's turn when it
+starts, R-QUEUE-08). Once that
 work ends without reading it, it runs at once or waits with 「立即送出」 again (R-QUEUE-10).
 ```powershell
 npm run look -- composer-send-while-working composer-queued composer-queued-withdraw composer-queued-sendnow composer-queued-sendnow-menu composer-queued-stop owner-addition composer-stop-pending composer-stop-pending-result room-send-while-working send-prompt send-prompt-slow --theme both --width 1120,720,1920x1080
@@ -3071,9 +3117,10 @@ Continuation messages retain the IDs, so resumption can restore each settled mes
 stops running with words unread gives them back (`_give_back`: the end of `_carry` and
 `_carry_cli` unless it waits for a yes, `_drop_paused`, `_conclude`), and
 `AgentService._given_back` puts them at the front of their conversation's inbox
-(`_release_steering`) and starts its drain, so each is a turn of its own. A task that waits for
+(`_release_steering`) and starts its drain, so the next turn starts with them. A task that waits for
 the owner's yes keeps them: its CLI loop holds them, and a worker task gets them again as
-`owner_input` in the `task.run` that goes on. Held words never hold the conversation up:
+`owner_input` in the `task.run` that goes on. A message typed while it waits answers the card no (R-QUEUE-13,
+`BackgroundService.steer` over `_waiting_in`), so the task goes on at once with all it holds. Held words never hold the conversation up:
 `AgentInbox.claim(aside=words_held())` runs a message the task could not take meanwhile.
 「立即送出」 takes them back only if the worker releases them. If the worker already took them for a request, the action returns `sent: false` and the worker keeps them. A retract or Stop
 drops them unwaited (`drop_words`). Stop also takes back a native steer still in flight on a background task
@@ -3087,10 +3134,12 @@ Evidence: core/tests/agent/test_background_unread_steering.py (API worker and CL
 task stops, a task waiting for a yes, 「立即送出」, a restart) and core/tests/test_e2e_steering.py
 (a real core and worker process with the fake LLM: the parked `[native-steer:ask]` work goes on
 in the worker once its card is answered; words written to it are answered as their own turn when
-it is stopped, and read there once, surviving a restart, when it is not). Quick questions can still join background work without a ticket.
+it is stopped, and read there once, surviving a restart, when it is not). A quick question joins background work the
+same way, with its own ticket
+(core/tests/agent/test_unread_steering.py::test_a_quick_question_that_joins_running_work_is_ticketed_and_becomes_its_own_turn_when_unread).
 
 R-BATCH-01, quoted passages: every way a message joins running work (`AgentService._queue_ask` handing it to an owner
-loop or to `BackgroundService.steer`, and `_join_running_work`) sends `_steered_words(ask)`: the passage the message
+loop through `_hand_words` or to `BackgroundService.steer`) sends `_steered_words(ask)`: the passage the message
 quotes, framed by `quote_context` as quoted data, then the message. Evidence:
 core/tests/agent/test_send_now.py::test_a_message_said_mid_turn_reaches_the_model_with_the_passage_it_quotes.
 

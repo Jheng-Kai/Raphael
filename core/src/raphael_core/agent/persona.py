@@ -130,6 +130,7 @@ class Phrases:
     computer_confirm_click: str
     computer_confirm_keys: str
     computer_confirm_step: str
+    computer_confirm_open: str
     computer_stopped: str
     computer_handoff: str
     computer_away: str
@@ -221,6 +222,7 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         computer_confirm_click="是否點擊「{target}」？",
         computer_confirm_keys="是否按下 {keys}？",
         computer_confirm_step="是否執行這一步？",
+        computer_confirm_open="是否開啟「{app}」？",
         computer_stopped="已停止。",
         computer_handoff="這一步需要你親自操作。",
         computer_away="操作電腦只能在這台電腦前下達指示。",
@@ -317,6 +319,7 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         computer_confirm_click="Click {target}?",
         computer_confirm_keys="Press {keys}?",
         computer_confirm_step="Take this step?",
+        computer_confirm_open="Open {app}?",
         computer_stopped="Stopped.",
         computer_handoff="This step needs you to do it in person.",
         computer_away="The computer can be operated only from the computer itself.",
@@ -406,6 +409,7 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         computer_confirm_click="「{target}」をクリックしますか？",
         computer_confirm_keys="{keys} を押しますか？",
         computer_confirm_step="この操作を実行しますか？",
+        computer_confirm_open="「{app}」を開きますか？",
         computer_stopped="停止しました。",
         computer_handoff="この手順はご自身で操作してください。",
         computer_away="コンピューターの操作は、そのコンピューターの前でのみ指示できます。",

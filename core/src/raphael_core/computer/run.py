@@ -286,7 +286,7 @@ class ComputerRun:
         gate: ToolGate,
         ledger: Ledger,
         over_budget: Callable[[], bool],
-        open_app: Callable[[str], Awaitable[str | None]],
+        open_app: Callable[[str, Approval | None], Awaitable[str | None]],
         background: str = "",
         limits: RunLimits = RunLimits(),
         clock: Callable[[], float] = time.monotonic,
@@ -756,13 +756,23 @@ class ComputerRun:
         except BridgeError as error:
             self._step("open", None, "error", time.perf_counter(), error.kind)
             return wrap_untrusted(name, f"The app could not be opened ({error.kind}).", ok=False)
-        self._pass_gate(Action(name, {"name": wanted}))
+        action, approval = Action(name, {"name": wanted}), None
+        if self._gate.mode_asks(name, action.args):
+            text = phrase(self.language, "computer_confirm_open", app=words.target(self.language, wanted))
+            try:
+                answer, action = await self._ask(action, text, text)
+            except _Finished:
+                self._step("open", None, "blocked", time.perf_counter(), "denied")
+                raise
+            approval = answer.approval
+        else:
+            self._pass_gate(action)
         self.actions += 1
         self.opens += 1
         self._line("open", app=words.target(self.language, wanted))
         began = time.perf_counter()
         try:
-            opened = await self._until(self._open_app(wanted), ACT_TIMEOUT_S)
+            opened = await self._until(self._open_app(wanted, approval), ACT_TIMEOUT_S)
         except TimeoutError:
             opened = None
         except _Stopped:

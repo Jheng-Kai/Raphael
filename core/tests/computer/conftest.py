@@ -127,7 +127,7 @@ class Clock:
 def make_run(conn, shell):
     def make(model, *, language="zh-TW", limits=RunLimits(), over_budget=lambda: False,
              open_app=None, clock=None, handback=False):  # fmt: skip
-        async def no_app(name):
+        async def no_app(name, approval=None):
             return None
 
         return ComputerRun(

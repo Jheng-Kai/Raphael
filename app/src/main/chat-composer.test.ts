@@ -276,6 +276,26 @@ test("one Escape discards pending transcription and a late result cannot affect 
  }finally{vi.unstubAllGlobals();}
 });
 
+test.each(["starting","transcribing"] as const)("a room that starts working while the owner's voice is %s leaves Send and the voice button working once it is idle again",async phase=>{
+ let grant!:(stream:unknown)=>void;let finish!:(value:{text:string})=>void;
+ Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:vi.fn(()=>phase==="starting"?new Promise(resolve=>{grant=resolve;}):Promise.resolve({getTracks:()=>[{stop(){}}]}))}});
+ vi.stubGlobal("MediaRecorder",class {state="inactive";onstop?:()=>void;start(){this.state="recording";}stop(){this.state="inactive";this.onstop?.();}});
+ vi.stubGlobal("AudioContext",class {decodeAudioData=async()=>({numberOfChannels:1,sampleRate:16000,getChannelData:()=>new Float32Array([0])});close=async()=>{};});
+ api.roomTranscribe.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+ try{
+  const {view}=mount(),voice=view.el.querySelector<HTMLButtonElement>(".cmp-voice")!,send=view.el.querySelector<HTMLButtonElement>(".cmp-send")!;
+  voice.click();await flush();
+  if(phase==="transcribing"){voice.click();await flush();expect(api.roomTranscribe).toHaveBeenCalledOnce();}
+  expect(voice.disabled).toBe(true);
+  view.setTaskState("running");
+  if(phase==="starting")grant({getTracks:()=>[{stop(){}}]});else finish({text:"Late words"});
+  await flush();
+  view.setTaskState("idle");
+  view.input.value="Typed after";view.input.dispatchEvent(new Event("input"));
+  expect(voice.disabled).toBe(false);expect(send.disabled).toBe(false);
+ }finally{vi.unstubAllGlobals();}
+});
+
 const png=(name="shot.png",size=4)=>new File([new Uint8Array(size)],name,{type:"image/png"});
 const paste=(input:HTMLTextAreaElement,files:File[],text="")=>{const event=Object.assign(new Event("paste",{bubbles:true,cancelable:true}),{clipboardData:{files,getData:()=>text}});input.dispatchEvent(event);return event;};
 test("an image pasted into the composer is attached with its picture, and its words stay in the field",async()=>{

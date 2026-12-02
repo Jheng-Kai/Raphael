@@ -34,6 +34,7 @@ async def blocked_cli(make_rig, monkeypatch, tmp_path, brain="codex"):
             calls.append(kwargs)
             try:
                 if len(calls) == 1:
+                    yield Event("turn", "turn-1")
                     started.set()
                     await release.wait()
                 yield Event("final", f"Answer {len(calls)}")
@@ -51,7 +52,7 @@ async def blocked_cli(make_rig, monkeypatch, tmp_path, brain="codex"):
     return rig, first, release, calls
 
 
-async def test_cli_busy_input_is_admitted_immediately_and_answers_a_b_c_in_order(make_rig, monkeypatch, tmp_path):
+async def test_cli_busy_input_is_admitted_immediately_and_starts_the_next_turn_together_in_order(make_rig, monkeypatch, tmp_path):
     rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
     try:
         b = await asyncio.wait_for(typed(rig, "Request B"), QUEUED_ANSWER_S)
@@ -60,24 +61,25 @@ async def test_cli_busy_input_is_admitted_immediately_and_answers_a_b_c_in_order
         assert [t["question"] for t in reversed(await rig.turns())] == ["Request A", "Request B", "Request C"]
         release.set()
         assert (await first)["text"] == "Answer 1"
-        await until(lambda: len(calls) == 3 and not rig.service._drains)
-        assert [t["text"] for t in reversed(await rig.turns())] == ["Answer 1", "Answer 2", "Answer 3"]
-        assert "Request B" in calls[1]["user"] and "Request C" in calls[2]["user"]
+        await until(lambda: len(calls) == 2 and not rig.service._drains)
+        assert rig.service.turn(b["turn_id"]).text == "Answer 2"
+        assert calls[1]["user"].index("Request B") < calls[1]["user"].index("Request C")
+        assert rig.service._inbox.get(c["turn_id"])["outcome"] == "steered"
     finally:
         release.set()
         await asyncio.gather(first, return_exceptions=True)
 
 
-async def test_fifty_messages_have_no_cap_and_drain_in_order(make_rig, monkeypatch, tmp_path):
+async def test_fifty_messages_have_no_cap_and_reach_the_next_turn_in_order(make_rig, monkeypatch, tmp_path):
     rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
     try:
         for n in range(1, 50):
             assert (await asyncio.wait_for(typed(rig, f"Queued request {n:02}"), QUEUED_ANSWER_S))["status"] == "queued"
         release.set()
         await first
-        await until(lambda: len(calls) == 50 and not rig.service._drains, timeout=60)
-        for n, call in enumerate(calls[1:], 1):
-            assert f"Queued request {n:02}" in call["user"]
+        await until(lambda: len(calls) == 2 and not rig.service._drains, timeout=60)
+        places = [calls[1]["user"].index(f"Queued request {n:02}") for n in range(1, 50)]
+        assert places == sorted(places)
     finally:
         release.set()
         await asyncio.gather(first, return_exceptions=True)
@@ -237,17 +239,17 @@ async def test_a_message_while_background_work_runs_in_its_conversation_joins_th
 
     rig.service._background.steer = steer
     rig.service._background.words_held = lambda: set(held)
+    rig.service._background.joinable = lambda member_id, conversation_id: True
     params = {"session_id": "joining", "text": "Also check the second file", "ui_language": "en", "source": "app"}
     answer = await rig.call("agent.ask", {**params, "destination": "quick"} if quick else params)
     assert answer["steered"] is True
     assert [text for *_, text in joined] == ["Also check the second file"]
-    if not quick:
-        assert rig.service._inbox.get(answer["turn_id"])["state"] == "steering"
-        held.discard(answer["turn_id"])
-        origin = rig.history.add(session_id="work", question="Check the files", route="delegate",
-                                 prefix="", text="", status="running", conversation_id=joined[0][1])
-        rig.service._background.owner_read(answer["turn_id"], 0, origin)
-        assert rig.service._inbox.get(answer["turn_id"])["outcome"] == "steered"
+    assert rig.service._inbox.get(answer["turn_id"])["state"] == "steering"
+    held.discard(answer["turn_id"])
+    origin = rig.history.add(session_id="work", question="Check the files", route="delegate",
+                             prefix="", text="", status="running", conversation_id=joined[0][1])
+    rig.service._background.owner_read(answer["turn_id"], 0, origin)
+    assert rig.service._inbox.get(answer["turn_id"])["outcome"] == "steered"
     assert not rig.service._drains
 
 
@@ -378,7 +380,7 @@ async def test_stop_returns_formal_voice_transcript(make_rig, client):
         await asyncio.gather(request, return_exceptions=True)
 
 
-async def test_platform_words_unread_by_cli_run_in_order_and_reply_to_their_chat(make_rig, monkeypatch, tmp_path):
+async def test_platform_words_unread_by_cli_start_the_next_turn_together_and_reply_to_their_chat(make_rig, monkeypatch, tmp_path):
     rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path, brain="claude")
     delivered = []
     async def report(session, language, reply):
@@ -392,9 +394,9 @@ async def test_platform_words_unread_by_cli_run_in_order_and_reply_to_their_chat
         release.set()
         await first
         await until(lambda: not rig.service._drains)
-        assert len(calls) == 3
-        assert "Second" in calls[1]["user"] and "Third" in calls[2]["user"]
-        assert delivered == [("telegram:42", "Answer 2"), ("telegram:42", "Answer 3")]
+        assert len(calls) == 2
+        assert calls[1]["user"].index("Second") < calls[1]["user"].index("Third")
+        assert delivered == [("telegram:42", "Answer 2")]
     finally:
         release.set()
         await asyncio.gather(first, return_exceptions=True)

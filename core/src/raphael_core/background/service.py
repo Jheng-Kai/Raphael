@@ -531,25 +531,51 @@ class BackgroundService:
             self._history.add_message(task.turn_id, "media", json.dumps(payload, ensure_ascii=False))
             self._changed(task.id, RUNNING)
 
-    async def steer(self, member_id, conversation_id, text, ticket=None, *, harness_note=False):
+    def _running_in(self, member_id, conversation_id):
         for task_id, run in list(self._runs.items()):
             task = self._store.get(task_id)
             origin = self._history.get(task.turn_id) if task and task.turn_id else None
-            if not task or task.state != RUNNING or task.member_id != member_id or task.room_id is not None:
-                continue
-            if origin is None or origin.conversation_id != conversation_id:
-                continue
+            if (task and task.state == RUNNING and task.member_id == member_id and task.room_id is None
+                    and origin is not None and origin.conversation_id == conversation_id):
+                yield run
+
+    def _waiting_in(self, member_id, conversation_id):
+        for paused in list(self._paused.values()):
+            task = self._store.get(paused.task_id)
+            origin = self._history.get(task.turn_id) if task and task.turn_id else None
+            if (paused.answer is None and task and task.member_id == member_id and task.room_id is None
+                    and origin is not None and origin.conversation_id == conversation_id):
+                yield paused
+
+    def joinable(self, member_id, conversation_id):
+        return any(self._running_in(member_id, conversation_id)) or any(self._waiting_in(member_id, conversation_id))
+
+    async def steer(self, member_id, conversation_id, text, ticket=None, *, harness_note=False):
+        for run in self._running_in(member_id, conversation_id):
             if await self._steer_run(run, text, ticket, harness_note=harness_note):
                 return True
+        if ticket is None:
+            return False
+        for paused in self._waiting_in(member_id, conversation_id):
+            if paused.task_id in self._cli_loops:
+                if not await self._steer_run(paused.run, text, ticket):
+                    continue
+            else:
+                self._hold(paused.run, text, ticket)
+            self.answer(paused.task_id, paused.pending.id, False, answerer=OWNER)
+            return True
         return False
+
+    def _hold(self, run, text, ticket):
+        self._handed[ticket] = (run, text)
+        self._withdrawn.pop(ticket, None)
+        run.owner_read = lambda read, task_id=run.task_id: self._owner_read(task_id, read)
+        run.owner_withdrawn = lambda withdrawn: withdrawn in self._withdrawn
 
     async def _steer_run(self, run, text, ticket=None, *, harness_note=False):
         options = {"harness_note": True} if harness_note else {}
         if ticket is not None:
-            self._handed[ticket] = (run, text)
-            self._withdrawn.pop(ticket, None)
-            run.owner_read = lambda read, task_id=run.task_id: self._owner_read(task_id, read)
-            run.owner_withdrawn = lambda withdrawn: withdrawn in self._withdrawn
+            self._hold(run, text, ticket)
         accepted = False
         try:
             loop = self._cli_loops.get(run.task_id)

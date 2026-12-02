@@ -55,12 +55,12 @@ def owner_lines(turns: Sequence[Turn]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(
         line
         for turn in turns if _said_by_owner(turn)
-        for line in turn.question.splitlines() if line.strip()
+        for line in "\n".join([turn.question, *turn.added]).splitlines() if line.strip()
     ))
 
 
 def owner_words(turns: Sequence[Turn]) -> list[tuple[int, str]]:
-    return [(turn.id, labelled_lines("owner", turn.question)) for turn in turns
+    return [(turn.id, labelled_lines("owner", "\n".join([turn.question, *turn.added]))) for turn in turns
             if turn.id is not None and _said_by_owner(turn) and turn.question.strip()]
 
 

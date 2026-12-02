@@ -576,6 +576,8 @@ class Driver:
                                   **({"effort": self.effort} if self.effort else {})}, "turn")
                 elif label == "turn":
                     self.turn = (result.get("turn") or {}).get("id")
+                    if self.turn:
+                        yield Event("turn", self.turn)
             elif "id" in packet and method:
                 if method in ("item/commandExecution/requestApproval", "item/fileChange/requestApproval",
                               "execCommandApproval", "applyPatchApproval"):
@@ -624,6 +626,8 @@ class Driver:
             elif method == "turn/started":
                 self.turn = (params.get("turn") or {}).get("id")
                 self._turn_base = None
+                if self.turn:
+                    yield Event("turn", self.turn)
             elif method == "turn/completed":
                 self._close_steers()
                 turn = params.get("turn") or {}
