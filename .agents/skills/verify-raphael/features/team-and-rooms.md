@@ -99,7 +99,8 @@ Unknown tools, callback recursion and wrong server namespaces are denied. Native
 actions remain denied in speech, including bypass mode, with guidance to hand off private work.
 Private/background tool execution still uses exact owner cards and existing protected-data rules.
 Codex uses its native permission callback; Antigravity permits only configured MCP servers in
-print mode. Neither is offered Claude's approve tool; both keep the same room/private scope.
+print mode, and Cursor only `Mcp(<server>:*)` for them in its own `cli-config.json` (R-CLI-CURSOR-03). None is offered
+Claude's approve tool; all keep the same room/private scope.
 
 CLI termination with observed missing-tool or tool-error evidence is tool_broken with a fixed,
 localized explanation and bounded redacted private details, rather than a no-response retry.
@@ -107,7 +108,7 @@ Bare EOF remains cli_stopped; explicit provider/auth/quota/refusal/network failu
 classification. No new RPC, worker, model, schema or approval engine is introduced.
 
 Offline coverage: core/tests/background/test_room_cli.py (real room, authenticated MCP,
-three CLI brains, owner approve/deny and a synthetic Claude subprocess checking the actual
+four CLI brains, owner approve/deny and a synthetic Claude subprocess checking the actual
 permission-prompt flag), core/tests/agent/test_cli_failure_detail.py and existing CLI/security
 consumers. Report: app/.look/briefs/room-cli-approve-report.md. Synthetic CLI/MCP evidence does
 not establish installed Claude Code, native window or live/provider acceptance.

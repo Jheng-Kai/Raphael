@@ -6,11 +6,13 @@ import re
 import os
 import logging
 import shutil
+import subprocess
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .models import CURSOR_INVOKED
 from .process import Child, PrivateFiles, secure_directory
 from .native_diagnostics import capture as native_capture, directory as native_directory, enabled as native_enabled
 from ..quota import parse_quota
@@ -24,6 +26,17 @@ logger = logging.getLogger(__name__)
 CODEX_SESSION_PREFIX = "raphael-codex-v1:"
 READ_LIMIT_S = 3 * 3600.0
 MCP_TOOL_S = 7200
+CURSOR_DENIED = ["Shell(*)", "Read(**)", "Write(**)", "WebFetch(*)"]
+CURSOR_COMMAND_MAX = 30000
+CURSOR_RULES_MAX = 102400
+CURSOR_REQUEST = "\n\n# Request\n\n"
+CURSOR_CARRIED = "Answer the request in the Request section at the end of your instructions."
+CURSOR_PROJECT = "\n\n# Project\n\nThe project folder of this work is {}."
+
+
+def command_size(arguments) -> int:
+    return max(sum(len(argument) + 3 for argument in arguments),
+               len(subprocess.list2cmdline(arguments).encode("utf-16-le")) // 2)
 
 
 def toml_value(value) -> str:
@@ -299,6 +312,24 @@ class Driver:
                 if session:
                     command += ["--conversation", session]
                 child_cwd = work or child_cwd
+            elif self.name == "cursor":
+                root = Path(cwd or str(files.path))
+                command += ["-p", "--output-format", "stream-json", "--stream-partial-output", "--trust", "--approve-mcps",
+                            "--workspace", str(root / "workspace")]
+                if self.model:
+                    command += ["--model", self.model]
+                if session:
+                    command += ["--resume", session]
+                rules = system + (CURSOR_PROJECT.format(work) if work else "")
+                prompt = user if re.search(r"\s", user) else user + "\n"
+                if command_size([*command, "--", prompt]) > CURSOR_COMMAND_MAX:
+                    rules, prompt = rules + CURSOR_REQUEST + user, CURSOR_CARRIED
+                if len(rules.encode("utf-8")) > CURSOR_RULES_MAX:
+                    raise ValueError("context_overflow")
+                project, config = cursor_home(root, endpoint, token, rules, computer_endpoint=computer_endpoint)
+                command += ["--", prompt]
+                environ.update(CURSOR_CONFIG_DIR=str(config), CURSOR_DATA_DIR=str(config), **CURSOR_INVOKED)
+                child_cwd = str(project)
             else:
                 raise ValueError("unknown_cli")
             if self.name == "codex":
@@ -326,6 +357,13 @@ class Driver:
                 await self.child.send({"event": "user", "message": {"role": "user", "content": user}})
                 self.child.process.stdin.close()
                 async for event in self._antigravity():
+                    if event.kind == "error":
+                        await self.interrupt()
+                        event = self._event("error", event.data)
+                    yield event
+            elif self.name == "cursor":
+                self.child.process.stdin.close()
+                async for event in self._cursor():
                     if event.kind == "error":
                         await self.interrupt()
                         event = self._event("error", event.data)
@@ -360,6 +398,8 @@ class Driver:
                 await files.aclose()
                 if self.name == "gemini":
                     forget_antigravity_server(cwd or str(files.path))
+                elif self.name == "cursor":
+                    forget_servers(Path(cwd or str(files.path)) / "workspace" / ".cursor" / "mcp.json")
 
     async def _read(self):
         line = await asyncio.wait_for(self.child.process.stdout.readline(), READ_LIMIT_S)
@@ -522,6 +562,74 @@ class Driver:
                     yield self._event("error", result.get("error") or "CLI failed")
                 else:
                     yield self._event("final", _antigravity_final(result.get("response") or "", responses, answer, text))
+                return
+
+    async def _cursor(self):
+        pending, segment, held, tools = "", "", None, False
+        while True:
+            try:
+                packet = await self._read()
+            except EOFError:
+                await self.child.kill()
+                said = [line.strip() for line in (self.child.stderr_tail or b"").decode("utf-8", errors="replace").splitlines()
+                        if line.strip()]
+                yield self._event("error", "\n".join(said[-5:]) if said else
+                                  {"kind": "cli_stopped", "message": "CLI process ended before completion"})
+                return
+            kind, subtype = packet.get("type"), packet.get("subtype")
+            if held is not None:
+                if kind == "assistant":
+                    pending, segment = pending + held, segment + held
+                    yield Event("text_delta", held)
+                else:
+                    yield Event("message", pending)
+                    pending = ""
+                held = None
+            if kind == "system" and subtype == "init" and packet.get("session_id"):
+                self.session = packet["session_id"]
+                yield Event("session", self.session)
+            elif kind == "assistant":
+                content = (packet.get("message") or {}).get("content") or []
+                text = "".join(block.get("text", "") for block in content if isinstance(block, dict) and block.get("type") == "text")
+                if packet.get("model_call_id") or "timestamp_ms" not in packet:
+                    if text or pending:
+                        yield Event("message", text or pending, data={"id": packet.get("model_call_id")})
+                    pending = ""
+                elif text and text == pending:
+                    held = text
+                elif text:
+                    pending, segment = pending + text, segment + text
+                    yield Event("text_delta", text)
+            elif kind == "tool_call":
+                call = packet.get("tool_call") if isinstance(packet.get("tool_call"), dict) else {}
+                key, body = next(iter(call.items()), ("toolCall", {}))
+                body = body if isinstance(body, dict) else {}
+                arguments = body.get("args") if isinstance(body.get("args"), dict) else {}
+                mcp = key == "mcpToolCall"
+                name = (arguments.get("toolName") or arguments.get("name") or "tool") if mcp else key.removesuffix("ToolCall")
+                if subtype == "started":
+                    segment, tools = "", True
+                    yield Event("tool_start", data={"id": packet.get("call_id"), "name": name,
+                                                    "server": str(arguments.get("providerIdentifier") or "").split("::")[0]})
+                elif subtype == "completed":
+                    result = body.get("result") if isinstance(body.get("result"), dict) else {}
+                    ok = isinstance(result.get("success"), dict) and not result["success"].get("isError")
+                    if mcp:
+                        self._last_tool_error = None if ok else redact(json.dumps(result or "CLI tool failed", ensure_ascii=False),
+                                                                       secrets=self._diagnostic_secrets, limit=1800)
+                    yield Event("tool_end", data={"id": packet.get("call_id"), "name": name, "ok": ok})
+            elif kind == "retry" and subtype == "starting" and not packet.get("is_resume"):
+                segment = ""
+            elif kind == "result":
+                if packet.get("session_id"):
+                    self.session = packet["session_id"]
+                    yield Event("session", self.session)
+                usage = packet.get("usage")
+                yield Event("usage", data=usage if isinstance(usage, dict) else {})
+                if packet.get("is_error") or subtype != "success":
+                    yield self._event("error", packet.get("result") or "CLI failed")
+                else:
+                    yield self._event("final", segment if segment or tools else packet.get("result") or "")
                 return
 
     async def _rpc(self, user, system, endpoint, token, session, permission, image_paths=(), *, fresh_context=None, image_labels=()):
@@ -715,10 +823,35 @@ def antigravity_home(workspace, endpoint, token, system, *, computer_endpoint=No
     return home
 
 
-def forget_antigravity_server(workspace):
+def forget_servers(path):
     try:
-        path = Path(workspace) / "home" / ".gemini" / "config" / "mcp_config.json"
         if path.exists():
             path.write_text(json.dumps({"mcpServers": {}}), encoding="utf-8")
     except OSError:
         pass
+
+
+def forget_antigravity_server(workspace):
+    forget_servers(Path(workspace) / "home" / ".gemini" / "config" / "mcp_config.json")
+
+
+def cursor_home(workspace, endpoint, token, rules, *, computer_endpoint=None):
+    root = Path(workspace)
+    project, config = root / "workspace", root / "config"
+    (project / ".cursor").mkdir(parents=True, exist_ok=True)
+    config.mkdir(parents=True, exist_ok=True)
+    server = {"url": endpoint, "headers": {"Authorization": f"Bearer {token}"}}
+    servers = {"raphael": server, **({"computer": {**server, "url": computer_endpoint}} if computer_endpoint else {})}
+    (project / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+    path = config / "cli-config.json"
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        settings = {}
+    settings = settings if isinstance(settings, dict) else {}
+    sandbox = settings.get("sandbox") if isinstance(settings.get("sandbox"), dict) else {}
+    settings.update(permissions={"allow": [f"Mcp({name}:*)" for name in servers], "deny": CURSOR_DENIED},
+                    approvalMode="allowlist", autoAcceptWebSearch=False, sandbox={**sandbox, "readBoundary": "workspace"})
+    path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    (project / "AGENTS.md").write_text(rules, encoding="utf-8", newline="")
+    return project, config

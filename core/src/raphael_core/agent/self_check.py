@@ -115,7 +115,7 @@ REFERENCES = {
     "members/template_cards.py": ("members.template_card", "members.template_card_export", "members.template_card_publish",
                                   "members.template_card_share", "members.template_card_unshare"),
     "integrations/vault.py": ("keychain", "secret_name"),
-    "agent/cli/discovery.py": ("logged_in", "codex", "claude", "gemini"),
+    "agent/cli/discovery.py": ("logged_in", "codex", "claude", "gemini", "cursor"),
     "agent/quota.py": ("credit_state", "allowances"),
     "setup_facts.py": ("DOCKER_DOWNLOAD", "docker_missing", "docker_stopped", "unreachable", "voice_detector_ready",
                        "local_model_ready", "ffmpeg"),
@@ -162,7 +162,8 @@ def _presence(read):
         return None
 
 
-_PROVIDER_NAMES = {"codex": "Codex", "claude": "Claude", "gemini": "Antigravity", "chatgpt": "ChatGPT", "openrouter": "OpenRouter"}
+_PROVIDER_NAMES = {"codex": "Codex", "claude": "Claude", "gemini": "Antigravity", "cursor": "Cursor", "chatgpt": "ChatGPT",
+                   "openrouter": "OpenRouter"}
 _SUBSCRIPTIONS = ("codex", "claude", "gemini")
 QUOTA_RULE = ("Say that a quota or usage limit is used up only for a provider whose state here is used_up, and say until "
               "when from used_up_until (epoch seconds). not_reported means nobody has read it: say it is not known. A member's "
@@ -282,7 +283,7 @@ def snapshot(service, ask):
     blocked = {row["provider"]: dict(row) for row in service._conn.execute(
         "SELECT provider,reset_at_ms FROM subscription_quotas WHERE reset_at_ms IS NULL OR reset_at_ms>?",
         (service.quotas.now_ms(),))}
-    for name in ("codex", "claude", "gemini"):
+    for name in ("codex", "claude", "gemini", "cursor"):
         installed = bool(service._cli_brains.command(name))
         signed_in = service._cli_brains.logged_in(name) if installed else False
         brains.append({"id": name, "installed": installed, "signed_in": signed_in,

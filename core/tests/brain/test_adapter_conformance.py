@@ -31,7 +31,7 @@ STORY = [("said", SAID), ("call",), ("final", ANSWER)]
 TOTAL = Usage(input=110, cache_read=150, cache_write=50, output=28)
 
 API = ["openrouter", "compatible", "vertex", "anthropic", "bedrock", "plan"]
-CLI = ["claude", "codex", "antigravity"]
+CLI = ["claude", "codex", "antigravity", "cursor"]
 
 
 def chat_round(number):
@@ -218,6 +218,24 @@ step(step_type="agent_response", state="DONE", text=F["answer"],
 send({"event": "result", "result": {"conversation_id": "c1", "status": "SUCCESS", "response": F["said"] + "\\n" + F["answer"],
       "usage": {"input_tokens": 160, "cache_read_tokens": 150, "output_tokens": 28, "thinking_tokens": 0}}})
 """,
+    "cursor": """
+def say(text, **fields):
+    send({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]},
+          "session_id": "s1", **fields})
+def tool(subtype, **result):
+    call = {"args": F["arguments"], "toolCallId": "call_1", "providerIdentifier": "raphael::mcpScope:project", "toolName": F["call"]}
+    send({"type": "tool_call", "subtype": subtype, "call_id": "call_1", "tool_call": {"mcpToolCall": {"args": call, **result}},
+          "session_id": "s1", "timestamp_ms": 1})
+send({"type": "system", "subtype": "init", "session_id": "s1"})
+say(F["said"], timestamp_ms=1)
+say(F["said"], model_call_id="m1", timestamp_ms=2)
+tool("started")
+tool("completed", result={"success": {"content": [{"text": {"text": F["result"]}}], "isError": False}})
+say(F["answer"], timestamp_ms=3)
+say(F["answer"])
+send({"type": "result", "subtype": "success", "is_error": False, "result": F["said"] + F["answer"], "session_id": "s1",
+      "usage": {"inputTokens": 110, "cacheReadTokens": 150, "cacheWriteTokens": 50, "outputTokens": 28}})
+""",
 }
 
 
@@ -334,7 +352,7 @@ async def test_every_adapter_tells_a_call_its_result_and_an_answer_the_same_way(
 
 
 @pytest.mark.parametrize("kind", [
-    *API, "claude", "codex",
+    *API, "claude", "codex", "cursor",
     pytest.param("antigravity", marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "Antigravity's result reports input, cached and output tokens and no count of the input written to the cache,"
         " so its cache writes are counted as full-price input")))])

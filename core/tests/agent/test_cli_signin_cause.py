@@ -31,6 +31,8 @@ SIGNED_OUT = [
     ("codex", "Not logged in. Run `codex login` to sign in."),
     ("gemini", "You are not signed in."),
     ("gemini", "error getting token source: You are not logged into Antigravity."),
+    ("cursor", "Error: Authentication required. Please run 'cursor-agent login' first, or set CURSOR_API_KEY environment variable."),
+    ("cursor", "Error: Authentication required. Run 'cursor-agent login', pass --api-key/--auth-token, or set CURSOR_API_KEY/CURSOR_AUTH_TOKEN."),
 ]
 OTHER = [
     ("claude", {"error": "Prompt is too long"}, "context_overflow"),
@@ -38,6 +40,7 @@ OTHER = [
     ("claude", {"error": "API Error: 529 Overloaded"}, "overloaded"),
     ("codex", "stream error: connection reset", "network"),
     ("gemini", "request timed out", "timeout"),
+    ("cursor", "[resource_exhausted] You've hit your usage limit for this plan.", "usage_limit"),
     ("claude", {"error": "CLI exited with code 1"}, "unknown"),
 ]
 

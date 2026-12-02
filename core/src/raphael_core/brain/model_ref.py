@@ -19,7 +19,7 @@ def short_name(reference: str) -> str:
     return reference.split("?", 1)[0].rsplit(":", 1)[-1].rsplit("/", 1)[-1]
 
 
-CLI_NAMES = {"claude": "Claude Code", "codex": "Codex CLI", "gemini": "Antigravity"}
+CLI_NAMES = {"claude": "Claude Code", "codex": "Codex CLI", "gemini": "Antigravity", "cursor": "Cursor"}
 
 
 def cli_name(reference: str | None) -> str | None:

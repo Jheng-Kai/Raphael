@@ -844,7 +844,7 @@ async def test_disconnect_purges_raphael_credentials_hides_models_and_reconnects
     brains._models["gemini"] = [{"id": "cli:gemini:pro", "name": "Gemini Pro", "is_default": True}]
 
     try:
-        before = {c["id"]: c for c in (await brains.list())["clis"]}
+        before = {c["id"]: c for c in (await brains.list())["clis"] if c["id"] != "cursor"}
         assert all(c["available"] and not c["disconnected"] and c["models"] for c in before.values())
 
         for name in ("codex", "claude", "gemini"):
@@ -858,7 +858,7 @@ async def test_disconnect_purges_raphael_credentials_hides_models_and_reconnects
         assert codex_cred.read_text(encoding="utf-8") == "user-codex"
         assert gemini_cred.read_text(encoding="utf-8") == "user-gemini"
 
-        after = {c["id"]: c for c in (await brains.list())["clis"]}
+        after = {c["id"]: c for c in (await brains.list())["clis"] if c["id"] != "cursor"}
         assert all(c["logged_in"] is True and c["disconnected"] is True and c["available"] is False and c["models"] == [] for c in after.values())
         assert ("brains.changed", {}) in events
 

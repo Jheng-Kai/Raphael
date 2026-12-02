@@ -108,6 +108,12 @@ def antigravity(usage) -> Usage:
                  output=_count(usage, "output_tokens"), reasoning=_count(usage, "thinking_tokens"))
 
 
+def cursor(usage) -> Usage:
+    return Usage(input=_count(usage, "inputTokens"), cache_read=_count(usage, "cacheReadTokens"),
+                 cache_write=_count(usage, "cacheWriteTokens"), output=_count(usage, "outputTokens"),
+                 reasoning=_count(usage, "reasoningTokens"))
+
+
 def claude_code_model(entry) -> Usage:
     return Usage(input=_count(entry, "inputTokens"), cache_read=_count(entry, "cacheReadInputTokens"),
                  cache_write=_count(entry, "cacheCreationInputTokens"), output=_count(entry, "outputTokens"),

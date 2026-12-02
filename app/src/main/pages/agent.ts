@@ -340,7 +340,7 @@ export function createAgent(app: AppContext, places?: {
   let quotas: { provider: string; reset_at_ms: number | null }[] = [];
   let quotaTimer: ReturnType<typeof setTimeout> | undefined;
   let signinLost: { cli: CliBrainId; name: string; cause: "expired" | "signed_out" }[] = [];
-  const SIGNIN_KEYS: Record<CliBrainId, number> = { claude: -1, codex: -2, gemini: -3 };
+  const SIGNIN_KEYS: Record<CliBrainId, number> = { claude: -1, codex: -2, gemini: -3, cursor: -4 };
   const conversationId = (): number | undefined => chosenConversations.get(memberId());
   function statusConversationOpened(): void {
     if (!visible || roomPane.active || members.settings.isOpen() || pagesHost.shown()) return;
@@ -2675,7 +2675,7 @@ export function createAgent(app: AppContext, places?: {
       case "cli-signin-cancel":
       case "cli-install": {
         const turnId = Number(act.closest<HTMLElement>(".tn[data-id]")?.dataset.id), cli = act.dataset.cli as CliBrainId;
-        if (!Number.isSafeInteger(turnId) || !["claude", "codex", "gemini"].includes(cli)) break;
+        if (!Number.isSafeInteger(turnId) || !["claude", "codex", "gemini", "cursor"].includes(cli)) break;
         if (act.dataset.act === "cli-install") void signin.install(cli);
         else if (act.dataset.act === "cli-signin") void signin.start(turnId, cli);
         else void signin.cancel(turnId, cli);

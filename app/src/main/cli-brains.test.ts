@@ -10,6 +10,7 @@ const CLIS = [
   { id: "claude" as const, name: "Claude Code", disconnected: false, installed: true, logged_in: true, available: true, version: "2.1.69 (Claude Code)", login_command: "claude auth login", models: [{ id: "cli:claude", name: "CLI default" }, { id: "cli:claude:sonnet", name: "sonnet" }] },
   { id: "codex" as const, name: "Codex CLI", disconnected: false, installed: true, logged_in: false, available: false, login_command: "codex login", models: [] },
   { id: "gemini" as const, name: "Antigravity", disconnected: false, installed: false, logged_in: false, available: false, login_command: "agy", models: [] },
+  { id: "cursor" as const, name: "Cursor", disconnected: false, installed: false, logged_in: false, available: false, login_command: "cursor-agent login", models: [] },
 ];
 afterEach(() => { closeMenu(); vi.useRealTimers(); vi.clearAllMocks(); document.body.innerHTML = ""; });
 test("detection follows notifications and polls only while Settings is open; unknown auth is not ready", async () => {
@@ -31,7 +32,7 @@ test("subscription cards show readiness and only their applicable action; login 
   const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()); } });
   await controller.load();
   const cards = root.querySelectorAll(".cli-card:not([data-chatgpt-card])");
-  expect(cards).toHaveLength(3);
+  expect(cards).toHaveLength(4);
   expect(cards[0].textContent).toContain("已登入 · v2.1.69");
   const unplug = cards[0].querySelector<HTMLElement>('[data-cli-disconnect="claude"]')!;
   expect(unplug.getAttribute("aria-label")).toBe("中斷連線 Claude Code");
@@ -43,6 +44,23 @@ test("subscription cards show readiness and only their applicable action; login 
   expect(api.brainsCliLogin).toHaveBeenCalledWith("codex");
   await controller.click(cards[2].querySelector("button")!);
   expect(api.openExternalUrl).toHaveBeenCalledWith("https://antigravity.google/download");
+});
+
+test("Cursor is a fourth subscription card with a plain mark, its own install page and its models' makers", async () => {
+  api.brainsCli.mockResolvedValue({ clis: CLIS });
+  const root = document.createElement("div"); document.body.append(root);
+  const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()); } });
+  await controller.load();
+  const card = root.querySelectorAll(".cli-card:not([data-chatgpt-card])")[3];
+  expect(card.querySelector(".nm")?.textContent).toBe("Cursor");
+  expect(card.querySelector(".ic svg")?.getAttribute("class")).toBe("logo logo-generic");
+  expect(card.textContent).toContain("未安裝");
+  await controller.click(card.querySelector('[data-cli="cursor"]')!);
+  expect(api.openExternalUrl).toHaveBeenCalledWith("https://cursor.com/cli");
+  const cursor = { ...CLIS[3], installed: true, logged_in: true, available: true,
+    models: [{ id: "cli:cursor:sonnet-4.5", name: "Claude 4.5 Sonnet", provider: "Anthropic" }, { id: "cli:cursor:auto", name: "Auto" }] };
+  expect(cliModels([cursor]).map((m) => [m.id, m.provider, m.provider_id])).toEqual([
+    ["cli:cursor:sonnet-4.5", "Anthropic", "cli:cursor"], ["cli:cursor:auto", "Cursor", "cli:cursor"]]);
 });
 
 test("the unplug asks in the red dialog, disconnects once on confirmation, and the card connects again", async () => {

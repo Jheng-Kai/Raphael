@@ -23,7 +23,7 @@ from ..answers import MESSAGE_RULES, message_parts, parse_reply, public_reply, p
 from ..conversations import Conversations
 from ..failure import AgentFailure
 from ..mcp_server import RaphaelMcp
-from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, claude_code_rows, codex as codex_usage, antigravity as antigravity_usage, less, most, price_weight, spread
+from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, claude_code_rows, codex as codex_usage, antigravity as antigravity_usage, cursor as cursor_usage, less, most, price_weight, spread
 from ...worker.makeup import prompt_parts
 from ...brain.reasoning import split_notes, split_reasoning
 from ...brain.textnorm import public_line
@@ -1124,6 +1124,8 @@ class CliLoop:
             rows = []
         elif name == "codex":
             rows = [(main, Usage.from_dict(usage.get("meter")) or codex_usage(usage), {"grain": "turn"})]
+        elif name == "cursor":
+            rows = [(main, cursor_usage(usage), {"grain": "turn"})]
         else:
             rows = [(main, antigravity_usage(usage), {"grain": "turn", "window": self._context_window})]
         rows = sorted(((model, row, fields) for model, row, fields in rows if row), key=lambda item: item[0] == main)

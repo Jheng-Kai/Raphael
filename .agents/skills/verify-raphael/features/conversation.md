@@ -945,6 +945,9 @@ installed but not signed in has its credential stamp looked at every 3 s, and a 
 (R-CLI-SIGNIN-09, core tests; live: `codex logout`, then `codex login` in a terminal, with Settings open: 0.5 s on a Mac
 with Codex 0.167.0). An agy sign-in kept in agy's own file (`antigravity-oauth-token` under its Gemini folder) is not
 watched and, with a run's private `--gemini_dir`, reads 未登入 (unverified with a real sign-in).
+Cursor signs in with `cursor-agent login`, and whether it is signed in is what `cursor-agent status --format json` says,
+asked once per change of its `auth.json` stamp (R-CLI-CURSOR-02, core tests only, no scene; unverified with a real
+sign-in).
 While the window is open the reply says to finish there beside 「取消」; a window closed first says 「沒有完成登入」 and keeps
 the button; a finished sign-in says 「已登入，正在重新送出」 and sends the question again once (the reply's own 重新產生
 path), only while that reply is the newest answer. An API model's refused key shows the provider's 開啟設定 and no sign-in
@@ -1107,7 +1110,8 @@ one short opening, an answer that opens with the result and keeps to what the ow
 file or page, and a second message only for a separate question or exercise. Tests: `tests/agent/test_live_replies.py`.
 Antigravity's final reply uses the response step after the last tool, so the turn's aggregated
 result does not replay its progress. The offline protocol regression is in
-`core/tests/agent/test_cli_brains.py`.
+`core/tests/agent/test_cli_brains.py`. Cursor's answer is likewise the words after its last tool call; its partial
+words stream as deltas and each finished reply is one message (R-CLI-CURSOR-04, `core/tests/agent/test_cli_cursor.py`).
 Judge it from a real database by counts only, never text: messages per turn, the share of turns with
 three or more, and the share opening with process words, per brain family (Claude Code, Codex, API).
 
@@ -1906,7 +1910,7 @@ never a piece of a call); the call is never made, the model is asked again, and 
 the words said once, ending with the ellipsis mark, before the failure (`NarratedLoop._keep_cut`; `test_cut_stream.py`;
 the stored reply is `test_cut_reply_history.py`). One conformance suite
 (R-STREAM-04, `test_adapter_conformance.py`) plays the same conversation (words, one call, its result, the answer,
-usage with cache reads and writes) through every adapter at its HTTP or process boundary, the three CLI brains
+usage with cache reads and writes) through every adapter at its HTTP or process boundary, the four CLI brains
 through their real driver parsers, and compares the story and the counted use; Bedrock counts its cache reads and
 writes, and Antigravity's missing cache-write count is a strict expected failure. Core-only change: no visual scene.
 A conversation continued from Anthropic to the ChatGPT plan's Responses request (`test_anthropic_to_responses_normalizes_retained_items`)
@@ -2523,7 +2527,7 @@ alone outgrow the window; the rest is filled with memory and team sections, the 
 then recent turns, newest first. Covered offline by `core/tests/agent/test_cli_context.py`.
 
 R-CLI-13: a native CLI brain (Claude Code, Codex, Antigravity) of a member with a chosen project starts in it (Codex's thread is told
-it), keeping its private state in the member's private workspace. Core only (no screen changes): `core/tests/agent/test_cli_project_cwd.py`.
+it, and Cursor is told it in the `AGENTS.md` of its private workspace), keeping its private state in the member's private workspace. Core only (no screen changes): `core/tests/agent/test_cli_project_cwd.py`.
 
 R-CLI-11: a subscription CLI waits for one call to our MCP tools as long as the loop gives a call in flight (2 hours:
 Claude Code `MCP_TOOL_TIMEOUT`, Codex `tool_timeout_sec`), not the vendors' 60 s, and each MCP call is recorded under the

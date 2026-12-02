@@ -13,7 +13,7 @@ SUMMARY_MAX = 12_000
 FILES_MAX = 50
 
 CLI_ALIASES = {"claude": "cli:claude", "claude code": "cli:claude", "codex": "cli:codex", "codex cli": "cli:codex",
-               "antigravity": "cli:gemini", "gemini": "cli:gemini"}
+               "antigravity": "cli:gemini", "gemini": "cli:gemini", "cursor": "cli:cursor"}
 
 API_WEIGHT, CLI_WEIGHT = 1, 2
 
@@ -26,7 +26,7 @@ REFUSALS = {
     "cancelled": "Your task was stopped, so it cannot start work; end your reply.",
     "delegate_limit": "You have delegated enough in this reply: wait for what came back, or do the rest yourself.",
     "member_unknown_or_removed": "You are no longer in the team, so nothing can be delegated.",
-    "model_unavailable": "That model is not available: name one as the model menu shows it, or claude, codex or antigravity "
+    "model_unavailable": "That model is not available: name one as the model menu shows it, or claude, codex, antigravity or cursor "
                          "when the owner connected it, or leave model out to use your own.",
 }
 
@@ -45,7 +45,7 @@ def definition() -> dict[str, Any]:
         "context": {"type": "string", "maxLength": CONTEXT_MAX,
                     "description": "Everything it needs that you know: it has not seen this conversation or your memory."},
         "model": {"type": "string", "maxLength": MODEL_MAX,
-                  "description": "Optional: another model than yours, as the model menu names it, or claude, codex or antigravity."}},
+                  "description": "Optional: another model than yours, as the model menu names it, or claude, codex, antigravity or cursor."}},
         "required": ["goal"], "additionalProperties": False}
     return {
         "description": (

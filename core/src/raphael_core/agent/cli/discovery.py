@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import os
 import re
@@ -13,7 +14,8 @@ from pathlib import Path
 from .process import Child, subscription_env
 from .records import workspace_root
 from .terminal_login import TerminalSignIn
-from .models import runnable_model, claude_cli_models, claude_models, codex_models, antigravity_models, find_model
+from .models import (ANSI, CURSOR_INVOKED, runnable_model, claude_cli_models, claude_models, codex_models, antigravity_models,
+                     cursor_models, find_model)
 from ...brain.model_ref import CLI_NAMES as NAMES
 
 logger = logging.getLogger(__name__)
@@ -74,9 +76,11 @@ def credential_stamp(target=ANTIGRAVITY_CREDENTIAL):
         return None
 
 
-LOGIN = {"claude": "claude auth login", "codex": "codex login", "gemini": "agy"}
-EXECUTABLE = {"claude": "claude", "codex": "codex", "gemini": "agy"}
-MODEL_LISTS = ("claude", "codex", "gemini")
+LOGIN = {"claude": "claude auth login", "codex": "codex login", "gemini": "agy", "cursor": "cursor-agent login"}
+EXECUTABLE = {"claude": "claude", "codex": "codex", "gemini": "agy", "cursor": "cursor-agent"}
+MODEL_LISTS = ("claude", "codex", "gemini", "cursor")
+CURSOR_BUILD = re.compile(r"(\d{4})\.(\d{1,2})\.(\d{1,2})(?:-(\d{2}-\d{2}-\d{2}))?-[a-f0-9]+")
+CURSOR_STATUS_S = 30
 DISCOVERY_TTL_S = 60
 VERSION_CHECK_S = 2
 SIGNIN_LOST_S = 30 * 60
@@ -94,7 +98,7 @@ SIGNIN_ASK_UNTIL_S = 30 * 60
 def brain_ref(value):
     if not isinstance(value, str):
         return None
-    match = re.fullmatch(r"cli:(claude|codex|gemini)(?::([A-Za-z0-9][A-Za-z0-9._/-]{0,199}))?(?:\?effort=(none|minimal|low|medium|high|xhigh|max))?", value)
+    match = re.fullmatch(r"cli:(claude|codex|gemini|cursor)(?::([A-Za-z0-9][A-Za-z0-9._/-]{0,199}))?(?:\?effort=(none|minimal|low|medium|high|xhigh|max))?", value)
     return (match[1], match[2]) if match else None
 
 
@@ -165,16 +169,52 @@ def resolve_command(path, environ=None):
     if not entry.is_file() or not entry.is_relative_to(path.parent):
         raise ValueError("unsupported_shim")
     node = path.parent / "node.exe"
-    path_value = environ.get("PATH", "")
-    if node.is_file():
-        found = str(node)
-    elif sys.platform == "win32":
-        found = _windows_node(path_value) or _registered_windows_node()
-    else:
-        found = shutil.which("node", path=path_value)
+    found = str(node) if node.is_file() else _path_node(environ)
     if not found:
         raise ValueError("node_missing")
     return [found, str(entry)]
+
+
+def _path_node(environ):
+    path_value = environ.get("PATH", "")
+    if sys.platform == "win32":
+        return _windows_node(path_value) or _registered_windows_node()
+    return shutil.which("node", path=path_value)
+
+
+def cursor_command(root, environ):
+    try:
+        builds = [(CURSOR_BUILD.fullmatch(folder.name), folder) for folder in (Path(root) / "versions").iterdir()]
+    except OSError:
+        return None
+    builds = [(match, folder) for match, folder in builds if match and (folder / "index.js").is_file()]
+    if not builds:
+        return None
+    _, latest = max(builds, key=lambda build: (*(int(part) for part in build[0].groups()[:3]), build[0][4] or "", build[1].name))
+    node = next((str(latest / name) for name in ("node.exe", "node") if (latest / name).is_file()), None) or _path_node(environ)
+    return [node, str(latest / "index.js")] if node else None
+
+
+def cursor_verdict(text):
+    said = ANSI.sub("", text or "")
+    start, end = said.find("{"), said.rfind("}")
+    try:
+        value = json.loads(said[start:end + 1]) if 0 <= start < end else None
+    except ValueError:
+        return None
+    if not isinstance(value, dict) or value.get("status") == "error" or not isinstance(value.get("isAuthenticated"), bool):
+        return None
+    return value["isAuthenticated"]
+
+
+def cursor_status(command, environ):
+    try:
+        done = subprocess.run([*command, "status", "--format", "json"], env={**subscription_env(environ), **CURSOR_INVOKED},
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=CURSOR_STATUS_S,
+                              **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return cursor_verdict(done.stdout.decode("utf-8", errors="replace"))
 
 
 def owners_keychain(home):
@@ -202,6 +242,7 @@ class CliBrains:
         self._keychain = keychain if keychain is not None else owners_keychain(home)
         self._credentials = credentials if credentials is not None else owners_credentials(home)
         self._store_seen = {}
+        self._status_seen = {}
         self._verdict = {}
         self._agy_lock = asyncio.Lock()
         self.home = Path.home() if home is None else Path(home)
@@ -252,11 +293,15 @@ class CliBrains:
                 self._commands_cache.pop(identifier, None)
                 self._versions.pop(identifier, None)
                 self._store_seen.pop(identifier, None)
+                self._status_seen.pop(identifier, None)
                 self._discovery_generation[identifier] = self._discovery_generation.get(identifier, 0) + 1
 
     def _find_command(self, name):
         if self.commands is not None:
             return self.commands.get(name)
+        if name == "cursor" and self.environ.get("LOCALAPPDATA"):
+            if found := cursor_command(Path(self.environ["LOCALAPPDATA"]) / "cursor-agent", self.environ):
+                return found
         executable = EXECUTABLE.get(name, name)
         roots = [self.home / ".local" / "bin", self.home / ".bun" / "bin"]
         if sys.platform == "darwin":
@@ -285,9 +330,32 @@ class CliBrains:
             "claude": (claude / ".credentials.json", claude / "credentials.json"),
             "codex": (codex / "auth.json",),
             "gemini": (),
+            "cursor": (self._cursor_auth(),),
         }[name]
 
+    def _cursor_auth(self):
+        if sys.platform == "win32":
+            return Path(self.environ.get("APPDATA") or self.home / "AppData" / "Roaming") / "Cursor" / "auth.json"
+        if sys.platform == "darwin":
+            return self.home / ".cursor" / "auth.json"
+        return Path(self.environ.get("XDG_CONFIG_HOME") or self.home / ".config") / "cursor" / "auth.json"
+
+    def _cursor_signed_in(self):
+        stamp = self._credential_stamp("cursor")
+        if stamp == (None,):
+            return False
+        seen = self._status_seen.get("cursor")
+        if seen is not None and seen[0] == stamp:
+            return seen[1]
+        command = self.command("cursor")
+        verdict = cursor_status(command, self.environ) if command else False
+        if verdict is not None:
+            self._status_seen["cursor"] = (stamp, verdict)
+        return verdict
+
     def logged_in(self, name):
+        if name == "cursor":
+            return self._cursor_signed_in()
         try:
             if any(path.is_file() for path in self._credential_files(name)):
                 return True
@@ -333,6 +401,7 @@ class CliBrains:
             return
         if name == "gemini":
             self._models_at.pop(name, None)
+        self._status_seen.pop(name, None)
         before = self._lost.get(name)
         self._lost[name] = (cause, self._clock(), self._credential_stamp(name))
         if before is None or before[0] != cause:
@@ -601,6 +670,10 @@ class CliBrains:
             elif name == "codex":
                 models = await codex_models(command, self.environ,
                     Path(self.environ.get("CODEX_HOME", self.home / ".codex")) / "config.toml")
+            elif name == "cursor":
+                folder = workspace_root(self.home) / "models" / "cursor"
+                await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=True)
+                models = await cursor_models(command, self.environ, cwd=folder)
             else:
                 models = await self._ask_antigravity(command)
                 if models is None:
@@ -634,6 +707,9 @@ class CliBrains:
         elif name == "gemini":
             root = self.home / ".raphael" / "cli-workspaces"
             paths = list(root.glob("*/*/gemini/home/.gemini/config/mcp_config.json"))
+        elif name == "cursor":
+            root = self.home / ".raphael" / "cli-workspaces"
+            paths = list(root.glob("*/*/cursor/workspace/.cursor/mcp.json"))
         else:
             return
         if not root.resolve().is_relative_to((self.home / ".raphael").absolute()):
@@ -669,7 +745,7 @@ class CliBrains:
             return {"started": False, "reconnected": True}
         if os.name != "nt" and sys.platform != "darwin":
             raise ValueError("cli_missing")
-        arguments = {"claude": ["auth", "login"], "codex": ["login"], "gemini": []}[name]
+        arguments = {"claude": ["auth", "login"], "codex": ["login"], "gemini": [], "cursor": ["login"]}[name]
         start = self._store_seen_item(name) if name == "gemini" else None
         if sys.platform == "darwin":
             process = TerminalSignIn([*command, *arguments])

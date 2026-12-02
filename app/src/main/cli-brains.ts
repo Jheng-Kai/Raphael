@@ -11,6 +11,7 @@ export const CLIS = [
   { id: "claude", name: "Claude Code", mark: "anthropic", install: "https://code.claude.com/docs/en/setup" },
   { id: "codex", name: "Codex", mark: "openai", install: "https://developers.openai.com/codex/cli/" },
   { id: "gemini", name: "Antigravity", mark: "google", install: "https://antigravity.google/download" },
+  { id: "cursor", name: "Cursor", mark: "cursor", install: "https://cursor.com/cli" },
 ] as const;
 export interface CliBrainsView {
   clis: readonly CliBrain[];
@@ -44,7 +45,7 @@ export function cliModels(clis: readonly CliBrain[], availableOnly = true): Cata
   return clis.filter((c) => !availableOnly || c.available).flatMap((c) => {
     const models = c.models.filter((m) => m.id !== `cli:${c.id}`).map((m) => ({ ...m, id: m.id.startsWith(`cli:${c.id}:`) ? m.id : `cli:${c.id}:${m.id}` }));
     return models.map((m) => ({
-      ...m, provider: m.provider ?? { claude: "Anthropic", codex: "OpenAI", gemini: "Google" }[c.id],
+      ...m, provider: m.provider ?? { claude: "Anthropic", codex: "OpenAI", gemini: "Google", cursor: "Cursor" }[c.id],
       provider_id: `cli:${c.id}`, provider_name: `${CLIS.find((known) => known.id === c.id)!.name} ${t("brains.subscription")}`,
       input_per_mtok: null, output_per_mtok: null, per_minute: null, free: false, variable_price: false,
       context_length: null, created_at_ms: null, capabilities: {}, input_modalities: ["text"], roles: { answer: { usable: true, reason: null } },

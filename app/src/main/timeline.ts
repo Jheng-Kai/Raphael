@@ -601,7 +601,7 @@ function usageActionHTML(turn: AgentTurn): string {
 export type SigninPhase = "waiting" | "done" | "stopped";
 
 export function signinOf(turn: AgentTurn): { cli: CliBrainId; cause: NonNullable<NonNullable<AgentTurn["failure"]>["cause"]> } | null {
-  const failure = turn.failure, cli = /^cli:(claude|codex|gemini)$/.exec(failure?.provider ?? "")?.[1] as CliBrainId | undefined;
+  const failure = turn.failure, cli = /^cli:(claude|codex|gemini|cursor)$/.exec(failure?.provider ?? "")?.[1] as CliBrainId | undefined;
   return turn.status === "error" && cli && failure?.cause ? { cli, cause: failure.cause } : null;
 }
 
