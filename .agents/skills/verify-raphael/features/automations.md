@@ -292,7 +292,8 @@ and the time zone. It keeps focus after either action and exposes aria-expanded 
 (`cal.showAllDay` and `common.showLess`) are translated in all fifteen locales. Pressing the strip anywhere toggles the band.
 
 The open band uses `allDayBars(entries, days, Infinity)` to draw every item in the range and keep multi-day bars whole.
-The hours move by the band's growth and keep their height. The calendar scrolls under the sticky day headings. The open state
+The hours move by the band's growth and keep their height. Folding the band again returns to the hour shown before it
+opened. The calendar scrolls under the sticky day headings. The open state
 is keyed to the view and first day of the visible range and resets when that range changes. The month retains its separate
 `.cal-more` button and `overview.moreEvents` count, which opens the selected day with its band expanded.
 
