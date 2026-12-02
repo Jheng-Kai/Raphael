@@ -303,6 +303,12 @@ def _tool_result(call: PlannedCall, outcome: PluginResult) -> ToolResult:
     return ToolResult(_label(call), False, None, outcome.kind or "error", result_class=outcome.result_class)
 
 
+def _attachment_context(result: ToolResult) -> str:
+    data = result.data if result.ok else {"error": result.error}
+    shown = wrap_untrusted("read_attachment", json.dumps(data, ensure_ascii=False), ok=result.ok)
+    return f"\n{shown}\n{result.instruction}" if result.instruction else f"\n{shown}"
+
+
 def _label_of(opening: Opening, decision: RouteDecision, text: str) -> str:
     if opening.kind == "url":
         from urllib.parse import urlparse
@@ -1906,7 +1912,7 @@ class AgentService:
         if route == "delegate":
             return self._hand_over(ask, settings, ledger)
         if route in ("discuss", "chat"):
-            inputs = await self._inputs(ask, ledger)
+            inputs = await self._inputs(ask, ledger, settings.model)
             reply, seen = await self._reply(ask, route, settings, ledger, inputs)
             return self._finish_reply(ask, route, reply, seen, ledger)
         return self._finish(ask, "unclear", "negative", phrase(ask.language, "unclear"), ledger)
@@ -2568,17 +2574,15 @@ class AgentService:
                     images = [(n, a) for n, a in enumerate(ask.attachments, 1) if a.is_image]
                     if images:
                         result = await self._tool(ask, self._tools.look(
-                            [a for _, a in images], ask.text, ledger, numbers=[n for n, _ in images],
+                            [a for _, a in images], ask.text, ledger, numbers=[n for n, _ in images], model=settings.model,
                         ), "read_attachment")
-                        user += "\n" + wrap_untrusted("read_attachment", json.dumps(
-                            result.data if result.ok else {"error": result.error}, ensure_ascii=False,
-                        ), ok=result.ok)
+                        user += _attachment_context(result)
                     for n, a in enumerate(ask.attachments, 1):
                         if is_video(a):
-                            result = await self._tool(ask, self._tools.read_attachment(a, ask.text, ledger, number=n), "read_attachment")
-                            user += "\n" + wrap_untrusted("read_attachment", json.dumps(
-                                result.data if result.ok else {"error": result.error}, ensure_ascii=False,
-                            ), ok=result.ok)
+                            result = await self._tool(ask, self._tools.read_attachment(
+                                a, ask.text, ledger, number=n, model=settings.model, language=ask.language,
+                            ), "read_attachment")
+                            user += _attachment_context(result)
             snapshot = take_snapshot(
                 self._plugins, memory=self._memory is not None, speaker=ask.speaker,
                 team=team_tools_for(self._team, ask.speaker, always=True), max_tier=Tier.T3,
@@ -2737,6 +2741,8 @@ class AgentService:
                             return ToolOutcome(False, "bad_arguments")
                         search_model = api_model(self._settings, settings.model)
                         result = await self._tool(ask, self._tools.web_search(query, search_model, ledger), name)
+                        if not result.ok and (url := (result.data or {}).get("search_url")):
+                            urls.add(url)
                     elif name in ("web_read", "show"):
                         url = args.get("url")
                         if not isinstance(url, str) or not urls.seen(url):
@@ -2767,7 +2773,8 @@ class AgentService:
                         if window is None:
                             return ToolOutcome(False, "bad_arguments", instruction=window_refusal(args))
                         result = await self._tool(ask, self._tools.read_attachment(
-                            attachment, str(args.get("question") or ask.text), ledger, number=number, **window
+                            attachment, str(args.get("question") or ask.text), ledger, number=number,
+                            model=settings.model, language=ask.language, **window
                         ), name)
                     elif name == "history_search":
                         reply = Reply("", "", None, search=str(args.get("query", "")))
@@ -3351,9 +3358,13 @@ class AgentService:
             )
         picking = self._pick_tools(ask, settings, ledger, offer)
         looked_up, inputs, picked = await asyncio.gather(
-            asyncio.gather(*jobs), self._inputs(ask, ledger), picking
+            asyncio.gather(*jobs), self._inputs(ask, ledger, settings.model), picking
         )
         results: list[ToolResult] = [*inputs, *looked_up]
+        if uses("web_read"):
+            for result in looked_up:
+                if not result.ok and (url := (result.data or {}).get("search_url")):
+                    results.append(await self._tool(ask, self._tools.web_read(url), "web_read"))
         if decision.needs_time and uses("local_time"):
             results.append(self._tools.local_time())
         if offer is not None:
@@ -3394,7 +3405,7 @@ class AgentService:
         )
         return result
 
-    async def _inputs(self, ask: _Ask, ledger: Ledger) -> list[ToolResult]:
+    async def _inputs(self, ask: _Ask, ledger: Ledger, model: str) -> list[ToolResult]:
         jobs = []
         if self._tools.services is not None and ask.speaker.uses("web_read"):
             for url in urls_in(ask.text):
@@ -3407,6 +3418,7 @@ class AgentService:
                 ask.text,
                 ledger,
                 numbers=[number for number, _ in images],
+                model=model,
             )
             jobs.append(self._tool(ask, look, "read_attachment"))
         for number, attachment in files:
@@ -3414,7 +3426,9 @@ class AgentService:
                 jobs.append(
                     self._tool(
                         ask,
-                        self._tools.read_attachment(attachment, ask.text, ledger, number=number),
+                        self._tools.read_attachment(
+                            attachment, ask.text, ledger, number=number, model=model, language=ask.language,
+                        ),
                         "read_attachment",
                     )
                 )
@@ -3805,7 +3819,7 @@ class AgentService:
             return True
 
     async def _describe_images(self, ask: _Ask, images: list[Attachment], ledger: Ledger) -> tuple[bool, str, str | None]:
-        found = await self._tools.look(images, ask.text, ledger)
+        found = await self._tools.look(images, ask.text, ledger, model=self._ask_settings(ask).model)
         return found.ok, str((found.data or {}).get("text") or ""), found.error
 
     async def _make_call_result(
@@ -4074,7 +4088,7 @@ class AgentService:
         if item is None:
             return False
         setting = item.setting or ""
-        return (setting.endswith(("_model", "_fallbacks")) or setting in {"quick_effort", "model_favorites"}
+        return (setting.endswith("_model") or setting in {"quick_effort", "model_favorites"}
                 or name in {"member_create", "member_update"} and bool({"model", "effort"} & arguments.keys()))
 
     @staticmethod

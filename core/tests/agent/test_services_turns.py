@@ -128,18 +128,25 @@ async def test_a_search_with_brave_gives_the_answer_its_results_as_untrusted_dat
     assert turn["detail"].endswith("- Weather https://result.example/rain")
 
 
-async def test_a_search_with_a_service_that_has_no_key_fails_and_the_answer_says_so(
-    services_rig, client
+async def test_quick_search_tries_the_results_page_when_the_service_has_no_key(
+    services_rig, client, monkeypatch
 ):
     rig = services_rig
     rig.settings.set("web_search_service", "tavily")
+
+    async def read(address):
+        assert address.startswith("https://html.duckduckgo.com/html/?q=")
+        return "builtin", {"text": "Offline search results."}
+
+    monkeypatch.setattr(rig.hub, "read", read)
     client.decisions.append(decision("answer", search=0.9))
     client.replies.append(spoken("否", "查不到。"))
     await rig.ask("今天的新聞")
-    assert "Settings > Tools > Services > Web search" in client.json_calls[0]["user"]
+    assert "Offline search results." in client.json_calls[0]["user"]
     (turn,) = await rig.turns()
     (step,) = steps(turn, "web_search")
     assert (step["outcome"], step["reason"], step["detail"]) == ("error", "missing_secret", "tavily")
+    assert (step["missing"]["requirement"], step["missing"]["repair"]) == ("key", "search")
 
 
 async def test_the_openrouter_search_is_as_it_was_and_says_so_in_its_step(services_rig, client):
@@ -267,14 +274,21 @@ async def test_twenty_composer_files_are_accepted_together(services_rig, client)
     assert len(turn["attachments"]) == 20
 
 
-async def test_a_vision_model_that_reads_no_images_is_not_asked(services_rig, client, conn):
+async def test_a_model_without_image_or_file_input_gets_no_retry_or_settings_notice(services_rig, client):
+    from raphael_core.brain.openrouter import OpenRouterError
+
     text_only = {"input_modalities": ["text"], "output_modalities": ["text"]}
     services_rig.hub._models = lambda: parse_catalog(edited("openai/gpt-6-luna", architecture=text_only))
+    services_rig.settings.set("vision_model", "@helper:vision")
+    client.texts.append(OpenRouterError(401, "auth", "Fixture"))
     client.decisions.append(decision("chat"))
     client.replies.append(spoken("否", "我看不到圖。"))
     await ask(services_rig, "這是什麼", [wire("a.png", "image/png", PNG)])
-    assert client.text_calls == []
-    assert "Settings > Tools > Services > Images" in client.json_calls[0]["user"]
+    assert [call["model"] for call in client.text_calls] == ["@helper:vision"]
+    assert "one plain sentence" in client.json_calls[0]["user"]
+    assert "Settings" not in client.json_calls[0]["user"].split("read_attachment", 1)[-1]
+    (turn,) = await services_rig.turns()
+    assert "missing" not in steps(turn, "read_attachment")[0]
 
 
 async def test_the_files_go_with_a_task_handed_to_the_background(services_rig, client):
@@ -303,3 +317,64 @@ async def test_ask_takes_the_files_as_a_keyword(services_rig, client):
         "telegram:1", "", "zh-TW", "telegram", attachments=[checked("p.png", "image/png", PNG)]
     )
     assert result["text"] == "一隻狗。"
+
+
+@pytest.mark.parametrize("service", ["auto", "tavily"])
+async def test_search_failure_offers_a_search_page_without_a_missing_card(services_rig, service):
+    from raphael_core.agent.ledger import Ledger
+    from raphael_core.brain.spend import SpendTracker
+
+    rig = services_rig
+    rig.settings.set("web_search_service", service)
+    result = await rig.service._tools.web_search("tea & cakes", "", Ledger(SpendTracker(rig.conn)))
+    assert not result.ok
+    assert result.data["search_url"] == "https://html.duckduckgo.com/html/?q=tea+%26+cakes"
+    assert "web_read" in result.instruction and "browser_open" in result.instruction
+    assert "awake" in result.instruction and "Settings" not in result.instruction
+    if service == "auto":
+        assert "missing" not in result.data
+    else:
+        assert result.data["missing"]["requirement"] == "key"
+
+
+async def test_member_can_read_the_search_page_after_the_helper_fails(services_rig, client, monkeypatch):
+    rig = services_rig
+    url = "https://html.duckduckgo.com/html/?q=tea"
+    requested = []
+
+    async def read(address):
+        requested.append(address)
+        return "builtin", {"text": "Tea results from an offline page."}
+
+    monkeypatch.setattr(rig.hub, "read", read)
+    client.chats = [
+        chat("", ("web_search", {"query": "tea"})),
+        chat("", ("web_read", {"url": url})),
+        chat('{"text":"Tea results from an offline page."}'),
+    ]
+    result = await rig.call("agent.ask", {"session_id": "search", "text": "Find tea", "ui_language": "en", "source": "app"})
+    assert result["text"] == "Tea results from an offline page."
+    assert requested == [url]
+    (turn,) = await rig.turns()
+    (step,) = steps(turn, "web_search")
+    assert "missing" not in step
+
+
+async def test_image_helper_retries_once_and_its_answer_reaches_the_member(services_rig, client):
+    from dataclasses import replace
+    from raphael_core.brain.catalog import IMAGE_INPUT
+    from raphael_core.brain.openrouter import OpenRouterError
+
+    rig = services_rig
+    model = "@member:vision"
+    entry = parse_catalog(RECORDED)[0]
+    rig.hub._models = lambda: [replace(entry, id=model, kind="llm", capabilities=frozenset({IMAGE_INPUT}))]
+    rig.settings.set("vision_model", "@helper:vision")
+    rig.settings.set("quick_model", model)
+    client.decisions.append(decision("chat"))
+    client.texts.extend([OpenRouterError(429, "rate_limit", "Fixture"), found("A dog on a blue rug.")])
+    client.replies.append(spoken("", "A dog on a blue rug."))
+    result = await ask(rig, "Describe this image", [wire("dog.png", "image/png", PNG)], "en")
+    assert result["text"] == "A dog on a blue rug."
+    assert [call["model"] for call in client.text_calls] == ["@helper:vision", model]
+    assert "A dog on a blue rug." in client.json_calls[0]["user"]

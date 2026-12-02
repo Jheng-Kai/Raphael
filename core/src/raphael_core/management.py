@@ -182,8 +182,6 @@ ACTIONS = (
           ("raphael_draft_first", BOOL, "Set Raphael's mail draft preference."),
           *((key, TEXT, "Choose this model only when the owner explicitly requests it; never recover a failure by changing it.")
             for key in ("cleanup_model", "stt_cloud_model", "assistant_model", "router_model", "memory_model", "pdf_model", "vision_model")),
-          *((key, STRINGS, "Edit the model fallback list only when explicitly requested by the owner.")
-            for key in ("agent_fallbacks", "cleanup_fallbacks", "router_fallbacks", "vision_fallbacks", "pdf_fallbacks", "stt_fallbacks", "memory_fallbacks")),
           *((key, TEXT, "Choose the service used by this capability.")
             for key in ("web_search_service", "web_read_service", "pdf_service", "searxng_url")),
           *((key, BOOL, "Enable or disable this shared work capability.")
@@ -193,7 +191,7 @@ ACTIONS = (
 REGISTRY = {item.name: item for item in ACTIONS}
 SETTINGS = {item.setting: item for item in ACTIONS if item.setting}
 SETTINGS_TOOL = row("settings_update", "settings.set",
-                    "Change one listed owner preference with its UI service. Model/effort/fallback/favourite changes require an explicit owner request, never failure recovery. Shortening retention always asks. The value must match the selected key's schema.",
+                    "Change one listed owner preference with its UI service. Model/effort/favourite changes require an explicit owner request, never failure recovery. Shortening retention always asks. The value must match the selected key's schema.",
                     {"key": {"type": "string", "enum": list(SETTINGS),
                              "description": "\n".join(f"{key}: {item.description} Value type: {item.schema['properties']['value']['type']}." for key, item in SETTINGS.items())},
                      "value": {}}, ("key", "value"))
@@ -422,6 +420,8 @@ OWNER_ONLY_SETTINGS = {
                    "Device, login, webhook or native avatar state belongs to the owner."),
     **dict.fromkeys(("stt_engine", "stt_local_model"),
                    "Device dictation configuration is controlled by the owner."),
+    **dict.fromkeys(("stt_service", "stt_model"),
+                   "The owner chooses the service and model that receive audio attachments."),
     **dict.fromkeys(("routine_owner_seen_ms", "routine_run_window"),
                    "Internal routine guard state (owner activity and the run-rate window), never model-editable."),
 }

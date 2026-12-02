@@ -88,7 +88,6 @@ async def test_explicit_local_vision_never_contacts_a_cloud_fallback(setup_regis
     pid = (await registry.add({"kind": "ollama"}))["provider"]["id"]
     reference = f"@{pid}:llava"
     registry.settings.set("vision_model", reference)
-    registry.settings.set("vision_fallbacks", ["acme/remote"])
     seen = []
     async def fail_locally(request):
         seen.append(request.url.host)

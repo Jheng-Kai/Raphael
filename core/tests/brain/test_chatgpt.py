@@ -637,7 +637,6 @@ async def test_unknown_tool_stays_behind_the_shared_gate(rig):
 @pytest.mark.parametrize("streamed", [False, True])
 async def test_failure_kind_reaches_turn_without_fallback_or_secret_text(rig, caplog, code, kind, streamed):
     await rig.sign_in()
-    rig.registry.settings.set("agent_fallbacks", ["unapproved-model"])
     rig.responses = [sse(event="response.failed", code=code) if streamed else
                      httpx.Response(429, json={"error": {"code": code, "message": "secret-provider-text"}})]
     async def forbidden(*args):

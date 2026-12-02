@@ -52,6 +52,15 @@ def _content(content):
             except ValueError:
                 raise OpenRouterError(0, "error", "Invalid Bedrock image") from None
             result.append({"image": {"format": format, "source": {"bytes": encoded}}})
+        elif part.get("type") == "file":
+            header, separator, encoded = part["file"]["file_data"].partition(";base64,")
+            if header != "data:application/pdf" or not separator or not encoded:
+                raise OpenRouterError(0, "unsupported", "Bedrock requires an inline PDF")
+            try:
+                base64.b64decode(encoded, validate=True)
+            except ValueError:
+                raise OpenRouterError(0, "error", "Invalid Bedrock PDF") from None
+            result.append({"document": {"format": "pdf", "name": "document", "source": {"bytes": encoded}}})
         else:
             raise OpenRouterError(0, "unsupported", "Unsupported Bedrock content")
     return result
@@ -172,5 +181,6 @@ class BedrockProvider(CompatibleProvider):
             model = row["modelId"]
             result.append(model_info({"id": model, "name": row.get("modelName", model),
                 "vision": "IMAGE" in row.get("inputModalities", []),
+                "file_input": any(kind in row.get("inputModalities", []) for kind in ("DOCUMENT", "PDF")),
                 "tools": model.startswith(("anthropic.claude-3", "anthropic.claude-sonnet-4", "anthropic.claude-opus-4", "amazon.nova"))}, kind="bedrock"))
         return result

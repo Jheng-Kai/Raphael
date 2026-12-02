@@ -16,6 +16,7 @@ KINDS = frozenset(("no_model", "credits", "usage_limit", "rate_limit", "overload
                    "context_overflow", "payload_too_large", "content_policy"))
 CAUSES = frozenset(("expired", "signed_out", "not_installed"))
 LIMIT_CAUSES = frozenset(("plan_spent", "shared_limit"))
+KEYED_HELPERS = frozenset(("tavily", "brave", "exa", "jina", "firecrawl"))
 TRANSIENT = frozenset(("rate_limit", "overloaded", "server", "network", "timeout", "cli_stopped"))
 RETRY_WAITS = (1.0, 3.0, 8.0)
 PATIENT_WAITS = (30.0, 60.0, 120.0, 300.0)
@@ -268,16 +269,14 @@ def missing_for(kind, tool, detail=None):
         requirement = kind if kind.startswith("chatgpt_") else "provider"
         state = kind.removeprefix("provider_") if kind.startswith("provider_") else "broken"
         return Missing(detail or "provider", requirement, state, "models")
-    if tool == "read_attachment" and detail in ("audio_transcriber", "audio_ffmpeg", "audio_decode"):
-        return Missing("audio", detail, "missing" if detail != "audio_decode" else "broken", None)
-    if tool == "read_attachment" and kind in ("encrypted", "bad_pdf", "no_text"):
-        return Missing("pdf", kind, "broken", "vision" if kind == "no_text" else None)
-    repair = {"web_search": "search", "web_read": "read", "read_attachment": "pdf" if detail == "pdf" else "vision", "computer": "computer"}.get(tool)
-    if not repair or kind not in ("not_configured", "missing_secret", "no_key", "disabled", "vision_unsupported", "unavailable"):
+    if tool in ("web_search", "web_read") and kind in ("missing_secret", "no_key") and detail in KEYED_HELPERS:
+        return Missing(detail, "key", "missing", "search" if tool == "web_search" else "read")
+    if tool != "computer" or kind not in ("not_configured", "missing_secret", "no_key", "disabled", "vision_unsupported", "unavailable"):
         return None
-    resource = detail if detail in ("searxng", "tavily", "brave", "exa", "jina", "firecrawl", "openrouter") else repair
-    requirement = "url" if detail == "searxng" and kind == "not_configured" else "key" if kind in ("missing_secret", "no_key") else "model" if kind == "vision_unsupported" else "installation" if kind == "unavailable" else "setup"
-    return Missing(resource, requirement, "off" if kind == "disabled" else "missing", None if requirement == "installation" else repair)
+    requirement = {"missing_secret": "key", "no_key": "key", "vision_unsupported": "model",
+                   "unavailable": "installation"}.get(kind, "setup")
+    return Missing("computer", requirement, "off" if kind == "disabled" else "missing",
+                   None if requirement == "installation" else "computer")
 
 
 @dataclass(frozen=True)

@@ -567,7 +567,7 @@ async def test_a_search_that_fails_says_which_way_and_costs_nothing(
 ):
     client.texts.append(error)
     result = await tools.web_search("q", "m", ledger)
-    assert (result.ok, result.error, result.data) == (False, kind, None)
+    assert (result.ok, result.error, result.data) == (False, kind, {"search_url": "https://html.duckduckgo.com/html/?q=q"})
     assert ledger.total == 0.0
 
 

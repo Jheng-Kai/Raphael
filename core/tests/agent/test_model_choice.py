@@ -30,6 +30,10 @@ class Provider:
         pass
 
 
+def saved_fallbacks(conn, purpose, models):
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (purpose + "_fallbacks", json.dumps(models)))
+
+
 def routed(conn, monkeypatch, provider):
     keys = MemoryKeyStore()
     keys.set("synthetic-key")
@@ -47,7 +51,7 @@ async def test_timed_out_turn_stays_on_the_chosen_model_and_reports_it(conn, act
     chosen = "openai/owner-chosen-model"
     registry.settings.set("agent_model", chosen)
     if saved:
-        registry.settings.set("agent_fallbacks", ["unasked/backup-one", "unasked/backup-two"])
+        saved_fallbacks(conn, "agent", ["unasked/backup-one", "unasked/backup-two"])
     rig = Rig(conn, router, actions)
     try:
         result = await rig.call("agent.ask", {"session_id": "chosen", "text": "Hello", "ui_language": language, "source": "app"})
@@ -110,7 +114,7 @@ async def test_cleanup_keeps_its_selected_model_when_its_quota_is_spent(conn, mo
 
     provider = Spent()
     registry, router = routed(conn, monkeypatch, provider)
-    registry.settings.set("cleanup_fallbacks", ["saved-backup"])
+    saved_fallbacks(conn, "cleanup", ["saved-backup"])
     with pytest.raises(OpenRouterError):
         await router.for_purpose("cleanup").complete_json(model="chosen", fallbacks=[], timeout_s=60,
             system="s", user="u", schema={}, schema_name="reply", max_tokens=20)
@@ -120,7 +124,7 @@ async def test_cleanup_keeps_its_selected_model_when_its_quota_is_spent(conn, mo
 async def test_cleanup_ignores_saved_fallbacks_and_keeps_the_full_budget(conn, monkeypatch):
     provider = Provider()
     registry, router = routed(conn, monkeypatch, provider)
-    registry.settings.set("cleanup_fallbacks", ["saved-backup"])
+    saved_fallbacks(conn, "cleanup", ["saved-backup"])
     with pytest.raises(OpenRouterError):
         await router.for_purpose("cleanup").complete_json(model="chosen", fallbacks=[], timeout_s=60,
             system="s", user="u", schema={}, schema_name="reply", max_tokens=20)

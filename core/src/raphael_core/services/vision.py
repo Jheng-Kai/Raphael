@@ -61,8 +61,9 @@ def _cost(ledger: Ledger, found: object, system: str, parts: list[dict]) -> None
 
 def _failed(error: OpenRouterError, model: str) -> ServiceError:
     logger.warning("The vision model failed: kind=%s status=%s", error.kind, error.status)
-    kind = "network" if error.kind == "offline" else error.kind
-    return ServiceError(kind if kind in ("auth", "credits", "timeout", "network", "rate_limit") else "http_error", service=model)
+    kind = {"offline": "network", "no_model": "not_configured"}.get(error.kind, error.kind)
+    return ServiceError(kind if kind in ("not_configured", "auth", "credits", "timeout", "network",
+                                         "rate_limit", "vision_unsupported") else "http_error", service=model)
 
 
 class Vision:
@@ -90,16 +91,18 @@ class Vision:
         return True
 
     async def look(
-        self, images: Sequence[Attachment | str], question: str, ledger: Ledger
+        self, images: Sequence[Attachment | str], question: str, ledger: Ledger, *, model: str = ""
     ) -> dict:
-        model, sees = self.model()
-        if sees is False:
-            raise ServiceError("vision_unsupported", service=model)
+        vision = self.for_purpose("vision") if model else self
+        if not model:
+            model, sees = self.model()
+            if sees is False:
+                raise ServiceError("vision_unsupported", service=model)
         parts: list[dict] = [{"type": "text", "text": f"The user's question:\n{question}"}]
         for image in images:
             url = image.data_url() if isinstance(image, Attachment) else image
             parts.append({"type": "image_url", "image_url": {"url": url}})
-        return await self._ask(model, _LOOK_SYSTEM, parts, VISION_TIMEOUT_S, VISION_MAX_TOKENS, ledger)
+        return await vision._ask(model, _LOOK_SYSTEM, parts, VISION_TIMEOUT_S, VISION_MAX_TOKENS, ledger)
 
     async def watch(self, frames: Sequence[Attachment], labels: Sequence[str], question: str, ledger: Ledger) -> dict:
         model, sees = self.model()
@@ -119,8 +122,11 @@ class Vision:
         ]
         return await self._ask(model, _VIDEO_SYSTEM, parts, VIDEO_TIMEOUT_S, VIDEO_MAX_TOKENS, ledger)
 
-    async def read_file(self, document: Attachment, question: str, ledger: Ledger) -> dict:
-        model, _ = self.for_purpose("pdf").model()
+    async def read_file(self, document: Attachment, question: str, ledger: Ledger, *, model: str = "") -> dict:
+        vision = self.for_purpose("vision" if model else "pdf")
+        plugins = None if model else FILE_PLUGINS
+        if not model:
+            model, _ = vision.model()
         parts: list[dict] = [
             {"type": "text", "text": f"The user's question:\n{question}"},
             {
@@ -128,8 +134,8 @@ class Vision:
                 "file": {"filename": "document.pdf", "file_data": document.data_url()},
             },
         ]
-        return await self._ask(
-            model, _FILE_SYSTEM, parts, FILE_TIMEOUT_S, FILE_MAX_TOKENS, ledger, FILE_PLUGINS
+        return await vision._ask(
+            model, _FILE_SYSTEM, parts, FILE_TIMEOUT_S, FILE_MAX_TOKENS, ledger, plugins
         )
 
     async def _ask(
@@ -147,7 +153,7 @@ class Vision:
                 if not self._client.available(model):
                     raise ServiceError("not_configured", service=model)
             found = await asyncio.wait_for(
-                (for_purpose(self._client, "pdf") if plugins else self._client).chat_text(
+                self._client.chat_text(
                     model=model,
                     system=system,
                     user=parts,

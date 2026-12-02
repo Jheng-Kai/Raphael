@@ -23,8 +23,7 @@ def test_steps_never_replace_a_known_cause_with_a_guess(kind):
 
 def test_unknown_is_not_a_missing_key():
     assert missing_for("unknown", "web_search", "tavily") is None
-    assert missing_for("not_configured", "web_search", "searxng").requirement == "url"
-    assert missing_for("disabled", "web_read").state == "off"
+    assert missing_for("disabled", "computer").state == "off"
 
 
 async def test_an_unavailable_provider_never_asks_for_an_openrouter_key(conn, actions):
@@ -41,14 +40,14 @@ async def test_an_unavailable_provider_never_asks_for_an_openrouter_key(conn, ac
         await rig.aclose()
 
 @pytest.mark.parametrize('reason,detail,requirement,repair', [
-    ('no_text', 'pdf', 'no_text', 'vision'),
-    ('encrypted', 'pdf', 'encrypted', None),
-    ('bad_pdf', 'pdf', 'bad_pdf', None),
-    (None, 'audio_ffmpeg', 'audio_ffmpeg', None),
-    (None, 'audio_transcriber', 'audio_transcriber', None),
+    ('no_text', 'pdf', None, None),
+    ('encrypted', 'pdf', None, None),
+    ('bad_pdf', 'pdf', None, None),
+    (None, 'audio_ffmpeg', None, None),
+    (None, 'audio_transcriber', None, None),
     ('provider_broken', 'chatgpt', 'provider', 'models'),
 ])
-def test_repair_metadata_survives_a_stored_step(reason, detail, requirement, repair, conn):
+def test_stored_steps_show_provider_repair_metadata_and_omit_helper_notices(reason, detail, requirement, repair, conn):
     from raphael_core.agent.history import AgentHistory
     from raphael_core.agent.steps import Step
     from raphael_core.agent.service import _step_view
@@ -57,8 +56,11 @@ def test_repair_metadata_survives_a_stored_step(reason, detail, requirement, rep
     turn = history.add(session_id='prerequisite', question='Read', route='answer', source='app', scope='private', prefix='', text='', status='error')
     history.add_steps(turn, [Step('model' if tool == 'provider' else 'tool', tool, None, 'error' if reason else 'ok', 1, reason, detail=detail)])
     (step,) = history.steps([turn])[turn]
-    missing = _step_view(step)['missing']
-    assert missing['requirement'] == requirement and missing['repair'] == repair
+    view = _step_view(step)
+    if requirement is None:
+        assert 'missing' not in view
+    else:
+        assert view['missing']['requirement'] == requirement and view['missing']['repair'] == repair
 
 
 def test_connection_cards_use_the_same_prerequisite_shape():
@@ -66,3 +68,19 @@ def test_connection_cards_use_the_same_prerequisite_shape():
     assert _card_missing('needs_composio_key') == Missing('composio', 'composio_key', 'missing', None)
     assert _card_missing('mcp_unavailable').repair is None
     assert _card_missing('timeout') is None
+
+
+@pytest.mark.parametrize("tool,detail", [("web_search", "searxng"), ("web_read", "firecrawl"),
+                                       ("read_attachment", "pdf"), ("read_attachment", "image")])
+@pytest.mark.parametrize("kind", ["not_configured", "auth", "vision_unsupported",
+                                  "timeout", "no_text", "http_error", "unavailable"])
+def test_a_failed_helper_fallback_has_no_missing_card(tool, detail, kind):
+    assert missing_for(kind, tool, detail) is None
+
+
+@pytest.mark.parametrize("kind", ["missing_secret", "no_key"])
+def test_only_a_key_the_owner_left_out_of_a_chosen_helper_keeps_its_card(kind):
+    assert missing_for(kind, "web_search", "brave") == Missing("brave", "key", "missing", "search")
+    assert missing_for(kind, "web_read", "firecrawl") == Missing("firecrawl", "key", "missing", "read")
+    assert missing_for(kind, "web_search", "searxng") is None
+    assert missing_for(kind, "read_attachment", "pdf") is None

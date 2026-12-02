@@ -1,5 +1,7 @@
 TEXT_BUDGET = 15_000
 _HEAD_SHARE = 0.75
+HELPER_FAILURES = frozenset(("not_configured", "auth", "credits", "timeout", "network", "rate_limit",
+                             "http_error", "vision_unsupported", "missing_secret", "no_key"))
 
 
 class ServiceError(Exception):

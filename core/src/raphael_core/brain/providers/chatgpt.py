@@ -53,6 +53,9 @@ def _input(messages):
                             parts.append({"type": "input_text", "text": part["text"]})
                         elif part.get("type") == "image_url":
                             parts.append({"type": "input_image", "image_url": part["image_url"]["url"]})
+                        elif part.get("type") == "file":
+                            file = part["file"]
+                            parts.append({"type": "input_file", "filename": file["filename"], "file_data": file["file_data"]})
                         else:
                             raise OpenRouterError(0, "unsupported", "Unsupported ChatGPT input")
                     content = parts
