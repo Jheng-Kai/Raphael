@@ -17,6 +17,7 @@ from ..brain.providers.base import ModelProvider
 from ..brain.providers.registry import for_purpose
 from ..clock import wall_clock_ms
 from ..worker.context import is_context_overflow
+from ..worker.makeup import text_parts
 from .terms import estimate_tokens
 from .compression import DEFAULT_THRESHOLD_CAP, PROTECT_LAST_MESSAGES, message_count, summary_budget, threshold_tokens
 
@@ -550,11 +551,15 @@ class Conversation:
                     break
                 logger.info("The conversation's fold was given too much: asking again with less")
         if completion is not None:
+            if getattr(ledger, "conversation_id", 0) is None:
+                ledger.member_id, ledger.conversation_id = self.member_id, self._conversation_id()
             ledger.add(
                 model=completion.model,
                 cost_usd=completion.cost_usd,
                 usage=getattr(completion, "usage", None), prompt_tokens=completion.prompt_tokens,
                 completion_tokens=completion.completion_tokens,
+                job="fold", window=window,
+                prompt=text_parts(_SUMMARY_SYSTEM.format(max_tokens=budget), user),
             )
         if self._clears != clears or self.summary() != summary:
             return False

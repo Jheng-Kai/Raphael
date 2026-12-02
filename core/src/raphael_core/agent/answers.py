@@ -15,6 +15,7 @@ from ..memory.reflection import ACTIONS as MEMORY_ACTIONS
 from ..memory.reflection import TARGETS as MEMORY_TARGETS
 from ..memory.reflection import Edit as MemoryEdit
 from ..memory.store import MemorySnapshot
+from ..worker.makeup import text_parts
 from .attribution import owner_lines
 from .failure import AgentFailure, failure_kind
 from .history import Turn
@@ -32,6 +33,7 @@ from .persona import (
     system_prompt,
 )
 from .speaker import RAPHAEL, Speaker
+from .team import skills_text
 from .tools import DISABLED, ToolResult
 
 logger = logging.getLogger(__name__)
@@ -849,6 +851,7 @@ class Voice:
             usage=getattr(completion, "usage", None), prompt_tokens=completion.prompt_tokens,
             completion_tokens=completion.completion_tokens,
             ms=int((time.perf_counter() - began) * 1000),
+            prompt=text_parts(system, user, sections={"memory": standing[1], "skills": skills_text(roster)}),
         )
         result = parse_reply(completion.data, language, plain=plain)
         result.detail = _with_sources(result.detail, tools, language)

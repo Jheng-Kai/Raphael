@@ -12,6 +12,7 @@ from ..brain.openrouter import OpenRouterError
 from ..brain.providers.base import ModelProvider
 from ..brain.providers.registry import for_purpose
 from ..worker.context import is_context_overflow
+from ..worker.makeup import text_parts
 from .conversation import turn_time
 from .store import MemoryFile
 from .doctrine import DOCTRINE
@@ -266,6 +267,7 @@ class Reflector:
                 cost_usd=completion.cost_usd,
                 usage=getattr(completion, "usage", None), prompt_tokens=completion.prompt_tokens,
                 completion_tokens=completion.completion_tokens,
+                job="reflection", prompt=text_parts(system, user),
             )
             try:
                 return parse_edits(completion.data, require_confidence=True)

@@ -15,6 +15,7 @@ from ..services.attachments import Attachment
 from ..services.file_reader import read_lines
 from ..services.video import is_video
 from ..services.common import ServiceError
+from ..worker.makeup import text_parts
 from .cities import city_key, geocoding_queries
 from .ledger import Ledger
 
@@ -412,6 +413,8 @@ class Tools:
             usage=getattr(found, "usage", None), prompt_tokens=found.prompt_tokens,
             completion_tokens=found.completion_tokens,
             ms=found.latency_ms,
+            job="web_search",
+            prompt=text_parts(_SEARCH_SYSTEM, question),
         )
         data = {"answer": found.text, "sources": found.sources}
         return ToolResult("web_search", True, data, detail="openrouter")

@@ -437,7 +437,8 @@ members.picture members.tool_choices members.unread messages.search messaging.di
 messaging.slack.status messaging.telegram.status messaging.member.status messaging.accounts models.catalog models.local models.status
 providers.kinds providers.list providers.models quota.list rooms.list rooms.messages
 routines.runs routines.template safety.rules.list secrets.status services.status stats.summary
-status.check_openrouter status.get toolsets.list usage.allowances usage.analytics usage.export usage.runs
+status.check_openrouter status.get toolsets.list usage.allowances usage.analytics usage.by_tool usage.context
+usage.export usage.runs
 """.split())
 OWNER_ONLY["routines.webhook"] = "Webhook addresses and secrets are owner-only."
 OWNER_ONLY["agent.confirm"] = "The owner's yes or no to a pending question or permission card."

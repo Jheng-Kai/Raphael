@@ -125,6 +125,15 @@ def delta(now: Usage, before: Usage | None) -> Usage:
     return replace(now, **{name: getattr(now, name) - getattr(before, name) for name in TOKENS}, reported_cost=cost)
 
 
+def most(one: Usage, other: Usage) -> Usage:
+    return Usage(**{name: max(getattr(one, name), getattr(other, name)) for name in TOKENS},
+                 reported_cost=one.reported_cost if other.reported_cost is None else other.reported_cost)
+
+
+def less(total: Usage, part: Usage) -> Usage:
+    return Usage(**{name: getattr(total, name) - getattr(part, name) for name in TOKENS}, reported_cost=total.reported_cost)
+
+
 def claude_code_rows(run_usage, model_usage, marks, *, main_model: str, resumed: bool) -> tuple[list[tuple[str, Usage]], dict]:
     entries = model_usage if isinstance(model_usage, dict) else {}
     marks = marks if isinstance(marks, dict) else {}

@@ -384,6 +384,8 @@ const ALLOWED_METHODS: &[&str] = &[
     "stats.summary",
     "usage.allowances",
     "usage.analytics",
+    "usage.context",
+    "usage.by_tool",
     "messaging.telegram.status",
     "messaging.telegram.connect",
     "messaging.telegram.set_enabled",
@@ -2931,6 +2933,10 @@ mod tests {
         assert!(is_allowed_method("usage.allowances"));
         assert!(is_allowed_method("usage.analytics"));
         assert!(validate_core_call("usage.analytics", &json!({"range": "30d"})).is_ok());
+        assert!(is_allowed_method("usage.context"));
+        assert!(validate_core_call("usage.context", &json!({"conversation_id": 1})).is_ok());
+        assert!(is_allowed_method("usage.by_tool"));
+        assert!(validate_core_call("usage.by_tool", &json!({"range": "7d"})).is_ok());
         assert!(ensure_caller(crate::MAIN_WINDOW, crate::MAIN_WINDOW).is_ok());
         assert!(ensure_caller("overlay", crate::MAIN_WINDOW).is_err());
         assert!(ensure_caller("worker", crate::MAIN_WINDOW).is_err());

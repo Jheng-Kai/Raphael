@@ -1,5 +1,6 @@
 import asyncio
 import copy
+import json
 import logging
 import time
 from collections.abc import Callable, Mapping
@@ -9,6 +10,7 @@ from typing import Any
 from ..brain.providers.registry import ProviderRouter, for_purpose
 from ..brain.openrouter import Completion, OpenRouterClient, OpenRouterError
 from ..system_words import for_this_system
+from ..worker.makeup import text_parts
 from .commands import COMMAND_NAMES, COMMANDS, NONE
 from .failure import AgentFailure, failure_kind
 from .ledger import Ledger
@@ -358,7 +360,10 @@ class Router:
             except Exception as exc:
                 logger.warning("Jev failed unexpectedly: %s", type(exc).__name__)
                 return JevOutcome(None, "bad_response")
-            ledger.add(model=self._jev_model, cost_usd=decision.cost_usd, ms=decision.latency_ms)
+            ledger.add(model=self._jev_model, cost_usd=decision.cost_usd, ms=decision.latency_ms,
+                       usage=getattr(decision, "usage", None), job="route",
+                       prompt=text_parts(user=json.dumps({"state": build_state(text, background, context),
+                                                          "questions": build_questions()}, ensure_ascii=False, default=str)))
             taken = parse_answers(decision.answers, CONFIDENCE_FLOOR)
             if taken is not None:
                 return JevOutcome(taken)
@@ -439,5 +444,7 @@ class Router:
             usage=getattr(completion, "usage", None), prompt_tokens=completion.prompt_tokens,
             completion_tokens=completion.completion_tokens,
             ms=completion.latency_ms,
+            job="route",
+            prompt=text_parts(system, user),
         )
         return completion

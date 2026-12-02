@@ -182,7 +182,8 @@ class SkillReview:
             model=self.memory._model(member), system=SYSTEM,
             user=redact_secrets(json.dumps(payload, ensure_ascii=False)), schema=SCHEMA,
             schema_name="raphael_skill_review", fallbacks=[], timeout_s=90, max_tokens=6000), 90)
-        self.memory.ledger().add(model=completion.model, cost_usd=completion.cost_usd, prompt_tokens=completion.prompt_tokens, completion_tokens=completion.completion_tokens)
+        self.memory.ledger(member_id=member).add(model=completion.model, cost_usd=completion.cost_usd, prompt_tokens=completion.prompt_tokens,
+                                                 completion_tokens=completion.completion_tokens, usage=getattr(completion, "usage", None), job="skill_review")
         changes = completion.data.get("changes")
         if not isinstance(changes, list) or len(changes) > MAX_CHANGES:
             raise ValueError("invalid skill review")

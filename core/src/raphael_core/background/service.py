@@ -100,6 +100,15 @@ _JUDGED_ENDINGS = frozenset(("routine_nothing", "routine_refused", "missing_arti
 _APP_ENDINGS = frozenset(("no_model", "member_unknown_or_removed", "member_removed_from_room", "disabled", "gone", "worker"))
 
 
+def task_ledger(spend, task, origin, window_of) -> Ledger:
+    ledger = Ledger(spend)
+    ledger.job = "room" if task.scope == "room" else task.mode if task.mode in ("work", "consult") else "task"
+    ledger.member_id, ledger.task_id = task.member_id, task.id
+    ledger.conversation_id = getattr(origin, "conversation_id", None)
+    ledger.window_of = window_of
+    return ledger
+
+
 def _brainless(reason: str | None) -> bool:
     return reason in _JUDGED_ENDINGS or reason in _APP_ENDINGS or str(reason).startswith("worker_")
 LAST_REPORT_CHARS = 1500
@@ -1950,9 +1959,7 @@ class BackgroundService:
             return
         self._store.start(task.id)
         limits = dataclasses.replace(self._limits,seconds=min(self._limits.seconds,ROOM_STALL_S),model_calls=min(self._limits.model_calls,20),tool_calls=min(self._limits.tool_calls,50)) if task.scope == 'room' else self._limits
-        ledger = Ledger(self._spend)
-        ledger.job = "room" if task.scope == "room" else task.mode if task.mode in ("work", "consult") else "task"
-        ledger.member_id = task.member_id
+        ledger = task_ledger(self._spend, task, origin, self._context_window)
         selected_model = self._models.pop(task.id, task.model_ref or self._settings.get("agent_model"))
         delegated = task.mode == "delegate"
         selected_model = selected_model if delegated else speaker.model or selected_model

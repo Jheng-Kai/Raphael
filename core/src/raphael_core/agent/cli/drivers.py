@@ -63,6 +63,11 @@ class Event:
     data: dict = field(default_factory=dict)
 
 
+def _request(identifier, model, usage, parent) -> Event:
+    return Event("request", data={"id": identifier, "model": model or "", "usage": usage if isinstance(usage, dict) else {},
+                                  "sidechain": parent is not None})
+
+
 def assistant_error(packet):
     message = packet.get("message") or packet
     if (packet.get("isApiErrorMessage") or message.get("isApiErrorMessage")
@@ -134,6 +139,7 @@ class Driver:
         self._steers = {}
         self._last_tool_error = None
         self._turn_base = None
+        self._seen_total = None
 
     async def steer(self, text):
         if self.name != "codex" or not self.child or not self.session or not self.turn or not text.strip():
@@ -393,15 +399,23 @@ class Driver:
 
     async def _claude(self):
         partial, text, completed = False, "", 0
+        current = {}
         while True:
             packet = await self._read()
             kind = packet.get("type")
+            parent = packet.get("parent_tool_use_id")
             if kind == "system" and packet.get("session_id"):
                 self.session = packet["session_id"]
                 yield Event("session", self.session)
             elif kind == "stream_event":
                 event = packet.get("event", {})
                 delta = event.get("delta", {})
+                if event.get("type") == "message_start" and isinstance(event.get("message"), dict):
+                    message = event["message"]
+                    current[parent] = message.get("id")
+                    yield _request(message.get("id"), message.get("model"), message.get("usage"), parent)
+                elif event.get("type") == "message_delta" and current.get(parent):
+                    yield _request(current[parent], None, event.get("usage"), parent)
                 if delta.get("type") == "text_delta":
                     partial = True
                     text += delta.get("text", "")
@@ -418,6 +432,9 @@ class Driver:
                 if error := assistant_error(packet):
                     yield self._event("error", error)
                     return
+                message = packet.get("message", {})
+                if isinstance(message, dict) and message.get("id") and isinstance(message.get("usage"), dict):
+                    yield _request(message["id"], message.get("model"), message["usage"], parent)
                 for block in packet.get("message", {}).get("content", []):
                     if block.get("type") == "text":
                         if not partial:
@@ -619,13 +636,16 @@ class Driver:
                 total, last = codex_usage(usage.get("total")), codex_usage(usage.get("last"))
                 if self._turn_base is None:
                     self._turn_base = usage_delta(total, last)
+                request = usage_delta(total, self._turn_base if self._seen_total is None else self._seen_total)
+                self._seen_total = total
                 yield Event("usage", data={**usage.get("last", {}),
                     "context_tokens": (usage.get("last") or {}).get("totalTokens", 0),
                     "context_window": usage.get("modelContextWindow"),
-                    "meter": usage_delta(total, self._turn_base).as_dict()})
+                    "meter": usage_delta(total, self._turn_base).as_dict(),
+                    "request": request.as_dict()})
             elif method == "turn/started":
                 self.turn = (params.get("turn") or {}).get("id")
-                self._turn_base = None
+                self._turn_base = self._seen_total = None
                 if self.turn:
                     yield Event("turn", self.turn)
             elif method == "turn/completed":

@@ -55,6 +55,8 @@ METHODS = [
     "models.catalog",
     "stats.summary",
     "usage.analytics",
+    "usage.context",
+    "usage.by_tool",
     "usage.runs",
     "usage.export",
 ]

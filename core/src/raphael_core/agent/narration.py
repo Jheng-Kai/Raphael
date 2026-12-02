@@ -13,6 +13,7 @@ from ..brain.textnorm import public_line
 from ..conversation_language import in_language
 from ..background.run import estimate_cost, summary_reply
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
+from ..worker.makeup import prompt_parts
 from ..worker.loop import ESCALATION, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, run_task, tool_escalation
 from ..worker.computer_verification import STOPPED as UNCHECKED_STOP, UNCHECKED
 from ..worker.owner_input import harness_message
@@ -154,6 +155,8 @@ class NarratedLoop:
         self.failure = None
         self.used_tools = False
         self.live: list[dict] = []
+        self.sections: dict[str, str] = {}
+        self.connected: Callable[[], Collection[str]] = frozenset
         from ..worker.owner_input import OwnerInput
         self.owner_input = OwnerInput(record_tickets=True)
 
@@ -192,11 +195,12 @@ class NarratedLoop:
                         output = min(output, output_room)
                     if output <= 0:
                         raise Stop("failed", CONTEXT_OVERFLOW)
-                    request = self.ledger.request(self.model, estimate, retry_of=retry_of)
+                    request = self.ledger.request(self.model, estimate, retry_of=retry_of, window=self.context_window)
+                    sent = provider_messages(messages)
                     request.sent()
                     answer = await self.client.chat_tools(
                         model=self.model, fallbacks=self.fallbacks,
-                        messages=provider_messages(messages), tools=list(tools), timeout_s=MODEL_SILENCE_S,
+                        messages=sent, tools=list(tools), timeout_s=MODEL_SILENCE_S,
                         max_tokens=output, reasoning_effort=self.reasoning_effort,
                         **({"output_room": output_room} if output_room is not None and self.reasoning_effort != "none" else {}),
                         **cache_options(self.cache_session, self.cache_ttl),
@@ -260,6 +264,7 @@ class NarratedLoop:
             usage=getattr(answer, "usage", None), prompt_tokens=answer.prompt_tokens, completion_tokens=answer.completion_tokens,
             ms=int((time.perf_counter() - began) * 1000),
             estimated=not answer.usage_known, stop_reason=getattr(answer, "finish_reason", "") or "stop",
+            prompt=prompt_parts(sent, tools, sections=self.sections, connected=self.connected()),
         )
         if (thought := " ".join(getattr(answer, "reasoning", "").split())) and self._fits(thought):
             self.thinking(thought[-240:])

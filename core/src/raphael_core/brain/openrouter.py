@@ -63,6 +63,7 @@ class Decision:
     cost_usd: float
     latency_ms: int
     model: str = ""
+    usage: Usage | None = field(default=None, repr=False)
 
 
 @dataclass
@@ -93,6 +94,7 @@ class ToolPlan:
     completion_tokens: int
     latency_ms: int
     usage_known: bool = True
+    usage: Usage | None = field(default=None, repr=False)
 
 
 @dataclass
@@ -375,6 +377,7 @@ def _to_decision(reply: _Reply) -> Decision:
         answers=answers,
         cost_usd=_usage_cost(_usage_of(reply.body)),
         latency_ms=reply.latency_ms,
+        usage=_chat_usage(_usage_of(reply.body)),
     )
 
 
@@ -465,6 +468,7 @@ def _to_tool_plan(reply: _Reply, requested_model: str) -> ToolPlan:
         completion_tokens=_usage_count(usage, "completion_tokens"),
         latency_ms=reply.latency_ms,
         usage_known=body.get("_usage_known", _known_cost(usage)),
+        usage=_chat_usage(usage),
     )
 
 

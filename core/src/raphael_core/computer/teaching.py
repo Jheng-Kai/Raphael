@@ -386,8 +386,9 @@ class Teaching:
                 raise
             finally:
                 self.drafting.pop(recording.id, None)
-            self.memory.ledger().add(model=result.model, cost_usd=result.cost_usd,
-                                     prompt_tokens=result.prompt_tokens, completion_tokens=result.completion_tokens)
+            self.memory.ledger(member_id=recording.member).add(
+                model=result.model, cost_usd=result.cost_usd, prompt_tokens=result.prompt_tokens,
+                completion_tokens=result.completion_tokens, usage=getattr(result, "usage", None), job="teaching")
             if self.items.get(recording.id) is not recording or not self.members.member_exists(recording.member):
                 raise invalid_params("demonstration unavailable")
             text = result.data.get("text")
