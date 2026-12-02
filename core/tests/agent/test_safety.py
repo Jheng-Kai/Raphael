@@ -13,6 +13,7 @@ from raphael_core.agent.safety import (
     PASS,
     RUN,
     SEEDS,
+    BrainDecisions,
     Proposed,
     Rule,
     SafetyGuard,
@@ -25,7 +26,8 @@ from raphael_core.agent.safety import (
     needs_yes,
     summarize,
 )
-from raphael_core.brain.openrouter import Decision, OpenRouterError
+from raphael_core.agent.routing import JEV_MODEL
+from raphael_core.brain.openrouter import Completion, Decision, OpenRouterError
 from raphael_core.brain.spend import SpendTracker
 from raphael_core.protocol import INVALID_PARAMS, NOT_FOUND, RpcError
 from raphael_core.router import Router as RpcRouter
@@ -426,3 +428,97 @@ def test_the_narrow_always_wins_over_a_worded_always_in_the_combination():
     rules_ = [Rule(1, "寄信", ALLOW, 1), Rule(2, "Mail：send", ALLOW, 2, scope=narrow_scope(SEND))]
     assert combine(rules_, frozenset({1, 2})) == Screening(RUN, "Mail：send", allowed=True, narrow=True)
     assert combine(rules_, frozenset({1})) == Screening(RUN, "寄信", allowed=True)
+
+
+class Providers:
+    def __init__(self, openrouter):
+        self.openrouter = openrouter
+
+    def available(self, reference):
+        return self.openrouter and not reference.startswith("@")
+
+
+def brain_judge(conn, tmp_path, client, *, openrouter, model):
+    from raphael_core.memory.service import MemoryService
+
+    client.registry = Providers(openrouter)
+    memory = MemoryService(conn, tmp_path / "memory", client, None)
+    if model:
+        memory._settings.set("agent_model", model)
+    return SafetyJudge(client, brain=BrainDecisions(lambda: memory)), memory
+
+
+def brain_said(**answers):
+    return Completion(answers, "@anthropic:claude-test", 0.0002, 40, 6, 300)
+
+
+async def test_without_openrouter_the_owners_own_brain_judges_the_rules(conn, tmp_path, rules, ledger):
+    client = FakeOpenRouter()
+    judge, _ = brain_judge(conn, tmp_path, client, openrouter=False, model="@anthropic:claude-test")
+    rules.create("寄信給別人", ASK)
+    rules.create("刪除檔案", DENY)
+    client.replies.append(brain_said(rule_1=True, rule_2=False))
+    matched = await judge.matching(Proposed("Gmail / send", "Send an email.", summarize({"to": "bob"})), rules.rules(), ledger)
+    assert matched == frozenset({1})
+    assert client.decide_calls == []
+    sent = client.json_calls[0]
+    assert sent["model"] == "@anthropic:claude-test"
+    assert sent["schema"]["required"] == ["rule_1", "rule_2"]
+    assert "寄信給別人" in sent["user"] and "Gmail / send" in sent["user"]
+    assert ledger.total == pytest.approx(0.0002)
+
+
+async def test_without_openrouter_an_action_no_rule_names_runs_with_no_question(conn, tmp_path, rules, ledger):
+    client = FakeOpenRouter()
+    judge, _ = brain_judge(conn, tmp_path, client, openrouter=False, model="@anthropic:claude-test")
+    client.replies.append(brain_said(rule_1=False, rule_2=False, rule_3=False))
+    screening = await SafetyGuard(rules, judge).screen(Proposed("routine_create"), language="zh-TW", ledger=ledger)
+    assert screening == PASS
+
+
+async def test_with_openrouter_jev_still_judges_the_rules(conn, tmp_path, rules, ledger):
+    client = FakeOpenRouter()
+    judge, _ = brain_judge(conn, tmp_path, client, openrouter=True, model="@anthropic:claude-test")
+    rules.create("付款", ASK)
+    client.decisions.append(judged(1))
+    assert await judge.matching(Proposed("x"), rules.rules(), ledger) == frozenset({1})
+    assert client.json_calls == []
+    assert client.decide_calls[0]["model"] == JEV_MODEL
+
+
+@pytest.mark.parametrize("model, answer", [
+    ("", None),
+    ("@anthropic:claude-test", OpenRouterError(500, "server", "down")),
+    ("@anthropic:claude-test", brain_said(rule_1=True)),
+])
+async def test_a_brain_that_cannot_judge_leaves_the_rules_unchecked(conn, tmp_path, rules, ledger, model, answer):
+    client = FakeOpenRouter()
+    judge, _ = brain_judge(conn, tmp_path, client, openrouter=False, model=model)
+    rules.create("付款", ASK)
+    rules.create("刪除檔案", ASK)
+    if answer is not None:
+        client.replies.append(answer)
+    assert await judge.matching(Proposed("x"), rules.rules(), ledger) is None
+
+
+async def test_a_signed_in_cli_brain_judges_the_rules_without_openrouter(conn, tmp_path, rules, ledger, monkeypatch):
+    import json
+
+    from raphael_core.agent.cli.discovery import CliBrains
+    from raphael_core.agent.cli.drivers import Driver, Event
+
+    client = FakeOpenRouter()
+    judge, memory = brain_judge(conn, tmp_path, client, openrouter=False, model="cli:codex:test")
+    (tmp_path / ".codex").mkdir()
+    (tmp_path / ".codex/auth.json").touch()
+    memory._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"codex": ["fake"]})
+    rules.create("刪除檔案", ASK)
+    asked = []
+
+    async def run(driver, **kwargs):
+        asked.append(kwargs)
+        yield Event("final", json.dumps({"rule_1": True}))
+
+    monkeypatch.setattr(Driver, "run", run)
+    assert await judge.matching(Proposed("files / delete"), rules.rules(), ledger) == frozenset({1})
+    assert len(asked) == 1 and client.json_calls == client.decide_calls == []

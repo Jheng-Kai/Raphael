@@ -3480,16 +3480,19 @@ export function checkRendered(name, context = {}) {
       require(!window.__look.calls.some(call => call.method === 'computer.checkpoints'), 'the thread never asks the core for checkpoints');
     }
     if (name === 'card-sheet') require(document.querySelectorAll('.conversation-card').length >= 8 && document.querySelector('[data-card-desktop-screen] iframe'), 'the sheet uses real production consumers, team rows and one live screen in one column');
-    if (name === 'card-permission-settled') require(calls.filter(call=>call.command==='agent_question_answer').length===1 && !document.querySelector('[data-act=perm-once]'), 'one answer settles the card and removes controls');
+    if (name === 'card-permission-settled') require(calls.filter(call=>call.command==='agent_question_answer').length===1 && !document.querySelector('[data-permission-card]'), 'one answer settles the card and the card leaves the conversation');
     return {check:name};
   }
   if (name === 'card-message') {
     const card = document.querySelector('[data-permission-card]'), calls = window.__look.calls.filter(call => call.command === 'agent_question_answer');
+    if (!card) {
+      require(calls.length >= 1 && calls.length <= 2 && calls.every(call => call.id === calls[0].id), 'only the original approval is answered, and once answered its card leaves the conversation');
+      return {check:name};
+    }
     require(visible(card.querySelector('.card-detail')) && card.querySelectorAll('.card-field').length === 3, 'workspace, recipient and thread use real field rows');
     require(card.textContent.includes('#規劃') && card.textContent.includes('123.456') && card.textContent.includes('請確認範例排程，並回覆方便討論的時間。'), 'the exact connected message remains available');
     require(!card.querySelector('pre') && !card.textContent.includes('"body":'), 'draft fields never become raw JSON');
     if (card.querySelector('[data-card-retry]')) require(calls.length === 1 && card.dataset.cardState === 'pending' && visible(card.querySelector('.card-status.is-failed')), 'failed approval retains the unanswered original draft');
-    else if (card.dataset.cardState !== 'pending') require(calls.length >= 1 && calls.length <= 2 && calls.every(call => call.id === card.dataset.permissionCard) && !card.querySelector('[data-act=perm-once]'), 'only the original approval is answered and settled');
     else require(calls.length === 0, 'reviewing a draft never approves it');
     return {check:name};
   }
@@ -3945,7 +3948,7 @@ export function checkRendered(name, context = {}) {
       const scroller = scope.querySelector('.message-table .rich-scroll');
       require(getComputedStyle(scroller).overflowX === 'auto', "wide table has a local horizontal scrollport");
       if (innerWidth < 1920) require(scroller.scrollWidth > scroller.clientWidth, "many columns use the card's local fallback scrolling");
-      require(getComputedStyle(scroller).scrollbarWidth === 'thin', "the table's scroller keeps a thin bar to drag");
+      require(getComputedStyle(scroller).scrollbarWidth === 'auto' && getComputedStyle(scroller).scrollbarColor === 'auto', "the table's scroller draws the app's own bar, always shown, to drag");
     }
     if (name === "rich-file-link-table") {
       const card = scope.querySelector('.message-table'), scroller = card.querySelector('.rich-scroll');
@@ -3959,7 +3962,7 @@ export function checkRendered(name, context = {}) {
         require(scroller.scrollWidth <= scroller.clientWidth + 1, `the whole table fits its card (${scroller.scrollWidth} > ${scroller.clientWidth})`);
         require(last.right <= box.right + 1, "the last column is inside the card");
       }
-      require(getComputedStyle(scroller).scrollbarWidth === 'thin', "a table still wider than its card keeps a thin bar to drag");
+      require(getComputedStyle(scroller).scrollbarWidth === 'auto' && getComputedStyle(scroller).scrollbarColor === 'auto', "a table still wider than its card keeps the app's own bar, always shown, to drag");
     }
     if (name === "rich-line-breaks") {
       const svg = diagram.querySelector('.diagram-view svg'), words = svg.textContent;
@@ -5062,11 +5065,7 @@ export function checkRendered(name, context = {}) {
     require(![...thread.querySelectorAll('[data-reply] .message-text')].some(reply => reply.textContent.trim() === "已取消。") &&
       !thread.querySelector('.tn[data-status="cancelled"], .tn[data-status="denied"], .tn.is-latest-failure'),
       "send now leaves no stopped reply or styling");
-    const permission = thread.querySelector('[data-permission-card="look-unapproved"][data-card-state="cancelled"]');
-    const status = permission?.querySelector(".card-status");
-    require(visible(permission) && visible(status) && status.textContent.trim() === "已取消" &&
-      !permission.querySelector(".card-actions, .card-close"),
-      "the closed permission shows its settled status without active controls");
+    require(!thread.querySelector('[data-permission-card="look-unapproved"]'), "the closed permission leaves the conversation");
     const sent = window.__look.calls.filter(call => call.method === "agent.history.send_now");
     require(sent.length === 1 && sent[0].params.turn_id === 2073, "the queued message takes over through Send Now");
     return {check: name, words};
@@ -8180,17 +8179,13 @@ export function checkRendered(name, context = {}) {
     return { check: name, kept: before.length };
   }
   if (name === "stop-closes-card") {
-    const before = window.__look.beforeStop, turn = document.querySelector('.tn[data-id="8201"]'), card = turn?.querySelector('[data-permission-card]');
-    require(before && card && visible(card), 'the card stays');
-    require(card.dataset.cardState === 'cancelled', 'the core closed it');
-    require(!card.querySelector('.card-status, [data-card-status-text]'), 'no status word is added');
-    require(!card.querySelector('[data-act^="perm"], [data-card-close], .card-actions'), 'its buttons are gone');
-    require(!/已取消|已中止|已停止|stopped|cancel/i.test(card.textContent), 'no word of the stop on the card');
-    require(card.textContent.includes('Get-Process') || card.querySelector('.local-command, .card-field'), 'what it showed (the action) is still there');
+    const before = window.__look.beforeStop, turn = document.querySelector('.tn[data-id="8201"]');
+    require(before && turn && !turn.querySelector('[data-permission-card]'), 'the card the stop closed leaves the conversation');
+    require(!/已取消|已中止|已停止/.test(turn.querySelector('.ra')?.textContent ?? ''), 'no word of the stop is written');
     const bubble = turn.querySelector('.owner-message .bubble');
     require(bubble && bubble.querySelector('.message-text').textContent === before.question, 'the owner message stays');
     require(!turn.querySelector('.live-presence'), 'the member no longer shows itself at work');
-    return { check: name, card: card.dataset.permissionCard };
+    return { check: name };
   }
   if (name === "room-stop") {
     require(window.__look.calls.some(call => call.method === 'rooms.stop' && call.params.room_id === 1), "stop reaches the core");

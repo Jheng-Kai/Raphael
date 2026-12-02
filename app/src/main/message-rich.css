@@ -6,7 +6,8 @@
 .rich-head > span { min-width: 0; overflow-wrap: anywhere; }
 .rich-head > div { display: flex; flex-shrink: 0; gap: var(--sp-1); }
 .rich-head .i { width: 16px; height: 16px; }
-.rich-scroll { overflow-x: auto; max-width: 100%; scrollbar-width: thin; }
+.rich-scroll { overflow-x: auto; max-width: 100%; }
+.rich-scroll, .rich-scroll:hover, .owner-message .message-text .owner-table, .cmp-input table { scrollbar-width: auto; scrollbar-color: auto; }
 .message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }
 .message-table th, .message-table td { padding: var(--sp-3); vertical-align: top; overflow-wrap: break-word; border-bottom: 1px solid var(--line); }
 .message-table :is(th, td):not(.short) { min-width: 8em; }

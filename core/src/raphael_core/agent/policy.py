@@ -130,11 +130,15 @@ class ToolRegistry:
     def check(self, action: Action, approval: Approval | None) -> None:
         if not self.needs_confirmation(action.tool, action.args) and not action.descriptor_approval:
             return
-        if not isinstance(approval, Approval) or approval.action is not action or approval.spent:
-            raise NotApproved(f"{action.tool} needs a yes")
-        if approval.digest != action.digest:
-            raise NotApproved(f"{action.tool} changed after the yes")
-        approval.spent = True
+        spend(action, approval)
+
+
+def spend(action: Action, approval: Approval | None) -> None:
+    if not isinstance(approval, Approval) or approval.action is not action or approval.spent:
+        raise NotApproved(f"{action.tool} needs a yes")
+    if approval.digest != action.digest:
+        raise NotApproved(f"{action.tool} changed after the yes")
+    approval.spent = True
 
 
 class Outcome(enum.Enum):

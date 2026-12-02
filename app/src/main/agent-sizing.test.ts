@@ -59,6 +59,15 @@ describe("the page's responsive sizes", () => {
     expect(rich).toContain(".message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }");
   });
 
+  test("a table wider than its card always shows the app's own bar to drag, never the system's that shows only while scrolling", () => {
+    const rich = strip(read("message-rich.css")), styles = strip(read("styles.css"));
+    expect(rich).toContain(".rich-scroll { overflow-x: auto; max-width: 100%; }");
+    expect(rich).toContain(".rich-scroll, .rich-scroll:hover, .owner-message .message-text .owner-table, .cmp-input table { scrollbar-width: auto; scrollbar-color: auto; }");
+    expect(rich).not.toMatch(/(rich-scroll|owner-table|cmp-input table)[^{]*\{[^}]*scrollbar-width: (thin|none)/);
+    expect(styles).toContain("*::-webkit-scrollbar { width: 8px; height: 8px; }");
+    expect(styles).toMatch(/\*::-webkit-scrollbar-thumb \{ background: var\(--scroll-thumb\);/);
+  });
+
   test("a reply's words run as wide as the column and the composer (R-UI-45), and a date stands across the same two edges", () => {
     const rich = strip(read("message-rich.css")), css = strip(agent);
     expect(rich).not.toMatch(/\.chat-message\[data-reply\] \{ grid-template-columns: fit-content/);

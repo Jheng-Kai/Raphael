@@ -35,6 +35,15 @@ async def test_a_command_for_this_computer_is_never_judged(guarded, rules, clien
     assert len(client.decide_calls) == 1
 
 
+async def test_reading_raphaels_own_help_and_health_is_never_judged(guarded, rules, client):
+    from .test_narration import chat, typed
+
+    rules.create("讀取設定", DENY)
+    client.chats = [chat("Checking.", ("self_check", {}), ("raphael_help", {})), chat('{"text":"Checked."}')]
+    assert (await typed(guarded))["text"] == "Checked."
+    assert client.decide_calls == []
+
+
 async def test_a_tool_a_rule_forbids_is_not_called(guarded, rules, plugins, client, calls):
     await plugins.connect(note="T1")
     rules.create("寫筆記", DENY)

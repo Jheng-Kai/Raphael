@@ -62,6 +62,7 @@ class Decision:
     answers: dict[str, Any]
     cost_usd: float
     latency_ms: int
+    model: str = ""
 
 
 @dataclass

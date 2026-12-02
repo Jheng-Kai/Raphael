@@ -21,7 +21,7 @@ import keyring
 from . import __version__, keychain, paths
 from .agent.device import DeviceActions, NullActions, system_actions
 from .agent.gate import ToolGate
-from .agent.safety import SafetyGuard, SafetyJudge, SafetyRules
+from .agent.safety import BrainDecisions, SafetyGuard, SafetyJudge, SafetyRules
 from .agent.service import AgentService
 from .agent.tools import Tools
 from .background.service import BackgroundService
@@ -815,7 +815,7 @@ class App(Router):
         self.gate = ToolGate(
             self.tool_hub,
             conn=self._conn,
-            safety=SafetyGuard(self.safety_rules, SafetyJudge(self.client)),
+            safety=SafetyGuard(self.safety_rules, SafetyJudge(self.client, brain=BrainDecisions(lambda: self.memory))),
         )
         def shared_work_file(key, arguments):
             host = self.vm_tools.host_computer

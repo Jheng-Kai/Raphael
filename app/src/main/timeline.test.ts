@@ -33,7 +33,7 @@ import {
   emptyTimelineState,
   updateLiveTimes,
 } from "./timeline";
-import type { AgentStep, AgentTask, AgentTurn } from "./types";
+import type { AgentStep, AgentTask, AgentTurn, PermissionCard } from "./types";
 
 afterEach(() => setLocale("zh-TW"));
 
@@ -107,11 +107,18 @@ test("a finished turn of a member whose computer changed files shows its reply a
   expect(document.body.textContent).not.toMatch(/開啟檔案變更|復原這些變更/);
 });
 
-test("a settled permission card also owns its task's completed state", () => {
-  const item=turn(72,{task:{id:72,state:"done"} as AgentTask,permissions:[{id:"settled",source:"ask",kind:"tool",service:"Sample",tool:"send",summary:"Send a review",reason:null,digest:"digest",always:false,state:"allowed",expires_at_ms:0}]});
-  document.body.innerHTML=turnHTML(item,emptyTimelineState(),false,LOOK);
-  expect(document.querySelector(".conversation-card")).not.toBeNull();
-  expect(document.querySelector(".task-actions")).toBeNull();
+test("a permission card is drawn only while it waits: once answered, run out or closed it leaves the conversation", () => {
+  const card = (state: PermissionCard["state"]): PermissionCard => ({id:state,source:"ask",kind:"tool",service:"Sample",tool:"send",summary:"Send a review",reason:null,digest:"digest",always:false,state,expires_at_ms:0});
+  for (const state of ["allowed","always","denied","expired","cancelled"] as const) {
+    for (const status of ["done","cancelled","superseded"] as const) {
+      document.body.innerHTML=turnHTML(turn(72,{status,task:{id:72,state:"done"} as AgentTask,permissions:[card(state)]}),emptyTimelineState(),false,LOOK);
+      expect(document.querySelector("[data-permission-card]"), `${state} in a ${status} turn`).toBeNull();
+      expect(document.body.textContent).not.toContain("Send a review");
+      expect(document.querySelector(".task-actions")).toBeNull();
+    }
+  }
+  document.body.innerHTML=turnHTML(turn(72,{status:"confirm",permissions:[card("pending")]}),emptyTimelineState(),false,LOOK);
+  expect(document.querySelector('[data-permission-card="pending"]')).not.toBeNull();
 });
 
 test("desktop owner handoff keeps the current line and never restores a ticking clock", () => {
@@ -397,15 +404,8 @@ describe("an owner message with its own answer during earlier work", () => {
     expect(words(list)).toEqual(["Test every page", "I opened the site.", "I will test the whole page.", "Also test mobile", "The mobile checks passed."]);
     expect(list.querySelector('[data-id="2072"] .work-sentences li')?.textContent).toBeTruthy();
     expect(list.querySelector('[data-status="cancelled"], .is-latest-failure')).toBeNull();
-    const card = list.querySelector(".permission-card");
-    expect(card?.textContent).toContain("Send a review");
-    expect(card?.querySelector(".card-status")?.textContent?.trim()).toBe("已取消");
-    expect(card?.querySelector(".card-body")?.textContent).toBe("已取消，沒有執行");
-    expect(card?.querySelector(".card-close, .card-actions")).toBeNull();
-    const stopped = render({ ...work, status: "cancelled", permissions }, answer).querySelector(".permission-card");
-    expect(stopped?.querySelector(".card-status")).toBeNull();
-    expect(stopped?.textContent).toContain("Send a review");
-    expect(stopped?.textContent).not.toContain("已取消");
+    expect(list.querySelector(".permission-card")).toBeNull();
+    expect(render({ ...work, status: "cancelled", permissions }, answer).querySelector(".permission-card")).toBeNull();
   });
 
   test("an answer for a message sent after work ended stays with its own bubble", () => {
