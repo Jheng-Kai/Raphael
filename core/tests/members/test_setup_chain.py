@@ -394,10 +394,12 @@ async def test_typing_instead_of_answering_closes_the_card_and_is_an_ordinary_me
     [question] = turn["owner_questions"]
     client.chats.append(chat("I can sort mail, plan your day or look things up."))
     result = await say(rig, "What can you do?", new["id"])
-    assert result["text"] == "I can sort mail, plan your day or look things up."
+    assert result["status"] == "queued"
+    await until(lambda: rig.service._inbox.get(result["turn_id"])["state"] == "terminal")
     [first, typed_turn] = sorted(await rig.turns(member_id=new["id"]), key=lambda item: item["id"])
     assert [q["state"] for q in first["owner_questions"]] == ["cancelled"] and first["task"]["state"] == "done"
     assert typed_turn["question"] == "What can you do?" and not typed_turn.get("setup")
+    assert typed_turn["text"] == "I can sort mail, plan your day or look things up."
     told = client.chat_calls[1]["messages"][-1]["content"]
     assert "<new_member_step>" in told and "never bring the set-up up again" in told and "<new_member_setup>" not in told
     assert not rig.background.service.owner_questions.pending()
