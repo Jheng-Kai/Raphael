@@ -441,6 +441,27 @@ describe("the search", () => {
     expect(found("line", { catalog })).toContain("Timely");
   });
 
+  test("the app named what was typed comes first even when many other apps share that word as their publisher", () => {
+    const catalog = [...Array.from({ length: 40 }, (_, n) => service(`app-${n}`, `App ${String(n).padStart(2, "0")}`, { publisher: "Composio", popular: true })), service("composio", "Composio")];
+    expect(found("composio", { catalog })[0]).toBe("Composio");
+    expect(found("Composio", { catalog })[0]).toBe("Composio");
+    expect(found("composio", { catalog })).toContain("App 00");
+  });
+
+  test("a search for Composio finds Composio itself first, whose row opens its key, with or without a key yet", () => {
+    const composioCatalog = [service("slack", "Slack", { source: "composio", publisher: "Composio" })];
+    for (const [search, configured] of [["compo", true], ["Composio", true], ["composio", false]] as const) {
+      const d = dom(connectionsHTML(view({ search, configured, composioCatalog })));
+      const first = d.querySelector(".cs-grid .cs-card")!;
+      expect(first.querySelector(".nm")!.textContent).toBe("Composio");
+      expect(first.querySelector(".cs-main")!.getAttribute("data-conn")).toBe("configure-composio");
+      expect(!!first.querySelector(".cs-state"), search).toBe(configured);
+      expect(d.querySelectorAll('[data-conn="configure-composio"]').length).toBe(configured ? 1 : 2);
+      expect(d.querySelector(".cs-none")).toBeNull();
+    }
+    expect(dom(connectionsHTML(view({ search: "slack", configured: true, composioCatalog }))).querySelector('[data-conn="configure-composio"]')).toBeNull();
+  });
+
   test("a typo or swapped letters still finds the app by its name, after what it finds as typed", () => {
     const catalog = [service("gmail", "Gmail", { icon: "gmail" }), service("gmailer", "Mailer Gmail Tools"), ...CATALOG];
     expect(found("gamil", { catalog })).toEqual(["Gmail", "Mailer Gmail Tools"]);

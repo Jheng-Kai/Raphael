@@ -36,9 +36,9 @@ test("inline field hints stay on one line and the guide heading is not repeated 
   expect(css).toMatch(/\.inline-connection-setup \.cn-hint\s*\{[^}]*white-space:\s*nowrap/);
   controller.disconnect();
 });
-test("a reader at the latest line stays there when the card's form arrives, and one reading earlier lines is not moved", async () => {
+test("the card's form arriving moves no scroll of its own: the thread's one stick keeps a reader at the bottom, and one reading earlier lines stays put", async () => {
   api.connectorsToolkit.mockResolvedValue({ slug: "sample", name: "Sample", needs: "key", fields: [{ name: "key", label: "Key", secret: true, required: true }] });
-  for (const [from, moved] of [[900, true], [200, false]] as const) {
+  for (const from of [900, 200]) {
     const scroller = document.createElement("div"); scroller.className = "ra-scroll"; document.body.append(scroller);
     const thread = document.createElement("div"); scroller.append(thread);
     thread.innerHTML = connectorCardHTML({ id: "sample", app: "sample", name: "Sample", state: "pending", needs: "key", error: null, reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false });
@@ -47,7 +47,7 @@ test("a reader at the latest line stays there when the card's form arrives, and 
     scroller.scrollTop = from;
     const controller = mountInlineConnectionSetup(thread, vi.fn());
     await vi.waitFor(() => expect(thread.querySelector("[data-setup-field]")).not.toBeNull());
-    expect(scroller.scrollTop, `from ${from}`).toBe(moved ? 1300 : 200);
+    expect(scroller.scrollTop, `from ${from}`).toBe(from);
     controller.disconnect(); scroller.remove();
   }
 });

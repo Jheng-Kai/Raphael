@@ -66,15 +66,12 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
         if (old) old.hidden = true;
         return;
       }
-      const scroller = slot.closest<HTMLElement>(".ra-scroll");
-      const pinned = !!scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 80;
       slot.classList.add("inline-connection-setup");
       slot.innerHTML = fieldsHTML(plan) + `<div class="card-actions">${btn(esc(t("card.keySave")), "sm pri", " data-inline-submit")}</div>` +
         `<p class="card-shield">${ico("lock")}<span>${esc(t(plan.needs === "own_app" ? "setup.keepApp" : "setup.keepKey"))}</span></p>` +
         cardDisclosureHTML(`setup-${slot.dataset.inlineSetup}`, whereHTML(plan, true) + stepsHTML(plan, true) + redirectHTML(plan), t("setup.where"));
       const old = slot.closest("[data-connector]")?.querySelector<HTMLElement>('[data-act="card-setup"]');
       if (old) old.hidden = true;
-      if (pinned) scroller.scrollTop = scroller.scrollHeight;
     } catch {
       if (active && slot.isConnected) cardFailure(slot.closest(".conversation-card"), () => { loaded.delete(slot); void load(slot); });
     }

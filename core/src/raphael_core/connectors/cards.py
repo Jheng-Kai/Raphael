@@ -452,6 +452,8 @@ class ConnectorCards:
             plan = await self._connectors.toolkit({"toolkit": app.composio})
         except Exception:
             return {"note": "The app's setup guide could not be loaded. Explain the card's fields; ask what step the owner needs help with, never for field values."}
+        if plan["needs"] not in {"key", "own_app"}:
+            return {}
         return {**{key: plan.get(key) for key in ("guide_url", "app_url", "redirect_url")},
                 "fields": [{key: field.get(key) for key in ("name", "label", "description", "required", "secret")}
                            for field in plan["fields"]]}

@@ -44,7 +44,10 @@ TOOLKITS = {
         "connected_account_initiation": _fields()}}]),
     "dcr": _detail("dcr", "Dcr", [{"mode": "DCR_OAUTH", "fields": {
         "auth_config_creation": _fields(), "connected_account_initiation": _fields()}}]),
+    "chat": _detail("chat", "Chat", [], managed=["OAUTH2"]),
+    "composio": {**_detail("composio", "Composio", []), "no_auth": True, "auth_schemes": ["NO_AUTH"]},
 }
+LISTED = {"chat": {"composio_managed_auth_schemes": [], "auth_schemes": ["OAUTH2"]}}
 
 
 class Store(Platform):
@@ -60,9 +63,9 @@ class Store(Platform):
         if path == "/toolkits" and method == "GET":
             self.requests.append(request)
             return httpx.Response(200, json={"items": [
-                {"slug": slug, "name": item["name"], "no_auth": False, "meta": item["meta"],
+                {"slug": slug, "name": item["name"], "no_auth": item["no_auth"], "meta": item["meta"],
                  "composio_managed_auth_schemes": item["composio_managed_auth_schemes"],
-                 "auth_schemes": item["auth_schemes"]} for slug, item in TOOLKITS.items()]})
+                 "auth_schemes": item["auth_schemes"], **LISTED.get(slug, {})} for slug, item in TOOLKITS.items()]})
         if path == "/toolkits/categories":
             return httpx.Response(200, json={"items": [{"id": "productivity", "name": "Productivity"}]})
         if path.startswith("/toolkits/") and method == "GET":
@@ -174,8 +177,10 @@ class Rig:
 async def test_every_app_of_the_store_can_be_added_and_says_what_it_needs(tmp_path, conn):
     rig = Rig(tmp_path, conn)
     rows = await rig.catalog()
+    assert "composio" not in rows
+    assert not [app for app, _ in await catalog_apps(rig.connectors) if app.id == "composio"]
     assert {slug: row["needs"] for slug, row in rows.items()} == {
-        "gmail": "sign_in", "acme": "key", "bare": "key", "bigco": "own_app", "dcr": "sign_in"}
+        "gmail": "sign_in", "acme": "key", "bare": "key", "bigco": "own_app", "dcr": "sign_in", "chat": "own_app"}
     assert not any("can_connect" in row for row in rows.values())
 
 
@@ -339,6 +344,19 @@ async def test_the_member_is_told_what_each_app_needs_before_the_card(tmp_path, 
     big = {row["id"]: row for row in (await rig.cards.find("bigco"))["apps"]}
     assert big["bigco"]["needs"] == "own_app"
     assert "needs" not in {row["id"]: row for row in (await rig.cards.find("dcr"))["apps"]}["dcr"]
+
+
+async def test_a_card_asks_for_what_the_apps_own_page_says_once_read_not_what_the_store_list_guessed(tmp_path, conn):
+    rig = Rig(tmp_path, conn)
+    assert (await rig.catalog())["chat"]["needs"] == "own_app"
+    app = await rig.cards.resolve("chat")
+    assert await rig.cards.setup_guide(app) == {}
+    card = await rig.card("chat")
+    view = rig.cards.views([rig.turn])[rig.turn][0]
+    assert view["needs"] == "sign_in" and "toolkit" not in view
+    assert "needs" not in {row["id"]: row for row in (await rig.cards.find("chat"))["apps"]}["chat"]
+    _, card = await rig.press(card)
+    assert card.state == "connected" and not rig.store.auth_configs
 
 
 async def test_the_card_form_gives_fields_only_as_text(tmp_path, conn):

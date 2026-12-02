@@ -431,6 +431,90 @@ test("a thread the owner scrolled up that comes to its bottom by getting shorter
   expect(thread.gap()).toBe(0);
 });
 
+function arrive(thread: ReturnType<typeof stickThread>, html: string, at: number, where: InsertPosition = "beforeend"): HTMLElement {
+  const list = thread.root.querySelector(".thread")!;
+  preserveRichScroll(thread.root, () => list.insertAdjacentHTML(where, html));
+  const replies = list.querySelectorAll<HTMLElement>('[data-reply="true"], .au-room-message > .ra');
+  const reply = where === "afterbegin" ? replies[0]! : replies[replies.length - 1]!;
+  vi.spyOn(reply, "getBoundingClientRect").mockImplementation(() => ({ top: at - thread.view.top } as DOMRect));
+  return reply;
+}
+const TURN = '<li class="tn" data-id="7"><div class="me"><div class="chat-message owner-message" data-message="question">Hi</div></div></li>';
+const REPLY = (seq: number, words = "Start") => `<div data-seq="${seq}"><div class="chat-message" data-message="${seq}" data-reply="true"><div class="message-text">${words}</div></div></div>`;
+
+test("a new reply taller than the view stops with its top at the top of the view and stays there while it grows, and a short one keeps the bottom", () => {
+  const thread = stickThread();
+  thread.root.querySelector(".thread")!.innerHTML = TURN;
+  const list = thread.root.querySelector(".thread")!;
+  preserveRichScroll(thread.root, () => list.querySelector(".tn")!.insertAdjacentHTML("beforeend", REPLY(3)));
+  vi.spyOn(list.querySelector<HTMLElement>('[data-reply="true"]')!, "getBoundingClientRect").mockImplementation(() => ({ top: 1950 - thread.view.top } as DOMRect));
+  thread.change({ height: 2300 });
+  expect(thread.gap()).toBe(0);
+  expect(richScrollFollows(thread.root)).toBe(true);
+  thread.change({ height: 2700 });
+  expect(thread.view.top).toBe(1950);
+  expect(richScrollFollows(thread.root)).toBe(false);
+  for (const next of [{ height: 3400 }, { client: 520 }, { height: 3600 }]) {
+    thread.change(next);
+    expect(thread.view.top).toBe(1950);
+  }
+});
+
+test("a reply that streams as one text and ends as paced bubbles is still the new reply, held at its first bubble's top", () => {
+  const thread = stickThread();
+  const list = thread.root.querySelector(".thread")!;
+  list.innerHTML = TURN;
+  const turn = list.querySelector(".tn")!;
+  preserveRichScroll(thread.root, () => turn.insertAdjacentHTML("beforeend", '<div class="chat-message" data-message="reply" data-reply="true"><div class="message-text">Start</div></div>'));
+  vi.spyOn(turn.querySelector<HTMLElement>('[data-message="reply"]')!, "getBoundingClientRect").mockImplementation(() => ({ top: 1950 - thread.view.top } as DOMRect));
+  thread.change({ height: 2300 });
+  expect(thread.gap()).toBe(0);
+  preserveRichScroll(thread.root, () => { turn.querySelector('[data-message="reply"]')!.remove(); turn.insertAdjacentHTML("beforeend", REPLY(4) + REPLY(5)); });
+  vi.spyOn(turn.querySelector<HTMLElement>('[data-seq="4"] [data-reply="true"]')!, "getBoundingClientRect").mockImplementation(() => ({ top: 1950 - thread.view.top } as DOMRect));
+  thread.change({ height: 2700 });
+  expect(thread.view.top).toBe(1950);
+  expect(richScrollFollows(thread.root)).toBe(false);
+});
+
+test("the top of a reply waits under the line kept by the scroller's padding, and a reply in a room is found the same way", () => {
+  const thread = stickThread();
+  thread.root.style.scrollPaddingTop = "24px";
+  thread.root.querySelector(".thread")!.innerHTML = '<li class="tn au-room-message" data-room-message="40"><div class="me">Hi all</div></li>';
+  arrive(thread, '<li class="tn au-room-message" data-room-message="41"><div class="ra"><div class="ra-body"><div class="chat-message" data-room-part="0">Long</div></div></div></li>', 2050);
+  thread.change({ height: 3000 });
+  expect(thread.view.top).toBe(2026);
+  expect(richScrollFollows(thread.root)).toBe(false);
+});
+
+test("an owner who scrolls up before a reply reaches the top keeps their place, and the latest button follows the bottom again", async () => {
+  const thread = stickThread();
+  thread.root.querySelector(".thread")!.innerHTML = TURN;
+  arrive(thread, REPLY(3), 1950);
+  thread.root.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+  await thread.scroll(1300);
+  thread.change({ height: 2900 });
+  expect(thread.view.top).toBe(1300);
+  thread.root.dispatchEvent(new Event("conversation-latest"));
+  thread.change({ height: 3000 });
+  expect(thread.gap()).toBe(0);
+});
+
+test("replies drawn on opening, in an older window above, or already there before are not taken as a new reply", () => {
+  const thread = stickThread();
+  arrive(thread, TURN.replace("</li>", `${REPLY(1)}</li>`), 300);
+  thread.change({ height: 4000 });
+  expect(thread.gap()).toBe(0);
+  arrive(thread, '<li class="tn" data-id="2">' + REPLY(1, "Older") + "</li>", 10, "afterbegin");
+  thread.change({ height: 5000 });
+  expect(thread.gap()).toBe(0);
+  followRichScroll(thread.root);
+  const list = thread.root.querySelector(".thread")!;
+  preserveRichScroll(thread.root, () => list.querySelector('[data-id="7"] .message-text')!.append(" more"));
+  thread.change({ height: 6000 });
+  expect(thread.gap()).toBe(0);
+  expect(richScrollFollows(thread.root)).toBe(true);
+});
+
 test("a hidden thread, an older window and explicit navigation are not pulled to the bottom", () => {
   const thread = stickThread();
   thread.root.hidden = true;
