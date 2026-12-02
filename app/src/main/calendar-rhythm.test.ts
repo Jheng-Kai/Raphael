@@ -52,14 +52,27 @@ test("a rhythm can show only its face and title without timing", () => {
 test("rhythm popover shows today's status icons, next run, report, edit and off", () => {
   setLocale("en");
   const entry=routineEntries(routine,member,day,shiftDay(day,1),[run(1,8,"done"),run(2,11,"error")])[0]!;
-  const opened:number[]=[];
-  const panel=openEventDetail({left:0,right:100,top:0},entry,{today:day,onRun:r=>opened.push(r.id),onOpenRoutine:()=>{},onOff:()=>{}});
+  const panel=openEventDetail({left:0,right:100,top:0},entry,{today:day,onOpenRoutine:()=>{},onOff:()=>{}});
   expect(panel.el.querySelectorAll('[data-rhythm-time]')).toHaveLength(6);
   expect(panel.el.querySelector('[data-status="done"] .i')).not.toBeNull();
   expect(panel.el.textContent).toContain("Next run");
   expect(panel.el.textContent?.match(/Every 3 hours/g)).toHaveLength(1);
-  panel.el.querySelector<HTMLButtonElement>('[data-rhythm-time="'+at(8)+'"]')!.click();
-  expect(opened).toEqual([1]);closePanel();
+  closePanel();
+});
+
+test("today's run times in the rhythm popover are marks, not buttons, and a click on one keeps the popover", () => {
+  setLocale("en");
+  const entry=routineEntries(routine,member,day,shiftDay(day,1),[run(1,8,"done"),run(2,11,"error")])[0]!;
+  const panel=openEventDetail({left:0,right:100,top:0},entry,{today:day,onOpenRoutine:()=>{},onOff:()=>{}});
+  try {
+    const times=[...panel.el.querySelectorAll<HTMLElement>('[data-rhythm-time]')];
+    expect(times.map(time=>time.tagName)).toEqual(Array(6).fill("SPAN"));
+    expect(times[0]!.getAttribute("aria-label")).toBe("08:00 · Completed");
+    times[0]!.click();
+    expect(panel.el.isConnected).toBe(true);
+  } finally {
+    closePanel();
+  }
 });
 
 test.each([
@@ -72,11 +85,10 @@ test.each([
   const entry = routineEntries(routine, member, day, shiftDay(day, 1), [skipped])[0]!;
   const panel = openEventDetail({ left: 0, right: 100, top: 0 }, entry, { today: day });
   try {
-    const button = panel.el.querySelector<HTMLButtonElement>('[data-status="skipped"]')!;
-    expect(button.disabled).toBe(true);
-    expect(button.title).toBe(title);
-    expect(button.textContent).not.toContain(title);
-    expect(button.getAttribute("aria-label")).toMatch(new RegExp(` · ${status}$`));
+    const mark = panel.el.querySelector<HTMLElement>('[data-status="skipped"]')!;
+    expect(mark.title).toBe(title);
+    expect(mark.textContent).not.toContain(title);
+    expect(mark.getAttribute("aria-label")).toMatch(new RegExp(` · ${status}$`));
   } finally {
     closePanel();
     setLocale("en");

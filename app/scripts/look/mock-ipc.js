@@ -2630,6 +2630,9 @@ export function installMock(fixture, config = {}, target = window) {
         try { return copy(await core(args.method, args.params)); } finally { entry.t1 = performance.now(); }
       }
       if (command === "update_control") {
+        if (variant.newerDatabase && args.action === "install") return variant.newerUpdate === "idle"
+          ? { state: "idle", version: "", notes: "", error: "" }
+          : { state: "installing", version: data.appUpdateSample.version, notes: "", error: "" };
         if (variant.appUpdate === "not_configured") return { state: "error", version: "", notes: "", error: "not_configured" };
         const sample = data.appUpdateSample;
         return { state: variant.appUpdate === "ready" || (variant.appUpdate && data.device.auto_update) ? "ready" : variant.appUpdate ? "found" : "idle", version: variant.appUpdate ? sample.version : "", notes: variant.appUpdate ? sample.notes : "", error: "" };

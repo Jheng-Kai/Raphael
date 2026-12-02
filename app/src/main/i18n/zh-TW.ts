@@ -174,6 +174,7 @@ export const zhTW = {
   "update.restart": "重新啟動以更新",
   "update.updating": "更新中",
   "update.now": "更新",
+  "update.toLatest": "正在更新到最新版本…",
   "members.setUp": "設定",
   "chat.ask.setupTelegram": "幫我設定 Telegram",
   "chat.ask.setupSlack": "幫我設定 Slack",

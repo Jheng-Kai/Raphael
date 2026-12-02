@@ -291,6 +291,29 @@ test("status summaries have one separator and history appears in past calendar d
  expect(page.el.querySelector('[data-run="5"]')).not.toBeNull();page.hide();
 });
 
+test("a routine's past run opens its detail in place and never its conversation", async () => {
+  const day = "2026-10-24", at = new Date(`${day}T09:00`).getTime();
+  api.routineRuns.mockResolvedValue({ runs: [{ id: 5, routine_id: 1, scheduled: at, started: at, finished: at + 60_000, status: "done", cost: 0, turn_id: 12 }] });
+  const context = app(), opened: unknown[] = [];
+  const listen = (event: Event): void => { opened.push((event as CustomEvent).detail); };
+  window.addEventListener("raphael:open-member", listen);
+  const page = createAutomationsPage(context);
+  document.body.append(page.el);
+  page.show(day);
+  await flush();
+  try {
+    click('[data-run="5"]');
+    expect(context.go).not.toHaveBeenCalled();
+    expect(opened).toEqual([]);
+    expect(document.querySelector(".au-pop-detail h2")?.textContent).toBe(plan.title);
+    expect(document.querySelector(".au-pop-status")?.textContent).toBe("Completed");
+    expect(document.querySelector('[data-pop="open-routine"]')).not.toBeNull();
+  } finally {
+    window.removeEventListener("raphael:open-member", listen);
+    page.hide();
+  }
+});
+
 test.each([
   ["en", "busy", "Skipped · Earlier run still active"],
   ["zh-TW", "busy", "已略過 · 上次執行尚未完成"],

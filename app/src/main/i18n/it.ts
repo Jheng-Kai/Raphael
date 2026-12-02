@@ -198,6 +198,7 @@ export const it = {
   "update.restart": "Riavvia per aggiornare",
   "update.updating": "Aggiornamento…",
   "update.now": "Aggiorna",
+  "update.toLatest": "Aggiornamento all’ultima versione…",
   "desktop.update": "Aggiorna",
   "members.setUp": "Configura",
   "chat.ask.setupTelegram": "Aiutami a configurare Telegram",

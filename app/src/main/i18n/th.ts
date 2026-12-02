@@ -198,6 +198,7 @@ export const th = {
   "update.restart": "เริ่มใหม่เพื่ออัปเดต",
   "update.updating": "กำลังอัปเดต",
   "update.now": "อัปเดต",
+  "update.toLatest": "กำลังอัปเดตเป็นเวอร์ชันล่าสุด…",
   "desktop.update": "อัปเดต",
   "members.setUp": "ตั้งค่า",
   "chat.ask.setupTelegram": "ช่วยตั้งค่า Telegram ให้ฉัน",
