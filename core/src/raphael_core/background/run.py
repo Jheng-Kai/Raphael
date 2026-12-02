@@ -478,6 +478,18 @@ class TaskRun:
             self.touch()
             return {"text": reply.text}
 
+    def answered(self, text: object) -> None:
+        from ..agent.answers import parse_reply
+        from ..agent.failure import AgentFailure
+        from ..agent.persona import PREFIXES
+
+        if self._reply is None or not isinstance(text, str) or not text.strip():
+            return
+        try:
+            self._reply(parse_reply(text, self.language, plain=True, long=True, default_prefix=PREFIXES[self.language].notice))
+        except AgentFailure:
+            return
+
     async def _wrap_up(self, messages: list[dict], request_chars: int, *, max_tokens: int | None = None) -> dict:
         self._check(final=True)
         if self._wrapped_up:

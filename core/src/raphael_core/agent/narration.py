@@ -304,6 +304,16 @@ class NarratedLoop:
     def _fits(self, text: str) -> bool:
         return in_language(text, self.owner_language)
 
+    async def answered(self, text: str) -> None:
+        if not text.strip() or self.publish_reply is None:
+            return
+        try:
+            self.publish_reply(parse_reply(text, self.language, plain=self.plain, long=True))
+        except AgentFailure:
+            return
+        if self.updates is not None:
+            self.updates.shown()
+
     async def summarize(self, system: str, user: str, max_tokens: int) -> str:
         reply = await summary_reply(self.client, self.model, system=system, user=user, max_tokens=max_tokens,
                                     ledger=self.ledger)

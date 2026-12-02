@@ -253,8 +253,9 @@ async def test_attachment_and_text_behind_it_keep_fifo_order(make_rig, monkeypat
         assert b['status'] == c['status'] == 'queued'
         release.set()
         await first
-        await until(lambda: len(calls) == 4 and not rig.service._drains)
-        assert all(text in call['user'] for text,call in zip(['Second','Third with file','Fourth'],calls[1:]))
+        await until(lambda: len(calls) == 3 and not rig.service._drains)
+        assert 'Second' in calls[1]['user'] and 'Third with file' not in calls[1]['user']
+        assert calls[2]['user'].index('Third with file') < calls[2]['user'].index('Fourth')
     finally:
         release.set()
         await asyncio.gather(first, return_exceptions=True)
@@ -391,10 +392,10 @@ async def test_withdrawn_request_can_be_sent_again_at_the_back(make_rig, monkeyp
         release.set()
         await first
         await until(lambda: not rig.service._drains)
-        assert len(calls) == 3
-        assert 'Already waiting' in calls[1]['user']
-        assert params['text'] in calls[2]['user']
-        assert rig.service.turn(final['turn_id']).text == 'Answer 3'
+        assert len(calls) == 2
+        assert calls[1]['user'].index('Already waiting') < calls[1]['user'].index(params['text'])
+        assert rig.service.turn(ahead['turn_id']).text == 'Answer 2'
+        assert rig.service._inbox.get(final['turn_id'])['outcome'] == 'steered'
     finally:
         release.set()
         await asyncio.gather(first, return_exceptions=True)

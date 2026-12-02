@@ -368,6 +368,8 @@ async def _run_task(
                     continue
                 pending = owner_input.drain(finishing=True) if owner_input else []
                 if pending:
+                    if (answered := getattr(host, "answered", None)) is not None:
+                        await answered(said)
                     messages.extend(pending)
                     continue
                 if _missing_words(said):

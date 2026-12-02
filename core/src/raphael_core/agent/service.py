@@ -521,6 +521,10 @@ DECLINED_NOTE = (
     "done now: do not try another way or another tool to get the same thing done. Say in one short sentence that "
     "it was not done because the owner said no; never say that an app or a service refused it."
 )
+REPLACED_NOTE = (
+    "The owner answered this approval with a new message instead of a yes, so the action was not done. "
+    "Read the owner's new message that follows and do what it asks."
+)
 GREETING_NOW = "Write your greeting now. " + FIRST_MESSAGE_LANGUAGE
 GREETING_WORDS_ASKS = 2
 GREETING_WORDS_FIRST = (
@@ -1209,9 +1213,8 @@ class AgentService:
             )
         if self._attachment_store and ask.attachments:
             ask.attachments = [await asyncio.to_thread(self._attachment_store.save, a) for a in ask.attachments]
-        if not ask.attachments and not self._waiting_cards_before(ask) and await self._join_running_work(ask):
-            self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
-            return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
+        if not ask.attachments and not self._waiting_cards_before(ask) and self._joinable((speaker.id, conversation_id)):
+            return await self._queue_ask(ask)
         return await self._run_ask(ask)
 
     @property
@@ -1250,8 +1253,13 @@ class AgentService:
         return questions.close_for_message(said=ask.original_text or ask.text, conversation_id=ask.conversation_id, member_id=ask.speaker.id,
                                            source=None if ask.source == TYPED or ask.attachments else ask.source)
 
-    async def _join_running_work(self, ask):
-        return await self._steer_scope((ask.speaker.id, ask.conversation_id), _steered_words(ask))
+    def _joinable(self, scope):
+        active = self._owner_loops.get(scope)
+        origin = self._history.get(active.owner_turn_id) if active is not None else None
+        if active is not None and not active.owner_input.closed and origin is not None and origin.status in ("running", "confirm"):
+            return True
+        joinable = getattr(self._background, "joinable", None)
+        return bool(joinable is not None and joinable(*scope))
 
     async def _computer_choice(self, params):
         member = params.get("member_id")
@@ -1378,19 +1386,9 @@ class AgentService:
             (*scope, row['seq']),
         ).fetchone()
         may_steer = not older and not ask.attachments and not self._waiting_cards_before(ask)
-        if active and may_steer and not active.owner_input.closed:
-            self._inbox.transfer(ask.turn_id)
-            self._handing.add(ask.turn_id)
-            try:
-                words = _steered_words(ask)
-                accepted = await active.steer(words, ticket=ask.turn_id) if isinstance(active, CliLoop) else active.owner_input.add(words, ticket=ask.turn_id)
-            finally:
-                self._handing.discard(ask.turn_id)
-            if accepted:
-                self._turn_changed(ask.turn_id, ask.speaker.id)
-                return self._steering_receipt(ask)
-            self._inbox.requeue(ask.turn_id)
-            self._turn_changed(ask.turn_id, ask.speaker.id)
+        if active and may_steer and not active.owner_input.closed and await self._hand_words(ask, active):
+            self._replace_cards(active)
+            return self._steering_receipt(ask)
         steer = getattr(self._background, "steer", None)
         if may_steer and steer is not None:
             self._inbox.transfer(ask.turn_id)
@@ -1411,6 +1409,46 @@ class AgentService:
             ask.direct_reply = True
             return await asyncio.shield(first[1])
         return {"status": "queued", "turn_id": ask.turn_id}
+
+    async def _hand_words(self, ask, loop):
+        if not self._inbox.transfer(ask.turn_id):
+            return False
+        self._handing.add(ask.turn_id)
+        try:
+            words = _steered_words(ask)
+            accepted = await loop.steer(words, ticket=ask.turn_id) if isinstance(loop, CliLoop) else loop.owner_input.add(words, ticket=ask.turn_id)
+        finally:
+            self._handing.discard(ask.turn_id)
+        if not accepted:
+            self._inbox.requeue(ask.turn_id)
+        self._turn_changed(ask.turn_id, ask.speaker.id)
+        return accepted
+
+    def _replace_cards(self, loop):
+        for card_id, followup in list(self._followups.items()):
+            if followup.loop is not loop:
+                continue
+            resolution = self._confirmations.resolve(card_id, False, None)
+            if resolution.outcome is not Outcome.DENIED or resolution.pending is None:
+                continue
+            self._followups.pop(card_id, None)
+            self._card_state(card_id, "denied")
+            if isinstance(loop, CliLoop):
+                loop.permission_always = False
+            self._start_narrated(resolution.pending, None, followup, replaced=True)
+
+    async def _take_queued(self, scope, loop):
+        while not loop.owner_input.closed:
+            row = self._conn.execute(
+                "SELECT * FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' ORDER BY seq LIMIT 1", scope,
+            ).fetchone()
+            if row is None or json.loads(row['payload_json']).get('attachments'):
+                return
+            ask = self._queued_asks.get(row['turn_id'])
+            if ask is None:
+                ask = self._queued_asks[row['turn_id']] = await self._restore_queued_ask(row)
+            if self._waiting_cards_before(ask) or not await self._hand_words(ask, loop):
+                return
 
     def _steering_receipt(self, ask):
         if ask.source in _PLATFORMS and self._inbox.get(ask.turn_id)["state"] != "terminal":
@@ -2909,7 +2947,8 @@ class AgentService:
             loop.to_asker = ask.nested
             loop.owner_seen_urls = urls
         scope = (ask.speaker.id, ask.conversation_id)
-        if not ask.nested and ask.source not in _NO_OWNER_WORDS:
+        owned = not ask.nested and ask.source not in _NO_OWNER_WORDS
+        if owned:
             loop.owner_turn_id = ask.turn_id
             loop.owner_input.on_read = lambda ticket: self._steered(ticket, scope[0], ask.turn_id)
             if isinstance(loop, CliLoop):
@@ -2917,6 +2956,8 @@ class AgentService:
             self._owner_loops[scope] = loop
         outcome = None
         try:
+            if owned:
+                await self._take_queued(scope, loop)
             outcome = await loop.run()
             if isinstance(loop, CliLoop) and self._model_observer is not None:
                 self._model_observer(loop.actual_model)
@@ -5053,6 +5094,7 @@ class AgentService:
         drafts: list[dict] | None = None,
         groups: list[dict] | None = None,
         expired: bool = False,
+        replaced: bool = False,
     ) -> dict:
         language = pending.language
         if followup.management_batch:
@@ -5152,11 +5194,11 @@ class AgentService:
         steps: list[Step] = []
         if approval is not None and (is_local(call.tool.key) or call.tool.key == "cli_permission" and command_of(call.arguments)):
             self._record(followup.ask, "answer", "", "", "running", None, ledger)
-        if approval is None and (isinstance(followup.loop, CliLoop) or pending.action.descriptor):
+        if approval is None and (replaced or isinstance(followup.loop, CliLoop) or pending.action.descriptor):
             kind = "expired" if expired else "denied"
             self._gate.record_unrun(call.tool.key, outcome=kind)
-            instruction = EXPIRED_NOTE if expired else DECLINED_NOTE if followup.ask.declined else None
-            if pending.action.descriptor:
+            instruction = EXPIRED_NOTE if expired else REPLACED_NOTE if replaced else DECLINED_NOTE if followup.ask.declined else None
+            if pending.action.descriptor and not replaced:
                 from ..integrations.descriptor import HELD_DESCRIPTOR
                 kind, instruction = "descriptor_changed", HELD_DESCRIPTOR
             result = ToolResult(call.tool.key, False, None, kind,
@@ -5617,10 +5659,10 @@ class AgentService:
 
     def _start_narrated(
         self, pending: Pending, approval: Approval | None, followup: _Followup, *,
-        drafts: list[dict] | None = None, groups: list[dict] | None = None, expired: bool = False,
+        drafts: list[dict] | None = None, groups: list[dict] | None = None, expired: bool = False, replaced: bool = False,
     ) -> asyncio.Task:
         task = asyncio.ensure_future(
-            self._confirm_plugin(pending, approval, followup, drafts=drafts, groups=groups, expired=expired)
+            self._confirm_plugin(pending, approval, followup, drafts=drafts, groups=groups, expired=expired, replaced=replaced)
         )
         session_id = followup.ask.session_id
         self._running_requests[session_id] = followup.ask

@@ -72,8 +72,11 @@ class AgentInbox:
 
     def transfer(self, turn_id):
         with self.conn:
-            self.conn.execute("UPDATE agent_inbox SET state='steering',boot_id=? WHERE turn_id=? AND state='queued'", (self.boot_id, turn_id))
+            if not self.conn.execute("UPDATE agent_inbox SET state='steering',boot_id=? WHERE turn_id=? AND state='queued'",
+                                     (self.boot_id, turn_id)).rowcount:
+                return False
             self.conn.execute("UPDATE agent_turns SET status='done',route='owner_input' WHERE id=?", (turn_id,))
+            return True
 
     def settle(self, turn_id, outcome):
         with self.conn:

@@ -63,6 +63,9 @@ class CoreHost:
         reply = await self._ask("host.summarize", {"system": system, "user": user, "max_tokens": max_tokens})
         return reply["text"]
 
+    async def answered(self, text: str) -> None:
+        await self._ask("host.answered", {"text": text})
+
     async def tool(self, call_id: str, name: str, arguments: dict) -> ToolOutcome:
         reply = await self._ask(
             "host.tool", {"call_id": call_id, "name": name, "arguments": arguments}

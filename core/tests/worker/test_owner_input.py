@@ -50,7 +50,7 @@ async def test_worker_delivers_owner_words_after_the_running_tool_without_cancel
     assert not (await core.a.request("task.steer", {"task_id": 7, "text": "Too late"}))["accepted"]
 
 
-async def test_worker_checks_the_inbox_when_a_final_reply_returns(core):
+async def test_worker_checks_the_inbox_when_a_final_reply_returns_and_hands_that_reply_to_the_host(core):
     started, release = asyncio.Event(), asyncio.Event()
 
     async def finishing():
@@ -64,3 +64,4 @@ async def test_worker_checks_the_inbox_when_a_final_reply_returns(core):
     assert (await core.a.request("task.steer", {"task_id": 7, "text": "One more condition"}))["accepted"]
     release.set()
     assert "New result" in (await running)["final"]
+    assert len(core.answered) == 1 and "Old result" in core.answered[0]

@@ -118,7 +118,7 @@ def turn_text(turn: Turn, *, detail: bool, untrusted: bool = False) -> str:
         said = unfinished_note(turn)
     requester, speaker = turn_speakers(turn)
     heading = "(Between assistants)\n" if turn.route == "exchange" else "(Routine)\n" if turn.route == "routine" else ""
-    lines = heading + labelled_lines(requester, turn.question) + "\n" + labelled_lines(speaker, said)
+    lines = heading + labelled_lines(requester, "\n".join([turn.question, *turn.added])) + "\n" + labelled_lines(speaker, said)
     if untrusted:
         from ..worker.guards import neutralize
         lines = neutralize(lines)

@@ -55,6 +55,8 @@ class Turn:
     failure: dict | None = None
     colleague_answers: list[Turn] = field(default_factory=list, repr=False)
     admitted: bool = False
+    added: list[str] = field(default_factory=list)
+    joined: int | None = None
 
 
 def is_unfinished(turn: Turn) -> bool:
@@ -83,7 +85,7 @@ def gave_up_words(turn: Turn) -> bool:
 
 
 def is_readable(turn: Turn) -> bool:
-    return turn.status == "done" or is_unfinished(turn) or bool(turn.card_outcomes)
+    return turn.joined is None and (turn.status == "done" or is_unfinished(turn) or bool(turn.card_outcomes))
 
 
 _COLUMNS = (
@@ -406,12 +408,32 @@ class AgentHistory:
         from .card_context import card_outcomes
         outcomes = card_outcomes(self._conn, (turn.id for turn in turns), self._now_ms(), omit_cards=omit_cards)
         asked = self.asked_from(turn.id for turn in turns if turn.id is not None)
+        added, joined = self._steered_words(turn.id for turn in turns if turn.id is not None)
         for turn in turns:
             turn.card_outcomes = outcomes.get(turn.id, [])
             turn.reactions = private_reactions(self._conn, turn.id)
             turn.messages = [event_text(m["text"]) if m["kind"] == "event" else m["text"] for m in saved.get(turn.id, []) if not (m["kind"] == "event" and is_action(m["text"]))]
             turn.colleague_answers = [exchange for exchange in asked.get(turn.id, []) if exchange.status == "done"]
+            turn.added = added.get(turn.id, [])
+            turn.joined = joined.get(turn.id)
         return turns
+
+    def _steered_words(self, turn_ids: Iterable[int]) -> tuple[dict[int, list[str]], dict[int, int]]:
+        added: dict[int, list[str]] = {}
+        joined: dict[int, int] = {}
+        ids = sorted(set(turn_ids))
+        for start in range(0, len(ids), 400):
+            chunk = ids[start : start + 400]
+            marks = ",".join("?" * len(chunk))
+            for row in self._conn.execute(
+                "SELECT i.turn_id, i.steered_into, t.question FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
+                f" WHERE i.outcome='steered' AND i.steered_into IS NOT NULL AND (i.turn_id IN ({marks}) OR i.steered_into IN ({marks}))"
+                " ORDER BY i.seq", (*chunk, *chunk),
+            ):
+                if row["turn_id"] not in joined and row["question"].strip():
+                    added.setdefault(row["steered_into"], []).append(row["question"])
+                joined[row["turn_id"]] = row["steered_into"]
+        return added, joined
 
     def last_words(self, turn_ids: Iterable[int]) -> dict[int, str]:
         found: dict[int, str] = {}
