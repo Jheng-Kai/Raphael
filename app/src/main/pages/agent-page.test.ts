@@ -118,6 +118,22 @@ test("a sure page gesture appends a draft and sends nothing until the owner subm
   agent.hide(); Reflect.deleteProperty(navigator, "userActivation");
 });
 
+test("an opened page takes the whole area at once: the details panel folds in the same moment, with no fade first (R-PAGE-08)", async () => {
+  const page = { id: "page-whole", title: "Sample page", rev: 0, height: 320, source: "html", server: null, fallback: "Sample fallback" } as const;
+  api.pagesOpen.mockResolvedValue({ ...page, url: "http://127.0.0.1:9/page-whole" });
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { pages: [page] })] });
+  const agent = mount(); await flush();
+  const panel = agent.el.querySelector<HTMLElement>(".mb-det")!;
+  if (panel.hidden) agent.el.querySelector<HTMLElement>(".conversation-trigger")!.click();
+  await flush();
+  expect(panel.hidden).toBe(false);
+  agent.el.querySelector<HTMLIFrameElement>(".pg-frame")!.dispatchEvent(new Event("load"));
+  agent.el.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+  expect(panel.hidden).toBe(true);
+  expect(panel.parentElement!.hasAttribute("data-det")).toBe(false);
+  agent.hide();
+});
+
 test("/usage typed whole is the app's own command: it opens Settings › 用量 and sends nothing", async () => {
   api.agentHistoryList.mockResolvedValue({ turns: [] });
   api.agentAskText.mockResolvedValue(undefined);

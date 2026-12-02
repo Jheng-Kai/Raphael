@@ -507,6 +507,11 @@ test("the page is told how much of its foot the composer and of its head the hea
   }
 });
 
+const settled = async (): Promise<void> => {
+  await new Promise(resolve => setTimeout(resolve, 260));
+  await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+};
+
 test("the window's buttons take the ink of the tone the page says: set while the page stands, cleared with it, never from a card or from anything else (R-PAGE-17)", async () => {
   const { thread, frame, stage } = mount();
   await flush();
@@ -515,12 +520,71 @@ test("the window's buttons take the ink of the tone the page says: set while the
   fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "dark" });
   expect(tone()).toBeUndefined();
   thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+  fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "mixed" });
+  await settled();
   for (const good of ["light", "dark", "mixed"]) { fromFrame(frame, { raphaelPage: 1, type: "tone", tone: good }); expect(tone()).toBe(good); }
   fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "light" });
   for (const bad of ["red", "rgb(0, 0, 0)", "light; x", 3, null, { tone: "dark" }]) { fromFrame(frame, { raphaelPage: 1, type: "tone", tone: bad }); expect(tone()).toBe("light"); }
   back().click();
   expect(tone()).toBeUndefined();
   expect(stage.classList.contains("is-page")).toBe(false);
+});
+
+test("an opened page shows only the area's own background while it settles, then appears whole once it has said its tone and stayed quiet, the window's buttons in its tone with it (R-PAGE-20)", async () => {
+  const { thread, frame, stage } = mount();
+  await flush();
+  loaded(frame);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+  try {
+    thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+    const area = stage.querySelector<HTMLElement>(".pgv-page")!;
+    const tone = (): string | undefined => document.documentElement.dataset.pageTone;
+    expect(area.hasAttribute("data-settling")).toBe(true);
+    expect(area.querySelector(".pgv-frame-box > .pg-frame")).toBe(frame);
+    fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "dark" });
+    await vi.advanceTimersByTimeAsync(150);
+    fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "light" });
+    await vi.advanceTimersByTimeAsync(150);
+    expect(area.hasAttribute("data-settling")).toBe(true);
+    expect(tone()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(area.hasAttribute("data-settling")).toBe(false);
+    expect(tone()).toBe("light");
+    fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "dark" });
+    expect(tone()).toBe("dark");
+    back().click();
+    expect(tone()).toBeUndefined();
+  } finally { vi.useRealTimers(); }
+});
+
+test("an opened page that never says its tone still appears after three seconds, and one put away before that never appears late (R-PAGE-20)", async () => {
+  const { thread, frame, stage } = mount();
+  await flush();
+  loaded(frame);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+  try {
+    const expand = (): HTMLElement => {
+      thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+      return stage.querySelector<HTMLElement>(".pgv-page")!;
+    };
+    let area = expand();
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(area.hasAttribute("data-settling")).toBe(true);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(area.hasAttribute("data-settling")).toBe(false);
+    back().click();
+    area = expand();
+    fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "dark" });
+    back().click();
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(document.documentElement.dataset.pageTone).toBeUndefined();
+    expect(area.hasAttribute("data-settling")).toBe(true);
+  } finally { vi.useRealTimers(); }
+});
+
+test("a page settles behind the area's background: its frame box is hidden, never removed, while the page lays itself out (R-PAGE-20)", () => {
+  const css = readFileSync(join(__dirname, "page-view.css"), "utf8");
+  expect(css).toMatch(/\.pgv-page\[data-settling\] > \.pgv-frame-box \{ visibility: hidden; \}/);
 });
 
 test("what a page says its background is changes nothing in the window: no colour of the page's is painted behind it, so no band of another colour can stand beside it (R-PAGE-10)", async () => {
