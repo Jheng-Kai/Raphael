@@ -402,7 +402,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const questions = createBackgroundQuestions({
     memberId: () => 0, roomId: () => roomId,
     asker: q => { const who = person(q?.member_id ?? null); return who ? { face: faceHTML(who, 22), name: who.name } : { face: "", name: "" }; },
-    changed: () => { changed(); scroll.scrollTop = scroll.scrollHeight; },
+    changed,
   });
   const questionSlot = document.createElement("div"); questionSlot.className = "ra-bgq"; questionSlot.append(questions.element); status.after(questionSlot);
   const person=(id:number|null)=>list.members.find(m=>m.id===id);

@@ -85,6 +85,17 @@ anything; from then on nothing moves the line they read, however near the bottom
 while still going up) or they press the latest button. A thread that cannot scroll up is not let go. Explicit navigation (search, quote,
 unread line, the settings page's way back) keeps its own place as before (`releaseRichScroll`). No timer and no smooth scrolling.
 
+A new reply is read from its start. A reply that grew past the view used to leave the owner at its last line, scrolling up to find where it
+began. Now `preserveRichScroll` arms the first reply that a draw adds after every reply already there (`[data-reply="true"]`, a room's
+`.au-room-message > .ra`), only while the thread follows and only when the thread already had a turn, so the replies drawn on opening, in an
+older window or already there are never armed. It keeps the reply's turn and the replies that were there before, so a reply that streams
+as one text and ends as paced bubbles is still found, at its first bubble. While the armed reply fits, the stick writes the bottom as
+before; once its top would pass the line the scroller's padding keeps (`scroll-padding-top`, the row lead), the stick puts that top there
+and holds it as a place read (`holdAt`), and the reply grows below it. The owner's own scroll up, the latest button, a hold and explicit
+navigation disarm it. No other code writes the bottom when the thread grows: the file chips' redraw, an inline connection card and a room's
+waiting question used to write `scrollTop = scrollHeight` with their own 80 px band and now leave it to the stick. `follow-probe` counts a
+frame held with the newest reply's top at that line as standing right.
+
 A width change of the thread (the details panel dragged, the window resized) keeps the reading place (`keepReadingPlace` in
 `reading-place.ts`). On a Mac it then scrolls the view two px up and back, in two frames, once the width has stayed the same for
 150 ms: WebKit could leave part of a thread whose place was set while its width changed unpainted, a hard cut over the background

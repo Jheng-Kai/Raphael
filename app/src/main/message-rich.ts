@@ -28,9 +28,41 @@ interface ReadingAnchor {
   height: number;
   position?: number; turnId?: string; roomId?: string; content?: string | null;
   generation: number;
+  reply?: { turn: string; old: Set<string> };
 }
 const anchors = new WeakMap<HTMLElement, ReadingAnchor>();
 const ANCHOR_CONTENT = ".rich-block, .message-text, .message-actions";
+const REPLY = '[data-reply="true"], .au-room-message > .ra';
+function replyKey(node: HTMLElement): string | undefined {
+  const turn = node.closest<HTMLElement>(".tn");
+  const id = turn?.dataset.id ?? (turn?.dataset.roomMessage ? `room:${turn.dataset.roomMessage}` : undefined);
+  return id && `${id}:${node.closest<HTMLElement>("[data-seq]")?.dataset.seq ?? ""}`;
+}
+function replyKeys(root: HTMLElement): string[] {
+  return [...root.querySelectorAll<HTMLElement>(REPLY)].map(replyKey).filter((key): key is string => !!key);
+}
+function holdAt(root: HTMLElement, state: ReadingAnchor, node: HTMLElement): void {
+  state.reply = undefined; state.follows = false; state.held = true;
+  state.scrollTop = root.scrollTop; state.height = root.scrollHeight;
+  state.node = node.querySelector<HTMLElement>(ANCHOR_CONTENT) ?? node;
+  state.position = state.node.getBoundingClientRect().top;
+  const owner = state.node.closest<HTMLElement>(".tn");
+  state.turnId = owner?.dataset.id; state.roomId = owner?.dataset.roomMessage;
+  state.content = state.node.dataset.source ?? state.node.textContent;
+}
+function toLatest(root: HTMLElement, state: ReadingAnchor): void {
+  const reply = state.reply;
+  const node = reply && [...root.querySelectorAll<HTMLElement>(REPLY)].find(item => {
+    const key = replyKey(item);
+    return !!key && key.startsWith(reply.turn) && !reply.old.has(key);
+  });
+  if (!node) { state.reply = undefined; root.scrollTop = 1e9; return; }
+  const lead = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+  const line = root.scrollTop + node.getBoundingClientRect().top - root.getBoundingClientRect().top - lead;
+  if (line >= root.scrollHeight - root.clientHeight) { root.scrollTop = 1e9; return; }
+  root.scrollTop = line;
+  holdAt(root, state, node);
+}
 const NEAR_BOTTOM_PX = 80;
 const AT_BOTTOM_PX = 2;
 const SCROLL_UP_KEYS = new Set(["PageUp", "ArrowUp", "Home"]);
@@ -63,7 +95,7 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
     const top = root.scrollTop;
     if (top <= 0) return;
     state.follows = false; state.held = true; state.scrollTop = top; state.height = root.scrollHeight;
-    state.node = undefined; state.position = undefined;
+    state.node = undefined; state.position = undefined; state.reply = undefined;
   };
   root.addEventListener("wheel", event => { if (event.deltaY < 0 && !event.ctrlKey) letGo(); }, { passive: true });
   root.addEventListener("keydown", event => {
@@ -76,10 +108,10 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
     const y = event.touches[0]?.clientY;
     if (y !== undefined && touchY !== undefined && y > touchY + 2) letGo();
   }, { passive: true });
-  root.addEventListener("conversation-latest", () => { state.held = false; state.follows = true; state.node = undefined; state.position = undefined; });
+  root.addEventListener("conversation-latest", () => { state.held = false; state.follows = true; state.node = undefined; state.position = undefined; state.reply = undefined; });
   root.addEventListener("conversation-hold", () => {
     state.follows = false; state.held = true; state.scrollTop = root.scrollTop; state.height = root.scrollHeight;
-    state.node = undefined; state.position = undefined;
+    state.node = undefined; state.position = undefined; state.reply = undefined;
   });
   if (typeof ResizeObserver === "function") {
     let settle = 0, since = 0, cancel = (): void => {};
@@ -91,7 +123,7 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
     };
     const stick = new ResizeObserver(() => {
       if (state.follows && !Number(root.dataset.windowLater) && root.isConnected && !root.closest("[hidden]")) {
-        root.scrollTop = 1e9;
+        toLatest(root, state);
         if (IS_MAC) repaintSoon();
       }
     });
@@ -123,13 +155,13 @@ function selectAnchor(root: HTMLElement, state: ReadingAnchor): void {
 export function richScrollFollows(root: HTMLElement): boolean { return readingAnchor(root).follows; }
 export function followRichScroll(root: HTMLElement): void {
   const state = readingAnchor(root);
-  state.follows = true; state.held = false; state.node = undefined; state.position = undefined;
+  state.follows = true; state.held = false; state.node = undefined; state.position = undefined; state.reply = undefined;
   queueRichCorrection(root, state);
 }
 export function releaseRichScroll(root: HTMLElement): void {
   const state = readingAnchor(root);
   state.generation++; state.correction = false; state.follows = false; state.held = false;
-  state.node = undefined; state.position = undefined;
+  state.node = undefined; state.position = undefined; state.reply = undefined;
 }
 interface ScrollProbe { phase: string; richScroll: unknown[] }
 interface ScrollTrace { elements: string[] }
@@ -140,7 +172,14 @@ export function preserveRichScroll(root: HTMLElement, change: () => void): void 
   const state = readingAnchor(root), probe = scrollProbe();
   const trace = probe && { at: performance.now(), phase: probe.phase, elements: [] as string[], coalesced: state.correction, follows: state.follows };
   if (trace) probe!.richScroll.push(trace);
+  const before = state.follows && !state.reply && root.querySelector(".tn") ? replyKeys(root) : null;
   change();
+  if (before) {
+    const old = new Set(before), after = replyKeys(root);
+    const last = after.reduce((found, key, at) => old.has(key) ? at : found, -1);
+    const key = after.slice(last + 1).find(key => !old.has(key));
+    state.reply = key === undefined ? undefined : { turn: key.slice(0, key.lastIndexOf(":") + 1), old };
+  }
   queueRichCorrection(root, state, trace);
 }
 function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace): void {
@@ -151,7 +190,7 @@ function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: Sc
     if (generation !== state.generation) return;
     state.correction = false;
     if (!root.isConnected) return;
-    if (state.follows) { root.scrollTop = 1e9; return; }
+    if (state.follows) { toLatest(root, state); return; }
     let anchor = state.node;
     if (anchor && !anchor.isConnected) {
       const turns = state.turnId ? root.querySelectorAll<HTMLElement>(`.tn[data-id="${CSS.escape(state.turnId)}"]`)
