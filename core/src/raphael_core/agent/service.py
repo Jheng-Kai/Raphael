@@ -53,6 +53,7 @@ from ..worker.computer_verification import NON_ACTION_RESULTS
 from ..worker.guards import neutralize, wrap_untrusted
 from ..services.attachments import MAX_ATTACHMENTS, Attachment, AttachmentError, from_wire
 from ..services.file_reader import index_refusal, read_window, window_refusal
+from ..services.web import OFFSET_REFUSAL, read_offset
 from ..services.video import is_video, place_videos, video_notes
 from ..services.urls import urls_in
 from ..services.urls import SeenUrls
@@ -2527,7 +2528,7 @@ class AgentService:
                 if self._carries_setup(ask):
                     user += SETUP_AFTER_CONNECT
             if brain_ref(settings.model):
-                native_sections["Team"] = roster_prompt(self._team, ask.speaker, self._chat_language(ask))
+                native_sections["Team"] = roster_prompt(self._team, ask.speaker, self._chat_language(ask), native_skills=True)
                 native_sections["Memory"] = str(memory) if memory is not None else "No memory files."
             earlier = self._earlier_files(context.turns, ask.attachments)
             if earlier:
@@ -2730,7 +2731,10 @@ class AgentService:
                         if not isinstance(url, str) or not urls.seen(url):
                             ask.steps.append(self._step("tool", name, BUILTIN_SERVER, "blocked", time.perf_counter(), "url_not_seen"))
                             return ToolOutcome(False, "url_not_seen", instruction="This URL was not seen in the owner's request or a tool result. Use a URL already supplied or find it with web_search first.")
-                        operation = self._tools.show(url) if name == "show" else self._tools.web_read(url)
+                        offset = read_offset(args) if name == "web_read" else 0
+                        if offset is None:
+                            return ToolOutcome(False, "bad_arguments", instruction=OFFSET_REFUSAL)
+                        operation = self._tools.show(url) if name == "show" else self._tools.web_read(url, offset)
                         result = await self._tool(ask, operation, name)
                         if name == "show" and result.ok:
                             self._message(ask, "media", json.dumps(result.data, ensure_ascii=False))

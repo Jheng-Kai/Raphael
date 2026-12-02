@@ -118,7 +118,7 @@ async def test_an_api_conversation_keeps_its_system_prompt_while_its_memory_and_
     rig = make_rig(memory=memory, plugins=plugins.hub)
     monkeypatch.setattr(memory, "after_turn", lambda *args: None)
     roster = ["\n\nSYNTHETIC_ROSTER_ONE"]
-    monkeypatch.setattr(agent_module, "roster_prompt", lambda *args: roster[0])
+    monkeypatch.setattr(agent_module, "roster_prompt", lambda *args, **kwargs: roster[0])
     for number, text in enumerate(("First request", "Second request", "Third request"), 1):
         client.decisions.append(decision("answer"))
         client.chats.append(chat(json.dumps({"prefix": "Answer", "text": f"Answer {number}.", "detail": ""})))
@@ -140,7 +140,7 @@ async def test_an_api_conversation_keeps_its_system_prompt_while_its_memory_and_
 async def test_a_quick_reply_keeps_its_system_prompt_while_its_memory_changes(make_rig, memory, client, monkeypatch):
     rig = make_rig(memory=memory)
     monkeypatch.setattr(memory, "after_turn", lambda *args: None)
-    monkeypatch.setattr(agent_module, "roster_prompt", lambda *args: "\n\nSYNTHETIC_QUICK_ROSTER")
+    monkeypatch.setattr(agent_module, "roster_prompt", lambda *args, **kwargs: "\n\nSYNTHETIC_QUICK_ROSTER")
     for number in (1, 2):
         client.decisions.append(decision("chat"))
         client.replies.append(completion({"prefix": "答", "text": f"Reply {number}.", "detail": "",

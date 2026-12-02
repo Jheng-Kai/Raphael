@@ -58,7 +58,7 @@ describe("a verify run of only what changed (--changed)", () => {
   const of = (changed, name, args) => run(changed, args).find(check => check.name === name);
   it("runs the frontend tests related to changed files and the rule tests, never the whole suite", () => {
     const checks = run(["app/src/main/desktop-viewer.ts", "app/src/main/desktop-viewer.test.ts", "app/scripts/look/checks.mjs", ".agents/product/RULES.md"]);
-    expect(checks.map(check => check.name)).toEqual(["tsc", "related", "rules", "publish"]);
+    expect(checks.map(check => check.name)).toEqual(["tsc", "related", "rules", "publish", "critical", "critical-ui"]);
     const related = checks[1].args;
     expect(related.slice(1, 4)).toEqual(["related", "--run", "--passWithNoTests"]);
     const front = ["src/main/desktop-viewer.ts", "src/main/desktop-viewer.test.ts", "scripts/look/checks.mjs"], at = related.indexOf(front[0]);
@@ -106,6 +106,35 @@ describe("a verify run of only what changed (--changed)", () => {
     const related = run(["app/src/main/agent.css"]).find(check => check.name === "related");
     expect(related.args).toContain("src/main/agent-sizing.test.ts");
   });
+  it("reads the tests a critical rule names, and none of a rule of another tier", () => {
+    const { criticalTests } = verifyModule;
+    const ledger = [
+      "| R-SPEND-01 | 2026-12-02 | Money. | pytest | critical | core/tests/brain/test_spend.py::test_a; core/tests/agent/test_ledger.py::test_b; features/x.md |",
+      "| R-STOP-05 | 2026-12-02 | Stop. | vitest | critical | app/src/main/agent-stop.test.ts::stops, at once; app/src/main/agent-stop.test.ts::closes |\r",
+      "| R-UI-01 | 2026-12-02 | Looks. | vitest | hard | app/src/main/ui.test.ts::looks; core/tests/test_app.py::test_c |",
+      "| R-UI-02 | 2026-12-02 | Detail. | vitest | normal | app/src/main/other.test.ts::detail |",
+    ].join("\n");
+    expect(criticalTests(ledger)).toEqual({
+      core: ["tests/agent/test_ledger.py::test_b", "tests/brain/test_spend.py::test_a"],
+      front: ["src/main/agent-stop.test.ts"],
+    });
+  });
+  it("runs the named tests of every critical rule on every run, whatever changed, and a core one once", () => {
+    const { criticalTests } = verifyModule;
+    const { core, front } = criticalTests();
+    expect(core.length).toBeGreaterThan(50);
+    expect(front.length).toBeGreaterThan(3);
+    for (const changed of [[], ["app/src/main/agent.css"], ["docs/x.md"]]) {
+      const checks = run(changed);
+      expect(checks.find(check => check.name === "critical").args).toEqual(expect.arrayContaining(core));
+      expect(checks.find(check => check.name === "critical-ui").args).toEqual(expect.arrayContaining(front));
+    }
+    const folder = "tests/agent";
+    expect(core.some(id => id.startsWith(`${folder}/`))).toBe(true);
+    const exact = run(["core/src/raphael_core/agent/x.py"]);
+    expect(exact.find(check => check.name === "core").args).toContain(folder);
+    expect(exact.find(check => check.name === "critical").args.filter(arg => arg.startsWith(`${folder}/`))).toEqual([]);
+  });
   it("checks contrast only when CSS changed and Rust formatting only when Rust changed", () => {
     expect(run(["app/src/main/agent.ts"]).map(check => check.name)).not.toContain("contrast");
     expect(run(["app/src/main/agent.css"]).map(check => check.name)).toContain("contrast");
@@ -115,7 +144,7 @@ describe("a verify run of only what changed (--changed)", () => {
   it("adds the core contract, the Rust suite or a judge only when asked, and refuses to mix with --quick", () => {
     expect(run(["core/src/raphael_core/agent/persona.py"], ["--changed", "--contract"]).map(check => check.name)).toContain("contract");
     expect(run(["app/src-tauri/src/commands.rs"], ["--changed", "--rust"]).map(check => check.name)).toEqual(expect.arrayContaining(["rustfmt", "cargo", "clippy"]));
-    expect(run([]).map(check => check.name)).toEqual(["tsc", "rules", "publish"]);
+    expect(run([]).map(check => check.name)).toEqual(["tsc", "rules", "publish", "critical", "critical-ui"]);
     expect(of([], "publish").args.slice(-2)).toEqual(["--range", "origin/main"]);
     const based = verifyChecks({ args: ["--changed"], directory: "run", environment: { RAPHAEL_VERIFY_BASE: "fix/base" }, changed: [] });
     expect(based.find(check => check.name === "publish").args.slice(-2)).toEqual(["--range", "fix/base"]);

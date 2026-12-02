@@ -755,7 +755,7 @@ def _with_sources(detail: str | None, tools: Sequence[ToolResult], language: str
     pages: list[str] = []
     for result in tools:
         if result.name == "web_search" and result.ok and result.data:
-            for source in result.data.get("sources", []):
+            for source in result.data.get("sources") or result.data.get("results") or []:
                 title = source.get("title", "")
                 pages.append(f"- {title} {source['url']}" if title else f"- {source['url']}")
     if not pages:

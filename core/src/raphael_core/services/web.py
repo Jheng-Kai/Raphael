@@ -16,7 +16,9 @@ from ..worker.html import html_to_text
 
 SNIPPET_CHARS = 400
 TITLE_CHARS = 200
-PAGE_BUDGET = 50_000
+SEARCH_RESULTS = 10
+PAGE_BUDGET = 200_000
+PAGE_CHARS = 12_000
 SERVICE_TIMEOUT_S = 60.0
 SEARCH_TIMEOUT_S = 120.0
 SEARCH_INTERVAL_S = 1.1
@@ -99,6 +101,8 @@ def _results(items: Any, title: str, url: str, snippet: Callable[[dict], Any]) -
     found: list[dict] = []
     seen = set()
     for item in items if isinstance(items, list) else []:
+        if len(found) == SEARCH_RESULTS:
+            break
         if not isinstance(item, dict):
             continue
         address = item.get(url)
@@ -190,28 +194,20 @@ async def search(
 
 async def _search(service: str, query: str, *, http: httpx.AsyncClient, key: str | None, searxng_url: str, deadline: float, firecrawl_url: str = "") -> dict:
     if service == "brave":
-        items = []
-        for offset in range(10):
-            body = await _search_call(
-                service, http, "GET", BRAVE_URL, deadline=deadline,
-                params={"q": query, "count": 20, "offset": offset},
-                headers={"X-Subscription-Token": _need(key), "Accept": "application/json"},
-            )
-            if not isinstance(body, dict):
-                raise ServiceError("bad_response")
-            web = body.get("web")
-            page = web.get("results") if isinstance(web, dict) else None
-            if not isinstance(page, list) or not page:
-                break
-            items.extend(page)
-            if not (body.get("query") or {}).get("more_results_available"):
-                break
-        results = _results(items, "title", "url", lambda item: item.get("description"))
+        body = await _search_call(
+            service, http, "GET", BRAVE_URL, deadline=deadline,
+            params={"q": query, "count": SEARCH_RESULTS},
+            headers={"X-Subscription-Token": _need(key), "Accept": "application/json"},
+        )
+        if not isinstance(body, dict):
+            raise ServiceError("bad_response")
+        web = body.get("web")
+        results = _results(web.get("results") if isinstance(web, dict) else None, "title", "url", lambda item: item.get("description"))
         answer = None
     elif service == "tavily":
         body = await _search_call(
             service, http, "POST", TAVILY_SEARCH_URL, deadline=deadline,
-            json={"query": query, "include_answer": True},
+            json={"query": query, "include_answer": True, "max_results": SEARCH_RESULTS},
             headers={"Authorization": f"Bearer {_need(key)}"},
         )  # fmt: skip
         items = body.get("results") if isinstance(body, dict) else None
@@ -222,6 +218,7 @@ async def _search(service: str, query: str, *, http: httpx.AsyncClient, key: str
             service, http, "POST", EXA_URL, deadline=deadline,
             json={
                 "query": query,
+                "numResults": SEARCH_RESULTS,
                 "contents": {"text": {"maxCharacters": SNIPPET_CHARS}},
             },
             headers={"x-api-key": _need(key)},
@@ -251,10 +248,7 @@ async def _search(service: str, query: str, *, http: httpx.AsyncClient, key: str
         return await backend_search(service, query, key=key, call=call, firecrawl_url=firecrawl_url)
     if not isinstance(body, dict):
         raise ServiceError("bad_response")
-    found: dict[str, Any] = {
-        "results": results,
-        "sources": [{"title": r["title"], "url": r["url"]} for r in results],
-    }
+    found: dict[str, Any] = {"results": results}
     if isinstance(answer, str) and answer.strip():
         found["answer"] = _plain(answer, SNIPPET_CHARS * 2)
     return found
@@ -275,6 +269,31 @@ def needs_rendered_read(page):
     short = len(text.strip())
     return (short < 600 or any(marker in lower for marker in _GATE_WORDS)
             or short < _GATE_PAGE_CHARS and any(title in lower for title in _GATE_TITLES))
+
+
+OFFSET_REFUSAL = "offset must be a whole number of 0 or more (a character of the page), as next_offset gave it; leave it out to read from the start."
+
+
+def read_offset(arguments: dict) -> int | None:
+    offset = arguments.get("offset")
+    if offset is None:
+        return 0
+    return offset if type(offset) is int and offset >= 0 else None
+
+
+def window(found: dict, offset: int = 0) -> dict:
+    text = found.get("text", "")
+    total = len(text)
+    start = min(offset, total)
+    end = min(start + PAGE_CHARS, total)
+    shown = {**found, "text": text[start:end], "truncated": bool(found.get("truncated")) or end < total}
+    if start or end < total:
+        shown["window"] = {"from": start, "to": end, "of": total}
+    if end < total:
+        shown["next_offset"] = end
+        shown["read_on"] = (f"Characters {start} to {end} of {total} are shown. Call web_read again with offset={end} "
+                            "to read on; stop when you have what the task needs.")
+    return shown
 
 
 def _page(title: Any, text: Any) -> dict:

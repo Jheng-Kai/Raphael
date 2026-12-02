@@ -16,3 +16,7 @@ The rules are kept by area, each area a file of its own, so that work in one are
 - [Dictation and voice](rules/dictation.md): Dictation, the microphone, paste, text tidy and voice keys.
 - [Performance and platform](rules/platform.md): Speed, start-up, the network and how the repository is worked.
 - [General](rules/general.md): Sections with no rule row of their own.
+
+## Tiers
+
+A rule row's Severity is its tier (R-TIER-01). `critical` is money, permissions and safety, work that ends when it is stopped, and nothing of the owner's being lost: every `verify --changed` runs the tests a critical rule names, whatever changed. `hard` always holds and is tested when a change reaches it. `normal` is a detail.

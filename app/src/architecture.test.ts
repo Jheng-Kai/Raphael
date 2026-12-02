@@ -39,6 +39,14 @@ it("mechanical rules link existing named tests", () => {
   }
 }, 60_000);
 
+it("every rule has a tier, and a critical rule names a test that every verify run can run", () => {
+  const rows = ledger().split("\n").filter(line => /^\| R-[A-Z]/.test(line)).map(line => line.split("|").map(cell => cell.trim()));
+  const tiers = new Set(["critical", "hard", "normal"]);
+  expect(rows.filter(cells => !tiers.has(cells[5]!)).map(cells => cells[1])).toEqual([]);
+  const untested = rows.filter(cells => cells[5] === "critical" && !/(?:core\/tests\/[\w./-]*test_\w+\.py|app\/[\w./-]+\.test\.(?:ts|mjs))::/.test(cells.join("|")));
+  expect(untested.map(cells => cells[1])).toEqual([]);
+});
+
 it("no rule row holds a control character, which breaks the row for the tools that read it", () => {
   const broken = ledger().split("\n").filter(line => /^\| R-/.test(line) && /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x85\u2028\u2029]/.test(line))
     .map(line => line.split("|")[1]!.trim());

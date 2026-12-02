@@ -561,6 +561,9 @@ narrow rule `tool:<key>` never revives it; the rule itself stays listed in Setti
 The account is shown by status only (「帳號 N」, 「你的 Google 帳號」, 「已登入」) because the core
 keeps no name or address for one. A skill's trigger is its description plus its switch;
 deleting it, or turning it off, removes it from the prompt and from `skill_read`.
+The prompt lists each enabled skill by its name and the first line of its description (at most
+`SKILL_LINE_CHARS`, 100) and a run that stages its skills for the command-line tool lists none of
+them there (R-TOOL-16; `core/tests/agent/test_roster_skills.py`).
 `members.skills.read` is in the shell's method allowlist (`commands.rs`), covered by its
 unit test and compiled only in CI. Fixture connections and skills are synthetic; the
 IPC double computes the inventory from them as the core does, so a scene cannot prove

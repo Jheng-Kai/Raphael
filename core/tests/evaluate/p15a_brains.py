@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import httpx
 
 from raphael_core.agent.cli.drivers import Event
@@ -52,7 +54,9 @@ class Stage:
                             tools.append(tool["name"])
                             routes[tool["name"]] = computer_endpoint
                     stage.offered.append(tools)
-                    stage.prompts.append(system + "\n" + user)
+                    listed_skills = "".join("\n" + Path(skill["path"]).read_text(encoding="utf-8")
+                                            for skill in kwargs.get("skills") or () if "path" in skill)
+                    stage.prompts.append(system + "\n" + user + listed_skills)
                     if stage.hook is not None:
                         work, stage.hook = stage.hook, None
                         await work()

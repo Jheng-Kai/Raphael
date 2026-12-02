@@ -129,7 +129,7 @@ async def test_ten_turn_cli_measurement_uses_the_same_synthetic_conversation_bef
     assert memory.update_memory(0, {"target": "memory", "operations": [{"action": "add", "content": "Synthetic private note: the test project is named Cedar."}]}).ok
     assert memory.update_memory(0, {"target": "user", "operations": [{"action": "add", "content": "Synthetic shared note: use metric measurements."}]}).ok
     roster = "SYNTHETIC_ROSTER\nMember Cedar handles synthetic review tasks."
-    monkeypatch.setattr(agent_module, "roster_prompt", lambda *args: roster)
+    monkeypatch.setattr(agent_module, "roster_prompt", lambda *args, **kwargs: roster)
     monkeypatch.setattr(agent_module, "background_block", lambda *args: "SYNTHETIC_BACKGROUND_RESULT")
     monkeypatch.setattr(rig.service, "_recall", lambda ask, context=None: "SYNTHETIC_RECALL")
     calls = []
@@ -173,7 +173,7 @@ async def test_cli_restart_carries_context_and_current_inputs_without_resurrecti
 ):
     rig = make_rig()
     rig.settings.set("agent_model", "cli:codex")
-    monkeypatch.setattr(agent_module, "roster_prompt", lambda *args: "SYNTHETIC_RESTART_ROSTER")
+    monkeypatch.setattr(agent_module, "roster_prompt", lambda *args, **kwargs: "SYNTHETIC_RESTART_ROSTER")
     monkeypatch.setattr(rig.service, "_recall", lambda ask, context=None: "SYNTHETIC_RESTART_RECALL")
     calls, overflow = [], [False]
     fake_cli(monkeypatch, rig, calls, overflow=overflow)
@@ -219,7 +219,7 @@ async def test_resumed_cli_receives_only_memory_and_roster_edits(make_rig, memor
     monkeypatch.setattr(memory, "after_turn", lambda *args: None)
     rig.settings.set("agent_model", "cli:codex")
     roster = ["SYNTHETIC_STABLE_ROSTER\nSYNTHETIC_OLD_ROLE"]
-    monkeypatch.setattr(agent_module, "roster_prompt", lambda *args: roster[0])
+    monkeypatch.setattr(agent_module, "roster_prompt", lambda *args, **kwargs: roster[0])
     calls = []
     fake_cli(monkeypatch, rig, calls)
     params = {"session_id": "edits", "source": "app", "ui_language": "en"}

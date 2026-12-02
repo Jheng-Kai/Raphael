@@ -21,6 +21,76 @@ async def test_a_page_read_without_a_browser_says_to_open_it_when_its_text_stops
     assert "open the page in its browser" in READ_WITHOUT_BROWSER
 
 
+class _LongPage(_Services):
+    def __init__(self, size=40_000, truncated=False):
+        self.text = "".join(f"{n:05d} " for n in range(size // 6))
+        self.truncated = truncated
+        self.reads = 0
+
+    async def read(self, url):
+        self.reads += 1
+        return "builtin", {"title": "Long", "text": self.text, "truncated": self.truncated}
+
+
+async def test_a_long_page_is_read_in_a_short_first_window_that_says_where_to_read_on():
+    from raphael_core.services.web import PAGE_CHARS
+
+    services = _LongPage()
+    result = await Tools(object(), services=services).web_read("https://news.example/long")
+    data = result.data
+    assert result.ok and data["text"] == services.text[:PAGE_CHARS] and PAGE_CHARS <= 12_000
+    assert data["truncated"] is True and data["next_offset"] == PAGE_CHARS
+    assert data["window"] == {"from": 0, "to": PAGE_CHARS, "of": len(services.text)}
+    assert "offset" in data["read_on"] and str(PAGE_CHARS) in data["read_on"]
+
+
+async def test_reading_on_from_the_offset_gives_the_next_window_and_the_last_one_ends_the_page():
+    from raphael_core.services.web import PAGE_CHARS
+
+    services = _LongPage()
+    tools = Tools(object(), services=services)
+    seen, offset = "", 0
+    for _ in range(10):
+        data = (await tools.web_read("https://news.example/long", offset)).data
+        assert data["text"] == services.text[offset:offset + PAGE_CHARS]
+        seen += data["text"]
+        if "next_offset" not in data:
+            break
+        offset = data["next_offset"]
+    assert seen == services.text and data["truncated"] is False
+    assert data["window"] == {"from": offset, "to": len(services.text), "of": len(services.text)}
+
+
+async def test_a_short_page_is_given_whole_with_no_window_or_read_on():
+    data = (await Tools(object(), services=_Services()).web_read("https://news.example/item")).data
+    assert data["text"] == "Only the lead paragraph." and data["truncated"] is False
+    assert not {"window", "next_offset", "read_on"} & data.keys()
+
+
+async def test_a_page_the_service_already_cut_stays_marked_truncated_at_its_last_window():
+    data = (await Tools(object(), services=_LongPage(size=5_000, truncated=True)).web_read("https://news.example/long")).data
+    assert data["truncated"] is True and "next_offset" not in data
+
+
+async def test_a_long_rendered_page_is_windowed_too():
+    from raphael_core.services.web import PAGE_CHARS
+
+    text = "r" * 40_000
+    async def rendered(url):
+        return PluginResult(True, text=text)
+    data = (await Tools(object(), services=_Services(), rendered_read=rendered).web_read("https://news.example/item", PAGE_CHARS)).data
+    assert data["rendered"] and data["text"] == text[PAGE_CHARS:2 * PAGE_CHARS] and data["next_offset"] == 2 * PAGE_CHARS
+
+
+def test_the_read_offset_is_a_whole_number_of_characters_or_nothing():
+    from raphael_core.services.web import read_offset
+
+    assert read_offset({}) == 0 and read_offset({"offset": None}) == 0 and read_offset({"offset": 0}) == 0
+    assert read_offset({"offset": 12000}) == 12000
+    for bad in (-1, 1.5, "10", True):
+        assert read_offset({"offset": bad}) is None
+
+
 async def test_thin_page_escalates_to_the_member_browser_without_a_paid_reader():
     seen = []
     async def rendered(url):

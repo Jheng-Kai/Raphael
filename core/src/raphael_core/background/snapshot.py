@@ -55,12 +55,16 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
     },
     "web_read": {
         "description": (
-            "Read a web page as text. Only an address you have seen in the task or in "
+            "Read a web page as text, 12,000 characters a call; a longer page gives next_offset to read on from. "
+            "Only an address you have seen in the task or in "
             "what a tool of this task returned (a search result, a page read) can be read."
         ),
         "parameters": {
             "type": "object",
-            "properties": {"url": {"type": "string", "description": "The page's address."}},
+            "properties": {
+                "url": {"type": "string", "description": "The page's address."},
+                "offset": {"type": "integer", "description": "First character to read, from 0; the previous read's next_offset."},
+            },
             "required": ["url"],
         },
     },

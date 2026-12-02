@@ -143,7 +143,7 @@ async def search(service, query, *, key, call, firecrawl_url=""):
     if not isinstance(items, list):
         raise ServiceError("bad_response", service=service)
     results = _results(items, "title", "url", lambda row: row.get("snippet") or row.get("content") or row.get("description") or " ".join(s for s in row.get("excerpts", []) if isinstance(s, str)))
-    found = {"results": results, "sources": [{"title": r["title"], "url": r["url"]} for r in results]}
+    found = {"results": results}
     if isinstance(answer, str) and answer.strip():
         found["answer"] = _plain(answer, SNIPPET_CHARS * 2)
     return found
@@ -210,4 +210,4 @@ async def x_search(query, *, key, call, web=False, model=""):
     if not texts:
         raise ServiceError("bad_response", service="xai")
     results = _results(sources, "title", "url", lambda row: "")
-    return {"answer": _plain("\n".join(texts), 800), "results": results, "sources": [{"title": r["title"], "url": r["url"]} for r in results]}
+    return {"answer": _plain("\n".join(texts), 800), "results": results}

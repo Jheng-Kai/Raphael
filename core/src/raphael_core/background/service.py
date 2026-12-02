@@ -2108,7 +2108,7 @@ class BackgroundService:
             user += current(speaker.id)
         from ..brain.owner import owner_context
         if not delegated:
-            user += roster_prompt(self._team, speaker, self._chat_language(task, origin, context))
+            user += roster_prompt(self._team, speaker, self._chat_language(task, origin, context), native_skills=bool(room_cli))
         system += owner_context(self._settings, speaker.id, folders=self.member_folders,
                                 target=self.folder_target(speaker.id))
         if not delegated:
