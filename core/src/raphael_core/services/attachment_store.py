@@ -176,17 +176,23 @@ class AttachmentStore:
 
         def make():
             folder = self.checked_root() / "clipboard"
-            target = folder / uuid.uuid4().hex / name
-            target.parent.mkdir(parents=True)
+            folder.mkdir(exist_ok=True)
+            while True:
+                number = 1 + max((int(entry.name) for entry in folder.iterdir() if entry.name.isdecimal()), default=0)
+                target = folder / str(number) / name
+                try:
+                    target.parent.mkdir()
+                    break
+                except FileExistsError:
+                    continue
             try:
                 shutil.copyfile(path, target)
             except OSError:
                 shutil.rmtree(target.parent, ignore_errors=True)
                 raise
-            earlier = sorted((entry for entry in folder.iterdir() if entry != target.parent),
-                             key=lambda entry: entry.stat().st_mtime_ns, reverse=True)
-            for entry in earlier[1:]:
-                shutil.rmtree(entry, ignore_errors=True)
+            for entry in folder.iterdir():
+                if not entry.name.isdecimal() or int(entry.name) < number - 1:
+                    shutil.rmtree(entry, ignore_errors=True)
             return str(target)
 
         return {"path": await asyncio.to_thread(make)}

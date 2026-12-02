@@ -2,6 +2,14 @@
 
 Attachments, files a member reads and writes, and pages. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## A copied file keeps the copy before it, told by order
+
+A file copied for the clipboard kept the copy before it and removed older ones by the folders' file times. Windows sets a file time in steps of about 15.6 ms, so two copies made in one step had the same time, and the copy before could be removed in place of an older one.
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-ATTACH-07 | 2026-12-02 | Each copy of an attachment for the clipboard gets the next number in the clipboard folder, and a new copy removes every copy but itself and the one numbered just before it, whatever the folders' file times say. | pytest | hard | core/tests/services/test_attachment_upload.py::test_the_copy_before_is_told_by_its_order_never_by_a_file_time_windows_sets_in_steps; core/tests/services/test_attachment_upload.py::test_the_copy_before_stays_until_the_next_and_a_shown_name_is_never_a_path |
+
 ## Several pictures: one scrolling row in the composer, small squares side by side once sent
 
 Twelve pictures in the composer ran past its right edge, out of reach of the mouse, and once sent they stood as a two-column grid of large tiles (about 230 px each) several screens tall. The composer's row now scrolls with the mouse, and sent pictures stand side by side as small squares.
