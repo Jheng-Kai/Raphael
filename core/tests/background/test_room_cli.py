@@ -362,7 +362,7 @@ async def test_cli_speech_rejects_native_permission_even_with_full_permission(ma
     assert not rig.service.waiting_questions()
 
 
-@pytest.mark.parametrize('brain', ['claude', 'codex', 'gemini'])
+@pytest.mark.parametrize('brain', ['claude', 'codex', 'gemini', 'cursor'])
 async def test_room_cli_board_and_permission_callback_share_the_actual_mcp_surface(meeting, monkeypatch, tmp_path, brain):
     rig, members, rooms, room, alice = meeting
     members.store.update_member(alice.id, model='cli:' + brain)
@@ -511,7 +511,7 @@ print(json.dumps({'type':'result', 'subtype':'success', 'session_id':'synthetic-
     assert not rig.service.waiting_questions() and not rig.client.chat_calls
 
 
-@pytest.mark.parametrize("brain", ["claude", "codex", "gemini"])
+@pytest.mark.parametrize("brain", ["claude", "codex", "gemini", "cursor"])
 async def test_long_cli_room_keeps_answering_with_whole_recent_messages(meeting, monkeypatch, tmp_path, brain):
     from raphael_core.agent.cli.context import fresh_budget, window_of
     rig, members, rooms, room, alice = meeting

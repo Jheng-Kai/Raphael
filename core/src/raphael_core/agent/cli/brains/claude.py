@@ -1,0 +1,84 @@
+import base64
+import json
+import sys
+from pathlib import Path
+
+from .. import discovery
+from ..drivers import MCP_TOOL_S
+from ..models import claude_models
+from ..records import workspace_root
+from .base import Brain
+from ....services.video import Frame
+
+
+class Claude(Brain):
+    id = "claude"
+    executable = "claude"
+    login = ("auth", "login")
+
+    def roots(self, brains):
+        return ([brains.home / ".claude" / "local"] if sys.platform == "darwin" else []) + \
+            ([Path(brains.environ["LOCALAPPDATA"]) / "Programs" / "Claude"] if brains.environ.get("LOCALAPPDATA") else [])
+
+    def credential_files(self, brains):
+        folder = brains._claude_folder()
+        return folder / ".credentials.json", folder / "credentials.json"
+
+    def store(self, brains):
+        return brains._keychain
+
+    def stored(self, brains, item):
+        return True if item is not None else None
+
+    def models(self, brains):
+        return claude_models(brains._claude_folder())
+
+    async def list_models(self, brains, command):
+        return await discovery.claude_cli_models(command, brains.environ, brains._claude_folder(),
+                                                 cwd=workspace_root(brains.home) / "models")
+
+    def workspace(self, member_root, conversation_id):
+        return member_root / self.id
+
+    def meter(self, loop, usage, main, *, resumed):
+        return loop._claude_rows(usage, main, resumed=resumed)
+
+    async def prepare(self, driver, launch):
+        tools = "mcp__raphael__*,mcp__computer__*" if launch.computer_endpoint else "mcp__raphael__*"
+        launch.command += ["-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
+                           "--setting-sources", "",
+                           "--include-partial-messages", "--append-system-prompt-file", launch.prompt_file,
+                           "--mcp-config", launch.config, "--strict-mcp-config", "--tools", "Skill" if launch.skill_paths else "",
+                           "--allowedTools", ("Skill," if launch.skill_paths else "") + tools]
+        launch.environ["MCP_TOOL_TIMEOUT"] = str(MCP_TOOL_S * 1000)
+        launch.cwd = launch.work or launch.cwd
+        if launch.skill_paths:
+            launch.command += ["--plugin-dir", str(launch.plugin), "--settings", '{"disableAllHooks":true}']
+        else:
+            launch.command += ["--disable-slash-commands"]
+        if launch.structured is not None:
+            launch.command += ["--json-schema", json.dumps(launch.structured)]
+        elif not launch.no_tools:
+            launch.command += ["--permission-prompt-tool", "mcp__raphael__approve"]
+        if launch.session:
+            launch.command += ["--resume", launch.session]
+        if driver.model:
+            launch.command += ["--model", driver.model]
+        if driver.effort:
+            launch.command += ["--effort", driver.effort]
+        return ()
+
+    async def stream(self, driver, launch):
+        content = ([{"type": "text", "text": launch.user}] + [
+            block for image in launch.images for block in (
+                ([{"type": "text", "text": image.label + ":"}] if isinstance(image, Frame) else []) +
+                [{"type": "image", "source": {"type": "base64", "media_type": image.mime,
+                  "data": base64.b64encode(image.data).decode("ascii")}}])
+        ]) if launch.images else launch.user
+        await driver.child.send({"type": "user", "message": {"role": "user", "content": content}})
+        driver.child.process.stdin.close()
+        async for event in driver._claude():
+            yield event
+
+
+BRAIN = Claude()

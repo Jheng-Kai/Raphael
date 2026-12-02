@@ -51,6 +51,7 @@ from ..agent.steps import REFUSED_REASONS, step_view as _step_view
 from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, handoff_refused, native_skills_for, team_tools_for, roster_prompt
 from ..agent.tools import ToolResult, Tools, without_internal_ids
 from ..brain.catalog import CatalogEntry, context_window
+from ..brain.clis import CLI
 from ..brain.model_ref import CLI_NAMES
 from ..brain.pricing import builtin_catalog
 from ..brain.providers.base import ModelProvider
@@ -988,8 +989,8 @@ class BackgroundService:
         return {"tools": list(tools.values()),
                 "brain": {"model": model, "kind": "cli" if cli else "api",
                           "provider": cli[0] if cli else None,
-                          "native_files": "read-only" if cli and cli[0] == "codex" else "via_tools",
-                          "attached_images": "native" if cli and cli[0] in ("codex", "claude") else "read_attachment"}}
+                          "native_files": "read-only" if cli and CLI[cli[0]].files else "via_tools",
+                          "attached_images": "native" if cli and CLI[cli[0]].images else "read_attachment"}}
 
     def routine_tool_names(self, member_id: int) -> set[str] | None:
         speaker = self._speaker(member_id)

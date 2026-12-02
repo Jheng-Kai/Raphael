@@ -100,7 +100,7 @@ async def test_the_overview_resolves_no_cli_and_the_composer_resolves_each_once(
     assert calls == []
     await owner_home.call("brains.cli")
     await owner_home.call("home.overview")
-    assert sorted(calls) == ["agy", "claude", "codex"]
+    assert sorted(calls) == ["agy", "claude", "codex", "copilot", "cursor-agent"]
 
 
 async def test_the_open_conversation_tells_the_core_the_owners_zone_now_that_home_does_not(owner_home):

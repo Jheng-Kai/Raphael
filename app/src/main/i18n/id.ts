@@ -1,4 +1,5 @@
 import { tourId } from "./tour-catalogs";
+import { analysisId } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const id = {
@@ -2327,4 +2328,5 @@ export const id = {
   "usage.weeklyOpus": "Batas mingguan · Opus",
   "usage.weeklySonnet": "Batas mingguan · Sonnet",
   ...tourId,
+  ...analysisId,
 } satisfies Messages;

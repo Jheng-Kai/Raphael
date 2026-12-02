@@ -383,7 +383,7 @@ async def test_rpc_detection_is_registered_without_exposing_process_details(setu
     rig, _ = setup
     fake_brain(rig, tmp_path, "print('fake-cli 1.0')")
     result = await rig.call("brains.cli", {})
-    assert len(result["clis"]) == 3 and result["clis"][0]["installed"]
+    assert len(result["clis"]) == 5 and result["clis"][0]["installed"]
     assert str(tmp_path) not in json.dumps(result)
 
 

@@ -429,6 +429,21 @@ async def test_a_card_and_connect_apps_open_the_same_sign_in_page(tmp_path, conn
     assert card.state == "connected" and len(opened) == 2 and opened[0] == opened[1]
 
 
+async def test_a_card_signs_in_again_the_way_its_app_is_connected_when_the_owners_own_google_is_set_up_too(tmp_path, conn):
+    opened = []
+
+    async def browser(url):
+        opened.append(url)
+    rig = Rig(tmp_path, conn, GoogleFixture("n0nce"), transport=httpx.MockTransport(Platform()), browser=browser)
+    rig.vault.set("connectors:composio:key", "ak_test")
+    assert (await rig.router.call("connectors.connect", {"toolkit": "gmail"}))["connected"]
+    await rig.configure()
+    turn = AgentHistory(conn).add(session_id="again", question="Reconnect Gmail", route="answer", prefix="", text="", status="running", source="app")
+    card = rig.cards.show(turn_id=turn, member_id=0, conversation_id=None, app=APPS["gmail"], language="zh-TW", reconnect=True)
+    _, card = await asyncio.wait_for(rig.connect(card), 10)
+    assert card.state == "connected" and opened == [opened[0], opened[0]]
+
+
 async def test_a_card_says_why_when_the_browser_cannot_be_opened(tmp_path, conn):
     async def browser(url):
         raise OSError("no browser")

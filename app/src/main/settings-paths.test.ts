@@ -31,7 +31,7 @@ export function settingsTree(locale: Locale): Branch {
       [m["models.providers"], branch()],
       ...media.map((name): [string, Branch] => [name, branch()]),
     )],
-    [m["models.usage"], branch(m["usage.overview"], m["usage.analysis"])],
+    [m["models.usage"], branch(m["usage.overview"])],
     [m["settings.paneTools"], under([m["services.title"], under(
       [m["services.search"], branch("SearXNG")], [m["services.read"], branch()], [m["services.vision"], branch()], [m["services.pdf"], branch()],
     )])],

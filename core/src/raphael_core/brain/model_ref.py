@@ -1,3 +1,5 @@
+from .clis import CLIS
+
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
 
@@ -19,7 +21,7 @@ def short_name(reference: str) -> str:
     return reference.split("?", 1)[0].rsplit(":", 1)[-1].rsplit("/", 1)[-1]
 
 
-CLI_NAMES = {"claude": "Claude Code", "codex": "Codex CLI", "gemini": "Antigravity"}
+CLI_NAMES = {cli.id: cli.name for cli in CLIS}
 
 
 def cli_name(reference: str | None) -> str | None:

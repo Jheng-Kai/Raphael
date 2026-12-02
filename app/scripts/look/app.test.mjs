@@ -53,8 +53,8 @@ describe("real app entry with the shared look fixture", () => {
   });
   it("shows this month's spending above each subscription's allowance, with the shared fixture", async () => {
     document.querySelector('.modal-scrim [data-pane="usage"]').click();
-    await vi.waitFor(() => expect(document.querySelector('[data-usage-tab="overview"][aria-selected="true"]')).not.toBeNull());
     await vi.waitFor(() => expect(document.querySelectorAll(".run-allowance .run-subscription").length).toBeGreaterThan(0));
+    expect(document.querySelector("[data-usage-tab]")).toBeNull();
     expect(document.querySelector('[data-row="raphael-spend"]')).not.toBeNull();
     expect(document.querySelector(".run-tiles, .run-bill, .ua-card")).toBeNull();
   });

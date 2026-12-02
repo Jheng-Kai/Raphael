@@ -20,3 +20,26 @@ export interface UsageAnalytics {
   tools: UsageBreakdown;
   messages_by: { model: UsageBreakdown; source: UsageBreakdown };
 }
+
+export type SpendPart = "system" | "tools" | "skills" | "memory" | "messages" | "tool_results" | "harness" | "output" | "unknown";
+export interface SpendByPart {
+  range: UsageRange;
+  parts: { part: SpendPart; name: string | null; tokens: number; cost_usd: number; reported_cost_usd: number }[];
+}
+export interface PromptMakeup {
+  estimated?: boolean;
+  system?: number;
+  tools?: { builtin?: number; connected?: number };
+  skills?: number;
+  memory?: number;
+  messages?: number;
+  tool_results?: Record<string, number>;
+  harness?: number;
+}
+export interface ContextRequest {
+  at_ms: number; model: string | null; turn_id: number | null;
+  prompt: number; used: number; window: number | null;
+  input: number; cache_read: number; cache_write: number; cache_write_long: number;
+  output: number; reasoning: number; makeup: PromptMakeup | null;
+}
+export interface ConversationContext { conversation_id: number; request: ContextRequest | null }

@@ -566,7 +566,9 @@ class ConnectorCards:
         if app.provider == "builtin":
             server = next((s for s in self._connectors.hub._config.servers() if s.catalog_id == app.id), None)
             return "integrations.connect", {"id": server.id} if server else {"catalog_id": app.id}
-        if app.provider == "google" and "google" in self._connectors.store.connectors and vault.filled(PREFIX + "client_id"):
+        connected = self._connectors.store.connectors
+        if (app.provider == "google" and "google" in connected and "composio:" + app.composio not in connected
+                and vault.filled(PREFIX + "client_id")):
             return "connectors.google.connect", {}
         if vault.filled(KEY):
             return "connectors.connect", {"toolkit": app.composio}

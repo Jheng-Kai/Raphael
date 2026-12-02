@@ -19,7 +19,7 @@ const api = vi.hoisted(() => ({
   providersKinds: vi.fn(), providersList: vi.fn(), providersModels: vi.fn(), providersAdd: vi.fn(), providersTest: vi.fn(), servicesStatus: vi.fn(), speechVoices: vi.fn(),
   brainsCli: vi.fn(), brainsCliLogin: vi.fn(), brainsCliDisconnect: vi.fn(), openExternalUrl: vi.fn(),
   chatgptStatus: vi.fn(async () => ({ signed_in: false })), chatgptSignIn: vi.fn(), chatgptCancel: vi.fn(), chatgptSignOut: vi.fn(), chatgptModels: vi.fn(async () => ({ models: [] })),
-  usageAllowances: vi.fn(), usageAnalytics: vi.fn(), membersList: vi.fn(),
+  usageAllowances: vi.fn(), usageAnalytics: vi.fn(), usageByTool: vi.fn(), membersList: vi.fn(),
   toolsetsList: vi.fn(async () => { throw new Error("offline"); }), connectorsStatus: vi.fn(async () => { throw new Error("offline"); }),
   integrationsAudit: vi.fn(async () => { throw new Error("offline"); }), integrationsInventory: vi.fn(async () => { throw new Error("offline"); }),
   integrationsCatalog: vi.fn(),
@@ -272,6 +272,7 @@ test("快速提問 picks its effort inside the model list, as the answer model d
 
 beforeEach(() => {
   vi.restoreAllMocks(); vi.resetAllMocks(); listeners.clear(); setLocale("en");
+  vi.stubEnv("TAURI_ENV_DEBUG", "true");
   closeSettings.mockImplementation(() => { page.hide(); page.el.hidden = true; });
   go.mockImplementation((id, pane) => { if (id === "settings") { page.el.hidden = false; void page.show(pane); } });
   api.integrationsCatalog.mockRejectedValue(new Error("offline"));
@@ -292,10 +293,11 @@ beforeEach(() => {
   api.brainsCli.mockResolvedValue({ clis: [] });
   api.usageAllowances.mockResolvedValue({ brains: [{ id: "codex", name: "Codex", source: "live", windows: [{ period: "weekly", remaining_percent: 89, resets_at: 1792900000 }] }] });
   api.usageAnalytics.mockResolvedValue(ANALYTICS);
+  api.usageByTool.mockRejectedValue(new Error("offline"));
   api.membersList.mockRejectedValue(new Error("offline"));
   api.settingsSet.mockImplementation(async (key: string, value: string) => ({ settings: { stt_engine: "cloud", [key]: value } }));
 });
-afterEach(() => { clearLayerForward(); page?.hide(); document.body.innerHTML = ""; setLocale("zh-TW"); });
+afterEach(() => { clearLayerForward(); page?.hide(); document.body.innerHTML = ""; setLocale("zh-TW"); vi.unstubAllEnvs(); });
 
 const DAYS = ["2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21"];
 const series = (key: string, values: number[], share: number, label = key) => ({ key, label, values, total: values.reduce((a, b) => a + b, 0), share });
@@ -364,23 +366,46 @@ test("an amount typed in the monthly limit is stored when the popover is closed 
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("monthly_limit_usd", 12.5);
 });
 
-test("分析 reads its period from the core when it is opened, draws its four sections, and reads 30 days when asked", async () => {
+test("分析 reads its period from the core when it is opened, draws its sections and where the spend went, and reads 30 days when asked", async () => {
   api.membersList.mockResolvedValue({ members: [{ id: 0, name: "Raphael", avatar: "" }, { id: 2, name: "Mori", avatar: "" }], groups: [] });
+  api.usageByTool.mockResolvedValue({ range: "7d", parts: [
+    { part: "messages", name: null, tokens: 9000, cost_usd: 0.09, reported_cost_usd: 0 },
+    { part: "tool_results", name: "web_search", tokens: 4000, cost_usd: 0.04, reported_cost_usd: 0 },
+    { part: "output", name: null, tokens: 500, cost_usd: 0.025, reported_cost_usd: 0 },
+  ] });
   await mount("usage");
   expect(api.usageAnalytics).not.toHaveBeenCalled();
+  expect(api.usageByTool).not.toHaveBeenCalled();
   click('[data-usage-tab="analysis"]'); await flush();
   expect(api.usageAnalytics).toHaveBeenCalledExactlyOnceWith("7d");
-  expect([...page.el.querySelectorAll<HTMLElement>("[data-ua-section]")].map((s) => s.dataset.uaSection)).toEqual(["cost", "people", "tools", "messages"]);
+  expect(api.usageByTool).toHaveBeenCalledExactlyOnceWith("7d");
+  expect([...page.el.querySelectorAll<HTMLElement>("[data-ua-section]")].map((s) => s.dataset.uaSection)).toEqual(["cost", "people", "tools", "messages", "parts"]);
   expect([...page.el.querySelectorAll('[data-ua-card="cost"] .ua-lname')].map((n) => n.textContent)).toEqual(["Conversations", "Dictation tidying"]);
-  expect([...page.el.querySelectorAll(".ua-table tbody th")].map((n) => n.textContent)).toEqual(["Raphael", "Mori"]);
+  expect([...page.el.querySelectorAll("#ua-people tbody th")].map((n) => n.textContent)).toEqual(["Raphael", "Mori"]);
+  expect([...page.el.querySelectorAll(".ua-parts tbody tr")].map((row) => [...row.children].map((cell) => cell.textContent)))
+    .toEqual([["Conversation", "9,000", "US$0.09"], ["Tool result: web_search", "4,000", "US$0.04"], ["Output", "500", "US$0.03"]]);
   click('[data-k="ua-group"]');
   click('#app-popover [data-value="provider"]'); await flush();
   expect([...page.el.querySelectorAll('[data-ua-card="cost"] .ua-lname')].map((n) => n.textContent)).toEqual(["OpenRouter"]);
   click('[data-ua-range="30d"]'); await flush();
   expect(api.usageAnalytics).toHaveBeenLastCalledWith("30d");
+  expect(api.usageByTool).toHaveBeenLastCalledWith("30d");
   expect(page.el.querySelector('[data-ua-range="30d"]')!.getAttribute("aria-pressed")).toBe("true");
   click('[data-ua-messages="source"]');
   expect([...page.el.querySelectorAll('[data-ua-card="messages"] .ua-lname')].map((n) => n.textContent)).toEqual(["Typed"]);
+});
+
+test("a release build has no 分析: 用量 is 概覽 alone with no tabs, and a way to 分析 lands on 概覽 with nothing read", async () => {
+  vi.stubEnv("TAURI_ENV_DEBUG", "");
+  await mount("usage"); await flush();
+  expect(page.el.querySelector("[data-usage-tab]")).toBeNull();
+  expect(page.el.querySelector('.usage-page [role="tablist"]')).toBeNull();
+  expect(page.el.querySelector(".usage-page > .usage-content [data-usage-host]")).not.toBeNull();
+  page.showNavView("usage", "analysis"); await flush();
+  expect(page.navView()).toBe("overview");
+  expect(page.el.querySelector("[data-ua-section]")).toBeNull();
+  expect(api.usageAnalytics).not.toHaveBeenCalled();
+  expect(api.usageByTool).not.toHaveBeenCalled();
 });
 
 test("誰花最多's 顯示更多 shows everyone and the same button folds them back to five, keeping the focus", async () => {
