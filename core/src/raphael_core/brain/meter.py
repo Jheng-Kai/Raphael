@@ -114,6 +114,12 @@ def cursor(usage) -> Usage:
                  reasoning=_count(usage, "reasoningTokens"))
 
 
+def acp(usage) -> Usage:
+    return Usage(input=_count(usage, "inputTokens"), cache_read=_count(usage, "cachedReadTokens"),
+                 cache_write=_count(usage, "cachedWriteTokens"), output=_count(usage, "outputTokens"),
+                 reasoning=_count(usage, "thoughtTokens"))
+
+
 def claude_code_model(entry) -> Usage:
     return Usage(input=_count(entry, "inputTokens"), cache_read=_count(entry, "cacheReadInputTokens"),
                  cache_write=_count(entry, "cacheCreationInputTokens"), output=_count(entry, "outputTokens"),

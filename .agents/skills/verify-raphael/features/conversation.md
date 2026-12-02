@@ -1123,6 +1123,9 @@ Antigravity's final reply uses the response step after the last tool, so the tur
 result does not replay its progress. The offline protocol regression is in
 `core/tests/agent/test_cli_brains.py`. Cursor's answer is likewise the words after its last tool call; its partial
 words stream as deltas and each finished reply is one message (R-CLI-CURSOR-04, `core/tests/agent/test_cli_cursor.py`).
+A CLI that speaks the Agent Client Protocol is told the same way by one driver (`agent/cli/brains/acp.py`): the
+replies after its last call are the answer, and a loaded session's replayed history is not heard again
+(R-CLI-ACP-01, R-CLI-ACP-02, `core/tests/agent/test_cli_acp.py` against a scripted agent).
 Judge it from a real database by counts only, never text: messages per turn, the share of turns with
 three or more, and the share opening with process words, per brain family (Claude Code, Codex, API).
 

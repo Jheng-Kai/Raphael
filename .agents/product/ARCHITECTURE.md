@@ -891,6 +891,12 @@ its stream parser and its usage rows. The app has one list, `CLIS` in `app/src/m
 (name, maker, mark, install page). Settings, failures, delegation, the self check, discovery, the
 drivers, the loop, the model picker, onboarding and the sign-in chips read those two lists.
 
+A CLI that speaks the Agent Client Protocol subclasses `Acp` (`agent/cli/brains/acp.py`), the one
+driver for JSON-RPC over standard input and output: it offers no files or terminal, gives the session
+Raphael's MCP servers over HTTP, allows a permission only for Raphael's own tools, turns session
+updates into the common stream events and cancels by session. Its module adds only how the CLI is
+found, signed in and started.
+
 ## CLI recovery after recorded work
 
 `agent/cli/loop.py` remains the single CLI engine used by AgentService and

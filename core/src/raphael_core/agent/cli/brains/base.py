@@ -1,3 +1,6 @@
+PROJECT = "\n\n# Project\n\nThe project folder of this work is {}."
+
+
 class Brain:
     id = ""
     executable = ""

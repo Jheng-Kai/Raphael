@@ -11,7 +11,7 @@ from ..drivers import Event
 from ..models import CURSOR_INVOKED, cursor_models
 from ..process import subscription_env
 from ..records import workspace_root
-from .base import Brain
+from .base import PROJECT, Brain
 from ....brain.meter import cursor as cursor_usage
 from ....failures import redact
 
@@ -21,7 +21,6 @@ COMMAND_MAX = 30000
 RULES_MAX = 102400
 REQUEST = "\n\n# Request\n\n"
 CARRIED = "Answer the request in the Request section at the end of your instructions."
-PROJECT = "\n\n# Project\n\nThe project folder of this work is {}."
 
 
 def command_size(arguments) -> int:
