@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentStep, AgentTurn, AppContext, MainEvent, Member, TurnMessage } from "../types";
 
 const api = vi.hoisted(() => Object.fromEntries([
-  "agentHistoryList", "agentQuestionOpen", "agentAskText", "agentVoice", "agentVoiceComposed", "agentStop", "agentSendNow", "cancelSession", "workerCancel",
+  "agentHistoryList", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "agentVoice", "agentVoiceComposed", "agentStop", "agentSendNow", "cancelSession", "workerCancel",
   "membersList", "membersPresets", "membersRead", "membersViewing", "membersToolChoices", "toolsetsList",
   "routinesList", "modelsCatalog", "providersList", "brainsCli", "core", "roomsList", "statusGet",
   "membersGreet",
@@ -286,6 +286,20 @@ test("a queued message shows its own actions and sends immediately by turn", asy
  expect(api.agentStop).not.toHaveBeenCalled();
  expect(api.core).not.toHaveBeenCalledWith("agent.history.retract",expect.anything());
  expect(document.querySelector('.tn[data-id="11"] [data-act="send-now"]')).toBeNull();
+});
+
+test.each(["Stop", "Send now"] as const)("%s on a turn that waits for the owner's yes closes that question in the shell, as a no", async way => {
+ turns=[live({status:"confirm"}),...(way==="Send now"?[live({id:12,session_id:"queued-b",status:"queued",question:"Second",text:"",messages:[]})]:[])];
+ api.agentSendNow.mockResolvedValue({sent:true,stopped:true});api.agentQuestionAnswer.mockResolvedValue(undefined);
+ mount();await flush();
+ emit({type:"AgentQuestion",id:"q-stop",prefix:"問",text:"Allow the sample action?",tier:"T2",timeout_ms:30_000,yes:"Yes",no:"No",conversation_id:1} as MainEvent);await flush();
+ expect($<HTMLElement>(".ask-card-host").hidden).toBe(false);
+ if(way==="Stop"){expectStop("waiting");press();}
+ else $('.tn[data-id="12"] [data-act="send-now"]').click();
+ await flush();
+ expect(api.agentQuestionAnswer).toHaveBeenCalledExactlyOnceWith("q-stop",false);
+ const other=api.agentQuestionAnswer.mock.invocationCallOrder[0]!,stopped=(way==="Stop"?api.agentStop:api.agentSendNow).mock.invocationCallOrder[0]!;
+ expect(stopped).toBeLessThan(other);
 });
 
 test("a single live presence stays below additions without changing on an unchanged refresh", async () => {
@@ -657,6 +671,16 @@ test("Stop follows the running worker in its conversation before a newer submiss
   $(".composer").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   await choose(3, 31); expect($(".composer").dataset.taskState).toBe("idle");
   await choose(0, 1); expectStop("running"); press(); await flush();
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0);
+  expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(7);
+});
+
+test("Stop still ends the worker when stopping its conversation's request fails", async () => {
+  turns = [live({ status: "done", task: { id: 7, state: "running", started_at_ms: 1, finished_at_ms: null } })];
+  api.agentStop.mockRejectedValue(new Error("Synthetic core failure"));
+  api.workerCancel.mockResolvedValue({ cancelled: true });
+  mount(); await flush(); expectStop("running");
+  press(); await flush();
   expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0);
   expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(7);
 });

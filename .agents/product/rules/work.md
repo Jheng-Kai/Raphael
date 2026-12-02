@@ -2,6 +2,13 @@
 
 Group rooms, colleagues, routines, the calendar, connected-app events, owner work and quotas. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## A room's cards and side-thread pages work as in a private conversation
+
+| ID | Date | Rule | Check | Force | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-ROOM-15 | 2026-12-02 | The cards a member's reply brings into a room or its side thread act on their own buttons as in a private conversation: a pairing card answers the pairing, a computer suggestion switches the member's computer or is dismissed, a failed connection's settings button opens the connection settings, and a computer run's permission card answers with its own choice and shows a failed answer on itself with Retry. A permission of background work is answered from the room's list of waiting questions, so its card in the thread is drawn with its buttons off. Retry on a key the room could not save puts the cursor back in the emptied field. Not yet under this rule: a computer suggestion whose setup needs the container engine installed, which a room only passes to the core and does not walk through. | vitest | hard | app/src/main/conversation-card-actions.test.ts::a room's pairing, computer suggestion and failed connection cards act on their own buttons; app/src/main/conversation-card-actions.test.ts::in a room a computer run's permission answers from its card, and a question answered elsewhere is not offered; app/src/main/conversation-card-actions.test.ts::Retry on a key that could not be saved in a room puts the owner back in the emptied field; features/team-and-rooms.md |
+| R-ROOM-16 | 2026-12-02 | A page a member's reply brings into a room's side thread opens there as it does in the room: its card loads and shows the page instead of staying in its loading state. | vitest | hard | app/src/main/group-chats.test.ts::a page in a room's side thread opens instead of staying in its loading state; features/team-and-rooms.md |
+
 ## Handoff cards, task file conditions, the learned-word pill and message colour
 
 | ID | Date | Rule | Check | Severity | Evidence |

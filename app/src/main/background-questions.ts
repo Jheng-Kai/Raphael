@@ -125,7 +125,8 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
       if (reply.status !== "approved" && reply.status !== "denied") toaster.info(t("bgq.gone"));
     } catch (err) {
       const card = [...element.querySelectorAll<HTMLElement>("[data-bgq-card]")].find(card => card.dataset.bgqCard === id);
-      if (!cardFailure(card ?? null, () => { void answer(taskId, id, approved, choice); })) toaster.info(describeError(err));
+      const face = card?.matches(".conversation-card") ? card : card?.querySelector(":scope > .conversation-card") ?? null;
+      if (!cardFailure(face, () => { void answer(taskId, id, approved, choice); })) toaster.info(describeError(err));
       answering.delete(id);
       card?.querySelectorAll<HTMLButtonElement>("button").forEach(button => { button.disabled = false; });
       return;

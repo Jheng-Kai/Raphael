@@ -218,6 +218,23 @@ test("mouse Back keeps the side thread's draft and Forward reopens a clean side 
   } finally { stop(); view.close(); }
 });
 
+test("a page in a room's side thread opens instead of staying in its loading state", async () => {
+  const page = { id: "side-page", title: "Sample page", rev: 0, height: 320, source: "html", server: null };
+  api.pagesOpen.mockResolvedValue({ ...page, url: "http://127.0.0.1:9/side-page" });
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
+    ? { parent: { id: 12, member_id: 1, text: "Parent message", created: 1, status: "done" }, messages: [{ id: 13, member_id: 1, text: "Page", created: 2, status: "done", turn: { pages: [page] } }] }
+    : { messages: [{ id: 12, member_id: 1, text: "Parent message", created: 1, status: "done" }] });
+  const view = await pane();
+  api.core.mockResolvedValueOnce({ thread_id: 4 });
+  view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+  await vi.waitFor(() => expect(view.el.querySelector('.room-side-thread .pg-card[data-page="side-page"]')).not.toBeNull());
+  await flush();
+  try {
+    expect(api.pagesOpen).toHaveBeenCalledWith("side-page", expect.anything());
+    expect(view.el.querySelector(".room-side-thread .pg-card .pg-frame")).not.toBeNull();
+  } finally { api.roomMessages.mockReset(); view.close(); }
+});
+
 test("a deleted room drops its stored words and reply target", async () => {
  api.roomMessages.mockResolvedValue({messages:[{id:12,member_id:1,text:'Quoted sample',created:1,status:'done'}]});
  const view=await pane();document.querySelector<HTMLElement>('[data-room-act="reply"]')!.click();draft('Unsent sample');
