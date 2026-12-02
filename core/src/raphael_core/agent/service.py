@@ -28,6 +28,7 @@ from ..brain.reasoning import split_notes
 from ..brain.model_ref import split_api_ref
 from ..clock import wall_clock_ms
 from ..computer.run import ComputerRun, ComputerRuns, Final, Handback, Question, conversation_block
+from ..computer.tools import OPEN
 from ..computer.words import answers as answer_labels
 from ..integrations.pool import McpPool
 from ..brain.providers.base import ModelProvider
@@ -2219,11 +2220,14 @@ class AgentService:
                 else:
                     self._finish(ask, "answer", run.final.which, final["text"], run.ledger,
                                  status=run.final.status, detail=run.final.detail)
+                if isinstance(run.narration, CliLoop):
+                    run.narration.cancel()
+                    self._start_drain((ask.speaker.id, ask.conversation_id))
 
     def _over_budget(self, limit_usd: float | None) -> bool:
         return self._spend.is_over(limit_usd)
 
-    async def _open_for_run(self, name: str) -> str | None:
+    async def _open_for_run(self, name: str, approval: Approval | None = None) -> str | None:
         app = await self._catalog.find(name, loose=False) or await self._catalog.lookup(name)
         if app is None:
             app = await self._catalog.find(name)
@@ -2231,7 +2235,10 @@ class AgentService:
             return None
         command = COMMANDS["open"]
         args = {"target_kind": "app", "target": app.app_id}
-        self._gate.check(Action(command.name, args), None)
+        if approval is None:
+            self._gate.check(Action(command.name, args), None)
+        else:
+            self._gate.check_for(approval.action, OPEN.name, {"name": name}, approval)
         await run_command(command, args, self._actions)
         return app.name
 
@@ -5487,7 +5494,13 @@ class AgentService:
         language = pending.language
         if resolution.outcome is Outcome.EXPIRED:
             self._card_state(pending.id, "expired")
+            followup = self._followups.get(pending.id)
             self._drop_followup(pending, "expired")
+            if (kept := self._reply_without_memory(followup)) is not None:
+                return kept
+            turn = self._history.get(pending.turn_id)
+            if turn is not None and turn.status == "done":
+                return {"status": "done", "turn_id": pending.turn_id, "prefix": turn.prefix, "text": turn.text}
             return self._outcome(pending, "negative", self._computer_refusal(pending, "expired"), "expired")
         if resolution.outcome is Outcome.DENIED:
             followup = self._followups.get(pending.id)
@@ -5501,10 +5514,10 @@ class AgentService:
             if followup is not None and (isinstance(followup.loop, CliLoop)
                                          or pending.action.descriptor and followup.loop is not None):
                 self._followups.pop(pending.id)
-                if isinstance(followup.loop, CliLoop):
-                    followup.loop.permission_always = False
                 return await self._resume_narrated(pending, None, followup)
             self._drop_followup(pending, "denied")
+            if (kept := self._reply_without_memory(followup)) is not None:
+                return kept
             return self._outcome(pending, "understood", self._computer_refusal(pending, "denied"), "denied")
         followup = self._followups.pop(pending.id, None)
         if followup is not None:
@@ -5528,11 +5541,7 @@ class AgentService:
                          "tier": pending.tier.name, "quick": followup.ask.quick}
                 persist = lambda: self._effects.approve(effect, saved, in_transaction=True)
             self._card_state(pending.id, "always" if made else "allowed", persist=persist)
-            if isinstance(followup.loop, CliLoop) and followup.call.tool.key == "cli_permission":
-                followup.loop.permission_always = bool(approved and always)
-            if followup.loop is not None or followup.carry is not None:
-                return await self._resume_narrated(pending, resolution.approval, followup, drafts=drafts, groups=groups)
-            return await self._confirm_plugin(pending, resolution.approval, followup, drafts=drafts, groups=groups)
+            return await self._resume_narrated(pending, resolution.approval, followup, drafts=drafts, groups=groups)
         self._card_state(pending.id, "allowed")
         return await self._confirmed_command(pending, resolution.approval)
 
@@ -5563,12 +5572,12 @@ class AgentService:
         loop = run.narration
 
         async def resume():
-            result = await self._next_from_run(run)
-            if result["status"] == "confirm":
-                return result
-            loop.continue_with(self._computer_result(loop, result))
-            self._record(ask, "answer", "", "", "running", None, run.ledger)
             try:
+                result = await self._next_from_run(run)
+                if result["status"] == "confirm":
+                    return result
+                loop.continue_with(self._computer_result(loop, result))
+                self._record(ask, "answer", "", "", "running", None, run.ledger)
                 return await self._narrated(ask, self._ask_settings(ask), run.ledger, loop)
             except AgentFailure as error:
                 return self._failed(ask, "answer", error, run.ledger)
@@ -5718,7 +5727,14 @@ class AgentService:
                 self._start_narrated(pending, None, followup, expired=True)
                 continue
             self._drop_followup(pending, "expired")
-            self._outcome(pending, "negative", self._computer_refusal(pending, "expired"), "expired")
+            if self._reply_without_memory(followup) is None:
+                self._outcome(pending, "negative", self._computer_refusal(pending, "expired"), "expired")
+
+    def _reply_without_memory(self, followup: _Followup | None) -> dict | None:
+        if followup is None or followup.memory_reply is None or not followup.memory_reply[1].text:
+            return None
+        route, reply, ledger = followup.memory_reply
+        return self._finish_reply(followup.ask, route, replace(reply, memory=[]), followup.results, ledger)
 
     def _card_state(self, card_id: str, state: str, *, persist=None) -> None:
         if self._permissions is None:
@@ -5776,28 +5792,31 @@ class AgentService:
                 self._withdraw_admission(row['turn_id'], scope)
                 if self._history.restore_previous(row['turn_id']):
                     self._turn_changed(row['turn_id'], member)
-        if callable(mark_work := getattr(self._background, "mark_stopping", None)):
-            mark_work(session)
-        self._inbox.stopping(session)
-        inflight = self._inflight.get(session)
-        mark = self._marks()
-        await self._cancel({'session_id':session})
-        if untouched and inflight is not None:
-            await asyncio.gather(inflight, return_exceptions=True)
-        if self._background:
-            await self._background.cancel_session(session)
         taken = []
-        for row in untouched:
-            turn = self._history.get(row['turn_id'])
-            if turn is None or not self._untouched(row['turn_id'], mark):
-                continue
-            payload = json.loads(row['payload_json'])
-            taken.append(dict(session_id=payload.get('session_id', row['request_id']), text=payload.get('draft_text', payload.get('original_text') or payload['text']),
-                              attachments=payload.get('attachments', []), quote=payload.get('quote')))
-            if self._history.restore_previous(turn.id):
-                self._forget_removed_turns(member, [turn])
-            else:
-                self._remove_turns(member, [turn])
+        try:
+            if callable(mark_work := getattr(self._background, "mark_stopping", None)):
+                mark_work(session)
+            self._inbox.stopping(session)
+            inflight = self._inflight.get(session)
+            mark = self._marks()
+            await self._cancel({'session_id':session})
+            if untouched and inflight is not None:
+                await asyncio.gather(inflight, return_exceptions=True)
+            if self._background:
+                await self._background.cancel_session(session)
+            for row in untouched:
+                turn = self._history.get(row['turn_id'])
+                if turn is None or not self._untouched(row['turn_id'], mark):
+                    continue
+                payload = json.loads(row['payload_json'])
+                taken.append(dict(session_id=payload.get('session_id', row['request_id']), text=payload.get('draft_text', payload.get('original_text') or payload['text']),
+                                  attachments=payload.get('attachments', []), quote=payload.get('quote')))
+                if self._history.restore_previous(turn.id):
+                    self._forget_removed_turns(member, [turn])
+                else:
+                    self._remove_turns(member, [turn])
+        except Exception as error:
+            logger.warning("Stop could not finish every step: %s", type(error).__name__)
         returned = taken + returned
         for ask in preparing:
             if self._attachment_store and any(not file.stored_id for file in ask.attachments):
@@ -6057,7 +6076,8 @@ class AgentService:
         from ..management import ORIGIN_TURN
         origin = self._history.get(ORIGIN_TURN.get()) if ORIGIN_TURN.get() else None
         own_session = origin is not None and origin.session_id == turn.session_id
-        if turn.status in ("running", "confirm") and not own_session:
+        claimed = (row := self._inbox.get(turn.id)) is not None and row["state"] == "started"
+        if (turn.status in ("running", "confirm") or claimed) and not own_session:
             inflight = self._inflight.get(turn.session_id)
             await self._cancel({"session_id": turn.session_id})
             if inflight:

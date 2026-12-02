@@ -1218,7 +1218,8 @@ class TaskRun:
         tier = gate.tier_now(ref.key, arguments)
         firm = gate.firm_confirmation(ref.key, arguments)
         from ..agent.harness_tools import CONNECTION_TOOLS
-        judged = (firm or gate.destructive_change(ref.key, arguments) or ref.name == CREATE_MEMBER
+        mode_asks = gate.mode_asks(ref.key, arguments)
+        judged = (firm or mode_asks or gate.destructive_change(ref.key, arguments) or ref.name == CREATE_MEMBER
                   or ref.name in CALENDAR_WRITES or ref.name == "manage_connection")
         try:
             if not judged:
@@ -1237,7 +1238,7 @@ class TaskRun:
                     "truncated": False,
                 }
                 return reply, "blocked", tier.name, None, None
-            if needs_yes(tier >= Tier.T2 and (firm or not gate.full_permission), screening, firm=firm):
+            if needs_yes((tier >= Tier.T2 or mode_asks) and (firm or not gate.full_permission), screening, firm=firm):
                 if ref.key in self._unanswered:
                     gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
                     return {"ok": False, "kind": "unanswered", "content": NO_ANSWER_BEFORE, "truncated": False}, "blocked", tier.name, None, None

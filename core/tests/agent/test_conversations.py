@@ -1,3 +1,4 @@
+import asyncio
 import json
 import sqlite3
 
@@ -135,6 +136,27 @@ async def test_search_reaches_raphaels_conversation_and_turn_delete_clears_nativ
     await rig.call("agent.history.delete", {"turn_id": turn_id})
     assert rig.service._cli_sessions.get(0, "cli:codex", conversation["id"]) is None
     assert (await rig.call("messages.search", {"query": "Cobalt"}))["turns"] == []
+
+
+async def test_a_message_deleted_while_it_waits_its_turn_stays_deleted_and_is_never_answered(make_rig, client):
+    from .test_service import until
+    rig = make_rig()
+    busy = rig.service._direct_scopes.setdefault((0, rig.service.conversations.main(0)), asyncio.Lock())
+    await busy.acquire()
+    client.chats.append(chat('{"prefix":"","text":"Answered anyway","detail":""}'))
+    asking = asyncio.create_task(rig.call("agent.ask", {"session_id": "typed", "text": "Plan the trip", "source": "app", "ui_language": "en"}))
+    try:
+        await until(lambda: rig.conn.execute("SELECT 1 FROM agent_inbox WHERE state='started'").fetchone() is not None)
+        for _ in range(5):
+            await asyncio.sleep(0)
+        [turn] = await rig.turns()
+        assert await rig.call("agent.history.delete", {"turn_id": turn["id"]}) == {"deleted": 1}
+    finally:
+        busy.release()
+    await asyncio.wait_for(asking, 5)
+    await until(lambda: not rig.service._drains)
+    assert await rig.turns() == []
+    assert client.chat_calls == []
 
 
 async def test_owner_context_reaches_main_conversation_and_desktop_context(make_rig, client):

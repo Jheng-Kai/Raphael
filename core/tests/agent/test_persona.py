@@ -166,6 +166,7 @@ _QUESTIONS = (
     "computer_confirm_click",
     "computer_confirm_keys",
     "computer_confirm_step",
+    "computer_confirm_open",
 )
 TITLES = ("主人", "主子", "老闆", "マスター", "ご主人", "Master", "master")
 

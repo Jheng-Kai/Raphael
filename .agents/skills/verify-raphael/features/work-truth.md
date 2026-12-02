@@ -287,12 +287,30 @@ background question; `background.answer` answers only the question its task is p
 state for any other. `background/run.py::TaskRun._answered_call` keeps the digest of each refused call
 (`_denied`), and `_builtin` answers a later call with that digest with `OWNER_SAID_NO_BEFORE` before anything is asked;
 connected tools keep the per-tool `_declined` refusal, and a conversation turn ends at a no or declines every later asking
-call (`AgentService._carry_out`). The unattended matrix runs a `TaskRun` for each mode, tier and can-wait cell: a 自動 T2
+call (`AgentService._carry_out`). `_builtin` asks the gate's `mode_asks` whether the mode wants a yes, so one of
+Raphael's own T1 tools (`memory_update`, `routine_create`) pauses in 手動 and 計畫 as a connected T1 tool does. The
+unattended matrix runs a `TaskRun` for each mode, tier and can-wait cell: a 自動 T2
 call with nobody to ask is refused at the hub's door (audit approver `none`, effect receipt `refused`), the other refusals
 inside the run; T3 tools stay out of the snapshot outside 全部允許 (`SNAPSHOT_MAX_TIER`). Offline:
 `core/tests/agent/test_permission_cards.py`, `core/tests/background/test_questions.py`,
 `core/tests/background/test_unattended_matrix.py`. Not covered: the denied digests are not written to a task's
 continuation, so a task resumed after the core restarts can ask about a refused call again.
+
+## A yes, a no, a Stop and a delete end the turn they were meant for (R-ASK-MEMORY-01, R-ASK-OPEN-01, R-STOP-CLI-01, R-YES-RUN-01, R-STOP-RETURN-01, R-DELETE-QUEUED-01)
+
+`AgentService._reply_without_memory` finishes a 手動 reply whose memory card got a no, ran out, or got a yes after it ran
+out, with the reply's memory edits dropped; `_resolve` and `_expire` fall back to the denied or expired phrase only when
+the reply has no text. Every approved card goes through `_resume_narrated`, which registers the work in `_inflight`, so
+`agent.cancel` ends it and its failure ends the turn through `_failed`; `_resume_computer` keeps the whole resume of a
+desktop yes inside its `try`. `ComputerRun._open` asks `computer_confirm_open` when `gate.mode_asks` says so and hands
+the approval to `AgentService._open_for_run`, which checks it with `check_for`; with no approval it passes the gate's
+`check` as before. `_settle_unheard` cancels a `CliLoop` that was waiting on a stopped desktop question and restarts the
+conversation's drain. `_history_stop` collects the withdrawn queued messages first; the steps after it are best-effort
+and logged. `_delete_turn` treats a turn the queue already claimed (inbox state `started`) as running and cancels its
+session, so the drain's `_execute_ask` returns before the model is asked. Offline: `core/tests/agent/test_memory_turns.py`,
+`core/tests/agent/test_plugins.py`, `core/tests/computer/test_run.py`, `core/tests/computer/test_operate.py`,
+`core/tests/computer/test_harness.py`, `core/tests/agent/test_inbox_recovery.py`, `core/tests/agent/test_conversations.py`.
+Not covered: a real desktop and a real CLI brain.
 
 ## Release gates and fault points (R-GATE-01, R-GATE-02)
 

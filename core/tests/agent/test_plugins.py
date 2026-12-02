@@ -532,6 +532,23 @@ async def test_a_call_that_takes_too_long_after_a_yes_is_not_known_to_have_happe
     assert (await rig.turns())[0]["status"] == "error"
 
 
+async def test_stop_ends_a_yes_that_is_still_being_carried_out(rig, plugins, client, calls):
+    import asyncio
+    await plugins.connect(slow="T2")
+    route(client)
+    client.plans.append(tool_plan(("Notes__slow", {})))
+    asked = await rig.ask("做很久的事")
+    answering = asyncio.ensure_future(rig.confirm(asked["confirm"]["id"], True))
+    for _ in range(200):
+        if calls:
+            break
+        await asyncio.sleep(0.01)
+    assert calls == ["slow"]
+    await rig.call("agent.cancel", {"session_id": "s1"})
+    await asyncio.wait_for(answering, 2)
+    assert (await rig.turns())[0]["status"] == "cancelled"
+
+
 async def test_a_tool_that_says_it_failed_after_a_yes_is_worded_by_the_model(
     rig, plugins, client
 ):

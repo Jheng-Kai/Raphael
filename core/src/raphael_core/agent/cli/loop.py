@@ -304,7 +304,6 @@ class CliLoop:
         self.seen, self.batch_calls = [], []
         self.tool_messages = []
         self.response = None
-        self.permission_always = False
         self.failure = None
         self.actual_model = None
         self.driver = None

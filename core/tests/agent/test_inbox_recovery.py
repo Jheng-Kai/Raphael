@@ -115,6 +115,27 @@ async def test_stopped_turn_is_not_resumed_after_restart(tmp_path, client, actio
             await rig.aclose()
 
 
+async def test_stop_hands_back_the_waiting_messages_even_when_stopping_background_work_fails(make_rig, monkeypatch, tmp_path):
+    rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
+    try:
+        queued = await typed(rig, "Second request")
+
+        async def unwritable(*args, **kwargs):
+            raise sqlite3.OperationalError("disk I/O error")
+
+        monkeypatch.setattr(rig.service._background, "cancel_session", unwritable)
+        stopped = await rig.call("agent.history.stop", {"session_id": "live"})
+        assert "Second request" in [item["text"] for item in stopped["returned"]]
+        assert rig.service._inbox.get(queued["turn_id"])["outcome"] == "cancelled"
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)
+        await until(lambda: not rig.service._drains)
+        assert len(calls) == 1
+    finally:
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)
+
+
 async def test_restart_does_not_replay_a_steer_from_a_failed_turn(make_rig, client, monkeypatch):
     rig = make_rig()
     correction = "Use the revised delivery date."
