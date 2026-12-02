@@ -1516,7 +1516,6 @@ export const ko = {
   "agent.reason.allowance_spent": "이 서비스에서 이 도구의 사용 한도가 지금은 소진되었습니다. 서비스가 알려 준 시간에 다시 시도합니다.",
   "agent.reason.protocol": "도구 응답을 사용할 수 없습니다. URL을 확인하고 앱 연결(사이드바)에서 도구를 다시 불러오세요. 계속 실패하면 서버를 업데이트하세요.",
   "agent.reason.not_made": "실행 안 됨",
-  "agent.reason.outcome_unknown": "중단됨, 완료되었을 수 있음",
   "conn.audit.none": "실행 안 됨",
   "agent.reason.credits": "크레딧 소진",
   "agent.reason.budget": "월 한도 도달",

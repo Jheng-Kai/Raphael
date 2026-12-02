@@ -1516,7 +1516,6 @@ export const tr = {
   "agent.reason.allowance_spent": "Bu hizmetin bu araç için kotası şimdilik doldu. Hizmetin söylediği saatte tekrar denenir.",
   "agent.reason.protocol": "Araç yanıtı kullanılamıyor. URL’sini kontrol edip Uygulama bağla (kenar çubuğu) bölümünden araçları yeniden yükleyin; sürerse sunucuyu güncelleyin.",
   "agent.reason.not_made": "Çalıştırılmadı",
-  "agent.reason.outcome_unknown": "Kesildi, yapılmış olabilir",
   "conn.audit.none": "Çalıştırılmadı",
   "agent.reason.credits": "Kredi tükendi",
   "agent.reason.budget": "Aylık sınıra ulaşıldı",

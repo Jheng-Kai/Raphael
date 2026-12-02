@@ -109,7 +109,6 @@ const REASONS: Record<string, MessageKey> = {
   protocol: "agent.reason.protocol",
   cancelled: "agent.reason.cancelled",
   not_made: "agent.reason.not_made",
-  outcome_unknown: "agent.reason.outcome_unknown",
   credits: "agent.reason.credits",
   budget: "agent.reason.budget",
   no_key: "agent.reason.no_key",
@@ -193,7 +192,7 @@ export function formatDuration(ms: number): string {
 
 export const shortModel = (model: string): string => model.slice(model.lastIndexOf("/") + 1);
 
-export const shownSteps = (turn: AgentTurn): AgentStep[] => (turn.steps ?? []).filter((step) => (step.kind !== "model" || step.outcome !== "ok") && (step.outcome !== "cancelled" || step.reason === "outcome_unknown") && !bookkeeping(step));
+export const shownSteps = (turn: AgentTurn): AgentStep[] => (turn.steps ?? []).filter((step) => (step.kind !== "model" || step.outcome !== "ok") && step.outcome !== "cancelled" && !bookkeeping(step));
 
 const bookkeeping = (step: AgentStep): boolean =>
   step.outcome === "ok" &&
@@ -320,7 +319,7 @@ export function stepHTML(step: AgentStep, isNew: boolean): string {
     (step.missing ? missingHTML(step.missing) : ok ? "" : `<span class="step-why">${esc(why)}</span>`) +
     `</span>` +
     `<span class="step-end"><span class="step-ms num">${esc(formatDuration(step.ms))}</span>` +
-    `<span class="step-mark" role="img" aria-label="${esc(ok ? t("agent.ok") : why)}">${ok ? ico("check") : step.reason === "outcome_unknown" ? ico("alert") : ico("x")}</span></span>` +
+    `<span class="step-mark" role="img" aria-label="${esc(ok ? t("agent.ok") : why)}">${ok ? ico("check") : ico("x")}</span></span>` +
     `</li>`
   );
 }

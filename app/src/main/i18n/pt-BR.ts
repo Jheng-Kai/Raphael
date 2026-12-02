@@ -1516,7 +1516,6 @@ export const ptBR = {
   "agent.reason.allowance_spent": "A cota deste serviço para esta ferramenta acabou por enquanto. Nova tentativa no horário que o serviço indicou.",
   "agent.reason.protocol": "A resposta da ferramenta é inutilizável. Confira a URL e recarregue em Conectar aplicativos (barra lateral); atualize o servidor se persistir.",
   "agent.reason.not_made": "Não executado",
-  "agent.reason.outcome_unknown": "Interrompido, pode ter sido feito",
   "conn.audit.none": "Não executado",
   "agent.reason.credits": "Sem créditos",
   "agent.reason.budget": "Limite mensal atingido",

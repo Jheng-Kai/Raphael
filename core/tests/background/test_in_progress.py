@@ -235,7 +235,7 @@ async def test_builtin_effect_cut_by_restart_leaves_a_cut_off_step(conn, plugins
     restarted = make_rig()
     assert restarted.task(first.task_id).state == "interrupted"
     assert [(step.tool, step.outcome, step.reason) for step in restarted.steps(first.task_id)
-            if step.kind == "tool"] == [(name, "cancelled", "outcome_unknown")]
+            if step.kind == "tool"] == [(name, "cancelled", "cancelled")]
     restarted.client.replies = [report("Checked the calendar.")]
     await restarted.rpc.call("worker.rerun", {"task_id": first.task_id})
     await restarted.wait_for_reports()

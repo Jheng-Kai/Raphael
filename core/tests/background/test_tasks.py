@@ -38,31 +38,6 @@ def test_routine_steps_are_readable_while_running_and_after_interruption(store, 
     assert [s.outcome for s in history.steps([turn])[turn]] == ["error", "cancelled"]
 
 
-@pytest.mark.parametrize("end", ["restart", "closing", "failed", "stop", "stop_before_restart"])
-def test_a_write_cut_off_by_anything_but_the_owners_stop_is_marked_outcome_unknown(store, conn, end):
-    from raphael_core.agent.effects import Effect, EffectReceipts
-    task = make(store)
-    store.start(task)
-    write = store.add_step(task, kind="tool", tool="send_email", server="Gmail", outcome="in_progress")
-    EffectReceipts(conn).claim(Effect(None, "call_1", "Gmail/send_email", "digest", task))
-    store.add_step(task, kind="tool", tool="search", server="Notes", outcome="in_progress")
-    if end == "restart":
-        store.interrupt_unfinished()
-    elif end == "closing":
-        store.finish_interrupted(task, prefix="", text="", reason="closing")
-    elif end == "failed":
-        store.finish(task, "failed", prefix="", text="", detail=None, reason="worker")
-    elif end == "stop":
-        store.finish(task, "cancelled", prefix="", text="", detail=None, reason="cancelled")
-    else:
-        store.mark_session_stopping("s")
-        store.interrupt_unfinished()
-    store.update_step(write, outcome="cancelled", reason="cancelled")
-    cause = "cancelled" if end.startswith("stop") else "outcome_unknown"
-    assert [(step.tool, step.outcome, step.reason) for step in store.steps(task)] == [
-        ("send_email", "cancelled", cause), ("search", "cancelled", "cancelled")]
-
-
 def test_a_task_goes_from_queued_to_running_to_its_end_with_its_report(store):
     task_id = make(store)
     store.attach_turn(task_id, 41)

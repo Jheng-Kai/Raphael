@@ -1236,7 +1236,6 @@ export const ja = {
   "agent.reason.protocol": "ツールの応答を利用できません。サイドバーの「アプリを連携」で URL を確認して再読み込みし、解決しなければサーバーを更新してください。",
   "agent.reason.cancelled": "中止しました",
   "agent.reason.not_made": "実行されませんでした",
-  "agent.reason.outcome_unknown": "中断されました。完了した可能性があります",
   "agent.reason.credits": "クレジット不足",
   "agent.reason.budget": "月の上限に達しました",
   "agent.reason.no_key": "キーがありません",

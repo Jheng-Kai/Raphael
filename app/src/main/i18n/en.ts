@@ -1236,7 +1236,6 @@ export const en = {
   "agent.reason.protocol": "The tool response is unusable. Check the URL and reload tools in Connect apps (sidebar); update the server if it still fails.",
   "agent.reason.cancelled": "Stopped",
   "agent.reason.not_made": "Not run",
-  "agent.reason.outcome_unknown": "Interrupted, may have been done",
   "agent.reason.credits": "Out of credits",
   "agent.reason.budget": "Monthly limit reached",
   "agent.reason.no_key": "No key",

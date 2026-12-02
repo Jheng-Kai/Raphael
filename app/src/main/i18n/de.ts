@@ -1516,7 +1516,6 @@ export const de = {
   "agent.reason.allowance_spent": "Das Kontingent dieses Dienstes für dieses Werkzeug ist vorerst aufgebraucht. Zur vom Dienst genannten Zeit wird es wieder versucht.",
   "agent.reason.protocol": "Werkzeugantwort unbrauchbar. URL prüfen und Werkzeuge unter Apps verbinden (Seitenleiste) neu laden; bei weiterem Fehler Server aktualisieren.",
   "agent.reason.not_made": "Nicht ausgeführt",
-  "agent.reason.outcome_unknown": "Unterbrochen, wurde eventuell ausgeführt",
   "conn.audit.none": "Nicht ausgeführt",
   "agent.reason.credits": "Guthaben aufgebraucht",
   "agent.reason.budget": "Monatslimit erreicht",

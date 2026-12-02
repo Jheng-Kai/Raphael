@@ -1516,7 +1516,6 @@ export const it = {
   "agent.reason.allowance_spent": "La quota di questo servizio per questo strumento è esaurita per ora. Nuovo tentativo all’ora indicata dal servizio.",
   "agent.reason.protocol": "Risposta dello strumento inutilizzabile. Controlla l’URL e ricarica gli strumenti in Connetti app (barra laterale); aggiorna il server se persiste.",
   "agent.reason.not_made": "Non eseguito",
-  "agent.reason.outcome_unknown": "Interrotto, potrebbe essere stato eseguito",
   "conn.audit.none": "Non eseguito",
   "agent.reason.credits": "Crediti esauriti",
   "agent.reason.budget": "Limite mensile raggiunto",

@@ -1516,7 +1516,6 @@ export const id = {
   "agent.reason.allowance_spent": "Kuota layanan ini untuk alat ini sedang habis. Dicoba lagi pada waktu yang disebutkan layanan.",
   "agent.reason.protocol": "Respons alat tidak dapat dipakai. Periksa URL dan muat ulang alat di Hubungkan aplikasi (bilah samping); perbarui server jika tetap gagal.",
   "agent.reason.not_made": "Tidak dijalankan",
-  "agent.reason.outcome_unknown": "Terputus, mungkin sudah dijalankan",
   "conn.audit.none": "Tidak dijalankan",
   "agent.reason.credits": "Kredit habis",
   "agent.reason.budget": "Batas bulanan tercapai",
