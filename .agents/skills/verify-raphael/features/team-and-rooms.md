@@ -1,5 +1,20 @@
 # Group chats and folders
 
+## Room cards, side-thread pages and the composer's voice (R-ROOM-15, R-ROOM-16, R-COMPOSER-02)
+
+- `mountConversationCardActions` (rooms and side threads) sends pairing, template, computer-suggestion and bot-link buttons
+  through `chatCardAction`, a failed connection's settings button to the connection settings, and a computer run's
+  permission (`data-source="run"`) to `permissionAnswer`. Other permission cards are drawn with their buttons off in a room
+  (`conversationCardsHTML`), since the room's background question list answers them. A computer suggestion whose setup
+  needs the container engine installed is only passed to the core.
+- Retry on a key that failed to save focuses the emptied field instead of pressing Save with nothing in it.
+- A room's side thread mounts the page host (`mountPages` in `room-thread.ts`), so its page cards load.
+- `setTaskState` cancels voice that is starting or being written out when the conversation starts working, so Send and the
+  voice button work once it is idle.
+
+Offline checks from `app/`: `npx vitest run src/main/conversation-card-actions.test.ts src/main/group-chats.test.ts
+src/main/chat-composer.test.ts`.
+
 ## No listener; a reply that does not finish is a status line (core)
 
 R-ROOM-02.

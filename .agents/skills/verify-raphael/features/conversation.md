@@ -1,5 +1,21 @@
 # Conversation
 
+## Questions and cards after a quick press, a failed answer or a stop (R-CARD-23, R-CARD-24, R-STOP-05, R-STOP-06, R-AG-38)
+
+- A T3 question is armed 600 ms after it reaches the page (`armsAt` in `pages/agent.ts`). A yes before then is dropped, as the
+  shell's dictation controller drops one before its own `T3_ARMS_AFTER_MS`, and the buttons stay ready. A no always answers.
+- A failed answer lands on the open question's own card: its permission card, else the draft panel only when the question
+  carries drafts, else the ask card. A background permission's failure lands on its inner `.conversation-card`.
+- Stop and Send now answer the question the turn left open in the shell with a no (`declineLeftQuestion`), after the core
+  stopped the turn. The Stop of a recording does not.
+- The Stop of a conversation whose work runs as a worker sends `workerCancel` in a `finally` after `agentStop`, so a failed
+  `agentStop` still ends the worker.
+- An earlier-page read that a newer refresh made stale clears `loadingEarlier`, so the top spinner goes and paging up works.
+
+Offline checks from `app/`: `npx vitest run src/main/pages/agent-cards.test.ts src/main/pages/agent-stop.test.ts
+src/main/pages/agent-page.test.ts src/main/background-questions.test.ts`. On a test build: press yes on a T3 question at once
+and again a moment later; stop a turn that waits at a question and see the shell's question close.
+
 ## Sub-workers a member started (R-DELEGATE-01..04)
 
 A member splits a job with the team tool `delegate_task` (found with `find_tools`, never listed in the default prompt): one piece or a batch of up to eight, each a fresh task of the member with only its goal, the context the member wrote and the member's working folder, on the member's own model or one it names (`claude`, `codex`, `antigravity`, or a model reference the owner connected). It follows the owner's permission mode exactly as the member does: a call that asks is asked at the member's own card in its thread. The member's turn waits (at most 25 minutes) and reads one structured result for each (status, summary, files changed, model, tokens, cost); the owner's Stop ends every one of them. `delegate_parallel` (the owner's setting, 4 places: one for an API model, two for a subscription CLI) bounds how many run at once; the rest queue.

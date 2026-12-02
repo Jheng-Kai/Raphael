@@ -121,21 +121,61 @@ describe("the card of changes that cannot be undone", () => {
   });
 
   test("one press of 是 answers all of them, once, and a second press does nothing", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "" })] });
+      mount();
+      await flush();
+      send(many);
+      await flush();
+      vi.setSystemTime(Date.now() + 600);
+      const yes = document.querySelector<HTMLButtonElement>(".ask-card .ask-yes")!;
+      expect(yes.dataset.hold).toBeUndefined();
+      expect(yes.querySelector(".ask-fill")).toBeNull();
+      yes.click();
+      await flush();
+      expect(api.agentQuestionAnswer).toHaveBeenCalledExactlyOnceWith("many", true);
+      expect(yes.disabled).toBe(true);
+      yes.click();
+      await flush();
+      expect(api.agentQuestionAnswer).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  test("a 是 in the card's first moments is no answer, as the shell takes none, and every button stays ready", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "" })] });
+      mount();
+      await flush();
+      send({ ...many, always: "一律允許" });
+      await flush();
+      const yes = document.querySelector<HTMLButtonElement>(".ask-card .ask-yes")!, no = document.querySelector<HTMLButtonElement>(".ask-card .ask-no")!;
+      yes.click();
+      await flush();
+      expect(api.agentQuestionAnswer).not.toHaveBeenCalled();
+      expect(yes.disabled).toBe(false);
+      expect(no.disabled).toBe(false);
+      vi.setSystemTime(Date.now() + 599);
+      yes.click();
+      await flush();
+      expect(api.agentQuestionAnswer).not.toHaveBeenCalled();
+      vi.setSystemTime(Date.now() + 1);
+      yes.click();
+      await flush();
+      expect(api.agentQuestionAnswer).toHaveBeenCalledExactlyOnceWith("many", true);
+    } finally { vi.useRealTimers(); }
+  });
+
+  test("a 否 is an answer at once", async () => {
     api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "" })] });
     mount();
     await flush();
     send(many);
     await flush();
-    const yes = document.querySelector<HTMLButtonElement>(".ask-card .ask-yes")!;
-    expect(yes.dataset.hold).toBeUndefined();
-    expect(yes.querySelector(".ask-fill")).toBeNull();
-    yes.click();
+    document.querySelector<HTMLButtonElement>(".ask-card .ask-no")!.click();
     await flush();
-    expect(api.agentQuestionAnswer).toHaveBeenCalledExactlyOnceWith("many", true);
-    expect(yes.disabled).toBe(true);
-    yes.click();
-    await flush();
-    expect(api.agentQuestionAnswer).toHaveBeenCalledTimes(1);
+    expect(api.agentQuestionAnswer).toHaveBeenCalledExactlyOnceWith("many", false);
   });
 
   test("a change of one line keeps its one line: the heading, then its target by name, with no JSON", async () => {
@@ -157,6 +197,23 @@ describe("the card of changes that cannot be undone", () => {
     await flush();
     expect(document.querySelector<HTMLElement>(".ask-card .card-detail")!.hidden).toBe(true);
   });
+});
+
+test("a failed answer shows on the open question's own card even after a team draft was asked earlier", async () => {
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "" })] });
+  mount();
+  await flush();
+  send({ ...asked, id: "team", always: undefined, drafts: [{ id: "reviewer", name: "Alex", role: "Reviewer", personality: "Careful", instructions: "Review drafts", blurb: "Reviews notes", group: "", avatar_preset: "" }] } as unknown as MainEvent);
+  await flush();
+  expect(document.querySelector("[data-draft-act]")).not.toBeNull();
+  send({ type: "AgentQuestionClosed", id: "team" });
+  await flush();
+  send({ ...asked, id: "plain", always: undefined });
+  await flush();
+  api.agentQuestionAnswer.mockRejectedValueOnce(new Error("Synthetic answer failure"));
+  document.querySelector<HTMLButtonElement>(".ask-card-host .ask-no")!.click();
+  await flush();
+  expect(document.querySelector(".ask-card-host .card-failure [data-card-retry]")).not.toBeNull();
 });
 
 describe("the permission card in the page", () => {

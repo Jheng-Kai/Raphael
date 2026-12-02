@@ -1,27 +1,36 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ cardSave: vi.fn(async () => ({ card: {}, saved: true })), cardConnect: vi.fn(), cardCancel: vi.fn(), cardResume: vi.fn() }));
+const api = vi.hoisted(() => ({ cardSave: vi.fn(async () => ({ card: {}, saved: true })), cardConnect: vi.fn(), cardCancel: vi.fn(), cardResume: vi.fn(),
+  core: vi.fn(async () => ({})), permissionAnswer: vi.fn(async () => ({ card: {}, answered: true })) }));
 vi.mock("./api", () => api);
 
 import { mountConversationCardActions } from "./conversation-card-actions";
 import { secretCardHTML } from "./secret-card";
-import type { SecretCard } from "./types";
+import { conversationCardsHTML } from "./timeline";
+import type { AgentTurn, PermissionCard, SecretCard } from "./types";
 
 const key: SecretCard = { id: "k1", name: "JIRA_API_TOKEN", secret: "JIRA_API_TOKEN", key: true, purpose: "the Jira API", state: "pending", error: null, expires_at_ms: 0, resumed: false };
+const turn = (more: Partial<AgentTurn>): AgentTurn => ({ id: 5, created_at_ms: 0, question: "", route: "answer", prefix: "", text: "", detail: null, status: "done", source: "app", ...more });
+const permission = (source: PermissionCard["source"]): PermissionCard => ({ id: "p1", source, kind: "tool", service: "Notes", tool: "write", summary: "Save a note", reason: null, digest: "digest", always: true, state: "pending", expires_at_ms: 0 });
 
-afterEach(() => { document.body.innerHTML = ""; api.cardSave.mockClear(); });
+afterEach(() => { document.body.innerHTML = ""; vi.clearAllMocks(); });
 
 function typed(input: HTMLInputElement, value: string): void {
   input.value = value;
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-test("a program key of any length saves, the value alone (R-LIMIT-01)", async () => {
+function room(html: string, manage = vi.fn()): HTMLElement {
   const thread = document.createElement("div");
-  thread.innerHTML = secretCardHTML(key);
+  thread.innerHTML = html;
   document.body.append(thread);
-  mountConversationCardActions(thread, () => {});
+  mountConversationCardActions(thread, manage);
+  return thread;
+}
+
+test("a program key of any length saves, the value alone (R-LIMIT-01)", async () => {
+  const thread = room(secretCardHTML(key));
   const field = thread.querySelector<HTMLInputElement>("input[data-secret-input]")!;
   const save = thread.querySelector<HTMLButtonElement>('[data-act="card-save"]')!;
   expect(save.disabled).toBe(true);
@@ -32,4 +41,39 @@ test("a program key of any length saves, the value alone (R-LIMIT-01)", async ()
   save.click();
   expect(api.cardSave).toHaveBeenCalledWith("k1", "abc");
   expect(field.value).toBe("");
+});
+
+test("Retry on a key that could not be saved in a room puts the owner back in the emptied field", async () => {
+  api.cardSave.mockRejectedValueOnce(new Error("Synthetic save failure"));
+  const thread = room(secretCardHTML(key));
+  const field = thread.querySelector<HTMLInputElement>("input[data-secret-input]")!;
+  typed(field, "abc");
+  thread.querySelector<HTMLButtonElement>('[data-act="card-save"]')!.click();
+  await vi.waitFor(() => expect(thread.querySelector("[data-card-retry]")).not.toBeNull());
+  thread.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  expect(document.activeElement).toBe(field);
+});
+
+test("a room's pairing, computer suggestion and failed connection cards act on their own buttons", async () => {
+  const manage = vi.fn();
+  const thread = room(conversationCardsHTML(turn({
+    pairings: [{ id: "pair", member_id: 2, platform: "telegram", code: "12345", who: "Alex", expires_at_ms: 0, state: "pending" }],
+    computer_suggestion: { state: "pending", reason: "A computer of its own helps", installed: true, target: "docker" },
+    connectors: [{ id: "c1", app: "gmail", name: "Gmail", state: "failed", error: "not_configured", reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false }],
+  } as Partial<AgentTurn>)), manage);
+  thread.querySelector<HTMLButtonElement>('[data-act="pairing-allow"]')!.click();
+  thread.querySelector<HTMLButtonElement>('[data-act="computer-suggestion-switch"]')!.click();
+  thread.querySelector<HTMLButtonElement>('[data-act="card-settings"]')!.click();
+  await vi.waitFor(() => expect(api.core).toHaveBeenCalledWith("messaging.pairing.answer", { id: "pair", approve: true }));
+  expect(api.core).toHaveBeenCalledWith("agent.computer_suggestion", { turn_id: 5, action: "switch" });
+  expect(manage).toHaveBeenCalledOnce();
+});
+
+test("in a room a computer run's permission answers from its card, and a question answered elsewhere is not offered", async () => {
+  const thread = room(conversationCardsHTML(turn({ permissions: [permission("run"), { ...permission("background"), id: "p2" }] })));
+  const background = thread.querySelectorAll<HTMLButtonElement>('[data-card="p2"]');
+  expect(background.length).toBeGreaterThan(0);
+  expect([...background].every(button => button.disabled)).toBe(true);
+  thread.querySelector<HTMLButtonElement>('[data-card="p1"][data-act="perm-once"]')!.click();
+  await vi.waitFor(() => expect(api.permissionAnswer).toHaveBeenCalledExactlyOnceWith("allow", "p1", "digest"));
 });

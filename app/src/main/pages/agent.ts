@@ -119,6 +119,7 @@ const PAGE_SIZE = 50;
 const BOTTOM_SLACK_PX = 80;
 const REFRESH_DELAY_MS = 150;
 const STOP_RECHECK_MS = 15_000;
+const T3_ARMS_AFTER_MS = 600;
 export const TYPED_MAX_CHARS = 100_000;
 const HEARING_MAX_MS = 120_000;
 const LISTEN_WAIT_MS = 1500;
@@ -678,6 +679,11 @@ export function createAgent(app: AppContext, places?: {
   let question: AgentQuestion | null = null;
   const questions = new Map<string, { prompt: AgentQuestion; owner: number }>();
   const answeringQuestions = new Set<string>();
+  const armsAt = new Map<string, number>();
+  const arm = (asked: AgentQuestion): AgentQuestion => {
+    if (asked.tier === "T3" && !armsAt.has(asked.id)) armsAt.set(asked.id, Date.now() + T3_ARMS_AFTER_MS);
+    return asked;
+  };
   let answering = false;
   let askingMember: number | null = null;
   let questionOwner = RAPHAEL_ID;
@@ -1236,7 +1242,10 @@ export function createAgent(app: AppContext, places?: {
       const before = earlier ? oldestId(turns) : undefined;
       const member = memberId();
       if (conversationsDirty.has(member) || (!fromEvent && !conversationCache.has(member))) await readConversations(member,fromEvent);
-      if (mine !== loads) return;
+      if (mine !== loads) {
+        if (earlier) loadingEarlier = false;
+        return;
+      }
       const chosen = conversationId();
       const params = {
           limit: PAGE_SIZE,
@@ -1673,6 +1682,7 @@ export function createAgent(app: AppContext, places?: {
   async function answer(approved: boolean, always = false, editedDrafts?: MemberDraft[], groups?: GroupDraft[]): Promise<void> {
     if (!question || answering) return;
     if (always && !question.always) return;
+    if (approved && (armsAt.get(question.id) ?? 0) > Date.now()) return;
     const id = question.id;
     answeringQuestions.add(id);
     answering = true;
@@ -1694,7 +1704,7 @@ export function createAgent(app: AppContext, places?: {
         redrawCards();
       }
       if (question?.id !== id) return;
-      cardFailure(thread.querySelector(`[data-permission-card="${CSS.escape(id)}"]`) ?? draftPanel.el.querySelector(".conversation-card") ?? askCard.querySelector(".conversation-card"), () => { if (question?.id === id) void answer(approved, always, editedDrafts, groups); });
+      cardFailure(thread.querySelector(`[data-permission-card="${CSS.escape(id)}"]`) ?? (hasDrafts(question) ? draftPanel.el : askCard).querySelector(".conversation-card"), () => { if (question?.id === id) void answer(approved, always, editedDrafts, groups); });
     }
   }
 
@@ -2284,9 +2294,8 @@ export function createAgent(app: AppContext, places?: {
     const turn = newestMatch(own(), turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
     const task = turn?.task;
     if (task && (isLive(task) || task.state === "waiting")) return { key: `task:${task.id}`, state: "running" as const, stop: async () => {
-      const result = turn?.session_id ? await api.agentStop(turn.session_id, member) : undefined;
-      await api.workerCancel(task.id);
-      return result;
+      try { return turn?.session_id ? await api.agentStop(turn.session_id, member) : undefined; }
+      finally { await api.workerCancel(task.id); }
     } };
     if (turn?.session_id) return { key: `request:${turn.session_id}`, state: "running" as const, stop: () => api.agentStop(turn.session_id!, member) };
     const sent = outgoing.find(belongs);
@@ -2317,14 +2326,19 @@ export function createAgent(app: AppContext, places?: {
     }, STOP_RECHECK_MS);
   }
 
+  function declineLeftQuestion(asked: AgentQuestion | null): void {
+    if (asked && questions.has(asked.id)) void api.agentQuestionAnswer(asked.id, false).catch(() => {});
+  }
+
   async function stopComposerTask(): Promise<void> {
     const task = composerTask();
     if (!task || stoppingComposerTasks.has(task.key)) return;
     stoppingComposerTasks.add(task.key);
     drawComposerTask();
-    const member = memberId(), conversation = conversationId();
+    const member = memberId(), conversation = conversationId(), asked = task.state === "recording" ? null : question;
     try {
       const result = await task.stop() as { returned?: {session_id: string; text: string; attachments?: TurnAttachment[]; quote?: MessageQuote}[] } | undefined;
+      declineLeftQuestion(asked);
       if (result?.returned?.length) {
         const returned: ComposerDraft[] = [];
         for (const item of result.returned) returned.push(await draftFor({session_id: item.session_id, question: item.text, attachments: item.attachments, quote: item.quote}));
@@ -2371,10 +2385,10 @@ export function createAgent(app: AppContext, places?: {
   async function sendNow(control: HTMLElement): Promise<void> {
     const turn = messageSource(control)?.turn;
     if (!turn?.session_id || turn.status !== "queued" || sendingNow.has(turn.id)) return;
-    const member = memberId();
+    const member = memberId(), asked = question;
     sendingNow.add(turn.id);
     try {
-      await api.agentSendNow(turn.session_id, member, turn.id);
+      if ((await api.agentSendNow(turn.session_id, member, turn.id))?.sent) declineLeftQuestion(asked);
       if (visible && memberId() === member) await load(false); else members.changed();
     } catch (err) { toaster.info(describeError(err)); }
     finally { sendingNow.delete(turn.id); }
@@ -2904,13 +2918,14 @@ export function createAgent(app: AppContext, places?: {
     }
     waiting?.follow(event);
     if (event.type === "AgentQuestion") {
-      setQuestion(openQuestion(event));
+      setQuestion(openQuestion(arm(event)));
       drawDock();
       redrawCards();
       members.changed();
     } else if (event.type === "AgentQuestionClosed") {
       questions.delete(event.id);
       answeringQuestions.delete(event.id);
+      armsAt.delete(event.id);
       drawDock();
       redrawCards();
       members.changed();
@@ -3079,7 +3094,7 @@ export function createAgent(app: AppContext, places?: {
       void api
         .agentQuestionOpen()
         .then((open) => {
-          if (open) setQuestion(openQuestion(open));
+          if (open) setQuestion(openQuestion(arm(open)));
           drawDock();
           refocus();
         })
