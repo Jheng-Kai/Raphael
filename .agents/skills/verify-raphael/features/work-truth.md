@@ -183,6 +183,7 @@ page, RPC, schema or stored member data (routines, skills, instructions, memory)
 - Replayed turns: `AgentHistory.with_work` sets `Turn.stopped` for a short "could not" reply whose last step failed
   (`history.gave_up_words`); `memory.conversation.turn_text` and `attribution.unfinished_note` read it. The fold's
   instructions (`_SUMMARY_SYSTEM`) and `SUMMARY_HEADER` (API `build_user_message`, CLI `fresh_user` / `resumed_user`).
+- What a web search and a page read give the model (R-TOOL-14, R-TOOL-15): a search asks one page of `SEARCH_RESULTS` (10) hits and gives the list once (no `sources` copy; the work receipt reads the same list); `services/web.window` gives a page in `PAGE_CHARS` (12,000) windows with `next_offset`, and `web_read` takes `offset` (`read_offset` refuses anything but a whole number of 0 or more). `core/tests/services/test_web.py`, `core/tests/agent/test_web_read_hint.py`, `core/tests/background/test_web_tools.py`.
 - Reading: `ServiceHub.read` / `backup_reader` (`WHOLE_READ_FAILURES`), `tools.web_read` (`BROWSER_MAY_READ`,
   `READ_CAUSES`), `services/web.needs_rendered_read` (consent and terms words).
 - `self_check.own_connections` adds `your_connections` to the snapshot.

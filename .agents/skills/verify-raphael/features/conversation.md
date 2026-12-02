@@ -40,6 +40,14 @@ What the owner sees (delegate-line.ts, R-DELEGATE-04) is one centred, folded lin
 npm run look -- delegate-running delegate-done handoff-group handoff-group-done --theme both --width 1120,720,1920x1080
 ```
 
+## Command-line runs share their cached prefix (R-TOOL-17)
+
+The model's prompt cache reads the tools, then the system prompt, then the messages, so a run starts cold when the tool
+list or the appended system prompt differs from the run before. Consecutive runs of one member in one kind of
+conversation send both byte for byte (`core/tests/members/test_fixed_tools.py`). The tool list does differ between kinds of
+run (a chat turn, a routine, a room turn, a sub-worker), by design in `background/snapshot.take_snapshot`; a first run
+after a different kind starts cold.
+
 ## Owner links and unavailable skills
 
 R-SKILL-18 and R-SKILL-19 cover selected package snapshots and recoverable skill-load notices. A turn that skips a skill still answers, and its localized notice shows under the owner's message. R-LINK-02 covers the safe URL and known skill in the owner bubble and the Team skills destination. Unknown slash words stay plain.
