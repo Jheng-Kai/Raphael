@@ -201,6 +201,26 @@ async def test_a_new_request_replaces_a_run_that_waits(operating, client, shell)
     assert "look" not in shell.ops()
 
 
+@pytest.mark.parametrize("approved", [True, False], ids=["yes", "no"])
+async def test_in_ask_mode_a_run_opens_an_app_on_one_yes(operating, client, shell, approved):
+    from raphael_core.agent.device import StartApp
+    operating.service._settings.set("action_mode", "ask")
+    launched = []
+    operating.service._actions.list_start_apps = lambda: [StartApp("Calculator", "calc-id")]
+    operating.service._actions.launch_app = launched.append
+    shell.handlers["check"] = {}
+    client.decisions.append(decision("operate"))
+    client.chats.extend([reply(call("computer_open", name="Calculator")), reply(content="已開啟。")])
+    asked = await operating.ask("打開小算盤")
+    assert (asked["status"], asked["confirm"]["text"]) == ("confirm", "是否開啟「Calculator」？")
+    done = await operating.confirm(asked["confirm"]["id"], approved=approved)
+    if approved:
+        assert (done["status"], done["text"]) == ("done", "已開啟。") and launched == ["calc-id"]
+    else:
+        assert done["text"] == "已取消。" and launched == []
+        assert (await operating.turns())[0]["status"] == "denied"
+
+
 def test_the_worker_is_never_given_or_let_through_a_step_on_the_desktop(conn):
     gate = ToolGate(None, conn=conn)
     for name in [*PRESENCE_TOOLS, "computer_act_final", "computer_use_app"]:

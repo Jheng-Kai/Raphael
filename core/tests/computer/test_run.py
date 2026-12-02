@@ -340,7 +340,7 @@ async def test_an_app_is_opened_by_its_name(make_run, shell):
     answering(shell, always=True)
     opened = []
 
-    async def open_app(name):
+    async def open_app(name, approval=None):
         opened.append(name)
         return "小算盤" if name == "Calculator" else None
 
@@ -356,6 +356,43 @@ async def test_an_app_is_opened_by_its_name(make_run, shell):
         ("open", None, "error"),
         ("open", "小算盤", "ok"),
     ]
+
+
+@pytest.mark.parametrize("mode", ["ask", "plan"])
+@pytest.mark.parametrize("approved", [True, False], ids=["yes", "no"])
+async def test_opening_an_app_asks_first_in_ask_and_plan_and_the_yes_reaches_the_opener(make_run, shell, conn, mode, approved):
+    from raphael_core.brain.settings import SettingsStore
+    SettingsStore(conn).set("action_mode", mode)
+    answering(shell, always=True)
+    opened = []
+
+    async def open_app(name, approval=None):
+        opened.append((name, None if approval is None else (approval.action.tool, approval.action.args)))
+        return name
+
+    model = FakeModel(reply(call("computer_open", name="Calculator")), reply(content="已開啟。"))
+    asked, final = await drive(make_run(model, open_app=open_app), [(approved, False)])
+    assert [(question.text, question.always) for question in asked] == [("是否開啟「Calculator」？", False)]
+    if approved:
+        assert opened == [("Calculator", ("computer_open", {"name": "Calculator"}))]
+        assert (final.status, final.text) == ("done", "已開啟。")
+    else:
+        assert opened == [] and final.status == "denied"
+
+
+async def test_opening_an_app_asks_nothing_in_direct(make_run, shell, conn):
+    from raphael_core.brain.settings import SettingsStore
+    SettingsStore(conn).set("action_mode", "direct")
+    answering(shell, always=True)
+    opened = []
+
+    async def open_app(name, approval=None):
+        opened.append((name, approval))
+        return name
+
+    model = FakeModel(reply(call("computer_open", name="Calculator")), reply(content="已開啟。"))
+    asked, final = await drive(make_run(model, open_app=open_app))
+    assert asked == [] and opened == [("Calculator", None)] and final.status == "done"
 
 
 async def test_the_lines_of_the_run_are_in_the_owners_language(make_run, shell):
@@ -590,7 +627,7 @@ async def test_opening_apps_counts_as_steps_and_is_capped(make_run, shell):
     answering(shell, always=True)
     opened = []
 
-    async def open_app(name):
+    async def open_app(name, approval=None):
         opened.append(name)
         return name
 
@@ -606,7 +643,7 @@ async def test_opening_an_app_is_a_step_under_the_runs_limit(make_run, shell):
     answering(shell, always=True)
     opened = []
 
-    async def open_app(name):
+    async def open_app(name, approval=None):
         opened.append(name)
         return name
 
@@ -641,7 +678,7 @@ async def test_an_app_is_opened_only_for_a_run_the_shell_has_taken(make_run, she
         shell.handlers["check"] = answer
     opened = []
 
-    async def open_app(name):
+    async def open_app(name, approval=None):
         opened.append(name)
         return name
 
@@ -656,7 +693,7 @@ async def test_an_app_the_shell_cannot_operate_for_is_not_opened(make_run, shell
     shell.handlers["check"] = "failed"
     opened = []
 
-    async def open_app(name):
+    async def open_app(name, approval=None):
         opened.append(name)
         return name
 
