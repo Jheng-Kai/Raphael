@@ -163,11 +163,15 @@ request left pending by schema 114 with five empty fields and `request`. The `Le
 memory found by their text in the prompt, messages, tool results by name with `use_tool` unwrapped), `text_parts` does the
 same for a system and user pair, and `scaled` fits the parts to the reported prompt by largest remainder. It is an
 estimate by characters, never a tokenizer. Grains: `request` for one request, `turn` for a whole run that reported
-nothing finer (Gemini, a Codex run with no token update, an empty CLI fallback), `reconcile` for Claude Code's difference to
-its result totals. The Claude driver hands over one `request` event per stream message (`message_start`, `message_delta`,
+nothing finer (an Antigravity run whose steps carry no usage, a Codex run with no token update, an empty CLI fallback),
+`reconcile` for Claude Code's difference to its result totals. Claude Code's reported API-equivalent cost per model is
+spread over that model's message rows by `price_weight` (`brain/meter.py` `PRICE_WEIGHTS`, the same weights
+`usage.by_tool` uses), the rest on its `reconcile` row (`spread`). The Claude driver hands over one `request` event per stream message (`message_start`, `message_delta`,
 `assistant`, keyed by message id, `sidechain` when it carries `parent_tool_use_id`); `cli/loop.py` keeps the largest
 reading of each id and writes it once. The Codex driver adds each update's difference of its running totals to the usage
-event (`request`); the loop writes one row per difference and no turn row. Nothing on screen reads the new fields yet:
+event (`request`); the loop writes one row per difference and no turn row. The Antigravity driver does the same with
+the `usage` of each finished `agent_response` step (`input_tokens` is new input only, `cache_read_tokens` the cached part,
+`output_tokens` includes `thinking_tokens`; `meter.antigravity`); its final result is the sum of the steps. Nothing on screen reads the new fields yet:
 `usage.context` and `usage.by_tool` (`brain/usage.py`) are allowed by the shell (commands.rs
 `usage_is_a_named_read_of_the_main_window_only`) and counted read-only by management, for the screens that will show them.
 Not covered: a helper call (safety check, tool picker, tool planning, web search, fold, reflection, image reading, skill

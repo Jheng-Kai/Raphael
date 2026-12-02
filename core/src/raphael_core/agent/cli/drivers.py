@@ -14,7 +14,7 @@ from pathlib import Path
 from .process import Child, PrivateFiles, secure_directory
 from .native_diagnostics import capture as native_capture, directory as native_directory, enabled as native_enabled
 from ..quota import parse_quota
-from ...brain.meter import codex as codex_usage, delta as usage_delta
+from ...brain.meter import antigravity as antigravity_usage, codex as codex_usage, delta as usage_delta
 from ...failures import classify, redact, sign_in_cause
 from ...services.video import Frame
 from ...clock import wall_clock_ms
@@ -493,6 +493,8 @@ class Driver:
                     if step.get("text_delta"):
                         text += step["text_delta"]
                         yield Event("text_delta", step["text_delta"])
+                    if step.get("state") in ("DONE", "COMPLETED") and (request := antigravity_usage(step.get("usage"))):
+                        yield Event("usage", data={"request": request.as_dict()})
                     if step.get("state") in ("DONE", "COMPLETED"):
                         message = step.get("text") or text
                         if message:

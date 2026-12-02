@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..protocol import invalid_params
+from .meter import PRICE_WEIGHTS
 
 from .spend import _day_start_ms
 
@@ -45,9 +46,6 @@ def tool_group(kind, tool, server):
     if tool in ("read_attachment", "show", "file_read", "read_file"):
         return "files"
     return "other"
-
-
-PRICE_WEIGHTS = {"input": 1.0, "cache_read": 0.1, "cache_write": 1.25, "cache_write_long": 2.0, "output": 5.0}
 
 
 def _parts(makeup):

@@ -23,7 +23,7 @@ from ..answers import MESSAGE_RULES, message_parts, parse_reply, public_reply, p
 from ..conversations import Conversations
 from ..failure import AgentFailure
 from ..mcp_server import RaphaelMcp
-from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, claude_code_rows, codex as codex_usage, gemini as gemini_usage, less, most
+from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, claude_code_rows, codex as codex_usage, antigravity as antigravity_usage, less, most, price_weight, spread
 from ...worker.makeup import prompt_parts
 from ...brain.reasoning import split_notes, split_reasoning
 from ...brain.textnorm import public_line
@@ -1105,7 +1105,7 @@ class CliLoop:
             entry["usage"] = most(entry["usage"], usage)
             entry["model"] = entry["model"] or data.get("model") or ""
 
-    def _codex_request(self, data):
+    def _cli_request(self, data):
         request = Usage.from_dict(data.get("request"))
         if request:
             self._attempt_requests += 1
@@ -1120,12 +1120,12 @@ class CliLoop:
         main = self.answered_by
         if name == "claude":
             rows = self._claude_rows(usage, main, resumed=resumed)
-        elif not usage or (name == "codex" and self._attempt_requests):
+        elif not usage or self._attempt_requests:
             rows = []
         elif name == "codex":
             rows = [(main, Usage.from_dict(usage.get("meter")) or codex_usage(usage), {"grain": "turn"})]
         else:
-            rows = [(main, gemini_usage(usage), {"grain": "turn", "window": self._context_window})]
+            rows = [(main, antigravity_usage(usage), {"grain": "turn", "window": self._context_window})]
         rows = sorted(((model, row, fields) for model, row, fields in rows if row), key=lambda item: item[0] == main)
         for index, (model, row, fields) in enumerate(rows):
             self.ledger.add(model=model, cost_usd=0, usage=row, ms=ms if index == len(rows) - 1 else 0, **fields)
@@ -1149,24 +1149,31 @@ class CliLoop:
             return value if type(value) is int and value > 0 else self._context_window
 
         seen = {}
-        rows = []
         for _, entry in heard:
             seen[entry["model"]] = seen.get(entry["model"], Usage()) + entry["usage"]
-            rows.append((label(entry["model"]), entry["usage"], {
-                "window": window(entry["model"]), "prompt": entry["parts"],
-                **({"job": "subagent"} if entry["sidechain"] else {})}))
-        if not usage:
-            return rows
-        marks = self._usage_marks.get(self._session) if resumed and self._session else None
-        if marks is None and resumed:
-            marks = self._context_state.get("model_usage") or {}
-        reported, kept = claude_code_rows(usage, totals, marks or {}, main_model=primary, resumed=resumed)
-        if self._session and kept:
-            self._usage_marks[self._session] = kept
+        if usage:
+            marks = self._usage_marks.get(self._session) if resumed and self._session else None
+            if marks is None and resumed:
+                marks = self._context_state.get("model_usage") or {}
+            reported, kept = claude_code_rows(usage, totals, marks or {}, main_model=primary, resumed=resumed)
+            if self._session and kept:
+                self._usage_marks[self._session] = kept
+        else:
+            reported = []
+        costs, rest = {}, []
         for model, total in reported:
-            rows.append((label(model), less(total, seen.get(model, Usage())),
-                         {"window": window(model), "grain": "reconcile" if model in seen else "turn"}))
-        return rows
+            remainder = less(total, seen.get(model, Usage()))
+            if model in seen:
+                mine = [key for key, entry in heard if entry["model"] == model]
+                shares = spread(total.reported_cost, [*(price_weight(self._requests[key]["usage"]) for key in mine),
+                                                      price_weight(remainder)])
+                costs.update(zip(mine, shares))
+                remainder = replace(remainder, reported_cost=shares[-1])
+            rest.append((label(model), remainder, {"window": window(model),
+                                                   "grain": "reconcile" if model in seen else "turn"}))
+        return [(label(entry["model"]), replace(entry["usage"], reported_cost=costs.get(key, entry["usage"].reported_cost)), {
+            "window": window(entry["model"]), "prompt": entry["parts"],
+            **({"job": "subagent"} if entry["sidechain"] else {})}) for key, entry in heard] + rest
 
     async def _native_images(self, name):
         if name not in ("codex", "claude"):
@@ -1282,8 +1289,8 @@ class CliLoop:
                     reported = getattr(self.brains, "context_windows", None)
                     if isinstance(reported, dict) and type(window) is int and window > 0:
                         reported[self.model.partition("?")[0]] = window
-                    if name == "codex" and isinstance(event.data, dict):
-                        self._codex_request(event.data)
+                    if name in ("codex", "gemini") and isinstance(event.data, dict):
+                        self._cli_request(event.data)
                 elif event.kind == "tool_end":
                     steps.end(event.data)
                     key = event.data.get("id") or event.data.get("name")
