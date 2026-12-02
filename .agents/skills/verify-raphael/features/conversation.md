@@ -256,6 +256,27 @@ A 3.4 MB log attached after three long turns is named, not pasted, and the reque
 (`test_attachment_text.py::test_attachment_cannot_consume_history_budget`).
 Not covered: a real model's use of the source, a native attach in the running app.
 
+## One file, one conversation (R-FILE-07, R-COMP-FILE-03, R-DELEGATE-07)
+
+Every stored file belongs to one conversation: a private conversation, a room thread, or the turn it came with
+(`attachment_owners`, migration 116, which gives the files of earlier turns, rooms and media messages to the conversation
+they were in). A file is recorded when it is written (an owner's upload when its message is sent, `attach_file`, a
+download, a generated picture, video or voice), and every place that hands a stored file to a member checks it first
+(`attachment_store.check_ownership`, `select`): the speaker's own conversation, or a grant a colleague wrote. A turn lists
+its message's files and its conversation's earlier files with their numbers, and says to take one onto the computer with
+`attachment_to_computer` (index or ID): the core copies it into the team folder's `attachments` folder under the name it
+came with, numbered when the name is taken, never over a file or through a link (`computer/attachment_transfer.py`
+`place_attachment`, `services/video.py` `place`, `owner_transfer.place_remote` for a computer on another machine).
+`handoff`, `room_post` and `ask_member` take `files` (up to 20); all are checked before anything is sent, and the receiver
+lists them with its earlier files (`attachment_shares`). The exact-file read the data floor allows (R-FLOOR-03) holds only
+for a file of the speaker's conversation. An inventory test names every production reader and writer of the store.
+Offline evidence: `core/tests/computer/test_attachment_transfer.py`, `core/tests/architecture/test_attachment_inventory.py`,
+`core/tests/brain/test_attachment_ownership_migration.py`, `core/tests/computer/test_host_download_card.py`,
+`core/tests/background/test_handoff.py`, `core/tests/members/test_rooms.py`, `core/tests/members/test_answering.py`,
+`core/tests/messaging/test_links.py`.
+Not covered: a real Chrome upload of a taken file, the copy in a running Docker computer or one on another machine, and a
+live model choosing the tool.
+
 ## A video the owner attaches is watched, not only heard (R-ATTACH-VIDEO-01..04)
 
 A video attached to a message is passed on as it is wherever the model can take it. Before, a member given a 138 MB screen
@@ -265,12 +286,11 @@ model whose OpenRouter list takes video is given the video as it is (`video_url`
 webm; `ServiceHub._watch_video`, `Vision.watch_raw`); every other brain's reading is frames evenly spaced over the video (one
 every ~5 s, 8 to 32, each labelled `Frame at 0:35`, at most 768 px, JPEG; `extract_frames`) read by the vision model
 (`Vision.watch`) beside the transcript. A Claude or Codex member is handed those frames natively with its message
-(`CliLoop._native_images`, `drivers.py`: a text line with the time before each image) and the original is copied into its team
-folder, `/home/cua/team/attachments/<stored id>`, named as `computer_path` in the `Files:` line (`place_videos`; the app wires
-the folder with `use_computer_folder`, a computer on another host has none). `read_attachment` takes `start` and `end`
+(`CliLoop._native_images`, `drivers.py`: a text line with the time before each image); the original stays in the store and
+the prompt names `attachment_to_computer` to take a copy onto its computer, as for any file (R-COMP-FILE-03). `read_attachment` takes `start` and `end`
 (seconds) to look closer at part of a video. Offline evidence: `core/tests/services/test_video.py` (real ffmpeg on a generated
-clip: the frames, the sizes, the range, the OpenRouter parts, the copy), `core/tests/agent/test_video_attachments.py` (a fake
-Claude and Codex given a 20 s clip: the frames, the labels, the `computer_path`; the task and room prompt).
+clip: the frames, the sizes, the range, the OpenRouter parts, the numbered copy), `core/tests/agent/test_video_attachments.py` (a fake
+Claude and Codex given a 20 s clip: the frames, the labels, the `attachment_to_computer` note; the task and room prompt).
 Not covered: a real model watching a real video (a live check: attach a screen recording of a few minutes to a Claude CLI member,
 a Codex member and an OpenRouter member, and ask what is on the screen at 1:30), the frames in the running Docker computer, a
 native attach in the running app (no app file was changed).

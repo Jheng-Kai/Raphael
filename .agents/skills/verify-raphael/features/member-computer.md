@@ -2524,6 +2524,14 @@ A member does the same itself with `copy_from_owner {path}`, one of its computer
 the owner's computer, by an absolute path or one from `~`, goes into `/home/cua/team` through the same placing
 (`owner_transfer.hand_over`). Where keys are kept, Raphael's own data, a folder and a file over the limit are refused.
 
+A file of the member's conversation goes onto its computer with `attachment_to_computer {index | id}` (R-COMP-FILE-03),
+on this computer and in its own computer alike, T0 like `copy_from_owner`: only a file of its own conversation or one a
+colleague passed it (R-FILE-07), copied into `/home/cua/team/attachments` under the name it came with, numbered when the
+name is taken, never over a file or through a link, at most 32 MB to a computer on another machine. On this computer the
+answer also gives the PC path, which `browser_upload` takes; a download in this computer's Chrome stays a file of the
+conversation that started it (`host_browser`, `host_computer`). Core: `tests/computer/test_attachment_transfer.py`,
+`tests/computer/test_host_download_card.py`.
+
 ```powershell
 npm run look -- desktop-owner desktop-send-file-menu desktop-file-dropped --theme both --width 1120,720,1920x1080
 ```
