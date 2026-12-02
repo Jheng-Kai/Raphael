@@ -749,22 +749,24 @@ class AgentHistory:
         return self._conn.execute("SELECT 1 FROM agent_messages WHERE turn_id=? AND kind IN ('reply','media','progress','thinking','event')"
                                   " AND trim(text)<>'' AND (? IS NULL OR rowid<=?) LIMIT 1", (turn_id, line, line)).fetchone() is not None
 
-    def answered(self, turn_id: int) -> bool:
+    def answered(self, turn_id: int, before: int | None = None) -> bool:
         row = self._conn.execute(
             "SELECT status, route, text FROM agent_turns WHERE id = ?", (turn_id,)
         ).fetchone()
         if row is None:
             return False
-        said = self._conn.execute(
-            "SELECT 1 FROM agent_messages WHERE turn_id = ? AND kind IN ('reply', 'media') AND trim(text) <> '' LIMIT 1",
-            (turn_id,),
-        ).fetchone()
-        if said is not None:
-            return True
-        replies = self._conn.execute(
-            "SELECT 1 FROM agent_messages WHERE turn_id = ? AND kind = 'reply' LIMIT 1", (turn_id,)
-        ).fetchone()
-        return not replies and row["status"] != "confirm" and row["route"] != "draft" and (row["text"] or "").strip() != ""
+        messages = self._conn.execute(
+            "SELECT kind, text FROM agent_messages WHERE turn_id = ? AND kind IN ('reply', 'media')"
+            " AND (? IS NULL OR rowid <= ?)",
+            (turn_id, before, before),
+        )
+        has_reply = False
+        for kind, text in messages:
+            if text.strip():
+                return True
+            if kind == "reply":
+                has_reply = True
+        return before is None and not has_reply and row["status"] != "confirm" and row["route"] != "draft" and (row["text"] or "").strip() != ""
 
     def versions(self, turn_id: int) -> list[dict]:
         rows = self._conn.execute(

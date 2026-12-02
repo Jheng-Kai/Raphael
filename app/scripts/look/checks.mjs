@@ -575,9 +575,9 @@ export function checkRendered(name, context = {}) {
     const calls = window.__look.calls.filter(call => call.method === 'agent.react'), message = document.querySelector('.tn[data-id="8201"]');
     const chips = [...message.querySelectorAll('[data-reaction]')].map(chip => chip.dataset.reaction);
     if (name === 'reaction-bar-given') {
-      const bar = document.querySelector('#app-popover.reaction-bar');
-      require(visible(bar), 'the bar is open');
-      require([...bar.querySelectorAll('[aria-pressed="true"]')].map(button => button.dataset.quick).join(' ') === '👍', 'the bar presses only the one reaction the reply has');
+      const bar = document.querySelector('#app-popover .menu-reactions');
+      require(visible(bar), "the menu's reactions are open");
+      require([...bar.querySelectorAll('[aria-pressed="true"]')].map(button => button.dataset.lead).join(' ') === '👍', "the menu's reactions press only the one reaction the reply has");
     }
     if (name === 'reaction-replaced') {
       require(chips.join(' ') === '😂', `the reply carries only the new emoji (${chips.join(' ')})`);
@@ -2296,9 +2296,9 @@ export function checkRendered(name, context = {}) {
     return {check:name};
   }
   if (name === "message-action-tooltip") {
-    const control = document.querySelector('.ra .chat-message[data-reply] .message-actions [data-act="reply-message"]');
+    const control = document.querySelector('.ra .chat-message[data-reply] .message-actions [data-act="copy-message"]');
     const tips = [...document.querySelectorAll('[role="tooltip"]')].filter(visible);
-    require(control?.matches(':hover'), "the pointer is on the reply icon");
+    require(control?.matches(':hover'), "the pointer is on the copy icon");
     require(tips.length === 1 && tips[0].textContent === control.dataset.tooltip && control.dataset.tooltip.length > 0, `one tooltip names the icon: ${tips.map(tip => tip.textContent)}`);
     require(!control.hasAttribute('title') && control.innerText.trim() === '', "the icon shows no word of its own and keeps no native title beside the tip");
     require(!document.querySelector('.ra .chat-message[data-reply] .message-actions time'), "a message's actions hold no time");
@@ -3076,7 +3076,8 @@ export function checkRendered(name, context = {}) {
     require(/nodownload/.test(video.getAttribute('controlslist') ?? '') && video.disablePictureInPicture && video.hasAttribute('disableremoteplayback'), 'no download, picture-in-picture or casting');
     require(video.src === `http://raphael-media.localhost/${video.dataset.attachment}`, 'it streams by its id from the media protocol');
     const actions = message.querySelector(':scope > .message-actions');
-    require(actions?.querySelector('[data-act="react-message"]') && actions.querySelector('[data-act="reply-message"]') && actions.querySelector('[data-act="more-message"]') && !message.querySelector('[data-act="copy-message"],[data-act="copy-picture"]'), 'react, reply and ⋯ beside it, and no Copy');
+    const menu = actions?.querySelector('[data-act="more-message"]');
+    require(menu && getComputedStyle(menu).display === 'none' && !actions.querySelector('[data-act="react-message"],[data-act="reply-message"]') && !message.querySelector('[data-act="copy-message"],[data-act="copy-picture"]'), 'nothing stands beside it: its ⋯ waits for the right click, and there is no Copy');
     const bar = player.querySelector('.mp-bar'), big = player.querySelector('.mp-big'), length = player.querySelector('.mp-length');
     const shown = element => !!element && getComputedStyle(element).display !== 'none' && Number(getComputedStyle(element).opacity) > 0.5;
     const acts = [...bar.querySelectorAll('[data-mp-act]')].map(button => button.dataset.mpAct).join();
@@ -3181,9 +3182,10 @@ export function checkRendered(name, context = {}) {
     const pictures = [...document.querySelectorAll(room ? '[data-room-message="2"] .chat-message[data-picture]' : '.tn[data-id="822"] .chat-message[data-picture]')];
     require(pictures.length === (room ? 1 : 2), `${room ? 'one picture' : 'two pictures'} stand as messages (${pictures.length})`);
     const words = document.querySelector(room ? '[data-room-message="2"] .chat-message[data-room-part]' : '.tn[data-id="822"] .chat-message[data-reply]');
-    const acts = message => [...message.querySelectorAll(':scope > .message-actions > button')].map(button => button.dataset.roomAct ?? button.dataset.act);
-    const expected = room ? ['copy-picture', 'react-message', 'thread', 'reply'] : acts(words);
-    if (!room) require(expected.join() === 'react-message,reply-message,more-message', `the reply's own actions are react, reply and ⋯ (${expected})`);
+    const inSight = message => [...message.querySelectorAll(':scope > .message-actions > button')].filter(button => getComputedStyle(button).display !== 'none');
+    const acts = message => inSight(message).map(button => button.dataset.roomAct ?? button.dataset.act);
+    const expected = room ? ['copy-picture', 'react-message', 'thread', 'reply'] : acts(words).filter(act => act !== 'read-aloud');
+    if (!room) require(expected.join() === 'copy-message', `the reply's own actions in sight are Copy and Read aloud (${acts(words)})`);
     else require(acts(words).join() === 'copy-message,react-message,thread,reply', `the room message's words keep their own actions (${acts(words)})`);
     const style = button => { const s = getComputedStyle(button), box = button.getBoundingClientRect(); return [Math.round(box.width), Math.round(box.height), s.color, s.backgroundColor, s.borderTopWidth, s.borderRadius].join(' '); };
     const same = act => words.querySelector(`:scope > .message-actions > button[data-act="${act}"], :scope > .message-actions > button[data-room-act="${act}"]`) ?? words.querySelector(':scope > .message-actions > button[data-act="copy-message"]');
@@ -3191,7 +3193,7 @@ export function checkRendered(name, context = {}) {
       const img = message.querySelector(':scope > .attachment-image .attachment-picture img[data-attachment]'), actions = message.querySelector(':scope > .message-actions');
       require(img && img.src.startsWith('http://raphael-media.localhost/') && img.naturalWidth > 0, 'the picture is loaded from its stored copy');
       require(acts(message).join() === expected.join(), `the picture has the same actions in the same order (${acts(message)})`);
-      for (const button of actions.querySelectorAll('button')) {
+      for (const button of inSight(message)) {
         const act = button.dataset.roomAct ?? button.dataset.act;
         require(Math.round(button.getBoundingClientRect().height) === 28, `each action is the 28 px tall bare button (${Math.round(button.getBoundingClientRect().height)})`);
         require(style(button) === style(same(act)), `${act} is drawn as beside the words (${style(button)} vs ${style(same(act))})`);
@@ -7413,6 +7415,10 @@ export function checkRendered(name, context = {}) {
     const reactions = [...menu.querySelectorAll('.menu-reactions [data-lead]')];
     require(reactions.map(button => button.dataset.lead).join(" ") === "👍 😂 👎 ❤️ 🎉 +" && reactions.every(visible), "The five quick reactions and the slot for every emoji stand above the items");
     require(reactions[0].getBoundingClientRect().bottom <= menu.querySelector('[data-pick]').getBoundingClientRect().top + 1, "the reactions come first");
+    const reply = document.querySelector('.ra .chat-message[data-reply]'), more = reply.querySelector(':scope > .message-actions [data-act="more-message"]');
+    const inSight = [...reply.querySelectorAll(':scope > .message-actions > button')].filter(button => getComputedStyle(button).display !== 'none').map(button => button.dataset.act);
+    require(more && getComputedStyle(more).display === 'none', "the answer's ⋯ is never drawn");
+    require(inSight[0] === 'copy-message' && !inSight.some(act => ['react-message', 'reply-message', 'more-message'].includes(act)), `only Copy and Read aloud stand beside the answer (${inSight})`);
     return { check: name, picks };
   }
   if (name === "reaction-bar") {
@@ -7910,8 +7916,8 @@ export function checkRendered(name, context = {}) {
   if (name === "quick-stop") {
     const stops = window.__look.calls.filter(call => call.method === "agent.history.stop");
     require(stops.length === 1 && stops[0].params.session_id === "look-quick" && stops[0].params.member_id === 0, "Stop names the running quick request alone");
-    const turn = document.querySelector('.tn[data-id="90"]');
-    require(turn?.dataset.status === "denied" && !turn.dataset.live, "the quick question ended where it ran");
+    require(!document.querySelector('.tn[data-id="90"]') && !window.__look.data.turns.some(item => item.id === 90), "the quick question no bubble answered left the thread");
+    require(document.querySelector('.composer .cmp-input')?.value.includes("今天下午有哪些會議？"), "its words are back in the composer");
     require(!document.querySelector('.composer[data-task-state="running"]'), "the gold slot is free again");
     require(window.__look.data.turns.find(item => item.id === 1)?.status === "done", "what was typed before it is untouched");
     return { check: name };
@@ -13294,7 +13300,6 @@ export function checkRendered(name, context = {}) {
     require(calls.filter(call => call.method === 'agent.history.stop').length === 1, 'Stop was asked once');
     require(!calls.some(call => call.command === 'agent_retract'), 'the message was not taken back by its own call');
     require(!document.querySelector('.toast, .composer-failure'), 'no toast and no failure card says anything');
-    require(!composer.hasAttribute('data-replacing'), 'the composer replaces nothing');
     if (name === "stop-takes-back") {
       require(!['running', 'ack', 'waiting'].includes(composer.dataset.taskState), `the composer no longer shows Stop (${composer.dataset.taskState})`);
       require(!turn, "the message's turn is no longer in the thread");
@@ -13319,83 +13324,76 @@ export function checkRendered(name, context = {}) {
     return { check: name, kept: before.shown.map(([selector]) => selector) };
   }
   if (name === "message-edit-before") {
-    const turn = document.querySelector('.tn[data-id="8201"]'), bubble = turn.querySelector('.owner-message .bubble'), r = bubble.getBoundingClientRect();
-    window.__look.beforeMessage = { text: bubble.querySelector('.message-text').textContent, pictures: turn.querySelectorAll('.owner-message .me-files .attachment-picture img').length, rect: { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height } };
-    return { check: name, width: Math.round(r.width), pictures: window.__look.beforeMessage.pictures };
-  }
-  if (name === "message-edit-open" || name === "message-edit-armed") {
     return (async () => {
-    const before = window.__look.beforeMessage, turn = document.querySelector('.tn[data-id="8201"]'), field = document.querySelector('.cmp-input'), composer = field.closest('.composer');
-    const same = (a, b) => a.replace(/\s+/g, '') === b.replace(/\s+/g, '');
-    require(before, 'the sent message was measured before 編輯');
-    require(composer.hasAttribute('data-replacing'), 'the composer is marked as replacing the message');
-    require(!turn.querySelector('.owner-message, .me-files, .bubble'), 'the sent bubble, with its pictures, is not in the thread');
-    require(!document.querySelector('[data-edit-input], [data-msg-editor], .msg-editor-input, .msg-editor-under'), 'no editor in a bubble: a message its member has not answered goes into the composer (R-UI-163)');
-    require(turn.querySelector('.ra') && visible(turn.querySelector('.ra')), "the member's line (still thinking about the message) stays");
-    require(same(field.value, name === "message-edit-armed" ? '改到一半的字' : before.text), `the composer holds the words (${field.value.length} characters)`);
-    require(visible(field) && document.activeElement === field, 'the composer has the focus');
-    if (name === "message-edit-open") require(field.selectionStart === field.value.length && field.selectionEnd === field.value.length, 'the caret is after the words');
-    const chips = [...composer.querySelectorAll('.cmp-chip')];
-    require(chips.length === before.pictures, `the composer holds a chip for each picture (${chips.length} of ${before.pictures})`);
-    const images = chips.map(chip => chip.querySelector('img.cmp-thumb')).filter(Boolean), end = performance.now() + 4000;
-    while (!images.every(image => image.complete && image.naturalWidth > 0) && performance.now() < end) await new Promise(resolve => setTimeout(resolve, 50));
-    require(images.length === before.pictures && images.every(image => visible(image) && image.naturalWidth > 0), 'each picture shows its thumbnail in its chip');
-    const box = composer.getBoundingClientRect();
-    require(box.bottom <= window.innerHeight + 1 && box.top >= 0, 'the composer is on screen');
-    require(!document.querySelector('.tn.is-pending') && !window.__look.calls.some(call => call.command === 'agent_ask_text'), 'nothing was sent');
-    const voice = composer.querySelector('.cmp-voice');
-    if (name === "message-edit-armed") require(voice.dataset.cancelArmed === 'true' && voice.dataset.cancelHint && document.activeElement === field, 'the first Escape on changed words arms the cancel with its hint and leaves the edit as it is');
-    else require(!composer.querySelector('[data-cancel-armed]'), 'no cancel is armed');
-    return { check: name, words: field.value.length, chips: chips.length, composer: `${Math.round(box.width)}x${Math.round(box.height)}` };
+      const message = document.querySelector('.tn[data-id="8201"] .owner-message'), bubble = message.querySelector('.bubble');
+      const images = [...message.querySelectorAll('.me-files .attachment-picture img')];
+      await Promise.all(images.map(image => image.decode()));
+      const pictures = images.map(image => ({ src: image.currentSrc, rect: image.getBoundingClientRect() }));
+      const rect = bubble.getBoundingClientRect();
+      window.__look.beforeMessage = { text: bubble.querySelector('.message-text').textContent, quote: bubble.querySelector('.quote-text')?.textContent, pictures, rect };
+      return { check: name, width: Math.round(rect.width), pictures: pictures.length };
     })();
   }
-  if (name === "message-edit-cancelled") {
-    const before = window.__look.beforeMessage, turn = document.querySelector('.tn[data-id="8201"]'), field = document.querySelector('.cmp-input'), composer = field.closest('.composer');
-    const bubble = turn.querySelector('.owner-message .bubble');
-    require(before && bubble && visible(bubble), 'the message is back in the thread');
-    require(bubble.querySelector('.message-text').textContent === before.text, 'with its own words');
-    require(turn.querySelectorAll('.owner-message .me-files .attachment-picture img').length === before.pictures, 'with its pictures');
-    const r = bubble.getBoundingClientRect();
-    require(['left', 'right', 'top', 'width', 'height'].every(side => Math.abs(r[side] - before.rect[side]) <= 1), `its bubble is where and as large as it was (${Math.round(r.width)}x${Math.round(r.height)} vs ${Math.round(before.rect.width)}x${Math.round(before.rect.height)})`);
-    require(!composer.hasAttribute('data-replacing') && field.value === '' && !composer.querySelector('.cmp-chip'), 'the composer is empty and no longer replaces anything');
-    require(!document.querySelector('.tn.is-pending') && !window.__look.calls.some(call => call.command === 'agent_ask_text'), 'nothing was sent');
-    return { check: name, bubble: `${Math.round(r.width)}x${Math.round(r.height)}`, pictures: before.pictures };
-  }
-  if (name === "message-edit-sent") {
-    const words = "改過的說法：請整理這份範例研究摘要，並列出三個重點。", field = document.querySelector('.cmp-input'), composer = field.closest('.composer');
-    const asks = window.__look.calls.filter(call => call.command === 'agent_ask_text');
-    require(asks.length === 1 && asks[0].replaceTurnId === 8201 && asks[0].text === words && asks[0].memberId === 1, 'Enter asks once, with the edited words and the message it replaces');
-    require(field.value === '' && !composer.hasAttribute('data-replacing') && !composer.querySelector('.cmp-chip'), 'the composer is empty again and replaces nothing');
-    const bubbles = [...document.querySelectorAll('.thread .owner-message .bubble')];
-    require(bubbles.length === 1 && bubbles[0].querySelector('.message-text').textContent.trim() === words && visible(bubbles[0]), 'the edited message stands in its bubble, once');
-    require(document.querySelectorAll('.tn[data-id="8201"]').length === 1 && !document.querySelector('.tn.is-pending'), 'it is the same message, in its place, and nothing is left waiting beside it');
-    return { check: name, bubble: Math.round(bubbles[0].getBoundingClientRect().width) };
-  }
-  if (name === "message-edit-draft-held" || name === "message-edit-draft-back" || name === "message-edit-draft-sent") {
+  if (["message-edit-open", "message-edit-long", "message-edit-armed", "message-edit-draft-held", "message-edit-cancelled", "message-edit-draft-back", "message-edit-sent", "message-edit-draft-sent"].includes(name)) {
     return (async () => {
-      const draft = '寫到一半的新問題', words = '改過的說法：請整理這份範例研究摘要，並列出三個重點。', field = document.querySelector('.cmp-input'), composer = field.closest('.composer');
-      const settled = performance.now() + 4000;
-      const wanted = () => name === "message-edit-draft-held" ? field.value !== draft && composer.hasAttribute('data-replacing') : field.value === draft && !composer.hasAttribute('data-replacing');
-      while (!wanted() && performance.now() < settled) await new Promise(resolve => setTimeout(resolve, 50));
-      if (name === "message-edit-draft-held") {
-        require(composer.hasAttribute('data-replacing') && field.value !== '' && field.value !== draft, 'the composer holds the message, not the words that were being written');
-        require(!document.querySelector('.tn[data-id="8201"] .owner-message'), 'the message is not in the thread while the composer holds it');
-        return { check: name, held: field.value.length };
-      }
-      require(field.value === draft && !composer.hasAttribute('data-replacing'), `the words being written are back in the composer: ${JSON.stringify(field.value)}`);
-      const bubbles = [...document.querySelectorAll('.thread .owner-message .message-text')].map(node => node.textContent.trim());
-      const calls = window.__look.calls.filter(call => call.command === 'agent_ask_text');
-      if (name === "message-edit-draft-back") {
-        const before = window.__look.beforeMessage;
-        require(bubbles.length === 1 && bubbles[0].replace(/\s+/g, '') === before.text.replace(/\s+/g, ''), 'the message is back in the thread, once');
-        require(calls.length === 0, 'nothing was sent');
+      const before = window.__look.beforeMessage, calls = window.__look.calls;
+      const turn = document.querySelector('.thread .tn[data-id="8201"]'), message = turn?.querySelector('.owner-message'), bubble = message?.querySelector('.bubble');
+      const field = document.querySelector('.cmp-input'), composer = field.closest('.composer');
+      const draft = name.startsWith("message-edit-draft-") ? '寫到一半的新問題' : '';
+      const sent = name === "message-edit-sent" || name === "message-edit-draft-sent";
+      const closed = sent || name === "message-edit-cancelled" || name === "message-edit-draft-back";
+      const armed = name === "message-edit-armed";
+      const asks = calls.filter(call => call.command === 'agent_ask_text');
+      const sameRect = (a, b, sides) => sides.every(side => Math.abs(a[side] - b[side]) <= 1);
+      require(before, 'the sent message was measured before 編輯');
+      require(visible(bubble) && document.querySelectorAll('.thread .owner-message').length === 1, 'one owner message stands in the thread');
+      require(field.value === draft && !composer.querySelector('.cmp-chip, .cmp-quote:not([hidden]), [data-edit-input]'), `the composer keeps its own draft (${JSON.stringify(field.value)})`);
+      require(!document.querySelector('.tn.is-pending'), 'nothing is waiting beside the message');
+      require(!calls.some(call => call.command === 'agent_retract' || call.method === 'agent.history.stop'), 'there was no retraction or Stop call');
+      const rect = bubble.getBoundingClientRect();
+      if (closed) {
+        require(!document.querySelector('[data-msg-editor], [data-edit-input]'), 'the editor is closed');
+        const words = sent ? '改過的說法：請整理這份範例研究摘要，並列出三個重點。' : before.text;
+        require(bubble.querySelector('.message-text').textContent === words, 'the expected words stand in the message');
+        if (sent) {
+          require(asks.length === 1 && asks[0].replaceTurnId === 8201 && asks[0].text === words && asks[0].memberId === 1, 'Enter asks once with the edited words and the message it replaces');
+          return { check: name, draft: field.value.length, words: words.length };
+        }
+        require(sameRect(rect, before.rect, ['left', 'top', 'width', 'height']), 'the bubble has its original position and size');
       } else {
-        require(bubbles.length === 1 && bubbles[0] === words, `the edited message stands once, in its place: ${JSON.stringify(bubbles)}`);
-        require(calls.length === 1 && calls[0].replaceTurnId === 8201 && calls[0].text === words, 'the edit was sent once, naming its message');
-        require(!document.querySelector('.tn.is-pending'), 'nothing is left waiting beside it');
+        const input = bubble.querySelector('[data-edit-input]'), cancel = bubble.querySelector('[data-act="edit-cancel"]'), send = bubble.querySelector('[data-act="edit-send"]');
+        const actions = message.querySelector(':scope > .message-actions.is-held[inert]');
+        require(message.matches('.is-editing[data-msg-editor]') && visible(input), 'the message is open as an editor in its bubble');
+        require(visible(cancel) && visible(send) && !send.disabled, '取消 and 送出 are ready inside the bubble');
+        require(actions && getComputedStyle(actions).visibility === 'hidden', 'the actions beside the bubble are held');
+        require(document.activeElement === input, 'the edit field has focus');
+        const words = armed ? '改到一半的字' : before.text;
+        require(input.value.replace(/\s+/g, '') === words.replace(/\s+/g, ''), `the field holds the expected words (${input.value.length} characters)`);
+        if (armed) {
+          require(cancel.dataset.cancelArmed === 'true' && cancel.dataset.cancelHint?.trim(), 'Escape arms the bubble’s 取消 with its hint');
+        } else {
+          require(!cancel.dataset.cancelArmed, 'the bubble’s 取消 is unarmed');
+          require(input.selectionStart === input.value.length && input.selectionEnd === input.value.length, 'the caret is after the words');
+        }
+        if (name === "message-edit-long") {
+          const lineHeight = parseFloat(getComputedStyle(input).lineHeight);
+          require(input.value.split('\n').filter(line => line.trim()).length > 1 && input.clientHeight > lineHeight + 1, 'the editor field grows to multiple lines');
+          require(input.scrollHeight <= input.clientHeight + 1, 'the whole long message fits in the field');
+        }
       }
-      require(visible(field) && composer.getBoundingClientRect().bottom <= window.innerHeight + 1, 'the composer is on screen');
-      return { check: name, draft: field.value.length, messages: bubbles.length };
+      require(asks.length === 0, 'nothing was sent');
+      require(visible(turn.querySelector('.live-presence')), 'the member’s live line stays');
+      require(bubble.querySelector('.quote-text')?.textContent === before.quote, 'the bubble keeps its quote');
+      const images = [...message.querySelectorAll('.me-files .attachment-picture img')];
+      require(images.length === before.pictures.length, 'the message keeps its pictures');
+      for (const [index, image] of images.entries()) {
+        await image.decode();
+        const picture = image.getBoundingClientRect(), original = before.pictures[index];
+        require(visible(image) && image.currentSrc === original.src && sameRect(picture, original.rect, ['width', 'height']), 'the same picture keeps its size');
+        if (closed) require(sameRect(picture, original.rect, ['left', 'top']), 'the picture has its original position');
+        else require(picture.bottom <= bubble.getBoundingClientRect().top + 1, 'the picture stays above the editor');
+      }
+      return { check: name, draft: field.value.length, pictures: images.length };
     })();
   }
   if (name === "message-edit-bubble-before") {
@@ -13406,7 +13404,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "message-edit-bubble-open") {
     const turn = document.querySelector('.tn[data-id="8201"]'), composer = document.querySelector('.composer'), composerField = composer.querySelector('.cmp-input');
-    require(composerField.value === '' && !composer.hasAttribute('data-replacing'), 'the composer keeps its own (empty) draft: nothing of the message went into it');
+    require(composerField.value === '', 'the composer keeps its own empty draft');
     const field = turn.querySelector('[data-edit-input]'), message = turn.querySelector('.owner-message[data-msg-editor]'), bubble = field.closest('.bubble'), me = turn.querySelector('.me');
     require(visible(field) && visible(bubble) && message && message.classList.contains('is-editing'), 'the message is open as an editor');
     require(document.activeElement === field && field.selectionStart === field.value.length && field.selectionEnd === field.value.length, 'the field has the focus, the caret after its words');
@@ -13497,7 +13495,7 @@ export function checkRendered(name, context = {}) {
     require(lines.length === 3 && lines[1] === '8203' && lines[2] === '8204' && lines[0] === (name === "message-edit-pending" ? 'pending' : '8201'), `the edit stands first, before the 07:00 and 08:00 routine turns that came after its message: ${lines.join(',')}`);
     const asks = window.__look.calls.filter(call => call.command === 'agent_ask_text');
     require(asks.length === 1 && asks[0].replaceTurnId === 8201, 'one edit was sent, naming the message it replaces');
-    require(!document.querySelector('.composer[data-replacing]'), 'the composer replaces nothing any more');
+    require(document.querySelector('.cmp-input').value === '' && !document.querySelector('[data-edit-input]'), 'the composer is empty and the editor is closed');
     const line = document.querySelector('.thread > .tn'), bubble = mine[0].closest('.bubble').getBoundingClientRect(), later = document.querySelector('.tn[data-id="8203"]').getBoundingClientRect();
     require(bubble.bottom <= later.top, 'the edit is above the routine turns on screen');
     if (name === "message-edit-written") require(line.dataset.status === 'running' && !document.querySelector('.is-pending'), 'the member is answering the written message: nothing waits beside it');

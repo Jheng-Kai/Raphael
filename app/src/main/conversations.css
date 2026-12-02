@@ -100,7 +100,6 @@
 .work-body .chat-message { margin-bottom: var(--sp-2); }
 .work-body .message-actions { display: none; }
 .work-progress { color: var(--text-3); font-size: var(--fs-2xs); }
-.message-actions [data-act="more-message"] { margin-left: 0; }
 .tn.is-latest-failure .message-actions:has(.rerun) { opacity: 1; }
 .routine-origin { display: flex; align-items: center; gap: var(--sp-1); color: var(--text-3); font-size: var(--fs-2xs); }
 .routine-origin > .i { width: 16px; height: 16px; }

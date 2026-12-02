@@ -123,7 +123,6 @@ describe("the owner's answered message is edited in its own bubble", () => {
     expect(buttons.map(button => button.textContent)).toEqual(["取消", "送出"]);
     expect(buttons[1]!.classList.contains("pri")).toBe(true);
     expect(composer().value).toBe("my own draft");
-    expect($(".composer").hasAttribute("data-replacing")).toBe(false);
     expect(api.agentAskText).not.toHaveBeenCalled();
     agent.hide();
   });
@@ -218,12 +217,13 @@ describe("the owner's answered message is edited in its own bubble", () => {
     agent.hide();
   });
 
-  test("an answered message whose member still works is edited in its bubble too, with 取消 still in its ⋯", async () => {
+  test("an answered message whose member still works is edited in its bubble too, and has no 取消: it was answered", async () => {
     const agent = mount([turn(8, { status: "running" })]); await flush(); await pickMember(3);
-    expect(menu(8)).toEqual(expect.arrayContaining(["edit", "cancel"]));
+    expect(menu(8)).toContain("edit");
+    expect(menu(8)).not.toContain("cancel");
     await edit(8);
     expect(field()).not.toBeNull();
-    expect($(".composer").hasAttribute("data-replacing")).toBe(false);
+    expect(composer().value).toBe("");
     agent.hide();
   });
 });

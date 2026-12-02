@@ -1,8 +1,9 @@
-import { scene, click, wait, check, focus, hover, key, member, rightClick, watchOpens, pressOpener, accountMenu } from "./steps.mjs";
+import { scene, click, wait, check, focus, hover, key, member, room, rightClick, watchOpens, pressOpener, accountMenu } from "./steps.mjs";
 
 const column = { action: "member-column", collapsed: false };
 const details = [member(1), { action: "open-details" }, wait(".mb-det:not([hidden])")];
-const reply = ".ra .chat-message[data-reply]";
+const roomMessage = ".au-room-thread .chat-message";
+const roomOpen = [room(1), wait(roomMessage), hover(roomMessage)];
 
 const toggle = (name, description, before, opener, opened, thing, options = {}) => scene(`opener-toggle-${name}`, description, [
   ...before,
@@ -30,13 +31,11 @@ export default [
     ".composer .cmp-mode", ".cb-menu .cb-modes", ".cb-menu"),
   toggle("slime-picker", "The face button in a member's details opens the slime picker and a second press closes it", details,
     '.mb-panel-identity [data-det="avatar"]', ".mb-avpop", ".mb-avpop"),
-  toggle("message-menu", "A reply's ⋯ opens its menu and a second press on the ⋯ closes it", [hover(reply)],
-    `${reply} [data-act="more-message"]`, "#app-popover", "#app-popover"),
-  toggle("reaction-bar", "A reply's react button opens the five reactions and a second press on it closes them", [hover(reply)],
-    `${reply} [data-act="react-message"]`, "#app-popover.reaction-bar", "#app-popover"),
-  scene("opener-toggle-emoji-picker", "A reply's react button opens the bar, the bar's + opens every emoji, and a press on the react button closes the picker",
-    [hover(reply), watchOpens("#app-popover.emoji-picker", { gone: "#app-popover" }), click(`${reply} [data-act="react-message"]`), click('#app-popover [data-quick="+"]'),
-      wait("#app-popover.emoji-picker .emoji-cell"), pressOpener(`${reply} [data-act="react-message"]`), check("opener-toggle-emoji-picker")]),
+  toggle("reaction-bar", "A room message's react button opens the five reactions and a second press on it closes them", roomOpen,
+    `${roomMessage} [data-act="react-message"]`, "#app-popover.reaction-bar", "#app-popover"),
+  scene("opener-toggle-emoji-picker", "A room message's react button opens the bar, the bar's + opens every emoji, and a press on the react button closes the picker",
+    [...roomOpen, watchOpens("#app-popover.emoji-picker", { gone: "#app-popover" }), click(`${roomMessage} [data-act="react-message"]`), click('#app-popover [data-quick="+"]'),
+      wait("#app-popover.emoji-picker .emoji-cell"), pressOpener(`${roomMessage} [data-act="react-message"]`), check("opener-toggle-emoji-picker")]),
   scene("opener-toggle-details", "The header's conversation button opens the details and a second press on it closes them",
     [member(1), { action: "close-details-if-open" }, watchOpens(".mb-det:not([hidden])", { gone: ".mb-det:not([hidden])" }), click(".conversation-trigger"),
       wait(".mb-det:not([hidden])"), pressOpener(".conversation-trigger"), check("opener-toggle-details")]),

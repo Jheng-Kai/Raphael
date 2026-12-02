@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MainEvent, Member, MembersList } from "../types";
 
@@ -18,6 +20,7 @@ vi.mock("../api", () => api);
 import { Cleared } from "../cleared";
 import { createAgent } from "./agent";
 import { messageActionsHTML } from "../timeline";
+import { installContextMenus } from "../context-menu";
 import { closeMenu } from "../ui";
 
 const member = (id: number, more: Partial<Member> = {}): Member => ({
@@ -52,7 +55,10 @@ const addFile = async (name = "mine.png"): Promise<void> => {
   await flush();
 };
 const chips = (): string[] => [...document.querySelectorAll(".composer .cmp-file .cmp-chip")].map(chip => chip.querySelector(".cmp-chip-t")?.textContent ?? chip.querySelector(".cmp-pic")?.getAttribute("aria-label") ?? "");
-const composerNow = () => ({ text: box().value, chips: chips(), replacing: $(".composer").hasAttribute("data-replacing"), quote: document.querySelector(".cmp-quote .quote-text")?.textContent ?? null });
+const composerNow = () => ({ text: box().value, chips: chips(), quote: document.querySelector(".cmp-quote .quote-text")?.textContent ?? null });
+const field = (): HTMLTextAreaElement | null => document.querySelector<HTMLTextAreaElement>(".thread [data-edit-input]");
+const typeIn = (target: HTMLTextAreaElement, words: string): void => { target.value = words; target.dispatchEvent(new Event("input", { bubbles: true })); };
+const pressIn = (target: HTMLElement, key: string): void => { target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); };
 const shown = (words: string): number => [...document.querySelectorAll(".thread .owner-message .message-text")].filter(node => node.textContent!.trim() === words).length;
 const lines = (id: number): number => document.querySelectorAll(`.thread .tn[data-id="${id}"]`).length;
 
@@ -108,22 +114,21 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-const ENDINGS = ["sent", "Escape", "Escape twice after a change", "another conversation and back", "new turns from the core"] as const;
+const ENDINGS = ["sent", "Escape", "Escape twice after a change", "another conversation and back", "a routine's turn from the core"] as const;
 type Ending = typeof ENDINGS[number];
 
 async function finish(ending: Ending, target: number, extra: { words: string }): Promise<void> {
-  if (ending === "sent") { typeInto(extra.words); press("Enter"); await flush(); }
-  else if (ending === "Escape") { press("Escape"); await flush(); }
-  else if (ending === "Escape twice after a change") { typeInto(`${box().value} changed`); press("Escape"); await flush(); press("Escape"); await flush(); }
+  if (ending === "sent") { typeIn(field()!, extra.words); pressIn(field()!, "Enter"); await flush(); }
+  else if (ending === "Escape") { pressIn(field()!, "Escape"); await flush(); }
+  else if (ending === "Escape twice after a change") { typeIn(field()!, `${field()!.value} changed`); pressIn(field()!, "Escape"); await flush(); pressIn(field()!, "Escape"); await flush(); }
   else if (ending === "another conversation and back") { await pickMember(4); await pickMember(3); }
   else {
     rows = [turn(target + 100, { text: "a routine turn", source: "routine", route: "routine", prefix: "", question: "每天" }), ...rows];
     send({ type: "AgentTurn", turn_id: target + 100, member_id: 3 });
     await new Promise(resolve => setTimeout(resolve, 450)); await flush();
-    expect(composerNow().replacing).toBe(true);
+    expect(field()).not.toBeNull();
     expect(lines(target)).toBe(1);
-    expect(document.querySelectorAll(`.thread .tn[data-id="${target}"] .owner-message`)).toHaveLength(0);
-    press("Escape"); await flush();
+    pressIn(field()!, "Escape"); await flush();
   }
 }
 
@@ -156,19 +161,23 @@ test("Cancel below a queued bubble withdraws that message", async () => {
   agent.hide();
 });
 
-describe("every kind of message, edited from an empty composer", () => {
+describe("every kind of message its member is still thinking about is edited in its own bubble, and the composer is never touched", () => {
   test.each(KINDS.flatMap(kind => ENDINGS.map(ending => [kind.name, ending, kind] as const)))("%s, ending: %s", async (_name, ending, kind) => {
     const original = asked(8, kind.turn);
     const agent = mount([original]); await flush(); await pickMember(3);
     const words = kind.turn.question ?? "";
-    await editMessage(8);
-    expect(composerNow()).toEqual({ text: words, chips: kind.files, replacing: true, quote: kind.quote ?? null });
-    expect(document.querySelector('.thread [data-id="8"] .owner-message')).toBeNull();
+    $('[data-id="8"] .owner-message [data-act="edit-message"]').click(); await flush();
+    expect(field()!.value).toBe(words);
+    expect(field()!.closest('.tn[data-id="8"] .owner-message.is-editing')).not.toBeNull();
+    if (kind.quote) expect($('.thread [data-id="8"] .owner-message .quote-text').textContent).toBe(kind.quote);
+    expect(composerNow()).toEqual({ text: "", chips: [], quote: null });
     expect(lines(8)).toBe(1);
     await finish(ending, 8, { words: "the edit" });
-    const after = composerNow();
-    expect(after).toEqual({ text: "", chips: [], replacing: false, quote: null });
+    expect(field()).toBeNull();
+    expect(composerNow()).toEqual({ text: "", chips: [], quote: null });
     expect(lines(8)).toBe(1);
+    expect(api.agentStop).not.toHaveBeenCalled();
+    expect(api.agentRetract).not.toHaveBeenCalled();
     if (ending === "sent") {
       expect(api.agentAskText).toHaveBeenCalledTimes(1);
       expect(api.agentAskText.mock.calls[0]![3]).toEqual(expect.objectContaining({ replaceTurnId: 8 }));
@@ -193,14 +202,15 @@ const BEFORES: Before[] = [
   { name: "a picture only", set: async () => { await addFile(); }, kept: { text: "", chips: ["mine.png"] } },
 ];
 
-describe("what the composer held before 編輯 is never lost", () => {
+describe("what the composer holds stays there through an edit", () => {
   test.each(BEFORES.flatMap(before => ENDINGS.map(ending => [before.name, ending, before] as const)))("%s, ending: %s", async (_name, ending, before) => {
     const agent = mount([asked(8, { question: "message eight" })]); await flush(); await pickMember(3);
     await before.set();
     await editMessage(8);
-    expect(composerNow()).toEqual({ text: "message eight", chips: [], replacing: true, quote: null });
+    expect(field()!.value).toBe("message eight");
+    expect(composerNow()).toEqual({ text: before.kept.text, chips: before.kept.chips, quote: null });
     await finish(ending, 8, { words: "the edit" });
-    expect(composerNow()).toEqual({ text: before.kept.text, chips: before.kept.chips, replacing: false, quote: null });
+    expect(composerNow()).toEqual({ text: before.kept.text, chips: before.kept.chips, quote: null });
     expect(lines(8)).toBe(1);
     if (ending === "sent") expect(shown("the edit")).toBe(1);
     else expect(shown("message eight")).toBe(1);
@@ -228,9 +238,11 @@ describe("only the owner's last message can be edited", () => {
     typeInto("my own draft");
     await editMessage(8);
     expect(menu(7)).not.toContain("edit");
-    expect(composerNow()).toEqual({ text: "message eight", chips: [], replacing: true, quote: null });
-    box().focus();
-    press("Escape"); await flush();
+    expect(field()!.value).toBe("message eight");
+    expect(box().value).toBe("my own draft");
+    field()!.focus();
+    pressIn(field()!, "Escape"); await flush();
+    expect(field()).toBeNull();
     expect(box().value).toBe("my own draft");
     expect(shown("message seven")).toBe(1); expect(shown("message eight")).toBe(1);
     agent.hide();
@@ -247,15 +259,15 @@ describe("only the owner's last message can be edited", () => {
     agent.hide();
   });
 
-  test("a file still being read when 編輯 is chosen is kept for after the edit", async () => {
+  test("a file still being read in the composer stays there while a message is edited", async () => {
     const agent = mount([asked(8, { question: "message eight" })]); await flush(); await pickMember(3);
     const picker = $<HTMLInputElement>(".cmp-picker");
     Object.defineProperty(picker, "files", { value: [new File([PNG], "slow.png", { type: "image/png" })], configurable: true });
     picker.dispatchEvent(new Event("change"));
     pickMessage('[data-id="8"]', "edit"); await flush();
-    press("Escape"); await flush();
+    expect(field()!.value).toBe("message eight");
+    pressIn(field()!, "Escape"); await flush();
     expect(chips()).toEqual(["slow.png"]);
-    expect(composerNow().replacing).toBe(false);
     agent.hide();
   });
 });
@@ -266,13 +278,60 @@ describe("a recording in progress", () => {
     typeInto("spoken draft");
     send({ type: "Dictation", phase: "listening", agent: true, member_id: 3 });
     await editMessage(8);
-    expect(composerNow()).toEqual({ text: "message eight", chips: [], replacing: true, quote: null });
+    expect(field()!.value).toBe("message eight");
+    expect(box().value).toBe("spoken draft");
     expect($(".composer").dataset.taskState).toBe("recording");
     expect(api.agentVoiceComposed).not.toHaveBeenCalled();
     await finish(ending, 8, { words: "the edit" });
     expect(box().value).toBe("spoken draft");
-    expect(composerNow().replacing).toBe(false);
+    expect(field()).toBeNull();
     expect(lines(8)).toBe(1);
+    agent.hide();
+  });
+});
+
+describe("取消 takes a message back into the composer only while its member has sent no real bubble for it", () => {
+  const menuOf = (id: number): string[] => {
+    $(`[data-id="${id}"] .owner-message [data-act="more-message"]`).click();
+    const picks = [...document.querySelectorAll<HTMLElement>("#app-popover [data-pick]")].map(item => item.dataset.pick!);
+    closeMenu();
+    return picks;
+  };
+  const THINKING: [string, Partial<AgentTurn>][] = [
+    ["nothing shown yet", {}],
+    ["only its thinking and steps", { messages: [{ seq: 1, kind: "progress", text: "Looking at the page", at_ms: 1 }] }],
+    ["a question card waiting for the owner", { status: "confirm", text: "May I open the page?" }],
+  ];
+  const ANSWERED: [string, Partial<AgentTurn>][] = [
+    ["a reply bubble while it still works", { messages: [{ seq: 1, kind: "reply", text: "First part", at_ms: 1 }] }],
+    ["a picture while it still works", { messages: [{ seq: 1, kind: "media", text: '{"type":"image","id":"x.png"}', at_ms: 1 }] }],
+    ["an answer without reply lines while it still works", { text: "Here it is" }],
+    ["an answer, and the work is done", { status: "done", text: "Done" }],
+    ["no bubble, and the work ended", { status: "done", text: "" }],
+    ["a failure", { status: "error", text: "It failed." }],
+  ];
+
+  test.each(THINKING)("%s: 取消 and 編輯 are in its menu, and 取消 puts it back in the composer with what was being written", async (_name, more) => {
+    const agent = mount([asked(8, { question: "message eight", ...more })]); await flush(); await pickMember(3);
+    api.agentRetract.mockImplementation(async (session: string) => { rows = rows.filter(item => item.session_id !== session); });
+    expect(menuOf(8)).toEqual(expect.arrayContaining(["edit", "cancel"]));
+    typeInto("my own draft");
+    pickMessage('[data-id="8"]', "cancel"); await flush();
+    expect(api.agentRetract).toHaveBeenCalledExactlyOnceWith("s8", 3, 8);
+    expect(document.querySelector('.thread [data-id="8"]')).toBeNull();
+    expect(box().value).toBe("my own draft\n\nmessage eight");
+    agent.hide();
+  });
+
+  test.each(ANSWERED)("%s: no 取消, and 編輯 opens its bubble", async (_name, more) => {
+    const agent = mount([asked(8, { question: "message eight", ...more })]); await flush(); await pickMember(3);
+    const picks = menuOf(8);
+    expect(picks).toContain("edit");
+    expect(picks).not.toContain("cancel");
+    await editMessage(8);
+    expect(field()!.value).toBe("message eight");
+    expect(box().value).toBe("");
+    expect(api.agentRetract).not.toHaveBeenCalled();
     agent.hide();
   });
 });
@@ -285,97 +344,93 @@ describe("work that is under way while a message is edited", () => {
     document.body.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
   };
 
-  test("Stop returns the queued words after the edit: the edit is still an edit, and they come back with what it held before", async () => {
+  test("Stop gives the queued words back to the composer while a message is edited in its bubble, and the edit is sent as the edit", async () => {
     const agent = mount([running(), ended()]); await flush(); await pickMember(3);
     typeInto("my own draft");
     await editMessage(8);
     api.agentStop.mockResolvedValue({ returned: [{ session_id: "queued1", text: "queued words", attachments: [] }] });
     press2(); await flush();
     expect(api.agentStop).toHaveBeenCalledWith("run9", 3);
-    expect(composerNow()).toEqual({ text: "message eight", chips: [], replacing: true, quote: null });
-    expect(shown("message eight")).toBe(0);
+    expect(box().value).toBe("my own draft\n\nqueued words");
+    expect(field()!.value).toBe("message eight");
     rows = rows.map(item => item.id === 9 ? { ...item, status: "done" } : item);
-    typeInto("eight, rewritten"); press("Enter"); await flush();
+    typeIn(field()!, "eight, rewritten"); pressIn(field()!, "Enter"); await flush();
     expect(api.agentAskText).toHaveBeenCalledTimes(1);
     expect(api.agentAskText.mock.calls[0]![3]).toEqual(expect.objectContaining({ replaceTurnId: 8 }));
-    expect(composerNow().replacing).toBe(false);
     expect(box().value).toBe("my own draft\n\nqueued words");
     expect(shown("eight, rewritten")).toBe(1);
     agent.hide();
   });
 
-  test("Escape in an edit belongs to the work under way: it asks to stop that work, and the edit stays until it is sent or left", async () => {
+  test("Escape in a bubble's editor leaves the editor and never stops the work under way; in the composer it stays the work's own", async () => {
     const agent = mount([running(), ended()]); await flush(); await pickMember(3);
     await editMessage(8);
+    pressIn(field()!, "Escape"); await flush();
+    expect(field()).toBeNull();
+    expect($(".cmp-voice").dataset.cancelArmed).not.toBe("true");
+    expect(api.agentStop).not.toHaveBeenCalled();
     box().focus();
     press("Escape"); await flush();
     expect($(".cmp-voice").dataset.cancelArmed).toBe("true");
-    expect(composerNow()).toEqual({ text: "message eight", chips: [], replacing: true, quote: null });
     expect(api.agentRetract).not.toHaveBeenCalled();
-    await pickMember(4); await pickMember(3);
-    expect(composerNow().replacing).toBe(false);
-    expect(shown("message eight")).toBe(1);
     agent.hide();
   });
 
-  test("Escape in the edit of a message its member is still thinking about gives the edit up, and that work goes on", async () => {
+  test("the 編輯 in sight of a message its member is still thinking about opens its bubble: the words stay in the thread, the work goes on, and 送出 replaces the message where it stands", async () => {
     const agent = mount([asked(8, { question: "message eight", session_id: "run8" })]); await flush(); await pickMember(3);
-    await editMessage(8);
-    box().focus();
-    press("Escape"); await flush();
-    expect(composerNow()).toEqual({ text: "", chips: [], replacing: false, quote: null });
+    $('[data-id="8"] .owner-message [data-act="edit-message"]').click(); await flush();
+    expect(field()!.value).toBe("message eight");
+    expect(box().value).toBe("");
+    expect(document.querySelectorAll('.thread .tn[data-id="8"][data-live="true"]').length).toBeGreaterThan(0);
+    pressIn(field()!, "Escape"); await flush();
+    expect(field()).toBeNull();
     expect(shown("message eight")).toBe(1);
+    $('[data-id="8"] .owner-message [data-act="edit-message"]').click(); await flush();
+    typeIn(field()!, "eight, rewritten"); pressIn(field()!, "Enter"); await flush();
+    expect(api.agentAskText).toHaveBeenCalledExactlyOnceWith("eight, rewritten", [], 3, expect.objectContaining({ replaceTurnId: 8 }));
+    expect(lines(8)).toBe(1);
+    expect(shown("eight, rewritten")).toBe(1);
+    expect(shown("message eight")).toBe(0);
+    expect(box().value).toBe("");
     expect(api.agentStop).not.toHaveBeenCalled();
     expect(api.agentRetract).not.toHaveBeenCalled();
     agent.hide();
   });
 
-  test("Cancel on a running message keeps the words being written, and an edit in the composer stays an edit", async () => {
+  test("取消 on a running message keeps the words being written", async () => {
     const agent = mount([turn(9, { question: "later question", status: "running", session_id: "run9", text: "" }), asked(8, { question: "message eight" })]); await flush(); await pickMember(3);
     api.agentRetract.mockImplementation(async (session: string) => { rows = rows.filter(item => item.session_id !== session); });
     typeInto("my own draft");
     pickMessage('[data-id="9"]', "cancel"); await flush();
     expect(api.agentRetract).toHaveBeenCalledTimes(1);
     expect(box().value).toBe("my own draft\n\nlater question");
-    box().value = ""; box().dispatchEvent(new Event("input", { bubbles: true }));
-    await editMessage(8);
-    rows = [turn(10, { question: "another later question", status: "running", session_id: "run10", text: "" }), ...rows];
-    send({ type: "AgentTurn", turn_id: 10, member_id: 3 });
-    await new Promise(resolve => setTimeout(resolve, 450)); await flush();
-    pickMessage('[data-id="10"]', "cancel"); await flush();
-    expect(composerNow()).toEqual({ text: "message eight", chips: [], replacing: true, quote: null });
-    expect(shown("message eight")).toBe(0);
-    box().focus();
-    press("Escape"); await flush();
-    expect(composerNow()).toEqual({ text: "another later question", chips: [], replacing: false, quote: null });
-    expect(shown("message eight")).toBe(1);
     agent.hide();
   });
 });
 
 describe("the message being edited is gone from the conversation", () => {
-  test.each(["a turn was removed", "the history was cleared"] as const)("%s: the words stay as a draft that replaces nothing, and send as a new message", async what => {
+  test.each(["a turn was removed", "the history was cleared"] as const)("%s: the editor closes, nothing is sent, and the composer keeps its own words", async what => {
     const agent = mount([asked(8, { question: "message eight" }), turn(7, { question: "message seven" })]); await flush(); await pickMember(3);
     typeInto("a half written draft");
     await editMessage(8);
-    typeInto("eight, rewritten");
+    typeIn(field()!, "eight, rewritten");
     rows = what === "a turn was removed" ? rows.filter(item => item.id !== 8) : [];
     send({ type: "AgentTurn", turn_id: 8, member_id: 3 });
     await new Promise(resolve => setTimeout(resolve, 450)); await flush();
-    expect(composerNow().replacing).toBe(false);
-    expect(box().value).toBe("a half written draft\n\neight, rewritten");
-    press("Enter"); await flush();
-    expect(api.agentAskText.mock.calls[0]![3]).not.toHaveProperty("replaceTurnId");
+    expect(field()).toBeNull();
+    expect(box().value).toBe("a half written draft");
+    expect(api.agentAskText).not.toHaveBeenCalled();
     agent.hide();
   });
 
-  test("a message that is still there keeps the edit through the same read", async () => {
+  test("a message that is still there keeps its editor and the words typed in it through the same read", async () => {
     const agent = mount([asked(8, { question: "message eight" })]); await flush(); await pickMember(3);
     await editMessage(8);
-    rows = [turn(9, { question: "later question" }), ...rows];
+    typeIn(field()!, "eight, rewritten");
+    rows = [turn(9, { question: "每天", source: "routine", route: "routine", prefix: "" }), ...rows];
     send({ type: "AgentTurn", turn_id: 9, member_id: 3 });
     await new Promise(resolve => setTimeout(resolve, 450)); await flush();
-    expect(composerNow().replacing).toBe(true);
+    expect(field()!.value).toBe("eight, rewritten");
     agent.hide();
   });
 });
@@ -405,7 +460,7 @@ describe("the actions of a message stand on the message, whatever it carries", (
     const message = $('.thread .tn[data-id="8"] .owner-message');
     expect(message.querySelectorAll(":scope > .message-actions")).toHaveLength(1);
     expect(message.querySelectorAll('[data-act="more-message"]')).toHaveLength(1);
-    expect(message.querySelectorAll('[data-act="reply-message"]')).toHaveLength(1);
+    expect(message.querySelectorAll('[data-act="copy-message"]')).toHaveLength(1);
     const words = (kind.turn.question ?? "").trim() !== "";
     expect(message.querySelectorAll(".bubble")).toHaveLength(words ? 1 : 0);
     expect(message.querySelectorAll(".me-files + .bubble")).toHaveLength(words && kind.files.length ? 1 : 0);
@@ -416,5 +471,70 @@ describe("the actions of a message stand on the message, whatever it carries", (
   test("a group room's own message offers no edit", () => {
     expect(messageActionsHTML(1, false, undefined, false)).not.toContain("data-owner-act");
     expect(messageActionsHTML(1, false, "own", true)).toContain('data-owner-act="own"');
+  });
+});
+
+describe("only the most used actions stand beside a message; the rest wait in its right-click menu", () => {
+  const inSight = (message: Element): (string | undefined)[] =>
+    [...message.querySelectorAll<HTMLElement>(":scope > .message-actions > button:not([data-overflow], [hidden])")].map(button => button.dataset.act);
+  const rightClick = async (target: Element): Promise<HTMLElement[]> => {
+    target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 2, clientX: 40, clientY: 40 }));
+    target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 40 }));
+    await flush();
+    return [...document.querySelectorAll<HTMLElement>("#app-popover [data-pick]")];
+  };
+
+  test("a reply has Copy and Read aloud in sight, and its reactions, 回覆 and 重新產生 in the menu", async () => {
+    const stop = installContextMenus(document);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(async () => {}) }, configurable: true });
+    const agent = mount([turn(8)]); await flush(); await pickMember(3);
+    try {
+      const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
+      expect(inSight(reply)).toEqual(["copy-message", "read-aloud"]);
+      expect(reply.querySelector('[data-act="react-message"], [data-act="reply-message"]')).toBeNull();
+      expect(reply.querySelector('[data-act="more-message"]')!.hasAttribute("data-overflow")).toBe(true);
+      const picks = await rightClick(reply.querySelector(".message-text")!);
+      expect(picks.map(item => item.dataset.pick)).toEqual(["reply", "copy", "regenerate"]);
+      expect(document.querySelector("#app-popover .menu-reactions [data-lead]")).not.toBeNull();
+      document.querySelector<HTMLElement>('#app-popover .menu-reactions [data-lead="👍"]')!.click(); await flush();
+      expect(api.core).toHaveBeenCalledWith("agent.react", expect.objectContaining({ turn_id: 8, message_key: "reply", emoji: "👍", active: true }));
+      closeMenu(); await flush();
+      reply.querySelector<HTMLElement>('[data-act="copy-message"]')!.click(); await flush();
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith("回答 8");
+    } finally { agent.hide(); stop(); }
+  });
+
+  test("the owner's last message has Copy and 編輯 in sight, an earlier one Copy alone, and 編輯 opens its editor", async () => {
+    const stop = installContextMenus(document);
+    const agent = mount([turn(9), turn(8)]); await flush(); await pickMember(3);
+    try {
+      const last = $('.tn[data-id="9"] .owner-message'), earlier = $('.tn[data-id="8"] .owner-message');
+      expect(inSight(last)).toEqual(["copy-message", "edit-message"]);
+      expect(inSight(earlier)).toEqual(["copy-message"]);
+      const picks = await rightClick(earlier.querySelector(".message-text")!);
+      expect(picks.map(item => item.dataset.pick)).toEqual(["reply", "copy"]);
+      expect(document.querySelector("#app-popover .menu-reactions [data-lead]")).not.toBeNull();
+      closeMenu(); await flush();
+      $('.tn[data-id="9"] .owner-message [data-act="edit-message"]').click(); await flush();
+      expect($<HTMLTextAreaElement>('.tn[data-id="9"] [data-edit-input]').value).toBe("問題 9");
+      expect(composerNow().text).toBe("");
+    } finally { agent.hide(); stop(); }
+  });
+
+  test("編輯 leaves the last message once the owner sends another, and that message is not drawn again", async () => {
+    const agent = mount([turn(9)]); await flush(); await pickMember(3);
+    try {
+      const before = $('.tn[data-id="9"] .owner-message');
+      expect(inSight(before)).toEqual(["copy-message", "edit-message"]);
+      typeInto("下一個問題"); press("Enter"); await flush();
+      expect($('.tn[data-id="9"] .owner-message')).toBe(before);
+      expect(inSight(before)).toEqual(["copy-message"]);
+      expect(inSight($('.tn[data-id="10"] .owner-message'))).toEqual(["copy-message", "edit-message"]);
+    } finally { agent.hide(); }
+  });
+
+  test("a message's ⋯ is never drawn: it stays for the right click and the menu key", () => {
+    const hidden = readFileSync(join(__dirname, "..", "styles.css"), "utf8").split("\n").find(line => /\)\[data-overflow\]:not\(\.modal-scrim \[data-overflow\]\) \{ display: none; \}/.test(line));
+    expect(hidden).toContain('[data-act="more-message"]');
   });
 });
