@@ -85,10 +85,14 @@ def test_a_tool_cannot_deliver_a_host_path_or_a_missing_attachment(tmp_path, con
 
 async def test_a_completed_turn_returns_its_stored_file_to_the_messaging_switchboard(app, monkeypatch):
     import json
-    saved = app.attachment_store.save(Attachment("report.pdf", "application/pdf", b"the report"))
+    from raphael_core.services.attachment_store import attachment_access, turn_scope
     history = app.agent._history
     turn_id = history.add(session_id="telegram:42", question="Send the report", route="answer", prefix="", text="Ready", status="done", cost_usd=0)
+    with attachment_access(turn_scope(history.get(turn_id)), turn_id):
+        saved = app.attachment_store.save(Attachment("report.pdf", "application/pdf", b"the report"))
+    elsewhere = app.attachment_store.save(Attachment("private.pdf", "application/pdf", b"another conversation"))
     history.add_message(turn_id, "media", json.dumps({"attachment": saved.metadata()}))
+    history.add_message(turn_id, "media", json.dumps({"attachment": elsewhere.metadata()}))
 
     async def call(method, params):
         assert method == "agent.ask"
