@@ -198,6 +198,7 @@ export const zhCN = {
   "update.restart": "重新启动以更新",
   "update.updating": "更新中",
   "update.now": "更新",
+  "update.toLatest": "正在更新到最新版本…",
   "desktop.update": "更新",
   "members.setUp": "设置",
   "chat.ask.setupTelegram": "帮我设置 Telegram",

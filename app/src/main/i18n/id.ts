@@ -198,6 +198,7 @@ export const id = {
   "update.restart": "Mulai ulang untuk memperbarui",
   "update.updating": "Memperbarui",
   "update.now": "Perbarui",
+  "update.toLatest": "Memperbarui ke versi terbaru…",
   "desktop.update": "Perbarui",
   "members.setUp": "Siapkan",
   "chat.ask.setupTelegram": "Bantu saya menyiapkan Telegram",

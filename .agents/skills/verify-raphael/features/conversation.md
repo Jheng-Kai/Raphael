@@ -2370,6 +2370,9 @@ starting any new message. Cancellation is a tool outcome, never an approval.
 Room redraws keep the iframe connected while moving it into the new message, so
 answering a page does not reload it or lose its state. Room draft revisions stay
 inside their room and thread instead of sharing the null private-conversation key.
+The card is the only place its question is said: the core still saves the question as the
+turn's reply and text, and the conversation draws no bubble for a reply or turn text that
+only repeats a card's question, waiting or answered, live or reopened from history.
 
 Selected scenes: owner-question-asked, owner-question-answered,
 owner-question-cancelled, owner-question-background, owner-question-text, owner-question-room;

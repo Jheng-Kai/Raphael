@@ -291,6 +291,29 @@ test("status summaries have one separator and history appears in past calendar d
  expect(page.el.querySelector('[data-run="5"]')).not.toBeNull();page.hide();
 });
 
+test("a routine's past run opens its detail in place and never its conversation", async () => {
+  const day = "2026-10-24", at = new Date(`${day}T09:00`).getTime();
+  api.routineRuns.mockResolvedValue({ runs: [{ id: 5, routine_id: 1, scheduled: at, started: at, finished: at + 60_000, status: "done", cost: 0, turn_id: 12 }] });
+  const context = app(), opened: unknown[] = [];
+  const listen = (event: Event): void => { opened.push((event as CustomEvent).detail); };
+  window.addEventListener("raphael:open-member", listen);
+  const page = createAutomationsPage(context);
+  document.body.append(page.el);
+  page.show(day);
+  await flush();
+  try {
+    click('[data-run="5"]');
+    expect(context.go).not.toHaveBeenCalled();
+    expect(opened).toEqual([]);
+    expect(document.querySelector(".au-pop-detail h2")?.textContent).toBe(plan.title);
+    expect(document.querySelector(".au-pop-status")?.textContent).toBe("Completed");
+    expect(document.querySelector('[data-pop="open-routine"]')).not.toBeNull();
+  } finally {
+    window.removeEventListener("raphael:open-member", listen);
+    page.hide();
+  }
+});
+
 test.each([
   ["en", "busy", "Skipped · Earlier run still active"],
   ["zh-TW", "busy", "已略過 · 上次執行尚未完成"],
@@ -581,6 +604,28 @@ describe("the calendar's own events",()=>{
   click('[data-au="prev"]');
   expect(toggle().getAttribute("aria-expanded")).toBe("false");
   page.hide();
+ });
+ test("folding the band again returns to the hour that was shown before it opened",async()=>{
+  const thu=[0,1,2,3,4].map(n=>own(10+n,`thu${n}`,at(0,0,22),at(0,0,23),{all_day:true}));
+  const height=vi.spyOn(HTMLElement.prototype,"clientHeight","get").mockImplementation(function(this:HTMLElement){
+   return this.classList.contains("au-calendar-scroll") ? 572 : 0;
+  });
+  api.routinesList.mockResolvedValue({routines:[]});
+  const page=await open([...thu,own(30,"Late call",at(22),at(23))],"calendar-week:2026-10-24");
+  try {
+   const scroll=()=>page.el.querySelector<HTMLElement>(".au-calendar-scroll")!;
+   const hour=()=>parseFloat(page.el.style.getPropertyValue("--au-hour"));
+   const toggle=()=>page.el.querySelector<HTMLButtonElement>("#au-all-day-band button.au-band-toggle")!;
+   expect(scroll().scrollTop/hour()).toBeCloseTo(13);
+   scroll().scrollTop=7*hour();
+   toggle().click();
+   expect(toggle().getAttribute("aria-expanded")).toBe("true");
+   toggle().click();
+   expect(toggle().getAttribute("aria-expanded")).toBe("false");
+   expect(scroll().scrollTop/hour()).toBeCloseTo(7);
+   click('[data-au="next"]');click('[data-au="prev"]');
+   expect(scroll().scrollTop/hour()).toBeCloseTo(13);
+  } finally { page.hide();height.mockRestore(); }
  });
  test("the month keeps its overflow count and opens the day with all items and one band toggle",async()=>{
   setLocale("zh-TW");

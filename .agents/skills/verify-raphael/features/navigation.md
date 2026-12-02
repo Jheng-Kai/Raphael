@@ -96,7 +96,7 @@ still inlines `avatar_url`, so the picture path is covered by vitest, not by loo
 
 ## Back and Forward
 
-Mouse Back (XButton1), Mouse Forward (XButton2), left Alt+Left/Right and Command+[ / Command+] in the main window use R-NAV-03 and R-NAV-04. Place history retains fifty visits and skips deleted destinations. Each Back press closes the current menu, goes up one level, closes an opened layer at its root, or retraces a place. Forward reverses the Back steps of a layer from the place where it was left, until a new choice. Tabs and sections are not steps.
+Mouse Back (XButton1), Mouse Forward (XButton2), left Alt+Left/Right and Command+[ / Command+] in the main window use R-NAV-03 and R-NAV-04. Place history retains fifty visits and skips deleted destinations. Each Back press closes the current menu, goes up one level, closes an opened layer at its root, or retraces a place. Forward reverses the Back steps of a layer from the place where it was left, until a new choice. Tabs and sections are not steps. Each place visit remembers how many layers had been bound when it was reached (`layerMark`), so a panel that stayed open across a change of place is older than that change: Back retraces the change first and closes the panel only at the place where it was opened, and Forward redoes the change.
 
 | Surface | Back | Forward |
 | --- | --- | --- |

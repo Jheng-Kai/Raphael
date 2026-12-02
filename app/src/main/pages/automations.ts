@@ -44,6 +44,7 @@ export function createAutomationsPage(app: AppContext): Page {
   let visible = false, awake = false, loads = 0, pending = true;
   let resetPosition = true;
   let band = "";
+  let bandHour: { key: string; hour: number } | null = null, holdHour: number | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
   let tools: HTMLElement | null = null;
   let draft: EventDraft | null = null;
@@ -256,7 +257,8 @@ export function createAutomationsPage(app: AppContext): Page {
     const reopenTools = tools?.isConnected;
     if (reopenTools) closeMenu();
     const scroll = el.querySelector<HTMLElement>(".au-calendar-scroll");
-    const previousHour = scroll && !resetPosition ? scroll.scrollTop / hourHeight() : null;
+    const previousHour = holdHour ?? (scroll && !resetPosition ? scroll.scrollTop / hourHeight() : null);
+    holdHour = null;
     const { start, n, end } = range();
     if (band !== bandKey(start)) band = "";
     const all = entriesIn(start, end), entries = all.filter(entry => !hidden.has(entry.source));
@@ -315,7 +317,6 @@ export function createAutomationsPage(app: AppContext): Page {
   }
 
   function openDetail(chip: HTMLElement, entry: CalendarEntry): void {
-    if (entry.run?.turn_id && entry.member) { openMemberThread(app, entry.member.id, entry.run.turn_id); return; }
     if (entry.rhythm && entry.routine) {
       const today = localDay(dateKey(new Date()));
       entry = {...entry, runs: entriesIn(today, shiftDay(today, 1)).find(item => item.rhythm && item.routine?.id === entry.routine?.id)?.runs ?? []};
@@ -328,7 +329,6 @@ export function createAutomationsPage(app: AppContext): Page {
       onEdit: own ? () => openEditor(rect, { id: entry.eventId, title: entry.title, start: entry.start, end: entry.end, allDay: entry.allDay, notes: entry.notes ?? "" }, () => openDetail(chip, entry)) : undefined,
       onMore: own ? button => askToDelete(button, entry) : undefined,
       onOpenRoutine: entry.routine ? () => edit(entry.routine) : undefined,
-      onRun: run => { if (run.turn_id && entry.member) openMemberThread(app, entry.member.id, run.turn_id); },
       onOff: entry.rhythm && entry.routine ? () => { void api.routinesUpdate(entry.routine!.id, {enabled:false}).then(()=>load()).catch(error=>toaster.info(describeError(error))); } : undefined,
     });
   }
@@ -403,12 +403,17 @@ export function createAutomationsPage(app: AppContext): Page {
     else if (act === "open-day") {
       const day = localDay(target.dataset.date!);
       choosePeriod("day");
-      if (target.classList.contains("cal-more")) band = bandKey(day);
+      if (target.classList.contains("cal-more")) { band = bandKey(day); bandHour = null; }
       navigate(day);
     }
     else if (act === "all-day-toggle") {
-      band = target.getAttribute("aria-expanded") === "true" ? "" : bandKey(range().start);
-      resetPosition = true; draw();
+      const key = bandKey(range().start), scroll = el.querySelector<HTMLElement>(".au-calendar-scroll");
+      if (target.getAttribute("aria-expanded") === "true") {
+        band = ""; holdHour = bandHour?.key === key ? bandHour.hour : null;
+      } else {
+        band = key; bandHour = scroll ? { key, hour: scroll.scrollTop / hourHeight() } : null;
+      }
+      resetPosition = holdHour === null; draw();
       el.querySelector<HTMLElement>('[data-au="all-day-toggle"]')?.focus({ preventScroll: true });
     }
     else if (act === "source") {
