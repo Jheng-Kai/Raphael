@@ -7,6 +7,7 @@ import { brandIcon } from "../brand";
 import { type ConnectionsView, connectionsHTML } from "../connections";
 import { DICTATION_MODES } from "../dictation";
 import { KEEP_FOREVER_DAYS, formatRetention, formatUsd } from "../format";
+import { testBuild } from "../build-kind";
 import { type UsageAnalysisView, usageAnalysisHTML } from "../usage-analysis";
 import { type LanguageGroup, languageSelectHTML, normalizeLanguages } from "../languages";
 import { type RulesView, rulesHTML } from "../safety-rules";
@@ -371,18 +372,21 @@ function modelsHTML(v: SettingsView): string {
     `</div>`;
 }
 
-export const USAGE_TABS = ["overview", "analysis"] as const;
+export const usageTabs = (): readonly UsageTab[] => testBuild() ? ["overview", "analysis"] : ["overview"];
+export const shownUsageTab = (tab: UsageTab): UsageTab => usageTabs().includes(tab) ? tab : "overview";
 
 function usageHTML(v: SettingsView): string {
-  const selected = v.usageTab ?? "overview";
+  const shown = usageTabs();
+  const selected = shownUsageTab(v.usageTab ?? "overview");
   const content = selected === "overview" ? spendCardHTML(v) + `<div data-usage-host></div>`
     : v.analysis ? usageAnalysisHTML(v.analysis, { model: (id) => modelDisplayName(catalogOf(v), id) }) : "";
+  if (shown.length === 1) return settingsHeaderHTML(v) + coreNote(v) + `<div class="usage-page"><div class="usage-content">${content}</div></div>`;
   return settingsHeaderHTML(v) + coreNote(v) + `<div class="usage-page">` +
-    tabs(USAGE_TABS.map((id) => ({
+    tabs(shown.map((id) => ({
       id, label: id === "overview" ? t("usage.overview") : t("usage.analysis"),
       attrs: ` id="usage-tab-${id}" data-usage-tab="${id}" data-k="usage-tab:${id}" aria-controls="usage-panel-${id}" tabindex="${id === selected ? 0 : -1}"`,
     })), selected, { label: t("models.usage"), kind: "nav", plain: true }) +
-    USAGE_TABS.map((id) => `<div class="usage-content" id="usage-panel-${id}" role="tabpanel" aria-labelledby="usage-tab-${id}"${id === selected ? "" : " hidden"}>${id === selected ? content : ""}</div>`).join("") + `</div>`;
+    shown.map((id) => `<div class="usage-content" id="usage-panel-${id}" role="tabpanel" aria-labelledby="usage-tab-${id}"${id === selected ? "" : " hidden"}>${id === selected ? content : ""}</div>`).join("") + `</div>`;
 }
 
 function aboutHTML(v: SettingsView): string {

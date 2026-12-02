@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { type Element as TestElement, Window } from "happy-dom";
 import path from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { emptyConnectionsView } from "../connections";
 import { emptyRulesView } from "../safety-rules";
 import { emptyServicesView } from "../services";
@@ -605,6 +605,8 @@ describe("Models", () => {
   });
 
   test("用量 has two small tabs, 概覽 and 分析, drawn with the shared tabs, and 分析 draws its period's sections", () => {
+    vi.stubEnv("TAURI_ENV_DEBUG", "true");
+    onTestFinished(() => { vi.unstubAllEnvs(); });
     const overview = tab("usage");
     expect(overview).toMatch(/<div class="tabs plain" role="tablist" aria-label="用量">/);
     expect([...overview.matchAll(/data-usage-tab="(\w+)"/g)].map((m) => m[1])).toEqual(["overview", "analysis"]);
@@ -616,6 +618,18 @@ describe("Models", () => {
     expect(analysis).not.toContain("data-usage-host");
     expect(analysis).toContain('<h2>花費紀錄</h2>');
     expect(analysis).toContain('<p class="ua-line" role="status">正在載入用量…</p>');
+  });
+
+  test("a release build's 用量 is 概覽 alone: no tabs, and 分析 asked for draws 概覽", () => {
+    vi.stubEnv("TAURI_ENV_DEBUG", "");
+    onTestFinished(() => { vi.unstubAllEnvs(); });
+    for (const usage of [tab("usage"), tab("usage", { usageTab: "analysis", analysis: { range: "7d", group: "purpose", messages: "model", allPeople: false, data: null, people: new Map() } })]) {
+      expect(usage).not.toContain('role="tablist"');
+      expect(usage).not.toContain("data-usage-tab");
+      expect(usage).toContain('<div class="usage-page"><div class="usage-content">');
+      expect(usage).toContain("data-usage-host");
+      expect(usage).not.toContain("<h2>花費紀錄</h2>");
+    }
   });
 
   test("usage asks for no OpenRouter key, with or without one: that key is OpenRouter's card among the providers", () => {

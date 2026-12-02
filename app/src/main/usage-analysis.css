@@ -60,6 +60,7 @@
 .ua-table tbody tr { border-top: 1px solid var(--line); }
 .ua-table .num { width: 18%; text-align: right; font-variant-numeric: tabular-nums; }
 .ua-table thead th:first-child { width: 34%; }
+.ua-parts thead th:first-child { width: auto; }
 .ua-table .ua-model { font-size: var(--fs-xs); color: var(--text-2); }
 .ua-who { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .ua-who > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

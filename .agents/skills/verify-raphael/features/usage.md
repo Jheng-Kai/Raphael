@@ -8,7 +8,8 @@ One-shot requests carry no markers. The meter keeps reads, five-minute writes
 and one-hour writes in distinct token counts. `test_prompt_cache.py` captures the
 native Messages request and checks the reported usage without a live model call.
 
-用量 is a Settings tab of its own, right after 模型 (R-USE-01), with two small tabs (ui.ts `tabs()`): 概覽 and 分析.
+用量 is a Settings tab of its own, right after 模型 (R-USE-01). In a test build it has two small tabs (ui.ts `tabs()`): 概覽
+and 分析; a release's 用量 is 概覽 alone, with no tabs (R-USE-04).
 模型 shows the models in use, the subscription accounts and the providers directly, with no tabs inside.
 
 **概覽** (R-UI-109) is plain. 這個月 leads: a line of what it counts (what everyone spent with API keys since the first of
@@ -32,11 +33,13 @@ cannot be read), from the same readings, decided once in `usage-blocks.ts`.
 **分析** (R-USE-03, `usage-analysis.ts`) reads the core's `usage.analytics` (read-only; the shell allows it, and the
 `usage.context` and `usage.by_tool` reads of R-SPEND-06, and still refuses `usage.runs`, `usage.export` and `usage.clear`:
 commands.rs `usage_is_a_named_read_of_the_main_window_only`) for 7 or 30
-days. Four sections: 花費紀錄 (the period's total, a stacked bar a day with its scale and two lines, the dates of a few days,
+days, and `usage.by_tool` for the same period. Five sections: 花費紀錄 (the period's total, a stacked bar a day with its scale and two lines, the dates of a few days,
 and a legend with each line's share; by purpose, model or provider in a dropdown; no 依成員, since no member is kept a day),
 誰花最多 (each one's face, replies, cost and most used model, five rows then 顯示更多, one button that then says 顯示較少 and
 folds the table back to five, the focus staying on it, `aria-expanded` true or false), 工具使用 (a line a day per kind of tool,
-with counts) and 訊息 (a line a day per model or source, a segmented choice). A section with nothing in the period says so in
+with counts), 訊息 (a line a day per model or source, a segmented choice) and 花費去向 (`usage.by_tool`: each part of the
+prompts in words, 系統提示, 內建工具定義, 連接的工具定義, 技能, 記憶, 對話內容, 工具結果：<tool>, CLI 自帶內容, then 輸出 and 未細分,
+each with its tokens and cost, the costliest first, ten rows and then 其他). A section with nothing in the period says so in
 one line; `__other__` reads 其他, a model as the app names models (model-picker.ts `modelDisplayName`: a subscription
 program's own list first, so `cli:claude:claude-opus-5-5` and its alias `cli:claude:opus` read Claude Opus 5.5, then the
 catalogue; an id with no name keeps its version's dot, and a dashed name such as ChatGPT's GPT-6-Luna reads GPT-6 Luna as
@@ -49,6 +52,15 @@ the app's own (`.message-tooltip.ua-tip`) beside the bar says the date, the day'
 the legend's order; over 工具使用 or 訊息 a guide and a dot on each line mark the nearest day and the tip says each line's count.
 A chart reached with Tab reads its last day and the arrows, Home and End move the day (the tip is said aloud then); leaving
 the chart, a scroll or a redraw puts the tip away. Nothing animates but the bars' opacity (0.16 s).
+
+**Test builds only** (R-USE-04). The analysis is for judging the harness, so a release never draws it: a test build is the
+shell built with `--debug` (owner builds, `tauri build --debug --no-bundle`), whose frontend build sees `TAURI_ENV_DEBUG`
+as `true` (`build-kind.ts` `testBuild()`, `envPrefix` in vite.config.ts); the release workflow builds without it. Besides
+分析, a test build shows the context of a member's conversation just above its composer (`context-meter.ts`, read from
+`usage.context`): one quiet line with the last request's share of the model's window, its tokens over the window and the
+share of its prompt read from the cache, and 細節, which opens what the prompt held part by part (its `makeup`) and the
+request's tokens by cache. It is read again when the conversation or its turns change; with no request yet nothing shows.
+The look runner draws the app as a test build (`define` in look/runner.mjs), so its 分析 scenes keep drawing 分析.
 
 A window with 10% or less left is said once (R-QUOTA-01).
 Whoever reads it (a CLI turn, a background task or this page), the core tells each provider,
@@ -100,7 +112,9 @@ Enter (`usage-cap-set`: stored at once, the card's line and bar follow, the popo
 checks the week (`usage-analytics`: `usage.analytics` asked for 7d, seven bars and three dates, the purposes in words with
 其他, five people then 顯示更多, six lines) and, after 顯示更多, 依來源 and 30 天, the month (`usage-analytics-month`: thirty
 bars and five dates, six people, the sources in words). `settings-usage-analytics-empty` is a period with nothing in it:
-one line a section and no chart frame. The mock's `usage.analytics` (mock-ipc.js) makes its numbers from fixed waves.
+one line a section and no chart frame. The mock's `usage.analytics` (mock-ipc.js) makes its numbers from fixed waves;
+its `usage.by_tool` gives eleven fixed parts and its `usage.context` one request at 31% of a 200K window with a 90% cache
+hit and an estimated makeup that adds up to the prompt (none of either with `usageEmpty`).
 `settings-usage-bar-hover` points at the middle of the bars (`usage-reading-bar`: one bar lit, the others under 0.6, the tip
 names that day and its total, each legend line in its own colour with a number, beside the bar and inside the window);
 `settings-usage-line-hover` points at 工具使用 (`usage-reading-line`: the guide, a dot per line, the tip names the day under

@@ -30,6 +30,8 @@ import { getLocale, onLocaleChange, t } from "../i18n";
 
 import { plainReplies } from "../../shared/anime";
 import * as api from "../api";
+import { testBuild } from "../build-kind";
+import { createContextMeter } from "../context-meter";
 import { createLinkPreviews, type LinkPreview } from "../link-previews";
 import { messagePlainText } from "../message-content";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "../reply-speech";
@@ -336,6 +338,7 @@ export function createAgent(app: AppContext, places?: {
   const quotaHost = document.createElement("div"); quotaHost.className = "quota-chips";
   quotaHost.hidden = true;
   const modelHost = document.createElement("div"); modelHost.className = "model-chips";
+  const contextMeter = testBuild() ? createContextMeter({ usageContext: id => api.usageContext(id) }) : null;
   let quotas: { provider: string; reset_at_ms: number | null }[] = [];
   let quotaTimer: ReturnType<typeof setTimeout> | undefined;
   let signinLost: { cli: CliBrainId; name: string; cause: "expired" | "signed_out" }[] = [];
@@ -866,6 +869,8 @@ export function createAgent(app: AppContext, places?: {
     if (backgroundSlot.parentElement !== home) home.prepend(backgroundSlot);
     if (composer.parentElement !== home) home.append(composer);
     if (!quotaHost.hidden && quotaHost.nextElementSibling !== composer) home.insertBefore(quotaHost, composer);
+    const meterBefore = quotaHost.parentElement === home ? quotaHost : composer;
+    if (contextMeter && contextMeter.el.nextElementSibling !== meterBefore) home.insertBefore(contextMeter.el, meterBefore);
     const asking = question !== null;
     const waitingTurn = newestMatch(turns, turn => turn.status === "confirm");
     const inline = asking && waitingTurn ? thread.querySelector<HTMLElement>(`[data-question-turn="${waitingTurn.id}"]`) : null;
@@ -1263,6 +1268,8 @@ export function createAgent(app: AppContext, places?: {
         pendingQuestions = { member, conversation: chosen, questions: history.pending_questions ?? [] };
         floatingQuestions.sync();
         drawComposer();
+        contextMeter?.read(roomPane.active ? undefined : chosen ?? conversationCache.get(member)?.find(item => item.is_default)?.id,
+          history.turns.map(turn => `${turn.id}:${turn.status}:${turn.steps?.length ?? 0}`).join(","));
       }
       got = history.turns.filter(turn => !turn.session_id || !retracted.has(turn.session_id));
     } catch (err) {
