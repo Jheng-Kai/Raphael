@@ -1,6 +1,7 @@
 import asyncio
 
 from raphael_core.background.run import RunLimits
+from raphael_core.brain.settings import SettingsStore
 
 from .conftest import ARGUMENT, call, report, turn, until, use
 
@@ -43,6 +44,7 @@ async def test_each_task_has_its_own_connections(make_rig, plugins, calls):
 
 async def test_a_task_the_user_stops_leaves_no_connection(make_rig, plugins, calls):
     rig = make_rig()
+    SettingsStore(rig.conn).set("action_mode", "bypass")
     await rig.plugins.connect(look="T0", slow="T0")
     rig.client.replies = [
         turn("", [use("Notes__look", {"topic": "a"}, "c1")]),

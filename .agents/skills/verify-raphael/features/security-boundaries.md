@@ -16,6 +16,21 @@ report `.fold/report.md` for red/green evidence, exclusions and owner decisions.
 | Google OAuth callback (A-05/12) | Wrong host/state or malformed unauthenticated callbacks do not consume the owner's login. Claim the single-use callback only after validating method/path/host/state; a later valid callback can complete. | `core/tests/test_connectors.py::test_google_callback_without_authority_cannot_consume_the_login`; in-memory streams and a fake server, no socket |
 | Exact owner approval (R-AG-MGMT-01/02/03, A-03/04/12) | Keep current-primary private-interactive authorization and exact-action single-use approval, including firm destructive management under bypass. No new authority is granted by this change. | `core/tests/agent/test_gate.py`; `core/tests/members/test_management.py`; `core/tests/architecture/` |
 
+Outside content, then an outward call (R-AG-36). Outside 全部允許, a turn or task that has read outside content (a web page
+or search, what a connection's read-only tool returned, an attachment, the computer, a colleague's answer, a request another
+member handed over, the event that started a routine) asks before its next call of a connection's tool that its server does
+not mark read-only, whatever the tool's tier. What was read is told from the turn's or task's steps (`ToolGate.read_outside`,
+the persisted-turn detection of `tainted_turn` less the calls that change something), so writes in a row ask nothing new. The
+gate marks the screening of that call (`ToolGate.mark_outside`) in the conversation (`AgentService._screen_call`, which a
+CLI brain's Raphael tools also go through) and in a background task (`TaskRun._screen`); the existing card or question
+carries the reason line `outside_read` in the interface language, and the yes is bound to the call's digest as every card's
+is. No judge or rule takes part, so it holds with screening off. A task that cannot wait (a room's) refuses the call. Every
+member's session is taken to hold private data, so outside content alone sets the condition. Raphael's own servers (local
+commands, which already ask after outside content, the owner's files, the member's computer, media) are not counted as
+outward, and a CLI's own native actions keep their own card, which already asks in every mode but 全部允許. Core only:
+`core/tests/agent/test_outward_after_untrusted.py`; the 全部允許 dialog's words in every language:
+`app/src/main/i18n/i18n.test.ts`.
+
 ## Verification scope and limits
 
 Run the affected core modules and architecture contracts through the existing
