@@ -317,7 +317,6 @@ export function createAutomationsPage(app: AppContext): Page {
   }
 
   function openDetail(chip: HTMLElement, entry: CalendarEntry): void {
-    if (entry.run?.turn_id && entry.member) { openMemberThread(app, entry.member.id, entry.run.turn_id); return; }
     if (entry.rhythm && entry.routine) {
       const today = localDay(dateKey(new Date()));
       entry = {...entry, runs: entriesIn(today, shiftDay(today, 1)).find(item => item.rhythm && item.routine?.id === entry.routine?.id)?.runs ?? []};
@@ -330,7 +329,6 @@ export function createAutomationsPage(app: AppContext): Page {
       onEdit: own ? () => openEditor(rect, { id: entry.eventId, title: entry.title, start: entry.start, end: entry.end, allDay: entry.allDay, notes: entry.notes ?? "" }, () => openDetail(chip, entry)) : undefined,
       onMore: own ? button => askToDelete(button, entry) : undefined,
       onOpenRoutine: entry.routine ? () => edit(entry.routine) : undefined,
-      onRun: run => { if (run.turn_id && entry.member) openMemberThread(app, entry.member.id, run.turn_id); },
       onOff: entry.rhythm && entry.routine ? () => { void api.routinesUpdate(entry.routine!.id, {enabled:false}).then(()=>load()).catch(error=>toaster.info(describeError(error))); } : undefined,
     });
   }

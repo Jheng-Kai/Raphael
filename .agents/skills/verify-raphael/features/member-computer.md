@@ -341,12 +341,15 @@ itself and nothing moves. Sizes are the ones read on the owner's PC when the lay
 
 R-START-08: an owner test build and the installed edition open the same data and only one can run at a time. A newer
 committed SQLite schema, including one in the WAL, is refused before the original database or its sidecars are changed.
-The `start-newer-data` look scene opens the main window with a core returning the schema error. It checks
-the centered notice and its single primary action, presses Update, and checks that the result stays in the
-window. Window tests cover checking, downloading and an unavailable updater.
+The startup screen then updates by itself (`mountNewerDataUpdate` in `missing.ts`): one `install` call at once,
+Raphael's slime hopping (the `done` motion repeated) above one line, `update.toLatest`, and no notice or button.
+Only an outcome that cannot update (idle, an unavailable updater, a failed check) rests the slime and shows one line
+and one action: 更新 again after a failed check, otherwise 開啟發布頁. The `start-newer-data` look scene opens the
+main window with a core returning the schema error and an install that runs; `start-newer-data-current` has the
+updater answer that nothing is newer. Window tests in `updates.test.ts` cover every locale and each outcome.
 
 ```powershell
-npm run look -- start-newer-data --theme both --width 1120,720,1920x1080
+npm run look -- start-newer-data start-newer-data-current --theme both --width 1120,720,1920x1080
 ```
 The image tag and Windows credential targets are shared. Docker container ownership hashes the roaming data root; on a
 one-time folder move, replace stale containers while preserving the moved bind-mounted workspaces.

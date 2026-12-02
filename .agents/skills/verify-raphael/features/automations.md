@@ -88,6 +88,9 @@ time and actual start stay separate. Run history returns the stored
 reason codes for skipped slots. The calendar renders reasons in the interface language in the
 timed detail and in the rhythm time's tooltip and accessible label. An unknown code shows the
 generic skipped status.
+A past run's chip opens the same detail popover as every calendar item (the routine's title, how the run went,
+打開例行任務) and never the member's conversation (R-CAL-11). The rhythm detail's run times are marks
+(`span.au-rhythm-run`, `role="img"`), not buttons; nothing on the calendar opens a run's turn.
 The saved timezone sets the first weekly slot, and a failed run leaves the following slot scheduled.
 Core coverage is in `core/tests/members/test_routine_recovery.py`, `test_routine_guards.py`,
 `test_routines.py` and `test_routine_precheck.py`. `app/src/main/automations.test.ts` and
