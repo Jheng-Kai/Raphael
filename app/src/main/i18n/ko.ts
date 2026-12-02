@@ -198,6 +198,7 @@ export const ko = {
   "update.restart": "업데이트를 위해 재시작",
   "update.updating": "업데이트 중",
   "update.now": "업데이트",
+  "update.toLatest": "최신 버전으로 업데이트하는 중…",
   "desktop.update": "업데이트",
   "members.setUp": "설정",
   "chat.ask.setupTelegram": "Telegram 설정을 도와주세요",

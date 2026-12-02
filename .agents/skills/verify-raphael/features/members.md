@@ -1434,8 +1434,8 @@ Every other control is pressed as before, and Escape is unchanged. A right click
 its opener: a left press on that row closes the menu and opens the row, and a second right click takes the menu to the new point.
 
 Openers audited (a second press on each now closes it and it stays closed): the sidebar's 「連接應用程式」 and account button (Settings is a
-scrim dialog), the sidebar's + and search button, the composer's model and permission buttons, a message's ⋯ and react button and the
-emoji picker opened from the reaction bar, the slime picker's face button, a page card made larger, the header's conversation button
+scrim dialog), the sidebar's + and search button, the composer's model and permission buttons, a room message's react button and the
+emoji picker opened from the reaction bar (a private message's ⋯ is not drawn, R-UI-189), the slime picker's face button, a page card made larger, the header's conversation button
 (its scrim), row ⋯ menus (the ⋯ is not drawn until the row is right-clicked,
 so its toggle is proved in `dismissals.test.ts`), and every other `openMenu`, `openPopover`, `openDialog` and `registerDismissal` user
 by the same mechanism. The composer's + opens the system file picker, which no page can press behind.
@@ -1446,7 +1446,7 @@ once (`watch-opens` counts the openings as the page makes them, so a close follo
 sidebar's 「連接應用程式」 is an icon in the rail's foot and is pressed the same way.
 
 ```text
-npm run look -- opener-toggle-connect-apps opener-toggle-settings opener-toggle-add-menu opener-toggle-search-card opener-toggle-model-menu opener-toggle-permission-menu opener-toggle-slime-picker opener-toggle-member-maker opener-toggle-message-menu opener-toggle-reaction-bar opener-toggle-emoji-picker opener-toggle-details opener-toggle-row-menu opener-toggle-row-again opener-toggle-keyboard --theme both --width 1120,720,1920x1080
+npm run look -- opener-toggle-connect-apps opener-toggle-settings opener-toggle-add-menu opener-toggle-search-card opener-toggle-model-menu opener-toggle-permission-menu opener-toggle-slime-picker opener-toggle-member-maker opener-toggle-reaction-bar opener-toggle-emoji-picker opener-toggle-details opener-toggle-row-menu opener-toggle-row-again opener-toggle-keyboard --theme both --width 1120,720,1920x1080
 ```
 
 ## A member shared by one link

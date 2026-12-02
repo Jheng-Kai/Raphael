@@ -277,16 +277,18 @@ describe("shared look IPC boundary", () => {
     expect(turn.messages.some(message => message.kind === 'reply')).toBe(false);
     expect(turns.find(item => item.id === 90).status).toBe('done');
   });
-  it("stops only the named quick request and delivers an announced quick answer, leaving the typed turn alone", async () => {
+  it("takes back only the named quick request no bubble answered yet and delivers an announced quick answer, leaving the typed turn alone", async () => {
     const target = {};
     installMock(fixture, { fixture: { quickRunning: true, arrivals: [{ ...fixture.turns[0], id: 91, session_id: "look-quick-later" }] } }, target);
     const invoke = target.__TAURI_INTERNALS__.invoke;
     const history = conversation_id => invoke("core_call", { method: "agent.history.list", params: { member_id: 0, conversation_id } });
     const typed = (await history(1)).turns.find(turn => turn.id === 1);
-    expect((await history(1)).turns.find(turn => turn.id === 90).status).toBe("running");
-    expect(await invoke("core_call", { method: "agent.history.stop", params: { session_id: "look-quick", member_id: 0 } })).toEqual({ stopped: true });
-    const stopped = (await history(1)).turns.find(turn => turn.id === 90);
-    expect([stopped.status, stopped.text, stopped.messages.some(message => message.kind === "reply")]).toEqual(["cancelled", "", false]);
+    const quick = (await history(1)).turns.find(turn => turn.id === 90);
+    expect(quick.status).toBe("running");
+    const stopped = await invoke("core_call", { method: "agent.history.stop", params: { session_id: "look-quick", member_id: 0 } });
+    expect(stopped.stopped).toBe(true);
+    expect(stopped.returned.map(item => item.text)).toEqual([quick.question]);
+    expect((await history(1)).turns.some(turn => turn.id === 90)).toBe(false);
     target.__look.emit({ type: "AgentTurn", turn_id: 91, member_id: 0 });
     expect((await history(1)).turns.map(turn => turn.id)).toContain(91);
     expect((await history(1)).turns.find(turn => turn.id === 1)).toEqual(typed);

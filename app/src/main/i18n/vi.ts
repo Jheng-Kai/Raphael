@@ -198,6 +198,7 @@ export const vi = {
   "update.restart": "Khởi động lại để cập nhật",
   "update.updating": "Đang cập nhật",
   "update.now": "Cập nhật",
+  "update.toLatest": "Đang cập nhật lên phiên bản mới nhất…",
   "desktop.update": "Cập nhật",
   "members.setUp": "Thiết lập",
   "chat.ask.setupTelegram": "Giúp tôi thiết lập Telegram",

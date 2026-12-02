@@ -3,8 +3,6 @@ import { exchangeTurn, ownerTurn, sourceOf } from "./conversation";
 import type { AgentTurn } from "./types";
 import { btn, esc, ico, iconBtn } from "./ui";
 
-export type OwnerEdit = "composer" | "bubble";
-
 export function ownerMessageTurn(turn: AgentTurn): boolean {
   return ownerTurn(turn) && !exchangeTurn(turn) && sourceOf(turn) !== "connector" && !turn.setup && turn.route !== "greeting"
     && (turn.question.trim() !== "" || (turn.attachments?.length ?? 0) > 0);
@@ -22,12 +20,10 @@ export function lastOwnerTurnId(turns: readonly AgentTurn[], later = false): num
   return undefined;
 }
 
-export function ownerEditOf(turn: AgentTurn, last: boolean): OwnerEdit | null {
-  if (!last || !ownerMessageTurn(turn) || turn.status === "queued" || (turn.version ?? 1) < (turn.versions ?? 1)) return null;
-  return answeredTurn(turn) ? "bubble" : "composer";
-}
-
 export const earlierVersion = (turn: AgentTurn): boolean => (turn.version ?? 1) < (turn.versions ?? 1);
+
+export const ownerEditable = (turn: AgentTurn, last: boolean): boolean =>
+  last && ownerMessageTurn(turn) && turn.status !== "queued" && !earlierVersion(turn);
 
 export interface OwnerEditing {
   turnId: number;

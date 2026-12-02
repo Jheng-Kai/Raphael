@@ -1,4 +1,10 @@
 export function installMock(fixture, config = {}, target = window) {
+  const fallbackAnswer = turn => turn.status !== "confirm" && turn.route !== "draft" ? turn.text ?? "" : "";
+  const answeredTurn = turn => {
+    const lines = turn.messages ?? [];
+    return lines.some(line => (line.kind === "reply" || line.kind === "media") && line.text?.trim())
+      || (!lines.some(line => line.kind === "reply") && fallbackAnswer(turn).trim() !== "");
+  };
   const data = structuredClone(fixture);
   const variant = config.fixture ?? {};
   const memberTelegram = structuredClone(variant.memberTelegram ?? {});
@@ -1871,18 +1877,17 @@ export function installMock(fixture, config = {}, target = window) {
         const queued = origin ? data.turns.filter(turn => turn.member_id === origin.member_id && turn.conversation_id === origin.conversation_id && turn.status === "queued") : [];
         const returned = queued.map(turn => ({session_id:turn.session_id,text:turn.question,attachments:turn.attachments,quote:turn.quote}));
         data.turns = data.turns.filter(turn => !queued.includes(turn));
-        const cards = ["drafts", "permissions", "owner_questions", "connectors", "secrets", "pages", "computers", "handoffs", "delegates", "templates", "pairings"];
-        const answered = turn => !!(turn.text?.trim() || turn.detail?.trim() || turn.messages?.some(message => message.text?.trim())
-          || (turn.steps ?? []).some(step => !(step.kind === "model" && step.outcome === "ok") && step.outcome !== "cancelled")
-          || cards.some(key => turn[key]?.length) || turn.task);
+        const cards = ["drafts", "permissions", "owner_questions", "connectors", "secrets", "pages", "computers", "handoffs", "delegates", "templates", "pairings", "connection_proposals"];
         const taken = [];
         for (const turn of data.turns.filter(item => item.session_id === p.session_id && item.member_id === (p.member_id ?? 0) && ["running", "confirm"].includes(item.status))) {
-          if (!answered(turn)) {
+          if (!answeredTurn(turn) && !cards.some(key => turn[key]?.length) && !turn.computer_suggestion && !turn.task) {
             data.turns = data.turns.filter(item => item !== turn);
             taken.push({session_id:turn.session_id,text:turn.question,attachments:turn.attachments,quote:turn.quote});
           } else {
             for (const card of turn.permissions ?? []) if (card.state === "pending") card.state = "cancelled";
-            Object.assign(turn, { status: "cancelled", prefix: "", text: turn.messages.filter(message => message.kind === "reply").map(message => message.text).join("\n\n") });
+            const replies = (turn.messages ?? []).filter(message => message.kind === "reply");
+            const text = replies.length ? replies.map(message => message.text).join("\n\n") : fallbackAnswer(turn);
+            Object.assign(turn, { status: "cancelled", prefix: "", text });
           }
           notify("AgentTurn", { turn_id: turn.id, member_id: turn.member_id });
         }
@@ -2563,10 +2568,7 @@ export function installMock(fixture, config = {}, target = window) {
         if (variant.ownerEdit && args.replaceTurnId !== undefined) {
           const old = data.turns.find(turn => turn.id === args.replaceTurnId);
           if (!old) throw new Error("replace_turn_id must name an owner message in this thread");
-          const lines = old.messages ?? [];
-          const answered = lines.some(line => (line.kind === "reply" || line.kind === "media") && line.text.trim())
-            || (!lines.some(line => line.kind === "reply") && old.status !== "confirm" && (old.text ?? "").trim() !== "");
-          const kept = [...(data.turnVersions?.[old.id] ?? []), ...(answered ? [structuredClone(old)] : [])];
+          const kept = [...(data.turnVersions?.[old.id] ?? []), ...(answeredTurn(old) ? [structuredClone(old)] : [])];
           data.turns = data.turns.filter(turn => turn.id !== old.id);
           notify("AgentTurn", { turn_id: old.id, member_id: old.member_id });
           const write = () => {
@@ -2628,6 +2630,9 @@ export function installMock(fixture, config = {}, target = window) {
         try { return copy(await core(args.method, args.params)); } finally { entry.t1 = performance.now(); }
       }
       if (command === "update_control") {
+        if (variant.newerDatabase && args.action === "install") return variant.newerUpdate === "idle"
+          ? { state: "idle", version: "", notes: "", error: "" }
+          : { state: "installing", version: data.appUpdateSample.version, notes: "", error: "" };
         if (variant.appUpdate === "not_configured") return { state: "error", version: "", notes: "", error: "not_configured" };
         const sample = data.appUpdateSample;
         return { state: variant.appUpdate === "ready" || (variant.appUpdate && data.device.auto_update) ? "ready" : variant.appUpdate ? "found" : "idle", version: variant.appUpdate ? sample.version : "", notes: variant.appUpdate ? sample.notes : "", error: "" };
