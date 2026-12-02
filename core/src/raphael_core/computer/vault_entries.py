@@ -193,6 +193,7 @@ class VaultEntries(LoginVault):
 
     def remember(self, member, values):
         self.values.setdefault(member, set()).update(v for v in values.values() if v)
+        self.remember_credentials(values)
 
     def plan_values(self, identifier, values, *, exact=False):
         row = self.conn.execute("SELECT kind,origin,credential FROM vault_entries WHERE id=?", (identifier,)).fetchone()

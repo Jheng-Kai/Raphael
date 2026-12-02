@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Protocol
 
+from jsonschema import Draft202012Validator, ValidationError
+
 from ..brain.catalog import LLM, TOOL_CALLING, CatalogEntry, find
 from ..brain.openrouter import OpenRouterError
 from ..brain.providers.base import ModelProvider
@@ -32,6 +34,7 @@ FILE_ARGUMENT_NAMES = frozenset({"write_file", "edit_file"})
 DESCRIPTION_CHARS = 400
 TOOL_REFUSAL_TTL_S = 600.0
 PREVIEW_CHARS = 60
+PREVIEW_PART_CHARS = 12
 
 _ALIAS_UNSAFE = re.compile(r"[^A-Za-z0-9_-]+")
 
@@ -238,10 +241,10 @@ def inner_shape(schema: Mapping[str, Any], name: str) -> str:
 _WRAPPERS = ("data", "input", "params")
 
 
-def _shape_words(tool: str, schema: Mapping[str, Any], said: str, named: Sequence[str] = ()) -> str:
+def _shape_words(tool: str, schema: Mapping[str, Any], said: str, named: Sequence[str] = (), unwrap: bool = True) -> str:
     properties = schema.get("properties") if isinstance(schema, Mapping) else None
     words = [said]
-    if not (isinstance(properties, Mapping) and any(name in properties for name in _WRAPPERS)):
+    if unwrap and not (isinstance(properties, Mapping) and any(name in properties for name in _WRAPPERS)):
         words.append("Send the arguments directly, never inside another object (such as `data`, `input` or `params`).")
     if shape := argument_shape(schema):
         words.append(f"The top-level arguments of {tool} are: {shape}.")
@@ -251,14 +254,34 @@ def _shape_words(tool: str, schema: Mapping[str, Any], said: str, named: Sequenc
     return " ".join(words).strip()
 
 
+def _misfit(error: ValidationError) -> str:
+    where = ".".join(str(part) for part in error.absolute_path)
+    if error.validator == "required":
+        return f"`{where}` needs {', '.join(name for name in error.validator_value if name not in error.instance)}"
+    if error.validator == "enum":
+        return f"`{where}` must be one of {'|'.join(str(option) for option in error.validator_value)}"
+    kinds = error.validator_value
+    return f"`{where}` must be {kinds if isinstance(kinds, str) else ' or '.join(kinds)}"
+
+
 def shape_problem(tool: str, schema: Mapping[str, Any], arguments: Mapping[str, Any]) -> str | None:
     properties = schema.get("properties") if isinstance(schema, Mapping) else None
-    required = schema.get("required") if isinstance(schema, Mapping) else None
-    if not isinstance(properties, Mapping) or not isinstance(required, list):
+    if not isinstance(properties, Mapping):
         return None
-    missing = [name for name in required if isinstance(name, str) and name not in arguments]
+    required = schema.get("required")
+    missing = [name for name in required if isinstance(name, str) and name not in arguments] if isinstance(required, list) else []
     if not missing:
-        return None
+        try:
+            errors = [error for error in Draft202012Validator(schema).iter_errors(clean_arguments(schema, arguments))
+                      if error.validator in ("type", "enum", "required") and error.absolute_path]
+        except Exception:
+            return None
+        if not errors:
+            return None
+        said = f"{tool} was not called: {'; '.join(_misfit(error) for error in errors)}."
+        said = said if len(said) <= SHAPE_CHARS else said[: SHAPE_CHARS - 1] + "…"
+        named = list(dict.fromkeys(str(error.absolute_path[0]) for error in errors))[:2]
+        return _shape_words(tool, schema, said, named, unwrap=False)
     sent = [str(key)[:40] for key in list(arguments)[:12]]
     wrapped = [key for key, value in arguments.items() if key not in properties and isinstance(value, Mapping)
                and any(name in value for name in properties)]
@@ -296,9 +319,14 @@ def preview(arguments: Mapping[str, Any], limit: int = PREVIEW_CHARS) -> str:
     parts = []
     for name, value in arguments.items():
         shown = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
-        parts.append(f"{name}: {shown}")
-    line = " ".join(" ".join(parts).split())
-    line = "".join(char for char in line if char.isprintable())
+        parts.append("".join(char for char in " ".join(f"{name}: {shown}".split()) if char.isprintable()))
+    left, fitted = limit - max(len(parts) - 1, 0), {}
+    for place, index in enumerate(sorted(range(len(parts)), key=lambda index: len(parts[index]))):
+        later = len(parts) - place - 1
+        room = max(left - later * PREVIEW_PART_CHARS, left // (later + 1))
+        fitted[index] = parts[index] if len(parts[index]) <= room else parts[index][: max(room - 1, 0)] + "…"
+        left -= len(fitted[index])
+    line = " ".join(fitted[index] for index in range(len(parts)))
     return line if len(line) <= limit else line[: limit - 1] + "…"
 
 
