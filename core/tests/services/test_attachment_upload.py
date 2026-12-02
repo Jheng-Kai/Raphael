@@ -131,3 +131,22 @@ async def test_the_copy_before_stays_until_the_next_and_a_shown_name_is_never_a_
     assert first.exists() and second.name == file.stored_id
     third = Path((await store.copy_path({"id": file.stored_id, "name": "COM¹.txt"}))["path"])
     assert not first.exists() and second.exists() and third.name == file.stored_id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("names", [("f" * 32, "0" * 32), ("0" * 32, "f" * 32)])
+async def test_the_copy_before_is_told_by_its_order_never_by_a_file_time_windows_sets_in_steps(tmp_path, monkeypatch, names):
+    import os
+    import uuid
+    from pathlib import Path
+    store = AttachmentStore(tmp_path)
+    file = store.save(checked("note.txt", "text/plain", b"synthetic attachment"))
+    made = iter(names + ("1" * 32,))
+    monkeypatch.setattr(uuid, "uuid4", lambda: uuid.UUID(next(made)))
+    first = Path((await store.copy_path({"id": file.stored_id}))["path"])
+    second = Path((await store.copy_path({"id": file.stored_id}))["path"])
+    tick = first.parent.stat().st_mtime_ns
+    for folder in (first.parent, second.parent):
+        os.utime(folder, ns=(tick, tick))
+    third = Path((await store.copy_path({"id": file.stored_id}))["path"])
+    assert (first.exists(), second.exists(), third.exists()) == (False, True, True)
