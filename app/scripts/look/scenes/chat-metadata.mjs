@@ -9,7 +9,7 @@ const privateOpen = [member(1), wait(reply)];
 const picturesShown = [wait(`${owner} .attachment-thumbs > .attachment-image:last-child img[src]`)];
 const root = '[data-room-message="8202"]';
 const roomOpen = [room(1), wait(root)];
-const ownerMenu = `${owner} [data-act="more-message"]`, composerField = '.cmp-input', replacing = '.composer[data-replacing]';
+const ownerMenu = `${owner} [data-act="more-message"]`, composerField = '.cmp-input';
 const thinkingOpen = [member(1), wait(owner), wait('.tn[data-id="8201"] .live-presence')];
 const stillThinking = { ownerThinking: true };
 const stopOwn = shown => ({ chatMetadata: 'reaction', ownerThinking: true, stopShown: shown });
@@ -18,11 +18,14 @@ const stopKeys = [hover('.composer .cmp-voice'), key('Escape'), key('Escape')];
 const stopped = [waitCall('agent.history.stop'), wait('.composer[data-task-state="idle"]')];
 const takenBack = [waitCall('agent.history.stop'), waitGone('.tn[data-id="8201"]')];
 const stopSees = selector => [member(1), wait(owner), wait(selector), check('stop-before')];
-const takeBack = [check('message-edit-before'), hover(owner), click(ownerMenu), wait('#app-popover [data-pick="edit"]'), click('#app-popover [data-pick="edit"]'), wait(replacing)];
 const editField = '.tn[data-id="8201"] [data-edit-input]', pagerOf = '.tn[data-id="8201"] .msg-versions';
-const openBubble = [check('message-edit-bubble-before'), hover(owner), click(ownerMenu), wait('#app-popover [data-pick="edit"]'), click('#app-popover [data-pick="edit"]'), wait(editField)];
-const later = '.tn[data-id="8205"] .chat-message.owner-message';
+const openEditor = [hover(owner), click(ownerMenu), wait('#app-popover [data-pick="edit"]'), click('#app-popover [data-pick="edit"]'), wait(editField)];
+const openThinkingEdit = [check('message-edit-before'), ...openEditor];
+const openBubble = [check('message-edit-bubble-before'), ...openEditor];
 const editedWords = '改過的說法：請整理這份範例研究摘要，並列出三個重點。';
+const sendEdit = [type(editField, editedWords), key('Enter')];
+const editSettled = [waitGone(editField), waitGone('.tn.is-pending'), wait(`${owner} .bubble .message-text`)];
+const later = '.tn[data-id="8205"] .chat-message.owner-message';
 const ownerSkill = `${owner} [data-act="open-owner-skill"]`;
 const skillFixture = { chatMetadata: "reaction", ownerSkillLinks: true };
 export default [
@@ -30,14 +33,14 @@ export default [
     ...privateOpen, wait(ownerSkill), check("owner-skill-links")], skillFixture),
   scene("owner-skill-open", "A skill reference opens and focuses its skill in Team skills", [
     ...privateOpen, wait(ownerSkill), click(ownerSkill), wait('.skl-page [data-library-skill="715"]:focus'), check("owner-skill-open")], skillFixture),
-  scene('message-edit-open', "Choosing 編輯 on the owner's last message while its member still thinks about it takes it into the composer, words ready and the caret after them; its bubble leaves the thread, the member's line stays", [...thinkingOpen, ...takeBack, check('message-edit-open'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'short', ...stillThinking}),
-  scene('message-edit-long', "A long message of several lines goes into the composer whole, which grows with the words", [...thinkingOpen, ...takeBack, check('message-edit-open'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'long', ...stillThinking}),
-  scene('message-edit-armed', 'Changed words need Escape twice: the first arms the cancel (Esc) and says so, the edit stays and the bubble stays away', [...thinkingOpen, ...takeBack, type(composerField, '改到一半的字'), key('Escape'), check('message-edit-armed')], {chatMetadata:'reaction', ownerEdit:'short', ...stillThinking}),
-  scene('message-edit-cancelled', 'Escape on the words as 編輯 gave them gives the edit up at once: the message and its picture are back where they were, the composer is empty', [...thinkingOpen, wait(`${owner} .attachment-picture img`), ...takeBack, wait('.composer .cmp-chip img.cmp-thumb[src]'), key('Escape'), waitGone(replacing), wait(`${owner} .attachment-picture img`), check('message-edit-cancelled'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'short', ownerPicture:true, ...stillThinking}),
-  scene('message-edit-sent', 'Enter sends the edited words from the composer with the call that names the message it replaces, and the edited message stands in its bubble, in its place', [...thinkingOpen, ...takeBack, type(composerField, editedWords), key('Enter'), waitGone('.tn.is-pending'), wait('.thread .owner-message .bubble'), check('message-edit-sent'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'short', ...stillThinking}),
-  scene('message-edit-placed', 'An edit stands where its message stood, with the routine turns after it: on its way, written by the core, and answered', [...thinkingOpen, ...takeBack, type(composerField, editedWords), key('Enter'), wait('.thread > .tn.is-pending'), check('message-edit-pending'), lookCall('writeEdit'), wait('.thread > .tn[data-id="8201"][data-status="running"]'), check('message-edit-written'), lookCall('answerEdit'), wait('.thread > .tn[data-id="8201"][data-status="done"]'), check('message-edit-answered'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'placed', ...stillThinking}),
-  scene('message-edit-draft', "Words being written before 編輯 wait while the message is in the composer, and are in the composer again when the edit is given up: the message is back in the thread, once", [...thinkingOpen, type(composerField, '寫到一半的新問題'), ...takeBack, check('message-edit-draft-held'), key('Escape'), waitGone(replacing), wait(`${owner} .bubble`), check('message-edit-draft-back'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'short', ...stillThinking}),
-  scene('message-edit-draft-sent', "Words being written before 編輯 are in the composer again once the edit is sent, and the edited message stands once in its place", [...thinkingOpen, type(composerField, '寫到一半的新問題'), ...takeBack, type(composerField, editedWords), key('Enter'), waitGone('.tn.is-pending'), wait('.thread .owner-message .bubble'), check('message-edit-draft-sent'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'short', ...stillThinking}),
+  scene('message-edit-open', "編輯 opens the owner's last message in its bubble with the caret after its words while the member keeps working", [...thinkingOpen, ...openThinkingEdit, check('message-edit-open'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'short', ...stillThinking}),
+  scene('message-edit-long', "A long message's editor grows to show its lines in the bubble", [...thinkingOpen, ...openThinkingEdit, check('message-edit-long'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'long', ...stillThinking}),
+  scene('message-edit-armed', "The first Escape after changing words arms the bubble's 取消 and leaves the edit focused", [...thinkingOpen, ...openThinkingEdit, type(editField, '改到一半的字'), key('Escape'), check('message-edit-armed')], {chatMetadata:'reaction', ownerEdit:'short', ...stillThinking}),
+  scene('message-edit-cancelled', "Escape on the original words closes the editor and restores the bubble and its picture to their original size and position", [...thinkingOpen, wait(`${owner} .attachment-picture img`), ...openThinkingEdit, key('Escape'), ...editSettled, check('message-edit-cancelled'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'short', ownerPicture:true, ...stillThinking}),
+  scene('message-edit-sent', "Enter in the bubble sends one replacement, which stands in the original message's place", [...thinkingOpen, ...openThinkingEdit, ...sendEdit, ...editSettled, check('message-edit-sent'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'short', ...stillThinking}),
+  scene('message-edit-placed', 'An edit typed in the bubble stands before the later routine turns while pending, written and answered', [...thinkingOpen, ...openThinkingEdit, ...sendEdit, wait('.thread > .tn.is-pending'), check('message-edit-pending'), lookCall('writeEdit'), wait('.thread > .tn[data-id="8201"][data-status="running"]'), check('message-edit-written'), lookCall('answerEdit'), wait('.thread > .tn[data-id="8201"][data-status="done"]'), check('message-edit-answered'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'placed', ...stillThinking}),
+  scene('message-edit-draft', "The composer keeps its draft while the bubble editor is open and after Escape closes it", [...thinkingOpen, type(composerField, '寫到一半的新問題'), ...openThinkingEdit, check('message-edit-draft-held'), key('Escape'), ...editSettled, check('message-edit-draft-back'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'short', ...stillThinking}),
+  scene('message-edit-draft-sent', "The composer keeps its draft when Enter sends the edit from the bubble", [...thinkingOpen, type(composerField, '寫到一半的新問題'), ...openThinkingEdit, ...sendEdit, ...editSettled, check('message-edit-draft-sent'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'short', ...stillThinking}),
   scene('message-edit-bubble-open', "編輯 on a message its member answered makes the message's own bubble the editor where it stands: its colour and shape, the words ready, 取消 and 送出 inside it, the composer untouched", [...privateOpen, ...openBubble, check('message-edit-bubble-open'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'short'}),
   scene('message-edit-version-answering', "Enter sends the edit as the message's second version: it stands where the message stood with ‹ 2/2 › under it, and the member answers it anew", [...privateOpen, ...openBubble, type(editField, editedWords), key('Enter'), wait(`.tn[data-id="8201"][data-status="running"] .msg-versions`), check('message-edit-version-answering'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'answering'}),
   scene('message-edit-version-earlier', "‹ under an edited message shows its first version and what the member answered it with, read only, at 1/2", [...privateOpen, wait(pagerOf), click(`${pagerOf} [data-act="version-previous"]`), wait(`${pagerOf}[data-version="1"]`), check('message-edit-version-earlier'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerVersions:true}),
@@ -57,19 +60,19 @@ export default [
     ...Array.from({ length: 12 }, (_, i) => dropFile('.composer', `畫面-${i + 1}.png`, { fill: `hsl(${i * 30}, 50%, 42%)`, label: String(i + 1) })),
     wait('.composer .cmp-chip:nth-child(12) img.cmp-thumb[src]'), check('composer-pictures-start'),
     { action: 'wheel', selector: '.composer .cmp-file', deltaY: 2400 }, check('composer-pictures-end'), hover('.ra-scroll')]),
-  scene('stop-after-thinking', "Stop after the member showed a thinking line only stops it: the message and the line stay as they were, nothing says it was cancelled, and the composer stays empty", [
-    ...stopSees('.tn[data-id="8201"] .live-presence'), ...stopPress, ...stopped, check('stop-keeps-reply'), hover('.ra-scroll')], stopOwn('thinking')),
+  scene('stop-after-thinking', "Stop after a thinking line takes the owner's message back into the composer and removes its turn quietly", [
+    ...stopSees('.tn[data-id="8201"] .live-presence'), ...stopPress, ...takenBack, check('stop-takes-back'), hover('.ra-scroll')], stopOwn('thinking')),
   scene('stop-after-words-esc', "Escape twice after the member said something is the same Stop: the words and the message stay, no cancel word, and nothing is taken back", [
     ...stopSees('.tn[data-id="8201"] [data-reply] .message-text'), ...stopKeys, ...stopped, check('stop-keeps-reply'), hover('.ra-scroll')], stopOwn('words')),
-  scene('stop-after-step', "Stop after the member took a step only stops it: the step line and the message stay, and no word of the stop follows", [
-    ...stopSees('.tn[data-id="8201"] .live-presence'), ...stopPress, ...stopped, check('stop-keeps-reply'), hover('.ra-scroll')], stopOwn('step')),
+  scene('stop-after-step', "Stop after a tool step takes the owner's message back into the composer and removes its turn quietly", [
+    ...stopSees('.tn[data-id="8201"] .live-presence'), ...stopPress, ...takenBack, check('stop-takes-back'), hover('.ra-scroll')], stopOwn('step')),
   scene('stop-closes-card', "Stop at a permission question closes its card, which leaves the conversation with no word of the stop, and the message stays", [
     ...stopSees('.tn[data-id="8201"] [data-permission-card]'), ...stopKeys, waitCall('agent.history.stop'), waitGone('.tn[data-id="8201"] [data-permission-card]'), check('stop-closes-card'), hover('.ra-scroll')], stopOwn('card')),
   scene('stop-before-anything', "Stop before the member showed anything takes the message back: its bubble leaves the thread and its words are in the composer", [
     ...stopSees('.tn[data-id="8201"] .live-presence'), ...stopPress, ...takenBack, check('stop-takes-back'), hover('.ra-scroll')], stopOwn('nothing')),
   scene('stop-before-anything-esc', "Escape twice before the member showed anything takes the message back the same way", [
     ...stopSees('.tn[data-id="8201"] .live-presence'), ...stopKeys, ...takenBack, check('stop-takes-back'), hover('.ra-scroll')], stopOwn('nothing')),
-  scene('message-edit-picture', "A message with a picture, taken back with 編輯: the picture is a chip with its thumbnail in the composer beside the words, and bubble and picture leave the thread; before it, the message's actions stand beside its bubble", [...thinkingOpen, wait(`${owner} .attachment-picture img`), check('owner-picture-actions'), ...takeBack, wait('.composer .cmp-chip img.cmp-thumb[src]'), check('message-edit-open'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'short', ownerPicture:true, ...stillThinking}),
+  scene('message-edit-picture', "The picture keeps its size above the bubble editor, and the sent message's actions sit beside its bubble", [...thinkingOpen, wait(`${owner} .attachment-picture img`), check('owner-picture-actions'), ...openThinkingEdit, check('message-edit-open'), hover('.ra-scroll')], {chatMetadata:'reaction', ownerEdit:'short', ownerPicture:true, ...stillThinking}),
   scene('reaction-picker', "A right click on a reply opens its menu with the five quick reactions in one compact row", [...privateOpen, ...reactMenu, check('reaction-picker')], {chatMetadata:'reaction'}),
   scene('message-hugs-bubble', 'A long reply is only as wide as its bubble and actions: the room beside it answers neither the pointer nor a right click', [...privateOpen, hover(reply), check('message-hugs-bubble'), hover('.composer')], {chatMetadata:'long'}),
   scene('reaction-row',"Saved owner reactions sit on their bubble's corner and add no height", [...privateOpen, check('reaction-row'), check('reaction-layout-rest'), hover(reply), check('reaction-layout-hover'), hover('.composer')], {chatMetadata:'reaction'}),

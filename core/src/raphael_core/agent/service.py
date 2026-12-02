@@ -5893,7 +5893,7 @@ class AgentService:
             turn = self._history.get(turn_id)
             if turn is not None and (turn.text.strip() or (turn.detail or "").strip()) and turn.status != "running":
                 return False
-        if self._history.shown(turn_id, before):
+        if self._history.answered(turn_id, before[0] if before is not None else None):
             return False
         if before is None and (turn := self._history.get(turn_id)) is not None:
             view = self._turn_views([turn])[0]

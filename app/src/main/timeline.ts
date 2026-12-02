@@ -31,7 +31,7 @@ import { fileLinkStamp, linkedText, messageHTML, ownerMessageHTML, replyContentH
 import type { MentionTarget } from "./mention-text";
 import { quoteHTML } from "./message-quote";
 import { mediaPicture, mediaVideo } from "./picture-message";
-import { earlierVersion, ownerEditOf, ownerEditorHTML, versionPagerHTML, type OwnerEditing } from "./message-edit";
+import { answeredTurn, earlierVersion, ownerEditable, ownerEditorHTML, versionPagerHTML, type OwnerEditing } from "./message-edit";
 import { formatUsd } from "./format";
 import { formatPerMtok } from "./pricing";
 import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
@@ -254,7 +254,6 @@ export interface TimelineState {
   ended: Set<number>;
   nowMs: number;
   expandedMessages: Set<string>;
-  editingTurnId: number | null;
   bubbleEditing?: OwnerEditing | null;
   files?: KnownFiles;
 }
@@ -271,7 +270,6 @@ export const emptyTimelineState = (): TimelineState => ({
   ended: new Set(),
   nowMs: Date.now(),
   expandedMessages: new Set(),
-  editingTurnId: null,
   bubbleEditing: null,
 });
 
@@ -1013,6 +1011,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const part = look.part, first = part?.from === undefined && part?.owner !== "answer", ends = part?.until === undefined;
   const queued = turn.status === "queued" && !earlierVersion(turn);
   const cancellable = live || turn.status === "confirm" || turn.task?.state === "waiting";
+  const takesBack = cancellable && !answeredTurn(turn);
   const secretCancel = asked && !queued && !earlierVersion(turn) && !!turn.session_id &&
     !!turn.secrets?.some(card => secretNeedsInput(card) && (card.key || cancellable));
   const line = (classes: string, body: string): string => `<li class="tn${classes}" data-id="${id}" data-status="${esc(turn.status)}"${live && part?.owner !== "question" ? ' data-live="true"' : ""}` +
@@ -1020,16 +1019,14 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const head = !first ? "" :
     (resumed ? resumedLineHTML(turn) + secretResumedLineHTML(turn) : "") +
     (delegatedTurn(turn) && turn.question.trim() ? receivedLineHTML(turn, look) : "") +
-    (asked && state.editingTurnId === turn.id
-      ? ""
-      : asked && state.bubbleEditing?.turnId === turn.id && !earlierVersion(turn)
+    (asked && state.bubbleEditing?.turnId === turn.id && !earlierVersion(turn)
       ? `<div class="me"><div class="chat-message owner-message is-editing" data-message="question" data-msg-editor>${ownerEditorHTML(state.bubbleEditing, filesHTML(turn.attachments), turn.quote ? quoteHTML(turn.quote, true) : "")}${heldActionsHTML(turn.created_at_ms)}</div></div>`
       : asked
       ? `<div class="me">` +
         `<div class="chat-message owner-message${state.expandedMessages.has(`${id}:question`) ? " is-expanded" : ""}" data-message="question" data-expandable="true">` +
         withReactions(bubbleHTML(said ? ownerMessageHTML(turn.question.trim(), query, look.mentions ?? [], look.skills) : "", turn.attachments, turn.quote, messageExpandHTML(turn.question, state.expandedMessages.has(`${id}:question`)), queued ? queuedActionsHTML() : ""), turn.reactions?.owner) +
         (earlierVersion(turn) ? messageActionsHTML(turn.created_at_ms, false, undefined, false)
-          : messageActionsHTML(turn.created_at_ms, false, !queued && !secretCancel && cancellable ? "cancel" : "own", true, "", ownerEditOf(turn, true) !== null)) +
+          : messageActionsHTML(turn.created_at_ms, false, !queued && !secretCancel && takesBack ? "cancel" : "own", true, "", ownerEditable(turn, true))) +
         versionPagerHTML(turn) + `</div>` +
         `</div>`
       : "") +
