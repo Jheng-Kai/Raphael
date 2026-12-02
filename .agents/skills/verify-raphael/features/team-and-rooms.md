@@ -58,7 +58,7 @@ No screen changes.
 Without these a long meeting fails for length again and again and nothing stops it. R-ROOM-10 to R-ROOM-13, R-MEM-11. No screen changes: the one new line is the existing close-out
 bubble (`kind: wrapup`) in the chief's name, the only words a failure puts in the room.
 
-- What a reply is given of the discussion follows the model's window (`fresh_budget`) as well as `ROOM_CONTEXT_CHARS`.
+- What a reply is given of the discussion follows the model's window (`fresh_budget` of `effective_window`, R-CONTEXT-07) as well as `ROOM_CONTEXT_CHARS`.
   A message that must be there and alone outgrows the window is left out and says how long it was.
 - `RoomExchanges.breaker` reads the thread's replies since the owner last wrote: 3 failures in a row of one cause
   (overflow, provider, refused hand-offs) stop the room (`reason: circuit_open`) and `RoomsService._breaker_notice`

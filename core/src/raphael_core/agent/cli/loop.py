@@ -27,6 +27,8 @@ from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, 
 from ...worker.makeup import prompt_parts
 from ...brain.reasoning import split_notes, split_reasoning
 from ...brain.textnorm import public_line
+from ...brain.windows import known_window, remember
+from ...memory.terms import estimate_tokens
 from ...conversation_language import in_language
 from ...ui_languages import LANGUAGE_NAMES, fixed_language
 from ..narration import CLI_PROGRESS_RULES
@@ -35,8 +37,7 @@ from ..persona import phrase
 from ..policy import CONFIRM_TIMEOUT_S, EXPIRED_NOTE
 from .discovery import NAMES, brain_ref, brain_effort
 from .drivers import Driver
-from .context import (KNOWN_CONTEXT_TOKENS, context_tokens, fresh_user, line_hashes, resumed_user,
-                      should_compact)
+from .context import context_tokens, fresh_user, line_hashes, resumed_user, should_compact
 from .process import secure_directory
 from .native_diagnostics import capture as native_capture
 from . import records
@@ -809,11 +810,6 @@ class CliLoop:
         request = "\n\n".join([base, *owner_messages])
         return request + "\n\n" + RECOVER + "\n" + self._recovery_block()
 
-    def _known_window(self):
-        reported = getattr(self.brains, "context_windows", None)
-        return ((reported.get(self.model.partition("?")[0]) if isinstance(reported, dict) else None)
-                or KNOWN_CONTEXT_TOKENS.get((brain_ref(self.model) or ("",))[0]))
-
     def _fresh_user(self):
         window = next((value for value in (self._usage.get("context_window"), self._context_state.get("window"), self._context_window)
                        if type(value) is int and value > 0), None)
@@ -823,7 +819,7 @@ class CliLoop:
             RECOVER, self._recovery_block(8000), turns=self.context_turns,
             summary=self.context_summary, sections=self.context_sections,
             owner_words=self.context_owner_words, current_user=self.resume_user,
-            window=window, reserve=len(self.system.encode("utf-8")))
+            window=window, reserve=estimate_tokens(self.system))
         self._fresh_sections = {name: text for name, text in self.context_sections.items() if text and text in user}
         return user
 
@@ -840,7 +836,7 @@ class CliLoop:
         state = {"turn": max([self.turn_id or 0, *(identifier for identifier, _ in self.context_turns)]),
                  "sections": {name: line_hashes(text) for name, text in getattr(self, "_fresh_sections", self.context_sections).items()},
                  "tokens": context_tokens(self._usage),
-                 "estimated_tokens": self._context_state.get("estimated_tokens", 0) + len(self._submitted_user.encode("utf-8")),
+                 "estimated_tokens": self._context_state.get("estimated_tokens", 0) + estimate_tokens(self._submitted_user),
                  "window": self._usage.get("context_window") or self._context_state.get("window") or self._context_window}
         if marks := self._usage_marks.get(self._session) or self._context_state.get("model_usage"):
             state["model_usage"] = marks
@@ -938,7 +934,7 @@ class CliLoop:
                                                      summary=self.context_summary, summary_through_turn_id=self.context_summary_through)
                     self._submitted_user = self.user
                     self._turn_user = self.user
-                    self._context_window = self._context_window or self._known_window()
+                    self._context_window = self._context_window or known_window(self.model)
                     if should_compact(self._context_state, self.system, self.user, window=self._context_window):
                         self._forget_session()
                         self._session = None
@@ -1089,7 +1085,7 @@ class CliLoop:
         sent = [{"role": "system", "content": self.system}, {"role": "user", "content": self._submitted_user},
                 *(message for message in self.tool_messages if message.get("role") in ("assistant", "tool"))]
         return prompt_parts(sent, self.tools, sections={"memory": self.context_sections.get("Memory", "")},
-                            connected=self.connected(), harness=True, earlier=earlier // 4 if type(earlier) is int else 0)
+                            connected=self.connected(), harness=True, earlier=earlier if type(earlier) is int else 0)
 
     def _heard_request(self, data):
         key = data.get("id") if isinstance(data, dict) else None
@@ -1285,10 +1281,7 @@ class CliLoop:
                     self._heard_request(event.data)
                 elif event.kind == "usage":
                     self._usage = event.data
-                    window = event.data.get("context_window") if isinstance(event.data, dict) else None
-                    reported = getattr(self.brains, "context_windows", None)
-                    if isinstance(reported, dict) and type(window) is int and window > 0:
-                        reported[self.model.partition("?")[0]] = window
+                    remember(self.model, event.data.get("context_window") if isinstance(event.data, dict) else None)
                     if name in ("codex", "gemini") and isinstance(event.data, dict):
                         self._cli_request(event.data)
                 elif event.kind == "tool_end":

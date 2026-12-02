@@ -22,8 +22,7 @@ import httpx
 from ..background.brief import background_block, background_line
 from ..background.tasks import Refused
 from ..background.snapshot import FIND, MCP, NOTHING_FITS, USE, USE_REFUSALS, USE_TOOL, take_snapshot
-from ..brain.catalog import CatalogEntry, LLM, context_window, find
-from ..brain.pricing import builtin_catalog
+from ..brain.catalog import CatalogEntry, LLM, find
 from ..brain.reasoning import split_notes
 from ..brain.model_ref import split_api_ref
 from ..clock import wall_clock_ms
@@ -41,8 +40,8 @@ from ..conversation_language import chat_language, detect_language
 from ..brain.spend import SpendTracker
 from ..protocol import INVALID_PARAMS, RpcError, invalid_params
 from ..router import Router as RpcRouter
-from ..memory.conversation import DEFAULT_CONTEXT_WINDOW, Conversation, asks_to_remember
-from ..memory.compression import threshold_tokens
+from ..memory.conversation import Conversation, asks_to_remember
+from ..brain.windows import effective_window, known_window, threshold_tokens
 from ..memory.terms import estimate_tokens
 from ..memory.store import MemorySnapshot
 from ..memory.growth import TOOLS as GROWTH_TOOLS, WRITE_TOOLS as GROWTH_WRITES
@@ -58,7 +57,6 @@ from ..services.video import is_video, place_videos, video_notes
 from ..services.urls import urls_in
 from ..services.urls import SeenUrls
 from ..messaging.words import compose
-from ..worker.context import OUTPUT_RESERVE
 from ..worker.loop import ESCALATION, Stop, ToolOutcome, WAITING, result_text
 from ..worker.tool_results import ResultClass
 from .effects import Effect, EffectReceipts, builtin_writes, replay_arguments, tool_deadline
@@ -1788,7 +1786,7 @@ class AgentService:
         began = time.perf_counter()
         ledger = Ledger(self._spend)
         ledger.job, ledger.member_id = "chat", ask.speaker.id
-        ledger.conversation_id, ledger.turn_id, ledger.window_of = ask.conversation_id, ask.turn_id, self._window_of
+        ledger.conversation_id, ledger.turn_id = ask.conversation_id, ask.turn_id
         ask.ledger = ledger
         if not ask.text.strip():
             return self._finish(ask, "unclear", "negative", phrase(ask.language, "unclear"), ledger)
@@ -2322,7 +2320,7 @@ class AgentService:
         turns = context.turns
         summary = history[:int(bool(context.summary))]
         turn_history = history[len(summary):]
-        limit = threshold_tokens(loop.context_window, min(loop.max_tokens, OUTPUT_RESERVE), cap=0)
+        limit = threshold_tokens(loop.context_window)
         used = estimate_tokens(loop.system) + estimate_tokens(user) + estimate_tokens(json.dumps(loop.tools))
         left = limit - used - sum(estimate_tokens(text) + 4 for text in history)
         saved = {}
@@ -2930,7 +2928,7 @@ class AgentService:
                 loop.connected = connected
             else:
                 loop = NarratedLoop(client=self._client, reasoning_effort=self._effort(settings), owner_language=self._words_language(ask),
-                                    context_window=context_window(self._tool_support._catalog() or builtin_catalog(), settings.model), **common)
+                                    context_window=known_window(settings.model), **common)
                 loop.cache_session = f"raphael-{ask.speaker.id}-{ask.conversation_id}"
                 loop.cache_ttl = "1h"
                 loop.sections = {"memory": memory_files(memory) if memory is not None else "",
@@ -4786,11 +4784,7 @@ class AgentService:
 
     def _memory_context(self, speaker, conversation_id, *, quick=False, omit_cards=()):
         conversation = self._conversation_of(speaker.id, conversation_id)
-        model = self._read_settings(speaker, quick=quick).model
-        catalog = self._tool_support._catalog() or []
-        conversation.context_window = context_window(catalog, model) or DEFAULT_CONTEXT_WINDOW
-        entry = find(catalog, LLM, model)
-        conversation.max_output_tokens = getattr(entry, "max_output_tokens", None) or 0
+        conversation.context_window = effective_window(self._read_settings(speaker, quick=quick).model)
         if self._memory is not None:
             self._memory.configure_conversation(conversation)
             conversation._client = self._memory._brain(speaker.id)
@@ -6732,9 +6726,6 @@ class AgentService:
                 trace.trace_logged = True
             self._latency_traces.pop(turn_id, None)
         return reply
-
-    def _window_of(self, model: str | None) -> int | None:
-        return context_window(builtin_catalog(), model) if model else None
 
     def _record(
         self,

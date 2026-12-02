@@ -45,6 +45,13 @@ test("cancel and Escape discard drafts; install and connection buttons perform r
   click('[data-dlg="sources"]'); expect(sources).toHaveBeenCalledOnce(); picker.open();
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); expect(picker.isOpen).toBe(false);
 });
+test("a subscription model shows the window its CLI reported", () => {
+  const reported = clis.map((cli) => cli.id === "codex" ? { ...cli, models: [{ ...cli.models[0]!, context_length: 400_000 }] } : cli);
+  const slot = document.createElement("div"); document.body.append(slot);
+  picker = mountModelPicker(slot, { role: "answer", catalog: null, clis: reported, current: "cli:codex:luna", label: "Answer", onChoose: vi.fn(), onSources: vi.fn(), onCliAction: vi.fn() });
+  picker.open(); click('[data-source="cli:codex"]');
+  expect(document.querySelector('[data-model="cli:codex:luna"] .mc-description')?.textContent).toContain("400K");
+});
 test("the chooser's button to connect another source says so", () => {
   mount();
   expect(document.querySelector('[data-dlg="sources"]')!.textContent).toBe("連接其他來源");

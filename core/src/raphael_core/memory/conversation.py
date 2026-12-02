@@ -15,17 +15,17 @@ from ..agent.steps import Step
 from ..brain.openrouter import OpenRouterError
 from ..brain.providers.base import ModelProvider
 from ..brain.providers.registry import for_purpose
+from ..brain.settings import DEFAULTS
+from ..brain.windows import effective_window, threshold_tokens
 from ..clock import wall_clock_ms
 from ..worker.context import is_context_overflow
 from ..worker.makeup import text_parts
 from .terms import estimate_tokens
-from .compression import DEFAULT_THRESHOLD_CAP, PROTECT_LAST_MESSAGES, message_count, summary_budget, threshold_tokens
+from .compression import PROTECT_LAST_MESSAGES, message_count, summary_budget
 
 logger = logging.getLogger(__name__)
 
-FOLD_AT_TOKENS = DEFAULT_THRESHOLD_CAP
-FOLD_AT_TURNS = 30
-KEEP_TOKENS = int(DEFAULT_THRESHOLD_CAP * .20)
+THRESHOLD_CAP = DEFAULTS["memory_threshold_tokens_cap"]
 KEEP_TURNS = PROTECT_LAST_MESSAGES // 2
 KEEP_OWNER_TURNS = 4
 SUMMARY_MAX_TOKENS = 10_000
@@ -35,7 +35,6 @@ FOLD_PAUSES_S = (60.0, 300.0, 900.0)
 FOLD_TIMEOUT_S = 150.0
 FOLD_MAX_TOKENS = 10_200
 SUMMARY_PURPOSE = "memory"
-DEFAULT_CONTEXT_WINDOW = 32_000
 KEEP_START_TURNS = 2
 OVERFLOW_SHARES = (.5, .25, .1)
 FOLD_FALLBACK_AFTER = len(FOLD_PAUSES_S)
@@ -191,13 +190,13 @@ class Context:
 
 def plan_fold(
     turns: Sequence[Turn], protected: set[int], *, context_window: int | None = None,
-    max_output: int = 0, threshold_cap: int = DEFAULT_THRESHOLD_CAP, summary_tokens: int = 0,
+    threshold_cap: int = THRESHOLD_CAP, summary_tokens: int = 0,
 ) -> tuple[list[Turn], int] | None:
     readable = [turn for turn in turns if is_readable(turn)]
     total = sum(_turn_tokens(turn) for turn in readable)
-    threshold = threshold_tokens(context_window or DEFAULT_CONTEXT_WINDOW, max_output, threshold_cap)
+    threshold = threshold_tokens(context_window, threshold_cap)
     total += summary_tokens
-    if total <= threshold:
+    if total < threshold:
         return None
     kept, kept_tokens, messages = 0, 0, 0
     tail_budget = int(threshold * .20)
@@ -246,11 +245,10 @@ class Conversation:
         self._failures = 0
         self._paused_until = 0.0
         self._clears = 0
-        self.context_window = DEFAULT_CONTEXT_WINDOW
-        self.max_output_tokens = 0
-        self.threshold_cap = DEFAULT_THRESHOLD_CAP
+        self.context_window: int | None = None
+        self.threshold_cap = THRESHOLD_CAP
         self.summary_model: Callable[[str], str] = lambda model: model
-        self.summary_window: Callable[[str], int] = lambda model: DEFAULT_CONTEXT_WINDOW
+        self.summary_window: Callable[[str], int] = effective_window
         self.changes: Callable[[Step], bool] | None = None
 
     def _conversation_id(self):
@@ -336,7 +334,7 @@ class Conversation:
             return Context("", [])
         shown: list[Turn] = []
         tokens = sum(_turn_tokens(turn) for turn in start) + estimate_tokens(summary.text)
-        budget = threshold_tokens(context_window or self.context_window, self.max_output_tokens, self.threshold_cap)
+        budget = threshold_tokens(context_window or self.context_window, self.threshold_cap)
         protected = self.protected(answered)
         tail_messages = 0
         for turn in reversed(tail):
@@ -412,8 +410,7 @@ class Conversation:
         all_turns = self._read()
         foldable = all_turns[KEEP_START_TURNS:]
         turns = self._worked([turn for turn in foldable if (turn.id or 0) > summary.through_turn_id])
-        due = plan_fold(turns, self.protected(turns), context_window=self.context_window,
-                        max_output=self.max_output_tokens, threshold_cap=self.threshold_cap,
+        due = plan_fold(turns, self.protected(turns), context_window=self.context_window, threshold_cap=self.threshold_cap,
                         summary_tokens=estimate_tokens(summary.text) + sum(_turn_tokens(turn) for turn in all_turns[:KEEP_START_TURNS] if is_readable(turn)))
         source_from = summary.source_from_turn_id or (foldable[0].id if foldable else 0)
         return due, source_from or 0
@@ -501,7 +498,7 @@ class Conversation:
         window = max(1, self.summary_window(selected_model))
         start = self._worked([turn for turn in self._read() if is_readable(turn)][:KEEP_START_TURNS])
         opening = '\n'.join(token_prefix(f'[{turn_time(turn.created_at_ms)}]\n{turn_text(turn, detail=True)}', 2000) for turn in start)
-        available = min(DEFAULT_CONTEXT_WINDOW, window) - estimate_tokens(summary.text) - estimate_tokens(opening) - 1400
+        available = window - estimate_tokens(summary.text) - estimate_tokens(opening) - 1400
         input_budget = min(FOLD_INPUT_TOKENS, max(1, min(available - 2000, int(available / 1.2))))
         completion = None
         error: BaseException | None = None

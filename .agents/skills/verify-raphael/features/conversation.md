@@ -2036,16 +2036,17 @@ wiring and recall order in `core/tests/agent/test_memory_turns.py`.
 ## A long job's context, inside one run
 
 API brains only: a turn and a background task keep every tool result while the
-provider's real usage stays under the trigger (at most 75% of the window, 50%
-from 512K, with room for a reply and the next ordinary tool result).
+provider's real usage stays under the trigger (75% of the window less the reply
+reserve, 50% from 512K, with room for a reply and the next ordinary tool result;
+the one rule of R-CONTEXT-07).
 With a known window, the worker checks each request, caps its reply to the space
 left, and reports the context limit when the input cannot fit. Dense JSON uses
 2.5 characters per token and 2% of the window covers remaining estimate error.
 Opaque native reasoning payloads count at six characters a token, the rate of
 encrypted text, since a continuation replays them as input. Continuations calculate
 reply room from provider usage and the estimated change since that request.
-With an unknown window, 32K guides compaction and the provider gets the usual
-reply budget (R-CONTEXT-01).
+With an unknown window, the one default (128K) guides compaction and the provider
+gets the usual reply budget (R-CONTEXT-01).
 Old read-only results can be shortened or deduplicated even when they contain
 structured task fields. The shortened result retains those fields and still
 marks failed and refused calls. On overflow, an unread read-only result keeps
@@ -2079,10 +2080,32 @@ continuations preserve the preceding prompt bytes through the last tool result
 (R-CACHE-03). When a checkpoint rewrites the history, older surviving rounds
 keep ordinary calls and results without native reasoning. Desktop runs carry
 both forms of native output and shorten earlier rounds only under context
-pressure, against the model's listed window (32K when unlisted). Anthropic budgets thinking in addition to its reply
+pressure, against the model's window from the live catalog (the one default when unlisted). Anthropic budgets thinking in addition to its reply
 within the available window (R-CONTEXT-04). The ChatGPT plan's stream contracts
 are in `core/tests/brain/test_chatgpt.py`. Provider acceptance requires a real
 long round.
+
+## One window and one compaction rule (R-CONTEXT-07)
+
+`core/src/raphael_core/brain/windows.py` gives every brain its window, API model and coding CLI alike:
+`known_window` is a window reported for that model id (a CLI's `context_window` in its usage event, kept by
+`remember`; an overflow error that names the window, from `agent/narration.py` and `background/run.py`), then the
+live catalog the app registers at start (`use_catalog(Brain.known_models)` in `app.py`: the OpenRouter list and each
+provider's model list, the built-in table without it), else nothing; `effective_window` adds the one default of
+128K. 128K is the smallest window of today's mainstream hosted models, a smaller model names its window in its
+overflow error and is remembered from then on, and the owner's 24K fold cap keeps the conversation history small
+either way. No CLI or vendor has a number of its own. `threshold_tokens` (75% of the window less `reply_reserve`,
+50% from 512K) starts the conversation fold (`memory/conversation.py`, under the owner's
+`memory_threshold_tokens_cap`), the in-turn `ContextKeeper` (`worker/context.py`, also bounded by the input limit
+less the next result) and the CLI session reset (`agent/cli/context.py` `should_compact`), all in tokens from
+`memory/terms.estimate_tokens`. `fresh_budget` gives a fresh CLI prompt that threshold less the system prompt for its
+mandatory part and half of that for the whole message. The summariser, rooms, a memory pass, background tasks,
+desktop runs and the `Ledger` (usage records) ask the same functions. `CliBrains._one` puts a reported window on its
+model row as `context_length`, and `cliModels` (`app/src/main/cli-brains.ts`) keeps it so the chooser shows it
+(`400K`). A session saved before this change counted its estimate in bytes, so it may renew once early.
+Contracts: `core/tests/brain/test_windows.py`, `core/tests/agent/test_cli_context.py`,
+`core/tests/computer/test_cache_session.py`, `core/tests/memory/test_length_is_no_error.py`,
+`app/src/main/cli-brains.test.ts`, `app/src/main/model-picker-cli.test.ts`.
 
 ## The one conversation and scroll fade
 
@@ -3762,8 +3785,8 @@ Window: conversation.ts visibleTurn shows a turn that only carries pairings or t
 
 ## Memory standard (core)
 
-R-MEM-01..04 / R-OWNER-02: compression uses the model's effective input window, 75% below
-512K and 50% otherwise, with its 64K floor/85% rule. Owner-only settings:
+R-MEM-01..04 / R-OWNER-02: compression folds at the one threshold of R-CONTEXT-07, 75% of the
+window less the reply reserve below 512K and 50% otherwise. Owner-only settings:
 memory_threshold_tokens_cap=24000 (0 disables the cap), memory_max_unused_days=90
 (0 disables unused-entry expiry). The first three messages are protected by retaining
 the first two complete turns; retain the latest 20 messages and a 20% token tail,

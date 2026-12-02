@@ -3,9 +3,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from raphael_core.agent.cli.context import (CONTEXT_HEADROOM, DEFAULT_CONTEXT_TOKENS, FRESH_CONTEXT_SHARE, OWNER_WORDS_BYTES, context_tokens,
-                                            fresh_budget, fresh_user, line_hashes, resumed_user, section_delta)
+from raphael_core.agent.cli.context import (OWNER_WORDS_TOKENS, context_tokens, fresh_user, line_hashes, resumed_user,
+                                            section_delta, should_compact)
+from raphael_core.brain.windows import DEFAULT_WINDOW, effective_window, fresh_budget, threshold_tokens
 from raphael_core.memory.compression import FRESH_CONTEXT_CHARS
+from raphael_core.memory.terms import estimate_tokens
 from raphael_core.agent.cli.discovery import CliBrains
 from raphael_core.agent.cli.drivers import Driver, Event
 from raphael_core.agent.cli.loop import CliLoop, RECOVER, Sessions
@@ -45,12 +47,12 @@ def test_fresh_context_keeps_question_and_file_names_before_a_12k_tail():
     files = [SimpleNamespace(name="outline.pdf", mime="application/pdf"),
              SimpleNamespace(name="diagram.png", mime="image/png")]
     prompt = fresh_user(owner, files, ["Use the second version."], RECOVER, "Saved receipt 17.",
-        turns=[(1, "Old context. " * 2000), (2, "Most recent context.")],
+        turns=[(1, "Old context. " * 20_000), (2, "Most recent context.")],
         sections={"Memory": "tail" * 3000})
     assert prompt.startswith(f"<question>\n{owner}\n</question>")
     assert all(text in prompt for text in ("outline.pdf", "diagram.png", "Use the second version.",
-                                          RECOVER, "Saved receipt 17.", "Most recent context."))
-    assert len(prompt) <= FRESH_CONTEXT_CHARS
+                                          RECOVER, "Saved receipt 17.", "Most recent context.", "tail" * 3000))
+    assert "Old context." not in prompt and estimate_tokens(prompt) <= fresh_budget(None)[1]
 
 
 def test_fresh_context_never_silently_truncates_a_large_owner_request():
@@ -58,16 +60,15 @@ def test_fresh_context_never_silently_truncates_a_large_owner_request():
     prompt = fresh_user("x" * (FRESH_CONTEXT_CHARS + 1), (), (), RECOVER, "records", window=window)
     assert "x" * (FRESH_CONTEXT_CHARS + 1) in prompt
     with pytest.raises(ValueError, match="context_overflow"):
-        fresh_user("x" * int(window * CONTEXT_HEADROOM), (), (), RECOVER, "records", window=window)
+        fresh_user("x" * 4 * threshold_tokens(window), (), (), RECOVER, "records", window=window)
+    assert "x" * 500_000 in fresh_user("x" * 500_000, (), (), RECOVER, "records", window=window)
     with pytest.raises(ValueError, match="context_overflow"):
-        fresh_user("x" * 150_000, (), (), RECOVER, "records", window=window, reserve=20_000)
+        fresh_user("x" * 500_000, (), (), RECOVER, "records", window=window, reserve=20_000)
 
 
-def test_a_codex_model_starts_from_codex_window_before_it_reports_its_own():
-    from raphael_core.brain.windows import KNOWN_CONTEXT_TOKENS, window_of
-
-    window = window_of("cli:codex:gpt-unlisted")
-    assert window == KNOWN_CONTEXT_TOKENS["codex"] >= 200_000
+def test_every_cli_model_starts_from_the_one_default_window_before_it_reports_its_own():
+    window = effective_window("cli:codex:gpt-unlisted")
+    assert window == effective_window("cli:claude:unlisted") == DEFAULT_WINDOW
     document = "Step. " * 8_000
     assert document in fresh_user(document, (), (), RECOVER, "records", window=window, reserve=40_000)
     with pytest.raises(ValueError, match="context_overflow"):
@@ -105,12 +106,11 @@ async def test_a_brain_whose_window_is_unknown_is_asked_and_never_refused_on_a_g
 def test_the_fresh_budget_grows_with_the_models_window_and_leaves_room_for_the_turn():
     small, large = fresh_budget(50_000), fresh_budget(1_000_000)
     assert small[0] < large[0] and small[1] < large[1]
-    assert fresh_budget(None) == fresh_budget(DEFAULT_CONTEXT_TOKENS)
-    assert small == (int(50_000 * CONTEXT_HEADROOM), int(50_000 * FRESH_CONTEXT_SHARE))
-    assert fresh_budget(50_000, reserve=10_000)[1] == small[1] - 10_000
-    assert fresh_budget(1_000_000, byte_limit=5_000) == (5_000, 5_000)
+    assert fresh_budget(None) == fresh_budget(DEFAULT_WINDOW)
+    assert small == (threshold_tokens(50_000), threshold_tokens(50_000) // 2)
+    assert fresh_budget(50_000, reserve=10_000)[0] == small[0] - 10_000
     turns = [(number, f"turn {number} " + "w" * 9_000) for number in range(1, 41)]
-    kept = [len(fresh_user("Q", (), (), RECOVER, "r", turns=turns, window=window).encode()) for window in (50_000, 200_000)]
+    kept = [estimate_tokens(fresh_user("Q", (), (), RECOVER, "r", turns=turns, window=window)) for window in (50_000, 200_000)]
     assert kept[0] < kept[1] <= fresh_budget(200_000)[1] and kept[0] <= small[1]
 
 
@@ -122,7 +122,7 @@ def test_a_fresh_context_keeps_memory_and_summary_before_recent_turns_and_trims_
     assert "SUMMARY " * 500 in prompt and "TEAM ROSTER" in prompt and "MEMORY SNAPSHOT" in prompt
     shown = [number for number in range(1, 31) if f"[turn {number}]" in prompt]
     assert 0 < len(shown) < 30 and shown == list(range(31 - len(shown), 31))
-    assert len(prompt.encode()) <= fresh_budget(20_000)[1]
+    assert estimate_tokens(prompt) <= fresh_budget(20_000)[1]
     assert prompt.index("MEMORY SNAPSHOT") < prompt.index("SUMMARY") < prompt.index(f"[turn {shown[0]}]")
 
 
@@ -135,7 +135,7 @@ def test_the_owners_own_words_outlive_the_turns_that_do_not_fit():
     assert 0 < len(whole) < 20
     assert all(prompt.count(f"<{number:02}>") == 1 for number in range(1, 21))
     capped = fresh_user("Q", (), (), RECOVER, "r", owner_words=[(n, "o" * 1_000) for n in range(1, 200)], window=1_000_000)
-    assert 0 < capped.count("o" * 1_000) <= OWNER_WORDS_BYTES // 1_000
+    assert 0 < capped.count("o" * 1_000) <= OWNER_WORDS_TOKENS // 250
 
 
 def test_the_summary_is_not_dropped_behind_recent_turns_and_each_part_is_whole():
@@ -145,11 +145,11 @@ def test_the_summary_is_not_dropped_behind_recent_turns_and_each_part_is_whole()
     assert all(part == "t" * 9_000 for part in prompt.split("\n\n") if part.startswith("t"))
 
 
-def test_compacted_context_respects_utf8_budget_with_complete_request():
+def test_compacted_context_respects_the_token_budget_with_complete_request():
     prompt = fresh_user("Keep this request", (), (), RECOVER, "records",
-        turns=[(1, "\u754c" * 4000), (2, "Recent context")], byte_limit=1200)
-    assert "Keep this request" in prompt and "Recent context" in prompt
-    assert len(prompt.encode("utf-8")) <= 1200
+        turns=[(1, "\u754c" * 4000), (2, "Recent context")], window=4_000)
+    assert "Keep this request" in prompt and "Recent context" in prompt and "\u754c" not in prompt
+    assert estimate_tokens(prompt) <= fresh_budget(4_000)[1]
 
 
 def test_context_diffs_include_deletions_and_new_lines_without_old_roster():
@@ -282,6 +282,13 @@ async def test_measured_near_limit_compacts_before_starting_provider(monkeypatch
     assert sessions.get_context(5, rig.loop.model, "new-session", 7)["window"] == 10000
 
 
+def test_the_cli_reset_counts_tokens_not_bytes():
+    at = int((200_000 - 8_192) * .75)
+    assert not should_compact({"window": 200_000}, "", "界" * (at - 1))
+    assert should_compact({"window": 200_000}, "", "界" * at)
+    assert not should_compact({"window": 200_000}, "", "word " * ((at - 1) * 4 // 5))
+
+
 def tool_call(identifier, name, arguments, result, *, ok=True):
     return [{"role": "assistant", "content": None, "tool_calls": [{"id": identifier, "type": "function",
              "function": {"name": name, "arguments": json.dumps(arguments)}}]},
@@ -299,7 +306,7 @@ async def test_an_over_budget_continuation_starts_afresh_with_the_owners_answer_
 
     rig = recovery_rig(monkeypatch, tmp_path, play, brain=brain, owner_text="Arrange a visit.", tool_conversation=earlier)
     assert "Previous tool conversation" in rig.loop.user and "Wednesday after lunch" in rig.loop.user
-    rig.loop.user += "z" * 160_000
+    rig.loop.user += "z" * 400_000
     assert (await rig.loop.run()).final == "Tuesday confirmed."
     [call] = rig.calls
     assert call["session"] is None and len(call["user"]) <= FRESH_CONTEXT_CHARS
@@ -315,7 +322,7 @@ async def test_a_fresh_session_keeps_a_long_request_the_summary_and_memory_insid
     turns = [(number, f"[turn {number}] " + "t" * 6_000) for number in range(1, 41)]
     rig = recovery_rig(monkeypatch, tmp_path, play, brain="claude", owner_text=request, context_turns=turns,
                        context_summary="SUMMARY of the earlier talk", context_sections={"Memory": "MEMORY SNAPSHOT"})
-    rig.loop.user = rig.loop.user + "z" * 200_000
+    rig.loop.user = rig.loop.user + "z" * 400_000
     result = await rig.loop.run()
     [call] = rig.calls
     assert result.final == "Done." and not rig.loop.failure and call["session"] is None
@@ -352,7 +359,7 @@ async def test_the_window_a_cli_reported_sizes_its_next_loop(monkeypatch, tmp_pa
     monkeypatch.setattr("raphael_core.agent.cli.loop.Driver", FakeDriver)
     brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": ["fake"]})
     monkeypatch.setattr(brains, "available", lambda *args, **kwargs: True)
-    long = "<question>Request</question>" + "z" * 60_000
+    long = "<question>Request</question>" + "z" * 400_000
 
     async def submitted(model):
         loop = CliLoop(brains=brains, sessions=RoomCliSessions(), member_id=5, conversation_id=7, model=model,
@@ -365,6 +372,15 @@ async def test_the_window_a_cli_reported_sizes_its_next_loop(monkeypatch, tmp_pa
     assert await submitted("cli:gemini:fake") != long
     assert await submitted("cli:gemini:fake?effort=high") == long
     assert await submitted("cli:gemini:other") != long
+
+    async def version(name, command):
+        return {"version": "1.0"}
+
+    monkeypatch.setattr(brains, "logged_in", lambda name: True)
+    monkeypatch.setattr(brains, "_read_version", version)
+    brains._models["gemini"] = [{"id": "cli:gemini:fake", "name": "Fake"}, {"id": "cli:gemini:unused", "name": "Unused"}]
+    listed = {row["id"]: row.get("context_length") for row in (await brains._one("gemini"))["models"]}
+    assert listed == {"cli:gemini:fake": 1_000_000, "cli:gemini:unused": None}
 
 
 def test_native_context_state_survives_restart_and_is_scoped_and_deleted(conn):

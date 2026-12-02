@@ -102,13 +102,13 @@ async def test_desktop_tool_continuation_carries_both_native_outputs(make_run, s
 
 
 @pytest.mark.parametrize(("window", "measured", "shortened"), [
-    (None, 1_000, False), (None, 31_000, True), (16_000, 1_000, False), (16_000, 14_000, True),
+    (None, 1_000, False), (None, 100_000, True), (16_000, 1_000, False), (16_000, 14_000, True),
 ])
 async def test_a_desktop_run_shortens_old_rounds_once_its_prompt_nears_the_model_window(
     make_run, shell, monkeypatch, window, measured, shortened,
 ):
     answering(shell)
-    monkeypatch.setattr("raphael_core.computer.run.listed_window", lambda model: window)
+    monkeypatch.setattr("raphael_core.computer.run.known_window", lambda model: window)
     looks = [replace(reply(call("computer_look", window=7)), prompt_tokens=measured) for _ in range(5)]
     model = FakeModel(reply(call("computer_apps")), *looks, reply(content="已看完。"))
     _, final = await drive(make_run(model), [(True, False)])
@@ -118,6 +118,25 @@ async def test_a_desktop_run_shortens_old_rounds_once_its_prompt_nears_the_model
     assert len(results) == 6
     assert any("(shortened)" in result for result in results) is shortened
     assert "(shortened)" not in results[-1]
+
+
+@pytest.mark.parametrize(("listed", "measured", "shortened"), [(400_000, 100_000, False), (16_000, 14_000, True)])
+async def test_a_desktop_run_reads_its_window_from_the_live_catalog(make_run, shell, listed, measured, shortened):
+    from raphael_core.brain.catalog import LLM, CatalogEntry, ModelPrice
+    from raphael_core.brain.windows import use_catalog
+
+    answering(shell)
+    use_catalog(lambda: [CatalogEntry(id="openai/gpt-6-luna", kind=LLM, name="Luna", provider="OpenAI",
+                                      price=ModelPrice(input_per_mtok=0.1, output_per_mtok=0.5), variable_price=False,
+                                      context_length=listed, created_at_ms=None, capabilities=frozenset({"tool_calling"}))])
+    looks = [replace(reply(call("computer_look", window=7)), prompt_tokens=measured) for _ in range(5)]
+    model = FakeModel(reply(call("computer_apps")), *looks, reply(content="done"))
+    _, final = await drive(make_run(model), [(True, False)])
+
+    assert final.status == "done"
+    results = [message["content"] for message in model.calls[-1]["messages"] if message.get("role") == "tool"]
+    assert len(results) == 6
+    assert any("(shortened)" in result for result in results) is shortened
 
 
 async def test_each_request_of_a_run_begins_with_the_prefix_the_one_before_it_cached(make_run, shell):

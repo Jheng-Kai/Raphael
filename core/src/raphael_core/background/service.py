@@ -50,12 +50,11 @@ from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_rea
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
 from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, handoff_refused, native_skills_for, team_tools_for, roster_prompt
 from ..agent.tools import ToolResult, Tools, without_internal_ids
-from ..brain.catalog import CatalogEntry, context_window
 from ..brain.model_ref import CLI_NAMES
-from ..brain.pricing import builtin_catalog
 from ..brain.providers.base import ModelProvider
 from ..brain.settings import DEFAULTS, SettingsStore
 from ..brain.spend import SpendTracker
+from ..brain.windows import known_window
 from ..clock import wall_clock_ms
 from ..failures import Failure, KINDS as FAILURE_KINDS
 from ..members.activity import Activity, current, member_turn
@@ -100,12 +99,11 @@ _JUDGED_ENDINGS = frozenset(("routine_nothing", "routine_refused", "missing_arti
 _APP_ENDINGS = frozenset(("no_model", "member_unknown_or_removed", "member_removed_from_room", "disabled", "gone", "worker"))
 
 
-def task_ledger(spend, task, origin, window_of) -> Ledger:
+def task_ledger(spend, task, origin) -> Ledger:
     ledger = Ledger(spend)
     ledger.job = "room" if task.scope == "room" else task.mode if task.mode in ("work", "consult") else "task"
     ledger.member_id, ledger.task_id = task.member_id, task.id
     ledger.conversation_id = getattr(origin, "conversation_id", None)
-    ledger.window_of = window_of
     return ledger
 
 
@@ -329,12 +327,10 @@ class BackgroundService:
         tz: tzinfo | None = None,
         clock: Callable[[], float] = time.monotonic,
         model_observer: Callable[..., None] | None = None,
-        known_models: Callable[[], Sequence[CatalogEntry] | None] = lambda: None,
         calendar: OwnCalendar | None = None,
     ) -> None:
         self._calendar = calendar if calendar is not None else OwnCalendar(conn, notify=notify, now_ms=now_ms, tz=tz)
         self._client = client
-        self._known_models = known_models
         self._model_observer = model_observer
         self._gate = gate
         self._tools = tools
@@ -1959,7 +1955,7 @@ class BackgroundService:
             return
         self._store.start(task.id)
         limits = dataclasses.replace(self._limits,seconds=min(self._limits.seconds,ROOM_STALL_S),model_calls=min(self._limits.model_calls,20),tool_calls=min(self._limits.tool_calls,50)) if task.scope == 'room' else self._limits
-        ledger = task_ledger(self._spend, task, origin, self._context_window)
+        ledger = task_ledger(self._spend, task, origin)
         selected_model = self._models.pop(task.id, task.model_ref or self._settings.get("agent_model"))
         delegated = task.mode == "delegate"
         selected_model = selected_model if delegated else speaker.model or selected_model
@@ -2010,7 +2006,7 @@ class BackgroundService:
             task_id=task.id,
             language=language,
             model=model,
-            context_window=self._context_window(model),
+            context_window=known_window(model),
             limits=limits,
             snapshot=snapshot,
             client=self._client,
@@ -2292,21 +2288,6 @@ class BackgroundService:
             from .cli import RoomCliSessions
             self._room_cli_sessions = RoomCliSessions(self._metrics_conn, self._now_ms)
         return self._room_cli_sessions
-
-    def model_window(self, model: str) -> int:
-        from ..agent.cli.context import window_of
-        try:
-            entries = self._known_models()
-        except Exception:
-            entries = None
-        return window_of(model, entries)
-
-    def _context_window(self, model: str) -> int | None:
-        try:
-            return context_window(self._known_models() or builtin_catalog(), model)
-        except Exception as exc:
-            logger.warning("Could not read the catalog of models: %s", type(exc).__name__)
-            return None
 
     async def _resume(self, task: Task, paused: _Paused) -> None:
         run = paused.run

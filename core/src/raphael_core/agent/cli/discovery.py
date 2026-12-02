@@ -15,6 +15,7 @@ from .records import workspace_root
 from .terminal_login import TerminalSignIn
 from .models import runnable_model, claude_cli_models, claude_models, codex_models, antigravity_models, find_model
 from ...brain.model_ref import CLI_NAMES as NAMES
+from ...brain.windows import reported_window
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,11 @@ def keychain_stamp(service=CLAUDE_KEYCHAIN_SERVICE, account=None):
     if found.returncode != 0:
         return None
     return next((line.strip() for line in found.stdout.splitlines() if '"mdat"' in line), "present")
+
+
+def with_reported_window(row):
+    window = next(filter(None, map(reported_window, [row["id"], *row.get("effort_models", {}).values()])), None)
+    return {**row, "context_length": window} if window else row
 
 
 ANTIGRAVITY_KEYCHAIN = ("gemini", "antigravity")
@@ -209,7 +215,6 @@ class CliBrains:
         self.commands = commands
         self.notify = notify
         self.settings = settings
-        self.context_windows = {}
         self._disconnected = set()
         self._signing = {}
         self._signed = {}
@@ -490,7 +495,7 @@ class CliBrains:
         logged_in = await asyncio.to_thread(self.logged_in, name) if command else False
         disconnected = self.disconnected(name)
         available = cli_available(command, logged_in, disconnected)
-        models = await asyncio.to_thread(self._known_models, name) if available else []
+        models = [with_reported_window(row) for row in await asyncio.to_thread(self._known_models, name)] if available else []
         item = {"id": name, "name": NAMES[name], "installed": bool(command),
                 "logged_in": logged_in, "disconnected": disconnected, "available": available,
                 "login_command": LOGIN[name], "models": models,
