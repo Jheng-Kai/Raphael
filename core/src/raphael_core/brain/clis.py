@@ -19,6 +19,7 @@ CLIS = (
     Cli("gemini", "Antigravity", "Antigravity", ("antigravity", "gemini"), ("GEMINI_API_KEY", "GOOGLE_API_KEY")),
     Cli("cursor", "Cursor", "Cursor", ("cursor",), ("CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"),
         signed_out=r"authentication required\b[^\n]{0,40}\blog ?in\b"),
+    Cli("copilot", "GitHub Copilot", "Copilot", ("copilot", "github copilot"), ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")),
 )
 CLI_IDS = tuple(cli.id for cli in CLIS)
 CLI = {cli.id: cli for cli in CLIS}

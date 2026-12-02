@@ -79,6 +79,7 @@ What a reading really asks for, per subscription (no model turn is ever spent):
 | Claude | Nothing live (no CLI command or file gives its windows without a model turn; `claude auth status` only says whether it is signed in). Its card can therefore keep an old 「接近額度上限」 until a Claude turn names that window again. The windows are what earlier turns reported in their `rate_limit_event` packets, each naming one window (`rateLimitType`), with the time it was updated. A window that no recent event named keeps its last row for good (the table is keyed by subscription and window) and shows 「更新於 …」, then 「此回報的重設時間已過」 once its reset time has passed. Which window the CLI names is the CLI's choice; Raphael cannot ask for one, so a 5-hour row can stay eleven days old while the weekly row is current. |
 | Antigravity (Gemini) | Nothing live; only what its turns reported. |
 | Cursor | Nothing: its CLI reports no allowance window, so it has no card here and no quota warning. |
+| GitHub Copilot | Nothing: its ACP stream reports no allowance window, so it has no card here and no quota warning. |
 | ChatGPT sign-in | No windows are recorded; the card has 管理用量 for ChatGPT's own page. |
 | OpenRouter | Not part of this reading: its card and the menu's block read `status.get` (`openrouter.usage`, the key's own monthly use and remaining limit); the spend row is the app's ledger. No key, or the key not yet asked: no card. A key OpenRouter refuses, or with no usage: 「無法讀取」. |
 
@@ -164,7 +165,7 @@ request left pending by schema 114 with five empty fields and `request`. The `Le
 memory found by their text in the prompt, messages, tool results by name with `use_tool` unwrapped), `text_parts` does the
 same for a system and user pair, and `scaled` fits the parts to the reported prompt by largest remainder. It is an
 estimate by characters, never a tokenizer. Grains: `request` for one request, `turn` for a whole run that reported
-nothing finer (every Cursor run, an Antigravity run whose steps carry no usage, a Codex run with no token update, an empty CLI fallback),
+nothing finer (every Cursor or GitHub Copilot run, an Antigravity run whose steps carry no usage, a Codex run with no token update, an empty CLI fallback),
 `reconcile` for Claude Code's difference to its result totals. Claude Code's reported API-equivalent cost per model is
 spread over that model's message rows by `price_weight` (`brain/meter.py` `PRICE_WEIGHTS`, the same weights
 `usage.by_tool` uses), the rest on its `reconcile` row (`spread`). The Claude driver hands over one `request` event per stream message (`message_start`, `message_delta`,
@@ -174,7 +175,10 @@ event (`request`); the loop writes one row per difference and no turn row. The A
 the `usage` of each finished `agent_response` step (`input_tokens` is new input only, `cache_read_tokens` the cached part,
 `output_tokens` includes `thinking_tokens`; `meter.antigravity`); its final result is the sum of the steps. The Cursor
 driver hands over the `usage` of its result alone (`inputTokens` new input, `cacheReadTokens`, `cacheWriteTokens`,
-`outputTokens`, `reasoningTokens`; `meter.cursor`), one `turn` row with no context window. Nothing on screen reads the new fields yet:
+`outputTokens`, `reasoningTokens`; `meter.cursor`), one `turn` row with no context window. The ACP driver (GitHub
+Copilot) hands over the `usage` of its prompt's answer (`inputTokens` new input, `cachedReadTokens`, `cachedWriteTokens`,
+`outputTokens`, `thoughtTokens`; `meter.acp`) with the context `usage_update` last reported, one `turn` row with that
+window. Nothing on screen reads the new fields yet:
 `usage.context` and `usage.by_tool` (`brain/usage.py`) are allowed by the shell (commands.rs
 `usage_is_a_named_read_of_the_main_window_only`) and counted read-only by management, for the screens that will show them.
 Not covered: a helper call (safety check, tool picker, tool planning, web search, fold, reflection, image reading, skill

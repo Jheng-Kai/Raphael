@@ -17,6 +17,7 @@ const clis: CliBrain[] = [
   { id: "codex", name: "Codex", disconnected: false, installed: true, logged_in: true, available: true, login_command: "codex login", models: [{ id: "cli:codex:luna", name: "GPT Luna", is_default: true }] },
   { id: "gemini", name: "Antigravity", disconnected: false, installed: false, logged_in: false, available: false, login_command: "agy", models: [] },
   { id: "cursor", name: "Cursor", disconnected: false, installed: false, logged_in: false, available: false, login_command: "cursor-agent login", models: [] },
+  { id: "copilot", name: "GitHub Copilot", disconnected: false, installed: false, logged_in: false, available: false, login_command: "copilot login", models: [] },
 ];
 let picker: ModelPicker;
 afterEach(() => { picker?.close(); document.body.innerHTML = ""; vi.restoreAllMocks(); });

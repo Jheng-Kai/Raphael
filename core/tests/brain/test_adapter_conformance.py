@@ -31,7 +31,7 @@ STORY = [("said", SAID), ("call",), ("final", ANSWER)]
 TOTAL = Usage(input=110, cache_read=150, cache_write=50, output=28)
 
 API = ["openrouter", "compatible", "vertex", "anthropic", "bedrock", "plan"]
-CLI = ["claude", "codex", "antigravity", "cursor"]
+CLI = ["claude", "codex", "antigravity", "cursor", "copilot"]
 
 
 def chat_round(number):
@@ -236,6 +236,25 @@ say(F["answer"])
 send({"type": "result", "subtype": "success", "is_error": False, "result": F["said"] + F["answer"], "session_id": "s1",
       "usage": {"inputTokens": 110, "cacheReadTokens": 150, "cacheWriteTokens": 50, "outputTokens": 28}})
 """,
+    "copilot": """
+def reply(packet, result):
+    send({"jsonrpc": "2.0", "id": packet["id"], "result": result})
+def update(**fields):
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": fields}})
+def text(value):
+    return {"type": "text", "text": value}
+reply(json.loads(sys.stdin.readline()), {"protocolVersion": 1, "agentCapabilities": {}})
+reply(json.loads(sys.stdin.readline()), {"sessionId": "s1"})
+prompt = json.loads(sys.stdin.readline())
+update(sessionUpdate="agent_message_chunk", content=text(F["said"]), messageId="m1")
+update(sessionUpdate="tool_call", toolCallId="call_1", title="raphael-" + F["call"], kind="other", status="in_progress",
+       rawInput=F["arguments"])
+update(sessionUpdate="tool_call_update", toolCallId="call_1", status="completed", content=[{"type": "content", "content": text(F["result"])}])
+update(sessionUpdate="agent_message_chunk", content=text(F["answer"]), messageId="m2")
+update(sessionUpdate="usage_update", used=338, size=200000)
+reply(prompt, {"stopReason": "end_turn", "usage": {"totalTokens": 338, "inputTokens": 110, "cachedReadTokens": 150,
+                                                   "cachedWriteTokens": 50, "outputTokens": 28}})
+""",
 }
 
 
@@ -352,7 +371,7 @@ async def test_every_adapter_tells_a_call_its_result_and_an_answer_the_same_way(
 
 
 @pytest.mark.parametrize("kind", [
-    *API, "claude", "codex", "cursor",
+    *API, "claude", "codex", "cursor", "copilot",
     pytest.param("antigravity", marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "Antigravity's result reports input, cached and output tokens and no count of the input written to the cache,"
         " so its cache writes are counted as full-price input")))])

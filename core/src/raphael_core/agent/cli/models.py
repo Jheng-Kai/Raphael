@@ -194,8 +194,12 @@ CURSOR_INVOKED = {"CURSOR_INVOKED_AS": "cursor-agent"}
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 CURSOR_LINE = re.compile(r"(?P<id>[A-Za-z0-9][A-Za-z0-9._/-]{0,199})(?:\s+-\s+(?P<name>.*?))?"
                          r"(?:\s+\((?P<marks>(?:current|default)(?:,\s*(?:current|default))?)\))?")
-CURSOR_MAKERS = (("Anthropic", ("claude", "sonnet", "opus", "haiku")), ("OpenAI", ("gpt", "o1", "o3", "o4")),
-                 ("Google", ("gemini",)), ("xAI", ("grok",)))
+MAKERS = (("Anthropic", ("claude", "sonnet", "opus", "haiku")), ("OpenAI", ("gpt", "o1", "o3", "o4")),
+          ("Google", ("gemini",)), ("xAI", ("grok",)))
+
+
+def maker_of(identifier, own):
+    return next((maker for maker, prefixes in MAKERS if identifier.lower().startswith(prefixes)), own)
 
 
 async def _listing(child, seconds):
@@ -231,8 +235,8 @@ def cursor_rows(listing):
         if not match:
             continue
         identifier, marks = match["id"], match["marks"] or ""
-        maker = next((maker for maker, prefixes in CURSOR_MAKERS if identifier.lower().startswith(prefixes)), "Cursor")
-        rows.append({"id": f"cli:cursor:{identifier}", "name": match["name"] or identifier, "provider": maker, "is_default": False})
+        rows.append({"id": f"cli:cursor:{identifier}", "name": match["name"] or identifier, "provider": maker_of(identifier, "Cursor"),
+                     "is_default": False})
         if "current" in marks and current is None:
             current = rows[-1]
         if "default" in marks and default is None:

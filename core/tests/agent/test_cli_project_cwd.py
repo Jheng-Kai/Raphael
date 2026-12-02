@@ -29,7 +29,7 @@ def test_the_brains_name_the_chosen_project_only_while_it_is_there(conn, tmp_pat
     assert CliBrains(home=tmp_path, environ={}).work_folder(5) is None
 
 
-@pytest.mark.parametrize("brain", ["claude", "codex", "gemini", "cursor"])
+@pytest.mark.parametrize("brain", ["claude", "codex", "gemini", "cursor", "copilot"])
 async def test_a_loop_hands_the_chosen_project_to_the_cli_and_keeps_its_private_workspace(monkeypatch, tmp_path, conn, brain):
     from raphael_core.agent.cli.drivers import Event
 
@@ -83,6 +83,20 @@ workspace = Path(args[args.index("--workspace") + 1])
 Path(sys.argv[1]).write_text(json.dumps({"cwd": os.getcwd(), "agents": (workspace / "AGENTS.md").read_text(encoding="utf-8")}),
                              encoding="utf-8")
 print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "ok", "session_id": "s"}), flush=True)
+'''
+
+COPILOT = '''import json, os, sys
+from pathlib import Path
+def send(value): print(json.dumps(value), flush=True)
+for line in sys.stdin:
+    msg = json.loads(line)
+    if msg.get("method") == "initialize": send({"jsonrpc": "2.0", "id": msg["id"], "result": {"protocolVersion": 1}})
+    elif msg.get("method") == "session/new": send({"jsonrpc": "2.0", "id": msg["id"], "result": {"sessionId": "s"}})
+    elif msg.get("method") == "session/prompt":
+        Path(sys.argv[1]).write_text(json.dumps({"cwd": os.getcwd(), "home": os.environ.get("COPILOT_HOME"),
+                                                 "agents": Path("AGENTS.md").read_text(encoding="utf-8")}), encoding="utf-8")
+        send({"jsonrpc": "2.0", "id": msg["id"], "result": {"stopReason": "end_turn"}})
+        break
 '''
 
 
@@ -145,4 +159,18 @@ async def test_cursor_is_told_the_project_while_it_runs_in_its_private_workspace
     assert seen["agents"].startswith("persona") and str(project) in seen["agents"]
     assert list(project.iterdir()) == []
     await run(Driver("cursor", [sys.executable, str(script), str(record)]), private)
+    assert json.loads(record.read_text(encoding="utf-8"))["agents"] == "persona"
+
+
+async def test_copilot_is_told_the_project_while_it_runs_in_its_private_workspace(tmp_path):
+    project, private = folders(tmp_path)
+    record, script = tmp_path / "record.json", tmp_path / "copilot.py"
+    script.write_text(COPILOT, encoding="utf-8")
+    events = await run(Driver("copilot", [sys.executable, str(script), str(record)]), private, project)
+    assert events[-1].kind == "final"
+    seen = json.loads(record.read_text(encoding="utf-8"))
+    assert seen["cwd"] == str(private / "workspace") and seen["home"] == str(private / "home")
+    assert seen["agents"].startswith("persona") and str(project) in seen["agents"]
+    assert list(project.iterdir()) == []
+    await run(Driver("copilot", [sys.executable, str(script), str(record)]), private)
     assert json.loads(record.read_text(encoding="utf-8"))["agents"] == "persona"

@@ -393,7 +393,7 @@ describe("step 1: the AI tools", () => {
   test("shows the accounts as the settings do, and asks for no OpenRouter key of its own", async () => {
     await open();
     await toTools();
-    expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["chatgpt", "claude", "codex", "gemini", "cursor"]);
+    expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["chatgpt", "claude", "codex", "gemini", "cursor", "copilot"]);
     expect(root.querySelector('[data-item="claude"].on .ob-tick')).not.toBeNull();
     expect(root.querySelector('#ob-key-input, [data-ob="key-replace"]')).toBeNull();
     expect(api.secretsSetOpenrouterKey).not.toHaveBeenCalled();

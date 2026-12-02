@@ -84,7 +84,7 @@ describe("step 1: the AI tools", () => {
     const host = dom(toolsHTML(accounts(), ""));
     expect([...host.querySelectorAll("[data-ob-group]")].map((el) => el.getAttribute("data-ob-group"))).toEqual(["popular", "accounts"]);
     expect(items(host.querySelector<HTMLElement>('[data-ob-group="popular"]')!)).toEqual(["chatgpt", "claude", "codex"]);
-    expect(items(host.querySelector<HTMLElement>('[data-ob-group="accounts"]')!)).toEqual(["gemini", "cursor"]);
+    expect(items(host.querySelector<HTMLElement>('[data-ob-group="accounts"]')!)).toEqual(["gemini", "cursor", "copilot"]);
     expect([...host.querySelectorAll(".ob-section")].map((el) => el.textContent)).toEqual(["Popular", "Subscription accounts"]);
     for (const el of host.querySelectorAll(".ob-tile")) expect(el.querySelector(".ob-ctl")!.children.length).toBeGreaterThan(0);
     expect(host.querySelector(".ob-tile.wide, .ob-grid.two")).toBeNull();

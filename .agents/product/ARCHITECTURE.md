@@ -895,7 +895,8 @@ A CLI that speaks the Agent Client Protocol subclasses `Acp` (`agent/cli/brains/
 driver for JSON-RPC over standard input and output: it offers no files or terminal, gives the session
 Raphael's MCP servers over HTTP, allows a permission only for Raphael's own tools, turns session
 updates into the common stream events and cancels by session. Its module adds only how the CLI is
-found, signed in and started.
+found, signed in and started; `acp_models` reads its models from a new session it opens and closes.
+GitHub Copilot (`agent/cli/brains/copilot.py`) is the first.
 
 ## CLI recovery after recorded work
 

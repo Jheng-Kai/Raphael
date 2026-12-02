@@ -99,7 +99,8 @@ Unknown tools, callback recursion and wrong server namespaces are denied. Native
 actions remain denied in speech, including bypass mode, with guidance to hand off private work.
 Private/background tool execution still uses exact owner cards and existing protected-data rules.
 Codex uses its native permission callback; Antigravity permits only configured MCP servers in
-print mode, and Cursor only `Mcp(<server>:*)` for them in its own `cli-config.json` (R-CLI-CURSOR-03). None is offered
+print mode, Cursor only `Mcp(<server>:*)` for them in its own `cli-config.json` (R-CLI-CURSOR-03), and an ACP agent
+such as GitHub Copilot only a permission request titled as one of their tools (R-CLI-ACP-01, R-CLI-COPILOT-03). None is offered
 Claude's approve tool; all keep the same room/private scope.
 
 CLI termination with observed missing-tool or tool-error evidence is tool_broken with a fixed,

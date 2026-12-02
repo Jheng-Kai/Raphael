@@ -1,8 +1,12 @@
+import asyncio
 import itertools
+import json
 import re
 from pathlib import Path
 
 from ..drivers import Event
+from ..models import RUNNABLE, maker_of
+from ..process import Child
 from .base import PROJECT, Brain
 from ....brain.meter import acp as acp_usage
 from ....failures import redact
@@ -32,6 +36,53 @@ def words(content):
     return content.get("text") or "" if isinstance(content, dict) and content.get("type") == "text" else ""
 
 
+def model_rows(cli, own, opened):
+    option = next((option for option in opened.get("configOptions") or () if isinstance(option, dict)
+                   and option.get("category") == "model"), None)
+    if option is not None:
+        current = option.get("currentValue")
+        listed = [(item.get("value"), item.get("name")) for entry in option.get("options") or () if isinstance(entry, dict)
+                  for item in (entry.get("options") if isinstance(entry.get("options"), list) else [entry]) if isinstance(item, dict)]
+    else:
+        state = opened.get("models") if isinstance(opened.get("models"), dict) else {}
+        current = state.get("currentModelId")
+        listed = [(item.get("modelId"), item.get("name")) for item in state.get("availableModels") or () if isinstance(item, dict)]
+    return [{"id": f"cli:{cli}:{identifier}", "name": name or identifier, "provider": maker_of(identifier, own),
+             "is_default": identifier == current}
+            for identifier, name in listed if isinstance(identifier, str) and RUNNABLE.fullmatch(identifier)]
+
+
+async def acp_models(cli, own, command, environ, cwd):
+    child = Child(command, environ=environ, cwd=cwd, low_priority=False)
+    ids = itertools.count(1)
+
+    async def ask(method, params):
+        identifier = next(ids)
+        await child.send({"jsonrpc": "2.0", "id": identifier, "method": method, "params": params})
+        while True:
+            line = await child.process.stdout.readline()
+            if not line:
+                raise ValueError("model_list_unavailable")
+            packet = json.loads(line)
+            if packet.get("method") and "id" in packet:
+                await child.send({"jsonrpc": "2.0", "id": packet["id"], "error": UNSUPPORTED})
+            elif packet.get("id") == identifier and not packet.get("method"):
+                if "error" in packet:
+                    raise ValueError("model_list_unavailable")
+                return packet.get("result") or {}
+
+    try:
+        async with asyncio.timeout(30):
+            await child.start()
+            await ask("initialize", {"protocolVersion": PROTOCOL, "clientCapabilities": NO_FILES})
+            opened = await ask("session/new", {"cwd": str(cwd), "mcpServers": []})
+    finally:
+        await child.kill()
+    if not (rows := model_rows(cli, own, opened)):
+        raise ValueError("model_list_unavailable")
+    return rows
+
+
 class Acp(Brain):
     def servers(self, launch):
         headers = [{"name": "Authorization", "value": f"Bearer {launch.token}"}]
@@ -43,6 +94,11 @@ class Acp(Brain):
 
     def spent(self, usage):
         return acp_usage(usage)
+
+    def meter(self, loop, usage, main, *, resumed):
+        window = usage.get("context_window")
+        return [(model, row, {**fields, **({"window": window} if type(window) is int and window > 0 else {})})
+                for model, row, fields in super().meter(loop, usage, main, resumed=resumed)]
 
     async def prepare(self, driver, launch):
         project = Path(launch.root) / "workspace"

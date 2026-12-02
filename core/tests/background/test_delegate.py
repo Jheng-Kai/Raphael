@@ -290,13 +290,13 @@ async def test_a_cli_is_named_by_its_name_or_its_reference_and_runs_as_a_native_
     assert rig.client.chat_calls == []
 
 
-@pytest.mark.parametrize("model", ["claude", "codex", "cli:gemini", "cursor"])
+@pytest.mark.parametrize("model", ["claude", "codex", "cli:gemini", "cursor", "copilot"])
 async def test_a_cli_that_is_not_connected_is_refused_before_anything_starts(make_rig, model):
     rig = make_rig()
     member, source = member_turn(rig)
     rig.service.use_cli(SimpleNamespace(available=lambda name: False, on_back=[]))
     result = await delegate(rig, member, source, tasks=[{"goal": "fine"}, {"goal": "needs the CLI", "model": model}])
-    assert not result.ok and result.error == "model_unavailable" and "claude, codex, antigravity or cursor" in result.instruction
+    assert not result.ok and result.error == "model_unavailable" and "claude, codex, antigravity, cursor or copilot" in result.instruction
     assert children(rig) == []
 
 

@@ -232,6 +232,20 @@ async def test_accounting_a_cursor_run_is_one_turn_row_with_its_cache_reads_and_
         ("cli:cursor:fake", 10500, 9000, 300, 80, 40, "turn", "subscription", None, None)]
 
 
+async def test_accounting_a_copilot_run_is_one_turn_row_with_its_cache_reads_writes_and_window(monkeypatch, tmp_path, conn):
+    async def play(loop, attempt):
+        yield Event("usage", data={"totalTokens": 9620, "inputTokens": 1200, "cachedReadTokens": 8000, "cachedWriteTokens": 300,
+                                   "outputTokens": 80, "thoughtTokens": 40, "context_tokens": 9580, "context_window": 200000})
+        yield Event("final", "Done.")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, brain="copilot")
+    rig.loop.ledger = ledger_for(conn)
+    assert (await rig.loop.run()).final == "Done."
+    assert rows(conn, "model, prompt_tokens, cache_read_tokens, cache_write_tokens, completion_tokens, reasoning_tokens,"
+                      " grain, billing, context_window, makeup") == [
+        ("cli:copilot:fake", 9500, 8000, 300, 80, 40, "turn", "subscription", 200000, None)]
+
+
 async def test_accounting_an_antigravity_run_without_step_usage_is_one_turn_row_with_its_cache_reads(monkeypatch, tmp_path, conn):
     async def play(loop, attempt):
         yield Event("usage", data=SECOND_STEP)

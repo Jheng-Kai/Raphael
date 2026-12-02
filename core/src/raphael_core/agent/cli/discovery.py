@@ -280,7 +280,7 @@ class CliBrains:
             return self.commands.get(name)
         return brain(name).find(self)
 
-    def _search(self, executable, extra=()):
+    def _search(self, executable, extra=(), shim=None):
         roots = [self.home / ".local" / "bin", self.home / ".bun" / "bin"]
         if sys.platform == "darwin":
             roots.extend([Path("/opt/homebrew/bin"), Path("/usr/local/bin"), self.home / ".npm-global" / "bin",
@@ -293,7 +293,7 @@ class CliBrains:
         candidates = _path_candidates(executable, self.environ)
         candidates.extend(root / (executable + suffix) for root in [*roots, *extra] for suffix in _suffixes(self.environ))
         for path in candidates:
-            if path.is_file():
+            if path.is_file() and path.parent.name.lower() != shim:
                 try:
                     return resolve_command(path, self.environ)
                 except (ValueError, OSError):

@@ -958,7 +958,8 @@ with Codex 0.167.0). An agy sign-in kept in agy's own file (`antigravity-oauth-t
 watched and, with a run's private `--gemini_dir`, reads 未登入 (unverified with a real sign-in).
 Cursor signs in with `cursor-agent login`, and whether it is signed in is what `cursor-agent status --format json` says,
 asked once per change of its `auth.json` stamp (R-CLI-CURSOR-02, core tests only, no scene; unverified with a real
-sign-in).
+sign-in). GitHub Copilot signs in with `copilot login` and, having no status command, reads as signed in while its
+`config.json` is in its home, never read (R-CLI-COPILOT-02, core tests only, no scene; unverified with a real sign-in).
 While the window is open the reply says to finish there beside 「取消」; a window closed first says 「沒有完成登入」 and keeps
 the button; a finished sign-in says 「已登入，正在重新送出」 and sends the question again once (the reply's own 重新產生
 path), only while that reply is the newest answer. An API model's refused key shows the provider's 開啟設定 and no sign-in
@@ -1125,7 +1126,9 @@ result does not replay its progress. The offline protocol regression is in
 words stream as deltas and each finished reply is one message (R-CLI-CURSOR-04, `core/tests/agent/test_cli_cursor.py`).
 A CLI that speaks the Agent Client Protocol is told the same way by one driver (`agent/cli/brains/acp.py`): the
 replies after its last call are the answer, and a loaded session's replayed history is not heard again
-(R-CLI-ACP-01, R-CLI-ACP-02, `core/tests/agent/test_cli_acp.py` against a scripted agent).
+(R-CLI-ACP-01, R-CLI-ACP-02, `core/tests/agent/test_cli_acp.py` against a scripted agent). GitHub Copilot is one
+(`agent/cli/brains/copilot.py`): its own home, every built-in tool excluded and only Raphael's servers allowed
+(R-CLI-COPILOT-01 to R-CLI-COPILOT-04, `core/tests/agent/test_cli_copilot.py`; unverified with a real signed-in run).
 Judge it from a real database by counts only, never text: messages per turn, the share of turns with
 three or more, and the share opening with process words, per brain family (Claude Code, Codex, API).
 
@@ -2541,7 +2544,7 @@ alone outgrow the window; the rest is filled with memory and team sections, the 
 then recent turns, newest first. Covered offline by `core/tests/agent/test_cli_context.py`.
 
 R-CLI-13: a native CLI brain (Claude Code, Codex, Antigravity) of a member with a chosen project starts in it (Codex's thread is told
-it, and Cursor is told it in the `AGENTS.md` of its private workspace), keeping its private state in the member's private workspace. Core only (no screen changes): `core/tests/agent/test_cli_project_cwd.py`.
+it, and Cursor and GitHub Copilot are told it in the `AGENTS.md` of their private workspace), keeping its private state in the member's private workspace. Core only (no screen changes): `core/tests/agent/test_cli_project_cwd.py`.
 
 R-CLI-11: a subscription CLI waits for one call to our MCP tools as long as the loop gives a call in flight (2 hours:
 Claude Code `MCP_TOOL_TIMEOUT`, Codex `tool_timeout_sec`), not the vendors' 60 s, and each MCP call is recorded under the

@@ -26,16 +26,16 @@ async def test_executable_and_version_cache_expires_and_keeps_auth_fresh(tmp_pat
         (tmp_path / ".codex" / "auth.json").touch()
         second = await brains.list()
         assert first["clis"][1]["logged_in"] is False and second["clis"][1]["logged_in"] is True
-        assert len(found) == len(probes) == 4
+        assert len(found) == len(probes) == 5
         now[0] = 61
         await brains.list()
-        assert len(found) == len(probes) == 8
+        assert len(found) == len(probes) == 10
         brains.disconnect("codex")
         await brains.list()
-        assert len(found) == len(probes) == 9
+        assert len(found) == len(probes) == 11
         assert brains.login("codex") == {"started": False, "reconnected": True}
         await brains.list()
-        assert len(found) == len(probes) == 10
+        assert len(found) == len(probes) == 12
     finally:
         await brains.aclose()
 
@@ -49,7 +49,7 @@ async def test_cold_discovery_runs_off_the_event_loop_and_missing_commands_are_c
     try:
         await brains.list()
         await brains.list()
-        assert len(threads) == 4 and all(thread != main for thread in threads)
+        assert len(threads) == 5 and all(thread != main for thread in threads)
     finally:
         await brains.aclose()
 

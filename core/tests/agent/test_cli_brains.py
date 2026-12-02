@@ -310,7 +310,7 @@ if sys.argv[2] == "True": time.sleep(300)
     task = asyncio.create_task(consume())
     try:
         async with asyncio.timeout(10):
-            while not marker.is_file():
+            while not (marker.is_file() and marker.read_text(encoding="utf-8")):
                 await asyncio.sleep(.01)
         if cancel:
             assert Path(marker.read_text(encoding="utf-8")).is_file()
@@ -844,7 +844,7 @@ async def test_disconnect_purges_raphael_credentials_hides_models_and_reconnects
     brains._models["gemini"] = [{"id": "cli:gemini:pro", "name": "Gemini Pro", "is_default": True}]
 
     try:
-        before = {c["id"]: c for c in (await brains.list())["clis"] if c["id"] != "cursor"}
+        before = {c["id"]: c for c in (await brains.list())["clis"] if c["id"] not in ("cursor", "copilot")}
         assert all(c["available"] and not c["disconnected"] and c["models"] for c in before.values())
 
         for name in ("codex", "claude", "gemini"):
@@ -858,7 +858,7 @@ async def test_disconnect_purges_raphael_credentials_hides_models_and_reconnects
         assert codex_cred.read_text(encoding="utf-8") == "user-codex"
         assert gemini_cred.read_text(encoding="utf-8") == "user-gemini"
 
-        after = {c["id"]: c for c in (await brains.list())["clis"] if c["id"] != "cursor"}
+        after = {c["id"]: c for c in (await brains.list())["clis"] if c["id"] not in ("cursor", "copilot")}
         assert all(c["logged_in"] is True and c["disconnected"] is True and c["available"] is False and c["models"] == [] for c in after.values())
         assert ("brains.changed", {}) in events
 
