@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   openExternalUrl: vi.fn(),
   pagesOpen: vi.fn(),
   pagesViewing: vi.fn(async () => ({ viewing: null })),
+  usageContext: vi.fn(),
   core: vi.fn(),
 }));
 vi.mock("../api", () => api);
@@ -286,6 +287,37 @@ test("messages copy plain text, code copies exactly, only the latest reply regen
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("the context of the open conversation", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+  const open = async (): Promise<void> => {
+    api.core.mockImplementation(async (method: string) => method === "conversations.list"
+      ? { conversations: [{ id: 7, member_id: 0, title: "", created_at_ms: 0, updated_at_ms: 0, is_default: 1 }] } : null);
+    api.usageContext.mockResolvedValue({ conversation_id: 7, request: {
+      at_ms: 1, model: "m", turn_id: 1, prompt: 60000, used: 62000, window: 200000, input: 5000, cache_read: 54000,
+      cache_write: 1000, cache_write_long: 0, output: 2000, reasoning: 0, makeup: null } });
+    api.agentHistoryList.mockResolvedValue({ turns: [turn(1)] });
+    mount();
+    await flush();
+  };
+
+  test("a test build reads the last request of the open conversation and shows its context just above the composer", async () => {
+    vi.stubEnv("TAURI_ENV_DEBUG", "true");
+    await open();
+    expect(api.usageContext).toHaveBeenCalledWith(7);
+    const meter = document.querySelector<HTMLElement>(".ra-dock .context-meter")!;
+    expect(meter.hidden).toBe(false);
+    expect(meter.nextElementSibling!.matches(".composer, .quota-chips")).toBe(true);
+    expect(meter.textContent).toContain("上下文 31%");
+  });
+
+  test("a release never reads the context and draws no meter", async () => {
+    vi.stubEnv("TAURI_ENV_DEBUG", "");
+    await open();
+    expect(api.usageContext).not.toHaveBeenCalled();
+    expect(document.querySelector(".context-meter")).toBeNull();
+  });
 });
 
 describe("the voice button held down with a key", () => {

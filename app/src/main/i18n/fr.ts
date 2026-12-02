@@ -1,4 +1,5 @@
 import { tourFr } from "./tour-catalogs";
+import { analysisFr } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const fr = {
@@ -2327,4 +2328,5 @@ export const fr = {
   "usage.weeklyOpus": "Limite hebdomadaire · Opus",
   "usage.weeklySonnet": "Limite hebdomadaire · Sonnet",
   ...tourFr,
+  ...analysisFr,
 } satisfies Messages;

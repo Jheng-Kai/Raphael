@@ -1,4 +1,5 @@
 import { tourTh } from "./tour-catalogs";
+import { analysisTh } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const th = {
@@ -2327,4 +2328,5 @@ export const th = {
   "usage.weeklyOpus": "วงเงินรายสัปดาห์ · Opus",
   "usage.weeklySonnet": "วงเงินรายสัปดาห์ · Sonnet",
   ...tourTh,
+  ...analysisTh,
 } satisfies Messages;

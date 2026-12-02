@@ -1,4 +1,5 @@
 import { tourRu } from "./tour-catalogs";
+import { analysisRu } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const ru = {
@@ -2327,4 +2328,5 @@ export const ru = {
   "usage.weeklyOpus": "Недельный лимит · Opus",
   "usage.weeklySonnet": "Недельный лимит · Sonnet",
   ...tourRu,
+  ...analysisRu,
 } satisfies Messages;

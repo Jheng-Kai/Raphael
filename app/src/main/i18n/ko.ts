@@ -1,4 +1,5 @@
 import { tourKo } from "./tour-catalogs";
+import { analysisKo } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const ko = {
@@ -2327,4 +2328,5 @@ export const ko = {
   "usage.weeklyOpus": "주간 한도 · Opus",
   "usage.weeklySonnet": "주간 한도 · Sonnet",
   ...tourKo,
+  ...analysisKo,
 } satisfies Messages;
