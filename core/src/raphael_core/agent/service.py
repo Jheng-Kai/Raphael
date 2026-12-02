@@ -2528,7 +2528,7 @@ class AgentService:
                 if self._carries_setup(ask):
                     user += SETUP_AFTER_CONNECT
             if brain_ref(settings.model):
-                native_sections["Team"] = roster_prompt(self._team, ask.speaker, self._chat_language(ask))
+                native_sections["Team"] = roster_prompt(self._team, ask.speaker, self._chat_language(ask), native_skills=True)
                 native_sections["Memory"] = str(memory) if memory is not None else "No memory files."
             earlier = self._earlier_files(context.turns, ask.attachments)
             if earlier:
