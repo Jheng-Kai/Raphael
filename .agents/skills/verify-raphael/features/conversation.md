@@ -163,7 +163,7 @@ npm run look -- video-message video-message-hover video-message-playing video-me
 ```
 
 `video-message` (小晴's thirty-second clip, `clip` in `media-fixture.mjs`) asserts at rest: no browser controls, `nodownload`, no
-picture-in-picture or casting, the stream by id from `raphael-media`, react, reply and ⋯ beside it and no Copy, the play mark and 「0:30」, no
+picture-in-picture or casting, the stream by id from `raphael-media`, nothing in sight beside it and no Copy in its menu (R-UI-189), the play mark and 「0:30」, no
 bar. `video-message-hover` points at it: the bar (play, mute, speed, full screen; the scrubber, the time and the volume). `video-message-playing`
 presses the picture and lets it play: playing, the scrubber part-way with its loaded part, the button 暫停. `video-message-space` plays it and
 presses Space: paused part-way with the focus on the video and the bar kept. `video-full-screen` presses full screen: the lightbox with the same
@@ -184,9 +184,9 @@ the next (the headers allow it; look's browser serves them by interception), nat
 A picture a member sends can be copied and replied to like any message. A member's pictures (a media message whose
 `{attachment}` is a stored image, `mediaPicture` in `picture-message.ts`; two drawn pictures before the words of a reply, say) stood above its
 reply with nothing beside them. Now each picture is a message of its own (`artifactHTML` in `timeline.ts`, `.chat-message[data-picture]` keyed
-by the media message's `seq`): the very row of a reply stands beside it (`messageActionsHTML`: react, reply and ⋯, bare, 28 px, shown on
-hover or focus, centred on it), its own reaction stands on its top-right corner, a right click opens its ⋯. The picture keeps its own shape
-(`width: auto` on its image), so the actions stand against what is seen and never across an empty band. Its ⋯ is a reply's menu (its
+by the media message's `seq`): the row of a reply stands beside it (`messageActionsHTML`: its Copy named 複製圖片, bare, 28 px, shown on
+hover or focus, centred on it, R-UI-189), its own reaction stands on its top-right corner, a right click opens its menu. The picture keeps its own shape
+(`width: auto` on its image), so the actions stand against what is seen and never across an empty band. Its menu is a reply's (its
 reactions first) with 回覆 and 複製圖片; 複製圖片 puts the picture itself on the clipboard (`copyPicture`: the stored copy through
 `attachments.get`, PNG as it is and any other image drawn once to PNG, one `ClipboardItem` handed over at the press). Reply quotes it as a link
 to its stored file, `[name](attachment:<id>)` (no interface words reach the member; the core already reads that form), which `quoteHTML` draws
@@ -205,8 +205,8 @@ npm run look -- picture-message picture-message-menu picture-message-reply room-
 actions in its order and drawn as its buttons (28 px, same colours), each picture box keeps the picture's own shape, the actions stand 0 to
 8 px from the picture and are centred on it, and the reaction stands on the picture's corner clear of them; `picture-message-hover` (a step of
 the scene, with the reply scrolled into view) points at the landscape picture and requires its actions shown beside its ❤️ and the
-other's hidden. `picture-message-menu` opens the picture's ⋯:
-回覆 and 複製圖片 under the reactions. `picture-message-reply` presses Reply: the composer's quote shows the loaded thumbnail, 小晴 and 圖片,
+other's hidden. `picture-message-menu` right-clicks the picture:
+回覆 and 複製圖片 under the reactions. `picture-message-reply` chooses 回覆 in that menu: the composer's quote shows the loaded thumbnail, 小晴 and 圖片,
 never the link or the file name, and the composer has the focus. `room-picture-message` hovers the picture of a room message: copy-picture,
 react, thread and reply beside it, the words keeping their own row. Vitest: `pages/agent-picture-message.test.ts` (the page),
 `group-picture-message.test.ts` (the room), `picture-message.test.ts` (quote, clipboard). Core: `tests/agent/test_emoji_reactions.py`,
@@ -456,7 +456,7 @@ npm run look -- slime-one-working composer-stop-background composer-queued compo
 
 A sent message its member has not answered yet is edited by taking it back into the composer with its files, and its bubble leaves the thread while the edit is on its way. This replaced the earlier edit in the message's own bubble (R-UI-148); since R-UI-163 the composer takes only the owner's last message while its member has sent no bubble for it, and an answered one is edited in its own bubble again, with versions (the next section).
 
-**編輯 takes the message into the composer.** Choosing 編輯 in a private conversation's ⋯ (a room's messages have no edit) calls `editMessage` in `pages/agent.ts`, which asks
+**編輯 takes the message into the composer.** Pressing 編輯 beside the owner's last message, or choosing it in its menu, in a private conversation (a room's messages have no edit) calls `editMessage` in `pages/agent.ts`, which asks
 `ownerEditFor` (R-UI-163) and goes on here for `"composer"`:
 `draftFor` reads the message's words, quote and files (a stored copy by its id; a missing one shows as a chip to drop), `restoreDraft` puts them in the composer
 with `replacing` set to the turn and `render()` marks the composer `data-replacing`. While `replacing` names a turn of the thread, `render` sets
@@ -513,7 +513,7 @@ The mock's `agent.history.stop` settles the turn as the core does: nothing shown
 words, the step line). `stop-keeps-reply` asserts, after the composer's Stop (a press) or Escape twice: one `agent.history.stop` and no `agent_retract`, the owner's bubble in the
 thread with its words and its box as before, what was shown there as it was, the member no longer at work, no cancel word anywhere in the thread (已取消, 已中止, 已停止,
 cancel, stopped), no toast or failure card, no failure styling or Run again, and the composer empty and idle. `stop-takes-back` asserts the case of nothing shown: one Stop
-call, the turn gone from the thread, its words in the composer, no word of the stop. `message-edit-open` is the separate action (編輯 in the ⋯ menu) and is unchanged;
+call, the turn gone from the thread, its words in the composer, no word of the stop. `message-edit-open` is the separate action (編輯 in the menu) and is unchanged;
 `composer-queued-stop` and `esc-main-armed` are the existing Stop consumers, and `owner-sendnow-order` keeps the wording of a card closed by a newer message (the turn is superseded, not stopped).
 `stop-closes-card` (`stopShown: 'card'`) presses Escape twice at a permission
 question: the card is `cancelled` in the core and leaves the thread, as every permission card that no longer waits does (R-CARD-PERM-01;
@@ -529,8 +529,9 @@ version: the first exchange stays, and ‹ 2/2 › under the bubble shows either
 **One rule decides 編輯.** `ownerEditOf(turn, last)` in `message-edit.ts`: none when the message is not the owner's last (`lastOwnerTurnId`: the newest turn
 that opens with their own words; a routine's run after it does not count, a message still on its way does), none for a queued one (取消 and 立即送出 stay) or an
 earlier version, `"composer"` while the member has sent no bubble for it, `"bubble"` once it has (`answeredTurn`: a reply or media line with words, or the
-answer of a turn without reply lines, as `turnHTML` draws them; the core's `AgentHistory.answered` is the same rule). `messageMenu` asks it when the ⋯ opens and
-`editMessage` asks it again, so the thread's lines do not carry it (a message that stops being the last is not drawn again; `data-owner-act` is `own` or `cancel`).
+answer of a turn without reply lines, as `turnHTML` draws them; the core's `AgentHistory.answered` is the same rule). `messageMenu` asks it when the menu opens and
+`editMessage` asks it again; a line carries a hidden 編輯 for every message it could take as the last, and `showLastEdit` shows the last one's after each
+draw, so the thread's lines do not depend on which is last (a message that stops being the last is not drawn again; `data-owner-act` is `own` or `cancel`).
 Still working with a bubble already sent counts as answered: the edit is in the bubble and the core stops the old work as Stop does.
 
 **The editor in the bubble.** `editInBubble` reads the message as the composer would (`draftFor`), `openEditor` keeps it as `bubbleEdit` (the conversation's
@@ -566,7 +567,7 @@ the held actions hidden and inert, 取消 and 送出 30 px under the bubble at i
 `message-edit-version-answering` types new words and presses Enter against the mock's `ownerEdit: 'answering'` (the first exchange kept, the edit written as
 version 2, running): the new words once in the message's place, ‹ 2/2 › under the bubble at its right edge with › off, the member's slime, no old answer, one call
 naming 8201. `message-edit-version-earlier` (`ownerVersions`) presses ‹ and checks 1/2 with the first words and answer, ‹ off and › focused, no ⋯ or reaction in
-the line, and one `agent.history.version` read. `message-edit-not-last` (`ownerLater`, a later answered message 8205) opens the later message's ⋯ (編輯 there),
+the line, and one `agent.history.version` read. `message-edit-not-last` (`ownerLater`, a later answered message 8205) opens the later message's menu (編輯 there),
 then the earlier one's: 回覆 and 複製, no 編輯.
 
 ## A message with a picture keeps the bubble's own width (R-UI-149)
@@ -594,11 +595,11 @@ message's bubble not to equal the picture's width, a long one to be wider than t
 `owner-picture-short` is a sent message, `owner-picture-long` a message of several lines, `owner-picture-pending` a message on its way (a pasted picture and
 Enter, the call held), `message-edit-picture` the message taken into the composer by 編輯 (R-UI-158).
 
-**The actions stand beside the bubble, not the pictures (R-UI-159).** The ⋯ and reply controls stay beside the message bubble and do not change place because of a picture above it.
+**The actions stand beside the bubble, not the pictures (R-UI-159).** The actions in sight (R-UI-189) stay beside the message bubble and do not change place because of a picture above it.
 Cause: the actions were the message's first column, centred on the whole of picture and bubble (a private conversation, `.owner-content` one grid item) or in row 1, at the pictures (a room's message,
 `filesHTML` and the bubble its own children). Now the message keeps its own layout (R-UI-149) and the actions are anchored to the bubble
 (`agent.css`: `anchor-name` on the bubble, `position-anchor` on `.message-actions`, `right: anchor(left)` plus the usual gap, centred on it, `anchor-scope` per message),
-out of the grid, with no column gap left behind, so a wider picture never moves them and R-UI-104's measure holds. Two earlier tries (a
+out of the grid, with no column gap left behind, so a wider picture never moves them and R-UI-189's measure holds. Two earlier tries (a
 `display: contents` box and a three-column subgrid) left the actions at the picture's left edge or squeezed the bubble.
 A message of pictures only keeps them beside the pictures. `owner-picture-actions` (on `owner-picture-short`, `owner-picture-long`, `owner-pictures-four`, `owner-pictures-twelve`, `owner-pictures-mixed` (with a document), `message-edit-picture`
 and the room's `room-files-words-sent`) draws the same words and actions without a picture in the same column and requires the actions to end where the bubble begins at the same gap, to be within the
@@ -1291,8 +1292,15 @@ calls `clear`. No panel lists conversations, Raphael's included: it has the one,
 Alt+Space questions are turns of it. The header names only the member. Raphael's header has no ⋯: its right slot, where a
 slime has its share button, holds only that button, hidden for it (R-UI-183; `raphael-space` asserts the empty slot).
 
-A message's ⋯ and a right click open one menu (R-UI-104): a colleague's message has its
-reactions above 回覆 and 複製, and 重新產生 on the latest answer; the owner's has 回覆 and 複製.
+Beside a message stand only the actions used most (R-UI-189, `messageActionsHTML` in timeline.ts): a
+reply has Copy and Read aloud (Run again after them when the latest failed), a member's picture 複製圖片,
+a video nothing, the owner's message Copy and, on their last one, 編輯. No react, reply or ⋯ is drawn:
+the ⋯ (`[data-act="more-message"][data-overflow]`) stays in the page, hidden by the overflow list in
+styles.css, for a right click anywhere on the message, Shift+F10 and the Menu key, which open one menu:
+the reactions above 回覆 and 複製 on every sent message (the owner's too, kept as `owner`), 重新產生 on the
+latest answer, and 編輯 or 取消 on the owner's. Every message `ownerEditOf` could take carries a hidden
+編輯; `showLastEdit` in pages/agent.ts shows the last one's after each draw, so a message that stops being
+the last is not drawn again. A group room's row is unchanged.
 重新產生 answers the same message again where it stands (R-UI-170): the thread keeps one message,
 the answer before stays as its version (‹ ›), and its pictures go as their stored copies, drawn at
 once. A picture the owner sends is drawn from its own bytes until its stored copy takes its place,
@@ -1744,7 +1752,7 @@ unverified by rendered fixtures.
 
 ## Right click on an answer (R-UI-44)
 
-A right click anywhere on one of Raphael's answers opens the menu of its ⋯ (the reactions, 回覆, 複製, and 重新產生 on the latest answer, R-UI-104), at the pointer, as a click on the ⋯ opens it: see
+A right click anywhere on one of Raphael's answers opens the menu of its ⋯, which is never drawn (the reactions, 回覆, 複製, and 重新產生 on the latest answer, R-UI-189), at the pointer: see
 [Members](members.md) for the rule and its table. The quick-questions row in Raphael's details gives its clear menu the same way; its left click still opens the conversation.
 
 ```powershell

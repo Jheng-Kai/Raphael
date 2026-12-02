@@ -7,7 +7,7 @@ import { connectorCardsHTML, resumedLineHTML } from "./connector-card";
 import { NAME, eventLineHTML, eventPeopleHTML } from "./event-line";
 import { delegateGroupHTML } from "./delegate-line";
 import { handoffGroupHTML } from "./handoff-line";
-import { reactionControlHTML, reactionRowHTML, withReactions } from "./message-metadata";
+import { reactionRowHTML, withReactions } from "./message-metadata";
 import { mailCardsHTML, mailHandedLinesHTML } from "./mail-card";
 import { pageCardsHTML } from "./page-card";
 import { ownerQuestionsHTML, permissionCardsHTML, settledQuestions } from "./permission-card";
@@ -31,7 +31,7 @@ import { fileLinkStamp, linkedText, messageHTML, ownerMessageHTML, replyContentH
 import type { MentionTarget } from "./mention-text";
 import { quoteHTML } from "./message-quote";
 import { mediaPicture, mediaVideo } from "./picture-message";
-import { earlierVersion, ownerEditorHTML, versionPagerHTML, type OwnerEditing } from "./message-edit";
+import { earlierVersion, ownerEditOf, ownerEditorHTML, versionPagerHTML, type OwnerEditing } from "./message-edit";
 import { formatUsd } from "./format";
 import { formatPerMtok } from "./pricing";
 import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
@@ -549,12 +549,11 @@ function bubbleHTML(words: string, files: readonly TurnAttachment[] | undefined,
   return files?.length ? `<div class="owner-content">${filesHTML(files)}${bubble}</div>` : bubble;
 }
 
-export function messageActionsHTML(_time: number, regenerate = false, owner?: "own" | "cancel", actionable = true, extra = ""): string {
-  return `<div class="message-actions">` + extra +
-    (actionable ? reactionControlHTML() : "") +
-    (actionable ? action("reply", t("chat.reply"), "reply-message") : "") +
-    (actionable ? "" : action("copy", t("chat.copy"), "copy-message")) +
-    (actionable ? action("more", t("chat.more"), "more-message").replace('data-act="more-message"', `data-act="more-message" data-regenerate="${regenerate}"${owner ? ` data-owner-act="${owner}"` : ""} aria-haspopup="menu"`) : "") + `</div>`;
+export function messageActionsHTML(_time: number, regenerate = false, owner?: "own" | "cancel", actionable = true, extra = "", edit = false): string {
+  const copy = action("copy", t("chat.copy"), "copy-message");
+  if (!actionable) return `<div class="message-actions">${extra}${copy}</div>`;
+  return `<div class="message-actions">${copy}${edit ? action("pencil", t("chat.edit"), "edit-message").replace('data-act="edit-message"', 'data-act="edit-message" hidden') : ""}${extra}` +
+    action("more", t("chat.more"), "more-message").replace('data-act="more-message"', `data-act="more-message" data-regenerate="${regenerate}"${owner ? ` data-owner-act="${owner}"` : ""} aria-haspopup="menu"`) + `</div>`;
 }
 
 function queuedActionsHTML(): string {
@@ -587,7 +586,7 @@ function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: numb
     withReactions(reply ? replyContentHTML(text, query, turn.status === "running", undefined, state.files) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`, turn.reactions?.[key]) +
     (reply && last && !earlier ? usageActionHTML(turn) + signinActionHTML(turn, state, latestFailure) : "") +
     messageActionsHTML(time, regenerate, undefined, reply && !earlier,
-      reply ? retry + (text.trim() && turn.status !== "running" ? readAloudActionHTML() : "") : "") + `</div>`;
+      reply ? (text.trim() && turn.status !== "running" ? readAloudActionHTML() : "") + retry : "") + `</div>`;
 }
 
 const USAGE_PROVIDERS = new Set(["chatgpt", "cli:codex"]);
@@ -705,7 +704,7 @@ function artifactHTML(text: string, seq: number, replied = false, picture?: { ac
   const prerequisite = mediaMissing(text);
   if (prerequisite) return `<div class="chat-message" data-message="${seq}">${replied ? missingRepairHTML(prerequisite) : missingHTML(prerequisite)}</div>`;
   const shown = picture && mediaPicture(text);
-  if (shown) return `<div class="chat-message" data-message="${seq}" data-picture="true">${sentFileHTML(shown).replace(/<\/div>$/, `${reactionRowHTML(picture.reactions)}</div>`)}${picture.actions}</div>`;
+  if (shown) return `<div class="chat-message" data-message="${seq}" data-picture="true">${sentFileHTML(shown).replace(/<\/div>$/, `${reactionRowHTML(picture.reactions)}</div>`)}${picture.actions.replace(action("copy", t("chat.copy"), "copy-message"), action("copy", t("chat.copyImage"), "copy-message"))}</div>`;
   const video = picture && mediaVideo(text);
   if (video) {
     const actions = picture.actions.replace(action("copy", t("chat.copyImage"), "copy-picture"), "").replace(action("copy", t("chat.copy"), "copy-message"), "");
@@ -1030,7 +1029,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
         `<div class="chat-message owner-message${state.expandedMessages.has(`${id}:question`) ? " is-expanded" : ""}" data-message="question" data-expandable="true">` +
         withReactions(bubbleHTML(said ? ownerMessageHTML(turn.question.trim(), query, look.mentions ?? [], look.skills) : "", turn.attachments, turn.quote, messageExpandHTML(turn.question, state.expandedMessages.has(`${id}:question`)), queued ? queuedActionsHTML() : ""), turn.reactions?.owner) +
         (earlierVersion(turn) ? messageActionsHTML(turn.created_at_ms, false, undefined, false)
-          : messageActionsHTML(turn.created_at_ms, false, !queued && !secretCancel && cancellable ? "cancel" : "own")) +
+          : messageActionsHTML(turn.created_at_ms, false, !queued && !secretCancel && cancellable ? "cancel" : "own", true, "", ownerEditOf(turn, true) !== null)) +
         versionPagerHTML(turn) + `</div>` +
         `</div>`
       : "") +

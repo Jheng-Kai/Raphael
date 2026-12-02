@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MainEvent, Member, MembersList } from "../types";
 
@@ -18,6 +20,7 @@ vi.mock("../api", () => api);
 import { Cleared } from "../cleared";
 import { createAgent } from "./agent";
 import { messageActionsHTML } from "../timeline";
+import { installContextMenus } from "../context-menu";
 import { closeMenu } from "../ui";
 
 const member = (id: number, more: Partial<Member> = {}): Member => ({
@@ -405,7 +408,7 @@ describe("the actions of a message stand on the message, whatever it carries", (
     const message = $('.thread .tn[data-id="8"] .owner-message');
     expect(message.querySelectorAll(":scope > .message-actions")).toHaveLength(1);
     expect(message.querySelectorAll('[data-act="more-message"]')).toHaveLength(1);
-    expect(message.querySelectorAll('[data-act="reply-message"]')).toHaveLength(1);
+    expect(message.querySelectorAll('[data-act="copy-message"]')).toHaveLength(1);
     const words = (kind.turn.question ?? "").trim() !== "";
     expect(message.querySelectorAll(".bubble")).toHaveLength(words ? 1 : 0);
     expect(message.querySelectorAll(".me-files + .bubble")).toHaveLength(words && kind.files.length ? 1 : 0);
@@ -416,5 +419,70 @@ describe("the actions of a message stand on the message, whatever it carries", (
   test("a group room's own message offers no edit", () => {
     expect(messageActionsHTML(1, false, undefined, false)).not.toContain("data-owner-act");
     expect(messageActionsHTML(1, false, "own", true)).toContain('data-owner-act="own"');
+  });
+});
+
+describe("only the most used actions stand beside a message; the rest wait in its right-click menu", () => {
+  const inSight = (message: Element): (string | undefined)[] =>
+    [...message.querySelectorAll<HTMLElement>(":scope > .message-actions > button:not([data-overflow], [hidden])")].map(button => button.dataset.act);
+  const rightClick = async (target: Element): Promise<HTMLElement[]> => {
+    target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 2, clientX: 40, clientY: 40 }));
+    target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 40 }));
+    await flush();
+    return [...document.querySelectorAll<HTMLElement>("#app-popover [data-pick]")];
+  };
+
+  test("a reply has Copy and Read aloud in sight, and its reactions, 回覆 and 重新產生 in the menu", async () => {
+    const stop = installContextMenus(document);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(async () => {}) }, configurable: true });
+    const agent = mount([turn(8)]); await flush(); await pickMember(3);
+    try {
+      const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
+      expect(inSight(reply)).toEqual(["copy-message", "read-aloud"]);
+      expect(reply.querySelector('[data-act="react-message"], [data-act="reply-message"]')).toBeNull();
+      expect(reply.querySelector('[data-act="more-message"]')!.hasAttribute("data-overflow")).toBe(true);
+      const picks = await rightClick(reply.querySelector(".message-text")!);
+      expect(picks.map(item => item.dataset.pick)).toEqual(["reply", "copy", "regenerate"]);
+      expect(document.querySelector("#app-popover .menu-reactions [data-lead]")).not.toBeNull();
+      document.querySelector<HTMLElement>('#app-popover .menu-reactions [data-lead="👍"]')!.click(); await flush();
+      expect(api.core).toHaveBeenCalledWith("agent.react", expect.objectContaining({ turn_id: 8, message_key: "reply", emoji: "👍", active: true }));
+      closeMenu(); await flush();
+      reply.querySelector<HTMLElement>('[data-act="copy-message"]')!.click(); await flush();
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith("回答 8");
+    } finally { agent.hide(); stop(); }
+  });
+
+  test("the owner's last message has Copy and 編輯 in sight, an earlier one Copy alone, and 編輯 opens its editor", async () => {
+    const stop = installContextMenus(document);
+    const agent = mount([turn(9), turn(8)]); await flush(); await pickMember(3);
+    try {
+      const last = $('.tn[data-id="9"] .owner-message'), earlier = $('.tn[data-id="8"] .owner-message');
+      expect(inSight(last)).toEqual(["copy-message", "edit-message"]);
+      expect(inSight(earlier)).toEqual(["copy-message"]);
+      const picks = await rightClick(earlier.querySelector(".message-text")!);
+      expect(picks.map(item => item.dataset.pick)).toEqual(["reply", "copy"]);
+      expect(document.querySelector("#app-popover .menu-reactions [data-lead]")).not.toBeNull();
+      closeMenu(); await flush();
+      $('.tn[data-id="9"] .owner-message [data-act="edit-message"]').click(); await flush();
+      expect($<HTMLTextAreaElement>('.tn[data-id="9"] [data-edit-input]').value).toBe("問題 9");
+      expect(composerNow().text).toBe("");
+    } finally { agent.hide(); stop(); }
+  });
+
+  test("編輯 leaves the last message once the owner sends another, and that message is not drawn again", async () => {
+    const agent = mount([turn(9)]); await flush(); await pickMember(3);
+    try {
+      const before = $('.tn[data-id="9"] .owner-message');
+      expect(inSight(before)).toEqual(["copy-message", "edit-message"]);
+      typeInto("下一個問題"); press("Enter"); await flush();
+      expect($('.tn[data-id="9"] .owner-message')).toBe(before);
+      expect(inSight(before)).toEqual(["copy-message"]);
+      expect(inSight($('.tn[data-id="10"] .owner-message'))).toEqual(["copy-message", "edit-message"]);
+    } finally { agent.hide(); }
+  });
+
+  test("a message's ⋯ is never drawn: it stays for the right click and the menu key", () => {
+    const hidden = readFileSync(join(__dirname, "..", "styles.css"), "utf8").split("\n").find(line => /\)\[data-overflow\]:not\(\.modal-scrim \[data-overflow\]\) \{ display: none; \}/.test(line));
+    expect(hidden).toContain('[data-act="more-message"]');
   });
 });

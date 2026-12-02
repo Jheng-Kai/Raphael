@@ -575,9 +575,9 @@ export function checkRendered(name, context = {}) {
     const calls = window.__look.calls.filter(call => call.method === 'agent.react'), message = document.querySelector('.tn[data-id="8201"]');
     const chips = [...message.querySelectorAll('[data-reaction]')].map(chip => chip.dataset.reaction);
     if (name === 'reaction-bar-given') {
-      const bar = document.querySelector('#app-popover.reaction-bar');
-      require(visible(bar), 'the bar is open');
-      require([...bar.querySelectorAll('[aria-pressed="true"]')].map(button => button.dataset.quick).join(' ') === '👍', 'the bar presses only the one reaction the reply has');
+      const bar = document.querySelector('#app-popover .menu-reactions');
+      require(visible(bar), "the menu's reactions are open");
+      require([...bar.querySelectorAll('[aria-pressed="true"]')].map(button => button.dataset.lead).join(' ') === '👍', "the menu's reactions press only the one reaction the reply has");
     }
     if (name === 'reaction-replaced') {
       require(chips.join(' ') === '😂', `the reply carries only the new emoji (${chips.join(' ')})`);
@@ -2296,9 +2296,9 @@ export function checkRendered(name, context = {}) {
     return {check:name};
   }
   if (name === "message-action-tooltip") {
-    const control = document.querySelector('.ra .chat-message[data-reply] .message-actions [data-act="reply-message"]');
+    const control = document.querySelector('.ra .chat-message[data-reply] .message-actions [data-act="copy-message"]');
     const tips = [...document.querySelectorAll('[role="tooltip"]')].filter(visible);
-    require(control?.matches(':hover'), "the pointer is on the reply icon");
+    require(control?.matches(':hover'), "the pointer is on the copy icon");
     require(tips.length === 1 && tips[0].textContent === control.dataset.tooltip && control.dataset.tooltip.length > 0, `one tooltip names the icon: ${tips.map(tip => tip.textContent)}`);
     require(!control.hasAttribute('title') && control.innerText.trim() === '', "the icon shows no word of its own and keeps no native title beside the tip");
     require(!document.querySelector('.ra .chat-message[data-reply] .message-actions time'), "a message's actions hold no time");
@@ -3076,7 +3076,8 @@ export function checkRendered(name, context = {}) {
     require(/nodownload/.test(video.getAttribute('controlslist') ?? '') && video.disablePictureInPicture && video.hasAttribute('disableremoteplayback'), 'no download, picture-in-picture or casting');
     require(video.src === `http://raphael-media.localhost/${video.dataset.attachment}`, 'it streams by its id from the media protocol');
     const actions = message.querySelector(':scope > .message-actions');
-    require(actions?.querySelector('[data-act="react-message"]') && actions.querySelector('[data-act="reply-message"]') && actions.querySelector('[data-act="more-message"]') && !message.querySelector('[data-act="copy-message"],[data-act="copy-picture"]'), 'react, reply and ⋯ beside it, and no Copy');
+    const menu = actions?.querySelector('[data-act="more-message"]');
+    require(menu && getComputedStyle(menu).display === 'none' && !actions.querySelector('[data-act="react-message"],[data-act="reply-message"]') && !message.querySelector('[data-act="copy-message"],[data-act="copy-picture"]'), 'nothing stands beside it: its ⋯ waits for the right click, and there is no Copy');
     const bar = player.querySelector('.mp-bar'), big = player.querySelector('.mp-big'), length = player.querySelector('.mp-length');
     const shown = element => !!element && getComputedStyle(element).display !== 'none' && Number(getComputedStyle(element).opacity) > 0.5;
     const acts = [...bar.querySelectorAll('[data-mp-act]')].map(button => button.dataset.mpAct).join();
@@ -3181,9 +3182,10 @@ export function checkRendered(name, context = {}) {
     const pictures = [...document.querySelectorAll(room ? '[data-room-message="2"] .chat-message[data-picture]' : '.tn[data-id="822"] .chat-message[data-picture]')];
     require(pictures.length === (room ? 1 : 2), `${room ? 'one picture' : 'two pictures'} stand as messages (${pictures.length})`);
     const words = document.querySelector(room ? '[data-room-message="2"] .chat-message[data-room-part]' : '.tn[data-id="822"] .chat-message[data-reply]');
-    const acts = message => [...message.querySelectorAll(':scope > .message-actions > button')].map(button => button.dataset.roomAct ?? button.dataset.act);
-    const expected = room ? ['copy-picture', 'react-message', 'thread', 'reply'] : acts(words);
-    if (!room) require(expected.join() === 'react-message,reply-message,more-message', `the reply's own actions are react, reply and ⋯ (${expected})`);
+    const inSight = message => [...message.querySelectorAll(':scope > .message-actions > button')].filter(button => getComputedStyle(button).display !== 'none');
+    const acts = message => inSight(message).map(button => button.dataset.roomAct ?? button.dataset.act);
+    const expected = room ? ['copy-picture', 'react-message', 'thread', 'reply'] : acts(words).filter(act => act !== 'read-aloud');
+    if (!room) require(expected.join() === 'copy-message', `the reply's own actions in sight are Copy and Read aloud (${acts(words)})`);
     else require(acts(words).join() === 'copy-message,react-message,thread,reply', `the room message's words keep their own actions (${acts(words)})`);
     const style = button => { const s = getComputedStyle(button), box = button.getBoundingClientRect(); return [Math.round(box.width), Math.round(box.height), s.color, s.backgroundColor, s.borderTopWidth, s.borderRadius].join(' '); };
     const same = act => words.querySelector(`:scope > .message-actions > button[data-act="${act}"], :scope > .message-actions > button[data-room-act="${act}"]`) ?? words.querySelector(':scope > .message-actions > button[data-act="copy-message"]');
@@ -3191,7 +3193,7 @@ export function checkRendered(name, context = {}) {
       const img = message.querySelector(':scope > .attachment-image .attachment-picture img[data-attachment]'), actions = message.querySelector(':scope > .message-actions');
       require(img && img.src.startsWith('http://raphael-media.localhost/') && img.naturalWidth > 0, 'the picture is loaded from its stored copy');
       require(acts(message).join() === expected.join(), `the picture has the same actions in the same order (${acts(message)})`);
-      for (const button of actions.querySelectorAll('button')) {
+      for (const button of inSight(message)) {
         const act = button.dataset.roomAct ?? button.dataset.act;
         require(Math.round(button.getBoundingClientRect().height) === 28, `each action is the 28 px tall bare button (${Math.round(button.getBoundingClientRect().height)})`);
         require(style(button) === style(same(act)), `${act} is drawn as beside the words (${style(button)} vs ${style(same(act))})`);
@@ -7413,6 +7415,10 @@ export function checkRendered(name, context = {}) {
     const reactions = [...menu.querySelectorAll('.menu-reactions [data-lead]')];
     require(reactions.map(button => button.dataset.lead).join(" ") === "👍 😂 👎 ❤️ 🎉 +" && reactions.every(visible), "The five quick reactions and the slot for every emoji stand above the items");
     require(reactions[0].getBoundingClientRect().bottom <= menu.querySelector('[data-pick]').getBoundingClientRect().top + 1, "the reactions come first");
+    const reply = document.querySelector('.ra .chat-message[data-reply]'), more = reply.querySelector(':scope > .message-actions [data-act="more-message"]');
+    const inSight = [...reply.querySelectorAll(':scope > .message-actions > button')].filter(button => getComputedStyle(button).display !== 'none').map(button => button.dataset.act);
+    require(more && getComputedStyle(more).display === 'none', "the answer's ⋯ is never drawn");
+    require(inSight[0] === 'copy-message' && !inSight.some(act => ['react-message', 'reply-message', 'more-message'].includes(act)), `only Copy and Read aloud stand beside the answer (${inSight})`);
     return { check: name, picks };
   }
   if (name === "reaction-bar") {

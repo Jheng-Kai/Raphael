@@ -1028,6 +1028,11 @@ export function createAgent(app: AppContext, places?: {
   }
 
   let renderedThread: ReturnType<typeof lines> = [];
+  function showLastEdit(): void {
+    const last = String(lastOwnerId() ?? "");
+    for (const edit of thread.querySelectorAll<HTMLElement>('.owner-message [data-act="edit-message"]')) edit.hidden = edit.closest<HTMLElement>(".tn")?.dataset.id !== last;
+  }
+
   function drawThread(wanted = lines()): void {
     hideSelection();
     const droppedPending = [...thread.children].some(node => {
@@ -1043,6 +1048,7 @@ export function createAgent(app: AppContext, places?: {
     });
     newestDrawn = Math.max(newestDrawn, ...wanted.map((line) => line.turnId ?? 0));
     drewOnce = true;
+    showLastEdit();
     if (!changed) return;
     if (visible) attachmentMedia.sync();
     if (visible) previews.sync();
@@ -1127,7 +1133,7 @@ export function createAgent(app: AppContext, places?: {
     const wanted = lines();
     if (wanted.length !== renderedThread.length || wanted.some((line,index) => line.key !== renderedThread[index]?.key || line.html !== renderedThread[index]?.html)) {
       preserveRichScroll(scroller, () => drawThread(wanted)); renderedThread = wanted;
-    }
+    } else showLastEdit();
     drawDock();
     markSeen(shown, state);
     none.hidden = true;
@@ -1994,7 +2000,8 @@ export function createAgent(app: AppContext, places?: {
     const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
     if (source && ownerAct && owner && ownerEditFor(source.turn) !== null) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
     if (ownerAct === "cancel") items.push({ id: "cancel", label: t("common.cancel"), icon: "x" });
-    const reactions = source && !owner && message?.querySelector('[data-act="react-message"]') ? ownReaction(source.turn.reactions?.[source.key]) : null;
+    const reactionKey = owner ? "owner" : source?.key ?? "";
+    const reactions = source ? ownReaction(source.turn.reactions?.[reactionKey]) : null;
     openActions(control, items, pick => {
       if (pick === "copy-attachment") {
         const copied = pointedPicture ? copyStoredPicture(pointedId, pointedName) : api.copyAttachment(pointedId, pointedName);
@@ -2007,7 +2014,7 @@ export function createAgent(app: AppContext, places?: {
     }, reactions && source ? { html: menuReactionsHTML(reactions), onPick: lead => {
       const react = (emoji: string): void => {
         const scope = { member_id: source.turn.member_id ?? 0, conversation_id: source.turn.conversation_id, turn_id: source.turn.id };
-        void api.core("agent.react", { ...scope, message_key: source.key, emoji, active: !reactions.includes(emoji) })
+        void api.core("agent.react", { ...scope, message_key: reactionKey, emoji, active: !reactions.includes(emoji) })
           .then(() => { if (visible) void load(false); }).catch(err => toaster.info(describeError(err)));
       };
       if (lead === MORE_EMOJI) openEmojiPicker(control, reactions, react);

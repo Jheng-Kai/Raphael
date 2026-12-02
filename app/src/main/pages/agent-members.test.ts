@@ -303,13 +303,20 @@ test.each(["member", "page", "room"])("the first unseen turn has its own stable 
   expect(divider).not.toBeNull();
   expect(divider.nextElementSibling).toBe($('.tn[data-id="31"]'));
   const old = $('.tn[data-id="30"]'), unseen = $('.tn[data-id="31"]');
-  const oldHTML = old.outerHTML, unseenHTML = unseen.outerHTML;
+  const drawn = (line: Element): string => {
+    const copy = line.cloneNode(true) as Element;
+    copy.querySelectorAll('[data-act="edit-message"]').forEach(edit => edit.removeAttribute("hidden"));
+    return copy.outerHTML;
+  };
+  const oldHTML = drawn(old), unseenHTML = drawn(unseen);
+  expect(unseen.querySelector<HTMLElement>('[data-act="edit-message"]')!.hidden).toBe(false);
   api.agentHistoryList.mockResolvedValueOnce({ turns: [turn(32, { member_id: 3 }), ...THREADS[3]] });
   send({ type: 'AgentTurn', turn_id: 32, member_id: 3 });
   await vi.advanceTimersByTimeAsync(400); await flush();
   expect($('.thread-new')).toBe(divider);
-  expect($('.tn[data-id="30"]')).toBe(old); expect(old.outerHTML).toBe(oldHTML);
-  expect($('.tn[data-id="31"]')).toBe(unseen); expect(unseen.outerHTML).toBe(unseenHTML);
+  expect($('.tn[data-id="30"]')).toBe(old); expect(drawn(old)).toBe(oldHTML);
+  expect($('.tn[data-id="31"]')).toBe(unseen); expect(drawn(unseen)).toBe(unseenHTML);
+  expect(unseen.querySelector<HTMLElement>('[data-act="edit-message"]')!.hidden).toBe(true);
   expect(api.membersRead.mock.calls.filter(([id]) => id === 3)).toHaveLength(1);
   if (leave === "member") { await pick(0); await pick(3); }
   if (leave === "page") { agent.hide(); agent.show(); await flush(); }
@@ -1127,10 +1134,10 @@ describe("a sent message is taken back into the composer to be edited", () => {
 
 test("message actions show an app tooltip on keyboard focus, with no native title", async () => {
   const agent = mount(); await flush();
-  const reply = $('[data-id="2"] [data-act="reply-message"]');
-  expect(reply.hasAttribute("title")).toBe(false);
-  reply.focus();
-  expect($('[role="tooltip"]').textContent).toBe("回覆");
+  const copy = $('[data-id="2"] .ra [data-act="copy-message"]');
+  expect(copy.hasAttribute("title")).toBe(false);
+  copy.focus();
+  expect($('[role="tooltip"]').textContent).toBe("複製");
   expect($('[role="tooltip"]').hidden).toBe(false);
   $<HTMLTextAreaElement>(".cmp-input").focus();
   expect($('[role="tooltip"]').hidden).toBe(true);

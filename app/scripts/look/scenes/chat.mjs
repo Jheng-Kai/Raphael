@@ -1,4 +1,7 @@
-import { scene, click, hover, type, wait, waitGone, member, room, search, check, key, scroll, paste, dropFile, sideButton } from "./steps.mjs";
+import { scene, click, hover, type, wait, waitGone, member, room, search, check, key, scroll, paste, dropFile, sideButton, rightClick } from "./steps.mjs";
+
+const answerMenu = [hover(".ra .chat-message[data-reply]"), rightClick(".ra .chat-message[data-reply] .message-text"), wait("#app-popover .menu-reactions")];
+const everyEmoji = [...answerMenu, click('#app-popover .menu-reactions [data-lead="+"]')];
 
 const LONG_LINK = "https://x.com/someone/status/2000000000000000001?ref_src=twsrc%5Etfw%7Ctwcamp%5Etweetembed%7Ctwterm%5E2000000000000000001&ref_url=https%3A%2F%2Fexample.com%2Fsample-project-status-notes";
 const linked = selector => paste(selector, { text: `${LONG_LINK}\n這是用來測試的範例` });
@@ -410,20 +413,20 @@ export default [
   scene("composer", "Composer attachment menu", composer),
   scene("mode", "Composer permission modes from the safest to the least safe, each with its icon and what it does", [...composer, wait("#app-popover [data-mode]"), check("permission-menu")]),
   scene("mode-bypass-confirm", "Choosing 全部允許 opens the red delete dialog that says what it opens and what still asks", [...composer, wait('#app-popover [data-mode="bypass"]'), click('#app-popover [data-mode="bypass"]'), wait(".mb-confirm.mb-delete"), check("permission-bypass-confirm")]),
-  scene("actions", "An answer's menu has its reactions above Reply and Copy", [hover(".ra .chat-message[data-reply]"), click('.ra .chat-message[data-reply] [data-act="more-message"]'), wait("#app-popover"), check("message-menu")]),
-  scene("reaction-bar", "An answer's react button opens a pill of five quick reactions and a slot for every emoji", [hover(".ra .chat-message[data-reply]"), click('.ra .chat-message[data-reply] [data-act="react-message"]'), wait("#app-popover.reaction-bar"), check("reaction-bar")]),
-  scene("emoji-picker", "Every emoji in one card: a search field, one grid of eight columns under section labels, and a footer naming the emoji under the pointer", [hover(".ra .chat-message[data-reply]"), click('.ra .chat-message[data-reply] [data-act="react-message"]'), click('#app-popover [data-quick="+"]'), wait("#app-popover.emoji-picker .emoji-cell"), hover('#app-popover .emoji-cell[data-emoji="😂"]'), check("emoji-picker")]),
+  scene("actions", "A right click on an answer opens its menu: its reactions above Reply and Copy, and only Copy and Read aloud stand beside it", [...answerMenu, check("message-menu")]),
+  scene("reaction-bar", "A room message's react button opens a pill of five quick reactions and a slot for every emoji", [room(1), wait(".au-room-thread .chat-message"), hover(".au-room-thread .chat-message"), click('.au-room-thread .chat-message [data-act="react-message"]'), wait("#app-popover.reaction-bar"), check("reaction-bar")]),
+  scene("emoji-picker", "Every emoji in one card: a search field, one grid of eight columns under section labels, and a footer naming the emoji under the pointer", [...everyEmoji, wait("#app-popover.emoji-picker .emoji-cell"), hover('#app-popover .emoji-cell[data-emoji="😂"]'), check("emoji-picker")]),
   scene("header-pill-hover", "The header's face and name are one soft pill that lights a step and shows a › under the pointer", [member(1), hover(".mb-chat .conversation-trigger"), check("header-pill")]),
-  scene("emoji-picker-speed","Every emoji opens quickly: the first time within 700 ms (it took 1.34 s), and again within 120 ms with no long task", [hover(".ra .chat-message[data-reply]"), click('.ra .chat-message[data-reply] [data-act="react-message"]'), { ...click('#app-popover [data-quick="+"]'), measure: { name: "emoji-picker-open", budgetMs: 700, maxLongTaskMs: 600, readySelector: "#app-popover.emoji-picker .emoji-cell" } }, wait("#app-popover.emoji-picker .emoji-cell"),
-    key("Escape"), click('.ra .chat-message[data-reply] [data-act="react-message"]'), { ...click('#app-popover [data-quick="+"]'), measure: { name: "emoji-picker-reopen", budgetMs: 120, maxLongTaskMs: 50, readySelector: "#app-popover.emoji-picker .emoji-cell" } }, wait("#app-popover.emoji-picker .emoji-cell")]),
-  scene("emoji-search","Search filters the grid in place to emoji whose names match, with no section labels", [hover(".ra .chat-message[data-reply]"), click('.ra .chat-message[data-reply] [data-act="react-message"]'), click('#app-popover [data-quick="+"]'), wait("#app-popover.emoji-picker .emoji-cell"), type("#app-popover.emoji-picker input", "愛心"), check("emoji-search")]),
-  scene("reply", "Quote a reply into the composer", [hover(".ra .chat-message[data-reply]"), click('.ra .chat-message[data-reply] [data-act="reply-message"]')]),
+  scene("emoji-picker-speed","Every emoji opens quickly: the first time within 700 ms (it took 1.34 s), and again within 120 ms with no long task", [...answerMenu, { ...click('#app-popover .menu-reactions [data-lead="+"]'), measure: { name: "emoji-picker-open", budgetMs: 700, maxLongTaskMs: 600, readySelector: "#app-popover.emoji-picker .emoji-cell" } }, wait("#app-popover.emoji-picker .emoji-cell"),
+    key("Escape"), ...answerMenu, { ...click('#app-popover .menu-reactions [data-lead="+"]'), measure: { name: "emoji-picker-reopen", budgetMs: 120, maxLongTaskMs: 50, readySelector: "#app-popover.emoji-picker .emoji-cell" } }, wait("#app-popover.emoji-picker .emoji-cell")]),
+  scene("emoji-search","Search filters the grid in place to emoji whose names match, with no section labels", [...everyEmoji, wait("#app-popover.emoji-picker .emoji-cell"), type("#app-popover.emoji-picker input", "愛心"), check("emoji-search")]),
+  scene("reply", "Quote a reply into the composer from its right-click menu", [...answerMenu, click('#app-popover [data-pick="reply"]')]),
   scene("conversation-open-cost", "Opening a long conversation from the sidebar draws its newest turn within the budget, cold and coming back", [member(2), { action: "open-cost", from: 2, to: 1, newest: 300050, rounds: 3,
     limits: { coldMs: 1500, warmMs: 1000 }, first: ["conversations.list", "agent.history.list"], once: ["agent.history.list"], never: ["members.list"] }],
     { heavyThread: { member: 1, count: 50, newest: 300050 } }),
   scene("search", "Search conversation messages", [search("研究"), wait("[data-message-result]")]),
   scene("search-target", "Navigate to a message search match", [search("研究"), click("[data-message-result]"), wait(".is-search-target")]),
-  scene("tooltip", "A message action beside an answer names its icon in the one app tooltip", [hover('.ra .chat-message[data-reply] .message-actions [data-act="reply-message"]'), check("message-action-tooltip")]),
+  scene("tooltip", "A message action beside an answer names its icon in the one app tooltip", [hover('.ra .chat-message[data-reply] .message-actions [data-act="copy-message"]'), check("message-action-tooltip")]),
   scene("room", "Room conversation", [room(1), wait(".au-room-thread .chat-message"), check("composer-row-fits")]),
   ...["member", "room"].flatMap(context => {
     const base = context === "member" ? [member(1)] : [room(1)];
