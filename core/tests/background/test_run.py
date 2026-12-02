@@ -566,3 +566,15 @@ async def test_a_model_call_that_runs_out_of_the_tasks_time_is_the_time_limit_wh
     rig.client.replies = [hangs]
     assert await stop_of(rig.chat()) == ("limit_time", None)
     await rig.meteo.http.aclose()
+
+
+async def test_a_tool_call_that_runs_out_of_the_tasks_time_stops_the_task_whatever_the_clock_says(
+    conn, plugins
+):
+    rig = Rig(conn, plugins, limits=RunLimits(seconds=0.05))
+    await plugins.connect(slow="T0")
+    rig.resnap()
+    reply = await rig.tool("Notes__slow")
+    assert (reply["ok"], reply["stop_after"]) == (False, "limit_time")
+    assert await stop_of(rig.chat()) == ("limit_time", None)
+    await rig.meteo.http.aclose()

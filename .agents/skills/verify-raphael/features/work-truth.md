@@ -110,7 +110,8 @@ tool snapshots and the single CLI driver.
 
 ## Offline verification
 
-Use the named tests in R-WORK-06 through R-WORK-15, plus background handoff/restart,
+Use the named tests in R-WORK-06 through R-WORK-15 and R-WORK-21 (a tool cut off by the task's
+time ends the task at its limit, whatever the clock reads), plus background handoff/restart,
 room scope, CLI images, member administration and architecture boundary tests.
 The whole core suite is required for this unit; use .fold/wait-heavy.ps1 first.
 No app/src changes or look run are part of this unit. UI scene, judge, native,

@@ -831,12 +831,20 @@ class TaskRun:
             shown = self._tool_outcome(ref, item, terminal, plugin=plugin)
             self._publish_effect(effect, ref, alias or ref.name, arguments, shown)
 
+        budget = self._remaining_s()
+        seconds = budget if deadline is None else min(deadline, budget)
+        started = []
+
+        async def started_work():
+            started.append(True)
+            return await work()
+
         result, outcome = await self._effects.dispatch(
-            work, lambda item: (item.ok, item.kind if plugin else item.error, item.result_class),
-            effect=effect, writes=writes,
-            seconds=self._remaining_s() if deadline is None else min(deadline, self._remaining_s()),
-            publish=publish,
+            started_work, lambda item: (item.ok, item.kind if plugin else item.error, item.result_class),
+            effect=effect, writes=writes, seconds=seconds, publish=publish,
         )
+        if result is None and started and seconds == budget:
+            self.deadline = min(self.deadline, self._clock())
         if result is None:
             ok = outcome == ResultClass.DONE
             kind = None if ok else outcome if writes else "timeout"
