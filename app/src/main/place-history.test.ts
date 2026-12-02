@@ -5,6 +5,7 @@ import { clearLayerForward } from "./nav-history";
 import { openDialog } from "./member-dialogs";
 import { openMemberCreator } from "./member-creator";
 import { installNavInput } from "./nav-input";
+import { bindNavLayer, layerMark } from "./nav-layers";
 import { PlaceHistory, stepPlace, type MainPlace } from "./place-history";
 import { sendNavInput } from "./test-support/nav-layer-input";
 
@@ -68,6 +69,54 @@ test("mouse Back closes the dialog alone and Forward reopens it", () => {
     sendNavInput("mouse", "back");
     expect(show).toHaveBeenCalledExactlyOnceWith(a);
   } finally { stop(); dialog.close(); }
+});
+
+test("mouse Back and Forward follow the order in which a panel opened and places changed", () => {
+  const history = new PlaceHistory();
+  const panel = document.body.appendChild(document.createElement("aside"));
+  let open = false;
+  const openPanel = (): void => { open = true; bindNavLayer(panel, () => { open = false; }, { active: () => open }); };
+  const show = vi.fn();
+  const stop = installNavInput(window, direction => stepPlace(direction, history, { layer: stepOpenLayer, exists, show }));
+  try {
+    history.arrive(calendar, layerMark());
+    history.arrive(a, layerMark());
+    openPanel();
+    history.arrive(b, layerMark());
+    sendNavInput("mouse", "back");
+    expect(show).toHaveBeenLastCalledWith(a);
+    expect(open).toBe(true);
+    sendNavInput("mouse", "forward");
+    expect(show).toHaveBeenLastCalledWith(b);
+    expect(open).toBe(true);
+    sendNavInput("mouse", "back");
+    sendNavInput("mouse", "back");
+    expect(open).toBe(false);
+    expect(show).toHaveBeenCalledTimes(3);
+    sendNavInput("mouse", "back");
+    expect(show).toHaveBeenLastCalledWith(calendar);
+
+    history.arrive(c, layerMark());
+    openPanel();
+    sendNavInput("mouse", "back");
+    expect(open).toBe(false);
+    expect(show).toHaveBeenCalledTimes(4);
+    sendNavInput("mouse", "back");
+    expect(show).toHaveBeenLastCalledWith(calendar);
+    expect(show).toHaveBeenCalledTimes(5);
+  } finally { stop(); }
+});
+
+test("a panel open before the first place still closes on mouse Back", () => {
+  const history = new PlaceHistory();
+  const panel = document.body.appendChild(document.createElement("aside"));
+  let open = true;
+  bindNavLayer(panel, () => { open = false; }, { active: () => open });
+  history.arrive(a, layerMark());
+  const show = vi.fn();
+  stepPlace("back", history, { layer: stepOpenLayer, exists, show });
+  expect(open).toBe(false);
+  expect(show).not.toHaveBeenCalled();
 });
 
 test("mouse Back keeps the member maker draft and Forward restores the clean maker tab", () => {

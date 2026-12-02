@@ -50,6 +50,7 @@ import { describeError } from "../format";
 import { clearLayerForward } from "../nav-history";
 import { stepOpenLayer } from "../dismissals";
 import { installNavInput } from "../nav-input";
+import { layerMark } from "../nav-layers";
 import { PlaceHistory, stepPlace } from "../place-history";
 import { navInputs, sendNavInput } from "../test-support/nav-layer-input";
 
@@ -85,7 +86,7 @@ const flush = async (): Promise<void> => {
 };
 
 function mount(mode: "hold" | "toggle" = "hold", history?: PlaceHistory) {
-  const notePlace = (): void => { history?.arrive(agent.currentChatPlace()); };
+  const notePlace = (): void => { history?.arrive(agent.currentChatPlace(), layerMark()); };
   const app = {
     go: vi.fn((page: string, arg?: Parameters<ReturnType<typeof createAgent>["show"]>[0]) => {
       if (page === "agent" && (arg?.startsWith("member-settings:") || !arg && agent.settingsOf() !== null)) agent.show(arg);
@@ -253,6 +254,39 @@ test("mouse Back closes the dialog over the current member before walking conver
       expect(agent.currentChatPlace()).toEqual(first);
     } finally { dialog.close(); clearLayerForward(); }
   } finally { stop(); agent.hide(); }
+});
+
+test("with the panel open, mouse Back returns to the member before the switch and closes the panel only after that", async () => {
+  const history = new PlaceHistory();
+  const agent = mount("hold", history);
+  const stop = installNavInput(window, direction => stepPlace(direction, history, {
+    layer: stepOpenLayer,
+    exists: place => place.page === "member" && agent.chatPlaceExists(place),
+    show: place => { if (place.page === "member") agent.showChatPlace(place); },
+  }));
+  const panelOpen = (): string | null => $(".conversation-trigger").getAttribute("aria-expanded");
+  try {
+    await flush();
+    await pick(3);
+    const first = agent.currentChatPlace();
+    if (panelOpen() === "true") $(".conversation-trigger").click();
+    $(".conversation-trigger").click();
+    expect(panelOpen()).toBe("true");
+    await pick(4);
+    const second = agent.currentChatPlace();
+    expect(second).not.toEqual(first);
+    expect(panelOpen()).toBe("true");
+    sendNavInput("mouse", "back");
+    expect(agent.currentChatPlace()).toEqual(first);
+    expect(panelOpen()).toBe("true");
+    sendNavInput("mouse", "forward");
+    expect(agent.currentChatPlace()).toEqual(second);
+    expect(panelOpen()).toBe("true");
+    sendNavInput("mouse", "back");
+    sendNavInput("mouse", "back");
+    expect(agent.currentChatPlace()).toEqual(first);
+    expect(panelOpen()).toBe("false");
+  } finally { stop(); clearLayerForward(); agent.hide(); }
 });
 
 test.each(["member", "page", "room"])("the first unseen turn has its own stable line until the thread is left (%s)", async leave => {

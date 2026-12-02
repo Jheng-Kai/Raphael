@@ -53,6 +53,8 @@ export function bindNavLayer(el: HTMLElement, back: () => void, options: LayerNa
   inline.set(el, { ...options, order: ++order, back, active: options.active ?? (() => true) });
 }
 
+export function layerMark(): number { return order; }
+
 interface TabPageHistory {
   keys: string[];
   reopen?: (key: string) => void;

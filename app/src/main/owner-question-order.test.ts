@@ -53,3 +53,43 @@ describe("an owner question card in a turn", () => {
     expect(between).toBeLessThan(second!);
   });
 });
+
+describe("the question a card asks is said once", () => {
+  const asking = (over: Partial<AgentTurn> = {}): AgentTurn => turn({ route: "delegate", prefix: "", text: "哪一天出發？",
+    messages: [{ seq: 1, kind: "reply", text: "哪一天出發？", at_ms: 2000 }], ...over });
+  const bubbles = (html: string): number => (html.match(/class="chat-message(?![^"]*owner-message)/g) ?? []).length;
+  const render = (value: AgentTurn): HTMLElement => {
+    const list = document.createElement("ul");
+    list.innerHTML = turnHTML(value, emptyTimelineState(), false, LOOK);
+    return list;
+  };
+
+  test("answered: the card keeps the question, the answer and its check, with no bubble repeating it", () => {
+    const list = render(asking({ owner_questions: [question()] }));
+    expect(list.querySelector('[data-owner-question="q1"]')?.textContent).toContain("哪一天出發？");
+    expect(list.querySelector('[data-owner-question="q1"]')?.textContent).toContain("週二");
+    expect(list.querySelector('[data-seq="1"]')).toBeNull();
+    expect(bubbles(list.innerHTML)).toBe(0);
+  });
+
+  test("waiting: the card asks it and no bubble says it first", () => {
+    const list = render(asking({ owner_questions: [question({ state: "asked", result: null })] }));
+    expect(list.querySelector('[data-owner-question="q1"]')).not.toBeNull();
+    expect(list.querySelector('[data-seq="1"]')).toBeNull();
+    expect(bubbles(list.innerHTML)).toBe(0);
+  });
+
+  test("a saved turn whose only words are the question does not bring it back as the turn's text", () => {
+    const list = render(asking({ messages: [], owner_questions: [question()] }));
+    expect(list.querySelector('[data-owner-question="q1"]')).not.toBeNull();
+    expect(bubbles(list.innerHTML)).toBe(0);
+  });
+
+  test("a reply that says something else is still shown", () => {
+    const list = render(asking({ text: "好，週二出發。", owner_questions: [question()],
+      messages: [{ seq: 1, kind: "reply", text: "哪一天出發？", at_ms: 2000 }, { seq: 2, kind: "reply", text: "好，週二出發。", at_ms: 4000 }] }));
+    expect(list.querySelector('[data-seq="1"]')).toBeNull();
+    expect(list.querySelector('[data-seq="2"]')?.textContent).toContain("好，週二出發。");
+    expect(bubbles(list.innerHTML)).toBe(1);
+  });
+});

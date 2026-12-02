@@ -23,6 +23,7 @@ import { mountOnboarding } from "./onboarding";
 import { createTour, type Tour } from "./tour";
 import { fitGuideWindow, releaseGuideWindow } from "./guide-window";
 import { clearLayerForward, setLayerPlace, type NavStep } from "./nav-history";
+import { layerMark } from "./nav-layers";
 import { PlaceHistory, stepPlace, type MainPlace } from "./place-history";
 import { frameNavigation, hasOpenLayer, stepOpenLayer } from "./dismissals";
 import { installNavInput, installNavNotes } from "./nav-input";
@@ -257,7 +258,7 @@ watchChipRows(document.body);
   function notePlace(): void {
     if (stepping || !current || !guide.hidden) return;
     const place: MainPlace = current === "agent" ? agent.currentChatPlace() : { page: current };
-    if (placeHistory.arrive(place)) clearLayerForward();
+    if (placeHistory.arrive(place, layerMark())) clearLayerForward();
     setLayerPlace(placeHistory.currentVisit());
   }
 
@@ -266,7 +267,7 @@ watchChipRows(document.body);
     stepping = true;
     try {
       stepPlace(direction, placeHistory, {
-        layer: direction => !!tour?.navigate(direction) || stepOpenLayer(direction) || !guide.hidden,
+        layer: (direction, since) => !!tour?.navigate(direction) || stepOpenLayer(direction, since) || !guide.hidden,
         leave: () => current === "agent" && agent.keepNavigationPlace(),
         exists: place => place.page === "member" || place.page === "room" ? agent.chatPlaceExists(place) : true,
         show(place) {

@@ -44,6 +44,7 @@ export function createAutomationsPage(app: AppContext): Page {
   let visible = false, awake = false, loads = 0, pending = true;
   let resetPosition = true;
   let band = "";
+  let bandHour: { key: string; hour: number } | null = null, holdHour: number | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
   let tools: HTMLElement | null = null;
   let draft: EventDraft | null = null;
@@ -256,7 +257,8 @@ export function createAutomationsPage(app: AppContext): Page {
     const reopenTools = tools?.isConnected;
     if (reopenTools) closeMenu();
     const scroll = el.querySelector<HTMLElement>(".au-calendar-scroll");
-    const previousHour = scroll && !resetPosition ? scroll.scrollTop / hourHeight() : null;
+    const previousHour = holdHour ?? (scroll && !resetPosition ? scroll.scrollTop / hourHeight() : null);
+    holdHour = null;
     const { start, n, end } = range();
     if (band !== bandKey(start)) band = "";
     const all = entriesIn(start, end), entries = all.filter(entry => !hidden.has(entry.source));
@@ -403,12 +405,17 @@ export function createAutomationsPage(app: AppContext): Page {
     else if (act === "open-day") {
       const day = localDay(target.dataset.date!);
       choosePeriod("day");
-      if (target.classList.contains("cal-more")) band = bandKey(day);
+      if (target.classList.contains("cal-more")) { band = bandKey(day); bandHour = null; }
       navigate(day);
     }
     else if (act === "all-day-toggle") {
-      band = target.getAttribute("aria-expanded") === "true" ? "" : bandKey(range().start);
-      resetPosition = true; draw();
+      const key = bandKey(range().start), scroll = el.querySelector<HTMLElement>(".au-calendar-scroll");
+      if (target.getAttribute("aria-expanded") === "true") {
+        band = ""; holdHour = bandHour?.key === key ? bandHour.hour : null;
+      } else {
+        band = key; bandHour = scroll ? { key, hour: scroll.scrollTop / hourHeight() } : null;
+      }
+      resetPosition = holdHour === null; draw();
       el.querySelector<HTMLElement>('[data-au="all-day-toggle"]')?.focus({ preventScroll: true });
     }
     else if (act === "source") {

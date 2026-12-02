@@ -270,9 +270,10 @@ export function frameNavigation(event: MessageEvent): NavStep | undefined {
 
 export const hasOpenLayer = (): boolean => !!top(true) || !!inlineLayer(document);
 
-export function stepOpenLayer(direction: NavStep): boolean {
+export function stepOpenLayer(direction: NavStep, since?: number): boolean {
   const current = top(true);
   const inside = inlineLayer(current?.panel ?? document);
+  if (!current && inside && since !== undefined && inside.order <= since) return false;
   const layer = inside ?? current?.layer;
   if (layer?.step?.(direction) || !inside && current && !current.layer.canClose()) return true;
   if (direction === "forward") return restoreLayerForward() || !!layer;

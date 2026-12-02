@@ -863,8 +863,14 @@ export function mediaCardHTML(payload: MediaPayload, query: string, seq?: number
   );
 }
 
+function cardAsks(turn: AgentTurn, text: string): boolean {
+  const line = plainLine(text).trim();
+  return !!line && (turn.owner_questions ?? []).some(question =>
+    (question.kind === "ask_owner" || question.kind === "show_page") && plainLine(question.question).trim() === line);
+}
+
 function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, regenerate: boolean, revealing: boolean, fallback = "", waitingForOwner = false, latestFailure = false, part?: TurnPart): string {
-  const ordered = turnMessageOrder(turn);
+  const ordered = turnMessageOrder(turn).filter(message => message.kind !== "reply" || !cardAsks(turn, message.text));
   const replies = ordered.filter(m => m.kind === "reply");
   const said = new Map(plainReplies(replies.map(m => m.text)).map((text, index) => [replies[index].seq, text.trim()]));
   const lastReply = newestMatch(replies, m => !!said.get(m.seq))?.seq;
@@ -1002,7 +1008,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
       (cards ? `<div class="ra"><div class="ra-body">${cards}</div></div>` : "") + `</li>`;
   }
   const regenerate = !live && (said || turn.route === "greeting") && turn.id === look.regenerateTurnId;
-  const textAnswer = turn.status === "confirm" || settledDraft || turn.route === "draft" || !turn.text.trim()
+  const textAnswer = turn.status === "confirm" || settledDraft || turn.route === "draft" || !turn.text.trim() || cardAsks(turn, turn.text)
     ? "" : messageBlockHTML(turn, "reply", turn.text, turn.created_at_ms, query, state, true, regenerate, true, true, turn.id === look.signinTurnId);
   const name = turn.member_id ? look.memberName?.(turn.member_id) : raphaelName();
   const part = look.part, first = part?.from === undefined && part?.owner !== "answer", ends = part?.until === undefined;
