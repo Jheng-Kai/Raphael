@@ -46,14 +46,15 @@ test("subscription cards show readiness and only their applicable action; login 
   expect(api.openExternalUrl).toHaveBeenCalledWith("https://antigravity.google/download");
 });
 
-test("Cursor is a fourth subscription card with a plain mark, its own install page and its models' makers", async () => {
+test("Cursor is a fourth subscription card with its own logo, its own install page and its models' makers", async () => {
   api.brainsCli.mockResolvedValue({ clis: CLIS });
   const root = document.createElement("div"); document.body.append(root);
   const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()); } });
   await controller.load();
   const card = root.querySelectorAll(".cli-card:not([data-chatgpt-card])")[3];
   expect(card.querySelector(".nm")?.textContent).toBe("Cursor");
-  expect(card.querySelector(".ic svg")?.getAttribute("class")).toBe("logo logo-generic");
+  expect(card.querySelector(".ic img.logo")).not.toBeNull();
+  expect(card.querySelector(".ic .logo-generic")).toBeNull();
   expect(card.textContent).toContain("未安裝");
   await controller.click(card.querySelector('[data-cli="cursor"]')!);
   expect(api.openExternalUrl).toHaveBeenCalledWith("https://cursor.com/cli");

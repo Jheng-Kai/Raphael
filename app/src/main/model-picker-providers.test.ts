@@ -115,7 +115,7 @@ test("every subscription tool has its maker's mark wherever it stands as a sourc
   const { CLIS } = await import("./cli-brains");
   for (const cli of CLIS) {
     const wanted = providerMark(cli.mark, true);
-    expect(wanted === "", cli.name).toBe(cli.id === "cursor");
+    expect(wanted, cli.name).not.toBe("");
     for (const kind of [cli.id, cli.name.toLowerCase()]) expect(providerMark(kind, true), `${cli.name} as ${kind}`).toBe(wanted);
   }
 });

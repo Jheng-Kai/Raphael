@@ -142,7 +142,7 @@ test("Cursor is its own subscription source and saves the plain model ref with n
   expect(picker.button.textContent).toContain("Auto"); expect(picker.button.textContent).toContain("Cursor");
   picker.open();
   expect([...document.querySelectorAll<HTMLElement>('[data-source^="cli:"]')].map((row) => row.dataset.source)).toEqual(["cli:claude", "cli:codex", "cli:cursor"]);
-  expect(document.querySelector('[data-source="cli:cursor"] svg')?.getAttribute("class")).toBe("logo logo-generic");
+  expect(document.querySelector('[data-source="cli:cursor"] img.logo')).not.toBeNull();
   expect(document.querySelectorAll(".mc-row")).toHaveLength(2);
   expect(document.querySelector(".mc-range")).toBeNull();
   click('[data-model="cli:cursor:sonnet-4.5"]');
