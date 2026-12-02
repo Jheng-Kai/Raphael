@@ -495,7 +495,7 @@ class MembersService:
                 return
             if turn.member_id == self._viewing and self._viewing_conversation in (None, turn.conversation_id):
                 return
-            if turn.status == "running" and not self._has_reply(turn):
+            if turn.status == "running" and not self._history.answered(turn_id):
                 return
             if self.store.mark_unread(turn.member_id, turn_id, turn.conversation_id or 0):
                 self._changed()
@@ -504,9 +504,6 @@ class MembersService:
 
     def forget_delivery(self, turn_id: int) -> None:
         self._delivered = {key for key in self._delivered if key[0] != turn_id}
-
-    def _has_reply(self, turn: Turn) -> bool:
-        return turn.id is not None and any(m["kind"] == "reply" for m in self._history.messages([turn.id]).get(turn.id, []))
 
     def unread_kinds(self, unread: dict[int, int | None], conversation_id: int = 0) -> dict[int, str]:
         kinds: dict[int, str] = {}

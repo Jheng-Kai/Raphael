@@ -63,12 +63,14 @@ test("a picture the member sent stands as a message with the actions of a reply 
   const pictures = [...agent.el.querySelectorAll<HTMLElement>('.tn[data-id="7"] .chat-message[data-picture]')];
   expect(pictures.map(picture => picture.dataset.message)).toEqual(["1", "2"]);
   const reply = agent.el.querySelector<HTMLElement>('.tn[data-id="7"] .chat-message[data-reply]')!;
-  expect(acts(reply)).toEqual(["read-aloud", "react-message", "reply-message", "more-message"]);
+  expect(acts(reply)).toEqual(["copy-message", "read-aloud", "more-message"]);
   for (const picture of pictures) {
     expect(acts(picture)).toEqual(acts(reply).filter(act => act !== "read-aloud"));
+    expect(picture.querySelector('[data-act="copy-message"]')!.getAttribute("aria-label")).toBe("複製圖片");
     const row = (message: Element): string => {
       const actions = message.querySelector(":scope > .message-actions")!.cloneNode(true) as Element;
       actions.querySelector('[data-act="read-aloud"]')?.remove();
+      actions.querySelector('[data-act="copy-message"]')?.remove();
       return actions.innerHTML.replace(/data-regenerate="\w+"/, "").replace(/(data-focus="[\w-]+:turn:7:)\d+:/g, "$1");
     };
     expect(row(picture)).toBe(row(reply));
@@ -84,7 +86,8 @@ test("a picture the member sent stands as a message with the actions of a reply 
 
 test("replying to a picture quotes it in the composer as the picture, and the quote goes with the message", async () => {
   const agent = await open();
-  agent.el.querySelector<HTMLElement>('.chat-message[data-message="1"] [data-act="reply-message"]')!.click(); await flush();
+  agent.el.querySelector<HTMLElement>('.chat-message[data-message="1"] [data-act="more-message"]')!.click(); await flush();
+  document.querySelector<HTMLElement>('#app-popover [data-pick="reply"]')!.click(); await flush();
   const card = agent.el.querySelector<HTMLElement>(".cmp-quote")!;
   expect(card.hidden).toBe(false);
   expect(card.querySelector(".message-quote.has-picture .quote-thumb")?.getAttribute("data-attachment")).toBe(FIRST);
@@ -144,19 +147,19 @@ test("a right click on a picture the member sent offers one 複製圖片, and on
 
 test("a reaction to a picture names that picture's message", async () => {
   const agent = await open();
-  agent.el.querySelector<HTMLElement>('.chat-message[data-message="2"] [data-act="react-message"]')!.click(); await flush();
-  document.querySelector<HTMLElement>('.reaction-bar [data-quick="👍"]')!.click(); await flush();
+  agent.el.querySelector<HTMLElement>('.chat-message[data-message="2"] [data-act="more-message"]')!.click(); await flush();
+  document.querySelector<HTMLElement>('#app-popover .menu-reactions [data-lead="👍"]')!.click(); await flush();
   expect(api.core).toHaveBeenCalledWith("agent.react", { member_id: 0, conversation_id: 1, turn_id: 7, message_key: "2", emoji: "👍", active: true });
   agent.hide();
 });
 
-test("a video the member sent is a message with react, reply and ⋯ beside our player, no Copy, and a reply quotes it as the video", async () => {
+test("a video the member sent is a message whose reactions and reply wait in its right-click menu, no Copy, and a reply quotes it as the video", async () => {
   const CLIP = `${"e".repeat(32)}.mp4`;
   api.agentHistoryList.mockResolvedValue({ turns: [{ ...turn(), reactions: { "1": ["🔥"] }, messages: [media(1, CLIP, "tour.mp4", "video/mp4"), { seq: 2, kind: "reply", at_ms: 2, text: "影片做好了。" }] }] });
   const agent = await open();
   const video = agent.el.querySelector<HTMLElement>('.tn[data-id="7"] .chat-message[data-video][data-message="1"]')!;
-  const reply = agent.el.querySelector<HTMLElement>('.tn[data-id="7"] .chat-message[data-reply]')!;
-  expect(acts(video)).toEqual(acts(reply).filter(act => act !== "read-aloud"));
+  expect(acts(video)).toEqual(["more-message"]);
+  expect(video.querySelector('[data-act="more-message"]')!.hasAttribute("data-overflow")).toBe(true);
   const player = video.querySelector<HTMLElement>(':scope > .attachment-video.mp[data-mp="video"]')!;
   expect(player.querySelector("video[controls]")).toBeNull();
   expect(player.querySelector("video")!.getAttribute("data-attachment")).toBe(CLIP);
@@ -164,6 +167,7 @@ test("a video the member sent is a message with react, reply and ⋯ beside our 
   expect(player.querySelector(":scope > .message-reactions [data-reaction]")?.textContent).toBe("🔥");
   video.querySelector<HTMLElement>('[data-act="more-message"]')!.click(); await flush();
   expect([...document.querySelectorAll<HTMLElement>("#app-popover [data-pick]")].map(item => item.dataset.pick)).toEqual(["reply"]);
+  expect(document.querySelector("#app-popover .menu-reactions [data-lead]")).not.toBeNull();
   document.querySelector<HTMLElement>('#app-popover [data-pick="reply"]')!.click(); await flush();
   const card = agent.el.querySelector<HTMLElement>(".cmp-quote")!;
   expect(card.querySelector(".message-quote .quote-mark svg")).not.toBeNull();

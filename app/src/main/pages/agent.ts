@@ -51,7 +51,7 @@ import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
 import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, threadItems, threadOrder, turnMessageOrder, visibleTurn } from "../conversation";
 import { carryTyped } from "../secret-card";
-import { carryEditor, lastOwnerTurnId, ownerEditOf, type OwnerEdit } from "../message-edit";
+import { carryEditor, lastOwnerTurnId, ownerEditable } from "../message-edit";
 import { chatCardAction } from "../chat-cards";
 import { carryInlineSetup, mountInlineConnectionSetup } from "../connection-setup";
 import { carryMail } from "../mail-card";
@@ -188,7 +188,6 @@ interface ComposerDraft {
   text: string;
   files: ComposerFile[];
   missing: TurnAttachment[];
-  replacing?: number;
   quote?: MessageQuote;
 }
 
@@ -405,7 +404,7 @@ export function createAgent(app: AppContext, places?: {
           discardComposerDraft(composerKey);
           writeDraftWords(`member:${draftKey()}`, { text: wholeLinks(transient.text), quote: transient.quote });
         }
-        input.value = ""; files = []; missingFiles = []; replacing = undefined; composerQuote = undefined;
+        input.value = ""; files = []; missingFiles = []; composerQuote = undefined;
         loadComposerDraft(); drawQuote(); drawFile(); fit();
       }
       if (same && chosen === chosenConversations.get(member)) return;
@@ -632,7 +631,6 @@ export function createAgent(app: AppContext, places?: {
   let files: ComposerFile[] = [];
   let fileIds = 0;
   let missingFiles: TurnAttachment[] = [];
-  let replacing: number | undefined;
   let composerQuote: MessageQuote | undefined;
   const drafts = new Map<string, ComposerDraft>();
   const restored = new Map<string, ComposerDraft>();
@@ -642,8 +640,7 @@ export function createAgent(app: AppContext, places?: {
   function saveComposerDraft(): void {
     clearTimeout(draftTimer);
     if (composerKey === "deleted") return;
-    const draft: ComposerDraft = { text: input.value, files: files.filter(file => !file.pending), missing: [...missingFiles], replacing, quote: composerQuote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId };
-    keepDraft(composerKey, draft.replacing === undefined ? draft : editOrigin?.turnId === draft.replacing ? editOrigin.before : undefined);
+    keepDraft(composerKey, { text: input.value, files: files.filter(file => !file.pending), missing: [...missingFiles], quote: composerQuote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId });
   }
   function keepDraft(key: string, draft: ComposerDraft | undefined): void {
     if (draft && (draft.text || draft.files.length || draft.missing.length || draft.quote)) restored.set(key, draft);
@@ -665,7 +662,6 @@ export function createAgent(app: AppContext, places?: {
   window.addEventListener("pagehide", saveComposerDraft);
   const retracting = new Set<string>();
   const sendingNow = new Set<number>();
-  let editOrigin: { turnId: number; draft: ComposerDraft; before?: ComposerDraft } | null = null;
   let bubbleEdit: { key: string; draft: ComposerDraft } | null = null;
   const shownVersions = new Map<string, { version: number; versions: number }>();
   const versionTurns = new Map<string, AgentTurn>();
@@ -948,7 +944,7 @@ export function createAgent(app: AppContext, places?: {
     return lastOwnerTurnId(turns, outgoing.some(sent => belongs(sent) && !sent.replaces));
   }
 
-  const ownerEditFor = (turn: AgentTurn): OwnerEdit | null => ownerEditOf(turn, lastOwnerId() === turn.id);
+  const editable = (turn: AgentTurn): boolean => ownerEditable(turn, lastOwnerId() === turn.id);
 
   const renderedTurns = new ThreadRenderCache();
   let presentationVersion = 0;
@@ -999,7 +995,7 @@ export function createAgent(app: AppContext, places?: {
             state.workStartedAt.get(turn.id), state.signin.get(turn.id), view.messages?.length, pacing.waiting(turn.id), desktop.waitingForOwner(turn.id),
             turnLook.presenceTurnId === turn.id, fileLinks(turn, state.files), live ? shape.activityLabel : "", live ? members.member().activity ?? "" : "", turn.permissions?.some(card => shape.answerable?.(card.id)), turn.id === latestFailedTurnId, turn.id === signinTurnId,
             item.together?.map(earlier => `${earlier.id}:${earlier.status}:${earlier.messages?.length ?? 0}`).join(",") ?? "",
-            state.editingTurnId === turn.id ? "editing" : "", editing, shown.version ?? 0,
+            editing, shown.version ?? 0,
             item.part ? `${item.part.from ?? ""}-${item.part.until ?? ""}-${item.part.owner ?? ""}` : "", tailPresence],
             () => turnHTML(view, state, details.has(turn.id), { ...turnLook, regenerateTurnId: turn.id, latestFailedTurnId, signinTurnId, exchangeTogether: item.together, part: item.part }));
         })(), turnId: item.turn.id },
@@ -1029,6 +1025,11 @@ export function createAgent(app: AppContext, places?: {
   }
 
   let renderedThread: ReturnType<typeof lines> = [];
+  function showLastEdit(): void {
+    const last = String(lastOwnerId() ?? "");
+    for (const edit of thread.querySelectorAll<HTMLElement>('.owner-message [data-act="edit-message"]')) edit.hidden = edit.closest<HTMLElement>(".tn")?.dataset.id !== last;
+  }
+
   function drawThread(wanted = lines()): void {
     hideSelection();
     const droppedPending = [...thread.children].some(node => {
@@ -1044,6 +1045,7 @@ export function createAgent(app: AppContext, places?: {
     });
     newestDrawn = Math.max(newestDrawn, ...wanted.map((line) => line.turnId ?? 0));
     drewOnce = true;
+    showLastEdit();
     if (!changed) return;
     if (visible) attachmentMedia.sync();
     if (visible) previews.sync();
@@ -1083,11 +1085,9 @@ export function createAgent(app: AppContext, places?: {
     [...state.stopping], [...state.rerunning], answering, searching]);
   function render(follow = false): void {
     renderedPage = pageStamp();
-    state.editingTurnId = replacing !== undefined && turns.some(turn => turn.id === replacing) ? replacing : null;
-    composer.toggleAttribute("data-replacing", state.editingTurnId !== null);
     if (state.bubbleEditing) {
       const edited = turns.find(turn => turn.id === state.bubbleEditing!.turnId);
-      if (bubbleEdit?.key !== draftKey() || !edited || ownerEditFor(edited) !== "bubble") { state.bubbleEditing = null; bubbleEdit = null; }
+      if (bubbleEdit?.key !== draftKey() || !edited || !editable(edited)) { state.bubbleEditing = null; bubbleEdit = null; }
     }
     drawComposer();
     if (signinLost.length) drawQuotas();
@@ -1128,7 +1128,7 @@ export function createAgent(app: AppContext, places?: {
     const wanted = lines();
     if (wanted.length !== renderedThread.length || wanted.some((line,index) => line.key !== renderedThread[index]?.key || line.html !== renderedThread[index]?.html)) {
       preserveRichScroll(scroller, () => drawThread(wanted)); renderedThread = wanted;
-    }
+    } else showLastEdit();
     drawDock();
     markSeen(shown, state);
     none.hidden = true;
@@ -1316,7 +1316,6 @@ export function createAgent(app: AppContext, places?: {
       turns = next.turns;
     }
     if (!earlier) adoptSentPictures(got);
-    if (!earlier) releaseLostEdit(delta ? removed.includes(replacing ?? -1) : got.length < PAGE_SIZE || replacing !== undefined && replacing >= (oldestId(got) ?? Infinity));
     for (const turn of turns) if (turn.task && !isLive(turn.task)) state.stopping.delete(turn.task.id);
     forgetReruns(state, turns);
     settlePending();
@@ -1412,7 +1411,7 @@ export function createAgent(app: AppContext, places?: {
   async function send(): Promise<void> {
     if (attaching || files.some(file => file.pending)) return;
     if (missingFiles.length > 0) { toaster.info(t("chat.reattach")); return; }
-    const command = !files.length && !composerQuote && replacing === undefined ? appCommandOf(input.value) : null;
+    const command = !files.length && !composerQuote ? appCommandOf(input.value) : null;
     if (command) {
       clearTimeout(draftTimer); discardComposerDraft(composerKey);
       input.value = "";
@@ -1426,7 +1425,7 @@ export function createAgent(app: AppContext, places?: {
       if (input.value.trim() !== "") toaster.info(t("agent.tooLong"));
       return;
     }
-    if (pageDraft.pageId && !files.length && !composerQuote && replacing === undefined && answerOwnerPage(thread, pageDraft.pageId, text, () => { void load(false); })) {
+    if (pageDraft.pageId && !files.length && !composerQuote && answerOwnerPage(thread, pageDraft.pageId, text, () => { void load(false); })) {
       clearTimeout(draftTimer); discardComposerDraft(composerKey);
       input.value = "";
       input.dispatchEvent(new Event("composer-draft-restored"));
@@ -1446,17 +1445,14 @@ export function createAgent(app: AppContext, places?: {
     const sentConversation = conversationId();
     const requestId = crypto.randomUUID();
     void learnComposerCorrections(corrections);
-    const draft: ComposerDraft = { text: input.value, files: sending, missing: [], replacing, quote: composerQuote, dictation: corrections.length ? undefined : dictation, pageId: pageDraft.pageId };
-    const resume = draft.replacing !== undefined && editOrigin?.turnId === draft.replacing ? editOrigin.before : undefined;
+    const draft: ComposerDraft = { text: input.value, files: sending, missing: [], quote: composerQuote, dictation: corrections.length ? undefined : dictation, pageId: pageDraft.pageId };
     rememberDraft(requestId, draft);
-    clearTimeout(draftTimer); keepDraft(composerKey, resume);
+    clearTimeout(draftTimer); keepDraft(composerKey, undefined);
     const mine: Outgoing = { key: `out:${++sent}`, requestId, member, conversationId: sentConversation, text, sentAt: Date.now(), files: outgoingFiles(sending), quote: draft.quote };
-    if (draft.replacing !== undefined) mine.replaces = turns.find(turn => turn.id === draft.replacing);
     outgoing.push(mine);
     files = [];
-    replacing = undefined;
     composerQuote = undefined;
-    render(!mine.replaces);
+    render(true);
     input.value = "";
     input.dispatchEvent(new Event("composer-draft-restored"));
     drawQuote();
@@ -1466,7 +1462,7 @@ export function createAgent(app: AppContext, places?: {
     askingMember = member;
     try {
       if (pageTold) await pageTold;
-      await api.agentAskText(text, wireAttachments(sending), member, { requestId, ...destinationOf(member, sentConversation), ...(draft.replacing !== undefined ? { replaceTurnId: draft.replacing } : {}), ...(draft.quote ? { quote: draft.quote } : {}) });
+      await api.agentAskText(text, wireAttachments(sending), member, { requestId, ...destinationOf(member, sentConversation), ...(draft.quote ? { quote: draft.quote } : {}) });
     } catch (err) {
       if (retracted.has(requestId)) return;
       if (askingMember === member) askingMember = null;
@@ -1488,7 +1484,6 @@ export function createAgent(app: AppContext, places?: {
     else members.changed();
     outgoing = outgoing.filter((item) => item !== mine);
     render();
-    if (resume && memberId() === member && conversationId() === sentConversation && input.value === "" && !files.length && replacing === undefined) resumeDraft(resume);
   }
 
   function fit(): void {
@@ -1604,7 +1599,7 @@ export function createAgent(app: AppContext, places?: {
   function handOverComposer(member: number): void {
     const conversation = voiceConversation;
     if (!listening || voiceMember !== member || conversation === undefined || handedRun === listeningRun) return;
-    if (member !== memberId() || conversation !== conversationId() || missingFiles.length > 0 || replacing !== undefined) return;
+    if (member !== memberId() || conversation !== conversationId() || missingFiles.length > 0) return;
     if (typedQuestion(wholeLinks(input.value), true) === null) { toaster.info(t("agent.tooLong")); return; }
     if (!input.value.trim() && !files.length && !composerQuote) return;
     handedRun = listeningRun;
@@ -1841,7 +1836,6 @@ export function createAgent(app: AppContext, places?: {
     correctionLearning.clear();
     files = [];
     missingFiles = [];
-    replacing = undefined;
     composerQuote = undefined;
     drawQuote();
     loadComposerDraft();
@@ -1993,9 +1987,10 @@ export function createAgent(app: AppContext, places?: {
     if (!source?.video) items.push({ id: "copy", label: t(source?.picture ? "chat.copyImage" : "chat.copy"), icon: "copy" });
     if (source && !owner && control.dataset.regenerate === "true" && look().regenerateTurnId === source.turn.id && source.turn.route !== "greeting") items.push({ id: "regenerate", label: t("chat.regenerate"), icon: "refresh" });
     const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
-    if (source && ownerAct && owner && ownerEditFor(source.turn) !== null) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
+    if (source && ownerAct && owner && editable(source.turn)) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
     if (ownerAct === "cancel") items.push({ id: "cancel", label: t("common.cancel"), icon: "x" });
-    const reactions = source && !owner && message?.querySelector('[data-act="react-message"]') ? ownReaction(source.turn.reactions?.[source.key]) : null;
+    const reactionKey = owner ? "owner" : source?.key ?? "";
+    const reactions = source ? ownReaction(source.turn.reactions?.[reactionKey]) : null;
     openActions(control, items, pick => {
       if (pick === "copy-attachment") {
         const copied = pointedPicture ? copyStoredPicture(pointedId, pointedName) : api.copyAttachment(pointedId, pointedName);
@@ -2008,7 +2003,7 @@ export function createAgent(app: AppContext, places?: {
     }, reactions && source ? { html: menuReactionsHTML(reactions), onPick: lead => {
       const react = (emoji: string): void => {
         const scope = { member_id: source.turn.member_id ?? 0, conversation_id: source.turn.conversation_id, turn_id: source.turn.id };
-        void api.core("agent.react", { ...scope, message_key: source.key, emoji, active: !reactions.includes(emoji) })
+        void api.core("agent.react", { ...scope, message_key: reactionKey, emoji, active: !reactions.includes(emoji) })
           .then(() => { if (visible) void load(false); }).catch(err => toaster.info(describeError(err)));
       };
       if (lead === MORE_EMOJI) openEmojiPicker(control, reactions, react);
@@ -2098,10 +2093,6 @@ export function createAgent(app: AppContext, places?: {
     attachmentEpoch++;
     files = [...draft.files];
     missingFiles = draft.missing.map(file => ({ ...file }));
-    replacing = draft.replacing;
-    if (replacing !== undefined) bindNavLayer(input, () => cancelGesture().pressTarget(composerEditTarget()), {
-      active: () => composerEditTarget() !== null,
-    });
     composerQuote = draft.quote;
     drawQuote();
     drawFile(); fit(); if (focus) focusComposer();
@@ -2109,22 +2100,8 @@ export function createAgent(app: AppContext, places?: {
 
   async function editMessage(control: HTMLElement): Promise<void> {
     const source = messageSource(control);
-    if (!source || source.key !== "question") return;
-    const how = ownerEditFor(source.turn);
-    if (how === null) return;
-    if (how === "bubble") { await editInBubble(source.turn); return; }
-    if (replacing === source.turn.id) { focusComposer(); return; }
-    if (attaching) await attachQueue;
-    const member = memberId(), epoch = attachmentEpoch, key = draftKey(), typed = input.value, held = files.length;
-    const draft = await draftFor(source.turn);
-    if (memberId() !== member || attachmentEpoch !== epoch || draftKey() !== key || input.value !== typed || files.length !== held) return;
-    const before = replacing !== undefined
-      ? editUntouched() ? editOrigin?.before : mergeDrafts(editOrigin?.before, heldDraft())
-      : heldDraft();
-    const taken: ComposerDraft = { ...draft, files: [...draft.files], missing: draft.missing.map(file => ({ ...file })), replacing: source.turn.id };
-    editOrigin = { turnId: source.turn.id, draft: taken, before };
-    restoreDraft(taken);
-    render();
+    if (!source || source.key !== "question" || !editable(source.turn)) return;
+    await editInBubble(source.turn);
   }
 
   function heldDraft(): ComposerDraft | undefined {
@@ -2141,46 +2118,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function giveBack(draft: ComposerDraft): void {
-    if (replacing !== undefined) {
-      if (editOrigin?.turnId === replacing) editOrigin = { ...editOrigin, before: mergeDrafts(editOrigin.before, draft) };
-      return;
-    }
     restoreDraft(mergeDrafts(heldDraft(), draft)!);
-  }
-
-  function releaseLostEdit(gone: boolean): void {
-    if (replacing === undefined || !gone || turns.some(turn => turn.id === replacing)) return;
-    const before = editOrigin?.turnId === replacing ? editOrigin.before : undefined;
-    const held = heldDraft();
-    replacing = undefined; editOrigin = null;
-    restoreDraft(mergeDrafts(before, held) ?? { text: "", files: [], missing: [] }, false);
-    saveComposerDraft();
-  }
-
-  function resumeDraft(before: ComposerDraft | undefined): void {
-    if (!before) return;
-    restoreDraft(before);
-    saveComposerDraft();
-  }
-
-  function editUntouched(): boolean {
-    const origin = editOrigin && editOrigin.turnId === replacing ? editOrigin.draft : null;
-    return origin !== null && input.value === origin.text && files.length === origin.files.length && files.every(file => origin.files.includes(file))
-      && missingFiles.length === origin.missing.length && JSON.stringify(composerQuote ?? null) === JSON.stringify(origin.quote ?? null);
-  }
-
-  function abandonEdit(): void {
-    if (replacing === undefined) return;
-    const before = editOrigin?.turnId === replacing ? editOrigin.before : undefined;
-    clearTimeout(draftTimer); discardComposerDraft(composerKey);
-    correctionLearning.clear();
-    attachmentEpoch++;
-    input.value = ""; files = []; missingFiles = []; replacing = undefined; composerQuote = undefined; editOrigin = null;
-    input.dispatchEvent(new Event("composer-draft-restored"));
-    drawQuote(); drawFile(); fit();
-    render();
-    focusComposer();
-    resumeDraft(before);
   }
 
   const editSendable = (text: string, draft: ComposerDraft): boolean => draft.missing.length === 0 && typedQuestion(text, draft.files.length > 0) !== null;
@@ -2194,7 +2132,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function openEditor(turnId: number, draft: ComposerDraft): void {
-    const carried: ComposerDraft = { ...draft, files: [...draft.files], missing: draft.missing.map(file => ({ ...file })), replacing: turnId };
+    const carried: ComposerDraft = { ...draft, files: [...draft.files], missing: draft.missing.map(file => ({ ...file })) };
     bubbleEdit = { key: draftKey(), draft: carried };
     bindNavLayer(thread, () => cancelGesture().pressTarget(bubbleEditTarget(false)), {
       active: () => bubbleEdit !== null && state.bubbleEditing != null && !roomPane.active && visible,
@@ -2229,7 +2167,7 @@ export function createAgent(app: AppContext, places?: {
       return;
     }
     const member = memberId(), sentConversation = conversationId(), requestId = crypto.randomUUID(), sending = held.draft.files;
-    const draft: ComposerDraft = { ...held.draft, text: editing.text, missing: [], replacing: editing.turnId };
+    const draft: ComposerDraft = { ...held.draft, text: editing.text, missing: [] };
     rememberDraft(requestId, draft);
     const mine: Outgoing = { key: `out:${++sent}`, requestId, member, conversationId: sentConversation, text, sentAt: Date.now(), quote: draft.quote,
       files: outgoingFiles(sending), replaces: turns.find(turn => turn.id === editing.turnId) };
@@ -2276,11 +2214,6 @@ export function createAgent(app: AppContext, places?: {
     const wanted = pager?.querySelector<HTMLButtonElement>(`[data-act="${step < 0 ? "version-previous" : "version-next"}"]:not(:disabled)`)
       ?? pager?.querySelector<HTMLButtonElement>("button:not(:disabled)");
     wanted?.focus({ preventScroll: true });
-  }
-
-  function editHoldsTask(): boolean {
-    const edited = replacing !== undefined ? turns.find(turn => turn.id === replacing) : undefined, task = edited && composerTask();
-    return !!task && (task.key === `request:${edited.session_id}` || (edited.task !== undefined && edited.task !== null && task.key === `task:${edited.task.id}`));
   }
 
   function composerTask() {
@@ -2344,7 +2277,6 @@ export function createAgent(app: AppContext, places?: {
         outgoing = outgoing.filter(item => !sessions.has(item.requestId));
         turns = turns.filter(item => !sessions.has(item.session_id ?? ""));
         if (!current) restored.set(draftKey(member, conversation), combined);
-        else if (replacing !== undefined) giveBack({ text: returned.map(draft => draft.text).filter(Boolean).join("\n\n"), files: returned.flatMap(draft => draft.files), missing: returned.flatMap(draft => draft.missing), quote: returned.find(draft => draft.quote)?.quote });
         else restoreDraft(combined);
       }
     }
@@ -2757,11 +2689,6 @@ export function createAgent(app: AppContext, places?: {
       cancel: () => { void (listening ? api.cancelSession() : stopComposerTask()).catch(error => toaster.info(describeError(error))); },
     } : null;
   });
-  const composerEditTarget = () => visible && !roomPane.active && replacing !== undefined && (composerTask() === null || editHoldsTask()) ? {
-      key: `edit:${replacing}`, immediate: editUntouched(), button: voiceButton, hint: t("common.cancelAgain"),
-      cancel: abandonEdit,
-    } : null;
-  cancelGesture().register(() => document.activeElement === input ? composerEditTarget() : null);
   const bubbleEditTarget = (focused: boolean) => {
     const field = thread.querySelector<HTMLTextAreaElement>("[data-edit-input]");
     const cancel = field?.closest("[data-msg-editor]")?.querySelector<HTMLElement>('[data-act="edit-cancel"]');
@@ -3029,7 +2956,7 @@ export function createAgent(app: AppContext, places?: {
     if (roomPane.active) return roomPane.keepNavigationPlace();
     if (question || questionWaits(turns, pendingQuestions?.member === memberId()
       && pendingQuestions.conversation === conversationId() ? pendingQuestions.questions : [])) return true;
-    if (!heldDraft() && !replacing && !state.bubbleEditing) return false;
+    if (!heldDraft() && !state.bubbleEditing) return false;
     (state.bubbleEditing ? thread.querySelector("textarea") : input)?.focus({ preventScroll: true });
     return true;
   }

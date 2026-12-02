@@ -612,6 +612,7 @@ async def test_a_stopped_turn_ends_cancelled_and_is_never_left_stopping(make_rig
     try:
         await asyncio.wait_for(waiting.entered.wait(), 2)
         turn_id = rig.service._inbox.find(0, rig.service.conversations.main(0), "live")["turn_id"]
+        rig.history.add_message(turn_id, "reply", "Looking at it now.")
         await rig.call("agent.history.stop", {"session_id": "live"})
         await until(lambda: rig.service._inbox.get(turn_id)["state"] == "terminal")
         assert rig.service._inbox.get(turn_id)["outcome"] == "cancelled"
@@ -630,6 +631,7 @@ async def test_two_stops_in_a_row_leave_the_next_message_to_run(make_rig, client
     try:
         await asyncio.wait_for(waiting.entered.wait(), 2)
         turn_id = rig.service._inbox.find(0, rig.service.conversations.main(0), "live")["turn_id"]
+        rig.history.add_message(turn_id, "reply", "Looking at it now.")
         await rig.call("agent.history.stop", {"session_id": "live"})
         await rig.call("agent.history.stop", {"session_id": "live"})
         await until(lambda: rig.service._inbox.get(turn_id)["state"] == "terminal")
