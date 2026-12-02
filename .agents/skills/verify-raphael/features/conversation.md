@@ -259,8 +259,8 @@ Not covered: a real model's use of the source, a native attach in the running ap
 ## One file, one conversation (R-FILE-07, R-COMP-FILE-03, R-DELEGATE-07)
 
 Every stored file belongs to one conversation: a private conversation, a room thread, or the turn it came with
-(`attachment_owners`, migration 116, which gives the files of earlier turns, rooms and media messages to the conversation
-they were in). A file is recorded when it is written (an owner's upload when its message is sent, `attach_file`, a
+(`attachment_owners`, migration 116, which gives each file of earlier turns, saved versions, rooms and media messages to the
+conversation that used it first and grants it to the others that used it). A file is recorded when it is written (an owner's upload when its message is sent, `attach_file`, a
 download, a generated picture, video or voice), and every place that hands a stored file to a member checks it first
 (`attachment_store.check_ownership`, `select`): the speaker's own conversation, or a grant a colleague wrote. A turn lists
 its message's files and its conversation's earlier files with their numbers, and says to take one onto the computer with
@@ -269,11 +269,15 @@ came with, numbered when the name is taken, never over a file or through a link 
 `place_attachment`, `services/video.py` `place`, `owner_transfer.place_remote` for a computer on another machine).
 `handoff`, `room_post` and `ask_member` take `files` (up to 20); all are checked before anything is sent, and the receiver
 lists them with its earlier files (`attachment_shares`). The exact-file read the data floor allows (R-FLOOR-03) holds only
-for a file of the speaker's conversation. An inventory test names every production reader and writer of the store.
+for a file of the speaker's conversation. A replaced or deleted version's files and grants reach no later turn, though the owner still sees that version; an upload
+is claimed only by the message admitted with it; a stopped write records its file or removes it; a sub-worker started with
+`delegate` owns its files (`task:<id>`) until it returns them. An inventory test names every production reader and writer of
+the store, and fails on a renamed receiver or a guard named and not called.
 Offline evidence: `core/tests/computer/test_attachment_transfer.py`, `core/tests/architecture/test_attachment_inventory.py`,
 `core/tests/brain/test_attachment_ownership_migration.py`, `core/tests/computer/test_host_download_card.py`,
 `core/tests/background/test_handoff.py`, `core/tests/members/test_rooms.py`, `core/tests/members/test_answering.py`,
-`core/tests/messaging/test_links.py`.
+`core/tests/messaging/test_links.py`, `core/tests/agent/test_message_edits.py`, `core/tests/services/test_attachment_upload.py`,
+`core/tests/background/test_delegate.py`, `core/tests/computer/test_datasets.py`.
 Not covered: a real Chrome upload of a taken file, the copy in a running Docker computer or one on another machine, and a
 live model choosing the tool.
 
@@ -3985,7 +3989,8 @@ OpenAI offers gpt-4o-mini-tts and tts-1. ElevenLabs loads voices when its keyed 
 caches the list in the core for five minutes per key. Fish Audio accepts a voice model ID. Leaving it
 empty lets the provider select the voice. Google Gemini uses a prebuilt voice and produces WAV
 from 24 kHz mono PCM. The other providers produce MP3. The attachment media route serves both formats.
-The member tool writes a copy into its workspace.
+The member tool makes an audio file of the conversation (R-FILE-07), which the member takes onto its computer
+with `attachment_to_computer` (R-COMP-FILE-03).
 
 Compare the Speech output row with Web search in Tools, its chooser with the onboarding ability
 chooser, and the OpenAI key entry with a keyed search provider: the same card, the same row height, the

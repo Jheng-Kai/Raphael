@@ -80,7 +80,8 @@ Not proven offline: a real CLI resuming a real session by its id in a room, and 
 
 Files travel with the work (R-DELEGATE-07): `handoff`, `room_post` and `ask_member` take `files`, up to 20 numbers or IDs
 of files of the sender's conversation. All are checked before anything is sent, so one file that is not the sender's
-refuses the whole call; the grant is stored with the hand-off's task, the room message or the question, and the receiver
+refuses the whole call; the grant is stored in one step with the hand-off's task, the room message or the question (it follows the task to a
+rerun or a moved turn, and a question's own exchange sees only the files passed to it), and the receiver
 lists the files with its earlier files and takes one onto its computer with `attachment_to_computer`. A room speaker is
 offered that tool only when the thread holds files (R-ROOM-01). Offline evidence: `core/tests/background/test_handoff.py`,
 `core/tests/members/test_rooms.py`, `core/tests/members/test_answering.py`.
