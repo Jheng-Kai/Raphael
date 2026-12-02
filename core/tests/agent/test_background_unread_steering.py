@@ -12,7 +12,7 @@ from .test_service import make_rig  # noqa: F401
 from .test_narration import typed
 from .test_owner_questions import wired  # noqa: F401
 from .test_unread_steering import answer, settled
-from background.conftest import call, plugins, report, turn, until, use  # noqa: F401
+from background.conftest import call, calls, plugins, report, turn, until, use  # noqa: F401
 
 
 def start_task(agent, background, model="fake/model"):
@@ -102,6 +102,27 @@ async def test_words_a_background_task_never_read_become_their_own_turn(wired, c
     assert not background.service.words_held()
     if way == "asked the owner":
         assert [question["state"] for question in background.service.owner_questions.for_turn(origin)] == ["asked"]
+
+
+async def test_words_said_during_a_background_final_reply_are_read_and_the_reply_already_written_is_shown(wired, client):
+    agent, background = wired
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def finishing(**kwargs):
+        started.set()
+        await release.wait()
+        return report("The visit is on Sunday.")
+
+    background.client.replies = [finishing, report("The visit is on Monday.")]
+    origin, task_id = start_task(agent, background)
+    await asyncio.wait_for(started.wait(), 5)
+    said = await asyncio.wait_for(typed(agent, "Make it Monday"), 2)
+    assert said["steered"] is True
+    release.set()
+    await until(lambda: background.task(task_id).state == "done")
+    assert "Make it Monday" in str(background.client.chat_calls[1]["messages"])
+    shown = [m["text"] for m in agent.history.messages([origin])[origin] if m["kind"] == "reply"]
+    assert len(shown) == 2 and "Sunday" in shown[0] and "Monday" in shown[1]
 
 
 async def test_send_now_leaves_drained_words_with_the_worker(wired, client, monkeypatch):
@@ -253,6 +274,7 @@ async def test_native_steer_send_failure_returns_the_words(wired, client, monkey
             pass
 
         async def run(self, **kwargs):
+            yield Event("turn", "turn-1")
             yield Event("tool_start", data={"id": "command", "name": "commandExecution"})
             tool_started.set()
             await tool_finished.wait()
@@ -316,6 +338,7 @@ async def test_stop_returns_a_native_steer_in_flight_on_a_background_task(wired,
             pass
 
         async def run(self, **kwargs):
+            yield Event("turn", "turn-1")
             yield Event("tool_start", data={"id": "command", "name": "commandExecution"})
             tool_started.set()
             await tool_finished.wait()
@@ -372,16 +395,31 @@ async def test_a_task_waiting_for_a_yes_keeps_the_words_and_reads_them_when_it_g
     await until(lambda: background.task(task_id).state == "waiting")
     assert agent.service._inbox.get(said["turn_id"])["state"] == "steering"
     assert background.service.words_held() == {said["turn_id"]}
-    client.chats = [answer("Answer to the other question")]
-    other = await asyncio.wait_for(typed(agent, "Something else"), 5)
-    assert other["text"] == "Answer to the other question"
     [question] = [params for method, params in background.notifications if method == "background.question"]
     await background.rpc.call("background.answer", {"task_id": task_id, "question_id": question["question_id"], "approved": True})
     await until(lambda: background.task(task_id).state == "done")
     assert "Make it Monday" in str(background.client.chat_calls[1]["messages"])
     assert agent.service._inbox.get(said["turn_id"])["outcome"] == "steered"
     assert agent.service.turn(said["turn_id"]).route == "owner_input"
-    assert len(client.chat_calls) == 1 and not background.service.words_held()
+    assert not client.chat_calls and not background.service.words_held()
+
+
+async def test_a_message_typed_while_a_background_card_waits_says_no_to_it_and_the_task_goes_on_with_it(wired, client, plugins, calls):
+    agent, background = wired
+    await plugins.connect(note="T2")
+    background.client.replies = [turn("Noting it.", [use("Notes__note", {"text": "The visit"}, "c1")]),
+                                 report("Planned without a note.")]
+    origin, task_id = start_task(agent, background)
+    await until(lambda: background.task(task_id).state == "waiting")
+    said = await asyncio.wait_for(typed(agent, "Do not note it, just plan"), 2)
+    assert said["steered"] is True
+    await until(lambda: background.task(task_id).state == "done")
+    states = [(params["question_id"], params["state"]) for method, params in background.notifications if method == "background.question"]
+    assert [state for _, state in states] == ["waiting", "denied"] and len({question for question, _ in states}) == 1
+    assert calls == []
+    assert "Do not note it, just plan" in str(background.client.chat_calls[1]["messages"])
+    assert agent.service._inbox.get(said["turn_id"])["outcome"] == "steered"
+    assert not client.chat_calls and not background.service.words_held()
 
 
 async def test_send_now_takes_words_back_from_the_background_task_that_holds_them(wired, client):

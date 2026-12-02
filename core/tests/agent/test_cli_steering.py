@@ -1,6 +1,8 @@
 import asyncio
 from types import SimpleNamespace
 
+import pytest
+
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.background.cli import RoomCliSessions
@@ -19,6 +21,7 @@ async def test_native_steer_waits_for_tool_boundary(monkeypatch, tmp_path):
             return True
 
         loop.driver.steer = send
+        yield Event("turn", "turn-1")
         yield Event("tool_start", data={"id": "command", "name": "commandExecution"})
         started.set()
         await release.wait()
@@ -129,6 +132,7 @@ async def test_claude_and_antigravity_take_the_owner_words_at_their_next_step_an
                 sent.append(text)
                 return True
             loop.driver.steer = steer
+            yield Event("turn", "turn-1")
             assert await loop.steer("Sign me in first", ticket="one")
             await loop._tool("a", "save_draft", {})
             assert await loop.steer("And then check the time", ticket="two")
@@ -151,16 +155,82 @@ async def test_claude_and_antigravity_take_the_owner_words_at_their_next_step_an
         assert len(rig.calls) == 1
 
 
+@pytest.mark.parametrize("brain", ["claude", "gemini", "codex"])
+async def test_words_said_before_the_cli_turn_starts_reach_its_first_prompt(monkeypatch, tmp_path, brain):
+    from .test_cli_recovery import recovery_rig
+
+    async def play(loop, attempt):
+        yield Event("final", "Done")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, brain=brain)
+    assert await rig.loop.steer("Use the 2026 numbers", ticket="early")
+    assert (await rig.loop.run()).final == "Done"
+    assert rig.calls[0]["user"].endswith("Use the 2026 numbers")
+    assert rig.loop.owner_input.consumed("early") and not rig.loop.owner_input.leftover()
+
+
+async def test_codex_holds_words_said_before_its_turn_is_ready_and_steers_them_once_it_is(monkeypatch, tmp_path):
+    from .test_cli_recovery import recovery_rig
+
+    sent, delivered = [], asyncio.Event()
+
+    async def play(loop, attempt):
+        async def steer(text):
+            sent.append(text)
+            delivered.set()
+            return True
+
+        loop.driver.steer = steer
+        yield Event("session", "thread-1")
+        assert await loop.steer("Use the new date.", ticket="held")
+        assert sent == []
+        yield Event("turn", "turn-1")
+        await asyncio.wait_for(delivered.wait(), 2)
+        yield Event("final", "Done")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play)
+    assert (await rig.loop.run()).final == "Done"
+    assert sent == ["Use the new date."]
+    assert rig.loop.owner_input.consumed("held") and "Use the new date." not in rig.calls[0]["user"]
+
+
+async def test_a_native_permission_said_no_to_by_a_new_message_carries_the_message_in_its_refusal(monkeypatch, tmp_path):
+    import json
+
+    from raphael_core.worker.loop import Stop, ToolOutcome, WAITING
+    from .test_cli_recovery import recovery_rig
+
+    async def execute(identifier, name, arguments):
+        raise Stop(WAITING)
+
+    async def play(loop, attempt):
+        yield Event("final", "Done")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, brain="claude")
+    rig.loop.execute = execute
+    asking = asyncio.create_task(rig.loop._tool("one", "approve", {"tool_name": "Write", "input": {"path": "lesson.txt"}}))
+    await asyncio.wait_for(rig.loop._queue.get(), 2)
+    assert await rig.loop.steer("Write it to notes.txt instead", ticket="instead")
+    rig.loop.continue_with(ToolOutcome(False, "denied"))
+    answer = json.loads((await asyncio.wait_for(asking, 2)).content)
+    assert answer["behavior"] == "deny"
+    assert answer["message"].endswith(f"{cli.OWNER_NOW}\nWrite it to notes.txt instead")
+    assert rig.loop.owner_input.consumed("instead")
+
+
 async def test_a_turn_with_no_tools_takes_no_owner_words_and_a_finished_one_takes_none(monkeypatch, tmp_path):
     from .test_cli_recovery import recovery_rig
 
     async def play(loop, attempt):
         yield Event("final", "Done")
 
+    async def said_mid_turn(loop, attempt):
+        assert await loop.steer("Said before it ends", ticket="a")
+        yield Event("final", "Done")
+
     rig = recovery_rig(monkeypatch, tmp_path, play, brain="claude", no_tools=True)
     assert not await rig.loop.steer("Too late for a turn that calls nothing")
-    rig = recovery_rig(monkeypatch, tmp_path, play, brain="claude")
-    assert await rig.loop.steer("Said before it ends", ticket="a")
+    rig = recovery_rig(monkeypatch, tmp_path, said_mid_turn, brain="claude")
     await rig.loop.run()
     assert not await rig.loop.steer("Said after it ended", ticket="b")
     assert rig.loop.owner_input.leftover() == ["a"]

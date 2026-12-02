@@ -293,6 +293,7 @@ class WorkerHost:
         link.peer.register("host.chat", self._chat)
         link.peer.register("host.tool", self._tool)
         link.peer.register("host.summarize", self._summarize)
+        link.peer.register("host.answered", self._answered)
         link.peer.register("host.read", self._read)
         self._pending = link
         try:
@@ -361,6 +362,10 @@ class WorkerHost:
 
     async def _summarize(self, params: dict) -> dict:
         return await self._run_for(params).summarize(params)
+
+    async def _answered(self, params: dict) -> dict:
+        self._run_for(params).answered(params.get("text"))
+        return {}
 
     async def _read(self, params: dict) -> None:
         run = self._current.get(params.get("task_id"))
