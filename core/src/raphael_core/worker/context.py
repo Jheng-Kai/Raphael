@@ -894,8 +894,9 @@ class ContextKeeper:
         if isinstance(window, int) and window > 0 and (self.known_window is None or window < self.known_window):
             self.known_window = window
         before = total_tokens(messages)
+        fitted = min(1.0, before / self.trigger)
         while self._overflows < len(OVERFLOW_SHARES):
-            share = OVERFLOW_SHARES[self._overflows]
+            share = OVERFLOW_SHARES[self._overflows] * fitted
             self._overflows += 1
             shorten_results(messages, _tail_start(messages, self._room(self.trigger * KEEP_SHARE * share)))
             await self._fold(messages, self._room(self.tail * share), force=True)
