@@ -151,6 +151,7 @@ class Phrases:
     rule_forbids: str
     rule_matched: str
     rule_unchecked: str
+    outside_read: str
     protected_data: str
     worker_waiting: str
     worker_waiting_self: str
@@ -241,6 +242,7 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         rule_forbids="安全規則「{rule}」不准此操作。未執行。",
         rule_matched="此操作符合安全規則「{rule}」。",
         rule_unchecked="無法比對安全規則。",
+        outside_read="此任務稍早讀過外部內容。",
         protected_data="想用指令或檔案工具修改 Raphael 的資料，這不被允許，所以沒有執行。",
         worker_waiting="{member} 等你處理。",
         worker_waiting_self="有一件事等你處理。",
@@ -336,6 +338,7 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         rule_forbids="The safety rule 「{rule}」 forbids this. Nothing was executed.",
         rule_matched="This falls under the safety rule 「{rule}」.",
         rule_unchecked="The safety rules could not be checked.",
+        outside_read="Outside content was read earlier in this task.",
         protected_data="A command or file tool may not change Raphael's own data. Nothing was run.",
         worker_waiting="{member} is waiting for you.",
         worker_waiting_self="Something is waiting for you.",
@@ -424,6 +427,7 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         rule_forbids="安全ルール「{rule}」で禁止されています。未実行です。",
         rule_matched="この操作は安全ルール「{rule}」に該当します。",
         rule_unchecked="安全ルールを照合できませんでした。",
+        outside_read="このタスクでは先に外部の内容を読み込みました。",
         protected_data="コマンドやツールで Raphael のデータは変更できません。未実行です。",
         worker_waiting="{member}があなたの対応を待っています。",
         worker_waiting_self="あなたの対応を待っている件があります。",

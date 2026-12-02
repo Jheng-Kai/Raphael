@@ -12,6 +12,7 @@ from raphael_core.agent.service import _Ask
 from raphael_core.agent import receipts as receipt_module
 from raphael_core.agent.receipts import ChannelReceipts, channel_key
 from raphael_core.app import App, EchoClient
+from raphael_core.background.service import BackgroundService
 from raphael_core.brain import db
 from raphael_core.messaging.channels import discord, slack, telegram
 from raphael_core.messaging.channels.telegram_format import telegram_messages
@@ -71,6 +72,7 @@ class FakeChannel:
         if self.fault.get("hold"):
             await self.fault["hold"].wait()
         if self.fault["send"] and self.fault["send"] in (True, text):
+            self.fault.setdefault("failed", []).append(text)
             raise ChannelError(self.fault.get("kind", "network"))
         self.sent.append((chat, text))
         if self.fault["crash"]:
@@ -647,6 +649,42 @@ async def test_a_message_to_a_member_is_answered_once_and_its_failed_reply_is_re
     await chat.restart()
     await chat.deliver(7, "hello there")
     assert len(chat.sent) == 1 and chat.model.invocations == calls and len(await chat.turns()) == 1
+
+
+async def test_background_channel_result_retries_without_run(chat_of, monkeypatch):
+    runs, finish = [], asyncio.Event()
+
+    async def carry_out(self, task_id):
+        runs.append(task_id)
+        await finish.wait()
+        self._conclude_task(self._store.get(task_id), None, "done", "", "The report of the work", None, None)
+
+    async def tried():
+        while not chat.fault.get("failed"):
+            await asyncio.sleep(0.01)
+
+    monkeypatch.setattr(BackgroundService, "_carry_out", carry_out)
+    chat = await chat_of("telegram")
+    await chat.deliver(7, "look into it")
+    [turn] = await chat.turns()
+    background = chat.app.background
+    background.attach_turn(background.submit(session_id="telegram:42", text="look into it", language="en", model="m"),
+                           turn["id"])
+    chat.fault["send"] = True
+    finish.set()
+    await asyncio.wait_for(tried(), 5)
+    calls = chat.model.invocations
+    assert chat.fault["failed"] == ["The report of the work"] and len(chat.sent) == 1 and len(runs) == 1
+    chat.fault["send"] = False
+    await chat.restart()
+    chat.later(3600)
+    await chat.app.messaging.resend_unsent("telegram", settle=0)
+    await chat.app.messaging.resend_unsent("telegram", settle=0)
+    await chat.deliver(7, "look into it")
+    assert chat.sent[1:] == [("42", "The report of the work")]
+    assert chat.model.invocations == calls and len(runs) == 1 and len(await chat.turns()) == 1
+    stored = chat.app._conn.execute("SELECT state, report_text FROM worker_tasks").fetchall()
+    assert [tuple(row) for row in stored] == [("done", "The report of the work")]
 
 
 async def test_a_reply_is_not_resent_after_its_channel_is_disconnected(chat_of):

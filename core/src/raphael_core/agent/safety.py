@@ -66,6 +66,7 @@ class Screening:
     switch: bool = False
     protected: bool = False
     descriptor: "DescriptorChange | None" = None
+    outside: bool = False
 
 
 PASS = Screening()
@@ -114,6 +115,8 @@ def rule_lead(language: str, screening: Screening) -> str:
         return phrase(language, "rule_unchecked")
     if screening.verdict == ASK and screening.rule:
         return phrase(language, "rule_matched", rule=screening.rule)
+    if screening.outside:
+        return phrase(language, "outside_read")
     return ""
 
 

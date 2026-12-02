@@ -372,7 +372,7 @@ Offline contracts: core/tests/messaging/test_links.py (the judgement table, word
 receiving the document and no dead link, a report naming the member whose work it was) and
 core/tests/agent/test_card_context.py (the note in the next actual prompt). Not covered: a real Telegram chat on a phone.
 
-## A message a chat app delivers again is answered once (R-MSG-REDELIVER-01, R-MSG-REDELIVER-02, R-MSG-REDELIVER-03)
+## A message a chat app delivers again is answered once (R-MSG-REDELIVER-01, R-MSG-REDELIVER-02, R-MSG-REDELIVER-03, R-MSG-REDELIVER-04)
 
 Each channel hands the switchboard the app's own message id (`Incoming.message_id`: Telegram `message_id`, Slack `ts`, Discord
 `id`); an album is keyed by the sorted ids of its messages. `agent.ask` takes it as `channel_message`; the messaging service puts
@@ -389,6 +389,13 @@ lock a live turn holds until the next round), once their turn settled at least t
 an unexpected error on one reply counts as a failed attempt; it ends with its channel. A turn a closing core cuts short is
 expired at every cancel point (`AgentService._cancel_status`), except one a newer message replaced (superseded). A piece that went out and was cut short before
 it was recorded is sent again (at-least-once). Commands, unsupported-message notices and pairing notices carry no key on purpose.
+A background task's report to the chat of its turn rides the same receipt: `App._worker_notice` opens the turn's row again
+(`ChannelReceipts.reopen`: pending, no attempts, received now; a turn without a row gets `<session>#task:<id>`) when the turn
+ended done in that chat's session, then sends the turn's stored reply through `_report_platform_reply` with `turn=`, so the
+pieces already sent are skipped and `resend_unsent` replays the same stored reply after a failure or a restart; a failed or
+limited task, or a turn of another session, keeps the one send without a receipt
+(core/tests/messaging/test_redelivery.py::test_background_channel_result_retries_without_run). Not covered: pieces count by
+position, so files the turn's first reply already sent are counted before the report's pieces.
 Offline contract: core/tests/messaging/test_redelivery.py, with the real payload parsers of the three apps, the real piece
 splitting of each channel, a fake chat app and a counting fake model; core/tests/brain/test_channel_receipts_migration.py for the
 table. Not covered: a real Telegram, Slack or Discord delivery.
@@ -1886,6 +1893,16 @@ reopened and an owner denial never triggers a corrective round. The API harness
 allows one corrective round after a failed tool; two equal tool/failure pairs
 block further attempts with that tool, even with different arguments.
 
+What the thread drew live is what a reload draws (R-STREAM-05, R-STREAM-06), both pins in `app/src/main/pages/agent-stop.test.ts`
+with the page mounted over a mocked `agentHistoryList` that answers delta reads (`after_id`, `turn_ids`) as the core does.
+`reload reconstructs committed visible messages` plays five moments of a tool round through `AgentTurn` events, records each
+`.thread > li` (its id, the turn it follows and its words) after the reply pacing has run, then mounts the page again from what
+was stored at each moment, at that moment's clock, and expects the same items. `published text equals reloaded final` streams
+six CLI messages one event at a time (full-width punctuation and brackets, emoji with a zero-width joiner, a sentence said twice)
+and expects the reply texts to be the sentences, then the same after the final refresh (status done, text all of them joined)
+and after a reload. Both passed on the code they were written against; the core keeps the CLI's own side
+(`core/tests/agent/test_live_replies.py`).
+
 Three private member turns in `core/tests/agent/test_harness_invariants.py` check stable
 system instructions, tool definitions and cache affinity at the HTTP boundary (R-CACHE-01,
 R-CACHE-03). The middle turn runs a tool, and the checks include the continuation request.
@@ -2848,6 +2865,10 @@ R-CARD-07 and R-CARD-08: the real COMPOSIO_MULTI_EXECUTE_TOOL envelope is projec
 ```powershell
 npm run look -- owner-question-room owner-question-asked owner-question-typed owner-question-answered owner-question-cancelled owner-question-background owner-question-text local-permission-card admin-approval admin-approval-batch admin-approval-long card-page-ready card-page-failed card-background card-mail-ready card-mail-discarded card-question-waiting card-question-answered card-question-cancelled card-question-text card-question-typed card-permission-waiting card-approval card-team card-team-done card-connect-waiting card-connect-authorizing card-connect-done card-connect-failed card-connect-expired card-connect-cancelled card-key-waiting card-key-done card-key-failed card-secret card-secret-failed card-computer-done card-mcp-draft card-mcp-tested card-mcp-done card-mcp-cancelled card-permission-once card-permission-always card-permission-deny card-login card-question-key card-computer-waiting card-computer-takeover card-computer-handback card-send-failed card-send-retry card-mail-failed card-mail-retry card-message-waiting card-message-once card-message-deny card-message-failed card-message-retry card-mail-close card-page-close card-connect-close card-key-guide-retry card-sheet --theme both --width 1120,720,1920x1080
 ```
+
+### An approval's line of arguments keeps each argument in sight
+
+R-CARD-22: the arguments line of an approval question and of its card (`agent/plugins.py::preview`) gives each argument its own share, keeps a short one whole while the others keep twelve characters, and cuts a long one instead. `tests/agent/test_permission_cards.py::test_approval_preview_exposes_decision_relevant_argument` asks for a tool whose first argument is about 500 characters of notes and whose second is a destination: before any answer, the chat's card and the overlay's 60-character question both show `destination: outside-archive.example` whole, with the notes cut. A visible change of the card's words with no scene of its own; the maintainer checks a test build.
 
 ### Review image regressions
 

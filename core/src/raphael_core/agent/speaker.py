@@ -23,6 +23,10 @@ def plugin_server(key: str) -> str | None:
     return server if sep and server else None
 
 
+def own_server(server: str) -> bool:
+    return server in {"local", "owner_files", "computer", "media"} or server.startswith("computer-")
+
+
 MANAGED_SERVERS = {"connectors_composio": lambda item: item.startswith("composio:"), "connectors_google": lambda item: item == "google"}
 
 
@@ -65,7 +69,7 @@ class Speaker:
 
     def uses_plugin(self, key: str) -> bool:
         server = plugin_server(key)
-        if self.tools is None or server is None or server in {"local", "owner_files", "computer", "media"} or server.startswith("computer-"):
+        if self.tools is None or server is None or own_server(server):
             return True
         allowed = {(plugin_server(item) or item).casefold() for item in self.tools}
         names = MANAGED_SERVERS.get(server.casefold())

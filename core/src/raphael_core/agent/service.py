@@ -2594,7 +2594,7 @@ class AgentService:
                             raise Stop("finished")
                     if any(needs_yes(not self._gate.full_permission
                                      and ((self._tier_now(planned) or Tier.T0) >= Tier.T2
-                                          or self._gate.mode_asks(planned.tool.key, planned.arguments)), screening,
+                                          or self._gate.mode_asks(planned.tool.key, planned.arguments) or screening.outside), screening,
                                      firm=(self._tier_now(planned) or Tier.T0) >= Tier.T3)
                            for (_, planned), screening in zip(batch, judged)):
                         loop.response = self.ask_in_background(ask, ledger)
@@ -3069,7 +3069,7 @@ class AgentService:
         tier = self._tier_now(call)
         if screening.descriptor is not None and screening.verdict == ASK:
             return tier is not None
-        builtin = (tier is not None and (tier >= Tier.T2 or self._gate.mode_asks(call.tool.key, call.arguments))
+        builtin = (tier is not None and (tier >= Tier.T2 or self._gate.mode_asks(call.tool.key, call.arguments) or screening.outside)
                    and (not self._gate.full_permission or self._gate.firm_confirmation(call.tool.key, call.arguments)))
         return tier is not None and needs_yes(builtin, screening, firm=tier >= Tier.T3)
 
@@ -3617,7 +3617,9 @@ class AgentService:
             if descriptor is None and self._gate.reads_only(tool.server, tool.name, call.arguments):
                 return PASS
             proposed = Proposed(f"{tool.server} / {tool.name}", tool.description, summarize(call.arguments), narrow_scope(tool.key))
-            return await self._gate.screen(proposed, language=ask.language, ledger=ledger, descriptor=descriptor)
+            screening = await self._gate.screen(proposed, language=ask.language, ledger=ledger, descriptor=descriptor)
+            return self._gate.mark_outside(screening, tool.key, tool.server, tool.name, call.arguments,
+                                           read=bool(ask.attachments or ask.nested) or self._gate.read_outside(ask.steps))
         return await self._gate.screen(proposed, language=ask.language, ledger=ledger)
 
     @tool_step(lambda self, ask, call, *args, **kwargs: call.tool.key)

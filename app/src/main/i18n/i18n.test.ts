@@ -31,6 +31,13 @@ test("the calendar's Google notice button names the sidebar's own entry, never a
   }
 });
 
+test("the Allow all dialog says in every language that the owner's Ask me first rules still ask", () => {
+  for (const [locale, catalog] of Object.entries(catalogs)) {
+    const messages = catalog as Record<string, string>;
+    expect(messages["chat.bypassConfirmHint"], locale).toContain(messages["rules.ask"]);
+  }
+});
+
 test("no word on the screen calls the user by a title, in any language (R-RAPHAEL-07)", () => {
   for (const [locale, catalog] of Object.entries(catalogs)) {
     for (const [key, text] of Object.entries(catalog as Record<string, string>)) {

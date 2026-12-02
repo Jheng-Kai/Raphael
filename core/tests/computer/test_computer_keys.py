@@ -211,6 +211,26 @@ def test_a_secret_key_of_four_or_five_characters_is_withheld_where_it_stands_alo
     assert _withheld(["k3y9Q", "abc"], text) == withheld
 
 
+async def test_short_secret_absent_from_mock_tool_result(conn, tmp_path):
+    from types import SimpleNamespace
+
+    from agent.test_plugins import Plugins
+
+    plugins = Plugins(conn, tmp_path)
+    server_id = await plugins.connect(note="T0")
+    entries = VaultEntries(Vault(), conn=conn)
+    entries.put_key(3, "DOOR_PIN", "the door", "k3y9Q")
+    site = "https://example.com"
+    reference = entries.reference(4, site)
+    entries.save(reference, json.dumps({"username": "reader-name", "password": "pw-42xyz"}), member=4, site=site)
+    entries.load(4, site, reference)
+    hub = VmTools(plugins.hub, SimpleNamespace(), attachments=AttachmentStore(tmp_path))
+    hub.logins = entries
+    echoed = "pin k3y9Q, not k3y9Qx; reader-name signed in with pw-42xyz"
+    result = await hub.call(f"mcp:{server_id}/note", {"text": echoed}, approver="auto")
+    assert result.ok and result.text == "noted pin [private], not k3y9Qx; reader-name signed in with [private]"
+
+
 def test_a_value_marked_as_no_secret_may_be_short_and_is_not_withheld_from_output(conn):
     vault = Vault()
     entries = VaultEntries(vault, conn=conn)
