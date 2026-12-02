@@ -5,8 +5,9 @@ import type { MessageKey } from "./i18n/zh-TW";
 import { faceHTML, RAPHAEL_ID } from "./members";
 import type { MembersList } from "./types";
 import { type Choice, btn, esc, sel, tabs } from "./ui";
-import type { UsageAnalytics, UsageBreakdown, UsageRange, UsageSeries } from "./usage-analytics-types";
+import type { SpendByPart, UsageAnalytics, UsageBreakdown, UsageRange, UsageSeries } from "./usage-analytics-types";
 import { raphaelName } from "./raphael";
+import { partLabel, tokenCount } from "./spend-parts";
 
 export type CostGroup = "purpose" | "model" | "provider";
 export type MessageGroup = "model" | "source";
@@ -19,6 +20,7 @@ export interface UsageAnalysisView {
   allPeople: boolean;
   data: UsageAnalytics | null | "failed";
   people: ReadonlyMap<number, Face>;
+  parts?: SpendByPart | null | "failed";
 }
 
 export interface UsageAnalysisNames { model(id: string): string }
@@ -148,6 +150,23 @@ function messagesHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAn
     legendHTML(breakdown.series, (s) => seriesLabel(v.messages, s, names), (s) => messages(s.total)) + `</div>`;
 }
 
+const MOST_PARTS = 10;
+
+function partsHTML(reading: SpendByPart | null | "failed"): string {
+  if (reading === null) return `<p class="ua-line" role="status">${esc(t("usage.loading"))}</p>`;
+  if (reading === "failed") return emptyLine(t("usage.failed"));
+  const parts = reading.parts.filter((p) => p.tokens > 0 || p.cost_usd > 0);
+  if (!parts.length) return emptyLine(t("usage.noSpend"));
+  const rest = parts.slice(MOST_PARTS);
+  const rows = [...parts.slice(0, MOST_PARTS).map((p) => ({ name: partLabel(p.part, p.name), tokens: p.tokens, cost: p.cost_usd })),
+    ...(rest.length ? [{ name: t("usage.other"), tokens: rest.reduce((n, p) => n + p.tokens, 0), cost: rest.reduce((n, p) => n + p.cost_usd, 0) }] : [])];
+  return `<div class="ua-card ua-table-card"><table class="ua-table ua-parts"><thead><tr>` +
+    `<th scope="col">${esc(t("analysis.colPart"))}</th><th scope="col" class="num">${esc(t("analysis.colTokens"))}</th>` +
+    `<th scope="col" class="num">${esc(t("usage.colCost"))}</th></tr></thead><tbody>` +
+    rows.map((r) => `<tr><th scope="row">${esc(r.name)}</th><td class="num">${esc(tokenCount(r.tokens))}</td><td class="num">${esc(formatUsd(r.cost))}</td></tr>`).join("") +
+    `</tbody></table></div>`;
+}
+
 export const COST_GROUPS = (): Choice[] => [
   { value: "purpose", label: t("usage.byPurpose") },
   { value: "model", label: t("usage.byModel") },
@@ -173,11 +192,13 @@ export function usageAnalysisHTML(v: UsageAnalysisView, names: UsageAnalysisName
   return cost +
     `<section class="sgroup ua" data-ua-section="people">${heading(t("usage.whoTitle"))}${peopleHTML(v, data, names)}</section>` +
     `<section class="sgroup ua" data-ua-section="tools">${heading(t("usage.toolsTitle"))}${toolsHTML(data, names)}</section>` +
-    `<section class="sgroup ua" data-ua-section="messages">${heading(t("usage.messagesTitle"), data.messages_by.model.total || data.messages_by.source.total ? sources : "")}${messagesHTML(v, data, names)}</section>`;
+    `<section class="sgroup ua" data-ua-section="messages">${heading(t("usage.messagesTitle"), data.messages_by.model.total || data.messages_by.source.total ? sources : "")}${messagesHTML(v, data, names)}</section>` +
+    (v.parts === undefined ? "" : `<section class="sgroup ua" data-ua-section="parts">${heading(t("analysis.partsTitle"))}${partsHTML(v.parts)}</section>`);
 }
 
 export interface UsageAnalysisApi {
   usageAnalytics(range: UsageRange): Promise<UsageAnalytics>;
+  usageByTool?(range: UsageRange): Promise<SpendByPart>;
   membersList?(): Promise<MembersList>;
 }
 
@@ -191,20 +212,25 @@ export interface UsageAnalysis {
 export function createUsageAnalysis(o: { api: UsageAnalysisApi; redraw(): void }): UsageAnalysis {
   let range: UsageRange = "7d", group: CostGroup = "purpose", messages: MessageGroup = "model", allPeople = false;
   const readings = new Map<UsageRange, UsageAnalytics | "failed">();
+  const partReadings = new Map<UsageRange, SpendByPart | "failed">();
   let people: ReadonlyMap<number, Face> = new Map();
   let asked = 0;
   async function load(): Promise<void> {
     const mine = ++asked, period = range;
-    const [reading, team] = await Promise.allSettled([Promise.resolve().then(() => o.api.usageAnalytics(period)),
-      Promise.resolve().then(() => o.api.membersList ? o.api.membersList() : Promise.reject(new Error("no list")))]);
-    const before = JSON.stringify([readings.get(period) ?? null, [...people.entries()]]);
+    const [reading, team, parts] = await Promise.allSettled([Promise.resolve().then(() => o.api.usageAnalytics(period)),
+      Promise.resolve().then(() => o.api.membersList ? o.api.membersList() : Promise.reject(new Error("no list"))),
+      Promise.resolve().then(() => o.api.usageByTool ? o.api.usageByTool(period) : Promise.reject(new Error("no parts")))]);
+    const before = JSON.stringify([readings.get(period) ?? null, partReadings.get(period) ?? null, [...people.entries()]]);
     if (team.status === "fulfilled") people = new Map(team.value.members.map((m) => [m.id, { id: m.id, name: m.name, avatar: m.avatar, avatar_url: m.avatar_url }]));
     if (reading.status === "fulfilled") readings.set(period, reading.value);
     else if (!readings.has(period)) readings.set(period, "failed");
-    if (mine === asked && JSON.stringify([readings.get(period) ?? null, [...people.entries()]]) !== before) o.redraw();
+    if (parts.status === "fulfilled") partReadings.set(period, parts.value);
+    else if (!partReadings.has(period)) partReadings.set(period, "failed");
+    if (mine === asked && JSON.stringify([readings.get(period) ?? null, partReadings.get(period) ?? null, [...people.entries()]]) !== before) o.redraw();
   }
   return {
-    view: () => ({ range, group, messages, allPeople, data: readings.get(range) ?? null, people }),
+    view: () => ({ range, group, messages, allPeople, data: readings.get(range) ?? null, people,
+      ...(o.api.usageByTool ? { parts: partReadings.get(range) ?? null } : {}) }),
     load,
     click(target) {
       const period = target.closest<HTMLElement>("[data-ua-range]")?.dataset.uaRange;

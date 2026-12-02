@@ -1255,6 +1255,22 @@ export function installMock(fixture, config = {}, target = window) {
       },
     };
   };
+  const usageByTool = range => {
+    if (variant.usageEmpty) return { range, parts: [] };
+    const scale = range === "30d" ? 3.9 : 1;
+    const parts = [["messages", null, 412000, 1.31], ["tool_results", "web_read", 236000, 0.74], ["system", null, 198000, 0.21], ["output", null, 61000, 0.92],
+      ["tools", "builtin", 154000, 0.17], ["memory", null, 52000, 0.09], ["tool_results", "web_search", 48000, 0.15], ["skills", null, 31000, 0.04],
+      ["tools", "connected", 22000, 0.03], ["harness", null, 9000, 0.01], ["tool_results", "computer", 6000, 0.02]];
+    return { range, parts: parts.map(([part, name, tokens, cost]) => ({ part, name, tokens: Math.round(tokens * scale), cost_usd: Number((cost * scale).toFixed(4)), reported_cost_usd: Number((cost * scale).toFixed(4)) })) };
+  };
+  const usageContext = conversation_id => ({
+    conversation_id,
+    request: variant.usageEmpty ? null : {
+      at_ms: data.now, model: "openai/gpt-6-sol", turn_id: null, prompt: 61800, used: 62400, window: 200000,
+      input: 6200, cache_read: 55600, cache_write: 0, cache_write_long: 0, output: 600, reasoning: 0,
+      makeup: { estimated: true, system: 7800, tools: { builtin: 9400, connected: 1200 }, skills: 1900, memory: 2600, messages: 27400, tool_results: { web_read: 9800, web_search: 1300 }, harness: 400 },
+    },
+  });
   const moveInto = (items, item, place) => {
     const order = items.filter(other => other !== item).sort((a, b) => a.position - b.position || a.id - b.id);
     order.splice(Math.min(place, order.length), 0, item);
@@ -2438,6 +2454,8 @@ export function installMock(fixture, config = {}, target = window) {
       case "integrations.disconnect": update(data.servers, p.id, { enabled: false, status: "disconnected", auth: "none" }); return { disconnected: true };
       case "usage.allowances": return data.allowances;
       case "usage.analytics": return usageAnalytics(p.range);
+      case "usage.by_tool": return usageByTool(p.range);
+      case "usage.context": return usageContext(p.conversation_id);
       case "messaging.telegram.status": return data.messaging;
       case "messaging.accounts": return {accounts: []};
       case "messaging.member.status": {

@@ -6,6 +6,7 @@ from raphael_core.messaging.words import question_text
 
 from .test_service import make_rig  # noqa: F401
 from .test_narration import chat, typed
+from .test_unread_steering import settled
 from .test_owner_questions import wired  # noqa: F401
 from background.conftest import plugins, report, until  # noqa: F401
 
@@ -138,11 +139,13 @@ async def test_an_ordinary_message_closes_the_waiting_card_and_the_member_is_tol
     turn, question = await ask_card(agent, client, **FULL)
     client.chats = [chat("Lunch is at noon.")]
     background.client.replies = [report("Left the question for later.")]
-    await typed(agent, "When is lunch?")
+    said = await typed(agent, "When is lunch?")
+    assert said["status"] == "queued"
     told = await finish(background, question)
     saved = background.service.owner_questions.get(question["id"])
     assert saved["state"] == "cancelled" and saved["result"] == closed_by_message("When is lunch?")
     assert "unanswered" in told["content"] and "When is lunch?" in told["content"]
+    await until(lambda: settled(agent, said["turn_id"]))
     page = await agent.rpc.call("agent.history.list", {"limit": 5})
     assert page["pending_questions"] == []
     assert any(item["question"] == "When is lunch?" and "Lunch is at noon." in item["text"] for item in await agent.turns())

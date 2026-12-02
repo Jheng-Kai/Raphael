@@ -1,4 +1,5 @@
 import { tourZhCN } from "./tour-catalogs";
+import { analysisZhCN } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const zhCN = {
@@ -2327,4 +2328,5 @@ export const zhCN = {
   "usage.weeklyOpus": "每周额度 · Opus",
   "usage.weeklySonnet": "每周额度 · Sonnet",
   ...tourZhCN,
+  ...analysisZhCN,
 } satisfies Messages;

@@ -144,7 +144,7 @@ export async function run(options) {
         });
       } };
     }
-    server = await createServer({ configFile: false, root: app, cacheDir: join(directory, "vite-cache"), plugins: hostFeed ? [hostFeed] : [], server: { host: "127.0.0.1", port: 0, hmr: false, watch: null, fs: { allow: [app, modulesRoot(app)] } } });
+    server = await createServer({ configFile: false, root: app, cacheDir: join(directory, "vite-cache"), plugins: hostFeed ? [hostFeed] : [], define: { "import.meta.env.TAURI_ENV_DEBUG": JSON.stringify("true") }, server: { host: "127.0.0.1", port: 0, hmr: false, watch: null, fs: { allow: [app, modulesRoot(app)] } } });
     await server.listen();
     await warmupEntries(server, options.selected.map(scene => scene.entry || "index.html"), entry => readFile(join(app, entry), "utf8"));
     const address = server.httpServer.address();

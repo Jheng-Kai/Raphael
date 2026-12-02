@@ -1,3 +1,4 @@
+import { CLIS } from "./cli-list";
 import { iconHTML } from "./connections";
 import { LOGO_IDS, type ServiceIconId, type LogoIconId } from "./service-icons";
 import { ico } from "./ui";
@@ -9,7 +10,7 @@ const MARKS: Record<string, ServiceIconId> = {
   deepseek: "deepseek", mistral: "mistral", googlegemini: "googlegemini", googlecloud: "googlecloud",
   google_gemini: "googlegemini", google_cloud: "googlecloud", lm_studio: "lmstudio", azure: "azure",
   amazon_bedrock: "aws", ollama_cloud: "ollama", vertex: "vertex",
-  codex: "openai", claude: "anthropic", claude_code: "anthropic", gemini: "googlegemini", antigravity: "googlegemini",
+  codex: "openai", claude: "anthropic", gemini: "googlegemini",
 };
 
 const MAKERS: Record<string, ServiceIconId> = {
@@ -31,8 +32,12 @@ export function modelMark(model: { id: string; provider?: string }): string {
   return id ? iconHTML(model.provider ?? author, id, "md") : `<span class="mono md" aria-hidden="true">${ico("bot")}</span>`;
 }
 
+const officialMark = (key: string): ServiceIconId | null => MARKS[key] ?? (LOGO_IDS.includes(key as LogoIconId) ? key as LogoIconId : null);
+const cliMark = (key: string): string | undefined => CLIS.find((cli) => cli.id === key || cli.name.toLowerCase().replace(/[\s-]+/g, "_") === key)?.mark;
+
 export function providerMark(kind: string, officialOnly = false): string {
   const key = kind.toLowerCase().replace(/[\s-]+/g, "_").replace(/_cn$/, "");
-  const id = MARKS[key] ?? (LOGO_IDS.includes(key as LogoIconId) ? key as LogoIconId : null);
+  const cli = cliMark(key);
+  const id = officialMark(key) ?? (cli ? officialMark(cli) : null);
   return officialOnly && !id ? "" : iconHTML(kind, id ?? null, "md");
 }

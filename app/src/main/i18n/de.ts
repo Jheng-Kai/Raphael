@@ -1,4 +1,5 @@
 import { tourDe } from "./tour-catalogs";
+import { analysisDe } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const de = {
@@ -2327,4 +2328,5 @@ export const de = {
   "usage.weeklyOpus": "Wochenlimit · Opus",
   "usage.weeklySonnet": "Wochenlimit · Sonnet",
   ...tourDe,
+  ...analysisDe,
 } satisfies Messages;

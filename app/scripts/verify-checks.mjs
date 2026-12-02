@@ -14,6 +14,7 @@ export const READ_BY_CORE_TESTS = {
   "app/src-tauri/src/computer/policy.rs": ["tests/computer/test_safety.py"],
   "app/src-tauri/src/core_process.rs": ["tests/architecture/test_fault_points.py"],
   "app/src/main/api.ts": ["tests/architecture/test_management_coverage.py"],
+  "app/src/main/cli-list.ts": ["tests/agent/cli/test_brain_table.py"],
   "app/src/main/types.ts": ["tests/agent/test_self_diagnosis.py"],
   "app/src/main/slime-ids.ts": ["tests/members/test_slime_ids.py"],
   "app/src/main/timeline.ts": ["tests/integrations/test_toolsets.py"],

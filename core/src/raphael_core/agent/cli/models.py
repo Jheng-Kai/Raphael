@@ -189,14 +189,23 @@ def agy_models(output, settings):
 
 
 AGY_SIGNED_OUT = re.compile(r"please sign in|not (?:logged|signed) in|log back in|sign in again", re.I)
+CURSOR_SIGNED_OUT = re.compile(r"authentication (?:required|failed)|not (?:logged|signed) in", re.I)
+CURSOR_INVOKED = {"CURSOR_INVOKED_AS": "cursor-agent"}
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+CURSOR_LINE = re.compile(r"(?P<id>[A-Za-z0-9][A-Za-z0-9._/-]{0,199})(?:\s+-\s+(?P<name>.*?))?"
+                         r"(?:\s+\((?P<marks>(?:current|default)(?:,\s*(?:current|default))?)\))?")
+MAKERS = (("Anthropic", ("claude", "sonnet", "opus", "haiku")), ("OpenAI", ("gpt", "o1", "o3", "o4")),
+          ("Google", ("gemini",)), ("xAI", ("grok",)))
 
 
-async def antigravity_models(command, environ, settings, *, gemini_dir=None, cwd=None):
-    child = Child([*command, *([f"--gemini_dir={gemini_dir}"] if gemini_dir else []), "models"], environ=environ, cwd=cwd,
-                  low_priority=False)
+def maker_of(identifier, own):
+    return next((maker for maker, prefixes in MAKERS if identifier.lower().startswith(prefixes)), own)
+
+
+async def _listing(child, seconds):
     output = bytearray()
     try:
-        async with asyncio.timeout(12):
+        async with asyncio.timeout(seconds):
             await child.start()
             while chunk := await child.process.stdout.read(65536):
                 output.extend(chunk)
@@ -206,10 +215,42 @@ async def antigravity_models(command, environ, settings, *, gemini_dir=None, cwd
     finally:
         await child.kill()
     listed = output.decode("utf-8-sig", errors="replace")
-    models = agy_models(listed, settings) if not child.process.returncode else []
+    return listed, child.process.returncode, listed + (child.stderr_tail or b"").decode("utf-8", errors="replace")
+
+
+async def antigravity_models(command, environ, settings, *, gemini_dir=None, cwd=None):
+    child = Child([*command, *([f"--gemini_dir={gemini_dir}"] if gemini_dir else []), "models"], environ=environ, cwd=cwd,
+                  low_priority=False)
+    listed, code, said = await _listing(child, 12)
+    models = agy_models(listed, settings) if not code else []
     if not models:
-        said = listed + (child.stderr_tail or b"").decode("utf-8", errors="replace")
         raise ValueError("signed_out" if AGY_SIGNED_OUT.search(said) else "model_list_unavailable")
+    return models
+
+
+def cursor_rows(listing):
+    rows, current, default = [], None, None
+    for line in ANSI.sub("", listing).splitlines():
+        match = CURSOR_LINE.fullmatch(line.strip())
+        if not match:
+            continue
+        identifier, marks = match["id"], match["marks"] or ""
+        rows.append({"id": f"cli:cursor:{identifier}", "name": match["name"] or identifier, "provider": maker_of(identifier, "Cursor"),
+                     "is_default": False})
+        if "current" in marks and current is None:
+            current = rows[-1]
+        if "default" in marks and default is None:
+            default = rows[-1]
+    if chosen := current or default:
+        chosen["is_default"] = True
+    return rows
+
+
+async def cursor_models(command, environ, *, cwd=None):
+    listed, code, said = await _listing(Child([*command, "models"], environ={**environ, **CURSOR_INVOKED}, cwd=cwd), 30)
+    models = cursor_rows(listed) if not code else []
+    if not models:
+        raise ValueError("signed_out" if CURSOR_SIGNED_OUT.search(said) else "model_list_unavailable")
     return models
 
 

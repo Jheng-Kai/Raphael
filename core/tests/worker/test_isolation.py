@@ -76,7 +76,8 @@ def test_no_module_of_the_worker_imports_the_core_beyond_the_protocol():
 
 def loaded_by(code: str) -> set[str]:
     done = subprocess.run(
-        [sys.executable, "-I", "-c", code + "\nimport json,sys; print(json.dumps(sorted(sys.modules)))"],
+        [sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {str(PACKAGE.parent.parent)!r})\n" + code
+         + "\nimport json,sys; print(json.dumps(sorted(sys.modules)))"],
         capture_output=True,
         text=True,
         timeout=60,

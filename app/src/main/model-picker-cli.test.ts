@@ -16,6 +16,8 @@ const clis: CliBrain[] = [
   ] },
   { id: "codex", name: "Codex", disconnected: false, installed: true, logged_in: true, available: true, login_command: "codex login", models: [{ id: "cli:codex:luna", name: "GPT Luna", is_default: true }] },
   { id: "gemini", name: "Antigravity", disconnected: false, installed: false, logged_in: false, available: false, login_command: "agy", models: [] },
+  { id: "cursor", name: "Cursor", disconnected: false, installed: false, logged_in: false, available: false, login_command: "cursor-agent login", models: [] },
+  { id: "copilot", name: "GitHub Copilot", disconnected: false, installed: false, logged_in: false, available: false, login_command: "copilot login", models: [] },
 ];
 let picker: ModelPicker;
 afterEach(() => { picker?.close(); document.body.innerHTML = ""; vi.restoreAllMocks(); });
@@ -135,6 +137,24 @@ test("Antigravity shows mixed makers and saves the full effort-suffixed model re
   click('[data-dlg="use"]'); expect(choose).toHaveBeenCalledWith("cli:gemini:gemini-4-argon-high");
   picker.open(); click('[data-model="cli:gemini:claude-opus-5-5"]');
   click('[data-dlg="use"]'); expect(choose).toHaveBeenLastCalledWith("cli:gemini:claude-opus-5-5-high");
+});
+
+test("Cursor is its own subscription source and saves the plain model ref with no depth", () => {
+  const slot = document.createElement("div"); document.body.append(slot);
+  const choose = vi.fn();
+  picker = mountModelPicker(slot, { role: "answer", catalog: null, label: "Answer", current: "cli:cursor:auto", onChoose: choose,
+    clis: clis.map((c) => c.id !== "cursor" ? c : { ...c, installed: true, logged_in: true, available: true, models: [
+      { id: "cli:cursor:auto", name: "Auto", provider: "Cursor", is_default: true },
+      { id: "cli:cursor:sonnet-4.5", name: "Claude 4.5 Sonnet", provider: "Anthropic" },
+    ] }) });
+  expect(picker.button.textContent).toContain("Auto"); expect(picker.button.textContent).toContain("Cursor");
+  picker.open();
+  expect([...document.querySelectorAll<HTMLElement>('[data-source^="cli:"]')].map((row) => row.dataset.source)).toEqual(["cli:claude", "cli:codex", "cli:cursor"]);
+  expect(document.querySelector('[data-source="cli:cursor"] img.logo')).not.toBeNull();
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(2);
+  expect(document.querySelector(".mc-range")).toBeNull();
+  click('[data-model="cli:cursor:sonnet-4.5"]');
+  click('[data-dlg="use"]'); expect(choose).toHaveBeenCalledWith("cli:cursor:sonnet-4.5");
 });
 
 test("switching sources preserves the staged effort and never changes the saved-source dot", () => {

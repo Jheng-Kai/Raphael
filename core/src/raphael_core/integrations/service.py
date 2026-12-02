@@ -251,12 +251,14 @@ class IntegrationsService:
         }
 
     def _server(self, params: dict) -> ServerConfig:
-        server = self._config.get(_str(params, "id"))
-        if server is None:
-            raise invalid_params("There is no such plugin")
-        if server.managed_by:
-            raise invalid_params("Manage this connection through connectors RPCs")
-        return server
+        identifier = _str(params, "id")
+        server = self._config.get(identifier)
+        if server is not None and not server.managed_by:
+            return server
+        if server is None and not (self.managed is not None and identifier in self.managed.store.connectors):
+            raise invalid_params("No connection has this id: read connections_list and use a connection's exact id")
+        raise invalid_params(f"{identifier} is an app connected through Composio or Google: use manage_connection with connection "
+                             f"{identifier}, or connector_update or connector_disconnect with id {identifier}")
 
     def _save(self) -> None:
         try:
