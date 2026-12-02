@@ -29,8 +29,9 @@ its bar). With nothing signed in or keyed the cards stand aside. The account men
 one block each (its tightest window and its number, with no reset time; 已重置; OpenRouter's spend; or 無法讀取 for one that
 cannot be read), from the same readings, decided once in `usage-blocks.ts`.
 
-**分析** (R-USE-03, `usage-analysis.ts`) reads the core's `usage.analytics` (read-only; the shell allows it and still refuses
-`usage.runs`, `usage.export` and `usage.clear`: commands.rs `usage_is_a_named_read_of_the_main_window_only`) for 7 or 30
+**分析** (R-USE-03, `usage-analysis.ts`) reads the core's `usage.analytics` (read-only; the shell allows it, and the
+`usage.context` and `usage.by_tool` reads of R-SPEND-06, and still refuses `usage.runs`, `usage.export` and `usage.clear`:
+commands.rs `usage_is_a_named_read_of_the_main_window_only`) for 7 or 30
 days. Four sections: 花費紀錄 (the period's total, a stacked bar a day with its scale and two lines, the dates of a few days,
 and a legend with each line's share; by purpose, model or provider in a dropdown; no 依成員, since no member is kept a day),
 誰花最多 (each one's face, replies, cost and most used model, five rows then 顯示更多, one button that then says 顯示較少 and
@@ -152,6 +153,31 @@ page reads none of the three. Task, computer-run and checkpoint rows get the tim
 answer and no link, since their callers do not pass them yet. Partial usage before a cut and the time to the first
 token are not stored: an OpenAI-protocol stream reports usage only with its end, and no adapter hands the first
 token's time to its caller. The tests are in core/tests/agent/test_ledger.py and core/tests/brain/test_db.py.
+
+R-SPEND-03 to R-SPEND-06 make every row say what it was for and what it carried. Schema 115 adds `conversation_id`,
+`turn_id`, `task_id`, `context_window`, `makeup` and `grain` to `spend` (index `spend_conversation`) and pads each
+request left pending by schema 114 with five empty fields and `request`. The `Ledger` carries the work ids
+(`agent/service.py` sets the conversation and turn in `_record`, before the turn's first request; `background/service.py`
+`task_ledger` sets the task and the origin conversation) and a `window_of` for the window of a model. The make-up is
+`worker/makeup.py`: `prompt_parts` counts a request as sent (system, tools split built-in or connected by name, skills and
+memory found by their text in the prompt, messages, tool results by name with `use_tool` unwrapped), `text_parts` does the
+same for a system and user pair, and `scaled` fits the parts to the reported prompt by largest remainder. It is an
+estimate by characters, never a tokenizer. Grains: `request` for one request, `turn` for a whole run that reported
+nothing finer (an Antigravity run whose steps carry no usage, a Codex run with no token update, an empty CLI fallback),
+`reconcile` for Claude Code's difference to its result totals. Claude Code's reported API-equivalent cost per model is
+spread over that model's message rows by `price_weight` (`brain/meter.py` `PRICE_WEIGHTS`, the same weights
+`usage.by_tool` uses), the rest on its `reconcile` row (`spread`). The Claude driver hands over one `request` event per stream message (`message_start`, `message_delta`,
+`assistant`, keyed by message id, `sidechain` when it carries `parent_tool_use_id`); `cli/loop.py` keeps the largest
+reading of each id and writes it once. The Codex driver adds each update's difference of its running totals to the usage
+event (`request`); the loop writes one row per difference and no turn row. The Antigravity driver does the same with
+the `usage` of each finished `agent_response` step (`input_tokens` is new input only, `cache_read_tokens` the cached part,
+`output_tokens` includes `thinking_tokens`; `meter.antigravity`); its final result is the sum of the steps. Nothing on screen reads the new fields yet:
+`usage.context` and `usage.by_tool` (`brain/usage.py`) are allowed by the shell (commands.rs
+`usage_is_a_named_read_of_the_main_window_only`) and counted read-only by management, for the screens that will show them.
+Not covered: a helper call (safety check, tool picker, tool planning, web search, fold, reflection, image reading, skill
+review, teaching) cut before its answer still leaves no row, as R-SPEND-01 says; the Claude make-up is estimated from what
+Raphael sent and the session's earlier size, and the CLI's own system prompt and tools land in `harness`. The tests are the
+`test_accounting_*` files in core/tests/brain, core/tests/worker, core/tests/agent and core/tests/background.
 
 CLI allowances, spend rows and the analytics are synthetic. A real `usage.analytics` reading is core/tests/brain/test_usage.py;
 the monthly limit's null in the core (settings, `SpendTracker.is_over`, every caller) is pytest (R-USE-02). Look cannot prove provider billing or quota

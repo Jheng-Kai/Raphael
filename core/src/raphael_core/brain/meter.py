@@ -103,11 +103,9 @@ def codex(breakdown) -> Usage:
                  reasoning=_count(breakdown, "reasoningOutputTokens", "reasoning_output_tokens"))
 
 
-def gemini(usage) -> Usage:
-    prompt, read = _count(usage, "promptTokenCount", "input_tokens"), _count(usage, "cachedContentTokenCount", "cached")
-    thoughts = _count(usage, "thoughtsTokenCount")
-    return Usage(input=max(0, prompt - read), cache_read=read,
-                 output=_count(usage, "candidatesTokenCount", "output_tokens") + thoughts, reasoning=thoughts)
+def antigravity(usage) -> Usage:
+    return Usage(input=_count(usage, "input_tokens"), cache_read=_count(usage, "cache_read_tokens"),
+                 output=_count(usage, "output_tokens"), reasoning=_count(usage, "thinking_tokens"))
 
 
 def claude_code_model(entry) -> Usage:
@@ -123,6 +121,32 @@ def delta(now: Usage, before: Usage | None) -> Usage:
     if cost is not None and before.reported_cost is not None:
         cost = round(max(0.0, cost - before.reported_cost), 12)
     return replace(now, **{name: getattr(now, name) - getattr(before, name) for name in TOKENS}, reported_cost=cost)
+
+
+def most(one: Usage, other: Usage) -> Usage:
+    return Usage(**{name: max(getattr(one, name), getattr(other, name)) for name in TOKENS},
+                 reported_cost=one.reported_cost if other.reported_cost is None else other.reported_cost)
+
+
+def less(total: Usage, part: Usage) -> Usage:
+    return Usage(**{name: getattr(total, name) - getattr(part, name) for name in TOKENS}, reported_cost=total.reported_cost)
+
+
+PRICE_WEIGHTS = {"input": 1.0, "cache_read": 0.1, "cache_write": 1.25, "cache_write_long": 2.0, "output": 5.0}
+
+
+def price_weight(usage: Usage) -> float:
+    return sum(max(0, getattr(usage, name)) * weight for name, weight in PRICE_WEIGHTS.items())
+
+
+def spread(cost: float | None, weights: list[float]) -> list[float | None]:
+    whole = sum(weights)
+    if cost is None or whole <= 0:
+        return [None] * (len(weights) - 1) + [cost]
+    last = max(index for index, weight in enumerate(weights) if weight > 0)
+    shares = [cost * weight / whole if 0 < weight and index < last else 0.0 for index, weight in enumerate(weights)]
+    shares[last] = max(0.0, cost - sum(shares))
+    return shares
 
 
 def claude_code_rows(run_usage, model_usage, marks, *, main_model: str, resumed: bool) -> tuple[list[tuple[str, Usage]], dict]:

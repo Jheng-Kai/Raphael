@@ -39,6 +39,7 @@ from ..clock import wall_clock_ms
 from ..memory.conversation import turn_text
 from ..worker.context import ContextKeeper, shorten_old_rounds
 from ..worker.guards import MAX_ARGUMENT_CHARS, canonical, neutralize, wrap_untrusted
+from ..worker.makeup import prompt_parts
 from ..system_words import for_this_system
 from . import safety, tools, words
 from .bridge import HANDOFF, REVOKED, UNAVAILABLE, BridgeError, ShellBridge
@@ -518,7 +519,8 @@ class ComputerRun:
         request_chars = len(json.dumps(messages, ensure_ascii=False))
         remaining = self._remaining_s()
         timeout = min(CHAT_TIMEOUT_S, remaining)
-        request = self.ledger.request(self.model, estimate_cost(self.model, request_chars))
+        request = self.ledger.request(self.model, estimate_cost(self.model, request_chars), job="computer",
+                                      window=listed_window(self.model))
         request.sent()
         try:
             turn = await self._until(
@@ -562,6 +564,7 @@ class ComputerRun:
             usage=getattr(turn, "usage", None), prompt_tokens=turn.prompt_tokens,
             completion_tokens=turn.completion_tokens,
             estimated=not turn.usage_known,
+            prompt=prompt_parts(messages, definitions),
         )
         return turn
 

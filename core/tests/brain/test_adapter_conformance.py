@@ -209,12 +209,14 @@ def step(**fields):
     send({"event": "step_update", "step_update": fields})
 sys.stdin.readline()
 send({"event": "init", "conversation_id": "c1", "init": {}})
-step(step_type="agent_response", state="DONE", text=F["said"])
+step(step_type="agent_response", state="DONE", text=F["said"],
+     usage={"input_tokens": 150, "cache_read_tokens": 0, "output_tokens": 20, "thinking_tokens": 0})
 step(step_type="tool", state="ACTIVE", tool_name="call_mcp_tool")
 step(step_type="tool", state="DONE", tool_name="call_mcp_tool")
-step(step_type="agent_response", state="DONE", text=F["answer"])
+step(step_type="agent_response", state="DONE", text=F["answer"],
+     usage={"input_tokens": 10, "cache_read_tokens": 150, "output_tokens": 8, "thinking_tokens": 0})
 send({"event": "result", "result": {"conversation_id": "c1", "status": "SUCCESS", "response": F["said"] + "\\n" + F["answer"],
-      "usage": {"input_tokens": 310, "cached": 150, "output_tokens": 28}}})
+      "usage": {"input_tokens": 160, "cache_read_tokens": 150, "output_tokens": 28, "thinking_tokens": 0}}})
 """,
 }
 

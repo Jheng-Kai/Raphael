@@ -2455,6 +2455,24 @@ COMMIT;
 """
 
 
+_MIGRATIONS[115] = """
+BEGIN;
+ALTER TABLE spend ADD COLUMN conversation_id INTEGER;
+ALTER TABLE spend ADD COLUMN turn_id INTEGER;
+ALTER TABLE spend ADD COLUMN task_id INTEGER;
+ALTER TABLE spend ADD COLUMN context_window INTEGER;
+ALTER TABLE spend ADD COLUMN makeup TEXT;
+ALTER TABLE spend ADD COLUMN grain TEXT;
+CREATE INDEX spend_conversation ON spend(conversation_id, created_at_ms);
+UPDATE pending_spend SET estimate = json_insert(estimate, '$[#]', NULL, '$[#]', NULL, '$[#]', NULL, '$[#]', NULL,
+        '$[#]', NULL, '$[#]', 'request'),
+    receipt = json_insert(receipt, '$[#]', NULL, '$[#]', NULL, '$[#]', NULL, '$[#]', NULL, '$[#]', NULL,
+        '$[#]', 'request');
+PRAGMA user_version = 115;
+COMMIT;
+"""
+
+
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 

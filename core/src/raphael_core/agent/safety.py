@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..protocol import INVALID_PARAMS, NOT_FOUND, RpcError, invalid_params
 from ..system_words import for_this_system
+from ..worker.makeup import text_parts
 from .ledger import Ledger
 from .persona import normalize_language, phrase
 from .routing import JEV_MODEL
@@ -362,7 +363,7 @@ class BrainDecisions:
             schema=schema, schema_name="safety_rules", timeout_s=timeout_s, max_tokens=500)
         answers = result.data if isinstance(result.data, Mapping) else {}
         return Decision({key: {"type": "noul", "noul": value} for key, value in answers.items()},
-                        result.cost_usd, result.latency_ms, result.model)
+                        result.cost_usd, result.latency_ms, result.model, usage=getattr(result, "usage", None))
 
 
 JUDGE_SYSTEM = ("Answer each question about the proposed action with true or false, following its instructions and criteria. "
@@ -418,7 +419,10 @@ class SafetyJudge:
         except Exception as exc:
             logger.warning("The safety judge failed: %s", getattr(exc, "kind", type(exc).__name__))
             return None
-        ledger.add(model=getattr(decision, "model", "") or self._model, cost_usd=decision.cost_usd, ms=decision.latency_ms)
+        ledger.add(model=getattr(decision, "model", "") or self._model, cost_usd=decision.cost_usd, ms=decision.latency_ms,
+                   usage=getattr(decision, "usage", None), job="safety",
+                   prompt=text_parts(JUDGE_SYSTEM, json.dumps({"state": state, "questions": _questions(rules)},
+                                                              ensure_ascii=False, default=str)))
         answers = decision.answers if isinstance(decision.answers, Mapping) else {}
         matched: set[int] = set()
         for rule in rules:

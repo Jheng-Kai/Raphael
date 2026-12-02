@@ -6,6 +6,7 @@ from ..agent.ledger import Ledger
 from ..brain.openrouter import OpenRouterError
 from ..brain.providers.base import ModelProvider
 from ..brain.providers.registry import ProviderRouter, for_purpose
+from ..worker.makeup import prompt_parts
 from .attachments import Attachment
 from .common import ServiceError
 
@@ -46,12 +47,15 @@ _FILE_SYSTEM = (
 VisionModel = Callable[[], tuple[str, bool | None]]
 
 
-def _cost(ledger: Ledger, found: object) -> None:
+def _cost(ledger: Ledger, found: object, system: str, parts: list[dict]) -> None:
     ledger.add(
         model=getattr(found, "model", None),
         cost_usd=getattr(found, "cost_usd", 0.0),
         prompt_tokens=getattr(found, "prompt_tokens", 0),
         completion_tokens=getattr(found, "completion_tokens", 0),
+        usage=getattr(found, "usage", None),
+        job="vision",
+        prompt=prompt_parts([{"role": "system", "content": system}, {"role": "user", "content": parts}]),
     )
 
 
@@ -159,5 +163,5 @@ class Vision:
             raise ServiceError("timeout") from None
         except OpenRouterError as error:
             raise _failed(error, model) from None
-        _cost(ledger, found)
+        _cost(ledger, found, system, parts)
         return {"text": found.text}

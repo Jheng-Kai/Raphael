@@ -282,6 +282,8 @@ class Brain:
             "models.catalog": self._models_catalog,
             "stats.summary": self._stats_summary,
             "usage.analytics": self._usage.read,
+            "usage.context": self._usage.context,
+            "usage.by_tool": self._usage.by_tool,
             "usage.runs": self._runs.read,
             "usage.export": self._runs.export,
         }
