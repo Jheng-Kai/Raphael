@@ -367,6 +367,18 @@ function uniqueComposio(v: ConnectionsView): StoreService[] {
 export const COMPOSIO_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h6v10H4zM14 7h6v10h-6zM10 10h4m-4 4h4"/></svg>`;
 const composioMark = (): string => `<span class="cs-icon md cs-composio-mark" aria-hidden="true">${COMPOSIO_SVG}</span>`;
 
+const findsComposio = (search: string): boolean => {
+  const query = search.normalize("NFKC").trim().toLowerCase();
+  return query.length >= 3 && "composio".startsWith(query);
+};
+
+function composioRowHTML(v: ConnectionsView): string {
+  const state = v.configured ? `<span class="cs-state">${ico("check")}<span>${esc(t("conn.tab.installed"))}</span></span>` : "";
+  return `<div class="cs-card">` +
+    btn(`${tileHTML(composioMark())}<span class="tx"><span class="nm">Composio</span></span>${state}`, "cs-main", ' data-conn="configure-composio" data-k="cs-composio"') +
+    (v.configured ? "" : btn(esc(t("plugins.configure")), "cs-connect", ' data-conn="configure-composio"')) + `</div>`;
+}
+
 const closeButton = (): string => headerCloseButton(t("common.close"), ' data-conn="close" data-k="cs-close"');
 
 function keyDialogHTML(v: ConnectionsView): string {
@@ -383,9 +395,10 @@ export function bodyHTML(v: ConnectionsView): string {
   const loading = `<p class="settings-loading" role="status">${esc(t("conn.loading"))}</p>`;
   let html = v.catalog === "loading" ? loading : v.catalog === "failed" ? retry("retry-builtin-store") : "";
   const layout = layoutOf(v);
+  const own = layout.list && findsComposio(v.search) ? composioRowHTML(v) : "";
   if (layout.list) {
     const limit = Math.max(v.shown ?? LIST_STEP, LIST_STEP);
-    if (layout.list.length) html += gridHTML(layout.list.slice(0, limit), v);
+    if (layout.list.length || own) html += `<div class="cs-grid">${own}${layout.list.slice(0, limit).map((s) => appRowHTML(s, v)).join("")}</div>`;
     else if (Array.isArray(v.catalog) && (!v.configured || Array.isArray(v.composioCatalog))) html += `<p class="cs-none" role="status">${esc(t("conn.noMatch"))}</p>`;
   } else {
     if (layout.recommended.length) html += sectionHTML(t("conn.recommendedFor"), layout.recommended, v, layout.recommendedMore ? { attrs: ' data-conn="recommended-all"' } : null);
@@ -394,7 +407,7 @@ export function bodyHTML(v: ConnectionsView): string {
   if (v.configured) {
     if (v.composioCatalog === "loading") html += loading;
     else if (v.composioCatalog === "failed") html += retry("retry-store");
-  } else if (v.configured === false) {
+  } else if (v.configured === false && !own) {
     html += `<div class="cs-composio-setup">${composioMark()}<span>${esc(t("plugins.moreApps"))}</span>${btn(esc(t("plugins.configure")), "sm", ' data-conn="configure-composio"')}</div>`;
   }
   return html;

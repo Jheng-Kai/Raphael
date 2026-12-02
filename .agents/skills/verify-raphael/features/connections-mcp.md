@@ -263,6 +263,13 @@ card has `needs: "own_server"` and carries its own `fields` (n8n: `url`, `token`
 with no catalog read; `integrations.card_connect {id, fields}` takes them, the token field is emptied on submit, and
 the member explains each field in its reply. Scenes: store-n8n and plugins-setup-own-app (`store-in-chat`).
 
+What a Composio app asks for has one source (R-CONNECT-CHAT-03): the app's own page, `GET /toolkits/<slug>` read by `plan_of`,
+the page the connection itself follows. The store list's guess (`needs_of_row`, from the list's auth schemes) is only a first
+answer: `ConnectorsService._plan` remembers each page it reads (`connectors.toolkit`, `connect`), `needs_cached` answers from it
+first, and `connect_app` reads the page (`setup_guide`) before the card is shown, so the card's title, button and inline steps
+agree. Composio's own toolkit `composio` (its search and run tools, which the session's router already gives) is left out of the
+list (`ROUTER_TOOLKIT`); the saved list is `CATALOG_VERSION` 2, so a list saved before is read again (R-CONNECT-CHAT-04).
+
 ```powershell
 npm run look -- store-n8n plugins-setup-own-app plugins-store-needs --theme both --width 1120,720,1920x1080
 ```
@@ -1004,6 +1011,10 @@ look, judge, native providers and live models are outside this offline repair.
 
 A row of Connect Apps is one button with 連結, 「✓ 已連結」 or its switch on its fill, whose round corners the list never cuts; the connected
 list's chevron and title are one back button; a search orders apps by how well their names answer it; the @ menu draws the logo the list draws.
+A publisher is never a name in that order: every managed app has Composio as its publisher, so a search for 「composio」 ranked two
+thousand apps level with one another; it counts only with the ids and other names that hold the query (`storeNameRank`). A search
+that Composio's name starts with (three letters or more) puts Composio itself first (`composioRowHTML`): 「✓ 已連結」 when its key is
+there, 加入 Composio 金鑰 when not, and its row opens the key's dialog either way.
 
 ```powershell
 npm run look -- connect-apps-connect-hover connect-apps-back-title connect-apps-back-title-press connect-apps-row-hover connect-apps-connected-hover connect-apps-connected-rows --theme both --width 1120,720,1920x1080
