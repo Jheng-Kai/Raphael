@@ -38,6 +38,7 @@ import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serv
 import { appLogo } from "./app-logos";
 import { pluginLogoURL } from "./plugins-data";
 import { genericGlyph } from "./service-mark";
+import { CLIS } from "./cli-list";
 import type { AgentStep, AgentTask, AgentTurn, CliBrainId, MainEvent, MediaPayload, MessageQuote, TurnAttachment } from "./types";
 import { btn, esc, ico, iconBtn } from "./ui";
 import { raphaelName } from "./raphael";
@@ -601,7 +602,7 @@ function usageActionHTML(turn: AgentTurn): string {
 export type SigninPhase = "waiting" | "done" | "stopped";
 
 export function signinOf(turn: AgentTurn): { cli: CliBrainId; cause: NonNullable<NonNullable<AgentTurn["failure"]>["cause"]> } | null {
-  const failure = turn.failure, cli = /^cli:(claude|codex|gemini|cursor)$/.exec(failure?.provider ?? "")?.[1] as CliBrainId | undefined;
+  const failure = turn.failure, cli = CLIS.find((known) => failure?.provider === `cli:${known.id}`)?.id;
   return turn.status === "error" && cli && failure?.cause ? { cli, cause: failure.cause } : null;
 }
 

@@ -7,11 +7,12 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from ...brain.clis import CLIS
 from ...storage import owner_only_directory
 
 logger = logging.getLogger(__name__)
 
-API_KEYS = frozenset({"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"})
+API_KEYS = frozenset(key for cli in CLIS for key in cli.keys)
 PRIVATE_PREFIX = "raphael-cli-"
 
 

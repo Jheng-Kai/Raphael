@@ -1,42 +1,27 @@
 import asyncio
-import base64
 import hashlib
 import json
 import re
 import os
 import logging
 import shutil
-import subprocess
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .models import CURSOR_INVOKED
 from .process import Child, PrivateFiles, secure_directory
 from .native_diagnostics import capture as native_capture, directory as native_directory, enabled as native_enabled
 from ..quota import parse_quota
 from ...brain.meter import antigravity as antigravity_usage, codex as codex_usage, delta as usage_delta
 from ...failures import classify, redact, sign_in_cause
-from ...services.video import Frame
 from ...clock import wall_clock_ms
 
 logger = logging.getLogger(__name__)
 
-CODEX_SESSION_PREFIX = "raphael-codex-v1:"
 READ_LIMIT_S = 3 * 3600.0
 MCP_TOOL_S = 7200
 CURSOR_DENIED = ["Shell(*)", "Read(**)", "Write(**)", "WebFetch(*)"]
-CURSOR_COMMAND_MAX = 30000
-CURSOR_RULES_MAX = 102400
-CURSOR_REQUEST = "\n\n# Request\n\n"
-CURSOR_CARRIED = "Answer the request in the Request section at the end of your instructions."
-CURSOR_PROJECT = "\n\n# Project\n\nThe project folder of this work is {}."
-
-
-def command_size(arguments) -> int:
-    return max(sum(len(argument) + 3 for argument in arguments),
-               len(subprocess.list2cmdline(arguments).encode("utf-16-le")) // 2)
 
 
 def toml_value(value) -> str:
@@ -74,6 +59,32 @@ class Event:
     kind: str
     text: str = ""
     data: dict = field(default_factory=dict)
+
+
+@dataclass
+class Launch:
+    files: PrivateFiles
+    root: str
+    work: str | None
+    user: str
+    system: str
+    endpoint: str
+    token: str
+    session: str | None
+    permission: object
+    images: tuple
+    computer_endpoint: str | None
+    structured: object
+    no_tools: bool
+    fresh_context: object
+    command: list = field(default_factory=list)
+    environ: dict = field(default_factory=dict)
+    cwd: str = ""
+    config: str = ""
+    prompt_file: str = ""
+    plugin: Path | None = None
+    skill_paths: list = field(default_factory=list)
+    auth: Path | None = None
 
 
 def _request(identifier, model, usage, parent) -> Event:
@@ -136,7 +147,9 @@ def _stage_skills(plugin, skills):
 
 class Driver:
     def __init__(self, name, command, *, model=None, effort=None, environ=None, quota=None, home=None):
+        from .brains import BRAINS
         self.name, self.command, self.model = name, list(command), model
+        self.brain = BRAINS[name]
         self.model_aliases = ()
         self.effort = effort
         self.environ = environ
@@ -211,9 +224,7 @@ class Driver:
     async def interrupt(self):
         if self.child and self.child.process and self.child.process.returncode is None:
             try:
-                if self.name == "codex" and self.session and self.turn:
-                    await asyncio.wait_for(self.child.send({"jsonrpc": "2.0", "id": "interrupt", "method": "turn/interrupt",
-                        "params": {"threadId": self.session, "turnId": self.turn}}), .25)
+                await self.brain.stop(self)
             except (OSError, TimeoutError, RuntimeError):
                 pass
         if self.child:
@@ -222,7 +233,9 @@ class Driver:
 
     async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, skills=(), no_tools=False, fresh_context=None):
         files = PrivateFiles()
-        codex_auth = None
+        launch = Launch(files=files, root=cwd or str(files.path), work=project or None, user=user, system=system,
+                        endpoint=endpoint, token=token, session=session, permission=permission, images=images,
+                        computer_endpoint=computer_endpoint, structured=structured, no_tools=no_tools, fresh_context=fresh_context)
         self._diagnostic_secrets = [token]
         try:
             await files.secure()
@@ -232,155 +245,35 @@ class Driver:
             if computer_endpoint:
                 mcp["mcpServers"]["computer"] = {"type": "http", "url": computer_endpoint,
                     "headers": {"Authorization": f"Bearer {token}"}}
-            config = files.write("mcp.json", json.dumps(mcp))
-            command = list(self.command)
-            environ = dict(os.environ if self.environ is None else self.environ)
-            child_cwd = cwd or str(files.path)
-            work = project or None
-            loaded_skills = []
-            skill_paths = []
+            launch.config = files.write("mcp.json", json.dumps(mcp))
+            launch.command = list(self.command)
+            launch.environ = dict(os.environ if self.environ is None else self.environ)
+            launch.cwd = launch.root
             if skills and structured is None:
                 from ...members.skill_library import stage_files
                 from ..failure import skill_instruction
 
-                plugin = files.path / "raphael-skills"
-                skill_paths, loaded_skills, skipped = await stage_files(
+                plugin = launch.plugin = files.path / "raphael-skills"
+                launch.skill_paths, _, skipped = await stage_files(
                     _stage_skills, plugin, skills, discard=lambda _: shutil.rmtree(plugin, ignore_errors=True),
                 )
                 for notice in skipped:
                     yield Event("skill_unavailable", data=notice)
                 if skipped:
-                    system += "\n\n" + skill_instruction(skipped)
-            prompt_file = files.write("system.txt", system)
-            if self.name == "claude":
-                command += ["-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
-                            "--setting-sources", "",
-                            "--include-partial-messages", "--append-system-prompt-file", prompt_file,
-                            "--mcp-config", config, "--strict-mcp-config", "--tools", "Skill" if skill_paths else "",
-                            "--allowedTools", ("Skill," if skill_paths else "") + ("mcp__raphael__*,mcp__computer__*" if computer_endpoint else "mcp__raphael__*")]
-                environ["MCP_TOOL_TIMEOUT"] = str(MCP_TOOL_S * 1000)
-                child_cwd = work or child_cwd
-                if skill_paths:
-                    command += ["--plugin-dir", str(plugin), "--settings", '{"disableAllHooks":true}']
-                else:
-                    command += ["--disable-slash-commands"]
-                if structured is not None:
-                    command += ["--json-schema", json.dumps(structured)]
-                elif not no_tools:
-                    command += ["--permission-prompt-tool", "mcp__raphael__approve"]
-                if session:
-                    command += ["--resume", session]
-                if self.model:
-                    command += ["--model", self.model]
-                if self.effort:
-                    command += ["--effort", self.effort]
-            elif self.name == "codex":
-                home, environ, auth = await codex_home(child_cwd, environ, owner=self.home)
-                if auth:
-                    self._diagnostic_secrets.extend(auth.get("tokens", {}).values())
-                codex_auth = home / "auth.json"
-                if auth is not None:
-                    descriptor = os.open(codex_auth, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-                    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                        json.dump(auth, stream)
-                child_cwd = str(home / "workspace")
-                self.work_cwd = work
-                if session and not session.startswith(CODEX_SESSION_PREFIX) and fresh_context is not None:
-                    user = fresh_context()
-                    yield Event("context_reset")
-                session = session.removeprefix(CODEX_SESSION_PREFIX) if session and session.startswith(CODEX_SESSION_PREFIX) else None
-                overrides = {**CODEX_ISOLATION, "mcp_servers.raphael.url": endpoint,
-                             "mcp_servers.raphael.bearer_token_env_var": "RAPHAEL_MCP_TOKEN"}
-                if skill_paths:
-                    overrides["skills.include_instructions"] = True
-                    overrides["skills.config"] = [{"path": path, "enabled": True} for path in skill_paths]
-                if computer_endpoint:
-                    overrides.update({"mcp_servers.computer.url": computer_endpoint,
-                        "mcp_servers.computer.bearer_token_env_var": "RAPHAEL_MCP_TOKEN",
-                        "mcp_servers.computer.required": True, "mcp_servers.computer.startup_readiness": "catalog",
-                        "mcp_servers.computer.tool_timeout_sec": MCP_TOOL_S,
-                        "mcp_servers.computer.omit_tools_from": ["deferred", "code_mode"]})
-                command += ["app-server", "--strict-config"]
-                for key, value in overrides.items():
-                    command += ["-c", f"{key}={toml_value(value)}"]
-            elif self.name == "gemini":
-                home = antigravity_home(cwd or str(files.path), endpoint, token, system, computer_endpoint=computer_endpoint)
-                command += [f"--gemini_dir={home / '.gemini'}",
-                            "--input-format", "stream-json", "--output-format", "stream-json", "-p="]
-                if self.model:
-                    command += ["--model", self.model]
-                if session:
-                    command += ["--conversation", session]
-                child_cwd = work or child_cwd
-            elif self.name == "cursor":
-                root = Path(cwd or str(files.path))
-                command += ["-p", "--output-format", "stream-json", "--stream-partial-output", "--trust", "--approve-mcps",
-                            "--workspace", str(root / "workspace")]
-                if self.model:
-                    command += ["--model", self.model]
-                if session:
-                    command += ["--resume", session]
-                rules = system + (CURSOR_PROJECT.format(work) if work else "")
-                prompt = user if re.search(r"\s", user) else user + "\n"
-                if command_size([*command, "--", prompt]) > CURSOR_COMMAND_MAX:
-                    rules, prompt = rules + CURSOR_REQUEST + user, CURSOR_CARRIED
-                if len(rules.encode("utf-8")) > CURSOR_RULES_MAX:
-                    raise ValueError("context_overflow")
-                project, config = cursor_home(root, endpoint, token, rules, computer_endpoint=computer_endpoint)
-                command += ["--", prompt]
-                environ.update(CURSOR_CONFIG_DIR=str(config), CURSOR_DATA_DIR=str(config), **CURSOR_INVOKED)
-                child_cwd = str(project)
-            else:
-                raise ValueError("unknown_cli")
-            if self.name == "codex":
-                environ["RAPHAEL_MCP_TOKEN"] = token
-            self.child = Child(command, environ=environ, cwd=child_cwd, low_priority=self.name != "gemini")
+                    launch.system += "\n\n" + skill_instruction(skipped)
+            launch.prompt_file = files.write("system.txt", launch.system)
+            for event in await self.brain.prepare(self, launch):
+                yield event
+            self.child = Child(launch.command, environ=launch.environ, cwd=launch.cwd, low_priority=self.brain.low_priority)
             self.native_diagnostic("launch", {"brain": self.name, "executable": self.command[0], "model": self.model,
-                "cwd": child_cwd, "home": environ.get("HOME"), "profile": environ.get("USERPROFILE"),
-                "appdata": environ.get("APPDATA"), "sandbox": "read-only" if self.name == "codex" else None})
+                "cwd": launch.cwd, "home": launch.environ.get("HOME"), "profile": launch.environ.get("USERPROFILE"),
+                "appdata": launch.environ.get("APPDATA"), "sandbox": self.brain.sandbox})
             await self.child.start()
-            if self.name == "claude":
-                content = ([{"type": "text", "text": user}] + [
-                    block for image in images for block in (
-                        ([{"type": "text", "text": image.label + ":"}] if isinstance(image, Frame) else []) +
-                        [{"type": "image", "source": {"type": "base64", "media_type": image.mime,
-                          "data": base64.b64encode(image.data).decode("ascii")}}])
-                ]) if images else user
-                await self.child.send({"type": "user", "message": {"role": "user", "content": content}})
-                self.child.process.stdin.close()
-                async for event in self._claude():
-                    if event.kind == "error":
-                        await self.interrupt()
-                        event = self._event("error", event.data)
-                    yield event
-            elif self.name == "gemini":
-                await self.child.send({"event": "user", "message": {"role": "user", "content": user}})
-                self.child.process.stdin.close()
-                async for event in self._antigravity():
-                    if event.kind == "error":
-                        await self.interrupt()
-                        event = self._event("error", event.data)
-                    yield event
-            elif self.name == "cursor":
-                self.child.process.stdin.close()
-                async for event in self._cursor():
-                    if event.kind == "error":
-                        await self.interrupt()
-                        event = self._event("error", event.data)
-                    yield event
-            else:
-                image_paths, image_labels = [], []
-                for number, image in enumerate(images):
-                    suffix = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}[image.mime]
-                    path = files.path / f"image-{number}{suffix}"
-                    path.write_bytes(image.data)
-                    image_paths.append(str(path.resolve()))
-                    image_labels.append(image.label + ":" if isinstance(image, Frame) else None)
-                async for event in self._rpc(user, system, endpoint, token, session, permission, image_paths, fresh_context=fresh_context, image_labels=image_labels):
-                    if event.kind == "error":
-                        await self.interrupt()
-                        event = self._event("error", event.data)
-                    yield Event("session", CODEX_SESSION_PREFIX + event.text) if event.kind == "session" else event
+            async for event in self.brain.stream(self, launch):
+                if event.kind == "error":
+                    await self.interrupt()
+                    event = self._event("error", event.data)
+                yield event
         except (OSError, ValueError, TimeoutError, EOFError, asyncio.IncompleteReadError) as error:
             self.native_diagnostic("transport", {"type": type(error).__name__, "message": str(error)})
             logger.warning("CLI transport failed: %s", type(error).__name__)
@@ -393,13 +286,8 @@ class Driver:
             finally:
                 if self.child and self.child.stderr_tail is not None:
                     self.native_diagnostic("stderr-tail", self.child.stderr_tail.decode("utf-8", errors="replace"))
-                if codex_auth is not None:
-                    codex_auth.unlink(missing_ok=True)
+                self.brain.forget(self, launch)
                 await files.aclose()
-                if self.name == "gemini":
-                    forget_antigravity_server(cwd or str(files.path))
-                elif self.name == "cursor":
-                    forget_servers(Path(cwd or str(files.path)) / "workspace" / ".cursor" / "mcp.json")
 
     async def _read(self):
         line = await asyncio.wait_for(self.child.process.stdout.readline(), READ_LIMIT_S)
@@ -425,10 +313,7 @@ class Driver:
                   or kind in ("error", "rate_limit_event")
                   or method == "turn/completed" and (packet.get("params", {}).get("turn") or {}).get("status") != "completed")
         if kind == "result":
-            if self.name == "gemini":
-                failed = failed or (packet.get("result") or {}).get("status") != "SUCCESS"
-            else:
-                failed = failed or packet.get("is_error") or packet.get("subtype") != "success"
+            failed = failed or self.brain.result_failed(packet)
         if failed:
             data = parse_quota(packet, wall_clock_ms())
             if data is not None:
@@ -562,74 +447,6 @@ class Driver:
                     yield self._event("error", result.get("error") or "CLI failed")
                 else:
                     yield self._event("final", _antigravity_final(result.get("response") or "", responses, answer, text))
-                return
-
-    async def _cursor(self):
-        pending, segment, held, tools = "", "", None, False
-        while True:
-            try:
-                packet = await self._read()
-            except EOFError:
-                await self.child.kill()
-                said = [line.strip() for line in (self.child.stderr_tail or b"").decode("utf-8", errors="replace").splitlines()
-                        if line.strip()]
-                yield self._event("error", "\n".join(said[-5:]) if said else
-                                  {"kind": "cli_stopped", "message": "CLI process ended before completion"})
-                return
-            kind, subtype = packet.get("type"), packet.get("subtype")
-            if held is not None:
-                if kind == "assistant":
-                    pending, segment = pending + held, segment + held
-                    yield Event("text_delta", held)
-                else:
-                    yield Event("message", pending)
-                    pending = ""
-                held = None
-            if kind == "system" and subtype == "init" and packet.get("session_id"):
-                self.session = packet["session_id"]
-                yield Event("session", self.session)
-            elif kind == "assistant":
-                content = (packet.get("message") or {}).get("content") or []
-                text = "".join(block.get("text", "") for block in content if isinstance(block, dict) and block.get("type") == "text")
-                if packet.get("model_call_id") or "timestamp_ms" not in packet:
-                    if text or pending:
-                        yield Event("message", text or pending, data={"id": packet.get("model_call_id")})
-                    pending = ""
-                elif text and text == pending:
-                    held = text
-                elif text:
-                    pending, segment = pending + text, segment + text
-                    yield Event("text_delta", text)
-            elif kind == "tool_call":
-                call = packet.get("tool_call") if isinstance(packet.get("tool_call"), dict) else {}
-                key, body = next(iter(call.items()), ("toolCall", {}))
-                body = body if isinstance(body, dict) else {}
-                arguments = body.get("args") if isinstance(body.get("args"), dict) else {}
-                mcp = key == "mcpToolCall"
-                name = (arguments.get("toolName") or arguments.get("name") or "tool") if mcp else key.removesuffix("ToolCall")
-                if subtype == "started":
-                    segment, tools = "", True
-                    yield Event("tool_start", data={"id": packet.get("call_id"), "name": name,
-                                                    "server": str(arguments.get("providerIdentifier") or "").split("::")[0]})
-                elif subtype == "completed":
-                    result = body.get("result") if isinstance(body.get("result"), dict) else {}
-                    ok = isinstance(result.get("success"), dict) and not result["success"].get("isError")
-                    if mcp:
-                        self._last_tool_error = None if ok else redact(json.dumps(result or "CLI tool failed", ensure_ascii=False),
-                                                                       secrets=self._diagnostic_secrets, limit=1800)
-                    yield Event("tool_end", data={"id": packet.get("call_id"), "name": name, "ok": ok})
-            elif kind == "retry" and subtype == "starting" and not packet.get("is_resume"):
-                segment = ""
-            elif kind == "result":
-                if packet.get("session_id"):
-                    self.session = packet["session_id"]
-                    yield Event("session", self.session)
-                usage = packet.get("usage")
-                yield Event("usage", data=usage if isinstance(usage, dict) else {})
-                if packet.get("is_error") or subtype != "success":
-                    yield self._event("error", packet.get("result") or "CLI failed")
-                else:
-                    yield self._event("final", segment if segment or tools else packet.get("result") or "")
                 return
 
     async def _rpc(self, user, system, endpoint, token, session, permission, image_paths=(), *, fresh_context=None, image_labels=()):

@@ -4,7 +4,8 @@ import sys
 
 import pytest
 
-from raphael_core.agent.cli.discovery import LOGIN, MODEL_LISTS, CliBrains, brain_ref, cursor_verdict
+from raphael_core.agent.cli.brains import BRAINS
+from raphael_core.agent.cli.discovery import CliBrains, brain_ref, cursor_verdict
 from raphael_core.agent.cli.drivers import Driver, Event, cursor_home
 from raphael_core.agent.cli.models import cursor_models, cursor_rows
 from raphael_core.brain.meter import Usage, cursor as cursor_usage
@@ -21,7 +22,7 @@ def test_cursor_is_a_cli_brain_named_by_its_own_command():
     assert brain_ref("cli:cursor") == ("cursor", None)
     assert brain_ref("cli:agent:sonnet-4.5") is None
     assert CLI_NAMES["cursor"] == "Cursor"
-    assert LOGIN["cursor"] == "cursor-agent login" and "cursor" in MODEL_LISTS
+    assert BRAINS["cursor"].login_command == "cursor-agent login"
 
 
 def test_cursor_runs_the_newest_version_with_the_node_beside_it(tmp_path):

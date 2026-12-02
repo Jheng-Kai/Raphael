@@ -881,6 +881,16 @@ API and CLI/MCP conversation questions transfer the same turn to this worker rat
 than retaining a CLI process. All question states reuse the conversation card component.
 
 
+## CLI brains
+
+Each vendor CLI that runs as a subscription brain is one row of `brain/clis.py` (id, name, delegate
+aliases, the API-key variables its children never receive, native images and files, its signed-out
+phrase) and one module in `agent/cli/brains/`, named in that package's `__init__.py`: how its command
+is found, how its sign-in is told, how its models are listed, the private home and lockdown of a run,
+its stream parser and its usage rows. The app has one list, `CLIS` in `app/src/main/cli-list.ts`
+(name, maker, mark, install page). Settings, failures, delegation, the self check, discovery, the
+drivers, the loop, the model picker, onboarding and the sign-in chips read those two lists.
+
 ## CLI recovery after recorded work
 
 `agent/cli/loop.py` remains the single CLI engine used by AgentService and
