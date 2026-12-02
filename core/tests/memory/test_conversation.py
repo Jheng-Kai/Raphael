@@ -15,7 +15,6 @@ from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.brain.spend import SpendTracker
 from raphael_core.memory import conversation as conversation_module
 from raphael_core.memory.conversation import (
-    FOLD_AT_TURNS,
     KEEP_OWNER_TURNS,
     KEEP_TURNS,
     SUMMARY_MAX_TOKENS,
@@ -44,8 +43,8 @@ def ids(turns):
 
 
 def test_short_turns_are_not_folded_only_because_thirty_turns_passed():
-    assert plan_fold([turn(n) for n in range(1, FOLD_AT_TURNS + 1)], set()) is None
-    assert plan_fold([turn(n) for n in range(1, FOLD_AT_TURNS + 2)], set()) is None
+    assert plan_fold([turn(n) for n in range(1, 31)], set()) is None
+    assert plan_fold([turn(n) for n in range(1, 32)], set()) is None
 
 
 def test_folding_keeps_twenty_recent_messages_even_above_the_tail_token_budget():
@@ -82,7 +81,7 @@ def test_a_request_that_did_not_finish_is_folded_with_the_turns_around_it():
 
 
 def test_a_failed_request_counts_toward_the_time_to_fold():
-    failures = [turn(n, status="error") for n in range(1, FOLD_AT_TURNS + 2)]
+    failures = [turn(n, status="error") for n in range(1, 32)]
     assert plan_fold(failures, set(), context_window=100) is not None
 
 
@@ -502,8 +501,7 @@ def test_the_summary_can_be_cleared(conversation):
 
 
 def test_the_thresholds_are_the_approved_ones():
-    assert conversation_module.FOLD_AT_TOKENS == 24_000
-    assert conversation_module.KEEP_TOKENS == 4_800
+    assert conversation_module.THRESHOLD_CAP == 24_000
     assert SUMMARY_MAX_TOKENS == 10_000
 
 

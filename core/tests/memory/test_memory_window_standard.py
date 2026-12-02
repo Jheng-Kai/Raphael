@@ -6,7 +6,8 @@ import pytest
 from raphael_core.agent.ledger import Ledger
 from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.brain.spend import SpendTracker
-from raphael_core.memory.compression import threshold_tokens, summary_budget
+from raphael_core.brain.windows import threshold_tokens
+from raphael_core.memory.compression import summary_budget
 from raphael_core.memory.conversation import Conversation, plan_fold
 from raphael_core.memory.service import MemoryService
 from raphael_core.memory.tool_events import record, RESULT_CHARS
@@ -23,10 +24,10 @@ async def memory(conn, tmp_path, clock):
     await service.aclose()
 
 
-@pytest.mark.parametrize('window,output,uncapped', [(200000,8192,143856),(1000000,8192,495904),(64000,8192,47436),(1000,0,850)])
-def test_effective_window_floor_and_cap(window, output, uncapped):
-    assert threshold_tokens(window, output, 0) == uncapped
-    assert threshold_tokens(window, output) == min(24000, uncapped)
+@pytest.mark.parametrize('window,uncapped', [(200000,143856),(1000000,495904),(64000,41856),(1000,558),(None,89856)])
+def test_the_fold_threshold_is_one_share_of_the_window_under_the_owners_cap(window, uncapped):
+    assert threshold_tokens(window) == uncapped
+    assert threshold_tokens(window, 24000) == min(24000, uncapped)
 
 
 def test_summary_budget_scales_and_stays_between_two_and_ten_thousand():
@@ -144,7 +145,7 @@ async def test_synthetic_cap_cost_comparison(conn, history, clock):
         for cap in (24000, 0):
             model = FakeModel()
             conversation = Conversation(conn, model, now_ms=clock.ms)
-            conversation.context_window, conversation.max_output_tokens, conversation.threshold_cap = window, 8192, cap
+            conversation.context_window, conversation.threshold_cap = window, cap
             conversation.clear_summary()
             conversation.summary_model = lambda member: 'auxiliary-synthetic'
             inputs, outputs = [], []
@@ -161,8 +162,8 @@ async def test_synthetic_cap_cost_comparison(conn, history, clock):
                 assert await conversation.fold('member-synthetic', Ledger(SpendTracker(conn, clock.ms), 'memory'))
             assert conversation.fold_due() is None
             context = conversation.context()
-            rows.append({'window': window, 'max_output': 8192, 'cap': cap,
-                         'threshold': threshold_tokens(window, 8192, cap), 'turns': 650,
+            rows.append({'window': window, 'cap': cap,
+                         'threshold': threshold_tokens(window, cap), 'turns': 650,
                          'history_input_tokens_after_fold': estimate_tokens(context.summary) + sum(estimate_tokens(turn_text(turn, detail=True)) for turn in context.turns),
                          'auxiliary_calls': len(inputs), 'auxiliary_input_tokens_estimated': sum(inputs),
                          'auxiliary_output_tokens_estimated': sum(outputs), 'real_requests': 0})

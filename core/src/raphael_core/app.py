@@ -51,6 +51,7 @@ from .brain.secrets import CredentialKeyStore, KeyStore, MemoryKeyStore
 from .brain.providers.registry import ProviderRegistry, ProviderRouter
 from .brain.service import Brain
 from .brain.settings import SettingsStore
+from .brain.windows import use_catalog
 from .device.models import LOCAL_STT_MODELS, REGISTRY, ModelDownloadError, ModelManager, local_model
 from .integrations.service import IntegrationsService
 from .connectors.cards import ConnectorCards
@@ -708,6 +709,7 @@ class App(Router):
             self._conn.close()
             raise
         self.brain.register(self)
+        use_catalog(self.brain.known_models)
         self.providers.register(self)
         keychain.DOOR.on_refused = lambda: self.notify("keychain.refused", {})
 
@@ -830,7 +832,6 @@ class App(Router):
             Tools(self.client, services=self.services, rendered_read=self.vm_tools.rendered_read),
             notify=self._worker_notice,
             model_observer=agent_model_observer,
-            known_models=self.brain.known_models,
             calendar=self.calendar,
         )
         self.background.register(self)

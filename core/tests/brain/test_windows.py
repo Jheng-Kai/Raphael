@@ -1,0 +1,51 @@
+from raphael_core.agent.cli.context import should_compact
+from raphael_core.agent.history import AgentHistory
+from raphael_core.brain.catalog import LLM, CatalogEntry, ModelPrice
+from raphael_core.brain.windows import DEFAULT_WINDOW, effective_window, known_window, remember, threshold_tokens, use_catalog
+from raphael_core.memory.conversation import _turn_tokens, plan_fold
+from raphael_core.worker.context import ContextKeeper, reply_reserve
+
+
+def listed(model, window):
+    return CatalogEntry(id=model, kind=LLM, name=model, provider="Maker", price=ModelPrice(input_per_mtok=0.1, output_per_mtok=0.5),
+                        variable_price=False, context_length=window, created_at_ms=None, capabilities=frozenset({"tool_calling"}))
+
+
+def test_a_cli_model_uses_the_window_its_cli_reported_and_the_one_default_before_that():
+    assert known_window("cli:claude:opus") is None
+    assert effective_window("cli:claude:opus") == effective_window("cli:codex:gpt-unlisted") == DEFAULT_WINDOW
+    remember("cli:claude:opus?effort=high", 1_000_000)
+    assert effective_window("cli:claude:opus") == effective_window("cli:claude:opus?effort=low") == 1_000_000
+    assert effective_window("cli:claude:sonnet") == DEFAULT_WINDOW
+
+
+def test_an_api_model_reads_the_live_catalog_and_a_reported_window_comes_first():
+    use_catalog(lambda: [listed("vendor/listed", 400_000)])
+    assert effective_window("vendor/listed?effort=high") == 400_000
+    assert known_window("vendor/unlisted") is None and effective_window("vendor/unlisted") == DEFAULT_WINDOW
+    remember("vendor/listed", 90_000)
+    assert effective_window("vendor/listed") == 90_000
+
+
+def test_the_fold_the_in_turn_compaction_and_the_cli_reset_start_at_one_share_of_one_window(conn):
+    model = "vendor/listed"
+    use_catalog(lambda: [listed(model, 200_000)])
+    window = effective_window(model)
+    at = threshold_tokens(window)
+    assert at == int((200_000 - reply_reserve(200_000)) * .75)
+    assert threshold_tokens(1_000_000) == int((1_000_000 - reply_reserve(1_000_000)) * .50)
+
+    assert ContextKeeper(window=known_window(model)).trigger == at
+
+    assert not should_compact({"tokens": at - 1}, "", "", window=window)
+    assert should_compact({"tokens": at}, "", "", window=window)
+
+    history = AgentHistory(conn, lambda: 1000)
+    for number in range(60):
+        history.add(session_id="s", question=f"Question {number}", route="chat", prefix="", text="word " * 1_600,
+                    detail=None, status="done")
+    turns = history.after(0)
+    base = sum(_turn_tokens(turn) for turn in turns)
+    assert base < at
+    assert plan_fold(turns, set(), context_window=window, threshold_cap=0, summary_tokens=at - base - 1) is None
+    assert plan_fold(turns, set(), context_window=window, threshold_cap=0, summary_tokens=at - base) is not None

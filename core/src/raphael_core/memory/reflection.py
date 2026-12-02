@@ -15,6 +15,7 @@ from ..worker.context import is_context_overflow
 from ..worker.makeup import text_parts
 from .conversation import turn_time
 from .store import MemoryFile
+from .terms import estimate_tokens
 from .doctrine import DOCTRINE
 from .brain import failure_summary
 
@@ -225,7 +226,7 @@ def _turn_line(turn: Turn, outside: Collection[int], agent: str) -> str:
 
 
 def reflection_limit(window: int | None) -> int:
-    return min(REFLECTION_CHARS, fresh_budget(window, reserve=len(_REFLECT_SYSTEM.encode("utf-8")))[1])
+    return min(REFLECTION_CHARS, fresh_budget(window, reserve=estimate_tokens(_REFLECT_SYSTEM))[1])
 
 
 def readable_turns(today: date, own: MemoryFile, shared: MemoryFile, turns: Sequence[Turn], outside: Collection[int],

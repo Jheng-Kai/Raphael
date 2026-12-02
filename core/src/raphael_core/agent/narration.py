@@ -10,6 +10,7 @@ from ..brain.openrouter import OpenRouterError
 from ..brain.prompt_cache import cache_options
 from ..brain.providers.base import ModelProvider
 from ..brain.textnorm import public_line
+from ..brain.windows import remember
 from ..conversation_language import in_language
 from ..background.run import estimate_cost, summary_reply
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
@@ -234,6 +235,7 @@ class NarratedLoop:
                         window = provider_window(error)
                         if window is not None and (self.context_window is None or window < self.context_window):
                             self.context_window = window
+                            remember(self.model, window)
                         self.last_failure = classify(error, record=False)
                         raise Stop("failed", CONTEXT_OVERFLOW, window=window) from None
                     self.last_failure = classify(error)

@@ -241,7 +241,7 @@ async def asked_and_answered(agent, background, tmp_path, path, calls, answers=(
     return [json.loads(line) for line in record.read_text(encoding="utf-8").splitlines()]
 
 
-LONG_LOOKUPS = [("find_app", {"query": f"{number} " + "x" * 15000}) for number in range(12)]
+LONG_LOOKUPS = [("find_app", {"query": f"{number} " + "字" * 15000}) for number in range(12)]
 
 
 @pytest.mark.parametrize("path", ["conversation", "background"])
