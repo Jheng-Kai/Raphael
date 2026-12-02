@@ -78,6 +78,40 @@ async def test_custom_proposal_tests_before_enabling_and_invalidates_an_edited_d
     assert not servers.by_name["Sample"] is None
 
 
+async def test_a_refused_proposal_says_what_to_change(tmp_path, conn, vault, connector):
+    from raphael_core.integrations.proposals import ConnectionProposals
+    from raphael_core.integrations.service import IntegrationsService
+    from raphael_core.protocol import RpcError
+
+    hub = IntegrationsService(conn, tmp_path, vault, connector=connector)
+    turn = AgentHistory(conn).add(session_id="sample", question="Use sample", route="answer", prefix="", text="", status="running", source="app")
+    proposals = ConnectionProposals(conn, hub)
+    fields = {"name": "Sample", "transport": "stdio", "command": "sample-mcp", "args": ["--dir", "C:/work"]}
+    await proposals.propose(turn_id=turn, member_id=0, conversation_id=None, language="en", fields=fields)
+    with pytest.raises(RpcError) as taken:
+        await proposals.propose(turn_id=turn, member_id=0, conversation_id=None, language="en", fields=fields)
+    assert taken.value.message.endswith("A plugin with this name exists already")
+    with pytest.raises(RpcError) as unfit:
+        await proposals.propose(turn_id=turn, member_id=0, conversation_id=None, language="en",
+                                fields={**fields, "name": "Other", "args": ["x"] * 40})
+    assert unfit.value.message.endswith("args must be a list of at most 32 items")
+
+
+@pytest.mark.parametrize("call", ["_set_enabled", "_disconnect", "_refresh"])
+async def test_a_connection_call_with_an_app_id_names_the_tool_that_takes_it(tmp_path, conn, vault, connector, call):
+    from raphael_core.integrations.service import IntegrationsService
+    from raphael_core.protocol import RpcError
+
+    hub = IntegrationsService(conn, tmp_path, vault, connector=connector)
+    hub.managed = SimpleNamespace(store=SimpleNamespace(connectors={"composio:firebase": object()}))
+    with pytest.raises(RpcError) as managed:
+        await getattr(hub, call)({"id": "composio:firebase", "enabled": False})
+    assert "manage_connection" in managed.value.message and "composio:firebase" in managed.value.message
+    with pytest.raises(RpcError) as unknown:
+        await getattr(hub, call)({"id": "firebase", "enabled": False})
+    assert "connections_list" in unknown.value.message
+
+
 async def test_proposal_secret_names_use_existing_secret_cards_without_model_values(tmp_path, conn, vault, connector):
     from raphael_core.integrations.proposals import ConnectionProposals
     from raphael_core.integrations.service import IntegrationsService
