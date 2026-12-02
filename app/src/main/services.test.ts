@@ -29,7 +29,7 @@ import {
   servicesPageOpen,
 } from "./services";
 import { bindTabPages } from "./pages/settings";
-import type { BrainSettings, ServicesStatus } from "./types";
+import type { BrainSettings, ServicesStatus, SpeechProvider } from "./types";
 import { ico, toaster } from "./ui";
 import { genericGlyph } from "./service-mark";
 
@@ -105,6 +105,32 @@ test("every service row has its brand mark or a meaningful local icon, never an 
     }
   }
   expect([...seen].sort()).toEqual(brands.sort());
+});
+
+test("every outside service, the voices too, wears its maker's logo, and only Raphael's own choices draw an icon of the app", () => {
+  const voices: SpeechProvider[] = ["edge", "openai", "elevenlabs", "fish_audio", "gemini"];
+  const all = status();
+  all.speech = { ...all.speech!, options: voices.map((id) => ({ id, name: id, needs_key: false, has_key: false, key_optional: false, voices: [], default_voice: "", models: [] })) };
+  const own = ["builtin", "same", "model"];
+  let outside = 0;
+  for (const { kind } of CAPABILITIES) {
+    const host = document.createElement("div");
+    host.innerHTML = pageOf(kind, null, { status: all });
+    for (const row of serviceRows(kind, all, BRAIN)) {
+      const picture = host.querySelector(`[data-service="${row.id}"] .ic`)!;
+      if (own.includes(row.id)) {
+        expect(picture.querySelector(".logo, .logo-generic"), row.id).toBeNull();
+        continue;
+      }
+      outside += 1;
+      expect(picture.querySelector(".logo"), `${kind} ${row.id}`).not.toBeNull();
+      expect(picture.querySelector(".logo-generic"), `${kind} ${row.id}`).toBeNull();
+      const page = document.createElement("div");
+      page.innerHTML = pageOf(kind, row.id, { status: all });
+      expect(page.querySelector(".svc-head .ic .logo"), `${kind} ${row.id} page`).not.toBeNull();
+    }
+  }
+  expect(outside).toBe(14);
 });
 
 const PICKER = '<span class="mp-slot" data-model-picker="vision"></span>';

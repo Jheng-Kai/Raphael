@@ -36,3 +36,8 @@ Volcengine, Venice, Featherless AI, Inference.net, Lambda, Scaleway, Cohere, AI2
 DeepSeek, Mistral AI, vLLM, SGLang, llama.cpp (ggml), Jan and LocalAI are trademarks or registered
 trademarks of their respective owners, who do not sponsor or endorse Raphael. Novita's mark is
 shown on a white rounded tile; marks drawn black in Simple Icons have a white dark-theme twin.
+
+The marks of Cursor and Fish Audio (added 2026-12-02) are Simple Icons artwork (CC0-1.0), taken from
+the develop branch on 2026-12-02 (icons/cursor.svg and icons/fishaudio.svg), whose sources are the
+owners' own brand pages. Cursor and Fish Audio are trademarks of their respective owners, who do not
+sponsor or endorse Raphael. Edge TTS is shown with Microsoft's mark.

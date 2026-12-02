@@ -50,11 +50,11 @@ const NAMES: Record<string, string> = {
 const MARKS: Record<string, ServiceIconId> = {
   openrouter: "openrouter", brave: "brave", tavily: "tavily", exa: "exa",
   searxng: "searxng", jina: "jina", firecrawl: "firecrawl",
-  openai: "openai", elevenlabs: "elevenlabs", gemini: "googlegemini",
+  openai: "openai", elevenlabs: "elevenlabs", gemini: "googlegemini", edge: "microsoft", fish_audio: "fish_audio",
 };
 
 const LOCAL_ICONS: Record<string, IconName> = {
-  builtin: "monitor", same: "sparkle", model: "bot", edge: "volume2", fish_audio: "volume2",
+  builtin: "monitor", same: "sparkle", model: "bot",
 };
 
 function serviceMark(id: string, name: string): string {
