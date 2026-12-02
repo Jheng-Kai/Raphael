@@ -118,7 +118,7 @@ Both states use Raphael's blue for the 1px outline and icon, and the normal text
 Waiting and error rows have the ordinary border. An error centres the message and gives its full text in the tooltip.
 Waiting for members keeps the cancel control in place.
 Screen readers also hear the version. The collapsed sidebar shows the blue download icon alone.
-A newer database also offers an update directly from its startup notice.
+A newer database starts the update by itself on its startup screen (R-START-08).
 
 ```powershell
 npm run look -- about-no-updater-key update-found update-ready sidebar-update update-auto settings-owner about --theme both --width 1120,720,1920x1080
@@ -148,9 +148,8 @@ for a newer version first and uses the ready download if checking or downloading
 download is verified again before installation. An owner's press authorizes installation with an idle
 roster. Active or waiting members defer the request until idle, keeping the selected download, and a
 second press cancels. An unknown roster defers installation. A core that refused a newer database
-starts no members, so that startup screen can
-install on request. The startup screen shows checking and downloading in the primary button, and reports
-a current version or unavailable updater in one line. On a Mac the updater replaces the app bundle and
+starts no members, so that startup screen installs at once, with a hopping slime and one line, and reports
+a current version, an unavailable updater or a failed check in one line with one action. On a Mac the updater replaces the app bundle and
 the shell requests a restart. The signed artifact must include the manifest's version. One startup receipt
 reports the installed version when the main page is visible; hidden startup retains the receipt.
 

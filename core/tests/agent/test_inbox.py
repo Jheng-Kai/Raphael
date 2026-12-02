@@ -281,16 +281,16 @@ async def test_stop_takes_back_the_request_nothing_answered_yet_instead_of_leavi
         await asyncio.gather(first, return_exceptions=True)
 
 
-@pytest.mark.parametrize("answer", ["reply", "progress", "thinking", "event", "step", "card"])
+@pytest.mark.parametrize("answer", ["reply", "media", "card"])
 async def test_stop_keeps_a_request_that_was_answered_or_acted_on(make_rig, monkeypatch, tmp_path, answer):
-    from raphael_core.agent.steps import Step
     rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
     try:
         running = next(t for t in await rig.turns() if t["status"] == "running")
-        if answer == "step":
-            rig.history.add_steps(running["id"], [Step(kind="tool", tool="web_search", server="Raphael", outcome="ok", ms=10)])
-        elif answer == "card":
+        if answer == "card":
             rig.service.pages.store.write(turn_id=running["id"], member_id=0, conversation_id=running["conversation_id"], title="Plan", html="<p>Plan</p>")
+        elif answer == "media":
+            media = {"attachment": {"id": "a" * 32 + ".pdf", "name": "plan.pdf", "mime": "application/pdf"}}
+            rig.history.add_message(running["id"], answer, json.dumps(media))
         else:
             rig.history.add_message(running["id"], answer, "Looking at it now.")
         before = next(t for t in await rig.turns() if t["id"] == running["id"])
@@ -307,6 +307,46 @@ async def test_stop_keeps_a_request_that_was_answered_or_acted_on(make_rig, monk
         release.set()
         await asyncio.gather(first, return_exceptions=True)
 
+
+@pytest.mark.parametrize("kind", ["progress", "thinking", "event", "step", "reply"])
+async def test_stop_takes_back_a_request_with_only_thinking_or_a_blank_reply(make_rig, monkeypatch, tmp_path, kind):
+    from raphael_core.agent.steps import Step
+
+    rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
+    try:
+        running = next(t for t in await rig.turns() if t["status"] == "running")
+        if kind == "step":
+            rig.history.add_steps(running["id"], [Step(kind="tool", tool="web_search", server="Raphael", outcome="ok", ms=10)])
+        else:
+            rig.history.add_message(running["id"], kind, " \t\n" if kind == "reply" else "Looking at it now.")
+        stopped = await rig.call("agent.history.stop", {"session_id": running["session_id"], "member_id": 0})
+        assert [item["text"] for item in stopped["returned"]] == ["Request A"]
+        assert rig.history.get(running["id"]) is None
+        assert not [t for t in await rig.turns() if t["question"] == "Request A"]
+    finally:
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)
+
+
+async def test_stop_ignores_a_reply_and_turn_text_written_during_cancellation(make_rig, monkeypatch, tmp_path):
+    rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
+    try:
+        running = next(t for t in await rig.turns() if t["status"] == "running")
+        cancel = rig.service._cancel
+
+        async def cancel_with_reply(params):
+            result = await cancel(params)
+            rig.history.add_message(running["id"], "reply", "Late reply")
+            rig.history.resolve(running["id"], prefix="", text="Stop text", status="cancelled")
+            return result
+
+        monkeypatch.setattr(rig.service, "_cancel", cancel_with_reply)
+        stopped = await rig.call("agent.history.stop", {"session_id": running["session_id"], "member_id": 0})
+        assert [item["text"] for item in stopped["returned"]] == ["Request A"]
+        assert rig.history.get(running["id"]) is None
+    finally:
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)
 
 
 async def test_retract_leaves_other_work_in_the_same_session_running(make_rig, monkeypatch, tmp_path):

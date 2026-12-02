@@ -5,6 +5,8 @@ import type { PageArgument, PageId } from "./types";
 import { btn, esc, patchHTML } from "./ui";
 import { IS_MAC } from "../shared/platform";
 import { updateErrorText, UPDATE_STATUS_MS } from "./updates";
+import { parseSlime, slimeSVG } from "./slime";
+import { RAPHAEL_SLIME } from "./raphael";
 import "./missing.css";
 
 function mountStartupUpdate(panel: HTMLElement, instructions: () => string): () => void {
@@ -60,8 +62,42 @@ function mountStartupUpdate(panel: HTMLElement, instructions: () => string): () 
   };
 }
 
-export function mountNewerDataUpdate(panel: HTMLElement): void {
-  mountStartupUpdate(panel, () => `<p class="missing-note" role="status">${esc(t("missing.newerDatabase"))}</p>`);
+const RELEASES_URL = "https://github.com/Jheng-Kai/Raphael/releases";
+const UPDATING = new Set<api.UpdateView["state"]>(["checking", "downloading", "waiting", "installing"]);
+
+export function mountNewerDataUpdate(panel: HTMLElement): () => void {
+  let view: api.UpdateView | null = null;
+  let disposed = false;
+  const draw = (): void => {
+    const updating = !view || UPDATING.has(view.state);
+    const line = updating ? t("update.toLatest") : view!.state === "error" ? updateErrorText(view!.error) : t("update.current");
+    const retry = view?.state === "error" && view.error !== "not_configured";
+    const way = updating ? "" : retry ? btn(esc(t("update.now")), "pri", " data-startup-update")
+      : btn(esc(t("update.openReleases")), "", " data-startup-releases");
+    const slime = slimeSVG(parseSlime(RAPHAEL_SLIME)!, updating ? { state: "done", moving: true } : {});
+    patchHTML(panel, `<div class="startup-update is-latest"><span class="startup-slime">${slime}</span>` +
+      `<p class="startup-update-result" role="status">${esc(line)}</p>${way}</div>`);
+  };
+  const install = async (): Promise<void> => {
+    view = null;
+    draw();
+    try { view = await api.updateControl("install"); }
+    catch { view = { state: "error", version: "", notes: "", error: "feed" }; }
+    if (!disposed) draw();
+  };
+  const click = (event: MouseEvent): void => {
+    const target = event.target as Element;
+    if (target.closest("[data-startup-update]")) void install();
+    else if (target.closest("[data-startup-releases]")) void api.openExternalUrl(RELEASES_URL).catch(() => {});
+  };
+  panel.addEventListener("click", click);
+  const stopLocale = onLocaleChange(draw);
+  void install();
+  return () => {
+    disposed = true;
+    stopLocale();
+    panel.removeEventListener("click", click);
+  };
 }
 
 export interface DatabaseRecovery {

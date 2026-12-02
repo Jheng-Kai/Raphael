@@ -176,6 +176,7 @@ export const en = {
   "update.restart": "Restart to update",
   "update.updating": "Updating",
   "update.now": "Update",
+  "update.toLatest": "Updating to the latest version…",
   "members.setUp": "Set up",
   "chat.ask.setupTelegram": "Help me set up Telegram",
   "chat.ask.setupSlack": "Help me set up Slack",

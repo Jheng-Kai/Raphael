@@ -240,6 +240,9 @@ html[data-window-hidden] *, html[data-window-hidden] *::before, html[data-window
 .slime[data-state="done"] .slime-motion { animation: slime-done-body 1.9s linear var(--slime-since, 0s) both; }
 .slime[data-state="done"] .slime-gaze { animation: slime-done-eyes 1.9s linear var(--slime-since, 0s) both; }
 .slime[data-state="done"] .slime-mark { animation: slime-done-mark 1.9s linear calc(var(--slime-since, 0s) + 60ms) both; }
+@container (width > 72px) {
+  .startup-slime .slime[data-state="done"] :is(.slime-motion, .slime-gaze, .slime-mark) { animation-iteration-count: infinite; }
+}
 @keyframes slime-done-body {
   0% { translate: 0 0; rotate: 0deg; scale: 1 1; animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
   11% { translate: 0 0; rotate: 0deg; scale: 1.15 0.82; animation-timing-function: cubic-bezier(0.22, 0.7, 0.4, 1); }

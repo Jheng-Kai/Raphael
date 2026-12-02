@@ -535,12 +535,19 @@ class TaskStore:
         return [row[0] for row in rows]
 
     def mark_session_stopping(self, session_id: str) -> None:
+        self._mark_stopping("session_id=?", (session_id,))
+
+    def mark_tasks_stopping(self, task_ids: Iterable[int]) -> None:
+        task_ids = tuple(task_ids)
+        self._mark_stopping(f"id IN ({','.join('?' * len(task_ids))})", task_ids)
+
+    def _mark_stopping(self, where: str, args: tuple) -> None:
         with self._conn:
             self._conn.execute(
-                "WITH RECURSIVE tree(id) AS (SELECT id FROM worker_tasks WHERE session_id=?"
+                f"WITH RECURSIVE tree(id) AS (SELECT id FROM worker_tasks WHERE {where}"
                 " AND state IN ('queued','running','waiting') UNION SELECT t.id FROM worker_tasks t JOIN tree ON"
                 " t.parent_task_id=tree.id) UPDATE worker_tasks SET reason='stopping'"
-                " WHERE id IN (SELECT id FROM tree) AND state IN ('queued','running','waiting')", (session_id,))
+                " WHERE id IN (SELECT id FROM tree) AND state IN ('queued','running','waiting')", args)
 
     def set_state(self, task_id: int, state: str) -> None:
         if state not in (QUEUED, RUNNING, WAITING):

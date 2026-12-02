@@ -1,48 +1,42 @@
 // @vitest-environment happy-dom
 import { describe, expect, test } from "vitest";
 import type { AgentTurn } from "./types";
-import { answeredTurn, earlierVersion, lastOwnerTurnId, ownerEditOf, ownerMessageTurn, versionPagerHTML } from "./message-edit";
+import { answeredTurn, earlierVersion, lastOwnerTurnId, ownerEditable, ownerMessageTurn, versionPagerHTML } from "./message-edit";
 
 const turn = (id: number, more: Partial<AgentTurn> = {}): AgentTurn => ({
   id, created_at_ms: id * 1000, question: `question ${id}`, route: "chat", prefix: "", text: "", detail: null, status: "done", source: "app", messages: [], ...more,
 });
 const reply = (text: string) => [{ seq: 1, kind: "reply" as const, text, at_ms: 1 }];
 
-describe("which editor 編輯 opens", () => {
+describe("which message 編輯 takes", () => {
   test("a message that is not the owner's last has none, whatever its state", () => {
     for (const state of [turn(1, { messages: reply("answer") }), turn(1, { status: "running" }), turn(1, { status: "error", text: "failed" })]) {
-      expect(ownerEditOf(state, false)).toBeNull();
+      expect(ownerEditable(state, false)).toBe(false);
     }
   });
 
-  test("the last one goes back to the composer while its member is still thinking and has sent no bubble", () => {
-    expect(ownerEditOf(turn(1, { status: "running" }), true)).toBe("composer");
-    expect(ownerEditOf(turn(1, { status: "confirm", text: "May I?" }), true)).toBe("composer");
-    expect(ownerEditOf(turn(1, { status: "running", messages: [{ seq: 1, kind: "progress", text: "Looking", at_ms: 1 }] }), true)).toBe("composer");
-    expect(ownerEditOf(turn(1, { status: "done" }), true)).toBe("composer");
-  });
-
-  test("the last one is edited in its bubble once the member answered it with a bubble, also while that work still goes on", () => {
-    expect(ownerEditOf(turn(1, { messages: reply("answer") }), true)).toBe("bubble");
-    expect(ownerEditOf(turn(1, { status: "running", messages: reply("first part") }), true)).toBe("bubble");
-    expect(ownerEditOf(turn(1, { text: "an answer without reply lines" }), true)).toBe("bubble");
-    expect(ownerEditOf(turn(1, { messages: [{ seq: 1, kind: "media", text: '{"type":"image"}', at_ms: 1 }] }), true)).toBe("bubble");
-    expect(ownerEditOf(turn(1, { status: "error", text: "It failed." }), true)).toBe("bubble");
+  test("the last one takes it in every state of its work: still thinking with no bubble, answering, answered, ended without a bubble", () => {
+    for (const state of [turn(1, { status: "running" }), turn(1, { status: "confirm", text: "May I?" }),
+      turn(1, { status: "running", messages: [{ seq: 1, kind: "progress", text: "Looking", at_ms: 1 }] }), turn(1, { status: "done" }),
+      turn(1, { messages: reply("answer") }), turn(1, { status: "running", messages: reply("first part") }), turn(1, { text: "an answer without reply lines" }),
+      turn(1, { messages: [{ seq: 1, kind: "media", text: '{"type":"image"}', at_ms: 1 }] }), turn(1, { status: "error", text: "It failed." })]) {
+      expect(ownerEditable(state, true)).toBe(true);
+    }
   });
 
   test("a queued message keeps 取消 and 立即送出 alone, and an earlier version is read only", () => {
-    expect(ownerEditOf(turn(1, { status: "queued" }), true)).toBeNull();
+    expect(ownerEditable(turn(1, { status: "queued" }), true)).toBe(false);
     const earlier = turn(1, { messages: reply("old"), version: 1, versions: 2 });
     expect(earlierVersion(earlier)).toBe(true);
-    expect(ownerEditOf(earlier, true)).toBeNull();
-    expect(ownerEditOf(turn(1, { messages: reply("new"), version: 2, versions: 2 }), true)).toBe("bubble");
+    expect(ownerEditable(earlier, true)).toBe(false);
+    expect(ownerEditable(turn(1, { messages: reply("new"), version: 2, versions: 2 }), true)).toBe(true);
   });
 
   test("what is not the owner's own message is never edited", () => {
     for (const other of [turn(1, { source: "routine", route: "routine" }), turn(1, { source: "member", scope: "exchange" }), turn(1, { route: "delegate", peer_id: 4, member_id: 3 }),
       turn(1, { source: "connector" }), turn(1, { setup: true }), turn(1, { route: "greeting", question: "" }), turn(1, { question: " " })]) {
       expect(ownerMessageTurn(other)).toBe(false);
-      expect(ownerEditOf(other, true)).toBeNull();
+      expect(ownerEditable(other, true)).toBe(false);
     }
     expect(ownerMessageTurn(turn(1, { question: "", attachments: [{ id: "a", name: "a.png", mime: "image/png" }] }))).toBe(true);
   });

@@ -176,6 +176,7 @@ export const ja = {
   "update.restart": "再起動して更新",
   "update.updating": "更新中",
   "update.now": "更新",
+  "update.toLatest": "最新バージョンに更新しています…",
   "members.setUp": "設定",
   "chat.ask.setupTelegram": "Telegram の設定を手伝って",
   "chat.ask.setupSlack": "Slack の設定を手伝って",

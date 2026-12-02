@@ -71,7 +71,9 @@ test("an answer's history is scoped to its conversation, quoted whole and sent w
   const page = createAgent({ go() {}, device: () => ({}), onEvent: () => () => {}, undo: { begin() {} }, cleared: new Cleared() } as unknown as AppContext);
   document.body.append(page.el); page.show(); await flush();
   expect(api.agentHistoryList).toHaveBeenLastCalledWith(expect.objectContaining({ conversation_id: 1 }));
-  page.el.querySelector<HTMLButtonElement>('.ra [data-act="reply-message"]')!.click();
+  expect(page.el.querySelector('.ra [data-act="reply-message"]')).toBeNull();
+  page.el.querySelector<HTMLButtonElement>('.ra [data-act="more-message"]')!.click(); await flush();
+  document.querySelector<HTMLElement>('#app-popover [data-pick="reply"]')!.click(); await flush();
   expect(page.el.querySelector(".cmp-quote .quote-text")?.textContent).toBe("Entire answer\nSecond paragraph.");
   const input = page.el.querySelector<HTMLTextAreaElement>(".cmp-input")!; input.value = "Continue"; input.dispatchEvent(new Event("input"));
   page.el.querySelector(".composer")!.dispatchEvent(new Event("submit", { cancelable: true })); await flush();
@@ -90,7 +92,8 @@ test("an answer's history is scoped to its conversation, quoted whole and sent w
   expect(api.core).not.toHaveBeenCalledWith("agent.speak", expect.anything());
   page.el.querySelector<HTMLButtonElement>('.owner-message [data-act="more-message"]')!.click(); await flush();
   expect([...document.querySelectorAll<HTMLElement>('#app-popover [data-pick]')].map(item => item.dataset.pick)).toEqual(["reply", "copy", "edit"]);
-  expect(document.querySelector('#app-popover .menu-reactions')).toBeNull();
+  document.querySelector<HTMLButtonElement>('#app-popover [data-lead="❤️"]')!.click(); await flush();
+  expect(api.core).toHaveBeenCalledWith("agent.react", { member_id: 0, conversation_id: 1, turn_id: 1, message_key: "owner", emoji: "❤️", active: true });
   page.hide();
 }, 30_000);
 

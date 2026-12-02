@@ -389,6 +389,7 @@ class BackgroundService:
         self.owner_read: Callable[[int, int, int], None] | None = None
         self.owner_steer_refused: Callable[[int, tuple[int, int]], None] | None = None
         self.owner_unread: Callable[[list[int]], None] | None = None
+        self.conversation_free: Callable[[tuple[int, int]], None] | None = None
         self._questions = Confirmations(clock, timeout_s=QUESTION_WAIT_S)
         self._paused: dict[int, _Paused] = {}
         from ..agent.owner_questions import OwnerQuestions
@@ -558,6 +559,40 @@ class BackgroundService:
 
     def joinable(self, member_id, conversation_id):
         return any(self._running_in(member_id, conversation_id)) or any(self._waiting_in(member_id, conversation_id))
+
+    def _holding(self, member_id, conversation_id):
+        live = [*self._runs, *self._active, *(task_id for task_id, paused in self._paused.items() if paused.answer is None)]
+        live += [row[0] for row in self._metrics_conn.execute(
+            "SELECT id FROM worker_tasks WHERE member_id=? AND room_id IS NULL AND turn_id IS NOT NULL"
+            " AND state IN ('queued','running')", (member_id,))]
+        held = []
+        for task_id in dict.fromkeys(live):
+            task = self._store.get(task_id)
+            origin = self._history.get(task.turn_id) if task and task.turn_id else None
+            if (task and task.member_id == member_id and task.room_id is None
+                    and origin is not None and origin.conversation_id == conversation_id):
+                held.append(task_id)
+        return held
+
+    def busy(self, member_id, conversation_id):
+        return bool(self._holding(member_id, conversation_id))
+
+    async def stop_conversation(self, member_id, conversation_id) -> bool:
+        held = self._holding(member_id, conversation_id)
+        if not held:
+            return False
+        self._store.mark_tasks_stopping(held)
+        for task_id in held:
+            await self._cancel({"task_id": task_id})
+        carriers = {self._active[task_id][0] for task_id in held if task_id in self._active}
+        if carriers:
+            await asyncio.wait(carriers)
+        return True
+
+    def _freed(self, task):
+        origin = self._history.get(task.turn_id) if task is not None and task.turn_id and task.room_id is None else None
+        if origin is not None and origin.conversation_id is not None and self.conversation_free is not None and not self._closing:
+            self.conversation_free((task.member_id, origin.conversation_id))
 
     async def steer(self, member_id, conversation_id, text, ticket=None, *, harness_note=False):
         for run in self._running_in(member_id, conversation_id):
@@ -1853,6 +1888,7 @@ class BackgroundService:
             prefix, text = _interrupted_report(task.language, self._store.tool_steps(task.id))
             self._conclude(task, self._runs.get(task_id), "interrupted", prefix, text, None, "worker_lost")
         self._ensure_pump()
+        self._freed(task)
 
     async def _carry_out(self, task_id: int) -> None:
         task = self._store.get(task_id)
@@ -3441,6 +3477,8 @@ class BackgroundService:
                 "cost_usd": task.cost_usd if owner is None and task else owner.ledger.total if owner else 0.0,
             },
         )
+        if state not in (QUEUED, RUNNING):
+            self._freed(task)
 
     async def _original_files(self, origin: Turn) -> list[Attachment]:
         files: list[Attachment] = []

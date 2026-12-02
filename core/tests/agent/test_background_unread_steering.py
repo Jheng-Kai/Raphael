@@ -321,8 +321,11 @@ async def test_native_steer_send_failure_returns_the_words(wired, client, monkey
     else:
         send_reply.set_exception(TimeoutError("No steer response"))
     await asyncio.gather(loop._steer_flush, return_exceptions=True)
+    if failure == "exception":
+        assert agent.service._inbox.get(said["turn_id"])["state"] == "queued" and not client.chat_calls
     finish.set()
-    await until(lambda: background.task(task_id).state in ("cancelled", "done") and not agent.service._drains)
+    await until(lambda: background.task(task_id).state in ("cancelled", "done") and settled(agent, said["turn_id"])
+                and not agent.service._drains)
     assert agent.service._inbox.get(said["turn_id"])["outcome"] == "completed"
     assert agent.history.get(said["turn_id"]).text == "Recovered the correction."
     assert len(client.chat_calls) == 1
@@ -438,10 +441,9 @@ async def test_send_now_takes_words_back_from_the_background_task_that_holds_the
     said = await asyncio.wait_for(typed(agent, "Request B"), 2)
     assert said["steered"] is True
     sent = await agent.call("agent.history.send_now", {"session_id": "live", "member_id": 0, "turn_id": said["turn_id"]})
-    assert sent == {"sent": True, "stopped": False}
+    assert sent == {"sent": True, "stopped": True}
+    assert background.task(task_id).state == "cancelled"
     await until(lambda: settled(agent, said["turn_id"]) and not agent.service._drains)
-    release.set()
-    await until(lambda: background.task(task_id).state == "done")
     assert agent.service._inbox.get(said["turn_id"])["outcome"] == "completed"
     assert agent.service.turn(said["turn_id"]).text == "Answer to B"
     assert "Request B" not in str(background.client.chat_calls)
