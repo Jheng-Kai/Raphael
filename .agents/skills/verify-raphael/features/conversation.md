@@ -3869,7 +3869,8 @@ remove the member's `text_to_speech` tool. The switch starts on.
 
 Speech output is a row in the [Tools home](settings-appearance.md#tools-home) card. Its secondary line
 names the current provider, and its chevron opens the list of providers. The provider's page is the structure every
-service page has (R-SVC-PAGE-01): a card whose key row holds the field and its save, or the muted
+service page has (R-SVC-PAGE-01), each provider wearing its maker's logo in the list and the page's head
+(Edge TTS Microsoft's, Fish Audio its own, R-UI-164): a card whose key row holds the field and its save, or the muted
 "set" words with the replace icon and the red unplug icon, with the test result as one line under that
 row; a second card with the model and voice rows; and at the foot the one primary use action, or the
 quiet in-use words. The page saves that provider's voice. A step back goes from the provider to the list
