@@ -1434,8 +1434,6 @@ class AgentService:
                 continue
             self._followups.pop(card_id, None)
             self._card_state(card_id, "denied")
-            if isinstance(loop, CliLoop):
-                loop.permission_always = False
             self._start_narrated(resolution.pending, None, followup, replaced=True)
 
     async def _take_queued(self, scope, loop):
