@@ -7,7 +7,6 @@ import { faceHTML, routineSentenceHTML } from "./members";
 import { linkedText } from "./message-content";
 import { ownerFaceHTML } from "./owner-avatar";
 import { dateKey, localDay, openDatePicker } from "./schedule-picker";
-import type { RoutineRun } from "./types";
 import { actionRow, btn, closeMenu, esc, headerCloseButton, ico, iconButton, openMenu, sel, tg, toaster, type Choice } from "./ui";
 
 export interface EventDraft { id?: number; title: string; start: number; end: number; allDay: boolean; notes: string }
@@ -196,7 +195,6 @@ export interface DetailOptions {
   onClose?(): void;
   runStatus?: string;
   today?: Date;
-  onRun?(run: RoutineRun): void;
   onOff?(): void;
 }
 
@@ -218,7 +216,7 @@ export function openEventDetail(rect: Pick<DOMRect, "left" | "right" | "top">, e
     const reason = status === "skipped" ? skipReason(r.run?.reason) : undefined;
     const tooltip = status === "skipped" ? reason ?? label : undefined;
     const description = [formatClock(r.at), label, reason].filter(Boolean).join(" · ");
-    return btn(ico(icon)+`<time>${esc(formatClock(r.at))}</time>`,"sm",` data-rhythm-time="${r.at}" data-status="${status}" aria-label="${esc(description)}"${tooltip ? ` title="${esc(tooltip)}"` : ""}${r.run?.turn_id ? "" : " disabled"}`);
+    return `<span class="au-rhythm-run" role="img" data-rhythm-time="${r.at}" data-status="${status}" aria-label="${esc(description)}"${tooltip ? ` title="${esc(tooltip)}"` : ""}>${ico(icon)}<time>${esc(formatClock(r.at))}</time></span>`;
   }).join("")}</div><p class="au-pop-time">${esc(t("auto.nextRun"))} · ${entry.routine?.next_run ? esc(whenDay(entry.routine.next_run)+" · "+formatClock(entry.routine.next_run)) : esc(t("auto.notYet"))}</p>` : "";
   panel.el.innerHTML =
     `<header class="au-pop-tools"><h2>${esc(entry.title)}</h2>` +
@@ -233,8 +231,6 @@ export function openEventDetail(rect: Pick<DOMRect, "left" | "right" | "top">, e
     (o.onOpenRoutine ? `<div class="au-pop-routine-actions">${btn(`<span>${esc(t("cal.openRoutine"))}</span>`, "au-pop-open", ' data-pop="open-routine"')}${o.onOff ? btn(ico("pause")+`<span>${esc(t("auto.turnOff"))}</span>`, "", ' data-pop="off"') : ""}</div>` : "");
   place(panel, rect);
   panel.el.addEventListener("click", e => {
-    const time=(e.target as Element).closest<HTMLElement>("[data-rhythm-time]");
-    if (time) { const run=todayRuns.find(r=>r.at===Number(time.dataset.rhythmTime))?.run; if (run) { panel.close(); o.onRun?.(run); } return; }
     const target = (e.target as Element).closest<HTMLElement>("[data-pop]");
     if (!target) return;
     const act = target.dataset.pop;

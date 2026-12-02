@@ -198,6 +198,7 @@ export const tr = {
   "update.restart": "Güncellemek için yeniden başlat",
   "update.updating": "Güncelleniyor",
   "update.now": "Güncelle",
+  "update.toLatest": "En son sürüme güncelleniyor…",
   "desktop.update": "Güncelle",
   "members.setUp": "Kur",
   "chat.ask.setupTelegram": "Telegram kurulumunda bana yardım et",

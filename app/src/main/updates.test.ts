@@ -7,7 +7,7 @@ import { databaseRecovery, mountDatabaseRecovery, mountNewerDataUpdate } from ".
 import { toaster } from "./ui";
 import { LOCALES, setLocale, t } from "./i18n";
 
-vi.mock("./api", () => ({ updateControl: vi.fn() }));
+vi.mock("./api", () => ({ updateControl: vi.fn(), openExternalUrl: vi.fn(() => Promise.resolve()) }));
 vi.mock("./ui", async original => ({ ...await original<typeof import("./ui")>(), toaster: { info: vi.fn() } }));
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); vi.clearAllMocks(); vi.restoreAllMocks(); setLocale("zh-TW"); });
 
@@ -78,32 +78,56 @@ it("offers cancellation in About while members finish", () => {
   expect(html).toContain(t("update.cancel"));
 });
 
-it.each(["idle", "error"] as const)("checks and downloads on the startup screen before reporting %s", async result => {
-  vi.useFakeTimers();
+it.each(LOCALES.map(locale => locale.id))("an older Raphael opening newer data updates itself at once in %s: a hopping slime and one line, no notice and no button", async locale => {
+  setLocale(locale);
   const panel = document.createElement("main");
   document.body.append(panel);
   let finish!: (view: api.UpdateView) => void;
-  vi.mocked(api.updateControl)
-    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
-    .mockResolvedValueOnce(state("downloading", "1.2.0"));
-  const button = () => panel.querySelector<HTMLButtonElement>("[data-startup-update]");
-  mountNewerDataUpdate(panel);
-  expect(button()?.classList.contains("pri")).toBe(true);
-  expect(button()?.textContent).toBe(t("update.now"));
-  button()!.click();
-  expect(button()!.disabled).toBe(true);
-  expect(button()!.textContent).toBe(t("update.checking"));
-  await vi.advanceTimersByTimeAsync(2000);
-  expect(button()!.textContent).toBe(t("update.downloading"));
-  finish(state(result, "", result === "error" ? "not_configured" : ""));
-  await Promise.resolve();
-  expect(panel.querySelector(".startup-update-result:not([hidden])")?.textContent)
-    .toBe(t(result === "error" ? "update.unavailable" : "update.current"));
-  expect(panel.querySelector("a")).toBeNull();
-  if (result === "error") expect(button()).toBeNull();
-  else expect(button()?.disabled).toBe(false);
-  expect(vi.mocked(api.updateControl).mock.calls).toEqual([["install"], ["status"]]);
-  expect(toaster.info).not.toHaveBeenCalled();
+  vi.mocked(api.updateControl).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const stop = mountNewerDataUpdate(panel);
+  try {
+    expect(vi.mocked(api.updateControl).mock.calls).toEqual([["install"]]);
+    expect(panel.querySelector('.startup-slime .slime[data-state="done"]')).not.toBeNull();
+    expect(panel.querySelector(".startup-update-result")?.textContent).toBe(t("update.toLatest"));
+    expect(panel.textContent).not.toContain(t("missing.newerDatabase"));
+    expect(panel.querySelector("button")).toBeNull();
+    finish(state("installing", "1.2.0"));
+    await vi.waitFor(() => expect(vi.mocked(api.updateControl)).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(panel.querySelector(".startup-update-result")?.textContent).toBe(t("update.toLatest"));
+    expect(panel.querySelector('.startup-slime .slime[data-state="done"]')).not.toBeNull();
+    expect(panel.querySelector("button")).toBeNull();
+    expect(toaster.info).not.toHaveBeenCalled();
+  } finally { stop(); }
+});
+
+it.each([
+  ["idle", "", "update.current", "releases"],
+  ["error", "not_configured", "update.unavailable", "releases"],
+  ["error", "feed", "update.feedError", "retry"],
+] as const)("when the update cannot run (%s %s) the slime rests and one line says why, with one way on", async (result, error, line, way) => {
+  setLocale("en");
+  const panel = document.createElement("main");
+  document.body.append(panel);
+  vi.mocked(api.updateControl).mockResolvedValueOnce(state(result, "", error));
+  const stop = mountNewerDataUpdate(panel);
+  try {
+    await vi.waitFor(() => expect(panel.querySelector(".startup-update-result")?.textContent).toBe(t(line)));
+    expect(panel.querySelector('.startup-slime .slime[data-state="idle"]')).not.toBeNull();
+    expect(panel.querySelectorAll("button")).toHaveLength(1);
+    if (way === "releases") {
+      panel.querySelector<HTMLButtonElement>("[data-startup-releases]")!.click();
+      expect(api.openExternalUrl).toHaveBeenCalledWith("https://github.com/Jheng-Kai/Raphael/releases");
+    } else {
+      const retry = panel.querySelector<HTMLButtonElement>("[data-startup-update]")!;
+      expect(retry.textContent).toBe(t("update.now"));
+      vi.mocked(api.updateControl).mockImplementationOnce(() => new Promise(() => {}));
+      retry.click();
+      expect(vi.mocked(api.updateControl).mock.calls).toEqual([["install"], ["install"]]);
+      expect(panel.querySelector(".startup-update-result")?.textContent).toBe(t("update.toLatest"));
+      expect(panel.querySelector("button")).toBeNull();
+    }
+  } finally { stop(); }
 });
 
 it("shows localized database recovery instructions and escapes both paths", () => {

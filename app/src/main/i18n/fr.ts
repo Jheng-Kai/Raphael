@@ -198,6 +198,7 @@ export const fr = {
   "update.restart": "Redémarrer pour mettre à jour",
   "update.updating": "Mise à jour…",
   "update.now": "Mettre à jour",
+  "update.toLatest": "Mise à jour vers la dernière version…",
   "desktop.update": "Mettre à jour",
   "members.setUp": "Configurer",
   "chat.ask.setupTelegram": "Aide-moi à configurer Telegram",

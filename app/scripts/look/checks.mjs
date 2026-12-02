@@ -161,25 +161,25 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "start-newer-data" || name === "start-newer-data-current") {
     const panel = document.querySelector(".main.startup-failed");
-    const notice = panel?.querySelector('.missing-note[role="status"]');
-    require(visible(notice), "the startup notice is visible");
-    require(panel.getBoundingClientRect().width === panel.parentElement.getBoundingClientRect().width, "the startup notice has the main window's full grid width");
+    const group = panel?.querySelector(".startup-update.is-latest");
+    const line = group?.querySelector('.startup-update-result[role="status"]');
+    const slime = group?.querySelector(".startup-slime");
+    require(visible(slime) && visible(line), "a slime and one line are visible");
+    require(!panel.querySelector(".missing-note"), "no notice says the data is newer than the app");
+    require(panel.getBoundingClientRect().width === panel.parentElement.getBoundingClientRect().width, "the startup screen has the main window's full grid width");
     require(!visible(document.getElementById("nav")) && !panel.querySelector(".composer"), "the unusable sidebar and conversation are absent");
-    const button = panel.querySelector("button.btn.pri[data-startup-update]");
-    const group = panel.querySelector(".startup-update");
-    require(visible(button) && !button.disabled && !group.querySelector("a") && group.querySelectorAll("button").length === 1, "one primary action offers an update");
-    const frame = panel.getBoundingClientRect(), line = notice.getBoundingClientRect();
-    require(Math.abs(line.left + line.width / 2 - (frame.left + frame.width / 2)) < 1, "the startup notice is centered horizontally");
-    require(Math.abs(line.top + line.height / 2 - (frame.top + frame.height / 2)) < 100, "the startup notice is centered vertically with its action");
-    if (name === "start-newer-data-current") {
-      require(window.__look.calls.filter(call => call.command === "update_control" && call.action === "install").length === 1, "one owner press asks the native updater");
-      require(visible(group.querySelector(".startup-update-result")) && !document.querySelector(".toast"), "the result stays on the startup screen");
-    }
-    if (document.documentElement.lang === "zh-TW") {
-      require(notice.textContent === "這份資料由較新版的 Raphael 建立。請更新 Raphael 後再開啟。", "the notice explains the newer data and asks the owner to update");
-    }
-    if (name === "start-newer-data-current" && document.documentElement.lang === "zh-TW") {
-      require(group.querySelector(".startup-update-result").textContent === "目前沒有可用更新。", "the result explains that there is no update");
+    require(window.__look.calls.filter(call => call.command === "update_control" && call.action === "install").length === 1, "the update starts once by itself, with no press");
+    const frame = panel.getBoundingClientRect(), box = group.getBoundingClientRect();
+    require(Math.abs(box.left + box.width / 2 - (frame.left + frame.width / 2)) < 1, "the slime and its line are centered horizontally");
+    require(Math.abs(box.top + box.height / 2 - (frame.top + frame.height / 2)) < 100, "the slime and its line are centered vertically");
+    require(!document.querySelector(".toast"), "nothing else speaks over the startup screen");
+    if (name === "start-newer-data") {
+      require(slime.querySelector('.slime[data-state="done"]') && !group.querySelector("button"), "the slime hops and nothing asks for a press");
+      if (document.documentElement.lang === "zh-TW") require(line.textContent === "正在更新到最新版本…", "the line says it is updating to the latest version");
+    } else {
+      const way = group.querySelectorAll("button");
+      require(slime.querySelector('.slime[data-state="idle"]') && way.length === 1 && way[0].matches("[data-startup-releases]"), "the slime rests and one action opens the release page");
+      if (document.documentElement.lang === "zh-TW") require(line.textContent === "目前沒有可用更新。", "the line says there is no update");
     }
     return { check: name };
   }

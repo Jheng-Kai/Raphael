@@ -198,6 +198,7 @@ export const ru = {
   "update.restart": "Перезапустить для обновления",
   "update.updating": "Обновление…",
   "update.now": "Обновить",
+  "update.toLatest": "Обновление до последней версии…",
   "desktop.update": "Обновить",
   "members.setUp": "Настроить",
   "chat.ask.setupTelegram": "Помоги настроить Telegram",
