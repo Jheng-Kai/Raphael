@@ -17,6 +17,7 @@ from ..agent.owner_questions import BACKGROUND_TOOLS
 from ..agent.harness_tools import ROUTINE_TOOLS
 from ..agent.team_admin import TEAM_READS
 from ..computer.tools import PRESENCE_TOOLS
+from ..services.attachment_store import TRANSFER_NOTE
 from ..agent.toolpick import first_sentence, scored
 
 SNAPSHOT_MAX_TIER = Tier.T2
@@ -70,10 +71,10 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
     },
     "read_attachment": {
         "description": (
-            "Read a file the user handed over with the task, by its number (1 for "
+            "Read a file in this conversation by its number (1 for "
             "the first): images, PDF/text/Office documents, or transcribed audio/video. Other formats: "
             "metadata only. Text: numbered lines, 2000 a call; "
-            "the result says the offset to go on from."
+            "the result says the offset to go on from. " + TRANSFER_NOTE
         ),
         "parameters": {
             "type": "object",

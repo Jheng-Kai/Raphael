@@ -55,15 +55,19 @@ def numbered(name):
 
 
 def place_copy(source, root, name):
-    root = Path(root)
+    root = local_storage_root(root)
     root.mkdir(parents=True, exist_ok=True)
     partial = root / f".raphael-{secrets.token_hex(6)}.part"
     try:
         with open(source, "rb") as reader, open(partial, "xb") as writer:
             shutil.copyfileobj(reader, writer, 1 << 20)
+        local_storage_root(root)
         for candidate in numbered(name):
+            target = root / candidate
+            if target.is_symlink() or target.is_junction():
+                raise ValueError("outside_workspace")
             try:
-                os.link(partial, root / candidate)
+                os.link(partial, target)
             except FileExistsError:
                 continue
             return candidate
@@ -72,13 +76,16 @@ def place_copy(source, root, name):
         partial.unlink(missing_ok=True)
 
 
-async def place_remote(vm, target, source, name, *, folder=SHARED):
+async def place_remote(vm, target, source, name, *, folder=SHARED, refuse_links=False):
     size = await asyncio.to_thread(lambda: Path(source).stat().st_size)
     if size > REMOTE_FILE_MAX:
         raise VmError("file_too_large")
     data = base64.b64encode(await asyncio.to_thread(Path(source).read_bytes)).decode("ascii")
     for candidate in numbered(name):
-        answer = await vm.file_request(target, {"action": "write", "path": f"{folder}/{candidate}", "data": data, "expected": "absent"})
+        request = {"action": "write", "path": f"{folder}/{candidate}", "data": data, "expected": "absent"}
+        if refuse_links:
+            request["refuse_links"] = True
+        answer = await vm.file_request(target, request)
         if answer.get("error") == "changed":
             continue
         if "error" in answer:

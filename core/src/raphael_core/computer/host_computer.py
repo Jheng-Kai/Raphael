@@ -1,6 +1,5 @@
 import asyncio
 import json
-import mimetypes
 import shutil
 from collections import Counter
 from contextlib import suppress
@@ -13,7 +12,8 @@ from ..agent.plugins import PluginResult, PluginTool, tool_key
 from ..agent.policy import Tier
 from .. import work_area
 from ..protocol import RpcError
-from ..services.attachments import MAX_FILE_BYTES, Attachment
+from .attachment_transfer import ATTACH, ATTACHMENT_TO_COMPUTER, attach_local, place_attachment
+from ..services.attachment_store import active_scope
 from . import host_page
 from .browser_tabs import BROWSER_TABS
 from .file_tools import Refused, _refusal
@@ -164,6 +164,8 @@ class HostComputerTools:
                              }},
             "browser_dialog": BROWSER_DIALOG,
             "browser_upload": BROWSER_UPLOAD,
+            "attach_file": ATTACH,
+            "attachment_to_computer": ATTACHMENT_TO_COMPUTER,
             "request_takeover": {"parameters": HOST_TAKEOVER, "description": TAKEOVER["description"] + " Use certificate when a page asks for a client certificate: Chrome chooses it by itself, and only when it cannot opens a window on the owner's screen, where they choose it and then press Done."},
             **{name: {**DEFINITIONS[name], "description": DEFINITION_WORDS[name]} for name in READS | WRITES},
         })
@@ -240,14 +242,11 @@ class HostComputerTools:
     def write_reach(self, path, member):
         return work_area.reach(self.vm.settings, member, str(path), self.vm.local_folders)
 
-    def attach_downloads(self, placed):
+    async def attach_downloads(self, placed):
         told = []
         for path in placed:
             try:
-                if self.attachments is None or path.stat().st_size > MAX_FILE_BYTES:
-                    raise OSError
-                saved = self.attachments.save(Attachment(path.name, mimetypes.guess_type(path.name)[0] or "application/octet-stream",
-                                                         path.read_bytes()))
+                saved = await attach_local(self.attachments, path)
                 told.append({**saved.metadata(), "attached": True})
             except (OSError, RpcError):
                 told.append({"name": path.name, "attached": False})
@@ -353,6 +352,17 @@ class HostComputerTools:
             return PluginResult(False, "takeover_reason_required", TAKEOVER_REASON_REQUIRED)
         if approver == "none":
             return PluginResult(False, "approval_required")
+        if name == "attachment_to_computer":
+            return await place_attachment(self.attachments, arguments, self.folders(member)[1])
+        if name == "attach_file":
+            try:
+                path = self.path(member, arguments["path"])
+                if not self.inside_work(path, member) or self.private_path(path, member) or kept_place(str(path)):
+                    return PluginResult(False, "file_unavailable")
+                saved = await attach_local(self.attachments, path)
+            except (OSError, RpcError, ValueError, VmError):
+                return PluginResult(False, "file_unavailable")
+            return PluginResult(True, text=json.dumps({"attachment": saved.metadata()}, ensure_ascii=False))
         self.active[member] += 1
         try:
             if name in READS | WRITES:
@@ -396,8 +406,8 @@ class HostComputerTools:
                     data["status"] = "certificate_chosen"
                 else:
                     data["status"] = "owner_finished"
-            if placed := browser.take_downloads(member):
-                data = {**data, "downloads": await asyncio.to_thread(self.attach_downloads, placed)}
+            if placed := browser.take_downloads(member, active_scope()):
+                data = {**data, "downloads": await self.attach_downloads(placed)}
             return PluginResult(True, "tab_closed" if data.get("status") == "tab_closed" else None,
                                 text=json.dumps(data, ensure_ascii=False), blocks=blocks)
         except (BrowserError, VmError) as error:
@@ -467,6 +477,7 @@ class HostComputerTools:
             if name == "browser_open" and tab.work != work and announce:
                 announce()
             tab.work, tab.turn_id, tab.conversation, tab.finished = work, turn_id, conversation, False
+            tab.attachment_scope = active_scope()
             if recovering:
                 data, blocks = await HostComputerTools.guarded(tab, lambda: host_page.snapshot(browser, tab, {}))
                 browser.owner_closed_current.pop(member, None)

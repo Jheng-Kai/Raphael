@@ -263,6 +263,7 @@ class MessagingService:
 
     async def report(
         self, session: str, text: "str | Sequence[str]", *, files=(), member: int | None = None, turn: int | None = None,
+        file_turn: int | None = None,
     ) -> None:
         target = session_target(session)
         if target is None or not self.handles(session):
@@ -270,7 +271,7 @@ class MessagingService:
         owner, kind, chat = target
         running = self._running.get(member_account(owner, kind))
         if running is not None:
-            await running.switchboard.tell(chat, text, files=files, member=member, turn=turn)
+            await running.switchboard.tell(chat, text, files=files, member=member, turn=turn, file_turn=file_turn)
 
     async def remove_member(self, member: int) -> None:
         if member <= 0:

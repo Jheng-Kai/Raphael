@@ -8,7 +8,7 @@ from raphael_core.computer.host_computer import HostComputerTools
 from raphael_core.computer.vm import LocalVm
 from raphael_core.computer.vm_tools import BROWSER_OPEN
 from raphael_core.services.artifacts import delivered_payloads
-from raphael_core.services.attachment_store import AttachmentStore
+from raphael_core.services.attachment_store import AttachmentStore, attachment_access
 
 from .test_host_computer import add_tab, host_call
 from .test_host_page_blockers import GUID, downloads_placed, staged
@@ -16,8 +16,8 @@ from .test_host_page_blockers import GUID, downloads_placed, staged
 INTERNAL = (".raphael", "git", "hidden", "folder")
 
 
-async def downloaded(tmp_path, conn, monkeypatch, name="report.txt", data=b"download contents"):
-    store = AttachmentStore(tmp_path / "data")
+async def downloaded(tmp_path, conn, monkeypatch, name="report.txt", data=b"download contents", scope=None):
+    store = AttachmentStore(tmp_path / "data", conn if scope else None)
     tools = HostComputerTools(LocalVm(tmp_path, settings=SettingsStore(conn)), conn, BROWSER_OPEN, attachments=store)
     browser = tools.browser
     browser.download_to = None
@@ -25,16 +25,29 @@ async def downloaded(tmp_path, conn, monkeypatch, name="report.txt", data=b"down
     project = (tmp_path / "project").resolve()
     tab = add_tab(browser, "tab", 1, project)
     tab.frames.add("frame")
-
     async def snapshot(browser, tab, arguments):
         return {"tab_id": tab.id}, []
 
     monkeypatch.setattr(host_page, "snapshot", snapshot)
+    if scope:
+        with attachment_access(scope, "source"):
+            assert (await host_call(tools, "get_browser_state", {})).ok
     staged(browser, GUID, data)
     browser._event("Browser.downloadWillBegin", {"guid": GUID, "frameId": "frame", "suggestedFilename": name}, None)
     browser._event("Browser.downloadProgress", {"guid": GUID, "state": "completed"}, None)
     await downloads_placed(browser)
     return tools, store, project
+
+
+async def test_download_stays_in_the_conversation_that_started_it(tmp_path, conn, monkeypatch):
+    tools, store, _ = await downloaded(tmp_path, conn, monkeypatch, scope="conversation:1")
+    with attachment_access("conversation:2", "foreign"):
+        foreign = await host_call(tools, "get_browser_state", {})
+    assert "downloads" not in json.loads(foreign.text)
+    with attachment_access("conversation:1", "source"):
+        result = await host_call(tools, "get_browser_state", {})
+        file, = json.loads(result.text)["downloads"]
+        assert store.owned_path(file["id"]).read_bytes() == b"download contents"
 
 
 async def test_a_download_comes_back_as_an_attached_file_with_no_path(tmp_path, conn, monkeypatch):

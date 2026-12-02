@@ -105,7 +105,8 @@ class GenerationTools:
                 result = PluginResult(False, error, f"Speech generation failed ({error}).")
             else:
                 try:
-                    path = await self.speech_file(member, self.speech.attachments.path(answer["id"]))
+                    from .attachment_store import active_scope
+                    path = await self.speech_file(member, self.speech.attachments.owned_path(answer["id"], active_scope() or "owner"))
                     result = PluginResult(True, text=json.dumps({"path": path}))
                 except ServiceError as error:
                     result = PluginResult(False, error.kind, "Could not place the audio in your workspace.")

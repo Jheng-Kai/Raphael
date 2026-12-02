@@ -200,12 +200,14 @@ class SpeechOutput:
             return failure(error)
 
     async def _audio(self, text, provider, model, voice, key):
-        digest = hashlib.sha256(json.dumps([provider, model, voice, text]).encode()).hexdigest()
+        from .attachment_store import active_scope
+        scope = active_scope() or "owner"
+        digest = hashlib.sha256(json.dumps([scope, provider, model, voice, text]).encode()).hexdigest()
         lock, count = self.locks.get(digest, (asyncio.Lock(), 0))
         self.locks[digest] = lock, count + 1
         try:
             async with lock:
-                return await self._cached_audio(digest, text, provider, model, voice, key)
+                return await self._cached_audio(digest, text, provider, model, voice, key, scope)
         finally:
             _, count = self.locks[digest]
             if count == 1:
@@ -213,7 +215,7 @@ class SpeechOutput:
             else:
                 self.locks[digest] = lock, count - 1
 
-    async def _cached_audio(self, digest, text, provider, model, voice, key):
+    async def _cached_audio(self, digest, text, provider, model, voice, key, scope):
         try:
             index = local_storage_root(self.cache) / digest
             if index.is_symlink():
@@ -222,7 +224,7 @@ class SpeechOutput:
             raise ServiceError("storage") from None
         try:
             stored_id = index.read_text(encoding="ascii")
-            if self.attachments.path(stored_id).stat().st_size:
+            if self.attachments.owned_path(stored_id, scope).stat().st_size:
                 return stored_id
         except (OSError, ValueError, RpcError):
             pass
@@ -244,7 +246,7 @@ class SpeechOutput:
         if mime == WAV:
             audio = pcm_wav(audio)
         try:
-            stored = await asyncio.to_thread(self.attachments.save, Attachment(name, mime, bytes(audio)))
+            stored = await self.attachments.save_async(Attachment(name, mime, bytes(audio)), ownership=scope)
             await asyncio.to_thread(atomic, index, stored.stored_id.encode("ascii"))
             return stored.stored_id
         except (OSError, RpcError):

@@ -207,6 +207,15 @@ class DataFloor:
         if not hits:
             return None
         attachments = [self._attachment(candidate, cwd, resolve_root) for candidate in hits]
+        if any(attachments) and self.conn is not None:
+            from ..protocol import RpcError
+            from ..services.attachment_store import check_ownership
+            for candidate, attachment in zip(hits, attachments):
+                if attachment:
+                    try:
+                        check_ownership(self.conn, ntpath.basename(self.resolved(candidate, cwd)))
+                    except RpcError:
+                        return "write"
         named = [self.expand(candidate) for candidate, attachment in zip(hits, attachments) if attachment]
         attached = all(attachment or any(path.startswith(self.expand(candidate) + " ") for path in named)
                        for candidate, attachment in zip(hits, attachments))

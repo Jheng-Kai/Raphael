@@ -15,7 +15,7 @@ from ..services.attachments import (
 )
 from ..services.attachments import Attachment as File
 from .channels.base import Attachment, Channel, ChannelError, Incoming, send_through_rate_limits
-from .links import deliverable
+from .links import DELIVERY_TURN, deliverable
 from .pairing import Pairing
 from .words import heard, words
 
@@ -421,7 +421,7 @@ class Switchboard:
 
     async def tell(
         self, chat: str, text: str | Sequence[str], *, files: Sequence[File] = (), member: int | None = None,
-        turn: int | None = None,
+        turn: int | None = None, file_turn: int | None = None,
     ) -> bool:
         kept = self._receipts is not None and bool(turn)
         if not self._chat_allowed(chat):
@@ -437,7 +437,11 @@ class Switchboard:
         try:
             messages = [text] if isinstance(text, str) else list(text)
             find = None if self._find is None else (lambda kind, target: self._find(member, kind, target))
-            messages, linked = await deliverable(messages, find, self._language(), sent=files)
+            token = DELIVERY_TURN.set(file_turn or turn)
+            try:
+                messages, linked = await deliverable(messages, find, self._language(), sent=files)
+            finally:
+                DELIVERY_TURN.reset(token)
             files = [*files, *linked]
             done = self._receipts.units(turn) if kept else 0
             step = 0

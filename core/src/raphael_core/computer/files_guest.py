@@ -206,6 +206,8 @@ def write(request):
         except FileNotFoundError:
             info, current = None, None
         else:
+            if request.get("refuse_links") and (kind_of(info.st_mode) == "link" or not SAFE and linked(os.path.join(folder.ref, name))):
+                return {"error": "ELOOP"}
             if request["expected"] == "absent":
                 return {"error": "changed"}
             if kind_of(info.st_mode) != "file":

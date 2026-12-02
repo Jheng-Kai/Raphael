@@ -345,7 +345,7 @@ RISK = {
 }
 MEMBER_COMPUTER = {
     Tier.T0: {
-        "attach_file", "bring_to_front", "browser_click", "browser_dialog", "browser_download", "browser_navigate",
+        "attach_file", "attachment_to_computer", "bring_to_front", "browser_click", "browser_dialog", "browser_download", "browser_navigate",
         "browser_open", "browser_pointer", "browser_prepare", "browser_select", "browser_set_input_files",
         "browser_tabs", "browser_type", "click", "clipboard_read", "clipboard_write", "copy_from_owner", "dataset",
         "double_click", "drag", "edit_file", "file_history", "fill_contact", "fill_login", "get_browser_state",
@@ -357,7 +357,7 @@ MEMBER_COMPUTER = {
 }
 RAPHAEL_CHROME = {
     Tier.T0: {
-        "browser_navigate", "browser_open", "browser_tabs", "get_browser_state", "get_desktop_state", "glob", "grep",
+        "attach_file", "attachment_to_computer", "browser_navigate", "browser_open", "browser_tabs", "get_browser_state", "get_desktop_state", "glob", "grep",
         "read_file", "request_takeover",
     },
     Tier.T2: {

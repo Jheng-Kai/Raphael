@@ -275,7 +275,7 @@ async def test_deleting_a_turn_drops_later_plan_inputs_that_reference_it(tmp_pat
         })
         assert first["text"] == "Completed."
         assert (await driver.ask("Another question.", session="second"))["text"] == "Completed."
-        assert b"Files the owner handed over earlier" in requests[1].content
+        assert b"Files attached earlier in this conversation" in requests[1].content
         assert await driver.app.call("agent.history.delete", {"turn_id": first["turn_id"]}) == {"deleted": 1}
         assert (await driver.ask("A third question.", session="third"))["text"] == "Completed."
     assert b"sample.txt" not in requests[2].content

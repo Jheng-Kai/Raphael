@@ -105,7 +105,7 @@ class Generation:
         images = []
         for key in ids:
             try:
-                path = self.store.path(key)
+                path = self.store.owned_path(key)
                 meta = json.loads(path.with_name(path.name + ".json").read_text(encoding="utf-8"))
                 data = path.read_bytes()
             except Exception:

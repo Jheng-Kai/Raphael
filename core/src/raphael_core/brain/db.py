@@ -2473,6 +2473,44 @@ COMMIT;
 """
 
 
+_MIGRATIONS[116] = """
+BEGIN;
+CREATE TABLE attachment_owners (
+    id TEXT PRIMARY KEY,
+    scope TEXT NOT NULL,
+    legacy_name TEXT,
+    source_turn INTEGER
+);
+CREATE INDEX attachment_owners_scope ON attachment_owners(scope);
+CREATE TABLE attachment_shares (
+    id TEXT NOT NULL REFERENCES attachment_owners(id) ON DELETE CASCADE,
+    scope TEXT NOT NULL,
+    metadata TEXT NOT NULL,
+    PRIMARY KEY(scope, id)
+);
+INSERT OR IGNORE INTO attachment_owners(id, scope, legacy_name)
+SELECT json_extract(a.value, '$.id'), 'room:' || m.room_id || ':' || coalesce(m.thread_id, 0), json_extract(a.value, '$.name')
+FROM room_messages m, json_each(CASE WHEN json_valid(m.attachments) THEN m.attachments END) a
+WHERE a.type = 'object' AND json_type(a.value, '$.id') = 'text' ORDER BY m.id;
+INSERT OR IGNORE INTO attachment_owners(id, scope, legacy_name)
+SELECT json_extract(a.value, '$.id'),
+    CASE WHEN t.scope = 'room' AND t.room_id IS NOT NULL THEN 'room:' || t.room_id || ':' || coalesce(t.thread_id, 0)
+         WHEN t.scope = 'private' AND t.conversation_id IS NOT NULL THEN 'conversation:' || t.conversation_id
+         ELSE 'turn:' || t.id END, json_extract(a.value, '$.name')
+FROM agent_turns t, json_each(CASE WHEN json_valid(t.attachments) THEN t.attachments END) a
+WHERE a.type = 'object' AND json_type(a.value, '$.id') = 'text' ORDER BY t.id;
+INSERT OR IGNORE INTO attachment_owners
+SELECT json_extract(m.text, '$.attachment.id'),
+    CASE WHEN t.scope = 'room' AND t.room_id IS NOT NULL THEN 'room:' || t.room_id || ':' || coalesce(t.thread_id, 0)
+         WHEN t.scope = 'private' AND t.conversation_id IS NOT NULL THEN 'conversation:' || t.conversation_id
+         ELSE 'turn:' || t.id END, json_extract(m.text, '$.attachment.name'), t.id
+FROM agent_messages m JOIN agent_turns t ON t.id = m.turn_id
+WHERE m.kind = 'media' AND json_type(CASE WHEN json_valid(m.text) THEN m.text END, '$.attachment.id') = 'text'
+ORDER BY t.id;
+PRAGMA user_version = 116;
+COMMIT;
+"""
+
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 

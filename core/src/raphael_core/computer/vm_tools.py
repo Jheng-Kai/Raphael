@@ -40,6 +40,7 @@ from . import seat_view
 from . import file_tools
 from . import checkpoints as checkpoint_store
 from .file_tools import FILE_READS, FILE_TOOLS, FileReads
+from .attachment_transfer import ATTACH, ATTACHMENT_TO_COMPUTER, place_attachment
 from .owner_files import WRITES
 from ..worker.computer_verification import meaningful_expectation
 
@@ -238,8 +239,6 @@ EXEC = {"description": "Run Linux shell commands (sh, not PowerShell) in the com
         "timeout_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 21600},
         "background": {"type": "boolean"},
         "keys": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"}, "maxItems": 8}}, "required": ["command"], "additionalProperties": False}}
-ATTACH = {"description": "Copy a file of /home/cua/workspace or /home/cua/team into Raphael's attachments; returns its attachment ID.",
-          "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"], "additionalProperties": False}}
 COPY_FROM_OWNER = {"description": "Copy a file of the owner's own computer (absolute or ~ path) into /home/cua/team to work on it; at most 250 MB.",
                    "parameters": {"type": "object", "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 4096}}, "required": ["path"], "additionalProperties": False}}
 OWN_DATA_WORDS = "This is Raphael's own data, which is never copied into a computer."
@@ -534,6 +533,7 @@ class VmTools:
         definitions.update(vm_exec=EXEC, attach_file=ATTACH, copy_from_owner=COPY_FROM_OWNER, request_takeover=TAKEOVER, fill_login=FILL_LOGIN,
                            vault_entries=ENTRY_CHOICES, fill_contact=FILL_CONTACT, fill_card=FILL_CARD, browser_open=BROWSER_OPEN,
                            browser_tabs={**BROWSER_TABS, "description": BROWSER_TABS["description"] + " " + VM_CONTRACT}, run_steps=RUN_STEPS)
+        definitions["attachment_to_computer"] = ATTACHMENT_TO_COMPUTER
         definitions.update(file_tools.DEFINITIONS)
         from .datasets import DEFINITION
         definitions["dataset"] = DEFINITION
@@ -1211,7 +1211,7 @@ class VmTools:
                 if origin:
                     owner = ("task", task_id, origin["member_id"], origin["conversation_id"])
                     turn = (origin["turn_id"], True, None)
-            screen = tool.name not in ("vm_exec", "attach_file", "copy_from_owner", *FILE_TOOLS)
+            screen = tool.name not in ("vm_exec", "attach_file", "copy_from_owner", "attachment_to_computer", *FILE_TOOLS)
             new_lease = screen and self.leases.get(target.key) != owner
             if screen and (busy := await self._take_screen(target, owner)) is not None:
                 result = busy
@@ -1257,7 +1257,7 @@ class VmTools:
             project_note = None
             self.vm.active[target.key] = self.vm.active.get(target.key, 0) + 1
             self.vm.physical_active[target.physical] = self.vm.physical_active.get(target.physical, 0) + 1
-            command = tool.name in ("vm_exec", "copy_from_owner") or tool.name in FILE_TOOLS
+            command = tool.name in ("vm_exec", "copy_from_owner", "attachment_to_computer") or tool.name in FILE_TOOLS
             if command:
                 self.commands[target.key] = self.commands.get(target.key, 0) + 1
             try:
@@ -1343,11 +1343,13 @@ class VmTools:
                         path = self.member_file_path(target, path, member)
                     data = await self.vm.read_file(target, path, limit=MAX_FILE_BYTES)
                     name = PurePosixPath(arguments["path"]).name
-                    attachment = await asyncio.to_thread(self.attachments.save,
+                    attachment = await self.attachments.save_async(
                         Attachment(name, mimetypes.guess_type(name)[0] or "application/octet-stream", data))
                     result = PluginResult(True, text=json.dumps({"attachment": attachment.metadata()}))
                 elif tool.name == "copy_from_owner":
                     result = await self._copy_from_owner(target, arguments["path"])
+                elif tool.name == "attachment_to_computer":
+                    result = await place_attachment(self.attachments, arguments, target.shared, vm=self.vm, target=target)
                 elif tool.name == "fill_login":
                     result = await self._fill_login(target, member, arguments)
                 elif tool.name in ("fill_contact", "fill_card"):

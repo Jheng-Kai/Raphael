@@ -60,7 +60,7 @@ async def run_dataset(arguments, call, store=None, *, member_key=None):
     for index, source in enumerate(arguments["sources"]):
         if source.startswith('attachment:'):
             try:
-                path = store.path(source.removeprefix('attachment:'))
+                path = store.owned_path(source.removeprefix('attachment:'))
                 if path.suffix.lower() not in ('.csv', '.xlsx', '.parquet'):
                     raise ValueError
                 destination = f'{folder}/imports/{secrets.token_hex(16)}{path.suffix.lower()}'

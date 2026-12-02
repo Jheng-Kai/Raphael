@@ -13,9 +13,13 @@ from raphael_core.agent.speaker import RAPHAEL
 from raphael_core.agent.team import team_tools_for
 from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.brain.settings import SettingsStore
+from raphael_core.computer.attachment_transfer import place_attachment
 from raphael_core.members.service import MembersService
 from raphael_core.memory.service import MemoryService
 from raphael_core.protocol import RpcError
+from raphael_core.services.attachment_store import AttachmentStore, attachment_access, turn_scope
+from raphael_core.services.attachments import Attachment
+from raphael_core.agent.ledger import Ledger
 
 from .conftest import FakeBackground, QuietModel
 
@@ -82,6 +86,35 @@ def raphael_said(text, prefix="答"):
 
 def live_said(text, **fields):
     return chat(json.dumps({"text": text, "detail": "", "memory": [], **fields}))
+
+
+async def test_ask_member_lists_passed_files_in_the_receivers_exchange(setup, client, conn, tmp_path):
+    rig, team = setup
+    receiver = member(team, name="Reviewer")
+    history = AgentHistory(conn)
+    sender_turn = history.add(session_id="sender", question="Review", route="answer", prefix="", text="", status="running")
+    sender = history.get(sender_turn)
+    store = AttachmentStore(tmp_path / "files", conn)
+    rig.service._attachment_store = store
+    file = store.save(Attachment("notes.txt", "text/plain", b"notes"), ownership=turn_scope(sender))
+    args = {"member": receiver.name, "request": "Can you review this?"}
+
+    async def ask(files):
+        return await rig.service.team_tool(
+            RAPHAEL, "ask_member", {**args, "files": files}, language="en",
+            ledger=Ledger(rig.service._spend), session_id="sender", source_turn_id=sender_turn)
+
+    assert not (await ask([file.stored_id, "../" + file.stored_id])).ok
+    assert not conn.execute("SELECT 1 FROM attachment_shares").fetchone()
+    client.chats.append(live_said("Reviewed."))
+    result = await ask([file.stored_id])
+    assert result.ok
+    exchange, = [turn for turn in history.for_session("sender") if turn.member_id == receiver.id]
+    with attachment_access(turn_scope(exchange), exchange.id, indexes=[file.stored_id]):
+        assert (await place_attachment(store, {"index": 1}, tmp_path / "receiver")).ok
+    assert (tmp_path / "receiver" / "attachments" / "notes.txt").read_bytes() == b"notes"
+    assert any("Files attached earlier in this conversation" in item["content"] and file.stored_id in item["content"]
+               for item in client.chat_calls[-1]["messages"] if isinstance(item["content"], str))
 
 
 @pytest.mark.parametrize("as_member", [False, True])

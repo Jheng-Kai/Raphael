@@ -65,28 +65,12 @@ def payload(clip):
             "attachments": [{"name": "screen.mp4", "mime": "video/mp4", "data": base64.b64encode(clip.read_bytes()).decode()}]}
 
 
-class Computer:
-    def stop_scope(self, *args, **kwargs):
-        pass
-
-    async def aclose(self):
-        pass
-
-
-def computer_folder(tmp_path):
-    shared = tmp_path / "vm-shared"
-    return shared, lambda member_id: (shared, "/home/cua/team")
-
-
 @needs_ffmpeg
-async def test_claude_is_handed_frames_with_their_times_and_told_where_the_original_is_in_its_own_computer(setup, tmp_path, clip):
+async def test_claude_receives_timed_frames_and_the_attachment_transfer_instruction(setup, tmp_path, clip):
     rig, team = setup
     assert member(team, name="Watcher", model="cli:claude").id == 1
     record = tmp_path / "content.json"
     fake_brain(rig, tmp_path, SCRIPTS["claude"].replace("RECORD", repr(str(record))), name="claude")
-    shared, folder = computer_folder(tmp_path)
-    rig.service._computer = Computer()
-    rig.service.use_computer_folder(folder)
     result = await rig.call("agent.ask", payload(clip))
     assert result["text"] == "I watched it"
     content = json.loads(record.read_text(encoding="utf-8"))
@@ -98,9 +82,9 @@ async def test_claude_is_handed_frames_with_their_times_and_told_where_the_origi
     assert [block["type"] for block in content[1:3]] == ["text", "image"]
     listed = json.loads(text[text.index("\nFiles: ") + len("\nFiles: "):].split("\n", 1)[0])
     stored = Path(listed[0]["path"])
-    assert listed[0]["computer_path"] == f"/home/cua/team/attachments/{stored.name}"
-    assert (shared / "attachments" / stored.name).read_bytes() == clip.read_bytes() == stored.read_bytes()
-    assert "File 1 is a video" in text and "computer_path" in text and "Frame at 0:35" in text and "start and end" in text
+    assert "computer_path" not in listed[0]
+    assert stored.read_bytes() == clip.read_bytes()
+    assert "File 1 is a video" in text and "attachment_to_computer" in text and "Frame at 0:35" in text and "start and end" in text
 
 
 @needs_ffmpeg
@@ -135,10 +119,9 @@ async def test_a_video_that_cannot_be_read_never_stops_the_turn(setup, tmp_path)
 def test_a_task_and_a_room_speaker_are_told_about_the_video_the_same_way():
     stored = "0123456789abcdef0123456789abcdef.mp4"
     files = [replace(checked("screen.mp4", "video/mp4", b"video"), stored_id=stored)]
-    where = f"/home/cua/team/attachments/{stored}"
-    _, user = _prompts("What is in the video?", {}, [], RunLimits(), attachments=files, placed={stored: where},
+    _, user = _prompts("What is in the video?", {}, [], RunLimits(), attachments=files,
                        brain=("claude", "claude-opus-5-5"))
-    assert f"1. video/mp4: screen.mp4 (the original is in your own computer, at {where})" in user
+    assert "1. video/mp4: screen.mp4" in user and "attachment_to_computer" in user
     assert "File 1 is a video" in user and "start and end" in user and "Frame at 0:35" in user
     _, api = _prompts("What is in the video?", {}, [], RunLimits(), attachments=files)
-    assert "File 1 is a video" in api and "Frame at" not in api and "your own computer" not in api
+    assert "File 1 is a video" in api and "Frame at" not in api and "attachment_to_computer" in api

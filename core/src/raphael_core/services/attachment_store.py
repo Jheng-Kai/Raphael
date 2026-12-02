@@ -8,14 +8,76 @@ import os
 import shutil
 import time
 import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 from pathlib import Path
 
-from ..protocol import invalid_params
+from ..protocol import RpcError, invalid_params
 from ..paths import local_storage_root
 from .attachments import Attachment, AttachmentError, MAX_NAME_CHARS, MAX_VIDEO_BYTES, checked, file_limit
 
 ID = re.compile(r"[a-f0-9]{32}\.[a-z0-9]{1,12}")
+FILE_REFERENCE = {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "string", "pattern": "^" + ID.pattern + "$"}]}
+FILES_PROPERTY = {"type": "array", "maxItems": 20, "items": {"type": ["integer", "string"]},
+                  "description": "File indexes or IDs."}
+TRANSFER_NOTE = "Use attachment_to_computer with a file's index or ID to put a copy on your computer."
+_ACCESS = ContextVar("attachment_access", default=(None, None, ()))
+_RESERVED_TRANSFER = re.compile(r"(?:con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])", re.I)
+
+
+def room_scope(room_id, thread_id):
+    return f"room:{room_id}:{thread_id or 0}"
+
+
+def turn_scope(turn):
+    if turn is None:
+        return None
+    scope = getattr(turn, "scope", None)
+    if scope == "room" and turn.room_id is not None:
+        return room_scope(turn.room_id, turn.thread_id)
+    if scope == "private" and turn.conversation_id is not None:
+        return f"conversation:{turn.conversation_id}"
+    turn_id = getattr(turn, "id", None) or getattr(turn, "turn_id", None)
+    return f"turn:{turn_id}" if turn_id else None
+
+
+@contextmanager
+def attachment_access(scope, turn_id=None, indexes=()):
+    token = _ACCESS.set((scope, turn_id, indexes))
+    try:
+        yield
+    finally:
+        _ACCESS.reset(token)
+
+
+def active_scope():
+    return _ACCESS.get()[0]
+
+
+def check_ownership(conn, key, scope=None, *, turn_id=None, owner_approved=False):
+    if not isinstance(key, str) or not ID.fullmatch(key):
+        raise invalid_params("invalid attachment ID")
+    current, turn, _ = _ACCESS.get()
+    scope, turn_id = (current, turn) if scope is None else (scope, turn_id)
+    if conn is None:
+        return
+    if not (scope or owner_approved) or not conn.execute(
+        "SELECT 1 FROM attachment_owners WHERE id=? AND (scope=? OR ?) "
+        "UNION ALL SELECT 1 FROM attachment_shares WHERE id=? AND scope IN (?, ?)",
+        (key, scope, owner_approved, key, scope, f"turn:{turn_id}" if turn_id else None),
+    ).fetchone():
+        raise invalid_params("attachment is unavailable")
+
+
+def files_to_pass(store, arguments, source):
+    if "files" not in arguments:
+        return []
+    if store is None or source is None:
+        raise invalid_params("attachments are unavailable")
+    return store.select(arguments["files"], source=source)
+
+
 OPENABLE = frozenset("""
     txt md markdown csv tsv json jsonl xml yaml yml toml ini cfg conf log
     html htm pdf rtf doc docx xls xlsx ppt pptx odt ods odp
@@ -38,8 +100,9 @@ def clipboard_name(*names):
 
 
 class AttachmentStore:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, conn=None):
         self.root = root.resolve() / "attachments"
+        self.conn = conn
         self.uploads = {}
 
     def checked_root(self):
@@ -48,25 +111,170 @@ class AttachmentStore:
         except (OSError, ValueError):
             raise invalid_params("attachment is unavailable") from None
 
-    def save(self, attachment: Attachment) -> Attachment:
-        self.checked_root()
-        if attachment.stored_id:
-            self.path(attachment.stored_id)
+    def save(self, attachment: Attachment, *, ownership=None, owner_input=False) -> Attachment:
+        scope = ownership or active_scope() or "owner"
+        if attachment.stored_id and self._keep_reference(attachment, scope, owner_input):
             return attachment
+        saved = self._write(attachment)
+        self._record_saved(saved, scope)
+        return saved
+
+    async def save_async(self, attachment: Attachment, *, ownership=None, owner_input=False) -> Attachment:
+        if self.conn is None:
+            return await asyncio.to_thread(self.save, attachment)
+        scope = ownership or active_scope() or "owner"
+        if attachment.stored_id and self._keep_reference(attachment, scope, owner_input):
+            return attachment
+        saved = await asyncio.to_thread(self._write, attachment)
+        self._record_saved(saved, scope)
+        return saved
+
+    def _keep_reference(self, attachment, scope, owner_input):
+        if self.conn is None or not owner_input:
+            self.owned_path(attachment.stored_id, scope)
+            return True
+        try:
+            self.owned_path(attachment.stored_id, scope)
+        except RpcError:
+            self.path(attachment.stored_id)
+            with self.conn:
+                return self.conn.execute("UPDATE attachment_owners SET scope=? WHERE id=? AND scope='upload'",
+                                         (scope, attachment.stored_id)).rowcount == 1
+        return True
+
+    def _write(self, attachment):
+        self.checked_root()
+        if len(attachment.data) > file_limit(attachment.mime):
+            raise invalid_params("attachment is unavailable")
         self.root.mkdir(parents=True, exist_ok=True)
         suffix = Path(attachment.name).suffix.lower().lstrip(".")
         suffix = suffix if re.fullmatch(r"[a-z0-9]{1,12}", suffix) else "bin"
         key = f"{uuid.uuid4().hex}.{suffix}"
         target = self.root / key
-        target.write_bytes(attachment.data)
-        target.with_name(key + ".json").write_text(json.dumps({"mime": attachment.mime}), encoding="utf-8")
-        return replace(attachment, stored_id=key)
+        sidecar = target.with_name(key + ".json")
+        with target.open("xb") as destination:
+            try:
+                destination.write(attachment.data)
+                with sidecar.open("x", encoding="utf-8") as metadata:
+                    json.dump({"name": attachment.name, "mime": attachment.mime, "inline": True}, metadata)
+            except BaseException:
+                destination.close()
+                target.unlink(missing_ok=True)
+                sidecar.unlink(missing_ok=True)
+                raise
+        return replace(attachment, stored_id=key, source_path=target)
+
+    def _record_saved(self, attachment, scope):
+        try:
+            self._register_owner(attachment.stored_id, scope)
+        except BaseException:
+            path = attachment.source_path
+            path.unlink(missing_ok=True)
+            path.with_name(path.name + ".json").unlink(missing_ok=True)
+            raise
+
+    def _register_owner(self, key, scope):
+        if self.conn is not None:
+            current, turn_id, _ = _ACCESS.get()
+            with self.conn:
+                self.conn.execute("INSERT INTO attachment_owners(id, scope, source_turn) VALUES (?, ?, ?)",
+                                  (key, scope, turn_id if current == scope else None))
+
+    def _metadata(self, path):
+        sidecar = path.with_name(path.name + ".json")
+        if sidecar.is_symlink() or sidecar.is_junction():
+            raise ValueError("attachment metadata is unavailable")
+        metadata = json.loads(sidecar.read_text(encoding="utf-8"))
+        if not isinstance(metadata, dict) or not isinstance(metadata.get("mime"), str):
+            raise ValueError("attachment metadata is unavailable")
+        return metadata
+
+    def owned_path(self, key, scope=None, *, turn_id=None, owner_approved=False):
+        check_ownership(self.conn, key, scope, turn_id=turn_id, owner_approved=owner_approved)
+        path = self.path(key)
+        try:
+            if path.stat().st_size <= file_limit(self._metadata(path)["mime"]):
+                return path
+        except (ValueError, OSError):
+            pass
+        raise invalid_params("attachment is unavailable")
+
+    def transfer_name(self, path):
+        metadata = self._metadata(path)
+        if "name" not in metadata and self.conn is not None:
+            legacy = self.conn.execute("SELECT legacy_name FROM attachment_owners WHERE id=?", (path.name,)).fetchone()
+            if legacy and isinstance(legacy[0], str):
+                from ..bots.homes import atomic
+                metadata["name"] = legacy[0]
+                atomic(path.with_name(path.name + ".json"), json.dumps(metadata).encode("utf-8"))
+        name = metadata.get("name")
+        if not isinstance(name, str):
+            raise ValueError("invalid attachment name")
+        base = re.split(r"[/\\]", name)[-1].strip(" .")
+        if not base or _RESERVED_TRANSFER.fullmatch(base.split(".", 1)[0].rstrip()):
+            raise ValueError("invalid attachment name")
+        safe = clipboard_name(base)
+        if safe is None:
+            raise ValueError("invalid attachment name")
+        return safe
+
+    def select(self, references, *, source=None):
+        if not isinstance(references, list) or len(references) > 20:
+            raise invalid_params("invalid attachment list")
+        scope, turn_id, indexes = _ACCESS.get()
+        if source is not None and (scope != turn_scope(source) or turn_id != source.id):
+            scope, turn_id = turn_scope(source), source.id
+            indexes = [item.get("id") for item in source.attachments or ()]
+            indexes.extend(item["id"] for item in self.shared_entries(scope, turn_id) if item["id"] not in indexes)
+        found = {}
+        for key in references:
+            if type(key) is int and 1 <= key <= len(indexes):
+                key = indexes[key - 1]
+            path = self.owned_path(key, scope, turn_id=turn_id)
+            metadata = self._metadata(path)
+            found[key] = {"id": key, "name": metadata.get("name") or path.name, "mime": metadata["mime"],
+                          "size": path.stat().st_size}
+        return list(found.values())
+
+    def share(self, files, scope):
+        if files:
+            self.conn.executemany("INSERT OR IGNORE INTO attachment_shares(id, scope, metadata) VALUES (?, ?, ?)",
+                                  [(file["id"], scope, json.dumps(file, ensure_ascii=False)) for file in files])
+
+    def shared_entries(self, scope, turn_id=None):
+        if self.conn is None:
+            return []
+        return [json.loads(row[0]) for row in self.conn.execute(
+            "SELECT metadata FROM attachment_shares WHERE scope IN (?, ?) ORDER BY rowid DESC LIMIT 20",
+            (scope, f"turn:{turn_id}" if turn_id else None))]
+
+    def earlier_entries(self, scope, turn_id, exclude):
+        if self.conn is None or not scope:
+            return []
+        shares = self.shared_entries(scope, turn_id)
+        ids = [file["id"] for file in shares]
+        ids.extend(row[0] for row in self.conn.execute(
+            "SELECT a.id FROM attachment_owners a JOIN agent_turns t ON t.id=a.source_turn "
+            "WHERE a.scope=? AND t.status<>'withdrawn' ORDER BY a.rowid DESC LIMIT ?", (scope, 8 + len(exclude))))
+        files = []
+        with attachment_access(scope, turn_id):
+            for key in dict.fromkeys(ids):
+                if key in exclude:
+                    continue
+                try:
+                    files.extend(self.select([key]))
+                except (RpcError, OSError, ValueError):
+                    continue
+        return files
 
     def path(self, key) -> Path:
         if not isinstance(key, str) or not ID.fullmatch(key):
             raise invalid_params("invalid attachment ID")
         root = self.checked_root()
-        target = (root / key).resolve()
+        entry = root / key
+        if entry.is_symlink() or entry.is_junction():
+            raise invalid_params("attachment is unavailable")
+        target = entry.resolve()
         if target.parent != root or not target.is_file() or target.stat().st_size > MAX_VIDEO_BYTES:
             raise invalid_params("attachment is unavailable")
         return target
@@ -79,15 +287,21 @@ class AttachmentStore:
         router.register("attachments.info", self.info)
 
     def resolve(self, item):
+        return self._resolve(self.path(item.get("stored_id")), item)
+
+    def resolve_owned(self, item, scope=None, *, turn_id=None):
+        return self._resolve(self.owned_path(item.get("stored_id"), scope, turn_id=turn_id), item)
+
+    def _resolve(self, path, item):
         try:
-            path = self.path(item.get("stored_id"))
-            meta = json.loads(path.with_name(path.name + ".json").read_text(encoding="utf-8"))
+            meta = self._metadata(path)
             if path.stat().st_size > file_limit(meta["mime"]):
                 raise AttachmentError("size")
             asked = item.get("name")
-            name = meta.get("name") or (" ".join(asked.split())[:MAX_NAME_CHARS] if isinstance(asked, str) else "") or path.name
+            requested = (" ".join(asked.split())[:MAX_NAME_CHARS] if isinstance(asked, str) else "")
+            name = (requested if meta.get("inline") else meta.get("name") or requested) or path.name
             with path.open("rb") as source:
-                data = mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ)
+                data = mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) if path.stat().st_size else b""
             return Attachment(name, meta["mime"], data, path.name, path)
         except (OSError, ValueError, KeyError):
             raise AttachmentError("data") from None
@@ -154,6 +368,7 @@ class AttachmentStore:
         target = self.root / key
         target.with_name(key + ".json").write_text(json.dumps({"name": validated.name, "mime": validated.mime}), encoding="utf-8")
         os.replace(entry["path"], target)
+        self._register_owner(key, "upload")
         del self.uploads[token]
         return {"stored_id": key, "size": entry["size"], "name": validated.name, "mime": validated.mime, "data": ""}
 
@@ -169,7 +384,8 @@ class AttachmentStore:
     async def copy_path(self, params):
         path = self.path(params.get("id"))
         try:
-            stored = json.loads(path.with_name(path.name + ".json").read_text(encoding="utf-8")).get("name")
+            metadata = self._metadata(path)
+            stored = None if metadata.get("inline") else metadata.get("name")
         except (OSError, ValueError, AttributeError):
             stored = None
         name = clipboard_name(stored, params.get("name")) or path.name

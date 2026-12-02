@@ -22,6 +22,7 @@ from ..clock import wall_clock_ms
 from ..conversation_language import chat_language
 from ..failures import Failure
 from ..services.attachments import from_wire, AttachmentError
+from ..services.attachment_store import files_to_pass, room_scope
 from ..protocol import RpcError, invalid_params
 from .service import _whole, _rpc_error
 from .store import MemberError, clean_group_name
@@ -346,6 +347,7 @@ class RoomsService:
         source = self._history.get(source_turn_id) if source_turn_id else None
         if source is None or source.member_id != member_id or source.scope not in ('private','room','exchange'):
             raise invalid_params("a source turn is required")
+        files = files_to_pass(self._attachment_store, arguments, source)
         request = f"post_{source_turn_id}_{hashlib.sha256(text.strip().encode()).hexdigest()[:24]}"
         kind = arguments.get('kind', 'message')
         if kind not in ('message','decision'):
@@ -354,8 +356,10 @@ class RoomsService:
             raise invalid_params('only the chief may pin a decision')
         request += '_' + kind
         thread = source.thread_id if source.scope == 'room' and source.room_id == room['id'] else self._thread(room)
-        existing = self._conn.execute("SELECT id FROM room_messages WHERE room_id=? AND request_id=?", (room["id"], request)).fetchone()
+        existing = self._conn.execute("SELECT id, attachments FROM room_messages WHERE room_id=? AND request_id=?", (room["id"], request)).fetchone()
         if existing:
+            if {file["id"] for file in files} != {file["id"] for file in json.loads(existing["attachments"] or "[]")}:
+                raise invalid_params("this post already used a different attachment list")
             return {"room_id": room["id"], "message_id": existing[0], "member_id": member_id, "duplicate": True}
         self._targets(room, text, require_unique=True)
         recent = self._conn.execute('SELECT member_id,text,created FROM room_messages WHERE room_id=? AND created>? AND member_id IS NOT NULL ORDER BY id DESC',
@@ -371,10 +375,12 @@ class RoomsService:
         with nullcontext() if meeting else self._conn:
             turn = self._history.add(session_id=request, question="", route="exchange", source="member", prefix="",
                 text=text.strip(), status="done", member_id=member_id, scope="room", room_id=room["id"],
-                thread_id=thread, source_turn_id=source_turn_id, model=source.model, in_transaction=True)
+                thread_id=thread, source_turn_id=source_turn_id, model=source.model, attachments=files, in_transaction=True)
             cursor = self._conn.execute(
-                "INSERT INTO room_messages(room_id,thread_id,member_id,text,created,request_id,turn_id) VALUES(?,?,?,?,?,?,?)",
-                (room["id"], thread, member_id, text.strip(), self._now(), request, turn))
+                "INSERT INTO room_messages(room_id,thread_id,member_id,text,created,request_id,turn_id,attachments) VALUES(?,?,?,?,?,?,?,?)",
+                (room["id"], thread, member_id, text.strip(), self._now(), request, turn, json.dumps(files)))
+            if files:
+                self._attachment_store.share(files, room_scope(room["id"], thread))
             row = self._conn.execute("SELECT id FROM room_messages WHERE room_id=? AND request_id=?", (room["id"], request)).fetchone()
             self._conn.execute('UPDATE room_messages SET kind=? WHERE id=?', (kind,row[0]))
         digest_source = self._conn.execute('SELECT 1 FROM room_messages m JOIN room_exchanges e ON e.origin_message_id=m.origin_message_id '
@@ -819,7 +825,8 @@ class RoomsService:
             return {"message_id":existing[0], "duplicate":True}
         self._targets(room, text, require_unique=True)
         if self._attachment_store:
-            attachments = [self._attachment_store.save(a) for a in attachments]
+            attachments = [await self._attachment_store.save_async(a, ownership=room_scope(room["id"], thread_id), owner_input=True)
+                           for a in attachments]
         metadata = [a.metadata() for a in attachments]
         language = normalize_language(params.get("ui_language") if isinstance(params.get("ui_language"), str) else "zh-TW")
         reply_to = params.get("reply_to")

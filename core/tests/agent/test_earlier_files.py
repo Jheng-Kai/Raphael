@@ -18,7 +18,7 @@ def ask(session, text, files=()):
 
 
 def listed(prompt: str) -> list[dict]:
-    marker = "Files the owner handed over earlier in this conversation, newest first: "
+    marker = "Files attached earlier in this conversation, newest first: "
     return json.loads(prompt.split(marker, 1)[1].split("\n", 1)[0])
 
 
@@ -33,7 +33,7 @@ async def test_a_later_turn_names_the_earlier_file_and_reads_it_again(make_rig, 
     [page] = listed(prompt)
     assert page["index"] == 1 and page["name"] == "page.html" and page["mime"] == "text/html"
     assert b"LATE_PART_OF_THE_PAGE" in Path(page["path"]).read_bytes()
-    assert "your own file tools" in prompt
+    assert "Use attachment_to_computer" in prompt
     assert "FIRST_PART" in str(client.chat_calls[2]["messages"])
 
 

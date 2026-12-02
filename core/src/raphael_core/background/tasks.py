@@ -261,11 +261,14 @@ class TaskStore:
             )
 
     def accept_handoff(self, *, source, parent, assignee, model, request, stage, mode, done_when, language, requires_artifact=False,
-                       ask_parent=None):
+                       ask_parent=None, attachment_store=None, files=()):
         key = hashlib.sha256(json.dumps([source.id, stage], ensure_ascii=False).encode()).hexdigest()
-        existing = self._conn.execute("SELECT id,member_id,text,mode,done_when,requires_artifact FROM worker_tasks WHERE idempotency_key=?", (key,)).fetchone()
+        existing = self._conn.execute("SELECT id,member_id,text,mode,done_when,requires_artifact,turn_id FROM worker_tasks WHERE idempotency_key=?", (key,)).fetchone()
         if existing:
             if (existing['member_id'],existing['text'],existing['mode'],existing['done_when'],existing['requires_artifact']) != (assignee,request,mode,done_when,requires_artifact):
+                raise Refused('stage_conflict')
+            if attachment_store is not None and {file["id"] for file in files} != {
+                    file["id"] for file in attachment_store.shared_entries(f"turn:{existing['turn_id']}")}:
                 raise Refused('stage_conflict')
             return existing['id'], True
         scope_key = f"root:{parent.root_task_id or parent.id}" if parent else f"turn:{source.id}"
@@ -330,6 +333,8 @@ class TaskStore:
                 (work_at,f'work:{task_id}','' if mode == 'work' else request,'worker' if lane else 'exchange','worker' if lane else 'member',
                  assignee,source.member_id,'private' if lane else 'exchange',None,None,source.id,model,conversation))
             self._conn.execute("UPDATE worker_tasks SET turn_id=? WHERE id=?", (cursor.lastrowid,task_id))
+            if files:
+                attachment_store.share(files, f"turn:{cursor.lastrowid}")
             if exchange_id is not None:
                 self._conn.execute('UPDATE agent_turns SET session_id=? WHERE id=?',
                                    (f'handoff:{cursor.lastrowid}',exchange_id))

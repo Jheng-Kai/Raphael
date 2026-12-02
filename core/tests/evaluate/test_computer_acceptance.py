@@ -365,7 +365,7 @@ async def test_live_schema_check_requires_the_kept_list_to_be_the_drivers_own(tm
             await run.driver_schema(target)
     else:
         detail = await run.driver_schema(target)
-        assert "All 30 DRIVER_TOOLS" in detail and "left the 48 offered tools as they were" in detail
+        assert "All 30 DRIVER_TOOLS" in detail and "left the 49 offered tools as they were" in detail
     assert (json.dumps(snapshot(run.out / "driver-tools.json")["tools"]) == json.dumps(KEPT)) == (changed is None)
 
 

@@ -644,6 +644,7 @@ class Tab:
     conversation: int | None = None
     turn_id: int | None = None
     work: tuple | None = None
+    attachment_scope: str | None = None
     finished: bool = False
     disconnected: bool = False
     cast: Screencast | None = field(default=None, repr=False)
@@ -779,7 +780,7 @@ class HostBrowser:
         if self.cdp is None or self.cdp.reader.done():
             return False
         return (any(tab.member == member for tab in self.tabs.values())
-                or any(owner == member for owner, _, _ in self.downloads.values()))
+                or any(owner == member for owner, _, _, _ in self.downloads.values()))
 
     def checked_url(self, url):
         checked = page_url(url)
@@ -1181,19 +1182,19 @@ class HostBrowser:
             guid, frame = params["guid"], params["frameId"]
             for tab in self.tabs.values():
                 if frame in tab.frames:
-                    self.downloads[guid] = (tab.member, tab.workspace, params["suggestedFilename"])
+                    self.downloads[guid] = (tab.member, tab.workspace, params["suggestedFilename"], tab.attachment_scope)
                     break
         elif method == "Browser.downloadProgress" and params["state"] in ("completed", "canceled"):
             guid = params["guid"]
             download = self.downloads.pop(guid, None)
             if download and params["state"] == "completed":
-                member, workspace, name = download
+                member, workspace, name, attachment_scope = download
                 if self.download_to is not None:
                     workspace = self.download_to(member)
                 task = asyncio.create_task(asyncio.to_thread(self._place_download, guid, workspace, name))
                 self.transfers[task] = member
                 task.add_done_callback(self.transfers.pop)
-                task.add_done_callback(lambda done: self._placed(member, done))
+                task.add_done_callback(lambda done: self._placed(member, done, attachment_scope))
 
     def _page_target(self, info):
         target = info["targetId"]
@@ -1279,12 +1280,12 @@ class HostBrowser:
             with suppress(BrowserError, OSError, TimeoutError):
                 await cdp.call("Page.screencastFrameAck", {"sessionId": frame}, session=session)
 
-    def _placed(self, member, task):
+    def _placed(self, member, task, attachment_scope=None):
         if not task.cancelled() and task.exception() is None and (path := task.result()) is not None:
-            self.placed.setdefault(member, []).append(path)
+            self.placed.setdefault((member, attachment_scope), []).append(path)
 
-    def take_downloads(self, member):
-        return self.placed.pop(member, [])
+    def take_downloads(self, member, attachment_scope=None):
+        return self.placed.pop((member, attachment_scope), [])
 
     def _place_download(self, guid, workspace, suggested):
         name = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "_", suggested)[:180].strip(" .")
@@ -1527,6 +1528,7 @@ class HostBrowser:
         previous = opener or self.selected(member)
         tab = Tab(secrets.token_urlsafe(18), target, session, member, workspace, conversation=conversation,
                   turn_id=opener.turn_id if opener else None, work=opener.work if opener else None,
+                  attachment_scope=opener.attachment_scope if opener else None,
                   finished=bool(opener and opener.finished), ready=False,
                   view_id=previous.view if previous else "", opener=opener)
         tab.cast = Screencast(self, tab)
