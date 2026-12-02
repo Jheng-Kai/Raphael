@@ -30,6 +30,8 @@ import { getLocale, onLocaleChange, t } from "../i18n";
 
 import { plainReplies } from "../../shared/anime";
 import * as api from "../api";
+import { testBuild } from "../build-kind";
+import { createContextMeter } from "../context-meter";
 import { createLinkPreviews, type LinkPreview } from "../link-previews";
 import { messagePlainText } from "../message-content";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "../reply-speech";
@@ -67,6 +69,8 @@ import { openPeerChat, type PeerChatView } from "../peer-chat";
 import { exchangeView } from "../exchange-line";
 import { dayLabel, describeError } from "../format";
 import { CHATGPT_USAGE_URL } from "../cli-brains";
+import { CLIS } from "../cli-list";
+import { subscriptionName } from "../usage-blocks";
 import { createCliSignin, signinRetry } from "../cli-signin";
 import { loadingHTML } from "../loading";
 import {
@@ -336,10 +340,11 @@ export function createAgent(app: AppContext, places?: {
   const quotaHost = document.createElement("div"); quotaHost.className = "quota-chips";
   quotaHost.hidden = true;
   const modelHost = document.createElement("div"); modelHost.className = "model-chips";
+  const contextMeter = testBuild() ? createContextMeter({ usageContext: id => api.usageContext(id) }) : null;
   let quotas: { provider: string; reset_at_ms: number | null }[] = [];
   let quotaTimer: ReturnType<typeof setTimeout> | undefined;
   let signinLost: { cli: CliBrainId; name: string; cause: "expired" | "signed_out" }[] = [];
-  const SIGNIN_KEYS: Record<CliBrainId, number> = { claude: -1, codex: -2, gemini: -3 };
+  const SIGNIN_KEYS = Object.fromEntries(CLIS.map((cli, index) => [cli.id, -1 - index])) as Record<CliBrainId, number>;
   const conversationId = (): number | undefined => chosenConversations.get(memberId());
   function statusConversationOpened(): void {
     if (!visible || roomPane.active || members.settings.isOpen() || pagesHost.shown()) return;
@@ -442,12 +447,11 @@ export function createAgent(app: AppContext, places?: {
   function drawQuotas(): void {
     clearTimeout(quotaTimer);
     const now = Date.now(); quotas = quotas.filter(q => q.reset_at_ms === null || q.reset_at_ms > now);
-    const names: Record<string, string> = { codex: "Codex", claude: "Claude", gemini: "Antigravity" };
-    const time = (ms: number): string => new Intl.DateTimeFormat(getLocale(), { hour: "numeric", minute: "2-digit" })
+    const time =(ms: number): string => new Intl.DateTimeFormat(getLocale(), { hour: "numeric", minute: "2-digit" })
       .formatToParts(new Date(ms)).map(part => part.type === "dayPeriod" ? `${part.value} ` : part.value).join("").trim();
     const newest = turns.find(turn => turn.id === latestAnsweredId()), mended = newest ? signinOf(newest)?.cli : undefined;
     const lost = signinLost.filter(item => item.cli !== mended);
-    patchHTML(quotaHost, quotas.map(q => `<span class="quota-chip" role="status">${ico("clock")}<span>${esc(t("chat.quota", { p0: names[q.provider] ?? q.provider }))}${q.reset_at_ms ? esc(t("chat.quotaReset", { p0: time(q.reset_at_ms) })) : ""}</span></span>`).join("") +
+    patchHTML(quotaHost, quotas.map(q => `<span class="quota-chip" role="status">${ico("clock")}<span>${esc(t("chat.quota", { p0: subscriptionName(q.provider) }))}${q.reset_at_ms ? esc(t("chat.quotaReset", { p0: time(q.reset_at_ms) })) : ""}</span></span>`).join("") +
       lost.map(signinChipHTML).join(""));
     quotaHost.hidden = quotas.length === 0 && lost.length === 0;
     if (quotaHost.hidden) quotaHost.remove();
@@ -866,6 +870,8 @@ export function createAgent(app: AppContext, places?: {
     if (backgroundSlot.parentElement !== home) home.prepend(backgroundSlot);
     if (composer.parentElement !== home) home.append(composer);
     if (!quotaHost.hidden && quotaHost.nextElementSibling !== composer) home.insertBefore(quotaHost, composer);
+    const meterBefore = quotaHost.parentElement === home ? quotaHost : composer;
+    if (contextMeter && contextMeter.el.nextElementSibling !== meterBefore) home.insertBefore(contextMeter.el, meterBefore);
     const asking = question !== null;
     const waitingTurn = newestMatch(turns, turn => turn.status === "confirm");
     const inline = asking && waitingTurn ? thread.querySelector<HTMLElement>(`[data-question-turn="${waitingTurn.id}"]`) : null;
@@ -1263,6 +1269,8 @@ export function createAgent(app: AppContext, places?: {
         pendingQuestions = { member, conversation: chosen, questions: history.pending_questions ?? [] };
         floatingQuestions.sync();
         drawComposer();
+        contextMeter?.read(roomPane.active ? undefined : chosen ?? conversationCache.get(member)?.find(item => item.is_default)?.id,
+          history.turns.map(turn => `${turn.id}:${turn.status}:${turn.steps?.length ?? 0}`).join(","));
       }
       got = history.turns.filter(turn => !turn.session_id || !retracted.has(turn.session_id));
     } catch (err) {
@@ -2601,7 +2609,7 @@ export function createAgent(app: AppContext, places?: {
       case "cli-signin-cancel":
       case "cli-install": {
         const turnId = Number(act.closest<HTMLElement>(".tn[data-id]")?.dataset.id), cli = act.dataset.cli as CliBrainId;
-        if (!Number.isSafeInteger(turnId) || !["claude", "codex", "gemini"].includes(cli)) break;
+        if (!Number.isSafeInteger(turnId) || !CLIS.some((known) => known.id === cli)) break;
         if (act.dataset.act === "cli-install") void signin.install(cli);
         else if (act.dataset.act === "cli-signin") void signin.start(turnId, cli);
         else void signin.cancel(turnId, cli);

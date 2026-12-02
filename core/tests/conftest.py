@@ -71,6 +71,14 @@ def private_default_cli_home(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_window_from_another_test(monkeypatch):
+    from raphael_core.brain import windows
+
+    monkeypatch.setattr(windows, "_reported", {}, raising=False)
+    monkeypatch.setattr(windows, "_catalog", None, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def memory_keyring():
     backend = MemoryKeyring()
     backend.restored_afterwards = keyring.get_keyring()

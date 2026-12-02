@@ -5,15 +5,12 @@ from collections.abc import Callable
 
 from ..brain.meter import Usage, billing_of
 from ..brain.spend import SpendTracker
+from ..brain.windows import known_window
 from ..worker.makeup import scaled
 
 logger = logging.getLogger(__name__)
 
 PURPOSE = "agent"
-
-
-def _unknown_window(model: str | None) -> int | None:
-    return None
 
 
 class Ledger:
@@ -28,7 +25,7 @@ class Ledger:
         self.conversation_id: int | None = None
         self.turn_id: int | None = None
         self.task_id: int | None = None
-        self.window_of: Callable[[str | None], int | None] = _unknown_window
+        self.window_of: Callable[[str | None], int | None] = known_window
         self._counted_requests: set[str] = set()
 
     def work(self) -> dict:

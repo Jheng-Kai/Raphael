@@ -47,6 +47,7 @@ from ..services.attachments import Attachment
 from ..services.file_reader import index_refusal, read_window, window_refusal
 from ..services.web import OFFSET_REFUSAL, read_offset
 from ..services.urls import SeenUrls
+from ..brain.windows import remember
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
 from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, ToolOutcome, result_text
 from ..worker.makeup import prompt_parts, text_parts
@@ -578,6 +579,7 @@ class TaskRun:
                 window = provider_window(error)
                 if window is not None and (self.context_window is None or window < self.context_window):
                     self.context_window = window
+                    remember(self.model, window)
                 raise stopped("failed", CONTEXT_OVERFLOW, window=window) from None
             logger.warning(
                 "The task's model failed: kind=%s status=%s", error.kind, error.status

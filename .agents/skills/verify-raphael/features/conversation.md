@@ -982,6 +982,10 @@ installed but not signed in has its credential stamp looked at every 3 s, and a 
 (R-CLI-SIGNIN-09, core tests; live: `codex logout`, then `codex login` in a terminal, with Settings open: 0.5 s on a Mac
 with Codex 0.167.0). An agy sign-in kept in agy's own file (`antigravity-oauth-token` under its Gemini folder) is not
 watched and, with a run's private `--gemini_dir`, reads 未登入 (unverified with a real sign-in).
+Cursor signs in with `cursor-agent login`, and whether it is signed in is what `cursor-agent status --format json` says,
+asked once per change of its `auth.json` stamp (R-CLI-CURSOR-02, core tests only, no scene; unverified with a real
+sign-in). GitHub Copilot signs in with `copilot login` and, having no status command, reads as signed in while its
+`config.json` is in its home, never read (R-CLI-COPILOT-02, core tests only, no scene; unverified with a real sign-in).
 While the window is open the reply says to finish there beside 「取消」; a window closed first says 「沒有完成登入」 and keeps
 the button; a finished sign-in says 「已登入，正在重新送出」 and sends the question again once (the reply's own 重新產生
 path), only while that reply is the newest answer. An API model's refused key shows the provider's 開啟設定 and no sign-in
@@ -1144,7 +1148,13 @@ one short opening, an answer that opens with the result and keeps to what the ow
 file or page, and a second message only for a separate question or exercise. Tests: `tests/agent/test_live_replies.py`.
 Antigravity's final reply uses the response step after the last tool, so the turn's aggregated
 result does not replay its progress. The offline protocol regression is in
-`core/tests/agent/test_cli_brains.py`.
+`core/tests/agent/test_cli_brains.py`. Cursor's answer is likewise the words after its last tool call; its partial
+words stream as deltas and each finished reply is one message (R-CLI-CURSOR-04, `core/tests/agent/test_cli_cursor.py`).
+A CLI that speaks the Agent Client Protocol is told the same way by one driver (`agent/cli/brains/acp.py`): the
+replies after its last call are the answer, and a loaded session's replayed history is not heard again
+(R-CLI-ACP-01, R-CLI-ACP-02, `core/tests/agent/test_cli_acp.py` against a scripted agent). GitHub Copilot is one
+(`agent/cli/brains/copilot.py`): its own home, every built-in tool excluded and only Raphael's servers allowed
+(R-CLI-COPILOT-01 to R-CLI-COPILOT-04, `core/tests/agent/test_cli_copilot.py`; unverified with a real signed-in run).
 Judge it from a real database by counts only, never text: messages per turn, the share of turns with
 three or more, and the share opening with process words, per brain family (Claude Code, Codex, API).
 
@@ -1951,7 +1961,7 @@ never a piece of a call); the call is never made, the model is asked again, and 
 the words said once, ending with the ellipsis mark, before the failure (`NarratedLoop._keep_cut`; `test_cut_stream.py`;
 the stored reply is `test_cut_reply_history.py`). One conformance suite
 (R-STREAM-04, `test_adapter_conformance.py`) plays the same conversation (words, one call, its result, the answer,
-usage with cache reads and writes) through every adapter at its HTTP or process boundary, the three CLI brains
+usage with cache reads and writes) through every adapter at its HTTP or process boundary, the four CLI brains
 through their real driver parsers, and compares the story and the counted use; Bedrock counts its cache reads and
 writes, and Antigravity's missing cache-write count is a strict expected failure. Core-only change: no visual scene.
 A conversation continued from Anthropic to the ChatGPT plan's Responses request (`test_anthropic_to_responses_normalizes_retained_items`)
@@ -2070,16 +2080,17 @@ wiring and recall order in `core/tests/agent/test_memory_turns.py`.
 ## A long job's context, inside one run
 
 API brains only: a turn and a background task keep every tool result while the
-provider's real usage stays under the trigger (at most 75% of the window, 50%
-from 512K, with room for a reply and the next ordinary tool result).
+provider's real usage stays under the trigger (75% of the window less the reply
+reserve, 50% from 512K, with room for a reply and the next ordinary tool result;
+the one rule of R-CONTEXT-07).
 With a known window, the worker checks each request, caps its reply to the space
 left, and reports the context limit when the input cannot fit. Dense JSON uses
 2.5 characters per token and 2% of the window covers remaining estimate error.
 Opaque native reasoning payloads count at six characters a token, the rate of
 encrypted text, since a continuation replays them as input. Continuations calculate
 reply room from provider usage and the estimated change since that request.
-With an unknown window, 32K guides compaction and the provider gets the usual
-reply budget (R-CONTEXT-01).
+With an unknown window, the one default (128K) guides compaction and the provider
+gets the usual reply budget (R-CONTEXT-01).
 Old read-only results can be shortened or deduplicated even when they contain
 structured task fields. The shortened result retains those fields and still
 marks failed and refused calls. On overflow, an unread read-only result keeps
@@ -2113,10 +2124,32 @@ continuations preserve the preceding prompt bytes through the last tool result
 (R-CACHE-03). When a checkpoint rewrites the history, older surviving rounds
 keep ordinary calls and results without native reasoning. Desktop runs carry
 both forms of native output and shorten earlier rounds only under context
-pressure, against the model's listed window (32K when unlisted). Anthropic budgets thinking in addition to its reply
+pressure, against the model's window from the live catalog (the one default when unlisted). Anthropic budgets thinking in addition to its reply
 within the available window (R-CONTEXT-04). The ChatGPT plan's stream contracts
 are in `core/tests/brain/test_chatgpt.py`. Provider acceptance requires a real
 long round.
+
+## One window and one compaction rule (R-CONTEXT-07)
+
+`core/src/raphael_core/brain/windows.py` gives every brain its window, API model and coding CLI alike:
+`known_window` is a window reported for that model id (a CLI's `context_window` in its usage event, kept by
+`remember`; an overflow error that names the window, from `agent/narration.py` and `background/run.py`), then the
+live catalog the app registers at start (`use_catalog(Brain.known_models)` in `app.py`: the OpenRouter list and each
+provider's model list, the built-in table without it), else nothing; `effective_window` adds the one default of
+128K. 128K is the smallest window of today's mainstream hosted models, a smaller model names its window in its
+overflow error and is remembered from then on, and the owner's 24K fold cap keeps the conversation history small
+either way. No CLI or vendor has a number of its own. `threshold_tokens` (75% of the window less `reply_reserve`,
+50% from 512K) starts the conversation fold (`memory/conversation.py`, under the owner's
+`memory_threshold_tokens_cap`), the in-turn `ContextKeeper` (`worker/context.py`, also bounded by the input limit
+less the next result) and the CLI session reset (`agent/cli/context.py` `should_compact`), all in tokens from
+`memory/terms.estimate_tokens`. `fresh_budget` gives a fresh CLI prompt that threshold less the system prompt for its
+mandatory part and half of that for the whole message. The summariser, rooms, a memory pass, background tasks,
+desktop runs and the `Ledger` (usage records) ask the same functions. `CliBrains._one` puts a reported window on its
+model row as `context_length`, and `cliModels` (`app/src/main/cli-brains.ts`) keeps it so the chooser shows it
+(`400K`). A session saved before this change counted its estimate in bytes, so it may renew once early.
+Contracts: `core/tests/brain/test_windows.py`, `core/tests/agent/test_cli_context.py`,
+`core/tests/computer/test_cache_session.py`, `core/tests/memory/test_length_is_no_error.py`,
+`app/src/main/cli-brains.test.ts`, `app/src/main/model-picker-cli.test.ts`.
 
 ## The one conversation and scroll fade
 
@@ -2571,7 +2604,7 @@ alone outgrow the window; the rest is filled with memory and team sections, the 
 then recent turns, newest first. Covered offline by `core/tests/agent/test_cli_context.py`.
 
 R-CLI-13: a native CLI brain (Claude Code, Codex, Antigravity) of a member with a chosen project starts in it (Codex's thread is told
-it), keeping its private state in the member's private workspace. Core only (no screen changes): `core/tests/agent/test_cli_project_cwd.py`.
+it, and Cursor and GitHub Copilot are told it in the `AGENTS.md` of their private workspace), keeping its private state in the member's private workspace. Core only (no screen changes): `core/tests/agent/test_cli_project_cwd.py`.
 
 R-CLI-11: a subscription CLI waits for one call to our MCP tools as long as the loop gives a call in flight (2 hours:
 Claude Code `MCP_TOOL_TIMEOUT`, Codex `tool_timeout_sec`), not the vendors' 60 s, and each MCP call is recorded under the
@@ -3818,8 +3851,8 @@ Window: conversation.ts visibleTurn shows a turn that only carries pairings or t
 
 ## Memory standard (core)
 
-R-MEM-01..04 / R-OWNER-02: compression uses the model's effective input window, 75% below
-512K and 50% otherwise, with its 64K floor/85% rule. Owner-only settings:
+R-MEM-01..04 / R-OWNER-02: compression folds at the one threshold of R-CONTEXT-07, 75% of the
+window less the reply reserve below 512K and 50% otherwise. Owner-only settings:
 memory_threshold_tokens_cap=24000 (0 disables the cap), memory_max_unused_days=90
 (0 disables unused-entry expiry). The first three messages are protected by retaining
 the first two complete turns; retain the latest 20 messages and a 20% token tail,

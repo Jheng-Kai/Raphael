@@ -58,7 +58,7 @@ No screen changes.
 Without these a long meeting fails for length again and again and nothing stops it. R-ROOM-10 to R-ROOM-13, R-MEM-11. No screen changes: the one new line is the existing close-out
 bubble (`kind: wrapup`) in the chief's name, the only words a failure puts in the room.
 
-- What a reply is given of the discussion follows the model's window (`fresh_budget`) as well as `ROOM_CONTEXT_CHARS`.
+- What a reply is given of the discussion follows the model's window (`fresh_budget` of `effective_window`, R-CONTEXT-07) as well as `ROOM_CONTEXT_CHARS`.
   A message that must be there and alone outgrows the window is left out and says how long it was.
 - `RoomExchanges.breaker` reads the thread's replies since the owner last wrote: 3 failures in a row of one cause
   (overflow, provider, refused hand-offs) stop the room (`reason: circuit_open`) and `RoomsService._breaker_notice`
@@ -106,7 +106,9 @@ Unknown tools, callback recursion and wrong server namespaces are denied. Native
 actions remain denied in speech, including bypass mode, with guidance to hand off private work.
 Private/background tool execution still uses exact owner cards and existing protected-data rules.
 Codex uses its native permission callback; Antigravity permits only configured MCP servers in
-print mode. Neither is offered Claude's approve tool; both keep the same room/private scope.
+print mode, Cursor only `Mcp(<server>:*)` for them in its own `cli-config.json` (R-CLI-CURSOR-03), and an ACP agent
+such as GitHub Copilot only a permission request titled as one of their tools (R-CLI-ACP-01, R-CLI-COPILOT-03). None is offered
+Claude's approve tool; all keep the same room/private scope.
 
 CLI termination with observed missing-tool or tool-error evidence is tool_broken with a fixed,
 localized explanation and bounded redacted private details, rather than a no-response retry.
@@ -114,7 +116,7 @@ Bare EOF remains cli_stopped; explicit provider/auth/quota/refusal/network failu
 classification. No new RPC, worker, model, schema or approval engine is introduced.
 
 Offline coverage: core/tests/background/test_room_cli.py (real room, authenticated MCP,
-three CLI brains, owner approve/deny and a synthetic Claude subprocess checking the actual
+four CLI brains, owner approve/deny and a synthetic Claude subprocess checking the actual
 permission-prompt flag), core/tests/agent/test_cli_failure_detail.py and existing CLI/security
 consumers. Report: app/.look/briefs/room-cli-approve-report.md. Synthetic CLI/MCP evidence does
 not establish installed Claude Code, native window or live/provider acceptance.

@@ -23,10 +23,13 @@ from ..answers import MESSAGE_RULES, message_parts, parse_reply, public_reply, p
 from ..conversations import Conversations
 from ..failure import AgentFailure
 from ..mcp_server import RaphaelMcp
-from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, claude_code_rows, codex as codex_usage, antigravity as antigravity_usage, less, most, price_weight, spread
+from ...brain.clis import CLI
+from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, claude_code_rows, less, most, price_weight, spread
 from ...worker.makeup import prompt_parts
 from ...brain.reasoning import split_notes, split_reasoning
 from ...brain.textnorm import public_line
+from ...brain.windows import known_window, remember
+from ...memory.terms import estimate_tokens
 from ...conversation_language import in_language
 from ...ui_languages import LANGUAGE_NAMES, fixed_language
 from ..narration import CLI_PROGRESS_RULES
@@ -35,8 +38,8 @@ from ..persona import phrase
 from ..policy import CONFIRM_TIMEOUT_S, EXPIRED_NOTE
 from .discovery import NAMES, brain_ref, brain_effort
 from .drivers import Driver
-from .context import (KNOWN_CONTEXT_TOKENS, context_tokens, fresh_user, line_hashes, resumed_user,
-                      should_compact)
+from .brains import BRAINS
+from .context import context_tokens, fresh_user, line_hashes, resumed_user, should_compact
 from .process import secure_directory
 from .native_diagnostics import capture as native_capture
 from . import records
@@ -809,11 +812,6 @@ class CliLoop:
         request = "\n\n".join([base, *owner_messages])
         return request + "\n\n" + RECOVER + "\n" + self._recovery_block()
 
-    def _known_window(self):
-        reported = getattr(self.brains, "context_windows", None)
-        return ((reported.get(self.model.partition("?")[0]) if isinstance(reported, dict) else None)
-                or KNOWN_CONTEXT_TOKENS.get((brain_ref(self.model) or ("",))[0]))
-
     def _fresh_user(self):
         window = next((value for value in (self._usage.get("context_window"), self._context_state.get("window"), self._context_window)
                        if type(value) is int and value > 0), None)
@@ -823,7 +821,7 @@ class CliLoop:
             RECOVER, self._recovery_block(8000), turns=self.context_turns,
             summary=self.context_summary, sections=self.context_sections,
             owner_words=self.context_owner_words, current_user=self.resume_user,
-            window=window, reserve=len(self.system.encode("utf-8")))
+            window=window, reserve=estimate_tokens(self.system))
         self._fresh_sections = {name: text for name, text in self.context_sections.items() if text and text in user}
         return user
 
@@ -840,7 +838,7 @@ class CliLoop:
         state = {"turn": max([self.turn_id or 0, *(identifier for identifier, _ in self.context_turns)]),
                  "sections": {name: line_hashes(text) for name, text in getattr(self, "_fresh_sections", self.context_sections).items()},
                  "tokens": context_tokens(self._usage),
-                 "estimated_tokens": self._context_state.get("estimated_tokens", 0) + len(self._submitted_user.encode("utf-8")),
+                 "estimated_tokens": self._context_state.get("estimated_tokens", 0) + estimate_tokens(self._submitted_user),
                  "window": self._usage.get("context_window") or self._context_state.get("window") or self._context_window}
         if marks := self._usage_marks.get(self._session) or self._context_state.get("model_usage"):
             state["model_usage"] = marks
@@ -901,8 +899,7 @@ class CliLoop:
 
     async def _run(self):
         name, model = brain_ref(self.model)
-        if name == "gemini" and model and hasattr(self.brains, "antigravity_model"):
-            model = self.brains.antigravity_model(self.model)
+        model = BRAINS[name].model(self.brains, self.model, model)
         try:
             command = self.brains.command(name)
         except OSError:
@@ -919,7 +916,7 @@ class CliLoop:
             try:
                 workspace_root = records.workspace_root(self.brains.home)
                 member_root = workspace_root / str(self.member_id)
-                workspace = member_root / name if name == "claude" else member_root / str(self.conversation_id) / name
+                workspace = BRAINS[name].workspace(member_root, self.conversation_id)
                 workspace.mkdir(parents=True, exist_ok=True)
                 await secure_directory(workspace)
                 self._project = getattr(self.brains, "work_folder", lambda member: None)(self.member_id)
@@ -938,7 +935,7 @@ class CliLoop:
                                                      summary=self.context_summary, summary_through_turn_id=self.context_summary_through)
                     self._submitted_user = self.user
                     self._turn_user = self.user
-                    self._context_window = self._context_window or self._known_window()
+                    self._context_window = self._context_window or known_window(self.model)
                     if should_compact(self._context_state, self.system, self.user, window=self._context_window):
                         self._forget_session()
                         self._session = None
@@ -1089,7 +1086,7 @@ class CliLoop:
         sent = [{"role": "system", "content": self.system}, {"role": "user", "content": self._submitted_user},
                 *(message for message in self.tool_messages if message.get("role") in ("assistant", "tool"))]
         return prompt_parts(sent, self.tools, sections={"memory": self.context_sections.get("Memory", "")},
-                            connected=self.connected(), harness=True, earlier=earlier // 4 if type(earlier) is int else 0)
+                            connected=self.connected(), harness=True, earlier=earlier if type(earlier) is int else 0)
 
     def _heard_request(self, data):
         key = data.get("id") if isinstance(data, dict) else None
@@ -1118,14 +1115,7 @@ class CliLoop:
     def _meter(self, name, *, resumed, ms):
         usage = self._usage if isinstance(self._usage, dict) else {}
         main = self.answered_by
-        if name == "claude":
-            rows = self._claude_rows(usage, main, resumed=resumed)
-        elif not usage or self._attempt_requests:
-            rows = []
-        elif name == "codex":
-            rows = [(main, Usage.from_dict(usage.get("meter")) or codex_usage(usage), {"grain": "turn"})]
-        else:
-            rows = [(main, antigravity_usage(usage), {"grain": "turn", "window": self._context_window})]
+        rows = BRAINS[name].meter(self, usage, main, resumed=resumed)
         rows = sorted(((model, row, fields) for model, row, fields in rows if row), key=lambda item: item[0] == main)
         for index, (model, row, fields) in enumerate(rows):
             self.ledger.add(model=model, cost_usd=0, usage=row, ms=ms if index == len(rows) - 1 else 0, **fields)
@@ -1176,7 +1166,7 @@ class CliLoop:
             **({"job": "subagent"} if entry["sidechain"] else {})}) for key, entry in heard] + rest
 
     async def _native_images(self, name):
-        if name not in ("codex", "claude"):
+        if not CLI[name].images:
             return ()
         if self._frames is None:
             videos = [attachment for attachment in self.attachments if is_video(attachment)]
@@ -1285,11 +1275,8 @@ class CliLoop:
                     self._heard_request(event.data)
                 elif event.kind == "usage":
                     self._usage = event.data
-                    window = event.data.get("context_window") if isinstance(event.data, dict) else None
-                    reported = getattr(self.brains, "context_windows", None)
-                    if isinstance(reported, dict) and type(window) is int and window > 0:
-                        reported[self.model.partition("?")[0]] = window
-                    if name in ("codex", "gemini") and isinstance(event.data, dict):
+                    remember(self.model, event.data.get("context_window") if isinstance(event.data, dict) else None)
+                    if isinstance(event.data, dict):
                         self._cli_request(event.data)
                 elif event.kind == "tool_end":
                     steps.end(event.data)

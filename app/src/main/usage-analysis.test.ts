@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { setLocale } from "./i18n";
 import { bindUsageReadings, createUsageAnalysis, dayAt, readingAt, scaleTop, seriesLabel, usageAnalysisHTML, type UsageAnalysisView } from "./usage-analysis";
-import type { UsageAnalytics, UsageBreakdown } from "./usage-analytics-types";
+import type { SpendByPart, UsageAnalytics, UsageBreakdown } from "./usage-analytics-types";
 
 afterEach(() => { document.body.replaceChildren(); setLocale("zh-TW"); });
 
@@ -266,6 +266,48 @@ describe("a period with nothing in it", () => {
     const failed = draw({ data: "failed" });
     expect(texts(failed, ".ua-line")).toEqual(["讀不到這段時間的紀錄，等一下再打開看看。"]);
     expect(failed.querySelectorAll("[data-ua-range]")).toHaveLength(2);
+  });
+});
+
+describe("花費去向", () => {
+  const part = (p: SpendByPart["parts"][number]["part"], name: string | null, tokens: number, cost: number) => ({ part: p, name, tokens, cost_usd: cost, reported_cost_usd: 0 });
+  const PARTS: SpendByPart = { range: "7d", parts: [
+    part("messages", null, 120000, 0.6), part("tool_results", "web_search", 40000, 0.2), part("system", null, 30000, 0.15),
+    part("tools", "builtin", 20000, 0.1), part("tools", "connected", 8000, 0.04), part("output", null, 2000, 0.03),
+    part("skills", null, 1500, 0.02), part("memory", null, 1200, 0.012), part("harness", null, 900, 0.01),
+    part("tool_results", "other", 800, 0.008), part("unknown", null, 700, 0.007), part("tool_results", "vm_exec", 600, 0.006),
+    part("tool_results", "file_read", 0, 0),
+  ] };
+
+  test("a row per part in words with its tokens and cost, the costliest first, ten rows and then 其他 for the rest", () => {
+    const host = draw({ parts: PARTS });
+    expect(host.querySelector("[data-ua-section=parts] h2")!.textContent).toBe("花費去向");
+    expect(texts(host, ".ua-parts thead th")).toEqual(["部分", "Tokens", "花費"]);
+    expect([...host.querySelectorAll(".ua-parts tbody tr")].map((row) => texts(row, "th, td"))).toEqual([
+      ["對話內容", "120,000", "US$0.60"], ["工具結果：web_search", "40,000", "US$0.20"], ["系統提示", "30,000", "US$0.15"],
+      ["內建工具定義", "20,000", "US$0.10"], ["連接的工具定義", "8,000", "US$0.04"], ["輸出", "2,000", "US$0.03"],
+      ["技能", "1,500", "US$0.02"], ["記憶", "1,200", "US$0.01"], ["CLI 自帶內容", "900", "US$0.01"],
+      ["工具結果：其他", "800", "US$0.0080"], ["其他", "1,300", "US$0.01"],
+    ]);
+  });
+
+  test("nothing spent, a reading still out and one that failed each say so in one quiet line, and with no reader of parts there is no section", () => {
+    expect(texts(draw({ parts: { range: "7d", parts: [] } }), "[data-ua-section=parts] .ua-line")).toEqual(["這段時間沒有花費。"]);
+    expect(texts(draw({ parts: null }), "[data-ua-section=parts] .ua-line")).toEqual(["正在載入用量…"]);
+    expect(texts(draw({ parts: "failed" }), "[data-ua-section=parts] .ua-line")).toEqual(["讀不到這段時間的紀錄，等一下再打開看看。"]);
+    expect(draw().querySelector("[data-ua-section=parts]")).toBeNull();
+  });
+
+  test("the tab reads where the spend went with its period, and keeps the last reading when the next one fails", async () => {
+    const usageByTool = vi.fn().mockResolvedValueOnce(PARTS).mockRejectedValueOnce(new Error("offline"));
+    const tab = createUsageAnalysis({ api: { usageAnalytics: vi.fn().mockResolvedValue(WEEK), usageByTool }, redraw: vi.fn() });
+    expect(tab.view().parts).toBeNull();
+    await tab.load();
+    expect(usageByTool).toHaveBeenLastCalledWith("7d");
+    expect(tab.view().parts).toBe(PARTS);
+    await tab.load();
+    expect(tab.view().parts).toBe(PARTS);
+    expect(createUsageAnalysis({ api: { usageAnalytics: vi.fn() }, redraw: vi.fn() }).view()).not.toHaveProperty("parts");
   });
 });
 

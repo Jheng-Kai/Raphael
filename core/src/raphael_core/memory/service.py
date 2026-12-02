@@ -459,8 +459,6 @@ class MemoryService(Growth):
     def configure_conversation(self, conversation):
         conversation.threshold_cap = self._settings.get("memory_threshold_tokens_cap")
         conversation.summary_model = self.summary_model
-        from ..brain.windows import window_of
-        conversation.summary_window = window_of
 
     def may_spend(self, member_id: int = 0) -> bool:
         try:
@@ -703,10 +701,10 @@ class MemoryService(Growth):
         from .reflection import readable_turns
         steps = self._history.steps([turn.id for turn in turns if turn.id is not None])
         outside = {turn.id for turn in turns if tainted_turn(turn, steps.get(turn.id, ()))}
-        from ..brain.windows import window_of
+        from ..brain.windows import effective_window
         from .reflection import reflection_limit
         turns = readable_turns(self._today(), own, self.shared, turns, outside, self._name_of(member_id),
-                               limit=reflection_limit(window_of(self._model(member_id))))
+                               limit=reflection_limit(effective_window(self._model(member_id))))
         source_ids = [turn.id for turn in turns]
         sources = self._history.get_many(source_ids)
         versions = self._history.version_counts(source_ids)

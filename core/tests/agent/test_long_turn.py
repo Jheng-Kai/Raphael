@@ -87,10 +87,12 @@ async def test_a_turn_is_kept_inside_the_window_the_catalog_gives_its_model(make
     from dataclasses import replace
 
     from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, TextCompletion
+    from raphael_core.brain.windows import use_catalog
     from .test_plugin_model import llm
 
     entry = replace(llm("openai/small"), context_length=24_000)
     rig = make_rig(models=lambda: [entry])
+    use_catalog(lambda: [entry])
     rig.settings.set("agent_model", entry.id)
     client.decisions.append(decision("answer"))
     checkpoint = "## Goal\nThe time.\n## Completed actions\n1. READ the time — ten o'clock"

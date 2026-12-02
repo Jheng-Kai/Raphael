@@ -6,12 +6,9 @@ import { providerMark } from "./provider-marks";
 import { confirmDelete, openDialog } from "./member-dialogs";
 import type { CatalogModel, ChatGptStatus, CliBrain, CliBrainId, MainEvent } from "./types";
 import { btn, esc, iconButton } from "./ui";
+import { CLIS } from "./cli-list";
 
-export const CLIS = [
-  { id: "claude", name: "Claude Code", mark: "anthropic", install: "https://code.claude.com/docs/en/setup" },
-  { id: "codex", name: "Codex", mark: "openai", install: "https://developers.openai.com/codex/cli/" },
-  { id: "gemini", name: "Antigravity", mark: "google", install: "https://antigravity.google/download" },
-] as const;
+export { CLIS };
 export interface CliBrainsView {
   clis: readonly CliBrain[];
   state: "loading" | "ready" | "failed";
@@ -42,12 +39,13 @@ export function cliBrainLine(ref: string): string {
 }
 export function cliModels(clis: readonly CliBrain[], availableOnly = true): CatalogModel[] {
   return clis.filter((c) => !availableOnly || c.available).flatMap((c) => {
+    const known = CLIS.find((cli) => cli.id === c.id)!;
     const models = c.models.filter((m) => m.id !== `cli:${c.id}`).map((m) => ({ ...m, id: m.id.startsWith(`cli:${c.id}:`) ? m.id : `cli:${c.id}:${m.id}` }));
     return models.map((m) => ({
-      ...m, provider: m.provider ?? { claude: "Anthropic", codex: "OpenAI", gemini: "Google" }[c.id],
-      provider_id: `cli:${c.id}`, provider_name: `${CLIS.find((known) => known.id === c.id)!.name} ${t("brains.subscription")}`,
+      ...m, provider: m.provider ?? known.maker,
+      provider_id: `cli:${c.id}`, provider_name: `${known.name} ${t("brains.subscription")}`,
       input_per_mtok: null, output_per_mtok: null, per_minute: null, free: false, variable_price: false,
-      context_length: null, created_at_ms: null, capabilities: {}, input_modalities: ["text"], roles: { answer: { usable: true, reason: null } },
+      context_length: m.context_length ?? null, created_at_ms: null, capabilities: {}, input_modalities: ["text"], roles: { answer: { usable: true, reason: null } },
     }));
   });
 }

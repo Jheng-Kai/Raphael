@@ -85,6 +85,7 @@ import {
   SIZES,
   type SettingsView,
   type UsageTab,
+  shownUsageTab,
   limitOf,
   UI_LANGUAGES,
   languagesOf,
@@ -251,7 +252,7 @@ export function createSettings(app: AppContext): SettingsPage {
   const cliBrains = createCliBrains({ visible: () => visible, redraw: () => render() });
   const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render() });
   const analysis = createUsageAnalysis({
-    api: { usageAnalytics: (range) => api.usageAnalytics(range), membersList: () => api.membersList(getLocale()) },
+    api: { usageAnalytics: (range) => api.usageAnalytics(range), usageByTool: (range) => api.usageByTool(range), membersList: () => api.membersList(getLocale()) },
     redraw: () => { if (visible && pane === "usage" && usageTab === "analysis") render(); },
   });
   bindUsageReadings(el);
@@ -471,7 +472,7 @@ export function createSettings(app: AppContext): SettingsPage {
     closeMenu();
     if (pane === "safety" && canonicalPane(next) !== pane && vault.dirty()) { vault.leave(() => openPane(next, tab)); return; }
     if (canonicalPane(next) !== pane) clearLayerForward();
-    if (tab) usageTab = tab;
+    if (tab) usageTab = shownUsageTab(tab);
     else if (canonicalPane(next) === "usage" && canonicalPane(next) !== pane) usageTab = "overview";
     pane = canonicalPane(next);
     if (pane === "about") void checkUpdate();
@@ -494,7 +495,8 @@ export function createSettings(app: AppContext): SettingsPage {
     replay(body, "pane-in");
   }
 
-  function switchUsageTab(next: UsageTab): void {
+  function switchUsageTab(wanted: UsageTab): void {
+    const next = shownUsageTab(wanted);
     if (next === usageTab) return;
     clearLayerForward();
     closeMenu();

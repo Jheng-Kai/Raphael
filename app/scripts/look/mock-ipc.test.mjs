@@ -252,6 +252,13 @@ describe("shared look IPC boundary", () => {
     expect([week.days.length, month.days.length, week.days.at(-1), month.members.length]).toEqual([7, 30, "2026-10-24", 6]);
     expect(week.cost_by.purpose.series.map(series => series.key)).toEqual(["agent", "memory", "cleanup", "stt", "image", "__other__"]);
     expect(week.cost_by.purpose.series.every(series => series.values.length === 7)).toBe(true);
+    const parts = await call("usage.by_tool", { range: "7d" });
+    expect(parts.parts.map(part => part.part)).toContain("tool_results");
+    expect(parts.parts.every(part => part.tokens > 0 && part.cost_usd > 0)).toBe(true);
+    const context = await call("usage.context", { conversation_id: 80 });
+    expect([context.conversation_id, context.request.prompt, context.request.input + context.request.cache_read]).toEqual([80, 61800, 61800]);
+    const { estimated, tools, tool_results, ...rest } = context.request.makeup;
+    expect([estimated, Object.values(rest).reduce((a, b) => a + b, 0) + tools.builtin + tools.connected + Object.values(tool_results).reduce((a, b) => a + b, 0)]).toEqual([true, 61800]);
     for (const retired of ["usage.runs", "usage.export"]) await expect(call(retired, { range: "month" })).rejects.toThrow(`Unmocked IPC: ${retired}`);
     state.errors.length = 0;
   });
@@ -261,6 +268,8 @@ describe("shared look IPC boundary", () => {
     const call = (method, params = {}) => target.__TAURI_INTERNALS__.invoke("core_call", { method, params });
     expect((await call("usage.allowances")).brains).toEqual([]);
     expect((await call("status.get")).spend.month_usd).toBe(0);
+    expect((await call("usage.by_tool", { range: "7d" })).parts).toEqual([]);
+    expect((await call("usage.context", { conversation_id: 80 })).request).toBeNull();
   });
   it.each([undefined, -1])("rejects an approval without an explicit existing source turn (%s)", turn_id => {
     const data = structuredClone(fixture);

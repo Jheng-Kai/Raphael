@@ -288,7 +288,7 @@ describe("a reply that failed for want of its subscription CLI's sign-in (R-CLI-
 
   test("a CLI that is not installed offers its install guide, for whichever CLI it is", () => {
     setLocale("zh-TW");
-    for (const cli of ["claude", "codex", "gemini"]) {
+    for (const cli of ["claude", "codex", "gemini", "cursor", "copilot"]) {
       const root = html({ ...failed("not_installed"), failure: { kind: "unknown", provider: `cli:${cli}`, resets_at: null, cause: "not_installed" } });
       expect(button(root).map(b => [b.textContent, b.dataset.act, b.dataset.cli])).toEqual([[t("brains.install"), "cli-install", cli]]);
     }

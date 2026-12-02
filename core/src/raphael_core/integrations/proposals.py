@@ -65,7 +65,9 @@ class ConnectionProposals:
             raw[field] = [{"name": name, "value": "validation-only"} for name in names]
         try:
             new = parse_new_server(raw, [s.name for s in self.hub._config.servers() if s is not old])
-        except (ValueError, TypeError):
+        except ValueError as error:
+            raise invalid_params(str(error)) from None
+        except TypeError:
             raise invalid_params("Invalid MCP configuration") from None
         config = new.config
         public = {"name": config.name, "transport": config.transport, "command": config.command,

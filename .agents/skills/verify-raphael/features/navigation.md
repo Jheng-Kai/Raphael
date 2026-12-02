@@ -104,7 +104,7 @@ Mouse Back (XButton1), Mouse Forward (XButton2), left Alt+Left/Right and Command
 | Calendar / Automations | Previous place. Day, week and month, date and mini calendar, and filter controls stay within Calendar. | Next place. |
 | Dictation | Previous place. Overview, History and Dictionary are sibling tabs. A date filter, search or pagination does not add a stop. | Next place, with the current Dictation tab. |
 | Settings | Close Settings over the current place from General, Models, Usage, Tools, Team skills, Dictation, Safety or About. | Reopen the selected Settings section. |
-| Settings ? Usage / Overview / Analysis, period and chart controls | Close Settings. The usage tabs and filters stay within the section. | Reopen Settings on the selected Usage tab. |
+| Settings ? Usage / Overview / Analysis (Analysis in a test build only), period and chart controls | Close Settings. The usage tabs and filters stay within the section. | Reopen Settings on the selected Usage tab. |
 | Connect apps / Connectors / categories, search, recommendations | Close Connectors over the same place. | Reopen its list and selected category. |
 | Connectors ? Connected apps ? app or server, including Slack; tools and audit disclosures | Return to the list that opened the app or server. From Connected apps return to Connectors. Disclosures stay within the app page. | Open the list or app or server that Back left. |
 | Connectors ? Add or edit server; Composio key | A clean editor returns to its source page or list. An unsaved or busy editor keeps its input. | Reopen the editor after a clean exit. |

@@ -18,9 +18,8 @@ logger = logging.getLogger(__name__)
 
 CONTEXT_OVERFLOW = "context_overflow"
 
-DEFAULT_WINDOW = 32_000
+DEFAULT_WINDOW = 128_000
 REPLY_TOKENS = 8192
-OUTPUT_RESERVE = 4_000
 LARGE_WINDOW = 512_000
 SHARE_OF_WINDOW, SHARE_OF_LARGE_WINDOW = 0.75, 0.50
 KEEP_SHARE = 0.5
@@ -293,6 +292,13 @@ def total_tokens(messages: Sequence[dict[str, Any]]) -> int:
 
 def reply_reserve(window: int) -> int:
     return max(MIN_OUTPUT, min(REPLY_TOKENS, window // 4))
+
+
+def threshold_tokens(window: int | None, cap: int = 0) -> int:
+    window = window if type(window) is int and window > 0 else DEFAULT_WINDOW
+    share = SHARE_OF_LARGE_WINDOW if window >= LARGE_WINDOW else SHARE_OF_WINDOW
+    trigger = max(1, int((window - reply_reserve(window)) * share))
+    return min(trigger, cap) if type(cap) is int and cap > 0 else trigger
 
 
 def window_margin(window: int) -> int:
@@ -820,10 +826,8 @@ class ContextKeeper:
 
     @property
     def trigger(self) -> int:
-        room = self.window - min(OUTPUT_RESERVE, self.window // 8)
-        share = SHARE_OF_LARGE_WINDOW if self.window >= LARGE_WINDOW else SHARE_OF_WINDOW
         next_result = window_margin(self.window) + math.ceil(self.result_limit("") / 4)
-        return max(1, min(int(room * share), self.input_limit - next_result))
+        return max(1, min(threshold_tokens(self.window), self.input_limit - next_result))
 
     @property
     def input_limit(self) -> int:
@@ -891,8 +895,9 @@ class ContextKeeper:
         if isinstance(window, int) and window > 0 and (self.known_window is None or window < self.known_window):
             self.known_window = window
         before = total_tokens(messages)
+        fitted = min(1.0, before / self.trigger)
         while self._overflows < len(OVERFLOW_SHARES):
-            share = OVERFLOW_SHARES[self._overflows]
+            share = OVERFLOW_SHARES[self._overflows] * fitted
             self._overflows += 1
             shorten_results(messages, _tail_start(messages, self._room(self.trigger * KEEP_SHARE * share)))
             await self._fold(messages, self._room(self.tail * share), force=True)

@@ -1,4 +1,5 @@
 import { tourEn } from "./tour-catalogs";
+import { analysisEn } from "./analysis-catalogs";
 import { navEn } from "./nav-catalogs";
 import { homeEn } from "./home-catalogs";
 import { reviewEn } from "./review-catalogs";
@@ -2134,4 +2135,5 @@ export const en = {
   "usage.weeklyOpus": "Weekly limit · Opus",
   "usage.weeklySonnet": "Weekly limit · Sonnet",
   ...tourEn,
+  ...analysisEn,
 } satisfies Messages;

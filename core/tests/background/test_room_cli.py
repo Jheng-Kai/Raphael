@@ -362,7 +362,7 @@ async def test_cli_speech_rejects_native_permission_even_with_full_permission(ma
     assert not rig.service.waiting_questions()
 
 
-@pytest.mark.parametrize('brain', ['claude', 'codex', 'gemini'])
+@pytest.mark.parametrize('brain', ['claude', 'codex', 'gemini', 'cursor'])
 async def test_room_cli_board_and_permission_callback_share_the_actual_mcp_surface(meeting, monkeypatch, tmp_path, brain):
     rig, members, rooms, room, alice = meeting
     members.store.update_member(alice.id, model='cli:' + brain)
@@ -511,9 +511,10 @@ print(json.dumps({'type':'result', 'subtype':'success', 'session_id':'synthetic-
     assert not rig.service.waiting_questions() and not rig.client.chat_calls
 
 
-@pytest.mark.parametrize("brain", ["claude", "codex", "gemini"])
+@pytest.mark.parametrize("brain", ["claude", "codex", "gemini", "cursor"])
 async def test_long_cli_room_keeps_answering_with_whole_recent_messages(meeting, monkeypatch, tmp_path, brain):
-    from raphael_core.agent.cli.context import fresh_budget, window_of
+    from raphael_core.brain.windows import effective_window, fresh_budget
+    from raphael_core.memory.terms import estimate_tokens
     rig, members, rooms, room, alice = meeting
     members.store.update_member(alice.id, model="cli:" + brain)
     rig.service.use_cli(Brains(tmp_path))
@@ -530,7 +531,7 @@ async def test_long_cli_room_keeps_answering_with_whole_recent_messages(meeting,
     async def run(driver, **kwargs):
         prompts.append(kwargs["user"])
         fresh = kwargs["fresh_context"]()
-        assert len(fresh.encode("utf-8")) <= fresh_budget(window_of("cli:" + brain), len(kwargs["system"].encode("utf-8")))[1]
+        assert estimate_tokens(fresh) <= fresh_budget(effective_window("cli:" + brain), estimate_tokens(kwargs["system"]))[1]
         for index, text in enumerate(old):
             assert (f"SYNTHETIC-{index}-START" in fresh) == (f' END-{index}"' in fresh)
         yield Event("final", "The next step is documented.")
@@ -551,12 +552,12 @@ async def test_long_cli_room_keeps_answering_with_whole_recent_messages(meeting,
 
 
 async def test_one_oversized_room_message_is_left_out_and_the_reply_still_goes_on(meeting, monkeypatch, tmp_path):
-    from raphael_core.agent.cli.context import CONTEXT_HEADROOM, KNOWN_CONTEXT_TOKENS
+    from raphael_core.brain.windows import effective_window, threshold_tokens
     rig, members, rooms, room, alice = meeting
     members.store.update_member(alice.id, model="cli:claude")
     rig.service.use_cli(Brains(tmp_path))
     played = scripted_cli(monkeypatch, [Event("final", "The smaller request works.")])
-    oversized = "oversized " * (int(KNOWN_CONTEXT_TOKENS["claude"] * CONTEXT_HEADROOM) // len("oversized ") + 1)
+    oversized = "oversized " * (threshold_tokens(effective_window("cli:claude")) // len("oversized ") + 1)
     with rig.conn:
         source = rig.conn.execute("INSERT INTO room_messages(room_id,member_id,text,created) VALUES (?,NULL,?,1)",
                                   (room["id"], "@Alice " + oversized)).lastrowid
