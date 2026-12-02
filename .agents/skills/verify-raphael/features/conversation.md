@@ -3030,7 +3030,7 @@ task takes it), a quick question and a messaging app's message as much as a type
 while an owner loop runs or waits on a card, or a background task of that conversation runs or waits. When a turn
 starts, `_take_queued` hands it the text messages queued behind its request, in order, up to the first one with files.
 Files and order (R-QUEUE-08): a message with files never joins running work. It is queued, and text said behind it
-queues behind it (it has an older queued row), so the order the owner said them in is the order the model reads them:
+queues behind it (it has an older queued row), so the order they were sent in is the order the model reads them:
 the work running now, then the file's turn, which takes the text behind it at its first step
 (core/tests/agent/test_steering.py::test_a_file_waits_for_its_own_turn_and_words_typed_behind_it_join_that_turn_at_its_first_step,
 core/tests/agent/test_inbox_recovery.py::test_attachment_and_text_behind_it_keep_fifo_order).
