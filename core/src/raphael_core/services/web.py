@@ -17,7 +17,8 @@ from ..worker.html import html_to_text
 SNIPPET_CHARS = 400
 TITLE_CHARS = 200
 SEARCH_RESULTS = 10
-PAGE_BUDGET = 50_000
+PAGE_BUDGET = 200_000
+PAGE_CHARS = 12_000
 SERVICE_TIMEOUT_S = 60.0
 SEARCH_TIMEOUT_S = 120.0
 SEARCH_INTERVAL_S = 1.1
@@ -268,6 +269,31 @@ def needs_rendered_read(page):
     short = len(text.strip())
     return (short < 600 or any(marker in lower for marker in _GATE_WORDS)
             or short < _GATE_PAGE_CHARS and any(title in lower for title in _GATE_TITLES))
+
+
+OFFSET_REFUSAL = "offset must be a whole number of 0 or more (a character of the page), as next_offset gave it; leave it out to read from the start."
+
+
+def read_offset(arguments: dict) -> int | None:
+    offset = arguments.get("offset")
+    if offset is None:
+        return 0
+    return offset if type(offset) is int and offset >= 0 else None
+
+
+def window(found: dict, offset: int = 0) -> dict:
+    text = found.get("text", "")
+    total = len(text)
+    start = min(offset, total)
+    end = min(start + PAGE_CHARS, total)
+    shown = {**found, "text": text[start:end], "truncated": bool(found.get("truncated")) or end < total}
+    if start or end < total:
+        shown["window"] = {"from": start, "to": end, "of": total}
+    if end < total:
+        shown["next_offset"] = end
+        shown["read_on"] = (f"Characters {start} to {end} of {total} are shown. Call web_read again with offset={end} "
+                            "to read on; stop when you have what the task needs.")
+    return shown
 
 
 def _page(title: Any, text: Any) -> dict:

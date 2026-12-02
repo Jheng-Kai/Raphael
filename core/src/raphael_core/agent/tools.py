@@ -437,7 +437,9 @@ class Tools:
             return self._failed("show", error.kind)
         return ToolResult("show", True, data, untrusted=True)
 
-    async def web_read(self, url: str) -> ToolResult:
+    async def web_read(self, url: str, offset: int = 0) -> ToolResult:
+        from ..services.web import window
+
         if self.services is None:
             return self._failed("web_read", "unavailable")
         if not self.services.enabled("read"):
@@ -450,8 +452,8 @@ class Tools:
             if kind in BROWSER_MAY_READ and self.rendered_read:
                 rendered = await self.rendered_read(url)
                 if rendered.ok:
-                    return ToolResult("web_read", True, {"url": url, "text": rendered.text, "rendered": True,
-                        "cookie_policy": "reject_nonessential", "truncated": rendered.truncated}, untrusted=True, detail="member_browser")
+                    return ToolResult("web_read", True, window({"url": url, "text": rendered.text, "rendered": True,
+                        "cookie_policy": "reject_nonessential", "truncated": rendered.truncated}, offset), untrusted=True, detail="member_browser")
                 if rendered.kind == "computer_asleep":
                     failed = self._failed("web_read", kind, service)
                     failed.instruction = READ_NEEDS_BROWSER
@@ -464,11 +466,11 @@ class Tools:
         if needs_rendered_read(page) and self.rendered_read:
             rendered = await self.rendered_read(url)
             if rendered.ok:
-                return ToolResult("web_read", True, {"url": url, "text": rendered.text, "rendered": True,
-                    "cookie_policy": "reject_nonessential", "truncated": rendered.truncated}, untrusted=True, detail="member_browser")
+                return ToolResult("web_read", True, window({"url": url, "text": rendered.text, "rendered": True,
+                    "cookie_policy": "reject_nonessential", "truncated": rendered.truncated}, offset), untrusted=True, detail="member_browser")
             asleep = rendered.kind == "computer_asleep"
             page = {**page, "rendered_error": rendered.kind, "cookie_policy": "reject_nonessential"}
-        return ToolResult("web_read", True, {"url": url, **page, "if_incomplete": READ_NEEDS_BROWSER if asleep else READ_WITHOUT_BROWSER},
+        return ToolResult("web_read", True, window({"url": url, **page, "if_incomplete": READ_NEEDS_BROWSER if asleep else READ_WITHOUT_BROWSER}, offset),
                           untrusted=True, detail=service)
 
     async def read_attachment(

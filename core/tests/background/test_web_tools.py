@@ -20,6 +20,7 @@ REQUEST = "Summarise https://docs.example/guide and what you find about it."
 class Web:
     def __init__(self):
         self.requests: list[httpx.Request] = []
+        self.page = None
 
     def handle(self, request):
         self.requests.append(request)
@@ -27,6 +28,8 @@ class Web:
             results = [{"title": "Found", "url": "https://found.example/article", "description": "d"}]
             return httpx.Response(200, json={"web": {"results": results}})
         host = request.headers.get("host")
+        if host == "docs.example" and self.page:
+            return httpx.Response(200, html=self.page)
         if host == "docs.example":
             return httpx.Response(200, html="<p>See https://linked.example/next for more.</p>")
         return httpx.Response(200, html=f"<p>Page of {host}{request.url.path}</p>")
@@ -73,6 +76,26 @@ async def test_an_address_of_the_task_itself_is_read(web_rig):
     assert reply["ok"] and "linked.example/next" in reply["content"]
     (step,) = rig.steps()
     assert (step.tool, step.outcome, step.detail, step.tier) == ("web_read", "ok", "builtin", "T0")
+
+
+async def test_a_long_page_is_read_in_windows_and_read_on_by_its_offset(web_rig):
+    from raphael_core.services.web import PAGE_CHARS
+
+    rig = web_rig()
+    rig.web.page = "<p>" + "word " * 20_000 + "</p>"
+    first = await rig.tool("web_read", {"url": "https://docs.example/guide"})
+    data = json.loads(first["content"])
+    assert first["ok"] and len(data["text"]) == PAGE_CHARS and data["next_offset"] == PAGE_CHARS
+    second = json.loads((await rig.tool("web_read", {"url": "https://docs.example/guide", "offset": data["next_offset"]}))["content"])
+    assert second["window"]["from"] == PAGE_CHARS and second["text"].startswith("word")
+
+
+@pytest.mark.parametrize("offset", [-1, 1.5, "12", True])
+async def test_a_page_read_refuses_an_offset_that_is_not_a_character_count(web_rig, offset):
+    rig = web_rig()
+    reply = await rig.tool("web_read", {"url": "https://docs.example/guide", "offset": offset})
+    assert reply["kind"] == "bad_arguments" and "offset" in reply["instruction"]
+    assert rig.web.requests == []
 
 
 async def test_an_address_never_seen_is_refused_and_not_fetched(web_rig, caplog):

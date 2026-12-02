@@ -327,7 +327,7 @@ async def test_a_confirmed_result_can_supply_the_address_for_the_next_round(make
     opened = []
     address = "https://reference.example/guide"
 
-    async def read(url):
+    async def read(url, offset=0):
         opened.append(url)
         return ToolResult("web_read", True, {"text": "The reference."})
 

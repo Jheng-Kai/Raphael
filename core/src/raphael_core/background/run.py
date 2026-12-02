@@ -45,6 +45,7 @@ from ..protocol import WORKER_STOPPED, RpcError, invalid_params
 from ..retry_utils import MODEL_SILENCE_S, Outage
 from ..services.attachments import Attachment
 from ..services.file_reader import index_refusal, read_window, window_refusal
+from ..services.web import OFFSET_REFUSAL, read_offset
 from ..services.urls import SeenUrls
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
 from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, ToolOutcome, result_text
@@ -1387,7 +1388,10 @@ class TaskRun:
         if not self.seen_urls.seen(url):
             logger.info("A task asked to read an address it has not seen: refused")
             return ToolResult("web_read", False, None, "url_not_seen")
-        result = await self._guarded(self._tools.web_read(url))
+        offset = read_offset(arguments)
+        if offset is None:
+            return ToolResult("web_read", False, None, "bad_arguments", instruction=OFFSET_REFUSAL)
+        result = await self._guarded(self._tools.web_read(url, offset))
         if result.ok:
             self.seen_urls.add(url)
         return result

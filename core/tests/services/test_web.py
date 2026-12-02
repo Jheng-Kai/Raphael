@@ -395,7 +395,7 @@ async def test_the_builtin_reader_turns_a_page_into_its_title_and_text():
 
 
 async def test_the_builtin_reader_holds_a_long_page_to_the_budget():
-    body = "<p>" + "word " * 20_000 + "</p>"
+    body = "<p>" + "word " * 50_000 + "</p>"
     fetcher = page_fetcher({"/": httpx.Response(200, html=body)})
     found = await web.read(
         "builtin", "https://example.com/", http=Api({}).http, fetcher=fetcher, read_pdf=pdf.read_pdf
