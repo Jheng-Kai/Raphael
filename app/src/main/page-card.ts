@@ -22,6 +22,7 @@ const showTone = (tone: PageTone | null): void => {
 const SEND_LIMIT = 4000, SEND_GAP_MS = 1000;
 const CARD_WAIT_MS = 10000;
 const DRAW_MS = 15000;
+const SETTLE_MS = 200, SETTLE_LIMIT_MS = 3000;
 const MCP_PROTOCOL = "2026-01-26";
 
 const reportLinkHTML = (page: PageCard): string =>
@@ -98,6 +99,8 @@ interface Live {
   nextHeight: number | null;
   nextTone: PageTone | null;
   refused: boolean;
+  tone: PageTone | null;
+  settle: ReturnType<typeof setTimeout> | undefined;
 }
 
 function moveFrame(frame: HTMLIFrameElement, target: HTMLElement): void {
@@ -170,6 +173,23 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   }
   const placeAt = (live: Live, y: number, frame: HTMLIFrameElement = live.frame): void => { post(live, { raphaelPage: 1, type: "scroll-to", y }, frame); };
 
+  const settling = (live: Live): boolean => live.area?.hasAttribute("data-settling") === true;
+  function reveal(live: Live): void {
+    clearTimeout(live.settle);
+    live.settle = undefined;
+    const area = live.area;
+    if (!area || !settling(live)) return;
+    requestAnimationFrame(() => {
+      if (live.area !== area) return;
+      area.removeAttribute("data-settling");
+      if (live.tone) showTone(live.tone);
+    });
+  }
+  function settleSoon(live: Live): void {
+    clearTimeout(live.settle);
+    live.settle = setTimeout(() => reveal(live), SETTLE_MS);
+  }
+
   async function open(live: Live): Promise<void> {
     live.ready = false;
     live.failed = null;
@@ -215,7 +235,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   }
 
   function make(id: string, rev: number): Live {
-    const live = { id, rev, height: null, area: null, box: null, foot: 0, head: 0, roomWatch: null, opened: null, ready: false, failed: null, drawTimer: undefined, expanded: false, reading: 0, next: null, nextHeight: null, nextTone: null, refused: false } as unknown as Live;
+    const live = { id, rev, height: null, area: null, box: null, foot: 0, head: 0, roomWatch: null, opened: null, ready: false, failed: null, drawTimer: undefined, expanded: false, reading: 0, next: null, nextHeight: null, nextTone: null, refused: false, tone: null, settle: undefined } as unknown as Live;
     live.frame = newFrame(live);
     frames.set(id, live);
     return live;
@@ -394,7 +414,12 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     if (data.raphaelPage !== 1) return;
     if (loading) return;
     if (data.type === "scroll") { if (live.expanded && Number.isFinite(data.y)) live.reading = Math.max(0, Math.round(Number(data.y))); return; }
-    if (data.type === "tone") { const tone = toneOf(data.tone); if (tone && live.expanded) showTone(tone); }
+    if (data.type === "tone") {
+      const tone = toneOf(data.tone);
+      if (!tone || !live.expanded) return;
+      live.tone = tone;
+      if (settling(live)) settleSoon(live); else showTone(tone);
+    }
     else if (data.type === "height") { heard(live, data.height); applyHeight(live); }
     else if (data.type === "send" && placeText(live, data.text)) post(live, { raphaelPage: 1, type: "result", status: "placed" });
     else if (data.type === "open") openLink(live, data.url);
@@ -420,11 +445,14 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   function expand(live: Live, card: HTMLElement): void {
     const host = view();
     const title = card.querySelector(".card-title")?.textContent ?? live.opened?.title ?? "";
-    host.body.innerHTML = `<div class="pgv-page" tabindex="-1"><div class="pgv-frame-box"></div><div class="pgv-head" aria-hidden="true"></div><div class="pgv-foot" aria-hidden="true"></div></div>`;
+    host.body.innerHTML = `<div class="pgv-page" tabindex="-1" data-settling><div class="pgv-frame-box"></div><div class="pgv-head" aria-hidden="true"></div><div class="pgv-foot" aria-hidden="true"></div></div>`;
     const area = host.body.querySelector<HTMLElement>(".pgv-page")!, box = area.querySelector<HTMLElement>(".pgv-frame-box")!;
     live.expanded = true;
     live.area = area;
     live.box = box;
+    live.tone = null;
+    clearTimeout(live.settle);
+    live.settle = setTimeout(() => reveal(live), SETTLE_LIMIT_MS);
     host.open({
       id: live.id, title, kind: "page", opener: card.querySelector<HTMLElement>(".pg-body"),
       reopen: () => { void show(live.id, title, () => {}); },
@@ -433,6 +461,9 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
         live.expanded = false;
         live.area = null;
         live.box = null;
+        clearTimeout(live.settle);
+        live.settle = undefined;
+        live.tone = null;
         live.roomWatch?.disconnect();
         live.roomWatch = null;
         if (live.foot > 0 || live.head > 0) { live.foot = 0; live.head = 0; tellRoom(live); }

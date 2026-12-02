@@ -43,6 +43,7 @@
 :root[data-window-layout="main"][data-page-tone="mixed"] .window-chrome[data-conversation-caption] .window-controls { border-bottom-left-radius: var(--r-lg); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--edge-rim); overflow: hidden; }
 .pgv-page:focus { outline: none; }
 .pgv-frame-box { position: relative; width: 100%; height: 100%; }
+.pgv-page[data-settling] > .pgv-frame-box { visibility: hidden; }
 .pgv-frame-box > .pg-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 .pgv-pill { display: none; align-items: center; justify-content: center; gap: var(--sp-2); width: fit-content; max-width: min(360px, 100%); height: 40px; margin: 6px auto 0; padding: 0 var(--sp-4); border-radius: var(--r-pill); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--edge-rim); font-size: var(--pa-pill-fs); font-weight: var(--weight-semibold); line-height: 1.5; }
