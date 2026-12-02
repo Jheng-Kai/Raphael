@@ -541,11 +541,26 @@ def test_computer_scope_ownership_protects_other_members():
     from raphael_core.computer.run import ComputerRuns
     runs = ComputerRuns(SimpleNamespace())
     stopped = []
-    runs.active = SimpleNamespace(member_id=4,conversation_id=12,done=False,owner_has_control=False,stop=stopped.append)
+    runs.active = SimpleNamespace(member_id=4,conversation_id=12,done=False,owner_has_control=False,question_id='card',stop=stopped.append)
     runs.stop_scope(3,12,'replaced')
     runs.stop_scope(4,13,'replaced')
     assert stopped == []
     runs.stop_scope(4,12,'replaced')
+    assert stopped == ['replaced']
+
+
+def test_a_new_turn_stops_a_computer_run_of_its_conversation_only_while_it_waits_on_a_card():
+    from raphael_core.computer.run import ComputerRuns
+    runs = ComputerRuns(SimpleNamespace())
+    stopped = []
+    runs.active = SimpleNamespace(member_id=0,conversation_id=1,done=False,owner_has_control=False,question_id=None,stop=stopped.append)
+    runs.stop_scope(0,1,'replaced')
+    assert stopped == []
+    runs.active.owner_has_control = True
+    runs.stop_scope(0,1,'replaced')
+    assert stopped == []
+    runs.active.owner_has_control, runs.active.question_id = False, 'card'
+    runs.stop_scope(0,1,'replaced')
     assert stopped == ['replaced']
 
 

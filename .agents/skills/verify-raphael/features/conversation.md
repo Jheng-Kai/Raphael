@@ -3108,7 +3108,11 @@ queued bubble (a quiet text button beside 取消, in a right-aligned row beneath
 running work without the cancel memory (Codex `turn/interrupt`; a Claude Code or
 Antigravity child is ended and the next turn resumes its stored native session; an API loop's
 task is cancelled). The earlier turn ends as `superseded` with its steps and words kept and no
-cancellation reply or stopped styling. Pending confirmation cards of that conversation are denied. A message with files is
+cancellation reply or stopped styling. Pending confirmation cards of that conversation are denied. The conversation's
+background tasks end too, through the same `AgentService._stop_work` Stop uses (`mark_stopping` per session, then
+`BackgroundService.stop_conversation`: a durable stopping mark on each task that holds the conversation, `_cancel`, and a
+wait on their carriers), so the message starts once, after no worker run and no model request of that work is left;
+words the task held come back ahead of it (`_give_back`). The answer is `{sent: true, stopped}`. A message with files is
 started as its own turn this way too (it never steers). Rooms keep a new exchange per message.
 A message already steered and read, or already started, is not sent again (`sent: false`).
 Known gap: a message handed to a running Claude Code or Antigravity turn but not yet read
@@ -3141,7 +3145,24 @@ composer-queued-stop scenes remain the affected visual consumers.
 R-QUEUE-08: while background work runs in a conversation, a typed message with
 nothing queued ahead of it, a quick question or a messaging app's message joins
 that work when it accepts the text, as before the inbox. test_e2e_worker.py runs
-this through a real worker process.
+this through a real worker process. One the work turns down, and one with files, waits in the queue until the work
+has ended (R-QUEUE-14).
+
+R-QUEUE-14, one writer per conversation: `BackgroundService.busy(member, conversation)` is true while a task started
+from a turn of that private conversation is queued or running in the store, still has a run or a carrier
+(`_runs`, `_active`), or waits on a permission card (`_paused` with no answer yet). A task waiting on a colleague
+(`pause_for_children`) or on the owner's answer to its question does not hold it. A typed message closes such a
+question (`_close_waiting_question`), the task goes on and holds the conversation again, and the message waits for it
+(core/tests/agent/test_owner_question_card.py::test_an_ordinary_message_closes_the_waiting_card_and_the_member_is_told). While it is true, `AgentService.ask` queues a quick or voice question at this
+computer that would otherwise run beside the work, a declined steer or a file leaves its row queued, and `_claim`
+starts nothing. `BackgroundService.conversation_free`, set to `_start_drain`, is called when a task leaves the
+queued and running states (`_changed`) and again when its carrier has ended (`_over`), so the queue starts by itself
+however the task ends; after a restart, `start()` drains every conversation with queued rows. A turn that starts stops a
+computer run of its conversation only while that run waits on a card (`ComputerRuns.stop_scope`); a run still working
+goes on. Evidence: core/tests/agent/test_conversation_busy.py (an API worker over the loopback link: typed, voice and
+file messages, every way the task ends, a restart, a colleague wait, a quick question, 「立即送出」 with and without
+held words) and
+core/tests/agent/test_inbox_recovery.py::test_a_new_turn_stops_a_computer_run_of_its_conversation_only_while_it_waits_on_a_card.
 
 R-QUEUE-11: a typed message that joined a background task stays `steering` in the inbox until
 the task reaches a safe point and settles it. Its turn id is the ticket `AgentService._queue_ask` passes to
@@ -3156,9 +3177,10 @@ stops running with words unread gives them back (`_give_back`: the end of `_carr
 (`_release_steering`) and starts its drain, so the next turn starts with them. A task that waits for
 the owner's yes keeps them: its CLI loop holds them, and a worker task gets them again as
 `owner_input` in the `task.run` that goes on. A message typed while it waits answers the card no (R-QUEUE-13,
-`BackgroundService.steer` over `_waiting_in`), so the task goes on at once with all it holds. Held words never hold the conversation up:
-`AgentInbox.claim(aside=words_held())` runs a message the task could not take meanwhile.
-「立即送出」 takes them back only if the worker releases them. If the worker already took them for a request, the action returns `sent: false` and the worker keeps them. A retract or Stop
+`BackgroundService.steer` over `_waiting_in`), so the task goes on at once with all it holds. A message the task
+could not take waits until the task ends (R-QUEUE-14); once the conversation is free, held words never hold it up:
+`AgentInbox.claim(aside=words_held())` passes over them.
+「立即送出」 takes them back only if the worker releases them, and ends the task (R-QUEUE-05). If the worker already took them for a request, the action returns `sent: false` and the worker keeps them. A retract or Stop
 drops them unwaited (`drop_words`). Stop also takes back a native steer still in flight on a background task
 (`BackgroundService.unacknowledged_steers`) and returns its words to the composer, so nothing starts after Stop. Words taken back from a task are remembered until the task ends (`BackgroundService._withdrawn`) and the host
 removes them from every model request of that task. Stop marks the running turn's inbox row `stopping` and the session's queued, running or waiting

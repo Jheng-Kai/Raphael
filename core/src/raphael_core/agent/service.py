@@ -747,6 +747,7 @@ class AgentService:
         background.owner_read = self._steered
         background.owner_steer_refused = self._steer_refused
         background.owner_unread = self._given_back
+        background.conversation_free = self._start_drain
         background.turn_removed = self._turn_removed
         self._pool = McpPool(idle_s=PLUGIN_IDLE_S)
         self._planner = Planner(client)
@@ -1216,6 +1217,8 @@ class AgentService:
             )
         if self._attachment_store and ask.attachments:
             ask.attachments = [await asyncio.to_thread(self._attachment_store.save, a) for a in ask.attachments]
+        if resumption is None and ask.source in _AT_THIS_COMPUTER and self._background_busy((speaker.id, conversation_id)):
+            return await self._queue_ask(ask)
         if not ask.attachments and not self._waiting_cards_before(ask) and self._joinable((speaker.id, conversation_id)):
             return await self._queue_ask(ask)
         return await self._run_ask(ask)
@@ -1263,6 +1266,10 @@ class AgentService:
             return True
         joinable = getattr(self._background, "joinable", None)
         return bool(joinable is not None and joinable(*scope))
+
+    def _background_busy(self, scope):
+        busy = getattr(self._background, "busy", None)
+        return bool(busy is not None and busy(*scope))
 
     async def _computer_choice(self, params):
         member = params.get("member_id")
@@ -1632,6 +1639,8 @@ class AgentService:
 
     def _claim(self, scope):
         self._release_steering(scope)
+        if self._background_busy(scope):
+            return None
         return self._inbox.claim(scope, aside=self._held_by_background())
 
     def _held_by_background(self):
@@ -1716,7 +1725,7 @@ class AgentService:
                 lambda pending: (getattr(self.turn(pending.turn_id), "member_id", None),
                                  getattr(self.turn(pending.turn_id), "conversation_id", None)) == (ask.speaker.id, ask.conversation_id)))
             if self._computer is not None:
-                self._computer.stop_scope(ask.speaker.id, ask.conversation_id, "replaced", spare_owner=True)
+                self._computer.stop_scope(ask.speaker.id, ask.conversation_id, "replaced")
         else:
             self._deny(self._confirmations.cancel_session(ask.session_id))
         self._prune_if_due()
@@ -5849,16 +5858,11 @@ class AgentService:
                     self._turn_changed(row['turn_id'], member)
         taken = []
         try:
-            if callable(mark_work := getattr(self._background, "mark_stopping", None)):
-                mark_work(session)
-            self._inbox.stopping(session)
             inflight = self._inflight.get(session)
             mark = self._marks()
-            await self._cancel({'session_id':session})
+            await self._stop_work(scope, [session])
             if untouched and inflight is not None:
                 await asyncio.gather(inflight, return_exceptions=True)
-            if self._background:
-                await self._background.cancel_session(session)
             for row in untouched:
                 turn = self._history.get(row['turn_id'])
                 if turn is None or not self._untouched(row['turn_id'], mark):
@@ -5921,23 +5925,42 @@ class AgentService:
         elif row['state'] != 'queued':
             return {'sent': False}
         self._inbox.promote(row['turn_id'])
-        running = [(name, task) for name, task in self._inflight.items() if self._inflight_scopes.get(name) == scope and not task.done()]
-        for name, task in running:
-            if ask := self._running_requests.get(name):
-                ask.superseded = True
-            if hasattr(self._plugins, "stop_session"):
-                self._plugins.stop_session(name)
-            task.cancel()
-        self._expire(self._confirmations.sweep())
-        self._deny(self._confirmations.cancel_where(
-            lambda pending: (current := self.turn(pending.turn_id)) is not None and current.scope == "private"
-            and (current.member_id, current.conversation_id) == scope
-        ), superseded=True)
-        await asyncio.gather(*(task for _, task in running), return_exceptions=True)
-        await asyncio.gather(*(loop.aclose() for loop in list(self._cli_loops) if loop.task and loop.task.cancelling()))
+        running = [name for name, task in self._inflight.items() if self._inflight_scopes.get(name) == scope and not task.done()]
+        stopped = await self._stop_work(scope, running, supersede=True)
         self._turn_changed(row['turn_id'], member)
         self._start_drain(scope)
-        return {'sent': True, 'stopped': bool(running)}
+        return {'sent': True, 'stopped': stopped}
+
+    async def _stop_work(self, scope, sessions, *, supersede=False):
+        background = self._background
+        for session in sessions:
+            if callable(mark_work := getattr(background, "mark_stopping", None)):
+                mark_work(session)
+            self._inbox.stopping(session)
+        if supersede:
+            running = [self._inflight[session] for session in sessions]
+            for session, task in zip(sessions, running):
+                if ask := self._running_requests.get(session):
+                    ask.superseded = True
+                if hasattr(self._plugins, "stop_session"):
+                    self._plugins.stop_session(session)
+                task.cancel()
+            self._expire(self._confirmations.sweep())
+            self._deny(self._confirmations.cancel_where(
+                lambda pending: (current := self.turn(pending.turn_id)) is not None and current.scope == "private"
+                and (current.member_id, current.conversation_id) == scope
+            ), superseded=True)
+            await asyncio.gather(*running, return_exceptions=True)
+            await asyncio.gather(*(loop.aclose() for loop in list(self._cli_loops) if loop.task and loop.task.cancelling()))
+        stopped = bool(sessions) and supersede
+        for session in sessions:
+            if not supersede:
+                await self._cancel({'session_id': session})
+            if background:
+                stopped = await background.cancel_session(session) or stopped
+        if supersede and callable(stop := getattr(background, "stop_conversation", None)):
+            stopped = await stop(*scope) or stopped
+        return stopped
 
     def _withdraw_admission(self, turn_id, scope):
         self._queued_asks.pop(turn_id, None)
