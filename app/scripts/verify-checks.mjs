@@ -24,7 +24,25 @@ export const READ_BY_CORE_TESTS = {
   "core/src/raphael_core/management.py": ["tests/architecture/test_management_coverage.py"],
 };
 
-export const readersOf = file => Object.entries(READ_BY_CORE_TESTS).filter(([key]) => key.endsWith("/") ? file.startsWith(key) : key === file).flatMap(([, tests]) => tests);
+export const CRITICAL = "critical";
+
+export function ledgerText(read = path => readFileSync(join(root, path), "utf8")) {
+  const area = ".agents/product/rules";
+  return [".agents/product/RULES.md", ...readdirSync(join(root, area)).filter(name => name.endsWith(".md")).sort().map(name => `${area}/${name}`)].map(read).join("\n");
+}
+
+export function criticalTests(ledger = ledgerText()) {
+  const core = new Set(), front = new Set();
+  for (const row of ledger.split("\n").filter(line => /^\| R-[A-Z]/.test(line) && line.split("|")[5]?.trim() === CRITICAL)) {
+    for (const [, path, title] of row.matchAll(/([\w./-]+(?:\.test\.(?:ts|mjs)|test_\w+\.py))::([^|;]+)/g)) {
+      if (path.startsWith("core/")) core.add(`${path.slice("core/".length)}::${title.trim()}`);
+      else if (path.startsWith("app/")) front.add(path.slice("app/".length));
+    }
+  }
+  return { core: [...core].sort(), front: [...front].sort() };
+}
+
+export const readersOf = file =>Object.entries(READ_BY_CORE_TESTS).filter(([key]) => key.endsWith("/") ? file.startsWith(key) : key === file).flatMap(([, tests]) => tests);
 
 export function coreTargets(changed, exists = path => existsSync(join(root, "core", path))) {
   const targets = new Set();
@@ -81,8 +99,11 @@ export function verifyChecks({ args, directory, judge, environment = process.env
     checks.push({ name: "rules", command: process.execPath, args: [...vitest, "run", ...vitestOptions, ...RULE_TESTS], cwd: app });
     checks.push({ name: "publish", command: process.execPath, args: [join(app, "scripts/publish-check.mjs"), "--range", environment.RAPHAEL_VERIFY_BASE?.trim() || "origin/main"], cwd: root });
     if (changed.some(file => /^app\/src\/.+\.css$/.test(file))) checks.push({ name: "contrast", command: process.execPath, args: [join(app, "scripts/check-palette.mjs")], cwd: app });
-    const targets = coreTargets(changed);
+    const targets = coreTargets(changed), critical = criticalTests();
     if (targets.length) checks.push(pytestCheck("core", targets));
+    const uncovered = critical.core.filter(id => !targets.some(target => id.startsWith(`${target}/`) || id.startsWith(`${target}::`)));
+    if (uncovered.length) checks.push(pytestCheck("critical", uncovered));
+    if (critical.front.length) checks.push({ name: "critical-ui", command: process.execPath, args: [...vitest, "run", ...vitestOptions, ...critical.front], cwd: app });
   } else {
     checks.push({ name: "vitest", command: process.execPath, args: [...vitest, "run", ...vitestOptions], cwd: app });
     if (!args.includes("--quick")) checks.push({ name: "contrast", command: process.execPath, args: [join(app, "scripts/check-palette.mjs")], cwd: app });

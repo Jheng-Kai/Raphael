@@ -50,6 +50,8 @@ from git (everything that differs from where the branch left `origin/main`, comm
    warnings as errors.
 5. Contrast only when CSS changed, and Rust formatting only when Rust changed.
 6. What the branch would publish: its commit messages and added lines (`publish-check.mjs --range`).
+7. The critical tier, whatever changed: the tests every `critical` rule names (money, permissions and safety, work
+   that ends when it is stopped, nothing of the owner's lost), as `critical` and `critical-ui` (R-TIER-01).
 
 Add to it only what the change itself calls for:
 
