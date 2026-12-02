@@ -1451,7 +1451,8 @@ async def test_an_old_saved_store_catalog_that_cannot_be_renewed_says_so_on_the_
     await service.aclose()
 
 
-@pytest.mark.parametrize("damage", ["not json", '{"version":1,"fetched_at":1,"result":{"items":"no","categories":[]}}', '{"version":2}'])
+@pytest.mark.parametrize("damage", ["not json", '{"version":2,"fetched_at":1,"result":{"items":"no","categories":[]}}', '{"version":2}',
+                                    '{"version":1,"fetched_at":1,"result":{"items":[{"slug":"composio"}],"categories":[]}}'])
 async def test_a_damaged_saved_store_catalog_is_ignored_and_a_new_key_removes_it(tmp_path, conn, damage):
     requests, listed, mode = [], ["first"], ["good"]
     (tmp_path / "connectors-catalog.json").write_text(damage, encoding="utf-8")

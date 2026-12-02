@@ -36,6 +36,8 @@ logger = logging.getLogger(__name__)
 RPC_TIMEOUT_S = 120.0
 CATALOG_TTL_S = 3600
 CATALOG_FILE = "connectors-catalog.json"
+ROUTER_TOOLKIT = "composio"
+CATALOG_VERSION = 2
 WAITING = ("INITIALIZING", "INITIATED")
 SIGN_IN_LIMIT_S = 600
 WATCH_FIRST_S = 60
@@ -125,6 +127,7 @@ class ConnectorsService:
         self._tool_catalog: dict[str, list[dict]] = {}
         self._tool_load_locks: dict[str, asyncio.Lock] = {}
         self._store_catalog: tuple[float, dict] | None = None
+        self._needs: dict[str, str] = {}
         self._important: dict[str, set[str]] = {}
         self._notify = lambda: None
         self._tell_lost = lambda entry: None
@@ -402,7 +405,7 @@ class ConnectorsService:
                     count += 1
                     if not isinstance(item, dict) or not isinstance(item.get("slug"), str):
                         raise ConnectorFailure("protocol")
-                    if item["slug"] in slugs:
+                    if item["slug"] in slugs or item["slug"] == ROUTER_TOOLKIT:
                         continue
                     slugs.add(item["slug"])
                     meta = item.get("meta") or {}
@@ -445,7 +448,7 @@ class ConnectorsService:
         try:
             raw = json.loads(self._catalog_path.read_text(encoding="utf-8"))
             result, fetched = raw["result"], raw["fetched_at"]
-            if (raw.get("version") != 1 or type(fetched) not in (int, float) or not isinstance(result, dict)
+            if (raw.get("version") != CATALOG_VERSION or type(fetched) not in (int, float) or not isinstance(result, dict)
                     or not isinstance(result.get("items"), list) or not isinstance(result.get("categories"), list)
                     or not all(isinstance(item, dict) and isinstance(item.get("slug"), str) for item in result["items"])):
                 return None
@@ -457,7 +460,7 @@ class ConnectorsService:
     def _save_catalog(self, result) -> None:
         try:
             temporary = self._catalog_path.with_suffix(".json.tmp")
-            temporary.write_text(json.dumps({"version": 1, "fetched_at": self._wall(), "result": result},
+            temporary.write_text(json.dumps({"version": CATALOG_VERSION, "fetched_at": self._wall(), "result": result},
                                             separators=(",", ":")), encoding="utf-8")
             os.replace(temporary, self._catalog_path)
         except OSError as exc:
@@ -611,14 +614,21 @@ class ConnectorsService:
         self.hub._changed()
 
     def needs_cached(self, slug: str) -> str | None:
+        if slug in self._needs:
+            return self._needs[slug]
         if self._store_catalog is None:
             return None
         return next((item["needs"] for item in self._store_catalog[1]["items"] if item["slug"] == slug), None)
 
+    def _plan(self, slug: str, data: dict) -> dict:
+        plan = plan_of(data)
+        self._needs[slug] = plan["needs"]
+        return plan
+
     async def toolkit(self, params):
         slug = _slug(params)
         data = await self.composio.request("GET", "/toolkits/" + segment(slug))
-        return view_of(slug, str(data.get("name") or slug), plan_of(data))
+        return view_of(slug, str(data.get("name") or slug), self._plan(slug, data))
 
     async def _auth_config(self, slug, name, plan, values) -> str:
         body = {"toolkit": {"slug": slug}, "auth_config": {
@@ -643,7 +653,7 @@ class ConnectorsService:
     async def connect(self, params):
         slug = _slug(params)
         details = await self.composio.request("GET", "/toolkits/" + segment(slug))
-        plan = plan_of(details)
+        plan = self._plan(slug, details)
         if details.get("no_auth") or details.get("composio_managed_auth_schemes"):
             return await self._connect_link(slug, details, params)
         values = params.get("fields")

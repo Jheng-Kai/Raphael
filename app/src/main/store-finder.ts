@@ -11,12 +11,12 @@ const normalize = (text: string): string => text.normalize("NFKC").toLowerCase()
 export function storeNameRank(item: StoreService, query: string): number {
   const q = normalize(query);
   const name = normalize(item.name);
-  const others = [item.id, item.publisher ?? "", data.aliases[item.id as keyof typeof data.aliases] ?? ""].map(normalize);
-  if (name === q || others.some(other => other === q || other.split(/[\s,]+/).includes(q))) return 0;
+  const own = [item.id, data.aliases[item.id as keyof typeof data.aliases] ?? ""].map(normalize);
+  if (name === q || own.some(other => other === q || other.split(/[\s,]+/).includes(q))) return 0;
   if (name.startsWith(q)) return 1;
   if (name.split(/[\s\-_./()]+/).some(word => word.startsWith(q))) return 2;
   if (name.includes(q)) return 3;
-  if (others.some(other => other.includes(q))) return 4;
+  if ([...own, normalize(item.publisher ?? "")].some(other => other.includes(q))) return 4;
   return 5;
 }
 

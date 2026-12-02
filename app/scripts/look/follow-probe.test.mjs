@@ -15,6 +15,10 @@ describe("the follow probe's reading of the frames the owner saw (R-FOLLOW-01)",
     expect(judgeFollow([frame("open", 544, { at: 7 }), frame("settle", 0)], { opening: true }).failures).toEqual(["open: 1 frame(s) above the bottom, up to 544px from 7ms"]);
     expect(judgeFollow([frame("pinned", 0), frame("words", 120, { input: 1 })]).failures).toEqual([]);
   });
+  it("at the bottom, a frame held with the newest reply's top at the top of the view stands right, and one whose reply top drifted does not", () => {
+    const frames = [frame("words", 0, { reply: 420 }), frame("words", 180, { reply: 0.4 }), frame("picture", 460, { reply: -0.6 }), frame("done", 470, { at: 80, reply: 12 })];
+    expect(judgeFollow(frames).failures).toEqual(["done: 1 frame(s) above the bottom, up to 470px from 80ms"]);
+  });
   it("reading higher up, fails a frame whose read line moved, and says so when there was no line", () => {
     const frames = [frame("pinned", 800, { line: 40 }), frame("words", 800, { line: 40.4 }), frame("settle", 900, { line: 12, at: 60 })];
     expect(judgeFollow(frames, { position: "up" }).failures).toEqual(["settle: 1 frame(s) moved, up to 28px from 60ms"]);

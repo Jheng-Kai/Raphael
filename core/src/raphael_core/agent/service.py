@@ -4264,6 +4264,7 @@ class AgentService:
             raise ValueError("unknown app")
         if args.get("reconnect") is not True:
             await self._cards.verify(app)
+        guide = await self._cards.setup_guide(app)
         card = self._cards.show(turn_id=ask.turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
                                 app=app, language=ask.language, done=ask.made, reconnect=args.get("reconnect") is True)
         if card is None:
@@ -4272,7 +4273,6 @@ class AgentService:
         ask.owner_card_ids = [card.id]
         self._turn_changed(ask.turn_id, ask.speaker.id)
         needs = self._cards.view(card)["needs"]
-        guide = await self._cards.setup_guide(app)
         asks = {"key": f" {app.name} signs in with the owner's own key, which the card asks for (Composio keeps it; you never see it): say so.",
                 "own_app": f" {app.name} needs a developer app of the owner's own, which the card walks them through: say so.",
                 "own_google": " This is the owner's own Google account: the card lists the Google Cloud steps with the return address and scopes to copy, takes the Client ID and "

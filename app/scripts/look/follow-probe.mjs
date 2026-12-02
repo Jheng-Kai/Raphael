@@ -11,6 +11,8 @@ export async function followProbe(page, { selector = ".mb-chat:not([hidden]) .ra
       if (!scroller || !scroller.clientHeight || scroller.classList.contains("is-opening") || getComputedStyle(scroller).visibility === "hidden" || !scroller.querySelector(".tn")) return;
       const frame = { at: Math.round(performance.now() - seen.started), phase: seen.phase, input: seen.input, gap: +(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight).toFixed(1), top: +scroller.scrollTop.toFixed(1), height: scroller.scrollHeight, client: scroller.clientHeight };
       if (seen.anchor?.isConnected) frame.line = +(seen.anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top).toFixed(1);
+      const reply = [...scroller.querySelectorAll(".thread > .tn")].reverse().map(turn => turn.querySelector('[data-reply="true"], .au-room-message > .ra')).find(Boolean);
+      if (reply) frame.reply = +(reply.getBoundingClientRect().top - scroller.getBoundingClientRect().top - (parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0)).toFixed(1);
       frame.pictures = Object.fromEntries([...scroller.querySelectorAll(".thread img[data-attachment]")].map(image => [image.dataset.attachment, Math.round(image.getBoundingClientRect().height)]));
       seen.frames.push(frame);
     });
@@ -87,7 +89,8 @@ export async function followProbe(page, { selector = ".mb-chat:not([hidden]) .ra
 export function judgeFollow(frames, { position = "bottom", slack = 1, opening = false } = {}) {
   const watched = frames.filter(frame => (frame.phase !== "open" || (opening && position === "bottom")) && !frame.input);
   const first = watched.find(frame => frame.line !== undefined);
-  const off = frame => position === "up" ? (frame.line === undefined || first === undefined ? 0 : Math.abs(frame.line - first.line)) : frame.gap;
+  const off = frame => position === "up" ? (frame.line === undefined || first === undefined ? 0 : Math.abs(frame.line - first.line))
+    : frame.reply !== undefined && Math.abs(frame.reply) <= slack ? 0 : frame.gap;
   const bad = watched.filter(frame => off(frame) > slack);
   const phases = {};
   for (const frame of bad) {

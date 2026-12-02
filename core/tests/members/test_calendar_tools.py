@@ -481,6 +481,9 @@ async def test_connect_app_still_connects_google_when_the_owner_names_it(setup, 
         async def verify(self, app):
             pass
 
+        async def setup_guide(self, app):
+            return {}
+
         def show(self, **kwargs):
             self.shown.append(kwargs)
 
@@ -505,6 +508,9 @@ async def test_connect_app_reads_an_app_held_as_connected_at_composio_before_it_
 
         async def verify(self, app):
             order.append(("read", app.id))
+
+        async def setup_guide(self, app):
+            return {}
 
         def show(self, **kwargs):
             order.append(("show", kwargs["reconnect"]))

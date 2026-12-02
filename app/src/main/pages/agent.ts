@@ -807,8 +807,6 @@ export function createAgent(app: AppContext, places?: {
     sendButton.disabled = !sendable();
     if (!files.length && !missingFiles.length && fileChip.hidden && !fileChip.childElementCount) return;
     const label = esc(t("agent.unattach"));
-    const beforeHeight = scroller.scrollHeight, beforeClient = scroller.clientHeight;
-    const follows = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= BOTTOM_SLACK_PX;
     for (const [id, chip] of fileChips) {
       if (files.some((file) => file.id === id)) continue;
       if (chip.dataset.preview) URL.revokeObjectURL(chip.dataset.preview);
@@ -833,7 +831,6 @@ export function createAgent(app: AppContext, places?: {
       `<span class="cmp-chip" data-missing><span class="cmp-chip-t">${esc(file.name)} · ${esc(t("chat.reattach"))}</span>` +
       `<button type="button" class="chip-x" data-act="drop-missing" data-index="${index}" aria-label="${label}">${ico("x")}</button></span>`);
     fileChip.hidden = files.length === 0 && missingFiles.length === 0;
-    if (follows && (beforeHeight !== scroller.scrollHeight || beforeClient !== scroller.clientHeight)) scroller.scrollTop = scroller.scrollHeight;
   }
 
   function drawQuote(): void {
@@ -1803,10 +1800,7 @@ export function createAgent(app: AppContext, places?: {
         const member = members.member();
         return { face: faceHTML(member, 22, { cls: "bgq-face" }), name: inRaphael() ? null : member.name };
       },
-      changed: () => {
-        members.changed();
-        if (visible && !scroller.hidden && atBottom()) scroller.scrollTop = scroller.scrollHeight;
-      },
+      changed: () => members.changed(),
     });
   }
 
