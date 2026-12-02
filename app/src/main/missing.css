@@ -11,4 +11,3 @@
 .startup-update.is-latest { gap: var(--sp-4); }
 .startup-update.is-latest .startup-update-result { color: var(--text); font-size: var(--fs-md); }
 .startup-slime { display: inline-flex; align-items: flex-end; justify-content: center; width: 96px; height: 96px; container-type: size; }
-.startup-slime .slime[data-state="done"] :is(.slime-motion, .slime-gaze, .slime-mark) { animation-iteration-count: infinite; }
