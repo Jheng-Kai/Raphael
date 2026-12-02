@@ -18,7 +18,7 @@ export default [
     page('agent'),{action:'member-column',collapsed:false},
     {action:'press-feedback',selectors:['.sidebar-apps','.sidebar-account','.mb-chief']},
     hover('.mb-chat:not([hidden]) .ra .chat-message'),
-    {action:'press-feedback',selectors:['.mb-chat:not([hidden]) .ra [data-act="more-message"]']},
+    {action:'press-feedback',selectors:['.mb-chat:not([hidden]) .ra .chat-message[data-reply] [data-act="copy-message"]']},
     type(input,'Press feedback sample'),
     {action:'press-feedback',selectors:['.mb-chat:not([hidden]) .cmp-attach','.mb-chat:not([hidden]) .cmp-send','.mb-chat:not([hidden]) .cmp-mode','.mb-chat:not([hidden]) .conversation-trigger']},
     room(1),{action:'press-feedback',selectors:['[data-room="1"]']},

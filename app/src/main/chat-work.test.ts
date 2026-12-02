@@ -29,7 +29,7 @@ test("completed work is one closed section above the answer; opening retains pub
   state.thinkingOpen.set(1, true);
   host.innerHTML = turnHTML(turn, state, false, { face: () => "" });
   expect(host.querySelector(".work-body")?.hasAttribute("hidden")).toBe(false);
-  expect(host.querySelector('[data-message="4"] .message-actions [data-act="reply-message"]')).not.toBeNull();
+  expect(host.querySelector('[data-message="4"] .message-actions [data-act="copy-message"]')).not.toBeNull();
   expect(host.querySelector('[data-message="4"] time')).toBeNull();
 });
 

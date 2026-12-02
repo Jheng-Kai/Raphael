@@ -312,7 +312,11 @@ async def test_an_unseen_members_voice_reply_is_unread_because_it_is_text_only(r
     assert listed[member["id"]]["unread"]
 
 
-async def test_a_member_that_is_thinking_is_not_news_until_it_has_sent_something(rig, conn):
+@pytest.mark.parametrize("kind", ["progress", "thinking", "step", "reply"])
+@pytest.mark.parametrize("answer", ["reply", "media", "done"])
+async def test_a_member_that_is_thinking_is_not_news_until_it_has_sent_something(rig, conn, kind, answer):
+    from raphael_core.agent.steps import Step
+
     member = (await rig.call("members.create", {"name": "Thinker"}))["member"]["id"]
     history = AgentHistory(conn)
     await rig.call("members.viewing", {"id": None})
@@ -321,10 +325,19 @@ async def test_a_member_that_is_thinking_is_not_news_until_it_has_sent_something
     rig.service.turn_arrived(running)
     listed = {m["id"]: m for m in (await rig.call("members.list"))["members"]}
     assert listed[member]["unread"] is False and listed[member]["unread_kind"] is None
-    history.add_message(running, "progress", "looking it up")
+    if kind == "step":
+        history.add_steps(running, [Step(kind="tool", tool="web_search", server="Raphael", outcome="ok", ms=10)])
+    else:
+        history.add_message(running, kind, " \t\n" if kind == "reply" else "Looking it up")
     rig.service.turn_arrived(running)
     assert not {m["id"]: m for m in (await rig.call("members.list"))["members"]}[member]["unread"]
-    history.add_message(running, "reply", "first answer")
+    if answer == "done":
+        history.resolve(running, prefix="", text="", status="done")
+    elif answer == "media":
+        media = {"attachment": {"id": "a" * 32 + ".pdf", "name": "plan.pdf", "mime": "application/pdf"}}
+        history.add_message(running, answer, json.dumps(media))
+    else:
+        history.add_message(running, answer, "First answer")
     rig.service.turn_arrived(running)
     listed = {m["id"]: m for m in (await rig.call("members.list"))["members"]}
     assert listed[member]["unread"] is True and listed[member]["unread_kind"] == "message"
