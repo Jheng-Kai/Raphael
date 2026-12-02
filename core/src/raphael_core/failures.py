@@ -8,7 +8,6 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from .brain.clis import CLIS
 from .retry_utils import RETRY_AFTER_CAP_S, reset_delay_from_message
 
 KINDS = frozenset(("no_model", "credits", "usage_limit", "rate_limit", "overloaded", "server", "auth_expired",
@@ -394,7 +393,7 @@ _CONTENT_POLICY = (r"content[_ ]filter|content[_ ]polic|usage polic|flagged (?:b
 _SIGN_IN_WORDS = (r"(?:please )?run /login|not signed in|not authenticated|(?:log ?in|sign ?in) again|log ?out and (?:log|sign) ?in|could not be refreshed|refresh token"
                   r"|invalid(?:ated)? (?:authentication|credentials|token|api key)|(?:please )?(?:log|sign) ?in (?:first|to continue)")
 _SIGNED_OUT = (r"not (?:logged|signed) in|not authenticated|no (?:stored |saved )?(?:credentials|login session)|logged out|signed out"
-               + "".join("|" + cli.signed_out for cli in CLIS if cli.signed_out))
+               r"|authentication required\b[^\n]{0,40}\blog ?in\b")
 
 
 _PLAN_REFUSAL = (r"entitlement_required|not (?:included|available) (?:in|on|with) (?:your|this|the) (?:current )?(?:plan|subscription)"

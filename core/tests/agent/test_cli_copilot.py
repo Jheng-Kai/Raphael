@@ -130,7 +130,8 @@ def copilot(tmp_path):
 async def test_a_copilot_run_has_its_own_home_and_only_raphaels_tools(tmp_path, copilot, computer, allowed):
     command, seen = copilot
     workspace = tmp_path / "conversation" / "copilot"
-    driver = Driver("copilot", command("answer"), model="gpt-5", environ={**os.environ, **OUTSIDE})
+    runner = {key: value for key, value in os.environ.items() if not key.upper().startswith(("GH_", "GITHUB_"))}
+    driver = Driver("copilot", command("answer"), model="gpt-5", environ={**runner, **OUTSIDE})
     events = [event async for event in driver.run(user="question", system="persona", endpoint=ENDPOINT, token="ephemeral",
                                                   permission=None, cwd=str(workspace), computer_endpoint=computer)]
     assert events[-1] == Event("final", "ok")

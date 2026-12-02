@@ -10,15 +10,13 @@ class Cli:
     keys: tuple[str, ...]
     images: bool = False
     files: bool = False
-    signed_out: str = ""
 
 
 CLIS = (
     Cli("claude", "Claude Code", "Claude", ("claude", "claude code"), ("ANTHROPIC_API_KEY",), images=True),
     Cli("codex", "Codex CLI", "Codex", ("codex", "codex cli"), ("OPENAI_API_KEY",), images=True, files=True),
     Cli("gemini", "Antigravity", "Antigravity", ("antigravity", "gemini"), ("GEMINI_API_KEY", "GOOGLE_API_KEY")),
-    Cli("cursor", "Cursor", "Cursor", ("cursor",), ("CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"),
-        signed_out=r"authentication required\b[^\n]{0,40}\blog ?in\b"),
+    Cli("cursor", "Cursor", "Cursor", ("cursor",), ("CURSOR_API_KEY", "CURSOR_AUTH_TOKEN")),
     Cli("copilot", "GitHub Copilot", "Copilot", ("copilot", "github copilot"), ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")),
 )
 CLI_IDS = tuple(cli.id for cli in CLIS)
