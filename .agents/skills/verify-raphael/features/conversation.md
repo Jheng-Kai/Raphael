@@ -372,7 +372,7 @@ Offline contracts: core/tests/messaging/test_links.py (the judgement table, word
 receiving the document and no dead link, a report naming the member whose work it was) and
 core/tests/agent/test_card_context.py (the note in the next actual prompt). Not covered: a real Telegram chat on a phone.
 
-## A message a chat app delivers again is answered once (R-MSG-REDELIVER-01, R-MSG-REDELIVER-02, R-MSG-REDELIVER-03)
+## A message a chat app delivers again is answered once (R-MSG-REDELIVER-01, R-MSG-REDELIVER-02, R-MSG-REDELIVER-03, R-MSG-REDELIVER-04)
 
 Each channel hands the switchboard the app's own message id (`Incoming.message_id`: Telegram `message_id`, Slack `ts`, Discord
 `id`); an album is keyed by the sorted ids of its messages. `agent.ask` takes it as `channel_message`; the messaging service puts
@@ -389,6 +389,13 @@ lock a live turn holds until the next round), once their turn settled at least t
 an unexpected error on one reply counts as a failed attempt; it ends with its channel. A turn a closing core cuts short is
 expired at every cancel point (`AgentService._cancel_status`), except one a newer message replaced (superseded). A piece that went out and was cut short before
 it was recorded is sent again (at-least-once). Commands, unsupported-message notices and pairing notices carry no key on purpose.
+A background task's report to the chat of its turn rides the same receipt: `App._worker_notice` opens the turn's row again
+(`ChannelReceipts.reopen`: pending, no attempts, received now; a turn without a row gets `<session>#task:<id>`) when the turn
+ended done in that chat's session, then sends the turn's stored reply through `_report_platform_reply` with `turn=`, so the
+pieces already sent are skipped and `resend_unsent` replays the same stored reply after a failure or a restart; a failed or
+limited task, or a turn of another session, keeps the one send without a receipt
+(core/tests/messaging/test_redelivery.py::test_background_channel_result_retries_without_run). Not covered: pieces count by
+position, so files the turn's first reply already sent are counted before the report's pieces.
 Offline contract: core/tests/messaging/test_redelivery.py, with the real payload parsers of the three apps, the real piece
 splitting of each channel, a fake chat app and a counting fake model; core/tests/brain/test_channel_receipts_migration.py for the
 table. Not covered: a real Telegram, Slack or Discord delivery.
