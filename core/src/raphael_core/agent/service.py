@@ -174,6 +174,7 @@ from .team import (
     names_raphael,
     native_skills_for,
     roster_prompt,
+    skills_text,
     team_tool,
     team_tools_for,
 )
@@ -1512,6 +1513,7 @@ class AgentService:
                    history_generation=self._history_generation)
         approval = self._confirmations.restore_approval(card.id, action, card.digest)
         ledger = Ledger(self._spend)
+        ledger.member_id, ledger.conversation_id, ledger.turn_id = speaker.id, turn.conversation_id, effect.turn_id
         result = await self._make_call(ask, call, approval, ledger, action)
         self._history.add_steps(effect.turn_id, ask.steps)
         self._restore_effect_status(effect, ResultClass(result.result_class), cost=ledger.total)
@@ -1786,6 +1788,7 @@ class AgentService:
         began = time.perf_counter()
         ledger = Ledger(self._spend)
         ledger.job, ledger.member_id = "chat", ask.speaker.id
+        ledger.conversation_id, ledger.turn_id, ledger.window_of = ask.conversation_id, ask.turn_id, self._window_of
         ask.ledger = ledger
         if not ask.text.strip():
             return self._finish(ask, "unclear", "negative", phrase(ask.language, "unclear"), ledger)
@@ -2900,6 +2903,10 @@ class AgentService:
                 execute=bridged_execute,
                 updates=ProgressUpdates(self._clock) if ask.scope == "private" and not ask.nested else None,
             )
+
+            def connected():
+                return {name for name, ref in snapshot.refs.items() if ref.kind == MCP}
+
             if brain_ref(settings.model):
                 common["execute"] = cli_execute
                 loop = CliLoop(brains=self._cli_brains, sessions=self._cli_sessions,
@@ -2920,11 +2927,15 @@ class AgentService:
                     stall_s=CLI_SILENCE_S, tool_s=CLI_TOOL_S, **common)
                 self._cli_loops.add(loop)
                 loop.on_done = self._cli_loops.discard
+                loop.connected = connected
             else:
                 loop = NarratedLoop(client=self._client, reasoning_effort=self._effort(settings), owner_language=self._words_language(ask),
                                     context_window=context_window(self._tool_support._catalog() or builtin_catalog(), settings.model), **common)
                 loop.cache_session = f"raphael-{ask.speaker.id}-{ask.conversation_id}"
                 loop.cache_ttl = "1h"
+                loop.sections = {"memory": memory_files(memory) if memory is not None else "",
+                                 "skills": skills_text(standing[0] if standing else "")}
+                loop.connected = connected
                 if cache_format:
                     history = history_blocks(context.summary, context.turns)
                     if cache_format == "chatgpt":
@@ -6722,6 +6733,9 @@ class AgentService:
             self._latency_traces.pop(turn_id, None)
         return reply
 
+    def _window_of(self, model: str | None) -> int | None:
+        return context_window(builtin_catalog(), model) if model else None
+
     def _record(
         self,
         ask: _Ask,
@@ -6790,6 +6804,9 @@ class AgentService:
                     if ask.channel_key:
                         self._inbox.receipts.claim(ask.channel_key, turn_id)
                 ask.turn_id = turn_id
+            ledger.turn_id, ledger.conversation_id = turn_id, ask.conversation_id
+            if ledger.member_id is None:
+                ledger.member_id = member_id
             for notice in ask.skill_notices:
                 self._message(ask, "event", json.dumps(notice, ensure_ascii=False))
             ask.skill_notices.clear()
@@ -6812,7 +6829,8 @@ class AgentService:
                     conversation = self._conversation_of(member_id, ask.conversation_id)
                     self._memory.configure_conversation(conversation)
                     conversation._client = self._memory._brain(member_id)
-                    conversation.schedule_fold(model, self._memory.ledger)
+                    conversation.schedule_fold(model, lambda: self._memory.ledger(
+                        member_id=member_id, conversation_id=ask.conversation_id, turn_id=turn_id))
                 if member_id:
                     self._memory.after_turn(member_id)
                 else:

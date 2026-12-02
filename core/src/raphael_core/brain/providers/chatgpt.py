@@ -245,7 +245,7 @@ class ChatGPTProvider:
         result = await self.chat_tools(messages=[{"role": "system", "content": system},
             {"role": "user", "content": user}], _retain_reasoning=False, _cache_key="raphael-planner", **kwargs)
         return ToolPlan([ToolCall(call.name, call.arguments) for call in result.calls], result.model,
-                        0.0, result.prompt_tokens, result.completion_tokens, result.latency_ms)
+                        0.0, result.prompt_tokens, result.completion_tokens, result.latency_ms, usage=result.usage)
 
     async def transcribe(self, **kwargs):
         raise OpenRouterError(0, "unsupported", "ChatGPT plan does not support transcription")

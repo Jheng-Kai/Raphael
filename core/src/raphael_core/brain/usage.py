@@ -1,8 +1,10 @@
+import json
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..protocol import invalid_params
+from .meter import PRICE_WEIGHTS
 
 from .spend import _day_start_ms
 
@@ -46,11 +48,87 @@ def tool_group(kind, tool, server):
     return "other"
 
 
+def _parts(makeup):
+    for part, value in makeup.items():
+        if part == "estimated":
+            continue
+        if isinstance(value, dict):
+            yield from ((part, name, count) for name, count in value.items() if isinstance(count, int) and count > 0)
+        elif isinstance(value, int) and value > 0:
+            yield part, None, value
+
+
+def _makeup(text):
+    try:
+        value = json.loads(text) if text else None
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
 class UsageAnalytics:
     def __init__(self, conn, now_ms, tz=None, providers=None):
         self.conn, self.now_ms, self.tz, self.providers = conn, now_ms, tz, providers
 
-    async def read(self, params):
+    async def context(self, params):
+        conversation = params.get("conversation_id")
+        if type(conversation) is not int or conversation <= 0:
+            raise invalid_params("conversation_id must be a positive integer")
+        row = self.conn.execute(
+            "SELECT created_at_ms,model,turn_id,prompt_tokens,completion_tokens,cache_read_tokens,cache_write_tokens,"
+            "cache_write_long_tokens,reasoning_tokens,context_window,makeup FROM spend"
+            " WHERE conversation_id=? AND purpose='agent' AND job='chat' AND grain='request' AND estimated=0"
+            " AND prompt_tokens>0 ORDER BY created_at_ms DESC, id DESC LIMIT 1", (conversation,)).fetchone()
+        if row is None:
+            return {"conversation_id": conversation, "request": None}
+        at, model, turn, prompt, output, read, written, written_long, reasoning, window, makeup = row
+        return {"conversation_id": conversation, "request": {
+            "at_ms": at, "model": model, "turn_id": turn, "prompt": prompt, "used": prompt + output, "window": window,
+            "input": prompt - read - written - written_long, "cache_read": read, "cache_write": written,
+            "cache_write_long": written_long, "output": output, "reasoning": reasoning, "makeup": _makeup(makeup)}}
+
+    async def by_tool(self, params):
+        zone, now, today, days, bounds = self._period(params)
+        spent = {}
+
+        def take(part, name, tokens, cost, reported):
+            entry = spent.setdefault((part, name), {"part": part, "name": name, "tokens": 0, "cost_usd": 0.0,
+                                                    "reported_cost_usd": 0.0})
+            entry["tokens"] += tokens
+            entry["cost_usd"] += cost
+            entry["reported_cost_usd"] += reported
+
+        for (prompt, output, read, written, written_long, cost, reported, makeup) in self.conn.execute(
+            "SELECT prompt_tokens,completion_tokens,cache_read_tokens,cache_write_tokens,cache_write_long_tokens,"
+            "cost_usd,reported_cost_usd,makeup FROM spend WHERE created_at_ms >= ? AND created_at_ms < ?", bounds,
+        ):
+            tokens = {key: max(0, count) for key, count in (
+                ("input", prompt - read - written - written_long), ("cache_read", read), ("cache_write", written),
+                ("cache_write_long", written_long), ("output", output))}
+            weight = {key: count * PRICE_WEIGHTS[key] for key, count in tokens.items()}
+            whole = sum(weight.values())
+            reported = reported or 0.0
+            if whole <= 0:
+                take("unknown", None, 0, cost, reported)
+                continue
+            share = (whole - weight["output"]) / whole
+            if tokens["output"]:
+                take("output", None, tokens["output"], cost * (1 - share), reported * (1 - share))
+            if share <= 0:
+                continue
+            parts = list(_parts(_makeup(makeup) or {}))
+            counted = sum(count for _, _, count in parts)
+            if not counted:
+                take("unknown", None, max(0, prompt), cost * share, reported * share)
+                continue
+            for part, name, count in parts:
+                take(part, name, count, cost * share * count / counted, reported * share * count / counted)
+        return {"range": params["range"], "start_day": days[0], "end_day": days[-1],
+                "tz": str(zone or now.astimezone().tzinfo), "today_day": today.isoformat(),
+                "parts": sorted(spent.values(), key=lambda entry: (-entry["cost_usd"], -entry["tokens"], entry["part"],
+                                                                  entry["name"] or ""))}
+
+    def _period(self, params):
         zone = self.tz
         if params.get("range") not in ("7d", "30d"):
             raise invalid_params("range must be 7d or 30d")
@@ -82,7 +160,12 @@ class UsageAnalytics:
                 raise invalid_params("end_day is outside the system time zone's supported range") from None
             return _day_start_ms(day, local_zone)
 
-        bounds = (midnight(date.fromisoformat(days[0])), midnight(end + timedelta(days=1)))
+        return zone, now, today, days, (midnight(date.fromisoformat(days[0])), midnight(end + timedelta(days=1)))
+
+    async def read(self, params):
+        zone, now, today, days, bounds = self._period(params)
+        count = len(days)
+
         def day(at):
             instant = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(milliseconds=at)
             return instant.astimezone(zone).date().isoformat()

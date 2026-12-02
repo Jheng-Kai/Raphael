@@ -23,6 +23,7 @@ from ..clock import wall_clock_ms
 from ..conversation_language import chat_language
 from ..protocol import invalid_params
 from ..router import Router as RpcRouter
+from ..worker.makeup import text_parts
 from . import legacy
 from .conversation import SUMMARY_PURPOSE, Conversation
 from .reflection import FULL_FROM, MAX_TURNS, Applied, Edit, Reflector, about_the_owner
@@ -474,8 +475,11 @@ class MemoryService(Growth):
             logger.warning("The memory could not check the key or the limit: %s", type(exc).__name__)
             return False
 
-    def ledger(self) -> Ledger:
-        return Ledger(self._spend, PURPOSE)
+    def ledger(self, *, member_id: int | None = None, conversation_id: int | None = None,
+               turn_id: int | None = None) -> Ledger:
+        ledger = Ledger(self._spend, PURPOSE)
+        ledger.member_id, ledger.conversation_id, ledger.turn_id = member_id, conversation_id, turn_id
+        return ledger
 
     def after_turn(self, member_id: int = 0) -> None:
         if self.may_spend(member_id) or self.summary_model(self._model(member_id)) != self._model(member_id):
@@ -743,7 +747,8 @@ class MemoryService(Growth):
             model=model, fallbacks=[], system=system, user=user, schema=schema, schema_name="raphael_room_summary",
             timeout_s=40.0, max_tokens=10_200, reasoning_effort="none")
         self.ledger().add(model=completion.model, cost_usd=completion.cost_usd, usage=getattr(completion, "usage", None),
-                          prompt_tokens=completion.prompt_tokens, completion_tokens=completion.completion_tokens)
+                          prompt_tokens=completion.prompt_tokens, completion_tokens=completion.completion_tokens,
+                          job="summary", prompt=text_parts(system, user))
         return completion.data
 
     async def consolidate(self) -> Applied:

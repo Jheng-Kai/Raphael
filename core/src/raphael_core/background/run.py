@@ -49,6 +49,7 @@ from ..services.web import OFFSET_REFUSAL, read_offset
 from ..services.urls import SeenUrls
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
 from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, ToolOutcome, result_text
+from ..worker.makeup import prompt_parts, text_parts
 from ..worker.stall_guards import LENGTH, PAUSE
 from ..worker.tool_results import CHECK_EXISTING_EFFECT, ResultClass
 from ..members.activity import current, tool_step
@@ -112,7 +113,7 @@ async def summary_reply(client: ModelProvider, model: str, *, system: str, user:
                 max_tokens=max_tokens, reasoning_effort="none")
     memory = for_purpose(client, "memory")
     async def ask(provider: ModelProvider, reference: str) -> TextCompletion:
-        request = ledger.request(reference, estimate_cost(reference, len(system) + len(user)))
+        request = ledger.request(reference, estimate_cost(reference, len(system) + len(user)), job="summary")
         began = time.perf_counter()
         request.sent()
         try:
@@ -125,7 +126,7 @@ async def summary_reply(client: ModelProvider, model: str, *, system: str, user:
             raise
         request.paid(model=reply.model, cost_usd=reply.cost_usd, usage=getattr(reply, "usage", None),
                      prompt_tokens=reply.prompt_tokens, completion_tokens=reply.completion_tokens,
-                     ms=_ms(began))
+                     ms=_ms(began), prompt=text_parts(system, user))
         return reply
 
     try:
@@ -528,7 +529,8 @@ class TaskRun:
                         output = min(output, max_tokens + tool_tokens(previous_tools if not wrap_up else ()) - tool_tokens(tools))
                     if output <= 0:
                         raise stopped("failed", CONTEXT_OVERFLOW)
-                    request = self.ledger.request(self.model, estimate_cost(self.model, request_chars))
+                    request = self.ledger.request(self.model, estimate_cost(self.model, request_chars),
+                                                  window=self.context_window)
                     request.sent()
                     turn = await self._guarded(asyncio.wait_for(self._client.chat_tools(
                         model=self.model,
@@ -624,6 +626,8 @@ class TaskRun:
             completion_tokens=turn.completion_tokens,
             ms=_ms(began),
             estimated=not turn.usage_known,
+            prompt=prompt_parts(messages, tools, connected={name for name, ref in self.snapshot.refs.items()
+                                                            if ref.kind == MCP}),
         )
         self._step(kind="model", outcome="ok", cost_usd=cost, ms=_ms(began))
         if turn.calls and turn.content.strip():

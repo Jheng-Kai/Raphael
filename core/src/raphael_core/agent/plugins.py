@@ -16,6 +16,7 @@ from ..brain.providers.base import ModelProvider
 from ..brain.pricing import builtin_catalog
 from ..memory.conversation import turn_text
 from ..system_words import for_this_system
+from ..worker.makeup import text_parts
 from .failure import AgentFailure, failure_kind
 from .history import Turn
 from .ledger import Ledger
@@ -444,6 +445,9 @@ class Planner:
             usage=getattr(plan, "usage", None), prompt_tokens=plan.prompt_tokens,
             completion_tokens=plan.completion_tokens,
             ms=plan.latency_ms,
+            job="plan_tools",
+            prompt=text_parts(_PLANNER_SYSTEM, build_plan_message(question, context), offer.definitions(),
+                              connected={alias for alias, tool in offer.by_alias.items() if tool.server != "Raphael"}),
         )
         asked = [(call.name, call.arguments) for call in plan.calls]
         planned = resolve_calls(offer, asked)

@@ -39,6 +39,8 @@ class SpendTracker:
     def begin(
         self, *, purpose: str, model: str, cost_usd: float, job: str | None,
         billing: str | None, member_id: int | None, retry_of: str | None = None,
+        conversation_id: int | None = None, turn_id: int | None = None, task_id: int | None = None,
+        context_window: int | None = None,
     ) -> str:
         request_id = uuid4().hex
         with self._conn:
@@ -46,6 +48,7 @@ class SpendTracker:
                 "INSERT INTO pending_spend (request_id, created_at_ms, estimate) VALUES (?, ?, ?)",
                 (request_id, self._now_ms(), json.dumps(self._charge(
                     purpose, model, cost_usd, 0, 0, None, job, billing, member_id, True, "cut", None, retry_of,
+                    conversation_id, turn_id, task_id, context_window, None, "request",
                 ))),
             )
         return request_id
@@ -85,9 +88,16 @@ class SpendTracker:
         stop_reason: str | None = None,
         duration_ms: int | None = None,
         retry_of: str | None = None,
+        conversation_id: int | None = None,
+        turn_id: int | None = None,
+        task_id: int | None = None,
+        context_window: int | None = None,
+        makeup: dict | None = None,
+        grain: str = "request",
     ) -> None:
         charge = self._charge(purpose, model, cost_usd, prompt_tokens, completion_tokens,
-                              usage, job, billing, member_id, estimated, stop_reason, duration_ms, retry_of)
+                              usage, job, billing, member_id, estimated, stop_reason, duration_ms, retry_of,
+                              conversation_id, turn_id, task_id, context_window, makeup, grain)
         if request_id is not None:
             with self._conn:
                 self._conn.execute(
@@ -106,13 +116,16 @@ class SpendTracker:
 
     @staticmethod
     def _charge(purpose, model, cost_usd, prompt_tokens, completion_tokens, usage, job, billing,
-                member_id, estimated, stop_reason, duration_ms, retry_of) -> tuple:
+                member_id, estimated, stop_reason, duration_ms, retry_of,
+                conversation_id, turn_id, task_id, context_window, makeup, grain) -> tuple:
         if not (math.isfinite(cost_usd) and cost_usd >= 0):
             raise ValueError(f"cost_usd must be a finite number, 0 or more, not {cost_usd!r}")
         usage = Usage() if usage is None else usage
         return (purpose, model, cost_usd, prompt_tokens, completion_tokens, job or purpose, billing,
                 usage.cache_read, usage.cache_write, usage.cache_write_long, usage.reasoning,
-                usage.reported_cost, member_id, int(estimated), stop_reason, duration_ms, retry_of)
+                usage.reported_cost, member_id, int(estimated), stop_reason, duration_ms, retry_of,
+                conversation_id, turn_id, task_id, context_window,
+                None if makeup is None else json.dumps(makeup, separators=(",", ":")), grain)
 
     def _post_pending(self, request_id: str) -> None:
         with self._conn:
@@ -127,8 +140,9 @@ class SpendTracker:
         self._conn.execute(
             "INSERT INTO spend (created_at_ms, request_id, purpose, model, cost_usd, prompt_tokens,"
             " completion_tokens, job, billing, cache_read_tokens, cache_write_tokens, cache_write_long_tokens,"
-            " reasoning_tokens, reported_cost_usd, member_id, estimated, stop_reason, duration_ms, retry_of)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " reasoning_tokens, reported_cost_usd, member_id, estimated, stop_reason, duration_ms, retry_of,"
+            " conversation_id, turn_id, task_id, context_window, makeup, grain)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT(request_id) DO NOTHING",
             (created_at_ms, request_id, *charge),
         )

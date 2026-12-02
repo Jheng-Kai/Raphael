@@ -23,7 +23,8 @@ from ..answers import MESSAGE_RULES, message_parts, parse_reply, public_reply, p
 from ..conversations import Conversations
 from ..failure import AgentFailure
 from ..mcp_server import RaphaelMcp
-from ...brain.meter import Usage, claude_code_model, claude_code_rows, codex as codex_usage, gemini as gemini_usage
+from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, claude_code_rows, codex as codex_usage, antigravity as antigravity_usage, less, most, price_weight, spread
+from ...worker.makeup import prompt_parts
 from ...brain.reasoning import split_notes, split_reasoning
 from ...brain.textnorm import public_line
 from ...conversation_language import in_language
@@ -296,6 +297,10 @@ class CliLoop:
         self._context_window = None
         self._usage_marks: dict[str, dict] = {}
         self._metered = False
+        self._requests: dict[str, dict] = {}
+        self._recorded: set[str] = set()
+        self._attempt_requests = 0
+        self.connected = frozenset
         self._submitted_user = user
         self._turn_user = user
         self.tools = [item for item in tools if item["function"]["name"] in self._only] if no_tools else list(tools) + ([APPROVE] if structured is None and (brain_ref(model) or ("",))[0] == "claude" else [])
@@ -1029,7 +1034,8 @@ class CliLoop:
                 if self.driver:
                     await self.driver.interrupt()
                 if not self._metered:
-                    self.ledger.add(model=self.answered_by, cost_usd=0, ms=int((time.perf_counter() - began) * 1000))
+                    self.ledger.add(model=self.answered_by, cost_usd=0, ms=int((time.perf_counter() - began) * 1000),
+                                    grain="turn")
 
     async def _attempt(self, name, command, model, server, session, workspace, *, recovering=False):
         try:
@@ -1078,30 +1084,96 @@ class CliLoop:
             self.failure_reason = Failure(kind, type(error).__name__)
             return kind
 
+    def _parts(self):
+        earlier = self._context_state.get("estimated_tokens") if self._session else 0
+        sent = [{"role": "system", "content": self.system}, {"role": "user", "content": self._submitted_user},
+                *(message for message in self.tool_messages if message.get("role") in ("assistant", "tool"))]
+        return prompt_parts(sent, self.tools, sections={"memory": self.context_sections.get("Memory", "")},
+                            connected=self.connected(), harness=True, earlier=earlier // 4 if type(earlier) is int else 0)
+
+    def _heard_request(self, data):
+        key = data.get("id") if isinstance(data, dict) else None
+        if not key or key in self._recorded:
+            return
+        usage = claude_usage(data.get("usage"))
+        entry = self._requests.get(key)
+        if entry is None:
+            sidechain = bool(data.get("sidechain"))
+            self._requests[key] = {"model": data.get("model") or "", "usage": usage, "sidechain": sidechain,
+                                   "parts": None if sidechain else self._parts()}
+        else:
+            entry["usage"] = most(entry["usage"], usage)
+            entry["model"] = entry["model"] or data.get("model") or ""
+
+    def _cli_request(self, data):
+        request = Usage.from_dict(data.get("request"))
+        if request:
+            self._attempt_requests += 1
+            window = data.get("context_window")
+            self.ledger.add(model=self.answered_by, cost_usd=0, usage=request,
+                            window=window if type(window) is int and window > 0 else self._context_window,
+                            prompt=self._parts())
+            self._metered = True
+
     def _meter(self, name, *, resumed, ms):
         usage = self._usage if isinstance(self._usage, dict) else {}
-        if not usage:
-            return
         main = self.answered_by
         if name == "claude":
-            actual = self.actual_model or ""
+            rows = self._claude_rows(usage, main, resumed=resumed)
+        elif not usage or self._attempt_requests:
+            rows = []
+        elif name == "codex":
+            rows = [(main, Usage.from_dict(usage.get("meter")) or codex_usage(usage), {"grain": "turn"})]
+        else:
+            rows = [(main, antigravity_usage(usage), {"grain": "turn", "window": self._context_window})]
+        rows = sorted(((model, row, fields) for model, row, fields in rows if row), key=lambda item: item[0] == main)
+        for index, (model, row, fields) in enumerate(rows):
+            self.ledger.add(model=model, cost_usd=0, usage=row, ms=ms if index == len(rows) - 1 else 0, **fields)
+        self._metered = self._metered or bool(rows)
+
+    def _claude_rows(self, usage, main, *, resumed):
+        heard = [(key, entry) for key, entry in self._requests.items() if key not in self._recorded]
+        self._recorded.update(key for key, _ in heard)
+        totals = usage.get("model_usage") if isinstance(usage.get("model_usage"), dict) else {}
+        actual = self.actual_model or ""
+        primary = (actual if actual in totals else
+                   max(totals, key=lambda key: claude_code_model(totals[key]).output) if totals else
+                   next((entry["model"] for _, entry in heard if not entry["sidechain"]), actual))
+        windows = {model: entry.get("contextWindow") for model, entry in totals.items() if isinstance(entry, dict)}
+
+        def label(model):
+            return main if model == primary else f"cli:claude:{model}"
+
+        def window(model):
+            value = windows.get(model)
+            return value if type(value) is int and value > 0 else self._context_window
+
+        seen = {}
+        for _, entry in heard:
+            seen[entry["model"]] = seen.get(entry["model"], Usage()) + entry["usage"]
+        if usage:
             marks = self._usage_marks.get(self._session) if resumed and self._session else None
             if marks is None and resumed:
                 marks = self._context_state.get("model_usage") or {}
-            totals = usage.get("model_usage") if isinstance(usage.get("model_usage"), dict) else {}
-            primary = actual if actual in totals else max(totals, key=lambda key: claude_code_model(totals[key]).output, default=actual)
-            rows, kept = claude_code_rows(usage, totals, marks or {}, main_model=primary, resumed=resumed)
+            reported, kept = claude_code_rows(usage, totals, marks or {}, main_model=primary, resumed=resumed)
             if self._session and kept:
                 self._usage_marks[self._session] = kept
-            rows = [(main if model == primary else f"cli:claude:{model}", row) for model, row in rows]
-        elif name == "codex":
-            rows = [(main, Usage.from_dict(usage.get("meter")) or codex_usage(usage))]
         else:
-            rows = [(main, gemini_usage(usage))]
-        rows = sorted(((model, row) for model, row in rows if row), key=lambda item: item[0] == main)
-        for index, (model, row) in enumerate(rows):
-            self.ledger.add(model=model, cost_usd=0, usage=row, ms=ms if index == len(rows) - 1 else 0)
-        self._metered = self._metered or bool(rows)
+            reported = []
+        costs, rest = {}, []
+        for model, total in reported:
+            remainder = less(total, seen.get(model, Usage()))
+            if model in seen:
+                mine = [key for key, entry in heard if entry["model"] == model]
+                shares = spread(total.reported_cost, [*(price_weight(self._requests[key]["usage"]) for key in mine),
+                                                      price_weight(remainder)])
+                costs.update(zip(mine, shares))
+                remainder = replace(remainder, reported_cost=shares[-1])
+            rest.append((label(model), remainder, {"window": window(model),
+                                                   "grain": "reconcile" if model in seen else "turn"}))
+        return [(label(entry["model"]), replace(entry["usage"], reported_cost=costs.get(key, entry["usage"].reported_cost)), {
+            "window": window(entry["model"]), "prompt": entry["parts"],
+            **({"job": "subagent"} if entry["sidechain"] else {})}) for key, entry in heard] + rest
 
     async def _native_images(self, name):
         if name not in ("codex", "claude"):
@@ -1121,6 +1193,7 @@ class CliLoop:
         self._buffer = self._thought = ""
         self._completed_buffer, self._separated = False, []
         self._usage = {}
+        self._attempt_requests = 0
         self._stalled = self._stalled_in_flight = self._turn_open = False
         self._open_calls.clear()
         if getattr(self,"speech_only",False) and name == "claude":
@@ -1208,12 +1281,16 @@ class CliLoop:
                     if (line := public_line(self._thought, "auto")) and self._fits(line):
                         self.thinking(line[:240])
                     self._thought = ""
+                elif event.kind == "request":
+                    self._heard_request(event.data)
                 elif event.kind == "usage":
                     self._usage = event.data
                     window = event.data.get("context_window") if isinstance(event.data, dict) else None
                     reported = getattr(self.brains, "context_windows", None)
                     if isinstance(reported, dict) and type(window) is int and window > 0:
                         reported[self.model.partition("?")[0]] = window
+                    if name in ("codex", "gemini") and isinstance(event.data, dict):
+                        self._cli_request(event.data)
                 elif event.kind == "tool_end":
                     steps.end(event.data)
                     key = event.data.get("id") or event.data.get("name")

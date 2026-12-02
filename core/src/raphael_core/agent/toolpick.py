@@ -4,6 +4,7 @@ import re
 from collections.abc import Sequence
 
 from ..brain.providers.base import ModelProvider
+from ..worker.makeup import text_parts
 from .history import Turn
 from .ledger import Ledger
 from .plugins import Offer, PluginTool, build_plan_message
@@ -182,6 +183,8 @@ class ToolPicker:
             usage=getattr(plan, "usage", None), prompt_tokens=plan.prompt_tokens,
             completion_tokens=plan.completion_tokens,
             ms=plan.latency_ms,
+            job="tool_pick",
+            prompt=text_parts(_PICK_SYSTEM.format(limit=PICK_MAX), user, [definition]),
         )
         named: list[str] = []
         for call in plan.calls:
