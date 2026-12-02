@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from ..device.models import LOCAL_STT_MODELS
 from ..services.tts_providers import PROVIDERS as SPEECH_PROVIDERS, valid_model, valid_voice
 from ..languages import DEFAULT_LANGUAGES, checked_languages
+from .clis import CLI_IDS
 
 DEFAULTS: dict[str, Any] = {
     "routine_webhook_port": 0,
@@ -88,7 +89,7 @@ DEFAULTS: dict[str, Any] = {
 AGENT_TEXT_MAX_CHARS = 100
 FAVORITE_ROLES = ("cleanup", "answer", "stt")
 MAX_FAVORITES = 50
-DISCONNECTABLE_CLIS = ("claude", "codex", "gemini")
+DISCONNECTABLE_CLIS = CLI_IDS
 STT_ENGINES = ("cloud", "local")
 WEB_SEARCH_SERVICES = ("auto", "openrouter", "brave", "tavily", "exa", "searxng")
 WEB_READ_SERVICES = ("builtin", "jina", "firecrawl", "tavily")

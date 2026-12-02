@@ -69,6 +69,8 @@ import { openPeerChat, type PeerChatView } from "../peer-chat";
 import { exchangeView } from "../exchange-line";
 import { dayLabel, describeError } from "../format";
 import { CHATGPT_USAGE_URL } from "../cli-brains";
+import { CLIS } from "../cli-list";
+import { subscriptionName } from "../usage-blocks";
 import { createCliSignin, signinRetry } from "../cli-signin";
 import { loadingHTML } from "../loading";
 import {
@@ -342,7 +344,7 @@ export function createAgent(app: AppContext, places?: {
   let quotas: { provider: string; reset_at_ms: number | null }[] = [];
   let quotaTimer: ReturnType<typeof setTimeout> | undefined;
   let signinLost: { cli: CliBrainId; name: string; cause: "expired" | "signed_out" }[] = [];
-  const SIGNIN_KEYS: Record<CliBrainId, number> = { claude: -1, codex: -2, gemini: -3 };
+  const SIGNIN_KEYS = Object.fromEntries(CLIS.map((cli, index) => [cli.id, -1 - index])) as Record<CliBrainId, number>;
   const conversationId = (): number | undefined => chosenConversations.get(memberId());
   function statusConversationOpened(): void {
     if (!visible || roomPane.active || members.settings.isOpen() || pagesHost.shown()) return;
@@ -445,12 +447,11 @@ export function createAgent(app: AppContext, places?: {
   function drawQuotas(): void {
     clearTimeout(quotaTimer);
     const now = Date.now(); quotas = quotas.filter(q => q.reset_at_ms === null || q.reset_at_ms > now);
-    const names: Record<string, string> = { codex: "Codex", claude: "Claude", gemini: "Antigravity" };
-    const time = (ms: number): string => new Intl.DateTimeFormat(getLocale(), { hour: "numeric", minute: "2-digit" })
+    const time =(ms: number): string => new Intl.DateTimeFormat(getLocale(), { hour: "numeric", minute: "2-digit" })
       .formatToParts(new Date(ms)).map(part => part.type === "dayPeriod" ? `${part.value} ` : part.value).join("").trim();
     const newest = turns.find(turn => turn.id === latestAnsweredId()), mended = newest ? signinOf(newest)?.cli : undefined;
     const lost = signinLost.filter(item => item.cli !== mended);
-    patchHTML(quotaHost, quotas.map(q => `<span class="quota-chip" role="status">${ico("clock")}<span>${esc(t("chat.quota", { p0: names[q.provider] ?? q.provider }))}${q.reset_at_ms ? esc(t("chat.quotaReset", { p0: time(q.reset_at_ms) })) : ""}</span></span>`).join("") +
+    patchHTML(quotaHost, quotas.map(q => `<span class="quota-chip" role="status">${ico("clock")}<span>${esc(t("chat.quota", { p0: subscriptionName(q.provider) }))}${q.reset_at_ms ? esc(t("chat.quotaReset", { p0: time(q.reset_at_ms) })) : ""}</span></span>`).join("") +
       lost.map(signinChipHTML).join(""));
     quotaHost.hidden = quotas.length === 0 && lost.length === 0;
     if (quotaHost.hidden) quotaHost.remove();
@@ -2608,7 +2609,7 @@ export function createAgent(app: AppContext, places?: {
       case "cli-signin-cancel":
       case "cli-install": {
         const turnId = Number(act.closest<HTMLElement>(".tn[data-id]")?.dataset.id), cli = act.dataset.cli as CliBrainId;
-        if (!Number.isSafeInteger(turnId) || !["claude", "codex", "gemini"].includes(cli)) break;
+        if (!Number.isSafeInteger(turnId) || !CLIS.some((known) => known.id === cli)) break;
         if (act.dataset.act === "cli-install") void signin.install(cli);
         else if (act.dataset.act === "cli-signin") void signin.start(turnId, cli);
         else void signin.cancel(turnId, cli);

@@ -116,7 +116,7 @@ export interface RoleFit {
   reason: string | null;
 }
 
-export type CliBrainId = "claude" | "codex" | "gemini";
+export type CliBrainId = (typeof import("./cli-list").CLIS)[number]["id"];
 export interface CliBrain {
   id: CliBrainId;
   name: string;
