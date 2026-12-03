@@ -87,6 +87,14 @@ async def test_a_pass_shows_the_model_both_files_whole_and_the_turns(memory, his
     assert [tuple(r) for r in conn.execute("SELECT purpose FROM spend")] == [("memory",)]
 
 
+async def test_a_pass_gives_the_members_own_brain_as_long_as_a_background_summary(memory, history, conn, clock):
+    from raphael_core.background.run import SUMMARY_TIMEOUT_S
+    add_turn(history, "記得我週五要交報告", "好")
+    model = FakeModel({"actions": [item(content="主人週五要交報告")]})
+    await reflect(memory, history, model, conn, clock)
+    assert model.calls[0]["timeout_s"] == SUMMARY_TIMEOUT_S
+
+
 async def test_each_turn_carries_its_own_time_so_a_relative_date_is_read_from_it(memory, history, conn, clock):
     said = add_turn(history, "明天有面試", "祝你順利。")
     said_at = history.get(said).created_at_ms

@@ -8,6 +8,7 @@ from raphael_core.integrations.vault import (
     delete_long,
     load_long,
     secret_name,
+    server_secret_name,
     store_long,
 )
 
@@ -111,3 +112,14 @@ def test_a_long_value_with_a_lost_piece_reads_as_nothing(vault):
     store_long(vault, "a:oauth:tokens", "x" * 3000)
     vault.delete("a:oauth:tokens#2")
     assert load_long(vault, "a:oauth:tokens") is None
+
+
+def test_the_composio_key_header_is_read_from_the_one_saved_composio_key():
+    from raphael_core.integrations.config import ServerConfig
+    composio = ServerConfig(id="connectors_composio", name="Composio", transport="http", url="https://x.composio.dev/mcp",
+                            headers=["x-api-key"], managed_by="composio", header_refs={"x-api-key": "connectors:composio:key"})
+    own = ServerConfig(id="mine", name="Mine", transport="http", url="https://example.com/mcp", headers=["x-api-key"],
+                       header_refs={"x-api-key": "connectors:composio:key"})
+    assert server_secret_name(composio, "header", "x-api-key") == "connectors:composio:key"
+    assert server_secret_name(own, "header", "x-api-key") == secret_name("mine", "header", "x-api-key")
+    assert server_secret_name(composio, "env", "x-api-key") == secret_name("connectors_composio", "env", "x-api-key")

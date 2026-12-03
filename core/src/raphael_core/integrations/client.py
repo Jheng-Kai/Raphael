@@ -19,7 +19,7 @@ from .. import __version__
 from ..failures import redact_literals
 from .config import ServerConfig, ToolRecord, tool_record
 from ..worker.fit import fit
-from .vault import SecretVault, secret_name
+from .vault import SecretVault, secret_name, server_secret_name
 
 if TYPE_CHECKING:
     from .pool import McpPool
@@ -303,8 +303,7 @@ class McpConnector:
                     raise McpFailure("missing_secret")
                 secrets.env[key] = value
             for key in server.headers:
-                reference = server.header_refs.get(key) if server.managed_by == "composio" else None
-                value = self._vault.get(reference or secret_name(server.id, "header", key))
+                value = self._vault.get(server_secret_name(server, "header", key))
                 if value is None:
                     raise McpFailure("missing_secret")
                 secrets.headers[key] = value

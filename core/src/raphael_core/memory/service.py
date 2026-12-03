@@ -26,7 +26,7 @@ from ..router import Router as RpcRouter
 from ..worker.makeup import text_parts
 from . import legacy
 from .conversation import SUMMARY_PURPOSE, Conversation
-from .reflection import FULL_FROM, MAX_TURNS, Applied, Edit, Reflector, about_the_owner
+from .reflection import FULL_FROM, MAX_TURNS, REFLECT_TIMEOUT_S, Applied, Edit, Reflector, about_the_owner
 from .store import ENTRY_DELIMITER, UNCONFIRMED, MemoryFile, MemorySnapshot, is_unconfirmed, owner_stated, relation, told_stamp
 from .growth import Growth
 
@@ -743,7 +743,7 @@ class MemoryService(Growth):
         model = self.summary_model(self._model(0))
         completion = await self._brain(0).complete_json(
             model=model, fallbacks=[], system=system, user=user, schema=schema, schema_name="raphael_room_summary",
-            timeout_s=40.0, max_tokens=10_200, reasoning_effort="none")
+            timeout_s=REFLECT_TIMEOUT_S, max_tokens=10_200, reasoning_effort="none")
         self.ledger().add(model=completion.model, cost_usd=completion.cost_usd, usage=getattr(completion, "usage", None),
                           prompt_tokens=completion.prompt_tokens, completion_tokens=completion.completion_tokens,
                           job="summary", prompt=text_parts(system, user))
