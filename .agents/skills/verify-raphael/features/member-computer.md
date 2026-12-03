@@ -2142,9 +2142,8 @@ the workspace, paying or buying, the member must first call `approve` on CLI bra
 or request the equivalent owner approval through the API harness and wait for the
 owner's yes for the exact action and target. If that approval is unavailable, denied
 or expired, it must stop without acting. Sandbox success is never outward approval.
-This contract is in every driver/exec tool description (within the shared offer's
-400-character cap) and the shared doctrine in `agent/persona.py`; no click classifier
-is used. Contract tests check the actual snapshot and every CLI/API/worker persona.
+The shared contract states the approval principle once. Each driver or shell tool gives its outward-action rule after
+its own description. The offered descriptions also explain how to target, inspect and verify the assigned computer. Contract tests check the actual snapshot and every CLI/API/worker persona.
 
 `vm_exec` defaults to 60 seconds, caps at 1800 seconds and 20,000 combined output
 characters, and times out in the guest as well as the host. With `background` it starts

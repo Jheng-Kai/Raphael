@@ -1244,7 +1244,7 @@ rows of Settings, and with `--locale es` and `--locale pt-BR` (the longest price
 
 ## Connected apps and chosen models
 
-API and CLI brain prompts share the Composio discovery/execution contract:
+API and CLI brains receive Composio discovery and execution guidance in the offered tool descriptions.
 COMPOSIO_SEARCH_TOOLS returns a tool slug and schema; execute that slug through
 COMPOSIO_MULTI_EXECUTE_TOOL with its arguments. Discovery alone does not establish
 that the requested app is unavailable. The execute envelope accepts the documented
