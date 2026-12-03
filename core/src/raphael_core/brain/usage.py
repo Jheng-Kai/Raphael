@@ -4,7 +4,9 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..protocol import invalid_params
+from ..worker.context import threshold_tokens
 from .meter import PRICE_WEIGHTS
+from .settings import DEFAULTS
 
 from .spend import _day_start_ms
 
@@ -67,8 +69,8 @@ def _makeup(text):
 
 
 class UsageAnalytics:
-    def __init__(self, conn, now_ms, tz=None, providers=None):
-        self.conn, self.now_ms, self.tz, self.providers = conn, now_ms, tz, providers
+    def __init__(self, conn, now_ms, tz=None, providers=None, settings=None):
+        self.conn, self.now_ms, self.tz, self.providers, self.settings = conn, now_ms, tz, providers, settings
 
     async def context(self, params):
         conversation = params.get("conversation_id")
@@ -82,10 +84,14 @@ class UsageAnalytics:
         if row is None:
             return {"conversation_id": conversation, "request": None}
         at, model, turn, prompt, output, read, written, written_long, reasoning, window, makeup = row
+        cap = 0 if (model or "").startswith("cli:") else (
+            self.settings.get("memory_threshold_tokens_cap") if self.settings is not None
+            else DEFAULTS["memory_threshold_tokens_cap"])
         return {"conversation_id": conversation, "request": {
             "at_ms": at, "model": model, "turn_id": turn, "prompt": prompt, "used": prompt + output, "window": window,
             "input": prompt - read - written - written_long, "cache_read": read, "cache_write": written,
-            "cache_write_long": written_long, "output": output, "reasoning": reasoning, "makeup": _makeup(makeup)}}
+            "cache_write_long": written_long, "output": output, "reasoning": reasoning, "makeup": _makeup(makeup),
+            "summarize_at": threshold_tokens(window, cap) if window else None}}
 
     async def by_tool(self, params):
         zone, now, today, days, bounds = self._period(params)
@@ -98,9 +104,12 @@ class UsageAnalytics:
             entry["cost_usd"] += cost
             entry["reported_cost_usd"] += reported
 
+        first = self.conn.execute("SELECT MIN(created_at_ms) FROM spend WHERE makeup IS NOT NULL AND makeup != ''").fetchone()[0]
+        since = first if first is not None and first > bounds[0] else None
         for (prompt, output, read, written, written_long, cost, reported, makeup) in self.conn.execute(
             "SELECT prompt_tokens,completion_tokens,cache_read_tokens,cache_write_tokens,cache_write_long_tokens,"
-            "cost_usd,reported_cost_usd,makeup FROM spend WHERE created_at_ms >= ? AND created_at_ms < ?", bounds,
+            "cost_usd,reported_cost_usd,makeup FROM spend WHERE created_at_ms >= ? AND created_at_ms < ?",
+            (bounds[1], bounds[1]) if first is None else (max(bounds[0], first), bounds[1]),
         ):
             tokens = {key: max(0, count) for key, count in (
                 ("input", prompt - read - written - written_long), ("cache_read", read), ("cache_write", written),
@@ -124,7 +133,7 @@ class UsageAnalytics:
             for part, name, count in parts:
                 take(part, name, count, cost * share * count / counted, reported * share * count / counted)
         return {"range": params["range"], "start_day": days[0], "end_day": days[-1],
-                "tz": str(zone or now.astimezone().tzinfo), "today_day": today.isoformat(),
+                "tz": str(zone or now.astimezone().tzinfo), "today_day": today.isoformat(), "since_ms": since,
                 "parts": sorted(spent.values(), key=lambda entry: (-entry["cost_usd"], -entry["tokens"], entry["part"],
                                                                   entry["name"] or ""))}
 

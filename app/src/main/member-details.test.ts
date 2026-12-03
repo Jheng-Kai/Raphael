@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Mock, beforeEach, describe, expect, test, vi } from "vitest";
+import { type Mock, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AppContext, Member, MemberPatch, MembersList, Routine } from "./types";
+import type { ContextRequest } from "./usage-analytics-types";
 
 const api = vi.hoisted(() => ({
   core: vi.fn(),
@@ -371,6 +372,64 @@ describe("the computer lives in its own tab only", () => {
     expect([...panel.el.querySelectorAll<HTMLElement>('[data-det="tab"]')].map(tab => tab.dataset.tab)).toEqual(['details', 'library', 'computer']);
     panel.el.querySelector<HTMLElement>('[data-det="tab"][data-tab="computer"]')!.click();
     expect(panel.el.dataset.detailsTab).toBe('computer');
+  });
+});
+
+describe("分析, a test build's fourth tab", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+  const REQUEST: ContextRequest = {
+    at_ms: 1, model: "openai/gpt-6-luna", turn_id: 4, prompt: 60000, used: 62000, window: 200000, summarize_at: 24000,
+    input: 5000, cache_read: 54000, cache_write: 1000, cache_write_long: 0, output: 2000, reasoning: 300,
+    makeup: { estimated: true, system: 9000, tools: { builtin: 12000, connected: 3000 }, memory: 800, messages: 30000, tool_results: { web_search: 4000 } },
+  };
+  const tabIds = (panel: ReturnType<typeof mount>): (string | undefined)[] => [...panel.el.querySelectorAll<HTMLElement>('[data-det="tab"]')].map(tab => tab.dataset.tab);
+  const sectionShape = (panel: ReturnType<typeof mount>): string[] =>
+    [...panel.el.querySelectorAll<HTMLElement>(".mb-tab-body > section")].map(section => [...section.children].map(node => node.matches(".mb-dh") ? "label" : node.matches(".mb-card") ? "card" : "other").join("+"));
+
+  test("a release has three tabs, and a test build adds 分析 last, which the arrows and End reach", async () => {
+    let panel = mount(); await flush();
+    expect(tabIds(panel)).toEqual(['details', 'library', 'computer']);
+    document.body.innerHTML = "";
+    vi.stubEnv("TAURI_ENV_DEBUG", "true");
+    panel = mount(); await flush();
+    expect([...panel.el.querySelectorAll('[data-det="tab"]')].map(tab => tab.textContent)).toEqual(
+      [t('members.panelTab.details'), t('members.panelTab.library'), t('members.panelTab.computer'), '分析']);
+    const selected = () => panel.el.querySelector<HTMLElement>('.mb-tabs [aria-selected="true"]')!;
+    selected().focus(); selected().dispatchEvent(new KeyboardEvent('keydown', {key:'End',bubbles:true}));
+    expect([selected().dataset.tab, panel.el.dataset.detailsTab]).toEqual(['analysis', 'analysis']);
+    selected().dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight',bubbles:true}));
+    expect(selected().dataset.tab).toBe('details');
+    selected().dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft',bubbles:true}));
+    expect(selected().dataset.tab).toBe('analysis');
+  });
+
+  test("分析 draws the context the conversation's meter read: a wait, then none, then the reading, each a label over a card", async () => {
+    vi.stubEnv("TAURI_ENV_DEBUG", "true");
+    let reading: ContextRequest | null | undefined;
+    const panel = mount(); await flush();
+    host.context = () => reading;
+    panel.select('analysis');
+    expect(panel.el.querySelector('.mb-tab-body .mb-card-wait .spin')).not.toBeNull();
+    reading = null; panel.refreshContext();
+    expect(panel.el.querySelector('.mb-tab-body .mp-empty')!.textContent).toBe('這段對話還沒有請求紀錄');
+    reading = REQUEST; panel.refreshContext();
+    expect(panel.el.querySelector('.cx-sum')!.textContent).toBe('31%已用 6.2萬 / 20萬 tokens');
+    expect([...panel.el.querySelectorAll('.mb-tab-body .mb-dh')].map(head => head.textContent)).toEqual(['上下文', '這次請求']);
+    expect(sectionShape(panel)).toEqual(['label+card', 'label+card']);
+    expect(api.core.mock.calls.filter(([method]) => method === 'members.library')).toHaveLength(1);
+  });
+
+  test("工具結果 opens in place with the focus kept on it, and another member starts closed", async () => {
+    vi.stubEnv("TAURI_ENV_DEBUG", "true");
+    const panel = mount(); await flush();
+    host.context = () => REQUEST;
+    panel.select('analysis');
+    const toggle = () => panel.el.querySelector<HTMLButtonElement>('[data-det="cx-tools"]')!;
+    toggle().focus(); toggle().click();
+    expect([toggle().getAttribute('aria-expanded'), document.activeElement === toggle()]).toEqual(['true', true]);
+    expect(panel.el.querySelector('#cx-tools')!.textContent).toContain('web_search');
+    current = 4; panel.showMember(true); await flush();
+    expect([panel.el.dataset.detailsTab, toggle().getAttribute('aria-expanded')]).toEqual(['analysis', 'false']);
   });
 });
 

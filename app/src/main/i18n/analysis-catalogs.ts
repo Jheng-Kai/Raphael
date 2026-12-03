@@ -23,6 +23,13 @@ export const analysisZh = {
   "analysis.requestTitle": "這次請求",
   "analysis.estimated": "各部分是估計值，加起來等於這次請求的提示",
   "analysis.details": "細節",
+  "analysis.tab": "分析",
+  "analysis.used": "已用 {p0} / {p1} tokens",
+  "analysis.toolResults": "工具結果",
+  "analysis.free": "剩餘空間",
+  "analysis.summarizeAt": "超過 {p0} tokens 時，較早的對話會整理成摘要",
+  "analysis.noRequest": "這段對話還沒有請求紀錄",
+  "analysis.since": "從 {p0} 起才逐項記錄，更早的請求不列入",
 } as const;
 type Words = Record<keyof typeof analysisZh, string>;
 
@@ -36,6 +43,8 @@ export const analysisZhCN: Words = {
   "analysis.input": "新输入", "analysis.reasoning": "推理", "analysis.promptTitle": "提示内容",
   "analysis.requestTitle": "这次请求", "analysis.estimated": "各部分是估计值，加起来等于这次请求的提示",
   "analysis.details": "详情",
+  "analysis.tab": "分析", "analysis.used": "已用 {p0} / {p1} tokens", "analysis.toolResults": "工具结果", "analysis.free": "剩余空间",
+  "analysis.summarizeAt": "超过 {p0} tokens 时，较早的对话会整理成摘要", "analysis.noRequest": "这段对话还没有请求记录", "analysis.since": "从 {p0} 起才逐项记录，更早的请求不计入",
 };
 
 export const analysisJa: Words = {
@@ -48,6 +57,8 @@ export const analysisJa: Words = {
   "analysis.input": "新しい入力", "analysis.reasoning": "推論", "analysis.promptTitle": "プロンプトの中身",
   "analysis.requestTitle": "今回のリクエスト", "analysis.estimated": "各項目は推定値で、合計は今回のリクエストのプロンプトと一致します",
   "analysis.details": "詳細",
+  "analysis.tab": "分析", "analysis.used": "{p0} / {p1} トークン使用", "analysis.toolResults": "ツール結果", "analysis.free": "空き",
+  "analysis.summarizeAt": "{p0} トークンを超えると、それ以前の会話は要約されます", "analysis.noRequest": "この会話にはまだリクエストの記録がありません", "analysis.since": "{p0} から項目別に記録しています。それ以前のリクエストは含まれません",
 };
 
 export const analysisEn: Words = {
@@ -60,6 +71,8 @@ export const analysisEn: Words = {
   "analysis.input": "New input", "analysis.reasoning": "Reasoning", "analysis.promptTitle": "What the prompt held",
   "analysis.requestTitle": "This request", "analysis.estimated": "The parts are estimates that add up to this request's prompt",
   "analysis.details": "Details",
+  "analysis.tab": "Analysis", "analysis.used": "{p0} / {p1} tokens used", "analysis.toolResults": "Tool results", "analysis.free": "Free space",
+  "analysis.summarizeAt": "Past {p0} tokens, the earlier conversation is summarized", "analysis.noRequest": "No request recorded in this conversation yet", "analysis.since": "Recorded part by part since {p0}; earlier requests are left out",
 };
 
 export const analysisKo: Words = {
@@ -72,6 +85,8 @@ export const analysisKo: Words = {
   "analysis.input": "새 입력", "analysis.reasoning": "추론", "analysis.promptTitle": "프롬프트 구성",
   "analysis.requestTitle": "이번 요청", "analysis.estimated": "각 항목은 추정치이며 합계는 이번 요청의 프롬프트와 같습니다",
   "analysis.details": "자세히",
+  "analysis.tab": "분석", "analysis.used": "{p0} / {p1} 토큰 사용", "analysis.toolResults": "도구 결과", "analysis.free": "남은 공간",
+  "analysis.summarizeAt": "{p0} 토큰을 넘으면 앞선 대화가 요약됩니다", "analysis.noRequest": "이 대화에는 아직 요청 기록이 없습니다", "analysis.since": "{p0}부터 항목별로 기록했습니다. 그 이전 요청은 포함되지 않습니다",
 };
 
 export const analysisEs: Words = {
@@ -84,6 +99,8 @@ export const analysisEs: Words = {
   "analysis.input": "Entrada nueva", "analysis.reasoning": "Razonamiento", "analysis.promptTitle": "Qué contenía el prompt",
   "analysis.requestTitle": "Esta solicitud", "analysis.estimated": "Las partes son estimaciones que suman el prompt de esta solicitud",
   "analysis.details": "Detalles",
+  "analysis.tab": "Análisis", "analysis.used": "{p0} / {p1} tokens usados", "analysis.toolResults": "Resultados de herramientas", "analysis.free": "Espacio libre",
+  "analysis.summarizeAt": "Pasados {p0} tokens, la conversación anterior se resume", "analysis.noRequest": "Aún no hay solicitudes registradas en esta conversación", "analysis.since": "Registrado por partes desde {p0}; las solicitudes anteriores no se incluyen",
 };
 
 export const analysisFr: Words = {
@@ -96,6 +113,8 @@ export const analysisFr: Words = {
   "analysis.input": "Nouvelle entrée", "analysis.reasoning": "Raisonnement", "analysis.promptTitle": "Contenu du prompt",
   "analysis.requestTitle": "Cette requête", "analysis.estimated": "Les parties sont des estimations dont la somme donne le prompt de cette requête",
   "analysis.details": "Détails",
+  "analysis.tab": "Analyse", "analysis.used": "{p0} / {p1} tokens utilisés", "analysis.toolResults": "Résultats d’outils", "analysis.free": "Espace libre",
+  "analysis.summarizeAt": "Au-delà de {p0} tokens, la conversation antérieure est résumée", "analysis.noRequest": "Aucune requête enregistrée dans cette conversation pour l’instant", "analysis.since": "Enregistré partie par partie depuis {p0} ; les requêtes antérieures ne sont pas comptées",
 };
 
 export const analysisDe: Words = {
@@ -108,6 +127,8 @@ export const analysisDe: Words = {
   "analysis.input": "Neue Eingabe", "analysis.reasoning": "Schlussfolgern", "analysis.promptTitle": "Inhalt des Prompts",
   "analysis.requestTitle": "Diese Anfrage", "analysis.estimated": "Die Teile sind Schätzungen, die zusammen den Prompt dieser Anfrage ergeben",
   "analysis.details": "Details",
+  "analysis.tab": "Analyse", "analysis.used": "{p0} / {p1} Tokens belegt", "analysis.toolResults": "Tool-Ergebnisse", "analysis.free": "Freier Platz",
+  "analysis.summarizeAt": "Ab {p0} Tokens wird das frühere Gespräch zusammengefasst", "analysis.noRequest": "In diesem Gespräch ist noch keine Anfrage erfasst", "analysis.since": "Seit {p0} einzeln erfasst; frühere Anfragen sind nicht enthalten",
 };
 
 export const analysisPtBR: Words = {
@@ -120,6 +141,8 @@ export const analysisPtBR: Words = {
   "analysis.input": "Entrada nova", "analysis.reasoning": "Raciocínio", "analysis.promptTitle": "O que o prompt continha",
   "analysis.requestTitle": "Esta solicitação", "analysis.estimated": "As partes são estimativas que somam o prompt desta solicitação",
   "analysis.details": "Detalhes",
+  "analysis.tab": "Análise", "analysis.used": "{p0} / {p1} tokens usados", "analysis.toolResults": "Resultados de ferramentas", "analysis.free": "Espaço livre",
+  "analysis.summarizeAt": "Passados {p0} tokens, a conversa anterior é resumida", "analysis.noRequest": "Nenhuma solicitação registrada nesta conversa ainda", "analysis.since": "Registrado por partes desde {p0}; solicitações anteriores não entram",
 };
 
 export const analysisIt: Words = {
@@ -132,6 +155,8 @@ export const analysisIt: Words = {
   "analysis.input": "Nuovo input", "analysis.reasoning": "Ragionamento", "analysis.promptTitle": "Cosa conteneva il prompt",
   "analysis.requestTitle": "Questa richiesta", "analysis.estimated": "Le parti sono stime che sommate danno il prompt di questa richiesta",
   "analysis.details": "Dettagli",
+  "analysis.tab": "Analisi", "analysis.used": "{p0} / {p1} token usati", "analysis.toolResults": "Risultati degli strumenti", "analysis.free": "Spazio libero",
+  "analysis.summarizeAt": "Oltre {p0} token, la conversazione precedente viene riassunta", "analysis.noRequest": "Ancora nessuna richiesta registrata in questa conversazione", "analysis.since": "Registrato voce per voce da {p0}; le richieste precedenti non sono incluse",
 };
 
 export const analysisRu: Words = {
@@ -144,6 +169,8 @@ export const analysisRu: Words = {
   "analysis.input": "Новый ввод", "analysis.reasoning": "Рассуждение", "analysis.promptTitle": "Из чего состоял промпт",
   "analysis.requestTitle": "Этот запрос", "analysis.estimated": "Части — это оценки, в сумме равные промпту этого запроса",
   "analysis.details": "Подробнее",
+  "analysis.tab": "Анализ", "analysis.used": "Использовано {p0} / {p1} токенов", "analysis.toolResults": "Результаты инструментов", "analysis.free": "Свободно",
+  "analysis.summarizeAt": "После {p0} токенов ранняя часть разговора сжимается в сводку", "analysis.noRequest": "В этом разговоре пока нет записанных запросов", "analysis.since": "По частям записывается с {p0}; более ранние запросы не учитываются",
 };
 
 export const analysisVi: Words = {
@@ -156,6 +183,8 @@ export const analysisVi: Words = {
   "analysis.input": "Đầu vào mới", "analysis.reasoning": "Suy luận", "analysis.promptTitle": "Lời nhắc gồm những gì",
   "analysis.requestTitle": "Yêu cầu này", "analysis.estimated": "Các phần là ước tính, cộng lại bằng lời nhắc của yêu cầu này",
   "analysis.details": "Chi tiết",
+  "analysis.tab": "Phân tích", "analysis.used": "Đã dùng {p0} / {p1} token", "analysis.toolResults": "Kết quả công cụ", "analysis.free": "Còn trống",
+  "analysis.summarizeAt": "Khi vượt {p0} token, phần trò chuyện trước đó sẽ được tóm tắt", "analysis.noRequest": "Cuộc trò chuyện này chưa có yêu cầu nào được ghi lại", "analysis.since": "Ghi theo từng phần từ {p0}; các yêu cầu trước đó không được tính",
 };
 
 export const analysisTh: Words = {
@@ -168,6 +197,8 @@ export const analysisTh: Words = {
   "analysis.input": "อินพุตใหม่", "analysis.reasoning": "การให้เหตุผล", "analysis.promptTitle": "พรอมต์มีอะไรบ้าง",
   "analysis.requestTitle": "คำขอนี้", "analysis.estimated": "แต่ละส่วนเป็นค่าประมาณ รวมกันเท่ากับพรอมต์ของคำขอนี้",
   "analysis.details": "รายละเอียด",
+  "analysis.tab": "วิเคราะห์", "analysis.used": "ใช้ไป {p0} / {p1} โทเคน", "analysis.toolResults": "ผลลัพธ์ของเครื่องมือ", "analysis.free": "พื้นที่ว่าง",
+  "analysis.summarizeAt": "เมื่อเกิน {p0} โทเคน บทสนทนาก่อนหน้าจะถูกสรุป", "analysis.noRequest": "บทสนทนานี้ยังไม่มีคำขอที่บันทึกไว้", "analysis.since": "บันทึกแยกส่วนตั้งแต่ {p0} คำขอก่อนหน้านั้นไม่นับรวม",
 };
 
 export const analysisId: Words = {
@@ -180,6 +211,8 @@ export const analysisId: Words = {
   "analysis.input": "Masukan baru", "analysis.reasoning": "Penalaran", "analysis.promptTitle": "Isi prompt",
   "analysis.requestTitle": "Permintaan ini", "analysis.estimated": "Bagian-bagian ini perkiraan yang jumlahnya sama dengan prompt permintaan ini",
   "analysis.details": "Detail",
+  "analysis.tab": "Analisis", "analysis.used": "{p0} / {p1} token terpakai", "analysis.toolResults": "Hasil alat", "analysis.free": "Ruang kosong",
+  "analysis.summarizeAt": "Setelah {p0} token, percakapan sebelumnya diringkas", "analysis.noRequest": "Belum ada permintaan tercatat di percakapan ini", "analysis.since": "Dicatat per bagian sejak {p0}; permintaan sebelumnya tidak dihitung",
 };
 
 export const analysisTr: Words = {
@@ -192,4 +225,6 @@ export const analysisTr: Words = {
   "analysis.input": "Yeni girdi", "analysis.reasoning": "Akıl yürütme", "analysis.promptTitle": "İstemin içeriği",
   "analysis.requestTitle": "Bu istek", "analysis.estimated": "Parçalar tahmindir ve toplamları bu isteğin istemine eşittir",
   "analysis.details": "Ayrıntılar",
+  "analysis.tab": "Analiz", "analysis.used": "{p0} / {p1} token kullanıldı", "analysis.toolResults": "Araç sonuçları", "analysis.free": "Boş alan",
+  "analysis.summarizeAt": "{p0} token aşılınca önceki sohbet özetlenir", "analysis.noRequest": "Bu sohbette henüz kayıtlı istek yok", "analysis.since": "{p0} tarihinden beri parça parça kaydediliyor; önceki istekler dahil değil",
 };

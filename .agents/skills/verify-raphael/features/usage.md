@@ -39,7 +39,9 @@ and a legend with each line's share; by purpose, model or provider in a dropdown
 folds the table back to five, the focus staying on it, `aria-expanded` true or false), 工具使用 (a line a day per kind of tool,
 with counts), 訊息 (a line a day per model or source, a segmented choice) and 花費去向 (`usage.by_tool`: each part of the
 prompts in words, 系統提示, 內建工具定義, 連接的工具定義, 技能, 記憶, 對話內容, 工具結果：<tool>, CLI 自帶內容, then 輸出 and 未細分,
-each with its tokens and cost, the costliest first, ten rows and then 其他). A section with nothing in the period says so in
+each with its tokens and cost, the costliest first, ten rows and then 其他). 花費去向 counts only from the first request
+recorded part by part (`since_ms`; older rows were whole turns with no make-up and would only fill 未細分), and a period
+that began earlier says from when in one quiet line over the table. A section with nothing in the period says so in
 one line; `__other__` reads 其他, a model as the app names models (model-picker.ts `modelDisplayName`: a subscription
 program's own list first, so `cli:claude:claude-opus-5-5` and its alias `cli:claude:opus` read Claude Opus 5.5, then the
 catalogue; an id with no name keeps its version's dot, and a dashed name such as ChatGPT's GPT-6-Luna reads GPT-6 Luna as
@@ -60,6 +62,17 @@ as `true` (`build-kind.ts` `testBuild()`, `envPrefix` in vite.config.ts); the re
 `usage.context`): one quiet line with the last request's share of the model's window, its tokens over the window and the
 share of its prompt read from the cache, and 細節, which opens what the prompt held part by part (its `makeup`) and the
 request's tokens by cache. It is read again when the conversation or its turns change; with no request yet nothing shows.
+The member panel of a test build has a fourth tab, 分析 (`context-analysis.ts`, wired in `member-details.ts`), drawn
+from the meter's own reading (`ContextMeter.current()`, `changed` redraws the panel), so nothing is read twice. It is
+shaped after Claude Code's context view: the share of the window in large type and 已用 used / window, the model and the
+time, one bar on the window coloured part by part (`--chart-1` to `--chart-8`, 未細分 in `--text-3`, the free space the
+track) with a dark mark at `summarize_at` and a line saying at how many tokens the earlier conversation is summarized,
+then a row per part with its tokens and share of the window and 剩餘空間 last. 對話內容 includes the last reply, so the
+parts add up to the meter's used. 工具結果 opens each tool's tokens in place. 這次請求 follows: the cache hit, a bar of the
+prompt by cache (read, write, one-hour write, new input) and each count. `summarize_at` (`usage.context`) is the fold
+threshold for the app's own loop (`threshold_tokens(window, memory_threshold_tokens_cap)`, compared with the
+conversation's turns) and, for a `cli:` model, the uncapped threshold at which the CLI session starts afresh with a
+summary (`agent/cli/context.py` `should_compact`, compared with the whole context).
 The look runner draws the app as a test build (`define` in look/runner.mjs), so its 分析 scenes keep drawing 分析.
 
 A window with 10% or less left is said once (R-QUOTA-01).

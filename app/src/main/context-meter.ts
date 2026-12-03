@@ -3,8 +3,8 @@ import { partLabel, tokenCount, tokenShort } from "./spend-parts";
 import { btn, esc } from "./ui";
 import type { ContextRequest, ConversationContext, PromptMakeup, SpendPart } from "./usage-analytics-types";
 
-const percent = (part: number, whole: number): string =>
-  new Intl.NumberFormat(getLocale(), { style: "percent", maximumFractionDigits: 0 }).format(whole > 0 ? part / whole : 0);
+export const percent = (part: number, whole: number, digits = 0): string =>
+  new Intl.NumberFormat(getLocale(), { style: "percent", maximumFractionDigits: digits }).format(whole > 0 ? part / whole : 0);
 
 export function contextSummary(r: ContextRequest): string {
   const size = r.window ? `${tokenShort(r.used)} / ${tokenShort(r.window)}` : t("analysis.tokens", { p0: tokenShort(r.used) });
@@ -23,10 +23,13 @@ export function makeupRows(makeup: PromptMakeup | null): { name: string; tokens:
     ...results.flatMap(([name, tokens]) => leaf("tool_results", name, tokens)), ...leaf("harness", null, makeup.harness)];
 }
 
-export function requestRows(r: ContextRequest): { name: string; tokens: number }[] {
-  return ([["analysis.cacheRead", r.cache_read], ["analysis.cacheWrite", r.cache_write], ["analysis.cacheWriteLong", r.cache_write_long],
-    ["analysis.input", r.input], ["analysis.output", r.output], ["analysis.reasoning", r.reasoning]] as const)
-    .filter(([, tokens]) => tokens > 0).map(([key, tokens]) => ({ name: t(key), tokens }));
+export type RequestPart = "read" | "write" | "write_long" | "input" | "output" | "reasoning";
+
+export function requestRows(r: ContextRequest): { key: RequestPart; name: string; tokens: number }[] {
+  return ([["read", "analysis.cacheRead", r.cache_read], ["write", "analysis.cacheWrite", r.cache_write],
+    ["write_long", "analysis.cacheWriteLong", r.cache_write_long], ["input", "analysis.input", r.input],
+    ["output", "analysis.output", r.output], ["reasoning", "analysis.reasoning", r.reasoning]] as const)
+    .filter(([, , tokens]) => tokens > 0).map(([key, word, tokens]) => ({ key, name: t(word), tokens }));
 }
 
 const listHTML = (title: string, rows: { name: string; tokens: number }[]): string => rows.length
@@ -47,18 +50,23 @@ export function contextMeterHTML(r: ContextRequest, open: boolean): string {
 export interface ContextMeter {
   el: HTMLElement;
   read(conversation: number | undefined, stamp: string): void;
+  current(): ContextRequest | null | undefined;
 }
 
-export function createContextMeter(o: { usageContext(conversation: number): Promise<ConversationContext> }): ContextMeter {
+export function createContextMeter(o: {
+  usageContext(conversation: number): Promise<ConversationContext>;
+  changed?(): void;
+}): ContextMeter {
   const el = document.createElement("div");
   el.className = "context-meter";
   el.hidden = true;
-  let open = false, shown: ContextRequest | null = null, conversation: number | undefined, stamp = "", asked = 0;
+  let open = false, shown: ContextRequest | null | undefined = null, conversation: number | undefined, stamp = "", asked = 0;
   function draw(): void {
     const focused = el.contains(document.activeElement);
-    el.hidden = shown === null;
+    el.hidden = !shown;
     el.innerHTML = shown ? contextMeterHTML(shown, open) : "";
     if (focused) el.querySelector<HTMLElement>('[data-act="context-detail"]')?.focus({ preventScroll: true });
+    o.changed?.();
   }
   el.addEventListener("click", (event) => {
     if (!(event.target as Element).closest('[data-act="context-detail"]')) return;
@@ -67,9 +75,10 @@ export function createContextMeter(o: { usageContext(conversation: number): Prom
   });
   return {
     el,
+    current: () => shown,
     read(next, nextStamp) {
       if (next === conversation && nextStamp === stamp) return;
-      if (next !== conversation) { shown = null; open = false; draw(); }
+      if (next !== conversation) { shown = next === undefined ? null : undefined; open = false; draw(); }
       conversation = next;
       stamp = nextStamp;
       const mine = ++asked;
@@ -78,7 +87,11 @@ export function createContextMeter(o: { usageContext(conversation: number): Prom
         if (mine !== asked || reading.conversation_id !== conversation) return;
         shown = reading.request;
         draw();
-      }, () => {});
+      }, () => {
+        if (mine !== asked || shown !== undefined) return;
+        shown = null;
+        draw();
+      });
     },
   };
 }

@@ -65,6 +65,25 @@ describe("the meter above the composer", () => {
     expect(meter.el.hidden).toBe(true);
   });
 
+  test("hands its reading to the member panel: unknown while a conversation is read, then the request or none, and says each change", async () => {
+    const changed = vi.fn();
+    let answer!: (value: ConversationContext) => void;
+    const usageContext = vi.fn((): Promise<ConversationContext> => new Promise((resolve) => { answer = resolve; }));
+    const meter = createContextMeter({ usageContext, changed });
+    expect(meter.current()).toBeNull();
+    meter.read(7, "a");
+    expect([meter.current(), changed.mock.calls.length]).toEqual([undefined, 1]);
+    answer(reading(7)); await flush();
+    expect([meter.current(), changed.mock.calls.length]).toEqual([REQUEST, 2]);
+    meter.read(8, "b"); answer(reading(8, null)); await flush();
+    expect(meter.current()).toBeNull();
+    usageContext.mockRejectedValueOnce(new Error("down"));
+    meter.read(9, "c"); await flush();
+    expect(meter.current()).toBeNull();
+    meter.read(undefined, "");
+    expect(meter.current()).toBeNull();
+  });
+
   test("a reading of an earlier conversation that comes back late is never shown", async () => {
     const answers: ((value: ConversationContext) => void)[] = [];
     const meter = createContextMeter({ usageContext: () => new Promise((resolve) => { answers.push(resolve); }) });

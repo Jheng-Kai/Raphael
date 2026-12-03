@@ -34,6 +34,7 @@ import { memberColor, nameAccent } from "./owner-bubble";
 import { followSlimeRoster, setSlimeState } from "./slime";
 import { lightClass, lightName, lightOf, strongest } from "./sidebar-light";
 import type { AppContext, MainEvent, Member, MemberGroup, MemberPatch, MembersList, NewMember } from "./types";
+import type { ContextRequest } from "./usage-analytics-types";
 import { type Choice, closeMenu, esc, ico, leave, openMenu, patchHTML, toaster } from "./ui";
 import { shortcutText } from "./keys";
 
@@ -52,6 +53,7 @@ export interface MembersHost {
   visible(): boolean;
   focusHeader?(): void;
   onDetailsChange?(open: boolean): void;
+  context?(): ContextRequest | null | undefined;
 }
 
 export interface MembersShell {
@@ -86,6 +88,7 @@ export interface MembersShell {
   refreshRoutines(memberId: number): void;
   detailsOpen(): boolean;
   setDetails(open: boolean, overview?: boolean): void;
+  refreshContext(): void;
   hide(): void;
 }
 
@@ -159,6 +162,7 @@ export function createMembers(host: MembersHost): MembersShell {
     openSettings: () => { if (settings.isOpen()) host.app.go("agent"); else host.app.go("agent", `member-settings:${current}`); },
     openTurn: (member, conversation, turn) => host.onOpenConversation?.(member, conversation!, turn),
     openPage: page => host.onOpenPage?.(current, page),
+    context: () => host.context?.(),
   });
 
   const settings: MemberSettings = createMemberSettings({
@@ -647,6 +651,7 @@ export function createMembers(host: MembersHost): MembersShell {
         details.refreshWork('task');
       }
     },
+    refreshContext() { details.refreshContext(); },
     hide() {
       refreshOnShow = true;
       column.draw();

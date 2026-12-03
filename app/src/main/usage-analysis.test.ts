@@ -289,6 +289,15 @@ describe("花費去向", () => {
       ["技能", "1,500", "US$0.02"], ["記憶", "1,200", "US$0.01"], ["CLI 自帶內容", "900", "US$0.01"],
       ["工具結果：其他", "800", "US$0.0080"], ["其他", "1,300", "US$0.01"],
     ]);
+    expect(host.querySelector("[data-ua-section=parts] .ua-note")).toBeNull();
+  });
+
+  test("a period that began before requests were recorded part by part says from when they were, over the same table", () => {
+    const since = new Date(2026, 11, 2, 20, 26).getTime();
+    const host = draw({ parts: { ...PARTS, since_ms: since } });
+    const when = new Intl.DateTimeFormat("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(since);
+    expect(texts(host, "[data-ua-section=parts] .ua-note")).toEqual([`從 ${when} 起才逐項記錄，更早的請求不列入`]);
+    expect(host.querySelectorAll(".ua-parts tbody tr")).toHaveLength(11);
   });
 
   test("nothing spent, a reading still out and one that failed each say so in one quiet line, and with no reader of parts there is no section", () => {

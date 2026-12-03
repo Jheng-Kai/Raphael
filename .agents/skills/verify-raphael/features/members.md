@@ -30,7 +30,8 @@ npm run look -- member-switch member-switch-yellow member-switch-white member-sw
 The first tab is Computer for every member, including Raphael (R-COMP-CHOICE-01). It holds the computer choice, state and virtual machine maintenance in grouped cards. The gear opens Computer from every panel tab. A route without a valid tab opens Computer, and an explicit tab in a navigation link or history entry opens that tab.
 
 A member's settings are a page of their own, where the conversation is (R-PANEL-05).
-The panel keeps Details / Library / Computer and its bots; its head is the gear on the left and the
+The panel keeps Details / Library / Computer and its bots (a test build adds 分析 last, the open conversation's
+context: [Usage](usage.md), R-USE-04); its head is the gear on the left and the
 close on the right, apart. The gear opens `member-settings.ts` over the conversation (the panel folds
 away at every width while the page is open, and comes back as it was when the page is left
 for the conversation; member-settings and member-settings-back check both); the arrow just left of the

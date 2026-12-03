@@ -160,7 +160,10 @@ function partsHTML(reading: SpendByPart | null | "failed"): string {
   const rest = parts.slice(MOST_PARTS);
   const rows = [...parts.slice(0, MOST_PARTS).map((p) => ({ name: partLabel(p.part, p.name), tokens: p.tokens, cost: p.cost_usd })),
     ...(rest.length ? [{ name: t("usage.other"), tokens: rest.reduce((n, p) => n + p.tokens, 0), cost: rest.reduce((n, p) => n + p.cost_usd, 0) }] : [])];
-  return `<div class="ua-card ua-table-card"><table class="ua-table ua-parts"><thead><tr>` +
+  const since = reading.since_ms
+    ? `<p class="ua-note">${esc(t("analysis.since", { p0: new Intl.DateTimeFormat(getLocale(), { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(reading.since_ms) }))}</p>`
+    : "";
+  return since + `<div class="ua-card ua-table-card"><table class="ua-table ua-parts"><thead><tr>` +
     `<th scope="col">${esc(t("analysis.colPart"))}</th><th scope="col" class="num">${esc(t("analysis.colTokens"))}</th>` +
     `<th scope="col" class="num">${esc(t("usage.colCost"))}</th></tr></thead><tbody>` +
     rows.map((r) => `<tr><th scope="row">${esc(r.name)}</th><td class="num">${esc(tokenCount(r.tokens))}</td><td class="num">${esc(formatUsd(r.cost))}</td></tr>`).join("") +

@@ -86,7 +86,21 @@ async def test_accounting_the_current_context_is_the_latest_chat_request_of_the_
     assert result == {"conversation_id": 7, "request": {
         "at_ms": NOW - 5000, "model": "vendor/model", "turn_id": 11, "prompt": 1500, "used": 1540, "window": 200_000,
         "input": 900, "cache_read": 500, "cache_write": 100, "cache_write_long": 0, "output": 40, "reasoning": 10,
-        "makeup": makeup}}
+        "makeup": makeup, "summarize_at": 24_000}}
+
+
+async def test_accounting_the_context_says_where_the_conversation_starts_to_be_summarized(conn):
+    from raphael_core.worker.context import threshold_tokens
+    spend = SpendTracker(conn, now_ms=lambda: NOW)
+    charge(spend, usage=Usage(input=900, output=4), window=16_000)
+    charge(spend, usage=Usage(input=900, output=4), conversation=8, window=None)
+    charge(spend, model="cli:claude:claude-opus-5-5", usage=Usage(input=900, output=4), conversation=9, window=200_000)
+    router = router_for(conn)
+    assert (await router.call("usage.context", {"conversation_id": 7}))["request"]["summarize_at"] == threshold_tokens(16_000)
+    await router.call("settings.set", {"key": "memory_threshold_tokens_cap", "value": 6000})
+    assert (await router.call("usage.context", {"conversation_id": 7}))["request"]["summarize_at"] == 6000
+    assert (await router.call("usage.context", {"conversation_id": 8}))["request"]["summarize_at"] is None
+    assert (await router.call("usage.context", {"conversation_id": 9}))["request"]["summarize_at"] == threshold_tokens(200_000)
 
 
 async def test_accounting_a_conversation_without_a_request_has_no_current_context(conn):
@@ -109,7 +123,19 @@ async def test_accounting_spend_by_tool_shares_prompt_cost_by_tokens_and_output_
     parts = [(entry["part"], entry["name"], entry["tokens"], round(entry["cost_usd"], 9)) for entry in result["parts"]]
     assert parts == [("output", None, 200, 0.001), ("unknown", None, 100, 0.001), ("system", None, 600, 0.0006),
                      ("tool_results", "web_search", 400, 0.0004)]
-    assert result["start_day"] == "2026-10-17" and result["end_day"] == "2026-10-23"
+    assert result["start_day"] == "2026-10-17" and result["end_day"] == "2026-10-23" and result["since_ms"] is None
+
+
+async def test_accounting_spend_by_tool_starts_where_requests_were_first_recorded_part_by_part(conn):
+    spend = SpendTracker(conn, now_ms=lambda: NOW)
+    router = router_for(conn)
+    charge(spend, at=NOW - 3 * 86_400_000, cost=9.0, usage=Usage(input=200_000_000, output=10))
+    assert (await router.call("usage.by_tool", {"range": "7d"}))["parts"] == []
+    charge(spend, at=NOW - 2 * 86_400_000, cost=0.002, usage=Usage(input=1000), makeup={"estimated": True, "system": 1000})
+    charge(spend, at=NOW - 1000, cost=0.001, usage=Usage(input=100), job="route")
+    result = await router.call("usage.by_tool", {"range": "7d"})
+    assert [(entry["part"], entry["tokens"]) for entry in result["parts"]] == [("system", 1000), ("unknown", 100)]
+    assert result["since_ms"] == NOW - 2 * 86_400_000
 
 
 async def test_accounting_spend_by_tool_weighs_cache_reads_and_writes_by_their_list_price(conn):

@@ -24,6 +24,7 @@ export interface UsageAnalytics {
 export type SpendPart = "system" | "tools" | "skills" | "memory" | "messages" | "tool_results" | "harness" | "output" | "unknown";
 export interface SpendByPart {
   range: UsageRange;
+  since_ms?: number | null;
   parts: { part: SpendPart; name: string | null; tokens: number; cost_usd: number; reported_cost_usd: number }[];
 }
 export interface PromptMakeup {
@@ -41,5 +42,6 @@ export interface ContextRequest {
   prompt: number; used: number; window: number | null;
   input: number; cache_read: number; cache_write: number; cache_write_long: number;
   output: number; reasoning: number; makeup: PromptMakeup | null;
+  summarize_at?: number | null;
 }
 export interface ConversationContext { conversation_id: number; request: ContextRequest | null }

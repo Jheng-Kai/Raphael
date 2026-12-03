@@ -245,8 +245,10 @@ export function createAgent(app: AppContext, places?: {
   let composerFolder: ReturnType<typeof mountComposerFolder> | undefined;
   const chosenConversations = new Map<number, number>();
   let unreadStatusVisit: number | undefined;
+  const contextMeter = testBuild() ? createContextMeter({ usageContext: id => api.usageContext(id), changed: () => members.refreshContext() }) : null;
   const members = createMembers({
     app,
+    context: () => contextMeter?.current(),
     onOpenConversation: (member, conversation, turn) => openConversation(member, conversation, turn),
     onOpenPage: (_member, page) => void openLibraryPage(page),
     conversationOf: member => chosenConversations.get(member),
@@ -340,7 +342,6 @@ export function createAgent(app: AppContext, places?: {
   const quotaHost = document.createElement("div"); quotaHost.className = "quota-chips";
   quotaHost.hidden = true;
   const modelHost = document.createElement("div"); modelHost.className = "model-chips";
-  const contextMeter = testBuild() ? createContextMeter({ usageContext: id => api.usageContext(id) }) : null;
   let quotas: { provider: string; reset_at_ms: number | null }[] = [];
   let quotaTimer: ReturnType<typeof setTimeout> | undefined;
   let signinLost: { cli: CliBrainId; name: string; cause: "expired" | "signed_out" }[] = [];
