@@ -11,6 +11,7 @@ from .speaker import RAPHAEL_NAMES, Speaker
 from .team_admin import DEFINITIONS as ADMIN_DEFINITIONS
 from .tools import ToolResult
 from ..members.skill_names import SKILL_NAME_RULE
+from ..services.attachment_store import FILES_PROPERTY
 from ..worker.tool_results import ResultClass
 
 ASK_MEMBER = "ask_member"
@@ -114,7 +115,7 @@ def _definition(name: str) -> dict[str, Any]:
                     "stage_id":{"type":"string","maxLength":100},
                     "mode":{"type":"string","enum":["work","consult"]},
                     "requires_artifact":{"type":"boolean","default":False,"description":"True only when completion requires a file; false for read-only reviews and written answers."},
-                    "done_when":{"type":"string","maxLength":2000}},
+                    "done_when":{"type":"string","maxLength":2000}, "files": FILES_PROPERTY},
                     "required":["member_id","request","stage_id","done_when"], "additionalProperties":False}}
     if name == "room_list":
         return {"description": "List existing rooms you belong to, with their real IDs, names and member IDs. Read this before proposing another room.",
@@ -122,7 +123,8 @@ def _definition(name: str) -> dict[str, Any]:
     if name == "room_post":
         return {"description": "Post as yourself into an existing room you belong to. Use room_list to find its ID; reuse it for review results instead of creating another room.",
                 "parameters": {"type": "object", "properties": {"room_id": {"type": "integer"}, "text": {"type": "string", "maxLength": 10000},
-                               "kind":{"type":"string","enum":["message","decision"],"description":"Only the chief may pin a decision."}},
+                               "kind":{"type":"string","enum":["message","decision"],"description":"Only the chief may pin a decision."},
+                               "files": FILES_PROPERTY},
                                "required": ["room_id", "text"], "additionalProperties": False}}
     if name == ROOM_MEETING:
         return {"description": "Start a group discussion. Select colleagues by their expertise from the team snapshot, including its current chief as the room requires, and supply an agenda. Reuse a room with exactly these members or create it. Use this for meetings, never a series of ask_member calls. Everyone reads every message and decides for themselves what to say or whether to pass on their own turn. Each participant gets one turn in order; an owner correction wakes them again. There are no fixed rounds of debate, templates or automatic conclusions. Report meeting status from the returned state or the fresh team snapshot, never assume it is still running. An @mention asks for a reply; handoff assigns concrete work. Whenever the owner names a moderator, a chair or sides, pass those room-only roles keyed by member id strings, for example {\"4\": \"moderator\", \"1\": \"pro\", \"5\": \"con\"}; roles do not grant control of other speakers.",
@@ -152,19 +154,17 @@ def _definition(name: str) -> dict[str, Any]:
     if name == ASK_MEMBER:
         return {
             "description": (
-                "Ask another assistant of the owner's team (a member by its name, or Raphael) to "
-                "answer one quick question within its role and tools, and get its answer "
-                "back. It answers from what it knows: its own conversation and notes, which you do "
-                "not see. Returned lines identify the speaker; an owner quotation remains the "
-                "owner's words, even when another member relays it."
+                "Ask a named teammate or Raphael one quick question within their role. Pass attachments in files. "
+                "Their conversation and notes stay private. Replies identify each speaker and preserve owner attribution."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "member": {"type": "string", "description": "The member's name."},
+                    "files": FILES_PROPERTY,
                     "request": {
                         "type": "string",
-                        "description": "What to ask, in full: the member sees nothing else.",
+                        "description": "What to ask, in full.",
                     },
                 },
                 "required": ["member", "request"],

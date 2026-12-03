@@ -91,7 +91,7 @@ async def vm_smoke(directory):
                     assert "Raphael VM smoke" in json.loads(result.text)["output"]
                 elif name == "computer__attach_file":
                     attachment = json.loads(result.text)["attachment"]
-                    assert hub.attachments.path(attachment["id"]).read_bytes() == b"Raphael VM smoke\n"
+                    assert hub.attachments.owned_path(attachment["id"], owner_approved=True).read_bytes() == b"Raphael VM smoke\n"
                 completed.append(name)
                 changed = snapshot.refresh_computer(hub, 0)
                 if name == shot:

@@ -54,13 +54,17 @@ async def test_codex_avatar_uses_subscription_backend_and_shared_sign_in_repair(
 
 
 def backend(rig, *, reference='@chosen:picture', mime='image/png', raw=PNG):
+    def owned_path(key, scope):
+        assert key == 'candidate' and scope == 'owner'
+        return SimpleNamespace(stat=lambda: SimpleNamespace(st_size=len(raw)), read_bytes=lambda: raw)
+
     providers = SimpleNamespace(resolve=lambda ref: ('chosen', 'picture'),
                                 config=lambda pid: {'kind': 'openai', 'enabled': True},
                                 view=lambda pid: {'has_key': True})
     service = SimpleNamespace(providers=providers,
         media_choices=lambda kind, selected: [{'reference': reference}],
         make=AsyncMock(return_value={'attachment': {'id': 'candidate', 'mime': mime}, 'model': reference}),
-        store=SimpleNamespace(path=lambda key: SimpleNamespace(stat=lambda: SimpleNamespace(st_size=len(raw)), read_bytes=lambda: raw)))
+        store=SimpleNamespace(owned_path=owned_path))
     rig.rpc.generation = service
     rig.service._settings.set('image_model', reference)
     return service

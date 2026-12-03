@@ -282,6 +282,7 @@ class TaskRun:
         self.succeeded: set[str] = set()
         self.written: set[str] = set()
         self.files_changed: list[str] = []
+        self.attachment_outputs: dict[str, dict] = {}
         self._failed_calls: dict[tuple[str, str], tuple[str, int]] = {}
         self._failures_told: dict[tuple[str, str], str] = {}
         self.last_refused: tuple[str, str] | None = None
@@ -697,7 +698,7 @@ class TaskRun:
                     ref = self.snapshot.ref(name)
                     receipt_id = self._effects.new_call_id(task.turn_id if task else None, call_id, task_id=self.task_id)
                     effect = self.effect_for(ref, arguments, receipt_id) if ref is not None else None
-                    with background_management(task.member_id if task else 0):
+                    with self.scope(), background_management(task.member_id if task else 0):
                         reply = await self._tool(name, arguments, call_id, effect=effect, receipt_id=receipt_id)
                     if task and task.turn_id and (effect is None or self._effects.result(effect) is None):
                         from ..memory.tool_events import record_async as record_tool_event
@@ -792,10 +793,12 @@ class TaskRun:
             from ..services.artifacts import artifact_payload
             payload = artifact_payload(reply.get("content", ""), self._attachment_store)
             if payload:
+                self.attachment_outputs[payload["attachment"]["id"]] = payload["attachment"]
                 self._artifact(payload)
         elif reply.get("ok") and ref is not None and ref.server == "computer":
             from ..services.artifacts import delivered_payloads
             for payload in delivered_payloads(reply.get("content", ""), self._attachment_store):
+                self.attachment_outputs[payload["attachment"]["id"]] = payload["attachment"]
                 self._artifact(payload)
         if not reply.get("ok") and ref.server == "media":
             from ..failures import missing_for
@@ -1095,7 +1098,7 @@ class TaskRun:
         from ..management import background_management
         task = self._store.get(self.task_id)
         async with self.action(waiting.alias, waiting.arguments) as status:
-            with background_management(task.member_id if task else 0):
+            with self.scope(), background_management(task.member_id if task else 0):
                 outcome = await self._answered_call(waiting, approval, action, status, expired=expired)
                 return outcome if typed else result_text(waiting.alias, outcome)
 
@@ -1418,6 +1421,11 @@ class TaskRun:
         if window is None:
             return ToolResult("read_attachment", False, None, "bad_arguments", instruction=window_refusal(arguments))
         attachment = self.attachments[index - 1]
+        if attachment.stored_id and self._attachment_store is not None:
+            try:
+                self._attachment_store.owned_path(attachment.stored_id)
+            except RpcError:
+                return ToolResult("read_attachment", False, None, "unavailable")
         return await self._guarded(
             self._tools.read_attachment(
                 attachment, question or "What does this file hold?", self.ledger, number=index,

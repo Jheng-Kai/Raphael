@@ -14,6 +14,23 @@ _ACTIVE = ContextVar("public_action", default=None)
 _PRIVATE = re.compile(r"password|passwd|token|secret|key|authorization|credential|cookie|login", re.I)
 _SENSITIVE = re.compile(r"(?:https?://|(?<![\w.+-])[\w.+-]+@[\w.-]+|(?:sk|ghp|gho|eyJ)[-_A-Za-z0-9]{8,}|[A-Za-z0-9_-]{24,}|password|token|secret|authorization|api.?key)", re.I)
 _APPS = {"googlecalendar":"Google Calendar", "github":"GitHub", "gmail":"Gmail", "notion":"Notion", "slack":"Slack", "googledrive":"Google Drive"}
+_ATTACHMENT_COPY = {
+    "zh-TW": ("正在複製附件到電腦", "已複製附件到電腦"),
+    "en": ("Copying an attachment to the computer", "Copied an attachment to the computer"),
+    "ja": ("添付ファイルをコンピューターにコピーしています", "添付ファイルをコンピューターにコピーしました"),
+    "zh-CN": ("正在将附件复制到电脑", "已将附件复制到电脑"),
+    "ko": ("첨부 파일을 컴퓨터에 복사하는 중", "첨부 파일을 컴퓨터에 복사함"),
+    "es": ("Copiando un archivo adjunto al equipo", "Archivo adjunto copiado al equipo"),
+    "fr": ("Copie d’une pièce jointe sur l’ordinateur", "Pièce jointe copiée sur l’ordinateur"),
+    "de": ("Anhang wird auf den Computer kopiert", "Anhang auf den Computer kopiert"),
+    "pt-BR": ("Copiando um anexo para o computador", "Anexo copiado para o computador"),
+    "it": ("Copia di un allegato sul computer", "Allegato copiato sul computer"),
+    "ru": ("Вложение копируется на компьютер", "Вложение скопировано на компьютер"),
+    "vi": ("Đang sao chép tệp đính kèm vào máy tính", "Đã sao chép tệp đính kèm vào máy tính"),
+    "th": ("กำลังคัดลอกไฟล์แนบไปยังคอมพิวเตอร์", "คัดลอกไฟล์แนบไปยังคอมพิวเตอร์แล้ว"),
+    "id": ("Menyalin lampiran ke komputer", "Lampiran disalin ke komputer"),
+    "tr": ("Ek bilgisayara kopyalanıyor", "Ek bilgisayara kopyalandı"),
+}
 _WORDS = with_ui_words({
     "en": {
         "read": ("Reading {x}", "Read {x}"), "write": ("Writing {x}", "Wrote {x}"),
@@ -98,6 +115,8 @@ def _sentence(tool, arguments, language, *, server=None):
     words = _WORDS.get(language, _WORDS["zh-TW"])
     args = {k: v for k, v in (arguments or {}).items() if not _PRIVATE.search(k)}
     short = str(tool).rsplit("/", 1)[-1].rsplit("__", 1)[-1]
+    if short == "attachment_to_computer":
+        return _ATTACHMENT_COPY.get(language, _ATTACHMENT_COPY["zh-TW"])
     if server and (server.lower() in ("composio", "connectors_composio") or server.startswith("composio:")):
         server = "composio"
     tokens = re.findall(r"[a-z]+", short.lower())

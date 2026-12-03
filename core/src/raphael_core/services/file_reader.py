@@ -154,8 +154,8 @@ def index_refusal(index: object, names: Sequence[str], *, handed_on: bool = Fals
     if not count:
         return ("This turn has no attachments, so there is nothing for read_attachment to read. Do not call it again; "
                 "say that no file reached you, or ask the owner to attach it again."
-                + (" Files attached to another member's message do not travel with a hand-off:"
-                   " ask that member to put what you need into the request." if handed_on else ""))
+                + (" Files from the handing member's message reach you only when that member passes them with the hand-off's files."
+                   " If a file is missing, ask that member to pass the file or put what you need into the request." if handed_on else ""))
     listing = "; ".join(f"{number}. {name}" for number, name in enumerate(names, 1))
     available = f"There {'is 1 attachment' if count == 1 else f'are {count} attachments'}, numbered 1 to {count}: {listing}."
     if type(index) is not int:

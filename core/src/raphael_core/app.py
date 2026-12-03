@@ -717,7 +717,7 @@ class App(Router):
             keychain.DOOR.ask_again()
             return {"refused": keychain.DOOR.refused}
         self.register("keychain.ask_again", keychain_ask_again)
-        self.attachment_store = AttachmentStore(data_dir)
+        self.attachment_store = AttachmentStore(data_dir, self._conn)
         self.attachment_store.register(self)
         from .services.speech_output import SpeechOutput
 
@@ -786,7 +786,8 @@ class App(Router):
                           enabled=not fake_llm or (native_enabled(fake_llm) and os.environ.get("RAPHAEL_TEST_NATIVE_COMPUTER") == "1"))
         from .computer.viewer import DesktopViewer
         self.desktop_viewer = DesktopViewer(self.vm, member_exists=lambda member: member == 0 or self._conn.execute("SELECT 1 FROM members WHERE id=?", (member,)).fetchone() is not None,
-                                            copy_to_owner=getattr(agent_actions, "copy_to_clipboard", None), stored_path=self.attachment_store.path)
+                                            copy_to_owner=getattr(agent_actions, "copy_to_clipboard", None),
+                                            stored_path=lambda key: self.attachment_store.owned_path(key, owner_approved=True))
         self.desktop_viewer.register(self)
         self.tool_hub = VmTools(self.integrations, self.vm, attachments=self.attachment_store, conn=self._conn)
         self.tool_hub.logins = self.login_vault
@@ -813,7 +814,7 @@ class App(Router):
             fetcher=PageFetcher(media=True, media_types=("image/png", "image/jpeg", "image/webp", "video/mp4"), max_bytes=MAX_FILE_BYTES, max_seconds=120,
                                 transport=offline_transport() if fake_llm else None))
         self.tool_hub = GenerationTools(self.tool_hub, self.generation, self._conn,
-                                        speech=self.speech_output, speech_file=self.vm_tools.place_speech_file)
+                                        speech=self.speech_output)
         self.gate = ToolGate(
             self.tool_hub,
             conn=self._conn,
@@ -972,11 +973,6 @@ class App(Router):
             project = work_folder(self.vm.settings, member, self.vm.local_folders)
             return list(dict.fromkeys([*([] if target.remote else [target.workspace]), own, team, project]))
         self.background.use_workspaces(evidence_folders)
-        def in_computer(member):
-            shared = None if self.vm.remote else self.vm.target(member).shared
-            return (shared, VM_SHARED) if shared else None
-        self.agent.use_computer_folder(in_computer)
-        self.background.use_computer_folder(in_computer)
         self.vm_tools.names = self.members.name_of
         self.members.computer_data = self.vm.data
         self.messaging = MessagingService(
@@ -1010,6 +1006,7 @@ class App(Router):
             return {VM_GUEST: target.workspace, VM_SHARED: target.shared}
         self.messaging.linked_files = LinkedFiles(
             folders=computer_folders, home=VM_GUEST.rsplit("/", 1)[0], attachments=self.attachment_store,
+            turn=self.agent._history.get,
             page=self.agent.pages.file_at)
 
         self._speech = SpeechModels(
@@ -1459,6 +1456,8 @@ class App(Router):
             sent = loop.create_task(self._report_platform_reply(task.session_id, self.agent.language, reply,
                                                                 options.get("member")))
         else:
+            if turn is not None:
+                options["file_turn"] = turn.id
             sent = loop.create_task(self.messaging.report(task.session_id, text[0] if len(text) == 1 else text, **options))
         sent.add_done_callback(lambda t: t.cancelled() or t.exception())
 

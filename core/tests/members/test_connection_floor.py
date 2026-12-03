@@ -88,7 +88,7 @@ async def test_native_cli_read_still_opens_a_card_in_allow_all(setup, client, mo
     rig, team = setup
     rig.settings.set("action_mode", "bypass")
     turn = dict(nested=False, declined=False, language="en", memory_untrusted=False, attachments=(), steps=[], speaker=SimpleNamespace(id=0),
-                conversation_id=None, scope=None, session_id=None)
+                conversation_id=None, scope=None, session_id=None, turn_id=None)
     ordinary = SimpleNamespace(source="app", quick=False, **turn)
     ask = SimpleNamespace(source="overlay", quick=True, **turn)
     loop = SimpleNamespace(response=None)

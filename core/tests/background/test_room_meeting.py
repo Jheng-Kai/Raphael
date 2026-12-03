@@ -4,11 +4,16 @@ import json
 import pytest
 
 from raphael_core.agent.history import AgentHistory
+from raphael_core.agent.plugins import PluginTool
+from raphael_core.agent.policy import Tier
 from raphael_core.agent.speaker import RAPHAEL
 from raphael_core.agent.tools import ToolResult
 from raphael_core.background.service import ROOM_PARALLEL
+from raphael_core.brain.db import connect
+from raphael_core.computer.attachment_transfer import ATTACHMENT_TO_COMPUTER
 from raphael_core.members.rooms import RoomsService
 from raphael_core.members.service import MembersService
+from raphael_core.services.attachment_store import AttachmentStore, room_scope
 from .conftest import call, report, turn, until
 from .test_handoff import args, setup
 
@@ -110,6 +115,41 @@ async def test_speech_reads_work_status_through_the_shared_worker_without_starti
     assert 'board' in result and 'decisions' in result
     assert not rig.conn.execute('SELECT 1 FROM worker_tasks WHERE mode IS NOT NULL').fetchone()
     assert not rig.service.waiting_questions()
+
+
+@pytest.mark.parametrize("has_file", [False, True])
+async def test_room_speech_offers_attachment_to_computer_only_when_the_thread_holds_files(
+        meeting, tmp_path, monkeypatch, has_file):
+    rig, members, rooms, room, alice = meeting
+    store = AttachmentStore(tmp_path / "data", rig.conn)
+    rooms._attachment_store = store
+    rig.service.use_attachment_store(store)
+    tool = PluginTool("mcp:computer/attachment_to_computer", "computer", "attachment_to_computer",
+                      ATTACHMENT_TO_COMPUTER["description"], ATTACHMENT_TO_COMPUTER["parameters"], Tier.T1)
+    monkeypatch.setattr(rig.plugins.hub, "offered_for", lambda member: [tool], raising=False)
+    attachments = [{"name": "notes.txt", "mime": "text/plain", "data": "bm90ZXM="}] if has_file else []
+    rig.client.replies.extend([report("Recorded."), report("Reviewed.")])
+    first = await rooms._send({"room_id": room["id"], "text": "@Alice record this", "request_id": "first",
+                               "attachments": attachments})
+    await until(lambda: rooms._exchanges.latest(room["id"])["state"] == "done")
+    origin = rig.conn.execute("SELECT thread_id, attachments FROM room_messages WHERE id=?",
+                              (first["message_id"],)).fetchone()
+    with connect(tmp_path / "room.sqlite3") as disk:
+        rig.conn.backup(disk)
+    disk.close()
+    restarted = connect(tmp_path / "room.sqlite3")
+    try:
+        rig.service.use_attachment_store(AttachmentStore(tmp_path / "data", restarted))
+        await rooms._send({"room_id": room["id"], "text": "@Alice review earlier material", "request_id": "second"})
+        await until(lambda: rooms._exchanges.latest(room["id"])["state"] == "done")
+        offered = {entry["function"]["name"] for entry in rig.client.chat_calls[-1]["tools"]}
+        assert any(name.endswith("attachment_to_computer") for name in offered) == has_file
+        if has_file:
+            [file] = json.loads(origin["attachments"])
+            assert file["id"] in str(rig.client.chat_calls[-1]["messages"])
+            assert rig.service._attachment_store.owned_path(file["id"], room_scope(room["id"], origin["thread_id"])).read_bytes() == b"notes"
+    finally:
+        restarted.close()
 
 
 async def test_all_speech_slots_run_while_the_same_member_has_private_work(meeting,monkeypatch):

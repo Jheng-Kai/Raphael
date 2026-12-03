@@ -1888,8 +1888,9 @@ at the same theme/width.
 
 Both computer modes offer dataset import/query/list/chart; per-bot paths stay unchanged, while shared databases, locks, attachment imports and charts use .raphael-data/members/<core member key>/ and share only the venv and install lock. A dataset name
 selects a persistent workspace DuckDB file; table defaults to data. CSV, Excel
-(.xlsx) and Parquet paths resolve inside that workspace. Stored attachment ids can
-be imported with attachment:<id>; the existing vm_exec gate copies bounded chunks.
+(.xlsx) and Parquet paths resolve inside that workspace. Stored attachment ids of the
+member's conversation (R-FILE-07) can be imported with attachment:<id>; the existing vm_exec gate copies bounded chunks
+into a part file, and the import appears under its final name only once every chunk arrived.
 Multiple sources union by column name; importing a table replaces that table in
 one transaction. Queries can save CREATE TABLE/VIEW AS SELECT results and otherwise
 return bounded rows. External file/network access and extension loading are disabled
@@ -2523,6 +2524,16 @@ folder or concurrent transfer takes that name.
 A member does the same itself with `copy_from_owner {path}`, one of its computer's tools (R-COMP-FILE-02): a file of
 the owner's computer, by an absolute path or one from `~`, goes into `/home/cua/team` through the same placing
 (`owner_transfer.hand_over`). Where keys are kept, Raphael's own data, a folder and a file over the limit are refused.
+
+A file of the member's conversation goes onto its computer with `attachment_to_computer {index | id}` (R-COMP-FILE-03),
+on this computer and in its own computer alike, T0 like `copy_from_owner`: only a file of its own conversation or one a
+colleague passed it (R-FILE-07), copied into `/home/cua/team/attachments` under the name it came with, numbered when the
+name is taken, never over a file or through a link, and never where an ordinary write is refused (a project not chosen for the member,
+R-FILE-06). A computer on another machine takes at most 32 MiB; a larger file is refused as too large, with the limit,
+before anything is written there. On this computer the
+answer also gives the PC path, which `browser_upload` takes; a download in this computer's Chrome stays a file of the
+conversation that started it (`host_browser`, `host_computer`). Core: `tests/computer/test_attachment_transfer.py`,
+`tests/computer/test_host_download_card.py`.
 
 ```powershell
 npm run look -- desktop-owner desktop-send-file-menu desktop-file-dropped --theme both --width 1120,720,1920x1080

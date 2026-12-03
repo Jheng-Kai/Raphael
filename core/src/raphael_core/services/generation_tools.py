@@ -10,12 +10,13 @@ from ..brain.spend import SpendTracker
 from ..integrations.audit import AuditLog
 from ..brain.model_ref import split_api_ref
 from ..brain.settings import SettingsStore
+from ..protocol import RpcError
 from .common import ServiceError
 
 SPEECH_KEY = tool_key("media", "text_to_speech")
 SPEECH_TOOL = PluginTool(
     SPEECH_KEY, "media", "text_to_speech",
-    "Turn text into an audio file in your own workspace using the owner's speech provider. Returns the file path.",
+    "Turn text into an attachment in this conversation using the owner's speech provider. Use attachment_to_computer to take a copy.",
     {"type": "object", "properties": {"text": {"type": "string", "minLength": 1}},
      "required": ["text"], "additionalProperties": False},
     Tier.T1, pinned=True,
@@ -23,12 +24,11 @@ SPEECH_TOOL = PluginTool(
 
 
 class GenerationTools:
-    def __init__(self, delegate, service, conn=None, *, speech=None, speech_file=None):
+    def __init__(self, delegate, service, conn=None, *, speech=None):
         self.delegate, self.service = delegate, service
         self.conn = conn
         self.audit = AuditLog(conn) if conn is not None else None
         self.speech = speech
-        self.speech_file = speech_file
 
     def __getattr__(self, name):
         return getattr(self.delegate, name)
@@ -97,18 +97,21 @@ class GenerationTools:
         if approver == "none":
             return PluginResult(False, "blocked")
         if key == SPEECH_KEY:
-            from ..computer.local_tools import _CONTEXT
-            member = row[0] if task_id else _CONTEXT.get()[5]
             answer = await self.speech.say(arguments)
             error = answer.get("error")
             if error:
                 result = PluginResult(False, error, f"Speech generation failed ({error}).")
             else:
                 try:
-                    path = await self.speech_file(member, self.speech.attachments.path(answer["id"]))
-                    result = PluginResult(True, text=json.dumps({"path": path}))
-                except ServiceError as error:
-                    result = PluginResult(False, error.kind, "Could not place the audio in your workspace.")
+                    from .attachment_store import active_scope, attachment_access
+                    if active_scope() is None:
+                        with attachment_access("owner"):
+                            file, = self.speech.attachments.select([answer["id"]])
+                    else:
+                        file, = self.speech.attachments.select([answer["id"]])
+                    result = PluginResult(True, text=json.dumps({"attachment": file, "tool": "attachment_to_computer"}))
+                except (OSError, ValueError, RpcError):
+                    result = PluginResult(False, "storage", "The speech attachment is unavailable.")
             if self.audit:
                 self.audit.add(server="media", tool=tool.name, tier="T1", approver=approver,
                                outcome="ok" if result.ok else "error", task_id=task_id)

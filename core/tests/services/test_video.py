@@ -296,29 +296,26 @@ async def test_the_transcript_of_a_range_is_cut_from_that_range_only(clip, monke
     assert seen == [pytest.approx(12.0, abs=0.2)]
 
 
-def test_the_original_is_copied_into_the_members_team_folder_once_and_the_stored_file_is_untouched(tmp_path):
+def test_video_placement_uses_the_same_numbered_copy_as_other_attachments(tmp_path):
     stored = tmp_path / "data" / "0123456789abcdef0123456789abcdef.mp4"
     stored.parent.mkdir()
     stored.write_bytes(b"original bytes")
-    files = [checked("clip.mp4", "video/mp4", b"original bytes"), checked("note.txt", "text/plain", b"hi")]
-    files = [__import__("dataclasses").replace(files[0], stored_id=stored.name), files[1]]
-    shared = tmp_path / "vm-shared"
-    placed = video.place_videos(files, lambda key: stored, (shared, "/home/cua/team"))
-    assert placed == {stored.name: f"/home/cua/team/attachments/{stored.name}"}
-    copy = shared / "attachments" / stored.name
+    folder = tmp_path / "vm-shared" / "attachments"
+    assert video.place(stored, folder, "clip.mp4") == "clip.mp4"
+    copy = folder / "clip.mp4"
     assert copy.read_bytes() == b"original bytes" and copy.stat().st_ino != stored.stat().st_ino
     copy.write_bytes(b"changed in the computer")
     assert stored.read_bytes() == b"original bytes"
-    assert video.place_videos(files, lambda key: stored, None) == {}
+    assert video.place(stored, folder, "clip.mp4") == "clip (2).mp4"
 
 
 def test_a_member_is_told_where_the_video_is_what_it_is_handed_and_how_to_look_closer():
     files = [checked("note.txt", "text/plain", b"hi"), checked("clip.mp4", "video/mp4", b"v")]
-    assert video.video_notes([files[0]], {}, None) == ""
-    claude = video.video_notes(files, {"id": "/home/cua/team/attachments/id.mp4"}, ("claude", "x"))
+    assert video.video_notes([files[0]], None) == ""
+    claude = video.video_notes(files, ("claude", "x"))
     assert "File 2 is a video" in claude and "start and end (in seconds)" in claude
-    assert "computer_path" in claude and "your own computer" in claude and "Frame at 0:35" in claude
-    api = video.video_notes(files, {}, None)
+    assert "Frame at 0:35" in claude
+    api = video.video_notes(files, None)
     assert "Frame at" not in api and "computer_path" not in api
 
 

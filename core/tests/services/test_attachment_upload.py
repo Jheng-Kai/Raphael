@@ -1,12 +1,64 @@
 import base64
+import asyncio
 import mmap
+import sqlite3
+import threading
 
 import pytest
 
 from raphael_core.protocol import RpcError
+from raphael_core.brain.db import connect
 from raphael_core.services.attachment_store import AttachmentStore
 from raphael_core.services.attachments import MAX_ATTACHMENTS, checked, from_wire
 from raphael_core.services.file_reader import read_text
+
+
+async def test_cancelled_save_never_leaves_an_unowned_file(tmp_path, monkeypatch):
+    conn = connect(":memory:")
+    store = AttachmentStore(tmp_path, conn)
+    release = threading.Event()
+    finished = threading.Event()
+    started = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    write = store._write
+
+    def controlled(file):
+        loop.call_soon_threadsafe(started.set)
+        try:
+            assert release.wait(5)
+            return write(file)
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(store, "_write", controlled)
+    pending = asyncio.create_task(store.save_async(checked("notes.txt", "text/plain", b"abc"),
+                                                    ownership="conversation:1"))
+    await asyncio.wait_for(started.wait(), 5)
+    pending.cancel()
+    await asyncio.sleep(0)
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await pending
+    assert await asyncio.to_thread(finished.wait, 5)
+    owned = {row[0] for row in conn.execute("SELECT id FROM attachment_owners")}
+    assert {path.name for path in store.root.glob("*.txt")} == owned
+    assert {path.stem for path in store.root.glob("*.json")} == owned
+
+
+async def test_upload_finish_can_retry_after_ownership_insertion_fails(tmp_path):
+    conn = connect(":memory:")
+    store = AttachmentStore(tmp_path, conn)
+    token = (await store.upload({"action": "begin", "name": "notes.txt", "mime": "text/plain", "size": 3}))["token"]
+    await store.upload({"action": "append", "token": token, "offset": 0, "data": "YWJj"})
+    conn.execute("CREATE TRIGGER reject_file BEFORE INSERT ON attachment_owners "
+                 "BEGIN SELECT RAISE(ABORT, 'ownership unavailable'); END")
+    with pytest.raises(sqlite3.IntegrityError, match="ownership unavailable"):
+        await store.upload({"action": "finish", "token": token})
+    assert [path.name for path in store.root.iterdir()] == [token + ".part"]
+    conn.execute("DROP TRIGGER reject_file")
+    item = await store.upload({"action": "finish", "token": token})
+    assert store.path(item["stored_id"]).read_bytes() == b"abc"
+    assert conn.execute("SELECT scope FROM attachment_owners").fetchone()[0] == "upload"
 
 
 @pytest.mark.asyncio

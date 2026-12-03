@@ -678,7 +678,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 115
+LATEST = 116
 
 
 def test_v59_existing_tasks_default_to_no_artifact_and_keep_their_reports(monkeypatch, tmp_path):
@@ -1055,7 +1055,11 @@ SCHEMA_V115 = {**SCHEMA_V114, "spend": [
     "makeup TEXT", "grain TEXT",
 ]}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115)
+SCHEMA_V116 = {**SCHEMA_V115,
+               "attachment_owners": ["id TEXT PK", "scope TEXT NOT NULL", "legacy_name TEXT", "source_turn INTEGER"],
+               "attachment_shares": ["id TEXT PK NOT NULL", "scope TEXT PK NOT NULL", "metadata TEXT NOT NULL"]}
+
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116)
 
 
 def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):
@@ -1189,7 +1193,7 @@ def test_latest_upgrade_runs_only_pending_migrations_and_preserves_vault_entries
         ("clear_conversation_summary_progress",),
     ).fetchone()[0] == 1
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V115.items():
+    for table, columns in SCHEMA_V116.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     entry =conn.execute("SELECT kind,label,hint,origin,members,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
@@ -1357,7 +1361,7 @@ def describe_columns(conn, table):
 
 
 def test_connect_creates_the_latest_schema(conn):
-    assert schema_names(conn, "table") == set(SCHEMA_V115) | FTS_SHADOWS | SEQUENCE
+    assert schema_names(conn, "table") == set(SCHEMA_V116) | FTS_SHADOWS | SEQUENCE
     assert {
         "history_created",
         "agent_turns_created",
@@ -1382,9 +1386,10 @@ def test_connect_creates_the_latest_schema(conn):
         "tool_effects_unfinished",
         "spend_request_id",
         "spend_conversation",
+        "attachment_owners_scope",
     } <= schema_names(conn, "index")
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V115.items():
+    for table, columns in SCHEMA_V116.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     assert [c["name"] for c in conn.execute("PRAGMA table_info(agent_turns_fts)")] == [

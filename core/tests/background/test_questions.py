@@ -576,7 +576,12 @@ async def test_background_cannot_offer_or_create_members_even_with_a_primary_and
 
 
 @pytest.mark.parametrize("approved", [True, False])
-async def test_member_contact_preference_pauses_background_until_owner_answer(make_rig, approved):
+async def test_member_contact_preference_pauses_background_until_owner_answer(make_rig, approved, tmp_path):
+    from agent.conftest import FakeActions, FakeOpenRouter
+    from agent.test_service import Rig as AgentRig
+    from raphael_core.services.attachment_store import AttachmentStore, files_to_pass, turn_scope
+    from raphael_core.services.attachments import Attachment
+
     class Contacting(OneMember):
         def __init__(self):
             self.contacts = []
@@ -586,19 +591,46 @@ async def test_member_contact_preference_pauses_background_until_owner_answer(ma
 
         async def tool(self, speaker, name, arguments, **kwargs):
             self.contacts.append((speaker.id, name))
-            return ToolResult(name, True, {"answer": "Found."})
+            source = history.get(kwargs["source_turn_id"])
+            files = files_to_pass(store, arguments, source)
+            ok, answer = await recipient.service.answer_for(
+                Speaker(), arguments["request"], kwargs["language"], asker=speaker, ledger=kwargs["ledger"],
+                session_id=kwargs["session_id"], source_turn_id=source.id, files=files)
+            return ToolResult(name, ok, {"answer": answer})
 
     rig = make_rig()
     team = Contacting()
+    history = AgentHistory(rig.conn)
+    origin = history.add(session_id="s", question="Research", route="delegate", prefix="", text="",
+                         status="done", member_id=3)
+    store = AttachmentStore(tmp_path, rig.conn)
+    file = store.save(Attachment("notes.txt", "text/plain", b"displayed file"), ownership=turn_scope(history.get(origin)))
+    client = FakeOpenRouter()
+    client.chats.append(turn(json.dumps({"text": "Found.", "detail": "", "memory": []})))
+    recipient = AgentRig(rig.conn, client, FakeActions(), attachment_store=store)
+    rig.service.use_attachment_store(store)
     rig.service.use_team(team, team.tool)
-    rig.client.replies = [turn(calls=[call("ask_member", {"member": "Raphael", "request": "Find it"}, "c1")]),
+    rig.client.replies = [turn(calls=[call("ask_member", {"member": "Raphael", "request": "Find it", "files": [1]}, "c1")]),
                           turn(json.dumps({"text": "Finished.", "detail": ""}))]
-    task_id = rig.service.submit(session_id="s", text="Research", language="en", model="fake/model", member_id=3)
-    asked = await paused(rig, task_id)
-    assert team.contacts == [] and asked["member_id"] == 3
-    await rig.rpc.call("background.answer", {"task_id": task_id, "question_id": asked["question_id"], "approved": approved})
-    await until(lambda: rig.task(task_id).state == "done")
-    assert team.contacts == ([(3, "ask_member")] if approved else [])
+    task_id = rig.service.submit(session_id="s", text="Research", language="en", model="fake/model",
+                                 member_id=3, attachments=[file])
+    rig.service.attach_turn(task_id, origin)
+    try:
+        asked = await paused(rig, task_id)
+        assert team.contacts == [] and asked["member_id"] == 3
+        await rig.rpc.call("background.answer", {"task_id": task_id, "question_id": asked["question_id"], "approved": approved})
+        await until(lambda: rig.task(task_id).state == "done")
+        assert team.contacts == ([(3, "ask_member")] if approved else [])
+        exchanges = [exchange for exchange in history.for_session("s") if exchange.scope == "exchange"]
+        if approved:
+            exchange, = exchanges
+            assert exchange.status == "done"
+            assert file.stored_id in str(client.chat_calls[-1]["messages"])
+            assert store.owned_path(file.stored_id, turn_scope(exchange), turn_id=exchange.id).read_bytes() == b"displayed file"
+        else:
+            assert exchanges == []
+    finally:
+        await recipient.aclose()
 
 
 async def test_unchanged_denial_cannot_reopen_prompt(make_rig):

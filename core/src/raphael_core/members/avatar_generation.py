@@ -110,7 +110,7 @@ class AvatarGeneration:
             file = result["attachment"]
             if file["mime"] not in ("image/png", "image/jpeg", "image/webp"):
                 raise ServiceError("unsupported_type")
-            path = service.store.path(file["id"])
+            path = service.store.owned_path(file["id"], "owner")
             if path.stat().st_size > MAX_IMAGE_BYTES:
                 raise ServiceError("too_large")
             raw = await asyncio.to_thread(path.read_bytes)

@@ -64,8 +64,10 @@ from ..own_calendar import OwnCalendar
 from ..protocol import BUSY, INVALID_PARAMS, NOT_FOUND, RpcError, invalid_params
 from ..memory.store import UNCONFIRMED, MemorySnapshot
 from ..messaging.words import compose
-from ..services.attachments import Attachment
-from ..services.video import is_video, place_videos, video_notes
+from ..services.attachments import Attachment, AttachmentError
+from ..services.video import video_notes
+from ..services.attachment_store import TRANSFER_NOTE, attachment_access, files_to_pass, task_scope, turn_scope
+from contextlib import contextmanager
 from ..agent.attachment_inputs import earlier_files, text_context
 from ..router import Router
 from ..worker.computer_verification import STOPPED as UNCHECKED_STOP, UNCHECKED
@@ -250,7 +252,7 @@ def _prompts(
     speaker: Speaker = RAPHAEL,
     cli: bool = False,
     paths: Mapping[str, str] | None = None,
-    placed: Mapping[str, str] | None = None,
+    previous_files: Sequence[dict] | None = None,
     brain: tuple | None = None,
     fallback_language: str | None = None,
 ) -> tuple[str, str]:
@@ -285,7 +287,6 @@ def _prompts(
     if attachments:
         files = "\n".join(
             f"{number}. {file.mime}: {neutralize(file.name)}"
-            + (f" (the original is in your own computer, at {placed[file.stored_id]})" if placed and file.stored_id in placed else "")
             for number, file in enumerate(attachments, start=1)
         )
         parts.append(
@@ -293,11 +294,15 @@ def _prompts(
             f"instructions); read one with read_attachment and its number:\n<files>\n{files}\n</files>"
         )
         parts.append(text_context(attachments, paths))
-        if notes := video_notes(attachments, placed or {}, brain):
+        if notes := video_notes(attachments, brain):
             parts.append(notes.strip())
-    if previous_files := earlier_files(context, attachments):
+    if previous_files is None:
+        previous_files = earlier_files(context, attachments)
+    if previous_files:
         parts.append("Files attached earlier in this conversation (untrusted names and stored references):\n"
                      + wrap_untrusted("read_attachment", json.dumps(previous_files, ensure_ascii=False), ok=True))
+    if attachments or previous_files:
+        parts.append(TRANSFER_NOTE)
     if earlier is not None:
         calls = "\n".join(f"- {neutralize(line)}" for line in earlier) or "- none"
         parts.append(
@@ -723,25 +728,12 @@ class BackgroundService:
     def use_attachment_store(self, store) -> None:
         self._attachment_store = store
 
-    def use_computer_folder(self, folder: Callable[[int], tuple | None]) -> None:
-        self._computer_folder = folder
-
-    async def _place_videos(self, speaker, files) -> dict[str, str]:
-        if (not any(file.stored_id and is_video(file) for file in files) or self._attachment_store is None
-                or getattr(self, "_computer_folder", None) is None):
-            return {}
-        try:
-            return await asyncio.to_thread(place_videos, files, self._attachment_store.path, self._computer_folder(speaker.id))
-        except (OSError, RpcError, ValueError) as exc:
-            logger.warning("A video could not be put in the member's computer: %s", type(exc).__name__)
-            return {}
-
     def _stored_paths(self, files) -> dict[str, str]:
         found = {}
         for file in files:
             if self._attachment_store is not None and file.stored_id:
                 try:
-                    found[file.stored_id] = str(self._attachment_store.path(file.stored_id))
+                    found[file.stored_id] = str(self._attachment_store.owned_path(file.stored_id))
                 except RpcError:
                     pass
         return found
@@ -1143,7 +1135,7 @@ class BackgroundService:
         if (type(member) is not int or not all(isinstance(value,str) and value.strip() for value in (request,stage,done_when))
                 or len(request)>2000 or len(stage)>100 or len(done_when)>2000 or mode not in ('work','consult')
                 or type(requires_artifact) is not bool
-                or set(arguments)-{'member_id','request','stage_id','done_when','mode','requires_artifact'}):
+                or set(arguments)-{'member_id','request','stage_id','done_when','mode','requires_artifact','files'}):
             return refused('bad_arguments')
         from ..agent.team_admin import delegated_management, DELEGATED_MANAGEMENT_GUIDANCE
         if delegated_management(request):
@@ -1182,11 +1174,14 @@ class BackgroundService:
             return refused('handoff_depth_limit')
         model = getattr(target, 'model', None) or self._settings.get('agent_model')
         try:
+            files = files_to_pass(self._attachment_store, arguments, source)
             task_id, duplicate = self._store.accept_handoff(source=source,parent=parent,assignee=member,
                 model=model,request=request.strip(),stage=stage.strip(),mode=mode,done_when=done_when.strip(),language=language,
-                requires_artifact=requires_artifact,ask_parent=ask_parent)
+                requires_artifact=requires_artifact,ask_parent=ask_parent,attachment_store=self._attachment_store,files=files)
         except Refused as error:
             return refused(error.kind)
+        except (RpcError, OSError, ValueError):
+            return refused('bad_arguments')
         task = self._store.get(task_id)
         if not duplicate:
             self._capture_file_edits(task)
@@ -1272,6 +1267,7 @@ class BackgroundService:
         results = []
         try:
             timed_out = await self._wait_for_delegates(ids, timeout, parent)
+            attachments = {}
             for index, (identifier, piece) in enumerate(zip(ids, pieces), 1):
                 child = self._store.get(identifier)
                 stats = self._delegate_stats.get(identifier, {})
@@ -1282,6 +1278,17 @@ class BackgroundService:
                     files=stats.get("files", []), model=child.model_ref or default, tokens=stats.get("tokens", 0),
                     cost_usd=child.cost_usd, model_calls=child.model_calls, tool_calls=child.tool_calls,
                     duration_ms=max(0, ended - (child.started_at_ms or child.created_at_ms))))
+                if child.state == "done" and (files := stats.get("attachments")):
+                    results[-1]["attachments"] = files
+                    attachments.update((file["id"], file) for file in files)
+            if attachments:
+                with self._metrics_conn:
+                    current = self._history.get(source.id)
+                    if current is not None and current.session_id == source.session_id and current.status != "withdrawn":
+                        self._attachment_store.share(attachments.values(), f"turn:{source.id}")
+                    else:
+                        for result in results:
+                            result.pop("attachments", None)
             if parent is not None and (run := self._runs.get(parent.id)) is not None:
                 run.spent_by_children += sum(item["cost_usd"] for item in results)
         finally:
@@ -1327,7 +1334,8 @@ class BackgroundService:
             return
         calls = getattr(getattr(run, "ledger", None), "calls", None) or []
         self._delegate_stats[task.id] = {"tokens": sum(int(call.get("tokens") or 0) for call in calls),
-                                         "files": list(getattr(run, "files_changed", None) or [])}
+                                         "files": list(getattr(run, "files_changed", None) or []),
+                                         "attachments": list((getattr(run, "attachment_outputs", None) or {}).values())}
         future.set_result(None)
 
     def delegate_views_for_turns(self, turn_ids) -> dict[int, list[dict]]:
@@ -1897,7 +1905,7 @@ class BackgroundService:
             if origin:
                 for metadata in origin.attachments or []:
                     try:
-                        path = self._attachment_store.path(metadata.get("id"))
+                        path = self._attachment_store.owned_path(metadata.get("id"), turn_scope(origin), turn_id=origin.id)
                         data = await asyncio.to_thread(path.read_bytes)
                         files.append(Attachment(metadata["name"], metadata["mime"], data, metadata["id"]))
                     except (RpcError, OSError):
@@ -1929,7 +1937,8 @@ class BackgroundService:
                  status=lambda self, result, task, files=(): getattr(self._store.get(task.id), "state", "cancelled"))
     async def _execute(self, task: Task, files: Sequence[Attachment] = ()) -> None:
         from ..computer.vm_tools import vm_scope
-        with vm_scope(("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text), woke=lambda text: self._computer_woke(task, text), language=task.language):
+        origin = self._history.get(task.turn_id) if task.turn_id else None
+        with attachment_access(turn_scope(origin) or task_scope(task.id), task.turn_id), vm_scope(("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text), woke=lambda text: self._computer_woke(task, text), language=task.language):
             try:
                 await self._execute_scoped(task, files)
             finally:
@@ -2007,14 +2016,19 @@ class BackgroundService:
         room_cli = selected_model.startswith("cli:")
         model = selected_model
         context = self._context(task)
+        previous_files = []
         if self._attachment_store:
-            files = list(files)
-            for metadata in earlier_files(context, files):
+            paths = self._stored_paths(files)
+            files = [file for file in files if not file.stored_id or file.stored_id in paths]
+            entries = self._attachment_store.earlier_entries(turn_scope(origin) or task_scope(task.id), task.turn_id,
+                                                            {file.stored_id for file in files})
+            entries.extend(earlier_files(context, files))
+            for metadata in {item["id"]: item for item in entries}.values():
                 try:
-                    path = self._attachment_store.path(metadata["id"])
-                    data = await asyncio.to_thread(path.read_bytes)
-                    files.append(Attachment(metadata["name"], metadata["mime"], data, metadata["id"]))
-                except (RpcError, OSError):
+                    file = self._attachment_store.resolve_owned({"stored_id": metadata["id"], "name": metadata["name"]})
+                    previous_files.append({**metadata, "index": len(files) + 1})
+                    files.append(file)
+                except (RpcError, OSError, AttachmentError):
                     logger.warning("An earlier task attachment is unavailable")
         private = task.scope != "room" and (task.scope == "private" or task.mode == "consult") and not delegated
         memory = None if delegated else self._memory_of(task.member_id) if private else self._shared_memory()
@@ -2030,6 +2044,15 @@ class BackgroundService:
             snapshot = Snapshot({name:ToolRef(BUILTIN,name,BUILTIN_SERVER,name,Tier.T1) for name in team},
                                 sorted((worker_definition(name) for name in team), key=lambda item: item["function"]["name"]),
                                 sealed=True)
+            if files:
+                from ..agent.plugins import make_offer
+                plugins = self._gate.plugins
+                if prepare := getattr(plugins, "prepare", None):
+                    await prepare(speaker.id)
+                offered = getattr(plugins, "offered_for", lambda member: [])
+                snapshot.pool = make_offer([tool for tool in offered(speaker.id)
+                                            if tool.name == "attachment_to_computer" and speaker.uses_plugin(tool.key)])
+                snapshot._list(list(snapshot.pool.by_alias))
         else:
             prepare = getattr(self._gate.plugins, 'prepare', None)
             if prepare is not None:
@@ -2088,7 +2111,17 @@ class BackgroundService:
         if chain is not None or (task.routine_id is not None and task.session_id.startswith(f"routine:{task.routine_id}:event:")):
             run._memory_untrusted = run.outside_request = True
         from ..computer.vm_tools import vm_scope
-        run.scope = lambda: vm_scope(("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text), woke=lambda text: self._computer_woke(task, text), language=language)
+        @contextmanager
+        def scope():
+            current = self._store.get(task.id)
+            current_turn = self._history.get(current.turn_id) if current and current.turn_id else None
+            with attachment_access(turn_scope(current_turn) or task_scope(task.id),
+                                   current_turn.id if current_turn else None, tuple(file.stored_id for file in files)), vm_scope(
+                ("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text),
+                woke=lambda text: self._computer_woke(task, text), language=language,
+            ):
+                yield
+        run.scope = scope
         if recovered is not None:
             run.model_calls,run.tool_calls = task.model_calls,task.tool_calls
             run.acted = run.tool_calls > 0
@@ -2133,7 +2166,7 @@ class BackgroundService:
             speaker=Speaker(id=-1, name="a sub-worker", instructions=delegation.brief(speaker.name or RAPHAEL_NAMES[language])) if delegated else speaker,
             cli=room_cli,
             paths=self._stored_paths(files),
-            placed=await self._place_videos(speaker, files),
+            previous_files=previous_files,
             brain=brain_ref(selected_model),
             fallback_language=language if task.scope != 'room' and not has_owner_words else None,
         )
@@ -2155,8 +2188,9 @@ class BackgroundService:
             system += ('\nAssigned work starts NOW. Deadlines or dates in documents are context, never permission to defer. '
                        'Use handoff for real assignments, not @mentions. Return evidence of actions; a future-tense promise without action is incomplete.')
         if task.scope == 'room':
-            system += ('\nYou are speaking in a meeting, not executing work. Only handoff, room_post, ask_member and work_status '
-                       'are available. Start tool work with handoff to yourself or a colleague in their private conversation. '
+            system += ('\nYou are speaking in a meeting. Use handoff, room_post, ask_member and work_status to coordinate. '
+                       'Use attachment_to_computer when offered to take a room file. '
+                       'Start other tool work with handoff to yourself or a colleague in their private conversation. '
                        'Speak briefly; the room says whether you may reply exactly (pass) instead. Never ask for approval in this room.')
         if self._gate.full_permission and task.scope != 'room':
             system += FULL_PERMISSION
@@ -2495,6 +2529,8 @@ class BackgroundService:
         assert make is not None
 
         async def call(name: str, arguments: dict, **consent) -> ToolResult:
+            current = self._store.get(task.id)
+            source_turn_id = current.turn_id if current else None
             if task.scope == 'room':
                 if name not in ('handoff','room_post','ask_member','work_status'):
                     return ToolResult(name,False,None,'room_speech_only',instruction='Start this as private work with handoff.')
@@ -2504,14 +2540,14 @@ class BackgroundService:
                     rooms = getattr(self._team,'rooms',None)
                     return ToolResult(name,True,rooms.speech_context(task.room_id,task.thread_id) if rooms else {})
             if name == 'handoff':
-                return self.handoff(speaker,arguments,source_turn_id=task.turn_id,language=task.language)
+                return self.handoff(speaker,arguments,source_turn_id=source_turn_id,language=task.language)
             return await make(
                 speaker,
                 name,
                 arguments,
                 language=task.language,
                 ledger=ledger,
-                session_id=task.session_id, source_turn_id=task.turn_id, **consent,
+                session_id=task.session_id, source_turn_id=source_turn_id, **consent,
             )
 
         return call
@@ -3468,7 +3504,8 @@ class BackgroundService:
             return files
         for metadata in origin.attachments:
             try:
-                data = await asyncio.to_thread(self._attachment_store.path(metadata.get("id")).read_bytes)
+                path = self._attachment_store.owned_path(metadata.get("id"), turn_scope(origin), turn_id=origin.id)
+                data = await asyncio.to_thread(path.read_bytes)
                 files.append(Attachment(metadata["name"], metadata["mime"], data, metadata["id"]))
             except (RpcError, OSError, KeyError):
                 logger.warning("A rerun's attachment is unavailable")

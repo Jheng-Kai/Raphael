@@ -1,12 +1,15 @@
 import asyncio
+import base64
 import json
 from types import SimpleNamespace
 
 import pytest
+import httpx
 from mcp.server.mcpserver import MCPServer
 
 from raphael_core.agent.cli.loop import CliLoop
 from raphael_core.agent.delegate import DELEGATE_TASK, MAX_BATCH
+from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.harness_tools import CALENDAR_WRITES, ROUTINE_TOOLS
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.owner_questions import OWNER, OWNER_CARDS
@@ -20,6 +23,11 @@ from raphael_core.brain.settings import SettingsStore
 from raphael_core.management import MANAGEMENT_TOOLS
 from raphael_core.memory.growth import DEFINITIONS as MEMORY_DEFINITIONS
 from raphael_core.worker.loop import Outcome
+from raphael_core.protocol import RpcError
+from raphael_core.services.attachment_store import AttachmentStore, turn_scope
+from raphael_core.services.generation import Generation
+from raphael_core.services.generation_tools import GenerationTools
+from services.test_generation import PNG, registry
 from .conftest import ARGUMENT, Clock, call, report, turn, until, use
 from .test_handoff import setup, team_of
 from .test_questions import paused, questions
@@ -104,6 +112,62 @@ async def test_one_piece_of_work_is_given_as_goal_alone(make_rig):
     rig.client.replies.append(said_by_goal(gamma="Gamma is checked."))
     result = await delegate(rig, member, source, goal="Check gamma", context="in the notes", timeout_seconds=600)
     assert result.ok and [item["summary"] for item in result.data["results"]] == ["Gamma is checked."]
+
+
+async def test_delegated_child_can_edit_its_image_and_return_it_but_a_sibling_cannot_read_it(make_rig, tmp_path, monkeypatch):
+    rig = make_rig()
+    member, source = member_turn(rig)
+    store = AttachmentStore(tmp_path, rig.conn)
+    rig.service.use_attachment_store(store)
+    SettingsStore(rig.conn).set("image_model", "@chosen:picture")
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(PNG).decode()}]})
+
+    rows = [{"reference": "@chosen:picture", "media": ["image"], "image_input": True}]
+    providers, http = registry(rows, respond)
+    generation = Generation(providers, store)
+    monkeypatch.setattr(rig.plugins.hub, "offered_for", lambda member_id: rig.plugins.hub.offered(), raising=False)
+    rig.gate = rig.service._gate = ToolGate(GenerationTools(rig.plugins.hub, generation, rig.conn), conn=rig.conn)
+    created = []
+
+    def image(call_id, **arguments):
+        return turn(calls=[call("media__image_generate", arguments, call_id)])
+
+    def edit(**kwargs):
+        shown = kwargs["messages"][-1]["content"]
+        assert 'status="ok"' in shown, shown
+        created.append(json.loads(shown.splitlines()[1])["attachment"]["id"])
+        return image("edit", prompt="Edit the image", images=created.copy())
+
+    def report_edit(**kwargs):
+        shown = kwargs["messages"][-1]["content"]
+        assert 'status="ok"' in shown, shown
+        created.append(json.loads(shown.splitlines()[1])["attachment"]["id"])
+        return report("Edited image.")
+
+    try:
+        rig.client.replies.extend([image("draw", prompt="Draw the image"), edit, report_edit])
+        result = await delegate(rig, member, source, goal="Make an image")
+        assert [request.url.path for request in requests] == ["/v1/images/generations", "/v1/images/edits"], (
+            rig.client.chat_calls[-1]["messages"][-1]["content"])
+        assert PNG in requests[1].content
+        [child] = result.data["results"]
+        assert {file["id"] for file in child["attachments"]} == set(created)
+        for key in created:
+            assert store.owned_path(key, turn_scope(source), turn_id=source.id).read_bytes() == PNG
+            with pytest.raises(RpcError, match="unavailable"):
+                store.owned_path(key, turn_scope(source))
+        rig.client.replies.extend([image("sibling", prompt="Try the other child's image", images=created), report("Image unavailable.")])
+        await delegate(rig, member, source, goal="Check another image")
+        assert len(requests) == 2
+        sibling = children(rig)[-1]
+        assert any(step.tool == "image_generate" and step.outcome == "error" for step in rig.steps(sibling["id"]))
+    finally:
+        await generation.aclose()
+        await http.aclose()
 
 
 @pytest.mark.parametrize("arguments", [

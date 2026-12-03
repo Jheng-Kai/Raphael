@@ -17,7 +17,7 @@ class AgentInbox:
             (member, conversation, request),
         ).fetchone()
 
-    def admit(self, ask, payload):
+    def admit(self, ask, payload, claim_files=None):
         existing = self.find(ask.speaker.id, ask.conversation_id, ask.session_id)
         if existing and not ask.place and ask.source not in ("telegram", "slack", "discord"):
             return existing, False
@@ -34,6 +34,8 @@ class AgentInbox:
             )
             if ask.channel_key:
                 self.receipts.claim(ask.channel_key, turn_id)
+            if claim_files is not None:
+                claim_files(turn_id)
         return self.get(turn_id), True
 
     def get(self, turn_id):

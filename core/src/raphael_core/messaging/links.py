@@ -5,11 +5,13 @@ import logging
 import mimetypes
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from urllib.parse import unquote, urlsplit
 
 from ..agent.opening import _LOCAL_ENDINGS as LOCAL_ENDINGS
+from ..services.attachment_store import turn_scope
 from ..services.attachments import Attachment as File
 from .words import words
 
@@ -21,6 +23,7 @@ MAX_LINKED_BYTES = 100 * 1024 * 1024
 
 PATH, ATTACHMENT, PAGE, LOCAL = "path", "attachment", "page", "local"
 Find = Callable[[str, str], Awaitable[File | None]]
+DELIVERY_TURN = ContextVar("linked_file_delivery_turn", default=None)
 
 _ADDRESS = r"[!#-&(-;=?-_a-~]"
 _PATH_CHAR = r"[^\s<>\"'`|*?()\[\]{}（）、。，；：！？「」『』【】《》〈〉]"
@@ -218,10 +221,12 @@ class LinkedFiles:
         folders: Callable[[int], Mapping[str, Path | None]],
         home: str = "",
         attachments=None,
+        turn=None,
         page: Callable[[str], tuple[str, str] | None] | None = None,
         limit: int = LINKED_FILE_BYTES,
     ) -> None:
         self._folders, self._home, self._attachments = folders, home, attachments
+        self._turn = turn
         self._page, self._limit = page, limit
 
     async def __call__(self, member: int, kind: str, target: str) -> File | None:
@@ -229,7 +234,13 @@ class LinkedFiles:
             if kind == PATH:
                 return await asyncio.to_thread(self._computer_file, dict(self._folders(member)), target)
             if kind == ATTACHMENT and self._attachments is not None:
-                return await asyncio.to_thread(self._stored, target)
+                turn_id = DELIVERY_TURN.get()
+                turn = self._turn(turn_id) if self._turn and turn_id else None
+                if self._turn and (turn is None or turn.member_id != member):
+                    return None
+                key = unquote(target.split(":", 1)[1] if target.lower().startswith("attachment:") else target).strip()
+                path = self._attachments.owned_path(key.removeprefix("attachments/"), turn_scope(turn), turn_id=turn_id)
+                return await asyncio.to_thread(self._stored, path)
             if kind == PAGE and self._page is not None and (made := self._page(target)) is not None:
                 name, html = made
                 data = html.encode("utf-8")
@@ -269,10 +280,7 @@ class LinkedFiles:
             return File(guest.name, mimetypes.guess_type(guest.name)[0] or "application/octet-stream", data)
         return None
 
-    def _stored(self, target: str) -> File | None:
-        key = unquote(target.split(":", 1)[1] if target.lower().startswith("attachment:") else target).strip()
-        key = key.removeprefix("attachments/")
-        path = self._attachments.path(key)
+    def _stored(self, path: Path) -> File | None:
         if path.stat().st_size > self._limit:
             return None
         meta = json.loads(path.with_name(path.name + ".json").read_text(encoding="utf-8"))

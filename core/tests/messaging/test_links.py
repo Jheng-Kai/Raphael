@@ -8,11 +8,11 @@ from raphael_core.integrations.vault import MemoryVault
 from raphael_core.messaging.config import AllowedUser, MessagingStore
 from raphael_core.messaging.core import Switchboard
 from raphael_core.messaging.links import (
-    ATTACHMENT, LOCAL, PAGE, PATH, LinkedFiles, deliverable, unreachable, unreachable_links,
+    ATTACHMENT, DELIVERY_TURN, LOCAL, PAGE, PATH, LinkedFiles, deliverable, unreachable, unreachable_links,
 )
 from raphael_core.messaging.service import MessagingService
 from raphael_core.messaging.words import words
-from raphael_core.services.attachment_store import AttachmentStore
+from raphael_core.services.attachment_store import AttachmentStore, turn_scope
 from raphael_core.services.attachments import Attachment
 
 from .test_switchboard import FakeChannel, settle
@@ -285,11 +285,18 @@ async def test_the_app_finds_a_members_file_a_stored_file_and_a_page_and_names_t
     (app.vm.target(0).workspace / "drafts").mkdir(parents=True, exist_ok=True)
     (app.vm.target(0).workspace / "drafts" / "plan.txt").write_bytes(b"the plan")
     assert (await linked(0, PATH, "/home/cua/workspace/drafts/plan.txt")).data == b"the plan"
-    saved = app.attachment_store.save(Attachment("report.pdf", "application/pdf", b"%PDF-1.4 report"))
-    assert (await linked(0, ATTACHMENT, f"attachment:{saved.stored_id}")).data == b"%PDF-1.4 report"
     history = app.agent._history
     turn_id = history.add(session_id="telegram:42", question="Plan", route="answer", prefix="", text="Done", status="done", cost_usd=0)
     turn = history.get(turn_id)
+    saved = app.attachment_store.save(Attachment("report.pdf", "application/pdf", b"%PDF-1.4 report"), ownership=turn_scope(turn))
+    reference = f"attachment:{saved.stored_id}"
+    assert await linked(0, ATTACHMENT, reference) is None
+    token = DELIVERY_TURN.set(turn_id)
+    try:
+        assert await linked(1, ATTACHMENT, reference) is None
+        assert (await linked(0, ATTACHMENT, reference)).data == b"%PDF-1.4 report"
+    finally:
+        DELIVERY_TURN.reset(token)
     page = app.agent.pages.store.write(turn_id=turn_id, member_id=turn.member_id, conversation_id=turn.conversation_id,
                                        title="Weekly plan", html="<p>Monday: write</p>")
     url = (await app.agent.pages.open({"id": page["id"], "theme": "light"}))["url"]

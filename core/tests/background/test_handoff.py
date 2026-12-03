@@ -8,20 +8,120 @@ import pytest
 
 from raphael_core.agent.cli.loop import CliLoop
 from raphael_core.agent.history import AgentHistory
+from raphael_core.agent.owner_questions import ASK_OWNER
 from raphael_core.agent.speaker import RAPHAEL, Speaker
 from raphael_core.background.tasks import TaskStore
 from raphael_core.brain.db import connect
 from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.brain.settings import SettingsStore
+from raphael_core.computer.attachment_transfer import place_attachment
 from raphael_core.integrations.client import CallOutcome
 from raphael_core.members.store import MemberStore
 from raphael_core.memory.service import MemoryService
+from raphael_core.protocol import RpcError
+from raphael_core.services.attachment_store import AttachmentStore, attachment_access, turn_scope
+from raphael_core.services.attachments import Attachment
 from raphael_core.worker.loop import Outcome
 from .conftest import call, report, turn, until
 
 
 async def unused(*args,**kwargs):
     pytest.fail('handoff must use the shared background contract')
+
+
+async def test_handoff_passes_only_validated_files_to_the_work_turn(make_rig, tmp_path):
+    rig = make_rig()
+    target, source = setup(rig)
+    store = AttachmentStore(tmp_path, rig.conn)
+    rig.service.use_attachment_store(store)
+    owned = store.save(Attachment("image.png", "image/png", b"image"), ownership=turn_scope(source))
+    foreign = store.save(Attachment("foreign.png", "image/png", b"foreign"), ownership="conversation:99999")
+    refused = rig.service.handoff(RAPHAEL, args(target, files=[owned.stored_id, foreign.stored_id]),
+                                  source_turn_id=source.id, language="en")
+    assert not refused.ok
+    assert not rig.conn.execute("SELECT 1 FROM attachment_shares").fetchone()
+    accepted = rig.service.handoff(RAPHAEL, args(target, files=[owned.stored_id]),
+                                   source_turn_id=source.id, language="en")
+    assert accepted.ok
+    work = AgentHistory(rig.conn).get(accepted.data["work_turn_id"])
+    assert store.earlier_entries(turn_scope(work), work.id, set())[0]["id"] == owned.stored_id
+    with attachment_access(turn_scope(work), work.id, indexes=[owned.stored_id]):
+        assert (await place_attachment(store, {"index": 1}, tmp_path / "receiver")).ok
+    assert (tmp_path / "receiver" / "attachments" / "image.png").read_bytes() == b"image"
+
+
+@pytest.mark.parametrize("move", ["rerun", "bring"])
+async def test_handoff_files_follow_the_task_when_its_turn_moves(make_rig, tmp_path, monkeypatch, move):
+    rig = make_rig()
+    target, source = setup(rig, room=False)
+    store = AttachmentStore(tmp_path, rig.conn)
+    rig.service.use_attachment_store(store)
+    monkeypatch.setattr(rig.service, "_ensure_pump", lambda: None)
+    file = store.save(Attachment("notes.txt", "text/plain", b"notes"), ownership=turn_scope(source))
+    accepted = rig.service.handoff(RAPHAEL, args(target, files=[file.stored_id]),
+                                   source_turn_id=source.id, language="en")
+    assert accepted.ok
+    work = rig.task(accepted.data["task_id"])
+    history = AgentHistory(rig.conn)
+    old = history.get(work.turn_id)
+    unrelated = history.add(session_id="later", question="Later", route="answer", prefix="", text="Done",
+                            status="done", member_id=old.member_id, conversation_id=old.conversation_id)
+    if move == "rerun":
+        with rig.conn:
+            rig.conn.execute("UPDATE worker_tasks SET state='failed' WHERE id=?", (work.id,))
+        retried = await rig.rpc.call("worker.rerun", {"task_id": work.id})
+        moved = rig.task(retried["task_id"]).turn_id
+    else:
+        question = rig.service.owner_questions.open(work, ASK_OWNER, {"question": "Which day?"})
+        moved = (await rig.rpc.call("owner_questions.bring", {"id": question["id"]}))["turn_id"]
+    assert moved != old.id
+    new = history.get(moved)
+    assert store.owned_path(file.stored_id, turn_scope(new), turn_id=new.id).read_bytes() == b"notes"
+    assert store.earlier_entries(turn_scope(new), new.id, set())[0]["id"] == file.stored_id
+    with pytest.raises(RpcError, match="unavailable"):
+        store.owned_path(file.stored_id, turn_scope(new), turn_id=unrelated)
+    if move == "bring":
+        with pytest.raises(RpcError, match="unavailable"):
+            store.owned_path(file.stored_id, turn_scope(old), turn_id=old.id)
+
+
+async def test_replacing_private_handoff_turn_revokes_its_files_and_keeps_owner_preview(make_rig, tmp_path, monkeypatch):
+    from agent.conftest import FakeActions, FakeOpenRouter
+    from agent.test_narration import chat
+    from agent.test_service import Rig as AgentRig
+
+    rig = make_rig()
+    target, source = setup(rig, room=False)
+    store = AttachmentStore(tmp_path, rig.conn)
+    rig.service.use_attachment_store(store)
+    monkeypatch.setattr(rig.service, "_ensure_pump", lambda: None)
+    file = store.save(Attachment("notes.txt", "text/plain", b"notes"), ownership=turn_scope(source))
+    accepted = rig.service.handoff(RAPHAEL, args(target, files=[file.stored_id]),
+                                   source_turn_id=source.id, language="en")
+    assert accepted.ok
+    history = AgentHistory(rig.conn)
+    old = history.get(accepted.data["work_turn_id"])
+    with attachment_access(turn_scope(old), old.id):
+        media = store.save(Attachment("result.png", "image/png", b"result"))
+    history.add_message(old.id, "media", json.dumps({"attachment": media.metadata()}))
+    owner = AgentRig(rig.conn, FakeOpenRouter(), FakeActions(), team=team_of(target))
+    owner.service._attachment_store = store
+    owner.client.chats.append(chat('{"text":"Done","detail":""}'))
+    try:
+        await owner.call("agent.ask", {"session_id": "replacement", "text": "New work", "source": "app",
+                                       "ui_language": "en", "replace_turn_id": old.id, "member_id": old.member_id,
+                                       "conversation_id": old.conversation_id})
+        new = history.get(old.id)
+        assert new.session_id == "replacement"
+        for item in (file, media):
+            with pytest.raises(RpcError, match="unavailable"):
+                store.owned_path(item.stored_id, turn_scope(new), turn_id=new.id)
+        view = await owner.call("agent.history.version", {"turn_id": old.id, "version": 1,
+                                                          "member_id": old.member_id, "conversation_id": old.conversation_id})
+        assert media.stored_id in json.dumps(view)
+        assert (await store.get({"id": media.stored_id}))["data"] == "cmVzdWx0"
+    finally:
+        await owner.aclose()
 
 
 @pytest.mark.parametrize('management_request', ['Update member 2 model to cli:claude.', '請幫成員修改模型與指令。',

@@ -78,6 +78,14 @@ Offline evidence: `core/tests/members/test_room_breaker.py`, `test_room_length.p
 `core/tests/background/test_room_handoff_bounds.py`, `test_room_sessions.py`, `core/tests/memory/test_length_is_no_error.py`.
 Not proven offline: a real CLI resuming a real session by its id in a room, and a real model writing the summary.
 
+Files travel with the work (R-DELEGATE-07): `handoff`, `room_post` and `ask_member` take `files`, up to 20 numbers or IDs
+of files of the sender's conversation. All are checked before anything is sent, so one file that is not the sender's
+refuses the whole call; the grant is stored in one step with the hand-off's task, the room message or the question (it follows the task to a
+rerun or a moved turn, and a question's own exchange sees only the files passed to it), and the receiver
+lists the files with its earlier files and takes one onto its computer with `attachment_to_computer`. A room speaker is
+offered that tool only when the thread holds files (R-ROOM-01). Offline evidence: `core/tests/background/test_handoff.py`,
+`core/tests/members/test_rooms.py`, `core/tests/members/test_answering.py`.
+
 Offline evidence, written first: `core/tests/members/test_room_turns.py` (all 24 failed on the old code)
 and `core/tests/background/test_room_attempts.py` (2 of 5 failed; the other 3 guard what already held),
 then `app/src/main/group-chats.test.ts`. Scenes:
