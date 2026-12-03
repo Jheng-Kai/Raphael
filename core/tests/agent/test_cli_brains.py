@@ -283,6 +283,61 @@ for line in sys.stdin:
     assert any(event.kind == "context_reset" for event in events)
 
 
+@pytest.mark.parametrize("found", [True, False])
+async def test_codex_summarizes_its_own_thread_when_asked_and_never_starts_another(tmp_path, found):
+    from raphael_core.agent.cli.drivers import Driver
+
+    script = tmp_path / "compact.py"
+    script.write_text('''import json, sys
+def send(value): print(json.dumps(value), flush=True)
+found = sys.argv[1] == "found"
+for line in sys.stdin:
+    msg = json.loads(line)
+    method = msg.get("method")
+    if method == "initialize": send({"id":msg["id"], "result":{}})
+    elif method == "thread/resume":
+        assert msg["params"]["threadId"] == "kept" and "developerInstructions" not in msg["params"]
+        send({"id":msg["id"], "result":{"thread":{"id":"kept"}}} if found else {"id":msg["id"], "error":{"code":-32600,"message":"Rollout not found"}})
+        if not found: break
+    elif method == "thread/compact/start":
+        assert msg["params"] == {"threadId": "kept"}
+        send({"id":msg["id"], "result":{}})
+        send({"method":"turn/started", "params":{"turn":{"id":"compact-turn"}}})
+        send({"method":"item/completed", "params":{"item":{"type":"contextCompaction", "id":"c"}}})
+        send({"method":"turn/completed", "params":{"turn":{"status":"completed"}}})
+        break
+    elif method in ("thread/start", "turn/start"):
+        raise SystemExit("a summary never starts a thread or a turn")
+''', encoding="utf-8")
+    events = [event async for event in Driver("codex", [sys.executable, str(script), "found" if found else "lost"]).run(
+        user="/compact", system="", endpoint="http://127.0.0.1:1/mcp", token="ephemeral", no_tools=True,
+        session="raphael-codex-v1:kept", cwd=str(tmp_path), permission=None, compact=True)]
+    kinds = [event.kind for event in events]
+    assert ("compacted" in kinds and kinds[-1] == "final") if found else (kinds[-1] == "error" and "compacted" not in kinds)
+    assert "context_reset" not in kinds
+
+
+async def test_claude_code_is_sent_its_own_compact_command_with_its_slash_commands_on(tmp_path):
+    from raphael_core.agent.cli.drivers import Driver
+
+    script = tmp_path / "compact.py"
+    script.write_text('''import json, sys
+def send(value): print(json.dumps(value), flush=True)
+assert "--disable-slash-commands" not in sys.argv and "--permission-prompt-tool" not in sys.argv
+assert sys.argv[sys.argv.index("--resume") + 1] == "kept"
+assert json.loads(sys.stdin.readline())["message"]["content"] == "/compact"
+send({"type":"system", "subtype":"status", "status":"compacting", "session_id":"kept"})
+send({"type":"system", "subtype":"compact_boundary", "session_id":"kept", "compact_metadata":{"trigger":"manual", "pre_tokens":55888, "post_tokens":15073}})
+send({"type":"user", "message":{"role":"user", "content":"<local-command-stdout>Compacted </local-command-stdout>"}, "parent_tool_use_id":None})
+send({"type":"result", "subtype":"success", "is_error":False, "num_turns":0, "result":"", "session_id":"kept", "usage":{"input_tokens":0, "output_tokens":0}})
+''', encoding="utf-8")
+    events = [event async for event in Driver("claude", [sys.executable, str(script)]).run(
+        user="/compact", system="", endpoint="http://127.0.0.1:1/mcp", token="ephemeral", no_tools=True,
+        session="kept", cwd=str(tmp_path), permission=None, compact=True)]
+    [compacted] = [event for event in events if event.kind == "compacted"]
+    assert compacted.data["post_tokens"] == 15073 and events[-1].kind == "final"
+
+
 @pytest.mark.parametrize("cancel", [False, True])
 async def test_codex_auth_snapshot_is_removed_on_exit_or_cancellation(tmp_path, cancel):
     from pathlib import Path

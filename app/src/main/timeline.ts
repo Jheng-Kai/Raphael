@@ -931,7 +931,7 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
   const groups: { kind: string; lines: string[]; names: Map<string, {name: string; face: string}>; seq: number }[] = [];
   for (const message of turnMessageOrder(turn)) {
     if (message.kind !== "event") { groups.push({kind: "break", lines: [], names: new Map(), seq: message.seq}); continue; }
-    let event: {type?: string; action?: string; id?: number; name?: string; date?: string; member_id?: number} = {};
+    let event: {type?: string; action?: string; id?: number; name?: string; date?: string; member_id?: number; nothing?: boolean} = {};
     try { event = JSON.parse(message.text); } catch { }
     if (event?.type === "action" || event?.type === "skill_unavailable") continue;
     if (plainLine(message.text) === plainLine(turn.text) || turn.messages?.some(reply => reply.kind === "reply" && plainLine(reply.text) === plainLine(message.text))) continue;
@@ -942,7 +942,7 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
     if (conversation && (!!job || !!renamed || !!woke || compacted) !== (place === "inline")) continue;
     if (renamed || woke || compacted) {
       const mark = woke ? " data-computer-woke" : compacted ? " data-context-compacted" : "";
-      const line = `<div class="conversation-event-line timeline-event" data-timeline-event="${turn.id}:${message.seq}"><p class="bot-renamed" role="status"${mark}>${esc(compacted ? t("event.compacted") : renamed?.words ?? woke ?? "")}</p></div>`;
+      const line = `<div class="conversation-event-line timeline-event" data-timeline-event="${turn.id}:${message.seq}"><p class="bot-renamed" role="status"${mark}>${esc(compacted ? t(event.nothing === true ? "event.compactNothing" : "event.compacted") : renamed?.words ?? woke ?? "")}</p></div>`;
       groups.push({kind: `${renamed ? "renamed" : woke ? "woke" : "compacted"}:${message.seq}`, lines: [line], names: new Map(), seq: message.seq});
       continue;
     }

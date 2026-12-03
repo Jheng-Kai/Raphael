@@ -152,6 +152,20 @@ test("/usage typed whole is the app's own command: it opens Settings › 用量 
   agent.hide();
 });
 
+test("/compact typed whole goes to the member as the message /compact and opens nothing", async () => {
+  api.agentHistoryList.mockResolvedValue({ turns: [] });
+  api.agentAskText.mockResolvedValue(undefined);
+  const agent = mount(); await flush();
+  const input = agent.el.querySelector<HTMLTextAreaElement>(".cmp-input")!;
+  const form = agent.el.querySelector<HTMLFormElement>("form.composer")!;
+  input.value = "/compact"; input.dispatchEvent(new Event("input", { bubbles: true }));
+  form.requestSubmit(); await flush();
+  expect(api.agentAskText).toHaveBeenCalledExactlyOnceWith("/compact", [], 0, expect.any(Object));
+  expect(lastApp.go).not.toHaveBeenCalled();
+  expect(input.value).toBe("");
+  agent.hide();
+});
+
 test("a dictated correction is learned as the message goes, not when its answer ends, and once", async () => {
   api.agentHistoryList.mockResolvedValue({ turns: [] });
   let answered!: () => void, failed!: (error: Error) => void;

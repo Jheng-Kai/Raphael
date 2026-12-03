@@ -7,7 +7,7 @@ import { completionAnchor } from "./text-position";
 import { closeMenu, matchingChoices, menuIsOpenFor, openMenu, type Choice } from "./ui";
 import { findsName } from "./find-match";
 import { slashTrigger, type SlashTrigger } from "./completion-trigger";
-import { APP_COMMAND_VALUE, APP_COMMANDS, type AppCommand } from "./app-commands";
+import { APP_COMMAND_VALUE, APP_COMMANDS, sentAsMessage, type AppCommand } from "./app-commands";
 
 export interface SlashMenuOptions { memberId(): number; scope?: object; changed?(): void; appCommand?(command: AppCommand): void }
 export interface SlashMenu {
@@ -40,15 +40,20 @@ export function mountSlashMenu(input: HTMLTextAreaElement | HTMLInputElement, op
     if (!shown.length) { close(); return; }
     const caret = start + 1 + query.length;
     openMenu(input, shown, "", value => {
-      if (value.startsWith(APP_COMMAND_VALUE) && options.appCommand) {
-        input.value = input.value.slice(0, start) + input.value.slice(caret).replace(/^\s/u, "");
-        input.setSelectionRange(start, start);
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        options.appCommand(value.slice(APP_COMMAND_VALUE.length) as AppCommand);
-        return;
+      const command = value.startsWith(APP_COMMAND_VALUE) ? value.slice(APP_COMMAND_VALUE.length) as AppCommand : null;
+      if (command && options.appCommand) {
+        const left = input.value.slice(0, start) + input.value.slice(caret).replace(/^\s/u, "");
+        if (!sentAsMessage(command) || !left.trim()) {
+          input.value = left;
+          input.setSelectionRange(start, start);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          options.appCommand(command);
+          return;
+        }
       }
-      const rest = input.value.slice(caret), gap = /^\s/u.test(rest) ? "" : " ", at = start + value.length + 2;
-      input.value = `${input.value.slice(0, start)}/${value}${gap}${rest}`;
+      const name = command ?? value;
+      const rest = input.value.slice(caret), gap = /^\s/u.test(rest) ? "" : " ", at = start + name.length + 2;
+      input.value = `${input.value.slice(0, start)}/${name}${gap}${rest}`;
       input.setSelectionRange(at, at);
       input.focus();
       input.dispatchEvent(new Event("input", { bubbles: true }));

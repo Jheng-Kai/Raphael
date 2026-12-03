@@ -45,4 +45,16 @@ describe("the line that the earlier conversation was summarized", () => {
     expect(html(turn([compacted(1), reply(2, "Opened.")]))).toContain("Earlier conversation summarized to make room; the full record is kept");
     setLocale("zh-TW");
   });
+
+  test("/compact answers with that one line, or that there is nothing to summarize yet, and no message of the member's", () => {
+    setLocale("zh-TW");
+    const compactTurn = (event: object) => html(turn([{ seq: 1, kind: "event", text: JSON.stringify(event), at_ms: 2001 }],
+      { question: "/compact", route: "compact", text: "" }));
+    const done = compactTurn({ type: "context_compacted" });
+    expect(done).toContain('data-context-compacted>較早的對話已整理成摘要，完整紀錄仍保留</p>');
+    expect(done).not.toContain("data-seq=");
+    const nothing = compactTurn({ type: "context_compacted", nothing: true });
+    expect(nothing).toContain('data-context-compacted>目前沒有需要整理的對話</p>');
+    expect(nothing).not.toContain("較早的對話已整理成摘要");
+  });
 });

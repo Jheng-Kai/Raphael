@@ -1278,6 +1278,7 @@ class CliLoop:
                     self._heard_request(event.data)
                 elif event.kind == "compacted":
                     self.event(COMPACTED_EVENT)
+                    self._context_state = {**self._context_state, "estimated_tokens": 0}
                 elif event.kind == "usage":
                     self._usage = event.data
                     remember(self.model, event.data.get("context_window") if isinstance(event.data, dict) else None)

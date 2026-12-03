@@ -2159,7 +2159,10 @@ into an `Event("compacted")`: Claude Code's `system` packet with `subtype` `comp
 `parent_tool_use_id` (a sub-agent's summary is not the conversation's), Codex's `item/completed` of an item of type
 `contextCompaction`. The loop (`agent/cli/loop.py`) writes `COMPACTED_EVENT` (`agent/public_events.py`,
 `context_compacted`) among the turn's messages for each, and also when its own reset drops a session that existed,
-so the conversation shows one quiet line, 「較早的對話已整理成摘要，完整紀錄仍保留」 (`event.compacted`), either way. `fresh_budget` gives a fresh CLI prompt that threshold less the system prompt for its
+so the conversation shows one quiet line, 「較早的對話已整理成摘要，完整紀錄仍保留」 (`event.compacted`), either way. A
+summary the CLI made in a turn also sets the session's `estimated_tokens` back to 0. The owner's /compact
+(R-SLASH-APP-02, `agent/cli/compact.py`) asks for the same summary at once and takes the boundary's `post_tokens`
+as the session's context. `fresh_budget` gives a fresh CLI prompt that threshold less the system prompt for its
 mandatory part and half of that for the whole message. The summariser, rooms, a memory pass, background tasks,
 desktop runs and the `Ledger` (usage records) ask the same functions. `CliBrains._one` puts a reported window on its
 model row as `context_length`, and `cliModels` (`app/src/main/cli-brains.ts`) keeps it so the chooser shows it

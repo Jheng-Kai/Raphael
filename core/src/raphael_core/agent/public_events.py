@@ -3,6 +3,7 @@ import json
 
 CONTEXT_COMPACTED = "context_compacted"
 COMPACTED_EVENT = json.dumps({"type": CONTEXT_COMPACTED})
+NOTHING_COMPACTED_EVENT = json.dumps({"type": CONTEXT_COMPACTED, "nothing": True})
 
 
 def event_text(text):
