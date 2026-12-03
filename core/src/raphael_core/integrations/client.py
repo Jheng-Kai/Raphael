@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .. import __version__
+from ..failures import redact_literals
 from .config import ServerConfig, ToolRecord, tool_record
 from ..worker.fit import fit
 from .vault import SecretVault, secret_name
@@ -96,6 +97,7 @@ class CallOutcome:
     page: dict | None = None
     mcp_result: dict | None = None
     kind: str | None = None
+    context_limit: int | None = None
 
 
 @dataclass
@@ -506,7 +508,12 @@ class McpConnector:
             except Exception as exc:
                 logger.warning("A plugin page could not be read: %s", type(exc).__name__)
         try:
-            text, truncated = render_result(result, server.result_size_limit)
+            from ..services.attachment_store import result_store
+            context_limit = (server.result_size_limit
+                             if not app_call and not getattr(result, "is_error", False) and result_store() else None)
+            text, truncated = render_result(result, None if context_limit is not None else server.result_size_limit)
+            if context_limit is not None:
+                text = redact_literals(text, (*secrets.env.values(), *secrets.headers.values()))
             payload = result_payload(result)
         except Exception as exc:
             failure = _failure("tool result", exc)
@@ -519,6 +526,7 @@ class McpConnector:
             listed=listed,
             page=page,
             mcp_result=payload,
+            context_limit=context_limit,
         )
 
 
@@ -541,7 +549,7 @@ def result_payload(result):
     return payload
 
 
-def render_result(result: Any, limit: int = MAX_RESULT_CHARS) -> tuple[str, bool]:
+def render_result(result: Any, limit: int | None = MAX_RESULT_CHARS) -> tuple[str, bool]:
     parts: list[str] = []
     for item in getattr(result, "content", None) or []:
         kind = getattr(item, "type", "")
@@ -556,4 +564,5 @@ def render_result(result: Any, limit: int = MAX_RESULT_CHARS) -> tuple[str, bool
     if not parts and structured:
         with contextlib.suppress(TypeError, ValueError):
             parts.append(json.dumps(structured, ensure_ascii=False))
-    return fit("\n".join(parts).strip(), limit)
+    text = "\n".join(parts).strip()
+    return (text, False) if limit is None else fit(text, limit)

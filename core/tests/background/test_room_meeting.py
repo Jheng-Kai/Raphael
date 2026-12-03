@@ -117,6 +117,45 @@ async def test_speech_reads_work_status_through_the_shared_worker_without_starti
     assert not rig.service.waiting_questions()
 
 
+async def test_room_speech_can_read_its_saved_result_but_another_thread_cannot(meeting, tmp_path, monkeypatch):
+    from raphael_core.protocol import RpcError
+
+    rig, _, rooms, room, _ = meeting
+    store = AttachmentStore(tmp_path / "results", rig.conn)
+    rig.service.use_attachment_store(store)
+    body = "start " + "row of data " * 6000 + "end"
+
+    def team_call(*args):
+        async def execute(name, arguments, **kwargs):
+            return ToolResult(name, True, {"board": body})
+        return execute
+
+    monkeypatch.setattr(rig.service, "_team_call", team_call)
+    files = []
+
+    def read_middle(**request):
+        assert "read_attachment" in {tool["function"]["name"] for tool in request["tools"]}
+        [key] = [row[0] for row in rig.conn.execute("SELECT id FROM attachment_owners")]
+        assert key in request["messages"][-1]["content"]
+        files.append(key)
+        return turn(calls=[call("read_attachment", {"id": key, "offset": 60_001, "limit": 100})])
+
+    rig.client.replies = [turn(calls=[call("work_status", {})]), read_middle, report("Status read.")]
+    first = await rooms._send({"room_id": room["id"], "text": "@Alice check status", "request_id": "large-status"})
+    await until(lambda: rooms._exchanges.latest(room["id"])["state"] == "done")
+    key, = files
+    thread = rig.conn.execute("SELECT thread_id FROM room_messages WHERE id=?", (first["message_id"],)).fetchone()[0]
+    assert json.loads(store.owned_path(key, room_scope(room["id"], thread)).read_text(encoding="utf-8"))["board"] == body
+    assert "row of data" in rig.client.chat_calls[-1]["messages"][-1]["content"]
+    with pytest.raises(RpcError):
+        store.owned_path(key, room_scope(room["id"], thread + 1))
+    rig.client.replies = [turn(calls=[call("read_attachment", {"id": key, "offset": 60_001, "limit": 100})]),
+                          report("Status checked again.")]
+    await rooms._send({"room_id": room["id"], "text": "@Alice review the result again", "request_id": "read-status-again"})
+    await until(lambda: rooms._exchanges.latest(room["id"])["state"] == "done")
+    assert "row of data" in rig.client.chat_calls[-1]["messages"][-1]["content"]
+
+
 @pytest.mark.parametrize("has_file", [False, True])
 async def test_room_speech_offers_attachment_to_computer_only_when_the_thread_holds_files(
         meeting, tmp_path, monkeypatch, has_file):

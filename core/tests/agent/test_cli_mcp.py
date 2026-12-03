@@ -121,3 +121,24 @@ async def test_a_cli_started_again_in_the_same_turn_makes_calls_of_its_own(monke
     assert (await loop.run()).final == "Read twice."
     assert len(runs) == 2 and runs[0]["endpoint"] == runs[1]["endpoint"]
     assert len(identifiers) == 2 and len(set(identifiers)) == 2
+
+
+async def test_a_cli_tool_reply_and_its_recovery_message_refer_to_one_complete_file(conn, tmp_path):
+    from raphael_core.agent.cli.loop import CliLoop
+    from raphael_core.services.attachment_store import AttachmentStore, attachment_access
+
+    body = "Beginning\n" + "lines of data\n" * 5000 + "End"
+
+    async def execute(identifier, name, args):
+        return ToolOutcome(True, content=body)
+
+    loop = CliLoop(brains=None, sessions=None, member_id=0, model="cli:codex", ledger=None,
+                   language="en", plain=True, system="", user="", tools=[], progress=lambda _: None,
+                   thinking=lambda _: None, event=lambda _: None, execute=execute)
+    store = AttachmentStore(tmp_path, conn)
+    with attachment_access("conversation:1", 12, store=store):
+        result = await loop._tool("cli-call", "notes_look", {})
+        [key] = [row[0] for row in conn.execute("SELECT id FROM attachment_owners")]
+        assert store.owned_path(key).read_text(encoding="utf-8") == body
+    assert result.ok and key in result.content and key in loop.tool_messages[-1]["content"]
+    assert key in loop._recovery_block()

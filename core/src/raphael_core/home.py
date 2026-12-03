@@ -45,6 +45,7 @@ class HomeItem(TypedDict):
     end_ms: NotRequired[int]
     event_id: NotRequired[int]
     notes: NotRequired[str]
+    location: NotRequired[str]
     added_by: NotRequired[int | None]
     rhythm: NotRequired[bool]
     rhythm_schedule: NotRequired[dict]
@@ -138,7 +139,8 @@ class ConnectedCalendar:
             self._tasks[key] = asyncio.create_task(self._refresh(key))
         elif key in self._attempts:
             self._attempts.move_to_end(key)
-        return self._kept(start_ms, end_ms) or []
+        return [{key: value for key, value in event.items() if key not in ("location", "notes")}
+                for event in self._kept(start_ms, end_ms) or []]
 
     @staticmethod
     def _keep(store, key, value):
@@ -227,6 +229,8 @@ class ConnectedCalendar:
                 events.append({"id": f"event:{event['id']}", "kind": "event", "title": " ".join(title.split())[:120],
                                "summary": "", "at_ms": at, "end_ms": over, "member_id": 0, "name": "Google Calendar", "avatar": "",
                                "turn_id": None, "conversation_id": None, "routine_id": None, "all_day": "dateTime" not in start})
+                events[-1].update({key: event[field] for key, field in (("location", "location"), ("notes", "description"))
+                                   if isinstance(event.get(field), str) and event[field].strip()})
         return events
 
 

@@ -2074,7 +2074,8 @@ Auto-recall is permission-scoped FTS5 data before the question (not in system),
 membership and never cross another member's private home or threads. Retrieved
 external provenance remains untrusted for later memory writes: they go in marked.
 Automatic recall stays in the current conversation; explicit session_search can
-retrieve that member's other conversations and currently joined rooms.
+retrieve that member's other conversations and currently joined rooms. Each hit gives its ID, kind, date, title when
+there is one and at most 300 characters around the match; session_read reads it in full (R-TOOL-18).
 
 See "Memory as living files" in [Members](members.md) for the files and their tool,
 selected look scenes and the `memory-growth` native journey. Conversation

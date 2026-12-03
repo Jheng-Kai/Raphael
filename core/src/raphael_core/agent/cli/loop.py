@@ -15,7 +15,7 @@ from ...worker.loop import ESCALATION, tool_escalation
 from ...worker.owner_input import harness_message
 from ...worker.tool_results import CHECK_EXISTING_EFFECT
 from ...members.activity import StreamSteps, current, tool_step
-from ...worker.guards import wrap_untrusted
+from ...worker.guards import result_file_id, wrap_untrusted
 from ...services.video import is_video, sample_all
 from ...worker.tool_guardrails import ToolGuardrails
 from ...worker.computer_verification import STOPPED, UNCHECKED
@@ -506,11 +506,8 @@ class CliLoop:
                 note = (note + "\n\n" if note else "") + ledger
             if result.ok and result.kind == 'handoff':
                 self._handoff_pending = True
-            if result.result_class or not result.ok:
-                shown = result_text(name, replace(result, content=result.instruction or result.content or result.kind or "")
-                                    if result.ok else result)
-            else:
-                shown = wrap_untrusted(name, result.instruction or result.content or result.kind or "", ok=True, structured=True)
+            shown = result_text(name, replace(result, content=result.instruction or result.content or result.kind or "")
+                                if result.ok else result, call_id=identifier)
             if result.note:
                 note = (note + "\n\n" if note else "") + result.note
             receipt.update(status="completed" if result.ok else "failed", result=shown)
@@ -794,6 +791,8 @@ class CliLoop:
             record = {"attempt": item["attempt"], "name": item["name"], "status": item["status"],
                       "arguments": arguments[:argument_chars], "result": result[:result_chars],
                       "truncated": argument_chars < len(arguments) or result_chars < len(result)}
+            if file := result_file_id(result):
+                record["attachment_id"] = file
             records[group].append(record)
             records["omitted_steps"] -= 1
             candidate = render()

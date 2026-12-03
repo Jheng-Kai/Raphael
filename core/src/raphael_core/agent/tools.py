@@ -143,10 +143,49 @@ class ToolResult:
     instruction: str | None = None
     blocks: list[dict] | None = None
     result_class: str | None = None
+    context_limit: int | None = None
+    file_preview: tuple[str, str] | None = None
 
     @property
     def shown(self) -> dict | None:
         return without_internal_ids(self.data) if self.name in ("handoff", "work_status") else self.data
+
+
+RESULT_READ_CHARS = 4000
+RESULT_READER = {
+    "type": "function",
+    "function": {
+        "name": "read_attachment",
+        "description": "Read a saved tool result of this conversation by its file ID and character range.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string"},
+                "offset": {"type": "integer", "description": "First character, from 1."},
+                "limit": {"type": "integer", "description": f"Number of characters, at most {RESULT_READ_CHARS}."},
+            },
+            "required": ["id"],
+        },
+    },
+}
+
+
+def read_result_attachment(attachment_store, arguments):
+    from ..protocol import RpcError
+
+    name = "read_attachment"
+    offset, limit = arguments.get("offset", 1), arguments.get("limit", RESULT_READ_CHARS)
+    if ("index" in arguments or type(offset) is not int or offset < 1
+            or type(limit) is not int or limit < 1):
+        return ToolResult(name, False, None, "bad_arguments",
+                          instruction="Use the result file's id with offset and limit in characters, starting at 1.")
+    if attachment_store is not None:
+        try:
+            data = attachment_store.read_tool_result(arguments["id"], offset, min(limit, RESULT_READ_CHARS))
+            return ToolResult(name, True, data, untrusted=True, detail="text")
+        except (RpcError, OSError, UnicodeError):
+            pass
+    return ToolResult(name, False, None, "unavailable")
 
 
 def _number(value: Any) -> float | int | None:

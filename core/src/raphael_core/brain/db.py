@@ -2552,6 +2552,15 @@ PRAGMA user_version = 116;
 COMMIT;
 """
 
+_MIGRATIONS[117] = """
+BEGIN;
+ALTER TABLE attachment_owners ADD COLUMN result_call TEXT;
+CREATE UNIQUE INDEX attachment_result_call ON attachment_owners(scope, COALESCE(source_turn, 0), result_call)
+WHERE result_call IS NOT NULL;
+PRAGMA user_version = 117;
+COMMIT;
+"""
+
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 

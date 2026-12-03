@@ -14,10 +14,14 @@ INDEX_CHARS = 8192
 _PRIVATE = re.compile(r"password|passwd|secret|token|authorization|cookie|api.?key|credential|card.?number|cvv", re.I)
 
 
+def private_field(key):
+    return _PRIVATE.search(key) is not None
+
+
 def safe_text(value, limit):
     def clean(item):
         if isinstance(item, dict):
-            return {str(key): "[redacted]" if _PRIVATE.search(str(key)) else clean(content) for key, content in item.items()}
+            return {str(key): "[redacted]" if private_field(str(key)) else clean(content) for key, content in item.items()}
         if isinstance(item, (list, tuple)):
             return [clean(content) for content in item]
         return item if isinstance(item, (str, int, float, bool, type(None))) else str(item)

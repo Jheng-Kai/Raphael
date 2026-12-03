@@ -145,6 +145,9 @@ class ToolOutcome:
     result_class: str | None = None
     effect_tool: str = ""
     stop_after: str | None = None
+    context_limit: int | None = None
+    file_preview: tuple[str, str] | None = None
+    receipt_id: str | None = None
 
 
 class Host(Protocol):
@@ -410,7 +413,7 @@ async def _run_task(
                         raise
                     except Exception as error:
                         outcome = _unfinished(call, "error", type(error).__name__)
-                    content = result_text(call.name, outcome, keeper.window)
+                    content = result_text(call.name, outcome, keeper.window, call_id=call.id)
                     tool, arguments = called(call.name, call.arguments)
                     tried.update((call.name, tool))
                     computer_check.after(tool, arguments, outcome.ok, outcome.kind)
@@ -603,10 +606,50 @@ def without_computer_images(messages):
             if is_computer_image(message) else message for message in messages]
 
 
-def result_text(name: str, outcome: ToolOutcome, window: int | None = None) -> str:
+_result_keeper: Callable[[str, str], tuple[str, str] | None] | None = None
+
+
+def keep_results_with(keeper: Callable[[str, str], tuple[str, str] | None]) -> None:
+    global _result_keeper
+    _result_keeper = keeper
+
+
+def preserve_result(name: str, outcome: ToolOutcome, window: int | None = None, *,
+                    call_id: str | None = None) -> tuple[str, str] | None:
+    call_id = outcome.receipt_id or call_id
+    if not outcome.ok or not call_id or outcome.file_preview is not None:
+        return outcome.file_preview
+    limit = _outcome_limit(name, outcome, window)
+    text = outcome.content + (SOURCE_CUT if outcome.truncated else "")
+    if len(text) <= limit or _result_keeper is None:
+        return None
+    kept = _result_keeper(call_id, text)
+    if kept is None:
+        return None
+    identifier, text = kept
+    return identifier, text[:limit]
+
+
+def _outcome_limit(name: str, outcome: ToolOutcome, window: int | None) -> int:
+    limit = result_limit(outcome.effect_tool.rsplit("/", 1)[-1] or name, window)
+    return min(limit, outcome.context_limit) if outcome.context_limit is not None else limit
+
+
+def result_text(name: str, outcome: ToolOutcome, window: int | None = None, *, call_id: str | None = None) -> str:
     if outcome.ok:
-        text = outcome.content + (SOURCE_CUT if outcome.truncated else "")
-        shown = wrap_untrusted(name, text, ok=True, limit=result_limit(name, window), structured=True)
+        preview = preserve_result(name, outcome, window, call_id=call_id)
+        limit = _outcome_limit(name, outcome, window)
+        identifier, head = preview or ("", "")
+        if identifier:
+            note = (f"Full result in attachment {identifier}. Use read_attachment with id, offset and limit, "
+                    "or attachment_to_computer with id.")
+            head = head[:max(1, limit - len(note) - 1)]
+            shown = wrap_untrusted(name, head, ok=True, limit=len(head), cut_short=True) + "\n" + note
+        else:
+            text = outcome.content + (SOURCE_CUT if outcome.truncated else "")
+            shown = wrap_untrusted(name, text, ok=True, limit=limit, structured=True)
+            if preview is not None:
+                shown += "\nThe full result could not be saved as a conversation file."
     else:
         shown = wrap_untrusted(name, failure_text(outcome), ok=False)
     outcome_class = ResultClass(outcome.result_class) if outcome.result_class else None

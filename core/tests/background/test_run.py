@@ -449,6 +449,31 @@ async def test_what_a_tool_returns_is_cut_to_a_size_the_worker_can_take(rig):
     assert reply["ok"] and reply["truncated"] is True and len(reply["content"]) <= 50_001
 
 
+async def test_a_background_workers_model_can_read_a_large_result_past_its_head(make_rig, tmp_path):
+    from raphael_core.services.attachment_store import AttachmentStore, task_scope
+    from .conftest import use
+
+    rig = make_rig()
+    await rig.plugins.connect(big="T0")
+    store = AttachmentStore(tmp_path, rig.conn)
+    rig.service.use_attachment_store(store)
+    files = []
+
+    def read_middle(**request):
+        [key] = [row[0] for row in rig.conn.execute("SELECT id FROM attachment_owners")]
+        assert key in request["messages"][-1]["content"]
+        files.append(key)
+        return turn(calls=[call("read_attachment", {"id": key, "offset": 70_001, "limit": 20})])
+
+    rig.client.replies = [turn(calls=[use("Notes__big", {})]), read_middle, report("Read the whole result.")]
+    identifier = rig.submit()
+    await rig.wait_for_reports()
+    assert rig.task(identifier).state == "done"
+    key, = files
+    assert store.owned_path(key, task_scope(identifier)).read_text(encoding="utf-8") == "x" * 120_000
+    assert '"text": "xxxxxxxxxxxxxxxxxxxx"' in rig.client.chat_calls[-1]["messages"][-1]["content"]
+
+
 async def test_a_tool_that_fails_is_told_as_a_failure_with_its_kind(rig):
     await rig.plugins.connect(broken="T0")
     rig.resnap()

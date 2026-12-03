@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from raphael_core.agent.owner_questions import OWNER
@@ -6,6 +8,7 @@ from .test_narration import chat, typed, use
 from .test_service import until
 from background.conftest import Rig as BackgroundRig, plugins, call, turn, report  # noqa: F401
 from raphael_core.connectors.secret_cards import SecretCards
+from raphael_core.services.attachment_store import AttachmentStore, turn_scope
 
 
 @pytest.fixture
@@ -32,6 +35,48 @@ async def test_disconnect_waits_in_private_chat_until_the_owner_says_yes(wired_c
     assert asked["status"] == "confirm" and plugins.hub.offered()
     await agent.confirm(asked["confirm"]["id"])
     assert not plugins.hub.offered()
+
+
+async def test_connections_list_returns_only_fields_and_names_that_manage_connection_uses(wired_connections, client, plugins):
+    agent, _ = wired_connections
+    server = await plugins.connect(look="T1")
+    agent.settings.set("action_mode", "bypass")
+    client.chats = [chat("", use("connections_list", {})), chat("Listed.")]
+    await typed(agent, "Show my connections")
+    message = next(item["content"] for item in client.chat_calls[-1]["messages"] if item.get("role") == "tool")
+    [row] = json.loads(message.split("\n", 1)[1].rsplit("\n</tool_result>", 1)[0])["connections"]
+    disabled = sorted(tool.name for tool in plugins.hub._config.get(server).tools if tool.name != "look")
+    assert row == {"id": server, "name": "Notes", "kind": "mcp", "enabled": True, "status": "ready",
+                   "enabled_tools": ["look"], "disabled_tools": disabled}
+    client.chats = [chat("", use("manage_connection", {"connection": row["id"], "operation": "tool_enable",
+                                                     "tool": row["disabled_tools"][0]})), chat("Enabled.")]
+    await typed(agent, "Enable the first disabled tool")
+    assert plugins.hub._config.get(server).disabled_tools == set(disabled[1:])
+
+
+async def test_an_api_member_can_read_the_middle_of_a_connected_tool_result_by_id(wired_connections, client, plugins, tmp_path):
+    agent, _ = wired_connections
+    store = AttachmentStore(tmp_path, agent.conn)
+    agent.service._attachment_store = store
+    await plugins.connect(big="T0")
+    agent.settings.set("action_mode", "bypass")
+    calls = []
+
+    def read_middle(**request):
+        [key] = [row[0] for row in agent.conn.execute("SELECT id FROM attachment_owners")]
+        assert key in request["messages"][-1]["content"]
+        calls.append(key)
+        return chat("", ("read_attachment", {"id": key, "offset": 60_001, "limit": 50}))
+
+    client.chats = [chat("", use("Notes__big", {})), read_middle, chat("Read.")]
+    result = await typed(agent, "Read the full connected tool result")
+    assert result["text"] == "Read."
+    key, = calls
+    scope = turn_scope(agent.history.get(result["turn_id"]))
+    assert json.loads(store.owned_path(key, scope).read_text(encoding="utf-8"))["content"] == "x" * 120_000
+    content = client.chat_calls[-1]["messages"][-1]["content"]
+    page = json.loads(content.split("\n", 1)[1].split("\n</tool_result>", 1)[0])
+    assert page == {"id": key, "offset": 60_001, "text": "x" * 50, "next_offset": 60_051}
 
 
 @pytest.mark.parametrize("mode", ["ask", "bypass"])

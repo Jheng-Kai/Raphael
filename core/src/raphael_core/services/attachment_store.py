@@ -6,6 +6,7 @@ import mimetypes
 import re
 import os
 import shutil
+import sqlite3
 import time
 import uuid
 from contextlib import contextmanager, nullcontext
@@ -15,6 +16,9 @@ from pathlib import Path
 
 from ..protocol import RpcError, invalid_params
 from ..paths import local_storage_root
+from ..worker.fit import clean_result
+from ..worker.guards import neutralize
+from ..worker.loop import keep_results_with
 from .attachments import Attachment, AttachmentError, MAX_NAME_CHARS, MAX_VIDEO_BYTES, checked, file_limit
 
 ID = re.compile(r"[a-f0-9]{32}\.[a-z0-9]{1,12}")
@@ -22,7 +26,7 @@ FILE_REFERENCE = {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "string"
 FILES_PROPERTY = {"type": "array", "maxItems": 20, "items": {"type": ["integer", "string"]},
                   "description": "File indexes or IDs."}
 TRANSFER_NOTE = "Use attachment_to_computer with a file's index or ID to put a copy on your computer."
-_ACCESS = ContextVar("attachment_access", default=(None, None, ()))
+_ACCESS = ContextVar("attachment_access", default=(None, None, (), None))
 _RESERVED_TRANSFER = re.compile(r"(?:con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])", re.I)
 
 
@@ -64,8 +68,8 @@ def turn_scope(turn):
 
 
 @contextmanager
-def attachment_access(scope, turn_id=None, indexes=()):
-    token = _ACCESS.set((scope, turn_id, indexes))
+def attachment_access(scope, turn_id=None, indexes=(), *, store=None):
+    token = _ACCESS.set((scope, turn_id, indexes, store))
     try:
         yield
     finally:
@@ -76,10 +80,34 @@ def active_scope():
     return _ACCESS.get()[0]
 
 
+def result_store():
+    scope, _, _, store = _ACCESS.get()
+    return store if (scope and scope.startswith(("conversation:", "room:", "task:", "turn:"))
+                     and store is not None and store.conn is not None) else None
+
+
+def keep_tool_result(call_id, text):
+    store = result_store()
+    if store is None:
+        return None
+    from ..bots.homes import redact_secrets
+    from ..failures import scrub
+    from ..memory.tool_events import private_field
+    text = neutralize(clean_result(text, private_field, lambda part: redact_secrets(scrub(part))))
+    try:
+        identifier = store.save_tool_result(call_id, text)
+    except (OSError, RpcError, sqlite3.Error, UnicodeError):
+        identifier = ""
+    return identifier, text
+
+
+keep_results_with(keep_tool_result)
+
+
 def check_ownership(conn, key, scope=None, *, turn_id=None, owner_approved=False):
     if not isinstance(key, str) or not ID.fullmatch(key):
         raise invalid_params("invalid attachment ID")
-    current, turn, _ = _ACCESS.get()
+    current, turn, _, _ = _ACCESS.get()
     scope, turn_id = (current, turn) if scope is None else (scope, turn_id)
     if conn is None:
         return
@@ -133,14 +161,49 @@ class AttachmentStore:
         except (OSError, ValueError):
             raise invalid_params("attachment is unavailable") from None
 
-    def save(self, attachment: Attachment, *, ownership=None) -> Attachment:
+    def save(self, attachment: Attachment, *, ownership=None, result_call=None) -> Attachment:
         scope = ownership or active_scope() or "owner"
         if attachment.stored_id:
             self._keep_reference(attachment, scope)
             return attachment
         saved = self._write(attachment)
-        self._record_saved(saved, scope)
+        self._record_saved(saved, scope, result_call=result_call)
         return saved
+
+    def save_tool_result(self, call_id, text):
+        scope, turn_id, _, _ = _ACCESS.get()
+        if self is not result_store():
+            raise invalid_params("attachment is unavailable")
+        row = self.conn.execute(
+            "SELECT id FROM attachment_owners WHERE scope=? AND COALESCE(source_turn, 0)=? AND result_call=?",
+            (scope, turn_id or 0, call_id),
+        ).fetchone()
+        if row is not None:
+            self.owned_path(row[0])
+            return row[0]
+        return self.save(Attachment("Tool result.txt", "text/plain", text.encode("utf-8")), result_call=call_id).stored_id
+
+    def read_tool_result(self, key, offset, limit):
+        path = self.owned_path(key)
+        if self.conn is None or not self.conn.execute(
+            "SELECT 1 FROM attachment_owners WHERE id=? AND result_call IS NOT NULL", (key,),
+        ).fetchone():
+            raise invalid_params("attachment is unavailable")
+        with path.open(encoding="utf-8", newline="") as source:
+            left = offset - 1
+            while left:
+                skipped = source.read(min(left, 65536))
+                if not skipped:
+                    break
+                left -= len(skipped)
+            text = source.read(limit)
+            more = bool(source.read(1))
+        return {"id": key, "offset": offset, "text": text, "next_offset": offset + len(text) if more else None}
+
+    def has_tool_results(self):
+        return self.conn is not None and self.conn.execute(
+            "SELECT 1 FROM attachment_owners WHERE scope=? AND result_call IS NOT NULL LIMIT 1", (active_scope(),),
+        ).fetchone() is not None
 
     async def save_async(self, attachment: Attachment, *, ownership=None) -> Attachment:
         if self.conn is None:
@@ -168,7 +231,7 @@ class AttachmentStore:
             pending.exception()
 
     def _keep_reference(self, attachment, scope):
-        current, turn_id, _ = _ACCESS.get()
+        current, turn_id, _, _ = _ACCESS.get()
         self.owned_path(attachment.stored_id, scope, turn_id=turn_id if scope == current else None)
 
     async def stage_input(self, attachment, scope):
@@ -214,21 +277,21 @@ class AttachmentStore:
                 raise
         return replace(attachment, stored_id=key, source_path=target)
 
-    def _record_saved(self, attachment, scope):
+    def _record_saved(self, attachment, scope, *, result_call=None):
         try:
             with self.conn if self.conn is not None else nullcontext():
-                self._register_owner(attachment.stored_id, scope)
+                self._register_owner(attachment.stored_id, scope, result_call=result_call)
         except BaseException:
             path = attachment.source_path
             path.unlink(missing_ok=True)
             path.with_name(path.name + ".json").unlink(missing_ok=True)
             raise
 
-    def _register_owner(self, key, scope):
+    def _register_owner(self, key, scope, *, result_call=None):
         if self.conn is not None:
-            current, turn_id, _ = _ACCESS.get()
-            self.conn.execute("INSERT INTO attachment_owners(id, scope, source_turn) VALUES (?, ?, ?)",
-                              (key, scope, turn_id if current == scope else None))
+            current, turn_id, _, _ = _ACCESS.get()
+            self.conn.execute("INSERT INTO attachment_owners(id, scope, source_turn, result_call) VALUES (?, ?, ?, ?)",
+                              (key, scope, turn_id if current == scope else None, result_call))
 
     def _metadata(self, path):
         sidecar = path.with_name(path.name + ".json")
@@ -271,7 +334,7 @@ class AttachmentStore:
     def select(self, references, *, source=None):
         if not isinstance(references, list) or len(references) > 20:
             raise invalid_params("invalid attachment list")
-        scope, turn_id, indexes = _ACCESS.get()
+        scope, turn_id, indexes, _ = _ACCESS.get()
         if source is not None and (scope != turn_scope(source) or turn_id != source.id):
             scope, turn_id = turn_scope(source), source.id
             indexes = [item.get("id") for item in source.attachments or ()]

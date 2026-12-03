@@ -374,6 +374,7 @@ def test_a_failure_answered_after_a_pause_counts_with_the_ones_before_it():
     from raphael_core.worker.tool_guardrails import ToolGuardrails
     loop = object.__new__(NarratedLoop)
     loop.guardrails = ToolGuardrails()
+    loop.context_window = None
     noted = []
     for number in range(3):
         loop.waiting_call = str(number)

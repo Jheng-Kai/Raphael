@@ -9,7 +9,8 @@ just refused its sign-in ends unstarted with the same cause sentence, and the ex
 under it (see [Conversation](conversation.md)). R-ROUTINE-10: a routine's optional `precheck` (a read tool the scheduler
 calls with no model; an unchanged result skips the run quietly, no turn, no message) is in `routine_create`'s schema (changed by `routines.update` and `member_routine_update`) and in
 `routine_view` as `precheck` and `last_skipped` (`tests/members/test_routine_precheck.py`); the read-only routine view does not draw
-it yet. R-CAL-09: `calendar_list` cuts a period over 62 days and says so. Update this map if the routine view starts to show
+it yet. R-CAL-09: `calendar_list` cuts a period over 62 days and says so, and each event carries only its source, id, title, times,
+all-day, location and notes, or a routine's member; the calendar page keeps its own rows. Update this map if the routine view starts to show
 a precheck or a skipped run.
 
 ## Routines are read; their members change them

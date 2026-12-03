@@ -108,10 +108,11 @@ class Growth:
         except (HomeError, OSError):
             return ToolResult("memory_log", False, None, "full")
 
-    def _search_hits(self, member_id, query, limit, kind=None, *, private=True, conversation_id=None, include_rooms=True, exclude=()):
+    def _search_hits(self, member_id, query, limit, kind=None, *, private=True, conversation_id=None, include_rooms=True,
+                     exclude=(), snippets=False):
         from .recall_index import search
         return search(self._conn, member_id, query, limit, kind, private=private,
-                      conversation_id=conversation_id, include_rooms=include_rooms, exclude=exclude)
+                      conversation_id=conversation_id, include_rooms=include_rooms, exclude=exclude, snippets=snippets)
 
     def _source_untrusted(self, identifier, text=""):
         if identifier.startswith("room:"):
@@ -124,8 +125,11 @@ class Growth:
 
     def session_search(self, member_id, query, limit=8, *, private=True):
         limit = max(1, min(limit, 8)) if type(limit) is int else 8
-        hits = self._search_hits(member_id, query, limit, private=private)
-        return ToolResult("session_search", True, {"hits": hits}, untrusted=any(self._source_untrusted(hit["id"], hit["text"]) for hit in hits))
+        hits = self._search_hits(member_id, query, limit, private=private, snippets=True)
+        untrusted = any(self._source_untrusted(hit["id"], hit["text"]) for hit in hits)
+        for hit in hits:
+            del hit["text"]
+        return ToolResult("session_search", True, {"hits": hits}, untrusted=untrusted)
 
     def session_read(self, member_id, identifier, offset=0, *, private=True):
         if type(offset) is not int or offset < 0:

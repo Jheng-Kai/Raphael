@@ -87,6 +87,8 @@ class CoreHost:
             result_class=reply.get("result_class"),
             effect_tool=reply.get("effect_tool", ""),
             stop_after=reply.get("stop_after"),
+            context_limit=reply.get("context_limit"),
+            file_preview=reply.get("file_preview"),
         )
 
 

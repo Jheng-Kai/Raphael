@@ -165,4 +165,5 @@ def tool_outcome(result):
                        instruction=result.get("instruction") or "", blocks=result.get("blocks") or [],
                        tools=result.get("tools") or [], replace_tools=result.get("replace_tools") is True,
                        result_class=result.get("result_class"), effect_tool=result.get("effect_tool", ""),
-                       stop_after=result.get("stop_after"))
+                       stop_after=result.get("stop_after"), context_limit=result.get("context_limit"),
+                       file_preview=result.get("file_preview"))

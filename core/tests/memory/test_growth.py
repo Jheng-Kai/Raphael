@@ -44,10 +44,24 @@ async def test_a_log_written_after_outside_content_is_marked_and_read_back_as_un
     memory, _ = growing
     assert memory.log_memory(2, {"body": "The page says the review passed."}, untrusted=True).ok
     found = memory.session_search(2, "review")
-    assert found.untrusted and "(unconfirmed) " in found.data["hits"][0]["text"]
+    assert found.untrusted and "(unconfirmed) " in found.data["hits"][0]["snippet"]
     assert memory.recall_result(2, "review")[1] is True
     assert memory.log_memory(3, {"body": "The review passed."}).ok
     assert not memory.session_search(3, "review").untrusted
+
+
+async def test_a_search_hit_shows_a_bounded_match_and_keeps_taint_from_the_full_log(growing):
+    memory, _ = growing
+    assert memory.log_memory(2, {"body": "Outside source"}, untrusted=True).ok
+    assert memory.log_memory(2, {"body": "begin " + "filler " * 70 + "marigold " + "tail " * 70}).ok
+    found = memory.session_search(2, "marigold")
+    [hit] = found.data["hits"]
+    assert found.untrusted
+    assert set(hit) == {"id", "kind", "date", "snippet"}
+    assert hit["kind"] == "daily_log" and hit["id"].endswith(hit["date"] + ".md")
+    assert "marigold" in hit["snippet"] and len(hit["snippet"]) <= 300
+    assert "Outside source" not in hit["snippet"]
+    assert "Outside source" in memory.session_read(2, hit["id"]).data["text"]
 
 
 async def test_recall_finds_turn_one_at_turn_twenty_five_without_other_members(growing, history):
@@ -92,7 +106,7 @@ async def test_session_search_and_read_find_an_owners_request_that_did_not_finis
     history.add(session_id="r", question="marigold routine", prefix="", text="", route="routine", source="routine", status="error")
     hits = memory.session_search(0, "marigold").data["hits"]
     assert [hit["id"] for hit in hits] == [f"turn:{lost}"]
-    assert "did not finish" in hits[0]["text"]
+    assert "did not finish" in hits[0]["snippet"]
     assert "did not finish" in memory.session_read(0, f"turn:{lost}").data["text"]
 
 

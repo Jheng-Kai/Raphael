@@ -2,7 +2,8 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "src" / "raphael_core"
-STORE_METHODS = {"path", "owned_path", "resolve", "save", "save_async", "select", "share", "_write"}
+STORE_METHODS = {"path", "owned_path", "resolve", "save", "save_async", "select", "share", "_write",
+                 "save_tool_result", "read_tool_result"}
 ATTACHMENT_RECEIVERS = {"attachment_store", "_attachment_store", "attachments", "_attachments"}
 STORE_RECEIVERS = {
     "computer/attachment_transfer.py", "computer/datasets.py", "services/artifacts.py",
@@ -29,6 +30,8 @@ WRITERS = {
     ("services/attachment_store.py", "persist", "_write"),
     ("services/attachment_store.py", "save_async", "save"),
     ("services/attachment_store.py", "stage_input", "save_async"),
+    ("services/attachment_store.py", "save_tool_result", "save"),
+    ("services/attachment_store.py", "keep_tool_result", "save_tool_result"),
     ("services/generation.py", "make", "save"),
     ("services/generation.py", "_subscription", "save"),
     ("services/generation.py", "_backend", "save"),
@@ -40,6 +43,9 @@ REQUIRED = {
     ("services/attachment_store.py", "save_async"): {"persist"},
     ("services/attachment_store.py", "persist"): {"_write", "_record_saved"},
     ("services/attachment_store.py", "_record_saved"): {"_register_owner"},
+    ("services/attachment_store.py", "save_tool_result"): {"result_store", "owned_path", "save"},
+    ("services/attachment_store.py", "read_tool_result"): {"owned_path"},
+    ("agent/tools.py", "read_result_attachment"): {"read_tool_result"},
     ("services/attachment_store.py", "_keep_reference"): {"owned_path"},
     ("services/attachment_store.py", "stage_input"): {"owned_path", "save_async"},
     ("services/attachment_store.py", "claim_inputs"): {"check_ownership"},
@@ -139,7 +145,7 @@ class Inventory(ast.NodeVisitor):
     def violations(self):
         return {entry for entry in self.store_calls
                 if entry[2] in {"path", "resolve"} and entry not in OWNER_PATHS
-                or entry[2] in {"save", "save_async", "share", "_write"} and entry not in WRITERS}
+                or entry[2] in {"save", "save_async", "share", "_write", "save_tool_result"} and entry not in WRITERS}
 
 
 def test_every_attachment_path_uses_the_ownership_boundary():

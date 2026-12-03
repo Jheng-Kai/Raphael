@@ -128,12 +128,23 @@ async def test_calendar_list_answers_from_everything_the_calendar_shows(setup, c
     sources = {item["title"]: item["source"] for item in listed["items"]}
     assert sources == {"牙醫": "own", "每日信件": "routine", "外部會議": "google"}
     own = next(item for item in listed["items"] if item["source"] == "own")
-    assert own["added_by"] == "owner" and type(own["id"]) is int
+    assert type(own["id"]) is int and "added_by" not in own and "notes" not in own
     routine = next(item for item in listed["items"] if item["source"] == "routine")
-    assert routine["member"] == "秘書長" and "id" not in routine
+    assert routine["member"] == "秘書長" and "id" not in routine and "routine_id" not in routine
     [turn] = (await rig.call("agent.history.list", {"member_id": secretary.id}))["turns"]
     assert [step["tool"] for step in turn["steps"]] == ["calendar_list"]
     assert not [m for m in turn["messages"] if m["kind"] == "event" and not is_action(m["text"])]
+
+
+async def test_calendar_list_keeps_only_event_fields_and_the_app_keeps_its_calendar_rows(setup, home):
+    rig, _ = setup
+    blank = (await rig.call("calendar.add", {"title": "Dentist", "start": f"{TODAY}T15:00"}))["event"]
+    with_notes = (await rig.call("calendar.add", {"title": "Visit", "start": TODAY, "notes": "Bring ID"}))["event"]
+    shown = await rig.service._calendar.tool(0, "calendar_list", {})
+    by_id = {event["id"]: event for event in shown["items"]}
+    assert by_id[blank["id"]] == {"source": "own", **{key: blank[key] for key in ("id", "title", "start", "end", "all_day")}}
+    assert by_id[with_notes["id"]]["notes"] == "Bring ID"
+    assert {event["event_id"]: event["notes"] for event in await own_items(rig)} == {blank["id"]: "", with_notes["id"]: "Bring ID"}
 
 
 async def test_any_member_changes_and_removes_what_any_other_added(setup, client, home):

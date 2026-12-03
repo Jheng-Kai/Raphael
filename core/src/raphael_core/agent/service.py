@@ -59,7 +59,7 @@ from ..services.video import is_video, video_notes
 from ..services.urls import urls_in
 from ..services.urls import SeenUrls
 from ..messaging.words import compose
-from ..worker.loop import ESCALATION, Stop, ToolOutcome, WAITING, result_text
+from ..worker.loop import ESCALATION, Stop, ToolOutcome, WAITING, preserve_result, result_text
 from ..worker.tool_results import ResultClass
 from .effects import Effect, EffectReceipts, builtin_writes, replay_arguments, tool_deadline
 from ..worker.guards import MAX_ARGUMENT_CHARS, argument_limit, canonical
@@ -291,7 +291,8 @@ def _tool_result(call: PlannedCall, outcome: PluginResult) -> ToolResult:
         data = {"content": outcome.text, "cut_short": outcome.truncated}
         if outcome.kind in NON_ACTION_RESULTS:
             data["status"] = outcome.kind
-        return ToolResult(_label(call), True, data, untrusted=True, blocks=outcome.blocks)
+        return ToolResult(_label(call), True, data, untrusted=True, blocks=outcome.blocks,
+                          context_limit=outcome.context_limit)
     if outcome.kind in SAID_WHOLE and outcome.text:
         return ToolResult(_label(call), False, None, outcome.kind, instruction=outcome.text)
     if outcome.text:
@@ -2078,6 +2079,8 @@ class AgentService:
         model = self._on_its_service(settings.model)
         if self._tool_support.supports(model) is False:
             return self._finish(ask, "operate", "negative", phrase(language, "computer_model"), ledger)
+        if self._attachment_store is not None and not ask.turn_id:
+            self._record(ask, "operate", "", "", "running", None, ledger)
         limit = settings.limit_usd
         run = ComputerRun(
             session_id=ask.session_id,
@@ -2100,7 +2103,8 @@ class AgentService:
         )
         run.context = ask
         run.narration = narration
-        self._computer.begin(run)
+        with attachment_access(turn_scope(ask), ask.turn_id, store=self._attachment_store):
+            self._computer.begin(run)
         assert run.task is not None
         run.task.add_done_callback(lambda _done, run=run: self._settle_unheard(run))
         return await self._next_from_run(run)
@@ -2434,7 +2438,8 @@ class AgentService:
         kind = status if result.ok and status in NON_ACTION_RESULTS else result.error
         return ToolOutcome(result.ok, kind, "" if result.data is None and not result.ok else json.dumps(result.shown, ensure_ascii=False),
                            instruction=result.instruction or "", blocks=result.blocks or [],
-                           result_class=result.result_class, effect_tool=result.name)
+                           result_class=result.result_class, effect_tool=result.name,
+                           context_limit=result.context_limit, file_preview=result.file_preview)
 
     def _computer_result(self, loop: NarratedLoop | None, result: dict) -> ToolOutcome:
         if result["status"] == "handback":
@@ -2766,6 +2771,9 @@ class AgentService:
                         result = await self._tool(ask, operation, name)
                         if name == "show" and result.ok:
                             self._message(ask, "media", json.dumps(result.data, ensure_ascii=False))
+                    elif name == "read_attachment" and "id" in args:
+                        from .tools import read_result_attachment
+                        result = read_result_attachment(self._attachment_store, args)
                     elif name == "read_attachment":
                         number = args.get("index")
                         if type(number) is not int or not 1 <= number <= len(ask.attachments) + len(earlier):
@@ -2858,12 +2866,19 @@ class AgentService:
                         shown = self._observed_result(name, item, terminal, writes)
                         self._publish_foreground_effect(effect, name, args, shown, external or ask.memory_untrusted)
 
+                    def describe(item):
+                        if effect is not None:
+                            item.file_preview = preserve_result(name, item, getattr(loop, "context_window", None),
+                                                                call_id=receipt_id)
+                        return item.ok, item.kind, item.result_class
+
                     result, outcome = await self._effects.dispatch(
                         lambda: execute(call_id, name, args, receipt_id, effect),
-                        lambda item: (item.ok, item.kind, item.result_class), effect=effect, writes=writes, publish=received,
+                        describe, effect=effect, writes=writes, publish=received,
                         seconds=tool_deadline(name), defer=lambda item: item.kind == "handback",
                     )
                     result = self._observed_result(name, result, outcome, writes)
+                result.receipt_id = receipt_id
                 if result.ok and digest and writes and result.kind != "handback":
                     ask.made.append((key, digest))
                 from ..memory.tool_events import record_async as record_tool_event
@@ -3007,7 +3022,8 @@ class AgentService:
         try:
             if owned:
                 await self._take_queued(scope, loop)
-            outcome = await loop.run()
+            with attachment_access(turn_scope(ask), ask.turn_id, store=self._attachment_store):
+                outcome = await loop.run()
             if isinstance(loop, CliLoop) and self._model_observer is not None:
                 self._model_observer(loop.actual_model)
         finally:
@@ -3745,7 +3761,8 @@ class AgentService:
                 kind = (error.data or {}).get("kind", "blocked")
                 self._gate.record_unrun(call.tool.key, outcome="blocked")
                 return ToolResult(_label(call), False, None, kind)
-        with attachment_access(turn_scope(ask), ask.turn_id, ask.attachment_indexes), vm_scope(("turn", ask.speaker.id, ask.conversation_id), turn_id=ask.turn_id,
+        with attachment_access(turn_scope(ask), ask.turn_id, ask.attachment_indexes,
+                               store=self._attachment_store if not ask.page_call else None), vm_scope(("turn", ask.speaker.id, ask.conversation_id), turn_id=ask.turn_id,
                       private=ask.scope == "private" and not ask.nested and not ask.quick and ask.source in _AT_THIS_COMPUTER,
                       task=self._inflight.get(ask.session_id), language=ask.language,
                       notice=lambda text: self._message(ask, "reply", text),
@@ -3761,9 +3778,16 @@ class AgentService:
                 self._publish_foreground_effect(effect, call.tool.name, call.arguments, self._loop_result(shown),
                                                 shown.untrusted or call.tool.key.startswith(PLUGIN_PREFIX))
 
+            def describe(item):
+                if effect is not None:
+                    outcome = self._loop_result(item)
+                    item.file_preview = preserve_result(call.tool.name, outcome, known_window(self._ask_settings(ask).model),
+                                                        call_id=effect.call_id)
+                return item.ok, item.error, item.result_class
+
             result, outcome = await self._effects.dispatch(
                 lambda: self._make_call_result(ask, call, approval, ledger, action, steps=steps),
-                lambda item: (item.ok, item.error, item.result_class), effect=effect, writes=writes, publish=publish,
+                describe, effect=effect, writes=writes, publish=publish,
                 seconds=tool_deadline(call.tool.name),
             )
         result = self._effect_result(call, result, outcome, writes)
@@ -3780,6 +3804,8 @@ class AgentService:
 
         saved = {"content": safe_text(outcome.content, RESULT_CHARS), "truncated": outcome.truncated,
                  "instruction": safe_text(outcome.instruction, RESULT_CHARS)}
+        if outcome.file_preview is not None:
+            saved.update(file_preview=outcome.file_preview, context_limit=outcome.context_limit)
         self._effects.save_result(effect, json.dumps(saved, ensure_ascii=False))
         record(self._conn, effect.turn_id, effect.call_id, name, arguments, result_text(name, outcome),
                ok=outcome.ok, kind=outcome.result_class, external=external, in_transaction=True)
@@ -4208,16 +4234,29 @@ class AgentService:
             raise HarnessToolError("unavailable")
         hub = proposals.hub
         if name == "connections_list":
-            rows = hub.connections()
-            for row in rows:
+            connections = []
+            for row in hub.connections():
                 server = hub._config.get(row["id"])
-                if server:
-                    row["tool_states"] = [{"name": tool.name, "enabled": server.tool_on(tool)} for tool in hub.approved_tools(server)]
-                elif hub.managed:
-                    entry = hub.managed.store.connectors.get(row["id"])
-                    row["tool_states"] = [{"name": tool, "enabled": tool not in entry.disabled_tools}
-                                          for tool in sorted(set(entry.enabled_tools) | set(entry.disabled_tools))] if entry else []
-            return {"connections": rows}
+                entry = hub.managed.store.connectors.get(row["id"]) if hub.managed and server is None else None
+                if entry is not None:
+                    disabled = set(entry.disabled_tools)
+                    enabled = set(entry.enabled_tools) - disabled
+                elif server is not None:
+                    tools = hub.approved_tools(server)
+                    enabled = {tool.name for tool in tools if server.tool_on(tool)}
+                    disabled = {tool.name for tool in tools} - enabled
+                else:
+                    enabled, disabled = set(), set()
+                connection = {key: row[key] for key in ("id", "name", "enabled", "status") if key in row}
+                if row.get("error"):
+                    connection["error"] = row["error"]
+                connection.update(kind=entry.kind if entry is not None else "mcp",
+                                  enabled_tools=sorted(enabled), disabled_tools=sorted(disabled))
+                if row.get("accounts"):
+                    connection["accounts"] = [{key: account[key] for key in ("id", "status", "label", "alias", "display_name")
+                                               if account.get(key)} for account in row["accounts"]]
+                connections.append(connection)
+            return {"connections": connections}
         if not ask.background_owner and (ask.scope != "private" or ask.nested or ask.quick or ask.source not in _AT_THIS_COMPUTER):
             raise HarnessToolError("private_chat_only")
         if name == "add_mcp_server":
@@ -5280,7 +5319,8 @@ class AgentService:
                     language, "member_created", member=str((result.data or {}).get("created", ""))
                 ))
             if not expired:
-                loop.continue_with(self._loop_result(result))
+                with attachment_access(turn_scope(followup.ask), followup.ask.turn_id, store=self._attachment_store):
+                    loop.continue_with(self._loop_result(result))
             followup.ask.steps.extend(steps)
             followup.ask.recorded_steps = len(followup.ask.steps)
             self._record(followup.ask, "answer", "", "", "running", None, ledger)
@@ -5672,7 +5712,8 @@ class AgentService:
                 result = await self._next_from_run(run)
                 if result["status"] == "confirm":
                     return result
-                loop.continue_with(self._computer_result(loop, result))
+                with attachment_access(turn_scope(ask), ask.turn_id, store=self._attachment_store):
+                    loop.continue_with(self._computer_result(loop, result))
                 self._record(ask, "answer", "", "", "running", None, run.ledger)
                 return await self._narrated(ask, self._ask_settings(ask), run.ledger, loop)
             except AgentFailure as error:

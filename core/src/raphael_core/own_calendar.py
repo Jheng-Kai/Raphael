@@ -298,11 +298,13 @@ class OwnCalendar:
             if end_ms is not None:
                 when["end"] = _iso(end_ms, zone)
         if item["kind"] == "own":
-            return {"source": "own", "id": item["event_id"], "title": item["title"], **when, "notes": item["notes"],
-                    "added_by": "owner" if item["added_by"] is None else item["name"]}
-        if item["kind"] == "routine":
-            return {"source": "routine", "routine_id": item["routine_id"], "title": item["title"], **when, "member": item["name"]}
-        return {"source": "google", "title": item["title"], **when}
+            source, identifier = {"source": "own"}, item["event_id"]
+        elif item["kind"] == "routine":
+            source, identifier = {"source": "routine", "member": item["name"]}, None
+        else:
+            source, identifier = {"source": "google"}, item["id"].removeprefix("event:")
+        return {**source, **({"id": identifier} if identifier is not None else {}), "title": item["title"], **when,
+                **{key: item[key] for key in ("location", "notes") if item.get(key)}}
 
 
 def own_item(event: CalendarEvent, zone: tzinfo | None, name: str = "", avatar: str = "") -> dict[str, Any]:
