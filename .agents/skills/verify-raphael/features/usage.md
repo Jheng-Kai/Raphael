@@ -70,7 +70,8 @@ is drawn above the composer: the agent page only reads the open conversation's c
 `member-details.ts`), draws it. Every share is of the app's own limit, not the model's window, so the owner sees where
 the harness folds: `limit` is `threshold_tokens(window)` (worker/context.py: the window less `reply_reserve`, times 0.75,
 or 0.5 from a 512K window), the window being the one the request recorded or `DEFAULT_WINDOW` when the model reports none
-(a CLI brain that reports no window, such as Gemini's, reads 128K and a limit of about 90K). 上下文 has the share in large
+(a CLI brain that reports no window, such as Gemini's, reads its model's window in the live catalog, 1M for Gemini 4
+Neon and a limit of about 520K, and 128K only when the catalog lists no such model). 上下文 has the share in large
 type (past 100% when a request went over, as a CLI turn can, since `should_compact` runs only at a turn's start) and 已用
 used, 上限 limit, the model and the time, one bar on the limit coloured part by part (`--chart-1` to `--chart-8`,
 未細分 in `--text-3`, the free space the track) with a dark mark at the limit when over, then a row per part with its
@@ -209,8 +210,9 @@ nothing finer (every Cursor or GitHub Copilot run, an Antigravity run whose step
 spread over that model's message rows by `price_weight` (`brain/meter.py` `PRICE_WEIGHTS`, the same weights
 `usage.by_tool` uses), the rest on its `reconcile` row (`spread`). The Claude driver hands over one `request` event per stream message (`message_start`, `message_delta`,
 `assistant`, keyed by message id, `sidechain` when it carries `parent_tool_use_id`); `cli/loop.py` keeps the largest
-reading of each id and writes it once. The Codex driver adds each update's difference of its running totals to the usage
-event (`request`); the loop writes one row per difference and no turn row. The Antigravity driver does the same with
+reading of each id and writes it once. The Codex driver adds each update's `last` usage (that one request) to the usage
+event (`request`), and the meter still reads the turn from the running total; the loop writes one row per request and no
+turn row. The Antigravity driver does the same with
 the `usage` of each finished `agent_response` step (`input_tokens` is new input only, `cache_read_tokens` the cached part,
 `output_tokens` includes `thinking_tokens`; `meter.antigravity`); its final result is the sum of the steps. The Cursor
 driver hands over the `usage` of its result alone (`inputTokens` new input, `cacheReadTokens`, `cacheWriteTokens`,

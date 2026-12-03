@@ -128,7 +128,7 @@ async def test_accounting_a_claude_code_run_cut_before_its_result_still_records_
         ("cli:claude:fake", 4, 9, "request"), ("cli:claude:fake", 6, 2, "request")]
 
 
-async def test_accounting_codex_hands_over_each_request_with_the_window_it_reports(tmp_path):
+async def test_accounting_codex_hands_over_each_request_as_its_last_usage_with_the_window_it_reports(tmp_path):
     script = tmp_path / "codex.py"
     script.write_text("""import json, sys
 def send(value): print(json.dumps(value), flush=True)
@@ -143,7 +143,7 @@ for line in sys.stdin:
         send({'method': 'turn/started', 'params': {'turn': {'id': 't'}}})
         usage({'totalTokens': 75000, 'inputTokens': 74000, 'cachedInputTokens': 70000, 'outputTokens': 1000},
               {'totalTokens': 14500, 'inputTokens': 14000, 'cachedInputTokens': 12000, 'outputTokens': 500})
-        usage({'totalTokens': 91000, 'inputTokens': 89500, 'cachedInputTokens': 85000, 'outputTokens': 1500},
+        usage({'totalTokens': 95000, 'inputTokens': 93300, 'cachedInputTokens': 88000, 'outputTokens': 1700},
               {'totalTokens': 16000, 'inputTokens': 15500, 'cachedInputTokens': 15000, 'outputTokens': 500})
         send({'method': 'item/completed', 'params': {'item': {'type': 'agentMessage', 'text': 'Finished'}}})
         send({'method': 'turn/completed', 'params': {'turn': {'status': 'completed'}}})

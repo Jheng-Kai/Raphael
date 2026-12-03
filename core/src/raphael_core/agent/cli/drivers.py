@@ -165,7 +165,6 @@ class Driver:
         self._steers = {}
         self._last_tool_error = None
         self._turn_base = None
-        self._seen_total = None
 
     async def steer(self, text):
         if self.name != "codex" or not self.child or not self.session or not self.turn or not text.strip():
@@ -563,16 +562,14 @@ class Driver:
                 total, last = codex_usage(usage.get("total")), codex_usage(usage.get("last"))
                 if self._turn_base is None:
                     self._turn_base = usage_delta(total, last)
-                request = usage_delta(total, self._turn_base if self._seen_total is None else self._seen_total)
-                self._seen_total = total
                 yield Event("usage", data={**usage.get("last", {}),
                     "context_tokens": (usage.get("last") or {}).get("totalTokens", 0),
                     "context_window": usage.get("modelContextWindow"),
                     "meter": usage_delta(total, self._turn_base).as_dict(),
-                    "request": request.as_dict()})
+                    "request": last.as_dict()})
             elif method == "turn/started":
                 self.turn = (params.get("turn") or {}).get("id")
-                self._turn_base = self._seen_total = None
+                self._turn_base = None
                 if self.turn:
                     yield Event("turn", self.turn)
             elif method == "turn/completed":

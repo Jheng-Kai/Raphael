@@ -2140,7 +2140,9 @@ long round.
 `known_window` is a window reported for that model id (a CLI's `context_window` in its usage event, kept by
 `remember`; an overflow error that names the window, from `agent/narration.py` and `background/run.py`), then the
 live catalog the app registers at start (`use_catalog(Brain.known_models)` in `app.py`: the OpenRouter list and each
-provider's model list, the built-in table without it), else nothing; `effective_window` adds the one default of
+provider's model list, the built-in table without it; a `cli:` model is matched by `catalog.cli_entry` on its own
+model name with any effort suffix dropped and dots read as dashes, so `cli:gemini:gemini-4-neon-xhigh` reads
+`google/gemini-4-neon`), else nothing; `effective_window` adds the one default of
 128K. 128K is the smallest window of today's mainstream hosted models, a smaller model names its window in its
 overflow error and is remembered from then on, and the owner's 24K fold cap keeps the conversation history small
 either way. No CLI or vendor has a number of its own. `threshold_tokens` (75% of the window less `reply_reserve`,

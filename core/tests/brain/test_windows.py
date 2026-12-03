@@ -27,6 +27,16 @@ def test_an_api_model_reads_the_live_catalog_and_a_reported_window_comes_first()
     assert effective_window("vendor/listed") == 90_000
 
 
+def test_a_cli_model_reads_the_live_catalog_by_its_own_model_name_without_the_effort():
+    use_catalog(lambda: [listed("google/gemini-4-neon", 1_048_576), listed("anthropic/claude-opus-5.5", 1_000_000),
+                         listed("vendor/gemini-4-neon-pro", 2_000_000)])
+    assert effective_window("cli:gemini:gemini-4-neon-xhigh") == effective_window("cli:gemini:gemini-4-neon?effort=low") == 1_048_576
+    assert effective_window("cli:cursor:claude-opus-5-5") == 1_000_000
+    assert effective_window("cli:gemini:gemini-4-neon-pro") == 2_000_000
+    assert known_window("cli:gemini:gemini-unlisted-high") is None
+    assert effective_window("cli:gemini:gemini-unlisted-high") == DEFAULT_WINDOW
+
+
 def test_the_fold_the_in_turn_compaction_and_the_cli_reset_start_at_one_share_of_one_window(conn):
     model = "vendor/listed"
     use_catalog(lambda: [listed(model, 200_000)])
