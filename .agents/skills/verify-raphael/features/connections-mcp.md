@@ -90,9 +90,10 @@ same tool has no `HTTP Request` line of its service in the log and a step with t
 A plain-text answer cut to its limit keeps its head and tail, and the mark between them gives the exact count of characters
 left out and how to read them again (R-TOOL-06; `tests/worker/test_guards.py::test_a_cut_result_says_how_much_was_left_out_and_how_to_ask_for_the_rest`).
 That cut is now only for a call with no conversation. In a member's turn, a room thread, a task or the computer loop, a
-successful answer over its limit is saved whole as a text file of the conversation (`worker/loop.py` `preserve_result`,
-`AttachmentStore.save_tool_result`, `attachment_owners.result_call`, migration 117) after the same redaction, and the model
-is given its head and one line naming the file's ID: `read_attachment {id, offset, limit}` reads 4,000 characters at a time
+successful answer over its limit is saved whole as a text file of the conversation after the same redaction
+(`worker/loop.py` `preserve_result` decides; the core hands it `services/attachment_store.py` `keep_tool_result` through
+`keep_results_with`, so the isolated worker process never imports the store or the database;
+`AttachmentStore.save_tool_result`, `attachment_owners.result_call`, migration 117), and the model is given its head and one line naming the file's ID: `read_attachment {id, offset, limit}` reads 4,000 characters at a time
 (`agent/tools.py` `read_result_attachment`), or `attachment_to_computer` copies it. A connected tool's answer is then read
 whole instead of cut to its server's size, with the server's own secrets taken out first (`integrations/client.py`). The
 same call shown again reuses its file. Offline evidence: `tests/worker/test_loop.py`,

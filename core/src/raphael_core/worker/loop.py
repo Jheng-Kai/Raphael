@@ -13,7 +13,6 @@ from .guards import (
     MAX_ARGUMENT_CHARS,
     argument_limit,
     canonical,
-    neutralize,
     result_limit,
     wrap_untrusted,
 )
@@ -607,6 +606,14 @@ def without_computer_images(messages):
             if is_computer_image(message) else message for message in messages]
 
 
+_result_keeper: Callable[[str, str], tuple[str, str] | None] | None = None
+
+
+def keep_results_with(keeper: Callable[[str, str], tuple[str, str] | None]) -> None:
+    global _result_keeper
+    _result_keeper = keeper
+
+
 def preserve_result(name: str, outcome: ToolOutcome, window: int | None = None, *,
                     call_id: str | None = None) -> tuple[str, str] | None:
     call_id = outcome.receipt_id or call_id
@@ -614,20 +621,12 @@ def preserve_result(name: str, outcome: ToolOutcome, window: int | None = None, 
         return outcome.file_preview
     limit = _outcome_limit(name, outcome, window)
     text = outcome.content + (SOURCE_CUT if outcome.truncated else "")
-    if len(text) <= limit:
+    if len(text) <= limit or _result_keeper is None:
         return None
-    from ..services.attachment_store import result_store
-    attachment_store = result_store()
-    if attachment_store is None:
+    kept = _result_keeper(call_id, text)
+    if kept is None:
         return None
-    from .fit import clean_result
-    from ..protocol import RpcError
-    from sqlite3 import Error as DatabaseError
-    text = neutralize(clean_result(text))
-    try:
-        identifier = attachment_store.save_tool_result(call_id, text)
-    except (OSError, RpcError, DatabaseError, UnicodeError):
-        identifier = ""
+    identifier, text = kept
     return identifier, text[:limit]
 
 

@@ -31,7 +31,7 @@ WRITERS = {
     ("services/attachment_store.py", "save_async", "save"),
     ("services/attachment_store.py", "stage_input", "save_async"),
     ("services/attachment_store.py", "save_tool_result", "save"),
-    ("worker/loop.py", "preserve_result", "save_tool_result"),
+    ("services/attachment_store.py", "keep_tool_result", "save_tool_result"),
     ("services/generation.py", "make", "save"),
     ("services/generation.py", "_subscription", "save"),
     ("services/generation.py", "_backend", "save"),

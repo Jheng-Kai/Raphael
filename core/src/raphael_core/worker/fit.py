@@ -159,26 +159,22 @@ def _leading_json(text: str):
     return (value, rest) if isinstance(value, (dict, list)) and len(rest) <= 2000 else (None, "")
 
 
-def clean_result(text: str) -> str:
-    from ..bots.homes import redact_secrets
-    from ..failures import scrub
-    from ..memory.tool_events import private_field
-
+def clean_result(text: str, private: Callable[[str], bool], redact: Callable[[str], str]) -> str:
     def clean(value):
         if isinstance(value, dict):
-            return {key: "[redacted]" if private_field(key) else clean(item) for key, item in value.items()}
+            return {key: "[redacted]" if private(key) else clean(item) for key, item in value.items()}
         if isinstance(value, list):
             return [clean(item) for item in value]
         if isinstance(value, str):
-            return clean_result(value)
+            return clean_result(value, private, redact)
         return value
 
     value, rest = _leading_json(text.lstrip())
     if value is not None:
         cleaned = clean(value)
-        footer = redact_secrets(scrub(rest))
+        footer = redact(rest)
         return text if cleaned == value and footer == rest else _dump(cleaned) + footer
-    return redact_secrets(scrub(_as_text(text) if _looks_html(text) else text))
+    return redact(_as_text(text) if _looks_html(text) else text)
 
 
 def fit(text: str, limit: int, cut: Callable[[str, int], str] = _cut) -> tuple[str, bool]:

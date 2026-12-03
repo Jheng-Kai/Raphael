@@ -6,6 +6,7 @@ import mimetypes
 import re
 import os
 import shutil
+import sqlite3
 import time
 import uuid
 from contextlib import contextmanager, nullcontext
@@ -15,6 +16,9 @@ from pathlib import Path
 
 from ..protocol import RpcError, invalid_params
 from ..paths import local_storage_root
+from ..worker.fit import clean_result
+from ..worker.guards import neutralize
+from ..worker.loop import keep_results_with
 from .attachments import Attachment, AttachmentError, MAX_NAME_CHARS, MAX_VIDEO_BYTES, checked, file_limit
 
 ID = re.compile(r"[a-f0-9]{32}\.[a-z0-9]{1,12}")
@@ -80,6 +84,24 @@ def result_store():
     scope, _, _, store = _ACCESS.get()
     return store if (scope and scope.startswith(("conversation:", "room:", "task:", "turn:"))
                      and store is not None and store.conn is not None) else None
+
+
+def keep_tool_result(call_id, text):
+    store = result_store()
+    if store is None:
+        return None
+    from ..bots.homes import redact_secrets
+    from ..failures import scrub
+    from ..memory.tool_events import private_field
+    text = neutralize(clean_result(text, private_field, lambda part: redact_secrets(scrub(part))))
+    try:
+        identifier = store.save_tool_result(call_id, text)
+    except (OSError, RpcError, sqlite3.Error, UnicodeError):
+        identifier = ""
+    return identifier, text
+
+
+keep_results_with(keep_tool_result)
 
 
 def check_ownership(conn, key, scope=None, *, turn_id=None, owner_approved=False):
