@@ -166,6 +166,7 @@ class Driver:
         self._steers = {}
         self._last_tool_error = None
         self._turn_base = None
+        self._turn_live = False
 
     async def steer(self, text):
         if self.name != "codex" or not self.child or not self.session or not self.turn or not text.strip():
@@ -569,6 +570,10 @@ class Driver:
                         "ok": item.get("status") == "completed"})
             elif method == "thread/tokenUsage/updated":
                 usage = params.get("tokenUsage") or {}
+                if not self._turn_live:
+                    yield Event("usage", data={"context_tokens": (usage.get("last") or {}).get("totalTokens", 0),
+                                               "context_window": usage.get("modelContextWindow")})
+                    continue
                 total, last = codex_usage(usage.get("total")), codex_usage(usage.get("last"))
                 if self._turn_base is None:
                     self._turn_base = usage_delta(total, last)
@@ -580,6 +585,7 @@ class Driver:
             elif method == "turn/started":
                 self.turn = (params.get("turn") or {}).get("id")
                 self._turn_base = None
+                self._turn_live = True
                 if self.turn:
                     yield Event("turn", self.turn)
             elif method == "turn/completed":

@@ -221,7 +221,8 @@ spread over that model's message rows by `price_weight` (`brain/meter.py` `PRICE
 `assistant`, keyed by message id, `sidechain` when it carries `parent_tool_use_id`); `cli/loop.py` keeps the largest
 reading of each id and writes it once. The Codex driver adds each update's `last` usage (that one request) to the usage
 event (`request`), and the meter still reads the turn from the running total; the loop writes one row per request and no
-turn row. The Antigravity driver does the same with
+turn row. An update before `turn/started` is the one Codex repeats on `thread/resume` (the last request of an earlier
+turn): the driver hands over only its context and window (`_turn_live`). The Antigravity driver does the same with
 the `usage` of each finished `agent_response` step (`input_tokens` is new input only, `cache_read_tokens` the cached part,
 `output_tokens` includes `thinking_tokens`; `meter.antigravity`); its final result is the sum of the steps. The Cursor
 driver hands over the `usage` of its result alone (`inputTokens` new input, `cacheReadTokens`, `cacheWriteTokens`,

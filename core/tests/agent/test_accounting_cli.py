@@ -157,6 +157,37 @@ for line in sys.stdin:
                         (Usage(input=500, cache_read=15000, output=500), 272000)]
 
 
+async def test_accounting_a_resumed_codex_thread_hands_over_no_request_for_the_usage_it_repeats_before_the_turn(tmp_path):
+    script = tmp_path / "codex.py"
+    script.write_text("""import json, sys
+def send(value): print(json.dumps(value), flush=True)
+def usage(total, last):
+    send({'method': 'thread/tokenUsage/updated', 'params': {'threadId': 'kept', 'turnId': 't', 'tokenUsage': {
+        'total': total, 'last': last, 'modelContextWindow': 272000}}})
+for line in sys.stdin:
+    packet = json.loads(line)
+    if packet.get('method') == 'initialize': send({'id': packet['id'], 'result': {}})
+    elif packet.get('method') == 'thread/resume':
+        send({'id': packet['id'], 'result': {'thread': {'id': 'kept'}}})
+        usage({'totalTokens': 75000, 'inputTokens': 74000, 'cachedInputTokens': 70000, 'outputTokens': 1000},
+              {'totalTokens': 14500, 'inputTokens': 14000, 'cachedInputTokens': 12000, 'outputTokens': 500})
+    elif packet.get('method') == 'turn/start':
+        send({'method': 'turn/started', 'params': {'turn': {'id': 't'}}})
+        usage({'totalTokens': 91000, 'inputTokens': 89500, 'cachedInputTokens': 85000, 'outputTokens': 1500},
+              {'totalTokens': 16000, 'inputTokens': 15500, 'cachedInputTokens': 15000, 'outputTokens': 500})
+        send({'method': 'item/completed', 'params': {'item': {'type': 'agentMessage', 'text': 'Finished'}}})
+        send({'method': 'turn/completed', 'params': {'turn': {'status': 'completed'}}})
+        break
+""", encoding="utf-8")
+    events = [event async for event in Driver("codex", [sys.executable, str(script)]).run(
+        user="Count", system="Fake", endpoint="http://127.0.0.1:1/mcp", token="fake", permission=None,
+        session="raphael-codex-v1:kept")]
+    usages = [event.data for event in events if event.kind == "usage"]
+    assert [Usage.from_dict(data.get("request")) for data in usages] == [None, Usage(input=500, cache_read=15000, output=500)]
+    assert (usages[0]["context_tokens"], usages[0]["context_window"]) == (14500, 272000)
+    assert Usage.from_dict(usages[-1]["meter"]) == Usage(input=500, cache_read=15000, output=500)
+
+
 async def test_accounting_a_codex_turn_records_each_request_and_no_turn_row(monkeypatch, tmp_path, conn):
     async def play(loop, attempt):
         yield Event("model", "gpt-6")
