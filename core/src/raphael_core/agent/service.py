@@ -580,7 +580,11 @@ _HARNESS_NOTES = {
         "private chat with the owner."
     ),
     "own_calendar": OWN_CALENDAR_NOTE,
+    "bad_guide": ("guide takes steps, 1 to 8 short lines in the owner's language, and source, the https page you read them on "
+                  "in this conversation. Leave guide out when you have not confirmed the steps on such a page."),
 }
+GUIDE_SOURCE_NOTE = ("source must be the provider's page you read the steps on in this conversation (web_search, then web_read). "
+                     "Read it first, or leave guide out; never steps you have not confirmed there.")
 _WAITING_NOTES = {
     "apps": ("A card to connect an app is waiting for the owner, and this request resumes after it. "
              "Call nothing else now: end this turn with one short sentence."),
@@ -2695,6 +2699,9 @@ class AgentService:
                 planned = plan(name, args)
                 if planned is not None:
                     planned = replace(planned, call_id=receipt_id)
+                if (planned is not None and planned.tool.key == CONNECT_APP and isinstance(guide := planned.arguments.get("guide"), dict)
+                        and not urls.seen(str(guide.get("source") or ""))):
+                    return ToolOutcome(False, "source_not_seen", instruction=GUIDE_SOURCE_NOTE)
                 if (planned is not None and ask.setup and planned.tool.key == "member_update"
                         and "name" in planned.arguments and str(planned.arguments["name"]).strip() not in ask.text):
                     return ToolOutcome(False, "owner_name_required", instruction="Your name stays as it is: the owner did not give you a new one.")
@@ -4327,6 +4334,11 @@ class AgentService:
         if not ask.background_owner and (ask.nested or ask.quick or ask.scope != "private" or ask.source not in AT_A_CHAT):
             raise HarnessToolError("private_chat_only")
         from .intents import app_slug
+        from ..connectors.cards import connect_guide
+        try:
+            steps = connect_guide(args.get("guide"))
+        except ValueError:
+            raise HarnessToolError("bad_guide") from None
         ident = args.get("app")
         app = app or await self._cards.resolve(ident)
         if app is not None and "calendar" in app.id.lower() and means_own_calendar(ask.text):
@@ -4339,7 +4351,7 @@ class AgentService:
             await self._cards.verify(app)
         guide = await self._cards.setup_guide(app)
         card = self._cards.show(turn_id=ask.turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
-                                app=app, language=ask.language, done=ask.made, reconnect=args.get("reconnect") is True)
+                                app=app, language=ask.language, done=ask.made, reconnect=args.get("reconnect") is True, guide=steps)
         if card is None:
             return {"app": app.name, "connected": True, "note": f"{app.name} is connected already: use its tools."}
         ask.waiting_apps.append(app.name)
@@ -4347,13 +4359,15 @@ class AgentService:
         self._turn_changed(ask.turn_id, ask.speaker.id)
         needs = self._cards.view(card)["needs"]
         asks = {"key": f" {app.name} signs in with the owner's own key, which the card asks for (Composio keeps it; you never see it): say so.",
-                "own_app": f" {app.name} needs a developer app of the owner's own, which the card walks them through: say so.",
+                "own_app": f" {app.name} needs a developer app of the owner's own, whose fields the card asks for: say so.",
                 "own_google": " This is the owner's own Google account: the card lists the Google Cloud steps with the return address and scopes to copy, takes the Client ID and "
                               "Client secret (the secure vault keeps them; you never see them), then signs in in the browser and shows which account connected."}.get(needs, "")
         return {"app": app.name, "card": card.state, "needs": needs, "setup": guide, "note": (
-            f"A card to connect {app.name} is shown to the owner in this chat.{asks} Explain what each field means and where "
-            "to find it, in the owner's language, in plain words with no unexplained terms, one step at a time. "
-            "Use the setup guide; answer follow-up questions in this conversation. All values belong only in the card, "
+            f"A card to connect {app.name} is shown to the owner in this chat.{asks} Explain what each field means, "
+            "in the owner's language, in plain words with no unexplained terms, one step at a time. Say where to find a value "
+            "only as the setup guide or a page you read says it; when neither does, offer to look it up, never guess. "
+            "The card shows the catalog's guide link and only the steps you passed as guide. "
+            "Answer follow-up questions in this conversation. All values belong only in the card, "
             "never ask for them in chat. Then end this turn. This request resumes by itself, once, after the owner "
             "connects; never claim its data now.")}
 

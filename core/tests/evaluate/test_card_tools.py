@@ -182,6 +182,42 @@ async def test_a_managed_connection_gets_no_secret_card(driver):
         driver.app.agent._show_secret(ask_of(driver), {"connection": "Google (private)"})
 
 
+async def test_a_connect_card_keeps_the_steps_its_member_confirmed_and_refuses_any_other_shape(driver):
+    app = driver.app
+    ask = ask_of(driver)
+    guide = {"steps": ["Open Settings > MCP in n8n.", "Copy the server address and the token."], "source": "https://docs.n8n.example/mcp"}
+    shown = await app.agent._show_card(ask, {"app": "n8n", "guide": guide})
+    (card,) = app.cards.cards_of(ask.turn_id)
+    assert shown["card"] == "pending" and app.cards.view(card)["guide"] == guide
+    assert "only the steps you passed as guide" in shown["note"]
+    bare = ask_of(driver)
+    await app.agent._show_card(bare, {"app": "n8n"})
+    (plain,) = app.cards.cards_of(bare.turn_id)
+    assert "guide" not in app.cards.view(plain)
+    for bad in ({"steps": [], "source": guide["source"]}, {"steps": ["x" * 301], "source": guide["source"]},
+                {"steps": ["Open it."] * 9, "source": guide["source"]}, {"steps": ["Open it."], "source": "http://docs.n8n.example/mcp"},
+                {"steps": ["Open it."]}, {"steps": ["Open it."], "source": guide["source"], "note": "x"}, ["Open it."]):
+        with pytest.raises(HarnessToolError, match="^bad_guide$"):
+            await app.agent._show_card(ask_of(driver), {"app": "n8n", "guide": bad})
+    assert rows(driver, "connect_cards") == 2
+
+
+async def test_connect_app_takes_steps_only_from_a_page_seen_in_the_conversation(driver):
+    app = driver.app
+    made_up = {"steps": ["Open Settings > MCP in n8n."], "source": "https://made-up.example/n8n-mcp"}
+    seen = {"steps": ["Open Settings > MCP in n8n."], "source": "https://docs.n8n.example/mcp"}
+    driver.transport.client.turns = iter([
+        ("", [("connect_app", {"app": "n8n", "guide": made_up})]),
+        ("", [("connect_app", {"app": "n8n", "guide": seen})]),
+        ("請把位址和權杖貼到卡片。", []),
+    ])
+    turn = await driver.ask("幫我連接 n8n，說明在 https://docs.n8n.example/mcp")
+    refused = driver.transport.client.requests[1]["messages"][-1]
+    assert refused["role"] == "tool" and "source must be the provider's page" in refused["content"]
+    (card,) = app.cards.cards_of(turn["turn_id"])
+    assert app.cards.view(card)["guide"] == seen
+
+
 async def test_a_local_calendar_request_does_not_ask_for_a_composio_key(driver):
     ask = ask_of(driver)
     ask.text = "Show my calendar"

@@ -4,7 +4,7 @@ import * as api from "./api";
 import { getLocale, t } from "./i18n";
 import { type Dialog, openDialog } from "./member-dialogs";
 import type { ToolkitPlan } from "./plugins-data";
-import type { AppNeeds } from "./types";
+import type { AppNeeds, ConnectGuide } from "./types";
 import { btn, copyButton, copyLabel, esc, ico, st, toaster } from "./ui";
 
 export interface SetupTarget {
@@ -21,7 +21,7 @@ export interface SetupHooks {
 export function carryInlineSetup(before: Element, after: Element): () => void {
   const pairs = [...before.querySelectorAll<HTMLElement>("[data-inline-setup]")].flatMap(old => {
     const fresh = [...after.querySelectorAll<HTMLElement>("[data-inline-setup]")].find(slot => slot.dataset.inlineSetup === old.dataset.inlineSetup &&
-      slot.dataset.toolkit === old.dataset.toolkit && slot.dataset.needs === old.dataset.needs);
+      slot.dataset.toolkit === old.dataset.toolkit && slot.dataset.needs === old.dataset.needs && slot.dataset.guide === old.dataset.guide);
     return fresh && old.querySelector("[data-setup-field]") ? [{old, fresh}] : [];
   });
   return () => { for (const {old, fresh} of pairs) {
@@ -61,7 +61,8 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
       if (slot.dataset.needs === "own_google") return;
       if (server) {
         slot.classList.add("inline-connection-setup");
-        slot.innerHTML = fieldsHTML(plan) + `<div class="card-actions">${btn(esc(t("card.keySave")), "sm pri", " data-inline-submit")}</div>`;
+        slot.innerHTML = fieldsHTML(plan) + `<div class="card-actions">${btn(esc(t("card.keySave")), "sm pri", " data-inline-submit")}</div>` +
+          cardDisclosureHTML(`setup-${slot.dataset.inlineSetup}`, whereHTML(plan, guideOf(slot), true), t("setup.where"), t("setup.where"));
         const old = slot.closest("[data-connector]")?.querySelector<HTMLElement>('[data-act="card-setup"]');
         if (old) old.hidden = true;
         return;
@@ -69,7 +70,7 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
       slot.classList.add("inline-connection-setup");
       slot.innerHTML = fieldsHTML(plan) + `<div class="card-actions">${btn(esc(t("card.keySave")), "sm pri", " data-inline-submit")}</div>` +
         `<p class="card-shield">${ico("lock")}<span>${esc(t(plan.needs === "own_app" ? "setup.keepApp" : "setup.keepKey"))}</span></p>` +
-        cardDisclosureHTML(`setup-${slot.dataset.inlineSetup}`, whereHTML(plan, true) + stepsHTML(plan, true) + redirectHTML(plan), t("setup.where"));
+        cardDisclosureHTML(`setup-${slot.dataset.inlineSetup}`, whereHTML(plan, guideOf(slot), true) + redirectHTML(plan), t("setup.where"), t("setup.where"));
       const old = slot.closest("[data-connector]")?.querySelector<HTMLElement>('[data-act="card-setup"]');
       if (old) old.hidden = true;
     } catch {
@@ -84,7 +85,7 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
       const direct = /^https:\/\//.test(name) ? name : undefined;
       const plan = direct ? undefined : await api.connectorsToolkit(name.toLowerCase().replace(/[^a-z0-9_-]/g, ""));
       if (!active || !slot.isConnected) return;
-      const url = direct ?? plan?.guide_url ?? plan?.app_url;
+      const url = direct ?? plan?.guide_url;
       if (url && /^https:\/\//.test(url)) {
         slot.innerHTML = btn(`${ico("external")}${esc(t("setup.guideOpen", { p0: plan?.name ?? name }))}`, "sm", " data-secret-guide-open");
         slot.querySelector("button")!.addEventListener("click", () => act(slot, () => api.openExternalUrl(url)));
@@ -101,7 +102,7 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
     const plan = slot && plans.get(slot);
     if (!button || !slot || !plan || button.disabled) return;
     if (!button.hasAttribute("data-inline-submit")) {
-      const url = button.dataset.dlg === "guide" ? plan.guide_url : button.dataset.dlg === "home" ? plan.app_url : null;
+      const url = button.dataset.dlg === "guide" ? plan.guide_url : button.dataset.dlg === "source" ? guideOf(slot)?.source : null;
       if (url && /^https:\/\//.test(url)) act(slot, () => api.openExternalUrl(url));
       const text = button.dataset.dlg === "copy" ? button.dataset.copy ?? plan.redirect_url : null;
       if (text) act(slot, () => copyButton(button, text));
@@ -142,20 +143,21 @@ function failureText(name: string, kind: string): string {
 const linkRow = (label: string, act: string): string =>
   `<p class="cn-link">${btn(`${ico("external")}${esc(label)}`, "sm", ` data-dlg="${act}"`)}</p>`;
 
-function whereHTML(plan: ToolkitPlan, inline = false): string {
-  const name = plan.name;
-  const body = plan.guide_url ? linkRow(t("setup.guideOpen", { p0: name }), "guide")
-    : plan.app_url ? `<p>${esc(t("setup.noGuide", { p0: name }))}</p>${linkRow(t("setup.homeOpen", { p0: name }), "home")}`
-    : `<p>${esc(t("setup.noLink", { p0: name }))}</p>`;
-  return `<section class="cn-where">${inline ? "" : `<h3>${esc(t("setup.where"))}</h3>`}${body}</section>`;
+function guideOf(slot: HTMLElement): ConnectGuide | null {
+  try {
+    const guide = (JSON.parse(slot.dataset.guide ?? "null") ?? {}) as Partial<ConnectGuide>;
+    const steps = Array.isArray(guide.steps) ? guide.steps.filter(step => typeof step === "string" && step.trim()) : [];
+    const source = typeof guide.source === "string" && /^https:\/\//.test(guide.source) ? guide.source : "";
+    return steps.length && source ? { steps, source } : null;
+  } catch { return null; }
 }
 
-function stepsHTML(plan: ToolkitPlan, inline = false): string {
-  const labels = plan.fields.filter(field => field.required).map(field => field.label).join(", ");
-  const steps = plan.needs === "own_app"
-    ? [t("setup.appStep1", { p0: plan.name }), t("setup.appStep2"), t(inline ? "setup.appStepInline" : "setup.appStep3", { p0: labels })]
-    : [t("setup.keyStep1", { p0: plan.name }), t("setup.keyStep2", { p0: labels }), t(inline ? "setup.keyStepInline" : "setup.keyStep3")];
-  return `<ol class="cn-steps">${steps.map(step => `<li>${esc(step)}</li>`).join("")}</ol>`;
+const hostOf = (url: string): string => { try { return new URL(url).hostname; } catch { return url; } };
+
+function whereHTML(plan: ToolkitPlan, guide: ConnectGuide | null = null, inline = false): string {
+  const steps = guide ? `<ol class="cn-steps">${guide.steps.map(step => `<li>${esc(step)}</li>`).join("")}</ol>${linkRow(hostOf(guide.source), "source")}` : "";
+  const link = plan.guide_url ? linkRow(t("setup.guideOpen", { p0: plan.name }), "guide") : "";
+  return steps || link ? `<section class="cn-where">${inline ? "" : `<h3>${esc(t("setup.where"))}</h3>`}${steps}${link}</section>` : "";
 }
 
 const redirectHTML = (plan: ToolkitPlan): string => plan.needs === "own_app" && plan.redirect_url
@@ -177,7 +179,7 @@ function formHTML(plan: ToolkitPlan): string {
   const own = plan.needs === "own_app";
   return `<div class="cn-setup">` +
     `<p class="cn-lead">${esc(t(own ? "setup.leadOwnApp" : "setup.leadKey", { p0: plan.name }))}</p>` +
-    whereHTML(plan) + stepsHTML(plan) + redirectHTML(plan) + fieldsHTML(plan) +
+    whereHTML(plan) + redirectHTML(plan) + fieldsHTML(plan) +
     `<p class="cn-keep">${ico("lock")}<span>${esc(t(own ? "setup.keepApp" : "setup.keepKey"))}</span></p>` +
     `<div data-setup-status aria-live="polite"></div></div>`;
 }
@@ -269,7 +271,6 @@ export function openConnectionSetup(target: SetupTarget, hooks: SetupHooks): Pro
       onAct(act, _target, dialog) {
         if (act === "add") void submit(dialog);
         else if (act === "guide") open(plan?.guide_url ?? null);
-        else if (act === "home") open(plan?.app_url ?? null);
         else if (act === "copy" && plan?.redirect_url) void copyButton(_target, plan.redirect_url);
         else if (act === "retry") void load(dialog);
         else if (act === "composio") { dialog.close(); hooks.composioKey?.(); }

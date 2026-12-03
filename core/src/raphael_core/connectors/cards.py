@@ -136,6 +136,24 @@ def _cause_of(raw: str, *, status=None, stage: str = "", message: str = "", via:
     return "unknown", _technical(raw, status)
 
 
+GUIDE_STEPS = 8
+GUIDE_STEP_CHARS = 300
+
+
+def connect_guide(value) -> dict | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) != {"steps", "source"}:
+        raise ValueError("guide takes steps and source")
+    steps, source = value["steps"], value["source"]
+    if (not isinstance(steps, list) or not 1 <= len(steps) <= GUIDE_STEPS
+            or any(not isinstance(step, str) or not step.strip() or len(step) > GUIDE_STEP_CHARS for step in steps)):
+        raise ValueError("guide steps are 1 to 8 short lines")
+    if not isinstance(source, str) or not re.fullmatch(r"https://[^\s<>\"]{3,2000}", source.strip()):
+        raise ValueError("guide source is an https page")
+    return {"steps": [" ".join(step.split()) for step in steps], "source": source.strip()}
+
+
 def _pack(cause: str, detail: str = "") -> str:
     return f"{cause}:{detail}" if detail else cause
 
@@ -146,7 +164,7 @@ def _unpack(error: str) -> tuple[str, str]:
 
 
 _COLUMNS = ("id, turn_id, member_id, conversation_id, app, language, reconnect, state, error, tool_count, done,"
-            " created_at_ms, expires_at_ms, resumed_at_ms, app_name, provider, app_logo")
+            " created_at_ms, expires_at_ms, resumed_at_ms, app_name, provider, app_logo, guide")
 
 
 @dataclass(frozen=True)
@@ -168,6 +186,7 @@ class Card:
     app_name: str = ""
     provider: str = "google"
     app_logo: str = ""
+    guide: str = ""
 
     @property
     def name(self):
@@ -188,6 +207,7 @@ class Card:
         return {"id": self.id, "app": self.app, "name": self.name, "logo": self.app_logo, "state": self.state,
                 "error": error or None, "reconnect": self.reconnect, "tool_count": self.tool_count,
                 "expires_at_ms": self.expires_at_ms, "resumed": self.resumed,
+                **({"guide": json.loads(self.guide)} if self.guide else {}),
                 **({"detail": self.detail or None, "retry": CAUSES[error].retry, "fix": CAUSES[error].fix or None} if failed else {}),
                 **({"missing": missing.wire()} if self.state != "expired" and (missing := _card_missing(error)) else {})}
 
@@ -211,7 +231,8 @@ def _card(row: sqlite3.Row) -> Card:
     return Card(row["id"], row["turn_id"], row["member_id"], row["conversation_id"], row["app"], row["language"],
                 bool(row["reconnect"]), row["state"], row["error"], row["tool_count"],
                 tuple((key, digest) for key, digest in json.loads(row["done"])),
-                row["created_at_ms"], row["expires_at_ms"], row["resumed_at_ms"] is not None, row["app_name"], row["provider"], row["app_logo"])
+                row["created_at_ms"], row["expires_at_ms"], row["resumed_at_ms"] is not None, row["app_name"], row["provider"], row["app_logo"],
+                row["guide"])
 
 
 class CardStore:
@@ -223,14 +244,20 @@ class CardStore:
                          " WHERE state='authorizing'", (now_ms(),))
 
     def open(self, *, turn_id: int, member_id: int, conversation_id: int | None, app: str, language: str,
-             reconnect: bool, done: Iterable[tuple[str, str]] = (), app_name: str = "", provider: str = "google", app_logo: str = "") -> Card:
+             reconnect: bool, done: Iterable[tuple[str, str]] = (), app_name: str = "", provider: str = "google", app_logo: str = "",
+             guide: dict | None = None) -> Card:
         now = self._now_ms()
+        written = json.dumps(guide, ensure_ascii=False) if guide else ""
         with self._conn:
             self._conn.execute(
                 "INSERT OR IGNORE INTO connect_cards (id, turn_id, member_id, conversation_id, app, language, reconnect,"
-                " state, done, created_at_ms, updated_at_ms, expires_at_ms, app_name, provider, app_logo) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)",
+                " state, done, created_at_ms, updated_at_ms, expires_at_ms, app_name, provider, app_logo, guide)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)",
                 (secrets.token_hex(8), turn_id, member_id, conversation_id, app, language, int(reconnect),
-                 json.dumps(sorted(set(done))), now, now, now + self._wait_ms, app_name, provider, app_logo))
+                 json.dumps(sorted(set(done))), now, now, now + self._wait_ms, app_name, provider, app_logo, written))
+            if written:
+                self._conn.execute("UPDATE connect_cards SET guide=?, updated_at_ms=? WHERE turn_id=? AND app=?",
+                                   (written, now, turn_id, app))
         row = self._conn.execute(f"SELECT {_COLUMNS} FROM connect_cards WHERE turn_id=? AND app=?",
                                  (turn_id, app)).fetchone()
         return _card(row)
@@ -376,12 +403,12 @@ class ConnectorCards:
             logger.warning("Could not read an app's accounts: %s", type(exc).__name__)
 
     def show(self, *, turn_id: int, member_id: int, conversation_id: int | None, app: App, language: str,
-             done: Iterable[tuple[str, str]] = (), reconnect: bool = False) -> Card | None:
+             done: Iterable[tuple[str, str]] = (), reconnect: bool = False, guide: dict | None = None) -> Card | None:
         if self.ready_tools(app) and not reconnect:
             return None
         return self.store.open(turn_id=turn_id, member_id=member_id, conversation_id=conversation_id,
                                app=app.id, language=language, reconnect=reconnect or self._expired(app), done=done,
-                               app_name=app.name, provider=app.provider, app_logo=app.logo)
+                               app_name=app.name, provider=app.provider, app_logo=app.logo, guide=guide)
 
     def _needs_of(self, app: App) -> str:
         if app.provider in ("own_server", "own_google"):

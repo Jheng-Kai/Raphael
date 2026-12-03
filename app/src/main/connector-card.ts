@@ -56,7 +56,8 @@ const retryOf = (card: ConnectorCard): boolean => card.retry ?? true;
 
 const setupSlotHTML = (card: ConnectorCard): string =>
   `<div data-inline-setup="${esc(card.id)}" data-toolkit="${esc(card.toolkit ?? card.app)}" data-needs="${esc(card.needs ?? "key")}" data-name="${esc(card.name)}"` +
-  (card.needs === "own_server" ? ` data-server-fields="${esc(JSON.stringify(card.fields ?? []))}"` : "") + `></div>`;
+  (card.needs === "own_server" ? ` data-server-fields="${esc(JSON.stringify(card.fields ?? []))}"` : "") +
+  (card.guide ? ` data-guide="${esc(JSON.stringify(card.guide))}"` : "") + `></div>`;
 
 const plain = (key: MessageKey): string => (t as (key: MessageKey) => string)(key);
 

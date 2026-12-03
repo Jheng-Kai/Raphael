@@ -1372,6 +1372,62 @@ async def test_a_store_catalog_fetched_with_a_replaced_key_is_never_kept(tmp_pat
     assert keys.count("new") >= 2
 
 
+class KeyedPlatform(Platform):
+    def __init__(self, sees=None, auth_config=None):
+        super().__init__(["ACTIVE"])
+        self.sees, self.auth_config = sees or {}, auth_config
+
+    def __call__(self, request):
+        path, key = request.url.path.removeprefix("/api/v3.1"), request.headers.get("x-api-key")
+        if path == "/connected_accounts" and key in self.sees:
+            self.requests.append(request)
+            if self.sees[key] is None:
+                return httpx.Response(503)
+            return httpx.Response(200, json={"items": self.sees[key]})
+        if path == "/connected_accounts" and self.auth_config is not None:
+            self.requests.append(request)
+            return httpx.Response(200, json={"items": [{"id": "ca_test", "status": "ACTIVE", "toolkit": {"slug": "gmail"},
+                                                        "auth_config": self.auth_config}]})
+        return super().__call__(request)
+
+
+async def test_a_new_key_that_reads_the_same_connections_keeps_the_apps_and_their_settings(tmp_path, conn):
+    router, service, hub, vault, fake = await connected(tmp_path, conn, KeyedPlatform())
+    entry = service.store.connectors["composio:gmail"]
+    entry.draft_only, entry.accounts[0]["label"] = True, "Work"
+    service._save()
+    assert await router.call("connectors.set_key", {"key": "ak_same_project"}) == {"configured": True}
+    kept = service.store.connectors["composio:gmail"]
+    assert kept.status == "ACTIVE" and kept.draft_only and kept.accounts[0]["label"] == "Work"
+    assert any(tool.name == "COMPOSIO_MULTI_EXECUTE_TOOL" for tool in hub.offered())
+    assert fake.config["toolkits"]["enable"] == ["gmail"]
+    assert vault.get("connectors:composio:key") == "ak_same_project"
+
+
+@pytest.mark.parametrize("reads", [[], None])
+async def test_a_new_key_that_cannot_read_the_connections_lets_the_apps_go(tmp_path, conn, reads):
+    router, service, hub, vault, fake = await connected(tmp_path, conn, KeyedPlatform({"ak_other_project": reads}))
+    told = []
+    service._tell_lost = told.append
+    assert await router.call("connectors.set_key", {"key": "ak_other_project"}) == {"configured": True}
+    assert not [c for c in service.store.connectors.values() if c.kind == "composio"]
+    assert not hub.offered() and not told
+    assert vault.get("connectors:composio:key") == "ak_other_project"
+
+
+async def test_connections_the_key_reads_come_back_when_the_list_is_read_again(tmp_path, conn):
+    fake = KeyedPlatform(auth_config={"id": "ac_own", "is_composio_managed": False})
+    router, service, hub, vault, fake = await connected(tmp_path, conn, fake)
+    service.store.connectors.pop("composio:gmail")
+    service._save()
+    views = (await router.call("connectors.status", {}))["connectors"]
+    back = next(view for view in views if view["id"] == "composio:gmail")
+    assert back["status"] == "ACTIVE" and back["name"] == "Gmail" and back["enabled"]
+    assert service.store.connectors["composio:gmail"].auth_config_id == "ac_own"
+    assert fake.config["toolkits"]["enable"] == ["gmail"] and fake.config["auth_configs"] == {"gmail": "ac_own"}
+    assert any(tool.name == "COMPOSIO_MULTI_EXECUTE_TOOL" for tool in hub.offered())
+
+
 async def test_a_store_catalog_saved_while_the_key_is_replaced_leaves_no_file(tmp_path, conn):
     async def response(request):
         if request.url.path.endswith("/categories"):
