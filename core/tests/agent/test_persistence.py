@@ -11,7 +11,7 @@ from raphael_core.agent.self_check import ABOUT_INDEX, DOCTRINE, OWN_CONNECTIONS
 from raphael_core.agent.speaker import Speaker
 from raphael_core.agent.steps import Step
 from raphael_core.agent.tools import READ_CAUSES, READ_NEEDS_BROWSER, Tools
-from raphael_core.failures import CORRECTIVE_NOTE
+from raphael_core.failures import CORRECTIVE_NOTE, failure_ledger
 from raphael_core.memory.conversation import SUMMARY_HEADER, Conversation, _SUMMARY_SYSTEM, turn_text
 from raphael_core.services.common import ServiceError
 from raphael_core.services.web import needs_rendered_read
@@ -40,17 +40,21 @@ def every_prompt():
 
 
 @pytest.mark.parametrize("path", list(every_prompt()))
-def test_every_prompt_carries_the_one_rule_and_none_of_the_caps(path):
+def test_every_prompt_keeps_the_denial_rule_without_capping_recovery(path):
     prompt = every_prompt()[path]
-    assert prompt.count(RULE) == 1, path
-    assert "Ask the owner only for what only\nthey can give, or when the ways left cost far more than the result is worth" in prompt
-    assert "your computer's browser when you have one" in prompt
+    assert CORRECTIVE_NOTE not in prompt and RULE not in prompt
+    assert prompt.count("An owner denial ends that action.") == 1
     for cap in CAPS:
         assert cap not in prompt, (path, cap)
 
 
-def test_the_rule_is_said_once_in_the_shared_contract_and_the_diagnosis_cap_is_gone():
-    assert RULE in DOCTRINE and "Diagnosis" not in ABOUT_INDEX and "10. Calendar" in ABOUT_INDEX
+def test_failure_ledger_explains_recovery_when_a_call_fails():
+    note = failure_ledger([("web_read", "timeout")], [])
+    assert note.count("take the next plausible way") == 1
+    for clause in ("fix what you can", "other arguments", "your computer's browser", "only they can give",
+                   "cost far more", "Never repeat a failed card automatically", "Never claim success without evidence"):
+        assert clause in note
+    assert RULE not in DOCTRINE and "Diagnosis" not in ABOUT_INDEX and "10. Calendar" in ABOUT_INDEX
     assert "When a tool fails, try another way" not in persona.worker_system_prompt(model_calls=1, tool_calls=1)
 
 
@@ -351,8 +355,11 @@ def test_a_consent_or_terms_step_in_front_of_a_page_asks_for_a_browser_though_it
 
 
 def test_the_narrated_turn_no_longer_forbids_the_members_own_browser():
-    assert "Only open a browser" not in NARRATION_RULES and "show its link card" in NARRATION_RULES
-    assert "Thin web_read pages escalate to this browser" in persona.system_prompt("answer")
+    from raphael_core.agent.harness_tools import DEFINITIONS
+    from raphael_core.background.snapshot import take_snapshot
+
+    assert "Only open a browser" not in NARRATION_RULES and "show its link card" in DEFINITIONS["show"]["description"]
+    assert "read the page in your assigned browser" in take_snapshot(None).catalog()["web_read"]["function"]["description"]
 
 
 def test_self_check_tells_a_limited_member_which_apps_it_may_use_and_who_changes_that():

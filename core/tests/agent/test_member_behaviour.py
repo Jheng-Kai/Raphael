@@ -52,9 +52,13 @@ def test_every_member_prompt_says_to_do_what_the_owner_asks_in_full_in_their_own
 @pytest.mark.parametrize("path", list(prompts()))
 def test_every_member_prompt_says_to_use_its_own_computer_before_giving_up_on_a_page(path):
     prompt = prompts()[path]
-    assert ("open the page in its browser and read it there before giving up; a consent step they told you to take is already "
-            "their yes") in prompt
-    assert "With no computer tool, say once why (self_check's setup) and offer the fix" in prompt
+    from raphael_core.background.snapshot import take_snapshot
+    from raphael_core.computer.vm_tools import BROWSER_OPEN
+
+    assert "If a source is incomplete, try another way to read it" in prompt
+    assert "read the page in your assigned browser before trying another source" in take_snapshot(None).catalog()["web_read"]["function"]["description"]
+    assert "requested consent step already has the owner's yes" in BROWSER_OPEN["description"]
+    assert "If the browser is unavailable, explain why once and offer the fix" in prompt
     assert "Never claim an ability you lack" in prompt
     assert "What you can do now, do in this turn; a promise to do it later is not an answer" in prompt
 
@@ -82,7 +86,7 @@ def test_a_gap_is_named_once_and_only_when_it_matters_for_every_speaker():
 @pytest.mark.parametrize("path", ["task", "cli task", "chief's task"])
 def test_a_task_opens_the_page_in_its_own_browser_before_looking_for_another_source(path):
     prompt = prompts()[path]
-    opened = prompt.index("open the page in its browser and read it there first")
+    opened = prompt.index("read the page in its browser first")
     elsewhere = prompt.index("Only when that cannot work, find another source")
     assert opened < elsewhere
     assert "a timeout" in prompt and "a consent or terms page" in prompt

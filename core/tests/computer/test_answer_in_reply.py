@@ -44,7 +44,7 @@ async def test_no_text_the_member_reads_sends_the_owner_to_the_panel_instead_of_
             assert "reply" in text, name
 
 
-async def test_the_contract_says_the_answer_goes_in_the_reply_and_the_panel_only_shows_a_page_asked_for(tmp_path, conn):
-    contract = (await member_texts(tmp_path, conn))["contract"]
+async def test_browser_open_says_to_answer_in_the_reply_and_show_a_page_only_when_asked(tmp_path, conn):
+    contract = (await member_texts(tmp_path, conn))["browser_open"]
     assert "Always answer in your reply" in contract
     assert "Only when the owner asked to see a page" in contract

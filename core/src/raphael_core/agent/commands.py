@@ -40,7 +40,7 @@ _COMMAND_LIST = (
     Command(
         "open",
         Tier.T1,
-        for_this_system("Open a website, an installed application or a Windows settings page by its name, or "
+        for_this_system("Open a website, an installed application or a Windows settings page by its name on the owner's screen, or "
                         "search on a site."),
         "open",
     ),

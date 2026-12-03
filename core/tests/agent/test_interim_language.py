@@ -63,7 +63,16 @@ def test_a_cli_hands_work_to_a_colleague_only_with_raphaels_handoff():
     loop = cli.CliLoop(brains=SimpleNamespace(environ={}, home=None), sessions=None, member_id=5, model="cli:codex:fake",
                        ledger=None, language="en", plain=True, system="", user="x", tools=[], progress=print,
                        thinking=lambda text: None, event=lambda text: None, execute=None)
-    assert "A colleague gets work only through handoff, parts of your job through delegate_task, never spawn_agent, followup_task" in loop.system
+    from raphael_core.agent.plugins import make_offer
+    from raphael_core.agent.team import team_tool
+
+    offered = make_offer([team_tool("handoff"), team_tool("ask_member")]).definitions()
+    descriptions = {item["function"]["name"].split("__")[-1]: item["function"]["description"] for item in offered}
+    assert "Delegate only through the offered Raphael tools" in loop.system
+    assert "Assign real work NOW to a colleague" in descriptions["handoff"]
+    assert "done_when and a stable stage_id" in descriptions["handoff"]
+    assert "even in summaries" in descriptions["ask_member"]
+    assert "delegate_task" not in loop.system
 
 
 @pytest.mark.parametrize("model", ["cli:claude:fake", "cli:codex:fake", "cli:antigravity:fake"])
@@ -71,8 +80,7 @@ def test_every_cli_brain_is_told_the_same_way_to_hand_work_on(model):
     loop = cli.CliLoop(brains=SimpleNamespace(environ={}, home=None), sessions=None, member_id=5, model=model,
                        ledger=None, language="en", plain=True, system="", user="x", tools=[], progress=print,
                        thinking=lambda text: None, event=lambda text: None, execute=None)
-    assert ("A colleague gets work only through handoff, parts of your job through delegate_task, never spawn_agent, followup_task "
-            "or another sub-agent tool.") in loop.system
+    assert "Delegate only through the offered Raphael tools. Never start a native CLI sub-agent." in loop.system
 
 
 def run_loop(monkeypatch, tmp_path, speeches, *, owner_language, final="整理好了", opening=None, clock=None):

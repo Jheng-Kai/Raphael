@@ -4,6 +4,13 @@ R-AG-PARITY-01..03 cover the shared tool/capability contract, private long-work 
 Raphael owner instructions, draft preference and movable coordination. Models,
 permission cards, approvals and Alt+Space ownership stay unchanged.
 
+## Speaker prompts (R-TOOL-19)
+
+The answer, worker and CLI prompts share the language, identity boundaries, reply formats and safety principles.
+A tool carries its own operating instructions. The approval gate, permission cards and classified outcomes enforce
+the action boundaries. The persona tests measure all four default prompts and compare their words with the offered
+tool catalogs. The management discovery test measures the full default API and CLI requests, including their tools.
+
 ## Offline evidence
 
 - core/tests/agent/test_speaker_parity.py builds all three speaker offers with either

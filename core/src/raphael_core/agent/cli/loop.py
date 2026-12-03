@@ -268,8 +268,7 @@ class CliLoop:
         self.ledger, self.language, self.plain = ledger, language, plain
         mcp_names = "Raphael and computer" if any(item["function"]["name"].startswith("computer__") for item in tools) else "Raphael"
         self.system = system + "\n" + CLI_PROGRESS_RULES + language_rule(owner_language) + f"\nUse only {mcp_names} MCP tools for actions and lookups. "
-        self.system += ("A colleague gets work only through handoff, parts of your job through delegate_task, never "
-                        "spawn_agent, followup_task or another sub-agent tool. ")
+        self.system += "Delegate only through the offered Raphael tools. Never start a native CLI sub-agent. "
         self.system += ("Reply in plain text (Markdown is fine). Preserve the complete answer. Never split one thought or pad to fill. "
                         "Never output a JSON reply envelope.")
         if structured is not None:

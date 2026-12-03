@@ -442,13 +442,14 @@ def test_the_tiers_follow_the_routines():
     assert TIERS["calendar_add"] == TIERS["calendar_update"] == TIERS["calendar_delete"] == Tier.T1 == TIERS["routine_create"]
 
 
-def test_the_shared_contract_and_the_help_say_whose_calendar_it_is():
-    from raphael_core.agent.persona import _SHARED_CONTRACT
+def test_calendar_tools_and_help_say_whose_calendar_it_is():
+    from raphael_core.agent.harness_tools import CALENDAR_TOOLS, DEFINITIONS
     from raphael_core.agent.self_check import ABOUT, ABOUT_INDEX
 
-    for text in (_SHARED_CONTRACT, ABOUT):
-        assert "calendar_add" in text and "Google" in text
-    assert "in any language" in _SHARED_CONTRACT and "app's own calendar" in _SHARED_CONTRACT
+    for name in CALENDAR_TOOLS:
+        guidance = DEFINITIONS[name]["description"]
+        assert "in any language" in guidance and "app's own calendar on Home unless the owner names Google" in guidance
+        assert name in ABOUT
     assert "行事曆" in ABOUT
     assert "alendar" in ABOUT_INDEX
 

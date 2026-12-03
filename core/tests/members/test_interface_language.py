@@ -96,7 +96,7 @@ async def test_a_lasting_language_change_updates_the_members_next_system_prompt(
     def update(**kwargs):
         system, user = (message["content"] for message in kwargs["messages"][:2])
         assert "Always answer in English." in system
-        assert "member_update on yourself" in user
+        assert "lasting language change only to your own language rule" in user
         return chat("I will save your preference.", ("use_tool", {
             "name": "member_update", "arguments": {"id": writer.id, "instructions": new_instructions}}))
 

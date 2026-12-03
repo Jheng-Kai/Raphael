@@ -116,7 +116,7 @@ def test_management_cannot_be_discovered_outside_the_owner_private_chat():
         assert offered.reveal(REMOVE_KEY) is None
 
 
-@pytest.mark.parametrize("brain,budget", [("api", 16048), ("cli", 15212)])
+@pytest.mark.parametrize("brain,budget", [("api", 14393), ("cli", 13612)])
 async def test_default_production_prompt_stays_below_the_measured_pre_unit_budget(setup, client, monkeypatch, brain, budget):
     from raphael_core.memory.terms import estimate_tokens
 
@@ -137,6 +137,8 @@ async def test_default_production_prompt_stays_below_the_measured_pre_unit_budge
         captured.append((call["messages"][0]["content"], call["tools"]))
     system, tools = captured[0]
     assert len(tools) == 42
+    for name in ("find_tools", "use_tool", "member_create", "create_member"):
+        assert name not in system, name
     home = str(Path.home())
     for form in (json.dumps(home)[1:-1], home):
         system = system.replace(form, "HOME")

@@ -318,7 +318,7 @@ async def test_self_check_reports_what_this_computer_lacks_for_a_feature(make_ri
 
 
 def test_reference_names_and_prompt_doctrine_follow_real_code():
-    from raphael_core.agent.self_check import REFERENCES, PANES, SAFE_SETTINGS, ABOUT_INDEX, DOCTRINE
+    from raphael_core.agent.self_check import REFERENCES, PANES, SAFE_SETTINGS, ABOUT, ABOUT_INDEX, DOCTRINE
     from raphael_core.agent.persona import system_prompt, member_system_prompt, cli_system_prompt
     from raphael_core.brain.settings import DEFAULTS
     core = Path(__file__).resolve().parents[2]
@@ -330,8 +330,9 @@ def test_reference_names_and_prompt_doctrine_follow_real_code():
     for pane in PANES:
         assert f'"{pane}"' in types
     assert set(SAFE_SETTINGS) <= DEFAULTS.keys()
+    assert ABOUT_INDEX in ABOUT
     for prompt in (system_prompt("answer"), member_system_prompt("answer", name="Peer", role="Help", instructions=""), cli_system_prompt()):
-        assert DOCTRINE in prompt and ABOUT_INDEX in prompt
+        assert DOCTRINE in prompt and ABOUT_INDEX not in prompt
 
 
 async def test_api_corrective_round_is_bounded_and_never_follows_an_owner_denial():

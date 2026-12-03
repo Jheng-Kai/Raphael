@@ -1,9 +1,9 @@
 from types import SimpleNamespace
 
-from raphael_core.agent.persona import _SHARED_CONTRACT
+from raphael_core.computer.vm_catalog import DRIVER_TOOLS
 from raphael_core.agent.policy import Tier
 from raphael_core.background.snapshot import take_snapshot
-from raphael_core.computer.vm_tools import EXEC
+from raphael_core.computer.vm_tools import BROWSER_OPEN, EXEC
 
 
 class Plugins:
@@ -39,7 +39,7 @@ def test_only_a_quick_question_keeps_the_guarded_desktop():
 
 
 def test_a_model_is_told_to_work_where_the_owner_can_see():
-    assert "browser_navigate" in _SHARED_CONTRACT and "shows them nothing" in _SHARED_CONTRACT
-    assert "isolated_named" in _SHARED_CONTRACT and "get_browser_state" in _SHARED_CONTRACT and "http.server" in _SHARED_CONTRACT
-    assert "already has their yes" in _SHARED_CONTRACT
+    assert "browser_navigate" in DRIVER_TOOLS["get_browser_state"] and "no screen" in EXEC["description"]
+    assert "isolated_named" in BROWSER_OPEN["description"] and "get_browser_state" in BROWSER_OPEN["description"]
+    assert "http.server" in EXEC["description"] and "already has the owner's yes" in BROWSER_OPEN["description"]
     assert "never to fetch a page" in EXEC["description"]

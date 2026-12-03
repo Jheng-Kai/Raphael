@@ -58,7 +58,7 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
         "description": (
             "Read a web page as text, 12,000 characters a call; a longer page gives next_offset to read on from. "
             "Only an address you have seen in the task or in "
-            "what a tool of this task returned (a search result, a page read) can be read."
+            "what a tool of this task returned (a search result, a page read) can be read. If blocked or incomplete, read the page in your assigned browser before trying another source."
         ),
         "parameters": {
             "type": "object",
@@ -90,10 +90,9 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
     },
     FIND_TOOLS: {
         "description": (
-            "Find a tool that is not in your list, by what it should do or by its name (for example: "
-            "search pages, start sub-workers, set the volume). Returns each match's name, description and "
-            "input schema; call it with use_tool. Every member has the same management tools in the "
-            "owner's private chat, subject to owner approvals."
+            "Find an unlisted tool by task or name (search pages, start sub-workers, set the volume), including template CreateAgent. Returns names, descriptions and input schemas "
+            "for use_tool. In the owner's private chat every member can manage members, routines, folders, groups, conversations, "
+            "connections, models and settings with owner approvals. Use management tools; never change Raphael's database or core files yourself."
         ),
         "parameters": {
             "type": "object",
@@ -124,7 +123,7 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
     "history_search": {
         "description": (
             "Search what the user and you said in this speaker's earlier conversations, by a few "
-            "words. Returns the matching turns with their dates."
+            "words. Returns the matching turns with their dates. When offered, call it directly instead of returning a JSON need request."
         ),
         "parameters": {
             "type": "object",

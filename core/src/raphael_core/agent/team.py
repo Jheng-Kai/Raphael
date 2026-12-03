@@ -109,7 +109,7 @@ def _definition(name: str) -> dict[str, Any]:
                                          {"type": "array", "items": {"type": "string", "maxLength": 4000}, "minItems": 1}]}},
                     "additionalProperties": False}}
     if name == HANDOFF:
-        return {"description": "Assign real work NOW to a colleague, or use your own member_id in a private chat or meeting to start your own background lane. Do not self-handoff again inside a worker. Hand off now only what can start now: work that needs another's result waits until that result comes back to you. Once it is handed off the work is theirs: do not do it yourself as well. End your turn with one short sentence; each result comes back to you and you go on from there. Returns a durable task receipt immediately. Use handoff for assigned work; an @mention only requests a conversation reply. Source dates and deadlines NEVER schedule or defer work. Supply a stable stage_id per action item (a key for the system, never said to the owner: name the work by its title and the colleague by name); retries of the same stage return the same receipt. Results return to this room/thread or requesting chat. The colleague's report is its own claim: the result carries a state (completed, error or cancelled), the evidence the system recorded and the handles the colleague gave (URL, id, absolute path); check those before you call the work done. Never claim done from a promise. Only an explicit owner schedule request may use the routine tool instead.",
+        return {"description": "Assign real work NOW to a colleague, or use your own member_id in a private chat or meeting to move long work or background-only tools such as video generation into your own background lane. Do not self-handoff again inside a worker. Hand off now only what can start now: work that needs another's result waits until that result comes back to you. Once it is handed off the work is theirs: do not do it yourself as well. End your turn with one short sentence; each result comes back to you and you go on from there. Returns a durable task receipt immediately. Use handoff for assigned work; an @mention only requests a conversation reply. Source dates and deadlines NEVER schedule or defer work. Supply done_when and a stable stage_id per action item (result IDs are system keys, never said to the owner: name the work by its title and the colleague by name); retries of the same stage return the same receipt. Results return to this room/thread or requesting chat. The colleague's report is its own claim: the result carries a state (completed, error or cancelled), the evidence the system recorded and the handles the colleague gave (URL, id, absolute path); check those before you call the work done. Never claim done from a promise. Only an explicit owner schedule request may use the routine tool instead.",
                 "parameters": {"type":"object", "properties": {
                     "member_id":{"type":"integer"}, "request":{"type":"string","maxLength":2000},
                     "stage_id":{"type":"string","maxLength":100},
@@ -155,7 +155,11 @@ def _definition(name: str) -> dict[str, Any]:
         return {
             "description": (
                 "Ask a named teammate or Raphael one quick question within their role. Pass attachments in files. "
-                "Their conversation and notes stay private. Replies identify each speaker and preserve owner attribution."
+                "For another member's thread or lesson, ask that member before claiming it is inaccessible; use the "
+                "answer within the depth and cycle guards. Their conversation and notes stay private. When relaying "
+                "an answer, attribute each quote to its original speaker. Never present the owner's own words as "
+                "another member's words. Preserve owner: for owner quotations and the speaker's name for others, "
+                "even in summaries."
             ),
             "parameters": {
                 "type": "object",
@@ -186,6 +190,7 @@ def team_tool(name: str) -> PluginTool:
         description=definition["description"],
         schema=definition["parameters"],
         tier=TEAM_TIER,
+        whole=name in (ASK_MEMBER, HANDOFF),
     )
 
 

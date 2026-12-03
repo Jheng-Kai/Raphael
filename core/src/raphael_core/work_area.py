@@ -86,6 +86,8 @@ def area(settings, member, folders=default_folders):
     return [str(chosen)] if chosen else [str(folder) for folder in folders(member)]
 
 
+TEAM_FILE_GUIDANCE = (" In the team folder use context/ for durable background, meetings/ for meeting notes and projects/ for deliverables. "
+                     "Cite the exact path after a successful write.")
 UNCHOSEN_WORDS = ("Nothing was written: this path is in one of the owner's projects that is not chosen for you, so it is never "
                   "written, in any permission mode and with or without a yes. Write in your work folder, or tell the owner "
                   "plainly that they can choose this project for you in the folder menu under the message box.")

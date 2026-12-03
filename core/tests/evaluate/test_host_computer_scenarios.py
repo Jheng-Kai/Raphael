@@ -30,9 +30,9 @@ async def test_showing_youtube_opens_the_live_host_panel_without_a_link_or_takeo
                 assert "The Computer panel shows this page, but your reply is the answer." in str(replies[-1]["content"])
                 self.turns = iter([(answer, [])])
             else:
-                assert "Only when the owner asked to see a page, open it" in messages[0]["content"]
                 definitions = [tool["function"] for tool in kwargs["tools"]]
                 chrome_open = next(tool for tool in definitions if "your own background Chrome tab" in tool.get("description", ""))
+                assert "Only when the owner asked to see a page, open it" in chrome_open["description"]
                 self.turns = iter([("", [(chrome_open["name"], {"url": url})])])
             return await super().chat_tools(**kwargs)
 
@@ -93,7 +93,7 @@ async def test_member_checks_tabs_and_uses_the_page_the_owner_opened(tmp_path, m
             list_tabs = next(name for name in tools if name.endswith("__browser_tabs"))
             read = next(name for name in tools if name.endswith("__get_browser_state"))
             assert "including tabs the owner opened" in tools[list_tabs]["description"]
-            assert "check browser_tabs" in kwargs["messages"][0]["content"]
+            assert "Check browser_tabs" in next(tool["description"] for name, tool in tools.items() if name.endswith("__browser_open") and "Chrome" in tool["description"])
             replies = [message for message in kwargs["messages"] if message["role"] == "tool"]
             if not replies:
                 self.turns = iter([("", [(list_tabs, {})])])

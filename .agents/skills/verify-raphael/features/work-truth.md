@@ -160,10 +160,9 @@ A member does not give up fast: it keeps trying the next plausible way and asks 
 the owner can give. A core-only unit: harness words, the failure text, two notes, a reader fallback and a history projection. No
 page, RPC, schema or stored member data (routines, skills, instructions, memory) changes; every check is offline.
 
-- The rule lives once, in `agent/self_check.DOCTRINE` (part of the shared contract every prompt reads). The caps it replaced
-  were in `ABOUT_INDEX`, `DOCTRINE`, `failures.CORRECTIVE_NOTE`, `data_floor.WRITE_REFUSAL`, `tool_guardrails._diagnose`
-  and `persona._WORK_RULES`; `narration.NARRATION_RULES` lost "Only open a browser when the owner asks". The default prompt
-  test measures the budget (API / CLI: 15939 / 15204 before, 15929 / 15206 after, limits 16048 / 15212).
+- Recovery guidance reaches the brain with the failed result and the harness's corrective note. The note names the failed
+  calls and untried tools. It preserves the distinction between a refusal, an uncertain effect and a failure before effect.
+  The default prompt budgets and tool-name checks are described in [Speaker capability parity](speaker-parity.md).
 - How a failure reads: `worker.loop.failure_text`, used by `result_text` (API turns, background API runs, a paused call's
   answer) and by `agent/cli/loop.CliLoop._tool` (interactive and background CLI). `REFUSED` (owner and safety rules),
   `NOT_MADE` (held back by the harness), everything else "failed" with the harness's words of what to do instead (no code

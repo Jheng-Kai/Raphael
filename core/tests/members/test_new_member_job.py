@@ -53,14 +53,13 @@ async def test_chores_ask_one_outcome_question_then_save_the_agreed_goal(setup, 
     assert team.members.store.member(new["id"]).instructions == "讓重要客戶的問題在當天得到回覆"
 
 
-async def test_member_shared_contract_requires_named_account_disambiguation(setup, client):
+async def test_members_receive_account_disambiguation_with_the_connection_tool(setup, client):
     rig, team = setup
     new = await made(rig, name="Mia", role="Inbox colleague", instructions="Keep important customer mail answered today")
     client.chats = [live_said("要使用工作信箱還是私人信箱？")]
     await typed(rig, "整理我的信件", new["id"])
-    prompt = client.chat_calls[0]["messages"][0]["content"]
-    assert "When a toolkit has multiple active accounts, set account on each tools item" in prompt
-    assert "If the intended account is unclear, ask which account before executing a tool." in prompt
+    tools = {t["function"]["name"]: t["function"]["description"] for t in client.chat_calls[0]["tools"]}
+    assert "If several accounts fit, ask which unless the owner named one or requested all" in tools["connections_list"]
     assert not team.background.submitted
 
 
@@ -79,7 +78,9 @@ async def test_the_owners_answer_becomes_its_job_and_the_next_turn_runs_on_it(se
                     live_said("好，我負責每天整理未讀信件。")]
     await typed(rig, "幫我每天整理未讀信件，重要的先問我", new["id"])
     prompt = client.chat_calls[0]["messages"][0]["content"]
-    assert "set_my_job" in prompt and "have no job yet" in prompt
+    assert "have no job yet" in prompt and "set_my_job" not in prompt
+    tools = {item["function"]["name"]: item["function"]["description"] for item in client.chat_calls[0]["tools"]}
+    assert "concrete outcome" in tools["set_my_job"] and "only chores" in tools["set_my_job"]
     assert "<new_member_step>" in client.chat_calls[0]["messages"][-1]["content"]
     saved = team.members.store.member(new["id"])
     assert (saved.role, saved.instructions) == ("信件管家", "每天整理未讀信件，重要的先問我。")

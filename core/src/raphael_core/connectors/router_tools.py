@@ -12,9 +12,17 @@ _DRAFT = "http://json-schema.org/draft-07/schema#"
 _COUNTS = ("minItems", "maxItems", "minLength", "maxLength", "minimum", "maximum")
 _TEXT = {"type": "string"}
 
+_PINNED_DESCRIPTIONS = {
+    "COMPOSIO_SEARCH_TOOLS": "Find the tools of the connected apps that fit a task. Call this first: it returns tool slugs and what each takes.",
+    "COMPOSIO_GET_TOOL_SCHEMAS": "Get the full inputs of tools a search found, by their slugs.",
+    META_EXECUTE: "Run tools a search found, each with its slug and its arguments, in one call.",
+}
+
 SHIPPED: dict[str, tuple[str, dict[str, Any]]] = {
     "COMPOSIO_SEARCH_TOOLS": (
-        "Find the tools of the connected apps that fit a task. Call this first: it returns tool slugs and what each takes.",
+        "Discover enabled connected-app tools first: searching alone does not read mail or perform an action. "
+        "Use the returned slug and input schema with COMPOSIO_MULTI_EXECUTE_TOOL even if the slug is not listed "
+        "separately. Report a discovery or execution failure as such.",
         {"$schema": _DRAFT, "type": "object", "additionalProperties": False, "required": ["queries"], "properties": {
             "queries": {"type": "array", "items": {
                 "type": "object", "additionalProperties": False, "required": ["use_case"],
@@ -25,7 +33,8 @@ SHIPPED: dict[str, tuple[str, dict[str, Any]]] = {
             "search_strategy": {"type": "string", "enum": ["auto", "tool_search"], "default": "auto"}}},
     ),
     "COMPOSIO_GET_TOOL_SCHEMAS": (
-        "Get the full inputs of tools a search found, by their slugs.",
+        "Get the full input schema by tool slug when COMPOSIO_SEARCH_TOOLS omits details. "
+        "Pass matching arguments to COMPOSIO_MULTI_EXECUTE_TOOL.",
         {"$schema": _DRAFT, "type": "object", "additionalProperties": False, "required": ["tool_slugs"], "properties": {
             "tool_slugs": {"type": "array", "items": _TEXT},
             "include": {"type": "array", "items": {"type": "string", "enum": ["input_schema", "output_schema"]},
@@ -33,7 +42,12 @@ SHIPPED: dict[str, tuple[str, dict[str, Any]]] = {
             "session_id": _TEXT}},
     ),
     META_EXECUTE: (
-        "Run tools a search found, each with its slug and its arguments, in one call.",
+        "Run enabled slugs from COMPOSIO_SEARCH_TOOLS in tools, each with tool_slug and an arguments object matching "
+        "its input schema. When a toolkit has multiple active accounts, put account beside tool_slug on each item: match display names "
+        "to IDs or aliases from connections_list or this tool. Ask which if unclear. For both mailboxes send one item "
+        'per account; keep Gmail user_id as "me" and name the affected account on failure. Use current_step or session_id '
+        "only if discovery supplied it and it is needed. Omit sync_response_to_workbench (false; workbench disabled). "
+        "Read-only slugs need no extra permission card; writes retain owner approval and disabled slugs cannot run.",
         {"$schema": _DRAFT, "type": "object", "additionalProperties": False, "required": ["tools"], "properties": {
             "tools": {"type": "array", "items": {
                 "type": "object", "additionalProperties": False, "required": ["tool_slug", "arguments"],
@@ -73,7 +87,7 @@ def _normal(raw: dict[str, Any]) -> dict[str, Any] | None:
     if not _within(plain, entry[1]):
         return None
     hints = {key: value for key, value in (("readOnlyHint", read_only), ("destructiveHint", destructive)) if isinstance(value, bool)}
-    return {"name": name, "description": entry[0], "inputSchema": plain, "annotations": hints}
+    return {"name": name, "description": _PINNED_DESCRIPTIONS[name], "inputSchema": plain, "annotations": hints}
 
 
 def shipped(raw: dict[str, Any]) -> dict[str, Any]:

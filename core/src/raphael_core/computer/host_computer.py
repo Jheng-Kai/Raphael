@@ -152,8 +152,8 @@ class HostComputerTools:
             }}
         self.definitions.update({
             "browser_open": {**open_definition, "description": "Open an HTTP or HTTPS URL in your own background Chrome tab. "
-                             "The Computer panel shows it only to an owner who asked to see a page; answer in your reply. "
-                             "Check browser_tabs first. Use new_tab to keep the current page. " + HOST_CONTRACT},
+                             "Always answer in your reply. Only when the owner asked to see a page, open it for them. "
+                             "Check browser_tabs first. Reject non-essential cookies. An expressly requested consent step already has the owner's yes. Use new_tab to keep the current page. " + HOST_CONTRACT},
             "browser_tabs": {"description": "List your Chrome tabs across turns and tasks, including tabs the owner opened "
                              "and popups. Check before opening a duplicate. The shown tab is the default. Pass show or close "
                              "with a listed tab_id to select or close it.", "parameters": {
@@ -621,8 +621,8 @@ class HostComputerTools:
 
 DEFINITION_WORDS = {
     "read_file": "Read a file. Relative paths start in your work folder; team:/ selects the team folder. Read before overwriting.",
-    "write_file": "Write a file in your work folder. Other writes require approval.",
-    "edit_file": "Edit a file you read in this turn. Relative paths start in your work folder; team:/ selects the team folder.",
+    "write_file": "Write a file in your work folder. Other writes require approval." + work_area.TEAM_FILE_GUIDANCE,
+    "edit_file": "Edit a file you read in this turn. Relative paths start in your work folder; team:/ selects the team folder." + work_area.TEAM_FILE_GUIDANCE,
     "glob": "List files under a folder by glob pattern. The default is your work folder; team:/ selects the team folder.",
     "grep": "Search files by regular expression. The default is your work folder; team:/ selects the team folder.",
 }

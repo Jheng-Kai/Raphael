@@ -27,8 +27,12 @@ def test_every_worker_persona_can_discover_apps_and_wait_for_owner_sign_in(membe
     from raphael_core.agent.persona import worker_system_prompt, member_worker_system_prompt
     prompt = (member_worker_system_prompt(name="Reviewer", role="Review", instructions="Review reports",
               model_calls=100, tool_calls=100) if member else worker_system_prompt(model_calls=100, tool_calls=100))
-    assert "find_app" in prompt and "connect_app" in prompt and "ask_owner" in prompt
-    assert "Only the owner signs in, even in full-permission mode" in prompt
+    from raphael_core.agent.speaker import Speaker
+
+    offered = take_snapshot(None, speaker=Speaker(id=int(member))).catalog()
+    assert {"find_app", "connect_app", "ask_owner"} <= offered.keys()
+    assert "connect_app" in offered["find_app"]["function"]["description"]
+    assert "Only the owner signs in, even in full-permission mode" in offered["connect_app"]["function"]["description"]
     assert "You cannot ask the user anything" not in prompt
 
 

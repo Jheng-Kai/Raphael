@@ -77,18 +77,11 @@ def installs_software(command):
     return bool(_INSTALL.search(command))
 
 EXEC_DESCRIPTION = (
-    "Run a hidden command on the owner's Windows PC for CPU, memory, disk, processes, network, files and logs; outside "
-    "a quick question one that opens a program, a page or a file on its screen is refused. For Raphael itself use "
-    "self_check first. Approval is required; 600 s default, up to 3600 s. No interactive apps. Long claude -p or codex exec "
-    "work uses background; it spends the owner's subscription."
+    ("Run hidden zsh on the owner's Mac" if sys.platform == "darwin" else "Run a hidden command on the owner's Windows PC")
+    + " first for CPU, memory, disks, processes, network, files, apps and logs. For Raphael use self_check first. "
+    "Approval is required. If off, the owner can ask to enable commands. No interactive apps or visible launches outside quick questions. "
+    "600 s default, 3600 max. Long claude -p or codex exec: use background; bills the owner's plan."
 )
-if sys.platform == "darwin":
-    EXEC_DESCRIPTION = (
-        "Run one hidden zsh command on the owner's Mac for CPU, memory, disk, processes, network, files and logs; outside "
-        "a quick question one that opens an app, a page or a file on its screen is refused. For Raphael itself use "
-        "self_check first. Approval is required; 600 s default, up to 3600 s. No interactive apps. Long claude -p or codex "
-        "exec work uses background; it spends the owner's subscription."
-    )
 EXEC_SCHEMA = {"type": "object", "properties": {
     "command": {"type": "string", "minLength": 1, "maxLength": 16000},
     "cwd": {"type": "string", "minLength": 1, "description": "Working folder; defaults to the owner's home."},

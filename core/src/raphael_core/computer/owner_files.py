@@ -71,7 +71,7 @@ DEFINITIONS = {
         "description": f"Write a whole file on {WHERE}, as Claude Code's Write, only inside the folders the owner lets "
                        "members write to (owner_context lists them); missing folders are made. A file that exists must "
                        "have been read with read_file first, and is refused if it changed since. Prefer edit_file for part "
-                       "of a file.",
+                       "of a file." + work_area.TEAM_FILE_GUIDANCE,
         "parameters": {"type": "object", "properties": {
             "path": {"type": "string", "minLength": 1, "maxLength": 4096},
             "content": {"type": "string"}},
@@ -80,7 +80,7 @@ DEFINITIONS = {
         "description": f"Replace exact text in a file on {WHERE}, as Claude Code's Edit, only inside the folders the owner "
                        "lets members write to. old_string must match the file exactly and appear once, unless replace_all "
                        "changes every occurrence. The file must have been read with read_file first, and the edit is "
-                       "refused if it changed since.",
+                       "refused if it changed since." + work_area.TEAM_FILE_GUIDANCE,
         "parameters": {"type": "object", "properties": {
             "path": {"type": "string", "minLength": 1, "maxLength": 4096},
             "old_string": {"type": "string"},

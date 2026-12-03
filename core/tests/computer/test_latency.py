@@ -315,9 +315,10 @@ async def test_timeout_or_cancel_closes_owned_bridge_and_releases_waiters(deskto
     assert target.physical not in vm.running and not bridge.lock.locked() and not bridge.pending and bridge.process is None
 
 
-def test_member_persona_explains_first_turn_tools_and_targeted_reads():
-    from raphael_core.agent.persona import _SHARED_CONTRACT
-    assert "browser_open(url)" in _SHARED_CONTRACT
-    assert "Computer tools exist from turn one" in _SHARED_CONTRACT
-    assert "max_elements 200" in _SHARED_CONTRACT
-    assert "before input" in _SHARED_CONTRACT
+def test_computer_tools_explain_first_turn_access_and_targeted_reads():
+    from raphael_core.computer.vm_catalog import DRIVER_TOOLS
+    from raphael_core.computer.vm_tools import BROWSER_OPEN
+
+    assert "url" in BROWSER_OPEN["parameters"]["required"] and "From turn one" in BROWSER_OPEN["description"]
+    assert "max_elements 200" in DRIVER_TOOLS["get_window_state"]
+    assert "before input" in DRIVER_TOOLS["get_desktop_state"]

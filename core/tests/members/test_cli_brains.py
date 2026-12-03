@@ -728,7 +728,7 @@ for line in sys.stdin:
     assert "Japanese" in first["user"] and "Korean" not in first["user"]
     assert "Korean" in second["user"] and "The owner studies Japanese" not in second["user"] and "The owner is called Sam" in second["user"]
     assert "/100,000 chars" in second["user"]
-    assert "memory_update" in start["system"] and "The owner studies" not in start["system"]
+    assert "You have a lasting memory" in start["system"] and "The owner studies" not in start["system"]
 
 
 @pytest.mark.parametrize("stop", ["cancel", "expired", "deadline"])
