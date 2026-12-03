@@ -270,7 +270,7 @@ test("the app's own commands come first, a member's command of the same name giv
   menu.destroy();
 });
 
-test("/compact chosen from the menu runs at once on an empty draft, and beside the owner's words only goes into the draft", async () => {
+test("/compact chosen from the menu runs at once on an empty draft, and beside other words only goes into the draft", async () => {
   const input = document.createElement('textarea'); document.body.append(input); input.focus();
   const ran: string[] = [];
   const menu = mountSlashMenu(input, { memberId: () => 7, appCommand: command => ran.push(command) });
