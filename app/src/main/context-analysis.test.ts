@@ -2,61 +2,90 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { contextAnalysisHTML, contextShares, contextWaitHTML } from "./context-analysis";
 import { setLocale } from "./i18n";
+import { readingAt } from "./usage-analysis";
 import type { ContextRequest } from "./usage-analytics-types";
 
 afterEach(() => { document.body.replaceChildren(); setLocale("zh-TW"); });
 
+const AT = Date.UTC(2026, 11, 3, 4, 5);
 const REQUEST: ContextRequest = {
-  at_ms: Date.UTC(2026, 11, 3, 4, 5), model: "cli:claude:claude-opus-5-5", turn_id: 4, prompt: 60000, used: 62000, window: 200000,
-  input: 5000, cache_read: 54000, cache_write: 1000, cache_write_long: 0, output: 2000, reasoning: 300, summarize_at: 24000,
+  at_ms: AT, model: "cli:claude:claude-opus-5-5", turn_id: 4, prompt: 60000, used: 62000,
+  window: 200000, window_default: false, reply_reserve: 8192, limit_share: 0.75, limit: 143856, conversation_limit: null,
+  input: 5000, cache_read: 54000, cache_write: 1000, cache_write_long: 0, output: 2000, reasoning: 300,
   makeup: { estimated: true, system: 9000, tools: { builtin: 12000, connected: 3000 }, skills: 0, memory: 800, messages: 30000,
     tool_results: { other: 1200, web_search: 4000, vm_exec: 0 }, harness: 0 },
+  history: [{ at_ms: AT - 120000, turn_id: 3, used: 20000, cache_read: 0 }, { at_ms: AT - 60000, turn_id: 3, used: 41000, cache_read: 19000 },
+    { at_ms: AT, turn_id: 4, used: 62000, cache_read: 54000 }],
 };
-const draw = (r: ContextRequest, toolsOpen = false): HTMLElement => {
+const OVER: ContextRequest = {
+  ...REQUEST, model: "vendor/model", used: 120000, prompt: 118000, window: 128000, window_default: true, limit: 89856,
+  conversation_limit: 24000, makeup: { messages: 118000 }, history: [],
+};
+const draw = (r: ContextRequest): HTMLElement => {
   const host = document.createElement("div");
-  host.innerHTML = contextAnalysisHTML(r, { model: (ref) => (ref === "cli:claude:claude-opus-5-5" ? "Claude Opus 5.5" : ref), toolsOpen });
+  host.innerHTML = contextAnalysisHTML(r, { model: (ref) => (ref === "cli:claude:claude-opus-5-5" ? "Claude Opus 5.5" : ref) });
   document.body.append(host);
   return host;
 };
 const cells = (root: ParentNode, selector: string): string[][] =>
-  [...root.querySelectorAll(selector)].map((row) => [...row.children].filter((cell) => cell.tagName !== "I" && cell.tagName !== "UL").map((cell) => cell.textContent ?? ""));
+  [...root.querySelectorAll(selector)].map((row) => [...row.children].filter((cell) => cell.tagName !== "I").map((cell) => cell.textContent ?? ""));
+const lines = (root: ParentNode, selector: string): string[] => [...root.querySelectorAll(selector)].map((line) => line.textContent ?? "");
 
 describe("what a conversation's context holds", () => {
-  test("each part of the last request with the reply in the conversation, tool results summed with each tool inside, what the parts leave out as 未細分, and nothing empty", () => {
-    expect(contextShares(REQUEST).map((share) => [share.key, share.name, share.tokens, share.items.map((item) => [item.name, item.tokens])])).toEqual([
-      ["messages", "對話內容", 32000, []], ["tool_results", "工具結果", 5200, [["web_search", 4000], ["其他", 1200]]],
-      ["system", "系統提示", 9000, []], ["builtin", "內建工具定義", 12000, []], ["connected", "連接的工具定義", 3000, []],
-      ["memory", "記憶", 800, []],
+  test("each part of the last request with the reply in the conversation, every tool's results as one 工具結果 part, what the parts leave out as 未細分, and nothing empty", () => {
+    expect(contextShares(REQUEST).map((share) => [share.key, share.name, share.tokens])).toEqual([
+      ["messages", "對話內容", 32000], ["tool_results", "工具結果", 5200], ["system", "系統提示", 9000],
+      ["builtin", "內建工具定義", 12000], ["connected", "連接的工具定義", 3000], ["memory", "記憶", 800],
     ]);
     expect(contextShares({ ...REQUEST, makeup: { system: 1000, messages: 9000 } }).map((share) => [share.key, share.tokens]))
       .toEqual([["messages", 11000], ["system", 1000], ["unknown", 50000]]);
     expect(contextShares({ ...REQUEST, makeup: null }).map((share) => [share.key, share.tokens])).toEqual([["messages", 2000], ["unknown", 60000]]);
   });
 
-  test("the share of the window and the tokens over it, the model and the time, a coloured bar with the summary mark, and a row per part with its tokens and share of the window, then the free space", () => {
+  test("the share of the app's own limit, the model and the time, a bar and a row per part against the limit, the free space, and where the limit comes from", () => {
     const view = draw(REQUEST);
-    expect(view.querySelector(".cx-sum")!.textContent).toBe("31%已用 6.2萬 / 20萬 tokens");
+    expect(view.querySelector("[data-k=cx-context] .cx-sum")!.textContent).toBe("43%已用 6.2萬，上限 14.4萬 tokens");
     expect(view.querySelector(".cx-meta")!.textContent).toMatch(/^Claude Opus 5\.5 · /);
     expect([...view.querySelectorAll<HTMLElement>("[data-k=cx-context] .cx-bar > i")].map((part) => [part.dataset.c, part.style.width])).toEqual([
-      ["messages", "16.00%"], ["tool_results", "2.60%"], ["system", "4.50%"], ["builtin", "6.00%"], ["connected", "1.50%"], ["memory", "0.40%"],
+      ["messages", "22.24%"], ["tool_results", "3.61%"], ["system", "6.26%"], ["builtin", "8.34%"], ["connected", "2.09%"], ["memory", "0.56%"],
     ]);
-    expect(view.querySelector<HTMLElement>(".cx-mark")!.style.left).toBe("12.00%");
-    expect(view.querySelector(".cx-note")!.textContent).toBe("超過 2.4萬 tokens 時，較早的對話會整理成摘要");
+    expect(view.querySelector(".cx-mark")).toBeNull();
     expect(cells(view, "[data-k=cx-context] .cx-rows > li")).toEqual([
-      ["對話內容", "32,000", "16%"], ["工具結果", "5,200", "2.6%"], ["系統提示", "9,000", "4.5%"],
-      ["內建工具定義", "12,000", "6%"], ["連接的工具定義", "3,000", "1.5%"], ["記憶", "800", "0.4%"], ["剩餘空間", "138,000", "69%"],
+      ["對話內容", "32,000", "22.2%"], ["工具結果", "5,200", "3.6%"], ["系統提示", "9,000", "6.3%"],
+      ["內建工具定義", "12,000", "8.3%"], ["連接的工具定義", "3,000", "2.1%"], ["記憶", "800", "0.6%"], ["剩餘空間", "81,856", "56.9%"],
+    ]);
+    expect(lines(view, "[data-k=cx-context] .cx-why > li")).toEqual([
+      "模型視窗 20萬", "上限是視窗扣掉回覆保留 8192 後的 75%", "到了上限，下一輪會換新的 CLI session；同一輪裡不檢查，可能超過",
     ]);
     expect(view.querySelector("[data-k=cx-context] .cx-card > .cx-note:last-child")!.textContent).toBe("各部分是估計值，加起來等於這次請求的提示");
   });
 
-  test("工具結果 opens the tokens of each tool and closes again, saying which with aria-expanded", () => {
-    const closed = draw(REQUEST);
-    const button = closed.querySelector<HTMLButtonElement>("[data-det=cx-tools]")!;
-    expect([button.textContent, button.getAttribute("aria-expanded"), button.hasAttribute("aria-controls"), closed.querySelector(".cx-items")]).toEqual(["工具結果", "false", false, null]);
-    const open = draw(REQUEST, true);
-    expect(open.querySelector("[data-det=cx-tools]")!.getAttribute("aria-expanded")).toBe("true");
-    expect(open.querySelector("[data-det=cx-tools]")!.getAttribute("aria-controls")).toBe("cx-tools");
-    expect(cells(open, "#cx-tools > li")).toEqual([["web_search", "4,000", "2%"], ["其他", "1,200", "0.6%"]]);
+  test("a request over the limit reads past 100%, marks the limit on the bar, leaves no free space, and an API model says it folds there and where the conversation is summarized", () => {
+    const view = draw(OVER);
+    expect(view.querySelector("[data-k=cx-context] .cx-sum")!.textContent).toBe("134%已用 12萬，上限 9萬 tokens");
+    expect(view.querySelector<HTMLElement>(".cx-mark")!.style.left).toBe("74.88%");
+    expect(view.querySelector("[data-k=cx-context] .cx-note")!.textContent).toBe("上限 9萬 tokens");
+    expect(view.querySelector('[data-c="free"]')).toBeNull();
+    expect(lines(view, "[data-k=cx-context] .cx-why > li")).toEqual([
+      "模型視窗 12.8萬（預設值：這個模型沒有回報視窗）", "上限是視窗扣掉回覆保留 8192 後的 75%",
+      "到了上限，這一輪會把較早的步驟整理成摘要，並縮短舊的工具結果", "對話紀錄超過 2.4萬 tokens 時，較早的對話會整理成摘要",
+    ]);
+    expect(view.querySelector("[data-k=cx-trend]")).toBeNull();
+  });
+
+  test("the trend draws each request's context, its cache read and the limit, and a reading names each line by its legend", () => {
+    const view = draw(REQUEST);
+    const trend = view.querySelector("[data-k=cx-trend]")!;
+    expect(trend.querySelector(".mb-dh")!.textContent).toBe("上下文走勢");
+    expect(trend.querySelector(".cx-sum")!.textContent).toBe("最近 3 次請求，最高 6.2萬 tokens");
+    expect([...trend.querySelectorAll("polyline")].map((line) => line.getAttribute("data-s"))).toEqual(["limit", "3", "1"]);
+    expect(cells(trend, ".ua-legend > li")).toEqual([["上下文", "6.2萬"], ["快取讀取", "5.4萬"], ["上限", "14.4萬"]]);
+    const chart = trend.querySelector<HTMLElement>("[data-ua-read=lines]")!;
+    expect(chart.getAttribute("aria-label")).toBe("每次請求用掉的上下文");
+    expect(readingAt(chart, 1)!.rows.map((row) => [row.slot, row.name, row.value])).toEqual([
+      ["1", "上下文", "41,000 · 29%"], ["3", "快取讀取", "19,000 · 46%"], ["limit", "上限", "143,856"],
+    ]);
+    expect(readingAt(chart, 3)).toBeNull();
   });
 
   test("the request's cache hit with a bar of the prompt by cache, and its tokens with each prompt part's share", () => {
@@ -72,23 +101,14 @@ describe("what a conversation's context holds", () => {
     ]);
   });
 
-  test("without a known window it says the tokens alone, with no free space and no summary mark", () => {
-    const view = draw({ ...REQUEST, window: null, summarize_at: null, makeup: { messages: 60000 } });
-    expect(view.querySelector(".cx-sum")!.textContent).toBe("6.2萬 tokens");
-    expect(view.querySelector(".cx-mark")).toBeNull();
-    expect(view.querySelector('[data-c="free"]')).toBeNull();
-    expect(cells(view, "[data-k=cx-context] .cx-rows > li")).toEqual([["對話內容", "62,000", "100%"]]);
-    expect(view.querySelector("[data-k=cx-context] .cx-card > .cx-note")).toBeNull();
-  });
-
-  test("a reading under way waits quietly and a conversation with no request says so in one line", () => {
+  test("a reading under way waits quietly, a conversation with no request says so in one line, and another language reads the same", () => {
     const host = document.createElement("div");
     host.innerHTML = contextWaitHTML(undefined);
     expect(host.querySelector(".spin[role=status]")).not.toBeNull();
     host.innerHTML = contextWaitHTML(null);
     expect(host.querySelector(".mp-empty")!.textContent).toBe("這段對話還沒有請求紀錄");
     setLocale("en");
-    host.innerHTML = contextAnalysisHTML(REQUEST, { model: () => "Claude Opus 5.5", toolsOpen: false });
-    expect(host.querySelector(".cx-sum")!.textContent).toBe("31%62K / 200K tokens used");
+    host.innerHTML = contextAnalysisHTML(REQUEST, { model: () => "Claude Opus 5.5" });
+    expect(host.querySelector(".cx-sum")!.textContent).toBe("43%62K used of the 143.9K-token limit");
   });
 });

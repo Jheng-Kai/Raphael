@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { setLocale } from "./i18n";
-import { bindUsageReadings, createUsageAnalysis, dayAt, readingAt, scaleTop, seriesLabel, usageAnalysisHTML, type UsageAnalysisView } from "./usage-analysis";
+import { bindUsageReadings, createUsageAnalysis, dayAt, readingAt, scaleTop, seriesLabel, sliceAt, usageAnalysisHTML, type UsageAnalysisView } from "./usage-analysis";
 import type { SpendByPart, UsageAnalytics, UsageBreakdown } from "./usage-analytics-types";
 
 afterEach(() => { document.body.replaceChildren(); setLocale("zh-TW"); });
@@ -279,25 +279,68 @@ describe("花費去向", () => {
     part("tool_results", "file_read", 0, 0),
   ] };
 
-  test("a row per part in words with its tokens and cost, the costliest first, ten rows and then 其他 for the rest", () => {
-    const host = draw({ parts: PARTS });
-    expect(host.querySelector("[data-ua-section=parts] h2")!.textContent).toBe("花費去向");
-    expect(texts(host, ".ua-parts thead th")).toEqual(["部分", "Tokens", "花費"]);
-    expect([...host.querySelectorAll(".ua-parts tbody tr")].map((row) => texts(row, "th, td"))).toEqual([
-      ["對話內容", "120,000", "US$0.60"], ["工具結果：web_search", "40,000", "US$0.20"], ["系統提示", "30,000", "US$0.15"],
-      ["內建工具定義", "20,000", "US$0.10"], ["連接的工具定義", "8,000", "US$0.04"], ["輸出", "2,000", "US$0.03"],
-      ["技能", "1,500", "US$0.02"], ["記憶", "1,200", "US$0.01"], ["CLI 自帶內容", "900", "US$0.01"],
-      ["工具結果：其他", "800", "US$0.0080"], ["其他", "1,300", "US$0.01"],
-    ]);
-    expect(host.querySelector("[data-ua-section=parts] .ua-note")).toBeNull();
+  const NAMES = ["對話內容", "工具結果：web_search", "系統提示", "內建工具定義", "連接的工具定義", "輸出", "技能", "其他"];
+
+  test("a ring of where the tokens went, the largest part first, seven parts and then 其他, names alone beside it and the total in the middle", () => {
+    const host = draw({ parts: { ...PARTS, parts: [...PARTS.parts].reverse() } });
+    const section = host.querySelector("[data-ua-section=parts]")!;
+    expect(section.querySelector("h2")!.textContent).toBe("花費去向");
+    const box = section.querySelector<HTMLElement>(".ua-donut-box")!;
+    expect([box.dataset.uaRead, box.getAttribute("role"), box.getAttribute("aria-label"), box.getAttribute("tabindex")]).toEqual(["parts", "img", "各部分的 tokens 比例", "0"]);
+    const slices = [...section.querySelectorAll(".ua-slice")];
+    expect(slices.map((slice) => slice.getAttribute("data-s"))).toEqual(["1", "2", "3", "4", "5", "6", "7", "other"]);
+    expect(slices.map((slice) => slice.getAttribute("data-name"))).toEqual(NAMES);
+    expect([slices[0].getAttribute("data-from"), slices[0].getAttribute("data-to"), slices[7].getAttribute("data-to")]).toEqual(["0.00000", "0.53168", "1.00000"]);
+    expect(texts(section, ".ua-donut-legend .ua-lname")).toEqual(NAMES);
+    expect(section.querySelector(".ua-donut-legend strong, table")).toBeNull();
+    expect(texts(section, ".ua-donut-mid > *")).toEqual(["22.6萬", "Tokens"]);
+    expect(section.querySelector(".ua-note")).toBeNull();
   });
 
-  test("a period that began before requests were recorded part by part says from when they were, over the same table", () => {
+  test("the pointer on a slice or its name lights it and says its share, tokens and cost, the hole says nothing, and the keys walk the slices", () => {
+    const host = draw({ parts: PARTS });
+    bindUsageReadings(host);
+    const box = host.querySelector<HTMLElement>(".ua-donut-box")!;
+    const ring = box.querySelector("svg")!;
+    ring.getBoundingClientRect = () => ({ left: 100, top: 300, width: 168, height: 168, right: 268, bottom: 468, x: 100, y: 300, toJSON: () => ({}) }) as DOMRect;
+    const at = (node: Element, x: number, y: number): void => { node.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y })); };
+    const tip = host.querySelector<HTMLElement>(".ua-tip")!;
+    const said = (): string[][] => [[tip.querySelector(".ua-tip-day > i")?.getAttribute("data-s") ?? "", ...texts(tip, ".ua-tip-day > span, .ua-tip-day > strong")],
+      ...[...tip.querySelectorAll("li")].map((row) => [row.querySelector("i") ? "dot" : "", ...texts(row, "span, strong")])];
+    at(box.querySelector(".ua-slice")!, 246, 384);
+    expect(tip.hidden).toBe(false);
+    expect(said()).toEqual([["1", "對話內容", "53.2%"], ["", "Tokens", "120,000"], ["", "花費", "US$0.60"]]);
+    expect([box.classList.contains("is-reading"), [...box.querySelectorAll(".is-on")].map((on) => on.getAttribute("data-s"))]).toEqual([true, ["1", "1"]]);
+    at(box.querySelector(".ua-slice")!, 122, 384);
+    expect(said()[0]).toEqual(["3", "系統提示", "13.3%"]);
+    at(ring, 184, 384);
+    expect([tip.hidden, box.querySelector(".is-on")]).toEqual([true, null]);
+    at(box.querySelector('li[data-i="7"] .ua-lname')!, 400, 384);
+    expect(said()).toEqual([["other", "其他", "1.9%"], ["", "Tokens", "4,200"], ["", "花費", "US$0.04"]]);
+    const matches = box.matches.bind(box);
+    box.matches = ((selector: string) => selector === ":focus-visible" || matches(selector)) as typeof box.matches;
+    box.focus();
+    expect(said()[0]).toEqual(["1", "對話內容", "53.2%"]);
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(said()[0]).toEqual(["2", "工具結果：web_search", "17.7%"]);
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    expect(said()[0][1]).toBe("其他");
+    box.blur();
+    expect(tip.hidden).toBe(true);
+  });
+
+  test("the slice under a point is found by its angle from the top, clockwise, only on the ring", () => {
+    const ends = [0.5, 0.75, 1];
+    expect([sliceAt(0, -52, 140, ends), sliceAt(52, 0, 140, ends), sliceAt(0, 52, 140, ends), sliceAt(-52, 0, 140, ends), sliceAt(-1, -52, 140, ends)]).toEqual([0, 0, 1, 2, 2]);
+    expect([sliceAt(0, 0, 140, ends), sliceAt(0, -80, 140, ends), sliceAt(0, -104, 280, ends), sliceAt(0, -52, 0, ends)]).toEqual([-1, -1, 0, -1]);
+  });
+
+  test("a period that began before requests were recorded part by part says from when they were, over the same ring", () => {
     const since = new Date(2026, 11, 2, 20, 26).getTime();
     const host = draw({ parts: { ...PARTS, since_ms: since } });
     const when = new Intl.DateTimeFormat("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(since);
     expect(texts(host, "[data-ua-section=parts] .ua-note")).toEqual([`從 ${when} 起才逐項記錄，更早的請求不列入`]);
-    expect(host.querySelectorAll(".ua-parts tbody tr")).toHaveLength(11);
+    expect(host.querySelectorAll(".ua-slice")).toHaveLength(8);
   });
 
   test("nothing spent, a reading still out and one that failed each say so in one quiet line, and with no reader of parts there is no section", () => {

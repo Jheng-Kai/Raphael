@@ -378,9 +378,11 @@ describe("the computer lives in its own tab only", () => {
 describe("分析, a test build's fourth tab", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
   const REQUEST: ContextRequest = {
-    at_ms: 1, model: "openai/gpt-6-luna", turn_id: 4, prompt: 60000, used: 62000, window: 200000, summarize_at: 24000,
+    at_ms: 1, model: "openai/gpt-6-luna", turn_id: 4, prompt: 60000, used: 62000,
+    window: 200000, window_default: false, reply_reserve: 8192, limit_share: 0.75, limit: 143856, conversation_limit: 24000,
     input: 5000, cache_read: 54000, cache_write: 1000, cache_write_long: 0, output: 2000, reasoning: 300,
     makeup: { estimated: true, system: 9000, tools: { builtin: 12000, connected: 3000 }, memory: 800, messages: 30000, tool_results: { web_search: 4000 } },
+    history: [{ at_ms: 0, turn_id: 3, used: 30000, cache_read: 0 }, { at_ms: 1, turn_id: 4, used: 62000, cache_read: 54000 }],
   };
   const tabIds = (panel: ReturnType<typeof mount>): (string | undefined)[] => [...panel.el.querySelectorAll<HTMLElement>('[data-det="tab"]')].map(tab => tab.dataset.tab);
   const sectionShape = (panel: ReturnType<typeof mount>): string[] =>
@@ -403,7 +405,7 @@ describe("分析, a test build's fourth tab", () => {
     expect(selected().dataset.tab).toBe('analysis');
   });
 
-  test("分析 draws the context the conversation's meter read: a wait, then none, then the reading, each a label over a card", async () => {
+  test("分析 draws the context of the open conversation's last request: a wait, then none, then the reading, each a label over a card", async () => {
     vi.stubEnv("TAURI_ENV_DEBUG", "true");
     let reading: ContextRequest | null | undefined;
     const panel = mount(); await flush();
@@ -413,23 +415,30 @@ describe("分析, a test build's fourth tab", () => {
     reading = null; panel.refreshContext();
     expect(panel.el.querySelector('.mb-tab-body .mp-empty')!.textContent).toBe('這段對話還沒有請求紀錄');
     reading = REQUEST; panel.refreshContext();
-    expect(panel.el.querySelector('.cx-sum')!.textContent).toBe('31%已用 6.2萬 / 20萬 tokens');
-    expect([...panel.el.querySelectorAll('.mb-tab-body .mb-dh')].map(head => head.textContent)).toEqual(['上下文', '這次請求']);
-    expect(sectionShape(panel)).toEqual(['label+card', 'label+card']);
+    expect(panel.el.querySelector('.cx-sum')!.textContent).toBe('43%已用 6.2萬，上限 14.4萬 tokens');
+    expect([...panel.el.querySelectorAll('.mb-tab-body .mb-dh')].map(head => head.textContent)).toEqual(['上下文', '上下文走勢', '這次請求']);
+    expect(sectionShape(panel)).toEqual(['label+card', 'label+card', 'label+card']);
+    expect(panel.el.querySelector('[data-det="cx-tools"], .cx-items')).toBeNull();
     expect(api.core.mock.calls.filter(([method]) => method === 'members.library')).toHaveLength(1);
   });
 
-  test("工具結果 opens in place with the focus kept on it, and another member starts closed", async () => {
+  test("the trend answers the pointer with the request under it, and a release binds no reading", async () => {
     vi.stubEnv("TAURI_ENV_DEBUG", "true");
     const panel = mount(); await flush();
     host.context = () => REQUEST;
     panel.select('analysis');
-    const toggle = () => panel.el.querySelector<HTMLButtonElement>('[data-det="cx-tools"]')!;
-    toggle().focus(); toggle().click();
-    expect([toggle().getAttribute('aria-expanded'), document.activeElement === toggle()]).toEqual(['true', true]);
-    expect(panel.el.querySelector('#cx-tools')!.textContent).toContain('web_search');
-    current = 4; panel.showMember(true); await flush();
-    expect([panel.el.dataset.detailsTab, toggle().getAttribute('aria-expanded')]).toEqual(['analysis', 'false']);
+    const chart = panel.el.querySelector<HTMLElement>('[data-k="cx-read-trend"]')!;
+    chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 160, right: 300, bottom: 160, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    chart.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 0, clientY: 80 }));
+    const tip = panel.el.querySelector<HTMLElement>('.ua-tip')!;
+    expect(tip.hidden).toBe(false);
+    expect([...tip.querySelectorAll('li')].map(row => [row.getAttribute('data-s'), ...[...row.querySelectorAll('span, strong')].map(cell => cell.textContent)]))
+      .toEqual([['1', '上下文', '30,000 · 21%'], ['3', '快取讀取', '0 · 0%'], ['limit', '上限', '143,856']]);
+    expect(chart.getAttribute('aria-describedby')).toBe(tip.id);
+    document.body.innerHTML = "";
+    vi.stubEnv("TAURI_ENV_DEBUG", "");
+    const release = mount(); await flush();
+    expect(release.el.querySelector('.ua-tip')).toBeNull();
   });
 });
 

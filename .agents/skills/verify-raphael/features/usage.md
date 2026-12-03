@@ -37,11 +37,13 @@ days, and `usage.by_tool` for the same period. Five sections: 花費紀錄 (the 
 and a legend with each line's share; by purpose, model or provider in a dropdown; no 依成員, since no member is kept a day),
 誰花最多 (each one's face, replies, cost and most used model, five rows then 顯示更多, one button that then says 顯示較少 and
 folds the table back to five, the focus staying on it, `aria-expanded` true or false), 工具使用 (a line a day per kind of tool,
-with counts), 訊息 (a line a day per model or source, a segmented choice) and 花費去向 (`usage.by_tool`: each part of the
-prompts in words, 系統提示, 內建工具定義, 連接的工具定義, 技能, 記憶, 對話內容, 工具結果：<tool>, CLI 自帶內容, then 輸出 and 未細分,
-each with its tokens and cost, the costliest first, ten rows and then 其他). 花費去向 counts only from the first request
-recorded part by part (`since_ms`; older rows were whole turns with no make-up and would only fill 未細分), and a period
-that began earlier says from when in one quiet line over the table. A section with nothing in the period says so in
+with counts), 訊息 (a line a day per model or source, a segmented choice) and 花費去向 (`usage.by_tool`, a ring: each part of
+the prompts in words, 系統提示, 內建工具定義, 連接的工具定義, 技能, 記憶, 對話內容, 工具結果：<tool>, CLI 自帶內容, then 輸出 and
+未細分, a slice each by its tokens, the largest first from the top clockwise, seven slices in `--chart-1` to `--chart-7`
+and then 其他 in `--text-3`, the period's tokens in the middle and the names alone beside it; the tokens, cost and share
+are in the tip). 花費去向 counts only from the first request recorded part by part (`since_ms`; older rows were whole
+turns with no make-up and would only fill 未細分), and a period that began earlier says from when in one quiet line over
+the ring. A section with nothing in the period says so in
 one line; `__other__` reads 其他, a model as the app names models (model-picker.ts `modelDisplayName`: a subscription
 program's own list first, so `cli:claude:claude-opus-5-5` and its alias `cli:claude:opus` read Claude Opus 5.5, then the
 catalogue; an id with no name keeps its version's dot, and a dashed name such as ChatGPT's GPT-6-Luna reads GPT-6 Luna as
@@ -51,28 +53,37 @@ Each section's name stands on its card's left edge, as every Settings section's 
 h2`, no inset), and its controls (7 天 / 30 天, 分類方式, 依模型 / 依來源) start on that edge 8 px under the name. Every chart
 answers the pointer (`bindUsageReadings`): over 花費紀錄 the day's column lights (the other bars step back to 40%) and a tip of
 the app's own (`.message-tooltip.ua-tip`) beside the bar says the date, the day's total and each colour's cost that day in
-the legend's order; over 工具使用 or 訊息 a guide and a dot on each line mark the nearest day and the tip says each line's count.
-A chart reached with Tab reads its last day and the arrows, Home and End move the day (the tip is said aloud then); leaving
-the chart, a scroll or a redraw puts the tip away. Nothing animates but the bars' opacity (0.16 s).
+the legend's order; over 工具使用 or 訊息 a guide and a dot on each line mark the nearest day and the tip says each line's count;
+over 花費去向 the slice under the pointer (found by its angle from the ring's centre, `sliceAt`, so the gaps between slices
+count too) or under its name grows and lights, the others step back to 35%, and the tip beside it says the name and
+share, then its tokens and cost; the hole in the middle says nothing. A chart reached with Tab reads its last day (the
+ring its largest slice) and the arrows, Home and End move it (the tip is said aloud then); leaving the chart, a scroll or a
+redraw puts the tip away. Nothing animates but the marks' opacity and the slice's width (0.16 s). Each bound root has its
+own tip (`ua-reading-<n>`), so Settings and the member panel never share one id.
 
 **Test builds only** (R-USE-04). The analysis is for judging the harness, so a release never draws it: a test build is the
 shell built with `--debug` (owner builds, `tauri build --debug --no-bundle`), whose frontend build sees `TAURI_ENV_DEBUG`
-as `true` (`build-kind.ts` `testBuild()`, `envPrefix` in vite.config.ts); the release workflow builds without it. Besides
-分析, a test build shows the context of a member's conversation just above its composer (`context-meter.ts`, read from
-`usage.context`): one quiet line with the last request's share of the model's window, its tokens over the window and the
-share of its prompt read from the cache, and 細節, which opens what the prompt held part by part (its `makeup`) and the
-request's tokens by cache. It is read again when the conversation or its turns change; with no request yet nothing shows.
-The member panel of a test build has a fourth tab, 分析 (`context-analysis.ts`, wired in `member-details.ts`), drawn
-from the meter's own reading (`ContextMeter.current()`, `changed` redraws the panel), so nothing is read twice. It is
-shaped after Claude Code's context view: the share of the window in large type and 已用 used / window, the model and the
-time, one bar on the window coloured part by part (`--chart-1` to `--chart-8`, 未細分 in `--text-3`, the free space the
-track) with a dark mark at `summarize_at` and a line saying at how many tokens the earlier conversation is summarized,
-then a row per part with its tokens and share of the window and 剩餘空間 last. 對話內容 includes the last reply, so the
-parts add up to the meter's used. 工具結果 opens each tool's tokens in place. 這次請求 follows: the cache hit, a bar of the
-prompt by cache (read, write, one-hour write, new input) and each count. `summarize_at` (`usage.context`) is the fold
-threshold for the app's own loop (`threshold_tokens(window, memory_threshold_tokens_cap)`, compared with the
-conversation's turns) and, for a `cli:` model, the uncapped threshold at which the CLI session starts afresh with a
-summary (`agent/cli/context.py` `should_compact`, compared with the whole context).
+as `true` (`build-kind.ts` `testBuild()`, `envPrefix` in vite.config.ts); the release workflow builds without it. Nothing
+is drawn above the composer: the agent page only reads the open conversation's context (`context-reading.ts`, from
+`usage.context`), again when the conversation or its turns change, and hands it to the member panel
+(`ContextReading.current()`; `changed` redraws the panel), whose fourth tab, 分析 (`context-analysis.ts`, wired in
+`member-details.ts`), draws it. Every share is of the app's own limit, not the model's window, so the owner sees where
+the harness folds: `limit` is `threshold_tokens(window)` (worker/context.py: the window less `reply_reserve`, times 0.75,
+or 0.5 from a 512K window), the window being the one the request recorded or `DEFAULT_WINDOW` when the model reports none
+(a CLI brain that reports no window, such as Gemini's, reads 128K and a limit of about 90K). 上下文 has the share in large
+type (past 100% when a request went over, as a CLI turn can, since `should_compact` runs only at a turn's start) and 已用
+used, 上限 limit, the model and the time, one bar on the limit coloured part by part (`--chart-1` to `--chart-8`,
+未細分 in `--text-3`, the free space the track) with a dark mark at the limit when over, then a row per part with its
+tokens and share of the limit, 工具結果 as one part, 剩餘空間 last while under. 對話內容 includes the last reply, so the
+parts add up to used. Under them, where the limit comes from: the window (or the default, said so), the reserve and the
+share, what happens at the limit for the app's own loop (`ContextKeeper.fit` folds the turn's earlier steps and
+shortens old tool results) or a CLI brain (a new session at the next turn), and for the app's own loop where the
+conversation is summarized (`conversation_limit`, under `memory_threshold_tokens_cap`). 上下文走勢 follows (`history`,
+the last 200 requests): each request's context in `--chart-1`, its cache read in `--chart-3` and the limit dashed, read
+with the same tip as Settings' charts (the context with its share of the limit, the cache read with its share of that
+request). A fold shows as a drop in the context line; a first request after a change of model or effort shows as a
+cache read at 0. 這次請求 follows: the cache hit, a bar of the prompt by cache (read, write, one-hour write, new input)
+and each count, all as recorded from the provider's usage.
 The look runner draws the app as a test build (`define` in look/runner.mjs), so its 分析 scenes keep drawing 分析.
 
 A window with 10% or less left is said once (R-QUOTA-01).

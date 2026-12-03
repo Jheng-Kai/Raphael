@@ -4,11 +4,14 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..protocol import invalid_params
-from ..worker.context import threshold_tokens
+from ..worker.context import (DEFAULT_WINDOW, LARGE_WINDOW, SHARE_OF_LARGE_WINDOW, SHARE_OF_WINDOW, reply_reserve,
+                              threshold_tokens)
 from .meter import PRICE_WEIGHTS
 from .settings import DEFAULTS
 
 from .spend import _day_start_ms
+
+CONTEXT_HISTORY = 200
 
 
 def grouped(rows, days, labels=None):
@@ -76,22 +79,28 @@ class UsageAnalytics:
         conversation = params.get("conversation_id")
         if type(conversation) is not int or conversation <= 0:
             raise invalid_params("conversation_id must be a positive integer")
-        row = self.conn.execute(
+        rows = self.conn.execute(
             "SELECT created_at_ms,model,turn_id,prompt_tokens,completion_tokens,cache_read_tokens,cache_write_tokens,"
             "cache_write_long_tokens,reasoning_tokens,context_window,makeup FROM spend"
             " WHERE conversation_id=? AND purpose='agent' AND job='chat' AND grain='request' AND estimated=0"
-            " AND prompt_tokens>0 ORDER BY created_at_ms DESC, id DESC LIMIT 1", (conversation,)).fetchone()
-        if row is None:
+            " AND prompt_tokens>0 ORDER BY created_at_ms DESC, id DESC LIMIT ?", (conversation, CONTEXT_HISTORY)).fetchall()
+        if not rows:
             return {"conversation_id": conversation, "request": None}
-        at, model, turn, prompt, output, read, written, written_long, reasoning, window, makeup = row
+        at, model, turn, prompt, output, read, written, written_long, reasoning, window, makeup = rows[0]
+        size = window or DEFAULT_WINDOW
         cap = 0 if (model or "").startswith("cli:") else (
             self.settings.get("memory_threshold_tokens_cap") if self.settings is not None
             else DEFAULTS["memory_threshold_tokens_cap"])
+        limit, conversation_limit = threshold_tokens(size), threshold_tokens(size, cap)
         return {"conversation_id": conversation, "request": {
-            "at_ms": at, "model": model, "turn_id": turn, "prompt": prompt, "used": prompt + output, "window": window,
+            "at_ms": at, "model": model, "turn_id": turn, "prompt": prompt, "used": prompt + output,
+            "window": size, "window_default": not window, "reply_reserve": reply_reserve(size),
+            "limit_share": SHARE_OF_LARGE_WINDOW if size >= LARGE_WINDOW else SHARE_OF_WINDOW, "limit": limit,
+            "conversation_limit": conversation_limit if conversation_limit < limit else None,
             "input": prompt - read - written - written_long, "cache_read": read, "cache_write": written,
             "cache_write_long": written_long, "output": output, "reasoning": reasoning, "makeup": _makeup(makeup),
-            "summarize_at": threshold_tokens(window, cap) if window else None}}
+            "history": [{"at_ms": row[0], "turn_id": row[2], "used": row[3] + row[4], "cache_read": row[5]}
+                        for row in reversed(rows)]}}
 
     async def by_tool(self, params):
         zone, now, today, days, bounds = self._period(params)

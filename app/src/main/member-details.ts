@@ -23,6 +23,7 @@ import { askInChat, askPending, onAskPending } from "./chat-ask";
 import { type Messaging, type MessagingKind, chatChannelsHTML, createMemberChannel, createRaphaelChannel } from "./messaging";
 import { testBuild } from "./build-kind";
 import { contextAnalysisHTML, contextWaitHTML } from "./context-analysis";
+import { bindUsageReadings } from "./usage-analysis";
 import { modelDisplayName } from "./model-picker";
 import { knownCatalog } from "./brain-lists";
 import type { ContextRequest } from "./usage-analytics-types";
@@ -72,7 +73,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   let drawn = "";
 
   let tab: DetailsTab = "details";
-  let toolsOpen = false;
+  if (testBuild()) bindUsageReadings(el);
   let work: PanelWork | null = null, workFailed = false, workEpoch = 0;
   let libraryFilter: LibraryFilter = "all";
   async function loadWork(fromEvent = false): Promise<void> {
@@ -150,7 +151,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     const face = faceHTML(member, 64).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
     const reading = tab === "analysis" ? host.context?.() : null;
     const signature = JSON.stringify([stableMember(member), face, host.list()?.groups, routines, work, workFailed, tab, libraryFilter, getLocale(),
-      tab === "analysis" ? [reading ?? String(reading), toolsOpen] : null,
+      tab === "analysis" ? reading ?? String(reading) : null,
       tab === "details" ? channelViews(member.id).map(([kind, view]) => [kind, { ...view, token: "" }]) : null,
       (["setup-telegram", "setup-slack", "setup-discord"] as const).map((intent) => askPending(member.id, intent))]);
     if (drawn === signature) return;
@@ -180,7 +181,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     } else if (tab === 'library') {
       patchHTML(body, panelLibraryHTML(work, workFailed, Date.now(), libraryFilter)); libraryMedia.sync();
     } else if (tab === 'analysis') {
-      patchHTML(body, reading ? contextAnalysisHTML(reading, { model: ref => modelDisplayName(knownCatalog(), ref), toolsOpen }) : contextWaitHTML(reading));
+      patchHTML(body, reading ? contextAnalysisHTML(reading, { model: ref => modelDisplayName(knownCatalog(), ref) }) : contextWaitHTML(reading));
     } else {
       patchHTML(body, '');
     }
@@ -241,7 +242,6 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       case "tab":
         if ((detailsTabs() as string[]).includes(act.dataset.tab!)) select(act.dataset.tab as DetailsTab);
         break;
-      case "cx-tools": toolsOpen = !toolsOpen; draw(); break;
       case "routine-open": {
         const routine = Array.isArray(routines) ? routines.find(row => row.id === Number(act.dataset.id)) : undefined;
         if (routine) openRoutineView(routine, host.list()?.members ?? [member]);
@@ -284,7 +284,6 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     refreshContext() { if (!el.hidden && tab === 'analysis') draw(); },
     showMember(keepTab) {
       if (!keepTab) tab = "details";
-      toolsOpen = false;
       for (const channel of Object.values(channelsOf(host.member().id))) { channel.reset(); void channel.load(); }
       work = null; workFailed = false; libraryFilter = "all"; void loadWork();
       routines = "loading";

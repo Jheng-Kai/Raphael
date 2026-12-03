@@ -302,14 +302,12 @@ describe("the context of the open conversation", () => {
     await flush();
   };
 
-  test("a test build reads the last request of the open conversation and shows its context just above the composer", async () => {
+  test("a test build reads the last request of the open conversation for the analysis tab and draws nothing above the composer", async () => {
     vi.stubEnv("TAURI_ENV_DEBUG", "true");
     await open();
     expect(api.usageContext).toHaveBeenCalledWith(7);
-    const meter = document.querySelector<HTMLElement>(".ra-dock .context-meter")!;
-    expect(meter.hidden).toBe(false);
-    expect(meter.nextElementSibling!.matches(".composer, .quota-chips")).toBe(true);
-    expect(meter.textContent).toContain("上下文 31%");
+    expect(document.querySelector(".context-meter")).toBeNull();
+    expect(document.querySelector(".ra-dock")!.textContent).not.toContain("上下文");
   });
 
   test("a release never reads the context and draws no meter", async () => {

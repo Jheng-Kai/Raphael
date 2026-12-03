@@ -76,6 +76,7 @@ def test_accounting_rows_and_estimates_from_before_the_upgrade_stay_readable(mon
 async def test_accounting_the_current_context_is_the_latest_chat_request_of_the_conversation(conn):
     spend = SpendTracker(conn, now_ms=lambda: NOW)
     makeup = {"estimated": True, "system": 1000, "tool_results": {"web_search": 400}}
+    charge(spend, at=NOW - 6000, usage=Usage(input=300, output=5), turn=10)
     charge(spend, at=NOW - 5000, usage=Usage(input=900, cache_read=500, cache_write=100, output=40, reasoning=10),
            makeup=makeup, turn=11)
     charge(spend, at=NOW - 4000, usage=Usage(input=50, output=1), job="route", turn=12)
@@ -84,23 +85,38 @@ async def test_accounting_the_current_context_is_the_latest_chat_request_of_the_
     charge(spend, at=NOW - 1000, usage=Usage(input=7000, output=3), conversation=8, turn=13)
     result = await router_for(conn).call("usage.context", {"conversation_id": 7})
     assert result == {"conversation_id": 7, "request": {
-        "at_ms": NOW - 5000, "model": "vendor/model", "turn_id": 11, "prompt": 1500, "used": 1540, "window": 200_000,
+        "at_ms": NOW - 5000, "model": "vendor/model", "turn_id": 11, "prompt": 1500, "used": 1540,
+        "window": 200_000, "window_default": False, "reply_reserve": 8192, "limit_share": 0.75, "limit": 143_856,
+        "conversation_limit": 24_000,
         "input": 900, "cache_read": 500, "cache_write": 100, "cache_write_long": 0, "output": 40, "reasoning": 10,
-        "makeup": makeup, "summarize_at": 24_000}}
+        "makeup": makeup, "history": [{"at_ms": NOW - 6000, "turn_id": 10, "used": 305, "cache_read": 0},
+                                      {"at_ms": NOW - 5000, "turn_id": 11, "used": 1540, "cache_read": 500}]}}
 
 
-async def test_accounting_the_context_says_where_the_conversation_starts_to_be_summarized(conn):
-    from raphael_core.worker.context import threshold_tokens
+async def test_accounting_the_context_says_the_apps_own_limit_and_the_window_it_comes_from(conn):
+    from raphael_core.worker.context import DEFAULT_WINDOW, threshold_tokens
     spend = SpendTracker(conn, now_ms=lambda: NOW)
-    charge(spend, usage=Usage(input=900, output=4), window=16_000)
+    charge(spend, usage=Usage(input=900, output=4), window=400_000)
     charge(spend, usage=Usage(input=900, output=4), conversation=8, window=None)
-    charge(spend, model="cli:claude:claude-opus-5-5", usage=Usage(input=900, output=4), conversation=9, window=200_000)
+    charge(spend, model="cli:gemini:gemini-4-neon-xhigh", usage=Usage(input=900, output=4), conversation=9, window=None)
+    charge(spend, model="cli:claude:claude-opus-5-5", usage=Usage(input=900, output=4), conversation=10, window=1_000_000)
     router = router_for(conn)
-    assert (await router.call("usage.context", {"conversation_id": 7}))["request"]["summarize_at"] == threshold_tokens(16_000)
+
+    async def read(conversation):
+        return (await router.call("usage.context", {"conversation_id": conversation}))["request"]
+
+    first = await read(7)
+    assert (first["window"], first["window_default"], first["limit_share"]) == (400_000, False, 0.75)
+    assert (first["limit"], first["conversation_limit"]) == (threshold_tokens(400_000), 24_000)
     await router.call("settings.set", {"key": "memory_threshold_tokens_cap", "value": 6000})
-    assert (await router.call("usage.context", {"conversation_id": 7}))["request"]["summarize_at"] == 6000
-    assert (await router.call("usage.context", {"conversation_id": 8}))["request"]["summarize_at"] is None
-    assert (await router.call("usage.context", {"conversation_id": 9}))["request"]["summarize_at"] == threshold_tokens(200_000)
+    assert (await read(7))["conversation_limit"] == 6000
+    unknown = await read(8)
+    assert (unknown["window"], unknown["window_default"], unknown["limit"]) == (DEFAULT_WINDOW, True, threshold_tokens(DEFAULT_WINDOW))
+    cli = await read(9)
+    assert (cli["window"], cli["window_default"], cli["limit"], cli["conversation_limit"]) == (
+        DEFAULT_WINDOW, True, threshold_tokens(DEFAULT_WINDOW), None)
+    large = await read(10)
+    assert (large["limit_share"], large["limit"], large["conversation_limit"]) == (0.5, threshold_tokens(1_000_000), None)
 
 
 async def test_accounting_a_conversation_without_a_request_has_no_current_context(conn):

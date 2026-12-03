@@ -7,7 +7,7 @@ import type { MembersList } from "./types";
 import { type Choice, btn, esc, sel, tabs } from "./ui";
 import type { SpendByPart, UsageAnalytics, UsageBreakdown, UsageRange, UsageSeries } from "./usage-analytics-types";
 import { raphaelName } from "./raphael";
-import { partLabel, tokenCount } from "./spend-parts";
+import { partLabel, tokenCount, tokenShort } from "./spend-parts";
 
 export type CostGroup = "purpose" | "model" | "provider";
 export type MessageGroup = "model" | "source";
@@ -150,24 +150,37 @@ function messagesHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAn
     legendHTML(breakdown.series, (s) => seriesLabel(v.messages, s, names), (s) => messages(s.total)) + `</div>`;
 }
 
-const MOST_PARTS = 10;
+const MOST_PARTS = 7;
+const RING = 52;
+const AROUND = 2 * Math.PI * RING;
 
 function partsHTML(reading: SpendByPart | null | "failed"): string {
   if (reading === null) return `<p class="ua-line" role="status">${esc(t("usage.loading"))}</p>`;
   if (reading === "failed") return emptyLine(t("usage.failed"));
-  const parts = reading.parts.filter((p) => p.tokens > 0 || p.cost_usd > 0);
+  const parts = reading.parts.filter((p) => p.tokens > 0).sort((a, b) => b.tokens - a.tokens);
   if (!parts.length) return emptyLine(t("usage.noSpend"));
   const rest = parts.slice(MOST_PARTS);
-  const rows = [...parts.slice(0, MOST_PARTS).map((p) => ({ name: partLabel(p.part, p.name), tokens: p.tokens, cost: p.cost_usd })),
-    ...(rest.length ? [{ name: t("usage.other"), tokens: rest.reduce((n, p) => n + p.tokens, 0), cost: rest.reduce((n, p) => n + p.cost_usd, 0) }] : [])];
+  const rows = [...parts.slice(0, MOST_PARTS).map((p, i) => ({ slot: String(i + 1), name: partLabel(p.part, p.name), tokens: p.tokens, cost: p.cost_usd })),
+    ...(rest.length ? [{ slot: "other", name: t("usage.other"), tokens: rest.reduce((n, p) => n + p.tokens, 0), cost: rest.reduce((n, p) => n + p.cost_usd, 0) }] : [])];
+  const total = rows.reduce((n, row) => n + row.tokens, 0);
+  const share = (n: number): string => new Intl.NumberFormat(getLocale(), { style: "percent", maximumFractionDigits: 1 }).format(n / total);
+  let at = 0;
+  const slices = rows.map((row) => {
+    const length = (row.tokens / total) * AROUND, gap = rows.length > 1 ? Math.min(1.5, length / 2) : 0;
+    const slice = `<circle class="ua-slice" data-s="${row.slot}" cx="70" cy="70" r="${RING}" stroke-dasharray="${(length - gap).toFixed(2)} ${(AROUND - length + gap).toFixed(2)}"` +
+      ` stroke-dashoffset="${(-at).toFixed(2)}" data-from="${(at / AROUND).toFixed(5)}" data-to="${((at + length) / AROUND).toFixed(5)}"` +
+      ` data-name="${esc(row.name)}" data-share="${esc(share(row.tokens))}" data-v="${json([tokenCount(row.tokens), formatUsd(row.cost)])}"></circle>`;
+    at += length;
+    return slice;
+  }).join("");
   const since = reading.since_ms
     ? `<p class="ua-note">${esc(t("analysis.since", { p0: new Intl.DateTimeFormat(getLocale(), { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(reading.since_ms) }))}</p>`
     : "";
-  return since + `<div class="ua-card ua-table-card"><table class="ua-table ua-parts"><thead><tr>` +
-    `<th scope="col">${esc(t("analysis.colPart"))}</th><th scope="col" class="num">${esc(t("analysis.colTokens"))}</th>` +
-    `<th scope="col" class="num">${esc(t("usage.colCost"))}</th></tr></thead><tbody>` +
-    rows.map((r) => `<tr><th scope="row">${esc(r.name)}</th><td class="num">${esc(tokenCount(r.tokens))}</td><td class="num">${esc(formatUsd(r.cost))}</td></tr>`).join("") +
-    `</tbody></table></div>`;
+  return since + `<div class="ua-card" data-ua-card="parts"><div class="ua-donut-box" role="img" aria-label="${esc(t("analysis.partsChart"))}" tabindex="0" data-ua-read="parts" data-k="ua-read-parts">` +
+    `<div class="ua-donut"><svg class="ua-ring" viewBox="0 0 140 140" aria-hidden="true"><g transform="rotate(-90 70 70)">${slices}</g></svg>` +
+    `<div class="ua-donut-mid" aria-hidden="true"><strong class="num">${esc(tokenShort(total))}</strong><span>${esc(t("analysis.colTokens"))}</span></div></div>` +
+    `<ul class="ua-legend ua-donut-legend">${rows.map((row, i) => `<li data-s="${row.slot}" data-i="${i}"><i aria-hidden="true"></i><span class="ua-lname">${esc(row.name)}</span></li>`).join("")}</ul>` +
+    `</div></div>`;
 }
 
 export const COST_GROUPS = (): Choice[] => [
@@ -258,14 +271,23 @@ export function createUsageAnalysis(o: { api: UsageAnalysisApi; redraw(): void }
   };
 }
 
-export interface DayReading { day: string; total: string; rows: { slot: string; name: string; value: string }[] }
+export interface DayReading { day: string; total: string; slot?: string; rows: { slot: string; name: string; value: string }[] }
 
 const parsed = (text: string | null | undefined): string[] => { try { return JSON.parse(text ?? "[]") as string[]; } catch { return []; } };
 const daysOf = (chart: HTMLElement): number =>
-  chart.dataset.uaRead === "cost" ? chart.querySelectorAll(".ua-day").length : parsed(chart.dataset.days).length;
+  chart.dataset.uaRead === "cost" ? chart.querySelectorAll(".ua-day").length
+    : chart.dataset.uaRead === "parts" ? chart.querySelectorAll(".ua-slice").length : parsed(chart.dataset.days).length;
+const firstOf = (chart: HTMLElement): number => (chart.dataset.uaRead === "parts" ? 0 : daysOf(chart) - 1);
 
 export function readingAt(chart: HTMLElement, i: number): DayReading | null {
-  const legend = [...(chart.closest(".ua-card")?.querySelectorAll<HTMLElement>(".ua-legend > li") ?? [])]
+  if (chart.dataset.uaRead === "parts") {
+    const slice = chart.querySelectorAll(".ua-slice")[i];
+    if (!slice) return null;
+    const [tokens = "", cost = ""] = parsed(slice.getAttribute("data-v"));
+    return { day: slice.getAttribute("data-name") ?? "", total: slice.getAttribute("data-share") ?? "", slot: slice.getAttribute("data-s") ?? "",
+      rows: [{ slot: "", name: t("analysis.colTokens"), value: tokens }, { slot: "", name: t("usage.colCost"), value: cost }] };
+  }
+  const legend = [...(chart.closest(".ua-card, .cx-card")?.querySelectorAll<HTMLElement>(".ua-legend > li") ?? [])]
     .map((item) => ({ slot: item.dataset.s ?? "", name: item.querySelector(".ua-lname")?.textContent ?? "" }));
   if (chart.dataset.uaRead === "cost") {
     const bar = chart.querySelectorAll<HTMLElement>(".ua-day")[i];
@@ -275,8 +297,8 @@ export function readingAt(chart: HTMLElement, i: number): DayReading | null {
   }
   const day = parsed(chart.dataset.days)[i];
   if (day === undefined) return null;
-  const lines = [...chart.querySelectorAll("polyline")];
-  return { day, total: "", rows: legend.map((line, k) => ({ ...line, value: parsed(lines[k]?.getAttribute("data-v"))[i] ?? "" })) };
+  const lines = new Map([...chart.querySelectorAll("polyline")].map((line) => [line.getAttribute("data-s") ?? "", parsed(line.getAttribute("data-v"))]));
+  return { day, total: "", rows: legend.map((line) => ({ ...line, value: lines.get(line.slot)?.[i] ?? "" })) };
 }
 
 export function dayAt(kind: "cost" | "lines", x: number, left: number, width: number, days: number): number {
@@ -285,14 +307,25 @@ export function dayAt(kind: "cost" | "lines", x: number, left: number, width: nu
   return Math.max(0, Math.min(days - 1, at));
 }
 
+export function sliceAt(dx: number, dy: number, size: number, ends: number[]): number {
+  if (!(size > 0)) return -1;
+  const reach = (Math.hypot(dx, dy) / size) * 140;
+  if (reach < RING - 16 || reach > RING + 16) return -1;
+  const turn = (Math.atan2(dy, dx) / (2 * Math.PI) + 1.25) % 1;
+  const i = ends.findIndex((end) => turn < end);
+  return i < 0 ? ends.length - 1 : i;
+}
+
 export const readingHTML = (r: DayReading): string =>
-  `<div class="ua-tip-day"><span>${esc(r.day)}</span>${r.total ? `<strong class="num">${esc(r.total)}</strong>` : ""}</div>` +
-  `<ul>${r.rows.map((row) => `<li data-s="${esc(row.slot)}"><i aria-hidden="true"></i><span>${esc(row.name)}</span><strong class="num">${esc(row.value)}</strong></li>`).join("")}</ul>`;
+  `<div class="ua-tip-day">${r.slot ? `<i data-s="${esc(r.slot)}" aria-hidden="true"></i>` : ""}<span>${esc(r.day)}</span>${r.total ? `<strong class="num">${esc(r.total)}</strong>` : ""}</div>` +
+  `<ul>${r.rows.map((row) => `<li${row.slot ? ` data-s="${esc(row.slot)}"` : ""}>${row.slot ? `<i aria-hidden="true"></i>` : ""}<span>${esc(row.name)}</span><strong class="num">${esc(row.value)}</strong></li>`).join("")}</ul>`;
+
+let tips = 0;
 
 export function bindUsageReadings(root: HTMLElement): void {
   const tip = document.createElement("div");
   tip.className = "message-tooltip ua-tip";
-  tip.id = "ua-reading";
+  tip.id = `ua-reading-${++tips}`;
   tip.setAttribute("role", "tooltip");
   tip.hidden = true;
   root.append(tip);
@@ -301,7 +334,7 @@ export function bindUsageReadings(root: HTMLElement): void {
   function unmark(): void {
     if (!chart) return;
     chart.classList.remove("is-reading");
-    chart.querySelectorAll(".ua-day.is-on").forEach((bar) => bar.classList.remove("is-on"));
+    chart.querySelectorAll(".is-on").forEach((on) => on.classList.remove("is-on"));
     chart.querySelectorAll(".ua-guide, .ua-dot").forEach((mark) => mark.remove());
   }
   function hide(): void {
@@ -314,6 +347,11 @@ export function bindUsageReadings(root: HTMLElement): void {
   function mark(target: HTMLElement, i: number): void {
     target.classList.add("is-reading");
     if (target.dataset.uaRead === "cost") { target.querySelectorAll(".ua-day")[i]?.classList.add("is-on"); return; }
+    if (target.dataset.uaRead === "parts") {
+      target.querySelectorAll(".ua-slice")[i]?.classList.add("is-on");
+      target.querySelector(`li[data-i="${i}"]`)?.classList.add("is-on");
+      return;
+    }
     const days = daysOf(target), guide = document.createElement("i");
     guide.className = "ua-guide";
     guide.setAttribute("aria-hidden", "true");
@@ -331,18 +369,30 @@ export function bindUsageReadings(root: HTMLElement): void {
       target.append(dot);
     }
   }
+  function placeBeside(from: number, to: number, top: number): void {
+    const size = tip.getBoundingClientRect();
+    const right = to + 10, left = from - 10 - size.width;
+    tip.style.left = `${Math.max(8, right + size.width <= window.innerWidth - 8 ? right : left)}px`;
+    tip.style.top = `${Math.max(8, Math.min(window.innerHeight - size.height - 8, top))}px`;
+  }
+  function placeOnSlice(target: HTMLElement, i: number, item: Element | null): void {
+    if (item) { const box = item.getBoundingClientRect(); placeBeside(box.left, box.right, box.top); return; }
+    const ring = target.querySelector(".ua-ring")?.getBoundingClientRect(), slice = target.querySelectorAll(".ua-slice")[i];
+    if (!ring || !slice) return;
+    const turn = ((Number(slice.getAttribute("data-from")) + Number(slice.getAttribute("data-to"))) / 2) * 2 * Math.PI - Math.PI / 2;
+    const reach = (ring.width / 140) * RING;
+    const x = ring.left + ring.width / 2 + Math.cos(turn) * reach, y = ring.top + ring.height / 2 + Math.sin(turn) * reach;
+    placeBeside(x, x, y - tip.getBoundingClientRect().height / 2);
+  }
   function place(target: HTMLElement, i: number): void {
     const cost = target.dataset.uaRead === "cost";
     const area = (cost ? target.querySelector<HTMLElement>(".ua-bars") ?? target : target).getBoundingClientRect();
     const days = daysOf(target), bar = cost ? target.querySelectorAll<HTMLElement>(".ua-day")[i]?.getBoundingClientRect() : null;
     const at = area.left + (days > 1 ? i / (days - 1) : 0.5) * area.width;
     const [from, to] = bar ? [bar.left, bar.right] : [at, at];
-    const size = tip.getBoundingClientRect();
-    const right = to + 10, left = from - 10 - size.width;
-    tip.style.left = `${Math.max(8, right + size.width <= window.innerWidth - 8 ? right : left)}px`;
-    tip.style.top = `${Math.max(8, Math.min(window.innerHeight - size.height - 8, area.top))}px`;
+    placeBeside(from, to, area.top);
   }
-  function show(target: HTMLElement, i: number, keys: boolean): void {
+  function show(target: HTMLElement, i: number, keys: boolean, item: Element | null = null): void {
     if (target === chart && i === at && !tip.hidden) return;
     const reading = readingAt(target, i);
     if (!reading) { hide(); return; }
@@ -355,12 +405,23 @@ export function bindUsageReadings(root: HTMLElement): void {
     tip.setAttribute("aria-live", keys ? "polite" : "off");
     target.setAttribute("aria-describedby", tip.id);
     tip.hidden = false;
-    place(target, i);
+    if (target.dataset.uaRead === "parts") placeOnSlice(target, i, item);
+    else place(target, i);
   }
   const chartOf = (node: EventTarget | null): HTMLElement | null => (node instanceof Element ? node.closest<HTMLElement>("[data-ua-read]") : null);
   root.addEventListener("pointermove", (event) => {
     const target = chartOf(event.target);
     if (!target) return;
+    if (target.dataset.uaRead === "parts") {
+      const item = event.target instanceof Element ? event.target.closest<HTMLElement>("li[data-i]") : null;
+      const ring = target.querySelector(".ua-ring")?.getBoundingClientRect();
+      const ends = [...target.querySelectorAll(".ua-slice")].map((slice) => Number(slice.getAttribute("data-to")));
+      const i = item ? Number(item.dataset.i)
+        : ring ? sliceAt(event.clientX - ring.left - ring.width / 2, event.clientY - ring.top - ring.height / 2, ring.width, ends) : -1;
+      if (i < 0) hide();
+      else show(target, i, false, item);
+      return;
+    }
     const kind = target.dataset.uaRead === "cost" ? "cost" : "lines";
     const area = (kind === "cost" ? target.querySelector<HTMLElement>(".ua-bars") ?? target : target).getBoundingClientRect();
     show(target, dayAt(kind, event.clientX, area.left, area.width, daysOf(target)), false);
@@ -372,13 +433,13 @@ export function bindUsageReadings(root: HTMLElement): void {
   });
   root.addEventListener("focusin", (event) => {
     const target = chartOf(event.target);
-    if (target && target === event.target && target.matches(":focus-visible")) show(target, daysOf(target) - 1, true);
+    if (target && target === event.target && target.matches(":focus-visible")) show(target, firstOf(target), true);
   });
   root.addEventListener("focusout", (event) => { if (chart && event.target === chart) hide(); });
   root.addEventListener("keydown", (event) => {
     const target = chartOf(event.target);
     if (!target || target !== event.target) return;
-    const days = daysOf(target), from = target === chart ? at : days - 1;
+    const days = daysOf(target), from = target === chart ? at : firstOf(target);
     const next = event.key === "ArrowLeft" ? from - 1 : event.key === "ArrowRight" ? from + 1 : event.key === "Home" ? 0 : event.key === "End" ? days - 1 : null;
     if (next === null) return;
     event.preventDefault();

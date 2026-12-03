@@ -382,8 +382,9 @@ test("分析 reads its period from the core when it is opened, draws its section
   expect([...page.el.querySelectorAll<HTMLElement>("[data-ua-section]")].map((s) => s.dataset.uaSection)).toEqual(["cost", "people", "tools", "messages", "parts"]);
   expect([...page.el.querySelectorAll('[data-ua-card="cost"] .ua-lname')].map((n) => n.textContent)).toEqual(["Conversations", "Dictation tidying"]);
   expect([...page.el.querySelectorAll("#ua-people tbody th")].map((n) => n.textContent)).toEqual(["Raphael", "Mori"]);
-  expect([...page.el.querySelectorAll(".ua-parts tbody tr")].map((row) => [...row.children].map((cell) => cell.textContent)))
+  expect([...page.el.querySelectorAll(".ua-slice")].map((slice) => [slice.getAttribute("data-name"), ...JSON.parse(slice.getAttribute("data-v")!)]))
     .toEqual([["Conversation", "9,000", "US$0.09"], ["Tool result: web_search", "4,000", "US$0.04"], ["Output", "500", "US$0.03"]]);
+  expect(page.el.querySelectorAll(".ua-tip")).toHaveLength(1);
   click('[data-k="ua-group"]');
   click('#app-popover [data-value="provider"]'); await flush();
   expect([...page.el.querySelectorAll('[data-ua-card="cost"] .ua-lname')].map((n) => n.textContent)).toEqual(["OpenRouter"]);

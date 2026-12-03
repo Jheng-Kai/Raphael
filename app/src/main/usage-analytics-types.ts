@@ -37,11 +37,14 @@ export interface PromptMakeup {
   tool_results?: Record<string, number>;
   harness?: number;
 }
+export interface ContextPoint { at_ms: number; turn_id: number | null; used: number; cache_read: number }
 export interface ContextRequest {
   at_ms: number; model: string | null; turn_id: number | null;
-  prompt: number; used: number; window: number | null;
+  prompt: number; used: number;
+  window: number; window_default: boolean; reply_reserve: number; limit_share: number;
+  limit: number; conversation_limit: number | null;
   input: number; cache_read: number; cache_write: number; cache_write_long: number;
   output: number; reasoning: number; makeup: PromptMakeup | null;
-  summarize_at?: number | null;
+  history: ContextPoint[];
 }
 export interface ConversationContext { conversation_id: number; request: ContextRequest | null }
