@@ -26,7 +26,8 @@ def instruction(intent):
     if intent is None:
         return ""
     if slug := app_slug(intent):
-        return (f'\n\n<panel_intent_step>Call connect_app with app "{slug}" now and explain the card as its result says. '
+        return (f'\n\n<panel_intent_step>Call connect_app with app "{slug}" now. Use its setup guide and links to '
+                "explain what the card asks for and where to get it, step by step in plain words in the owner's language. "
                 'Never ask for secret values in chat. If the Composio key is missing, call request_secret with connection: '
                 '"composio" first, then call connect_app again after the owner saves it.</panel_intent_step>')
     if intent == "settings":

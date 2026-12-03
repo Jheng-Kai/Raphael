@@ -4371,9 +4371,8 @@ class AgentService:
             f"A card to connect {app.name} is shown to the owner in this chat.{asks} Explain what each field means, "
             "in the owner's language, in plain words with no unexplained terms, one step at a time. Say where to find a value "
             "only as the setup guide or a page you read says it; when neither does, offer to look it up, never guess. "
-            "The card shows the catalog's guide link and only the steps you passed as guide: after reading the provider's page, "
-            "call connect_app again with guide, those steps and that page as source. "
-            "Answer follow-up questions in this conversation, never send setup to Settings. All values belong only in the card, "
+            "The card shows the catalog's guide link and only the steps you passed as guide. "
+            "Answer follow-up questions in this conversation. All values belong only in the card, "
             "never ask for them in chat. Then end this turn. This request resumes by itself, once, after the owner "
             "connects; never claim its data now.")}
 
