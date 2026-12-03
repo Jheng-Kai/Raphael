@@ -61,8 +61,9 @@ function contextHTML(r: ContextRequest, o: ContextAnalysisOptions): string {
   const cli = (r.model ?? "").startsWith("cli:");
   const why = [
     t(r.window_default ? "analysis.windowDefault" : "analysis.window", { p0: tokenShort(r.window) }),
-    t("analysis.limitRule", { p0: tokenShort(r.reply_reserve), p1: percent(r.limit_share, 1) }),
-    t(cli ? "analysis.limitCli" : "analysis.limitApi"),
+    ...(r.compacts_itself ? [t("analysis.limitNative")]
+      : [t("analysis.limitRule", { p0: tokenShort(r.reply_reserve), p1: percent(r.limit_share, 1) }),
+        t(cli ? "analysis.limitCli" : "analysis.limitApi")]),
     ...(r.conversation_limit ? [t("analysis.summarizeAt", { p0: tokenShort(r.conversation_limit) })] : []),
   ];
   return head("cx-context", t("analysis.contextTitle")) +
@@ -88,20 +89,24 @@ function trendHTML(r: ContextRequest): string {
   const used = points.map((point) => point.used);
   const read = points.map((point) => point.cache_read);
   const limit = points.map(() => r.limit);
+  const marks = r.compactions.map((at) => points.findIndex((point) => point.at_ms >= at)).filter((i) => i > 0);
   const legend = [["1", t("analysis.contextTitle"), tokenShort(r.used)], ["3", t("analysis.cacheRead"), tokenShort(r.cache_read)],
     ["limit", t("analysis.limit"), tokenShort(r.limit)]];
+  const compacted = marks.length
+    ? `<p class="cx-note" data-cx-compacted><i class="cx-compacted-key" aria-hidden="true"></i>${esc(t("analysis.compacted", { p0: new Intl.NumberFormat(getLocale()).format(marks.length) }))}</p>` : "";
   return head("cx-trend", t("analysis.trendTitle")) +
     `<div class="mb-card cx-card"><div class="cx-sum"><span>${esc(t("analysis.trendSum", { p0: points.length, p1: tokenShort(most) }))}</span></div>` +
     `<div class="ua-linebox" role="img" aria-label="${esc(t("analysis.trendChart"))}" tabindex="0" data-ua-read="lines" data-k="cx-read-trend"` +
     ` data-days="${esc(JSON.stringify(points.map((point) => when(point.at_ms))))}">` +
     `<svg class="ua-lines" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">` +
     `<line class="ua-base" x1="0" y1="156" x2="600" y2="156"></line>` +
+    marks.map((i) => `<line class="cx-compacted" x1="${x(i - 0.5)}" y1="8" x2="${x(i - 0.5)}" y2="156"></line>`).join("") +
     line("limit", limit, limit.map((n) => tokenCount(n))) +
     line("3", read, read.map((n, i) => `${tokenCount(n)} · ${percent(n, points[i].used)}`)) +
     line("1", used, used.map((n) => `${tokenCount(n)} · ${percent(n, r.limit)}`)) + `</svg></div>` +
     `<div class="ua-ends" aria-hidden="true"><span>${esc(when(points[0].at_ms))}</span><span>${esc(when(points[points.length - 1].at_ms))}</span></div>` +
     `<ul class="ua-legend">${legend.map(([key, name, value]) => `<li data-s="${key}"><i aria-hidden="true"></i><span class="ua-lname">${esc(name)}</span><strong class="num">${esc(value)}</strong></li>`).join("")}</ul>` +
-    `</div></section>`;
+    compacted + `</div></section>`;
 }
 
 function requestHTML(r: ContextRequest): string {

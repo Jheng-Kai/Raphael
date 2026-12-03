@@ -1,6 +1,9 @@
 from raphael_core.ui_words import ui_word, with_ui_words
 import json
 
+CONTEXT_COMPACTED = "context_compacted"
+COMPACTED_EVENT = json.dumps({"type": CONTEXT_COMPACTED})
+
 
 def event_text(text):
     try:
@@ -8,7 +11,7 @@ def event_text(text):
     except (ValueError, TypeError):
         return text
     if not isinstance(event, dict) or event.get("type") not in ("routine", "calendar", "meeting", "skill_learned", "job_set", "renamed", "computer_woke"):
-        if isinstance(event, dict) and event.get("type") == "action":
+        if isinstance(event, dict) and event.get("type") in ("action", CONTEXT_COMPACTED):
             return ""
         return text
     if isinstance(event.get("text"), str):

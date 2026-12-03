@@ -379,7 +379,7 @@ describe("分析, a test build's fourth tab", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
   const REQUEST: ContextRequest = {
     at_ms: 1, model: "openai/gpt-6-luna", turn_id: 4, prompt: 60000, used: 62000,
-    window: 200000, window_default: false, reply_reserve: 8192, limit_share: 0.75, limit: 143856, conversation_limit: 24000,
+    window: 200000, window_default: false, reply_reserve: 8192, limit_share: 0.75, limit: 143856, conversation_limit: 24000, compacts_itself: false, compactions: [],
     input: 5000, cache_read: 54000, cache_write: 1000, cache_write_long: 0, output: 2000, reasoning: 300,
     makeup: { estimated: true, system: 9000, tools: { builtin: 12000, connected: 3000 }, memory: 800, messages: 30000, tool_results: { web_search: 4000 } },
     history: [{ at_ms: 0, turn_id: 3, used: 30000, cache_read: 0 }, { at_ms: 1, turn_id: 4, used: 62000, cache_read: 54000 }],

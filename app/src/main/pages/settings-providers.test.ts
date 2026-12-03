@@ -307,9 +307,11 @@ const ANALYTICS = {
     purpose: { total: 2, series: [series("agent", [0.5, 0, 0, 0.5, 0, 0, 0.5], 0.75), series("cleanup", [0, 0.5, 0, 0, 0, 0, 0], 0.25)] },
     model: { total: 2, series: [series("openai/gpt-6-sol", [0.5, 0.5, 0, 0.5, 0, 0, 0.5], 1)] },
     provider: { total: 2, series: [series("openrouter", [0.5, 0.5, 0, 0.5, 0, 0, 0.5], 1, "OpenRouter")] },
+    billing: { total: 2, series: [series("api", [0.5, 0.5, 0, 0.5, 0, 0, 0.5], 1)] },
   },
-  members: [{ id: 0, name: "Raphael", role: "", turns: 12, cost_usd: 1.5, share: 0.75, models: [{ model: "openai/gpt-6-sol", turns: 12, cost_usd: 1.5 }] },
-    { id: 2, name: "Mori", role: "", turns: 4, cost_usd: 0.5, share: 0.25, models: [{ model: "openai/gpt-6-sol", turns: 4, cost_usd: 0.5 }] }],
+  spend: { api_usd: 2, plan_usd: 0, unpriced: 0 },
+  members: [{ id: 0, name: "Raphael", role: "", turns: 12, cost_usd: 1.5, plan_usd: 0, share: 0.75, models: [{ model: "openai/gpt-6-sol", turns: 12, cost_usd: 1.5 }] },
+    { id: 2, name: "Mori", role: "", turns: 4, cost_usd: 0.5, plan_usd: 0, share: 0.25, models: [{ model: "openai/gpt-6-sol", turns: 4, cost_usd: 0.5 }] }],
   tools: { total: 5, series: [series("web_search", [1, 0, 2, 0, 0, 1, 1], 1)] },
   messages_by: { model: { total: 16, series: [series("openai/gpt-6-sol", [2, 2, 2, 2, 2, 2, 4], 1)] }, source: { total: 16, series: [series("app", [2, 2, 2, 2, 2, 2, 4], 1)] } },
 };
@@ -410,7 +412,7 @@ test("a release build has no 分析: 用量 is 概覽 alone with no tabs, and a 
 });
 
 test("誰花最多's 顯示更多 shows everyone and the same button folds them back to five, keeping the focus", async () => {
-  const people = Array.from({ length: 7 }, (_, id) => ({ id, name: `P${id}`, role: "", turns: 10 - id, cost_usd: 1 - id / 10, share: 0, models: [] }));
+  const people = Array.from({ length: 7 }, (_, id) => ({ id, name: `P${id}`, role: "", turns: 10 - id, cost_usd: 1 - id / 10, plan_usd: 0, share: 0, models: [] }));
   api.usageAnalytics.mockResolvedValue({ ...ANALYTICS, members: people });
   await mount("usage");
   click('[data-usage-tab="analysis"]'); await flush();

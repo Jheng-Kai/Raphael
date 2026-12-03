@@ -2094,7 +2094,7 @@ left, and reports the context limit when the input cannot fit. Dense JSON uses
 Opaque native reasoning payloads count at six characters a token, the rate of
 encrypted text, since a continuation replays them as input. Continuations calculate
 reply room from provider usage and the estimated change since that request.
-With an unknown window, the one default (128K) guides compaction and the provider
+With an unknown window, its model family's window or the one default (256K) guides compaction and the provider
 gets the usual reply budget (R-CONTEXT-01).
 Old read-only results can be shortened or deduplicated even when they contain
 structured task fields. The shortened result retains those fields and still
@@ -2129,7 +2129,7 @@ continuations preserve the preceding prompt bytes through the last tool result
 (R-CACHE-03). When a checkpoint rewrites the history, older surviving rounds
 keep ordinary calls and results without native reasoning. Desktop runs carry
 both forms of native output and shorten earlier rounds only under context
-pressure, against the model's window from the live catalog (the one default when unlisted). Anthropic budgets thinking in addition to its reply
+pressure, against the model's window from the live catalog (its family's window or the one default when unlisted). Anthropic budgets thinking in addition to its reply
 within the available window (R-CONTEXT-04). The ChatGPT plan's stream contracts
 are in `core/tests/brain/test_chatgpt.py`. Provider acceptance requires a real
 long round.
@@ -2141,15 +2141,25 @@ long round.
 `remember`; an overflow error that names the window, from `agent/narration.py` and `background/run.py`), then the
 live catalog the app registers at start (`use_catalog(Brain.known_models)` in `app.py`: the OpenRouter list and each
 provider's model list, the built-in table without it; a `cli:` model is matched by `catalog.cli_entry` on its own
-model name with any effort suffix dropped and dots read as dashes, so `cli:gemini:gemini-4-neon-xhigh` reads
-`google/gemini-4-neon`), else nothing; `effective_window` adds the one default of
-128K. 128K is the smallest window of today's mainstream hosted models, a smaller model names its window in its
-overflow error and is remembered from then on, and the owner's 24K fold cap keeps the conversation history small
-either way. No CLI or vendor has a number of its own. `threshold_tokens` (75% of the window less `reply_reserve`,
-50% from 512K) starts the conversation fold (`memory/conversation.py`, under the owner's
-`memory_threshold_tokens_cap`), the in-turn `ContextKeeper` (`worker/context.py`, also bounded by the input limit
-less the next result) and the CLI session reset (`agent/cli/context.py` `should_compact`), all in tokens from
-`memory/terms.estimate_tokens`. `fresh_budget` gives a fresh CLI prompt that threshold less the system prompt for its
+model name, `catalog.model_name` (the last part of the id, lower case, dots read as dashes), with any effort suffix
+dropped, so `cli:gemini:gemini-4-neon-xhigh` reads `google/gemini-4-neon`), then `family_window`, the table of model
+families (`FAMILY_WINDOWS`, after Hermes' `DEFAULT_CONTEXT_LENGTHS`: the longest family name the model name contains
+wins, so `cli:cursor:gemini-…` reads Gemini's 1,048,576 and `claude-opus-5…` reads 1M before `claude` reads 200K),
+else nothing; `effective_window` adds the one default of 256K, the fallback Hermes uses; a smaller model names its
+window in its overflow error and is remembered from then on, and the owner's 24K fold cap keeps the conversation
+history small either way. No CLI or vendor has a number of its own outside the family table. `threshold_tokens`
+(75% of the window less `reply_reserve`, 50% from 512K) starts the conversation fold (`memory/conversation.py`, under
+the owner's `memory_threshold_tokens_cap`), the in-turn `ContextKeeper` (`worker/context.py`, also bounded by the
+input limit less the next result) and the CLI session reset (`agent/cli/context.py` `should_compact`), all in tokens
+from `memory/terms.estimate_tokens`. A CLI that summarizes its own conversation (`compacts=True` in `brain/clis.py`:
+Claude Code and Codex; `model_ref.compacts_itself`) is reset only at `backstop_tokens` (the larger of the window less
+10K and 95% of it, after OpenMausBot's fold backstop), passed to `should_compact` as `own`; Antigravity, Cursor and
+GitHub Copilot, whose own summaries Raphael does not read yet, keep the threshold (R-CONTEXT-08). Its drivers (`agent/cli/drivers.py`) turn the CLI's own summary
+into an `Event("compacted")`: Claude Code's `system` packet with `subtype` `compact_boundary` and no
+`parent_tool_use_id` (a sub-agent's summary is not the conversation's), Codex's `item/completed` of an item of type
+`contextCompaction`. The loop (`agent/cli/loop.py`) writes `COMPACTED_EVENT` (`agent/public_events.py`,
+`context_compacted`) among the turn's messages for each, and also when its own reset drops a session that existed,
+so the conversation shows one quiet line, 「較早的對話已整理成摘要，完整紀錄仍保留」 (`event.compacted`), either way. `fresh_budget` gives a fresh CLI prompt that threshold less the system prompt for its
 mandatory part and half of that for the whole message. The summariser, rooms, a memory pass, background tasks,
 desktop runs and the `Ledger` (usage records) ask the same functions. `CliBrains._one` puts a reported window on its
 model row as `context_length`, and `cliModels` (`app/src/main/cli-brains.ts`) keeps it so the chooser shows it

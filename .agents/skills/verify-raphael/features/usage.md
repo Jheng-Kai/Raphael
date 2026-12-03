@@ -34,8 +34,10 @@ cannot be read), from the same readings, decided once in `usage-blocks.ts`.
 `usage.context` and `usage.by_tool` reads of R-SPEND-06, and still refuses `usage.runs`, `usage.export` and `usage.clear`:
 commands.rs `usage_is_a_named_read_of_the_main_window_only`) for 7 or 30
 days, and `usage.by_tool` for the same period. Five sections: 花費紀錄 (the period's total, a stacked bar a day with its scale and two lines, the dates of a few days,
-and a legend with each line's share; by purpose, model or provider in a dropdown; no 依成員, since no member is kept a day),
-誰花最多 (each one's face, replies, cost and most used model, five rows then 顯示更多, one button that then says 顯示較少 and
+and a legend with each line's share; by purpose, model, provider or billing (依計費方式: API 金鑰 or 訂閱方案) in a dropdown;
+no 依成員, since no member is kept a day; under the total a quiet line `data-ua-split` with API 實付 and 訂閱等值 when a
+subscription used any, and one `data-ua-unpriced` counting the requests whose model has no price, R-SPEND-07),
+誰花最多 (each one's face, replies, API 實付, 訂閱等值 and most used model, ordered by the two together, five rows then 顯示更多, one button that then says 顯示較少 and
 folds the table back to five, the focus staying on it, `aria-expanded` true or false), 工具使用 (a line a day per kind of tool,
 with counts), 訊息 (a line a day per model or source, a segmented choice) and 花費去向 (`usage.by_tool`, a ring: each part of
 the prompts in words, 系統提示, 內建工具定義, 連接的工具定義, 技能, 記憶, 對話內容, 工具結果：<tool>, CLI 自帶內容, then 輸出 and
@@ -69,21 +71,28 @@ is drawn above the composer: the agent page only reads the open conversation's c
 (`ContextReading.current()`; `changed` redraws the panel), whose fourth tab, 分析 (`context-analysis.ts`, wired in
 `member-details.ts`), draws it. Every share is of the app's own limit, not the model's window, so the owner sees where
 the harness folds: `limit` is `threshold_tokens(window)` (worker/context.py: the window less `reply_reserve`, times 0.75,
-or 0.5 from a 512K window), the window being the one the request recorded or `DEFAULT_WINDOW` when the model reports none
-(a CLI brain that reports no window, such as Gemini's, reads its model's window in the live catalog, 1M for Gemini 4
-Neon and a limit of about 520K, and 128K only when the catalog lists no such model). 上下文 has the share in large
+or 0.5 from a 512K window), or `backstop_tokens(window)` (the larger of the window less 10K and 95% of it) for a CLI that
+summarizes its own conversation (`compacts_itself`, Claude Code and Codex, R-CONTEXT-08), the window being the one the
+request recorded, else `known_window` (a CLI brain that reports no window, such as Gemini's, reads its model's window in
+the live catalog, 1M for Gemini 4 Neon and a limit of about 520K, then its model family's window), else `DEFAULT_WINDOW`
+(256K, said so as `window_default`). 上下文 has the share in large
 type (past 100% when a request went over, as a CLI turn can, since `should_compact` runs only at a turn's start) and 已用
 used, 上限 limit, the model and the time, one bar on the limit coloured part by part (`--chart-1` to `--chart-8`,
 未細分 in `--text-3`, the free space the track) with a dark mark at the limit when over, then a row per part with its
 tokens and share of the limit, 工具結果 as one part, 剩餘空間 last while under. 對話內容 includes the last reply, so the
 parts add up to used. Under them, where the limit comes from: the window (or the default, said so), the reserve and the
 share, what happens at the limit for the app's own loop (`ContextKeeper.fit` folds the turn's earlier steps and
-shortens old tool results) or a CLI brain (a new session at the next turn), and for the app's own loop where the
+shortens old tool results) or a CLI brain (a new session at the next turn), or, for a CLI that summarizes its own
+conversation, one line in place of the share and the reset (`analysis.limitNative`: it summarizes itself near full and
+keeps its session, and the limit is only Raphael's backstop), and for the app's own loop where the
 conversation is summarized (`conversation_limit`, under `memory_threshold_tokens_cap`). 上下文走勢 follows (`history`,
 the last 200 requests): each request's context in `--chart-1`, its cache read in `--chart-3` and the limit dashed, read
 with the same tip as Settings' charts (the context with its share of the limit, the cache read with its share of that
 request). A fold shows as a drop in the context line; a first request after a change of model or effort shows as a
-cache read at 0. 這次請求 follows: the cache hit, a bar of the prompt by cache (read, write, one-hour write, new input)
+cache read at 0. Each summary a CLI made itself (`compactions`: the times of this conversation's `context_compacted`
+events since its oldest request in `history`) is a dotted line halfway between the requests around it
+(`.cx-compacted`), counted in one quiet line under the legend (`analysis.compacted`, 整理成摘要 N 次), never a legend
+item, so the tip has no row for it. 這次請求 follows: the cache hit, a bar of the prompt by cache (read, write, one-hour write, new input)
 and each count, all as recorded from the provider's usage.
 The look runner draws the app as a test build (`define` in look/runner.mjs), so its 分析 scenes keep drawing 分析.
 
@@ -222,6 +231,15 @@ Copilot) hands over the `usage` of its prompt's answer (`inputTokens` new input,
 window. Nothing on screen reads the new fields yet:
 `usage.context` and `usage.by_tool` (`brain/usage.py`) are allowed by the shell (commands.rs
 `usage_is_a_named_read_of_the_main_window_only`) and counted read-only by management, for the screens that will show them.
+Paid and used are kept apart when read (R-SPEND-07, `brain/usage.py`): a row's `billing` (or, for an older row with none,
+`billing_of(model)`: `cli:`, `@chatgpt:` and `@codex:` are subscriptions) decides it. An API row adds its cost to
+`spend.api_usd`; a subscription row adds `plan_equivalent` to `spend.plan_usd`: the `reported_cost_usd` its CLI gave when
+above 0 (Claude Code's), else its tokens at `windows.price_of(model)`, the current catalog price of the same model found
+by id or by its own name (`catalog.named_entry`), weighted as `PRICE_WEIGHTS` (cache reads 0.1, writes 1.25, one-hour writes
+2, output at the output price); a subscription row with tokens and no price counts in `spend.unpriced`. Nothing is
+written back, so a price change moves the equivalent of past rows too. `cost_by` groups by `billing` as well, each member
+carries `plan_usd` beside `cost_usd` (its share and order use both), and `usage.by_tool` adds the equivalent to a
+subscription row's part.
 Not covered: a helper call (safety check, tool picker, tool planning, web search, fold, reflection, image reading, skill
 review, teaching) cut before its answer still leaves no row, as R-SPEND-01 says; the Claude make-up is estimated from what
 Raphael sent and the session's earlier size, and the CLI's own system prompt and tools land in `harness`. The tests are the

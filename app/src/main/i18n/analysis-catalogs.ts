@@ -31,6 +31,8 @@ export const analysisZh = {
   "analysis.limitRule": "上限是視窗扣掉回覆保留 {p0} 後的 {p1}",
   "analysis.limitApi": "到了上限，這一輪會把較早的步驟整理成摘要，並縮短舊的工具結果",
   "analysis.limitCli": "到了上限，下一輪會換新的 CLI session；同一輪裡不檢查，可能超過",
+  "analysis.limitNative": "這個 CLI 快滿時會自己把較早的對話整理成摘要，session 不變；上限是視窗減 10K 或視窗的 95%（取大的），到了還沒整理，下一輪才換新 session",
+  "analysis.compacted": "整理成摘要 {p0} 次",
   "analysis.limit": "上限",
   "analysis.limitMark": "上限 {p0} tokens",
   "analysis.trendTitle": "上下文走勢",
@@ -52,6 +54,8 @@ export const analysisZhCN: Words = {
   "analysis.tab": "分析", "analysis.toolResults": "工具结果", "analysis.free": "剩余空间",
   "analysis.summarizeAt": "对话记录超过 {p0} tokens 时，较早的对话会整理成摘要", "analysis.noRequest": "这段对话还没有请求记录", "analysis.since": "从 {p0} 起才逐项记录，更早的请求不计入",
   "analysis.usedOfLimit": "已用 {p0}，上限 {p1} tokens", "analysis.window": "模型窗口 {p0}", "analysis.windowDefault": "模型窗口 {p0}（默认值：这个模型没有报告窗口）", "analysis.limitRule": "上限是窗口扣掉回复预留 {p0} 后的 {p1}", "analysis.limitApi": "到了上限，这一轮会把较早的步骤整理成摘要，并缩短旧的工具结果", "analysis.limitCli": "到了上限，下一轮会换新的 CLI 会话；同一轮里不检查，可能超过",
+  "analysis.limitNative": "这个 CLI 快满时会自己把较早的对话整理成摘要，会话不变；上限是窗口减 10K 或窗口的 95%（取大的），到了还没整理，下一轮才换新会话",
+  "analysis.compacted": "整理成摘要 {p0} 次",
   "analysis.limit": "上限", "analysis.limitMark": "上限 {p0} tokens", "analysis.trendTitle": "上下文走势", "analysis.trendSum": "最近 {p0} 次请求，最高 {p1} tokens", "analysis.trendChart": "每次请求用掉的上下文", "analysis.partsChart": "各部分的 tokens 比例",
 };
 
@@ -67,6 +71,8 @@ export const analysisJa: Words = {
   "analysis.tab": "分析", "analysis.toolResults": "ツール結果", "analysis.free": "空き",
   "analysis.summarizeAt": "{p0} トークンを超えると、それ以前の会話は要約されます", "analysis.noRequest": "この会話にはまだリクエストの記録がありません", "analysis.since": "{p0} から項目別に記録しています。それ以前のリクエストは含まれません",
   "analysis.usedOfLimit": "{p0} 使用 / 上限 {p1} トークン", "analysis.window": "モデルのウィンドウ {p0}", "analysis.windowDefault": "モデルのウィンドウ {p0}（既定値: このモデルはウィンドウを報告していません）", "analysis.limitRule": "上限は、ウィンドウから返信用の予約 {p0} を引いた残りの {p1} です", "analysis.limitApi": "上限に達すると、このターンのうちに古いステップを要約し、古いツール結果を短くします", "analysis.limitCli": "上限に達すると、次のターンで新しい CLI セッションに切り替えます。同じターンの中では確認しないため、超えることがあります",
+  "analysis.limitNative": "この CLI は満杯に近づくと古い会話を自分で要約し、セッションはそのまま続きます。上限はウィンドウから 10K を引いた値とウィンドウの 95% の大きいほうで、それまでに要約されなければ次のターンで新しいセッションに切り替えます",
+  "analysis.compacted": "要約 {p0} 回",
   "analysis.limit": "上限", "analysis.limitMark": "上限 {p0} トークン", "analysis.trendTitle": "コンテキストの推移", "analysis.trendSum": "直近 {p0} 回のリクエスト、最大 {p1} トークン", "analysis.trendChart": "リクエストごとのコンテキスト使用量", "analysis.partsChart": "項目ごとのトークンの割合",
 };
 
@@ -82,6 +88,8 @@ export const analysisEn: Words = {
   "analysis.tab": "Analysis", "analysis.toolResults": "Tool results", "analysis.free": "Free space",
   "analysis.summarizeAt": "Once the conversation passes {p0} tokens, its earlier part is summarized", "analysis.noRequest": "No request recorded in this conversation yet", "analysis.since": "Recorded part by part since {p0}; earlier requests are left out",
   "analysis.usedOfLimit": "{p0} used of the {p1}-token limit", "analysis.window": "Model window {p0}", "analysis.windowDefault": "Model window {p0} (the default: this model reports no window)", "analysis.limitRule": "The limit is {p1} of the window after the {p0} kept for the reply", "analysis.limitApi": "At the limit, this turn summarizes its earlier steps and shortens old tool results", "analysis.limitCli": "At the limit, the next turn starts a new CLI session; nothing checks within a turn, so it can go over",
+  "analysis.limitNative": "This CLI summarizes its earlier conversation itself as it fills and keeps the session; the limit is the window less 10K or 95% of it, whichever is larger, and only if it is reached unsummarized does the next turn start a new session",
+  "analysis.compacted": "Summaries: {p0}",
   "analysis.limit": "Limit", "analysis.limitMark": "Limit {p0} tokens", "analysis.trendTitle": "Context over time", "analysis.trendSum": "Last {p0} requests, at most {p1} tokens", "analysis.trendChart": "Context used by each request", "analysis.partsChart": "Share of tokens by part",
 };
 
@@ -97,6 +105,8 @@ export const analysisKo: Words = {
   "analysis.tab": "분석", "analysis.toolResults": "도구 결과", "analysis.free": "남은 공간",
   "analysis.summarizeAt": "{p0} 토큰을 넘으면 앞선 대화가 요약됩니다", "analysis.noRequest": "이 대화에는 아직 요청 기록이 없습니다", "analysis.since": "{p0}부터 항목별로 기록했습니다. 그 이전 요청은 포함되지 않습니다",
   "analysis.usedOfLimit": "{p0} 사용 / 한도 {p1} 토큰", "analysis.window": "모델 창 {p0}", "analysis.windowDefault": "모델 창 {p0} (기본값: 이 모델은 창 크기를 알려 주지 않습니다)", "analysis.limitRule": "한도는 창에서 답장용 예약 {p0}을 뺀 나머지의 {p1}입니다", "analysis.limitApi": "한도에 이르면 이번 턴에서 이전 단계를 요약하고 오래된 도구 결과를 줄입니다", "analysis.limitCli": "한도에 이르면 다음 턴에 새 CLI 세션을 시작합니다. 한 턴 안에서는 확인하지 않아 넘을 수 있습니다",
+  "analysis.limitNative": "이 CLI는 창이 차면 이전 대화를 스스로 요약하고 세션을 유지합니다. 한도는 창에서 10K를 뺀 값과 창의 95% 중 큰 값이며, 요약되지 않은 채 한도에 이르면 다음 턴에 새 세션을 시작합니다",
+  "analysis.compacted": "요약 {p0}회",
   "analysis.limit": "한도", "analysis.limitMark": "한도 {p0} 토큰", "analysis.trendTitle": "컨텍스트 추이", "analysis.trendSum": "최근 {p0}번의 요청, 최대 {p1} 토큰", "analysis.trendChart": "요청마다 사용한 컨텍스트", "analysis.partsChart": "항목별 토큰 비율",
 };
 
@@ -112,6 +122,8 @@ export const analysisEs: Words = {
   "analysis.tab": "Análisis", "analysis.toolResults": "Resultados de herramientas", "analysis.free": "Espacio libre",
   "analysis.summarizeAt": "Pasados {p0} tokens, la conversación anterior se resume", "analysis.noRequest": "Aún no hay solicitudes registradas en esta conversación", "analysis.since": "Registrado por partes desde {p0}; las solicitudes anteriores no se incluyen",
   "analysis.usedOfLimit": "{p0} usados de un límite de {p1} tokens", "analysis.window": "Ventana del modelo: {p0}", "analysis.windowDefault": "Ventana del modelo: {p0} (valor predeterminado: este modelo no informa su ventana)", "analysis.limitRule": "El límite es el {p1} de la ventana tras reservar {p0} para la respuesta", "analysis.limitApi": "Al llegar al límite, este turno resume sus pasos anteriores y acorta los resultados de herramientas antiguos", "analysis.limitCli": "Al llegar al límite, el siguiente turno abre una nueva sesión de la CLI; dentro de un turno no se comprueba, así que puede superarse",
+  "analysis.limitNative": "Este CLI resume por sí mismo la conversación anterior al llenarse y mantiene la sesión; el límite es la ventana menos 10K o el 95 % de ella, lo que sea mayor, y solo si se alcanza sin resumir la siguiente vuelta empieza una sesión nueva",
+  "analysis.compacted": "Resúmenes: {p0}",
   "analysis.limit": "Límite", "analysis.limitMark": "Límite: {p0} tokens", "analysis.trendTitle": "Contexto a lo largo del tiempo", "analysis.trendSum": "Últimas {p0} solicitudes, como máximo {p1} tokens", "analysis.trendChart": "Contexto usado en cada solicitud", "analysis.partsChart": "Proporción de tokens por parte",
 };
 
@@ -127,6 +139,8 @@ export const analysisFr: Words = {
   "analysis.tab": "Analyse", "analysis.toolResults": "Résultats d’outils", "analysis.free": "Espace libre",
   "analysis.summarizeAt": "Au-delà de {p0} tokens, la conversation antérieure est résumée", "analysis.noRequest": "Aucune requête enregistrée dans cette conversation pour l’instant", "analysis.since": "Enregistré partie par partie depuis {p0} ; les requêtes antérieures ne sont pas comptées",
   "analysis.usedOfLimit": "{p0} utilisés sur une limite de {p1} tokens", "analysis.window": "Fenêtre du modèle : {p0}", "analysis.windowDefault": "Fenêtre du modèle : {p0} (valeur par défaut : ce modèle n’indique pas sa fenêtre)", "analysis.limitRule": "La limite est {p1} de la fenêtre, une fois réservés {p0} pour la réponse", "analysis.limitApi": "À la limite, ce tour résume ses étapes précédentes et raccourcit les anciens résultats d’outils", "analysis.limitCli": "À la limite, le tour suivant ouvre une nouvelle session de la CLI ; rien n’est vérifié pendant un tour, qui peut donc la dépasser",
+  "analysis.limitNative": "Ce CLI résume lui-même la conversation antérieure quand il se remplit et garde la session ; la limite est la fenêtre moins 10K ou 95 % de celle-ci, la plus grande des deux, et seulement si elle est atteinte sans résumé le tour suivant ouvre une nouvelle session",
+  "analysis.compacted": "Résumés : {p0}",
   "analysis.limit": "Limite", "analysis.limitMark": "Limite : {p0} tokens", "analysis.trendTitle": "Contexte au fil du temps", "analysis.trendSum": "{p0} dernières requêtes, au plus {p1} tokens", "analysis.trendChart": "Contexte utilisé par chaque requête", "analysis.partsChart": "Part des tokens par élément",
 };
 
@@ -142,6 +156,8 @@ export const analysisDe: Words = {
   "analysis.tab": "Analyse", "analysis.toolResults": "Tool-Ergebnisse", "analysis.free": "Freier Platz",
   "analysis.summarizeAt": "Ab {p0} Tokens wird das frühere Gespräch zusammengefasst", "analysis.noRequest": "In diesem Gespräch ist noch keine Anfrage erfasst", "analysis.since": "Seit {p0} einzeln erfasst; frühere Anfragen sind nicht enthalten",
   "analysis.usedOfLimit": "{p0} belegt, Grenze {p1} Tokens", "analysis.window": "Modellfenster {p0}", "analysis.windowDefault": "Modellfenster {p0} (Standardwert: dieses Modell meldet kein Fenster)", "analysis.limitRule": "Die Grenze ist {p1} des Fensters nach {p0} Reserve für die Antwort", "analysis.limitApi": "An der Grenze fasst diese Runde frühere Schritte zusammen und kürzt alte Tool-Ergebnisse", "analysis.limitCli": "An der Grenze beginnt die nächste Runde eine neue CLI-Sitzung; innerhalb einer Runde wird nicht geprüft, sie kann die Grenze also überschreiten",
+  "analysis.limitNative": "Dieses CLI fasst das frühere Gespräch selbst zusammen, wenn es voll wird, und behält die Sitzung; das Limit ist das Fenster minus 10K oder 95 % davon, je nachdem, was größer ist, und nur wenn es ohne Zusammenfassung erreicht wird, beginnt die nächste Runde eine neue Sitzung",
+  "analysis.compacted": "Zusammenfassungen: {p0}",
   "analysis.limit": "Grenze", "analysis.limitMark": "Grenze {p0} Tokens", "analysis.trendTitle": "Kontext im Verlauf", "analysis.trendSum": "Letzte {p0} Anfragen, höchstens {p1} Tokens", "analysis.trendChart": "Von jeder Anfrage belegter Kontext", "analysis.partsChart": "Anteil der Tokens nach Teil",
 };
 
@@ -157,6 +173,8 @@ export const analysisPtBR: Words = {
   "analysis.tab": "Análise", "analysis.toolResults": "Resultados de ferramentas", "analysis.free": "Espaço livre",
   "analysis.summarizeAt": "Passados {p0} tokens, a conversa anterior é resumida", "analysis.noRequest": "Nenhuma solicitação registrada nesta conversa ainda", "analysis.since": "Registrado por partes desde {p0}; solicitações anteriores não entram",
   "analysis.usedOfLimit": "{p0} usados de um limite de {p1} tokens", "analysis.window": "Janela do modelo: {p0}", "analysis.windowDefault": "Janela do modelo: {p0} (padrão: este modelo não informa a janela)", "analysis.limitRule": "O limite é {p1} da janela depois de reservar {p0} para a resposta", "analysis.limitApi": "No limite, este turno resume as etapas anteriores e encurta resultados antigos de ferramentas", "analysis.limitCli": "No limite, o próximo turno abre uma nova sessão da CLI; dentro de um turno nada é verificado, então pode passar",
+  "analysis.limitNative": "Este CLI resume sozinho a conversa anterior quando enche e mantém a sessão; o limite é a janela menos 10K ou 95% dela, o que for maior, e só se for atingido sem resumo a próxima rodada começa uma sessão nova",
+  "analysis.compacted": "Resumos: {p0}",
   "analysis.limit": "Limite", "analysis.limitMark": "Limite: {p0} tokens", "analysis.trendTitle": "Contexto ao longo do tempo", "analysis.trendSum": "Últimas {p0} solicitações, no máximo {p1} tokens", "analysis.trendChart": "Contexto usado por cada solicitação", "analysis.partsChart": "Parcela de tokens por parte",
 };
 
@@ -172,6 +190,8 @@ export const analysisIt: Words = {
   "analysis.tab": "Analisi", "analysis.toolResults": "Risultati degli strumenti", "analysis.free": "Spazio libero",
   "analysis.summarizeAt": "Oltre {p0} token, la conversazione precedente viene riassunta", "analysis.noRequest": "Ancora nessuna richiesta registrata in questa conversazione", "analysis.since": "Registrato voce per voce da {p0}; le richieste precedenti non sono incluse",
   "analysis.usedOfLimit": "{p0} usati su un limite di {p1} token", "analysis.window": "Finestra del modello: {p0}", "analysis.windowDefault": "Finestra del modello: {p0} (valore predefinito: questo modello non indica la finestra)", "analysis.limitRule": "Il limite è il {p1} della finestra dopo aver riservato {p0} per la risposta", "analysis.limitApi": "Al limite, questo turno riassume i passi precedenti e accorcia i vecchi risultati degli strumenti", "analysis.limitCli": "Al limite, il turno successivo apre una nuova sessione della CLI; dentro un turno non si controlla, quindi può superarlo",
+  "analysis.limitNative": "Questo CLI riassume da solo la conversazione precedente quando si riempie e mantiene la sessione; il limite è la finestra meno 10K o il 95% di essa, il maggiore dei due, e solo se viene raggiunto senza riassunto il turno successivo apre una nuova sessione",
+  "analysis.compacted": "Riassunti: {p0}",
   "analysis.limit": "Limite", "analysis.limitMark": "Limite: {p0} token", "analysis.trendTitle": "Contesto nel tempo", "analysis.trendSum": "Ultime {p0} richieste, al massimo {p1} token", "analysis.trendChart": "Contesto usato da ogni richiesta", "analysis.partsChart": "Quota di token per parte",
 };
 
@@ -187,6 +207,8 @@ export const analysisRu: Words = {
   "analysis.tab": "Анализ", "analysis.toolResults": "Результаты инструментов", "analysis.free": "Свободно",
   "analysis.summarizeAt": "После {p0} токенов ранняя часть разговора сжимается в сводку", "analysis.noRequest": "В этом разговоре пока нет записанных запросов", "analysis.since": "По частям записывается с {p0}; более ранние запросы не учитываются",
   "analysis.usedOfLimit": "Использовано {p0} из лимита {p1} токенов", "analysis.window": "Окно модели: {p0}", "analysis.windowDefault": "Окно модели: {p0} (по умолчанию: модель не сообщает своё окно)", "analysis.limitRule": "Лимит — это {p1} окна после резерва {p0} на ответ", "analysis.limitApi": "На лимите этот ход сжимает ранние шаги в сводку и укорачивает старые результаты инструментов", "analysis.limitCli": "На лимите следующий ход начинает новый сеанс CLI; внутри хода проверки нет, поэтому лимит можно превысить",
+  "analysis.limitNative": "Этот CLI сам сводит раннюю часть разговора в сводку, когда окно заполняется, и сохраняет сеанс; предел — окно минус 10K или 95% окна, что больше, и только если он достигнут без сводки, следующий ход начинает новый сеанс",
+  "analysis.compacted": "Сводок: {p0}",
   "analysis.limit": "Лимит", "analysis.limitMark": "Лимит: {p0} токенов", "analysis.trendTitle": "Контекст во времени", "analysis.trendSum": "Последние запросы: {p0}, максимум {p1} токенов", "analysis.trendChart": "Контекст каждого запроса", "analysis.partsChart": "Доля токенов по частям",
 };
 
@@ -202,6 +224,8 @@ export const analysisVi: Words = {
   "analysis.tab": "Phân tích", "analysis.toolResults": "Kết quả công cụ", "analysis.free": "Còn trống",
   "analysis.summarizeAt": "Khi vượt {p0} token, phần trò chuyện trước đó sẽ được tóm tắt", "analysis.noRequest": "Cuộc trò chuyện này chưa có yêu cầu nào được ghi lại", "analysis.since": "Ghi theo từng phần từ {p0}; các yêu cầu trước đó không được tính",
   "analysis.usedOfLimit": "Đã dùng {p0} trên giới hạn {p1} token", "analysis.window": "Cửa sổ của mô hình: {p0}", "analysis.windowDefault": "Cửa sổ của mô hình: {p0} (mặc định: mô hình này không báo cửa sổ)", "analysis.limitRule": "Giới hạn là {p1} của cửa sổ sau khi chừa {p0} cho câu trả lời", "analysis.limitApi": "Khi chạm giới hạn, lượt này tóm tắt các bước trước và rút gọn kết quả công cụ cũ", "analysis.limitCli": "Khi chạm giới hạn, lượt sau mở phiên CLI mới; trong một lượt không kiểm tra nên có thể vượt",
+  "analysis.limitNative": "CLI này tự tóm tắt phần hội thoại cũ khi gần đầy và giữ nguyên phiên; giới hạn là cửa sổ trừ 10K hoặc 95% cửa sổ, lấy số lớn hơn, và chỉ khi chạm giới hạn mà chưa tóm tắt thì lượt sau mới mở phiên mới",
+  "analysis.compacted": "Số lần tóm tắt: {p0}",
   "analysis.limit": "Giới hạn", "analysis.limitMark": "Giới hạn {p0} token", "analysis.trendTitle": "Ngữ cảnh theo thời gian", "analysis.trendSum": "{p0} yêu cầu gần nhất, cao nhất {p1} token", "analysis.trendChart": "Ngữ cảnh mỗi yêu cầu đã dùng", "analysis.partsChart": "Tỷ lệ token theo phần",
 };
 
@@ -217,6 +241,8 @@ export const analysisTh: Words = {
   "analysis.tab": "วิเคราะห์", "analysis.toolResults": "ผลลัพธ์ของเครื่องมือ", "analysis.free": "พื้นที่ว่าง",
   "analysis.summarizeAt": "เมื่อเกิน {p0} โทเคน บทสนทนาก่อนหน้าจะถูกสรุป", "analysis.noRequest": "บทสนทนานี้ยังไม่มีคำขอที่บันทึกไว้", "analysis.since": "บันทึกแยกส่วนตั้งแต่ {p0} คำขอก่อนหน้านั้นไม่นับรวม",
   "analysis.usedOfLimit": "ใช้ไป {p0} จากขีดจำกัด {p1} โทเค็น", "analysis.window": "หน้าต่างของโมเดล {p0}", "analysis.windowDefault": "หน้าต่างของโมเดล {p0} (ค่าเริ่มต้น: โมเดลนี้ไม่ได้แจ้งขนาดหน้าต่าง)", "analysis.limitRule": "ขีดจำกัดคือ {p1} ของหน้าต่างหลังกันไว้ {p0} สำหรับคำตอบ", "analysis.limitApi": "เมื่อถึงขีดจำกัด รอบนี้จะสรุปขั้นตอนก่อนหน้าและย่อผลลัพธ์เครื่องมือเก่า", "analysis.limitCli": "เมื่อถึงขีดจำกัด รอบถัดไปจะเริ่มเซสชัน CLI ใหม่ ภายในรอบเดียวไม่มีการตรวจ จึงอาจเกินได้",
+  "analysis.limitNative": "CLI นี้จะสรุปบทสนทนาก่อนหน้าเองเมื่อใกล้เต็ม และใช้เซสชันเดิมต่อ ขีดจำกัดคือหน้าต่างลบ 10K หรือ 95% ของหน้าต่าง แล้วแต่ค่าใดมากกว่า และจะเริ่มเซสชันใหม่ในรอบถัดไปก็ต่อเมื่อถึงขีดจำกัดแล้วยังไม่ได้สรุป",
+  "analysis.compacted": "สรุปแล้ว {p0} ครั้ง",
   "analysis.limit": "ขีดจำกัด", "analysis.limitMark": "ขีดจำกัด {p0} โทเค็น", "analysis.trendTitle": "บริบทตามเวลา", "analysis.trendSum": "คำขอล่าสุด {p0} ครั้ง สูงสุด {p1} โทเค็น", "analysis.trendChart": "บริบทที่แต่ละคำขอใช้", "analysis.partsChart": "สัดส่วนโทเค็นตามส่วน",
 };
 
@@ -232,6 +258,8 @@ export const analysisId: Words = {
   "analysis.tab": "Analisis", "analysis.toolResults": "Hasil alat", "analysis.free": "Ruang kosong",
   "analysis.summarizeAt": "Setelah {p0} token, percakapan sebelumnya diringkas", "analysis.noRequest": "Belum ada permintaan tercatat di percakapan ini", "analysis.since": "Dicatat per bagian sejak {p0}; permintaan sebelumnya tidak dihitung",
   "analysis.usedOfLimit": "{p0} terpakai dari batas {p1} token", "analysis.window": "Jendela model: {p0}", "analysis.windowDefault": "Jendela model: {p0} (bawaan: model ini tidak melaporkan jendelanya)", "analysis.limitRule": "Batasnya {p1} dari jendela setelah {p0} disisihkan untuk balasan", "analysis.limitApi": "Saat mencapai batas, giliran ini meringkas langkah sebelumnya dan memendekkan hasil alat yang lama", "analysis.limitCli": "Saat mencapai batas, giliran berikutnya membuka sesi CLI baru; dalam satu giliran tidak diperiksa, jadi bisa terlampaui",
+  "analysis.limitNative": "CLI ini merangkum sendiri percakapan sebelumnya saat hampir penuh dan tetap memakai sesi yang sama; batasnya adalah jendela dikurangi 10K atau 95% jendela, mana yang lebih besar, dan hanya jika tercapai tanpa ringkasan giliran berikutnya memulai sesi baru",
+  "analysis.compacted": "Ringkasan: {p0}",
   "analysis.limit": "Batas", "analysis.limitMark": "Batas {p0} token", "analysis.trendTitle": "Konteks dari waktu ke waktu", "analysis.trendSum": "{p0} permintaan terakhir, paling banyak {p1} token", "analysis.trendChart": "Konteks yang dipakai tiap permintaan", "analysis.partsChart": "Porsi token per bagian",
 };
 
@@ -247,5 +275,7 @@ export const analysisTr: Words = {
   "analysis.tab": "Analiz", "analysis.toolResults": "Araç sonuçları", "analysis.free": "Boş alan",
   "analysis.summarizeAt": "{p0} token aşılınca önceki sohbet özetlenir", "analysis.noRequest": "Bu sohbette henüz kayıtlı istek yok", "analysis.since": "{p0} tarihinden beri parça parça kaydediliyor; önceki istekler dahil değil",
   "analysis.usedOfLimit": "{p0} kullanıldı, sınır {p1} token", "analysis.window": "Model penceresi: {p0}", "analysis.windowDefault": "Model penceresi: {p0} (varsayılan: bu model penceresini bildirmiyor)", "analysis.limitRule": "Sınır, yanıt için ayrılan {p0} düşüldükten sonra pencerenin {p1} kadarıdır", "analysis.limitApi": "Sınıra gelince bu tur önceki adımları özetler ve eski araç sonuçlarını kısaltır", "analysis.limitCli": "Sınıra gelince sonraki tur yeni bir CLI oturumu açar; bir tur içinde denetlenmez, bu yüzden aşılabilir",
+  "analysis.limitNative": "Bu CLI dolmaya yaklaştığında önceki konuşmayı kendisi özetler ve oturumu korur; sınır, pencereden 10K çıkarılmış değer ile pencerenin %95'inden büyük olanıdır ve yalnızca özetlenmeden bu sınıra ulaşılırsa sonraki tur yeni bir oturum başlatır",
+  "analysis.compacted": "Özet: {p0}",
   "analysis.limit": "Sınır", "analysis.limitMark": "Sınır {p0} token", "analysis.trendTitle": "Zaman içinde bağlam", "analysis.trendSum": "Son {p0} istek, en fazla {p1} token", "analysis.trendChart": "Her isteğin kullandığı bağlam", "analysis.partsChart": "Bölümlere göre token payı",
 };

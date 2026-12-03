@@ -87,19 +87,20 @@ async def test_accounting_the_current_context_is_the_latest_chat_request_of_the_
     assert result == {"conversation_id": 7, "request": {
         "at_ms": NOW - 5000, "model": "vendor/model", "turn_id": 11, "prompt": 1500, "used": 1540,
         "window": 200_000, "window_default": False, "reply_reserve": 8192, "limit_share": 0.75, "limit": 143_856,
-        "conversation_limit": 24_000,
+        "conversation_limit": 24_000, "compacts_itself": False, "compactions": [],
         "input": 900, "cache_read": 500, "cache_write": 100, "cache_write_long": 0, "output": 40, "reasoning": 10,
         "makeup": makeup, "history": [{"at_ms": NOW - 6000, "turn_id": 10, "used": 305, "cache_read": 0},
                                       {"at_ms": NOW - 5000, "turn_id": 11, "used": 1540, "cache_read": 500}]}}
 
 
 async def test_accounting_the_context_says_the_apps_own_limit_and_the_window_it_comes_from(conn):
-    from raphael_core.worker.context import DEFAULT_WINDOW, threshold_tokens
+    from raphael_core.worker.context import DEFAULT_WINDOW, backstop_tokens, threshold_tokens
     spend = SpendTracker(conn, now_ms=lambda: NOW)
     charge(spend, usage=Usage(input=900, output=4), window=400_000)
     charge(spend, usage=Usage(input=900, output=4), conversation=8, window=None)
     charge(spend, model="cli:gemini:gemini-4-neon-xhigh", usage=Usage(input=900, output=4), conversation=9, window=None)
     charge(spend, model="cli:claude:claude-opus-5-5", usage=Usage(input=900, output=4), conversation=10, window=1_000_000)
+    charge(spend, model="cli:cursor:mystery", usage=Usage(input=900, output=4), conversation=11, window=None)
     router = router_for(conn)
 
     async def read(conversation):
@@ -112,11 +113,39 @@ async def test_accounting_the_context_says_the_apps_own_limit_and_the_window_it_
     assert (await read(7))["conversation_limit"] == 6000
     unknown = await read(8)
     assert (unknown["window"], unknown["window_default"], unknown["limit"]) == (DEFAULT_WINDOW, True, threshold_tokens(DEFAULT_WINDOW))
-    cli = await read(9)
-    assert (cli["window"], cli["window_default"], cli["limit"], cli["conversation_limit"]) == (
-        DEFAULT_WINDOW, True, threshold_tokens(DEFAULT_WINDOW), None)
+    family = await read(9)
+    assert (family["window"], family["window_default"], family["limit"], family["conversation_limit"]) == (
+        1_048_576, False, threshold_tokens(1_048_576), None)
+    cli = await read(11)
+    assert (cli["window"], cli["window_default"], cli["limit"], cli["compacts_itself"]) == (
+        DEFAULT_WINDOW, True, threshold_tokens(DEFAULT_WINDOW), False)
     large = await read(10)
-    assert (large["limit_share"], large["limit"], large["conversation_limit"]) == (0.5, threshold_tokens(1_000_000), None)
+    assert (large["compacts_itself"], large["limit"], large["conversation_limit"]) == (True, backstop_tokens(1_000_000), None)
+
+
+async def test_accounting_a_cli_that_summarizes_itself_marks_each_summary_in_this_conversation_on_the_trend(conn):
+    from raphael_core.agent.conversations import Conversations
+    from raphael_core.agent.public_events import COMPACTED_EVENT
+    spend = SpendTracker(conn, now_ms=lambda: NOW)
+    conn.execute("INSERT INTO members (id,name,role,position,created_at_ms) VALUES (1,'Ada','Writer',0,?)", (NOW,))
+    here, elsewhere = Conversations(conn).main(0), Conversations(conn).main(1)
+
+    def turn(conversation, at):
+        return conn.execute(
+            "INSERT INTO agent_turns (created_at_ms,session_id,question,route,prefix,text,status,member_id,model,source,"
+            "cost_usd,scope,conversation_id) VALUES (?,'s','q','chat','','a','ok',?,'cli:codex:gpt-6.1-sol','app',0,"
+            "'private',?)", (at, int(conversation == elsewhere), conversation)).lastrowid
+
+    for conversation, at, text in ((here, NOW - 9000, COMPACTED_EVENT), (here, NOW - 2000, COMPACTED_EVENT),
+                                   (here, NOW - 1500, '{"type": "computer_woke", "text": "woke"}'),
+                                   (elsewhere, NOW - 1800, COMPACTED_EVENT)):
+        conn.execute("INSERT INTO agent_messages (turn_id,seq,kind,text,at_ms) VALUES (?,1,'event',?,?)",
+                     (turn(conversation, at), text, at))
+    for at in (NOW - 4000, NOW - 1000):
+        charge(spend, at=at, model="cli:codex:gpt-6.1-sol?effort=high", usage=Usage(input=9000, output=40),
+               conversation=here, window=272_000)
+    request = (await router_for(conn).call("usage.context", {"conversation_id": here}))["request"]
+    assert (request["compacts_itself"], request["limit"], request["compactions"]) == (True, 262_000, [NOW - 2000])
 
 
 async def test_accounting_a_conversation_without_a_request_has_no_current_context(conn):
@@ -162,6 +191,11 @@ async def test_accounting_spend_by_tool_weighs_cache_reads_and_writes_by_their_l
     result = await router_for(conn).call("usage.by_tool", {"range": "7d"})
     reported = {entry["part"]: round(entry["reported_cost_usd"], 9) for entry in result["parts"]}
     assert reported == {"messages": 0.7, "output": 0.1}
+    charge(spend, at=NOW - 500, model="cli:claude:opus", usage=Usage(input=1000, output=0, reported_cost=0.3),
+           makeup={"estimated": True, "system": 1000})
+    costs = {entry["part"]: round(entry["cost_usd"], 9) for entry in (await router_for(conn).call(
+        "usage.by_tool", {"range": "7d"}))["parts"]}
+    assert costs["system"] == 0.3
     with pytest.raises(RpcError) as error:
         await router_for(conn).call("usage.by_tool", {"range": "year"})
     assert error.value.code == INVALID_PARAMS

@@ -113,21 +113,25 @@ def find(entries: Iterable[CatalogEntry], kind: str, model_id: object) -> Catalo
     return next((e for e in entries if e.kind == kind and e.id == model_id), None)
 
 
-def _model_name(model_id: str) -> str:
+def model_name(model_id: str) -> str:
     return model_id.partition("?")[0].rpartition(":")[2].rpartition("/")[2].lower().replace(".", "-")
 
 
-def cli_entry(entries: Iterable[CatalogEntry], model_id: object) -> CatalogEntry | None:
+def named_entry(entries: Iterable[CatalogEntry], model_id: object) -> CatalogEntry | None:
     from .model_ref import EFFORTS
-    if not isinstance(model_id, str) or not model_id.startswith("cli:"):
+    if not isinstance(model_id, str):
         return None
-    name = _model_name(model_id)
+    name = model_name(model_id)
     family, _, effort = name.rpartition("-")
     listed = [entry for entry in entries if entry.kind == LLM]
     for wanted in (name, family if effort in EFFORTS else None):
-        if wanted and (entry := next((e for e in listed if _model_name(e.id) == wanted), None)):
+        if wanted and (entry := next((e for e in listed if model_name(e.id) == wanted), None)):
             return entry
     return None
+
+
+def cli_entry(entries: Iterable[CatalogEntry], model_id: object) -> CatalogEntry | None:
+    return named_entry(entries, model_id) if isinstance(model_id, str) and model_id.startswith("cli:") else None
 
 
 def context_window(entries: Iterable[CatalogEntry], model_id: object) -> int | None:

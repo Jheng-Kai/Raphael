@@ -29,3 +29,20 @@ describe("the line that a member woke the computer", () => {
     expect(html(turn([woke(1, "   "), reply(2, "已開啟。")]))).not.toContain("data-computer-woke");
   });
 });
+
+describe("the line that the earlier conversation was summarized", () => {
+  const compacted = (seq: number) => ({ seq, kind: "event" as const, text: JSON.stringify({ type: "context_compacted" }), at_ms: 2000 + seq });
+
+  test("is one quiet line in the conversation where it happened, in the owner's language", () => {
+    setLocale("zh-TW");
+    const text = html(turn([reply(1, "先看第一份。"), compacted(2), reply(3, "已開啟。")]));
+    expect(text.match(/data-context-compacted/g)).toHaveLength(1);
+    expect(text).toContain('<p class="bot-renamed" role="status" data-context-compacted>較早的對話已整理成摘要，完整紀錄仍保留</p>');
+    expect(text.indexOf('data-seq="1"')).toBeLessThan(text.indexOf("data-context-compacted"));
+    expect(text.indexOf("data-context-compacted")).toBeLessThan(text.indexOf('data-seq="3"'));
+    expect(text).not.toContain("context_compacted");
+    setLocale("en");
+    expect(html(turn([compacted(1), reply(2, "Opened.")]))).toContain("Earlier conversation summarized to make room; the full record is kept");
+    setLocale("zh-TW");
+  });
+});

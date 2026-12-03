@@ -328,9 +328,12 @@ class Driver:
             packet = await self._read()
             kind = packet.get("type")
             parent = packet.get("parent_tool_use_id")
-            if kind == "system" and packet.get("session_id"):
-                self.session = packet["session_id"]
-                yield Event("session", self.session)
+            if kind == "system":
+                if packet.get("session_id"):
+                    self.session = packet["session_id"]
+                    yield Event("session", self.session)
+                if packet.get("subtype") == "compact_boundary" and not parent:
+                    yield Event("compacted", data=packet.get("compact_metadata") or {})
             elif kind == "stream_event":
                 event = packet.get("event", {})
                 delta = event.get("delta", {})
@@ -539,6 +542,8 @@ class Driver:
                 yield Event("thinking", params.get("delta", ""))
             elif method in ("item/started", "item/completed"):
                 item = params.get("item", {})
+                if item.get("type") == "contextCompaction" and method == "item/completed":
+                    yield Event("compacted", data={})
                 if item.get("type") == "agentMessage":
                     if error := assistant_error(item):
                         yield self._event("error", error)

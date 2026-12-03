@@ -21,6 +21,8 @@
 .cx-card [data-s="3"] { --c: var(--chart-3); }
 :is(.cx-card, .ua-tip) [data-s="limit"] { --c: var(--text-3); }
 .ua-lines polyline[data-s="limit"] { stroke-width: 1.5; stroke-dasharray: 4 4; }
+.ua-lines .cx-compacted { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+.cx-compacted-key { flex: none; width: 0; height: 12px; border-left: 1px dashed var(--text-2); }
 .cx-card [data-c="messages"] { --c: var(--chart-1); }
 .cx-card [data-c="tool_results"] { --c: var(--chart-2); }
 .cx-card [data-c="system"] { --c: var(--chart-3); }

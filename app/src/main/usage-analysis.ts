@@ -9,7 +9,7 @@ import type { SpendByPart, UsageAnalytics, UsageBreakdown, UsageRange, UsageSeri
 import { raphaelName } from "./raphael";
 import { partLabel, tokenCount, tokenShort } from "./spend-parts";
 
-export type CostGroup = "purpose" | "model" | "provider";
+export type CostGroup = "purpose" | "model" | "provider" | "billing";
 export type MessageGroup = "model" | "source";
 export type Face = { id: number; name: string; avatar?: string | null; avatar_url?: string | null };
 
@@ -48,6 +48,7 @@ export function seriesLabel(kind: CostGroup | MessageGroup | "tool", series: Pic
   if (kind === "purpose") return PURPOSES[key] ? tr(PURPOSES[key]) : t("usage.other");
   if (kind === "model") return names.model(key) || t("usage.unknown");
   if (kind === "provider") return series.label || key;
+  if (kind === "billing") return key === "subscription" ? t("usage.billingPlan") : t("usage.billingApi");
   if (kind === "tool") return key.startsWith("connection:") ? series.label || key.slice("connection:".length) : TOOLS[key] ? tr(TOOLS[key]) : t("usage.other");
   return BRANDS[key] ?? (SOURCES[key] ? tr(SOURCES[key]) : t("usage.other"));
 }
@@ -92,8 +93,11 @@ function costHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnalys
       ` data-v="${json(breakdown.series.map((s) => formatUsd(s.values[i] ?? 0)))}">${parts}</span>`;
   }).join("");
   const ticks = days.map((day, i) => `<span>${labelled(days.length, i) ? esc(shortDay(day)) : ""}</span>`).join("");
+  const { api_usd, plan_usd, unpriced } = data.spend;
+  const notes = (plan_usd > 0 ? `<p class="ua-note" data-ua-split>${esc(t("usage.splitNote", { p0: formatUsd(api_usd), p1: formatUsd(plan_usd) }))}</p>` : "") +
+    (unpriced > 0 ? `<p class="ua-note" data-ua-unpriced>${esc(t("usage.unpriced", { p0: count(unpriced) }))}</p>` : "");
   return `<div class="ua-card" data-ua-card="cost">` +
-    `<div class="ua-sum"><span>${esc(t("usage.periodSpent", { p0: shortDay(days[0]), p1: shortDay(days[days.length - 1]) }))}</span><strong class="num">${esc(formatUsd(breakdown.total))}</strong></div>` +
+    `<div class="ua-sum"><span>${esc(t("usage.periodSpent", { p0: shortDay(days[0]), p1: shortDay(days[days.length - 1]) }))}</span><strong class="num">${esc(formatUsd(breakdown.total))}</strong></div>` + notes +
     `<div class="ua-plot" role="img" aria-label="${esc(t("usage.costChart"))}" tabindex="0" data-ua-read="cost" data-k="ua-read-cost">` +
     `<div class="ua-y" aria-hidden="true"><span>${esc(formatUsd(top))}</span><span>${esc(formatUsd(top / 2))}</span><span>${esc(formatUsd(0))}</span></div>` +
     `<div class="ua-area"><div class="ua-bars" data-n="${days.length}" style="--n:${days.length}">${bars}</div>` +
@@ -102,7 +106,7 @@ function costHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnalys
 }
 
 function peopleHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnalysisNames): string {
-  const people = [...data.members].sort((a, b) => b.cost_usd - a.cost_usd || b.turns - a.turns || a.id - b.id);
+  const people = [...data.members].sort((a, b) => b.cost_usd + b.plan_usd - a.cost_usd - a.plan_usd || b.turns - a.turns || a.id - b.id);
   if (!people.length) return emptyLine(t("usage.noReplies"));
   const shown = v.allPeople ? people : people.slice(0, MOST_PEOPLE);
   const rows = shown.map((person) => {
@@ -110,14 +114,14 @@ function peopleHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnal
     const name = known?.name || (person.id === RAPHAEL_ID ? raphaelName() : person.name);
     const model = person.models[0]?.model;
     return `<tr data-ua-person="${person.id}"><th scope="row"><span class="ua-who">${faceHTML(known ?? { id: person.id, name }, 22)}<span>${esc(name)}</span></span></th>` +
-      `<td class="num">${esc(count(person.turns))}</td><td class="num">${esc(formatUsd(person.cost_usd))}</td>` +
+      `<td class="num">${esc(count(person.turns))}</td><td class="num">${esc(formatUsd(person.cost_usd))}</td><td class="num">${esc(formatUsd(person.plan_usd))}</td>` +
       `<td class="ua-model">${model ? esc(seriesLabel("model", { key: model, label: model }, names)) : ""}</td></tr>`;
   }).join("");
   const toggle = people.length > MOST_PEOPLE
     ? btn(esc(t(v.allPeople ? "usage.less" : "usage.more")), "sm ua-more", ` data-ua-more data-k="ua-more" aria-expanded="${v.allPeople}" aria-controls="ua-people"`) : "";
   return `<div class="ua-card ua-table-card"><table class="ua-table" id="ua-people"><thead><tr>` +
     `<th scope="col">${esc(t("usage.colName"))}</th><th scope="col" class="num">${esc(t("usage.colReplies"))}</th>` +
-    `<th scope="col" class="num">${esc(t("usage.colCost"))}</th><th scope="col">${esc(t("usage.colModel"))}</th>` +
+    `<th scope="col" class="num">${esc(t("usage.colApi"))}</th><th scope="col" class="num">${esc(t("usage.colPlan"))}</th><th scope="col">${esc(t("usage.colModel"))}</th>` +
     `</tr></thead><tbody>${rows}</tbody></table></div>` + toggle;
 }
 
@@ -187,6 +191,7 @@ export const COST_GROUPS = (): Choice[] => [
   { value: "purpose", label: t("usage.byPurpose") },
   { value: "model", label: t("usage.byModel") },
   { value: "provider", label: t("usage.byProvider") },
+  { value: "billing", label: t("usage.byBilling") },
 ];
 
 export function usageAnalysisHTML(v: UsageAnalysisView, names: UsageAnalysisNames): string {

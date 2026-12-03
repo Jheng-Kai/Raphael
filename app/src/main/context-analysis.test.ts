@@ -10,7 +10,7 @@ afterEach(() => { document.body.replaceChildren(); setLocale("zh-TW"); });
 const AT = Date.UTC(2026, 11, 3, 4, 5);
 const REQUEST: ContextRequest = {
   at_ms: AT, model: "cli:claude:claude-opus-5-5", turn_id: 4, prompt: 60000, used: 62000,
-  window: 200000, window_default: false, reply_reserve: 8192, limit_share: 0.75, limit: 143856, conversation_limit: null,
+  window: 200000, window_default: false, reply_reserve: 8192, limit_share: 0.75, limit: 143856, conversation_limit: null, compacts_itself: false, compactions: [],
   input: 5000, cache_read: 54000, cache_write: 1000, cache_write_long: 0, output: 2000, reasoning: 300,
   makeup: { estimated: true, system: 9000, tools: { builtin: 12000, connected: 3000 }, skills: 0, memory: 800, messages: 30000,
     tool_results: { other: 1200, web_search: 4000, vm_exec: 0 }, harness: 0 },
@@ -86,6 +86,18 @@ describe("what a conversation's context holds", () => {
       ["1", "上下文", "41,000 · 29%"], ["3", "快取讀取", "19,000 · 46%"], ["limit", "上限", "143,856"],
     ]);
     expect(readingAt(chart, 3)).toBeNull();
+  });
+
+  test("a CLI that summarizes its own conversation says the limit is only a backstop, and the trend marks each summary between the requests around it", () => {
+    const view = draw({ ...REQUEST, compacts_itself: true, limit: 190000, compactions: [AT - 90000, AT + 1] });
+    expect(lines(view, "[data-k=cx-context] .cx-why > li")).toEqual([
+      "模型視窗 20萬", "這個 CLI 快滿時會自己把較早的對話整理成摘要，session 不變；上限是視窗減 10K 或視窗的 95%（取大的），到了還沒整理，下一輪才換新 session",
+    ]);
+    const trend = view.querySelector("[data-k=cx-trend]")!;
+    expect([...trend.querySelectorAll("line.cx-compacted")].map((line) => line.getAttribute("x1"))).toEqual(["150.0"]);
+    expect(trend.querySelector("[data-cx-compacted]")!.textContent).toBe("整理成摘要 1 次");
+    expect(cells(trend, ".ua-legend > li")).toHaveLength(3);
+    expect(draw(REQUEST).querySelector("[data-cx-compacted], line.cx-compacted")).toBeNull();
   });
 
   test("the request's cache hit with a bar of the prompt by cache, and its tokens with each prompt part's share", () => {

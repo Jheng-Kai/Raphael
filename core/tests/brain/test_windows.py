@@ -1,7 +1,9 @@
 from raphael_core.agent.cli.context import should_compact
 from raphael_core.agent.history import AgentHistory
 from raphael_core.brain.catalog import LLM, CatalogEntry, ModelPrice
-from raphael_core.brain.windows import DEFAULT_WINDOW, effective_window, known_window, remember, threshold_tokens, use_catalog
+from raphael_core.brain.model_ref import compacts_itself
+from raphael_core.brain.windows import (DEFAULT_WINDOW, backstop_tokens, effective_window, known_window, remember,
+                                        threshold_tokens, use_catalog)
 from raphael_core.memory.conversation import _turn_tokens, plan_fold
 from raphael_core.worker.context import ContextKeeper, reply_reserve
 
@@ -33,8 +35,30 @@ def test_a_cli_model_reads_the_live_catalog_by_its_own_model_name_without_the_ef
     assert effective_window("cli:gemini:gemini-4-neon-xhigh") == effective_window("cli:gemini:gemini-4-neon?effort=low") == 1_048_576
     assert effective_window("cli:cursor:claude-opus-5-5") == 1_000_000
     assert effective_window("cli:gemini:gemini-4-neon-pro") == 2_000_000
-    assert known_window("cli:gemini:gemini-unlisted-high") is None
-    assert effective_window("cli:gemini:gemini-unlisted-high") == DEFAULT_WINDOW
+    assert known_window("cli:cursor:mystery-high") is None
+    assert effective_window("cli:cursor:mystery-high") == DEFAULT_WINDOW
+
+
+def test_a_model_no_list_knows_reads_its_family_window_and_an_unknown_one_the_256k_default():
+    use_catalog(lambda: [listed("vendor/other", 64_000)])
+    assert DEFAULT_WINDOW == 256_000
+    assert known_window("cli:gemini:gemini-unlisted-high") == 1_048_576
+    assert known_window("@chatgpt:gpt-5.4-mini?effort=low") == 400_000
+    assert known_window("cli:codex:gpt-5.4") == known_window("cli:codex:gpt-6.1-sol") == 1_050_000
+    assert known_window("cli:cursor:claude-opus-5-5") == 1_000_000
+    assert known_window("cli:cursor:claude-3-haiku") == 200_000
+    assert known_window("cli:copilot:mystery") is None and effective_window("cli:copilot:mystery") == DEFAULT_WINDOW
+
+
+def test_a_cli_that_summarizes_its_own_conversation_is_reset_only_at_the_backstop():
+    assert backstop_tokens(200_000) == 190_000 and backstop_tokens(1_000_000) == 990_000
+    assert threshold_tokens(200_000) < backstop_tokens(200_000)
+    assert not should_compact({"tokens": 189_999}, "", "", window=200_000, own=True)
+    assert should_compact({"tokens": 190_000}, "", "", window=200_000, own=True)
+    assert should_compact({"tokens": threshold_tokens(200_000)}, "", "", window=200_000)
+    assert compacts_itself("cli:claude:opus?effort=high") and compacts_itself("cli:codex:gpt-6.1-sol")
+    assert not any(compacts_itself(model) for model in (
+        "cli:gemini:gemini-4-neon", "cli:cursor:auto", "cli:copilot:gpt-5", "@chatgpt:gpt-5.5", "vendor/model", None))
 
 
 def test_the_fold_the_in_turn_compaction_and_the_cli_reset_start_at_one_share_of_one_window(conn):
