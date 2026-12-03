@@ -15,7 +15,7 @@ def test_forms_schema_reaches_api_cli_and_background_prompts(language):
                persona.worker_system_prompt(model_calls=5, tool_calls=10),
                persona.member_worker_system_prompt(**member, model_calls=5, tool_calls=10)]
     for prompt in prompts:
-        for word in ("```forecast", "```board", "```chart", '"days"', '"columns"', '"series"', "show_page only"):
+        for word in ("```forecast", "```board", "```chart", '"days"', '"columns"', '"series"', "interactive page only for something to operate"):
             assert word in prompt
 
 

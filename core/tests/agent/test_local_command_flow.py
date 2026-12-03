@@ -143,7 +143,7 @@ async def test_raphael_diagnosis_reads_self_check_before_any_model_or_shell(make
         assert 'self_check' in [step.tool for step in rig.history.steps([rig.history.list(1)[0].id])[rig.history.list(1)[0].id]]
         diagnostics = json.loads(user.split('<self_check>\n', 1)[1].split('\n</self_check>', 1)[0])
         assert diagnostics['logs']['path'] == str(tmp_path / 'synthetic-data' / 'logs' / 'raphael.log')
-        assert 'whole-profile' in system
+        assert 'whole-profile' in next(item['function']['description'] for item in tools if item['function']['name'] == 'self_check')
     if brain == 'api':
         def answer(**kwargs):
             assert_checked(kwargs['messages'][0]['content'], kwargs['messages'][-1]['content'], kwargs['tools'])

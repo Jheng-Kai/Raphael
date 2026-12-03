@@ -1402,8 +1402,8 @@ async def test_vm_tool_descriptions_require_owner_yes_before_outward_actions(des
         if tool.name == "request_takeover":
             assert "Never request secrets in chat" in definitions["computer__request_takeover"]["description"]
             continue
-        for clause in ("Outward acts", "send a message", "post", "outside the workspace", "pay",
-                       "owner's yes for the exact act first", "approve on CLI", "sandbox success is not approval"):
+        for clause in ("Before sending", "posting", "deleting outside the workspace", "paying",
+                       "exact owner approval", "CLI: approve", "Sandbox success grants none"):
             assert clause in description
 
 

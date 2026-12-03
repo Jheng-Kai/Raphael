@@ -56,7 +56,7 @@ async def test_worker_and_scheduler_use_only_the_selected_persona(make_rig, conn
         shown = json.dumps(model_call["messages"], ensure_ascii=False)
         assert "CITY-TAIPEI" in shown
         assert "<team_roster>" in team and "<team_roster>" not in system
-        assert "another member's thread" in system and "ask_member" in system
+        assert "another member's thread" in next(t["function"]["description"] for t in model_call["tools"] if t["function"]["name"] == "ask_member")
         assert "Without one, use the interface language." in system
         assert "By default use" not in system
         assert "ask_member" in {t["function"]["name"] for t in model_call["tools"]}

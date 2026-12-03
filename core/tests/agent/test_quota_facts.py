@@ -86,4 +86,7 @@ def test_a_members_failure_has_its_real_cause_and_a_rate_limit_is_no_used_up_quo
 
 def test_the_instruction_says_a_quota_is_used_up_only_when_the_result_says_so():
     assert "used_up" in QUOTA_RULE and "not_reported" in QUOTA_RULE and "member_failures" in QUOTA_RULE
+    from raphael_core.agent.harness_tools import DEFINITIONS
+
+    assert "report exhaustion only for used_up" in DEFINITIONS["self_check"]["description"]
     assert "only when self_check's quota says used_up" in ABOUT_INDEX

@@ -2501,17 +2501,12 @@ class AgentService:
             management_tools = tools_for_request(ask.text, member_named=bool(
                 self._team and getattr(self._team, "named_in", lambda _: [])(ask.text)))
             leadership = self._management_chat(ask) and bool(management_tools)
-            if self._management_chat(ask):
-                system += ("\nEvery member has the same owner-private management tools. Find them with find_tools when needed "
-                           "and call them with use_tool. "
-                           "They manage members, folders, group chats, conversations, connections, models and settings. ")
-                if not self._gate.full_permission:
-                    warning = "Destructive and permission changes always wait for the owner's approval."
-                    if native:
-                        system += warning
-                    else:
-                        standing.append(warning)
-                system += "\nTemplate CreateAgent instructions map to member_create (legacy alias: create_member)."
+            if self._management_chat(ask) and not self._gate.full_permission:
+                warning = "Destructive and permission changes always wait for the owner's approval."
+                if native:
+                    system += "\n" + warning
+                else:
+                    standing.append(warning)
             owner_text = ask.original_text if ask.original_text is not None else ask.text
             if ask.attachments:
                 owner_text = ask.draft_text

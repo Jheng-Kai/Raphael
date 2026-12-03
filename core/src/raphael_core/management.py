@@ -90,8 +90,8 @@ def row(name, rpc, description, properties=None, required=(), *, destructive=Fal
 
 
 ACTIONS = (
-    row("member_create", "members.create", "Create a member with the same defaults as the UI. Use its returned ID. Templates' CreateAgent maps to this tool.", PROFILE, ("name", "role"), service="member"),
-    row("member_update", "members.update", "Edit supplied profile fields, preferences, model/effort, pin/hide, folder or position. ID 0 is the first Bot. Change models only when the owner explicitly requests it.", {"id": MEMBER_ID, **PROFILE, "cover": {"type": ["string", "null"], "pattern": "^pattern:[a-z0-9-]{1,24}$"}}, ("id",), service="member"),
+    row("member_create", "members.create", "Create a member with the same defaults as the UI. Use its returned ID. Templates' CreateAgent maps to this tool (legacy alias: create_member).", PROFILE, ("name", "role"), service="member"),
+    row("member_update", "members.update", "Edit supplied profile fields, preferences, model/effort, pin/hide, folder or position. ID 0 is the first Bot. Change models only when the owner explicitly requests it. For a lasting reply-language change update only your own language rule. When the owner corrects a fact in your instructions, propose the fix on your own id.", {"id": MEMBER_ID, **PROFILE, "cover": {"type": ["string", "null"], "pattern": "^pattern:[a-z0-9-]{1,24}$"}}, ("id",), service="member"),
     row("member_delete", "members.delete", "Permanently delete a member, conversations, memories, routines and resources.", {"id": ID}, ("id",), destructive=True),
     row("member_primary", "members.set_primary", "Make this member the default primary contact; all members retain the same owner-private management abilities.", {"id": MEMBER_ID}, ("id",), destructive=True),
     row("member_duplicate", "members.duplicate", "Duplicate a member using the UI service.", {"id": ID}, ("id",)),

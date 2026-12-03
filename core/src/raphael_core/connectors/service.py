@@ -1187,11 +1187,7 @@ class ConnectorsService:
             ]
             for entry in self.store.connectors.values() if entry.kind == "composio" and self.ready_tools_of(entry)
         }
-        description = (
-            f"{description}\nFor a toolkit with multiple active accounts, set tools[].account to the connected account ID "
-            "or alias. Keep Gmail user_id as me. For all mailboxes, use one item per account and identify which "
-            f"account failed if an item fails. Active accounts by toolkit (identity data): {json.dumps(accounts)}"
-        ).strip()
+        description += f"\nActive accounts by toolkit (identity data): {json.dumps(accounts)}"
         return description, schema
 
     def tool_available(self, server_id, name):

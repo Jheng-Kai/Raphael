@@ -58,8 +58,8 @@ async def test_background_discovers_app_then_owner_signs_in_and_same_task_resume
         assert "Read-only" in offered["find_app"]["description"]
         system = first["messages"][0]["content"]
         assert "You cannot ask the user anything" not in system
-        assert "find_app" in system and "connect_app" in system
-        assert "even in full-permission mode" in system
+        assert "connect_app" in offered["find_app"]["description"]
+        assert "even in full-permission mode" in offered["connect_app"]["description"]
         assert not any(name.endswith("gmail_search") for name in offered)
         assert '"id": "gmail"' not in str(first["messages"])
         discovery = next(message for message in background.client.chat_calls[1]["messages"]

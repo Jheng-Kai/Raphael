@@ -12,8 +12,8 @@ TAKEOVER = {
     "description": ("Pause only for an owner-only step such as sign-in, 2FA, CAPTCHA, payment or consent. "
                     "Explain the step in a public message and choose the matching reason. For other, give the "
                     "exact owner-only step in detail. To show a page the owner asked to see, open it; the answer still goes in your reply. "
-                    "Never request secrets in chat or tool arguments. Wait for explicit Done, then inspect "
-                    "the same window or tab before acting."),
+                    "In the private owner conversation only. Keep passwords, codes and payment details out of prompts, rooms and logs. Never request secrets in chat or tool arguments. Make no inputs while waiting for explicit Done, then inspect "
+                    "the same window or tab before acting. Resume the same task once without repeating completed actions."),
     "parameters": {"type": "object", "properties": {"reason": {"type": "string", "enum": list(REASONS)},
                                                        "detail": {"type": "string", "maxLength": 300}},
                    "required": ["reason"], "additionalProperties": False},

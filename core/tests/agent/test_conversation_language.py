@@ -66,7 +66,9 @@ def test_the_reply_rule_ranks_explicit_preferences_owner_words_and_interface():
     assert not hasattr(ui_languages, "interface_context")
     rule = persona.REPLY_LANGUAGE
     assert rule.index("explicit saved preference") < rule.index("owner's latest message") < rule.index("use the interface language")
-    assert "member_update on yourself" in rule
+    from raphael_core.management import DEFINITIONS
+    assert "lasting language change only to your own language rule" in rule
+    assert "update only your own language rule" in DEFINITIONS["member_update"]["description"]
     assert "Preserve quotations and examples in their original language." in rule
 
 

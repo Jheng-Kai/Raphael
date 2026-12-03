@@ -1052,6 +1052,24 @@ async def test_the_listing_composio_serves_today_is_offered_in_the_apps_words_an
         assert await hub.descriptor_change(tool_key(server.id, name)) is None
 
 
+async def test_updated_composio_guidance_reaches_the_model_without_invalidating_existing_pins(tmp_path, conn, monkeypatch):
+    from raphael_core.agent.plugins import make_offer
+
+    respond, _ = composio_listing(lambda tools: None)
+    _, _, _, vault, _ = await connected(tmp_path, conn, respond)
+    name = "COMPOSIO_MULTI_EXECUTE_TOOL"
+    description, schema = SHIPPED[name]
+    monkeypatch.setitem(SHIPPED, name, (description + " Updated guidance.", schema))
+    reopened = IntegrationsService(conn, tmp_path, vault)
+    ConnectorsService(tmp_path, vault, reopened, transport=httpx.MockTransport(respond), sleep=no_wait)
+    offered = make_offer(reopened.offered()).definitions()
+    words = next(item["function"]["description"] for item in offered if item["function"]["name"].endswith(name))
+    assert "Updated guidance." in words and "Active accounts by toolkit" in words
+    key = tool_key("connectors_composio", name)
+    assert await reopened.descriptor_change(key) is None
+    assert (await reopened.call(key, EXECUTE_CALL, approver="auto")).ok
+
+
 async def test_a_release_file_with_the_router_tools_and_no_pins_keeps_every_tool_and_asks_nothing(tmp_path, conn):
     respond, state = composio_listing(lambda tools: None)
     router, service, hub, vault, _ = await connected(tmp_path, conn, respond)

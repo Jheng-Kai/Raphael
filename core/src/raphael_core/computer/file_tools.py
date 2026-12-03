@@ -11,7 +11,7 @@ from ..agent.plugins import PluginResult
 from ..services.attachments import Attachment, sniff_ok
 from ..services.file_reader import decoded as decoded_text
 from ..services.lines import read_lines
-from ..work_area import UNCHOSEN_WORDS
+from ..work_area import TEAM_FILE_GUIDANCE, UNCHOSEN_WORDS
 from .vm import GUEST, VmError, exec_args
 
 SEE = ContextVar("computer_file_images", default=None)
@@ -46,7 +46,7 @@ WRITE_FILE = {
     "description": "Write a whole file in your computer, as Claude Code's Write: path absolute or relative to "
                    "/home/cua/workspace; missing folders are made. A file that exists must have been read with read_file "
                    "in this turn first, and is refused if it changed since. Prefer edit_file for part of a file. The "
-                   "text is sent whole, so it may be far longer than a vm_exec command.",
+                   "text is sent whole, so it may be far longer than a vm_exec command." + TEAM_FILE_GUIDANCE,
     "parameters": {"type": "object", "properties": {
         "path": {"type": "string", "minLength": 1, "maxLength": 4096},
         "content": {"type": "string"}},
@@ -55,7 +55,7 @@ EDIT_FILE = {
     "description": "Replace exact text in a file in your computer, as Claude Code's Edit. old_string must match the file "
                    "exactly, indentation included and without read_file's line-number prefix, and appear once, unless "
                    "replace_all changes every occurrence. The file must have been read with read_file in this turn, and "
-                   "the edit is refused if it changed since. Returns the edited lines, numbered.",
+                   "the edit is refused if it changed since. Returns the edited lines, numbered." + TEAM_FILE_GUIDANCE,
     "parameters": {"type": "object", "properties": {
         "path": {"type": "string", "minLength": 1, "maxLength": 4096},
         "old_string": {"type": "string"},

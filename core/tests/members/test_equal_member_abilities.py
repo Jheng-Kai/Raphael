@@ -26,20 +26,25 @@ async def test_template_createagent_creates_members_and_same_events_for_both_con
             def find(**kwargs):
                 system = kwargs["messages"][0]["content"]
                 seen.append(system)
-                assert "CreateAgent instructions map to member_create" in system
+                assert "legacy alias: create_member" not in system
+                find_tool = next(tool["function"] for tool in kwargs["tools"] if tool["function"]["name"] == "find_tools")
+                assert "template CreateAgent" in find_tool["description"]
                 return chat("", ("find_tools", {"query": "CreateAgent"}))
             def create(**kwargs):
                 names = {tool["function"]["name"] for tool in kwargs["tools"]}
                 assert "member_create" not in names and '"name": "member_create"' in kwargs["messages"][-1]["content"]
+                assert "legacy alias: create_member" in kwargs["messages"][-1]["content"]
                 return chat("", use("member_create", arguments))
             client.chats = [find, create, live_said("The helper is ready.")]
         else:
             rig.settings.set("agent_model", "cli:codex:test")
             async def work(loop):
                 seen.append(loop.system)
-                assert "CreateAgent instructions map to member_create" in loop.system
+                assert "legacy alias: create_member" not in loop.system
+                find_tool = next(tool["function"] for tool in loop.tools if tool["function"]["name"] == "find_tools")
+                assert "template CreateAgent" in find_tool["description"]
                 found = await loop._tool("find", "find_tools", {"query": "CreateAgent"})
-                assert found.ok and '"name": "member_create"' in found.content
+                assert found.ok and '"name": "member_create"' in found.content and "legacy alias: create_member" in found.content
                 assert "member_create" not in {tool["function"]["name"] for tool in loop.tools}
                 assert (await loop._tool("create", "use_tool", {"name": "member_create", "arguments": arguments})).ok
                 loop._queue.put_nowait(Outcome("done", final="The helper is ready."))

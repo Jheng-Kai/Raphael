@@ -47,9 +47,12 @@ def test_a_member_snapshot_never_exposes_desktop_tools_in_api_cli_or_background(
 
 PC_TOOLS = {"computer", *COMMANDS}
 LOCAL = {"local__local_exec", "local__local_job"}
-QUICK_WORDS = ("The owner's PC (quick question)", "default for everything")
-HIDDEN = "Commands may run hidden on the owner's PC (local__local_exec) with the owner's approval."
 MODES = ["ask", "direct", "plan", "bypass"]
+QUICK_WORDS = ("In this quick question", "default for everything")
+
+
+def local_guidance(tools):
+    return next(item["function"]["description"] for item in tools if item["function"]["name"] == "local__local_exec")
 
 
 def names(tools):
@@ -122,7 +125,7 @@ async def test_an_ordinary_turn_has_the_hidden_commands_and_nothing_it_tries_rea
     first = client.chat_calls[0]
     assert LOCAL <= names(first["tools"]) and not names(first["tools"]) & PC_TOOLS
     system = prompt_of(first)
-    assert HIDDEN in system
+    assert "hidden" in local_guidance(first["tools"]) and "Approval is required" in local_guidance(first["tools"])
     assert not [word for word in QUICK_WORDS if word in system]
     assert client.decide_calls == []
     rig.host.execute.assert_not_awaited()
@@ -142,14 +145,15 @@ async def test_a_cli_brain_in_an_ordinary_turn_has_the_hidden_commands_and_nothi
     seen = []
 
     async def work(loop):
-        seen.append((loop.system, loop.user, names(loop.tools)))
+        seen.append((loop.system, local_guidance(loop.tools), names(loop.tools)))
         loop._queue.put_nowait(Outcome("done", final="Finished."))
     monkeypatch.setattr(CliLoop, "_work", work)
     result = await typed(rig, "Open Chrome on my computer")
     assert result["status"] == "done"
-    [(system, user, tools)] = seen
+    [(system, guidance, tools)] = seen
     assert LOCAL <= tools and not tools & PC_TOOLS
-    assert HIDDEN in system and not [word for word in QUICK_WORDS if word in system]
+    assert "hidden" in guidance and "Approval is required" in guidance
+    assert not [word for word in QUICK_WORDS if word in system]
 
 
 async def test_a_command_that_would_open_something_is_refused_by_the_door_under_allow_all(make_rig, conn):
@@ -253,7 +257,7 @@ async def test_open_chrome_on_my_computer_in_an_ordinary_thread_goes_to_the_memb
     offered = names(client.chat_calls[0]["tools"])
     assert {"computer__browser_open", "computer__vm_exec", *LOCAL} <= offered
     assert not offered & PC_TOOLS
-    assert "your own computer" in prompt_of(client.chat_calls[0])
+    assert "your own isolated computer" in prompt_of(client.chat_calls[0])
     rig.host.execute.assert_not_awaited()
     assert not rig.actions.calls
 

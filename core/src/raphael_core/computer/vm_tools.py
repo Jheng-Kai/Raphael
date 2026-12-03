@@ -215,8 +215,8 @@ COMPUTER_STATUS = PluginTool(
     {"type": "object", "properties": {}, "additionalProperties": False}, Tier.T0, pinned=True, whole=True,
 )
 
-VM_CONTRACT = ("Outward acts (send a message, post, delete outside the workspace, pay) need the owner's yes for the exact "
-               "act first (approve on CLI); sandbox success is not approval.")
+VM_CONTRACT = ("Before sending, posting, deleting outside the workspace or paying, get exact owner approval "
+               "(CLI: approve). Sandbox success grants none.")
 SHARED_CONTRACT = (" Shared with other members, a screen each: /home/cua/workspace, the clipboard and sign-ins."
                    " The shell has no screen here; open a window with launch_app.")
 SHARED_NOTED = frozenset({"vm_exec", "launch_app", "clipboard_read", "clipboard_write"})
@@ -234,7 +234,7 @@ RUN_STEPS = {"description": "Perform 1–10 short driver actions, then return on
             "arguments": {"type": "object"}}, "required": ["name", "arguments"], "additionalProperties": False}},
         "required": ["steps", "observation"], "additionalProperties": False}}
 
-EXEC = {"description": "Run Linux shell commands (sh, not PowerShell) in the computer workspace, never on the host. Your files are in /home/cua/workspace; team files go in /home/cua/team. The shell has no screen: use it for programs, never to fetch a page. For files use read_file, grep, glob, edit_file and write_file, not cat, find, sed or heredocs. Commands wait timeout_seconds (60 default, 1800 max) then end. Run long builds or servers in background and read their logs and .exit files with vm_exec. Other members' commands and the screen are not held up. keys: names of saved keys (request_secret key) given to this command as environment variables; their values are withheld from every output. " + VM_CONTRACT,
+EXEC = {"description": "Run Linux shell commands (sh, not PowerShell) in the computer workspace, never on the host. Your files are in /home/cua/workspace; team files go in /home/cua/team. The shell has no screen: use it for programs, never to fetch a page. For files use read_file, grep, glob, edit_file and write_file, not cat, find, sed or heredocs. Commands wait timeout_seconds (60 default, 1800 max) then end. Run long builds or servers in background and read their logs and .exit files with vm_exec. Other members' commands and the screen remain available. Install under /home/cua/workspace; rebuilds discard unmounted files. Serve files in background with python3 -m http.server, then visit http://localhost. Docker screen input, app launches and shell need no per-action approval. Never act while the owner holds control. keys: names of saved keys (request_secret key) given to this command as environment variables; their values are withheld from every output. " + VM_CONTRACT,
         "parameters": {"type": "object", "properties": {"command": {"type": "string", "minLength": 1},
         "timeout_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 21600},
         "background": {"type": "boolean"},
@@ -242,7 +242,7 @@ EXEC = {"description": "Run Linux shell commands (sh, not PowerShell) in the com
 COPY_FROM_OWNER = {"description": "Copy a file of the owner's own computer (absolute or ~ path) into /home/cua/team to work on it; at most 250 MB.",
                    "parameters": {"type": "object", "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 4096}}, "required": ["path"], "additionalProperties": False}}
 OWN_DATA_WORDS = "This is Raphael's own data, which is never copied into a computer."
-BROWSER_OPEN = {"description": "Open an http/https URL in your browser and return its page references, no screenshot. " + NEW_TAB + "Use the typed browser tools for follow-ups. " + VM_CONTRACT,
+BROWSER_OPEN = {"description": "Open an http/https URL in your browser and return its page references, no screenshot. " + NEW_TAB + "Reopen an idle browser here. From turn one, opening a URL binds isolated_named/main; read its semantic refs with get_browser_state. Reject non-essential cookies; an expressly requested consent step already has the owner's yes. Answer in your reply; show the page only when asked. " + VM_CONTRACT,
     "parameters": {"type": "object", "properties": {"url": {"type": "string", "pattern": "^https?://", "maxLength": 8192},
         "query": {"type": "string"}, "scope_ref": {"type": "string"}, "new_tab": {"type": "boolean"}}, "required": ["url"], "additionalProperties": False}}
 FILL_LOGIN = {"description": "Use vault_entries labels and owner hints to choose a saved login; if two fit, ask_owner. Fill only the current exact HTTPS origin. Never submit or request private values in chat; use request_takeover for owner-only steps. Legacy request_secret(site) references still work. " + VM_CONTRACT,

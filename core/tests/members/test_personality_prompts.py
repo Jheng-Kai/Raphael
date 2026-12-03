@@ -25,7 +25,7 @@ async def test_narrated_prompt_contains_only_its_own_persona_and_thread(setup, c
             assert person.name in team_now and person.role in team_now
     if who:
         assert '"name": "Raphael"' not in team_now and "拉斐爾" not in team_now and '"coordination_duty": "primary_contact"' in team_now
-    assert "ask_member" in system and "another member's thread" in system
+    assert "another member's thread" in next(t["function"]["description"] for t in client.chat_calls[0]["tools"] if t["function"]["name"] == "ask_member")
     assert "Without one, use the interface language." in system
     assert "By default use" not in system
     assert "ask_member" in {t["function"]["name"] for t in client.chat_calls[0]["tools"]}
@@ -72,7 +72,7 @@ async def test_naming_another_members_lesson_queries_the_member_as_itself(setup,
     assert "我無法讀取" not in result["text"]
     caller_system, caller_told = (message["content"] for message in client.chat_calls[0]["messages"][:2])
     target_system = client.chat_calls[1]["messages"][0]["content"]
-    assert "ask_member" in caller_system and "another member's thread" in caller_system
+    assert "another member's thread" in next(t["function"]["description"] for t in client.chat_calls[0]["tools"] if t["function"]["name"] == "ask_member")
     assert teacher.name in caller_told and teacher.role in caller_told
     assert teacher.personality not in caller_system + caller_told
     assert teacher.personality in target_system and coach.personality not in target_system
@@ -157,10 +157,10 @@ async def test_shared_harness_requires_original_quote_attribution(setup, client,
     teacher = member(team)
     client.chats = [live_said("Ready.")]
     await typed(rig, "Start", 0 if selected == "raphael" else teacher.id)
-    system = client.chat_calls[0]["messages"][0]["content"]
-    assert "attribute each quote to its original speaker" in system
-    assert "Never present the owner's own words as another member's words" in system
-    assert "owner:" in system
+    guidance = next(t["function"]["description"] for t in client.chat_calls[0]["tools"] if t["function"]["name"] == "ask_member")
+    assert "attribute each quote to its original speaker" in guidance
+    assert "Never present the owner's own words as another member's words" in guidance
+    assert "owner:" in guidance
 
 
 @pytest.mark.parametrize("language", ["zh-TW", "en"])

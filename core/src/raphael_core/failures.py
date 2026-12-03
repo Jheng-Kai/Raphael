@@ -553,5 +553,7 @@ def failure_ledger(failed, untried):
     if untried:
         more = len(untried) - LEDGER_UNTRIED
         lines.append("Offered and not tried yet: " + ", ".join(untried[:LEDGER_UNTRIED]) + (f", and {more} more" if more > 0 else "") + ".")
-    lines.append("Ask the owner only for what only they can give. Never claim success without evidence.</harness_note>")
+    lines.append("Read the cause and fix what you can. Try other arguments, a source or your computer's browser when appropriate. "
+                 "Check an uncertain effect before any retry. Never repeat a failed card automatically. Ask the owner only for what "
+                 "only they can give or when the ways left cost far more than the result is worth. Never claim success without evidence.</harness_note>")
     return "\n".join(lines)
