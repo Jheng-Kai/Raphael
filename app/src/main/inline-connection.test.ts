@@ -7,23 +7,53 @@ const api = vi.hoisted(() => ({ connectorsToolkit: vi.fn(), openExternalUrl: vi.
 vi.mock("./api", () => api);
 afterEach(() => { document.body.replaceChildren(); vi.clearAllMocks(); setLocale("zh-TW"); });
 
-test("the inline guide names its own save button in every language for keys and developer apps", async () => {
-  for (const locale of ["zh-TW", "en", "ja"] as const) for (const needs of ["key", "own_app"] as const) {
-    setLocale(locale);
-    api.connectorsToolkit.mockResolvedValue({slug:"sample",name:"Sample",needs,fields:[{name:"key",label:"Key",secret:true,required:true}]});
-    const thread=document.createElement("div");document.body.append(thread);
-    thread.innerHTML=connectorCardHTML({id:"sample",app:"sample",name:"Sample",state:"pending",needs,error:null,reconnect:false,tool_count:null,expires_at_ms:0,resumed:false});
-    const controller=mountInlineConnectionSetup(thread,vi.fn());
-    await vi.waitFor(()=>expect(thread.querySelector(".cn-steps li:last-child")).not.toBeNull());
-    expect(thread.querySelector(".cn-steps li:last-child")!.textContent).toContain(t("card.keySave"));
-    controller.disconnect();thread.remove();
+const sampleCard = (guide?: { steps: string[]; source: string }) => connectorCardHTML({ id: "sample", app: "sample", name: "Sample", state: "pending", needs: "key", error: null,
+  reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false, ...(guide ? { guide } : {}) });
+
+test("a card whose catalog gives no guide and whose member confirmed no steps shows no instructions of its own", async () => {
+  for (const needs of ["key", "own_app"] as const) {
+    api.connectorsToolkit.mockResolvedValue({ slug: "sample", name: "Sample", needs, fields: [{ name: "key", label: "Key", secret: true, required: true }], guide_url: null, app_url: "https://sample.example", redirect_url: null });
+    const thread = document.createElement("div"); document.body.append(thread);
+    thread.innerHTML = sampleCard();
+    const controller = mountInlineConnectionSetup(thread, vi.fn());
+    await vi.waitFor(() => expect(thread.querySelector("[data-setup-field]")).not.toBeNull());
+    expect(thread.querySelector(".card-disclosure"), needs).toBeNull();
+    expect(thread.querySelector(".cn-steps, .cn-where, [data-dlg]"), needs).toBeNull();
+    controller.disconnect(); thread.remove();
   }
+});
+
+test("the card shows the catalog's guide link and, word for word, the steps its member confirmed with their source", async () => {
+  setLocale("en");
+  api.connectorsToolkit.mockResolvedValue({ slug: "sample", name: "Sample", needs: "key", fields: [{ name: "key", label: "Key", secret: true, required: true }], guide_url: "https://docs.sample.example/keys", app_url: null, redirect_url: null });
+  const thread = document.createElement("div"); document.body.append(thread);
+  thread.innerHTML = sampleCard({ steps: ["Open Settings > API on sample.example.", "Press Create key and copy it."], source: "https://help.sample.example/api-keys" });
+  const controller = mountInlineConnectionSetup(thread, vi.fn());
+  await vi.waitFor(() => expect(thread.querySelector(".cn-where")).not.toBeNull());
+  expect([...thread.querySelectorAll(".cn-steps li")].map(item => item.textContent)).toEqual(["Open Settings > API on sample.example.", "Press Create key and copy it."]);
+  expect(thread.querySelector('[data-dlg="source"]')?.textContent).toBe("help.sample.example");
+  const toggle = thread.querySelector<HTMLButtonElement>("[data-card-disclosure]")!;
+  expect(toggle.textContent).toBe(t("setup.where")); expect(toggle.dataset.openLabel).toBe(t("setup.where"));
+  thread.querySelector<HTMLButtonElement>('[data-dlg="source"]')!.click();
+  thread.querySelector<HTMLButtonElement>('[data-dlg="guide"]')!.click();
+  await vi.waitFor(() => expect(api.openExternalUrl.mock.calls).toEqual([["https://help.sample.example/api-keys"], ["https://docs.sample.example/keys"]]));
+  controller.disconnect();
+});
+
+test("steps without an https source are not shown", async () => {
+  api.connectorsToolkit.mockResolvedValue({ slug: "sample", name: "Sample", needs: "key", fields: [{ name: "key", label: "Key", secret: true, required: true }], guide_url: null, app_url: null, redirect_url: null });
+  const thread = document.createElement("div"); document.body.append(thread);
+  thread.innerHTML = sampleCard({ steps: ["Guess a page."], source: "javascript:alert(1)" });
+  const controller = mountInlineConnectionSetup(thread, vi.fn());
+  await vi.waitFor(() => expect(thread.querySelector("[data-setup-field]")).not.toBeNull());
+  expect(thread.querySelector(".card-disclosure")).toBeNull();
+  controller.disconnect();
 });
 
 test("inline field hints stay on one line and the guide heading is not repeated inside its disclosure", async () => {
   setLocale("en");
   const {readFileSync}=await import("node:fs");
-  api.connectorsToolkit.mockResolvedValue({slug:"sample",name:"Sample",needs:"key",fields:[{name:"key",label:"API Key",description:"A long catalog hint for this field",secret:true,required:true}]});
+  api.connectorsToolkit.mockResolvedValue({slug:"sample",name:"Sample",needs:"key",guide_url:"https://docs.sample.example/keys",fields:[{name:"key",label:"API Key",description:"A long catalog hint for this field",secret:true,required:true}]});
   const thread=document.createElement("div");document.body.append(thread);
   thread.innerHTML=connectorCardHTML({id:"sample",app:"sample",name:"Sample",needs:"key",state:"pending",error:null,reconnect:false,tool_count:null,expires_at_ms:0,resumed:false});
   const controller=mountInlineConnectionSetup(thread,vi.fn());

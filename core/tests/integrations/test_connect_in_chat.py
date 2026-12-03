@@ -71,7 +71,7 @@ async def test_n8n_conversation_card_keeps_fields_out_of_the_model_and_retries(
     client.chats = [chat("The access token lets Raphael use only the workflows you expose. Keep it in the secure card.")]
     await typed(agent, "What is the access token for?")
     guide = str(client.chat_calls)
-    assert "where to find it" in guide and "one step at a time" in guide
+    assert "Say where to find a value only as the setup guide or a page you read says it" in guide and "one step at a time" in guide
     assert "n8n Settings" in guide
     exposed = json.dumps(events) + str(client.chat_calls) + str(failures) + caplog.text
     exposed += json.dumps(cards.views([card.turn_id])) + str(agent.service._turn_views([agent.history.get(card.turn_id)]))

@@ -520,6 +520,7 @@ class ConnectorsService:
             self._remove_managed(COMPOSIO_SERVER)
             self.store.session_id, self.store.config_version = "", None
             self._multi_account_session = ""
+            kept = {k: v for k, v in self.store.connectors.items() if v.kind == "composio"}
             self.store.connectors = {k: v for k, v in self.store.connectors.items() if v.kind != "composio"}
             if key:
                 self.vault.set(KEY, key)
@@ -531,8 +532,27 @@ class ConnectorsService:
             self._catalog_path.unlink(missing_ok=True)
             self._tool_catalog.clear()
             self._important.clear()
+            self._save()
+            if key and kept:
+                await self._keep_what_the_key_reads(kept)
         self._save()
         return {"configured": bool(key)}
+
+    async def _keep_what_the_key_reads(self, kept: dict[str, Connector]) -> None:
+        self.store.connectors.update(kept)
+        try:
+            await self._read_accounts(quiet=True)
+        except (ConnectorFailure, KeyringError):
+            for ident in kept:
+                self.store.connectors.pop(ident, None)
+            return
+        self.store.connectors = {k: v for k, v in self.store.connectors.items() if v.kind != "composio" or v.accounts}
+        if any(c.kind == "composio" and c.status == "ACTIVE" for c in self.store.connectors.values()):
+            try:
+                await self._session()
+                await self._patch()
+            except (ConnectorFailure, KeyringError):
+                pass
 
     def _config(self):
         active = {c.id.split(":", 1)[1]: c for c in self.store.connectors.values()
@@ -946,11 +966,11 @@ class ConnectorsService:
                     c.id in ("composio:gmail", "composio:googlecalendar") and c.status == "ACTIVE"
                     for c in self.store.connectors.values())}
 
-    async def _read_accounts(self) -> None:
+    async def _read_accounts(self, *, quiet: bool = False) -> None:
         before = {c.id: {a["id"]: a["status"] for a in c.accounts} for c in self.store.connectors.values() if c.kind == "composio"}
         accounts = await self.composio.pages("/connected_accounts", {"user_ids": self.store.user_id, "limit": 500})
         self._read_at = self.now()
-        by_slug = {}
+        by_slug, own_auth = {}, {}
         for account in accounts:
             slug = account.get("toolkit", {}).get("slug")
             status = account.get("status")
@@ -960,11 +980,39 @@ class ConnectorsService:
                 if self._stale(view) and await self._delete_quietly(view):
                     continue
                 by_slug.setdefault(slug, []).append(view)
+                auth = account.get("auth_config")
+                if (status == "ACTIVE" and isinstance(auth, dict) and auth.get("is_composio_managed") is False
+                        and isinstance(auth.get("id"), str) and auth["id"]):
+                    own_auth.setdefault(slug, auth["id"])
         for entry in self.store.connectors.values():
             if entry.kind == "composio":
                 entry.accounts = by_slug.get(entry.id.split(":", 1)[1], [])
                 self._settle(entry)
-                self._tell_losses(entry, before.get(entry.id, {}))
+                if not quiet:
+                    self._tell_losses(entry, before.get(entry.id, {}))
+        for slug, views in by_slug.items():
+            if "composio:" + slug not in self.store.connectors and any(a["status"] == "ACTIVE" for a in views):
+                self.store.connectors["composio:" + slug] = await self._adopted(slug, views, own_auth.get(slug, ""))
+
+    async def _adopted(self, slug: str, accounts: list[dict], auth_config_id: str) -> Connector:
+        entry = Connector("composio:" + slug, "composio", name=slug.replace("_", " ").title(), accounts=accounts,
+                          auth_config_id=auth_config_id)
+        try:
+            details = await self.composio.request("GET", "/toolkits/" + segment(slug))
+        except (ConnectorFailure, KeyringError):
+            details = {}
+        details = details if isinstance(details, dict) else {}
+        meta = details.get("meta") if isinstance(details.get("meta"), dict) else {}
+        if isinstance(details.get("name"), str) and details["name"].strip():
+            entry.name = details["name"]
+        entry.description = meta.get("description", "") if isinstance(meta.get("description"), str) else ""
+        entry.logo = meta.get("logo", "") if isinstance(meta.get("logo"), str) else ""
+        self._settle(entry)
+        try:
+            await self._load_tools(entry)
+        except (ConnectorFailure, KeyringError):
+            pass
+        return entry
 
     def _working(self) -> set[str]:
         return {c.id for c in self.store.connectors.values() if c.kind == "composio" and c.status == "ACTIVE"}

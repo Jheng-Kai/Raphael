@@ -44,13 +44,13 @@ async function open(plan: ToolkitPlan, connect = vi.fn().mockResolvedValue({ con
   return { done, connect };
 }
 
-test("the form for a key says what is needed, where to get it, how, and that Composio keeps it", async () => {
+test("the form for a key says what is needed, links the catalog's guide, and that Composio keeps it, with no steps of its own", async () => {
   await open(keyPlan);
   expect(api.connectorsToolkit).toHaveBeenCalledWith("acme");
   expect(dialog().querySelector("h2")?.textContent).toBe("Add Acme");
   expect(dialog().querySelector(".cn-lead")?.textContent).toBe("Acme signs in with your own API key.");
   expect(dialog().querySelector(".cn-keep")?.textContent).toContain("Composio, which keeps it");
-  expect(dialog().querySelectorAll(".cn-steps li")).toHaveLength(3);
+  expect(dialog().querySelector(".cn-steps")).toBeNull();
   expect(field("generic_api_key").type).toBe("password");
   expect(dialog().querySelector(".cn-hint")?.textContent).toBe("Your Acme key");
   expect(dialog().querySelector('[data-dlg="add"]')).toHaveProperty("disabled", false);
@@ -65,16 +65,11 @@ test("a field's description is the provider's English, so only an English window
   expect(dialog().querySelector(".cn-label")?.textContent).toBe("API Key");
 });
 
-test("without a guide it says so and offers the service's own page; without either it says to look it up", async () => {
+test("without a guide from the catalog the form writes no instructions or links of its own", async () => {
   await open({ ...keyPlan, guide_url: null });
-  expect(dialog().querySelector(".cn-where")?.textContent).toContain("The catalog gives no instructions for this");
-  expect(dialog().querySelector('[data-dlg="guide"]')).toBeNull();
-  press("home");
-  expect(api.openExternalUrl).toHaveBeenCalledWith("https://acme.example");
-  press("cancel"); await settle();
-  await open({ ...keyPlan, guide_url: null, app_url: null });
-  expect(dialog().querySelector(".cn-where")?.textContent).toContain("has no address for Acme either");
-  expect(dialog().querySelector('[data-dlg="home"], [data-dlg="guide"]')).toBeNull();
+  expect(dialog().querySelector(".cn-where, .cn-steps")).toBeNull();
+  expect(dialog().querySelector('[data-dlg="guide"], [data-dlg="home"]')).toBeNull();
+  expect(field("generic_api_key")).not.toBeNull();
 });
 
 test("a developer app shows the address to register, copies it, and asks for the id and the masked secret", async () => {

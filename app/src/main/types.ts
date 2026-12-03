@@ -437,6 +437,12 @@ export interface ConnectorCard {
   fix?: "settings" | "form" | null;
   google?: { redirect: string; scopes: string[]; configured: boolean };
   account?: string;
+  guide?: ConnectGuide;
+}
+
+export interface ConnectGuide {
+  steps: string[];
+  source: string;
 }
 
 export interface SecretCard {

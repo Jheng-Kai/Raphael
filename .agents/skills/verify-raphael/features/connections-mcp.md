@@ -475,6 +475,9 @@ sentence are inside the dialog's visible part without scrolling, and that the li
 two lines; inspect it there and in `--locale fr` (the longest sentence) and `--locale id`.
 
 A saved Composio key is kept and replaced in Settings › 安全 › 保管箱, not in Connect apps (R-CONNECT-05, #320).
+A new key keeps every app whose connection it reads (`set_key` reads the accounts with it at once; settings, account
+names and tools stay) and lets the others go; any read of the accounts takes back an app the list lacks that has a
+working connection (`_read_accounts` adopts it with its toolkit name, logo, own auth config and tools).
 Connect apps keeps only its row that adds a first key. The vault lists the key first as 「Composio」 of the whole
 team (`vault-composio-key`); its 編輯 is the key alone in an empty password field that says the Composio apps must be
 connected again (`vault-composio-edit`). A conversation's card that failed with `key_refused` opens that form
@@ -902,8 +905,11 @@ among them) and need a developer app of the owner's own. Nothing in the store is
   `needs_key`, `needs_own_app`, `key_rejected`; a Composio key that is missing or refused is `missing_key`. Giving the app
   back deletes the account and the auth config and starts the session again (a session update only adds auth configs).
 - Window: `connection-setup.ts` is the one form (store 加入 and the chat card's 填入金鑰 / 設定開發者 app): masked
-  fields for what the service asks, where to get it (guide, else the service's page, else that there is none), plain
-  steps, the redirect address with a copy button for a developer app, and one line that Composio keeps it. A row of the
+  fields for what the service asks, the catalog's guide link when it has one, the redirect address with a copy button
+  for a developer app, and one line that Composio keeps it. It writes no steps of its own: the chat card's 到哪裡取得
+  adds only the steps its member passed to `connect_app` as `guide` (1 to 8 lines, with an https source seen in the
+  conversation, else `source_not_seen` / `bad_guide`), stored on the card (`connect_cards.guide`, `data-guide` on the
+  slot), with a link named by the source's host (R-CONNECT-CHAT-05). With neither, the card has no 到哪裡取得. A row of the
   store says 需要 API key / 需要自己的開發者 app in words; no 加入 is disabled for want of anything. Without a Composio key
   the store row says so and its button adds the key.
 - Chat (R-CONNECT-CHAT-01): `connect-app:<slug>` tells Raphael to call `connect_app` and explain the returned setup
@@ -921,12 +927,13 @@ npm run look -- plugins-store-needs plugins-store-needs-page plugins-setup-key p
 ```
 
 `plugins-store-needs` requires the words on each row and no disabled 加入; the `setup-*` checks require masked
-fields, the guide or its fallback, the redirect address for a developer app, a key that is in no page text and no call
+fields, the catalog's guide link and no made-up steps, the redirect address for a developer app, a key that is in no page text and no call
 but the one that adds the app, and an emptied masked field after a refusal; `card-*` checks require the same for the chat.
 
 An app on the owner's own server (n8n) is set up in the conversation (setup happens in the chat
 unless it ends at a sign-in or a key). Its card (`needs: "own_server"`) says 需要自己的伺服器 and carries the fields
-the core declared: the address plain, the token masked, one 安全儲存, no modal and no catalog guide. Both values leave
+the core declared: the address plain, the token masked, one 安全儲存, no modal and no catalog guide (only
+steps its member confirmed, as on any card). Both values leave
 in the card's one `integrations.card_connect` call and in no page text.
 
 ```powershell
