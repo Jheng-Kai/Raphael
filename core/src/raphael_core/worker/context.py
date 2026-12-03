@@ -10,7 +10,7 @@ from itertools import groupby
 from typing import Any
 
 from ..failures import scrub
-from .guards import head_tail_split, neutralize, result_limit, wrap_untrusted
+from .guards import head_tail_split, neutralize, result_file_id, result_limit, wrap_untrusted
 from .tool_guardrails import READ_ONLY
 from .tool_results import CHECK_EXISTING_EFFECT
 
@@ -541,8 +541,12 @@ def _retain_task_details(
                 entry = f"user: {json.dumps(_clip(content, SUMMARY_MESSAGE_CHARS), ensure_ascii=False)}"
         elif role == "tool":
             name, arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
-            if fields := _tool_details(name, arguments, content):
-                ok = (_unwrapped(content)[0] and not fields.get("error")
+            fields = _tool_details(name, arguments, content)
+            result_ok, _, _ = _unwrapped(content)
+            if result_ok and isinstance(content, str) and (file := result_file_id(content)):
+                fields["attachment_id"] = file
+            if fields:
+                ok = (result_ok and not fields.get("error")
                       and fields.get("status") not in ("failed", "error", "blocked", "refused"))
                 entry = f"[{name}] {json.dumps(fields, ensure_ascii=False)}"
         if entry:

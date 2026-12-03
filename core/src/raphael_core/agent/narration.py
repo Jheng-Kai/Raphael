@@ -366,7 +366,7 @@ class NarratedLoop:
             outcome = result if call["id"] == self.waiting_call else ToolOutcome(
                 False, "not_made", "The batch paused for approval. Call again if still needed."
             )
-            content = result_text(name, outcome)
+            content = result_text(name, outcome, self.context_window, call_id=call["id"])
             if call["id"] == self.waiting_call:
                 if not outcome.ok:
                     tool_failure(outcome.kind, outcome.content)

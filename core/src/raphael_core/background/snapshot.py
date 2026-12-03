@@ -71,22 +71,21 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
     },
     "read_attachment": {
         "description": (
-            "Read a file in this conversation by its number (1 for "
-            "the first): images, PDF/text/Office documents, or transcribed audio/video. Other formats: "
-            "metadata only. Text: numbered lines, 2000 a call; "
-            "the result says the offset to go on from. " + TRANSFER_NOTE
+            "Read a conversation file by index: images, PDF, text, Office and audio/video transcripts. "
+            "Other formats give metadata. Text gives up to 2000 numbered lines and the next offset. "
+            "For saved tool results use id and a character range. " + TRANSFER_NOTE
         ),
         "parameters": {
             "type": "object",
             "properties": {
-                "index": {"type": "integer", "description": "The file's number, from 1."},
-                "question": {"type": "string", "description": "What to look for in it."},
-                "offset": {"type": "integer", "description": "Text: first line, from 1."},
-                "limit": {"type": "integer", "description": "Text: lines to read."},
+                "index": {"type": "integer", "description": "File number, from 1."},
+                "id": {"type": "string"},
+                "question": {"type": "string"},
+                "offset": {"type": "integer", "description": "Line for index, character for id. Starts at 1."},
+                "limit": {"type": "integer"},
                 "start": {"type": "number", "description": "Video: start second."},
                 "end": {"type": "number", "description": "Video: end second."},
             },
-            "required": ["index"],
         },
     },
     FIND_TOOLS: {
@@ -185,6 +184,16 @@ class Snapshot:
 
     def listed(self) -> set[str]:
         return {item["function"]["name"] for item in self.definitions}
+
+    def offer_result_reader(self) -> bool:
+        from ..agent.tools import RESULT_READER
+
+        name = "read_attachment"
+        if name in self.refs:
+            return False
+        self.refs[name] = ToolRef(BUILTIN, name, BUILTIN_SERVER, name, Tier.T0)
+        self.definitions.append(RESULT_READER)
+        return True
 
     def _list(self, aliases: Sequence[str]) -> None:
         listed = self.listed()

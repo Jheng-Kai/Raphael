@@ -29,6 +29,7 @@ from ..agent.policy import (
     UnknownTool,
 )
 from ..agent.steps import Step, reason_of
+from ..agent.tools import RESULT_READER, read_result_attachment
 from ..background.run import estimate_cost
 from ..brain.openrouter import ChatTurn, OpenRouterError
 from ..brain.prompt_cache import ONE_HOUR, cache_options
@@ -36,8 +37,10 @@ from ..brain.providers.base import ModelProvider
 from ..brain.windows import known_window
 from ..clock import wall_clock_ms
 from ..memory.conversation import turn_text
+from ..services.attachment_store import result_store
 from ..worker.context import ContextKeeper, shorten_old_rounds
 from ..worker.guards import MAX_ARGUMENT_CHARS, canonical, neutralize, wrap_untrusted
+from ..worker.loop import ToolOutcome, result_text
 from ..worker.makeup import prompt_parts
 from ..system_words import for_this_system
 from . import safety, tools, words
@@ -427,8 +430,13 @@ class ComputerRun:
         if self.background:
             messages[1]["content"] = f"{self.background}\n\n{messages[1]['content']}"
         definitions = tools.definitions()
+        store = result_store()
+        offering_reader = False
         keeper = ContextKeeper(window=known_window(self.model))
         while True:
+            if not offering_reader and store is not None and store.has_tool_results():
+                definitions = [*definitions, RESULT_READER]
+                offering_reader = True
             turn = await self._chat(messages, definitions)
             keeper.saw(turn.prompt_tokens, messages, definitions)
             messages.append(_assistant_message(turn))
@@ -441,10 +449,12 @@ class ComputerRun:
                 if handed_back:
                     content, made_a_step = wrap_untrusted(call.name, AFTER_HANDBACK, ok=False), False
                 else:
+                    receipt = f"{self.run_id}:{call.id}"
                     try:
-                        content, made_a_step = await self._dispatch(call.name, call.arguments, acted)
+                        content, made_a_step = await self._dispatch(call.name, call.arguments, acted, receipt,
+                                                                    store if offering_reader else None)
                     except _HandBack as pause:
-                        content, made_a_step, handed_back = await self._hand_back(pause), False, True
+                        content, made_a_step, handed_back = await self._hand_back(pause, receipt), False, True
                 acted = acted or made_a_step
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
             if keeper.used(messages, definitions) >= keeper.trigger:
@@ -647,24 +657,33 @@ class ComputerRun:
             except BridgeError as error:
                 logger.warning("The shell could not keep an app as always allowed: %s", error.kind)
 
-    async def _dispatch(self, name: str, arguments: Any, acted: bool) -> tuple[str, bool]:
+    async def _dispatch(self, name: str, arguments: Any, acted: bool, call_id: str, store) -> tuple[str, bool]:
+        if name == "read_attachment" and store is not None:
+            self._check()
+            if not isinstance(arguments, dict) or "id" not in arguments or len(canonical(arguments)) > MAX_ARGUMENT_CHARS:
+                return wrap_untrusted(name, BAD_ARGUMENTS, ok=False), False
+            if self._gate.refused_for_call(name, arguments):
+                return result_text(name, ToolOutcome(False, "forbidden")), False
+            self._pass_gate(Action(name, arguments))
+            result = read_result_attachment(store, arguments)
+            return result_text(name, ToolOutcome(result.ok, result.error, json.dumps(result.data, ensure_ascii=False))), False
         if name not in tools.PRESENCE_TOOLS:
             return wrap_untrusted(name, UNKNOWN_TOOL, ok=False), False
         if not isinstance(arguments, dict) or len(canonical(arguments)) > MAX_ARGUMENT_CHARS:
             return wrap_untrusted(name, BAD_ARGUMENTS, ok=False), False
         self._check()
         if name == tools.APPS.name:
-            return await self._apps(), False
+            return await self._apps(call_id), False
         if name == tools.OPEN.name:
             return await self._open(arguments), False
         if name == tools.LOOK.name:
-            return await self._look(arguments), False
+            return await self._look(arguments, call_id), False
         if name == tools.HAND_OVER.name:
             reason = arguments.get("reason")
             raise self._hand_off(reason if reason in tools.HAND_OVER_REASONS else "other", None, name)
         if acted:
             return wrap_untrusted(name, ONE_STEP, ok=False), False
-        return await self._act(arguments), True
+        return await self._act(arguments, call_id), True
 
     def _handoff(self) -> Final:
         return Final("notice", phrase(self.language, "computer_handoff"), "done", "handoff")
@@ -674,7 +693,7 @@ class ComputerRun:
             return _HandBack(reason, window or self._last_window, tool)
         return _Finished(self._handoff())
 
-    async def _hand_back(self, pause: _HandBack) -> str:
+    async def _hand_back(self, pause: _HandBack, call_id: str) -> str:
         language, lease = self.language, self._lease
         app = "" if pause.window is None else pause.window.app.name
         identity = uuid.uuid4().hex
@@ -696,20 +715,20 @@ class ComputerRun:
             self._state("begin", words.step_line(language, "start"))
             for window_id in list(self._generation):
                 self._forget(window_id)
-            blocks, blocked = await self._look_again(pause.window)
+            blocks, blocked = await self._look_again(pause.window, f"{call_id}:handback:{attempt}")
             if not blocked or attempt == 1:
                 break
             note = "still"
         told = HANDED_BACK.format(reason=pause.reason)
         return "\n".join([wrap_untrusted(pause.tool, told, ok=True), *blocks])
 
-    async def _look_again(self, window: Window | None) -> tuple[list[str], bool]:
-        blocks = [await self._apps()]
+    async def _look_again(self, window: Window | None, call_id: str) -> tuple[list[str], bool]:
+        blocks = [await self._apps(f"{call_id}:apps")]
         target = self._same_window(window)
         if target is None:
             return blocks, False
         try:
-            blocks.append(await self._look({"window": target.id}))
+            blocks.append(await self._look({"window": target.id}, f"{call_id}:look"))
         except _HandBack:
             return blocks, True
         snapshot = self._snapshots.get(target.id)
@@ -722,7 +741,7 @@ class ComputerRun:
             return self._windows[window.id]
         return next((w for w in self._windows.values() if w.app.exe == window.app.exe), None)
 
-    async def _apps(self) -> str:
+    async def _apps(self, call_id: str) -> str:
         name = tools.APPS.name
         self._pass_gate(Action(name, {}))
         self._line("apps")
@@ -735,7 +754,7 @@ class ComputerRun:
         windows = parse_windows(result)
         self._windows = {window.id: window for window in windows}
         self._step("apps", None, "ok", began)
-        return wrap_untrusted(name, describe_windows(windows), ok=True)
+        return result_text(name, ToolOutcome(True, content=describe_windows(windows)), call_id=call_id)
 
     async def _open(self, arguments: dict) -> str:
         name = tools.OPEN.name
@@ -785,7 +804,7 @@ class ComputerRun:
         window_id = _int_arg(arguments, "window")
         return None if window_id is None else self._windows.get(window_id)
 
-    async def _look(self, arguments: dict) -> str:
+    async def _look(self, arguments: dict, call_id: str) -> str:
         name = tools.LOOK.name
         window = self._window(arguments)
         if window is None:
@@ -798,7 +817,7 @@ class ComputerRun:
             snapshot = await self._snapshot(window)
         except BridgeError as error:
             return self._shell_failure(name, error, window)
-        return wrap_untrusted(name, describe(snapshot), ok=True)
+        return result_text(name, ToolOutcome(True, content=describe(snapshot)), call_id=call_id)
 
     def _check_looks(self) -> None:
         if self.looks >= self.limits.looks:
@@ -857,7 +876,7 @@ class ComputerRun:
         }.get(error.kind, "The step failed.")
         return wrap_untrusted(name, told, ok=False)
 
-    async def _act(self, arguments: dict) -> str:
+    async def _act(self, arguments: dict, call_id: str) -> str:
         name = tools.ACT.name
         window = self._window(arguments)
         if window is None:
@@ -966,7 +985,7 @@ class ComputerRun:
             told = f"Done ({clean_text(method, 20)}). The window could not be read again ({error.kind})."
             return wrap_untrusted(name, told, ok=True)
         told = f"Done ({clean_text(method, 20)}). The window now:\n{describe(after)}"
-        return wrap_untrusted(name, told, ok=True)
+        return result_text(name, ToolOutcome(True, content=told), call_id=call_id)
 
     async def _screen_step(
         self,

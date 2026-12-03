@@ -18,6 +18,9 @@ from raphael_core.integrations.client import (
 )
 from raphael_core.integrations.config import ServerConfig, fingerprint
 from raphael_core.integrations.vault import secret_name
+from raphael_core.services.attachment_store import AttachmentStore, attachment_access
+from raphael_core.worker.guards import result_file_id
+from raphael_core.worker.loop import ToolOutcome, result_text
 
 from . import fake_server
 
@@ -126,6 +129,21 @@ async def test_a_result_is_cut_to_the_limit(connector, notes):
     assert outcome.truncated is True
     assert outcome.text.startswith(outcome.text[:MAX_RESULT_CHARS]) and outcome.text.endswith("more characters left out]")
     assert len(outcome.text) <= MAX_RESULT_CHARS
+
+
+async def test_a_saved_connected_result_does_not_keep_an_echoed_server_secret(connector, servers, vault, conn, tmp_path):
+    servers.add("Notes")
+    server = server_config(env=["PLUGIN_TOKEN"], result_size_limit=400)
+    vault.set(secret_name(server.id, "env", "PLUGIN_TOKEN"), SECRET)
+    look = await current(connector, server, "look")
+    store = AttachmentStore(tmp_path, conn=conn)
+    with attachment_access("conversation:85", 98, store=store):
+        result = await connector.call_tool(server, "look", {"topic": "news " * 180 + SECRET}, expected=look.fingerprint)
+        shown = result_text("look", ToolOutcome(True, content=result.text, context_limit=result.context_limit),
+                            call_id="connected-call")
+        saved = store.read_tool_result(result_file_id(shown), 1, 2000)["text"]
+    assert SECRET not in shown and SECRET not in saved
+    assert saved.endswith("[redacted]")
 
 
 async def test_the_connector_checks_the_expected_descriptor_before_calling(

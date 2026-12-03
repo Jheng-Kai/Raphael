@@ -192,15 +192,18 @@ def scrub(text: str) -> str:
     return re.sub(r"(?i)\b(?:refresh_token|access_token|id_token)\b", "[credential]", text)
 
 
-def redact(value: object, *, secrets=(), limit=240) -> str:
-    text = str(value)
+def redact_literals(text: str, secrets) -> str:
     for secret in sorted((item for item in secrets if isinstance(item, str) and item), key=len, reverse=True):
         if isinstance(secret, str) and secret:
             for representation in {secret, json.dumps(secret)[1:-1], json.dumps(secret, ensure_ascii=False)[1:-1]}:
                 text = text.replace(representation, "[redacted]")
             if secret.lower().startswith("bearer "):
                 text = text.replace(secret[7:], "[redacted]")
-    text = scrub(text)
+    return text
+
+
+def redact(value: object, *, secrets=(), limit=240) -> str:
+    text = scrub(redact_literals(str(value), secrets))
     text = re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", "[email]", text)
     text = re.sub(r"(?i)(?:[a-z]:[\\/]+Users[\\/]+|/Users/|/home/)[^\s\"'<>|,;]+", "[profile path]", text)
     text = re.sub(r"https?://[^\s\"'<>]+", "[url]", text)

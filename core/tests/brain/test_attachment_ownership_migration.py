@@ -18,7 +18,7 @@ def test_existing_turn_assigns_ownership_to_its_conversation(monkeypatch, tmp_pa
     AgentHistory(conn).add(session_id="owner", question="Image", route="answer", prefix="", text="", status="done",
                            conversation_id=conversation, attachments=[{"id": key, "name": "image.png", "mime": "image/png"}])
     db.migrate(conn)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 116
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.LATEST_VERSION
     assert dict(conn.execute("SELECT id, scope FROM attachment_owners")) == {
         key: f"conversation:{conversation}", room_key: f"room:{room}:{thread}",
     }

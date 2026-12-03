@@ -69,6 +69,8 @@ class PluginResult:
     mcp_result: dict | None = None
     billing: dict | None = None
     result_class: str | None = None
+    context_limit: int | None = None
+    file_preview: tuple[str, str] | None = None
 
 
 SAID_WHOLE = frozenset({"bad_arguments", "plan_excluded", "allowance_spent", "descriptor_changed"})

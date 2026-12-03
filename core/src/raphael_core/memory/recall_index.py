@@ -1,4 +1,6 @@
 import json
+import re
+from datetime import datetime
 
 from ..agent.history import readable_sql
 from .terms import fts_quote, query_words
@@ -41,7 +43,8 @@ def read_source(conn, member_id, identifier, *, private=True, conversation_id=No
     return None
 
 
-def search(conn, member_id, query, limit, kind=None, *, private=True, conversation_id=None, include_rooms=True, exclude=()):
+def search(conn, member_id, query, limit, kind=None, *, private=True, conversation_id=None, include_rooms=True, exclude=(),
+           snippets=False):
     words = query_words(str(query)[:1000], limit=32)
     if not words:
         return []
@@ -85,9 +88,34 @@ def search(conn, member_id, query, limit, kind=None, *, private=True, conversati
             identifier = ('own:' if row[0] == 'log' else 'room:') + row[1]
             source = 'memory' if row[0] == 'log' else 'conversation'
         body = read_source(conn, member_id, identifier, private=private, conversation_id=conversation_id if rowid > 0 else None)
-        if body:
+        if body and snippets:
+            hits.append(_search_hit(conn, rowid, identifier, body[0], words))
+        elif body:
             text = body[0]
             positions = [text.casefold().find(needle.casefold()) for needle in str(query).split()]
             start = max(0, min((pos for pos in positions if pos >= 0), default=0) - 80)
             hits.append({'id': identifier, 'text': text[start:start + 1200], 'kind': source})
     return hits
+
+
+def _search_hit(conn, rowid, identifier, text, words):
+    if rowid > 0:
+        timestamp, title = conn.execute(
+            "SELECT t.created_at_ms,c.title FROM agent_turns t LEFT JOIN conversations c ON c.id=t.conversation_id "
+            "WHERE t.id=?", (rowid,)).fetchone()
+        kind = "conversation"
+    else:
+        document, timestamp, title = conn.execute(
+            "SELECT d.kind,d.updated_at_ms,r.name FROM memory_search_documents d LEFT JOIN rooms r ON r.id=d.room_id "
+            "WHERE d.id=?", (-rowid,)).fetchone()
+        kind = "daily_log" if document == "log" else "room"
+    day = identifier.rsplit("/", 1)[-1].removesuffix(".md") if kind == "daily_log" else (
+        datetime.fromtimestamp(timestamp / 1000).date().isoformat())
+    terms = [word.text for word in words]
+    match = re.search("|".join(map(re.escape, terms)), text, re.IGNORECASE)
+    if match is None:
+        pairs = list(dict.fromkeys(pair for word in words for pair in word.pairs))
+        match = re.search("|".join(map(re.escape, pairs)), text, re.IGNORECASE)
+    start = max(0, (match.start() if match else 0) - 80)
+    return {"id": identifier, "kind": kind, "date": day, **({"title": title} if title else {}),
+            "snippet": text[start:start + 300], "text": text}

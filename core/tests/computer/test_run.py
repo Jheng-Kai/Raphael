@@ -6,6 +6,8 @@ import pytest
 from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.computer import run as run_module
 from raphael_core.computer.run import RunLimits
+from raphael_core.services.attachment_store import AttachmentStore, attachment_access
+from raphael_core.worker.guards import result_file_id
 
 from .conftest import Clock, FakeModel, call, calculator, drive, element, reply, windows
 
@@ -35,6 +37,28 @@ def answering(shell, *, always=False, act=None, look=None):
 
 def everything_the_model_saw(model):
     return json.dumps([c["messages"] for c in model.calls], ensure_ascii=False)
+
+
+async def test_a_large_window_result_can_be_read_by_file_id_in_the_computer_loop(make_run, shell, conn, tmp_path):
+    marker = "A field in the middle of the window"
+    rows = [element(index, "Text", "Label " * 18, value=(marker + " " if index == 200 else "") + "value " * 42)
+            for index in range(1, 401)]
+    answering(shell, always=True, look=calculator(elements=rows))
+    store = AttachmentStore(tmp_path, conn=conn)
+
+    def read(messages):
+        identifier = result_file_id(messages[-1]["content"])
+        assert identifier
+        saved = store.read_tool_result(identifier, 1, 200_000)["text"]
+        assert marker in saved and marker not in messages[-1]["content"]
+        return reply(call("read_attachment", id=identifier, offset=saved.index(marker) + 1, limit=len(marker)))
+
+    model = FakeModel(reply(call("computer_apps")), reply(call("computer_look", window=7)), read, reply(content="Done"))
+    with attachment_access("conversation:65", 91, store=store):
+        _, final = await drive(make_run(model))
+    assert final.status == "done"
+    assert "read_attachment" in [item["function"]["name"] for item in model.calls[-2]["tools"]]
+    assert marker in model.calls[-1]["messages"][-1]["content"]
 
 
 async def test_a_run_looks_asks_for_the_app_once_acts_and_reports(make_run, shell):

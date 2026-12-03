@@ -1142,7 +1142,8 @@ class IntegrationsService:
                                   page=getattr(outcome, "page", None), mcp_result=getattr(outcome, "mcp_result", None))
             return end("error", result)
         return end("ok", PluginResult(True, None, outcome.text, outcome.truncated,
-                                     page=getattr(outcome, "page", None), mcp_result=getattr(outcome, "mcp_result", None)))
+                                     page=getattr(outcome, "page", None), mcp_result=getattr(outcome, "mcp_result", None),
+                                     context_limit=outcome.context_limit))
 
     def page_tool(self, server_id: str, name: str) -> PluginTool:
         server = self._config.get(server_id)

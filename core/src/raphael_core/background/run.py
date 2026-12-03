@@ -49,7 +49,7 @@ from ..services.web import OFFSET_REFUSAL, read_offset
 from ..services.urls import SeenUrls
 from ..brain.windows import remember
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
-from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, ToolOutcome, result_text
+from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, ToolOutcome, preserve_result, result_text
 from ..worker.makeup import prompt_parts, text_parts
 from ..worker.stall_guards import LENGTH, PAUSE
 from ..worker.tool_results import CHECK_EXISTING_EFFECT, ResultClass
@@ -66,7 +66,6 @@ T = TypeVar("T")
 
 CHAT_MAX_TOKENS = REPLY_TOKENS
 SUMMARY_TIMEOUT_S = 120.0
-MAX_RESULT_CHARS = 200_000
 _PAID_TOOLS = ("web_search", "read_attachment", ASK_MEMBER)
 
 
@@ -700,15 +699,25 @@ class TaskRun:
                     effect = self.effect_for(ref, arguments, receipt_id) if ref is not None else None
                     with self.scope(), background_management(task.member_id if task else 0):
                         reply = await self._tool(name, arguments, call_id, effect=effect, receipt_id=receipt_id)
+                        shown = ToolOutcome(reply["ok"], reply.get("kind"), reply.get("content", ""),
+                                            truncated=reply.get("truncated", False), instruction=reply.get("instruction", ""),
+                                            result_class=reply.get("result_class"),
+                                            effect_tool=reply.get("effect_tool") or (f"{ref.server}/{ref.name}" if ref else name),
+                                            context_limit=reply.get("context_limit"), file_preview=reply.get("file_preview"))
+                        shown.file_preview = preserve_result(name, shown, self._result_window(),
+                                                            call_id=call_event_id(self.task_id, receipt_id))
+                        if ref is not None and ref.name == "skill_read":
+                            reply.setdefault("effect_tool", shown.effect_tool)
+                        if shown.file_preview and shown.file_preview[0]:
+                            reply.update(file_preview=shown.file_preview, content=shown.file_preview[1], truncated=True)
+                            if (self.room_speech and "read_attachment" not in self._tools.turned_off()
+                                    and self.snapshot.offer_result_reader()):
+                                reply.update(tools=list(self.snapshot.definitions), replace_tools=True)
                     if task and task.turn_id and (effect is None or self._effects.result(effect) is None):
                         from ..memory.tool_events import record_async as record_tool_event
-                        shown = reply.get("content", "")
-                        if reply.get("result_class"):
-                            shown = result_text(name, ToolOutcome(reply["ok"], reply.get("kind"), shown,
-                                instruction=reply.get("instruction", ""), result_class=reply["result_class"],
-                                effect_tool=f"{ref.server}/{ref.name}" if ref else name))
+                        content = result_text(name, shown, self._result_window()) if shown.file_preview or shown.result_class else shown.content
                         await record_tool_event(self._store._conn, task.turn_id, call_event_id(self.task_id, receipt_id),
-                                          name, arguments, shown,
+                                          name, arguments, content,
                                           ok=reply.get("ok", False), kind=reply.get("result_class") or reply.get("kind"),
                                           external=bool(ref and (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment"))))
                     if status is not None:
@@ -718,6 +727,9 @@ class TaskRun:
                     return reply
             finally:
                 self.touch()
+
+    def _result_window(self):
+        return None if self.model.startswith("cli:") else self.context_window
 
     def _ceiling_after_tool(self):
         try:
@@ -849,8 +861,14 @@ class TaskRun:
             started.append(True)
             return await work()
 
+        def describe(item):
+            if effect is not None:
+                shown = self._tool_outcome(ref, item, None, plugin=plugin)
+                item.file_preview = preserve_result(alias or ref.name, shown, self._result_window(), call_id=effect.event_id)
+            return item.ok, item.kind if plugin else item.error, item.result_class
+
         result, outcome = await self._effects.dispatch(
-            started_work, lambda item: (item.ok, item.kind if plugin else item.error, item.result_class),
+            started_work, describe,
             effect=effect, writes=writes, seconds=seconds, publish=publish,
         )
         if result is None and started and seconds == budget:
@@ -864,14 +882,13 @@ class TaskRun:
     @staticmethod
     def _tool_outcome(ref, result, terminal, *, plugin):
         if plugin:
-            text, cut = _cut(result.text)
-            return ToolOutcome(result.ok, result.kind, text, cut or result.truncated,
+            return ToolOutcome(result.ok, result.kind, result.text, result.truncated,
                                instruction=result.text if result.kind in SAID_WHOLE else "",
-                               result_class=terminal, effect_tool=f"{ref.server}/{ref.name}")
-        limit = 2 * 128 * 1024 + 1000 if ref.name == "skill_read" else None
-        text, cut = _cut(json.dumps(result.shown, ensure_ascii=False), limit) if result.ok else ("", False)
-        return ToolOutcome(result.ok, result.error, text, cut, instruction=result.instruction or "",
-                           result_class=terminal, effect_tool=ref.name)
+                               result_class=terminal, effect_tool=f"{ref.server}/{ref.name}",
+                               context_limit=result.context_limit, file_preview=result.file_preview)
+        text = json.dumps(result.shown, ensure_ascii=False) if result.ok else ""
+        return ToolOutcome(result.ok, result.error, text, instruction=result.instruction or "",
+                           result_class=terminal, effect_tool=ref.name, file_preview=result.file_preview)
 
     def _publish_effect(self, effect, ref, alias, arguments, outcome):
         from ..memory.tool_events import RESULT_CHARS, record, safe_text
@@ -879,7 +896,8 @@ class TaskRun:
         if (outcome.ok or outcome.result_class == ResultClass.DONE_READBACK_FAILED) and outcome.kind not in NOTICES:
             self._store.record_evidence(self.task_id, effect.call_id, kind="tool_receipt", uri=ref.key,
                 digest=hashlib.sha256(outcome.content.encode()).hexdigest(), mime="text/plain", in_transaction=True)
-        content = safe_text(result_text(alias, outcome), RESULT_CHARS)
+        shown = result_text(alias, outcome, self._result_window())
+        content = shown if outcome.file_preview and outcome.file_preview[0] else safe_text(shown, RESULT_CHARS)
         self._effects.save_result(effect, content)
         record(self._store._conn, effect.turn_id, effect.event_id, alias, arguments, content,
                ok=outcome.ok, kind=outcome.result_class, external=ref.kind == MCP, in_transaction=True)
@@ -1078,6 +1096,8 @@ class TaskRun:
             "kind": result.kind,
             "content": text,
             "truncated": shown.truncated,
+            **({"context_limit": shown.context_limit} if shown.context_limit is not None else {}),
+            **({"file_preview": shown.file_preview} if shown.file_preview is not None else {}),
             **({"instruction": shown.instruction} if shown.instruction else {}),
             **({"blocks": result.blocks} if result.blocks else {}),
             **({"billing": result.billing} if result.billing else {}),
@@ -1100,7 +1120,7 @@ class TaskRun:
         async with self.action(waiting.alias, waiting.arguments) as status:
             with self.scope(), background_management(task.member_id if task else 0):
                 outcome = await self._answered_call(waiting, approval, action, status, expired=expired)
-                return outcome if typed else result_text(waiting.alias, outcome)
+                return outcome if typed else result_text(waiting.alias, outcome, self._result_window())
 
     async def _answered_call(self, waiting: Waiting, approval: Approval | None, action: Action | None, status, *, expired: bool = False) -> ToolOutcome:
         ref = waiting.ref
@@ -1197,7 +1217,9 @@ class TaskRun:
     def _record_answer(self, waiting, outcome, *, effect=None):
         from ..memory.tool_events import record
 
-        content = result_text(waiting.alias, outcome)
+        outcome.file_preview = preserve_result(waiting.alias, outcome, self._result_window(),
+                                              call_id=call_event_id(self.task_id, waiting.receipt_id))
+        content = result_text(waiting.alias, outcome, self._result_window())
         task = self._store.get(self.task_id)
         published = effect is not None and self._effects.result(effect) is not None
         if task is not None and not published:
@@ -1314,6 +1336,8 @@ class TaskRun:
         shown = self._tool_outcome(ref, result, terminal, plugin=False)
         reply = {"ok": shown.ok, "kind": None if shown.ok else shown.kind or "error",
                  "content": shown.content, "truncated": shown.truncated}
+        if shown.file_preview is not None:
+            reply["file_preview"] = shown.file_preview
         if shown.instruction and not shown.ok:
             reply["instruction"] = shown.instruction
         if terminal:
@@ -1409,6 +1433,12 @@ class TaskRun:
         return result
 
     async def _read_attachment(self, arguments: dict) -> ToolResult:
+        if "id" in arguments:
+            from ..agent.tools import read_result_attachment
+            return read_result_attachment(self._attachment_store, arguments)
+        if self.room_speech:
+            return ToolResult("read_attachment", False, None, "bad_arguments",
+                              instruction="Use the saved result's file id.")
         index = arguments.get("index")
         if type(index) is not int or not 1 <= index <= len(self.attachments):
             task = self._store.get(self.task_id)
@@ -1451,8 +1481,3 @@ TeamCall = Callable[[str, dict], Awaitable[ToolResult]]
 
 def _ms(began: float) -> int:
     return round((time.perf_counter() - began) * 1000)
-
-
-def _cut(text: str, limit: int | None = None) -> tuple[str, bool]:
-    most = MAX_RESULT_CHARS if limit is None else limit
-    return (text, False) if len(text) <= most else (text[:most], True)

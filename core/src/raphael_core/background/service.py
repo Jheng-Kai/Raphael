@@ -40,7 +40,7 @@ from ..agent.persona import (
 )
 from ..agent.plugins import preview
 from ..computer.local_tools import is_local, card_arguments, BACKGROUND_WAIT_S
-from ..agent.effects import Effect, EffectReceipts, replay_arguments
+from ..agent.effects import Effect, EffectReceipts, call_event_id, replay_arguments
 from ..agent.policy import UNATTENDED_WAIT_S, Action, Approval, Confirmations, Outcome, Pending, Tier
 from ..worker.loop import ToolOutcome, result_text
 from ..worker.owner_input import harness_message
@@ -1938,7 +1938,7 @@ class BackgroundService:
     async def _execute(self, task: Task, files: Sequence[Attachment] = ()) -> None:
         from ..computer.vm_tools import vm_scope
         origin = self._history.get(task.turn_id) if task.turn_id else None
-        with attachment_access(turn_scope(origin) or task_scope(task.id), task.turn_id), vm_scope(("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text), woke=lambda text: self._computer_woke(task, text), language=task.language):
+        with attachment_access(turn_scope(origin) or task_scope(task.id), task.turn_id, store=self._attachment_store), vm_scope(("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text), woke=lambda text: self._computer_woke(task, text), language=task.language):
             try:
                 await self._execute_scoped(task, files)
             finally:
@@ -2044,6 +2044,9 @@ class BackgroundService:
             snapshot = Snapshot({name:ToolRef(BUILTIN,name,BUILTIN_SERVER,name,Tier.T1) for name in team},
                                 sorted((worker_definition(name) for name in team), key=lambda item: item["function"]["name"]),
                                 sealed=True)
+            if (team and self._attachment_store is not None and self._attachment_store.has_tool_results()
+                    and "read_attachment" not in self._tools.turned_off()):
+                snapshot.offer_result_reader()
             if files:
                 from ..agent.plugins import make_offer
                 plugins = self._gate.plugins
@@ -2116,7 +2119,8 @@ class BackgroundService:
             current = self._store.get(task.id)
             current_turn = self._history.get(current.turn_id) if current and current.turn_id else None
             with attachment_access(turn_scope(current_turn) or task_scope(task.id),
-                                   current_turn.id if current_turn else None, tuple(file.stored_id for file in files)), vm_scope(
+                                   current_turn.id if current_turn else None, tuple(file.stored_id for file in files),
+                                   store=self._attachment_store), vm_scope(
                 ("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text),
                 woke=lambda text: self._computer_woke(task, text), language=language,
             ):
@@ -2249,7 +2253,8 @@ class BackgroundService:
             run.last_refused = None
             if question["kind"] == "show_page":
                 result = {**result, "page_id": question["card_id"]}
-            content = result_text(question["kind"], ToolOutcome(True, content=json.dumps(result, ensure_ascii=False)))
+            content = result_text(question["kind"], ToolOutcome(True, content=json.dumps(result, ensure_ascii=False)),
+                                  run.context_window, call_id=call_event_id(task.id, recovered["call_id"]))
             messages = continued([message for message in recovered["messages"] if not (
                 message.get("role") == "tool" and message.get("tool_call_id") == recovered["call_id"])], recovered["call_id"], content)
             messages = self._restore_steers(task.turn_id, messages)

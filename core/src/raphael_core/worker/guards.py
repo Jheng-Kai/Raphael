@@ -48,7 +48,14 @@ def result_limit(tool: str, window: int | None = None) -> int:
     return max(MIN_RESULT_CHARS, min(int(window * RESULT_WINDOW_SHARE * CHARS_PER_TOKEN), MAX_RESULT_CHARS))
 
 
-def wrap_untrusted(tool: str, text: str, *, ok: bool, limit: int | None = None, structured: bool = False) -> str:
+def result_file_id(content: str) -> str | None:
+    footer = content.partition("\n</tool_result>\n")[2]
+    match = re.match(r"Full result in attachment ([a-f0-9]{32}\.txt)\.", footer)
+    return match[1] if match else None
+
+
+def wrap_untrusted(tool: str, text: str, *, ok: bool, limit: int | None = None, structured: bool = False,
+                   cut_short: bool = False) -> str:
     if limit is None:
         limit = result_limit(tool)
     if structured:
@@ -57,7 +64,7 @@ def wrap_untrusted(tool: str, text: str, *, ok: bool, limit: int | None = None, 
     else:
         shown, cut = head_tail_split(neutralize(text), limit)
     status = "ok" if ok else "error"
-    note = " cut_short=true" if cut else ""
+    note = " cut_short=true" if cut or cut_short else ""
     return (
         f'<tool_result untrusted="true" tool="{_attribute(tool)}" status="{status}"{note}>\n'
         f"{shown}\n</tool_result>"
