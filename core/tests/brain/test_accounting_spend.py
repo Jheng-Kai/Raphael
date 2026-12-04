@@ -157,9 +157,9 @@ async def test_accounting_a_routine_or_background_request_in_the_conversation_is
     assert (request["at_ms"], request["prompt"], [point["used"] for point in request["history"]]) == (NOW - 3000, 2000, [904, 2005])
 
 
-async def test_accounting_after_compact_the_context_reads_what_the_summary_left_until_the_next_request(conn):
+async def test_accounting_after_compact_the_context_has_no_size_until_the_next_request_reports_one(conn):
     from raphael_core.agent.conversations import Conversations
-    from raphael_core.agent.public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT, compacted_event
+    from raphael_core.agent.public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT
     spend = SpendTracker(conn, now_ms=lambda: NOW)
     here = Conversations(conn).main(0)
 
@@ -176,17 +176,14 @@ async def test_accounting_after_compact_the_context_reads_what_the_summary_left_
     makeup = {"estimated": True, "system": 1000, "tools": {"builtin": 2000}, "messages": 5000, "tool_results": {"web_read": 1000}}
     charge(spend, at=NOW - 9000, usage=Usage(input=10_000, output=50), makeup=makeup, conversation=here)
     assert await after() is None
-    event(NOW - 8000, compacted_event({"messages": 700}))
-    assert await after() == {"at_ms": NOW - 8000, "used": 4700, "makeup": {**makeup, "messages": 700, "tool_results": {}}}
-    event(NOW - 7000, compacted_event({"tokens": 6000}))
+    event(NOW - 8000, COMPACTED_EVENT)
+    assert await after() == {"at_ms": NOW - 8000}
+    event(NOW - 7000, '{"type": "context_compacted", "messages": 700}')
     event(NOW - 6500, NOTHING_COMPACTED_EVENT)
-    assert await after() == {"at_ms": NOW - 7000, "used": 6000, "makeup": {**makeup, "messages": 2000, "tool_results": {}}}
-    event(NOW - 6000, COMPACTED_EVENT)
-    assert await after() is None
-    event(NOW - 5000, compacted_event({"messages": 300}))
+    assert await after() == {"at_ms": NOW - 7000}
     charge(spend, at=NOW - 1000, usage=Usage(input=4500, output=20), makeup=makeup, conversation=here)
     request = (await router_for(conn).call("usage.context", {"conversation_id": here}))["request"]
-    assert (request["after"], request["compactions"]) == (None, [NOW - 8000, NOW - 7000, NOW - 6000, NOW - 5000])
+    assert (request["after"], request["used"], request["compactions"]) == (None, 4520, [NOW - 8000, NOW - 7000])
 
 
 async def test_accounting_a_conversation_without_a_request_has_no_current_context(conn):

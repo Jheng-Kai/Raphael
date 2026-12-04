@@ -353,10 +353,6 @@ class Conversation:
         folded = [f"Turn {turn.id}: {fact}" for turn in answered if turn.id not in visible for fact in turn.card_outcomes]
         return Context(summary.text + outcomes_text(folded), start + shown, summary.through_turn_id)
 
-    def carried_tokens(self) -> int:
-        context = self.context()
-        return estimate_tokens(context.summary) + sum(_turn_tokens(turn) for turn in context.turns)
-
     def _fragment_key(self):
         return f'summary_fragment:{self.member_id}:{self._conversation_id() or 0}'
 

@@ -30,18 +30,15 @@ async def compact_session(brains, sessions, ledger, member_id, model, conversati
         session = sessions.get(member_id, model, conversation_id)
         if session is None:
             return False
-        native = await _native(brains, ledger, member_id, model, conversation_id, session) if compacts_itself(model) else None
-        if native is not None:
-            summary, context = native
+        summary = await _native(brains, ledger, member_id, model, conversation_id, session) if compacts_itself(model) else None
+        if summary is not None:
             after = summary.get("post_tokens")
             after = after if type(after) is int and after >= 0 else None
             state = sessions.get_context(member_id, model, session, conversation_id)
             if state is not None:
                 sessions.put_context(member_id, model, session, {**state, "tokens": after or 0, "estimated_tokens": 0},
                                      conversation_id)
-            if after is not None:
-                return {"messages": after}
-            return {"tokens": context} if type(context) is int and context > 0 else {}
+            return True
         sessions.forget(member_id, model, conversation_id)
         return True
 
@@ -61,7 +58,6 @@ async def _native(brains, ledger, member_id, model, conversation_id, session):
     if name == "codex" and cli_model and hasattr(brains, "model_ids"):
         driver.model_aliases = brains.model_ids(model)
     summary = None
-    context = None
     try:
         async with RaphaelMcp(lambda: [], _no_tool) as server:
             async with aclosing(driver.run(user=COMMAND, system="", endpoint=server.url, token=server.token, session=session,
@@ -71,8 +67,6 @@ async def _native(brains, ledger, member_id, model, conversation_id, session):
                     if event.kind == "compacted":
                         summary = dict(event.data or {})
                     elif event.kind == "usage" and isinstance(event.data, dict):
-                        if "request" in event.data:
-                            context = event.data.get("context_tokens", context)
                         if request := Usage.from_dict(event.data.get("request")):
                             window = event.data.get("context_window")
                             ledger.add(model=model, cost_usd=0, usage=request,
@@ -82,4 +76,4 @@ async def _native(brains, ledger, member_id, model, conversation_id, session):
     except (OSError, ValueError, TimeoutError) as error:
         logger.warning("The CLI could not summarize its session: %s", type(error).__name__)
         return None
-    return None if summary is None else (summary, context)
+    return summary

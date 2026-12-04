@@ -85,21 +85,6 @@ def _event(text):
     return value if isinstance(value, dict) else {}
 
 
-def _after(compaction, prompt, makeup):
-    at, event = compaction
-    if makeup is None:
-        return None
-    talk = sum(count for part, _, count in _parts(makeup) if part in ("messages", "tool_results"))
-    fixed = max(0, prompt - talk)
-    if type(event.get("tokens")) is int:
-        used = event["tokens"]
-    elif type(event.get("messages")) is int:
-        used = fixed + event["messages"]
-    else:
-        return None
-    return {"at_ms": at, "used": used, "makeup": {**makeup, "messages": max(0, used - fixed), "tool_results": {}}}
-
-
 def _makeup(text):
     try:
         value = json.loads(text) if text else None
@@ -149,7 +134,7 @@ class UsageAnalytics:
             "compacts_itself": own, "compactions": compactions,
             "input": prompt - read - written - written_long, "cache_read": read, "cache_write": written,
             "cache_write_long": written_long, "output": output, "reasoning": reasoning, "makeup": parts,
-            "after": _after(events[-1], prompt, parts) if events and events[-1][0] > at else None,
+            "after": {"at_ms": compactions[-1]} if compactions and compactions[-1] > at else None,
             "history": [{"at_ms": row[0], "turn_id": row[2], "used": row[3] + row[4], "cache_read": row[5]}
                         for row in reversed(rows)]}}
 

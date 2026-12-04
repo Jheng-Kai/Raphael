@@ -47,9 +47,7 @@ const head = (key: string, title: string): string => `<section data-k="${key}"><
 
 export interface ContextAnalysisOptions { model(ref: string): string }
 
-function contextHTML(request: ContextRequest, o: ContextAnalysisOptions): string {
-  const after = request.after;
-  const r = after ? { ...request, at_ms: after.at_ms, used: after.used, prompt: after.used, output: 0, makeup: after.makeup } : request;
+function contextHTML(r: ContextRequest, o: ContextAnalysisOptions): string {
   const shares = contextShares(r);
   const whole = Math.max(r.limit, r.used);
   const cell = (tokens: number): string => `<span class="num">${esc(tokenCount(tokens))}</span><span class="num cx-pct">${esc(percent(tokens, r.limit, 1))}</span>`;
@@ -68,15 +66,21 @@ function contextHTML(request: ContextRequest, o: ContextAnalysisOptions): string
         t(cli ? "analysis.limitCli" : "analysis.limitApi")]),
     ...(r.conversation_limit ? [t("analysis.summarizeAt", { p0: tokenShort(r.conversation_limit) })] : []),
   ];
+  const whyHTML = `<ul class="cx-why">${why.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>`;
+  const model = r.model ? o.model(r.model) : "";
+  if (r.after) {
+    return head("cx-context", t("analysis.contextTitle")) +
+      `<div class="mb-card cx-card"><p class="cx-meta">${esc([model, t("analysis.compactedAt"), when(r.after.at_ms)].filter(Boolean).join(" · "))}</p>` +
+      `<p class="cx-note" data-cx-after>${esc(t("analysis.afterNote"))}</p>${whyHTML}</div></section>`;
+  }
   return head("cx-context", t("analysis.contextTitle")) +
     `<div class="mb-card cx-card"><div class="cx-sum"><strong class="num">${esc(percent(r.used, r.limit))}</strong>` +
     `<span>${esc(t("analysis.usedOfLimit", { p0: tokenShort(r.used), p1: tokenShort(r.limit) }))}</span></div>` +
-    `<p class="cx-meta">${esc([r.model ? o.model(r.model) : "", after ? t("analysis.compactedAt") : "", when(r.at_ms)].filter(Boolean).join(" · "))}</p>${bar}` +
+    `<p class="cx-meta">${esc([model, when(r.at_ms)].filter(Boolean).join(" · "))}</p>${bar}` +
     (over ? `<p class="cx-note"><i class="cx-mark-key" aria-hidden="true"></i>${esc(t("analysis.limitMark", { p0: tokenShort(r.limit) }))}</p>` : "") +
     `<ul class="cx-rows">${shares.map((share) => row(share.key, share.name, share.tokens)).join("")}` +
-    `${free > 0 ? row("free", t("analysis.free"), free) : ""}</ul>` +
-    `<ul class="cx-why">${why.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>` +
-    (after ? `<p class="cx-note" data-cx-after>${esc(t("analysis.afterNote"))}</p>` : r.makeup?.estimated ? `<p class="cx-note">${esc(t("analysis.estimated"))}</p>` : "") + `</div></section>`;
+    `${free > 0 ? row("free", t("analysis.free"), free) : ""}</ul>` + whyHTML +
+    (r.makeup?.estimated ? `<p class="cx-note">${esc(t("analysis.estimated"))}</p>` : "") + `</div></section>`;
 }
 
 function trendHTML(r: ContextRequest): string {

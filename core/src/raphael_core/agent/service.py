@@ -96,7 +96,7 @@ from .drafts import DraftError, clean_field, is_mail_sender, is_slack_sender
 from .card_context import skipped_cards_text, viewing_text
 from .pages import Pages, PageError, checked_text, is_report
 from .report_page import checked_report, report_fallback, report_html
-from .public_events import NOTHING_COMPACTED_EVENT, compacted_event, event_record
+from .public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT, event_record
 from .harness_tools import (
     CALENDAR_LIST, CALENDAR_TOOLS, CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
     tool as harness_tool,
@@ -1924,11 +1924,7 @@ class AgentService:
         folded = await conversation.fold_all(model, ledger_for)
         reset = bool(brain_ref(model)) and await compact_session(self._cli_brains, self._cli_sessions, ledger, member_id,
                                                                   model, ask.conversation_id)
-        if folded or reset is not False:
-            size = reset if isinstance(reset, dict) else {"messages": conversation.carried_tokens()}
-            self._message(ask, "event", compacted_event(size))
-        else:
-            self._message(ask, "event", NOTHING_COMPACTED_EVENT)
+        self._message(ask, "event", COMPACTED_EVENT if folded or reset else NOTHING_COMPACTED_EVENT)
         return self._finish(ask, COMPACT_ROUTE, "", "", ledger)
 
     async def _route(
