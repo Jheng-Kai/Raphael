@@ -4,6 +4,7 @@
 - Code carries no comments and no docstrings, only tool directives and license notices: names, tests and the
   product rules say what it does.
   `app/scripts/strip-comments.mjs --write` removes them, and its rule test keeps them out (R-REPO-01).
+  That includes `shortcut:` notes: write none, and name a known limit in the pull request instead.
 - This repository is public. Commit messages, pull request titles and bodies, comments, issues, release notes and
   every added line describe the product and the change only, never the conversation a change came from or anyone's
   machine, accounts or data. Follow [open-pr](.agents/skills/open-pr/SKILL.md) for every commit, push and pull
