@@ -8,6 +8,7 @@ from .store import MemberError, MemberStore, _text
 from ..bots.homes import HomeError, digest, redact_secrets
 from .skill_library import SHARED, SkillHomes, SkillLibrary
 from .skill_plugins import PluginSets
+from .skill_references import SHARED_FOLDER
 
 MAX_SKILL_BYTES = 128 * 1024
 MAX_SKILL_FILE_BYTES = 256 * 1024
@@ -381,8 +382,11 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
                 if text.startswith(prefix + "/"):
                     return self._reference_parts(text[len(prefix) + 1:]), real
         parts = self._reference_parts(reference)
-        if root is not None and not folder.joinpath(*parts).exists() and root.joinpath(*parts).exists():
-            return parts, root
+        if not folder.joinpath(*parts).exists():
+            if root is not None and root.joinpath(*parts).exists():
+                return parts, root
+            if folder.joinpath(SHARED_FOLDER, *parts).exists():
+                return [SHARED_FOLDER, *parts], folder
         return parts, folder
 
     def read_skill_file(self, member_id: int, name: object, reference: object) -> str:

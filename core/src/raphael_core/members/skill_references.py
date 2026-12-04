@@ -204,7 +204,7 @@ class _Shared:
         self.stored[key] = name
         return True
 
-    def reach(self, folder, target, queue):
+    def reach(self, folder, target, queue, whole=False):
         found = _resolve(folder, target)
         if found is None:
             return
@@ -215,13 +215,15 @@ class _Shared:
             if folder != self.inside:
                 self.skip(path, "inside_skill")
         elif path and not self.inside.startswith(path + "/"):
-            if self.offer(path) and path.lower().endswith(_MARKDOWN):
+            if whole and self.source.look(path) == "folder" and self.source.look(path + "/SKILL.md") is None:
+                self.folder(path, queue)
+            elif self.offer(path) and path.lower().endswith(_MARKDOWN):
                 queue.append(path)
 
     def collect(self, text):
         queue = deque()
         for target in _targets(text, links=False):
-            self.reach(self.inside, target, queue)
+            self.reach(self.inside, target, queue, whole=True)
         self.named(text, queue)
         while queue:
             path = queue.popleft()
