@@ -60,6 +60,24 @@ async def test_accounting_a_cli_memory_pass_is_one_row_under_its_own_job_with_th
         ("memory", "reflection", 3900, 120)]
 
 
+@pytest.mark.parametrize("brain", ["codex", "claude", "gemini"])
+async def test_a_cli_memory_pass_has_no_clock_and_stops_only_when_the_cli_goes_silent_as_a_turn_does(memory, history, monkeypatch, brain):
+    from raphael_core.agent.cli.loop import CLI_SILENCE_S
+    from raphael_core.memory.reflection import Reflector
+    monkeypatch.setattr(Reflector.__init__, "__kwdefaults__", {"timeout_s": 0.01})
+    async def answer(loop):
+        assert loop.stall_s == CLI_SILENCE_S
+        await asyncio.sleep(0.05)
+        loop._queue.put_nowait(Outcome("done", final=json.dumps(PLAN)))
+    monkeypatch.setattr(CliLoop, "_work", answer)
+    memory._settings.set("agent_model", "cli:" + brain)
+    memory._cli_brains = object()
+    turn = add_turn(history, "Remember the amber notebook preference.")
+    result = await memory.reflect()
+    assert not result.failed and len(result.written) == 1
+    assert memory.reflected_through() == turn
+
+
 async def test_real_memory_brain_timeout_keeps_watermark_and_reports_cause(memory, history, monkeypatch, caplog):
     provider = ChatGPTProvider(None)
     async def timeout(**kwargs):

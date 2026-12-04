@@ -55,7 +55,7 @@ class MemoryBrain:
 async def subscription_json(brains, member_id, conversation_id, spend, **kwargs):
     model = kwargs["model"]
     from ..agent.ledger import Ledger
-    from ..agent.cli.loop import CliLoop
+    from ..agent.cli.loop import CLI_SILENCE_S, CliLoop
     from ..background.cli import RoomCliSessions
     from ..worker.loop import ToolOutcome
 
@@ -68,7 +68,7 @@ async def subscription_json(brains, member_id, conversation_id, spend, **kwargs)
                    ledger=ledger, language="en", plain=True,
                    system=kwargs["system"], user=kwargs["user"], tools=[],
                    progress=lambda text: None, thinking=lambda text: None, event=lambda text: None,
-                   execute=refuse, resume_session=False, rate_limit_waits=(), structured=kwargs["schema"], no_tools=True)
+                   execute=refuse, resume_session=False, rate_limit_waits=(), structured=kwargs["schema"], no_tools=True, stall_s=CLI_SILENCE_S)
     try:
         import asyncio
         outcome = await asyncio.wait_for(loop.run(), kwargs.get("timeout_s", 90))
