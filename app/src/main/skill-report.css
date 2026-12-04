@@ -6,8 +6,8 @@
 .sr-head > span { font-size: var(--fs-xs); color: var(--text-2); }
 .sr-bar { display: flex; gap: 1px; height: 10px; overflow: hidden; border-radius: var(--r-pill); background: var(--line); }
 .sr-bar > i { display: block; flex: 0 1 auto; min-width: 2px; background: var(--chart-6); }
-.sr-rows { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
-.sr-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(48px, 120px) 4.5em minmax(0, auto); align-items: center; column-gap: var(--sp-3); min-height: 28px; font-size: var(--fs-sm); }
+.sr-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(48px, 120px) auto auto; column-gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.sr-rows > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; min-height: 28px; font-size: var(--fs-sm); }
 .sr-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sr-name > small { margin-left: var(--sp-2); font-size: var(--fs-2xs); color: var(--text-3); }
 .sr-cost { height: 6px; overflow: hidden; border-radius: var(--r-pill); background: var(--line); }
