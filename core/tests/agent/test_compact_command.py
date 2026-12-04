@@ -50,8 +50,7 @@ async def test_compact_summarizes_the_earlier_conversation_now_and_keeps_the_lat
     summary = rig.service._conversation_of(0).summary()
     assert summary.text == "Ongoing:\n- 較早的對話" and summary.through_turn_id == seeded[5]
     assert "第 2 句" in rig.client.json_calls[0]["user"] and "第 6 句" not in rig.client.json_calls[0]["user"]
-    left = rig.service._conversation_of(0).carried_tokens()
-    assert left > 0 and compacted(rig, turn.id) == [{"type": "context_compacted", "messages": left}]
+    assert compacted(rig, turn.id) == [{"type": "context_compacted"}]
     assert turn.id not in [item.id for item in rig.service._conversation_of(0).context().turns]
 
 
@@ -72,7 +71,7 @@ async def test_compact_starts_a_cli_whose_summaries_are_not_read_afresh_and_says
     monkeypatch.setattr(compacting.Driver, "run", run)
     turn = await compact(rig)
     assert rig.service._cli_sessions.get(0, model, conversation) is None
-    assert compacted(rig, turn.id) == [{"type": "context_compacted", "messages": rig.service._conversation_of(0).carried_tokens()}]
+    assert compacted(rig, turn.id) == [{"type": "context_compacted"}]
 
 
 async def test_compact_sends_claude_code_its_own_command_in_its_session_and_keeps_the_session(make_rig, monkeypatch):
@@ -92,7 +91,7 @@ async def test_compact_sends_claude_code_its_own_command_in_its_session_and_keep
     assert sent == [{"user": "/compact", "session": "claude-session", "compact": True, "no_tools": True}]
     assert sessions.get(0, model, conversation) == "claude-session"
     assert sessions.get_context(0, model, "claude-session", conversation) == {"turn": 3, "tokens": 12_000, "estimated_tokens": 0}
-    assert compacted(rig, turn.id) == [{"type": "context_compacted", "messages": 12_000}]
+    assert compacted(rig, turn.id) == [{"type": "context_compacted"}]
 
 
 async def test_codex_summarizes_its_thread_and_its_request_is_counted(make_rig, monkeypatch):
@@ -112,7 +111,7 @@ async def test_codex_summarizes_its_thread_and_its_request_is_counted(make_rig, 
     assert rig.service._cli_sessions.get(0, model, conversation) == "raphael-codex-v1:thread"
     assert rig.service._cli_sessions.get_context(0, model, "raphael-codex-v1:thread", conversation)["tokens"] == 0
     assert [(call["input"], call["output"]) for call in turn_calls(rig, turn)] == [(300_000, 4_000)]
-    assert compacted(rig, turn.id) == [{"type": "context_compacted", "tokens": 21_000}]
+    assert compacted(rig, turn.id) == [{"type": "context_compacted"}]
 
 
 def turn_calls(rig, turn):
@@ -130,4 +129,4 @@ async def test_a_cli_that_could_not_summarize_its_session_starts_afresh_instead(
     monkeypatch.setattr(compacting.Driver, "run", run)
     turn = await compact(rig)
     assert rig.service._cli_sessions.get(0, model, conversation) is None
-    assert compacted(rig, turn.id) == [{"type": "context_compacted", "messages": rig.service._conversation_of(0).carried_tokens()}]
+    assert compacted(rig, turn.id) == [{"type": "context_compacted"}]

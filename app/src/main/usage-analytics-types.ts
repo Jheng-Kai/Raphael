@@ -46,7 +46,7 @@ export interface ContextRequest {
   limit: number; conversation_limit: number | null; compacts_itself: boolean; compactions: number[];
   input: number; cache_read: number; cache_write: number; cache_write_long: number;
   output: number; reasoning: number; makeup: PromptMakeup | null;
-  after?: { at_ms: number; used: number; makeup: PromptMakeup } | null;
+  after?: { at_ms: number } | null;
   history: ContextPoint[];
 }
 export interface ConversationContext { conversation_id: number; request: ContextRequest | null }

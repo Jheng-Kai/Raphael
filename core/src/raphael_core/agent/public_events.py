@@ -6,10 +6,6 @@ COMPACTED_EVENT = json.dumps({"type": CONTEXT_COMPACTED})
 NOTHING_COMPACTED_EVENT = json.dumps({"type": CONTEXT_COMPACTED, "nothing": True})
 
 
-def compacted_event(size):
-    return json.dumps({"type": CONTEXT_COMPACTED, **{key: value for key, value in size.items() if type(value) is int and value >= 0}})
-
-
 def event_text(text):
     try:
         event = json.loads(text)

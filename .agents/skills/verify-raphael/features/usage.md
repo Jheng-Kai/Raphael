@@ -92,13 +92,15 @@ request). A fold shows as a drop in the context line; a first request after a ch
 cache read at 0. Each summary a CLI made itself (`compactions`: the times of this conversation's `context_compacted`
 events since its oldest request in `history`) is a dotted line halfway between the requests around it
 (`.cx-compacted`), counted in one quiet line under the legend (`analysis.compacted`, 整理成摘要 N 次), never a legend
-item, so the tip has no row for it. 這次請求 follows: the cache hit, a bar of the prompt by cache (read, write, one-hour write, new input)
+item, so the tip has no row for it. 這次請求 follows: the cache hit, a bar of the prompt by cache (read, write, one-hour write, uncached input)
 and each count, all as recorded from the provider's usage.
 The reading counts a routine's and other background work's requests in the conversation too (`job` of the member's own
 loop: `chat`, `task`, `work`, `consult`, `room`), so a member that only runs routines still has a context. After a
-/compact whose event carries a size (R-SLASH-APP-02) and is newer than the last request, `after` holds what it left:
-上下文 draws that (the model, 整理後, the compaction's time, the parts with the carried messages, `analysis.afterNote`
-under them) until the next request; 上下文走勢 and 這次請求 still read the last request.
+summary newer than the last request (a /compact, R-SLASH-APP-02, or a CLI's own), `after` holds its time and no size:
+上下文 draws the model, 整理後, that time, `analysis.afterNote` and where the limit comes from, with no share, bar or
+rows, until the next request; 上下文走勢 and 這次請求 still read the last request. The uncached input is the prompt
+less the cache read and writes of the same row: Anthropic's `input_tokens` counts only what follows the last cache
+breakpoint, so a CLI that caches up to the end shows a few tokens there and the new content as cache write.
 
 A window with 10% or less left is said once (R-QUOTA-01).
 Whoever reads it (a CLI turn, a background task or this page), the core tells each provider,

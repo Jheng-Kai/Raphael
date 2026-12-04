@@ -100,16 +100,14 @@ describe("what a conversation's context holds", () => {
     expect(draw(REQUEST).querySelector("[data-cx-compacted], line.cx-compacted")).toBeNull();
   });
 
-  test("after /compact the context reads what the summary left, an estimate until the next request, and 這次請求 still reads the last request", () => {
-    const after = { at_ms: AT + 5000, used: 26800, makeup: { ...REQUEST.makeup!, messages: 2000, tool_results: {} } };
-    const view = draw({ ...REQUEST, compactions: [AT + 5000], after });
-    expect(view.querySelector("[data-k=cx-context] .cx-sum")!.textContent).toMatch(/^19%已用 /);
-    expect(view.querySelector(".cx-meta")!.textContent).toMatch(/^Claude Opus 5\.5 · 整理後 · /);
-    expect(cells(view, "[data-k=cx-context] .cx-rows > li")).toEqual([
-      ["對話內容", "2,000", "1.4%"], ["系統提示", "9,000", "6.3%"], ["內建工具定義", "12,000", "8.3%"],
-      ["連接的工具定義", "3,000", "2.1%"], ["記憶", "800", "0.6%"], ["剩餘空間", "117,056", "81.4%"],
-    ]);
-    expect(view.querySelector("[data-cx-after]")!.textContent).toBe("這是整理成摘要後的估計，下一次請求送出後會換成實際數字");
+  test("after /compact the context shows no size until the next request reports one, and 這次請求 still reads the last request", () => {
+    const view = draw({ ...REQUEST, compactions: [AT + 5000], after: { at_ms: AT + 5000 } });
+    const context = view.querySelector("[data-k=cx-context]")!;
+    expect(context.querySelector(".cx-meta")!.textContent).toMatch(/^Claude Opus 5\.5 · 整理後 · /);
+    expect(context.querySelector("[data-cx-after]")!.textContent).toBe("已整理成摘要，下一次請求送出後才有實際大小");
+    expect(context.querySelector(".cx-sum, .cx-bar, .cx-rows")).toBeNull();
+    expect([context.querySelector(".num"), context.textContent!.includes("已用")]).toEqual([null, false]);
+    expect(context.querySelectorAll(".cx-why > li").length).toBeGreaterThan(0);
     expect(view.querySelector("[data-k=cx-request] .cx-sum")!.textContent).toBe("快取命中 90%");
     expect(draw({ ...REQUEST, after: null }).querySelector("[data-cx-after]")).toBeNull();
   });
@@ -123,7 +121,7 @@ describe("what a conversation's context holds", () => {
       ["read", "90.00%"], ["write", "1.67%"], ["input", "8.33%"],
     ]);
     expect(cells(request, ".cx-rows > li")).toEqual([
-      ["快取讀取", "54,000", "90%"], ["快取寫入", "1,000", "1.7%"], ["新輸入", "5,000", "8.3%"], ["輸出", "2,000", ""], ["推理", "300", ""],
+      ["快取讀取", "54,000", "90%"], ["快取寫入", "1,000", "1.7%"], ["未快取輸入", "5,000", "8.3%"], ["輸出", "2,000", ""], ["推理", "300", ""],
     ]);
   });
 
