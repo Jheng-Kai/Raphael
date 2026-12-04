@@ -227,6 +227,7 @@ export const en = {
   "projectFolders.branches": "Branches",
   "projectFolders.detached": "Detached HEAD",
   "projectFolders.switchSlow": "Git took too long to switch. The branch shown is the one the folder is on now.",
+  "projectFolders.switchInWorktree": "This branch is already in use in the folder “{p0}”, so it can't be switched to here.",
   "projectFolders.switchFilters": "This project runs its own Git filters. Switch branches in your own terminal.",
   "writeFolders.add": "Add folder",
   "composerFolder.pick": "Choose folder", "composerFolder.none": "No project folder", "composerFolder.label": "Folder for files: {p0}",

@@ -251,6 +251,7 @@ export const es = {
   "projectFolders.branches": "Ramas",
   "projectFolders.detached": "HEAD separado",
   "projectFolders.switchSlow": "Git tardó demasiado en cambiar. La rama que se muestra es la actual de la carpeta.",
+  "projectFolders.switchInWorktree": "Esta rama ya está en uso en la carpeta «{p0}», así que no se puede cambiar a ella aquí.",
   "projectFolders.switchFilters": "Este proyecto usa sus propios filtros de Git. Cambia de rama en tu propia terminal.",
   "writeFolders.add": "Añadir carpeta",
   "composerFolder.pick": "Elegir carpeta", "composerFolder.none": "Sin carpeta de proyecto", "composerFolder.label": "Carpeta de archivos: {p0}",

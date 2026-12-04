@@ -251,6 +251,7 @@ export const zhCN = {
   "projectFolders.branches": "分支",
   "projectFolders.detached": "分离的 HEAD",
   "projectFolders.switchSlow": "Git 太久没有完成切换，现在显示的是文件夹实际所在的分支。",
+  "projectFolders.switchInWorktree": "这个分支已在“{p0}”文件夹中使用，不能在这里切换。",
   "projectFolders.switchFilters": "这个项目设置了自己的 Git 过滤器，请在你自己的终端里切换分支。",
   "writeFolders.add": "添加文件夹",
   "composerFolder.pick": "选择文件夹", "composerFolder.none": "不选文件夹", "composerFolder.label": "存放文件夹：{p0}",

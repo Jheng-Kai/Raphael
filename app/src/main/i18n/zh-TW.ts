@@ -225,6 +225,7 @@ export const zhTW = {
   "projectFolders.branches": "分支",
   "projectFolders.detached": "分離的 HEAD",
   "projectFolders.switchSlow": "Git 太久沒有完成切換，現在顯示的是資料夾實際所在的分支。",
+  "projectFolders.switchInWorktree": "這個分支已在「{p0}」資料夾使用中，不能在這裡切換。",
   "projectFolders.switchFilters": "這個專案設定了自己的 Git 過濾器，請在你自己的終端機切換分支。",
   "writeFolders.add": "加入資料夾",
   "composerFolder.pick": "選擇資料夾", "composerFolder.none": "不選資料夾", "composerFolder.label": "存放資料夾：{p0}",

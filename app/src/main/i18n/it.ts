@@ -251,6 +251,7 @@ export const it = {
   "projectFolders.branches": "Rami",
   "projectFolders.detached": "HEAD scollegato",
   "projectFolders.switchSlow": "Git ha impiegato troppo a cambiare ramo. Il ramo mostrato è quello attuale della cartella.",
+  "projectFolders.switchInWorktree": "Questo ramo è già in uso nella cartella «{p0}», quindi qui non si può passare a quel ramo.",
   "projectFolders.switchFilters": "Questo progetto usa filtri Git propri. Cambia ramo nel tuo terminale.",
   "writeFolders.add": "Aggiungi cartella",
   "composerFolder.pick": "Scegli cartella", "composerFolder.none": "Nessuna cartella di progetto", "composerFolder.label": "Cartella dei file: {p0}",

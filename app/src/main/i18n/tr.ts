@@ -251,6 +251,7 @@ export const tr = {
   "projectFolders.branches": "Dallar",
   "projectFolders.detached": "Ayrık HEAD",
   "projectFolders.switchSlow": "Git'in geçişi çok uzun sürdü. Gösterilen dal, klasörün şu anki dalı.",
+  "projectFolders.switchInWorktree": "Bu dal zaten “{p0}” klasöründe kullanılıyor, bu yüzden burada bu dala geçilemez.",
   "projectFolders.switchFilters": "Bu proje kendi Git filtrelerini kullanıyor. Dalı kendi terminalinizde değiştirin.",
   "writeFolders.add": "Klasör ekle",
   "composerFolder.pick": "Klasör seç", "composerFolder.none": "Proje klasörü yok", "composerFolder.label": "Dosya klasörü: {p0}",

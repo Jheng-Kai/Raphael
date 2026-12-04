@@ -251,6 +251,7 @@ export const id = {
   "projectFolders.branches": "Cabang",
   "projectFolders.detached": "HEAD terlepas",
   "projectFolders.switchSlow": "Git terlalu lama berpindah. Cabang yang ditampilkan adalah cabang folder saat ini.",
+  "projectFolders.switchInWorktree": "Cabang ini sudah dipakai di folder “{p0}”, jadi tidak bisa dipilih di sini.",
   "projectFolders.switchFilters": "Proyek ini menjalankan filter Git sendiri. Pindah cabang di terminal Anda sendiri.",
   "writeFolders.add": "Tambah folder",
   "composerFolder.pick": "Pilih folder", "composerFolder.none": "Tanpa folder proyek", "composerFolder.label": "Folder file: {p0}",

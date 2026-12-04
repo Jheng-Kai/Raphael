@@ -251,6 +251,7 @@ export const ko = {
   "projectFolders.branches": "브랜치",
   "projectFolders.detached": "분리된 HEAD",
   "projectFolders.switchSlow": "Git 전환이 너무 오래 걸렸습니다. 표시된 브랜치는 폴더의 현재 브랜치입니다.",
+  "projectFolders.switchInWorktree": "이 브랜치는 이미 '{p0}' 폴더에서 사용 중이라 여기서 전환할 수 없습니다.",
   "projectFolders.switchFilters": "이 프로젝트는 자체 Git 필터를 사용합니다. 브랜치는 직접 터미널에서 전환하세요.",
   "writeFolders.add": "폴더 추가",
   "composerFolder.pick": "폴더 선택", "composerFolder.none": "폴더 지정 안 함", "composerFolder.label": "저장 폴더: {p0}",

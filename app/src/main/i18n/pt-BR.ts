@@ -251,6 +251,7 @@ export const ptBR = {
   "projectFolders.branches": "Ramificações",
   "projectFolders.detached": "HEAD desanexado",
   "projectFolders.switchSlow": "O Git demorou demais para trocar. A ramificação exibida é a atual da pasta.",
+  "projectFolders.switchInWorktree": "Esta ramificação já está em uso na pasta “{p0}”, então não dá para trocar para ela aqui.",
   "projectFolders.switchFilters": "Este projeto usa filtros próprios do Git. Troque de ramificação no seu próprio terminal.",
   "writeFolders.add": "Adicionar pasta",
   "composerFolder.pick": "Escolher pasta", "composerFolder.none": "Nenhuma pasta de projeto", "composerFolder.label": "Pasta dos arquivos: {p0}",

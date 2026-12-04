@@ -251,6 +251,7 @@ export const ru = {
   "projectFolders.branches": "Ветки",
   "projectFolders.detached": "Отсоединённый HEAD",
   "projectFolders.switchSlow": "Git слишком долго переключал ветку. Показана ветка, на которой папка сейчас.",
+  "projectFolders.switchInWorktree": "Эта ветка уже используется в папке «{p0}», поэтому переключиться на неё здесь нельзя.",
   "projectFolders.switchFilters": "В этом проекте свои фильтры Git. Переключите ветку в своём терминале.",
   "writeFolders.add": "Добавить папку",
   "composerFolder.pick": "Выбрать папку", "composerFolder.none": "Без папки проекта", "composerFolder.label": "Папка для файлов: {p0}",
