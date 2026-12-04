@@ -37,7 +37,7 @@ days, and `usage.by_tool` for the same period. Five sections: 花費紀錄 (the 
 and a legend with each line's share; by purpose, model, provider or billing (依計費方式: API 金鑰 or 訂閱方案) in a dropdown;
 no 依成員, since no member is kept a day; under the total a quiet line `data-ua-split` with API 實付 and 訂閱等值 when a
 subscription used any, and one `data-ua-unpriced` counting the requests whose model has no price, R-SPEND-07),
-誰花最多 (each one's face, replies, API 實付, 訂閱等值 and most used model, ordered by the two together, five rows then 顯示更多, one button that then says 顯示較少 and
+誰花最多 (each one's face, API, 訂閱 and most used model, the widest column, ordered by the two together, five rows then 顯示更多, one button that then says 顯示較少 and
 folds the table back to five, the focus staying on it, `aria-expanded` true or false), 工具使用 (a line a day per kind of tool,
 with counts), 訊息 (a line a day per model or source, a segmented choice) and 花費去向 (`usage.by_tool`, a ring: each part of
 the prompts in words, 系統提示, 內建工具定義, 連接的工具定義, 技能, 記憶, 對話內容, 工具結果：<tool>, CLI 自帶內容, then 輸出 and
@@ -94,6 +94,11 @@ events since its oldest request in `history`) is a dotted line halfway between t
 (`.cx-compacted`), counted in one quiet line under the legend (`analysis.compacted`, 整理成摘要 N 次), never a legend
 item, so the tip has no row for it. 這次請求 follows: the cache hit, a bar of the prompt by cache (read, write, one-hour write, new input)
 and each count, all as recorded from the provider's usage.
+The reading counts a routine's and other background work's requests in the conversation too (`job` of the member's own
+loop: `chat`, `task`, `work`, `consult`, `room`), so a member that only runs routines still has a context. After a
+/compact whose event carries a size (R-SLASH-APP-02) and is newer than the last request, `after` holds what it left:
+上下文 draws that (the model, 整理後, the compaction's time, the parts with the carried messages, `analysis.afterNote`
+under them) until the next request; 上下文走勢 and 這次請求 still read the last request.
 The look runner draws the app as a test build (`define` in look/runner.mjs), so its 分析 scenes keep drawing 分析.
 
 A window with 10% or less left is said once (R-QUOTA-01).

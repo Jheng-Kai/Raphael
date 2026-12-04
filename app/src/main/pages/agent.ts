@@ -978,7 +978,8 @@ export function createAgent(app: AppContext, places?: {
       standingWants === "words" && mounted.some(turn => turn.id === standing.id);
     const tail = tailPresence || sentHere.length > 0 || hearingHere;
     const turnLook = { ...shape, deferPresence: tailPresence, presenceTurnId: tail ? null : standing?.id ?? null };
-    const tailWords = { progress: standing ? latestProgress(standing) : undefined, words: !standing || standingWants === "words" };
+    const compacting = sentHere.some(sent => appCommandOf(sent.text) === "compact");
+    const tailWords = { progress: compacting ? t("work.compacting") : standing ? latestProgress(standing) : undefined, words: compacting || !standing || standingWants === "words" };
     const latestFailedTurnId = newestMatch(chronological, turn => turn.status === "error" || !!turn.task && ["failed", "interrupted", "cancelled", "limit"].includes(turn.task.state))?.id;
     const signinTurnId = latestAnsweredId();
     windowMount.sync();

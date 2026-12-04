@@ -62,8 +62,8 @@
 .ua-table th:last-child, .ua-table td:last-child { padding-right: 0; }
 .ua-table thead th { height: 40px; font-size: var(--fs-xs); color: var(--text-2); }
 .ua-table tbody tr { border-top: 1px solid var(--line); }
-.ua-table .num { width: 18%; text-align: right; font-variant-numeric: tabular-nums; }
-.ua-table thead th:first-child { width: 34%; }
+.ua-table .num { width: 16%; text-align: right; font-variant-numeric: tabular-nums; }
+.ua-table thead th:first-child { width: 32%; }
 
 .ua-donut-box { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-6); border-radius: var(--r-sm); }
 .ua-donut { position: relative; flex: none; width: 168px; height: 168px; }

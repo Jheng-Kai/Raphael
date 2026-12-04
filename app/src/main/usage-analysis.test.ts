@@ -104,17 +104,17 @@ describe("花費紀錄", () => {
 });
 
 describe("誰花最多", () => {
-  test("five rows, the one who cost most first, each with a face, replies, cost and most used model, then 顯示更多, which folds back with 顯示較少", () => {
+  test("five rows, the one who cost most first, each with a face, API and subscription cost and most used model, then 顯示更多, which folds back with 顯示較少", () => {
     const people = new Map([[0, { id: 0, name: "拉斐爾", avatar: "" }], [2, { id: 2, name: "小森", avatar: "slime:green-plain" }]]);
     const host = draw({ people });
-    expect(texts(host, ".ua-table thead th")).toEqual(["名字", "回覆", "API 實付", "訂閱等值", "最常用的模型"]);
+    expect(texts(host, ".ua-table thead th")).toEqual(["名字", "API", "訂閱", "最常用的模型"]);
     const rows = [...host.querySelectorAll(".ua-table tbody tr")];
     expect(rows.map((row) => texts(row, "th, td"))).toEqual([
-      ["小晴", "9", "US$2.40", "US$0.00", "Claude Sonnet 5.5"],
-      ["小森", "7", "US$0.80", "US$1.00", "GPT-6 Sol"],
-      ["拉斐爾", "20", "US$1.20", "US$0.00", "GPT-6 Sol"],
-      ["小葵", "5", "US$0.40", "US$0.00", "GPT-6 Sol"],
-      ["阿哲", "3", "US$0.30", "US$0.00", "GPT-6 Sol"],
+      ["小晴", "US$2.40", "US$0.00", "Claude Sonnet 5.5"],
+      ["小森", "US$0.80", "US$1.00", "GPT-6 Sol"],
+      ["拉斐爾", "US$1.20", "US$0.00", "GPT-6 Sol"],
+      ["小葵", "US$0.40", "US$0.00", "GPT-6 Sol"],
+      ["阿哲", "US$0.30", "US$0.00", "GPT-6 Sol"],
     ]);
     expect(rows.every((row) => row.querySelector(".ua-who .av"))).toBe(true);
     expect(host.querySelector('[data-ua-person="0"] .av')!.getAttribute("data-presence-member")).toBe("0");

@@ -756,6 +756,7 @@ function meetingEvent(text: string): { room_id: number; name: string } | null {
 const plainLine = (text: string): string => plainReplies([text])[0];
 
 export function latestProgress(turn: AgentTurn): string | undefined {
+  if (turn.route === "compact") return t("work.compacting");
   const action = liveAction(turn);
   if (action) return composioText(action, composioAction(turn));
   const text = newestMatch(turnMessageOrder(turn), m => m.kind === "progress")?.text;

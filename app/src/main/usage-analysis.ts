@@ -114,13 +114,13 @@ function peopleHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnal
     const name = known?.name || (person.id === RAPHAEL_ID ? raphaelName() : person.name);
     const model = person.models[0]?.model;
     return `<tr data-ua-person="${person.id}"><th scope="row"><span class="ua-who">${faceHTML(known ?? { id: person.id, name }, 22)}<span>${esc(name)}</span></span></th>` +
-      `<td class="num">${esc(count(person.turns))}</td><td class="num">${esc(formatUsd(person.cost_usd))}</td><td class="num">${esc(formatUsd(person.plan_usd))}</td>` +
+      `<td class="num">${esc(formatUsd(person.cost_usd))}</td><td class="num">${esc(formatUsd(person.plan_usd))}</td>` +
       `<td class="ua-model">${model ? esc(seriesLabel("model", { key: model, label: model }, names)) : ""}</td></tr>`;
   }).join("");
   const toggle = people.length > MOST_PEOPLE
     ? btn(esc(t(v.allPeople ? "usage.less" : "usage.more")), "sm ua-more", ` data-ua-more data-k="ua-more" aria-expanded="${v.allPeople}" aria-controls="ua-people"`) : "";
   return `<div class="ua-card ua-table-card"><table class="ua-table" id="ua-people"><thead><tr>` +
-    `<th scope="col">${esc(t("usage.colName"))}</th><th scope="col" class="num">${esc(t("usage.colReplies"))}</th>` +
+    `<th scope="col">${esc(t("usage.colName"))}</th>` +
     `<th scope="col" class="num">${esc(t("usage.colApi"))}</th><th scope="col" class="num">${esc(t("usage.colPlan"))}</th><th scope="col">${esc(t("usage.colModel"))}</th>` +
     `</tr></thead><tbody>${rows}</tbody></table></div>` + toggle;
 }

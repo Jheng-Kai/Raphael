@@ -57,4 +57,15 @@ describe("the line that the earlier conversation was summarized", () => {
     expect(nothing).toContain('data-context-compacted>目前沒有需要整理的對話</p>');
     expect(nothing).not.toContain("較早的對話已整理成摘要");
   });
+
+  test("while /compact runs the member says it is compacting the conversation, never that it is thinking", () => {
+    setLocale("zh-TW");
+    const running = html(turn([], { question: "/compact", route: "compact", text: "", status: "running" }));
+    expect(running).toContain('<span class="live-action">正在整理對話</span>');
+    expect(running).not.toContain("正在思考");
+    expect(html(turn([], { status: "running", text: "" }))).toContain('<span class="live-action">正在思考</span>');
+    setLocale("en");
+    expect(html(turn([], { question: "/compact", route: "compact", text: "", status: "running" }))).toContain("Compacting the conversation");
+    setLocale("zh-TW");
+  });
 });

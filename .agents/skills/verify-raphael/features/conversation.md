@@ -2162,7 +2162,10 @@ into an `Event("compacted")`: Claude Code's `system` packet with `subtype` `comp
 so the conversation shows one quiet line, 「較早的對話已整理成摘要，完整紀錄仍保留」 (`event.compacted`), either way. A
 summary the CLI made in a turn also sets the session's `estimated_tokens` back to 0. The owner's /compact
 (R-SLASH-APP-02, `agent/cli/compact.py`) asks for the same summary at once and takes the boundary's `post_tokens`
-as the session's context. `fresh_budget` gives a fresh CLI prompt that threshold less the system prompt for its
+as the session's context; `compact_session` hands the service that size (Codex: the `context_tokens` of its last
+in-turn usage update, the one Codex resends on resume being left out), `True` for a session it dropped, or `False` with
+none, and the service writes it into the event (`compacted_event`), estimating `carried_tokens` (the summary and the
+turns kept) for an API brain and a CLI that starts afresh. `fresh_budget` gives a fresh CLI prompt that threshold less the system prompt for its
 mandatory part and half of that for the whole message. The summariser, rooms, a memory pass, background tasks,
 desktop runs and the `Ledger` (usage records) ask the same functions. `CliBrains._one` puts a reported window on its
 model row as `context_length`, and `cliModels` (`app/src/main/cli-brains.ts`) keeps it so the chooser shows it

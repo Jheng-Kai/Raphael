@@ -77,6 +77,29 @@ def _parts(makeup):
             yield part, None, value
 
 
+def _event(text):
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _after(compaction, prompt, makeup):
+    at, event = compaction
+    if makeup is None:
+        return None
+    talk = sum(count for part, _, count in _parts(makeup) if part in ("messages", "tool_results"))
+    fixed = max(0, prompt - talk)
+    if type(event.get("tokens")) is int:
+        used = event["tokens"]
+    elif type(event.get("messages")) is int:
+        used = fixed + event["messages"]
+    else:
+        return None
+    return {"at_ms": at, "used": used, "makeup": {**makeup, "messages": max(0, used - fixed), "tool_results": {}}}
+
+
 def _makeup(text):
     try:
         value = json.loads(text) if text else None
@@ -96,11 +119,12 @@ class UsageAnalytics:
         rows = self.conn.execute(
             "SELECT created_at_ms,model,turn_id,prompt_tokens,completion_tokens,cache_read_tokens,cache_write_tokens,"
             "cache_write_long_tokens,reasoning_tokens,context_window,makeup FROM spend"
-            " WHERE conversation_id=? AND purpose='agent' AND job='chat' AND grain='request' AND estimated=0"
+            " WHERE conversation_id=? AND purpose='agent' AND job IN ('chat','task','work','consult','room')"
+            " AND grain='request' AND estimated=0"
             " AND prompt_tokens>0 ORDER BY created_at_ms DESC, id DESC LIMIT ?", (conversation, CONTEXT_HISTORY)).fetchall()
         if not rows:
             return {"conversation_id": conversation, "request": None}
-        from ..agent.public_events import COMPACTED_EVENT
+        from ..agent.public_events import CONTEXT_COMPACTED
         at, model, turn, prompt, output, read, written, written_long, reasoning, window, makeup = rows[0]
         known = window or known_window(model)
         size, own = known or DEFAULT_WINDOW, compacts_itself(model)
@@ -109,10 +133,14 @@ class UsageAnalytics:
             else DEFAULTS["memory_threshold_tokens_cap"])
         limit = backstop_tokens(size) if own else threshold_tokens(size)
         conversation_limit = threshold_tokens(size, cap)
-        compactions = [found for (found,) in self.conn.execute(
-            "SELECT m.at_ms FROM agent_messages m JOIN agent_turns t ON t.id = m.turn_id"
-            " WHERE t.conversation_id=? AND m.kind='event' AND m.text=? AND m.at_ms >= ? ORDER BY m.at_ms",
-            (conversation, COMPACTED_EVENT, rows[-1][0]))]
+        events = [(found, _event(text)) for found, text in self.conn.execute(
+            "SELECT m.at_ms, m.text FROM agent_messages m JOIN agent_turns t ON t.id = m.turn_id"
+            " WHERE t.conversation_id=? AND m.kind='event' AND m.text LIKE ? AND m.at_ms >= ? ORDER BY m.at_ms",
+            (conversation, f'%"{CONTEXT_COMPACTED}"%', rows[-1][0]))]
+        events = [(found, event) for found, event in events
+                  if event.get("type") == CONTEXT_COMPACTED and event.get("nothing") is not True]
+        compactions = [found for found, _ in events]
+        parts = _makeup(makeup)
         return {"conversation_id": conversation, "request": {
             "at_ms": at, "model": model, "turn_id": turn, "prompt": prompt, "used": prompt + output,
             "window": size, "window_default": not known, "reply_reserve": reply_reserve(size),
@@ -120,7 +148,8 @@ class UsageAnalytics:
             "conversation_limit": conversation_limit if conversation_limit < limit and cap else None,
             "compacts_itself": own, "compactions": compactions,
             "input": prompt - read - written - written_long, "cache_read": read, "cache_write": written,
-            "cache_write_long": written_long, "output": output, "reasoning": reasoning, "makeup": _makeup(makeup),
+            "cache_write_long": written_long, "output": output, "reasoning": reasoning, "makeup": parts,
+            "after": _after(events[-1], prompt, parts) if events and events[-1][0] > at else None,
             "history": [{"at_ms": row[0], "turn_id": row[2], "used": row[3] + row[4], "cache_read": row[5]}
                         for row in reversed(rows)]}}
 

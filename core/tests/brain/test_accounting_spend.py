@@ -89,7 +89,7 @@ async def test_accounting_the_current_context_is_the_latest_chat_request_of_the_
         "window": 200_000, "window_default": False, "reply_reserve": 8192, "limit_share": 0.75, "limit": 143_856,
         "conversation_limit": 24_000, "compacts_itself": False, "compactions": [],
         "input": 900, "cache_read": 500, "cache_write": 100, "cache_write_long": 0, "output": 40, "reasoning": 10,
-        "makeup": makeup, "history": [{"at_ms": NOW - 6000, "turn_id": 10, "used": 305, "cache_read": 0},
+        "makeup": makeup, "after": None, "history": [{"at_ms": NOW - 6000, "turn_id": 10, "used": 305, "cache_read": 0},
                                       {"at_ms": NOW - 5000, "turn_id": 11, "used": 1540, "cache_read": 500}]}}
 
 
@@ -146,6 +146,47 @@ async def test_accounting_a_cli_that_summarizes_itself_marks_each_summary_in_thi
                conversation=here, window=272_000)
     request = (await router_for(conn).call("usage.context", {"conversation_id": here}))["request"]
     assert (request["compacts_itself"], request["limit"], request["compactions"]) == (True, 262_000, [NOW - 2000])
+
+
+async def test_accounting_a_routine_or_background_request_in_the_conversation_is_its_context_too(conn):
+    spend = SpendTracker(conn, now_ms=lambda: NOW)
+    charge(spend, at=NOW - 5000, usage=Usage(input=900, output=4), turn=11)
+    charge(spend, at=NOW - 3000, usage=Usage(input=2000, output=5), job="task", turn=None)
+    charge(spend, at=NOW - 2000, usage=Usage(input=50, output=1), job="safety", turn=None)
+    request = (await router_for(conn).call("usage.context", {"conversation_id": 7}))["request"]
+    assert (request["at_ms"], request["prompt"], [point["used"] for point in request["history"]]) == (NOW - 3000, 2000, [904, 2005])
+
+
+async def test_accounting_after_compact_the_context_reads_what_the_summary_left_until_the_next_request(conn):
+    from raphael_core.agent.conversations import Conversations
+    from raphael_core.agent.public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT, compacted_event
+    spend = SpendTracker(conn, now_ms=lambda: NOW)
+    here = Conversations(conn).main(0)
+
+    def event(at, text):
+        turn = conn.execute(
+            "INSERT INTO agent_turns (created_at_ms,session_id,question,route,prefix,text,status,member_id,model,source,"
+            "cost_usd,scope,conversation_id) VALUES (?,'s','/compact','compact','','','done',0,NULL,'app',0,'private',?)",
+            (at, here)).lastrowid
+        conn.execute("INSERT INTO agent_messages (turn_id,seq,kind,text,at_ms) VALUES (?,1,'event',?,?)", (turn, text, at))
+
+    async def after():
+        return (await router_for(conn).call("usage.context", {"conversation_id": here}))["request"]["after"]
+
+    makeup = {"estimated": True, "system": 1000, "tools": {"builtin": 2000}, "messages": 5000, "tool_results": {"web_read": 1000}}
+    charge(spend, at=NOW - 9000, usage=Usage(input=10_000, output=50), makeup=makeup, conversation=here)
+    assert await after() is None
+    event(NOW - 8000, compacted_event({"messages": 700}))
+    assert await after() == {"at_ms": NOW - 8000, "used": 4700, "makeup": {**makeup, "messages": 700, "tool_results": {}}}
+    event(NOW - 7000, compacted_event({"tokens": 6000}))
+    event(NOW - 6500, NOTHING_COMPACTED_EVENT)
+    assert await after() == {"at_ms": NOW - 7000, "used": 6000, "makeup": {**makeup, "messages": 2000, "tool_results": {}}}
+    event(NOW - 6000, COMPACTED_EVENT)
+    assert await after() is None
+    event(NOW - 5000, compacted_event({"messages": 300}))
+    charge(spend, at=NOW - 1000, usage=Usage(input=4500, output=20), makeup=makeup, conversation=here)
+    request = (await router_for(conn).call("usage.context", {"conversation_id": here}))["request"]
+    assert (request["after"], request["compactions"]) == (None, [NOW - 8000, NOW - 7000, NOW - 6000, NOW - 5000])
 
 
 async def test_accounting_a_conversation_without_a_request_has_no_current_context(conn):
