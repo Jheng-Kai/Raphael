@@ -969,11 +969,15 @@ export const CHECK = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON.check}<
 
 const infoMs = (message: string): number => Math.min(8000, 2000 + 100 * message.length);
 const TOAST_LAYERS = [".av-crop-scrim", ".mb-scrim:not([hidden])", ":root[data-desktop-expanded] .page-agent:not([hidden]) .mb-det", ".modal-scrim:not([hidden])"];
+let toastPlace = (): string => "";
+
+export function setToastPlace(read: () => string): void { toastPlace = read; }
 
 class Toaster implements Notifier {
   private host: HTMLElement | null = null;
   private undoToast: HTMLElement | null = null;
   private messages = new Map<HTMLElement, () => string>();
+  private places = new Map<HTMLElement, string>();
 
   constructor() {
     onLocaleChange(() => {
@@ -1000,9 +1004,15 @@ class Toaster implements Notifier {
       this.host.className = "toasts";
       document.body.append(this.host);
     }
-    this.place(this.host);
-    this.follow();
     return this.host;
+  }
+
+  private add(toast: HTMLElement): void {
+    this.places.set(toast, toastPlace());
+    toast.dataset.shownAt = String(performance.now());
+    this.container().append(toast);
+    this.sync();
+    this.follow();
   }
 
   private frame = 0;
@@ -1019,12 +1029,24 @@ class Toaster implements Notifier {
     host.style.setProperty("--toast-max", `${Math.round(box.width)}px`);
   }
 
+  private sync(): void {
+    const here = toastPlace();
+    for (const [toast, place] of this.places) {
+      if (!toast.isConnected) { this.places.delete(toast); continue; }
+      const away = place !== here;
+      if (toast.hidden === away) continue;
+      toast.hidden = away;
+      const bar = toast.querySelector<HTMLElement>(".toast-bar");
+      if (!away && bar) bar.style.animationDelay = `${Number(toast.dataset.shownAt) - performance.now()}ms`;
+    }
+    if (this.host?.isConnected) this.place(this.host);
+  }
+
   private follow(): void {
     if (this.frame) return;
     const tick = (): void => {
-      if (!this.host?.isConnected || !this.host.childElementCount) { this.frame = 0; return; }
-      this.place(this.host);
-      this.frame = requestAnimationFrame(tick);
+      this.sync();
+      this.frame = this.places.size ? requestAnimationFrame(tick) : 0;
     };
     this.frame = requestAnimationFrame(tick);
   }
@@ -1056,7 +1078,7 @@ class Toaster implements Notifier {
     bar.setAttribute("aria-hidden", "true");
     bar.style.animationDuration = `${ms}ms`;
     toast.append(bar);
-    this.container().append(toast);
+    this.add(toast);
   }
 
   info(message: string): void {
@@ -1068,7 +1090,7 @@ class Toaster implements Notifier {
     toast.className = cls ? `toast ${cls}` : "toast";
     toast.innerHTML = render();
     const stop = onLocaleChange(() => { toast.innerHTML = render(); });
-    this.container().append(toast);
+    this.add(toast);
     setTimeout(() => { stop(); toast.remove(); }, 12000);
   }
 

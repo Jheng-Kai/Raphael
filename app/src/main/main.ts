@@ -49,7 +49,7 @@ import { watchChipRows } from "./chip-scroll";
 import type { PageArgument, AppContext, DeviceSettings, MainEvent, MainPageId, Page, PageId } from "./types";
 import { Undoable } from "./undo";
 import { Cleared } from "./cleared";
-import { leave, toaster } from "./ui";
+import { leave, setToastPlace, toaster } from "./ui";
 import { firstViewShown, holdOptionalReads, optionalRead } from "./startup-reads";
 import { recallOwner, rememberOwner } from "./startup-snapshot";
 import { bindMissing, databaseRecovery, missingHTML, mountDatabaseRecovery, mountNewerDataUpdate, noticeHTML, type DatabaseRecovery } from "./missing";
@@ -239,6 +239,10 @@ watchChipRows(document.body);
 
   let current: MainPageId | null = null;
   let settingsOpen = false;
+  setToastPlace(() => JSON.stringify(settingsOpen ? ["settings", settings.pane()]
+    : !guide.hidden ? ["guide"]
+    : current === "agent" ? [current, agent.currentChatPlace(), agent.conversationShown(), agent.settingsOf()]
+    : [current, current === "dictation" ? dictation.tab() : null]));
   tour = createTour({ ...ctx, isConversation: () => current === "agent" && guide.hidden && !settingsOpen && agent.conversationShown(),
     practiseKeys: on => void api.hotkeysPractice(on).catch(error => console.warn("tour: the keys could not be practised", error)),
     rehearse: (prefix, text) => void api.overlayRehearse(prefix, text).catch(error => console.warn("tour: the corner could not answer", error)) });
