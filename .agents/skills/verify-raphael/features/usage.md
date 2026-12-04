@@ -198,6 +198,10 @@ computer run and the checkpoint are in core/tests/background/test_run_spend.py a
 Calls not under this rule yet are listed in the rule: the safety check, the tool picker, plugin tool planning, the web
 search, the memory fold and reflection, image reading, skill review, computer teaching, dictation cleanup, cloud
 speech-to-text and the learning review. Their rows are written after the call and are not reconciled after a stop.
+On a subscription CLI such a call runs through `subscription_json` (memory/brain.py), whose `CliLoop` counts into a
+`Ledger(store=False)`: the CLI's requests come back summed in the `Completion` (its `usage`, tokens and time) and the
+caller's own row is the only one, under its job (R-SPEND-03); `MemoryBrain` writes that row itself only when it was given
+a ledger (the member template author).
 
 R-SPEND-02: each spend row of a member turn says why its attempt ended (`stop_reason`) and how long it ran from the
 sent mark (`duration_ms`), and a request made again after a cut attempt names that attempt (`retry_of`).

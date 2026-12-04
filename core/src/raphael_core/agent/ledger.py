@@ -14,9 +14,10 @@ PURPOSE = "agent"
 
 
 class Ledger:
-    def __init__(self, spend: SpendTracker, purpose: str = PURPOSE) -> None:
+    def __init__(self, spend: SpendTracker, purpose: str = PURPOSE, *, store: bool = True) -> None:
         self._spend = spend
         self._purpose = purpose
+        self._store = store
         self.total = 0.0
         self.model: str | None = None
         self.calls: list[dict] = []
@@ -120,6 +121,8 @@ class Ledger:
                 self.calls[-1].update(cost_usd=None, billing_source="subscription")
             if model:
                 self.model = model
+        if not self._store:
+            return
         try:
             self._spend.record(
                 purpose=self._purpose,

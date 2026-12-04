@@ -6,6 +6,7 @@ import pytest
 from .conftest import add_turn
 from .test_service import memory, model, keys, PLAN  # noqa: F401
 from raphael_core.agent.cli.loop import CliLoop
+from raphael_core.brain.meter import Usage
 from raphael_core.brain.openrouter import TextCompletion
 from raphael_core.brain.providers.chatgpt import ChatGPTProvider
 from raphael_core.memory.brain import MemoryBrain, MemoryBrainError
@@ -43,6 +44,20 @@ async def test_real_cli_loop_done_status_is_memory_success(memory, history, monk
     result = await memory.reflect()
     assert not result.failed and len(result.written) == 1
     assert memory.reflected_through() == turn
+
+
+@pytest.mark.parametrize("brain", ["codex", "claude", "gemini"])
+async def test_accounting_a_cli_memory_pass_is_one_row_under_its_own_job_with_the_tokens_the_cli_reported(memory, history, monkeypatch, conn, brain):
+    async def answer(loop):
+        loop.ledger.add(model=loop.model, cost_usd=0, usage=Usage(input=900, cache_read=3000, output=120), ms=1500)
+        loop._queue.put_nowait(Outcome("done", final=json.dumps(PLAN)))
+    monkeypatch.setattr(CliLoop, "_work", answer)
+    memory._settings.set("agent_model", "cli:" + brain)
+    memory._cli_brains = object()
+    add_turn(history, "Remember the amber notebook preference.")
+    assert not (await memory.reflect()).failed
+    assert [tuple(row) for row in conn.execute("SELECT purpose, job, prompt_tokens, completion_tokens FROM spend")] == [
+        ("memory", "reflection", 3900, 120)]
 
 
 async def test_real_memory_brain_timeout_keeps_watermark_and_reports_cause(memory, history, monkeypatch, caplog):

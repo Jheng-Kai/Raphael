@@ -21,7 +21,7 @@ async def test_subscription_author_uses_the_member_brain_and_records_once(rig, m
     rig.team.memory._cli_brains = object()
     calls = []
     async def answer(loop):
-        assert loop.model == reference and loop.ledger is ledger
+        assert loop.model == reference and loop.ledger is not ledger
         assert loop.tools == [] and loop.no_tools and loop.structured
         assert not loop.resume_session and loop.rate_limit_waits == ()
         calls.append(loop.model)
