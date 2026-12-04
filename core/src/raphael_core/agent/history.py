@@ -57,6 +57,7 @@ class Turn:
     admitted: bool = False
     added: list[str] = field(default_factory=list)
     joined: int | None = None
+    skills: list[tuple[str, str]] = field(default_factory=list)
 
 
 def is_unfinished(turn: Turn) -> bool:

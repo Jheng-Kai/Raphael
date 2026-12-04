@@ -186,6 +186,7 @@ class Context:
     summary: str
     turns: list[Turn]
     summary_through_turn_id: int = 0
+    skill_loads: tuple[tuple[int, str], ...] = ()
 
 
 def plan_fold(
@@ -351,7 +352,10 @@ class Conversation:
         from ..agent.card_context import outcomes_text
         visible = {turn.id for turn in start + shown}
         folded = [f"Turn {turn.id}: {fact}" for turn in answered if turn.id not in visible for fact in turn.card_outcomes]
-        return Context(summary.text + outcomes_text(folded), start + shown, summary.through_turn_id)
+        from .tool_events import skill_loads
+        ids = {turn.id for turn in answered}
+        loads = tuple(load for load in skill_loads(self._conn, self.member_id) if load[0] in ids)
+        return Context(summary.text + outcomes_text(folded), start + shown, summary.through_turn_id, loads)
 
     def _fragment_key(self):
         return f'summary_fragment:{self.member_id}:{self._conversation_id() or 0}'

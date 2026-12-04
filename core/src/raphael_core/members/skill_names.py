@@ -7,6 +7,7 @@ SKILL_NAME_RULE = (
     "put the title and purpose in the owner's language in description"
 )
 NAME_MAX = 100
+SKILL_ENTRY_CHARS = 1536
 
 
 _GENERIC_NAME = frozenset({"skill", "skills", "guide", "how", "to", "the", "a", "an", "for", "and", "of", "with", "in", "on",

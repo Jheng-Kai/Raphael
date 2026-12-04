@@ -721,6 +721,11 @@ class MembersService:
     def enabled_skill_summaries(self, member_id: int) -> list[dict]:
         return [skill for skill in self.capabilities.skills(member_id, details=False) if skill["enabled"]]
 
+    def skill_uses(self, member_id: int) -> dict[str, int]:
+        from collections import Counter
+        from ..memory.tool_events import skill_loads
+        return Counter(name.casefold() for _, name in skill_loads(self.capabilities.conn, member_id))
+
     def native_skills(self, member_id: int) -> list[dict]:
         return self.capabilities.native_skills(member_id)
 

@@ -3,6 +3,7 @@ import re
 
 import pytest
 
+from raphael_core.agent.team import SKILL_ENTRY_CHARS
 from raphael_core.members import skill_library, skill_sources
 from raphael_core.protocol import RpcError
 from .test_skill_packages import archive, direct, document, upload
@@ -55,7 +56,14 @@ async def test_a_zip_with_a_large_file_and_deep_folders_comes_whole(rig):
 async def test_a_long_description_is_kept_cut_and_never_refuses_the_skill(rig):
     text = "---\nname: wordy\ndescription: " + "word " * 600 + "\n---\nBody"
     package = (await rig.call("skills.library.import", {"text": text}))["package"]
-    assert 100 < len(package["skills"][0]["description"]) <= 1000
+    assert 1000 < len(package["skills"][0]["description"]) <= SKILL_ENTRY_CHARS
+
+
+async def test_when_to_use_follows_the_description_within_the_listing_cap(rig):
+    text = ("---\nname: release\ndescription: Ship a version.\nwhen_to_use: >\n  When the owner says ship it\n"
+            "  or asks for a release.\n---\nBody")
+    package = (await rig.call("skills.library.import", {"text": text}))["package"]
+    assert package["skills"][0]["description"] == "Ship a version. When the owner says ship it or asks for a release."
 
 
 @pytest.mark.parametrize("kind", ["folder", "zip"])
