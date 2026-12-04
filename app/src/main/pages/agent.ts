@@ -33,7 +33,7 @@ import { plainReplies } from "../../shared/anime";
 import * as api from "../api";
 import { createContextReading } from "../context-reading";
 import { createLinkPreviews, type LinkPreview } from "../link-previews";
-import { messagePlainText } from "../message-content";
+import { messagePlainText, replyTextParts } from "../message-content";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "../reply-speech";
 import { mountRichContent, preserveRichScroll, richScrollFollows, followRichScroll, releaseRichScroll } from "../message-rich";
 import { mountConversationScroll, passWheelUnder } from "../conversation-scroll";
@@ -1987,12 +1987,15 @@ export function createAgent(app: AppContext, places?: {
     return { turn, key, text, markdown };
   }
 
-  async function copyMessage(control: HTMLElement): Promise<void> {
+  async function copyMessage(control: HTMLElement, whole = false): Promise<void> {
     const source = messageSource(control);
     const pending = outgoing.find(item => item.requestId === control.closest<HTMLElement>("[data-session]")?.dataset.session);
     if (!source && !pending) return;
     const picture = source?.picture;
-    try { await copyButton(control, picture ? () => copyStoredPicture(picture.id ?? "", picture.name) : source ? messagePlainText(source.text, source.markdown) : pending!.text); }
+    const bubble = whole || !source?.markdown ? null : control.closest(".part-actions")?.previousElementSibling ?? control.closest(".chat-message")?.querySelector(":scope > .ans");
+    const part = bubble?.parentElement ? replyTextParts(source!.text)[[...bubble.parentElement.querySelectorAll(":scope > .ans")].indexOf(bubble)] : undefined;
+    const words = part !== undefined ? messagePlainText(part, true) : source ? messagePlainText(source.text, source.markdown) : pending!.text;
+    try { await copyButton(control, picture ? () => copyStoredPicture(picture.id ?? "", picture.name) : words); }
     catch (err) { toaster.info(describeError(err)); }
   }
 
@@ -2033,7 +2036,7 @@ export function createAgent(app: AppContext, places?: {
       else if (pick === "reply") replyMessage(control);
       else if (pick === "edit") void editMessage(control);
       else if (pick === "cancel") void cancelMessage(control);
-      else void copyMessage(message?.querySelector<HTMLElement>('[data-act="copy-message"]') ?? control);
+      else void copyMessage(message?.querySelector<HTMLElement>(':scope > .message-actions:not(.part-actions) [data-act="copy-message"]') ?? control, true);
     }, reactions && source ? { html: menuReactionsHTML(reactions), onPick: lead => {
       const react = (emoji: string): void => {
         const scope = { member_id: source.turn.member_id ?? 0, conversation_id: source.turn.conversation_id, turn_id: source.turn.id };

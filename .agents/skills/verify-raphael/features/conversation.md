@@ -1333,7 +1333,10 @@ slime has its share button, holds only that button, hidden for it (R-UI-183; `ra
 
 Beside a message stand only the actions used most (R-UI-189, `messageActionsHTML` in timeline.ts): a
 reply has Copy and Read aloud (Run again after them when the latest failed), a member's picture 複製圖片,
-a video nothing, the owner's message Copy and, on their last one, 編輯. No react, reply or ⋯ is drawn:
+a video nothing, the owner's message Copy and, on their last one, 編輯. A reply drawn as several bubbles
+gives each later bubble of words its own Copy in a `.part-actions` row beside it (`replyContentHTML`'s
+`partActions`, the bubble's words in `data-source`), each copying only its bubble; the menu's 複製 copies the
+whole reply. No react, reply or ⋯ is drawn:
 the ⋯ (`[data-act="more-message"][data-overflow]`) stays in the page, hidden by the overflow list in
 styles.css, for a right click anywhere on the message, Shift+F10 and the Menu key, which open one menu:
 the reactions above 回覆 and 複製 on every sent message (the owner's too, kept as `owner`), 重新產生 on the

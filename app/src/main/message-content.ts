@@ -598,10 +598,13 @@ function remembered(key: string, make: () => string): string {
   return made;
 }
 
-export function replyContentHTML(text: string, query = "", streaming = false, renderText?: (source: string) => string, files?: KnownFiles): string {
+export function replyContentHTML(text: string, query = "", streaming = false, renderText?: (source: string) => string, files?: KnownFiles, partActions = ""): string {
   const draw = (): string => {
     let html = "", words = "";
-    const flush = (): void => { if (words) html += `<div class="ans"><div class="message-text">${words}</div></div>`; words = ""; };
+    const flush = (): void => {
+      if (words) html += `<div class="ans"><div class="message-text">${words}</div></div>${partActions && html ? partActions : ""}`;
+      words = "";
+    };
     for (const block of parseMessageBlocks(composioText(text), streaming)) {
       if (block.type === "text" || block.type === "html") {
         words += block.type === "text" && renderText ? renderText(block.source) : blockHTML(block, query, new Set(), streaming, files);
@@ -612,7 +615,17 @@ export function replyContentHTML(text: string, query = "", streaming = false, re
     }
     flush(); return html;
   };
-  return streaming || renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${query}\0${fileLinkStamp(text, files)}\0${text}`, draw);
+  return streaming || renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${text}`, draw);
+}
+export function replyTextParts(text: string): string[] {
+  const parts: string[] = [];
+  let words: string[] = [];
+  const flush = (): void => { if (words.join("").trim()) parts.push(words.join("\n")); words = []; };
+  for (const block of parseMessageBlocks(composioText(text))) {
+    if (block.type === "text" || block.type === "html") words.push(block.source);
+    else flush();
+  }
+  flush(); return parts;
 }
 export function messageUrls(text: string): string[] {
   const urls = new Set<string>(); parseMessageBlocks(text).forEach(block => { if (block.type === "text" || block.type === "html" || block.type === "table") blockHTML(block, "", urls); }); return [...urls];
