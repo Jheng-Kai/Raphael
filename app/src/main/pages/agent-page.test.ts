@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   pagesOpen: vi.fn(),
   pagesViewing: vi.fn(async () => ({ viewing: null })),
   usageContext: vi.fn(),
+  membersSkillReport: vi.fn(),
   core: vi.fn(),
 }));
 vi.mock("../api", () => api);
@@ -163,6 +164,26 @@ test("/compact typed whole goes to the member as the message /compact and opens 
   expect(api.agentAskText).toHaveBeenCalledExactlyOnceWith("/compact", [], 0, expect.any(Object));
   expect(lastApp.go).not.toHaveBeenCalled();
   expect(input.value).toBe("");
+  agent.hide();
+});
+
+test("/skill-doctor shows the skill report under the conversation, sends nothing, and the next message takes it away", async () => {
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)] });
+  api.agentAskText.mockResolvedValue(undefined);
+  api.membersSkillReport.mockResolvedValue({ report: { budget: 2000, tokens: 300, skills: [{ name: "code-review", tokens: 300, described: true, uses: 0 }] } });
+  const agent = mount(); await flush();
+  const input = agent.el.querySelector<HTMLTextAreaElement>(".cmp-input")!;
+  const form = agent.el.querySelector<HTMLFormElement>("form.composer")!;
+  input.value = "/skill-doctor"; input.dispatchEvent(new Event("input", { bubbles: true }));
+  form.requestSubmit(); await flush();
+  expect(api.membersSkillReport).toHaveBeenCalledExactlyOnceWith(0);
+  expect([api.agentAskText.mock.calls, input.value]).toEqual([[], ""]);
+  expect(agent.el.querySelector(".ra-col > .sr-slot .sr-card")!.textContent).toContain("/code-review");
+  expect(agent.el.querySelector(".thread .sr-card")).toBeNull();
+  input.value = "Next"; input.dispatchEvent(new Event("input", { bubbles: true }));
+  form.requestSubmit(); await flush();
+  expect(api.agentAskText).toHaveBeenCalledOnce();
+  expect(agent.el.querySelector(".sr-card")).toBeNull();
   agent.hide();
 });
 

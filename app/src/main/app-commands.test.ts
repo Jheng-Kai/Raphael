@@ -11,19 +11,28 @@ test("an app command is the whole draft, in any case, with spaces around it and 
   expect(appCommandOf("/constructor")).toBeNull();
   expect(appCommandOf(" /Compact ")).toBe("compact");
   expect(appCommandOf("/compact now")).toBeNull();
+  expect(appCommandOf("/Skill-Doctor")).toBe("skill-doctor");
+  expect(appCommandOf("/skill-")).toBeNull();
 });
 
 test("/usage opens Settings › 用量", () => {
-  const go = vi.fn(), send = vi.fn();
-  runAppCommand("usage", { go, send });
+  const go = vi.fn(), send = vi.fn(), skillReport = vi.fn();
+  runAppCommand("usage", { go, send, skillReport });
   expect(go).toHaveBeenCalledExactlyOnceWith("settings", "usage");
   expect(send).not.toHaveBeenCalled();
 });
 
 test("/compact is sent to the member's conversation as the message /compact, and opens nothing", () => {
-  const go = vi.fn(), send = vi.fn();
-  runAppCommand("compact", { go, send });
+  const go = vi.fn(), send = vi.fn(), skillReport = vi.fn();
+  runAppCommand("compact", { go, send, skillReport });
   expect(send).toHaveBeenCalledExactlyOnceWith("/compact");
   expect(go).not.toHaveBeenCalled();
   expect([sentAsMessage("compact"), sentAsMessage("usage")]).toEqual([true, false]);
+});
+
+test("/skill-doctor shows the skill report in the conversation, and sends and opens nothing", () => {
+  const go = vi.fn(), send = vi.fn(), skillReport = vi.fn();
+  runAppCommand("skill-doctor", { go, send, skillReport });
+  expect(skillReport).toHaveBeenCalledOnce();
+  expect([go.mock.calls, send.mock.calls, sentAsMessage("skill-doctor")]).toEqual([[], [], false]);
 });

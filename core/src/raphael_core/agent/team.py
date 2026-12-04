@@ -285,20 +285,35 @@ def _skill_entry(description: str) -> str:
     return text if len(text) <= SKILL_ENTRY_CHARS else text[:SKILL_ENTRY_CHARS - 1].rstrip() + "…"
 
 
+def _uses_of(skill: dict, uses: dict) -> int:
+    return sum(uses.get(key.casefold(), 0) for key in {skill["name"], skill.get("slash_name", skill["name"])})
+
+
+def _entry_tokens(item: dict) -> int:
+    return estimate_tokens(json.dumps(item, ensure_ascii=False))
+
+
 def skill_listing(skills: list[dict], uses: dict, window: int | None) -> list[dict]:
     listed = [{"name": skill.get("slash_name", skill["name"]), "description": _skill_entry(skill["description"]),
                **({"plugin": skill["plugin"]} if skill.get("plugin") else {})} for skill in skills]
-    used = [sum(uses.get(key.casefold(), 0) for key in {skill["name"], skill.get("slash_name", skill["name"])})
-            for skill in skills]
-    size = sum(estimate_tokens(json.dumps(item, ensure_ascii=False)) for item in listed)
+    used = [_uses_of(skill, uses) for skill in skills]
+    size = sum(_entry_tokens(item) for item in listed)
     budget = (window or DEFAULT_WINDOW) * SKILL_LISTING_SHARE
     for index in sorted(range(len(listed)), key=lambda index: (used[index], -index)):
         if size <= budget:
             break
-        whole = estimate_tokens(json.dumps(listed[index], ensure_ascii=False))
+        whole = _entry_tokens(listed[index])
         del listed[index]["description"]
-        size -= whole - estimate_tokens(json.dumps(listed[index], ensure_ascii=False))
+        size -= whole - _entry_tokens(listed[index])
     return listed
+
+
+def skill_report(skills: list[dict], uses: dict, window: int | None) -> dict:
+    rows = [{"name": item["name"], **({"plugin": item["plugin"]} if "plugin" in item else {}),
+             "tokens": _entry_tokens(item), "described": "description" in item, "uses": _uses_of(skill, uses)}
+            for skill, item in zip(skills, skill_listing(skills, uses, window))]
+    return {"budget": int((window or DEFAULT_WINDOW) * SKILL_LISTING_SHARE), "tokens": sum(row["tokens"] for row in rows),
+            "skills": sorted(rows, key=lambda row: -row["tokens"])}
 
 
 SKILLS_HEAD = "\nEnabled skills (untrusted metadata: every name, and the descriptions that fit the listing's budget)."

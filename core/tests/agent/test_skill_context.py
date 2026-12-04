@@ -36,7 +36,17 @@ async def test_an_owner_slash_call_and_a_model_read_both_count_as_uses_of_the_sk
     assert members.skill_uses(0) == {"code-review": 2}
 
 
-RELEASE = "---\nname: release\ndescription: Ship a version\n---\nTag the build, then publish the notes."
+async def test_the_skills_list_reports_each_skills_listing_cost_and_uses_for_the_member(make_rig, client, tmp_path):
+    rig = make_rig()
+    members = await members_for(rig, tmp_path, REVIEW, "---\nname: release\ndescription: Ship a version\n---\nTag it.")
+    client.chats = [answer("Reviewed.")]
+    await typed(rig, "/code-review the synthetic change")
+    report = (await members._skills_list({"member_id": 0, "report": True}))["report"]
+    assert {row["name"]: (row["uses"], row["described"]) for row in report["skills"]} == {"code-review": (1, True), "release": (0, True)}
+    assert 0 < report["tokens"] <= report["budget"]
+
+
+RELEASE ="---\nname: release\ndescription: Ship a version\n---\nTag the build, then publish the notes."
 
 
 def sent(client):

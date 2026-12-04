@@ -2,7 +2,7 @@ import json
 from types import SimpleNamespace
 
 from raphael_core.agent.speaker import Speaker
-from raphael_core.agent.team import SKILL_ENTRY_CHARS, roster_prompt
+from raphael_core.agent.team import SKILL_ENTRY_CHARS, roster_prompt, skill_report
 from raphael_core.memory.terms import estimate_tokens
 
 WRITER = Speaker(id=1, name="Writer", role="Writer")
@@ -66,3 +66,13 @@ def test_a_run_that_stages_its_skills_natively_does_not_list_them_a_second_time(
     assert "skill-0" not in prompt and "First line" not in prompt
     assert "listed by the Skill tool" in prompt
     assert "Skill tool" not in roster_prompt(team([]), WRITER, "en", native_skills=True)
+
+def test_the_skill_report_gives_each_skills_listing_cost_and_uses_and_who_lost_the_description():
+    uses = {"skill-5": 9, "skill-60": 3}
+    listed = listing(roster_prompt(team(skills(99), uses), WRITER, "en", window=200_000))
+    report = skill_report(skills(99), uses, 200_000)
+    assert report["budget"] == 2_000 and report["tokens"] == sum(row["tokens"] for row in report["skills"]) <= 2_000
+    rows = {row["name"]: row for row in report["skills"]}
+    assert sorted(name for name, row in rows.items() if row["described"]) == sorted(described(listed))
+    assert rows["skill-5"]["uses"] == 9 and rows["skill-1"]["uses"] == 0 and rows["skill-0"]["plugin"] == "set"
+    assert [row["tokens"] for row in report["skills"]] == sorted((row["tokens"] for row in report["skills"]), reverse=True)
