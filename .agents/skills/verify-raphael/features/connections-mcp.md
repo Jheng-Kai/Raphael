@@ -585,9 +585,16 @@ narrow rule `tool:<key>` never revives it; the rule itself stays listed in Setti
 The account is shown by status only (「帳號 N」, 「你的 Google 帳號」, 「已登入」) because the core
 keeps no name or address for one. A skill's trigger is its description plus its switch;
 deleting it, or turning it off, removes it from the prompt and from `skill_read`.
-The prompt lists each enabled skill by its name and the first line of its description (at most
-`SKILL_LINE_CHARS`, 100) and a run that stages its skills for the command-line tool lists none of
-them there (R-TOOL-16; `core/tests/agent/test_roster_skills.py`).
+The prompt lists each enabled skill by its name and its description with `when_to_use` (at most
+`SKILL_ENTRY_CHARS`, 1,536) within 1% of the model's context window; past it every name stays and the
+least-used skills lose their descriptions first, counting slash calls and `skill_read` reads from the
+turns' tool events. A run that stages its skills for the command-line tool lists none of
+them there (R-TOOL-16; `core/tests/agent/test_roster_skills.py`, `core/tests/agent/test_skill_context.py`).
+A skill loaded in a turn (`skill_read`, or a slash call recorded as a `skill_read` tool event of the turn) is shown
+with its current text at that turn in later turns' context; once the turn is folded or out of the context, the
+latest load of each skill comes back after the summary (5,000 tokens each, 25,000 in all, most recent first),
+and a task's checkpoint does the same for the rounds it summarizes (R-SKILL-39; `core/tests/agent/test_skill_context.py`,
+`core/tests/worker/test_context.py`).
 `members.skills.read` is in the shell's method allowlist (`commands.rs`), covered by its
 unit test and compiled only in CI. Fixture connections and skills are synthetic; the
 IPC double computes the inventory from them as the core does, so a scene cannot prove

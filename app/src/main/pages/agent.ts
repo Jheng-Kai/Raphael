@@ -26,6 +26,7 @@ import { keepReadingPlace } from "../reading-place";
 import { wholeLinks } from "../composer-links";
 import { mountSlashMenu } from "../slash-menu";
 import { appCommandOf, runAppCommand, sentAsMessage } from "../app-commands";
+import { skillReportHTML } from "../skill-report";
 import { getLocale, onLocaleChange, t } from "../i18n";
 
 import { plainReplies } from "../../shared/anime";
@@ -227,6 +228,10 @@ export function createAgent(app: AppContext, places?: {
   const scroller = el.querySelector<HTMLElement>(".ra-scroll")!;
   const older = el.querySelector<HTMLElement>(".ra-older")!;
   const thread = el.querySelector<HTMLOListElement>(".thread")!;
+  const reportSlot = document.createElement("div");
+  reportSlot.className = "sr-slot";
+  thread.after(reportSlot);
+  let reportFrom = 0;
   keepReadingPlace(scroller, ".thread > li");
   const none = el.querySelector<HTMLElement>(".ra-none")!;
   const wait = el.querySelector<HTMLElement>(".ra-wait")!;
@@ -517,7 +522,20 @@ export function createAgent(app: AppContext, places?: {
   const pageDraft = bindPageComposer(input);
   const correctionLearning = bindComposerLearning(input);
   const commandRunner = { go: (page: "settings", argument: PageArgument) => app.go(page, argument),
-    send: (text: string) => { input.value = text; void send(); } };
+    send: (text: string) => { input.value = text; void send(); }, skillReport: () => void showSkillReport() };
+  async function showSkillReport(): Promise<void> {
+    const id = memberId(), conversation = conversationId();
+    try {
+      const { report } = await api.membersSkillReport(id);
+      if (id !== memberId() || conversation !== conversationId()) return;
+      reportFrom = newestDrawn;
+      reportSlot.innerHTML = skillReportHTML(report);
+      followRichScroll(scroller);
+      scroller.scrollTop = scroller.scrollHeight;
+    } catch (err) {
+      toaster.info(describeError(err));
+    }
+  }
   const slashMenu = mountSlashMenu(input, { memberId, scope: app, changed: () => { presentationVersion++; render(); },
     appCommand: command => runAppCommand(command, commandRunner) });
   const attachButton = composer.querySelector<HTMLElement>(".cmp-attach")!;
@@ -1050,6 +1068,7 @@ export function createAgent(app: AppContext, places?: {
       },
     });
     newestDrawn = Math.max(newestDrawn, ...wanted.map((line) => line.turnId ?? 0));
+    if (newestDrawn > reportFrom) reportSlot.replaceChildren();
     drewOnce = true;
     showLastEdit();
     if (!changed) return;
@@ -1433,6 +1452,7 @@ export function createAgent(app: AppContext, places?: {
       if (input.value.trim() !== "") toaster.info(t("agent.tooLong"));
       return;
     }
+    reportSlot.replaceChildren();
     if (pageDraft.pageId && !files.length && !composerQuote && answerOwnerPage(thread, pageDraft.pageId, text, () => { void load(false); })) {
       clearTimeout(draftTimer); discardComposerDraft(composerKey);
       input.value = "";
@@ -1839,6 +1859,7 @@ export function createAgent(app: AppContext, places?: {
     details.clear();
     if (searching) closeSearch(false);
     thread.replaceChildren();
+    reportSlot.replaceChildren();
     if (voice.isUp) voice.drop();
     input.value = "";
     correctionLearning.clear();

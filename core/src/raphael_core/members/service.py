@@ -721,6 +721,18 @@ class MembersService:
     def enabled_skill_summaries(self, member_id: int) -> list[dict]:
         return [skill for skill in self.capabilities.skills(member_id, details=False) if skill["enabled"]]
 
+    def skill_uses(self, member_id: int) -> dict[str, int]:
+        from collections import Counter
+        from ..memory.tool_events import skill_loads
+        return Counter(name.casefold() for _, name in skill_loads(self.capabilities.conn, member_id))
+
+    def skill_report(self, member_id: int) -> dict:
+        from ..agent.team import skill_report
+        from ..brain.windows import known_window
+        speaker = self.speaker(member_id)
+        model = (speaker.model if speaker else "") or self._settings.get("agent_model")
+        return skill_report(self.enabled_skill_summaries(member_id), self.skill_uses(member_id), known_window(model))
+
     def native_skills(self, member_id: int) -> list[dict]:
         return self.capabilities.native_skills(member_id)
 
@@ -793,9 +805,12 @@ class MembersService:
 
     async def _skills_list(self, params: dict) -> dict:
         member_id = self._skill_scope(params)
-        self._package_fields(params, ("member_id", "shared", "discover", "marketplace"))
-        if "discover" in params and type(params["discover"]) is not bool:
-            raise invalid_params("discover must be true or false")
+        self._package_fields(params, ("member_id", "shared", "discover", "marketplace", "report"))
+        for flag in ("discover", "report"):
+            if flag in params and type(params[flag]) is not bool:
+                raise invalid_params(f"{flag} must be true or false")
+        if params.get("report") is True and member_id != -1:
+            return {"report": self.skill_report(member_id)}
         result = {"skills": await self.capabilities.detailed_skills(member_id)}
         result["sets"] = await self.capabilities.plugin_sets_async() if member_id == -1 or params.get("discover") is True else []
         if params.get("discover") is True:

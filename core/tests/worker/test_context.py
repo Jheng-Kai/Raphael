@@ -1491,3 +1491,26 @@ async def test_a_summary_takes_the_reasoning_of_what_it_covers_with_it():
     items, _ = _input(messages)
     assert [item["id"] for item in items if item.get("type") == "reasoning"][-1] == "rs_29"
     assert not any(item.get("call_id") == "c0" for item in items)
+
+
+async def test_a_fold_attaches_again_the_latest_skills_it_summarized_within_their_budgets():
+    def skill_round(n, name, text):
+        call = {"role": "assistant", "content": f"step {n}", "tool_calls": [
+            {"id": f"s{n}", "type": "function", "function": {"name": "skill_read", "arguments": json.dumps({"name": name})}}]}
+        body = json.dumps({"text": text})
+        return call, {"role": "tool", "tool_call_id": f"s{n}", "content": wrap_untrusted("skill_read", body, ok=True, limit=len(body))}
+
+    texts = {k: f"SKILL-{k} " + "rule " * 3600 for k in range(6)}
+    texts[6] = "SKILL-6 " + "rule " * 8000 + " END-6"
+    messages = opened(*[part for k in range(7) for part in skill_round(k, f"skill-{k}", texts[k])],
+                      *rounds(60, start=10), *skill_round(99, "skill-3", texts[3]))
+    provider = Provider(lambda *_: Turn('{"text":"done"}'), summarize=lambda *_: CHECKPOINT.format(actions="1. READ the skills"))
+
+    outcome = await run_task(provider, system="", user="", tools=TOOLS, limits=LONG, messages=messages, context_window=100_000)
+
+    assert outcome.status == "done" and provider.summaries
+    kept = provider.conversations[0][1]["content"].partition(context_module.SKILLS_KEPT)[2]
+    order = [kept.index(f"SKILL-{k}") for k in (6, 5, 4, 2, 1)]
+    assert order == sorted(order)
+    assert "SKILL-0" not in kept and "SKILL-3" not in kept and "END-6" not in kept
+    assert context_module._tokens(kept) <= context_module.SKILLS_KEEP_TOKENS + 500

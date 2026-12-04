@@ -1977,6 +1977,7 @@ class AgentService:
     ) -> tuple[Reply, list[ToolResult]]:
         member_id = ask.speaker.id
         context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick, omit_cards=ask.skipped_cards)
+        skills = await self._attach_skills(member_id, context)
         memory = None if self._memory is None else await self._memory.snapshot_async(member_id)
 
         async def word(results: list[ToolResult], looked_up: bool) -> Reply:
@@ -1994,11 +1995,11 @@ class AgentService:
                 memory_snapshot=memory,
                 looked_up=looked_up,
                 speaker=ask.speaker,
-                roster=roster_prompt(self._team, ask.speaker, self._chat_language(ask)), owner=self._owner_context(ask.speaker.id),
+                roster=roster_prompt(self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model)), owner=self._owner_context(ask.speaker.id),
                 reasoning_effort=self._effort(settings),
                 recall=self._recall(ask, context), source=ask.source, messaging=self._messaging_context(ask.speaker.id),
                 viewing=viewing_text(ask.viewing), skipped_cards=skipped_cards_text(ask.skipped_cards),
-                owner_screen=self._owner_screen(ask),
+                owner_screen=self._owner_screen(ask), skills=skills,
             )
             return owner_script(reply, chinese_variant(self._settings.get("languages")))
 
@@ -2506,6 +2507,7 @@ class AgentService:
             if prepare is not None:
                 await prepare(ask.speaker.id)
             context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick, omit_cards=ask.skipped_cards)
+            skills = await self._attach_skills(ask.speaker.id, context)
             memory = None if self._memory is None else await self._memory.snapshot_async(ask.speaker.id)
             native = brain_ref(settings.model)
             if native:
@@ -2530,7 +2532,7 @@ class AgentService:
             if native:
                 system += permission
             standing = [] if native else [
-                roster_prompt(self._team, ask.speaker, self._chat_language(ask)).strip(),
+                roster_prompt(self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model)).strip(),
                 memory_files(memory) if memory is not None else "", permission.strip()]
             from ..management import tools_for_request
             management_tools = tools_for_request(ask.text, member_named=bool(
@@ -2565,10 +2567,11 @@ class AgentService:
                 viewing=viewing_text(ask.viewing),
                 skipped_cards=skipped_cards_text(ask.skipped_cards),
                 standing="\n\n".join(part for part in standing if part),
+                skills=() if cache_format else skills,
             )
             user = build_user_message(**message_args)
             native_base = user
-            native_turn = build_user_message(**{**message_args, "context": [], "summary": ""}) if brain_ref(settings.model) else None
+            native_turn = build_user_message(**{**message_args, "context": [], "summary": "", "skills": ()}) if brain_ref(settings.model) else None
             native_sections = {}
             if ask.exchange_speakers is not None:
                 user += "\n\nA colleague, another of the owner's assistants, asks you this for the owner. " + CONSULTED
@@ -3014,7 +3017,7 @@ class AgentService:
                                  "skills": skills_text(standing[0] if standing else "")}
                 loop.connected = connected
                 if cache_format:
-                    history = history_blocks(context.summary, context.turns)
+                    history = history_blocks(context.summary, context.turns, skills)
                     if cache_format == "chatgpt":
                         history = self._plan_history(context, history, loop, user)
                         self._write(lambda: self._save_plan_input(ask, user))
@@ -3126,7 +3129,7 @@ class AgentService:
         from .owner_questions import ASK_OWNER, question_input
         from .persona import greeting_prompt
         system = greeting_prompt(ask.speaker, ask.language)
-        system += self._owner_context(ask.speaker.id) + roster_prompt(self._team, ask.speaker, self._chat_language(ask))
+        system += self._owner_context(ask.speaker.id) + roster_prompt(self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model))
         if self._memory is not None:
             snapshot = await self._memory.snapshot_async(ask.speaker.id)
             memory = "\n".join(text for text in (snapshot.shared, snapshot.own) if text)
@@ -4909,6 +4912,23 @@ class AgentService:
             self._memory.configure_conversation(conversation)
             conversation._client = self._memory._brain(speaker.id)
         return conversation.context(omit_cards=omit_cards)
+
+    async def _attach_skills(self, member_id, context):
+        from ..worker.context import kept_skills
+        read = getattr(self._team, "skill_read_async", None)
+        texts = {}
+        for _, name in context.skill_loads:
+            if name not in texts:
+                texts[name] = await read(member_id, name) if read is not None else None
+        shown = {turn.id: turn for turn in context.turns}
+        for turn_id, name in context.skill_loads:
+            turn = shown.get(turn_id)
+            if turn is not None and texts[name] and (name, texts[name]) not in turn.skills:
+                turn.skills.append((name, texts[name]))
+        loaded = {name for turn in context.turns for name, _ in turn.skills}
+        earlier = dict.fromkeys(name for turn_id, name in reversed(context.skill_loads)
+                                if turn_id not in shown and name not in loaded and texts[name])
+        return kept_skills([(name, texts[name]) for name in earlier])
 
     def _conversation_of(self, member_id: int, conversation_id: int | None = None) -> Conversation:
         conversation = self._find_conversation(member_id, conversation_id)
@@ -6949,6 +6969,11 @@ class AgentService:
             for notice in ask.skill_notices:
                 self._message(ask, "event", json.dumps(notice, ensure_ascii=False))
             ask.skill_notices.clear()
+            if ask.original_text is not None:
+                from ..members.capabilities import slash_skill
+                from ..memory.tool_events import record as record_tool_event
+                if loaded := slash_skill(ask.text):
+                    record_tool_event(self._conn, turn_id, "slash", SKILL_READ, {"name": loaded[0]}, {"text": loaded[1]}, ok=True)
             ask.recorded_cost = cost
             from ..brain.runs import save_metrics
             save_metrics(self._metrics_conn, "turn", turn_id, ask.started_at_ms,

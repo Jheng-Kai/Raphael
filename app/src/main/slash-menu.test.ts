@@ -262,7 +262,7 @@ test("the app's own commands come first, a member's command of the same name giv
   expect(rows[0]!.textContent).toContain('/usage');
   expect(rows[0]!.textContent).toContain('打開用量');
   expect(rows.filter(row => row.textContent?.includes('My own usage'))).toHaveLength(0);
-  expect(rows.map(row => row.dataset.value)).toEqual(['app:usage', 'app:compact', 'review', 'research']);
+  expect(rows.map(row => row.dataset.value)).toEqual(['app:usage', 'app:compact', 'app:skill-doctor', 'review', 'research']);
   type(input, 'note /usa'); await flush();
   document.querySelector<HTMLElement>('.slash-menu [data-value="app:usage"]')!.click();
   expect(ran).toEqual(['usage']);

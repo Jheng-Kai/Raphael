@@ -103,7 +103,7 @@ async def test_the_actions_of_a_skill_come_with_it_from_every_source(rig, tmp_pa
     for name, path in where.items():
         assert f"- {path} " in text, (path, text)
         assert rig.service.skill_file(0, "lazy-mode", path).startswith(f"# {name}")
-    assert not any("unrelated" in path for path in held)
+    assert any("unrelated" in path for path in held) is (kind == "plugin")
 
 
 @pytest.mark.parametrize("way", ["folder", "zip", "tgz", "github", "git"])

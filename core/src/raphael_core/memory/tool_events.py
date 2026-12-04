@@ -72,6 +72,14 @@ def read(conn, turn_id):
         "SELECT id,tool,redacted_args,redacted_result,outcome,external FROM turn_tool_events WHERE turn_id=? ORDER BY id", (turn_id,))]
 
 
+def skill_loads(conn, member_id):
+    return [(turn, name) for turn, name in conn.execute(
+        "SELECT e.turn_id, CASE WHEN json_valid(e.redacted_args) AND json_extract(e.redacted_args, '$.reference') IS NULL"
+        " THEN json_extract(e.redacted_args, '$.name') END FROM agent_turns t JOIN turn_tool_events e ON e.turn_id=t.id"
+        " WHERE t.member_id=? AND e.tool='skill_read' AND e.outcome='ok' ORDER BY e.id", (member_id,))
+        if isinstance(name, str) and name]
+
+
 def placeholders(conn, turn_id):
     return "\n".join(f"[Tool {row['tool']}: {row['outcome']}; output pruned; session_read turn:{turn_id}]"
                      for row in conn.execute("SELECT tool,outcome FROM turn_tool_events WHERE turn_id=? ORDER BY id", (turn_id,)))
