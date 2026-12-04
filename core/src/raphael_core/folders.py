@@ -157,7 +157,7 @@ def _git(executable, path, deadline, *args):
         if timeout <= 0:
             raise TimeoutError
         return subprocess.run([executable, "-c", f"core.hooksPath={hooks}", "-c", "core.fsmonitor=false",
-                               "-C", str(path), *args], capture_output=True, text=True,
+                               "-C", str(path), *args], stdin=subprocess.DEVNULL, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=timeout,
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                               env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"})
