@@ -8,7 +8,6 @@ import { dropEchoTitles } from "./message-tooltip";
 import * as api from "./api";
 import { createAutomationsPage } from "./pages/automations";
 import { configureRooms } from "./group-chats";
-import { mountQuestionReminder } from "./question-reminder";
 import { createAgent } from "./pages/agent";
 import { createDictionary } from "./pages/dictionary";
 import { createHistory } from "./pages/history";
@@ -54,10 +53,8 @@ import { leave, toaster } from "./ui";
 import { firstViewShown, holdOptionalReads, optionalRead } from "./startup-reads";
 import { recallOwner, rememberOwner } from "./startup-snapshot";
 import { bindMissing, databaseRecovery, missingHTML, mountDatabaseRecovery, mountNewerDataUpdate, noticeHTML, type DatabaseRecovery } from "./missing";
-import { warnQuota } from "./quota-warning";
 import { warnKeychainRefused } from "./keychain-refused";
 import { followDeviceLogin } from "./device-login";
-import { warnConnectionLost } from "./connection-lost";
 import { warnModelMissing } from "./models-notice";
 import "./styles.css";
 import "./sidebar.css";
@@ -197,7 +194,6 @@ async function start(): Promise<void> {
   });
   const settings = createSettings(ctx);
   configureRooms(ctx);
-  mountQuestionReminder(ctx, agent.memberFace);
   registerNavigationPages({ automations: createAutomationsPage });
   const pages: Record<MainPageId | "settings", Page> = { dictation, agent, settings, automations: createNavigationPage("automations", ctx) };
 
@@ -373,10 +369,8 @@ watchChipRows(document.body);
   api.subscribeMainEvents((event) => {
     if (event.type === "CoreReady") { console.info("main page: CoreReady"); readVideoBase(); }
     if (event.type === "SetupMissing") toaster.notice(() => missingHTML(event.missing));
-    if (event.type === "QuotaWarning") warnQuota(event);
     if (event.type === "KeychainRefused") warnKeychainRefused();
     followDeviceLogin(event);
-    if (event.type === "ConnectionLost") warnConnectionLost(event, (id) => go("settings", `repair:relogin:${id}`));
     if (event.type === "ModelMissing") warnModelMissing(event, (role) => role === "answer" ? document.querySelector<HTMLButtonElement>(".composer .cmp-model .mp-trigger")?.click() : go("settings", `repair:models:${role}`));
     if (event.type === "Dictation") followDictation(event.phase, event.agent);
     if (event.type === "DictationPasted" && document.activeElement instanceof HTMLTextAreaElement) {

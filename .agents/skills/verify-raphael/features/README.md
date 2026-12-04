@@ -79,8 +79,8 @@ both themes at 1120,720,1920x1080.
 ## Subscription quota warning
 
 See [Usage](usage.md) for R-QUOTA-01: a subscription window with 10% or less left is told once per
-provider, window and reset (core `quota_warned` setting, `MainEvent::QuotaWarning`), as one toast in
-the main window that changes no model. Selected scenes: quota-warning and quota-warning-weekly, both
+provider, window and reset (core `quota_warned` setting, `MainEvent::QuotaWarning`), above the open
+conversation's composer, with no toast, and changes no model. Selected scene: quota-warning, both
 themes at 1120,720,1920x1080.
 
 ## The Keychain is asked once, and a Deny stands

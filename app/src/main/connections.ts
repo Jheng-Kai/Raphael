@@ -1223,7 +1223,7 @@ export function createConnections(host: ConnectionsHost): Connections {
 
 
   function followEvent(event: MainEvent): void {
-    if (event.type === "ConnectionsChanged" && host.visible()) void load();
+    if ((event.type === "ConnectionsChanged" || event.type === "ConnectionLost") && host.visible()) void load();
   }
 
   async function connectCustom(): Promise<void> {
