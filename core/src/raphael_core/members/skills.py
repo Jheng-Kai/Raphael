@@ -35,7 +35,7 @@ def slash_skills(skills, commands):
     result = []
     for skill in skills:
         name = slash_part(skill["name"])
-        token = f"{slash_part(skill.get('plugin') or 'skill')}:{name}" if counts.get(name, 0) > 1 else name
+        token = f"{slash_part(skill.get('plugin') or 'skill')}:{name}" if skill.get("plugin") or counts.get(name, 0) > 1 else name
         if token in used:
             token += f"-{skill['id']}"
         if skill["enabled"]:
