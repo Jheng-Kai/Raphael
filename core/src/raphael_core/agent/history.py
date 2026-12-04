@@ -84,8 +84,11 @@ def gave_up_words(turn: Turn) -> bool:
             and bool(_COULD_NOT.search(said)))
 
 
+COMPACT_ROUTE = "compact"
+
+
 def is_readable(turn: Turn) -> bool:
-    return turn.joined is None and (turn.status == "done" or is_unfinished(turn) or bool(turn.card_outcomes))
+    return turn.joined is None and turn.route != COMPACT_ROUTE and (turn.status == "done" or is_unfinished(turn) or bool(turn.card_outcomes))
 
 
 _COLUMNS = (
@@ -149,8 +152,8 @@ _EXCHANGES = "scope = 'exchange' AND peer_id IS NOT NULL"
 _OWN_EXCHANGES = _EXCHANGES
 def readable_sql(table: str = "") -> str:
     return (
-        f"({table}status = 'done' OR ({table}status IN ({', '.join(repr(status) for status in _CONTEXT_UNFINISHED)})"
-        f" AND {table}source NOT IN ('routine', 'member') AND {table}route NOT IN ('routine', 'exchange')))"
+        f"({table}route <> '{COMPACT_ROUTE}' AND ({table}status = 'done' OR ({table}status IN ({', '.join(repr(status) for status in _CONTEXT_UNFINISHED)})"
+        f" AND {table}source NOT IN ('routine', 'member') AND {table}route NOT IN ('routine', 'exchange'))))"
     )
 
 
@@ -573,7 +576,7 @@ class AgentHistory:
             return []
         condition = "" if conversation_id is None else " AND conversation_id = ?"
         from .card_context import CARD_TURNS_SQL
-        said = _READABLE if unfinished else "status = 'done'"
+        said = _READABLE if unfinished else f"(status = 'done' AND route <> '{COMPACT_ROUTE}')"
         said = f"({said} OR id IN ({CARD_TURNS_SQL}))"
         rows = self._conn.execute(
             f"SELECT {_COLUMNS} FROM agent_turns WHERE scope IN ('private', 'exchange') AND {said} AND member_id = ?"

@@ -2,7 +2,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Mock, beforeEach, describe, expect, test, vi } from "vitest";
-import type { AppContext, Member, MemberPatch, MembersList, Routine } from "./types";
+import type { AppContext, DeviceSettings, Member, MemberPatch, MembersList, Routine } from "./types";
+import type { ContextRequest } from "./usage-analytics-types";
 
 const api = vi.hoisted(() => ({
   core: vi.fn(),
@@ -44,11 +45,12 @@ const flush = async (): Promise<void> => {
 };
 
 let current = 3;
+let device: Partial<DeviceSettings> = {};
 let host: Parameters<typeof createDetails>[0] & { update: Mock<(id: number, patch: MemberPatch) => Promise<boolean>>; close: Mock<() => void>; openSettings: Mock<() => void> };
 
 function mount() {
   host = {
-    app: { undo: { begin: vi.fn() } } as unknown as AppContext,
+    app: { undo: { begin: vi.fn() }, device: () => device } as unknown as AppContext,
     member: () => LIST.members.find((m) => m.id === current)!,
     list: () => LIST,
     update: vi.fn(async (_id: number, _patch: MemberPatch) => true),
@@ -67,6 +69,7 @@ beforeEach(() => {
   setAvatar(null);
   setLocale('zh-TW');
   current = 3;
+  device = {};
   for (const fn of Object.values(api)) fn.mockReset();
   api.routinesList.mockResolvedValue({ routines: [ROUTINE] });
   api.routineRuns.mockResolvedValue({ runs: [] });
@@ -371,6 +374,70 @@ describe("the computer lives in its own tab only", () => {
     expect([...panel.el.querySelectorAll<HTMLElement>('[data-det="tab"]')].map(tab => tab.dataset.tab)).toEqual(['details', 'library', 'computer']);
     panel.el.querySelector<HTMLElement>('[data-det="tab"][data-tab="computer"]')!.click();
     expect(panel.el.dataset.detailsTab).toBe('computer');
+  });
+});
+
+describe("分析, the fourth tab 詳細分析 adds", () => {
+  const REQUEST: ContextRequest = {
+    at_ms: 1, model: "openai/gpt-6-luna", turn_id: 4, prompt: 60000, used: 62000,
+    window: 200000, window_default: false, reply_reserve: 8192, limit_share: 0.75, limit: 143856, conversation_limit: 24000, compacts_itself: false, compactions: [],
+    input: 5000, cache_read: 54000, cache_write: 1000, cache_write_long: 0, output: 2000, reasoning: 300,
+    makeup: { estimated: true, system: 9000, tools: { builtin: 12000, connected: 3000 }, memory: 800, messages: 30000, tool_results: { web_search: 4000 } },
+    history: [{ at_ms: 0, turn_id: 3, used: 30000, cache_read: 0 }, { at_ms: 1, turn_id: 4, used: 62000, cache_read: 54000 }],
+  };
+  const tabIds = (panel: ReturnType<typeof mount>): (string | undefined)[] => [...panel.el.querySelectorAll<HTMLElement>('[data-det="tab"]')].map(tab => tab.dataset.tab);
+  const sectionShape = (panel: ReturnType<typeof mount>): string[] =>
+    [...panel.el.querySelectorAll<HTMLElement>(".mb-tab-body > section")].map(section => [...section.children].map(node => node.matches(".mb-dh") ? "label" : node.matches(".mb-card") ? "card" : "other").join("+"));
+
+  test("three tabs until 詳細分析 is on, then 分析 last at once, which the arrows and End reach, and off again Details", async () => {
+    const panel = mount(); await flush();
+    expect(tabIds(panel)).toEqual(['details', 'library', 'computer']);
+    device = { detailed_analysis: true };
+    window.dispatchEvent(new Event("raphael:device"));
+    expect([...panel.el.querySelectorAll('[data-det="tab"]')].map(tab => tab.textContent)).toEqual(
+      [t('members.panelTab.details'), t('members.panelTab.library'), t('members.panelTab.computer'), '分析']);
+    const selected = () => panel.el.querySelector<HTMLElement>('.mb-tabs [aria-selected="true"]')!;
+    selected().focus(); selected().dispatchEvent(new KeyboardEvent('keydown', {key:'End',bubbles:true}));
+    expect([selected().dataset.tab, panel.el.dataset.detailsTab]).toEqual(['analysis', 'analysis']);
+    selected().dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight',bubbles:true}));
+    expect(selected().dataset.tab).toBe('details');
+    selected().dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft',bubbles:true}));
+    expect(selected().dataset.tab).toBe('analysis');
+    device = { detailed_analysis: false };
+    window.dispatchEvent(new Event("raphael:device"));
+    expect([tabIds(panel), selected().dataset.tab, panel.el.dataset.detailsTab]).toEqual([['details', 'library', 'computer'], 'details', 'details']);
+  });
+
+  test("分析 draws the context of the open conversation's last request: a wait, then none, then the reading, each a label over a card", async () => {
+    device = { detailed_analysis: true };
+    let reading: ContextRequest | null | undefined;
+    const panel = mount(); await flush();
+    host.context = () => reading;
+    panel.select('analysis');
+    expect(panel.el.querySelector('.mb-tab-body .mb-card-wait .spin')).not.toBeNull();
+    reading = null; panel.refreshContext();
+    expect(panel.el.querySelector('.mb-tab-body .mp-empty')!.textContent).toBe('這段對話還沒有請求紀錄');
+    reading = REQUEST; panel.refreshContext();
+    expect(panel.el.querySelector('.cx-sum')!.textContent).toBe('43%已用 6.2萬，上限 14.4萬 tokens');
+    expect([...panel.el.querySelectorAll('.mb-tab-body .mb-dh')].map(head => head.textContent)).toEqual(['上下文', '上下文走勢', '這次請求']);
+    expect(sectionShape(panel)).toEqual(['label+card', 'label+card', 'label+card']);
+    expect(panel.el.querySelector('[data-det="cx-tools"], .cx-items')).toBeNull();
+    expect(api.core.mock.calls.filter(([method]) => method === 'members.library')).toHaveLength(1);
+  });
+
+  test("the trend answers the pointer with the request under it", async () => {
+    device = { detailed_analysis: true };
+    const panel = mount(); await flush();
+    host.context = () => REQUEST;
+    panel.select('analysis');
+    const chart = panel.el.querySelector<HTMLElement>('[data-k="cx-read-trend"]')!;
+    chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 160, right: 300, bottom: 160, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    chart.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 0, clientY: 80 }));
+    const tip = panel.el.querySelector<HTMLElement>('.ua-tip')!;
+    expect(tip.hidden).toBe(false);
+    expect([...tip.querySelectorAll('li')].map(row => [row.getAttribute('data-s'), ...[...row.querySelectorAll('span, strong')].map(cell => cell.textContent)]))
+      .toEqual([['1', '上下文', '30,000 · 21%'], ['3', '快取讀取', '0 · 0%'], ['limit', '上限', '143,856']]);
+    expect(chart.getAttribute('aria-describedby')).toBe(tip.id);
   });
 });
 

@@ -197,7 +197,7 @@ class Brain:
         self._spend = SpendTracker(conn, now_ms, tz)
         self._runs = RunAnalytics(conn, now_ms, providers, spend=self._spend, settings=self._settings)
         self._stats = StatsStore(conn, now_ms, tz)
-        self._usage = UsageAnalytics(conn, now_ms, tz, providers)
+        self._usage = UsageAnalytics(conn, now_ms, tz, providers, self._settings)
         self._pricing = PricingService(conn, client, now_ms)
         self._cleanup = CleanupService(
             client,

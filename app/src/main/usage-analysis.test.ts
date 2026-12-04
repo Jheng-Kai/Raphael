@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { setLocale } from "./i18n";
-import { bindUsageReadings, createUsageAnalysis, dayAt, readingAt, scaleTop, seriesLabel, usageAnalysisHTML, type UsageAnalysisView } from "./usage-analysis";
+import { bindUsageReadings, createUsageAnalysis, dayAt, readingAt, scaleTop, seriesLabel, sliceAt, usageAnalysisHTML, type UsageAnalysisView } from "./usage-analysis";
 import type { SpendByPart, UsageAnalytics, UsageBreakdown } from "./usage-analytics-types";
 
 afterEach(() => { document.body.replaceChildren(); setLocale("zh-TW"); });
@@ -10,7 +10,7 @@ const DAYS = ["2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-1
 const line = (key: string, values: number[], share: number, label = key) => ({ key, label, values, total: values.reduce((a, b) => a + b, 0), share });
 const breakdown = (...series: ReturnType<typeof line>[]): UsageBreakdown => ({ total: series.reduce((sum, s) => sum + s.total, 0), series });
 const none: UsageBreakdown = { total: 0, series: [] };
-const person = (id: number, name: string, turns: number, cost: number, model = "openai/gpt-6-sol") => ({ id, name, role: "", turns, cost_usd: cost, share: 0, models: [{ model, turns, cost_usd: cost }] });
+const person = (id: number, name: string, turns: number, cost: number, model = "openai/gpt-6-sol", plan = 0) => ({ id, name, role: "", turns, cost_usd: cost, plan_usd: plan, share: 0, models: [{ model, turns, cost_usd: cost }] });
 
 const WEEK: UsageAnalytics = {
   range: "7d", days: DAYS,
@@ -22,8 +22,10 @@ const WEEK: UsageAnalytics = {
     ),
     model: breakdown(line("openai/gpt-6-sol", [2, 1, 0, 2, 1, 0, 3], 0.9), line("cli:codex:gpt-6.1", [0, 0, 0, 0, 0, 0, 1], 0.1)),
     provider: breakdown(line("openrouter", [2, 1, 0, 2, 1, 0, 4], 1, "OpenRouter")),
+    billing: breakdown(line("api", [2, 1, 0, 2, 1, 0, 2.2], 0.89), line("subscription", [0, 0, 0, 0, 0, 0, 1], 0.11)),
   },
-  members: [person(0, "Raphael", 20, 1.2), person(1, "小晴", 9, 2.4, "anthropic/claude-sonnet-5.5"), person(2, "小森", 7, 0.8), person(3, "小葵", 5, 0.4),
+  spend: { api_usd: 8.2, plan_usd: 1, unpriced: 2 },
+  members: [person(0, "Raphael", 20, 1.2), person(1, "小晴", 9, 2.4, "anthropic/claude-sonnet-5.5"), person(2, "小森", 7, 0.8, undefined, 1), person(3, "小葵", 5, 0.4),
     person(4, "阿哲", 3, 0.3), person(5, "小安", 2, 0.2), person(6, "小樂", 1, 0.1, "unknown")],
   tools: breakdown(line("web_search", [3, 1, 0, 2, 0, 0, 4], 0.6), line("connection:Gmail", [1, 0, 0, 1, 0, 0, 2], 0.27, "Gmail"), line("__other__", [1, 0, 0, 0, 0, 0, 1], 0.13)),
   messages_by: {
@@ -31,7 +33,7 @@ const WEEK: UsageAnalytics = {
     source: breakdown(line("app", [3, 1, 0, 3, 1, 0, 4], 0.7), line("telegram", [1, 1, 0, 1, 1, 0, 2], 0.3), line("future-source", [1, 0, 0, 0, 0, 0, 0], 0.05)),
   },
 };
-const EMPTY: UsageAnalytics = { range: "7d", days: DAYS, cost_by: { purpose: none, model: none, provider: none }, members: [], tools: none, messages_by: { model: none, source: none } };
+const EMPTY: UsageAnalytics = { range: "7d", days: DAYS, cost_by: { purpose: none, model: none, provider: none, billing: none }, spend: { api_usd: 0, plan_usd: 0, unpriced: 0 }, members: [], tools: none, messages_by: { model: none, source: none } };
 const names = { model: (id: string) => ({ "openai/gpt-6-sol": "GPT-6 Sol", "anthropic/claude-sonnet-5.5": "Claude Sonnet 5.5" } as Record<string, string>)[id] ?? `name of ${id}` };
 const view = (over: Partial<UsageAnalysisView> = {}): UsageAnalysisView => ({ range: "7d", group: "purpose", messages: "model", allPeople: false, data: WEEK, people: new Map(), ...over });
 const draw = (over: Partial<UsageAnalysisView> = {}): HTMLElement => {
@@ -64,7 +66,7 @@ describe("花費紀錄", () => {
     expect(host.innerHTML).not.toContain("__other__");
   });
 
-  test("the period, a choice of 7 or 30 days, and the grouping, a dropdown by purpose, model or provider: there is no 依成員", () => {
+  test("the period, a choice of 7 or 30 days, and the grouping, a dropdown by purpose, model, provider or billing: there is no 依成員", () => {
     const host = draw({ range: "30d" });
     const period = host.querySelector('[data-ua-section="cost"] .tabs.seg')!;
     expect(period.getAttribute("aria-label")).toBe("期間");
@@ -74,8 +76,17 @@ describe("花費紀錄", () => {
     expect(group.getAttribute("aria-label")).toBe("分類方式");
     expect(group.textContent).toBe("依用途");
     const controller = createUsageAnalysis({ api: { usageAnalytics: vi.fn() }, redraw: vi.fn() });
-    expect(controller.menuFor("ua-group")!.choices.map((c) => c.label)).toEqual(["依用途", "依模型", "依供應商"]);
+    expect(controller.menuFor("ua-group")!.choices.map((c) => c.label)).toEqual(["依用途", "依模型", "依供應商", "依計費方式"]);
     expect(host.innerHTML).not.toContain("依成員");
+  });
+
+  test("API paid and the subscription equivalent are told apart, and requests with no price are counted, never shown as free", () => {
+    const card = draw({ group: "billing" }).querySelector('[data-ua-card="cost"]')!;
+    expect(texts(card, ".ua-lname")).toEqual(["API 金鑰", "訂閱方案"]);
+    expect(card.querySelector("[data-ua-split]")!.textContent).toBe("API 實付 US$8.20，訂閱等值 US$1.00：訂閱的部分是用量乘上目前的 API 價格，不會另外收費");
+    expect(card.querySelector("[data-ua-unpriced]")!.textContent).toBe("2 次請求的模型查不到價格，沒有算進去");
+    const paid = draw({ data: { ...WEEK, spend: { api_usd: 9.2, plan_usd: 0, unpriced: 0 } } });
+    expect(paid.querySelector("[data-ua-split], [data-ua-unpriced]")).toBeNull();
   });
 
   test("by model a model reads as the app names models, and by provider the core's name of it", () => {
@@ -93,17 +104,17 @@ describe("花費紀錄", () => {
 });
 
 describe("誰花最多", () => {
-  test("five rows, the one who cost most first, each with a face, replies, cost and most used model, then 顯示更多, which folds back with 顯示較少", () => {
+  test("five rows, the one who cost most first, each with a face, API and subscription cost and most used model, then 顯示更多, which folds back with 顯示較少", () => {
     const people = new Map([[0, { id: 0, name: "拉斐爾", avatar: "" }], [2, { id: 2, name: "小森", avatar: "slime:green-plain" }]]);
     const host = draw({ people });
-    expect(texts(host, ".ua-table thead th")).toEqual(["名字", "回覆", "花費", "最常用的模型"]);
+    expect(texts(host, ".ua-table thead th")).toEqual(["名字", "API", "訂閱", "最常用的模型"]);
     const rows = [...host.querySelectorAll(".ua-table tbody tr")];
     expect(rows.map((row) => texts(row, "th, td"))).toEqual([
-      ["小晴", "9", "US$2.40", "Claude Sonnet 5.5"],
-      ["拉斐爾", "20", "US$1.20", "GPT-6 Sol"],
-      ["小森", "7", "US$0.80", "GPT-6 Sol"],
-      ["小葵", "5", "US$0.40", "GPT-6 Sol"],
-      ["阿哲", "3", "US$0.30", "GPT-6 Sol"],
+      ["小晴", "US$2.40", "US$0.00", "Claude Sonnet 5.5"],
+      ["小森", "US$0.80", "US$1.00", "GPT-6 Sol"],
+      ["拉斐爾", "US$1.20", "US$0.00", "GPT-6 Sol"],
+      ["小葵", "US$0.40", "US$0.00", "GPT-6 Sol"],
+      ["阿哲", "US$0.30", "US$0.00", "GPT-6 Sol"],
     ]);
     expect(rows.every((row) => row.querySelector(".ua-who .av"))).toBe(true);
     expect(host.querySelector('[data-ua-person="0"] .av')!.getAttribute("data-presence-member")).toBe("0");
@@ -279,16 +290,68 @@ describe("花費去向", () => {
     part("tool_results", "file_read", 0, 0),
   ] };
 
-  test("a row per part in words with its tokens and cost, the costliest first, ten rows and then 其他 for the rest", () => {
+  const NAMES = ["對話內容", "工具結果：web_search", "系統提示", "內建工具定義", "連接的工具定義", "輸出", "技能", "其他"];
+
+  test("a ring of where the tokens went, the largest part first, seven parts and then 其他, names alone beside it and the total in the middle", () => {
+    const host = draw({ parts: { ...PARTS, parts: [...PARTS.parts].reverse() } });
+    const section = host.querySelector("[data-ua-section=parts]")!;
+    expect(section.querySelector("h2")!.textContent).toBe("花費去向");
+    const box = section.querySelector<HTMLElement>(".ua-donut-box")!;
+    expect([box.dataset.uaRead, box.getAttribute("role"), box.getAttribute("aria-label"), box.getAttribute("tabindex")]).toEqual(["parts", "img", "各部分的 tokens 比例", "0"]);
+    const slices = [...section.querySelectorAll(".ua-slice")];
+    expect(slices.map((slice) => slice.getAttribute("data-s"))).toEqual(["1", "2", "3", "4", "5", "6", "7", "other"]);
+    expect(slices.map((slice) => slice.getAttribute("data-name"))).toEqual(NAMES);
+    expect([slices[0].getAttribute("data-from"), slices[0].getAttribute("data-to"), slices[7].getAttribute("data-to")]).toEqual(["0.00000", "0.53168", "1.00000"]);
+    expect(texts(section, ".ua-donut-legend .ua-lname")).toEqual(NAMES);
+    expect(section.querySelector(".ua-donut-legend strong, table")).toBeNull();
+    expect(texts(section, ".ua-donut-mid > *")).toEqual(["22.6萬", "Tokens"]);
+    expect(section.querySelector(".ua-note")).toBeNull();
+  });
+
+  test("the pointer on a slice or its name lights it and says its share, tokens and cost, the hole says nothing, and the keys walk the slices", () => {
     const host = draw({ parts: PARTS });
-    expect(host.querySelector("[data-ua-section=parts] h2")!.textContent).toBe("花費去向");
-    expect(texts(host, ".ua-parts thead th")).toEqual(["部分", "Tokens", "花費"]);
-    expect([...host.querySelectorAll(".ua-parts tbody tr")].map((row) => texts(row, "th, td"))).toEqual([
-      ["對話內容", "120,000", "US$0.60"], ["工具結果：web_search", "40,000", "US$0.20"], ["系統提示", "30,000", "US$0.15"],
-      ["內建工具定義", "20,000", "US$0.10"], ["連接的工具定義", "8,000", "US$0.04"], ["輸出", "2,000", "US$0.03"],
-      ["技能", "1,500", "US$0.02"], ["記憶", "1,200", "US$0.01"], ["CLI 自帶內容", "900", "US$0.01"],
-      ["工具結果：其他", "800", "US$0.0080"], ["其他", "1,300", "US$0.01"],
-    ]);
+    bindUsageReadings(host);
+    const box = host.querySelector<HTMLElement>(".ua-donut-box")!;
+    const ring = box.querySelector("svg")!;
+    ring.getBoundingClientRect = () => ({ left: 100, top: 300, width: 168, height: 168, right: 268, bottom: 468, x: 100, y: 300, toJSON: () => ({}) }) as DOMRect;
+    const at = (node: Element, x: number, y: number): void => { node.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y })); };
+    const tip = host.querySelector<HTMLElement>(".ua-tip")!;
+    const said = (): string[][] => [[tip.querySelector(".ua-tip-day > i")?.getAttribute("data-s") ?? "", ...texts(tip, ".ua-tip-day > span, .ua-tip-day > strong")],
+      ...[...tip.querySelectorAll("li")].map((row) => [row.querySelector("i") ? "dot" : "", ...texts(row, "span, strong")])];
+    at(box.querySelector(".ua-slice")!, 246, 384);
+    expect(tip.hidden).toBe(false);
+    expect(said()).toEqual([["1", "對話內容", "53.2%"], ["", "Tokens", "120,000"], ["", "花費", "US$0.60"]]);
+    expect([box.classList.contains("is-reading"), [...box.querySelectorAll(".is-on")].map((on) => on.getAttribute("data-s"))]).toEqual([true, ["1", "1"]]);
+    at(box.querySelector(".ua-slice")!, 122, 384);
+    expect(said()[0]).toEqual(["3", "系統提示", "13.3%"]);
+    at(ring, 184, 384);
+    expect([tip.hidden, box.querySelector(".is-on")]).toEqual([true, null]);
+    at(box.querySelector('li[data-i="7"] .ua-lname')!, 400, 384);
+    expect(said()).toEqual([["other", "其他", "1.9%"], ["", "Tokens", "4,200"], ["", "花費", "US$0.04"]]);
+    const matches = box.matches.bind(box);
+    box.matches = ((selector: string) => selector === ":focus-visible" || matches(selector)) as typeof box.matches;
+    box.focus();
+    expect(said()[0]).toEqual(["1", "對話內容", "53.2%"]);
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(said()[0]).toEqual(["2", "工具結果：web_search", "17.7%"]);
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    expect(said()[0][1]).toBe("其他");
+    box.blur();
+    expect(tip.hidden).toBe(true);
+  });
+
+  test("the slice under a point is found by its angle from the top, clockwise, only on the ring", () => {
+    const ends = [0.5, 0.75, 1];
+    expect([sliceAt(0, -52, 140, ends), sliceAt(52, 0, 140, ends), sliceAt(0, 52, 140, ends), sliceAt(-52, 0, 140, ends), sliceAt(-1, -52, 140, ends)]).toEqual([0, 0, 1, 2, 2]);
+    expect([sliceAt(0, 0, 140, ends), sliceAt(0, -80, 140, ends), sliceAt(0, -104, 280, ends), sliceAt(0, -52, 0, ends)]).toEqual([-1, -1, 0, -1]);
+  });
+
+  test("a period that began before requests were recorded part by part says from when they were, over the same ring", () => {
+    const since = new Date(2026, 11, 2, 20, 26).getTime();
+    const host = draw({ parts: { ...PARTS, since_ms: since } });
+    const when = new Intl.DateTimeFormat("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(since);
+    expect(texts(host, "[data-ua-section=parts] .ua-note")).toEqual([`從 ${when} 起才逐項記錄，更早的請求不列入`]);
+    expect(host.querySelectorAll(".ua-slice")).toHaveLength(8);
   });
 
   test("nothing spent, a reading still out and one that failed each say so in one quiet line, and with no reader of parts there is no section", () => {

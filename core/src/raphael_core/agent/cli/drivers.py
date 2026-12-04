@@ -77,6 +77,7 @@ class Launch:
     structured: object
     no_tools: bool
     fresh_context: object
+    compact: bool = False
     command: list = field(default_factory=list)
     environ: dict = field(default_factory=dict)
     cwd: str = ""
@@ -165,7 +166,7 @@ class Driver:
         self._steers = {}
         self._last_tool_error = None
         self._turn_base = None
-        self._seen_total = None
+        self._turn_live = False
 
     async def steer(self, text):
         if self.name != "codex" or not self.child or not self.session or not self.turn or not text.strip():
@@ -231,11 +232,12 @@ class Driver:
             await self.child.kill()
         self._close_steers()
 
-    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, skills=(), no_tools=False, fresh_context=None):
+    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, skills=(), no_tools=False, fresh_context=None, compact=False):
         files = PrivateFiles()
         launch = Launch(files=files, root=cwd or str(files.path), work=project or None, user=user, system=system,
                         endpoint=endpoint, token=token, session=session, permission=permission, images=images,
-                        computer_endpoint=computer_endpoint, structured=structured, no_tools=no_tools, fresh_context=fresh_context)
+                        computer_endpoint=computer_endpoint, structured=structured, no_tools=no_tools, fresh_context=fresh_context,
+                        compact=compact)
         self._diagnostic_secrets = [token]
         try:
             await files.secure()
@@ -329,9 +331,12 @@ class Driver:
             packet = await self._read()
             kind = packet.get("type")
             parent = packet.get("parent_tool_use_id")
-            if kind == "system" and packet.get("session_id"):
-                self.session = packet["session_id"]
-                yield Event("session", self.session)
+            if kind == "system":
+                if packet.get("session_id"):
+                    self.session = packet["session_id"]
+                    yield Event("session", self.session)
+                if packet.get("subtype") == "compact_boundary" and not parent:
+                    yield Event("compacted", data=packet.get("compact_metadata") or {})
             elif kind == "stream_event":
                 event = packet.get("event", {})
                 delta = event.get("delta", {})
@@ -449,7 +454,7 @@ class Driver:
                     yield self._event("final", _antigravity_final(result.get("response") or "", responses, answer, text))
                 return
 
-    async def _rpc(self, user, system, endpoint, token, session, permission, image_paths=(), *, fresh_context=None, image_labels=()):
+    async def _rpc(self, user, system, endpoint, token, session, permission, image_paths=(), *, fresh_context=None, image_labels=(), compact=False):
         pending = {}
         sequence = 0
 
@@ -477,7 +482,7 @@ class Driver:
             if not method and packet.get("id") in pending:
                 label = pending.pop(packet["id"])
                 if "error" in packet:
-                    if label == "session" and session:
+                    if label == "session" and session and not compact:
                         session = None
                         if fresh_context is not None:
                             user = fresh_context()
@@ -490,7 +495,7 @@ class Driver:
                 result = packet.get("result") or {}
                 if label == "initialize":
                     await self.child.send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
-                    arguments = {"developerInstructions": system, "approvalPolicy": "untrusted",
+                    arguments = {**({} if compact else {"developerInstructions": system}), "approvalPolicy": "untrusted",
                                  "sandbox": "read-only", "cwd": self.work_cwd or self.child.cwd,
                                  "config": {"features.shell_tool": False, "features.apply_patch_freeform": False}}
                     if self.model:
@@ -512,6 +517,9 @@ class Driver:
                     if not self.session:
                         raise ValueError("missing_session")
                     yield Event("session", self.session)
+                    if compact:
+                        await request("thread/compact/start", {"threadId": self.session}, "compact")
+                        continue
                     labels = list(image_labels) + [None] * (len(image_paths) - len(image_labels))
                     inputs = [{"type": "text", "text": user}] + [
                         item for path, label in zip(image_paths, labels)
@@ -540,6 +548,8 @@ class Driver:
                 yield Event("thinking", params.get("delta", ""))
             elif method in ("item/started", "item/completed"):
                 item = params.get("item", {})
+                if item.get("type") == "contextCompaction" and method == "item/completed":
+                    yield Event("compacted", data={})
                 if item.get("type") == "agentMessage":
                     if error := assistant_error(item):
                         yield self._event("error", error)
@@ -560,19 +570,22 @@ class Driver:
                         "ok": item.get("status") == "completed"})
             elif method == "thread/tokenUsage/updated":
                 usage = params.get("tokenUsage") or {}
+                if not self._turn_live:
+                    yield Event("usage", data={"context_tokens": (usage.get("last") or {}).get("totalTokens", 0),
+                                               "context_window": usage.get("modelContextWindow")})
+                    continue
                 total, last = codex_usage(usage.get("total")), codex_usage(usage.get("last"))
                 if self._turn_base is None:
                     self._turn_base = usage_delta(total, last)
-                request = usage_delta(total, self._turn_base if self._seen_total is None else self._seen_total)
-                self._seen_total = total
                 yield Event("usage", data={**usage.get("last", {}),
                     "context_tokens": (usage.get("last") or {}).get("totalTokens", 0),
                     "context_window": usage.get("modelContextWindow"),
                     "meter": usage_delta(total, self._turn_base).as_dict(),
-                    "request": request.as_dict()})
+                    "request": last.as_dict()})
             elif method == "turn/started":
                 self.turn = (params.get("turn") or {}).get("id")
-                self._turn_base = self._seen_total = None
+                self._turn_base = None
+                self._turn_live = True
                 if self.turn:
                     yield Event("turn", self.turn)
             elif method == "turn/completed":

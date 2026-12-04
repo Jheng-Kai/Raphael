@@ -24,6 +24,7 @@ from ..conversations import Conversations
 from ..failure import AgentFailure
 from ..mcp_server import RaphaelMcp
 from ...brain.clis import CLI
+from ...brain.model_ref import compacts_itself
 from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, claude_code_rows, less, most, price_weight, spread
 from ...worker.makeup import prompt_parts
 from ...brain.reasoning import split_notes, split_reasoning
@@ -36,6 +37,7 @@ from ..narration import CLI_PROGRESS_RULES
 from ..owner_questions import OWNER_CARDS
 from ..persona import phrase
 from ..policy import CONFIRM_TIMEOUT_S, EXPIRED_NOTE
+from ..public_events import COMPACTED_EVENT
 from .discovery import NAMES, brain_ref, brain_effort
 from .drivers import Driver
 from .brains import BRAINS
@@ -934,7 +936,10 @@ class CliLoop:
                     self._submitted_user = self.user
                     self._turn_user = self.user
                     self._context_window = self._context_window or known_window(self.model)
-                    if should_compact(self._context_state, self.system, self.user, window=self._context_window):
+                    if should_compact(self._context_state, self.system, self.user, window=self._context_window,
+                                      own=compacts_itself(self.model)):
+                        if self._session is not None:
+                            self.event(COMPACTED_EVENT)
                         self._forget_session()
                         self._session = None
                         self._context_state = {}
@@ -1271,6 +1276,9 @@ class CliLoop:
                     self._thought = ""
                 elif event.kind == "request":
                     self._heard_request(event.data)
+                elif event.kind == "compacted":
+                    self.event(COMPACTED_EVENT)
+                    self._context_state = {**self._context_state, "estimated_tokens": 0}
                 elif event.kind == "usage":
                     self._usage = event.data
                     remember(self.model, event.data.get("context_window") if isinstance(event.data, dict) else None)

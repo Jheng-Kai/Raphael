@@ -18,6 +18,7 @@ from .store import MemoryFile
 from .terms import estimate_tokens
 from .doctrine import DOCTRINE
 from .brain import failure_summary
+from ..agent.cli.discovery import brain_ref
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +33,7 @@ _ABOUT_A_CONVERSATION = re.compile(
 MAX_ACTIONS = 8
 FULL_FROM = 0.8
 MAX_TURNS = 40
-REFLECT_TIMEOUT_S = 40.0
+REFLECT_TIMEOUT_S = 120.0
 REFLECT_MAX_TOKENS = 2_000
 
 ACTIONS_SCHEMA = {
@@ -248,6 +249,7 @@ class Reflector:
         self._timeout_s = timeout_s
 
     async def _ask(self, system: str, user: str, model: str, ledger: Ledger) -> list[Edit]:
+        limit = None if brain_ref(model) else self._timeout_s
         for attempt in range(2):
             completion = await asyncio.wait_for(
                 self._client.complete_json(
@@ -257,11 +259,11 @@ class Reflector:
                     user=user,
                     schema=ACTIONS_SCHEMA,
                     schema_name="raphael_memory",
-                    timeout_s=self._timeout_s,
+                    timeout_s=limit,
                     max_tokens=REFLECT_MAX_TOKENS,
                     reasoning_effort="none",
                 ),
-                self._timeout_s,
+                limit,
             )
             ledger.add(
                 model=completion.model,

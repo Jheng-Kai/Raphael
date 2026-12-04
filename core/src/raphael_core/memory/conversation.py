@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from ..agent.failure import AgentFailure
 from ..agent.attribution import labelled_lines, turn_speakers, unfinished_note
-from ..agent.history import AgentHistory, Turn, is_readable, is_unfinished
+from ..agent.history import COMPACT_ROUTE, AgentHistory, Turn, is_readable, is_unfinished
 from ..agent.conversations import Conversations
 from ..agent.ledger import Ledger
 from ..agent.steps import Step
@@ -190,16 +190,16 @@ class Context:
 
 def plan_fold(
     turns: Sequence[Turn], protected: set[int], *, context_window: int | None = None,
-    threshold_cap: int = THRESHOLD_CAP, summary_tokens: int = 0,
+    threshold_cap: int = THRESHOLD_CAP, summary_tokens: int = 0, force: bool = False,
 ) -> tuple[list[Turn], int] | None:
     readable = [turn for turn in turns if is_readable(turn)]
     total = sum(_turn_tokens(turn) for turn in readable)
     threshold = threshold_tokens(context_window, threshold_cap)
     total += summary_tokens
-    if total < threshold:
+    if total < threshold and not force:
         return None
     kept, kept_tokens, messages = 0, 0, 0
-    tail_budget = int(threshold * .20)
+    tail_budget = 0 if force else int(threshold * .20)
     for turn in reversed(turns):
         if kept >= KEEP_OWNER_TURNS and messages >= PROTECT_LAST_MESSAGES and kept_tokens >= tail_budget:
             break
@@ -316,8 +316,8 @@ class Conversation:
         return cursor.rowcount > 0
 
     def _read(self, *, omit_cards=()) -> list[Turn]:
-        return self._history.after(0, member_id=self.member_id, conversation_id=self._conversation_id(),
-                                   exchanges=True, omit_cards=omit_cards)
+        return [turn for turn in self._history.after(0, member_id=self.member_id, conversation_id=self._conversation_id(),
+                                                     exchanges=True, omit_cards=omit_cards) if turn.route != COMPACT_ROUTE]
 
     def _worked(self, turns: list[Turn]) -> list[Turn]:
         return self._history.with_work(turns, self.changes)
@@ -352,6 +352,10 @@ class Conversation:
         visible = {turn.id for turn in start + shown}
         folded = [f"Turn {turn.id}: {fact}" for turn in answered if turn.id not in visible for fact in turn.card_outcomes]
         return Context(summary.text + outcomes_text(folded), start + shown, summary.through_turn_id)
+
+    def carried_tokens(self) -> int:
+        context = self.context()
+        return estimate_tokens(context.summary) + sum(_turn_tokens(turn) for turn in context.turns)
 
     def _fragment_key(self):
         return f'summary_fragment:{self.member_id}:{self._conversation_id() or 0}'
@@ -406,12 +410,13 @@ class Conversation:
     def fold_due(self) -> tuple[list[Turn], int] | None:
         return self._fold_plan(self.summary())[0]
 
-    def _fold_plan(self, summary: Summary) -> tuple[tuple[list[Turn], int] | None, int]:
+    def _fold_plan(self, summary: Summary, force: bool = False) -> tuple[tuple[list[Turn], int] | None, int]:
         all_turns = self._read()
         foldable = all_turns[KEEP_START_TURNS:]
         turns = self._worked([turn for turn in foldable if (turn.id or 0) > summary.through_turn_id])
         due = plan_fold(turns, self.protected(turns), context_window=self.context_window, threshold_cap=self.threshold_cap,
-                        summary_tokens=estimate_tokens(summary.text) + sum(_turn_tokens(turn) for turn in all_turns[:KEEP_START_TURNS] if is_readable(turn)))
+                        summary_tokens=estimate_tokens(summary.text) + sum(_turn_tokens(turn) for turn in all_turns[:KEEP_START_TURNS] if is_readable(turn)),
+                        force=force)
         source_from = summary.source_from_turn_id or (foldable[0].id if foldable else 0)
         return due, source_from or 0
 
@@ -483,9 +488,15 @@ class Conversation:
         logger.warning("The conversation was folded without a model (%s): %d turns were left out of the summary", why, len(left_out))
         return True
 
-    async def fold(self, model: str, ledger: Ledger) -> bool:
+    async def fold_all(self, model: str, ledger_for: Callable[[], Ledger]) -> bool:
+        folded = False
+        while await self.fold(model, ledger_for(), force=True):
+            folded = True
+        return folded
+
+    async def fold(self, model: str, ledger: Ledger, force: bool = False) -> bool:
         summary = self.summary()
-        due, source_from = self._fold_plan(summary)
+        due, source_from = self._fold_plan(summary, force)
         if due is None:
             return False
         all_due, through = due

@@ -485,6 +485,26 @@ async def test_no_fold_is_made_when_it_is_not_time(conversation, history, conn, 
     assert conversation._client.calls == []
 
 
+async def test_a_fold_asked_for_now_ignores_the_threshold_and_keeps_the_start_and_the_latest_turns(conversation, history, conn, clock):
+    turn_ids = seed(history, 16)
+    conversation.context_window = 200_000
+    ledger = Ledger(SpendTracker(conn, clock.ms), "memory")
+    assert await conversation.fold("m", ledger) is False
+    conversation._client.replies.append({"summary": "Ongoing:\n- 強制摘要"})
+    assert await conversation.fold_all("m", lambda: ledger) is True
+    summary = conversation.summary()
+    assert summary.text == "Ongoing:\n- 強制摘要" and summary.through_turn_id == turn_ids[16 - KEEP_TURNS - 1]
+    [call] = conversation._client.calls
+    middle = call["user"].split("Verbatim conversation start", 1)[0]
+    assert "第 2 句" in middle and "第 5 句" in middle and "第 6 句" not in middle
+
+
+async def test_a_fold_asked_for_now_with_only_protected_turns_folds_nothing(conversation, history, conn, clock):
+    seed(history, KEEP_TURNS + 2)
+    assert await conversation.fold_all("m", lambda: Ledger(SpendTracker(conn, clock.ms))) is False
+    assert conversation._client.calls == []
+
+
 def test_the_summary_is_held_to_fifteen_hundred_tokens():
     text = "\n".join("這一行有二十個字這一行有二十個字這一行有二十" for _ in range(200))
     capped = cap_summary(text)

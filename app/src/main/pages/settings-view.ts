@@ -1,4 +1,4 @@
-import { LOCALES, getLocale, t } from "../i18n";
+import { LOCALES, t } from "../i18n";
 import { updateHTML } from "../updates";
 import { detectedTimezone, zoneLabel } from "../timezones";
 import { ownerProfileHTML } from "../owner-settings";
@@ -7,7 +7,6 @@ import { brandIcon } from "../brand";
 import { type ConnectionsView, connectionsHTML } from "../connections";
 import { DICTATION_MODES } from "../dictation";
 import { KEEP_FOREVER_DAYS, formatRetention, formatUsd } from "../format";
-import { testBuild } from "../build-kind";
 import { type UsageAnalysisView, usageAnalysisHTML } from "../usage-analysis";
 import { type LanguageGroup, languageSelectHTML, normalizeLanguages } from "../languages";
 import { type RulesView, rulesHTML } from "../safety-rules";
@@ -239,18 +238,16 @@ export const limitOf = (v: Pick<SettingsView, "spend" | "brain">): number | null
 
 function spendCardHTML(v: SettingsView): string {
   const { spend } = v;
-  const first = new Date(v.now); first.setDate(1);
-  const since = new Intl.DateTimeFormat(getLocale(), { month: "long", day: "numeric" }).format(first);
+  const label = `<p class="spend-label">${esc(t("usage.spent"))}<small class="spend-aside">${esc(t("usage.spentAside"))}</small></p>`;
   const gear = iconBtn("gear", t("common.monthlyLimit"), ` data-act="usage-cap" data-k="usage-cap" aria-haspopup="dialog" aria-expanded="false"${v.brain === null ? " disabled" : ""}`, "spend-cap");
-  const head = `<h2>${esc(t("usage.month"))}</h2><p class="ua-note">${esc(t("usage.monthNote", { p0: since }))}</p>`;
-  if (!spend) return `<section class="sgroup usage-month">${head}<div class="spend-card" data-row="raphael-spend"><p class="spend-label">${esc(t("usage.spent"))}</p><p class="spend-note">${esc(t("settings.usageUnavailable"))}</p>${gear}</div></section>`;
+  if (!spend) return `<section class="sgroup usage-month"><div class="spend-card" data-row="raphael-spend">${label}<p class="spend-note">${esc(t("settings.usageUnavailable"))}</p>${gear}</div></section>`;
   const limit = limitOf(v);
   const share = limit !== null ? Math.round(Math.max(0, Math.min(100, limit > 0 ? spend.month_usd / limit * 100 : 100))) : null;
   const forecast = Number.isFinite(spend.forecast_usd) && spend.forecast_usd > spend.month_usd ? spend.forecast_usd : null;
   const note = [forecast ? t("settings.spendForecast", { p0: formatUsd(forecast) }) : "",
     limit === null ? t("usage.noLimit") : t("usage.limitUsed", { p0: formatUsd(limit), p1: share ?? 0 })].filter(Boolean).join(" · ");
-  return `<section class="sgroup usage-month">${head}<div class="spend-card" data-row="raphael-spend">` +
-    `<p class="spend-label">${esc(t("usage.spent"))}</p>` +
+  return `<section class="sgroup usage-month"><div class="spend-card" data-row="raphael-spend">` +
+    label +
     `<p class="spend-value"><strong class="num">${esc(formatUsd(spend.month_usd))}</strong></p>` +
     `<p class="spend-note">${esc(note)}</p>` +
     (share !== null ? `<div class="spend-bar" role="progressbar" aria-label="${esc(t("common.monthlyLimit"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share}"><i style="width:${share}%"></i></div>` : "") +
@@ -372,21 +369,21 @@ function modelsHTML(v: SettingsView): string {
     `</div>`;
 }
 
-export const usageTabs = (): readonly UsageTab[] => testBuild() ? ["overview", "analysis"] : ["overview"];
-export const shownUsageTab = (tab: UsageTab): UsageTab => usageTabs().includes(tab) ? tab : "overview";
+const USAGE_TABS: readonly UsageTab[] = ["overview", "analysis"];
+
+const detailedAnalysisHTML = (v: SettingsView): string =>
+  section("", [row(t("analysis.detailed"), t("analysis.detailedHelp"), tg(v.device.detailed_analysis ?? false, t("analysis.detailed"), ' data-k="detailed-analysis"'))]);
 
 function usageHTML(v: SettingsView): string {
-  const shown = usageTabs();
-  const selected = shownUsageTab(v.usageTab ?? "overview");
+  const selected = v.usageTab ?? "overview";
   const content = selected === "overview" ? spendCardHTML(v) + `<div data-usage-host></div>`
-    : v.analysis ? usageAnalysisHTML(v.analysis, { model: (id) => modelDisplayName(catalogOf(v), id) }) : "";
-  if (shown.length === 1) return settingsHeaderHTML(v) + coreNote(v) + `<div class="usage-page"><div class="usage-content">${content}</div></div>`;
+    : detailedAnalysisHTML(v) + (v.analysis ? usageAnalysisHTML(v.analysis, { model: (id) => modelDisplayName(catalogOf(v), id) }) : "");
   return settingsHeaderHTML(v) + coreNote(v) + `<div class="usage-page">` +
-    tabs(shown.map((id) => ({
+    tabs(USAGE_TABS.map((id) => ({
       id, label: id === "overview" ? t("usage.overview") : t("usage.analysis"),
       attrs: ` id="usage-tab-${id}" data-usage-tab="${id}" data-k="usage-tab:${id}" aria-controls="usage-panel-${id}" tabindex="${id === selected ? 0 : -1}"`,
     })), selected, { label: t("models.usage"), kind: "nav", plain: true }) +
-    shown.map((id) => `<div class="usage-content" id="usage-panel-${id}" role="tabpanel" aria-labelledby="usage-tab-${id}"${id === selected ? "" : " hidden"}>${id === selected ? content : ""}</div>`).join("") + `</div>`;
+    USAGE_TABS.map((id) => `<div class="usage-content" id="usage-panel-${id}" role="tabpanel" aria-labelledby="usage-tab-${id}"${id === selected ? "" : " hidden"}>${id === selected ? content : ""}</div>`).join("") + `</div>`;
 }
 
 function aboutHTML(v: SettingsView): string {

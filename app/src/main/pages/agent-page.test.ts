@@ -152,6 +152,20 @@ test("/usage typed whole is the app's own command: it opens Settings › 用量 
   agent.hide();
 });
 
+test("/compact typed whole goes to the member as the message /compact and opens nothing", async () => {
+  api.agentHistoryList.mockResolvedValue({ turns: [] });
+  api.agentAskText.mockResolvedValue(undefined);
+  const agent = mount(); await flush();
+  const input = agent.el.querySelector<HTMLTextAreaElement>(".cmp-input")!;
+  const form = agent.el.querySelector<HTMLFormElement>("form.composer")!;
+  input.value = "/compact"; input.dispatchEvent(new Event("input", { bubbles: true }));
+  form.requestSubmit(); await flush();
+  expect(api.agentAskText).toHaveBeenCalledExactlyOnceWith("/compact", [], 0, expect.any(Object));
+  expect(lastApp.go).not.toHaveBeenCalled();
+  expect(input.value).toBe("");
+  agent.hide();
+});
+
 test("a dictated correction is learned as the message goes, not when its answer ends, and once", async () => {
   api.agentHistoryList.mockResolvedValue({ turns: [] });
   let answered!: () => void, failed!: (error: Error) => void;
@@ -290,7 +304,6 @@ afterEach(() => {
 });
 
 describe("the context of the open conversation", () => {
-  afterEach(() => { vi.unstubAllEnvs(); });
   const open = async (): Promise<void> => {
     api.core.mockImplementation(async (method: string) => method === "conversations.list"
       ? { conversations: [{ id: 7, member_id: 0, title: "", created_at_ms: 0, updated_at_ms: 0, is_default: 1 }] } : null);
@@ -302,21 +315,11 @@ describe("the context of the open conversation", () => {
     await flush();
   };
 
-  test("a test build reads the last request of the open conversation and shows its context just above the composer", async () => {
-    vi.stubEnv("TAURI_ENV_DEBUG", "true");
+  test("reads the last request of the open conversation for the member panel's 分析 and draws nothing above the composer", async () => {
     await open();
     expect(api.usageContext).toHaveBeenCalledWith(7);
-    const meter = document.querySelector<HTMLElement>(".ra-dock .context-meter")!;
-    expect(meter.hidden).toBe(false);
-    expect(meter.nextElementSibling!.matches(".composer, .quota-chips")).toBe(true);
-    expect(meter.textContent).toContain("上下文 31%");
-  });
-
-  test("a release never reads the context and draws no meter", async () => {
-    vi.stubEnv("TAURI_ENV_DEBUG", "");
-    await open();
-    expect(api.usageContext).not.toHaveBeenCalled();
     expect(document.querySelector(".context-meter")).toBeNull();
+    expect(document.querySelector(".ra-dock")!.textContent).not.toContain("上下文");
   });
 });
 

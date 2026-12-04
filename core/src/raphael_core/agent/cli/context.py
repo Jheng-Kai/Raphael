@@ -3,7 +3,7 @@ import json
 from difflib import SequenceMatcher
 
 from ...brain.meter import context_size
-from ...brain.windows import fresh_budget, threshold_tokens
+from ...brain.windows import backstop_tokens, fresh_budget, threshold_tokens
 from ...memory.conversation import SUMMARY_HEADER
 from ...memory.terms import estimate_tokens
 
@@ -95,6 +95,7 @@ def context_tokens(usage):
                number("total_tokens"), number("context_tokens"))
 
 
-def should_compact(state, system, user, window=None):
+def should_compact(state, system, user, window=None, *, own=False):
     used = max(state.get("tokens", 0), state.get("estimated_tokens", 0)) + estimate_tokens(system) + estimate_tokens(user)
-    return used >= threshold_tokens(state.get("window") or window)
+    window = state.get("window") or window
+    return used >= (backstop_tokens(window) if own else threshold_tokens(window))

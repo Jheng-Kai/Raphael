@@ -5,6 +5,7 @@ export function publicEventText(text: string): string {
   try {
     const event = JSON.parse(text);
     if (event?.type === "action") return "";
+    if (event?.type === "context_compacted") return t(event.nothing === true ? "event.compactNothing" : "event.compacted");
     if (!["routine", "calendar", "meeting", "skill_learned"].includes(event?.type)) return text;
     if (typeof event?.text === "string") return event.text;
     if (typeof event?.name === "string") {

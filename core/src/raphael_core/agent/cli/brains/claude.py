@@ -54,7 +54,7 @@ class Claude(Brain):
         launch.cwd = launch.work or launch.cwd
         if launch.skill_paths:
             launch.command += ["--plugin-dir", str(launch.plugin), "--settings", '{"disableAllHooks":true}']
-        else:
+        elif not launch.compact:
             launch.command += ["--disable-slash-commands"]
         if launch.structured is not None:
             launch.command += ["--json-schema", json.dumps(launch.structured)]

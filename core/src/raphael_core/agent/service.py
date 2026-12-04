@@ -70,6 +70,7 @@ from .progress_updates import ProgressUpdates
 from ..members.activity import Activity, member_turn, step as activity_step, tool_step
 from ..members.store import MemberError
 from .actions import action_call
+from .cli.compact import COMMAND as COMPACT_COMMAND, compact_session
 from .cli.discovery import CliBrains, brain_ref
 from .cli.loop import CLI_SILENCE_S, CLI_TOOL_S, COMPUTER_CHANGED, CliLoop, Sessions as CliSessions
 from .persona import cli_system_prompt, memory_files
@@ -83,7 +84,7 @@ from .device import DeviceActions
 from .failure import AgentFailure, failure_kind, provider_of, skill_failure, skill_instruction, turn_failure
 from ..failures import Failure, Missing, classify
 from .gate import BUILTIN_SERVER, ToolGate
-from .history import VOICE, AgentHistory, Turn
+from .history import COMPACT_ROUTE, VOICE, AgentHistory, Turn
 from .receipts import channel_key
 from .conversations import QUICK, Conversations
 from .quota import Quotas
@@ -95,7 +96,7 @@ from .drafts import DraftError, clean_field, is_mail_sender, is_slack_sender
 from .card_context import skipped_cards_text, viewing_text
 from .pages import Pages, PageError, checked_text, is_report
 from .report_page import checked_report, report_fallback, report_html
-from .public_events import event_record
+from .public_events import NOTHING_COMPACTED_EVENT, compacted_event, event_record
 from .harness_tools import (
     CALENDAR_LIST, CALENDAR_TOOLS, CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
     tool as harness_tool,
@@ -1827,6 +1828,10 @@ class AgentService:
             return self._finish(ask, "chat", "negative", phrase(ask.language, off), ledger)
         settings = self._ask_settings(ask)
         blocked = self._blocked(settings)
+        if self._compacts(ask):
+            if blocked is not None:
+                return self._failed(ask, COMPACT_ROUTE, blocked, ledger)
+            return await self._compact(ask, settings.model, ledger)
         if (not ask.quick or brain_ref(settings.model) or ask.source != VOICE or not ask.speaker.is_raphael
                 or ask.own_computer):
             if blocked is not None:
@@ -1895,6 +1900,36 @@ class AgentService:
             round((time.perf_counter() - began) * 1000),
         )
         return result
+
+    @staticmethod
+    def _compacts(ask: _Ask) -> bool:
+        said = ask.original_text if ask.original_text is not None else ask.text
+        return (said.strip().lower() == COMPACT_COMMAND and not ask.attachments and not ask.nested
+                and ask.source not in _NO_OWNER_WORDS)
+
+    async def _compact(self, ask: _Ask, model: str, ledger: Ledger) -> dict:
+        self._record(ask, COMPACT_ROUTE, "", "", "running", None, ledger)
+        member_id = ask.speaker.id
+        conversation = self._conversation_of(member_id, ask.conversation_id)
+        conversation.context_window = effective_window(model)
+        if self._memory is not None:
+            self._memory.configure_conversation(conversation)
+            conversation._client = self._memory._brain(member_id)
+            def ledger_for():
+                return self._memory.ledger(member_id=member_id, conversation_id=ask.conversation_id, turn_id=ask.turn_id)
+        else:
+            def ledger_for():
+                return ledger
+        await conversation.wait_for_fold()
+        folded = await conversation.fold_all(model, ledger_for)
+        reset = bool(brain_ref(model)) and await compact_session(self._cli_brains, self._cli_sessions, ledger, member_id,
+                                                                  model, ask.conversation_id)
+        if folded or reset is not False:
+            size = reset if isinstance(reset, dict) else {"messages": conversation.carried_tokens()}
+            self._message(ask, "event", compacted_event(size))
+        else:
+            self._message(ask, "event", NOTHING_COMPACTED_EVENT)
+        return self._finish(ask, COMPACT_ROUTE, "", "", ledger)
 
     async def _route(
         self, ask: _Ask, decision: RouteDecision, settings: _Settings, ledger: Ledger

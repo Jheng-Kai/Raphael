@@ -7,7 +7,7 @@ from ..brain.clis import CLI_IDS, CLIS
 from ..failures import RECENT, classify, redact
 from ..connectors.composio import KEY
 from ..connectors.google import PREFIX
-from ..integrations.vault import secret_name
+from ..integrations.vault import server_secret_name
 from ..system_words import for_this_system
 
 ABOUT_INDEX = """About Raphael (read raphael_help for details):
@@ -255,7 +255,8 @@ def snapshot(service, ask):
             for server in hub._config.servers():
                 for kind, names in (("env", server.env), ("header", server.headers)):
                     for name in names:
-                        keys[f"{server.id}/{kind}/{name}"] = _presence(lambda: hub._vault.filled(secret_name(server.id, kind, name)))
+                        stored = server_secret_name(server, kind, name)
+                        keys[f"{server.id}/{kind}/{name}"] = _presence(lambda: hub._vault.filled(stored))
     connectors = getattr(service._cards, "_connectors", None)
     if connectors:
         for name, key in (("Composio", KEY), ("Google OAuth client", PREFIX + "client_id")):

@@ -10,11 +10,12 @@ class Cli:
     keys: tuple[str, ...]
     images: bool = False
     files: bool = False
+    compacts: bool = False
 
 
 CLIS = (
-    Cli("claude", "Claude Code", "Claude", ("claude", "claude code"), ("ANTHROPIC_API_KEY",), images=True),
-    Cli("codex", "Codex CLI", "Codex", ("codex", "codex cli"), ("OPENAI_API_KEY",), images=True, files=True),
+    Cli("claude", "Claude Code", "Claude", ("claude", "claude code"), ("ANTHROPIC_API_KEY",), images=True, compacts=True),
+    Cli("codex", "Codex CLI", "Codex", ("codex", "codex cli"), ("OPENAI_API_KEY",), images=True, files=True, compacts=True),
     Cli("gemini", "Antigravity", "Antigravity", ("antigravity", "gemini"), ("GEMINI_API_KEY", "GOOGLE_API_KEY")),
     Cli("cursor", "Cursor", "Cursor", ("cursor",), ("CURSOR_API_KEY", "CURSOR_AUTH_TOKEN")),
     Cli("copilot", "GitHub Copilot", "Copilot", ("copilot", "github copilot"), ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")),

@@ -81,6 +81,7 @@ const DEFAULT_DEVICE: DeviceSettings = {
   autostart: true,
   auto_update: true,
   auto_learn: false,
+  detailed_analysis: false,
   onboarded: false,
   tour_offered: false,
   computer_apps: [],
@@ -96,6 +97,7 @@ const device = new DeviceState(
   () => {
     applyTheme();
     setLocale(device.get().ui_language);
+    window.dispatchEvent(new Event("raphael:device"));
   },
 );
 

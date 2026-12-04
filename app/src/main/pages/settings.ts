@@ -85,7 +85,6 @@ import {
   SIZES,
   type SettingsView,
   type UsageTab,
-  shownUsageTab,
   limitOf,
   UI_LANGUAGES,
   languagesOf,
@@ -472,7 +471,7 @@ export function createSettings(app: AppContext): SettingsPage {
     closeMenu();
     if (pane === "safety" && canonicalPane(next) !== pane && vault.dirty()) { vault.leave(() => openPane(next, tab)); return; }
     if (canonicalPane(next) !== pane) clearLayerForward();
-    if (tab) usageTab = shownUsageTab(tab);
+    if (tab) usageTab = tab;
     else if (canonicalPane(next) === "usage" && canonicalPane(next) !== pane) usageTab = "overview";
     pane = canonicalPane(next);
     if (pane === "about") void checkUpdate();
@@ -495,8 +494,7 @@ export function createSettings(app: AppContext): SettingsPage {
     replay(body, "pane-in");
   }
 
-  function switchUsageTab(wanted: UsageTab): void {
-    const next = shownUsageTab(wanted);
+  function switchUsageTab(next: UsageTab): void {
     if (next === usageTab) return;
     clearLayerForward();
     closeMenu();
@@ -889,6 +887,10 @@ export function createSettings(app: AppContext): SettingsPage {
     if (ownerControls.click(target)) return;
     if (target.closest('.tg[data-k="auto-learn"]')) {
       void changeDevice({ auto_learn: !app.device().auto_learn });
+      return;
+    }
+    if (target.closest('.tg[data-k="detailed-analysis"]')) {
+      void changeDevice({ detailed_analysis: !app.device().detailed_analysis });
       return;
     }
     if (target.closest('.tg[data-k="auto-update"]')) {

@@ -102,6 +102,7 @@ pub struct DeviceSettings {
     pub autostart: bool,
     pub auto_update: bool,
     pub auto_learn: bool,
+    pub detailed_analysis: bool,
     pub update_receipt: String,
     pub onboarded: bool,
     pub tour_offered: bool,
@@ -125,6 +126,7 @@ impl Default for DeviceSettings {
             autostart: true,
             auto_update: true,
             auto_learn: false,
+            detailed_analysis: false,
             update_receipt: String::new(),
             onboarded: false,
             tour_offered: false,
@@ -181,6 +183,7 @@ impl DeviceSettings {
                 "autostart" => next.autostart = parse_value(name, value)?,
                 "auto_update" => next.auto_update = parse_value(name, value)?,
                 "auto_learn" => next.auto_learn = parse_value(name, value)?,
+                "detailed_analysis" => next.detailed_analysis = parse_value(name, value)?,
                 "onboarded" => next.onboarded = parse_value(name, value)?,
                 "tour_offered" => next.tour_offered = parse_value(name, value)?,
                 "computer_apps" => next.computer_apps = parse_value(name, value)?,
@@ -593,6 +596,25 @@ mod tests {
     }
 
     #[test]
+    fn detailed_analysis_is_off_until_the_owner_turns_it_on() {
+        let mut settings = DeviceSettings::default();
+        assert!(!settings.detailed_analysis);
+        settings
+            .apply_patch(&json!({"detailed_analysis": true}))
+            .unwrap();
+        assert!(settings.detailed_analysis);
+        assert!(
+            settings
+                .apply_patch(&json!({"detailed_analysis": "yes"}))
+                .is_err()
+        );
+        assert!(
+            settings.detailed_analysis,
+            "a refused patch changes nothing"
+        );
+    }
+
+    #[test]
     fn automatic_updates_are_on_by_default_and_receipts_cannot_be_forged_by_a_page() {
         let mut settings = DeviceSettings::default();
         assert!(settings.auto_update);
@@ -732,6 +754,7 @@ mod tests {
                 "autostart": true,
                 "auto_update": true,
                 "auto_learn": false,
+                "detailed_analysis": false,
                 "update_receipt": "",
                 "onboarded": false,
                 "tour_offered": false,
@@ -1092,6 +1115,7 @@ mod tests {
             ("autostart", json!("yes")),
             ("auto_update", json!("yes")),
             ("auto_learn", json!("yes")),
+            ("detailed_analysis", json!(1)),
             ("update_receipt", json!(7)),
             ("onboarded", json!(1)),
             ("tour_offered", json!("yes")),
@@ -1117,6 +1141,7 @@ mod tests {
                 "autostart": false,
                 "auto_update": true,
                 "auto_learn": true,
+                "detailed_analysis": true,
                 "update_receipt": "2.0.0",
                 "onboarded": true,
                 "tour_offered": true,

@@ -36,6 +36,11 @@ def secret_name(server_id: str, kind: str, key: str) -> str:
     return f"{server_id}:{kind}:{key}"
 
 
+def server_secret_name(server, kind: str, key: str) -> str:
+    reference = server.header_refs.get(key) if kind == "header" and server.managed_by == "composio" else None
+    return reference or secret_name(server.id, kind, key)
+
+
 CHUNK_CHARS = 800
 
 

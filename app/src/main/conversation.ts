@@ -109,7 +109,7 @@ function joinedWork(oldestFirst: readonly AgentTurn[]): Map<number, AgentTurn[]>
 }
 
 const inlineEvent = (text: string): boolean => {
-  try { return ["job_set", "renamed", "computer_woke"].includes(JSON.parse(text)?.type); } catch { return false; }
+  try { return ["job_set", "renamed", "computer_woke", "context_compacted"].includes(JSON.parse(text)?.type); } catch { return false; }
 };
 
 function stretchShows(turn: AgentTurn, part: TurnPart): boolean {

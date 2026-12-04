@@ -727,13 +727,12 @@ class ProviderRouter:
 
     async def complete_json(self, **kwargs):
         if self.purpose == "cleanup" and kwargs["model"].startswith("cli:"):
-            from ...agent.ledger import Ledger
             from ...memory.brain import subscription_json
             from ..spend import SpendTracker
             if not self.available(kwargs["model"]):
                 raise OpenRouterError(0, "auth", "Text cleanup model unavailable")
             return await subscription_json(self.registry.cli_brains, 0, "cleanup-" + uuid.uuid4().hex,
-                                           Ledger(SpendTracker(self.registry._conn), "cleanup"), **kwargs)
+                                           SpendTracker(self.registry._conn), **kwargs)
         return await self._call("complete_json", kwargs)
 
     async def chat_text(self, **kwargs):

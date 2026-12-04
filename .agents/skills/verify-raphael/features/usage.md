@@ -8,12 +8,12 @@ One-shot requests carry no markers. The meter keeps reads, five-minute writes
 and one-hour writes in distinct token counts. `test_prompt_cache.py` captures the
 native Messages request and checks the reported usage without a live model call.
 
-用量 is a Settings tab of its own, right after 模型 (R-USE-01). In a test build it has two small tabs (ui.ts `tabs()`): 概覽
-and 分析; a release's 用量 is 概覽 alone, with no tabs (R-USE-04).
+用量 is a Settings tab of its own, right after 模型 (R-USE-01). It has two small tabs (ui.ts `tabs()`): 概覽
+and 分析 (R-USE-04).
 模型 shows the models in use, the subscription accounts and the providers directly, with no tabs inside.
 
-**概覽** (R-UI-109) is plain. 這個月 leads: a line of what it counts (what everyone spent with API keys since the first of
-the month; subscriptions are not counted) and a card with 本月花費, the amount, one quiet line with where the month ends
+**概覽** (R-UI-109) is plain. It leads with a card and nothing above it: 本月花費 with 不包括訂閱花費 in small type beside it
+(`usage.spentAside`), the amount, one quiet line with where the month ends
 at this pace and the limit (未設上限, or 上限 US$ X，已用 N% with a bar in Raphael's blue), and a gear (每月上限) at its top
 right. The gear opens the monthly limit (R-USE-02, `usage-cap.ts`): a small popover of the app's own, 不設上限 or 設上限 as
 a dropdown and, when set, a US$ field; a change is stored at once (不設上限 stores null; an amount when it is typed, with
@@ -34,12 +34,18 @@ cannot be read), from the same readings, decided once in `usage-blocks.ts`.
 `usage.context` and `usage.by_tool` reads of R-SPEND-06, and still refuses `usage.runs`, `usage.export` and `usage.clear`:
 commands.rs `usage_is_a_named_read_of_the_main_window_only`) for 7 or 30
 days, and `usage.by_tool` for the same period. Five sections: 花費紀錄 (the period's total, a stacked bar a day with its scale and two lines, the dates of a few days,
-and a legend with each line's share; by purpose, model or provider in a dropdown; no 依成員, since no member is kept a day),
-誰花最多 (each one's face, replies, cost and most used model, five rows then 顯示更多, one button that then says 顯示較少 and
+and a legend with each line's share; by purpose, model, provider or billing (依計費方式: API 金鑰 or 訂閱方案) in a dropdown;
+no 依成員, since no member is kept a day; under the total a quiet line `data-ua-split` with API 實付 and 訂閱等值 when a
+subscription used any, and one `data-ua-unpriced` counting the requests whose model has no price, R-SPEND-07),
+誰花最多 (each one's face, API, 訂閱 and most used model, the widest column, ordered by the two together, five rows then 顯示更多, one button that then says 顯示較少 and
 folds the table back to five, the focus staying on it, `aria-expanded` true or false), 工具使用 (a line a day per kind of tool,
-with counts), 訊息 (a line a day per model or source, a segmented choice) and 花費去向 (`usage.by_tool`: each part of the
-prompts in words, 系統提示, 內建工具定義, 連接的工具定義, 技能, 記憶, 對話內容, 工具結果：<tool>, CLI 自帶內容, then 輸出 and 未細分,
-each with its tokens and cost, the costliest first, ten rows and then 其他). A section with nothing in the period says so in
+with counts), 訊息 (a line a day per model or source, a segmented choice) and 花費去向 (`usage.by_tool`, a ring: each part of
+the prompts in words, 系統提示, 內建工具定義, 連接的工具定義, 技能, 記憶, 對話內容, 工具結果：<tool>, CLI 自帶內容, then 輸出 and
+未細分, a slice each by its tokens, the largest first from the top clockwise, seven slices in `--chart-1` to `--chart-7`
+and then 其他 in `--text-3`, the period's tokens in the middle and the names alone beside it; the tokens, cost and share
+are in the tip). 花費去向 counts only from the first request recorded part by part (`since_ms`; older rows were whole
+turns with no make-up and would only fill 未細分), and a period that began earlier says from when in one quiet line over
+the ring. A section with nothing in the period says so in
 one line; `__other__` reads 其他, a model as the app names models (model-picker.ts `modelDisplayName`: a subscription
 program's own list first, so `cli:claude:claude-opus-5-5` and its alias `cli:claude:opus` read Claude Opus 5.5, then the
 catalogue; an id with no name keeps its version's dot, and a dashed name such as ChatGPT's GPT-6-Luna reads GPT-6 Luna as
@@ -49,18 +55,50 @@ Each section's name stands on its card's left edge, as every Settings section's 
 h2`, no inset), and its controls (7 天 / 30 天, 分類方式, 依模型 / 依來源) start on that edge 8 px under the name. Every chart
 answers the pointer (`bindUsageReadings`): over 花費紀錄 the day's column lights (the other bars step back to 40%) and a tip of
 the app's own (`.message-tooltip.ua-tip`) beside the bar says the date, the day's total and each colour's cost that day in
-the legend's order; over 工具使用 or 訊息 a guide and a dot on each line mark the nearest day and the tip says each line's count.
-A chart reached with Tab reads its last day and the arrows, Home and End move the day (the tip is said aloud then); leaving
-the chart, a scroll or a redraw puts the tip away. Nothing animates but the bars' opacity (0.16 s).
+the legend's order; over 工具使用 or 訊息 a guide and a dot on each line mark the nearest day and the tip says each line's count;
+over 花費去向 the slice under the pointer (found by its angle from the ring's centre, `sliceAt`, so the gaps between slices
+count too) or under its name grows and lights, the others step back to 35%, and the tip beside it says the name and
+share, then its tokens and cost; the hole in the middle says nothing. A chart reached with Tab reads its last day (the
+ring its largest slice) and the arrows, Home and End move it (the tip is said aloud then); leaving the chart, a scroll or a
+redraw puts the tip away. Nothing animates but the marks' opacity and the slice's width (0.16 s). Each bound root has its
+own tip (`ua-reading-<n>`), so Settings and the member panel never share one id.
 
-**Test builds only** (R-USE-04). The analysis is for judging the harness, so a release never draws it: a test build is the
-shell built with `--debug` (owner builds, `tauri build --debug --no-bundle`), whose frontend build sees `TAURI_ENV_DEBUG`
-as `true` (`build-kind.ts` `testBuild()`, `envPrefix` in vite.config.ts); the release workflow builds without it. Besides
-分析, a test build shows the context of a member's conversation just above its composer (`context-meter.ts`, read from
-`usage.context`): one quiet line with the last request's share of the model's window, its tokens over the window and the
-share of its prompt read from the cache, and 細節, which opens what the prompt held part by part (its `makeup`) and the
-request's tokens by cache. It is read again when the conversation or its turns change; with no request yet nothing shows.
-The look runner draws the app as a test build (`define` in look/runner.mjs), so its 分析 scenes keep drawing 分析.
+**詳細分析** (R-USE-04). 分析 is in every build and starts with the 詳細分析 switch, the device setting `detailed_analysis`
+(off by default; `device_settings.rs`). Turned on, the member panel adds 分析 at once (`main.ts` sends `raphael:device` on
+every device change and `member-details.ts` redraws), and a panel open on 分析 goes back to 詳細 when it is turned off. Nothing
+is drawn above the composer: the agent page only reads the open conversation's context (`context-reading.ts`, from
+`usage.context`), again when the conversation or its turns change, and hands it to the member panel
+(`ContextReading.current()`; `changed` redraws the panel), whose fourth tab, 分析 (`context-analysis.ts`, wired in
+`member-details.ts`), draws it. Every share is of the app's own limit, not the model's window, so the owner sees where
+the harness folds: `limit` is `threshold_tokens(window)` (worker/context.py: the window less `reply_reserve`, times 0.75,
+or 0.5 from a 512K window), or `backstop_tokens(window)` (the larger of the window less 10K and 95% of it) for a CLI that
+summarizes its own conversation (`compacts_itself`, Claude Code and Codex, R-CONTEXT-08), the window being the one the
+request recorded, else `known_window` (a CLI brain that reports no window, such as Gemini's, reads its model's window in
+the live catalog, 1M for Gemini 4 Neon and a limit of about 520K, then its model family's window), else `DEFAULT_WINDOW`
+(256K, said so as `window_default`). 上下文 has the share in large
+type (past 100% when a request went over, as a CLI turn can, since `should_compact` runs only at a turn's start) and 已用
+used, 上限 limit, the model and the time, one bar on the limit coloured part by part (`--chart-1` to `--chart-8`,
+未細分 in `--text-3`, the free space the track) with a dark mark at the limit when over, then a row per part with its
+tokens and share of the limit, 工具結果 as one part, 剩餘空間 last while under. 對話內容 includes the last reply, so the
+parts add up to used. Under them, where the limit comes from: the window (or the default, said so), the reserve and the
+share, what happens at the limit for the app's own loop (`ContextKeeper.fit` folds the turn's earlier steps and
+shortens old tool results) or a CLI brain (a new session at the next turn), or, for a CLI that summarizes its own
+conversation, one line in place of the share and the reset (`analysis.limitNative`: it summarizes itself near full and
+keeps its session, and the limit is only Raphael's backstop), and for the app's own loop where the
+conversation is summarized (`conversation_limit`, under `memory_threshold_tokens_cap`). 上下文走勢 follows (`history`,
+the last 200 requests): each request's context in `--chart-1`, its cache read in `--chart-3` and the limit dashed, read
+with the same tip as Settings' charts (the context with its share of the limit, the cache read with its share of that
+request). A fold shows as a drop in the context line; a first request after a change of model or effort shows as a
+cache read at 0. Each summary a CLI made itself (`compactions`: the times of this conversation's `context_compacted`
+events since its oldest request in `history`) is a dotted line halfway between the requests around it
+(`.cx-compacted`), counted in one quiet line under the legend (`analysis.compacted`, 整理成摘要 N 次), never a legend
+item, so the tip has no row for it. 這次請求 follows: the cache hit, a bar of the prompt by cache (read, write, one-hour write, new input)
+and each count, all as recorded from the provider's usage.
+The reading counts a routine's and other background work's requests in the conversation too (`job` of the member's own
+loop: `chat`, `task`, `work`, `consult`, `room`), so a member that only runs routines still has a context. After a
+/compact whose event carries a size (R-SLASH-APP-02) and is newer than the last request, `after` holds what it left:
+上下文 draws that (the model, 整理後, the compaction's time, the parts with the carried messages, `analysis.afterNote`
+under them) until the next request; 上下文走勢 and 這次請求 still read the last request.
 
 A window with 10% or less left is said once (R-QUOTA-01).
 Whoever reads it (a CLI turn, a background task or this page), the core tells each provider,
@@ -106,7 +144,7 @@ A spent window with credits to draw (R-QUOTA-02): `usage-credits` is Codex's car
 npm run look -- settings-usage-overview settings-usage-cap settings-usage-analytics settings-usage-analytics-top settings-usage-bar-hover settings-usage-line-hover settings-usage-people-less settings-usage-analytics-empty usage usage-owner usage-credits usage-allowances-chatgpt usage-empty usage-opens-quietly --theme both --width 1120,720,1920x1080
 ```
 
-`settings-usage-overview` checks `usage-overview`: 這個月 says what it counts, the gear stands at the card's top right with
+`settings-usage-overview` checks `usage-overview`: nothing stands above the card and 本月花費 has its small 不包括訂閱花費, the gear stands at the card's top right with
 no words under it, every window has its name over when it resets (left) and what is left (right), and no card is wider than
 the tab. `settings-usage-cap` opens the gear (`usage-cap-open`: the fixture's limit of US$20 opens as 設上限 with 20),
 chooses 不設上限 (`usage-cap-none`: `settings.set` with null, the card says 未設上限 with no bar) and then 設上限 with 30 and
@@ -159,6 +197,10 @@ computer run and the checkpoint are in core/tests/background/test_run_spend.py a
 Calls not under this rule yet are listed in the rule: the safety check, the tool picker, plugin tool planning, the web
 search, the memory fold and reflection, image reading, skill review, computer teaching, dictation cleanup, cloud
 speech-to-text and the learning review. Their rows are written after the call and are not reconciled after a stop.
+On a subscription CLI such a call runs through `subscription_json` (memory/brain.py), whose `CliLoop` counts into a
+`Ledger(store=False)`: the CLI's requests come back summed in the `Completion` (its `usage`, tokens and time) and the
+caller's own row is the only one, under its job (R-SPEND-03); `MemoryBrain` writes that row itself only when it was given
+a ledger (the member template author).
 
 R-SPEND-02: each spend row of a member turn says why its attempt ended (`stop_reason`) and how long it ran from the
 sent mark (`duration_ms`), and a request made again after a cut attempt names that attempt (`retry_of`).
@@ -185,8 +227,10 @@ nothing finer (every Cursor or GitHub Copilot run, an Antigravity run whose step
 spread over that model's message rows by `price_weight` (`brain/meter.py` `PRICE_WEIGHTS`, the same weights
 `usage.by_tool` uses), the rest on its `reconcile` row (`spread`). The Claude driver hands over one `request` event per stream message (`message_start`, `message_delta`,
 `assistant`, keyed by message id, `sidechain` when it carries `parent_tool_use_id`); `cli/loop.py` keeps the largest
-reading of each id and writes it once. The Codex driver adds each update's difference of its running totals to the usage
-event (`request`); the loop writes one row per difference and no turn row. The Antigravity driver does the same with
+reading of each id and writes it once. The Codex driver adds each update's `last` usage (that one request) to the usage
+event (`request`), and the meter still reads the turn from the running total; the loop writes one row per request and no
+turn row. An update before `turn/started` is the one Codex repeats on `thread/resume` (the last request of an earlier
+turn): the driver hands over only its context and window (`_turn_live`). The Antigravity driver does the same with
 the `usage` of each finished `agent_response` step (`input_tokens` is new input only, `cache_read_tokens` the cached part,
 `output_tokens` includes `thinking_tokens`; `meter.antigravity`); its final result is the sum of the steps. The Cursor
 driver hands over the `usage` of its result alone (`inputTokens` new input, `cacheReadTokens`, `cacheWriteTokens`,
@@ -196,6 +240,15 @@ Copilot) hands over the `usage` of its prompt's answer (`inputTokens` new input,
 window. Nothing on screen reads the new fields yet:
 `usage.context` and `usage.by_tool` (`brain/usage.py`) are allowed by the shell (commands.rs
 `usage_is_a_named_read_of_the_main_window_only`) and counted read-only by management, for the screens that will show them.
+Paid and used are kept apart when read (R-SPEND-07, `brain/usage.py`): a row's `billing` (or, for an older row with none,
+`billing_of(model)`: `cli:`, `@chatgpt:` and `@codex:` are subscriptions) decides it. An API row adds its cost to
+`spend.api_usd`; a subscription row adds `plan_equivalent` to `spend.plan_usd`: the `reported_cost_usd` its CLI gave when
+above 0 (Claude Code's), else its tokens at `windows.price_of(model)`, the current catalog price of the same model found
+by id or by its own name (`catalog.named_entry`), weighted as `PRICE_WEIGHTS` (cache reads 0.1, writes 1.25, one-hour writes
+2, output at the output price); a subscription row with tokens and no price counts in `spend.unpriced`. Nothing is
+written back, so a price change moves the equivalent of past rows too. `cost_by` groups by `billing` as well, each member
+carries `plan_usd` beside `cost_usd` (its share and order use both), and `usage.by_tool` adds the equivalent to a
+subscription row's part.
 Not covered: a helper call (safety check, tool picker, tool planning, web search, fold, reflection, image reading, skill
 review, teaching) cut before its answer still leaves no row, as R-SPEND-01 says; the Claude make-up is estimated from what
 Raphael sent and the session's earlier size, and the CLI's own system prompt and tools land in `harness`. The tests are the

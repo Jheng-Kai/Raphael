@@ -72,7 +72,8 @@ class Codex(Brain):
             image_paths.append(str(path.resolve()))
             image_labels.append(image.label + ":" if isinstance(image, Frame) else None)
         async for event in driver._rpc(launch.user, launch.system, launch.endpoint, launch.token, launch.session, launch.permission,
-                                       image_paths, fresh_context=launch.fresh_context, image_labels=image_labels):
+                                       image_paths, fresh_context=launch.fresh_context, image_labels=image_labels,
+                                       compact=launch.compact):
             yield Event("session", SESSION_PREFIX + event.text) if event.kind == "session" else event
 
     async def stop(self, driver):

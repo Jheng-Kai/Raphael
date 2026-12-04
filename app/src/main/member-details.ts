@@ -21,8 +21,15 @@ import { tabs } from './ui';
 import { describeError } from "./format";
 import { askInChat, askPending, onAskPending } from "./chat-ask";
 import { type Messaging, type MessagingKind, chatChannelsHTML, createMemberChannel, createRaphaelChannel } from "./messaging";
+import { contextAnalysisHTML, contextWaitHTML } from "./context-analysis";
+import { bindUsageReadings } from "./usage-analysis";
+import { modelDisplayName } from "./model-picker";
+import { knownCatalog } from "./brain-lists";
+import type { ContextRequest } from "./usage-analytics-types";
 
-export type DetailsTab = "details" | "library" | "computer";
+export type DetailsTab = "details" | "library" | "computer" | "analysis";
+const TAB_WORDS = { details: "members.panelTab.details", library: "members.panelTab.library", computer: "members.panelTab.computer", analysis: "analysis.tab" } as const;
+const detailsTabs = (analysis: boolean): DetailsTab[] => ["details", "library", "computer", ...(analysis ? ["analysis" as const] : [])];
 
 export interface DetailsHost {
   app: AppContext;
@@ -34,6 +41,7 @@ export interface DetailsHost {
   openSettings?(): void;
   openTurn?(member: number, conversation: number | undefined, turn: number): void;
   openPage?(page: { id: string; title: string; conversation?: number; turn: number }): void;
+  context?(): ContextRequest | null | undefined;
 }
 
 export interface DetailsPanel {
@@ -46,6 +54,7 @@ export interface DetailsPanel {
   refreshResources(): void;
   refreshChannels(): void;
   refreshWork(cause: 'task' | 'turn'): void;
+  refreshContext(): void;
 }
 
 export function createDetails(host: DetailsHost): DetailsPanel {
@@ -63,6 +72,9 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   let drawn = "";
 
   let tab: DetailsTab = "details";
+  const shownTabs = (): DetailsTab[] => detailsTabs(host.app.device().detailed_analysis === true);
+  let readingsBound = false;
+  window.addEventListener("raphael:device", () => draw());
   let work: PanelWork | null = null, workFailed = false, workEpoch = 0;
   let libraryFilter: LibraryFilter = "all";
   async function loadWork(fromEvent = false): Promise<void> {
@@ -87,7 +99,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     tab = page; draw();
     if (changed) el.querySelector<HTMLElement>(".mb-det-scroll")!.scrollTop = 0;
     el.dispatchEvent(new CustomEvent('member-panel-tab', {bubbles:true}));
-    if (page !== 'computer') void loadWork();
+    if (page !== 'computer' && page !== 'analysis') void loadWork();
   }
   let routines: Routine[] | "loading" | "failed" = "loading";
   let routineLoads = 0;
@@ -134,11 +146,15 @@ export function createDetails(host: DetailsHost): DetailsPanel {
 
   function draw(): void {
     if (el.hidden) return;
+    const pages = shownTabs();
+    if (!pages.includes(tab)) tab = "details";
     const member = host.member();
     const sameMember = drawnFor === member.id;
     const focused = document.activeElement as HTMLElement | null;
     const face = faceHTML(member, 64).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
-    const signature = JSON.stringify([stableMember(member), face, host.list()?.groups, routines, work, workFailed, tab, libraryFilter, getLocale(),
+    const reading = tab === "analysis" ? host.context?.() : null;
+    const signature = JSON.stringify([stableMember(member), face, host.list()?.groups, routines, work, workFailed, tab, pages, libraryFilter, getLocale(),
+      tab === "analysis" ? reading ?? String(reading) : null,
       tab === "details" ? channelViews(member.id).map(([kind, view]) => [kind, { ...view, token: "" }]) : null,
       (["setup-telegram", "setup-slack", "setup-discord"] as const).map((intent) => askPending(member.id, intent))]);
     if (drawn === signature) return;
@@ -156,7 +172,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     who.hidden = false;
     tabBar.hidden = false;
     body.hidden = tab === 'computer';
-    patchHTML(tabBar, tabs(['details', 'library', 'computer'].map(id => ({id, label:t(({details:'members.panelTab.details', library:'members.panelTab.library', computer:'members.panelTab.computer'} as const)[id as DetailsTab]), attrs:` id="member-tab-${id}" data-det="tab" data-tab="${id}" aria-controls="${id === 'computer' ? 'member-computer-panel' : 'member-panel-body'}" tabindex="${tab === id ? 0 : -1}"`})), tab, {kind:'nav', plain:true, label:t('members.panel')}));
+    patchHTML(tabBar, tabs(pages.map(id => ({id, label:t(TAB_WORDS[id]), attrs:` id="member-tab-${id}" data-det="tab" data-tab="${id}" aria-controls="${id === 'computer' ? 'member-computer-panel' : 'member-panel-body'}" tabindex="${tab === id ? 0 : -1}"`})), tab, {kind:'nav', plain:true, label:t('members.panel')}));
     body.setAttribute('aria-labelledby', `member-tab-${tab}`);
     if (tab === "details") {
       if (!body.querySelector('.mb-panel-routines')) {
@@ -167,6 +183,9 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       if (suggest) patchHTML(suggest, suggestHTML());
     } else if (tab === 'library') {
       patchHTML(body, panelLibraryHTML(work, workFailed, Date.now(), libraryFilter)); libraryMedia.sync();
+    } else if (tab === 'analysis') {
+      if (!readingsBound) { bindUsageReadings(el); readingsBound = true; }
+      patchHTML(body, reading ? contextAnalysisHTML(reading, { model: ref => modelDisplayName(knownCatalog(), ref) }) : contextWaitHTML(reading));
     } else {
       patchHTML(body, '');
     }
@@ -225,7 +244,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
         openMemberAvatarMenu(act, member, host.update);
         break;
       case "tab":
-        if (['details', 'library', 'computer'].includes(act.dataset.tab!)) select(act.dataset.tab as DetailsTab);
+        if ((shownTabs() as string[]).includes(act.dataset.tab!)) select(act.dataset.tab as DetailsTab);
         break;
       case "routine-open": {
         const routine = Array.isArray(routines) ? routines.find(row => row.id === Number(act.dataset.id)) : undefined;
@@ -250,9 +269,9 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     const target = e.target as HTMLElement;
     if (tabBar.contains(target) && target.matches('[role="tab"]') && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
       e.preventDefault(); e.stopPropagation();
-      const pages = ['details','library','computer'] as const;
+      const pages = shownTabs();
       const at = pages.indexOf(tab);
-      select(pages[e.key === 'Home' ? 0 : e.key === 'End' ? 2 : (at + (e.key === 'ArrowRight' ? 1 : 2)) % 3]);
+      select(pages[e.key === 'Home' ? 0 : e.key === 'End' ? pages.length - 1 : (at + (e.key === 'ArrowRight' ? 1 : pages.length - 1)) % pages.length]);
       tabBar.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
     }
   });
@@ -266,6 +285,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     refreshChannels() { if (!el.hidden && tab === "details") for (const channel of Object.values(channelsOf(host.member().id))) void channel.load(); },
     refreshResources() { if (tab === 'details' || tab === 'library') void loadWork(true); },
     refreshWork(cause) { if (!el.hidden && (tab === 'library' || (cause === 'task' && tab === 'details'))) scheduleWork(); },
+    refreshContext() { if (!el.hidden && tab === 'analysis') draw(); },
     showMember(keepTab) {
       if (!keepTab) tab = "details";
       for (const channel of Object.values(channelsOf(host.member().id))) { channel.reset(); void channel.load(); }

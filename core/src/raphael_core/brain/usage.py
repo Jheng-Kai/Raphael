@@ -4,9 +4,28 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..protocol import invalid_params
-from .meter import PRICE_WEIGHTS
+from ..worker.context import (DEFAULT_WINDOW, LARGE_WINDOW, SHARE_OF_LARGE_WINDOW, SHARE_OF_WINDOW, backstop_tokens,
+                              reply_reserve, threshold_tokens)
+from .meter import PRICE_WEIGHTS, billing_of
+from .model_ref import compacts_itself
+from .settings import DEFAULTS
 
 from .spend import _day_start_ms
+from .windows import known_window, price_of
+
+CONTEXT_HISTORY = 200
+_PER_MTOK = 1_000_000
+
+
+def plan_equivalent(price, prompt, output, read, written, written_long, reported):
+    if reported and reported > 0:
+        return reported
+    if price is None or price.input_per_mtok is None or price.output_per_mtok is None:
+        return None
+    cached = {"cache_read": read, "cache_write": written, "cache_write_long": written_long}
+    weighted = max(0, prompt - read - written - written_long) + sum(
+        max(0, count) * PRICE_WEIGHTS[key] for key, count in cached.items())
+    return (price.input_per_mtok * weighted + price.output_per_mtok * max(0, output)) / _PER_MTOK
 
 
 def grouped(rows, days, labels=None):
@@ -58,6 +77,29 @@ def _parts(makeup):
             yield part, None, value
 
 
+def _event(text):
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _after(compaction, prompt, makeup):
+    at, event = compaction
+    if makeup is None:
+        return None
+    talk = sum(count for part, _, count in _parts(makeup) if part in ("messages", "tool_results"))
+    fixed = max(0, prompt - talk)
+    if type(event.get("tokens")) is int:
+        used = event["tokens"]
+    elif type(event.get("messages")) is int:
+        used = fixed + event["messages"]
+    else:
+        return None
+    return {"at_ms": at, "used": used, "makeup": {**makeup, "messages": max(0, used - fixed), "tool_results": {}}}
+
+
 def _makeup(text):
     try:
         value = json.loads(text) if text else None
@@ -67,25 +109,49 @@ def _makeup(text):
 
 
 class UsageAnalytics:
-    def __init__(self, conn, now_ms, tz=None, providers=None):
-        self.conn, self.now_ms, self.tz, self.providers = conn, now_ms, tz, providers
+    def __init__(self, conn, now_ms, tz=None, providers=None, settings=None):
+        self.conn, self.now_ms, self.tz, self.providers, self.settings = conn, now_ms, tz, providers, settings
 
     async def context(self, params):
         conversation = params.get("conversation_id")
         if type(conversation) is not int or conversation <= 0:
             raise invalid_params("conversation_id must be a positive integer")
-        row = self.conn.execute(
+        rows = self.conn.execute(
             "SELECT created_at_ms,model,turn_id,prompt_tokens,completion_tokens,cache_read_tokens,cache_write_tokens,"
             "cache_write_long_tokens,reasoning_tokens,context_window,makeup FROM spend"
-            " WHERE conversation_id=? AND purpose='agent' AND job='chat' AND grain='request' AND estimated=0"
-            " AND prompt_tokens>0 ORDER BY created_at_ms DESC, id DESC LIMIT 1", (conversation,)).fetchone()
-        if row is None:
+            " WHERE conversation_id=? AND purpose='agent' AND job IN ('chat','task','work','consult','room')"
+            " AND grain='request' AND estimated=0"
+            " AND prompt_tokens>0 ORDER BY created_at_ms DESC, id DESC LIMIT ?", (conversation, CONTEXT_HISTORY)).fetchall()
+        if not rows:
             return {"conversation_id": conversation, "request": None}
-        at, model, turn, prompt, output, read, written, written_long, reasoning, window, makeup = row
+        from ..agent.public_events import CONTEXT_COMPACTED
+        at, model, turn, prompt, output, read, written, written_long, reasoning, window, makeup = rows[0]
+        known = window or known_window(model)
+        size, own = known or DEFAULT_WINDOW, compacts_itself(model)
+        cap = 0 if (model or "").startswith("cli:") else (
+            self.settings.get("memory_threshold_tokens_cap") if self.settings is not None
+            else DEFAULTS["memory_threshold_tokens_cap"])
+        limit = backstop_tokens(size) if own else threshold_tokens(size)
+        conversation_limit = threshold_tokens(size, cap)
+        events = [(found, _event(text)) for found, text in self.conn.execute(
+            "SELECT m.at_ms, m.text FROM agent_messages m JOIN agent_turns t ON t.id = m.turn_id"
+            " WHERE t.conversation_id=? AND m.kind='event' AND m.text LIKE ? AND m.at_ms >= ? ORDER BY m.at_ms",
+            (conversation, f'%"{CONTEXT_COMPACTED}"%', rows[-1][0]))]
+        events = [(found, event) for found, event in events
+                  if event.get("type") == CONTEXT_COMPACTED and event.get("nothing") is not True]
+        compactions = [found for found, _ in events]
+        parts = _makeup(makeup)
         return {"conversation_id": conversation, "request": {
-            "at_ms": at, "model": model, "turn_id": turn, "prompt": prompt, "used": prompt + output, "window": window,
+            "at_ms": at, "model": model, "turn_id": turn, "prompt": prompt, "used": prompt + output,
+            "window": size, "window_default": not known, "reply_reserve": reply_reserve(size),
+            "limit_share": SHARE_OF_LARGE_WINDOW if size >= LARGE_WINDOW else SHARE_OF_WINDOW, "limit": limit,
+            "conversation_limit": conversation_limit if conversation_limit < limit and cap else None,
+            "compacts_itself": own, "compactions": compactions,
             "input": prompt - read - written - written_long, "cache_read": read, "cache_write": written,
-            "cache_write_long": written_long, "output": output, "reasoning": reasoning, "makeup": _makeup(makeup)}}
+            "cache_write_long": written_long, "output": output, "reasoning": reasoning, "makeup": parts,
+            "after": _after(events[-1], prompt, parts) if events and events[-1][0] > at else None,
+            "history": [{"at_ms": row[0], "turn_id": row[2], "used": row[3] + row[4], "cache_read": row[5]}
+                        for row in reversed(rows)]}}
 
     async def by_tool(self, params):
         zone, now, today, days, bounds = self._period(params)
@@ -98,10 +164,18 @@ class UsageAnalytics:
             entry["cost_usd"] += cost
             entry["reported_cost_usd"] += reported
 
-        for (prompt, output, read, written, written_long, cost, reported, makeup) in self.conn.execute(
+        first = self.conn.execute("SELECT MIN(created_at_ms) FROM spend WHERE makeup IS NOT NULL AND makeup != ''").fetchone()[0]
+        since = first if first is not None and first > bounds[0] else None
+        prices = {}
+        for (prompt, output, read, written, written_long, cost, reported, makeup, model, billing) in self.conn.execute(
             "SELECT prompt_tokens,completion_tokens,cache_read_tokens,cache_write_tokens,cache_write_long_tokens,"
-            "cost_usd,reported_cost_usd,makeup FROM spend WHERE created_at_ms >= ? AND created_at_ms < ?", bounds,
+            "cost_usd,reported_cost_usd,makeup,model,billing FROM spend WHERE created_at_ms >= ? AND created_at_ms < ?",
+            (bounds[1], bounds[1]) if first is None else (max(bounds[0], first), bounds[1]),
         ):
+            if (billing or billing_of(model)) == "subscription":
+                if model not in prices:
+                    prices[model] = price_of(model)
+                cost += plan_equivalent(prices[model], prompt, output, read, written, written_long, reported) or 0.0
             tokens = {key: max(0, count) for key, count in (
                 ("input", prompt - read - written - written_long), ("cache_read", read), ("cache_write", written),
                 ("cache_write_long", written_long), ("output", output))}
@@ -124,7 +198,7 @@ class UsageAnalytics:
             for part, name, count in parts:
                 take(part, name, count, cost * share * count / counted, reported * share * count / counted)
         return {"range": params["range"], "start_day": days[0], "end_day": days[-1],
-                "tz": str(zone or now.astimezone().tzinfo), "today_day": today.isoformat(),
+                "tz": str(zone or now.astimezone().tzinfo), "today_day": today.isoformat(), "since_ms": since,
                 "parts": sorted(spent.values(), key=lambda entry: (-entry["cost_usd"], -entry["tokens"], entry["part"],
                                                                   entry["name"] or ""))}
 
@@ -171,7 +245,8 @@ class UsageAnalytics:
             return instant.astimezone(zone).date().isoformat()
 
         costs = list(self.conn.execute(
-            "SELECT created_at_ms,purpose,model,cost_usd FROM spend"
+            "SELECT created_at_ms,purpose,model,cost_usd,billing,member_id,prompt_tokens,completion_tokens,"
+            "cache_read_tokens,cache_write_tokens,cache_write_long_tokens,reported_cost_usd FROM spend"
             " WHERE created_at_ms >= ? AND created_at_ms < ?", bounds))
         provider_labels = {"openrouter": "OpenRouter", "unknown": "unknown"}
         def provider(model):
@@ -185,10 +260,26 @@ class UsageAnalytics:
                     pass
             return pid
 
-        cost_rows = {key: [] for key in ("purpose", "model", "provider")}
-        for at, purpose, model, cost in costs:
+        cost_rows = {key: [] for key in ("purpose", "model", "provider", "billing")}
+        spent = {"api_usd": 0.0, "plan_usd": 0.0, "unpriced": 0}
+        plan_of = defaultdict(float)
+        prices = {}
+        for at, purpose, model, cost, billing, member, *tokens in costs:
+            billing = billing or billing_of(model) or "api"
+            spent["api_usd"] += cost
+            if billing == "subscription":
+                if model not in prices:
+                    prices[model] = price_of(model)
+                plan = plan_equivalent(prices[model], *tokens)
+                if plan is None:
+                    spent["unpriced"] += tokens[0] + tokens[1] > 0
+                else:
+                    spent["plan_usd"] += plan
+                    plan_of[member] += plan
+                    cost += plan
             model = model.partition("?effort=")[0] if model else model
-            for key, value in (("purpose", purpose), ("model", model), ("provider", provider(model))):
+            for key, value in (("purpose", purpose), ("model", model), ("provider", provider(model)),
+                               ("billing", billing)):
                 cost_rows[key].append((day(at), value or "unknown", cost))
         turns = list(self.conn.execute(
             "SELECT member_id,model,source,cost_usd,created_at_ms FROM agent_turns"
@@ -209,9 +300,11 @@ class UsageAnalytics:
             entry = member["models"].setdefault(model or "unknown", {"model": model or "unknown", "turns": 0, "cost_usd": 0})
             entry["turns"] += 1
             entry["cost_usd"] += cost
-        member_total = sum(m["cost_usd"] for m in members.values())
         for member in members.values():
-            member["share"] = member["cost_usd"] / member_total if member_total else 0
+            member["plan_usd"] = plan_of.get(member["id"], 0.0)
+        member_total = sum(m["cost_usd"] + m["plan_usd"] for m in members.values())
+        for member in members.values():
+            member["share"] = (member["cost_usd"] + member["plan_usd"]) / member_total if member_total else 0
             member["models"] = sorted(member["models"].values(), key=lambda m: (-m["cost_usd"], -m["turns"], m["model"]))
             for model in member["models"]:
                 if not model["cost_usd"] and model["model"].startswith(("cli:", "@chatgpt:", "@codex:")):
@@ -243,7 +336,9 @@ class UsageAnalytics:
             "days": days, "tz": str(zone or now.astimezone().tzinfo), "today_day": today.isoformat(),
             "cost_by": {key: grouped(rows, days, provider_labels if key == "provider" else None)
                         for key, rows in cost_rows.items()},
-            "members": sorted(members.values(), key=lambda m: (m["id"] != 0, -m["cost_usd"], -m["turns"], m["id"])),
+            "spend": spent,
+            "members": sorted(members.values(), key=lambda m: (m["id"] != 0, -m["cost_usd"] - m["plan_usd"], -m["turns"],
+                                                               m["id"])),
             "tools": grouped(calls, days, tool_labels),
             "messages_by": {key: grouped([(day(at), ((model or "").partition("?effort=")[0] if key == "model" else source) or "unknown", 1)
                                           for _, model, source, _, at in turns], days)

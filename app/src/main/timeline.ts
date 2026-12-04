@@ -756,6 +756,7 @@ function meetingEvent(text: string): { room_id: number; name: string } | null {
 const plainLine = (text: string): string => plainReplies([text])[0];
 
 export function latestProgress(turn: AgentTurn): string | undefined {
+  if (turn.route === "compact") return t("work.compacting");
   const action = liveAction(turn);
   if (action) return composioText(action, composioAction(turn));
   const text = newestMatch(turnMessageOrder(turn), m => m.kind === "progress")?.text;
@@ -931,18 +932,19 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
   const groups: { kind: string; lines: string[]; names: Map<string, {name: string; face: string}>; seq: number }[] = [];
   for (const message of turnMessageOrder(turn)) {
     if (message.kind !== "event") { groups.push({kind: "break", lines: [], names: new Map(), seq: message.seq}); continue; }
-    let event: {type?: string; action?: string; id?: number; name?: string; date?: string; member_id?: number} = {};
+    let event: {type?: string; action?: string; id?: number; name?: string; date?: string; member_id?: number; nothing?: boolean} = {};
     try { event = JSON.parse(message.text); } catch { }
     if (event?.type === "action" || event?.type === "skill_unavailable") continue;
     if (plainLine(message.text) === plainLine(turn.text) || turn.messages?.some(reply => reply.kind === "reply" && plainLine(reply.text) === plainLine(message.text))) continue;
     const known = ["routine", "calendar"].includes(event?.type ?? "") && ["created", "updated", "deleted"].includes(event?.action ?? "") && typeof event.name === "string" && Number.isSafeInteger(event.id) && event.id! > 0;
     const meeting = meetingEvent(message.text), skill = learnedSkillEvent(message.text), job = jobSetEvent(message.text), renamed = renamedEvent(message.text);
-    const woke = computerWokeEvent(message.text);
-    if ((!!meeting || !!skill || !!job || !!renamed || !!woke) !== conversation) continue;
-    if (conversation && (!!job || !!renamed || !!woke) !== (place === "inline")) continue;
-    if (renamed || woke) {
-      const line = `<div class="conversation-event-line timeline-event" data-timeline-event="${turn.id}:${message.seq}"><p class="bot-renamed" role="status"${woke ? " data-computer-woke" : ""}>${esc(renamed?.words ?? woke ?? "")}</p></div>`;
-      groups.push({kind: `${renamed ? "renamed" : "woke"}:${message.seq}`, lines: [line], names: new Map(), seq: message.seq});
+    const woke = computerWokeEvent(message.text), compacted = event?.type === "context_compacted";
+    if ((!!meeting || !!skill || !!job || !!renamed || !!woke || compacted) !== conversation) continue;
+    if (conversation && (!!job || !!renamed || !!woke || compacted) !== (place === "inline")) continue;
+    if (renamed || woke || compacted) {
+      const mark = woke ? " data-computer-woke" : compacted ? " data-context-compacted" : "";
+      const line = `<div class="conversation-event-line timeline-event" data-timeline-event="${turn.id}:${message.seq}"><p class="bot-renamed" role="status"${mark}>${esc(compacted ? t(event.nothing === true ? "event.compactNothing" : "event.compacted") : renamed?.words ?? woke ?? "")}</p></div>`;
+      groups.push({kind: `${renamed ? "renamed" : woke ? "woke" : "compacted"}:${message.seq}`, lines: [line], names: new Map(), seq: message.seq});
       continue;
     }
     const kind = known ? `${event.type}.${event.action}` : meeting ? "meeting" : skill ? "skill" : job ? "job" : `notice:${plainLine(message.text)}`;

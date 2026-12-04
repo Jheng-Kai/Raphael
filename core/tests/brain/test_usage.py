@@ -134,6 +134,38 @@ async def test_members_turn_counts_sources_and_models_without_double_counting_co
     assert "private" not in str(result)
 
 
+async def test_spend_keeps_api_paid_apart_from_the_subscription_equivalent_and_counts_what_has_no_price(conn):
+    from raphael_core.brain.catalog import LLM, CatalogEntry, ModelPrice
+    from raphael_core.brain.windows import use_catalog
+
+    use_catalog(lambda: [CatalogEntry(id="openai/gpt-6.1-sol", kind=LLM, name="Sol", provider="OpenAI",
+                                      price=ModelPrice(input_per_mtok=2.0, output_per_mtok=10.0), variable_price=False,
+                                      context_length=1_050_000, created_at_ms=None, capabilities=frozenset())])
+    conn.execute("INSERT INTO members (id,name,role,position,created_at_ms) VALUES (1,'Ada','Writer',0,?)", (NOW,))
+    turn(conn, 1, "cli:codex:gpt-6.1-sol?effort=high", cost=0)
+    turn(conn, 0, "vendor/model", cost=0.5)
+
+    def row(model, cost, prompt, output, read=0, reported=None, member=1, billing=None):
+        conn.execute("INSERT INTO spend (created_at_ms,purpose,model,cost_usd,prompt_tokens,completion_tokens,"
+                     "cache_read_tokens,reported_cost_usd,member_id,billing) VALUES (?,'agent',?,?,?,?,?,?,?,?)",
+                     (NOW, model, cost, prompt, output, read, reported, member, billing))
+
+    row("vendor/model", 0.5, 1000, 10, member=0, billing="api")
+    row("cli:codex:gpt-6.1-sol?effort=high", 0, 1_000_000, 100_000, read=500_000)
+    row("cli:claude:opus", 0, 9000, 300, reported=0.75, billing="subscription")
+    row("cli:cursor:mystery", 0, 4000, 20)
+    row("cli:cursor:mystery", 0, 0, 0)
+    result = await router_for(conn).call("usage.analytics", {"range": "7d"})
+    assert result["spend"] == pytest.approx({"api_usd": 0.5, "plan_usd": 2.85, "unpriced": 1})
+    assert {s["key"]: s["total"] for s in result["cost_by"]["billing"]["series"]} == pytest.approx(
+        {"api": 0.5, "subscription": 2.85})
+    assert result["cost_by"]["purpose"]["total"] == pytest.approx(3.35)
+    raphael, ada = result["members"]
+    assert (raphael["cost_usd"], raphael["plan_usd"]) == (0.5, 0)
+    assert (ada["cost_usd"], ada["plan_usd"]) == (0, pytest.approx(2.85))
+    assert ada["share"] == pytest.approx(2.85 / 3.35)
+
+
 async def test_tools_count_real_steps_by_own_day_exclude_models_and_keep_connection_names(conn):
     tid = turn(conn)
     task = conn.execute("INSERT INTO worker_tasks (created_at_ms,state,session_id,language,text)"

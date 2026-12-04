@@ -1,11 +1,13 @@
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
 
 from raphael_core.agent.cli.context import (OWNER_WORDS_TOKENS, context_tokens, fresh_user, line_hashes, resumed_user,
                                             section_delta, should_compact)
-from raphael_core.brain.windows import DEFAULT_WINDOW, effective_window, fresh_budget, threshold_tokens
+from raphael_core.agent.public_events import COMPACTED_EVENT
+from raphael_core.brain.windows import DEFAULT_WINDOW, backstop_tokens, effective_window, fresh_budget, threshold_tokens
 from raphael_core.memory.compression import FRESH_CONTEXT_CHARS
 from raphael_core.memory.terms import estimate_tokens
 from raphael_core.agent.cli.discovery import CliBrains
@@ -47,7 +49,7 @@ def test_fresh_context_keeps_question_and_file_names_before_a_12k_tail():
     files = [SimpleNamespace(name="outline.pdf", mime="application/pdf"),
              SimpleNamespace(name="diagram.png", mime="image/png")]
     prompt = fresh_user(owner, files, ["Use the second version."], RECOVER, "Saved receipt 17.",
-        turns=[(1, "Old context. " * 20_000), (2, "Most recent context.")],
+        turns=[(1, "Old context. " * 60_000), (2, "Most recent context.")],
         sections={"Memory": "tail" * 3000})
     assert prompt.startswith(f"<question>\n{owner}\n</question>")
     assert all(text in prompt for text in ("outline.pdf", "diagram.png", "Use the second version.",
@@ -265,8 +267,9 @@ async def test_sixty_native_turns_submit_flat_deltas_and_fresh_gets_full_context
     assert "Earlier question 00" in calls[-1]["user"] and "Earlier question 58" in calls[-1]["user"]
 
 
-@pytest.mark.parametrize("brain", ["claude", "codex", "gemini"])
-async def test_measured_near_limit_compacts_before_starting_provider(monkeypatch, tmp_path, brain):
+@pytest.mark.parametrize("brain", ["claude", "codex", "gemini", "cursor", "copilot"])
+@pytest.mark.parametrize("tokens", [7800, 9600])
+async def test_measured_near_limit_compacts_before_starting_provider(monkeypatch, tmp_path, brain, tokens):
     async def play(loop, attempt):
         yield Event("session", "new-session")
         yield Event("final", "Done.")
@@ -275,11 +278,65 @@ async def test_measured_near_limit_compacts_before_starting_provider(monkeypatch
         resume_user="<question>Keep this request.</question>", context_turns=[(4, "Most recent task.")], turn_id=5)
     sessions = rig.loop.sessions
     sessions.put(5, rig.loop.model, "full-session", 7)
-    sessions.put_context(5, rig.loop.model, "full-session", {"turn": 4, "tokens": 7800, "window": 10000}, 7)
+    sessions.put_context(5, rig.loop.model, "full-session", {"turn": 4, "tokens": tokens, "window": 10000}, 7)
     await rig.loop.run()
-    assert len(rig.calls) == 1 and rig.calls[0]["session"] is None
-    assert "Keep this request." in rig.calls[0]["user"] and "Most recent task." in rig.calls[0]["user"]
-    assert sessions.get_context(5, rig.loop.model, "new-session", 7)["window"] == 10000
+    kept = brain in ("claude", "codex") and tokens < backstop_tokens(10000)
+    assert len(rig.calls) == 1 and rig.calls[0]["session"] == ("full-session" if kept else None)
+    assert rig.events == ([] if kept else [COMPACTED_EVENT])
+    if not kept:
+        assert "Keep this request." in rig.calls[0]["user"] and "Most recent task." in rig.calls[0]["user"]
+        assert sessions.get_context(5, rig.loop.model, "new-session", 7)["window"] == 10000
+
+
+@pytest.mark.parametrize("brain", ["claude", "codex"])
+async def test_a_cli_that_summarizes_its_own_conversation_leaves_one_line_and_keeps_its_session(monkeypatch, tmp_path, brain):
+    async def play(loop, attempt):
+        yield Event("session", "same-session")
+        yield Event("compacted", data={"trigger": "auto", "pre_tokens": 180_000})
+        yield Event("final", "Done.")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, brain=brain, owner_text="Keep going.", turn_id=5)
+    assert (await rig.loop.run()).final == "Done."
+    assert rig.events == [COMPACTED_EVENT] and rig.loop._session == "same-session"
+
+
+async def test_each_driver_reads_the_summary_its_cli_made_and_not_a_sub_agents(tmp_path):
+    claude = Driver("claude", ["fake"])
+    packets = iter([{"type": "system", "subtype": "compact_boundary", "session_id": "s", "parent_tool_use_id": "tool-1",
+                     "compact_metadata": {"trigger": "auto", "pre_tokens": 90_000}},
+                    {"type": "system", "subtype": "compact_boundary", "session_id": "s",
+                     "compact_metadata": {"trigger": "auto", "pre_tokens": 180_000}},
+                    {"type": "result", "subtype": "success", "result": "Done.", "session_id": "s"}])
+
+    async def read():
+        return next(packets)
+
+    claude._read = read
+    seen = []
+    async for event in claude._claude():
+        seen.append(event)
+        if event.kind == "final":
+            break
+    assert [event.data for event in seen if event.kind == "compacted"] == [{"trigger": "auto", "pre_tokens": 180_000}]
+
+    script = tmp_path / "codex.py"
+    script.write_text("""import json, sys
+def send(value): print(json.dumps(value), flush=True)
+for line in sys.stdin:
+    packet = json.loads(line)
+    if packet.get('method') == 'initialize': send({'id': packet['id'], 'result': {}})
+    elif packet.get('method') in ('thread/start', 'thread/resume'): send({'id': packet['id'], 'result': {'thread': {'id': 'kept'}}})
+    elif packet.get('method') == 'turn/start':
+        send({'method': 'turn/started', 'params': {'turn': {'id': 't'}}})
+        send({'method': 'item/started', 'params': {'item': {'type': 'contextCompaction', 'id': 'c'}}})
+        send({'method': 'item/completed', 'params': {'item': {'type': 'contextCompaction', 'id': 'c'}}})
+        send({'method': 'item/completed', 'params': {'item': {'type': 'agentMessage', 'text': 'Finished'}}})
+        send({'method': 'turn/completed', 'params': {'turn': {'status': 'completed'}}})
+        break
+""", encoding="utf-8")
+    events = [event async for event in Driver("codex", [sys.executable, str(script)]).run(
+        user="Count", system="Fake", endpoint="http://127.0.0.1:1/mcp", token="fake", permission=None)]
+    assert [event.kind for event in events].count("compacted") == 1
 
 
 def test_the_cli_reset_counts_tokens_not_bytes():
@@ -306,7 +363,7 @@ async def test_an_over_budget_continuation_starts_afresh_with_the_owners_answer_
 
     rig = recovery_rig(monkeypatch, tmp_path, play, brain=brain, owner_text="Arrange a visit.", tool_conversation=earlier)
     assert "Previous tool conversation" in rig.loop.user and "Wednesday after lunch" in rig.loop.user
-    rig.loop.user += "z" * 400_000
+    rig.loop.user += "z" * 1_100_000
     assert (await rig.loop.run()).final == "Tuesday confirmed."
     [call] = rig.calls
     assert call["session"] is None and len(call["user"]) <= FRESH_CONTEXT_CHARS
@@ -319,10 +376,10 @@ async def test_a_fresh_session_keeps_a_long_request_the_summary_and_memory_insid
         yield Event("final", "Done.")
 
     request = "Q" + "y" * 30_000
-    turns = [(number, f"[turn {number}] " + "t" * 6_000) for number in range(1, 41)]
+    turns = [(number, f"[turn {number}] " + "t" * 12_000) for number in range(1, 41)]
     rig = recovery_rig(monkeypatch, tmp_path, play, brain="claude", owner_text=request, context_turns=turns,
                        context_summary="SUMMARY of the earlier talk", context_sections={"Memory": "MEMORY SNAPSHOT"})
-    rig.loop.user = rig.loop.user + "z" * 400_000
+    rig.loop.user = rig.loop.user + "z" * 1_100_000
     result = await rig.loop.run()
     [call] = rig.calls
     assert result.final == "Done." and not rig.loop.failure and call["session"] is None
@@ -359,7 +416,7 @@ async def test_the_window_a_cli_reported_sizes_its_next_loop(monkeypatch, tmp_pa
     monkeypatch.setattr("raphael_core.agent.cli.loop.Driver", FakeDriver)
     brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": ["fake"]})
     monkeypatch.setattr(brains, "available", lambda *args, **kwargs: True)
-    long = "<question>Request</question>" + "z" * 400_000
+    long = "<question>Request</question>" + "z" * 1_100_000
 
     async def submitted(model):
         loop = CliLoop(brains=brains, sessions=RoomCliSessions(), member_id=5, conversation_id=7, model=model,

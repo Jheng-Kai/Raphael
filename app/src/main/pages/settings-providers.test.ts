@@ -49,6 +49,7 @@ const closeSettings = vi.fn(() => { page.hide(); page.el.hidden = true; });
 const go = vi.fn((id: string, pane: SettingsPane) => {
   if (id === "settings") { page.el.hidden = false; void page.show(pane); }
 });
+const setDevice = vi.fn();
 async function mount(open: SettingsPane = "models") {
   create();
   await page.show(open); await flush();
@@ -57,7 +58,7 @@ function create() {
   page = createSettings({
     device: () => ({ dictation_keys: ["AltRight"], agent_keys: ["AltRight+Space"], ui_language: "en", dictation_mode: "hold", microphone: null }),
     onEvent: (handler: (event: MainEvent) => void) => { listeners.add(handler); return () => { listeners.delete(handler); }; },
-    refreshDevice: async () => {}, undo: { begin: vi.fn() },
+    refreshDevice: async () => {}, setDevice, undo: { begin: vi.fn() },
     go, closeSettings, cleared: new Cleared(),
   } as unknown as AppContext);
   document.body.append(page.el); page.el.hidden = false;
@@ -272,7 +273,6 @@ test("快速提問 picks its effort inside the model list, as the answer model d
 
 beforeEach(() => {
   vi.restoreAllMocks(); vi.resetAllMocks(); listeners.clear(); setLocale("en");
-  vi.stubEnv("TAURI_ENV_DEBUG", "true");
   closeSettings.mockImplementation(() => { page.hide(); page.el.hidden = true; });
   go.mockImplementation((id, pane) => { if (id === "settings") { page.el.hidden = false; void page.show(pane); } });
   api.integrationsCatalog.mockRejectedValue(new Error("offline"));
@@ -297,7 +297,7 @@ beforeEach(() => {
   api.membersList.mockRejectedValue(new Error("offline"));
   api.settingsSet.mockImplementation(async (key: string, value: string) => ({ settings: { stt_engine: "cloud", [key]: value } }));
 });
-afterEach(() => { clearLayerForward(); page?.hide(); document.body.innerHTML = ""; setLocale("zh-TW"); vi.unstubAllEnvs(); });
+afterEach(() => { clearLayerForward(); page?.hide(); document.body.innerHTML = ""; setLocale("zh-TW"); });
 
 const DAYS = ["2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21"];
 const series = (key: string, values: number[], share: number, label = key) => ({ key, label, values, total: values.reduce((a, b) => a + b, 0), share });
@@ -307,9 +307,11 @@ const ANALYTICS = {
     purpose: { total: 2, series: [series("agent", [0.5, 0, 0, 0.5, 0, 0, 0.5], 0.75), series("cleanup", [0, 0.5, 0, 0, 0, 0, 0], 0.25)] },
     model: { total: 2, series: [series("openai/gpt-6-sol", [0.5, 0.5, 0, 0.5, 0, 0, 0.5], 1)] },
     provider: { total: 2, series: [series("openrouter", [0.5, 0.5, 0, 0.5, 0, 0, 0.5], 1, "OpenRouter")] },
+    billing: { total: 2, series: [series("api", [0.5, 0.5, 0, 0.5, 0, 0, 0.5], 1)] },
   },
-  members: [{ id: 0, name: "Raphael", role: "", turns: 12, cost_usd: 1.5, share: 0.75, models: [{ model: "openai/gpt-6-sol", turns: 12, cost_usd: 1.5 }] },
-    { id: 2, name: "Mori", role: "", turns: 4, cost_usd: 0.5, share: 0.25, models: [{ model: "openai/gpt-6-sol", turns: 4, cost_usd: 0.5 }] }],
+  spend: { api_usd: 2, plan_usd: 0, unpriced: 0 },
+  members: [{ id: 0, name: "Raphael", role: "", turns: 12, cost_usd: 1.5, plan_usd: 0, share: 0.75, models: [{ model: "openai/gpt-6-sol", turns: 12, cost_usd: 1.5 }] },
+    { id: 2, name: "Mori", role: "", turns: 4, cost_usd: 0.5, plan_usd: 0, share: 0.25, models: [{ model: "openai/gpt-6-sol", turns: 4, cost_usd: 0.5 }] }],
   tools: { total: 5, series: [series("web_search", [1, 0, 2, 0, 0, 1, 1], 1)] },
   messages_by: { model: { total: 16, series: [series("openai/gpt-6-sol", [2, 2, 2, 2, 2, 2, 4], 1)] }, source: { total: 16, series: [series("app", [2, 2, 2, 2, 2, 2, 4], 1)] } },
 };
@@ -382,8 +384,9 @@ test("分析 reads its period from the core when it is opened, draws its section
   expect([...page.el.querySelectorAll<HTMLElement>("[data-ua-section]")].map((s) => s.dataset.uaSection)).toEqual(["cost", "people", "tools", "messages", "parts"]);
   expect([...page.el.querySelectorAll('[data-ua-card="cost"] .ua-lname')].map((n) => n.textContent)).toEqual(["Conversations", "Dictation tidying"]);
   expect([...page.el.querySelectorAll("#ua-people tbody th")].map((n) => n.textContent)).toEqual(["Raphael", "Mori"]);
-  expect([...page.el.querySelectorAll(".ua-parts tbody tr")].map((row) => [...row.children].map((cell) => cell.textContent)))
+  expect([...page.el.querySelectorAll(".ua-slice")].map((slice) => [slice.getAttribute("data-name"), ...JSON.parse(slice.getAttribute("data-v")!)]))
     .toEqual([["Conversation", "9,000", "US$0.09"], ["Tool result: web_search", "4,000", "US$0.04"], ["Output", "500", "US$0.03"]]);
+  expect(page.el.querySelectorAll(".ua-tip")).toHaveLength(1);
   click('[data-k="ua-group"]');
   click('#app-popover [data-value="provider"]'); await flush();
   expect([...page.el.querySelectorAll('[data-ua-card="cost"] .ua-lname')].map((n) => n.textContent)).toEqual(["OpenRouter"]);
@@ -395,21 +398,17 @@ test("分析 reads its period from the core when it is opened, draws its section
   expect([...page.el.querySelectorAll('[data-ua-card="messages"] .ua-lname')].map((n) => n.textContent)).toEqual(["Typed"]);
 });
 
-test("a release build has no 分析: 用量 is 概覽 alone with no tabs, and a way to 分析 lands on 概覽 with nothing read", async () => {
-  vi.stubEnv("TAURI_ENV_DEBUG", "");
+test("分析's 詳細分析 switch turns the member panel's 分析 on in the device settings", async () => {
   await mount("usage"); await flush();
-  expect(page.el.querySelector("[data-usage-tab]")).toBeNull();
-  expect(page.el.querySelector('.usage-page [role="tablist"]')).toBeNull();
-  expect(page.el.querySelector(".usage-page > .usage-content [data-usage-host]")).not.toBeNull();
   page.showNavView("usage", "analysis"); await flush();
-  expect(page.navView()).toBe("overview");
-  expect(page.el.querySelector("[data-ua-section]")).toBeNull();
-  expect(api.usageAnalytics).not.toHaveBeenCalled();
-  expect(api.usageByTool).not.toHaveBeenCalled();
+  const toggle = page.el.querySelector<HTMLElement>('#usage-panel-analysis .tg[data-k="detailed-analysis"]')!;
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  toggle.click(); await flush();
+  expect(setDevice).toHaveBeenCalledExactlyOnceWith({ detailed_analysis: true });
 });
 
 test("誰花最多's 顯示更多 shows everyone and the same button folds them back to five, keeping the focus", async () => {
-  const people = Array.from({ length: 7 }, (_, id) => ({ id, name: `P${id}`, role: "", turns: 10 - id, cost_usd: 1 - id / 10, share: 0, models: [] }));
+  const people = Array.from({ length: 7 }, (_, id) => ({ id, name: `P${id}`, role: "", turns: 10 - id, cost_usd: 1 - id / 10, plan_usd: 0, share: 0, models: [] }));
   api.usageAnalytics.mockResolvedValue({ ...ANALYTICS, members: people });
   await mount("usage");
   click('[data-usage-tab="analysis"]'); await flush();

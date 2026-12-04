@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { appCommandOf, runAppCommand } from "./app-commands";
+import { appCommandOf, runAppCommand, sentAsMessage } from "./app-commands";
 
 test("an app command is the whole draft, in any case, with spaces around it and nothing else", () => {
   expect(appCommandOf("/usage")).toBe("usage");
@@ -9,10 +9,21 @@ test("an app command is the whole draft, in any case, with spaces around it and 
   expect(appCommandOf("/use")).toBeNull();
   expect(appCommandOf("/review")).toBeNull();
   expect(appCommandOf("/constructor")).toBeNull();
+  expect(appCommandOf(" /Compact ")).toBe("compact");
+  expect(appCommandOf("/compact now")).toBeNull();
 });
 
 test("/usage opens Settings › 用量", () => {
-  const go = vi.fn();
-  runAppCommand("usage", go);
+  const go = vi.fn(), send = vi.fn();
+  runAppCommand("usage", { go, send });
   expect(go).toHaveBeenCalledExactlyOnceWith("settings", "usage");
+  expect(send).not.toHaveBeenCalled();
+});
+
+test("/compact is sent to the member's conversation as the message /compact, and opens nothing", () => {
+  const go = vi.fn(), send = vi.fn();
+  runAppCommand("compact", { go, send });
+  expect(send).toHaveBeenCalledExactlyOnceWith("/compact");
+  expect(go).not.toHaveBeenCalled();
+  expect([sentAsMessage("compact"), sentAsMessage("usage")]).toEqual([true, false]);
 });

@@ -18,10 +18,11 @@ logger = logging.getLogger(__name__)
 
 CONTEXT_OVERFLOW = "context_overflow"
 
-DEFAULT_WINDOW = 128_000
+DEFAULT_WINDOW = 256_000
 REPLY_TOKENS = 8192
 LARGE_WINDOW = 512_000
 SHARE_OF_WINDOW, SHARE_OF_LARGE_WINDOW = 0.75, 0.50
+BACKSTOP_SHARE, BACKSTOP_ROOM = 0.95, 10_000
 KEEP_SHARE = 0.5
 ENOUGH_SHARE = 0.85
 TAIL_SHARE, TAIL_MIN, TAIL_MAX = 0.10, 8_000, 40_000
@@ -299,6 +300,11 @@ def threshold_tokens(window: int | None, cap: int = 0) -> int:
     share = SHARE_OF_LARGE_WINDOW if window >= LARGE_WINDOW else SHARE_OF_WINDOW
     trigger = max(1, int((window - reply_reserve(window)) * share))
     return min(trigger, cap) if type(cap) is int and cap > 0 else trigger
+
+
+def backstop_tokens(window: int | None) -> int:
+    window = window if type(window) is int and window > 0 else DEFAULT_WINDOW
+    return max(1, int(max(window - BACKSTOP_ROOM, window * BACKSTOP_SHARE)))
 
 
 def window_margin(window: int) -> int:

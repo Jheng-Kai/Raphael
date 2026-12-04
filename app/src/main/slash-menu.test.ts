@@ -251,7 +251,7 @@ test('thirty skills are one list that scrolls, as the @ menu: no pages and no �
   menu.destroy();
 });
 
-test("the app's own commands come first, a member's command of the same name gives way, and choosing one runs it with nothing sent", async () => {
+test("the app's own commands come first, a member's command of the same name gives way, and choosing /usage runs it with nothing sent", async () => {
   vi.mocked(membersCommandsList).mockResolvedValue({ commands: [...commands, { id: 3, name: 'usage', description: 'My own usage', template: '{input}' }] });
   const input = document.createElement('textarea'); document.body.append(input); input.focus();
   const ran: string[] = [];
@@ -262,11 +262,25 @@ test("the app's own commands come first, a member's command of the same name giv
   expect(rows[0]!.textContent).toContain('/usage');
   expect(rows[0]!.textContent).toContain('打開用量');
   expect(rows.filter(row => row.textContent?.includes('My own usage'))).toHaveLength(0);
-  expect(rows.map(row => row.dataset.value)).toEqual(['app:usage', 'review', 'research']);
+  expect(rows.map(row => row.dataset.value)).toEqual(['app:usage', 'app:compact', 'review', 'research']);
   type(input, 'note /usa'); await flush();
   document.querySelector<HTMLElement>('.slash-menu [data-value="app:usage"]')!.click();
   expect(ran).toEqual(['usage']);
   expect(input.value).toBe('note ');
+  menu.destroy();
+});
+
+test("/compact chosen from the menu runs at once on an empty draft, and beside other words only goes into the draft", async () => {
+  const input = document.createElement('textarea'); document.body.append(input); input.focus();
+  const ran: string[] = [];
+  const menu = mountSlashMenu(input, { memberId: () => 7, appCommand: command => ran.push(command) });
+  type(input, '/comp'); await flush();
+  expect(document.querySelector('.slash-menu [data-value="app:compact"]')!.textContent).toContain('把較早的對話整理成摘要');
+  document.querySelector<HTMLElement>('.slash-menu [data-value="app:compact"]')!.click();
+  expect([ran, input.value]).toEqual([['compact'], '']);
+  type(input, 'keep this /comp'); await flush();
+  document.querySelector<HTMLElement>('.slash-menu [data-value="app:compact"]')!.click();
+  expect([ran, input.value]).toEqual([['compact'], 'keep this /compact ']);
   menu.destroy();
 });
 

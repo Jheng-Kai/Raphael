@@ -1,4 +1,4 @@
-from .clis import CLIS
+from .clis import CLI, CLIS
 
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
@@ -28,3 +28,10 @@ def cli_name(reference: str | None) -> str | None:
     if not isinstance(reference, str) or not reference.startswith("cli:"):
         return None
     return CLI_NAMES.get(reference.split("?", 1)[0].split(":", 2)[1])
+
+
+def compacts_itself(reference: str | None) -> bool:
+    if not isinstance(reference, str) or not reference.startswith("cli:"):
+        return False
+    cli = CLI.get(reference.split("?", 1)[0].split(":", 2)[1])
+    return bool(cli and cli.compacts)
