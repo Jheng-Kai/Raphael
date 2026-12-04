@@ -15,29 +15,30 @@ const failureKeys = [
   "languages.003", "languages.unavailable", "local.deleteFailed", "local.failed",
   "mcp.testFailed", "members.nameEmpty", "members.nameTaken", "members.profile.badCommand",
   "members.profile.noRoutines", "members.sourceBad", "msg.tg.codeGone",
-  "onboarding.clipboardEmpty", "page.failed", "page.report.saveFailed", "plugins.connectFailed", "projectFolders.switchFilters", "projectFolders.switchSlow",
+  "onboarding.clipboardEmpty", "page.failed", "page.report.saveFailed", "plugins.connectFailed", "projectFolders.switchFilters", "projectFolders.switchInWorktree", "projectFolders.switchSlow",
   "rooms.memberCount", "rooms.voiceFailed", "services.urlInvalid", "skillLib.duplicate",
   "skillLib.duplicateBoth", "skillLib.duplicateIn", "skillLib.failed", "store.notOpen", "store.unavailable", "ui.002", "undo.001",
 ];
 
 const unseenKeys = [
-  "chat.quotaLow", "chat.quotaReset", "common.keyPasteHint",
+  "common.keyPasteHint",
   "conn.revokeInApp", "mail.updated", "mcp.testOk", "picker.replaced",
   "rooms.deleted", "settings.085",
 ];
 
 const removedKeys = [
   "cards.templateLinkCopied",
-  "conn.connected", "conn.relogged",
+  "conn.connected", "conn.lost", "conn.relogged",
   "keychain.asked",
   "models.filled",
   "page.report.downloads", "page.report.saved",
+  "reminder.waiting",
   "update.installed",
 ];
 
 const actionKeys = [
-  "agent.title", "conn.lost", "conn.relogin", "dictionary.023", "history.020",
-  "keychain.askAgain", "keychain.refused", "models.choose", "reminder.waiting", "ui.001",
+  "agent.title", "conn.relogin", "dictionary.023", "history.020",
+  "keychain.askAgain", "keychain.refused", "models.choose", "ui.001",
 ];
 const lookupKeys = [
   "card.needsComposioKey", "card.notConfigured", "conn.emptyInstalled",
@@ -62,7 +63,6 @@ const allowedKeys = new Set([...failureKeys, ...unseenKeys, ...actionKeys, ...lo
 
 const forwarded: Record<string, readonly string[]> = {
   "composer-folder.ts": ["message", "switchFailure(message)"],
-  "connection-lost.ts": ["connectionLostHTML(lost.name, lost.id)"],
   "connections.ts": ["text", "failureText(result.error)"],
   "conversation-card-actions.ts": ["text"],
   "keychain-refused.ts": ["keychainRefusedHTML"],
@@ -72,20 +72,17 @@ const forwarded: Record<string, readonly string[]> = {
   "pages/agent.ts": ["words"],
   "pages/dictionary.ts": ["importError(err)"],
   "pages/settings.ts": ["message", "result.reason"],
-  "quota-warning.ts": ['`<span class="quota-warning" role="status">${esc(quotaWarningText(warning))}</span>`'],
   "skill-library.ts": ["failureText(error)"],
   "undo.ts": ["action.message", "current.action.failure?.(err)"],
 };
 const producers: Record<string, readonly string[]> = {
   "composer-folder.ts": ["switchFailure"],
-  "connection-lost.ts": ["connectionLostHTML"],
   "keychain-refused.ts": ["keychainRefusedHTML"],
   "languages.ts": ["chooseLanguageVariant", "toggleTranscriptionLanguage"],
   "missing.ts": ["missingText", "missingHTML", "repairButton"],
   "model-picker.ts": ["replacementNotices"],
   "models-notice.ts": ["modelMissingHTML"],
   "pages/dictionary.ts": ["importError"],
-  "quota-warning.ts": ["quotaWarningText"],
   "skill-library.ts": ["failureText"],
   "template-file.ts": ["templateErrorText"],
 };
@@ -102,7 +99,6 @@ const translatedSelectors: Record<string, readonly string[]> = {
   "missing.ts": ["key"],
   "model-picker.ts": ["role[r.role]"],
   "models-notice.ts": ["MISSING[role]"],
-  "quota-warning.ts": ["PERIODS[warning.period]"],
   "skill-library.ts": ["CAUSES[kind[1] as keyof typeof CAUSES]"],
 };
 
@@ -153,8 +149,6 @@ test("toast messages use only the allowlisted keys and existing message producer
         checkTranslations(node);
       } else if (ts.isArrowFunction(node) && !ts.isBlock(node.body)) {
         checkMessage(node.body);
-      } else if (ts.isArrowFunction(node) && file === "question-reminder.ts") {
-        checkTranslations(node.body);
       } else {
         reject(node);
       }

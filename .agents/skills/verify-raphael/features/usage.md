@@ -106,9 +106,11 @@ A window with 10% or less left is said once (R-QUOTA-01).
 Whoever reads it (a CLI turn, a background task or this page), the core tells each provider,
 window and reset time once, `quota.warning` → `MainEvent::QuotaWarning`, and keeps what it told
 in the `quota_warned` setting: a restart says nothing again, the next window after a reset is
-told again. The main window shows one toast (`quota-warning.ts`, the shared toaster): the
-subscription, the window, what is left and when it resets, as a time within a day and with its
-date beyond. A hidden window shows it when next seen, and not at all once that window has reset.
+told again. The open conversation says it above its composer, in the line where a spent window
+shows (`quota-chips`, words from `quota-warning.ts`), as Claude shows its usage warning, with no
+toast: the subscription, the window, what is left and when it resets, as a time within a day and
+with its date beyond. It stays until that window resets or a spent window of the same subscription
+takes its place; a newer word for the same window replaces it.
 A spent window keeps its own line, a subscription blocked by another window says nothing more,
 and no model, member or setting moves.
 
@@ -178,14 +180,12 @@ then lowers a fixture number and reopens again (`usage-open-changed`: the same c
 number, the observer saw it replaced in place, `aria-busy` was never true and no toast appeared).
 
 ```powershell
-npm run look -- quota-warning quota-warning-weekly --theme both --width 1120,720,1920x1080
+npm run look -- quota-warning --theme both --width 1120,720,1920x1080
 ```
 
-Both replay the shell's `QuotaWarning` at the fixture clock (10:00). `quota-warning` is a
-Codex 5-hour window over a conversation: the toast above the composer (`toast-clearance`).
-`quota-warning-weekly` is a Claude weekly Opus window over the calendar whose reset names its date.
-`quota-warning` checks the exact words, the status role, the toast inside the window and that
-no model, member or setting call follows the event.
+It replays the shell's `QuotaWarning` at the fixture clock (10:00): a Codex 5-hour window in a
+conversation. It checks the exact words, the status role, the line above the composer, that no
+toast shows and that no model, member or setting call follows the event.
 
 ## Gotchas
 

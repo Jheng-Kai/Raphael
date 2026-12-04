@@ -1279,6 +1279,15 @@ describe("what the dialog does", () => {
     expect((c.view().inventory as AppsInventory).count).toBe(1);
   });
 
+  test("a connection that stopped redraws the open page at once, so its row asks to sign in again (R-ACCT-04)", async () => {
+    const c = createConnections(host);
+    await c.load(); await settle();
+    api.integrationsInventory.mockResolvedValue(inventoryOf([app("cu1", "Files", { tools: 1 })]));
+    c.followEvent({ type: "ConnectionLost", id: "composio:gmail", name: "Gmail" });
+    await settle();
+    expect((c.view().inventory as AppsInventory).count).toBe(1);
+  });
+
   test("never reads a member's skills, and a change of a member's skills leaves the dialog alone", async () => {
     const c = createConnections(host);
     await c.load(); await settle();

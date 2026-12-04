@@ -168,11 +168,12 @@ Everyone in a room reads each message and decides for themselves, on their own m
 turn of their own: no one is asked beforehand (see "No listener" below). An address is always
 answered. Nothing hands out the floor or sums up unasked, and no turn is given a template: a meeting
 closes and finished work reports back in plain words (R-AG-02).
-A member's question waits above the room's composer, the room's row says so, and
-`question-reminder.ts` says it once when the owner is elsewhere (R-AG-34). The notice is one floating button with the member’s face, waiting words and chevron. Pressing it opens the room and dismisses the notice.
+A member's question waits above the room's composer and the room's row says so; anywhere else the
+member's sidebar row wears the waiting light until it is answered (R-AG-34). Nothing floats over the
+window for it (R-TOAST-01): pressing the row opens the thread where the question waits.
 
 ```powershell
-npm run look -- room-question-card question-reminder --theme both --width 1120,720,1920x1080
+npm run look -- room-question-card --theme both --width 1120,720,1920x1080
 ```
 
 Pin/hide and read position persist in SQLite migration 44. Hidden rooms appear in

@@ -1,7 +1,6 @@
 import { formatClock, formatShortDateTime } from "./format";
 import { getLocale, t } from "./i18n";
 import type { MainEvent } from "./types";
-import { esc, toaster } from "./ui";
 import { PERIODS, subscriptionName } from "./usage-analytics";
 
 export type QuotaWarning = Extract<MainEvent, { type: "QuotaWarning" }>;
@@ -15,13 +14,3 @@ export function quotaWarningText(warning: QuotaWarning, nowMs = Date.now()): str
   return t("chat.quotaLow", { p0: subscriptionName(warning.provider), p1: t(PERIODS[warning.period]), p2: left }) + when;
 }
 
-export function warnQuota(warning: QuotaWarning, doc: Document = document): void {
-  const show = (): void => {
-    if (doc.hidden) return;
-    doc.removeEventListener("visibilitychange", show);
-    if (warning.resets_at && warning.resets_at * 1000 <= Date.now()) return;
-    toaster.notice(() => `<span class="quota-warning" role="status">${esc(quotaWarningText(warning))}</span>`);
-  };
-  if (doc.hidden) doc.addEventListener("visibilitychange", show);
-  else show();
-}

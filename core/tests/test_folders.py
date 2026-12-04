@@ -2,6 +2,7 @@ import json
 import shutil
 import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -205,6 +206,15 @@ async def test_folder_info_lists_and_marks_branches_with_one_git_call(repository
     subprocess.run(["git", "-C", str(repository), "switch", "--orphan", "fresh"], check=True, capture_output=True)
     unborn = await folders.folder_info({"path": str(repository)})
     assert unborn["branch"] == "fresh" and unborn["branches"] == ["draft", "main"]
+
+
+def test_git_never_waits_on_the_request_pipe_the_core_is_reading(repository):
+    script = ("import sys, threading, time; sys.path.insert(0, sys.argv[2]); from raphael_core import folders; "
+              "threading.Thread(target=lambda: sys.stdin.buffer.raw.read(1), daemon=True).start(); time.sleep(0.2); "
+              "print(folders.info(sys.argv[1], time.monotonic() + 5)['branch'], flush=True)")
+    with subprocess.Popen([sys.executable, "-c", script, str(repository), str(Path(folders.__file__).parents[1])],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as child:
+        assert child.stdout.readline().strip() == "main"
 
 
 async def test_a_switch_slower_than_a_read_still_answers_with_what_git_did(conn, repository, monkeypatch):

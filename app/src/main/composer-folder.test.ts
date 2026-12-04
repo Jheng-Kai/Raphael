@@ -106,6 +106,18 @@ test("a switch whose answer failed shows the branch Git really left the folder o
   expect([...document.querySelectorAll(".toast")].map(toast => toast.textContent).join(" ")).toContain("自己的 Git 過濾器");
 });
 
+test("a branch another worktree holds is named by that folder in one short line, not Git's whole path", async () => {
+  settings.member_work_folder = { "3": repo };
+  await mount();
+  for (const words of ["is already used by worktree at", "is already checked out at"]) {
+    document.querySelectorAll(".toast").forEach(toast => toast.remove());
+    await openBranch();
+    api.switchBranch.mockRejectedValueOnce(new Error(`[-32602] fatal: 'draft' ${words} 'D:/Example/Repo/.worktrees/draft-work'`));
+    await choose(0, "#app-submenu");
+    expect(document.querySelector(".toast")?.textContent).toBe("這個分支已在「draft-work」資料夾使用中，不能在這裡切換。");
+  }
+});
+
 test("a failed switch whose re-read also fails keeps the known branch to try again", async () => {
   settings.member_work_folder = { "3": repo };
   await mount();

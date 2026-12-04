@@ -6588,18 +6588,6 @@ export function checkRendered(name, context = {}) {
     require(last.storage.opened === "1" && JSON.stringify(last.custom) === '{"tab":2}', `the page's storage and the script's value: ${JSON.stringify(last)}`);
     return { check: name, saves: saves.length };
   }
-  if (name === "connection-lost") {
-    const notes = [...document.querySelectorAll(".toast .connection-lost")].filter(visible);
-    require(notes.length === 1, `one toast says the connection stopped: ${notes.length}`);
-    require(notes[0].textContent === "Gmail 的連線中斷了，重新登入就能繼續使用。" && notes[0].getAttribute("role") === "status", `which app and what to do: ${notes[0].textContent}`);
-    const toast = notes[0].closest(".toast"), box = toast.getBoundingClientRect();
-    const buttons = [...toast.querySelectorAll("button")].filter(visible);
-    require(buttons.length === 1 && buttons[0].textContent === "重新登入" && buttons[0].dataset.connectionRelogin === "composio:gmail", "its one button signs in again");
-    require(box.left >= 0 && box.top >= 0 && box.right <= innerWidth + 0.5 && box.bottom <= innerHeight + 0.5, `the toast is inside the window: ${JSON.stringify(box)}`);
-    const button = buttons[0].getBoundingClientRect(), text = notes[0].getBoundingClientRect();
-    require(button.left >= text.right - 0.5 || button.top >= text.bottom - 0.5, "the button stands beside or under the words, never over them");
-    return { check: name, width: Math.round(box.width) };
-  }
   if (name === "keychain-refused") {
     const notes = [...document.querySelectorAll(".toast .keychain-refused")].filter(visible);
     require(notes.length === 1, `one toast says the Keychain was refused: ${notes.length}`);
@@ -6626,14 +6614,14 @@ export function checkRendered(name, context = {}) {
     window.__quotaCallsBefore = window.__look.calls.length;
     return { check: name, calls: window.__quotaCallsBefore };
   }
-  if (name === "quota-warning" || name === "quota-warning-weekly") {
-    const notes = [...document.querySelectorAll(".toast .quota-warning")].filter(visible);
-    require(notes.length === 1, `one toast says it: ${notes.length}`);
-    const note = notes[0], box = note.closest(".toast").getBoundingClientRect();
-    const expected = name === "quota-warning" ? "Codex（5 小時）額度只剩 8%，13:15 重設" : "Claude（每週 · Opus）額度只剩 8%，10/27 08:00 重設";
-    require(note.textContent === expected, `which subscription, what is left and when it resets: ${note.textContent}`);
+  if (name === "quota-warning") {
+    const notes = [...document.querySelectorAll(".quota-chips .quota-warning")].filter(visible);
+    require(notes.length === 1, `one line says it: ${notes.length}`);
+    const note = notes[0], strip = note.closest(".quota-chips"), box = note.getBoundingClientRect();
+    require(note.textContent === "Codex（5 小時）額度只剩 8%，13:15 重設", `which subscription, what is left and when it resets: ${note.textContent}`);
     require(note.getAttribute("role") === "status", "it is read out as a status");
-    require(box.left >= 0 && box.top >= 0 && box.right <= innerWidth + 0.5 && box.bottom <= innerHeight + 0.5, `the toast is inside the window: ${JSON.stringify(box)}`);
+    require(strip.nextElementSibling?.matches(".composer") && box.bottom <= strip.nextElementSibling.getBoundingClientRect().top + 1, "it stands above the conversation's composer");
+    require(![...document.querySelectorAll(".toast")].some(visible), "nothing floats over the window");
     const moved = window.__look.calls.slice(window.__quotaCallsBefore ?? 0)
       .filter(call => !["models.catalog", "models.local"].includes(call.method) && (["members.update", "settings.set"].includes(call.method) || /model/i.test(`${call.method ?? ""} ${call.command ?? ""}`)));
     require(moved.length === 0, `no model, member or setting moves: ${JSON.stringify(moved)}`);
@@ -6666,16 +6654,6 @@ export function checkRendered(name, context = {}) {
     require(card.getBoundingClientRect().bottom <= document.querySelector('.au-room-pane .composer').getBoundingClientRect().top + 1, "above the composer");
     require(document.querySelector('[data-room="1"] .mb-dot.is-wait'), "the group's row says something waits");
     require(!document.querySelector('.mb-col [data-member="1"] .mb-dot.is-wait'), "the member's row does not");
-    return { check: name };
-  }
-  if (name === "question-reminder") {
-    const button = document.querySelector('.toast button[data-question-room]'), toast = button.closest('.toast');
-    require(visible(button) && toast.querySelectorAll('button, [role="button"]').length === 1, "the whole reminder is the only button");
-    const label = button.querySelector('.question-reminder-text').textContent;
-    require(label.includes("小晴") && label.includes("等你回答") && button.getAttribute("aria-label") === label, "the visible words also name the button");
-    require(button.firstElementChild.matches('.av[aria-hidden=true]') && button.lastElementChild.matches('svg[aria-hidden=true]'), "the member's face and chevron flank the words");
-    const style = getComputedStyle(button);
-    require(style.borderTopWidth === "1px" && style.borderRadius === style.getPropertyValue("--r-pill").trim() && style.boxShadow !== "none", "the reminder uses a floating pill with a hairline");
     return { check: name };
   }
   if (name === "composer-line-calm" || name === "composer-line-engaged") {

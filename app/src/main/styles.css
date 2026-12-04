@@ -582,7 +582,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .menu .lang-variant { min-height: 36px; align-items: flex-start; }
 .lang-foot { margin: var(--sp-1) 0 0; padding: var(--sp-2) var(--sp-2) var(--sp-1); border-top: 1px solid var(--line); font-size: var(--fs-xs); color: var(--text-3); }
 .lang-empty { margin: 0; padding: var(--sp-1) var(--sp-2) var(--sp-3); font-size: var(--fs-sm); color: var(--text-2); }
-.toasts { position: fixed; right: 20px; bottom: 20px; z-index: 140; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: var(--sp-2); pointer-events: none; }
+.toasts { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: var(--sp-2); pointer-events: none; }
 .window-chrome[data-conversation-caption] ~ .toasts { bottom: max(152px, var(--toast-lift, 0px)); }
 .window-chrome[data-conversation-details] ~ .toasts { right: calc(var(--pa-det) + 20px); }
 .window-chrome[data-conversation-details] ~ .toasts .toast { max-width: min(480px, calc(100vw - var(--pa-det) - 40px)); }
@@ -591,14 +591,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .toast:not(:has(.btn)) { padding-right: var(--sp-4); }
 .toast-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--float-ctl-raised); transform-origin: left; animation: toast-count linear forwards; }
 .toast .btn { border-radius: var(--r-pill); }
-.toast.question-reminder-toast { overflow: visible; min-height: 0; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; box-shadow: none; }
-.toast .btn.question-reminder { min-height: var(--h-field); min-width: 0; max-width: 100%; gap: var(--sp-2); padding: 0 var(--sp-2); border: 1px solid var(--edge-rim); border-radius: var(--r-pill); background: var(--float); color: var(--text); box-shadow: var(--pop); }
-.toast .btn.question-reminder:hover:not(:disabled) { background: var(--float-hover); border-color: var(--edge-rim); }
-.toast .btn.question-reminder:active:not(:disabled) { background: var(--float-pressed); border-color: var(--edge-rim); }
-.toast .btn.question-reminder:focus-visible { outline-color: var(--focus); }
-.question-reminder > .av, .question-reminder > .i { flex-shrink: 0; }
-.question-reminder > .i { color: var(--text-2); }
-.question-reminder-text { overflow: hidden; text-overflow: ellipsis; }
 .toast > span { min-width: 0; overflow-wrap: anywhere; }
 .toast .btn { flex: none; }
 .main, .modal-body, .menu, .lang-list, .ob-body { scroll-padding-block: 16px; }

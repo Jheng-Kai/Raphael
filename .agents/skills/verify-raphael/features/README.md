@@ -79,8 +79,8 @@ both themes at 1120,720,1920x1080.
 ## Subscription quota warning
 
 See [Usage](usage.md) for R-QUOTA-01: a subscription window with 10% or less left is told once per
-provider, window and reset (core `quota_warned` setting, `MainEvent::QuotaWarning`), as one toast in
-the main window that changes no model. Selected scenes: quota-warning and quota-warning-weekly, both
+provider, window and reset (core `quota_warned` setting, `MainEvent::QuotaWarning`), above the open
+conversation's composer, with no toast, and changes no model. Selected scene: quota-warning, both
 themes at 1120,720,1920x1080.
 
 ## The Keychain is asked once, and a Deny stands
@@ -435,7 +435,9 @@ overview section, exempt from the generic short-card cap, with exact column alig
 checked by dictation-overview. Conversation toasts reserve the bottom composer's space; when
 details are open, the shared toaster also reserves the panel's responsive width,
 including for long or stacked notices. They never cover resource/conversation rows
-or the composer. Learned-skill
+or the composer. A toast shows only in the place it was raised in: one from a conversation hides
+on another conversation, a room, a page, member settings, an opened page or settings, and shows again
+if that place is back before it ends; one raised in settings or a dialog shows on it (toast-layer). Learned-skill
 notices follow the producing reply; member skills and memory provenance use formatDate
 from format.ts, with explicit zh-TW, ja and en expectations.
 

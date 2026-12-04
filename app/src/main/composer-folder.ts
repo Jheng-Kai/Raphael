@@ -9,6 +9,8 @@ import { closeMenu, closeSubmenus, menuIsOpenFor, openMenu, toaster, type Choice
 function switchFailure(message: string): string | null {
   if (message === "Git did not finish switching branches in time") return t("projectFolders.switchSlow");
   if (message === "This repository runs its own Git filters. Switch branches in your own terminal.") return t("projectFolders.switchFilters");
+  const worktree = /^fatal: '.+' is already (?:used by worktree|checked out) at '(.+)'$/.exec(message)?.[1];
+  if (worktree) return t("projectFolders.switchInWorktree", { p0: worktree.split(/[\\/]/).filter(Boolean).pop() ?? worktree });
   return null;
 }
 

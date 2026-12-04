@@ -71,6 +71,7 @@ import { dayLabel, describeError } from "../format";
 import { CHATGPT_USAGE_URL } from "../cli-brains";
 import { CLIS } from "../cli-list";
 import { subscriptionName } from "../usage-blocks";
+import { quotaWarningText, type QuotaWarning } from "../quota-warning";
 import { createCliSignin, signinRetry } from "../cli-signin";
 import { loadingHTML } from "../loading";
 import {
@@ -197,7 +198,7 @@ export function createAgent(app: AppContext, places?: {
   changed(): void;
   resolved(member: number, conversation: number): void;
 }): Page & {
-  sidebar: HTMLElement; loadSidebar(): Promise<void>; memberFace(id: number, size: number): string; settingsOf(): number | null;
+  sidebar: HTMLElement; loadSidebar(): Promise<void>; settingsOf(): number | null;
   conversationShown(): boolean;
   keepNavigationPlace(): boolean;
   currentChatPlace(): ChatPlace; chatPlaceExists(place: ChatPlace): boolean; showChatPlace(place: ChatPlace): void;
@@ -347,6 +348,7 @@ export function createAgent(app: AppContext, places?: {
   quotaHost.hidden = true;
   const modelHost = document.createElement("div"); modelHost.className = "model-chips";
   let quotas: { provider: string; reset_at_ms: number | null }[] = [];
+  let lows: QuotaWarning[] = [];
   let quotaTimer: ReturnType<typeof setTimeout> | undefined;
   let signinLost: { cli: CliBrainId; name: string; cause: "expired" | "signed_out" }[] = [];
   const SIGNIN_KEYS = Object.fromEntries(CLIS.map((cli, index) => [cli.id, -1 - index])) as Record<CliBrainId, number>;
@@ -452,16 +454,19 @@ export function createAgent(app: AppContext, places?: {
   function drawQuotas(): void {
     clearTimeout(quotaTimer);
     const now = Date.now(); quotas = quotas.filter(q => q.reset_at_ms === null || q.reset_at_ms > now);
+    lows = lows.filter(w => !w.resets_at || w.resets_at * 1000 > now);
+    const low = lows.filter(w => !quotas.some(q => q.provider === w.provider));
     const time =(ms: number): string => new Intl.DateTimeFormat(getLocale(), { hour: "numeric", minute: "2-digit" })
       .formatToParts(new Date(ms)).map(part => part.type === "dayPeriod" ? `${part.value} ` : part.value).join("").trim();
     const newest = turns.find(turn => turn.id === latestAnsweredId()), mended = newest ? signinOf(newest)?.cli : undefined;
     const lost = signinLost.filter(item => item.cli !== mended);
     patchHTML(quotaHost, quotas.map(q => `<span class="quota-chip" role="status">${ico("clock")}<span>${esc(t("chat.quota", { p0: subscriptionName(q.provider) }))}${q.reset_at_ms ? esc(t("chat.quotaReset", { p0: time(q.reset_at_ms) })) : ""}</span></span>`).join("") +
+      low.map(w => `<span class="quota-chip quota-warning" role="status">${ico("clock")}<span>${esc(quotaWarningText(w, now))}</span></span>`).join("") +
       lost.map(signinChipHTML).join(""));
-    quotaHost.hidden = quotas.length === 0 && lost.length === 0;
+    quotaHost.hidden = quotas.length === 0 && low.length === 0 && lost.length === 0;
     if (quotaHost.hidden) quotaHost.remove();
     else if (quotaHost.nextElementSibling !== composer) composer.before(quotaHost);
-    const next = Math.min(...quotas.map(q => q.reset_at_ms ?? Infinity));
+    const next = Math.min(...quotas.map(q => q.reset_at_ms ?? Infinity), ...low.map(w => w.resets_at ? w.resets_at * 1000 : Infinity));
     if (Number.isFinite(next)) quotaTimer = setTimeout(drawQuotas, Math.min(2_147_483_647, Math.max(1, next - now)));
   }
   function signinChipHTML(item: { cli: CliBrainId; name: string; cause: "expired" | "signed_out" }): string {
@@ -2855,6 +2860,7 @@ export function createAgent(app: AppContext, places?: {
     if (event.type === "ConversationsChanged") { conversationsDirty.add(event.member_id); staleHistory.set(event.member_id, (staleHistory.get(event.member_id) ?? 0) + 1); conversationChange(event.member_id); }
     if (event.type === "AgentTurn") { conversationsDirty.add(event.member_id ?? RAPHAEL_ID); conversationChange(event.member_id ?? RAPHAEL_ID); if (voiceDraft?.member === (event.member_id ?? RAPHAEL_ID)) voiceDraft = null; }
     if (event.type === "QuotaChanged") void readQuotas();
+    if (event.type === "QuotaWarning") { lows = [...lows.filter(w => w.provider !== event.provider || w.period !== event.period), event]; drawQuotas(); }
     if (event.type === "BrainsChanged") void readSignin();
     if (event.type === "MembersChanged") slashMenu.invalidate();
     if (wantsRefresh(event)) {
@@ -2995,7 +3001,6 @@ export function createAgent(app: AppContext, places?: {
     el,
     sidebar: members.column,
     loadSidebar: () => members.load(),
-    memberFace: (id, size) => members.faceOf(id, size),
     settingsOf: () => members.settings.isOpen() ? members.current() : null,
     conversationShown: () => !memberChat.hidden && !members.settings.isOpen() && !desktop.expanded() && !pagesHost.shown() && !peer,
     keepNavigationPlace,

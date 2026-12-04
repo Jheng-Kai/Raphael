@@ -237,15 +237,14 @@ A sign-in cancelled half way can be removed, so no useless accounts pile up, and
   `integrations.connect_cancel`).
 
 ```powershell
-npm run look -- accounts-card accounts-dated accounts-menu accounts-relogin-menu connection-lost accounts-remove-ask accounts-remove-yes accounts-remove-waiting accounts-remove-last account-labels account-label-edit sign-in-waits sign-in-replaced sign-in-cancelled --theme both --width 1120,720,1920x1080
+npm run look -- accounts-card accounts-dated accounts-menu accounts-relogin-menu accounts-remove-ask accounts-remove-yes accounts-remove-waiting accounts-remove-last account-labels account-label-edit sign-in-waits sign-in-replaced sign-in-cancelled --theme both --width 1120,720,1920x1080
 ```
 
 A connection that drops (R-ACCT-04): the core reads the accounts a minute after start and every twenty minutes (`watch_once`; on a Mac only once the key
-was read in that run) and tells `connectors.lost` once; the window's toast (`connection-lost.ts`) has 重新登入, which goes to `repair:relogin:composio:<slug>`
-and signs in again (`again: true`). Which accounts the new one replaces is the core's choice from what it holds, never the window's list, which may be older
+was read in that run) and tells `connectors.lost` once; the window shows it on the app's row, as Claude does, with no toast: an open 連結 page reads the
+list again on `ConnectionLost`, so the row says 需要重新登入 and its 重新登入 signs in again (`again: true`). Which accounts the new one replaces is the core's choice from what it holds, never the window's list, which may be older
 than the last read: every account that stopped, and the app's only other account even while Composio still reads it connected; no name is asked. A dead
-row's menu has 重新登入 first (`accounts-relogin-menu`) and names that row; 加入另一個帳號 replaces nothing and asks a name. `connection-lost` sends the
-event twice and sees one toast. The replacement itself is the core's (`test_connector_accounts.py`), not the mock's.
+row's menu has 重新登入 first (`accounts-relogin-menu`) and names that row; 加入另一個帳號 replaces nothing and asks a name. The replacement itself is the core's (`test_connector_accounts.py`), not the mock's.
 
 ## The code of a device sign-in (GitHub): R-APPS-DEVICE-01
 
