@@ -22,6 +22,7 @@ _FOLDER_WORDS = ("folder", "directory", "dir ", "資料夾", "文件夾", "文�
                  "папк", "каталог", "klasör", "dizin", "thư mục", "โฟลเดอร์", "مجلد", "फ़ोल्डर", "फोल्डर", "map ", "mappen")
 FOLDER_FILES = 2000
 FOLDER_BYTES = 64 * 1024 * 1024
+WHOLE_SCAN = FOLDER_FILES * 5
 
 
 def _trim(token):
@@ -95,7 +96,7 @@ class DiskSource:
             try:
                 with os.scandir(self.root.joinpath(*folder.split("/"))) as entries:
                     for entry in sorted(entries, key=lambda item: item.name):
-                        relative = f"{folder}/{entry.name}"
+                        relative = f"{folder}/{entry.name}" if folder else entry.name
                         if junk(entry.name) or entry.is_symlink() or linked(Path(entry.path)):
                             continue
                         if entry.is_dir(follow_symlinks=False):
@@ -134,7 +135,7 @@ class MemorySource:
     def children(self, path, cap):
         found = []
         for name in sorted(self.files):
-            if name.startswith(path + "/") and self.files[name] is not None:
+            if (not path or name.startswith(path + "/")) and self.files[name] is not None:
                 found.append(name)
                 if len(found) >= cap:
                     break
@@ -263,6 +264,19 @@ class _Shared:
             if self.offer(file) and file.lower().endswith(_MARKDOWN):
                 queue.append(file)
 
+    def whole(self):
+        found = self.source.children("", WHOLE_SCAN)
+        others = {posixpath.dirname(path) for path in found if posixpath.basename(path) == "SKILL.md"} - {"", self.inside}
+        files = [path for path in found if path != "SKILL.md" and not self.in_skill(path)
+                 and not any(part.startswith(".") for part in path.split("/"))
+                 and not any(path.startswith(other + "/") for other in others)]
+        size = sum(n for n in map(self.source.look, files) if isinstance(n, int))
+        if len(found) >= WHOLE_SCAN or len(files) > FOLDER_FILES or size > FOLDER_BYTES:
+            self.skip(".", "too_large")
+            return
+        for path in files:
+            self.offer(path)
+
     def named(self, text, queue):
         for token in dict.fromkeys(match[1] for match in _PLAIN.finditer(text)):
             trimmed = _trim(token)[0]
@@ -337,7 +351,12 @@ def attach_shared(files, snapshot, inside, source):
         shared.named(text, deque())
     else:
         shared.collect(text)
+        plugin = getattr(files, "plugin_manifest", False)
+        if plugin:
+            shared.whole()
         moved = shared.rewrite(text)
+        if plugin:
+            moved = moved.replace("${CLAUDE_PLUGIN_ROOT}", "${CLAUDE_SKILL_DIR}/" + SHARED_FOLDER)
         if moved != text:
             snapshot.size += len(moved.encode("utf-8")) - len(files["SKILL.md"])
             files["SKILL.md"] = moved.encode("utf-8")

@@ -45,14 +45,15 @@ async def test_a_skill_takes_the_files_its_document_links_to_inside_its_source(r
     notes = next(s for s in package["skills"] if s["name"] == "notes")
     files = await stored(rig, {"skills": [notes]})
     assert {"SKILL.md", "references/own.md", "_plugin/actions/report.md", "_plugin/actions/_common.md", "_plugin/README.md"} <= set(files)
-    assert not any("unrelated" in name or name.startswith("_plugin/skills/other") for name in files)
+    assert not any(name.startswith("_plugin/skills/other") for name in files)
+    assert ("_plugin/docs/unrelated.md" in files) is manifest
     text = rig.service.capabilities.homes.home(-1).joinpath("skills", str(notes["id"]), "SKILL.md").read_text(encoding="utf-8")
     assert "[the report](_plugin/actions/report.md)" in text and "[the readme](_plugin/README.md)" in text
     named = package["skipped_references"][str(notes["id"])]
     assert named == [{"path": "../../../escape.md", "reason": "outside_plugin"}]
     assert (package["kind"] == "plugin") is manifest
     if github:
-        assert not any("unrelated" in url for url in github.raw_requests())
+        assert any("unrelated" in url for url in github.raw_requests()) is manifest
 
 
 async def test_a_plugin_skill_stays_inside_its_plugin_in_a_repository_of_several(rig, tmp_path, monkeypatch):

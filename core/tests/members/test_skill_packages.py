@@ -470,26 +470,34 @@ def test_a_skill_outside_a_plugin_takes_the_files_it_links_to_from_the_folder_pi
     assert files.skipped_references == [{"path": "actions/report.md", "reason": "name_taken"}]
 
 
-async def test_a_skill_picked_alone_takes_the_whole_folder_its_document_points_to_and_reads_it_by_plugin_paths(rig, tmp_path):
+async def test_a_skill_picked_alone_from_a_plugin_takes_the_whole_plugin_and_reads_it_by_plugin_paths(rig, tmp_path):
     root = tmp_path / "track"
     files = {
         ".claude-plugin/plugin.json": "{}",
-        "skills/lazy-mode/SKILL.md": document("lazy-mode") + "\nBefore any action read ../../actions/<action>.md.\n",
+        "skills/lazy-mode/SKILL.md": document("lazy-mode") + ("\nBefore any action read ../../actions/<action>.md."
+                                                          "\nFill ${CLAUDE_PLUGIN_ROOT}/templates/page.html.\n"),
         "skills/other/SKILL.md": document("other"),
         "actions/_common.md": "# Common",
         "actions/propose.md": "# Propose\nRead actions/_common.md first.\n",
         "actions/review/steps.md": "# Steps",
+        "templates/page.html": "<html></html>",
+        "data/rows.json": "[]",
+        ".env": "TOKEN=1",
+        ".github/workflows/test.yml": "on: push",
     }
     for relative, contents in files.items():
         (root / relative).parent.mkdir(parents=True, exist_ok=True)
         (root / relative).write_bytes(contents.encode())
     picked = root / "skills" / "lazy-mode"
     [found], _ = skill_sources.local(f"local:{picked}")
-    assert "_plugin/actions/<action>.md" in found["SKILL.md"].decode()
-    assert {"_plugin/actions/_common.md", "_plugin/actions/propose.md", "_plugin/actions/review/steps.md"} <= set(found)
-    assert not any(name.startswith("_plugin/skills/") for name in found) and not found.skipped_references
+    text = found["SKILL.md"].decode()
+    assert "_plugin/actions/<action>.md" in text and "${CLAUDE_SKILL_DIR}/_plugin/templates/page.html" in text
+    assert {"_plugin/actions/_common.md", "_plugin/actions/propose.md", "_plugin/actions/review/steps.md",
+            "_plugin/templates/page.html", "_plugin/data/rows.json"} <= set(found)
+    assert not any(name.startswith(("_plugin/.", "_plugin/skills/")) for name in found) and not found.skipped_references
     package = (await rig.call("skills.library.import", {"source": f"local:{picked}", "plugin": False}))["package"]
     await rig.call("skills.library.update", {"key": package["key"], "access": "all"})
     assert rig.service.skill_file(0, "lazy-mode", "_plugin/actions/propose.md").startswith("# Propose")
     assert rig.service.skill_file(0, "lazy-mode", "actions/_common.md") == "# Common"
     assert rig.service.skill_file(0, "lazy-mode", "actions/review/steps.md") == "# Steps"
+    assert rig.service.skill_file(0, "lazy-mode", "data/rows.json") == "[]"
