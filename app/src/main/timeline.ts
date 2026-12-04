@@ -935,7 +935,8 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
     let event: {type?: string; action?: string; id?: number; name?: string; date?: string; member_id?: number; nothing?: boolean} = {};
     try { event = JSON.parse(message.text); } catch { }
     if (event?.type === "action" || event?.type === "skill_unavailable") continue;
-    if (plainLine(message.text) === plainLine(turn.text) || turn.messages?.some(reply => reply.kind === "reply" && plainLine(reply.text) === plainLine(message.text))) continue;
+    const plain = plainLine(message.text);
+    if (plain && (plain === plainLine(turn.text) || turn.messages?.some(reply => reply.kind === "reply" && plainLine(reply.text) === plain))) continue;
     const known = ["routine", "calendar"].includes(event?.type ?? "") && ["created", "updated", "deleted"].includes(event?.action ?? "") && typeof event.name === "string" && Number.isSafeInteger(event.id) && event.id! > 0;
     const meeting = meetingEvent(message.text), skill = learnedSkillEvent(message.text), job = jobSetEvent(message.text), renamed = renamedEvent(message.text);
     const woke = computerWokeEvent(message.text), compacted = event?.type === "context_compacted";

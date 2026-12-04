@@ -50,9 +50,12 @@ describe("the line that the earlier conversation was summarized", () => {
     setLocale("zh-TW");
     const compactTurn = (event: object) => html(turn([{ seq: 1, kind: "event", text: JSON.stringify(event), at_ms: 2001 }],
       { question: "/compact", route: "compact", text: "" }));
-    const done = compactTurn({ type: "context_compacted" });
-    expect(done).toContain('data-context-compacted>較早的對話已整理成摘要，完整紀錄仍保留</p>');
-    expect(done).not.toContain("data-seq=");
+    for (const event of [{ type: "context_compacted" }, { type: "context_compacted", messages: 1200 },
+      { type: "context_compacted", tokens: 41000 }]) {
+      const done = compactTurn(event);
+      expect(done).toContain('data-context-compacted>較早的對話已整理成摘要，完整紀錄仍保留</p>');
+      expect(done).not.toContain("data-seq=");
+    }
     const nothing = compactTurn({ type: "context_compacted", nothing: true });
     expect(nothing).toContain('data-context-compacted>目前沒有需要整理的對話</p>');
     expect(nothing).not.toContain("較早的對話已整理成摘要");
