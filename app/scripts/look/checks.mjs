@@ -11788,7 +11788,7 @@ export function checkRendered(name, context = {}) {
   if (name === "usage-overview") {
     const panel = document.querySelector('#usage-panel-overview'), month = panel.querySelector('.usage-month');
     require(visible(document.querySelector('[data-usage-tab="overview"][aria-selected="true"]')), "概覽 is the open tab");
-    require(month.querySelector('h2').textContent === "這個月" && visible(month.querySelector('.ua-note')), "這個月 says what it counts under its name");
+    require(!month.querySelector('h2, .ua-note') && month.querySelector('.spend-label .spend-aside')?.textContent === "不包括訂閱花費" && visible(month.querySelector('.spend-aside')), "本月花費 says beside it in small type that subscriptions are not in it, with nothing above the card");
     const card = month.querySelector('.spend-card').getBoundingClientRect(), gear = month.querySelector('[data-act="usage-cap"]').getBoundingClientRect();
     require(gear.right <= card.right - 4 && gear.right >= card.right - 24 && gear.top >= card.top + 4 && gear.top <= card.top + 16, `the gear stands at the card's top right: ${JSON.stringify([gear.left, gear.top, card.right, card.top])}`);
     const words = document.createRange(); words.selectNodeContents(month.querySelector('.spend-label'));

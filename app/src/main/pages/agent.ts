@@ -30,7 +30,6 @@ import { getLocale, onLocaleChange, t } from "../i18n";
 
 import { plainReplies } from "../../shared/anime";
 import * as api from "../api";
-import { testBuild } from "../build-kind";
 import { createContextReading } from "../context-reading";
 import { createLinkPreviews, type LinkPreview } from "../link-previews";
 import { messagePlainText } from "../message-content";
@@ -245,10 +244,10 @@ export function createAgent(app: AppContext, places?: {
   let composerFolder: ReturnType<typeof mountComposerFolder> | undefined;
   const chosenConversations = new Map<number, number>();
   let unreadStatusVisit: number | undefined;
-  const contextReading = testBuild() ? createContextReading({ usageContext: id => api.usageContext(id), changed: () => members.refreshContext() }) : null;
+  const contextReading = createContextReading({ usageContext: async id => api.usageContext(id), changed: () => members.refreshContext() });
   const members = createMembers({
     app,
-    context: () => contextReading?.current(),
+    context: () => contextReading.current(),
     onOpenConversation: (member, conversation, turn) => openConversation(member, conversation, turn),
     onOpenPage: (_member, page) => void openLibraryPage(page),
     conversationOf: member => chosenConversations.get(member),
@@ -1271,7 +1270,7 @@ export function createAgent(app: AppContext, places?: {
         pendingQuestions = { member, conversation: chosen, questions: history.pending_questions ?? [] };
         floatingQuestions.sync();
         drawComposer();
-        contextReading?.read(roomPane.active ? undefined : chosen ?? conversationCache.get(member)?.find(item => item.is_default)?.id,
+        contextReading.read(roomPane.active ? undefined : chosen ?? conversationCache.get(member)?.find(item => item.is_default)?.id,
           history.turns.map(turn => `${turn.id}:${turn.status}:${turn.steps?.length ?? 0}`).join(","));
       }
       got = history.turns.filter(turn => !turn.session_id || !retracted.has(turn.session_id));

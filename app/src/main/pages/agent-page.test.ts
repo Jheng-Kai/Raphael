@@ -304,7 +304,6 @@ afterEach(() => {
 });
 
 describe("the context of the open conversation", () => {
-  afterEach(() => { vi.unstubAllEnvs(); });
   const open = async (): Promise<void> => {
     api.core.mockImplementation(async (method: string) => method === "conversations.list"
       ? { conversations: [{ id: 7, member_id: 0, title: "", created_at_ms: 0, updated_at_ms: 0, is_default: 1 }] } : null);
@@ -316,19 +315,11 @@ describe("the context of the open conversation", () => {
     await flush();
   };
 
-  test("a test build reads the last request of the open conversation for the analysis tab and draws nothing above the composer", async () => {
-    vi.stubEnv("TAURI_ENV_DEBUG", "true");
+  test("reads the last request of the open conversation for the member panel's 分析 and draws nothing above the composer", async () => {
     await open();
     expect(api.usageContext).toHaveBeenCalledWith(7);
     expect(document.querySelector(".context-meter")).toBeNull();
     expect(document.querySelector(".ra-dock")!.textContent).not.toContain("上下文");
-  });
-
-  test("a release never reads the context and draws no meter", async () => {
-    vi.stubEnv("TAURI_ENV_DEBUG", "");
-    await open();
-    expect(api.usageContext).not.toHaveBeenCalled();
-    expect(document.querySelector(".context-meter")).toBeNull();
   });
 });
 

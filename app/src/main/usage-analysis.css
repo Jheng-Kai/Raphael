@@ -87,6 +87,7 @@
 .usage-month .spend-card { position: relative; }
 .usage-month .spend-card > .spend-cap { position: absolute; top: var(--sp-2); right: var(--sp-2); }
 .usage-month .spend-label { margin: 0; padding-right: var(--sp-6); font-size: var(--fs-xs); color: var(--text-2); }
+.usage-month .spend-aside { margin-left: var(--sp-2); font-size: var(--fs-2xs); color: var(--text-3); }
 
 .menu.usage-cap { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); width: min(300px, calc(100vw - var(--sp-4))); padding: var(--sp-3); }
 .usage-cap h3 { margin: 0; font-size: var(--fs-sm); font-weight: var(--weight-semibold); }

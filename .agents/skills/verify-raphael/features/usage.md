@@ -8,12 +8,12 @@ One-shot requests carry no markers. The meter keeps reads, five-minute writes
 and one-hour writes in distinct token counts. `test_prompt_cache.py` captures the
 native Messages request and checks the reported usage without a live model call.
 
-用量 is a Settings tab of its own, right after 模型 (R-USE-01). In a test build it has two small tabs (ui.ts `tabs()`): 概覽
-and 分析; a release's 用量 is 概覽 alone, with no tabs (R-USE-04).
+用量 is a Settings tab of its own, right after 模型 (R-USE-01). It has two small tabs (ui.ts `tabs()`): 概覽
+and 分析 (R-USE-04).
 模型 shows the models in use, the subscription accounts and the providers directly, with no tabs inside.
 
-**概覽** (R-UI-109) is plain. 這個月 leads: a line of what it counts (what everyone spent with API keys since the first of
-the month; subscriptions are not counted) and a card with 本月花費, the amount, one quiet line with where the month ends
+**概覽** (R-UI-109) is plain. It leads with a card and nothing above it: 本月花費 with 不包括訂閱花費 in small type beside it
+(`usage.spentAside`), the amount, one quiet line with where the month ends
 at this pace and the limit (未設上限, or 上限 US$ X，已用 N% with a bar in Raphael's blue), and a gear (每月上限) at its top
 right. The gear opens the monthly limit (R-USE-02, `usage-cap.ts`): a small popover of the app's own, 不設上限 or 設上限 as
 a dropdown and, when set, a US$ field; a change is stored at once (不設上限 stores null; an amount when it is typed, with
@@ -63,9 +63,9 @@ ring its largest slice) and the arrows, Home and End move it (the tip is said al
 redraw puts the tip away. Nothing animates but the marks' opacity and the slice's width (0.16 s). Each bound root has its
 own tip (`ua-reading-<n>`), so Settings and the member panel never share one id.
 
-**Test builds only** (R-USE-04). The analysis is for judging the harness, so a release never draws it: a test build is the
-shell built with `--debug` (owner builds, `tauri build --debug --no-bundle`), whose frontend build sees `TAURI_ENV_DEBUG`
-as `true` (`build-kind.ts` `testBuild()`, `envPrefix` in vite.config.ts); the release workflow builds without it. Nothing
+**詳細分析** (R-USE-04). 分析 is in every build and starts with the 詳細分析 switch, the device setting `detailed_analysis`
+(off by default; `device_settings.rs`). Turned on, the member panel adds 分析 at once (`main.ts` sends `raphael:device` on
+every device change and `member-details.ts` redraws), and a panel open on 分析 goes back to 詳細 when it is turned off. Nothing
 is drawn above the composer: the agent page only reads the open conversation's context (`context-reading.ts`, from
 `usage.context`), again when the conversation or its turns change, and hands it to the member panel
 (`ContextReading.current()`; `changed` redraws the panel), whose fourth tab, 分析 (`context-analysis.ts`, wired in
@@ -99,7 +99,6 @@ loop: `chat`, `task`, `work`, `consult`, `room`), so a member that only runs rou
 /compact whose event carries a size (R-SLASH-APP-02) and is newer than the last request, `after` holds what it left:
 上下文 draws that (the model, 整理後, the compaction's time, the parts with the carried messages, `analysis.afterNote`
 under them) until the next request; 上下文走勢 and 這次請求 still read the last request.
-The look runner draws the app as a test build (`define` in look/runner.mjs), so its 分析 scenes keep drawing 分析.
 
 A window with 10% or less left is said once (R-QUOTA-01).
 Whoever reads it (a CLI turn, a background task or this page), the core tells each provider,
@@ -145,7 +144,7 @@ A spent window with credits to draw (R-QUOTA-02): `usage-credits` is Codex's car
 npm run look -- settings-usage-overview settings-usage-cap settings-usage-analytics settings-usage-analytics-top settings-usage-bar-hover settings-usage-line-hover settings-usage-people-less settings-usage-analytics-empty usage usage-owner usage-credits usage-allowances-chatgpt usage-empty usage-opens-quietly --theme both --width 1120,720,1920x1080
 ```
 
-`settings-usage-overview` checks `usage-overview`: 這個月 says what it counts, the gear stands at the card's top right with
+`settings-usage-overview` checks `usage-overview`: nothing stands above the card and 本月花費 has its small 不包括訂閱花費, the gear stands at the card's top right with
 no words under it, every window has its name over when it resets (left) and what is left (right), and no card is wider than
 the tab. `settings-usage-cap` opens the gear (`usage-cap-open`: the fixture's limit of US$20 opens as 設上限 with 20),
 chooses 不設上限 (`usage-cap-none`: `settings.set` with null, the card says 未設上限 with no bar) and then 設上限 with 30 and

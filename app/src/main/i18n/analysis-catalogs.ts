@@ -1,4 +1,5 @@
 export const analysisZh = {
+  "analysis.detailed": "詳細分析", "analysis.detailedHelp": "在成員側欄加上分析分頁，看每個對話的上下文和每次請求。",
   "analysis.partsTitle": "花費去向",
   "analysis.colTokens": "Tokens",
   "analysis.system": "系統提示",
@@ -45,6 +46,7 @@ export const analysisZh = {
 type Words = Record<keyof typeof analysisZh, string>;
 
 export const analysisZhCN: Words = {
+  "analysis.detailed": "详细分析", "analysis.detailedHelp": "在成员侧栏加上分析标签页，查看每个对话的上下文和每次请求。",
   "analysis.partsTitle": "花费去向", "analysis.colTokens": "Tokens",
   "analysis.system": "系统提示", "analysis.toolsBuiltin": "内置工具定义", "analysis.toolsConnected": "连接的工具定义",
   "analysis.skills": "技能", "analysis.messages": "对话内容", "analysis.toolResult": "工具结果：{p0}",
@@ -62,6 +64,7 @@ export const analysisZhCN: Words = {
 };
 
 export const analysisJa: Words = {
+  "analysis.detailed": "詳細分析", "analysis.detailedHelp": "メンバーパネルに分析タブを追加し、会話ごとのコンテキストと各リクエストを表示します。",
   "analysis.partsTitle": "支出の内訳", "analysis.colTokens": "トークン",
   "analysis.system": "システムプロンプト", "analysis.toolsBuiltin": "組み込みツールの定義", "analysis.toolsConnected": "接続したツールの定義",
   "analysis.skills": "スキル", "analysis.messages": "会話", "analysis.toolResult": "ツールの結果: {p0}",
@@ -79,6 +82,7 @@ export const analysisJa: Words = {
 };
 
 export const analysisEn: Words = {
+  "analysis.detailed": "Detailed analysis", "analysis.detailedHelp": "Adds an Analysis tab to the member panel with each conversation's context and requests.",
   "analysis.partsTitle": "Where the spend went", "analysis.colTokens": "Tokens",
   "analysis.system": "System prompt", "analysis.toolsBuiltin": "Built-in tool definitions", "analysis.toolsConnected": "Connected tool definitions",
   "analysis.skills": "Skills", "analysis.messages": "Conversation", "analysis.toolResult": "Tool result: {p0}",
@@ -96,6 +100,7 @@ export const analysisEn: Words = {
 };
 
 export const analysisKo: Words = {
+  "analysis.detailed": "상세 분석", "analysis.detailedHelp": "멤버 패널에 분석 탭을 추가해 대화별 컨텍스트와 각 요청을 보여 줍니다.",
   "analysis.partsTitle": "지출 내역", "analysis.colTokens": "토큰",
   "analysis.system": "시스템 프롬프트", "analysis.toolsBuiltin": "기본 도구 정의", "analysis.toolsConnected": "연결된 도구 정의",
   "analysis.skills": "스킬", "analysis.messages": "대화", "analysis.toolResult": "도구 결과: {p0}",
@@ -113,6 +118,7 @@ export const analysisKo: Words = {
 };
 
 export const analysisEs: Words = {
+  "analysis.detailed": "Análisis detallado", "analysis.detailedHelp": "Añade una pestaña Análisis al panel del miembro con el contexto y las solicitudes de cada conversación.",
   "analysis.partsTitle": "En qué se gastó", "analysis.colTokens": "Tokens",
   "analysis.system": "Prompt del sistema", "analysis.toolsBuiltin": "Definiciones de herramientas integradas", "analysis.toolsConnected": "Definiciones de herramientas conectadas",
   "analysis.skills": "Habilidades", "analysis.messages": "Conversación", "analysis.toolResult": "Resultado de herramienta: {p0}",
@@ -130,6 +136,7 @@ export const analysisEs: Words = {
 };
 
 export const analysisFr: Words = {
+  "analysis.detailed": "Analyse détaillée", "analysis.detailedHelp": "Ajoute un onglet Analyse au panneau du membre, avec le contexte et les requêtes de chaque conversation.",
   "analysis.partsTitle": "Où est passée la dépense", "analysis.colTokens": "Jetons",
   "analysis.system": "Prompt système", "analysis.toolsBuiltin": "Définitions des outils intégrés", "analysis.toolsConnected": "Définitions des outils connectés",
   "analysis.skills": "Compétences", "analysis.messages": "Conversation", "analysis.toolResult": "Résultat d'outil : {p0}",
@@ -147,6 +154,7 @@ export const analysisFr: Words = {
 };
 
 export const analysisDe: Words = {
+  "analysis.detailed": "Detaillierte Analyse", "analysis.detailedHelp": "Fügt dem Mitgliederbereich einen Tab Analyse mit dem Kontext und den Anfragen jeder Unterhaltung hinzu.",
   "analysis.partsTitle": "Wofür ausgegeben wurde", "analysis.colTokens": "Tokens",
   "analysis.system": "Systemprompt", "analysis.toolsBuiltin": "Definitionen integrierter Tools", "analysis.toolsConnected": "Definitionen verbundener Tools",
   "analysis.skills": "Skills", "analysis.messages": "Unterhaltung", "analysis.toolResult": "Tool-Ergebnis: {p0}",
@@ -164,6 +172,7 @@ export const analysisDe: Words = {
 };
 
 export const analysisPtBR: Words = {
+  "analysis.detailed": "Análise detalhada", "analysis.detailedHelp": "Adiciona uma aba Análise ao painel do membro com o contexto e as solicitações de cada conversa.",
   "analysis.partsTitle": "Para onde foi o gasto", "analysis.colTokens": "Tokens",
   "analysis.system": "Prompt do sistema", "analysis.toolsBuiltin": "Definições das ferramentas integradas", "analysis.toolsConnected": "Definições das ferramentas conectadas",
   "analysis.skills": "Habilidades", "analysis.messages": "Conversa", "analysis.toolResult": "Resultado da ferramenta: {p0}",
@@ -181,6 +190,7 @@ export const analysisPtBR: Words = {
 };
 
 export const analysisIt: Words = {
+  "analysis.detailed": "Analisi dettagliata", "analysis.detailedHelp": "Aggiunge una scheda Analisi al pannello del membro con il contesto e le richieste di ogni conversazione.",
   "analysis.partsTitle": "Dove è andata la spesa", "analysis.colTokens": "Token",
   "analysis.system": "Prompt di sistema", "analysis.toolsBuiltin": "Definizioni degli strumenti integrati", "analysis.toolsConnected": "Definizioni degli strumenti collegati",
   "analysis.skills": "Competenze", "analysis.messages": "Conversazione", "analysis.toolResult": "Risultato dello strumento: {p0}",
@@ -198,6 +208,7 @@ export const analysisIt: Words = {
 };
 
 export const analysisRu: Words = {
+  "analysis.detailed": "Подробный анализ", "analysis.detailedHelp": "Добавляет вкладку «Анализ» в панель участника: контекст и запросы каждого разговора.",
   "analysis.partsTitle": "На что ушли расходы", "analysis.colTokens": "Токены",
   "analysis.system": "Системный промпт", "analysis.toolsBuiltin": "Описания встроенных инструментов", "analysis.toolsConnected": "Описания подключённых инструментов",
   "analysis.skills": "Навыки", "analysis.messages": "Разговор", "analysis.toolResult": "Результат инструмента: {p0}",
@@ -215,6 +226,7 @@ export const analysisRu: Words = {
 };
 
 export const analysisVi: Words = {
+  "analysis.detailed": "Phân tích chi tiết", "analysis.detailedHelp": "Thêm thẻ Phân tích vào bảng thành viên với ngữ cảnh và các yêu cầu của từng cuộc trò chuyện.",
   "analysis.partsTitle": "Chi phí đã dùng vào đâu", "analysis.colTokens": "Token",
   "analysis.system": "Lời nhắc hệ thống", "analysis.toolsBuiltin": "Định nghĩa công cụ tích hợp", "analysis.toolsConnected": "Định nghĩa công cụ đã kết nối",
   "analysis.skills": "Kỹ năng", "analysis.messages": "Cuộc trò chuyện", "analysis.toolResult": "Kết quả công cụ: {p0}",
@@ -232,6 +244,7 @@ export const analysisVi: Words = {
 };
 
 export const analysisTh: Words = {
+  "analysis.detailed": "การวิเคราะห์โดยละเอียด", "analysis.detailedHelp": "เพิ่มแท็บวิเคราะห์ในแผงสมาชิก แสดงบริบทและคำขอของแต่ละบทสนทนา",
   "analysis.partsTitle": "ค่าใช้จ่ายไปที่ไหน", "analysis.colTokens": "โทเค็น",
   "analysis.system": "พรอมต์ระบบ", "analysis.toolsBuiltin": "คำจำกัดความเครื่องมือในตัว", "analysis.toolsConnected": "คำจำกัดความเครื่องมือที่เชื่อมต่อ",
   "analysis.skills": "ทักษะ", "analysis.messages": "บทสนทนา", "analysis.toolResult": "ผลลัพธ์เครื่องมือ: {p0}",
@@ -249,6 +262,7 @@ export const analysisTh: Words = {
 };
 
 export const analysisId: Words = {
+  "analysis.detailed": "Analisis terperinci", "analysis.detailedHelp": "Menambahkan tab Analisis ke panel anggota dengan konteks dan permintaan tiap percakapan.",
   "analysis.partsTitle": "Ke mana biaya terpakai", "analysis.colTokens": "Token",
   "analysis.system": "Prompt sistem", "analysis.toolsBuiltin": "Definisi alat bawaan", "analysis.toolsConnected": "Definisi alat yang terhubung",
   "analysis.skills": "Keahlian", "analysis.messages": "Percakapan", "analysis.toolResult": "Hasil alat: {p0}",
@@ -266,6 +280,7 @@ export const analysisId: Words = {
 };
 
 export const analysisTr: Words = {
+  "analysis.detailed": "Ayrıntılı analiz", "analysis.detailedHelp": "Üye paneline her sohbetin bağlamını ve isteklerini gösteren bir Analiz sekmesi ekler.",
   "analysis.partsTitle": "Harcama nereye gitti", "analysis.colTokens": "Token",
   "analysis.system": "Sistem istemi", "analysis.toolsBuiltin": "Yerleşik araç tanımları", "analysis.toolsConnected": "Bağlı araç tanımları",
   "analysis.skills": "Beceriler", "analysis.messages": "Konuşma", "analysis.toolResult": "Araç sonucu: {p0}",

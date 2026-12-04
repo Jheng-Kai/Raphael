@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Mock, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { AppContext, Member, MemberPatch, MembersList, Routine } from "./types";
+import { type Mock, beforeEach, describe, expect, test, vi } from "vitest";
+import type { AppContext, DeviceSettings, Member, MemberPatch, MembersList, Routine } from "./types";
 import type { ContextRequest } from "./usage-analytics-types";
 
 const api = vi.hoisted(() => ({
@@ -45,11 +45,12 @@ const flush = async (): Promise<void> => {
 };
 
 let current = 3;
+let device: Partial<DeviceSettings> = {};
 let host: Parameters<typeof createDetails>[0] & { update: Mock<(id: number, patch: MemberPatch) => Promise<boolean>>; close: Mock<() => void>; openSettings: Mock<() => void> };
 
 function mount() {
   host = {
-    app: { undo: { begin: vi.fn() } } as unknown as AppContext,
+    app: { undo: { begin: vi.fn() }, device: () => device } as unknown as AppContext,
     member: () => LIST.members.find((m) => m.id === current)!,
     list: () => LIST,
     update: vi.fn(async (_id: number, _patch: MemberPatch) => true),
@@ -68,6 +69,7 @@ beforeEach(() => {
   setAvatar(null);
   setLocale('zh-TW');
   current = 3;
+  device = {};
   for (const fn of Object.values(api)) fn.mockReset();
   api.routinesList.mockResolvedValue({ routines: [ROUTINE] });
   api.routineRuns.mockResolvedValue({ runs: [] });
@@ -375,8 +377,7 @@ describe("the computer lives in its own tab only", () => {
   });
 });
 
-describe("分析, a test build's fourth tab", () => {
-  afterEach(() => { vi.unstubAllEnvs(); });
+describe("分析, the fourth tab 詳細分析 adds", () => {
   const REQUEST: ContextRequest = {
     at_ms: 1, model: "openai/gpt-6-luna", turn_id: 4, prompt: 60000, used: 62000,
     window: 200000, window_default: false, reply_reserve: 8192, limit_share: 0.75, limit: 143856, conversation_limit: 24000, compacts_itself: false, compactions: [],
@@ -388,12 +389,11 @@ describe("分析, a test build's fourth tab", () => {
   const sectionShape = (panel: ReturnType<typeof mount>): string[] =>
     [...panel.el.querySelectorAll<HTMLElement>(".mb-tab-body > section")].map(section => [...section.children].map(node => node.matches(".mb-dh") ? "label" : node.matches(".mb-card") ? "card" : "other").join("+"));
 
-  test("a release has three tabs, and a test build adds 分析 last, which the arrows and End reach", async () => {
-    let panel = mount(); await flush();
+  test("three tabs until 詳細分析 is on, then 分析 last at once, which the arrows and End reach, and off again Details", async () => {
+    const panel = mount(); await flush();
     expect(tabIds(panel)).toEqual(['details', 'library', 'computer']);
-    document.body.innerHTML = "";
-    vi.stubEnv("TAURI_ENV_DEBUG", "true");
-    panel = mount(); await flush();
+    device = { detailed_analysis: true };
+    window.dispatchEvent(new Event("raphael:device"));
     expect([...panel.el.querySelectorAll('[data-det="tab"]')].map(tab => tab.textContent)).toEqual(
       [t('members.panelTab.details'), t('members.panelTab.library'), t('members.panelTab.computer'), '分析']);
     const selected = () => panel.el.querySelector<HTMLElement>('.mb-tabs [aria-selected="true"]')!;
@@ -403,10 +403,13 @@ describe("分析, a test build's fourth tab", () => {
     expect(selected().dataset.tab).toBe('details');
     selected().dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft',bubbles:true}));
     expect(selected().dataset.tab).toBe('analysis');
+    device = { detailed_analysis: false };
+    window.dispatchEvent(new Event("raphael:device"));
+    expect([tabIds(panel), selected().dataset.tab, panel.el.dataset.detailsTab]).toEqual([['details', 'library', 'computer'], 'details', 'details']);
   });
 
   test("分析 draws the context of the open conversation's last request: a wait, then none, then the reading, each a label over a card", async () => {
-    vi.stubEnv("TAURI_ENV_DEBUG", "true");
+    device = { detailed_analysis: true };
     let reading: ContextRequest | null | undefined;
     const panel = mount(); await flush();
     host.context = () => reading;
@@ -422,8 +425,8 @@ describe("分析, a test build's fourth tab", () => {
     expect(api.core.mock.calls.filter(([method]) => method === 'members.library')).toHaveLength(1);
   });
 
-  test("the trend answers the pointer with the request under it, and a release binds no reading", async () => {
-    vi.stubEnv("TAURI_ENV_DEBUG", "true");
+  test("the trend answers the pointer with the request under it", async () => {
+    device = { detailed_analysis: true };
     const panel = mount(); await flush();
     host.context = () => REQUEST;
     panel.select('analysis');
@@ -435,10 +438,6 @@ describe("分析, a test build's fourth tab", () => {
     expect([...tip.querySelectorAll('li')].map(row => [row.getAttribute('data-s'), ...[...row.querySelectorAll('span, strong')].map(cell => cell.textContent)]))
       .toEqual([['1', '上下文', '30,000 · 21%'], ['3', '快取讀取', '0 · 0%'], ['limit', '上限', '143,856']]);
     expect(chart.getAttribute('aria-describedby')).toBe(tip.id);
-    document.body.innerHTML = "";
-    vi.stubEnv("TAURI_ENV_DEBUG", "");
-    const release = mount(); await flush();
-    expect(release.el.querySelector('.ua-tip')).toBeNull();
   });
 });
 

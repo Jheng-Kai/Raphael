@@ -697,6 +697,7 @@ export interface DeviceSettings {
   autostart: boolean;
   auto_update?: boolean;
   auto_learn?: boolean;
+  detailed_analysis?: boolean;
   onboarded: boolean;
   tour_offered?: boolean;
   computer_apps: { exe: string; name: string }[];

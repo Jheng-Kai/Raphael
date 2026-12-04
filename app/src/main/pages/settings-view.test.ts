@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { type Element as TestElement, Window } from "happy-dom";
 import path from "node:path";
-import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { emptyConnectionsView } from "../connections";
 import { emptyRulesView } from "../safety-rules";
 import { emptyServicesView } from "../services";
@@ -573,8 +573,7 @@ describe("Models", () => {
     const usage = tab("usage");
     expect(names(usage)).toEqual([]);
     expect(usage.indexOf('data-row="raphael-spend"')).toBeLessThan(usage.indexOf("data-usage-host"));
-    expect(usage).toContain("<h2>這個月</h2>");
-    expect(usage).toContain('<p class="spend-label">本月花費</p>');
+    expect(usage).toContain('<p class="spend-label">本月花費<small class="spend-aside">不包括訂閱花費</small></p>');
     expect(usage).not.toContain("OpenRouter 帳號本月用量");
     expect(usage).toContain("data-usage-host");
     expect(usage).not.toContain("data-model-picker");
@@ -600,13 +599,17 @@ describe("Models", () => {
     expect(card).toContain("照目前速度，月底約 US$2.50 · 未設上限");
     expect(card).not.toContain("progressbar");
     expect(card).toMatch(/<button type="button" class="btn icon row spend-cap" aria-label="每月上限" title="每月上限" data-act="usage-cap" data-k="usage-cap" aria-haspopup="dialog" aria-expanded="false"><svg[^>]*>[\s\S]*?<\/svg><\/button><\/div><\/section>$/);
-    expect(usage).toContain('<p class="ua-note">大家用 API 金鑰花的錢，從 10月1日 算起。訂閱方案不算在這裡。</p>');
     expect(tab("usage", { brain: null })).toMatch(/data-act="usage-cap"[^>]*disabled>/);
   });
 
+  test("概覽 opens on the card, whose title 本月花費 says in small type that subscriptions are not in it, with no heading or line above", () => {
+    const usage = tab("usage");
+    expect(usage).toMatch(/<div class="usage-content" id="usage-panel-overview"[^>]*><section class="sgroup usage-month"><div class="spend-card" data-row="raphael-spend"><p class="spend-label">本月花費<small class="spend-aside">不包括訂閱花費<\/small><\/p>/);
+    expect(usage).not.toContain('class="ua-note"');
+    expect(usage).not.toContain("<h2>這個月</h2>");
+  });
+
   test("用量 has two small tabs, 概覽 and 分析, drawn with the shared tabs, and 分析 draws its period's sections", () => {
-    vi.stubEnv("TAURI_ENV_DEBUG", "true");
-    onTestFinished(() => { vi.unstubAllEnvs(); });
     const overview = tab("usage");
     expect(overview).toMatch(/<div class="tabs plain" role="tablist" aria-label="用量">/);
     expect([...overview.matchAll(/data-usage-tab="(\w+)"/g)].map((m) => m[1])).toEqual(["overview", "analysis"]);
@@ -620,16 +623,16 @@ describe("Models", () => {
     expect(analysis).toContain('<p class="ua-line" role="status">正在載入用量…</p>');
   });
 
-  test("a release build's 用量 is 概覽 alone: no tabs, and 分析 asked for draws 概覽", () => {
-    vi.stubEnv("TAURI_ENV_DEBUG", "");
-    onTestFinished(() => { vi.unstubAllEnvs(); });
-    for (const usage of [tab("usage"), tab("usage", { usageTab: "analysis", analysis: { range: "7d", group: "purpose", messages: "model", allPeople: false, data: null, people: new Map() } })]) {
-      expect(usage).not.toContain('role="tablist"');
-      expect(usage).not.toContain("data-usage-tab");
-      expect(usage).toContain('<div class="usage-page"><div class="usage-content">');
-      expect(usage).toContain("data-usage-host");
-      expect(usage).not.toContain("<h2>花費紀錄</h2>");
-    }
+  test("分析 starts with 詳細分析, a switch that is off until the owner turns it on for the member panel", () => {
+    const off = tab("usage", { usageTab: "analysis", analysis: { range: "7d", group: "purpose", messages: "model", allPeople: false, data: null, people: new Map() } });
+    expect(off).toMatch(/id="usage-panel-analysis"[^>]*><section class="sgroup"><div class="slist">/);
+    const row = rowOf(off, "詳細分析");
+    expect(row).toMatch(/class="tg"[^>]*data-k="detailed-analysis"/);
+    expect(row).toContain('aria-checked="false"');
+    expect(row).toContain("成員側欄");
+    const on = rowOf(tab("usage", { usageTab: "analysis", analysis: { range: "7d", group: "purpose", messages: "model", allPeople: false, data: null, people: new Map() }, device: { ...device, detailed_analysis: true } }), "詳細分析");
+    expect(on).toContain('aria-checked="true"');
+    expect(tab("usage")).not.toContain('data-k="detailed-analysis"');
   });
 
   test("usage asks for no OpenRouter key, with or without one: that key is OpenRouter's card among the providers", () => {
