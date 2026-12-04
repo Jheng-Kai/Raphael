@@ -30,15 +30,14 @@ const removedKeys = [
   "cards.templateLinkCopied",
   "conn.connected", "conn.lost", "conn.relogged",
   "keychain.asked",
-  "models.filled",
+  "models.filled", "models.missing.cleanup", "models.missing.quick", "models.missing.stt",
   "page.report.downloads", "page.report.saved",
   "reminder.waiting",
   "update.installed",
 ];
 
 const actionKeys = [
-  "agent.title", "conn.relogin", "dictionary.023", "history.020",
-  "keychain.askAgain", "keychain.refused", "models.choose", "ui.001",
+  "agent.title", "conn.relogin", "dictionary.023", "history.020", "ui.001",
 ];
 const lookupKeys = [
   "card.needsComposioKey", "card.notConfigured", "conn.emptyInstalled",
@@ -53,8 +52,7 @@ const lookupKeys = [
   "missing.off", "missing.open", "missing.pdf", "missing.provider", "missing.providerAuth", "missing.read",
   "missing.retired", "missing.routines", "missing.sameVision", "missing.search", "missing.slack",
   "missing.startup", "missing.unknown", "missing.url", "missing.urlRead", "missing.videoGeneration",
-  "missing.vision", "models.missing.answer", "models.missing.cleanup", "models.missing.quick",
-  "models.missing.stt", "picker.roleAnswer", "picker.roleCleanup", "picker.roleStt", "runs.fiveHour",
+  "missing.vision", "picker.roleAnswer", "picker.roleCleanup", "picker.roleStt", "runs.fiveHour",
   "runs.weekly", "runs.weeklyOpus", "runs.weeklySonnet", "skillLib.badArchive", "skillLib.badName", "skillLib.invalidDocument",
   "skillLib.noSkill", "skillLib.tooLarge", "skillLib.unsupported", "template.file.damaged",
   "template.file.newer", "template.file.notTemplate", "template.file.secret", "template.file.tooLarge",
@@ -65,10 +63,7 @@ const forwarded: Record<string, readonly string[]> = {
   "composer-folder.ts": ["message", "switchFailure(message)"],
   "connections.ts": ["text", "failureText(result.error)"],
   "conversation-card-actions.ts": ["text"],
-  "keychain-refused.ts": ["keychainRefusedHTML"],
-  "main.ts": ["missingHTML(event.missing)"],
   "member-templates.ts": ["templateErrorText(error)", 'templateErrorText(error, catalogId ? "store" : "file")'],
-  "models-notice.ts": ["modelMissingHTML(role)"],
   "pages/agent.ts": ["words"],
   "pages/dictionary.ts": ["importError(err)"],
   "pages/settings.ts": ["message", "result.reason"],
@@ -77,11 +72,9 @@ const forwarded: Record<string, readonly string[]> = {
 };
 const producers: Record<string, readonly string[]> = {
   "composer-folder.ts": ["switchFailure"],
-  "keychain-refused.ts": ["keychainRefusedHTML"],
   "languages.ts": ["chooseLanguageVariant", "toggleTranscriptionLanguage"],
   "missing.ts": ["missingText", "missingHTML", "repairButton"],
   "model-picker.ts": ["replacementNotices"],
-  "models-notice.ts": ["modelMissingHTML"],
   "pages/dictionary.ts": ["importError"],
   "skill-library.ts": ["failureText"],
   "template-file.ts": ["templateErrorText"],
@@ -90,7 +83,6 @@ const lookupTables: Record<string, readonly string[]> = {
   "connections.ts": ["FAILURES"],
   "missing.ts": ["messages", "repairMessages", "key"],
   "model-picker.ts": ["role"],
-  "models-notice.ts": ["MISSING"],
   "skill-library.ts": ["CAUSES"],
   "template-file.ts": ["PROBLEM_KEYS"],
   "usage-blocks.ts": ["PERIODS"],
@@ -98,7 +90,6 @@ const lookupTables: Record<string, readonly string[]> = {
 const translatedSelectors: Record<string, readonly string[]> = {
   "missing.ts": ["key"],
   "model-picker.ts": ["role[r.role]"],
-  "models-notice.ts": ["MISSING[role]"],
   "skill-library.ts": ["CAUSES[kind[1] as keyof typeof CAUSES]"],
 };
 

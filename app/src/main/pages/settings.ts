@@ -221,6 +221,7 @@ export function createSettings(app: AppContext): SettingsPage {
   let altgr = false;
   let microphone: import("../types").MicrophonePermission | null = null;
   let accessibility: boolean | null = null;
+  let keychainRefused = false;
   let version = "";
   let keysDialog: Dialog | null = null;
   let languageGroups: LanguageGroup[] | null = null;
@@ -261,6 +262,7 @@ export function createSettings(app: AppContext): SettingsPage {
     skillLibrary.follow(event);
     if (event.type === "SettingsChanged") void api.settingsGet().then(result => { brain = result.settings; if (visible) render(); }, () => {});
     cliBrains.followEvent(event);
+    if (event.type === "KeychainRefused" && !keychainRefused) { keychainRefused = true; if (visible && pane === "models") render(); }
     if (event.type === "ProvidersChanged") void loadCatalog(true);
     if (event.type === "QuotaChanged" && (backgroundRead || usageRefresh)) return;
     if (event.type === "ProvidersChanged" || event.type === "AgentTurn" || event.type === "QuotaChanged" || event.type === "RoutinesChanged" || event.type === "Dictation" && event.phase === "pasted") refreshUsage();
@@ -268,7 +270,7 @@ export function createSettings(app: AppContext): SettingsPage {
 
   const view = (): SettingsView => ({
     update,
-    pane, usageTab, analysis: analysis.view(), device: app.device(), brain, hasKey, openrouter, spend, catalog: typeof catalog === "object" ? catalog : knownCatalog() ?? catalog, devices, altgr, microphone, accessibility, version,
+    pane, usageTab, analysis: analysis.view(), device: app.device(), brain, hasKey, openrouter, spend, catalog: typeof catalog === "object" ? catalog : knownCatalog() ?? catalog, devices, altgr, microphone, accessibility, keychainRefused, version,
     languageGroups, now: Date.now(),
     connections: connections.view(), rules: rules.view(), vault: vault.view(), skillLibrary: skillLibrary.view(), services: services.view(), providers: providers.view(), cliBrains: cliBrains.view(), localModels, localDownload,
   });
@@ -965,6 +967,13 @@ export function createSettings(app: AppContext): SettingsPage {
       case "keys-edit":
         keysDialog = openShortcutEditor(app, () => { if (visible) render(); });
         break;
+      case "keychain-ask": {
+        const button = target.closest<HTMLButtonElement>('[data-act="keychain-ask"]')!;
+        if (button.disabled) break;
+        button.disabled = true;
+        void api.keychainAskAgain().then(({ refused }) => { keychainRefused = refused; if (visible) render(); }, () => { if (button.isConnected) button.disabled = false; });
+        break;
+      }
       case "help":
         void api.openExternalUrl("https://github.com/Jheng-Kai/Raphael/issues").catch(error => toaster.info(describeError(error)));
         break;

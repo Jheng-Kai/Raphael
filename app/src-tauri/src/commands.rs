@@ -176,9 +176,6 @@ pub enum MainEvent {
         source: String,
         roles: Vec<String>,
     },
-    ModelMissing {
-        role: String,
-    },
     ConnectionLost {
         id: String,
         name: String,
@@ -1308,9 +1305,6 @@ pub fn main_event_from(notification: &Notification, monitoring: bool) -> Option<
                 roles,
             })
         }
-        "models.missing" => Some(MainEvent::ModelMissing {
-            role: model_role(params.get("role")?)?,
-        }),
         "connectors.lost" => {
             let id = params.get("id")?.as_str()?;
             let slug = id.strip_prefix("composio:")?;
@@ -3290,19 +3284,13 @@ mod tests {
         assert_eq!(filled("Local", vec!["stt", "stt"]), None);
         assert_eq!(filled("Local", vec!["stt"; 5]), None);
         assert_eq!(filled(&"界".repeat(201), vec!["answer"]), None);
-        let missing = |role: &str| {
-            main_event_from(
-                &notification("models.missing", json!({"role": role})),
-                false,
-            )
-        };
         assert_eq!(
-            missing("cleanup"),
-            Some(MainEvent::ModelMissing {
-                role: "cleanup".into()
-            })
+            main_event_from(
+                &notification("models.missing", json!({"role": "cleanup"})),
+                false
+            ),
+            None
         );
-        assert_eq!(missing("other"), None);
     }
 
     #[test]

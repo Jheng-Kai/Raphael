@@ -549,7 +549,7 @@ vault, the members' sign-ins) goes through `core/src/raphael_core/keychain.py`; 
 the model lists, Connect Apps, the services, the self check) reads the item's attributes only and asks nothing;
 a secret is read when it is used, once in a run; a Deny stands until 再問一次 or a new start. The core sends
 `keychain.refused`; the shell passes `MainEvent::KeychainRefused` and lets the window call
-`keychain.ask_again`; `keychain-refused.ts` shows one toast with 再問一次 above the composer. On Windows every
+`keychain.ask_again`; Settings › Models shows one line at its top with 再問一次 (`keychainNote`), never a toast. On Windows every
 call goes straight to Credential Manager, which never asks.
 On macOS the secrets live in `secrets.bin`, sealed with one master key item, and old items move on first use (R-PRIV-KEYCHAIN-02).
 
@@ -557,11 +557,11 @@ On macOS the secrets live in `secrets.bin`, sealed with one master key item, and
 npm run look -- keychain-refused keychain-asked --theme both --width 1120,720,1920x1080
 ```
 
-`keychain-refused` replays the shell's event twice and checks one toast with the exact words, its status role,
-its one button beside or under the words, the toast inside the window and clear of the composer, and that
-nothing is asked again before the press. `keychain-asked` presses it: the core is asked once, the toast goes and nothing more is said (R-TOAST-01).
+`keychain-refused` opens Settings › Models, replays the shell's event twice and checks one line with the exact words,
+its status role, its place above the models, its one button beside or under the words, no toast, and that
+nothing is asked again before the press. `keychain-asked` presses it: the core is asked once, the line goes and nothing more is said (R-TOAST-01).
 It says no word after it. The core's door has pytest (`core/tests/test_keychain.py`), the toast vitest
-(`keychain-refused.test.ts`), the shell's pass-through cargo (`commands.rs`). The real Keychain's attribute
+(`settings-providers.test.ts`), the shell's pass-through cargo (`commands.rs`). The real Keychain's attribute
 read is not reached by any test: it was checked by hand on a Mac with the Keychain's user interaction turned off,
 so no question could be shown.
 

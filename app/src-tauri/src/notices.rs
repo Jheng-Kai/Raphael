@@ -278,6 +278,7 @@ pub fn notice_for_fallback(reason: Option<&str>) -> Option<Notice> {
     match reason? {
         "budget" => Some(BUDGET),
         "no_key" => Some(NO_KEY),
+        "no_model" => Some(TIDY_MODEL),
         "error:network" | "error:timeout" | "error:server" => Some(OFFLINE),
         "empty" | "incomplete_stt" => None,
         _ => Some(NOT_CLEANED),
@@ -332,6 +333,7 @@ mod tests {
     #[test]
     fn every_fallback_reason_has_its_notice() {
         assert_eq!(notice_for_fallback(Some("no_key")), Some(NO_KEY));
+        assert_eq!(notice_for_fallback(Some("no_model")), Some(TIDY_MODEL));
         for reason in ["error:network", "error:timeout", "error:server"] {
             assert_eq!(notice_for_fallback(Some(reason)), Some(OFFLINE), "{reason}");
         }

@@ -1148,7 +1148,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                     Some(notices::INCOMPLETE)
                 } else {
                     match notices::notice_for_fallback(reason.as_deref()) {
-                        Some(notices::NOT_CLEANED) => Some(notices::NOT_CLEANED),
+                        Some(every @ (notices::NOT_CLEANED | notices::TIDY_MODEL)) => Some(every),
                         other => this.first_time(other),
                     }
                 };
@@ -1323,7 +1323,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             }
             Ok(Selection::Refused(CopyReason::NoPermission)) => {
                 log::info!("tidy: no Accessibility permission");
-                crate::hotkey::tell_accessibility_missing();
                 self.finish(&id, |this| this.show(notices::NO_TIDY_PERMISSION));
                 return;
             }
@@ -1555,7 +1554,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 Some(notices::FOCUS_CHANGED)
             }
             Some(PasteOutcome::CopiedOnly(CopyReason::NoPermission)) => {
-                crate::hotkey::tell_accessibility_missing();
                 Some(notices::NO_PASTE_PERMISSION)
             }
             Some(PasteOutcome::Pasted) | None => None,
@@ -4820,6 +4818,26 @@ mod tests {
             &notice(notices::NOT_CLEANED.zh)
         );
         assert_eq!(c.paster().delivered(), ["原文"]);
+    }
+
+    #[tokio::test]
+    async fn a_dictation_with_no_tidying_model_says_to_choose_one_every_time() {
+        let c = controller(
+            FakeCore::with("dictation.stop", stop_result("原文", Some("no_model"))),
+            FakePaster::pasting("notepad.exe"),
+        );
+        for start in [0, 5000] {
+            run(&c, HotkeyEvent::DictationDown, start).await;
+            run(&c, HotkeyEvent::DictationUp, start + 900).await;
+        }
+        let told = c
+            .overlay()
+            .events()
+            .iter()
+            .filter(|e| **e == notice(notices::TIDY_MODEL.zh))
+            .count();
+        assert_eq!(told, 2);
+        assert_eq!(c.paster().delivered(), vec!["原文", "原文"]);
     }
 
     #[tokio::test]

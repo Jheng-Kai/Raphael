@@ -804,7 +804,7 @@ export function createAgent(app: AppContext, places?: {
     const missing = inRaphael() && composerBrain?.answerChosen() === false && loadedThread && isEmpty();
     if (missing === modelHost.isConnected) return;
     if (!missing) { modelHost.remove(); modelHost.replaceChildren(); return; }
-    modelHost.innerHTML = `<div class="quota-chip signin-chip model-chip" role="status">${ico("alert")}${modelMissingHTML("answer")}</div>`;
+    modelHost.innerHTML = `<div class="quota-chip signin-chip model-chip" role="status">${ico("alert")}${modelMissingHTML()}</div>`;
     dock.prepend(modelHost);
   }
 

@@ -214,6 +214,13 @@ function repairButton(value: Missing): string {
   return btn(esc(t("missing.open")), "sm", ` data-missing-repair="${esc(repair)}" data-missing-resource="${esc(resource)}"`);
 }
 
+export function showCoreDown(missing: Missing, doc: Document = document): void {
+  const main = doc.getElementById("main");
+  if (main && !doc.querySelector(".wbody > .core-down")) main.insertAdjacentHTML("beforebegin", `<div class="core-down">${missingHTML(missing)}</div>`);
+}
+
+export const clearCoreDown = (doc: Document = document): void => doc.querySelector(".wbody > .core-down")?.remove();
+
 export function noticeHTML(requirement: string, repair: string | null = null, resource = repair ?? "app"): string {
   return missingHTML({resource, requirement, state: "missing", repair});
 }
