@@ -76,7 +76,7 @@ async def test_a_renewed_session_is_given_the_summary_and_the_newest_messages(me
     members.store.update_member(alice.id, model="cli:claude")
     rig.service.use_cli(Brains(tmp_path))
     calls = []
-    play(monkeypatch, calls, window=100_000, used=85_000)
+    play(monkeypatch, calls, window=100_000, used=96_000)
     await ask(rooms, room, "@Alice FIRST-QUESTION", "one")
     thread = rig.conn.execute("SELECT thread_id FROM room_messages WHERE member_id IS NULL").fetchone()[0]
     rooms.summaries._save(room["id"], thread, "Decisions:\n- the plan has three parts", 1)

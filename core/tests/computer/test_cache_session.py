@@ -102,7 +102,7 @@ async def test_desktop_tool_continuation_carries_both_native_outputs(make_run, s
 
 
 @pytest.mark.parametrize(("window", "measured", "shortened"), [
-    (None, 1_000, False), (None, 100_000, True), (16_000, 1_000, False), (16_000, 14_000, True),
+    (None, 1_000, False), (None, 200_000, True), (16_000, 1_000, False), (16_000, 14_000, True),
 ])
 async def test_a_desktop_run_shortens_old_rounds_once_its_prompt_nears_the_model_window(
     make_run, shell, monkeypatch, window, measured, shortened,

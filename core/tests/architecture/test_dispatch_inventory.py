@@ -178,7 +178,9 @@ def test_execution_surface_requires_declared_gate_or_control():
     shell, passed = callers(found, "_shell", "computer/run.py"), callers(found, "_pass_gate", "computer/run.py")
     assert shell - passed == {("computer/run.py", "ComputerRun._snapshot")}
     assert callers(found, "_snapshot", "computer/run.py") <= passed
-    assert {site[0] for site in callers(found, "RaphaelMcp")} == {"agent/cli/loop.py"}
+    assert {site[0] for site in callers(found, "RaphaelMcp")} == {"agent/cli/loop.py", "agent/cli/compact.py"}
+    assert [ast.unparse(node) for node in ast.walk(trees["agent/cli/compact.py"])
+            if isinstance(node, ast.Call) and ast.unparse(node.func) == "RaphaelMcp"] == ["RaphaelMcp(lambda: [], _no_tool)"]
     assert callers(found, "_dispatch", "agent/mcp_server.py") == {("agent/mcp_server.py", "RaphaelMcp._connection")}
     assert callers(found, "execute", "agent/mcp_server.py") == {("agent/mcp_server.py", "RaphaelMcp._dispatch")}
     assert any(key[0] == "agent/cli/loop.py" and "cli_permission" in site.names for key, site in found.items())
