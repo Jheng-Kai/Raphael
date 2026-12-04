@@ -968,6 +968,7 @@ export function matchingChoices(options: Choice[], query: string): Choice[] {
 export const CHECK = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON.check}</svg>`;
 
 const infoMs = (message: string): number => Math.min(8000, 2000 + 100 * message.length);
+const TOAST_LAYERS = [".av-crop-scrim", ".mb-scrim:not([hidden])", ":root[data-desktop-expanded] .page-agent:not([hidden]) .mb-det", ".modal-scrim:not([hidden])"];
 
 class Toaster implements Notifier {
   private host: HTMLElement | null = null;
@@ -986,6 +987,14 @@ class Toaster implements Notifier {
   }
 
   private container(): HTMLElement {
+    const layer = TOAST_LAYERS.map(selector => document.querySelector<HTMLElement>(selector)).find(Boolean);
+    if (layer) {
+      const own = layer.querySelector<HTMLElement>(":scope > .toasts");
+      if (own) return own;
+      const host = document.createElement("div");
+      host.className = "toasts";
+      return layer.appendChild(host);
+    }
     if (!this.host?.isConnected) {
       this.host = document.createElement("div");
       this.host.className = "toasts";

@@ -435,7 +435,8 @@ overview section, exempt from the generic short-card cap, with exact column alig
 checked by dictation-overview. Conversation toasts reserve the bottom composer's space; when
 details are open, the shared toaster also reserves the panel's responsive width,
 including for long or stacked notices. They never cover resource/conversation rows
-or the composer. Learned-skill
+or the composer. A toast stays in the layer it was raised in: settings or a dialog opened later
+covers it, and one raised in an open dialog shows on that dialog (toast-layer). Learned-skill
 notices follow the producing reply; member skills and memory provenance use formatDate
 from format.ts, with explicit zh-TW, ja and en expectations.
 
