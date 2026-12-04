@@ -165,10 +165,10 @@ async def test_cached_skill_names_follow_all_skill_and_package_writes(rig, tmp_p
     files = {".claude-plugin/plugin.json": b'{"name":"fixture","version":"1.0.0"}',
              "skills/notes/SKILL.md": document.encode()}
     plugin = cap.install_set(source, files, access=[member])
-    assert names(member) == {"notes": "Review notes"}
+    assert names(member) == {"fixture:notes": "Review notes"}
     files["skills/notes/SKILL.md"] = document.replace("Review notes", "Plugin update").encode()
     cap.install_set(source, files, expected_id=plugin["id"])
-    assert names(member) == {"notes": "Plugin update"}
+    assert names(member) == {"fixture:notes": "Plugin update"}
     cap.delete_set(plugin["id"])
     assert names(member) == {}
 
