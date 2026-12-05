@@ -32,7 +32,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     if (apps.querySelector(".nav-t")!.textContent !== name) apps.querySelector(".nav-t")!.textContent = name;
     if (typeof inventory === "object") rememberAppLogos(inventory.apps);
     const connected: { name: string; logo?: string }[] = typeof inventory === "object" ? [...inventory.apps].filter(item => item.connected)
-      .sort((a, b) => (b.last_used_at ?? 0) - (a.last_used_at ?? 0)) : [];
+      .sort((a, b) => (b.last_used_at ?? 0) - (a.last_used_at ?? 0)).map(item => ({ name: item.name, logo: item.icon_image ?? item.logo })) : [];
     const marks = typeof inventory === "object" ? pillMarks(connected, STARTER_APPS, 3)
       .map(({ key, html }, at, all) => `<span class="sidebar-app-mark" data-mark="${esc(key)}" style="--spread:${at - (all.length - 1) / 2}">${html}</span>`).join("") : "";
     const host = apps.querySelector(".sidebar-app-marks")!;

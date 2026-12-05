@@ -41,7 +41,12 @@ export function pillMarks(connected: readonly MarkEntry[], starters: readonly Ma
   return marks;
 }
 
+const OWN_IMAGE = /^data:image\/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
+export const ownImage = (value: string | undefined): string | null => (value && OWN_IMAGE.test(value) ? value : null);
+
 export function entryMark(entry: MarkEntry, size: "md" | "xl"): string | null {
+  const own = ownImage(entry.logo);
+  if (own) return `<span class="mono ${size} logo-art"><img class="logo" src="${esc(own)}" alt=""></span>`;
   const known = markIcon(entry);
   if (known) return iconHTML(entry.name, known, size);
   const logo = pluginLogoURL(entry.logo);

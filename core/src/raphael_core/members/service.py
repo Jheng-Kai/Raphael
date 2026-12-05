@@ -1680,7 +1680,8 @@ class MembersService:
 
     async def _tool_choices(self, params: dict) -> dict:
         try:
-            connections = self._connections()
+            connections = [{**entry, "logo": entry["icon_image"]} if entry.get("icon_image") else entry
+                           for entry in self._connections()]
         except Exception as exc:
             logger.warning("Could not list the connections: %s", type(exc).__name__)
             connections = []
@@ -1987,7 +1988,7 @@ class MembersService:
         value = arguments.get("value")
         if item.setting and isinstance(value, (str, int)) and not isinstance(value, bool) and str(value).strip():
             return listed([str(value).strip()[:120]], language), notes
-        if item.rpc in ("integrations.disconnect", "connectors.disconnect") or name == "manage_connection":
+        if item.rpc in ("integrations.disconnect", "integrations.set_icon", "connectors.disconnect") or name == "manage_connection":
             connection = arguments.get("id", arguments.get("connection"))
             names = [str(next((entry.get("name", connection) for entry in self._connections() if entry.get("id") == connection), connection))]
         if name == "member_history_clear" and who:

@@ -165,6 +165,99 @@ async def test_model_adds_custom_mcp_and_uses_its_tools_after_owner_enables(chat
     assert next(turn for turn in await rig.turns() if turn["source"] == "connector")["text"] == "Read complete."
 
 
+@pytest.fixture
+def icon_chat(tmp_path, conn, vault, connector, make_rig):
+    from raphael_core.computer.local_tools import LocalTools
+    from raphael_core.connectors.secret_cards import SecretCards
+    from raphael_core.integrations.service import IntegrationsService
+    from raphael_core.members.service import MembersService
+    from raphael_core.services.attachment_store import AttachmentStore
+
+    hub = IntegrationsService(conn, tmp_path / "data", vault, connector=connector)
+    plugins = LocalTools(hub, conn)
+    work = tmp_path / "work"
+    work.mkdir()
+    plugins.owner_files.member_folders = lambda _: (work, tmp_path / "team")
+    attachments = AttachmentStore(tmp_path / "data", conn)
+    team = MembersService(conn, tmp_path / "data", background=SimpleNamespace(), connections=hub.connections)
+    rig = make_rig(plugins=plugins, secret_cards=SecretCards(conn, hub), team=team, attachment_store=attachments)
+    hub.register(rig.rpc)
+    return rig, attachments, work
+
+
+async def test_connection_icon_is_discovered_and_set_from_the_members_work_folder_then_cleared(icon_chat, client):
+    from raphael_core.management import TIERS
+    from .test_server_icons import PNG, add_server, data_url, listed
+
+    rig, _, work = icon_chat
+    identifier = await add_server(rig.rpc)
+    member = rig.service._team.store.create_member(name="Casey", role="Design")
+    path = work / "logo"
+    path.write_bytes(PNG)
+    name = "connection_set_icon"
+    assert TIERS[name] == TIERS["connection_enable"] == Tier.T1
+
+    def discover(**kwargs):
+        assert name not in {item["function"]["name"] for item in kwargs["tools"]}
+        return chat("Find the action.", ("find_tools", {"query": "connection icon"}))
+
+    def set_icon(**kwargs):
+        assert name in kwargs["messages"][-1]["content"]
+        return chat("Set the icon.", use(name, {"id": identifier, "work_path": str(path)}))
+
+    client.chats = [discover, set_icon, chat("Done.")]
+    await typed(rig, "Set the Notes connection icon", member_id=member.id)
+    assert (await listed(rig.rpc, "toolsets.list", "groups", identifier))["icon_image"] == data_url("image/png", PNG)
+    client.chats = [chat("Clear the icon.", use(name, {"id": identifier, "clear": True})), chat("Done.")]
+    await typed(rig, "Clear the Notes connection icon")
+    assert "icon_image" not in await listed(rig.rpc, "toolsets.list", "groups", identifier)
+
+
+@pytest.mark.parametrize(("case", "message"), [
+    ("outside", "work folder"),
+    ("renamed", "PNG"),
+    ("unknown", "No connection has this id"),
+])
+async def test_connection_icon_tool_refuses_unreadable_files_bad_images_and_unknown_servers(icon_chat, client, case, message):
+    from .test_server_icons import PNG, add_server, listed
+
+    rig, _, work = icon_chat
+    rig.settings.set("action_mode", "bypass")
+    identifier = await add_server(rig.rpc)
+    path = (work.parent if case == "outside" else work) / "logo.png"
+    path.write_bytes(b"plain text" if case == "renamed" else PNG)
+    arguments = {"id": "missing" if case == "unknown" else identifier, "work_path": str(path)}
+    client.chats = [
+        chat("Find the action.", ("find_tools", {"query": "connection icon"})),
+        chat("Set the icon.", use("connection_set_icon", arguments)),
+        chat("Stopped."),
+    ]
+    await typed(rig, "Set the Notes connection icon")
+    results = [item["content"] for call in client.chat_calls for item in call["messages"]
+               if 'tool="use_tool" status="error"' in item["content"]]
+    assert any(message in result for result in results), results
+    assert "icon_image" not in await listed(rig.rpc, "toolsets.list", "groups", identifier)
+
+
+async def test_connection_icon_tool_reads_only_attachments_owned_by_the_conversation(icon_chat, client):
+    from raphael_core.services.attachments import Attachment
+    from .test_server_icons import PNG, add_server, data_url, listed
+
+    rig, attachments, _ = icon_chat
+    identifier = await add_server(rig.rpc)
+    private = attachments.save(Attachment("private.png", "image/png", PNG), ownership="conversation:999999")
+    available = attachments.save(Attachment("logo.png", "image/png", PNG),
+                                 ownership=f"conversation:{rig.service.conversations.main(0)}")
+    client.chats = [
+        chat("Read the first icon.", use("connection_set_icon", {"id": identifier, "attachment": private.stored_id})),
+        chat("Read the conversation's icon.", use("connection_set_icon", {"id": identifier, "attachment": available.stored_id})),
+        chat("Done."),
+    ]
+    await typed(rig, "Set the Notes connection icon from the conversation file")
+    assert "attachment is unavailable" in client.chat_calls[-2]["messages"][-1]["content"]
+    assert (await listed(rig.rpc, "toolsets.list", "groups", identifier))["icon_image"] == data_url("image/png", PNG)
+
+
 async def asyncio_sleep_for_resume(rig):
     import asyncio
     tasks = rig.service._connection_proposals._tasks

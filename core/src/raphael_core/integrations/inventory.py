@@ -73,6 +73,7 @@ def public_app(app: Mapping) -> dict:
             **({"last_used_at": app["last_used_at"]} if type(app.get("last_used_at")) is int else {}),
             **({"plugin": app["plugin"][:100]} if isinstance(app.get("plugin"), str) else {}),
             **({"logo": app["logo"][:500]} if isinstance(app.get("logo"), str) and app["logo"].startswith("https://") else {}),
+            **({"icon_image": app["icon_image"]} if app.get("icon_image") else {}),
             **({"aliases": list(app["services"])} if app.get("services") else {})}
 
 

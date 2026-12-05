@@ -2,7 +2,7 @@ from raphael_core.ui_words import ui_word, with_ui_words
 import asyncio
 import contextlib
 import copy
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from ..computer.local_tools import INSTALL_IN_VM, ask_context, card_arguments, command_context, command_of, command_scope, installs_software, is_local, on_screen_refusal
 import hashlib
 import json
@@ -4264,6 +4264,47 @@ class AgentService:
         return {"status": "done" if result.ok else "error", "prefix": "", "text": "", "ok": result.ok,
                 "tool_result": result.data, "error": result.error, "turn_id": ask.turn_id}
 
+    async def _connection_icon(self, hub, ask, args):
+        from ..computer.file_tools import guest_path
+        from ..computer.vm import GUEST, VmError
+        from ..integrations.icons import MAX_ICON_BYTES, read_icon_file
+
+        server = hub.icon_server(args)
+        source = args.keys() - {"id"}
+        if source == {"clear"} and args["clear"] is True:
+            image = None
+        elif source == {"attachment"}:
+            if self._attachment_store is None:
+                raise invalid_params("attachment is unavailable")
+            path = self._attachment_store.owned_path(args["attachment"], turn_scope(ask), turn_id=ask.turn_id)
+            try:
+                image = await asyncio.to_thread(read_icon_file, path)
+            except OSError:
+                raise invalid_params("attachment is unavailable") from None
+        elif source == {"work_path"}:
+            member = ask.speaker.id
+            path = args["work_path"].strip()
+            try:
+                target = self.folder_target(member)
+                posix = PurePosixPath(path)
+                on_guest = posix.is_relative_to(PurePosixPath(GUEST).parent) or (
+                    not posix.is_absolute() and not PureWindowsPath(path).drive)
+                if target is not None and on_guest:
+                    vm = self._plugins.vm
+                    guest = guest_path(self._plugins.member_file_path(target, path, member))
+                    if not PurePosixPath(guest).is_relative_to(vm.guest_work_folder(target, member)):
+                        raise VmError("outside_workspace")
+                    image = await vm.read_file(target, guest, limit=MAX_ICON_BYTES)
+                else:
+                    files = self._plugins.owner_files
+                    image = await asyncio.to_thread(read_icon_file, files.work_file(path, member))
+            except (OSError, ValueError, VmError):
+                raise invalid_params("Use a readable image file up to 256 KB in your work folder") from None
+        else:
+            raise invalid_params("Supply work_path, a conversation attachment id, or clear: true")
+        hub.set_icon(server, image)
+        return {"id": server.id, "connection": server.name, "has_icon": server.has_icon}
+
     async def _connection_tool(self, ask, name, args):
         proposals = self._connection_proposals
         if proposals is None:
@@ -4295,6 +4336,8 @@ class AgentService:
             return {"connections": connections}
         if not ask.background_owner and (ask.scope != "private" or ask.nested or ask.quick or ask.source not in _AT_THIS_COMPUTER):
             raise HarnessToolError("private_chat_only")
+        if name == "connection_set_icon":
+            return await self._connection_icon(hub, ask, args)
         if name == "add_mcp_server":
             from ..computer.local_tools import ask_context
             card = await proposals.propose(turn_id=ask.turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,

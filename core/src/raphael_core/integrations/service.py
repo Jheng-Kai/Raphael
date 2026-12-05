@@ -1,6 +1,7 @@
 # Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
 
 import asyncio
+import base64
 import datetime
 import json
 import logging
@@ -37,6 +38,7 @@ from .config import (
 from .descriptor import (
     ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR, HELD_OFFER, descriptor_card, offered_schema,
 )
+from .icons import MAX_ICON_BYTES, TOO_LARGE, WRONG_TYPE, decode_icon, icon_mime, read_icon_file
 from .inventory import app_state, mark_duplicates, read_inventory, unreadable
 from .oauth import OpenBrowser, VaultTokenStorage, open_in_browser, revoke
 from .toolsets import tool_kind
@@ -120,6 +122,7 @@ class IntegrationsService:
             "integrations.connect_cancel": self._connect_cancel,
             "integrations.add": self._add,
             "integrations.update": self._update,
+            "integrations.set_icon": self._set_icon,
             "integrations.test": self._test,
             "integrations.preview": self._preview,
             "integrations.discover": self._discover,
@@ -230,8 +233,19 @@ class IntegrationsService:
             "held_count": len(server.tools) - len(usable),
             "checked_at_ms": server.tools_checked_at_ms,
             "result_size_limit": server.result_size_limit,
+            **self._icon_view(server),
             **({"managed_by": server.managed_by} if server.managed_by else {}),
         }
+
+    def _icon_view(self, server: ServerConfig) -> dict[str, str]:
+        if not server.has_icon or server.managed_by or server.catalog_id or server.auth != "none":
+            return {}
+        try:
+            data = read_icon_file(self._config.icon_path(server))
+        except (OSError, RpcError):
+            return {}
+        mime = icon_mime(data) if len(data) <= MAX_ICON_BYTES else None
+        return {"icon_image": f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"} if mime else {}
 
     def approved_tools(self, server: ServerConfig) -> list[ToolRecord]:
         return list(server.tools) if server.managed_by else [tool for tool in server.tools if self._approved(server, tool)]
@@ -454,8 +468,13 @@ class IntegrationsService:
         if old is None or old.auth != "none" or old.catalog_id:
             raise invalid_params("Only a custom MCP server may be edited")
         async with self._locks.setdefault(old.id, asyncio.Lock()):
+            if self._config.get(old.id) is not old:
+                raise invalid_params("The connection changed while it was being edited")
             previous = copy.deepcopy(old)
             new.config.id, new.config.enabled = old.id, old.enabled
+            new.config.has_icon = old.has_icon
+            if "result_size_limit" not in params:
+                new.config.result_size_limit = old.result_size_limit
             moved = (old.transport, old.command, old.args, old.url) != (new.config.transport, new.config.command, new.config.args, new.config.url)
             new.config.tool_pins = None if moved else old.tool_pins
             if not moved:
@@ -565,6 +584,37 @@ class IntegrationsService:
         if enabled and server.tools_checked_at_ms is not None:
             server.accept_initial_tools()
         self._save()
+        return {"server": self._view(server)}
+
+    def icon_server(self, params: dict) -> ServerConfig:
+        server = self._server(params)
+        if server.catalog_id or server.auth != "none":
+            raise invalid_params("Only a custom MCP server can have a custom icon")
+        return server
+
+    def set_icon(self, server: ServerConfig, data: bytes | None) -> None:
+        if self._config.get(server.id) is not server:
+            raise invalid_params("The connection changed while its icon was being read")
+        if data is not None:
+            if len(data) > MAX_ICON_BYTES:
+                raise invalid_params(TOO_LARGE)
+            if not icon_mime(data):
+                raise invalid_params(WRONG_TYPE)
+        try:
+            self._config.set_icon(server, data)
+        except OSError as exc:
+            raise _not_saved(exc) from None
+        self._changed()
+
+    async def _set_icon(self, params: dict) -> dict:
+        server = self.icon_server(params)
+        if set(params) == {"id", "clear"} and params["clear"] is True:
+            data = None
+        elif set(params) == {"id", "image"}:
+            data = decode_icon(params["image"])
+        else:
+            raise invalid_params("Supply an image or clear: true")
+        self.set_icon(server, data)
         return {"server": self._view(server)}
 
     async def _disconnect(self, params: dict) -> dict:
@@ -716,6 +766,7 @@ class IntegrationsService:
         return {"id": server.id, "name": server.name, "enabled": server.enabled, "status": status, "error": failure,
                 "tools": tools, "state": app_state(enabled=server.enabled, status=status, error=failure, tools=tools),
                 "services": [server.catalog_id] if server.catalog_id else [], "source": None,
+                **self._icon_view(server),
                 **({"last_used_at": server.last_used_at} if server.last_used_at else {}),
                 **({"plugin": entry.name} if server.catalog_id and (entry := catalog.find(server.catalog_id)) else {})}
 

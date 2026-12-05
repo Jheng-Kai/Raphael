@@ -383,7 +383,9 @@ export const mailHandover = (id: string, choice: "yes" | "no"): Promise<{ draft:
   core("integrations.draft_handover", { id, choice });
 export const integrationsAdd = (server: NewConnection): Promise<{ server: { id: string } }> => core("integrations.add", server);
 export const integrationsUpdate = (id: string, server: NewConnection): Promise<{ server: { id: string } }> => core("integrations.update", { ...server, id });
-export const integrationsTest = (server: (NewConnection & { id?: string }) | { id: string }): Promise<import("./types").McpTest> => core("integrations.test", server);
+export const integrationsSetIcon = (id: string, image: string | null): Promise<{ server: { id: string } }> =>
+  core("integrations.set_icon", image === null ? { id, clear: true } : { id, image });
+export const integrationsTest =(server: (NewConnection & { id?: string }) | { id: string }): Promise<import("./types").McpTest> => core("integrations.test", server);
 export const integrationsPreview = (text: string): Promise<import("./types").McpPreview> => core("integrations.preview", { text });
 export const integrationsDiscover = (): Promise<import("./types").McpPreview> => core("integrations.discover");
 export const integrationsImport = (ids: string[]): Promise<unknown> => core("integrations.import", { ids });

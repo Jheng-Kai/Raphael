@@ -238,6 +238,10 @@ export function createSettings(app: AppContext): SettingsPage {
     redraw: () => render(),
     tryPrompt: (text) => app.go("agent", `draft:${text}`),
     askConnect: (slug, name) => { app.go("agent", "raphael"); askInChat(RAPHAEL_ID, `connect-app:${slug}`, name); },
+    askIcon: (name) => {
+      app.go("agent", "raphael");
+      void api.agentAskText(t("mcp.iconRequest", { p0: name }), [], RAPHAEL_ID).catch((error) => toaster.info(describeError(error)));
+    },
   });
   app.onEvent((event) => connections.followEvent(event));
   const rules = createRules({ visible: () => visible && pane === "safety", redraw: () => render() });
