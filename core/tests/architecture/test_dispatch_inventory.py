@@ -310,7 +310,8 @@ RISK = {
     },
     Tier.T1: {
         "add_mcp_server", "answer_work", "ask_member", "calendar_add", "calendar_delete", "calendar_update",
-        "computer_act", "computer_open", "connection_enable", "connection_refresh", "connection_tool",
+        "computer_act", "computer_open", "connection_enable", "connection_refresh", "connection_set_icon",
+        "connection_tool",
         "connection_tools", "connector_update", "conversation_list", "copy_text", "create_member", "delegate_task",
         "dictionary_add", "dictionary_import", "dictionary_list", "dictionary_manage", "group_create", "group_rename",
         "group_update", "handoff", "lock_screen", "manage_connection", "mcp:media/image_generate",
