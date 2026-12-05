@@ -59,7 +59,7 @@ async def test_self_lane_reads_private_context_and_reports_a_short_card_once(mee
     assert task.room_id is None and private.room_id is None and task.report_room_id == room['id']
     assert task.parent_task_id is None and task.quiet
     assert 'PRIVATE-CONTEXT' in str(rig.client.chat_calls[1]['messages'])
-    assert {t['function']['name'] for t in rig.client.chat_calls[0]['tools']} == {'handoff','room_post','ask_member','work_status'}
+    assert {t['function']['name'] for t in rig.client.chat_calls[0]['tools']} == {'handoff','room_post','ask_member','work_status','set_alarm'}
     response = await rooms._messages({'room_id':room['id']})
     card = next(m for m in response['messages'] if m['kind']=='report')
     assert card['member_id']==0 and card['status']=='done' and len(card['text'])<=600

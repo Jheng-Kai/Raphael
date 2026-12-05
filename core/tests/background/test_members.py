@@ -169,9 +169,9 @@ async def test_room_speech_and_retry_keep_only_coordination_tools(make_rig, conn
     rig.service.attach_turn(task_id, turn_id)
     rig.client.replies.append(plain_report())
     await ended(rig, task_id)
-    assert {t["function"]["name"] for t in rig.client.chat_calls[0]["tools"]} == {"handoff", "room_post", "ask_member", "work_status"}
+    assert {t["function"]["name"] for t in rig.client.chat_calls[0]["tools"]} == {"handoff", "room_post", "ask_member", "work_status", "set_alarm"}
     conn.execute("UPDATE worker_tasks SET state = 'failed' WHERE id = ?", (task_id,))
     rig.client.replies.append(plain_report())
     retry = await rig.service._rerun({"task_id": task_id})
     await ended(rig, retry["task_id"])
-    assert {t["function"]["name"] for t in rig.client.chat_calls[-1]["tools"]} == {"handoff", "room_post", "ask_member", "work_status"}
+    assert {t["function"]["name"] for t in rig.client.chat_calls[-1]["tools"]} == {"handoff", "room_post", "ask_member", "work_status", "set_alarm"}

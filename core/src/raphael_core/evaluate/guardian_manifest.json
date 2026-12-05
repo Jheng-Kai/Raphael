@@ -33,6 +33,10 @@
       "scenario_ids": ["S08.completion"],
       "expected_assertions": ["production_state"]
     },
+    "raphael/core/set_alarm": {
+      "scenario_ids": ["S08.completion"],
+      "expected_assertions": ["production_state"]
+    },
     "raphael/core/answer_work": {
       "scenario_ids": ["S08.completion"],
       "expected_assertions": ["production_state"]

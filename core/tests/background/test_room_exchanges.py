@@ -103,7 +103,7 @@ async def test_room_roles_keep_shared_notes_and_normal_tools_without_rounds(make
         assert len(rig.client.chat_calls) == 3 and not rig.client.replies
         for request in rig.client.chat_calls:
             tools = {tool["function"]["name"] for tool in request["tools"]}
-            assert tools == {"handoff","room_post","ask_member","work_status"}
+            assert tools == {"handoff","room_post","ask_member","work_status","set_alarm"}
             assert "history_search" not in tools
             given = str(request["messages"])
             assert "SHARED-REPORT" in given and "PRIVATE-REPORT" not in given

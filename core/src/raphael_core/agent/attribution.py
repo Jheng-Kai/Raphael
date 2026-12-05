@@ -31,6 +31,8 @@ def turn_speakers(turn: Turn) -> tuple[str, str]:
     if turn.route == "exchange":
         return "requesting assistant", "responding assistant"
     speaker = f"assistant (member {turn.member_id})" if turn.member_id else "Raphael"
+    if turn.source == "alarm":
+        return speaker, speaker
     if turn.route == "routine" or turn.source == "routine":
         return "routine", speaker
     if from_colleague(turn):
@@ -48,7 +50,7 @@ def labelled_lines(speaker: str, text: str) -> str:
 
 def _said_by_owner(turn: Turn) -> bool:
     return (is_readable(turn) and turn.route not in ("exchange", "routine")
-            and turn.source not in ("member", "routine") and not from_colleague(turn))
+            and turn.source not in ("member", "routine", "alarm") and not from_colleague(turn))
 
 
 def owner_lines(turns: Sequence[Turn]) -> tuple[str, ...]:
