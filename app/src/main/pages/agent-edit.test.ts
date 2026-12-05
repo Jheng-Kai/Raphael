@@ -476,7 +476,7 @@ describe("the actions of a message stand on the message, whatever it carries", (
 
 describe("only the most used actions stand beside a message; the rest wait in its right-click menu", () => {
   const inSight = (message: Element): (string | undefined)[] =>
-    [...message.querySelectorAll<HTMLElement>(":scope > .message-actions > button:not([data-overflow], [hidden])")].map(button => button.dataset.act);
+    [...message.querySelectorAll<HTMLElement>(":scope > .message-actions > button:not([data-overflow], [hidden]), :scope > .ans-line > .message-actions:not(.part-actions) > button:not([data-overflow], [hidden])")].map(button => button.dataset.act);
   const rightClick = async (target: Element): Promise<HTMLElement[]> => {
     target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 2, clientX: 40, clientY: 40 }));
     target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 40 }));
@@ -502,6 +502,45 @@ describe("only the most used actions stand beside a message; the rest wait in it
       reply.querySelector<HTMLElement>('[data-act="copy-message"]')!.click(); await flush();
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith("回答 8");
     } finally { agent.hide(); stop(); }
+  });
+
+  test("a bubble's actions stand against its last line, so a narrower window that rewraps the words leaves them in place, and a picture keeps them centred", () => {
+    const css = readFileSync(join(__dirname, "..", "agent.css"), "utf8");
+    expect(css).toContain(".ans-line { display: flex; align-items: flex-end;");
+    expect(css).toContain(".chat-message > .message-actions { grid-column: 2; grid-row: 1; align-self: end; }");
+    expect(css).toContain(".chat-message:is([data-picture], [data-video]) > .message-actions { align-self: center; }");
+  });
+
+  test("each bubble of a reply has its own Copy on its line that copies only that bubble, and the menu's 複製 copies the whole reply", async () => {
+    const stop = installContextMenus(document);
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const agent = mount([turn(8, { text: "第一段\n\n| 欄 |\n| --- |\n| 格 |\n\n第二段" })]); await flush(); await pickMember(3);
+    try {
+      const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
+      const lines = [...reply.querySelectorAll<HTMLElement>(":scope > .ans-line")];
+      expect(lines.map(line => [...line.children].map(child => child.className))).toEqual([["ans", "message-actions"], ["ans", "message-actions part-actions"]]);
+      expect(reply.querySelector(":scope > .message-actions")).toBeNull();
+      const bubbles = lines.map(line => line.querySelector<HTMLElement>(":scope > .ans")!);
+      const copies = lines.map(line => line.querySelector<HTMLElement>(':scope > .message-actions [data-act="copy-message"]')!);
+      copies[0].click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("第一段");
+      copies[1].click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("第二段");
+      const picks = await rightClick(bubbles[1].querySelector(".message-text")!);
+      picks.find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith(expect.stringMatching(/^第一段[\s\S]*格[\s\S]*第二段$/u));
+    } finally { agent.hide(); stop(); }
+  });
+
+  test("a reply that opens with a table keeps no Copy beside it, because the table has its own", async () => {
+    const agent = mount([turn(8, { text: "| 欄 |\n| --- |\n| 格 |\n\n說明" })]); await flush(); await pickMember(3);
+    try {
+      const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
+      expect(reply.querySelector(':scope > .message-actions [data-act="copy-message"]')).toBeNull();
+      expect(reply.querySelector('.message-table [data-rich-act="copy-table"]')).not.toBeNull();
+      expect(reply.querySelectorAll(':scope > .ans-line > .part-actions [data-act="copy-message"]')).toHaveLength(1);
+    } finally { agent.hide(); }
   });
 
   test("the owner's last message has Copy and 編輯 in sight, an earlier one Copy alone, and 編輯 opens its editor", async () => {

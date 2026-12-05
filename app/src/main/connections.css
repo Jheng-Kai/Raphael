@@ -175,8 +175,6 @@
 .cs-composio-setup { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-5); padding: var(--sp-4) 0; border-top: 1px solid var(--float-edge); background: var(--content); }
 .cs-composio-setup > span:nth-child(2) { flex: 1; min-width: 0; font-size: var(--fs-sm); }
 .cs-composio-setup > button { flex: none; }
-.cs-composio-mark { color: var(--text-2); }
-.cs-composio-mark svg { width: 20px; height: 20px; }
 .cs-key-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); width: 100%; }
 .cs-key-form label { font-size: var(--fs-sm); font-weight: var(--weight-semibold); }
 .cs-key-form > p { margin: 0; font-size: var(--fs-xs); color: var(--err); }

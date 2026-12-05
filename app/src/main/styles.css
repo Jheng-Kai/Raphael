@@ -180,6 +180,10 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 :root[data-window-maximized="true"] .window-resize { display: none; }
 :root[data-platform="macos"] .window-resize { display: none; }
 .wbody { display: grid; grid-template-columns: var(--side-live, var(--sidebar-width)) minmax(0, 1fr); height: 100%; min-height: 0; }
+.wbody:has(> .core-down) { grid-template-rows: auto minmax(0, 1fr); }
+.wbody:has(> .core-down) > .side { grid-row: 1 / -1; }
+.wbody:has(> .core-down) > .main { border-top-left-radius: 0; }
+.wbody > .core-down { grid-column: 2; padding: var(--window-controls-height) var(--sp-5) 0; background: var(--content); }
 
 .side { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-2) var(--sp-3); min-height: 0; overflow-x: hidden; overflow-y: auto; }
 .app-icon { display: block; width: 40px; height: 40px; flex: none; object-fit: contain; object-position: center; border-radius: 0; background: transparent; user-select: none; }

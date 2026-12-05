@@ -2057,24 +2057,21 @@ async def test_one_piece_that_fails_makes_the_whole_selection_a_failure(router, 
     assert "text" not in result, "a text that is only partly tidied is never pasted"
 
 
-async def test_missing_cleanup_recovers_text_and_notifies_at_most_once_per_minute(router, fake_client, conn, monkeypatch):
-    now = [100.0]
+async def test_missing_cleanup_recovers_text_and_leaves_the_window_untold(router, fake_client, conn):
     notices = []
     router.set_notifier(lambda method, params: notices.append((method, params)))
-    monkeypatch.setattr(service, "time", type("Clock", (), {"monotonic": lambda: now[0]}))
     settings = SettingsStore(conn)
     settings.set("cleanup_model", "")
-    for elapsed, count in [(0, 1), (59.9, 1), (60, 2)]:
-        now[0] = 100 + elapsed
+    for _ in range(2):
         reply = await finalize(router, raw_text="Keep these words", ui_language="zh-TW")
         assert reply["text"] == "Keep these words"
         assert reply["fallback_reason"] == "no_model"
         assert reply["cleanup_failure"] == {"kind": "no_model", "message": "整理文字還沒選模型，這次先貼上原文。"}
-        assert notices.count(("models.missing", {"role": "cleanup"})) == count
+    assert [method for method, _ in notices if method == "models.missing"] == []
     assert fake_client.calls == []
 
 
-async def test_a_removed_cleanup_model_returns_the_transcript_and_one_model_notice(router, fake_client, keys, conn):
+async def test_a_removed_cleanup_model_returns_the_transcript_and_says_the_model_is_unreachable(router, fake_client, keys, conn):
     keys.set(KEY)
     settings = SettingsStore(conn)
     settings.set("cleanup_model", "chosen/removed")
@@ -2086,4 +2083,4 @@ async def test_a_removed_cleanup_model_returns_the_transcript_and_one_model_noti
     assert reply["cleanup_failure"] == {"kind": "error:missing", "message": "整理文字用的模型目前連不上，換一個模型就好。"}
     assert settings.get("cleanup_model") == "chosen/removed"
     assert [call["model"] for call in fake_client.calls] == ["chosen/removed"]
-    assert notices.count(("models.missing", {"role": "cleanup"})) == 1
+    assert [method for method, _ in notices if method == "models.missing"] == []

@@ -66,6 +66,19 @@ async def test_namespaces_keep_plugin_collisions_and_member_scope_distinct(tmp_p
         await owner.aclose()
 
 
+async def test_every_skill_of_a_plugin_is_offered_under_the_plugins_name(tmp_path, monkeypatch):
+    owner = Stage(tmp_path, monkeypatch, "A", lambda user, tools, results: ("Finished", []))
+    try:
+        cap = owner.app.members.capabilities
+        cap.keep_skill(0, "plugin:Field Notes", DOCUMENT)
+        cap.keep_skill(0, "owner", "---\nname: outline\ndescription: Outline notes\n---\nSKILL-BODY-5518")
+        assert [skill["slash_name"] for skill in cap.skills(0)] == ["field-notes:review", "outline"]
+        assert "FIELD-6732" in cap.expand(0, "/field-notes:review current input")
+        assert cap.expand(0, "/review current input") == "/review current input"
+    finally:
+        await owner.aclose()
+
+
 async def test_a_custom_command_wins_over_a_skill_of_the_same_name(tmp_path, monkeypatch):
     owner = Stage(tmp_path, monkeypatch, "A", lambda user, tools, results: ("Finished", []))
     try:
@@ -169,10 +182,10 @@ async def test_a_team_skill_reaches_only_the_granted_members_prompt(tmp_path, mo
         member = (await owner.app.call("members.create", {"name": "Reader"}))["member"]["id"]
         package = (await owner.app.call("skills.library.import", {"text": DOCUMENT, "access": [member]}))["package"]
         for actor, session in [(member, "allowed"), (0, "private")]:
-            await owner.driver.ask("/review quarter two", member=actor, session=session)
+            await owner.driver.ask("/field-notes:review quarter two", member=actor, session=session)
             assert ("FIELD-6732" in owner.prompts[-1]) == (actor == member)
         await owner.app.call("skills.library.update", {"key": package["key"], "enabled": False})
-        await owner.driver.ask("/review quarter three", member=member, session="off")
+        await owner.driver.ask("/field-notes:review quarter three", member=member, session="off")
         assert "FIELD-6732" not in owner.prompts[-1]
     finally:
         await owner.aclose()

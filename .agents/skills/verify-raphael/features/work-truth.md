@@ -107,6 +107,10 @@ tool snapshots and the single CLI driver.
   chief default), and tools from the same worker snapshot, including hidden catalog
   entries. It reports configured native file/image limits and the local-command mode,
   without asserting provider health, quota or a running computer.
+- At start, `_interrupt_unfinished` resumes each task a restart cut off once through the rerun path
+  (`_resume_after_restart`): the new task has `rerun_of`, its earlier steps reach the model in
+  `_earlier_attempt` with the restart note, and the cut task ends `interrupted` with reason
+  `restart_resumed` and no report. A resume cut again ends interrupted with the usual report.
 - `set_alarm` writes one queued `worker_tasks` row per member and conversation (`dispatch_policy='alarm'`,
   `ready_at_ms` the due time, `idempotency_key` the destination). The queue pump skips it until due and
   wakes on a timer; when it rings it gets a turn with source `alarm` and runs as outside data, so its note
@@ -115,7 +119,8 @@ tool snapshots and the single CLI driver.
 ## Offline verification
 
 Use the named tests in R-WORK-06 through R-WORK-15, R-WORK-21 (a tool cut off by the task's
-time ends the task at its limit, whatever the clock reads) and R-WORK-23 (a member's alarm), plus background handoff/restart,
+time ends the task at its limit, whatever the clock reads), R-WORK-22 (a task a restart cut off
+resumes once) and R-WORK-23 (a member's alarm), plus background handoff/restart,
 room scope, CLI images, member administration and architecture boundary tests.
 The whole core suite is required for this unit; use .fold/wait-heavy.ps1 first.
 No app/src changes or look run are part of this unit. UI scene, judge, native,
@@ -255,7 +260,7 @@ Open-Meteo answers a second try when it hangs; the log line names the request, t
 - Not covered: the tiers the owner gives a connected server's tools, which the gate reads at each call; a member
   computer's live tool list beyond the offline one.
 
-## The worker loop's terminal results (R-LOOP-01 through R-LOOP-05)
+## The worker loop's terminal results (R-LOOP-01 through R-LOOP-06)
 
 `worker/loop.py::_run_task`: `_refusal` answers `CUT_OFF` for every call of a reply that ended at the output limit, so a
 call whose arguments parse is still never made; an exception from `host.tool` other than `Stop` or a cancel becomes
@@ -268,6 +273,12 @@ narrated turn's live conversation; nothing stores them yet, and the agent servic
 receipts only for calls it dispatched. One visible change: Raphael's own background task that ends this way reports with
 the negative prefix, as a CLI task with no answer already did. Offline: `core/tests/worker/test_stalls.py`,
 `core/tests/worker/test_loop.py`, `core/tests/background/test_outcomes.py`, `core/tests/agent/test_narration.py`.
+
+R-LOOP-06: `worker/loop.py::with_screenshots` builds the one screenshot message from `(call id, tool, pictures)` for
+each call of a batch that returned pictures, after dropping every earlier one (`is_computer_image`), and
+`NarratedLoop.continue_with` uses it for the call answered after a pause, so a resumed turn no longer keeps two.
+Providers that refuse pictures inside a tool result still get them, as data in the app's own message. Offline:
+`core/tests/worker/test_loop.py`, `core/tests/agent/test_narration.py`.
 
 R-LOOP-05: `brain/providers/clients.py::STOP_REASONS` types the stop reason of Anthropic and Bedrock replies
 (`pause_turn` is `pause`, `max_tokens` is `length`, `model_context_window_exceeded` is `context_overflow`, an unknown

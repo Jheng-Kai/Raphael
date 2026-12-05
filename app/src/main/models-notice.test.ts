@@ -1,36 +1,18 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import * as notices from "./models-notice";
-import { warnModelMissing } from "./models-notice";
 import { setLocale } from "./i18n";
 
 afterEach(() => { document.body.innerHTML = ""; setLocale("zh-TW"); });
 
-describe("a feature with no model", () => {
-  test("is said once a feature, by the feature's name, with the one button that opens its choice", () => {
-    const choose = vi.fn();
-    warnModelMissing({ role: "cleanup" }, choose);
-    warnModelMissing({ role: "cleanup" }, choose);
-    warnModelMissing({ role: "stt" }, choose);
-    const notes = [...document.querySelectorAll(".toast .model-missing")];
-    expect(notes.map((note) => note.textContent)).toEqual(["整理文字還沒選模型，這次先貼上原文", "語音轉文字還沒選模型"]);
-    expect(notes.every((note) => !/OpenRouter|金鑰/.test(note.textContent!))).toBe(true);
-    const button = document.querySelector<HTMLButtonElement>('.toast [data-model-missing="cleanup"]')!;
-    expect(button.textContent).toBe("選擇模型");
-    button.click();
-    expect(choose).toHaveBeenCalledExactlyOnceWith("cleanup");
-    expect(document.querySelectorAll(".toast .model-missing")).toHaveLength(1);
-  });
-
-  test("a feature the window does not know is not said", () => {
-    warnModelMissing({ role: "anything" }, vi.fn());
-    expect(document.querySelector(".toast")).toBeNull();
-  });
+test("answers with no model are said by name with the one button that opens their choice", () => {
+  document.body.innerHTML = notices.modelMissingHTML();
+  expect(document.querySelector(".model-missing")?.textContent).toBe("回答還沒選模型");
+  expect(document.querySelector('[data-model-missing="answer"]')?.textContent).toBe("選擇模型");
+  expect(document.body.textContent).not.toMatch(/OpenRouter|金鑰/);
 });
 
-describe("features filled when a source is connected", () => {
-  test("are not announced: the window has no way to toast them", () => {
-    expect(Object.keys(notices).sort()).toEqual(["modelMissingHTML", "warnModelMissing"]);
-    expect(document.querySelector(".toast")).toBeNull();
-  });
+test("a feature with no model is never announced in the window: the window has no way to toast it", () => {
+  expect(Object.keys(notices)).toEqual(["modelMissingHTML"]);
+  expect(document.querySelector(".toast")).toBeNull();
 });

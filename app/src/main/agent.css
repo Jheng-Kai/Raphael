@@ -128,7 +128,10 @@
 .ra-body > .ans { justify-self: start; max-width: 100%; padding: var(--pa-bpy) var(--pa-bpx); border: 0; border-radius: var(--pa-br); background: var(--reply-surface); white-space: pre-wrap; }
 .chat-message { --h-message-action: 28px; display: grid; grid-template-columns: minmax(0, max-content) auto; column-gap: var(--sp-1); justify-items: start; align-items: start; width: fit-content; min-width: 0; max-width: 100%; position: relative; }
 .chat-message > * { grid-column: 1; min-width: 0; max-width: 100%; }
-.chat-message > .message-actions { grid-column: 2; grid-row: 1; align-self: center; }
+.chat-message > .message-actions { grid-column: 2; grid-row: 1; align-self: end; }
+.chat-message:is([data-picture], [data-video]) > .message-actions { align-self: center; }
+.ans-line { display: flex; align-items: flex-end; gap: var(--sp-1); }
+.ans-line > .ans { min-width: 0; }
 .chat-message:not(:has(> .message-actions)) { column-gap: 0; }
 .chat-message:has(> .routine-origin) > .message-actions { grid-row: 2; }
 .chat-message > .turn-event { width: fit-content; max-width: 100%; margin-inline: auto; }
@@ -155,7 +158,7 @@
 .mb-chat[data-member-bubble="dark"] .owner-message { --on-bubble: var(--on-tint-dark); }
 .mb-chat[data-member-bubble] .owner-message :is(.bubble, .bubble *)::selection { background: var(--on-bubble); color: var(--member-bubble); }
 .mb-chat[data-member-bubble] .composer .cmp-pair { --accent-icon: var(--member-accent); --accent-text: var(--member-accent); }
-.chat-message > .ans { padding: var(--pa-bpy) var(--pa-bpx); border: 0; border-radius: var(--pa-br); background: var(--reply-surface); box-shadow: inset 0 0 0 1px var(--ans-edge); }
+.chat-message > .ans, .ans-line > .ans { padding: var(--pa-bpy) var(--pa-bpx); border: 0; border-radius: var(--pa-br); background: var(--reply-surface); box-shadow: inset 0 0 0 1px var(--ans-edge); }
 .message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ans .message-text { white-space: normal; }
 .owner-message .message-text { white-space: pre-wrap; }
@@ -197,7 +200,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .cmp-quote > .btn { flex: none; }
 .message-actions .btn.icon { width: 28px; height: 28px; min-height: 28px; padding: var(--sp-1); color: var(--text-3); }
 .message-actions .i, .message-code .i { width: 16px; height: 16px; }
-.chat-message:hover > .message-actions, .chat-message:focus-within > .message-actions { opacity: 1; }
+.chat-message:hover > .message-actions, .chat-message:focus-within > .message-actions, .chat-message:hover > .ans-line > .message-actions, .chat-message:focus-within > .ans-line > .message-actions { opacity: 1; }
 .ra-scroll::-webkit-scrollbar { display: none; }
 .page-agent .btn.conversation-latest { position: absolute; left: 50%; transform: translateX(-50%); z-index: 2; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--edge-rim); color: var(--text); box-shadow: var(--pop); }
 .page-agent .btn.conversation-latest .i { width: 20px; height: 20px; }
@@ -499,7 +502,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .owner-content > .bubble { max-width: 100%; }
 .owner-message:has(.me-files + .bubble) { anchor-scope: --owner-bubble; column-gap: 0; }
 .owner-message:has(.me-files + .bubble) .bubble { anchor-name: --owner-bubble; max-width: calc(100% - 28px - 2 * var(--h-ctl-sm) - 3 * var(--sp-1)); }
-.owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; position-anchor: --owner-bubble; right: calc(anchor(left) + var(--sp-1)); top: anchor(center); translate: 0 -50%; }
+.owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; position-anchor: --owner-bubble; right: calc(anchor(left) + var(--sp-1)); top: anchor(bottom); translate: 0 -100%; }
 .me-files { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); width: 420px; max-width: 100%; min-width: 0; white-space: normal; }
 .me-file { position: relative; min-width: 0; max-width: 100%; color: var(--text-2); font: var(--pa-sys)/1.4 var(--ui); }
 .attachment-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); width: 100%; }
@@ -634,7 +637,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 
 .mb-chat { background: none; }
 .ra-body > .ans { max-width: 100%; border: 0; border-radius: var(--pa-br); }
-.chat-message > .ans { max-width: 100%; border: 0; border-radius: var(--pa-br); }
+.chat-message > .ans, .ans-line > .ans { max-width: 100%; border: 0; border-radius: var(--pa-br); }
 
 .bubble .message-quote, .bubble .quote-author { color: var(--on-bubble); border-color: currentColor; }
 .owner-message .bubble .message-link { color: inherit; }

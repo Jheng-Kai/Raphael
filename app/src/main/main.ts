@@ -52,10 +52,8 @@ import { Cleared } from "./cleared";
 import { leave, setToastPlace, toaster } from "./ui";
 import { firstViewShown, holdOptionalReads, optionalRead } from "./startup-reads";
 import { recallOwner, rememberOwner } from "./startup-snapshot";
-import { bindMissing, databaseRecovery, missingHTML, mountDatabaseRecovery, mountNewerDataUpdate, noticeHTML, type DatabaseRecovery } from "./missing";
-import { warnKeychainRefused } from "./keychain-refused";
+import { bindMissing, clearCoreDown, databaseRecovery, mountDatabaseRecovery, mountNewerDataUpdate, noticeHTML, showCoreDown, type DatabaseRecovery } from "./missing";
 import { followDeviceLogin } from "./device-login";
-import { warnModelMissing } from "./models-notice";
 import "./styles.css";
 import "./sidebar.css";
 
@@ -371,11 +369,9 @@ watchChipRows(document.body);
   };
   readVideoBase();
   api.subscribeMainEvents((event) => {
-    if (event.type === "CoreReady") { console.info("main page: CoreReady"); readVideoBase(); }
-    if (event.type === "SetupMissing") toaster.notice(() => missingHTML(event.missing));
-    if (event.type === "KeychainRefused") warnKeychainRefused();
+    if (event.type === "CoreReady") { console.info("main page: CoreReady"); readVideoBase(); clearCoreDown(); }
+    if (event.type === "SetupMissing") showCoreDown(event.missing);
     followDeviceLogin(event);
-    if (event.type === "ModelMissing") warnModelMissing(event, (role) => role === "answer" ? document.querySelector<HTMLButtonElement>(".composer .cmp-model .mp-trigger")?.click() : go("settings", `repair:models:${role}`));
     if (event.type === "Dictation") followDictation(event.phase, event.agent);
     if (event.type === "DictationPasted" && document.activeElement instanceof HTMLTextAreaElement) {
       document.activeElement.dispatchEvent(new CustomEvent("dictation-pasted", { detail: event.text }));

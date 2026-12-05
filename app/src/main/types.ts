@@ -733,7 +733,6 @@ export type MainEvent =
   | { type: "DeviceDone"; catalog_id: string }
   | { type: "ConnectionLost"; id: string; name: string }
   | { type: "ModelsFilled"; source: string; roles: string[] }
-  | { type: "ModelMissing"; role: string }
   | { type: "Hotkey"; kind: HotkeyKind }
   | { type: "Dictation"; phase: DictationPhase; agent: boolean; member_id?: number }
   | ({ type: "AgentQuestion" } & AgentQuestion)

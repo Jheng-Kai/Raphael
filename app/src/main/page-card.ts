@@ -2,6 +2,7 @@ import "./page-card.css";
 import { cardFailure, cardHTML, cardStatusHTML, failedClose } from "./card";
 import * as api from "./api";
 import { describeError } from "./format";
+import { loadingHTML } from "./loading";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
 import { bindNavFrame } from "./nav-layers";
@@ -445,7 +446,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   function expand(live: Live, card: HTMLElement): void {
     const host = view();
     const title = card.querySelector(".card-title")?.textContent ?? live.opened?.title ?? "";
-    host.body.innerHTML = `<div class="pgv-page" tabindex="-1" data-settling><div class="pgv-frame-box"></div><div class="pgv-head" aria-hidden="true"></div><div class="pgv-foot" aria-hidden="true"></div></div>`;
+    host.body.innerHTML = `<div class="pgv-page" tabindex="-1" data-settling><div class="pgv-frame-box"></div><div class="pgv-head" aria-hidden="true"></div><div class="pgv-foot" aria-hidden="true"></div>${loadingHTML()}</div>`;
     const area = host.body.querySelector<HTMLElement>(".pgv-page")!, box = area.querySelector<HTMLElement>(".pgv-frame-box")!;
     live.expanded = true;
     live.area = area;

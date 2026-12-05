@@ -9,12 +9,12 @@ const turn = {id: 502, session_id: "look-missing", member_id: 1, conversation_id
 const search = [member(1), wait('.page-agent:not([hidden]) .turn-prerequisites .missing-note')];
 const cause = (reason, detail, missing, outcome = "error") => ({...turn, steps: [{kind: missing.requirement === "provider" ? "model" : "tool", tool: missing.resource === "openrouter" ? "provider" : "read_attachment", server: "Raphael", reason, detail, outcome, missing, ms: 20}]});
 const provider = {resource: "openrouter", requirement: "provider", state: "broken", repair: "models"};
-const keychainRefused = [member(1), {action: "main-event", event: {type: "KeychainRefused"}}, {action: "main-event", event: {type: "KeychainRefused"}},
-  wait(".toast .keychain-refused"), check("keychain-refused"), check("toast-clearance")];
+const keychainRefused = [...settings("models"), {action: "main-event", event: {type: "KeychainRefused"}}, {action: "main-event", event: {type: "KeychainRefused"}},
+  wait(".modal-scrim .keychain-refused"), check("keychain-refused")];
 export default [
-  scene("keychain-refused", "A refused Keychain, told twice, is said in one toast above the composer with 再問一次", keychainRefused),
-  scene("keychain-asked", "再問一次 asks the core once, takes the toast away and says nothing more",
-    [...keychainRefused, click("[data-keychain-ask-again]"), waitGone(".toast"), check("keychain-asked")]),
+  scene("keychain-refused", "A refused Keychain, told twice, stands once at the top of Settings › Models with 再問一次", keychainRefused),
+  scene("keychain-asked", "再問一次 asks the core once, takes the line away and says nothing more",
+    [...keychainRefused, click('[data-act="keychain-ask"]'), waitGone(".keychain-refused"), check("keychain-asked")]),
   scene("missing-card", "The shared connection card names the exact Composio form in visible words", [member(1), wait('.connector-card .missing-note'), check("missing-card")], {composioConfigured: false, turns: [{...turn, steps: [], connectors: [{id: "missing-gmail", app: "gmail", name: "Gmail", state: "failed", error: "needs_composio_key", reconnect: false, tool_count: 0, missing: {resource: "composio", requirement: "composio_key", state: "missing", repair: "store"}}]}]}),
   scene("card-key-refused-repair", "A card whose Composio key was refused opens the form in Settings › 安全 › 保管箱 that replaces the saved key", [member(1), wait('.connector-card [data-act="card-settings"]'),
     click('.connector-card [data-act="card-settings"]'), wait('[data-vault-system="composio"] #vault-value-value'), check("vault-composio-edit")],
@@ -23,7 +23,6 @@ export default [
   scene("missing-provider", "Provider authentication keeps its real cause and account repair", [...search, check("missing-provider")], {turns: [cause("provider_broken", "openrouter", provider)]}),
   scene("missing-provider-repair", "Provider repair opens the existing credential card", [...search, click('[data-missing-repair="models"]'), wait('#pv-dialog'), check("missing-provider-repair")], {turns: [cause("provider_broken", "openrouter", provider)]}),
   scene("missing-routines", "Failed routine loading has visible recovery in member details", [member(1), {action: "open-details"},  wait('.mb-det .missing-note'), check("missing-routines")], {missingRoutines: true}),
-  scene("missing-learned", "Undeliverable learning notices name the real dictionary", [member(1), {action: "main-event", event: {type: "SetupMissing", missing: {resource: "dictionary", requirement: "learned", state: "broken", repair: null}}}, wait('.toast .missing-note'), check("missing-learned")]),
   scene("missing-pdf", "A scanned PDF offers the image model settings", [...search, check("missing-pdf")], {turns: [cause("no_text", "pdf", {resource: "pdf", requirement: "no_text", state: "broken", repair: "vision"})]}),
   scene("missing-media", "Partial media reading retains the missing decoder without an invented setting", [...search, check("missing-media")], {turns: [cause(null, "audio_ffmpeg", {resource: "audio", requirement: "audio_ffmpeg", state: "missing", repair: null}, "ok")]}),
   scene("missing-expired", "Expired attachment recovery wraps inside the real conversation", [member(1), wait('.attachment-file:disabled small')], {turns: [{...turn, steps: [], attachments: [{name: "old.pdf", mime: "application/pdf", size: 300}]}]}),

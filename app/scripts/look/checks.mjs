@@ -670,7 +670,7 @@ export function checkRendered(name, context = {}) {
       const before = window.__look.reactionPositions;
       require(before?.length === positions.length && positions.every((position, index) =>
         Object.keys(position).every(key => Math.abs(position[key] - before[index][key]) < 1)), 'hover keeps reactions and message height stationary');
-      const actions = document.querySelector('.chat-message:hover > .message-actions');
+      const actions = document.querySelector('.chat-message:hover > .message-actions, .chat-message:hover > .ans-line > .message-actions');
       require(actions && getComputedStyle(actions).opacity === '1', 'hover reveals the existing message actions');
     }
     return { check: name, positions };
@@ -5959,7 +5959,7 @@ export function checkRendered(name, context = {}) {
     return { check: name, messages: messages.length };
   }
   if (name === "reply-full") {
-    const replies = [...document.querySelectorAll('.ra .chat-message:has(> .ans:not(.progress))')];
+    const replies = [...document.querySelectorAll('.ra .chat-message:is(:has(> .ans:not(.progress)), :has(> .ans-line))')];
     require(replies.length > 0, "reply bubbles are present");
     for (const message of replies) {
       require(!message.hasAttribute('data-expandable') && !message.querySelector('[data-act="expand-message"]'), "replies never collapse");
@@ -6589,23 +6589,25 @@ export function checkRendered(name, context = {}) {
     return { check: name, saves: saves.length };
   }
   if (name === "keychain-refused") {
-    const notes = [...document.querySelectorAll(".toast .keychain-refused")].filter(visible);
-    require(notes.length === 1, `one toast says the Keychain was refused: ${notes.length}`);
-    const toast = notes[0].closest(".toast"), box = toast.getBoundingClientRect();
-    require(notes[0].textContent === "你拒絕了拉斐爾讀取它存的金鑰，需要金鑰的功能先暫停，拉斐爾不會再自己詢問。", `what was refused and what it means: ${notes[0].textContent}`);
-    require(notes[0].getAttribute("role") === "status", "it is read out as a status");
-    const buttons = [...toast.querySelectorAll("button")].filter(visible);
-    require(buttons.length === 1 && buttons[0].matches("[data-keychain-ask-again]") && buttons[0].textContent === "再問一次", `its one button asks again: ${buttons.map(b => b.textContent)}`);
-    require(box.left >= 0 && box.top >= 0 && box.right <= innerWidth + 0.5 && box.bottom <= innerHeight + 0.5, `the toast is inside the window: ${JSON.stringify(box)}`);
-    const button = buttons[0].getBoundingClientRect(), text = notes[0].getBoundingClientRect();
+    const notes = [...document.querySelectorAll(".modal-scrim .keychain-refused")].filter(visible);
+    require(notes.length === 1, `one line says the Keychain was refused: ${notes.length}`);
+    const line = notes[0], box = line.getBoundingClientRect(), page = document.querySelector(".modal-scrim .models-page");
+    const words = line.querySelector("span");
+    require(words?.textContent === "你拒絕了拉斐爾讀取它存的金鑰，需要金鑰的功能先暫停，拉斐爾不會再自己詢問。", `what was refused and what it means: ${words?.textContent}`);
+    require(line.getAttribute("role") === "status", "it is read out as a status");
+    require(page && box.bottom <= page.getBoundingClientRect().top + 0.5, "it stands at the top of Models, above the models and providers");
+    const buttons = [...line.querySelectorAll("button")].filter(visible);
+    require(buttons.length === 1 && buttons[0].matches('[data-act="keychain-ask"]') && buttons[0].textContent === "再問一次", `its one button asks again: ${buttons.map(b => b.textContent)}`);
+    const button = buttons[0].getBoundingClientRect(), text = words.getBoundingClientRect();
     require(button.left >= text.right - 0.5 || button.top >= text.bottom - 0.5, "the button stands beside or under the words, never over them");
+    require(![...document.querySelectorAll(".toast")].some(visible), "nothing floats over the window");
     require(!window.__look.calls.some(call => call.method === "keychain.ask_again"), "nothing is asked again before the owner presses it");
     return { check: name, width: Math.round(box.width), height: Math.round(box.height) };
   }
   if (name === "keychain-asked") {
     const asked = window.__look.calls.filter(call => call.method === "keychain.ask_again");
     require(asked.length === 1, `再問一次 asks the core once: ${asked.length}`);
-    require(![...document.querySelectorAll(".toast .keychain-refused")].some(visible), "the refusal's toast is gone");
+    require(![...document.querySelectorAll(".keychain-refused")].some(visible), "the refusal's line is gone");
     const notes = [...document.querySelectorAll(".toast")].filter(visible).map(toast => toast.textContent);
     require(notes.length === 0, `nothing is said after it: ${JSON.stringify(notes)}`);
     return { check: name, notes };
@@ -7160,7 +7162,7 @@ export function checkRendered(name, context = {}) {
       if (owner.length) require(Math.abs(Math.max(...owner) - dock.right) <= 1, `${where}: the owner's messages end at the composer's right edge (${round(Math.max(...owner))} against ${round(dock.right)})`);
       if (replies.length) require(Math.abs(Math.min(...replies) - dock.left) <= 1, `${where}: replies begin at the composer's left edge (${round(Math.min(...replies))} against ${round(dock.left)})`);
       if (where === "the thread") {
-        const wraps = message => { const walker = document.createTreeWalker(message.querySelector(':scope > .ans') ?? message, 4), range = document.createRange(); for (let text = walker.nextNode(); text; text = walker.nextNode()) { if (!text.data.trim() || /[\r\n]/.test(text.data)) continue; range.selectNodeContents(text); if (new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1) return true; } return false; };
+        const wraps = message => { const walker = document.createTreeWalker(message.querySelector(':scope > .ans, :scope > .ans-line > .ans') ?? message, 4), range = document.createRange(); for (let text = walker.nextNode(); text; text = walker.nextNode()) { if (!text.data.trim() || /[\r\n]/.test(text.data)) continue; range.selectNodeContents(text); if (new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1) return true; } return false; };
         const messages = [...scope.querySelectorAll('.ra .chat-message')].filter(shown);
         for (const message of messages) require(message.getBoundingClientRect().right <= dock.right + 1 && message.getBoundingClientRect().left >= dock.left - 1, `${where}: a message stays between the composer's edges (${round(message.getBoundingClientRect().left)}-${round(message.getBoundingClientRect().right)} against ${round(dock.left)}-${round(dock.right)})`);
         for (const message of messages.filter(message => !message.querySelector(':scope > .rich-block') && wraps(message))) {
@@ -7393,8 +7395,8 @@ export function checkRendered(name, context = {}) {
     const reactions = [...menu.querySelectorAll('.menu-reactions [data-lead]')];
     require(reactions.map(button => button.dataset.lead).join(" ") === "👍 😂 👎 ❤️ 🎉 +" && reactions.every(visible), "The five quick reactions and the slot for every emoji stand above the items");
     require(reactions[0].getBoundingClientRect().bottom <= menu.querySelector('[data-pick]').getBoundingClientRect().top + 1, "the reactions come first");
-    const reply = document.querySelector('.ra .chat-message[data-reply]'), more = reply.querySelector(':scope > .message-actions [data-act="more-message"]');
-    const inSight = [...reply.querySelectorAll(':scope > .message-actions > button')].filter(button => getComputedStyle(button).display !== 'none').map(button => button.dataset.act);
+    const reply = document.querySelector('.ra .chat-message[data-reply]'), more = reply.querySelector('.message-actions [data-act="more-message"]');
+    const inSight = [...reply.querySelectorAll('.message-actions:not(.part-actions) > button')].filter(button => getComputedStyle(button).display !== 'none').map(button => button.dataset.act);
     require(more && getComputedStyle(more).display === 'none', "the answer's ⋯ is never drawn");
     require(inSight[0] === 'copy-message' && !inSight.some(act => ['react-message', 'reply-message', 'more-message'].includes(act)), `only Copy and Read aloud stand beside the answer (${inSight})`);
     return { check: name, picks };
@@ -7806,7 +7808,7 @@ export function checkRendered(name, context = {}) {
     return { check: name, running: true, words: plainWords() };
   }
   if (name === "live-scenario-owner-view") {
-    const answers = [...document.querySelectorAll('.ra .chat-message > .ans')].filter(visible);
+    const answers = [...document.querySelectorAll('.ra .chat-message > .ans, .ra .chat-message > .ans-line > .ans')].filter(visible);
     require(answers.length === 1, "one owner-visible terminal answer");
     require(answers[0].textContent.includes("需要重新登入並授予讀取權限。"), "actionable zh-TW failure survives the real renderer");
     require(!answers[0].textContent.includes("正在查看"), "progress stays outside final messages");
@@ -10867,13 +10869,17 @@ export function checkRendered(name, context = {}) {
     return { check: name, pill: Math.round(box.width) };
   }
   if (name === "message-hugs-bubble") {
-    const message = document.querySelector('.tn[data-id="8201"] .chat-message[data-reply]'), bubble = message.querySelector(':scope > .ans'), actions = message.querySelector(':scope > .message-actions');
+    const message = document.querySelector('.tn[data-id="8201"] .chat-message[data-reply]'), bubble = message.querySelector('.ans'), actions = message.querySelector('.ans-line > .message-actions');
     const box = message.getBoundingClientRect(), b = bubble.getBoundingClientRect(), a = actions.getBoundingClientRect();
     require(b.height > 120, 'the fixture reply runs over several lines');
     require(a.left - b.right >= 0 && a.left - b.right <= 8, `the actions stand against the bubble (${Math.round(a.left - b.right)} px away)`);
     require(box.right <= a.right + 1, `the message ends with its actions (${Math.round(box.right)} vs ${Math.round(a.right)})`);
     const room = document.elementFromPoint(Math.min(innerWidth - 24, a.right + 120), b.top + b.height / 2);
     require(!room || !message.contains(room), 'the room beside the message is not part of it');
+    for (const line of document.querySelectorAll('.ra .chat-message[data-reply] > .ans-line')) {
+      const own = line.querySelector(':scope > .ans').getBoundingClientRect(), beside = line.querySelector(':scope > .message-actions').getBoundingClientRect();
+      require(beside.left - own.right >= 0 && beside.left - own.right <= 8, `every bubble's actions stand against that bubble (${Math.round(beside.left - own.right)} px away)`);
+    }
     return { check: name, message: Math.round(box.width), bubble: Math.round(b.width) };
   }
   if (name === "dictation-heat-hover") {
@@ -11406,7 +11412,7 @@ export function checkRendered(name, context = {}) {
     const where = box => `${Math.round(box.top)}-${Math.round(box.bottom)} in ${Math.round(room.top)}-${Math.round(room.bottom)}`;
     const frame = row.getBoundingClientRect();
     require(inside(frame), `the whole row is inside the dialog's visible part (${where(frame)})`);
-    const sentence = row.querySelector(':scope > span:not(.cs-composio-mark)'), button = row.querySelector('[data-conn="configure-composio"]');
+    const sentence = row.querySelector(':scope > span:not(.mono)'), button = row.querySelector('[data-conn="configure-composio"]');
     require(sentence && sentence.textContent.trim() && visible(button) && inside(button.getBoundingClientRect()), "the sentence and its button are inside it");
     const range = document.createRange();
     range.selectNodeContents(sentence);
@@ -13459,7 +13465,7 @@ export function checkRendered(name, context = {}) {
       require(a.width > 0 && a.height > 0 && b.height >= a.height, `the actions have a place beside a bubble that is as high (${Math.round(a.height)} and ${Math.round(b.height)} px)`);
       require(a.right <= b.left + .5 && Math.abs((b.left - a.right) - (rb.left - ra.right)) <= 1, `the actions end where the bubble begins, as without a picture (${Math.round(b.left - a.right)} vs ${Math.round(rb.left - ra.right)} px apart)`);
       require(a.top >= b.top - 1 && a.bottom <= b.bottom + 1, `the actions are within the bubble's height (${Math.round(a.top)}-${Math.round(a.bottom)} in ${Math.round(b.top)}-${Math.round(b.bottom)})`);
-      require(Math.abs(((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) - ((ra.top + ra.bottom) / 2 - (rb.top + rb.bottom) / 2)) <= 1.5, 'they are centred on the bubble as without a picture');
+      require(Math.abs(((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) - ((ra.top + ra.bottom) / 2 - (rb.top + rb.bottom) / 2)) <= 1.5, 'they stand at the same place on the bubble as without a picture');
       require(a.top >= f.bottom - 1, `they are not at the pictures' height, nor between the pictures and the bubble (actions from ${Math.round(a.top)}, pictures to ${Math.round(f.bottom)})`);
       return { actions: `${Math.round(a.left)},${Math.round(a.top)}`, bubble: `${Math.round(b.left)},${Math.round(b.top)}`, gap: Math.round(b.left - a.right) };
     });

@@ -680,6 +680,8 @@ async def test_tasks_left_unfinished_by_the_last_process_are_interrupted_when_th
     second = make_rig()
     assert second.task(running).state == "interrupted" and second.task(queued).state == "interrupted"
     assert second.task(done).state == "done"
+    [resumed] = second.service._queue
+    assert second.task(resumed).rerun_of == running
     await asyncio.sleep(0.1)
     assert second.client.chat_calls == [] and second.notifications == []
 

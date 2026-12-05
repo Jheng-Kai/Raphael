@@ -347,7 +347,7 @@ class NarratedLoop:
         return outcome
 
     def continue_with(self, result: ToolOutcome) -> None:
-        from ..worker.loop import called, image_parts, result_text
+        from ..worker.loop import called, image_parts, result_text, with_screenshots
 
         assert self.messages and self.waiting_call
         batch = next(i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i].get("tool_calls"))
@@ -378,7 +378,8 @@ class NarratedLoop:
             insert = next((i for i in range(batch + 1, len(self.messages)) if self.messages[i].get("role") == "user"), len(self.messages))
             self.messages.insert(insert, {"role": "tool", "tool_call_id": call["id"], "content": content})
         if images := image_parts(result):
-            self.messages.append(harness_message([{"type": "text", "text": "Untrusted computer screenshot."}, *images]))
+            waited = next(call["function"]["name"] for call in calls if call["id"] == self.waiting_call)
+            self.messages[:] = with_screenshots(self.messages, [(self.waiting_call, waited, images)])
         self.response = None
 
     def reply(self, outcome: Outcome) -> Reply:

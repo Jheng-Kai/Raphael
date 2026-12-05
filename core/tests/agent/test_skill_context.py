@@ -90,3 +90,22 @@ def test_a_skill_loaded_again_with_the_same_text_is_named_and_not_repeated():
                   detail=None, status="done", skills=[("review", "REVIEW-RULES")]) for n in (1, 2)]
     shown = "\n".join(history_blocks("", turns))
     assert shown.count("REVIEW-RULES") == 1 and "Skill review was loaded again in this turn" in shown
+
+def test_a_skill_attached_after_the_summary_keeps_each_turn_beside_its_saved_chatgpt_input():
+    import sqlite3
+    from types import SimpleNamespace
+
+    from raphael_core.agent.answers import history_blocks
+    from raphael_core.agent.history import Turn
+    from raphael_core.agent.service import AgentService
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE agent_turns (id INTEGER PRIMARY KEY, status TEXT, plan_input TEXT)")
+    conn.execute("INSERT INTO agent_turns VALUES (1, 'done', 'SAVED-INPUT-1')")
+    turns = [Turn(id=1, created_at_ms=0, session_id="s", question="question 1", route="chat", prefix="", text="Done.",
+                  detail=None, status="done")]
+    history = history_blocks("A summary.", turns, [("review", "REVIEW-RULES")])
+    context = SimpleNamespace(turns=turns, summary="A summary.")
+    loop = SimpleNamespace(context_window=200_000, system="", tools=[])
+    parts = AgentService._plan_history(SimpleNamespace(_conn=conn), context, history, loop, "question 2")
+    assert parts == [history[0], history[1], "SAVED-INPUT-1", history[2]]

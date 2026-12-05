@@ -56,7 +56,8 @@ const open = async () => {
   document.body.append(agent.el); agent.show(); await flush();
   return agent;
 };
-const acts = (message: Element): (string | undefined)[] => [...message.querySelectorAll<HTMLElement>(":scope > .message-actions > button")].map(button => button.dataset.act);
+const actionRow = (message: Element): Element | null => message.querySelector(":scope > .message-actions, :scope > .ans-line > .message-actions:not(.part-actions)");
+const acts = (message: Element): (string | undefined)[] => [...actionRow(message)?.querySelectorAll<HTMLElement>(":scope > button") ?? []].map(button => button.dataset.act);
 
 test("a picture the member sent stands as a message with the actions of a reply beside it", async () => {
   const agent = await open();
@@ -68,7 +69,7 @@ test("a picture the member sent stands as a message with the actions of a reply 
     expect(acts(picture)).toEqual(acts(reply).filter(act => act !== "read-aloud"));
     expect(picture.querySelector('[data-act="copy-message"]')!.getAttribute("aria-label")).toBe("複製圖片");
     const row = (message: Element): string => {
-      const actions = message.querySelector(":scope > .message-actions")!.cloneNode(true) as Element;
+      const actions = actionRow(message)!.cloneNode(true) as Element;
       actions.querySelector('[data-act="read-aloud"]')?.remove();
       actions.querySelector('[data-act="copy-message"]')?.remove();
       return actions.innerHTML.replace(/data-regenerate="\w+"/, "").replace(/(data-focus="[\w-]+:turn:7:)\d+:/g, "$1");

@@ -22,7 +22,7 @@ const api = vi.hoisted(() => ({
   usageAllowances: vi.fn(), usageAnalytics: vi.fn(), usageByTool: vi.fn(), membersList: vi.fn(),
   toolsetsList: vi.fn(async () => { throw new Error("offline"); }), connectorsStatus: vi.fn(async () => { throw new Error("offline"); }),
   integrationsAudit: vi.fn(async () => { throw new Error("offline"); }), integrationsInventory: vi.fn(async () => { throw new Error("offline"); }),
-  integrationsCatalog: vi.fn(),
+  integrationsCatalog: vi.fn(), keychainAskAgain: vi.fn(),
 }));
 vi.mock("../api", () => api);
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "test" }));
@@ -1062,6 +1062,38 @@ test("General does not render or inspect remembered projects", async () => {
   expect(api.folderInfo).not.toHaveBeenCalled();
   expect(api.pickOutputFolder).not.toHaveBeenCalled();
   expect(api.settingsSet).not.toHaveBeenCalled();
+});
+
+test("a refused Keychain stands at the top of Models with 再問一次 until the core is asked again, and never floats over the window (R-PRIV-KEYCHAIN-01)", async () => {
+  await mount("models");
+  expect(page.el.querySelector(".keychain-refused")).toBeNull();
+  send({ type: "KeychainRefused" });
+  send({ type: "KeychainRefused" });
+  const notes = page.el.querySelectorAll(".models-page, .keychain-refused");
+  expect([...notes].filter(note => note.classList.contains("keychain-refused"))).toHaveLength(1);
+  expect(notes[0].classList.contains("keychain-refused")).toBe(true);
+  expect(page.el.querySelector(".keychain-refused")?.textContent).toContain(t("keychain.refused"));
+  expect(document.querySelector(".toast")).toBeNull();
+  api.keychainAskAgain.mockResolvedValue({ refused: false });
+  const ask = page.el.querySelector<HTMLButtonElement>('.keychain-refused [data-act="keychain-ask"]')!;
+  expect(ask.textContent?.trim()).toBe(t("keychain.askAgain"));
+  ask.click();
+  ask.click();
+  await flush();
+  expect(api.keychainAskAgain).toHaveBeenCalledOnce();
+  expect(page.el.querySelector(".keychain-refused")).toBeNull();
+  expect(document.querySelector(".toast")).toBeNull();
+});
+
+test("a 再問一次 the core could not take keeps the line and its button for another try", async () => {
+  await mount("models");
+  send({ type: "KeychainRefused" });
+  api.keychainAskAgain.mockRejectedValue(new Error("core gone"));
+  const ask = page.el.querySelector<HTMLButtonElement>('[data-act="keychain-ask"]')!;
+  ask.click();
+  await flush();
+  expect(ask.disabled).toBe(false);
+  expect(page.el.querySelector(".keychain-refused")).not.toBeNull();
 });
 
 test("a Mac's microphone is not opened by the meter until macOS allows it: 測試麥克風 asks once, a refusal leads to its pane (R-PRIV-MIC-01)", async () => {

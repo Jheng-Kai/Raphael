@@ -236,8 +236,8 @@ class TaskStore:
         assert cursor.lastrowid is not None
         return cursor.lastrowid
 
-    def attach_turn(self, task_id: int, turn_id: int) -> None:
-        with self._conn:
+    def attach_turn(self, task_id: int, turn_id: int, *, in_transaction: bool = False) -> None:
+        with nullcontext() if in_transaction else self._conn:
             self._conn.execute(
                 "UPDATE worker_tasks SET turn_id = ?, scope=COALESCE((SELECT scope FROM agent_turns WHERE id=?),scope),"
                 " room_id=COALESCE((SELECT room_id FROM agent_turns WHERE id=?),room_id),"
@@ -667,8 +667,8 @@ class TaskStore:
             if row:
                 self._sync_routine_steps(row[0], step_id)
 
-    def _sync_routine_steps(self, task_id: int, step_id: int | None = None) -> None:
-        with self._conn:
+    def _sync_routine_steps(self, task_id: int, step_id: int | None = None, *, in_transaction: bool = False) -> None:
+        with nullcontext() if in_transaction else self._conn:
             rows = self._conn.execute(
                 "SELECT t.turn_id,s.n,s.at_ms,s.kind,COALESCE(s.tool,''),s.server,s.outcome,s.ms,s.reason,s.detail "
                 "FROM worker_steps s JOIN worker_tasks t ON t.id=s.task_id "
@@ -727,6 +727,7 @@ class TaskStore:
         report: Callable[[str, int], tuple[str, str]] | None = None,
         reason: str = "restart",
         stale_before_ms: int | None = None,
+        resume: Callable[[Task], bool] | None = None,
     ) -> list[Task]:
         with self._conn:
             if reason == "restart":
@@ -745,19 +746,26 @@ class TaskStore:
                         "UPDATE task_stage_owners SET state='queued' WHERE owner_task_id=?", (row["id"],),
                     )
             rows = self._conn.execute(
-                "SELECT id, language, (state='queued' AND mode IS NOT NULL AND started_at_ms IS NULL"
+                "SELECT id, language, (state='queued' AND started_at_ms IS NULL) AS unstarted,"
+                " (state='queued' AND mode IS NOT NULL AND started_at_ms IS NULL"
                 " AND ready_at_ms < ?) AS stale,"
                 f" (state='queued' AND started_at_ms IS NULL AND {_STALE_MANUAL_ROUTINE_SQL}) AS stale_manual,"
-                f" (state='queued' AND started_at_ms IS NULL AND {_STALE_SCHEDULED_ROUTINE_SQL}) AS stale_scheduled,"
+                f" {_STALE_SCHEDULED_ROUTINE_SQL} AS outside_window,"
+                " ((state='running' OR (state='waiting' AND EXISTS (SELECT 1 FROM worker_questions q"
+                " WHERE q.task_id=worker_tasks.id AND q.state='waiting'))) AND mode IS NOT 'delegate'"
+                " AND NOT EXISTS (SELECT 1 FROM worker_tasks p WHERE p.id=worker_tasks.parent_task_id AND p.state='waiting')"
+                " AND NOT EXISTS (SELECT 1 FROM worker_tasks p WHERE p.id=worker_tasks.rerun_of AND p.reason='restart_resumed')"
+                " AND json_extract(continuation,'$.owner_wait') IS NULL"
+                " AND json_extract(continuation,'$.tool_approval') IS NULL) AS can_resume,"
                 " (mode='delegate' OR reason='stopping') AS silent, (reason='stopping') AS stopped FROM worker_tasks"
                 " WHERE state IN ('queued', 'running', 'waiting')"
-                " AND (stale OR stale_manual OR stale_scheduled OR mode='delegate' OR reason='stopping' OR (NOT ((mode IS NOT NULL OR dispatch_policy='alarm' OR continuation IS NOT NULL"
+                " AND (stale OR stale_manual OR (unstarted AND outside_window) OR mode='delegate' OR reason='stopping' OR (NOT ((mode IS NOT NULL OR dispatch_policy='alarm' OR continuation IS NOT NULL"
                 f" OR {ROUTINE_TASK_SQL}) AND state='queued')"
                 " AND NOT (state='waiting' AND continuation IS NOT NULL)))",
                 (-1 if stale_before_ms is None else stale_before_ms, self._now_ms(), self._now_ms()),
             ).fetchall()
             for row in rows:
-                skipped = row["stale_scheduled"]
+                skipped = row["unstarted"] and row["outside_window"]
                 if row["stopped"]:
                     self._conn.execute("UPDATE worker_tasks SET idempotency_key=NULL WHERE id=? AND dispatch_policy='alarm'",
                                        (row["id"],))
@@ -781,7 +789,13 @@ class TaskStore:
                     " WHERE task_id = ? AND outcome = 'in_progress'",
                     (row["id"],),
                 )
-                self._sync_routine_steps(row["id"])
+                self._sync_routine_steps(row["id"], in_transaction=True)
+                if (resume is not None and row["can_resume"] and not row["stopped"] and not row["outside_window"]
+                        and resume(self.get(row["id"]))):
+                    self._conn.execute(
+                        "UPDATE worker_tasks SET state='interrupted', finished_at_ms=?, reason='restart_resumed',"
+                        " report_prefix='', report_text='', announced=1 WHERE id=?", (self._now_ms(), row["id"]))
+                    continue
                 if report is None:
                     self._conn.execute(
                         "UPDATE worker_tasks SET state = ?, finished_at_ms = ?,"

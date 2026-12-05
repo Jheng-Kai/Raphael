@@ -580,12 +580,15 @@ function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: numb
   const expanded = state.expandedMessages.has(`${turn.id}:${key}`);
   const earlier = earlierVersion(turn);
   const retry = reply && last && !earlier ? rerunActionHTML(turn, state, regenerate) : "";
+  const copy = action("copy", t("chat.copy"), "copy-message");
+  const actions = messageActionsHTML(time, regenerate, undefined, reply && !earlier,
+    reply ? (text.trim() && turn.status !== "running" ? readAloudActionHTML() : "") + retry : "");
+  const content = reply ? replyContentHTML(text, query, turn.status === "running", undefined, state.files, `<div class="message-actions part-actions">${copy}</div>`, actions) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
   return `<div class="chat-message${expanded ? " is-expanded" : ""}" data-message="${esc(key)}"${reply ? ` data-reply="true"${turn.status === "running" ? "" : ` data-path-member="${turn.member_id ?? 0}"`}` : ""}>` +
     (reply && origin && sourceOf(turn) === "routine" ? routineLineHTML(turn) : "") +
-    withReactions(reply ? replyContentHTML(text, query, turn.status === "running", undefined, state.files) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`, turn.reactions?.[key]) +
+    withReactions(content, turn.reactions?.[key]) +
     (reply && last && !earlier ? usageActionHTML(turn) + signinActionHTML(turn, state, latestFailure) : "") +
-    messageActionsHTML(time, regenerate, undefined, reply && !earlier,
-      reply ? (text.trim() && turn.status !== "running" ? readAloudActionHTML() : "") + retry : "") + `</div>`;
+    (content.startsWith('<div class="ans-line">') ? "" : reply && content ? actions.replace(copy, "") : actions) + `</div>`;
 }
 
 const USAGE_PROVIDERS = new Set(["chatgpt", "cli:codex"]);

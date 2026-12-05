@@ -42,7 +42,7 @@ The + scenes: `composer-plus-menu` (five rows in order, an icon on each and none
 npm run look -- composer-plus-menu composer-plus-apps composer-plus-skills composer-plus-apps-saved composer-plus-skills-saved composer-folder composer-folder-menu --theme both --width 1120,720,1920x1080
 ```
 
-Core coverage: `tests/evaluate/test_slash_skills.py`, `tests/integrations/test_inventory.py`, and the affected agent/background/members/worker/integrations suites. Explicit skills resolve at the shared member capability boundary and reuse existing bounded `read_skill`, including references. API/CLI user messages and background worker requests receive that guidance as untrusted data. Original conversation/task text remains the slash request. No new RPC or table is introduced; plugin-qualified internal names use the existing skills table and mirror.
+Core coverage: `tests/evaluate/test_slash_skills.py`, `tests/integrations/test_inventory.py`, and the affected agent/background/members/worker/integrations suites. Explicit skills resolve at the shared member capability boundary and reuse existing bounded `read_skill`, including references. API/CLI user messages and background worker requests receive that guidance as untrusted data. Original conversation/task text remains the slash request. No new RPC or table is introduced; plugin-qualified internal names use the existing skills table and mirror. Every skill of a plugin is offered as `/plugin:skill` (`slash_skills` in `members/skills.py`), so all of one plugin's skills sit together in the / menu, and typing the skill's own name still finds it.
 
 ## Gotchas
 

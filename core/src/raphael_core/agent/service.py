@@ -2385,8 +2385,8 @@ class AgentService:
 
     def _plan_history(self, context, history, loop, user):
         turns = context.turns
-        summary = history[:int(bool(context.summary))]
-        turn_history = history[len(summary):]
+        head = history[:len(history) - len(turns)]
+        turn_history = history[len(head):]
         limit = threshold_tokens(loop.context_window)
         used = estimate_tokens(loop.system) + estimate_tokens(user) + estimate_tokens(json.dumps(loop.tools))
         left = limit - used - sum(estimate_tokens(text) + 4 for text in history)
@@ -2402,7 +2402,7 @@ class AgentService:
                 if left < 0:
                     break
                 saved[turn_id] = text
-        parts = list(summary)
+        parts = list(head)
         for turn, text in zip(turns, turn_history, strict=True):
             if turn.id in saved:
                 parts.append(saved[turn.id])

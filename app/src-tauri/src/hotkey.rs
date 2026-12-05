@@ -174,23 +174,6 @@ pub struct HotkeyService {
     system_menu: Arc<system_menu::Guard>,
 }
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub(crate) fn tell_accessibility_missing() {
-    static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
-    let mut last = LAST
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if last.is_some_and(|told| told.elapsed() < std::time::Duration::from_secs(60)) {
-        return;
-    }
-    *last = Some(std::time::Instant::now());
-    crate::commands::tell_main_window(crate::commands::MainEvent::SetupMissing {
-        missing: serde_json::json!({
-            "resource": "hotkeys", "requirement": "accessibility", "state": "missing", "repair": null,
-        }),
-    });
-}
-
 impl HotkeyService {
     pub fn start(
         bindings: &Bindings,
@@ -2253,7 +2236,6 @@ mod tests {
         let waiting = &source[start..];
         let waiting = &waiting[..waiting.find("return Ok(service);").unwrap()];
         assert!(waiting.contains("permissions::accessibility(true)"));
-        assert!(!waiting.contains("tell_accessibility_missing"));
         for shell in [
             include_str!("macos/permissions.rs"),
             include_str!("commands.rs"),

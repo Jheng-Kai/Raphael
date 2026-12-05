@@ -79,7 +79,7 @@ async def test_a_slash_skill_sent_on_a_pc_with_docker_computers_loads_instead_of
 
     rig.service.capabilities.guest_library = guest
     failures = []
-    text, loaded = await rig.service.capabilities.resolve_slash_async(0, "/ship the release", on_failure=lambda *args: failures.append(args))
+    text, loaded = await rig.service.capabilities.resolve_slash_async(0, "/deploy-kit:ship the release", on_failure=lambda *args: failures.append(args))
     assert loaded and not failures
     assert f"/home/cua/skills/{root.name}/actions/ship.md" in text and "the release" in text
 
