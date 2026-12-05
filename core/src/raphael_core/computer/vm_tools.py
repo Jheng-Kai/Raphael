@@ -31,7 +31,7 @@ from .vm import GUEST, SHARED, SKILLS, VmError, engine_start_allowed
 from .vm_bridge import CuaBridge, call_driver_tool
 from .owner_files import KEPT_WORDS, MAC_PRIVATE, kept_place, place as owner_place
 from .owner_transfer import REMOTE_FILE_MAX, hand_over, safe_name
-from .vm_catalog import DRIVER_TOOLS, FRESH_READS, NATIVE_INPUT_TOOLS, NOTICES, PAGE_TOOLS, READS, SCREEN_READS, SHARED_ARGUMENTS, BROWSER_APPS, definition as driver_definition, offline_catalog, shared_argument_paths, shared_native_input
+from .vm_catalog import DRIVER_TOOLS, FRESH_READS, NATIVE_INPUT_TOOLS, NOTICES, PAGE_TOOLS, READS, SCREEN_READS, SHARED_ARGUMENTS, BROWSER_APPS, definition as driver_definition, offline_catalog, shared_argument_paths, shared_native_input, shared_parameters
 from .takeover import TAKEOVER, TAKEOVER_REASON_REQUIRED, owner_waiting_result, takeover_detail
 from .suggestions import ComputerSuggestions, OTHER, SUGGEST_COMPUTER, SUGGEST_COMPUTER_KEY, SUGGEST_THIS_PC
 from .browser_tabs import BLANK, BROWSER_TABS, NEW_TAB, new_tab_of, rows as tab_rows, shown_tab
@@ -547,6 +547,7 @@ class VmTools:
                 description += " " + VM_CONTRACT
             parameters = definition["parameters"]
             if target.container:
+                parameters = shared_parameters(name, parameters)
                 if name in SHARED_NOTED:
                     description += SHARED_CONTRACT
                     if self.host_computer is not None:

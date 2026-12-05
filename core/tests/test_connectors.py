@@ -718,6 +718,21 @@ async def test_composio_creates_and_upgrades_sessions_with_explicit_account_sele
     assert sum(request.method == "PATCH" for request in fake.requests[before:]) == 1
 
 
+async def test_a_call_naming_an_account_its_app_does_not_have_is_told_the_accounts_to_name(tmp_path, conn):
+    from raphael_core.agent.gate import ToolGate
+    router, service, hub, vault, fake = await connected(tmp_path, conn)
+    key = tool_key("connectors_composio", "COMPOSIO_MULTI_EXECUTE_TOOL")
+    fetch = {"tool_slug": "GMAIL_FETCH_EMAILS", "arguments": {"user_id": "me"}}
+    for fine in ({"tools": [fetch]}, {"tools": [{**fetch, "account": "ca_test"}]}, {"tools": [{**fetch, "tool_slug": "NOTION_SEARCH"}]}):
+        assert hub.refused_for_call(key, fine) is None
+    named = {"tools": [{**fetch, "account": "gmail_borate-ruach"}]}
+    words = hub.refused_for_call(key, named)
+    assert "GMAIL_FETCH_EMAILS" in words and '"id": "ca_test"' in words and "borate" not in words
+    assert ToolGate(hub, conn=conn).refused_for_call(key, named) == words
+    before = len(fake.requests)
+    assert not (await hub.call(key, named, approver="user")).ok and len(fake.requests) == before
+
+
 async def test_composio_lists_and_routes_two_gmail_accounts(tmp_path, conn):
     class TwoAccounts(Platform):
         def __call__(self, request):
@@ -750,6 +765,10 @@ async def test_composio_lists_and_routes_two_gmail_accounts(tmp_path, conn):
     assert "account" not in stored["properties"]["tools"]["items"]["properties"]
 
     fetch = {"tool_slug": "GMAIL_FETCH_EMAILS", "arguments": {"user_id": "me"}}
+    for call in (fetch, {**fetch, "account": "ca_unknown"}, {**fetch, "account": "work@example.test"}):
+        words = hub.refused_for_call(key, {"tools": [{**fetch, "account": "work"}, call]})
+        assert '"id": "ca_work", "alias": "work"' in words and '"id": "ca_home"' in words and "ca_unknown" not in words
+    assert hub.refused_for_call(key, {"tools": [{**fetch, "account": "work"}, {**fetch, "account": "ca_home"}]}) is None
     before = len(fake.requests)
     for call in (fetch, {**fetch, "account": "ca_unknown"}, {**fetch, "account": "work@example.test"},
                  {**fetch, "account": "ca_work", "arguments": {"user_id": "home@example.test"}}):

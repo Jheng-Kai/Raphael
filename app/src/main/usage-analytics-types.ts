@@ -43,7 +43,7 @@ export interface ContextRequest {
   at_ms: number; model: string | null; turn_id: number | null;
   prompt: number; used: number;
   window: number; window_default: boolean; reply_reserve: number; limit_share: number;
-  limit: number; conversation_limit: number | null; compacts_itself: boolean; compactions: number[];
+  limit: number; conversation_limit: number | null; compactions: number[];
   input: number; cache_read: number; cache_write: number; cache_write_long: number;
   output: number; reasoning: number; makeup: PromptMakeup | null;
   after?: { at_ms: number } | null;

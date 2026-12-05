@@ -55,12 +55,10 @@ def computer_files(text):
 
 
 def worker_trace(error, *, frames_kept=3, size=400):
-    root = Path(__file__).resolve().parent.parent
     frames = []
     for frame in traceback.extract_tb(error.__traceback__):
-        try:
-            path = Path(frame.filename).resolve().relative_to(root)
-        except (OSError, ValueError):
-            continue
-        frames.append(f"{path.as_posix()}:{frame.lineno}")
+        parts = PurePosixPath(frame.filename.replace("\\", "/")).parts
+        if "raphael_core" in parts:
+            own = parts[len(parts) - parts[::-1].index("raphael_core"):]
+            frames.append(f"{'/'.join(own)}:{frame.lineno}")
     return (type(error).__name__ + ": " + ", ".join(frames[-frames_kept:]))[:size]

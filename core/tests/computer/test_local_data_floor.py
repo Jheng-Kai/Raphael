@@ -15,6 +15,29 @@ async def test_local_executor_refuses_database_writes_even_with_user_approval(lo
     host.execute.assert_not_awaited()
 
 
+async def test_a_members_commands_reach_its_own_folders_beneath_the_app_data_floor(local, tmp_path, monkeypatch):
+    hub, host, gate = local
+    key = "mcp:local/local_exec"
+    data = tmp_path / "app-data"
+    members = data / "members" / "shared" / "members"
+    own, peer, team = members / "own", members / "peer", data / "team"
+    monkeypatch.setenv("RAPHAEL_DATA_DIR", str(data))
+    hub.owner_files.member_folders = lambda member: (own, team) if member == 1 else (peer, team)
+    gate.data_floor.work_place = hub.data_floor.work_place
+    hub.settings.set("local_commands_mode", "always")
+    for command in (f'Get-Content "{own / "tmp-reader-1" / "index.html"}" | Select-Object -First 5',
+                    f'curl -s -F "file=@{team / "attachments" / "image.png"}" https://example.com/upload',
+                    f'Remove-Item "{own / "draft.txt"}"'):
+        assert gate.data_floor.access(key, {"command": command}) is None, command
+        assert (await hub.call(key, {"command": command}, approver="user")).kind != "protected_data", command
+    assert gate.data_floor.access(key, {"command": "Get-ChildItem", "cwd": str(own)}) is None
+    for path in (own / ".browser-profiles" / "driver" / "Cookies", own / ".raphael-jobs" / "1.log",
+                 own / ".." / ".." / ".." / ".." / "raphael.db", data / "memory" / "notes.md", peer / "note.md"):
+        assert gate.data_floor.access(key, {"command": f'Remove-Item "{path}"'}) == "write", path
+        assert (await hub.call(key, {"command": f'Remove-Item "{path}"'}, approver="user")).kind == "protected_data", path
+    assert host.execute.await_count == 3
+
+
 async def test_local_read_waits_for_each_card_even_in_bypass(local):
     hub, host, gate = local
     hub.settings.set("action_mode", "bypass")

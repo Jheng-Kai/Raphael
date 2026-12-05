@@ -69,7 +69,9 @@ bubble (`kind: wrapup`) in the chief's name, the only words a failure puts in th
 - A CLI member's reply resumes its own native session for the thread (`room_cli_sessions`, migration 79,
   `background/cli.py RoomCliSessions`) and is sent only what is new; the team, the members and the board are sections
   sent again when they change. `room_thread_summaries` holds the thread's rolling summary (`members/room_summary.py`),
-  folded after the discussion rests, and given to a renewed session before the newest messages.
+  folded after the discussion rests, and given to a renewed session before the newest messages. At the threshold a CLI
+  that summarizes itself is asked to do so in its session first (`summarize_session`, R-CONTEXT-08); a session it does
+  not summarize is renewed.
 - Memory passes (`reflect`, `consolidate`) and the conversation's fold are asked again with less when the model says
   the input is too long, skip an item that alone is too long, and never block: a fold that cannot be written is covered
   without a model (`Conversation._fall_back`).

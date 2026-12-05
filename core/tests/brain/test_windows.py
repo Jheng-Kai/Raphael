@@ -2,7 +2,7 @@ from raphael_core.agent.cli.context import should_compact
 from raphael_core.agent.history import AgentHistory
 from raphael_core.brain.catalog import LLM, CatalogEntry, ModelPrice
 from raphael_core.brain.model_ref import compacts_itself
-from raphael_core.brain.windows import (DEFAULT_WINDOW, backstop_tokens, effective_window, known_window, remember,
+from raphael_core.brain.windows import (DEFAULT_WINDOW, effective_window, known_window, remember,
                                         threshold_tokens, use_catalog)
 from raphael_core.memory.conversation import _turn_tokens, plan_fold
 from raphael_core.worker.context import ContextKeeper, reply_reserve
@@ -50,12 +50,12 @@ def test_a_model_no_list_knows_reads_its_family_window_and_an_unknown_one_the_25
     assert known_window("cli:copilot:mystery") is None and effective_window("cli:copilot:mystery") == DEFAULT_WINDOW
 
 
-def test_a_cli_that_summarizes_its_own_conversation_is_reset_only_at_the_backstop():
-    assert backstop_tokens(200_000) == 190_000 and backstop_tokens(1_000_000) == 990_000
-    assert threshold_tokens(200_000) < backstop_tokens(200_000)
-    assert not should_compact({"tokens": 189_999}, "", "", window=200_000, own=True)
-    assert should_compact({"tokens": 190_000}, "", "", window=200_000, own=True)
-    assert should_compact({"tokens": threshold_tokens(200_000)}, "", "", window=200_000)
+def test_a_cli_that_summarizes_its_own_conversation_is_compacted_at_the_one_threshold_of_every_brain():
+    for window in (200_000, 1_000_000):
+        at = threshold_tokens(window)
+        assert not should_compact({"tokens": at - 1}, "", "", window=window)
+        assert should_compact({"tokens": at}, "", "", window=window)
+    assert threshold_tokens(1_000_000) < 500_000
     assert compacts_itself("cli:claude:opus?effort=high") and compacts_itself("cli:codex:gpt-6.1-sol")
     assert not any(compacts_itself(model) for model in (
         "cli:gemini:gemini-4-neon", "cli:cursor:auto", "cli:copilot:gpt-5", "@chatgpt:gpt-5.5", "vendor/model", None))

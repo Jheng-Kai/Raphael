@@ -1,4 +1,4 @@
-from ..worker.context import DEFAULT_WINDOW, backstop_tokens, threshold_tokens
+from ..worker.context import DEFAULT_WINDOW, threshold_tokens
 
 _reported = {}
 _catalog = None
