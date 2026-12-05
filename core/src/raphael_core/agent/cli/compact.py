@@ -23,6 +23,18 @@ async def _no_tool(_identifier, _name, _args):
     raise ValueError("no_tools")
 
 
+async def summarize_session(brains, sessions, ledger, member_id, model, conversation_id, session):
+    summary = await _native(brains, ledger, member_id, model, conversation_id, session) if compacts_itself(model) else None
+    if summary is None:
+        return False
+    after = summary.get("post_tokens")
+    after = after if type(after) is int and after >= 0 else None
+    state = sessions.get_context(member_id, model, session, conversation_id)
+    if state is not None:
+        sessions.put_context(member_id, model, session, {**state, "tokens": after or 0, "estimated_tokens": 0}, conversation_id)
+    return True
+
+
 async def compact_session(brains, sessions, ledger, member_id, model, conversation_id):
     if sessions.get(member_id, model, conversation_id) is None:
         return False
@@ -30,16 +42,8 @@ async def compact_session(brains, sessions, ledger, member_id, model, conversati
         session = sessions.get(member_id, model, conversation_id)
         if session is None:
             return False
-        summary = await _native(brains, ledger, member_id, model, conversation_id, session) if compacts_itself(model) else None
-        if summary is not None:
-            after = summary.get("post_tokens")
-            after = after if type(after) is int and after >= 0 else None
-            state = sessions.get_context(member_id, model, session, conversation_id)
-            if state is not None:
-                sessions.put_context(member_id, model, session, {**state, "tokens": after or 0, "estimated_tokens": 0},
-                                     conversation_id)
-            return True
-        sessions.forget(member_id, model, conversation_id)
+        if not await summarize_session(brains, sessions, ledger, member_id, model, conversation_id, session):
+            sessions.forget(member_id, model, conversation_id)
         return True
 
 

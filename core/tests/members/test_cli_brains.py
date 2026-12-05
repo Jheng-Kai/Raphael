@@ -3,6 +3,7 @@ import os
 import sys
 import asyncio
 import base64
+from pathlib import Path
 
 import pytest
 
@@ -346,6 +347,43 @@ for line in sys.stdin:
     assert any(msg["kind"] == "progress" and msg["text"] == "我先確認這個動作。" for msg in turn["messages"])
     assert not rig.service._cli_loops
     assert len(list((home / ".raphael" / "codex-brains").iterdir())) == 1
+
+
+@pytest.mark.parametrize("folder", ["own", "peer"])
+async def test_a_cli_members_command_is_judged_for_that_member_beneath_the_app_data_floor(setup, tmp_path, monkeypatch, folder):
+    from raphael_core.computer.local_tools import _CONTEXT
+    rig, team = setup
+    teacher = member(team, model="cli:codex")
+    members = tmp_path / "data" / "members"
+    monkeypatch.setenv("RAPHAEL_DATA_DIR", str(tmp_path / "data"))
+    rig.service._gate.data_floor.work_place = lambda place: Path(place).is_relative_to(members / str(_CONTEXT.get()[5]))
+    target = members / str(teacher.id if folder == "own" else teacher.id + 1) / "draft.txt"
+    path = tmp_path / "fake_codex.py"
+    path.write_text('''import json, sys
+def send(packet): print(json.dumps(packet), flush=True)
+for line in sys.stdin:
+    packet=json.loads(line)
+    method=packet.get("method")
+    if method=="initialize": send({"id":packet["id"],"result":{}})
+    elif method=="thread/start": send({"id":packet["id"],"result":{"thread":{"id":"one"}}})
+    elif method=="turn/start":
+        send({"id":packet["id"],"result":{"turn":{"id":"turn"}}})
+        send({"id":"permit","method":"item/commandExecution/requestApproval","params":{"command":sys.argv[1]}})
+    elif packet.get("id")=="permit":
+        decision=packet["result"]["decision"]
+        send({"method":"item/completed","params":{"item":{"id":"final","type":"agentMessage","text":decision}}})
+        send({"method":"turn/completed","params":{"turn":{"status":"completed"}}})
+''', encoding="utf-8")
+    home = tmp_path / "home"
+    (home / ".codex").mkdir(parents=True)
+    (home / ".codex" / "auth.json").write_text("{}", encoding="utf-8")
+    rig.service._cli_brains = CliBrains(home=home, environ={**os.environ, "PYTHONUTF8": "1", "CODEX_HOME": str(home / ".codex")},
+                                        commands={"codex": [sys.executable, str(path), f"del {target}"]})
+    result = await typed(rig, "Tidy up", teacher.id)
+    if folder == "own":
+        assert result["status"] == "confirm", result
+    else:
+        assert result.get("status") != "confirm" and result["text"] == "decline", result
 
 
 async def test_mcp_routine_call_keeps_member_scope_and_safety_approval(setup, tmp_path, monkeypatch):

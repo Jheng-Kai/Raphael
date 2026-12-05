@@ -113,6 +113,24 @@ def test_background_member_management_is_discoverable_but_other_owner_settings_s
     assert sealed.reveal("member_update") is None
 
 
+async def test_a_background_cli_command_is_judged_for_the_member_of_its_task(rig, tmp_path, monkeypatch):
+    from pathlib import Path
+    from raphael_core.background.cli import member_loop
+    from raphael_core.computer.local_tools import _CONTEXT
+    rig.settings.set("action_mode", "bypass")
+    rig.store._conn.execute("UPDATE worker_tasks SET member_id = 7 WHERE id = ?", (rig.task_id,))
+    task = rig.store.get(rig.task_id)
+    monkeypatch.setenv("RAPHAEL_DATA_DIR", str(tmp_path))
+    members = tmp_path / "members"
+    rig.run._gate.data_floor.work_place = lambda path: Path(path).is_relative_to(members / str(_CONTEXT.get()[5]))
+    loop = member_loop(None, None, task, rig.run, {"system": "Persona", "user": "Task", "tools": []},
+                       wait_s=1, progress=lambda text: None)
+    own = await loop.execute("own", "cli_permission", {"command": f"del {members / str(task.member_id) / 'draft.txt'}"})
+    assert own.kind != "protected_data"
+    peer = await loop.execute("peer", "cli_permission", {"command": f"del {members / str(task.member_id + 1) / 'draft.txt'}"})
+    assert not peer.ok and peer.kind == "protected_data"
+
+
 async def test_background_native_cli_read_waits_in_allow_all_and_write_is_refused(rig):
     from raphael_core.background.cli import member_loop
     from raphael_core.agent.policy import Action, Confirmations, Tier

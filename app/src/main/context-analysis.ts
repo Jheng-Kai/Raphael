@@ -61,9 +61,8 @@ function contextHTML(r: ContextRequest, o: ContextAnalysisOptions): string {
   const cli = (r.model ?? "").startsWith("cli:");
   const why = [
     t(r.window_default ? "analysis.windowDefault" : "analysis.window", { p0: tokenShort(r.window) }),
-    ...(r.compacts_itself ? [t("analysis.limitNative")]
-      : [t("analysis.limitRule", { p0: tokenShort(r.reply_reserve), p1: percent(r.limit_share, 1) }),
-        t(cli ? "analysis.limitCli" : "analysis.limitApi")]),
+    t("analysis.limitRule", { p0: tokenShort(r.reply_reserve), p1: percent(r.limit_share, 1) }),
+    t(cli ? "analysis.limitCli" : "analysis.limitApi"),
     ...(r.conversation_limit ? [t("analysis.summarizeAt", { p0: tokenShort(r.conversation_limit) })] : []),
   ];
   const whyHTML = `<ul class="cx-why">${why.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>`;

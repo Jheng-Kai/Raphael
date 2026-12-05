@@ -824,6 +824,7 @@ class App(Router):
             host = self.vm_tools.host_computer
             return local_tools.shared_owner_file(key, arguments) or (host is not None and host.work_file(key, arguments))
         self.gate.data_floor.work_file = shared_work_file
+        self.gate.data_floor.work_place = local_tools.own_place
         self.calendar = OwnCalendar(self._conn, notify=self.notify)
         self.calendar.register(self)
         self.background = BackgroundService(
