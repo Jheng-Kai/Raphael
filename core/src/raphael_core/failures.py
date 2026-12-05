@@ -541,6 +541,19 @@ def tool_failure(kind, content="", *, record=True):
 CORRECTIVE_NOTE = "<harness_note>A call failed in this turn. Before you finish, take the next plausible way, or say why none fits."
 LEDGER_FAILED = 6
 LEDGER_UNTRIED = 40
+SIGN_IN_FAILED = ("A sign-in or an authorization failure is the owner's to fix: tell the owner the app needs signing in again. "
+                  "Do not take its work to a browser or your computer.")
+OTHER_WAYS_TO_TRY = "Try other arguments, a source or your computer's browser when appropriate."
+
+
+def signed_out(kind, content):
+    return tool_failure(kind, content, record=False).kind == "auth_expired"
+
+
+def failed_kind(kind, content, worded=False):
+    if worded:
+        return ""
+    return "auth_expired" if signed_out(kind, content) else kind or "failed"
 
 
 def failure_ledger(failed, untried):
@@ -553,7 +566,8 @@ def failure_ledger(failed, untried):
     if untried:
         more = len(untried) - LEDGER_UNTRIED
         lines.append("Offered and not tried yet: " + ", ".join(untried[:LEDGER_UNTRIED]) + (f", and {more} more" if more > 0 else "") + ".")
-    lines.append("Read the cause and fix what you can. Try other arguments, a source or your computer's browser when appropriate. "
+    ways = SIGN_IN_FAILED if failed and failed[-1][1] == "auth_expired" else OTHER_WAYS_TO_TRY
+    lines.append(f"Read the cause and fix what you can. {ways} "
                  "Check an uncertain effect before any retry. Never repeat a failed card automatically. Ask the owner only for what "
                  "only they can give or when the ways left cost far more than the result is worth. Never claim success without evidence.</harness_note>")
     return "\n".join(lines)

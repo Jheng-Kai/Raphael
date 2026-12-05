@@ -45,7 +45,7 @@ from .context import context_tokens, fresh_user, line_hashes, resumed_user, shou
 from .process import secure_directory
 from .native_diagnostics import capture as native_capture
 from . import records
-from ...failures import Failure, KINDS, TRANSIENT, RETRY_WAITS, PATIENT_WAITS, classify, failure_ledger, tool_failure
+from ...failures import Failure, KINDS, TRANSIENT, RETRY_WAITS, PATIENT_WAITS, classify, failed_kind, failure_ledger, tool_failure
 from ...retry_utils import MODEL_SILENCE_S, Outage
 
 logger = logging.getLogger(__name__)
@@ -503,7 +503,7 @@ class CliLoop:
             verdict = self._guardrails.after_call(tool, arguments, result)
             note = verdict.note
             if (not result.ok and result.result_class not in CHECK_EXISTING_EFFECT
-                    and (ledger := self._ledger(tool, result.kind, bool(result.instruction)))):
+                    and (ledger := self._ledger(tool, result))):
                 note = (note + "\n\n" if note else "") + ledger
             if result.ok and result.kind == 'handoff':
                 self._handoff_pending = True
@@ -531,12 +531,12 @@ class CliLoop:
             return ToolOutcome(result.ok, result.kind, shown + ("\n\n" + note if note else ""), blocks=result.blocks,
                                tools=result.tools, replace_tools=result.replace_tools)
 
-    def _ledger(self, tool, kind, worded=False):
-        self._owner_denied = self._owner_denied or kind in OWNER_DENIED
-        if self._owner_denied or kind in NOT_MADE:
+    def _ledger(self, tool, result):
+        self._owner_denied = self._owner_denied or result.kind in OWNER_DENIED
+        if self._owner_denied or result.kind in NOT_MADE:
             return ""
         first = all(failed != tool for failed, _ in self._failed_calls)
-        self._failed_calls.append((tool, "" if worded else kind or "failed"))
+        self._failed_calls.append((tool, failed_kind(result.kind, result.content, bool(result.instruction))))
         if not first or self._ledgers >= 3:
             return ""
         self._ledgers += 1
