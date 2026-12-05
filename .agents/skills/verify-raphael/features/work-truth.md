@@ -175,7 +175,7 @@ page, RPC, schema or stored member data (routines, skills, instructions, memory)
 - How a failure reads: `worker.loop.failure_text`, used by `result_text` (API turns, background API runs, a paused call's
   answer) and by `agent/cli/loop.CliLoop._tool` (interactive and background CLI). `REFUSED` (owner and safety rules),
   `NOT_MADE` (held back by the harness), everything else "failed" with the harness's words of what to do instead (no code
-  beside them) or its own kind and words (2000 characters, redacted), and "Another way may still work." `worker/context.py` still tells refused and failed calls apart by these words.
+  beside them) or its own kind and words (2000 characters, redacted), and "Another way may still work." A failure that classifies as `auth_expired` (a 401, "unauthorized", a sign-in word) and that the harness did not word itself ends with `failures.SIGN_IN_FAILED` instead, and the note after it (`failures.failure_ledger`) leaves out the computer's browser while that is the latest failure (R-PERSIST-10). `worker/context.py` still tells refused and failed calls apart by these words.
 - In an owner turn, the API and CLI loops warn the brain once, on the third identical text result or
   the third lap of a repeated short cycle. On the fifth, the member asks the owner for direction
   and says which step kept repeating, in the language of the turn; a member asked by another member says it
