@@ -84,16 +84,20 @@ class RoomExchanges:
         self.locks, self.tasks, self.attachments = {}, set(), {}
         self.spend = SpendTracker(self.conn, now_ms=rooms._now)
         self.closed = False
+        resumed = ("SELECT w.turn_id FROM worker_tasks w JOIN worker_tasks p ON p.id=w.rerun_of "
+                   "WHERE w.state='queued' AND w.turn_id IS NOT NULL AND p.reason='restart_resumed'")
+        unfinished = f"SELECT id FROM agent_turns WHERE status!='done' AND id NOT IN ({resumed})"
         with self.conn:
             self.conn.execute("UPDATE room_reply_intents SET state='blocked',reason='source_unavailable' WHERE state='running' "
                               "AND NOT EXISTS(SELECT 1 FROM agent_turns t WHERE t.id=room_reply_intents.turn_id)")
             self.conn.execute("UPDATE room_reply_intents SET state='blocked', reason='restart' WHERE state='running' "
-                              "AND turn_id IN (SELECT id FROM agent_turns WHERE status!='done')")
+                              f"AND turn_id IN ({unfinished})")
             self.conn.execute("UPDATE room_exchanges SET state='stopped', reason='restart' WHERE state IN ('queued','running') "
-                              "AND ((active_turn IS NOT NULL AND NOT EXISTS (SELECT 1 FROM agent_turns t WHERE t.id=active_turn AND t.status='done')) OR origin_message_id IN "
-                              "(SELECT x.origin_message_id FROM room_exchange_turns x JOIN agent_turns t ON t.id=x.turn_id WHERE x.state='running' AND t.status!='done'))")
+                              f"AND ((active_turn IS NOT NULL AND active_turn NOT IN ({resumed}) AND NOT EXISTS "
+                              "(SELECT 1 FROM agent_turns t WHERE t.id=active_turn AND t.status='done')) OR origin_message_id IN "
+                              f"(SELECT origin_message_id FROM room_exchange_turns WHERE state='running' AND turn_id IN ({unfinished})))")
             self.conn.execute("UPDATE room_exchange_turns SET state='interrupted' WHERE state='running' AND "
-                              "turn_id IN (SELECT id FROM agent_turns WHERE status!='done')")
+                              f"turn_id IN ({unfinished})")
             self.conn.execute("UPDATE agent_turns SET status='error' WHERE status='running' AND id IN "
                               "(SELECT turn_id FROM room_exchange_turns WHERE state='interrupted')")
             self.conn.execute("INSERT OR IGNORE INTO room_reply_intents(origin_message_id,source_message_id,recipient_id,"

@@ -107,11 +107,16 @@ tool snapshots and the single CLI driver.
   chief default), and tools from the same worker snapshot, including hidden catalog
   entries. It reports configured native file/image limits and the local-command mode,
   without asserting provider health, quota or a running computer.
+- At start, `_interrupt_unfinished` resumes each task a restart cut off once through the rerun path
+  (`_resume_after_restart`): the new task has `rerun_of`, its earlier steps reach the model in
+  `_earlier_attempt` with the restart note, and the cut task ends `interrupted` with reason
+  `restart_resumed` and no report. A resume cut again ends interrupted with the usual report.
 
 ## Offline verification
 
-Use the named tests in R-WORK-06 through R-WORK-15 and R-WORK-21 (a tool cut off by the task's
-time ends the task at its limit, whatever the clock reads), plus background handoff/restart,
+Use the named tests in R-WORK-06 through R-WORK-15, R-WORK-21 (a tool cut off by the task's
+time ends the task at its limit, whatever the clock reads) and R-WORK-22 (a task a restart cut off
+resumes once), plus background handoff/restart,
 room scope, CLI images, member administration and architecture boundary tests.
 The whole core suite is required for this unit; use .fold/wait-heavy.ps1 first.
 No app/src changes or look run are part of this unit. UI scene, judge, native,
