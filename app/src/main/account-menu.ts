@@ -6,7 +6,7 @@ import { closeMenu, esc, ico, openPopover, placeMenu } from "./ui";
 import type { CliAllowances } from "./usage-analytics-types";
 import { usageBlocks, type UsageBlock } from "./usage-blocks";
 
-export function accountMenuHTML(blocks: UsageBlock[]): string {
+export function accountMenuHTML(blocks: UsageBlock[], dictationEnabled = true): string {
   const row = (id: string, icon: Parameters<typeof ico>[0], words: string, trail = "", extra = ""): string =>
     `<button type="button" role="menuitem" tabindex="-1" data-account="${id}"${extra}><span class="ck">${ico(icon)}</span><span class="mt">${esc(words)}</span>${trail}</button>`;
   const usage = blocks.length
@@ -14,7 +14,7 @@ export function accountMenuHTML(blocks: UsageBlock[]): string {
     : row("usage-settings", "gauge", t("models.usage"));
   const raphael = `<button type="button" role="menuitem" tabindex="-1" data-account="raphael"><span class="ck ck-face">${faceHTML({ id: RAPHAEL_ID, name: "" }, 16)}</span><span class="mt">${esc(raphaelName())}</span></button>`;
   const hairline = `<div class="menu-sep" role="separator"></div>`;
-  return usage + row("dictation", "mic", t("nav.dictation")) + row("calendar", "calendar", t("overview.calendar")) +
+  return usage + (dictationEnabled ? row("dictation", "mic", t("nav.dictation")) : "") + row("calendar", "calendar", t("overview.calendar")) +
     hairline + raphael + hairline + row("settings", "gear", t("nav.settings"));
 }
 
@@ -26,6 +26,7 @@ export function usageSubmenuHTML(blocks: UsageBlock[]): string {
 }
 
 export interface AccountMenuHost extends Pick<AppContext, "go"> {
+  dictationEnabled?(): boolean;
   allowances(): Promise<CliAllowances>;
   chatgptStatus?(): Promise<ChatGptStatus>;
   status?(): Promise<Status>;
@@ -39,7 +40,7 @@ export function openAccountMenu(anchor: HTMLElement, host: AccountMenuHost, side
   let shown = blocksNow();
   const rail = anchor.closest<HTMLElement>(".sidebar");
   const railRect = (): DOMRect => { const face = anchor.getBoundingClientRect(), bar = rail?.getBoundingClientRect() ?? face; return new DOMRect(bar.left, face.top, bar.right - bar.left, face.height); };
-  const root = openPopover(anchor, accountMenuHTML(shown), { className: "menu account-menu", role: "menu", label: anchor.getAttribute("aria-label") ?? undefined, placement: side === "right" ? "right" : "start", ...(side === "right" ? { anchorRect: railRect } : {}) });
+  const root = openPopover(anchor, accountMenuHTML(shown, host.dictationEnabled?.()), { className: "menu account-menu", role: "menu", label: anchor.getAttribute("aria-label") ?? undefined, placement: side === "right" ? "right" : "start", ...(side === "right" ? { anchorRect: railRect } : {}) });
   const leave = (go: () => void): void => { closeMenu(); anchor.focus({ preventScroll: true }); go(); };
   root.addEventListener("click", event => {
     const item = (event.target as Element).closest<HTMLElement>("[data-account]");
@@ -52,7 +53,7 @@ export function openAccountMenu(anchor: HTMLElement, host: AccountMenuHost, side
       });
       sub.querySelector<HTMLElement>("button")?.focus();
     }
-    else if (id === "dictation") leave(() => host.go("dictation"));
+    else if (id === "dictation" && host.dictationEnabled?.() !== false) leave(() => host.go("dictation"));
     else if (id === "calendar") leave(() => host.go("automations"));
     else if (id === "raphael") leave(() => host.go("agent", "raphael"));
     else if (id === "settings") leave(() => host.go("settings", "general"));
@@ -65,7 +66,7 @@ export function openAccountMenu(anchor: HTMLElement, host: AccountMenuHost, side
     if (JSON.stringify(fresh) === JSON.stringify(shown)) return;
     const at = [...root.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement);
     shown = fresh;
-    root.innerHTML = accountMenuHTML(fresh);
+    root.innerHTML = accountMenuHTML(fresh, host.dictationEnabled?.());
     if (at >= 0) root.querySelectorAll("button")[at]?.focus({ preventScroll: true });
     placeMenu();
   };

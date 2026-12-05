@@ -1542,6 +1542,8 @@ export const th = {
   "home.noKeys": "ยังไม่ตั้งค่า",
   "settings.paneGeneral": "ทั่วไป",
   "settings.paneDictation": "เขียนตามคำบอกและปุ่มลัด",
+  "settings.dictation": "การเขียนตามคำบอก",
+  "settings.dictationHelp": "เมื่อปิด จะใช้ปุ่มลัดและหน้าการเขียนตามคำบอกไม่ได้",
   "settings.paneMessaging": "การรับส่งข้อความ",
   "settings.ownerSection": "เกี่ยวกับคุณ",
   "settings.paneTools": "เครื่องมือ",

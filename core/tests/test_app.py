@@ -1366,6 +1366,25 @@ async def test_models_ensure_downloads_and_reports_progress(make_app, downloads,
     assert [m["ready"] for m in (await app.call("models.status"))["models"]] == [True, True]
 
 
+async def test_cancelling_automatic_model_downloads_does_not_cancel_a_chosen_model(make_app, tmp_path):
+    manager = SlowManager(tmp_path / "data" / "models")
+    app = make_app(make_kit(), ready=(), manager=manager)
+    automatic = asyncio.create_task(app.call("models.ensure", {"names": ["silero-vad", "qwen3-asr"]}))
+    await wait_until(manager.started.is_set)
+    chosen = asyncio.create_task(app.call("models.local_use", {"name": "sensevoice"}))
+    await wait_until(lambda: app._local_download == "sensevoice")
+    try:
+        assert await app.call("models.ensure", {"cancel": True}) == {"ok": True}
+        assert await asyncio.wait_for(automatic, 5) == {"ok": False, "cancelled": True}
+        assert not manager.is_ready("silero-vad")
+        assert not manager.is_ready("qwen3-asr")
+        assert not chosen.done()
+    finally:
+        manager.finish.set()
+        await asyncio.gather(automatic, chosen, return_exceptions=True)
+    assert manager.is_ready("sensevoice")
+
+
 async def test_models_ensure_throttles_the_progress_it_sends(make_app, downloads, tmp_path, notes):
     app = make_app(make_kit(), ready=(), manager=ModelManager(tmp_path / "m", downloads.http))
     listen(app, notes)

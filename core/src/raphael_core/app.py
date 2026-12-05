@@ -1022,6 +1022,7 @@ class App(Router):
         self._stt_engine = "local"
         self._local_download: str | None = None
         self._local_cancel = threading.Event()
+        self._automatic_downloads: set[threading.Event] = set()
         self._models_lock = asyncio.Lock()
         self._stt_warned: set[str] = set()
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -1549,6 +1550,10 @@ class App(Router):
         return progress
 
     async def _models_ensure(self, params: dict) -> dict:
+        if params.get("cancel") is True:
+            for download in self._automatic_downloads:
+                download.set()
+            return {"ok": True}
         names = params.get("names")
         if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
             raise invalid_params("names must be a list of model names")
@@ -1558,12 +1563,21 @@ class App(Router):
         if unknown:
             raise invalid_params(f"not a model the app downloads: {', '.join(unknown)}")
         loop = asyncio.get_running_loop()
+        cancelled = threading.Event()
 
         def download() -> None:
             for name in names:
-                self.manager.ensure(name, self._progress_notifier(loop, name))
+                if cancelled.is_set():
+                    raise _DownloadCancelled(name)
+                self.manager.ensure(name, self._progress_notifier(loop, name, cancelled))
 
-        await asyncio.to_thread(download)
+        self._automatic_downloads.add(cancelled)
+        try:
+            await asyncio.to_thread(download)
+        except _DownloadCancelled:
+            return {"ok": False, "cancelled": True}
+        finally:
+            self._automatic_downloads.discard(cancelled)
         self._load_models_in_background()
         return {"ok": True}
 

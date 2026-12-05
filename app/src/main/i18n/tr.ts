@@ -1542,6 +1542,8 @@ export const tr = {
   "home.noKeys": "Ayarlanmadı",
   "settings.paneGeneral": "Genel",
   "settings.paneDictation": "Dikte ve kısayollar",
+  "settings.dictation": "Dikte",
+  "settings.dictationHelp": "Kapattığınızda dikte kısayolları ve Dikte sayfası devre dışı kalır.",
   "settings.paneMessaging": "Mesajlaşma",
   "settings.ownerSection": "Hakkınızda",
   "settings.paneTools": "Araçlar",

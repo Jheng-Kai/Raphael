@@ -684,6 +684,7 @@ export interface LocalModels {
 }
 
 export interface DeviceSettings {
+  dictation?: boolean;
   dictation_keys: string[];
   dictation_mode: "toggle" | "hold";
   paste_last_keys: string[];

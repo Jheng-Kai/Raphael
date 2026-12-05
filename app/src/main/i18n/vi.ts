@@ -1542,6 +1542,8 @@ export const vi = {
   "home.noKeys": "Chưa đặt",
   "settings.paneGeneral": "Chung",
   "settings.paneDictation": "Đọc chính tả và phím tắt",
+  "settings.dictation": "Đọc chính tả",
+  "settings.dictationHelp": "Khi tắt, bạn không dùng được phím tắt và trang Đọc chính tả.",
   "settings.paneMessaging": "Nhắn tin",
   "settings.ownerSection": "Về bạn",
   "settings.paneTools": "Công cụ",

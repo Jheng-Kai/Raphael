@@ -89,6 +89,7 @@ impl ComputerApp {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DeviceSettings {
+    pub dictation: bool,
     pub dictation_keys: Vec<String>,
     pub dictation_mode: DictationMode,
     pub paste_last_keys: Vec<String>,
@@ -113,6 +114,7 @@ impl Default for DeviceSettings {
     fn default() -> Self {
         let keys = Bindings::default();
         Self {
+            dictation: keys.dictation_enabled,
             dictation_keys: keys.dictation,
             dictation_mode: DictationMode::default(),
             paste_last_keys: keys.paste_last,
@@ -170,6 +172,7 @@ impl DeviceSettings {
         let mut next = self.clone();
         for (name, value) in fields {
             match name.as_str() {
+                "dictation" => next.dictation = parse_value(name, value)?,
                 "dictation_keys" => next.dictation_keys = parse_value(name, value)?,
                 "dictation_mode" => next.dictation_mode = parse_value(name, value)?,
                 "paste_last_keys" => next.paste_last_keys = parse_value(name, value)?,
@@ -596,6 +599,29 @@ mod tests {
     }
 
     #[test]
+    fn dictation_switch_defaults_on_for_old_files_and_round_trips_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        fs::write(&path, r#"{"dictation_keys":["F9"]}"#).unwrap();
+        let mut settings = DeviceSettings::load(&path);
+        assert_eq!(serde_json::to_value(&settings).unwrap()["dictation"], true);
+        assert_eq!(settings.dictation_keys, ["F9"]);
+
+        assert!(settings.apply_patch(&json!({"dictation": "off"})).is_err());
+        settings.apply_patch(&json!({"dictation": false})).unwrap();
+        settings.save(&path).unwrap();
+        let mut settings = DeviceSettings::load(&path);
+        assert_eq!(serde_json::to_value(&settings).unwrap()["dictation"], false);
+        assert_eq!(settings.dictation_keys, ["F9"]);
+        settings.apply_patch(&json!({"dictation": true})).unwrap();
+        settings.save(&path).unwrap();
+        assert_eq!(
+            serde_json::to_value(DeviceSettings::load(&path)).unwrap()["dictation"],
+            true
+        );
+    }
+
+    #[test]
     fn detailed_analysis_is_off_until_the_owner_turns_it_on() {
         let mut settings = DeviceSettings::default();
         assert!(!settings.detailed_analysis);
@@ -741,6 +767,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&s).unwrap(),
             json!({
+                "dictation": true,
                 "dictation_keys": ["AltRight"],
                 "dictation_mode": "toggle",
                 "paste_last_keys": ["AltRight+V"],

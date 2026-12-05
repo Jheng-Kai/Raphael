@@ -1542,6 +1542,8 @@ export const de = {
   "home.noKeys": "Nicht festgelegt",
   "settings.paneGeneral": "Allgemein",
   "settings.paneDictation": "Diktat und Tastenkürzel",
+  "settings.dictation": "Diktat",
+  "settings.dictationHelp": "Wenn diese Option ausgeschaltet ist, sind die Diktat-Tastenkürzel und die Seite „Diktat“ deaktiviert.",
   "settings.paneMessaging": "Nachrichten",
   "settings.ownerSection": "Über Sie",
   "settings.paneTools": "Werkzeuge",

@@ -1542,6 +1542,8 @@ export const id = {
   "home.noKeys": "Belum diatur",
   "settings.paneGeneral": "Umum",
   "settings.paneDictation": "Dikte dan pintasan",
+  "settings.dictation": "Dikte",
+  "settings.dictationHelp": "Jika dinonaktifkan, pintasan dikte dan halaman Dikte tidak dapat digunakan.",
   "settings.paneMessaging": "Perpesanan",
   "settings.ownerSection": "Tentang Anda",
   "settings.paneTools": "Alat",

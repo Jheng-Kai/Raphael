@@ -2,6 +2,12 @@
 
 Dictation, the microphone, paste, text tidy and voice keys. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## The dictation switch
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-DICT-SWITCH-01 | 2026-12-06 | Dictation is on by default, including on devices with older settings. Turning it off in Shortcuts unregisters dictation, paste last and tidy, and leaves those keys available to other apps. It hides their shortcut rows and the Dictation page and keeps dictation from showing notices. Raphael's voice shortcut stays as it is, right Alt included, so the microphone and the speech models stay in use while that shortcut is set; with dictation off and no voice shortcut, the app asks for no microphone and downloads no speech model. Turning it back on restores the saved shortcuts immediately. | cargo, pytest, vitest | hard | app/src-tauri/src/device_settings.rs::dictation_switch_defaults_on_for_old_files_and_round_trips_off; app/src-tauri/src/commands.rs::dictation_switch_updates_the_hotkeys_without_rewriting_saved_bindings; app/src-tauri/src/hotkey.rs::dictation_switch_unregisters_three_actions_and_restores_them_without_touching_voice; app/src-tauri/src/dictation.rs::dictation_switch_cancels_active_dictation_and_leaves_voice_recording_alone; core/tests/test_app.py::test_cancelling_automatic_model_downloads_does_not_cancel_a_chosen_model; app/src/main/window-hotkeys.test.ts::the dictation switch passes its keys through while the voice chord still works; app/src/main/window-hotkeys.test.ts::with dictation off, a right Alt the voice key does not use reaches the page untouched; app/src/main/pages/settings-view.test.ts::the dictation switch leads the shortcuts, hides only dictation shortcuts when off, and keeps the microphone while the voice key is set; app/scripts/look/app.test.mjs::saves the dictation switch, keeps the voice key's microphone, and removes and restores the account menu destination |
+
 ## Speech output
 
 | Rule | Date | What must hold | Check | Gate | Evidence |

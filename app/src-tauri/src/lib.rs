@@ -328,7 +328,7 @@ pub fn run() {
             }
             let hotkey_event_rx = {
                 match hotkey::HotkeyService::start(
-                    &hotkey::Bindings::default(),
+                    &commands::initial_hotkey_bindings(&device),
                     hotkey_events,
                     dictation_mode.clone(),
                 ) {

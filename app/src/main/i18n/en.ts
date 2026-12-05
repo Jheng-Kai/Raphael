@@ -1261,6 +1261,8 @@ export const en = {
   "home.noKeys": "Not set",
   "settings.paneGeneral": "General",
   "settings.paneDictation": "Dictation & shortcuts",
+  "settings.dictation": "Dictation",
+  "settings.dictationHelp": "Off: the dictation shortcuts and the Dictation page are turned off.",
   "settings.paneMessaging": "Messaging",
   "settings.ownerSection": "About you",
   "settings.paneTools": "Tools",

@@ -1261,6 +1261,8 @@ export const ja = {
   "home.noKeys": "未設定",
   "settings.paneGeneral": "一般",
   "settings.paneDictation": "音声入力とショートカット",
+  "settings.dictation": "音声入力",
+  "settings.dictationHelp": "オフにすると、音声入力のショートカットと音声入力ページが無効になります。",
   "settings.paneMessaging": "メッセージ",
   "settings.ownerSection": "あなたについて",
   "settings.paneTools": "ツール",

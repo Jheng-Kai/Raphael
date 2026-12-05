@@ -444,6 +444,7 @@ export const modelsLocalUse = (name: string): Promise<{ ok: true; settings: Brai
 export const modelsLocalCancel = (): Promise<{ cancelled: boolean }> => core("models.local_cancel");
 export const modelsLocalDelete = (name: string): Promise<{ deleted: boolean; fallback?: string | null }> => core("models.local_delete", { name });
 export const modelsEnsure = (names: string[]): Promise<{ ok: boolean }> => core("models.ensure", { names });
+export const modelsCancelEnsure = (): Promise<{ ok: boolean }> => core("models.ensure", { cancel: true });
 
 export const openLink = (url: string): Promise<void> => invoke("open_link", { url });
 export const openExternalUrl = (url: string): Promise<void> => invoke("open_external_url", { url });

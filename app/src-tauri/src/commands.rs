@@ -59,9 +59,12 @@ pub enum HotkeyKind {
     CancelReset,
 }
 
-impl From<HotkeyEvent> for HotkeyKind {
-    fn from(event: HotkeyEvent) -> Self {
-        match event {
+impl TryFrom<HotkeyEvent> for HotkeyKind {
+    type Error = ();
+
+    fn try_from(event: HotkeyEvent) -> Result<Self, Self::Error> {
+        Ok(match event {
+            HotkeyEvent::DictationDisabled => return Err(()),
             HotkeyEvent::DictationDown => Self::DictationDown,
             HotkeyEvent::DictationUp => Self::DictationUp,
             HotkeyEvent::AgentDown | HotkeyEvent::ConversationDown { .. } => Self::AgentDown,
@@ -71,7 +74,7 @@ impl From<HotkeyEvent> for HotkeyKind {
             HotkeyEvent::Cancel => Self::Cancel,
             HotkeyEvent::CancelKey => Self::CancelKey,
             HotkeyEvent::CancelReset => Self::CancelReset,
-        }
+        })
     }
 }
 
@@ -261,7 +264,10 @@ pub fn practising() -> bool {
 }
 
 pub fn report_hotkey(event: HotkeyEvent) -> bool {
-    tell_main_window(MainEvent::Hotkey { kind: event.into() });
+    let Ok(kind) = HotkeyKind::try_from(event) else {
+        return true;
+    };
+    tell_main_window(MainEvent::Hotkey { kind });
     acts_on(event, practising())
 }
 
@@ -1391,8 +1397,16 @@ pub trait Effects: Send + Sync {
     fn tray_menu(&self);
 }
 
+pub(crate) fn initial_hotkey_bindings(settings: &DeviceSettings) -> Bindings {
+    Bindings {
+        dictation_enabled: settings.dictation,
+        ..Bindings::default()
+    }
+}
+
 fn bindings_of(settings: &DeviceSettings) -> Bindings {
     Bindings {
+        dictation_enabled: settings.dictation,
         dictation: settings.dictation_keys.clone(),
         paste_last: settings.paste_last_keys.clone(),
         agent: settings.agent_keys.clone(),
@@ -1405,7 +1419,8 @@ pub async fn apply_changes<E: Effects>(
     old: &DeviceSettings,
     new: &DeviceSettings,
 ) -> Result<(), String> {
-    let bindings_changed = old.dictation_keys != new.dictation_keys
+    let bindings_changed = old.dictation != new.dictation
+        || old.dictation_keys != new.dictation_keys
         || old.paste_last_keys != new.paste_last_keys
         || old.agent_keys != new.agent_keys
         || old.tidy_keys != new.tidy_keys;
@@ -1448,8 +1463,9 @@ pub async fn apply_changes<E: Effects>(
     if old.ui_language != new.ui_language {
         effects.ui_language(&new.ui_language);
     }
-    if old.auto_learn != new.auto_learn {
-        effects.auto_learn(new.auto_learn);
+    let learning_enabled = new.dictation && new.auto_learn;
+    if (old.dictation && old.auto_learn) != learning_enabled {
+        effects.auto_learn(learning_enabled);
     }
     if microphone_changed || old.ui_language != new.ui_language {
         effects.tray_menu();
@@ -2344,8 +2360,8 @@ fn apply_saved(app: &AppHandle, settings: &DeviceSettings) {
     if settings.ui_language != fresh.ui_language {
         effects.ui_language(&settings.ui_language);
     }
-    if settings.auto_learn != fresh.auto_learn {
-        effects.auto_learn(settings.auto_learn);
+    if settings.dictation && settings.auto_learn {
+        effects.auto_learn(true);
     }
     if !cfg!(debug_assertions)
         && let Err(err) = effects.autostart(settings.autostart)
@@ -4122,7 +4138,7 @@ mod tests {
             (HotkeyEvent::Tidy, HotkeyKind::Tidy),
             (HotkeyEvent::Cancel, HotkeyKind::Cancel),
         ] {
-            assert_eq!(HotkeyKind::from(event), kind);
+            assert_eq!(HotkeyKind::try_from(event), Ok(kind));
         }
     }
 
@@ -4517,6 +4533,7 @@ mod tests {
         assert_eq!(
             fake.bound.lock().unwrap().clone().unwrap(),
             Bindings {
+                dictation_enabled: true,
                 dictation: vec!["AltRight".to_owned()],
                 paste_last: vec!["AltRight+V".to_owned()],
                 agent: vec!["F8".to_owned()],
@@ -4529,6 +4546,29 @@ mod tests {
         let (old, new) = changed(json!({"agent_keys": ["F8"], "emblem_size": 194}));
         assert!(apply_changes(&fake, &old, &new).await.is_err());
         assert_eq!(fake.done(), ["bindings AltRight"]);
+    }
+
+    #[tokio::test]
+    async fn dictation_switch_updates_the_hotkeys_without_rewriting_saved_bindings() {
+        let fake = Fake::default();
+        let mut on = DeviceSettings::default();
+        on.apply_patch(&json!({
+            "dictation_keys": ["F9"], "paste_last_keys": ["F10"], "tidy_keys": ["F11"], "agent_keys": ["F8"]
+        }))
+        .unwrap();
+        let mut off = on.clone();
+        off.apply_patch(&json!({"dictation": false})).unwrap();
+
+        apply_changes(&fake, &on, &off).await.unwrap();
+        let disabled = fake.bound.lock().unwrap().clone().unwrap();
+        assert_ne!(disabled, bindings_of(&on));
+        assert_eq!(disabled.agent, ["F8"]);
+        assert_eq!(off.dictation_keys, ["F9"]);
+        assert_eq!(off.paste_last_keys, ["F10"]);
+        assert_eq!(off.tidy_keys, ["F11"]);
+
+        apply_changes(&fake, &off, &on).await.unwrap();
+        assert_eq!(fake.bound.lock().unwrap().as_ref(), Some(&bindings_of(&on)));
     }
 
     #[tokio::test]

@@ -1542,6 +1542,8 @@ export const ko = {
   "home.noKeys": "설정 안 됨",
   "settings.paneGeneral": "일반",
   "settings.paneDictation": "받아쓰기 및 단축키",
+  "settings.dictation": "받아쓰기",
+  "settings.dictationHelp": "끄면 받아쓰기 단축키와 받아쓰기 페이지를 사용할 수 없어요.",
   "settings.paneMessaging": "메시징",
   "settings.ownerSection": "내 정보",
   "settings.paneTools": "도구",
