@@ -3,6 +3,8 @@
 import asyncio
 import csv
 import hashlib
+import importlib
+import inspect
 import io
 import json
 import logging
@@ -26,7 +28,21 @@ from ..folders import PROJECTS, choice, project_mounts
 
 logger = logging.getLogger(__name__)
 
-BASE = "docker.io/trycua/xfce-cua@sha256:274eb636f5cf3fc58f705916ee72b7a701270b3877369d08533a385c5325be9b"
+GUEST_PROGRAMS = ("checkpoints", "files_guest", "carry_runtime", "dataset_runtime")
+
+
+def guest_programs_check() -> int:
+    for name in GUEST_PROGRAMS:
+        try:
+            inspect.getsource(importlib.import_module(f"{__package__}.{name}"))
+        except (OSError, TypeError) as error:
+            print(f"guest program {name} unreadable: {type(error).__name__}")
+            return 1
+    print("guest programs ok")
+    return 0
+
+
+BASE ="docker.io/trycua/xfce-cua@sha256:274eb636f5cf3fc58f705916ee72b7a701270b3877369d08533a385c5325be9b"
 VERSION = "0.37.0"
 IMAGE = "raphael/cua-local-vm:driver-0.37.0-v15"
 REPOSITORY = IMAGE.split(":", 1)[0]
@@ -1921,7 +1937,7 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
 
     async def checkpoint(self, target, action, **metadata):
         from . import checkpoints
-        source = Path(checkpoints.__file__).read_text(encoding="utf-8")
+        source = inspect.getsource(checkpoints)
         limit = checkpoints.GUEST_SECONDS
         result = await self.run_for(target, exec_args(target, ["timeout", "--signal=TERM", "--kill-after=1", f"{limit:g}", "/opt/venv/bin/python", "-c", source, action, json.dumps(metadata)]), timeout=limit + 2, limit=2_000_000)
         if result.code or result.truncated:
@@ -2072,7 +2088,7 @@ print(base64.b64encode(data).decode())
             if recheck is not None and (verdict := recheck()) is not None:
                 return {"error": "refused", "verdict": verdict}
             return await asyncio.to_thread(files_guest.handle, ready)
-        source = Path(files_guest.__file__).read_text(encoding="utf-8")
+        source = inspect.getsource(files_guest)
         payload = json.dumps({**request, "roots": [GUEST, SHARED, *(guest for guest, _ in target.projects)]}).encode("utf-8")
         args = exec_args(target, ["timeout", "--signal=TERM", "--kill-after=1", "55", "/opt/venv/bin/python", "-c", source],
                          interactive=True)

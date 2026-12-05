@@ -91,7 +91,8 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
             if task.scope == "room":
                 return ToolOutcome(False,"room_speech_only",instruction="Start this as private work with handoff.")
             from ..agent.data_floor import WRITE_REFUSAL
-            access = run._gate.data_floor.access(name, arguments)
+            with command_scope(run_context(run)):
+                access = run._gate.data_floor.access(name, arguments)
             if access == "write":
                 return ToolOutcome(False, "protected_data", instruction=WRITE_REFUSAL)
             with command_scope(run_context(run)):
