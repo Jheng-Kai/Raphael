@@ -92,6 +92,7 @@ from .quotes import quote_context, quote_from_wire
 from .ledger import Ledger
 from .reactions import private_reactions_for_turns
 from ..background.final import is_pass
+from ..background.outcomes import worker_trace
 from .drafts import DraftError, clean_field, is_mail_sender, is_slack_sender
 from .card_context import skipped_cards_text, viewing_text
 from .pages import Pages, PageError, checked_text, is_report
@@ -1843,7 +1844,7 @@ class AgentService:
             except AgentFailure as error:
                 return self._failed(ask, "answer", error, ledger)
             except Exception as exc:
-                logger.warning("The typed harness failed: %s", type(exc).__name__)
+                logger.warning("The typed harness failed: %s", worker_trace(exc, frames_kept=12, size=1200))
                 return self._failed(ask, "answer", failure_kind(exc), ledger)
         decision: RouteDecision | None = None
         failure = blocked
@@ -1889,7 +1890,7 @@ class AgentService:
         except AgentFailure as error:
             result = self._failed(ask, route, error, ledger)
         except Exception as exc:
-            logger.warning("The %s route failed unexpectedly: %s", route, type(exc).__name__)
+            logger.warning("The %s route failed unexpectedly: %s", route, worker_trace(exc, frames_kept=12, size=1200))
             result = self._failed(ask, route, failure_kind(exc), ledger)
         logger.info(
             "Agent turn: route=%s source=%s status=%s cost=%.5f ms=%d",
@@ -3366,7 +3367,7 @@ class AgentService:
         if len(canonical(args)) > MAX_ARGUMENT_CHARS:
             return ToolOutcome(False, "bad_arguments")
         from .data_floor import WRITE_REFUSAL
-        with attachment_access(turn_scope(ask), ask.turn_id):
+        with attachment_access(turn_scope(ask), ask.turn_id), command_scope(ask_context(ask)):
             access = self._gate.data_floor.access("cli_permission", args)
         if access == "write":
             return ToolOutcome(False, "protected_data", instruction=WRITE_REFUSAL)
@@ -3738,7 +3739,8 @@ class AgentService:
     async def _screen_call(self, ask: _Ask, call: PlannedCall, ledger: Ledger) -> Screening:
         tool = call.tool
         from .data_floor import WRITE_REFUSAL
-        with attachment_access(turn_scope(ask), getattr(ask, "turn_id", None)):
+        with (attachment_access(turn_scope(ask), getattr(ask, "turn_id", None)),
+              command_scope(ask_context(ask)) if isinstance(ask, _Ask) else contextlib.nullcontext()):
             access = self._gate.data_floor.access(tool.key, call.arguments)
         if access == "write":
             return Screening(DENY, WRITE_REFUSAL, protected=True)
@@ -5826,7 +5828,7 @@ class AgentService:
             except AgentFailure as error:
                 return self._failed(ask, "answer", error, run.ledger)
             except Exception as error:
-                logger.warning("The desktop harness failed: %s", type(error).__name__)
+                logger.warning("The desktop harness failed: %s", worker_trace(error, frames_kept=12, size=1200))
                 return self._failed(ask, "answer", "error", run.ledger)
 
         task = asyncio.ensure_future(resume())

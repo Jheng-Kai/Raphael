@@ -138,3 +138,19 @@ def test_the_voice_pass_fails_when_the_decoder_does_not_work(smoke, tmp_path):
         broken.chmod(0o755)
     with pytest.raises(RuntimeError, match="audio decoder"):
         smoke.smoke_the_voice_decoder(broken)
+
+
+def test_the_guest_pass_reads_the_programs_the_core_runs_inside_a_computer(report):
+    assert report["guest_pass"]["passed"] is True
+
+
+def test_the_guest_pass_fails_when_a_program_is_missing_from_the_build(smoke, tmp_path):
+    if sys.platform == "win32":
+        broken = tmp_path / "broken-core.cmd"
+        broken.write_text("@echo off\r\necho guest program files_guest unreadable: OSError\r\nexit /b 1\r\n", encoding="ascii")
+    else:
+        broken = tmp_path / "broken-core"
+        broken.write_text("#!/bin/sh\necho guest program files_guest unreadable: OSError\nexit 1\n", encoding="ascii")
+        broken.chmod(0o755)
+    with pytest.raises(RuntimeError, match="inside a computer"):
+        smoke.smoke_the_guest_programs(broken)

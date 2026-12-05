@@ -424,6 +424,22 @@ async def test_shared_tool_description_additions_are_small_and_per_bot_is_unchan
         assert shared[name].description == own[name].description + (SHARED_CONTRACT if name in SHARED_NOTED else "")
 
 
+async def test_the_shared_screen_offers_only_the_arguments_it_takes(seat_tools):
+    from raphael_core.computer.vm_catalog import SHARED_ARGUMENTS
+    hub, vm, _ = seat_tools
+    shared = {tool.name: tool.schema for tool in hub.offered_for(1)}
+    for name, policy in SHARED_ARGUMENTS.items():
+        properties = shared[name]["properties"]
+        assert all(policy.get(key) in ("pass", "check", "translate") for key in properties), name
+        assert set(shared[name].get("required", ())) <= properties.keys(), name
+    assert "target" not in shared["type_text"]["properties"] and "target" not in shared["press_key"]["properties"]
+    assert "screenshot_out_file" not in shared["get_desktop_state"]["properties"]
+    vm.settings.set("computer_vm_mode", "per-bot")
+    await hub.prepare(1)
+    own = {tool.name: tool.schema for tool in hub.offered_for(1)}
+    assert "target" in own["type_text"]["properties"] and "screenshot_out_file" in own["get_desktop_state"]["properties"]
+
+
 async def test_displacement_closes_screen_windows_except_panel_and_never_raises(seat_tools):
     hub, vm, runtime = seat_tools
     runtime.calls.clear()

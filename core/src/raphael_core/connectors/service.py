@@ -1278,6 +1278,33 @@ class ConnectorsService:
             return [app.id for app in APPS.values() if any(name.startswith(app.prefix) for name in ready)]
         return [entry.id.removeprefix("composio:")]
 
+    def _ready_entries(self, tool):
+        return [c for c in self.store.connectors.values() if c.kind == "composio" and c.status == "ACTIVE" and c.enabled
+                and tool in c.enabled_tools and tool not in c.disabled_tools]
+
+    @staticmethod
+    def _active_accounts(entries):
+        return [a for c in entries for a in c.accounts if a["status"] == "ACTIVE"]
+
+    @staticmethod
+    def _one_account(call, accounts):
+        if "account" not in call:
+            return len(accounts) <= 1
+        account = call["account"]
+        return isinstance(account, str) and bool(account) and sum(account in (a["id"], a.get("alias")) for a in accounts) == 1
+
+    def account_refusal(self, name, args):
+        calls = args.get("tools") if name == META_EXECUTE and isinstance(args, dict) else None
+        for call in calls if isinstance(calls, list) else ():
+            if not isinstance(call, dict) or not isinstance(call.get("tool_slug"), str):
+                continue
+            accounts = self._active_accounts(self._ready_entries(call["tool_slug"]))
+            if accounts and not self._one_account(call, accounts):
+                choices = [{key: a[key] for key in ("id", "alias", "display_name") if a.get(key)} for a in accounts]
+                return (f"Set `account` of {call['tool_slug']} to the id or the alias of one of these connected accounts, "
+                        f"exactly as written here, or leave it out when there is only one: {json.dumps(choices, ensure_ascii=False)}")
+        return None
+
     def _execution(self, args):
         optional = {"thought": str, "current_step": str, "current_step_metric": str,
                     "session_id": str, "sync_response_to_workbench": bool}
@@ -1295,17 +1322,10 @@ class ConnectorsService:
                     or not isinstance(call.get("arguments"), dict)):
                 return None
             tool = call["tool_slug"]
-            entries = [c for c in self.store.connectors.values() if c.kind == "composio" and c.status == "ACTIVE" and c.enabled
-                       and tool in c.enabled_tools and tool not in c.disabled_tools]
+            entries = self._ready_entries(tool)
             if not entries or all(c.draft_only for c in entries) and re.search(r"(^|_)(SEND|POST|PUBLISH)(_|$)", tool):
                 return None
-            accounts = [a for c in entries for a in c.accounts if a["status"] == "ACTIVE"]
-            if "account" in call:
-                account = call["account"]
-                if (not isinstance(account, str) or not account
-                        or sum(account in (a["id"], a.get("alias")) for a in accounts) != 1):
-                    return None
-            elif len(accounts) > 1:
+            if not self._one_account(call, self._active_accounts(entries)):
                 return None
             if any(c.id == "composio:gmail" for c in entries) and call["arguments"].get("user_id", "me") != "me":
                 return None
