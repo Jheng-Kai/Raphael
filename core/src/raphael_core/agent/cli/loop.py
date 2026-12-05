@@ -806,7 +806,7 @@ class CliLoop:
 
     def _recovery_user(self):
         owner_messages = [message["content"] for message in self.tool_messages if message["role"] == "user"]
-        base = f"<question>\n{self.owner_text}\n</question>" if self._session else self._turn_user
+        base = f"<question>\n{self.owner_text}\n</question>" if self._session and self.owner_text else self._turn_user
         if self._session:
             owner_messages = [*self._continuation_steers, *owner_messages]
         request = "\n\n".join([base, *owner_messages])
@@ -820,7 +820,7 @@ class CliLoop:
             [*self._continuation_steers, *(message["content"] for message in self.tool_messages if message["role"] == "user")],
             RECOVER, self._recovery_block(8000), turns=self.context_turns,
             summary=self.context_summary, sections=self.context_sections,
-            owner_words=self.context_owner_words, current_user=self.resume_user,
+            owner_words=self.context_owner_words, current_user=self.resume_user or (self._turn_user if not self.owner_text else None),
             window=window, reserve=estimate_tokens(self.system))
         self._fresh_sections = {name: text for name, text in self.context_sections.items() if text and text in user}
         return user

@@ -219,6 +219,9 @@ class TaskStore:
                 (self._now_ms(), session_id, language, text, rerun_of, member_id, routine_id, turn_id),
             )
             if rerun_of is not None:
+                self._conn.execute("UPDATE worker_tasks SET dispatch_policy='alarm',from_member_id=member_id "
+                                   "WHERE id=? AND EXISTS (SELECT 1 FROM worker_tasks WHERE id=? AND dispatch_policy='alarm')",
+                                   (cursor.lastrowid, rerun_of))
                 self._conn.execute("UPDATE worker_tasks SET (mode,done_when,requires_artifact)="
                     "(SELECT mode,done_when,requires_artifact FROM worker_tasks WHERE id=?) "
                     "WHERE id=? AND EXISTS (SELECT 1 FROM worker_tasks WHERE id=?)",
@@ -748,13 +751,16 @@ class TaskStore:
                 f" (state='queued' AND started_at_ms IS NULL AND {_STALE_SCHEDULED_ROUTINE_SQL}) AS stale_scheduled,"
                 " (mode='delegate' OR reason='stopping') AS silent, (reason='stopping') AS stopped FROM worker_tasks"
                 " WHERE state IN ('queued', 'running', 'waiting')"
-                " AND (stale OR stale_manual OR stale_scheduled OR mode='delegate' OR reason='stopping' OR (NOT ((mode IS NOT NULL OR continuation IS NOT NULL"
+                " AND (stale OR stale_manual OR stale_scheduled OR mode='delegate' OR reason='stopping' OR (NOT ((mode IS NOT NULL OR dispatch_policy='alarm' OR continuation IS NOT NULL"
                 f" OR {ROUTINE_TASK_SQL}) AND state='queued')"
                 " AND NOT (state='waiting' AND continuation IS NOT NULL)))",
                 (-1 if stale_before_ms is None else stale_before_ms, self._now_ms(), self._now_ms()),
             ).fetchall()
             for row in rows:
                 skipped = row["stale_scheduled"]
+                if row["stopped"]:
+                    self._conn.execute("UPDATE worker_tasks SET idempotency_key=NULL WHERE id=? AND dispatch_policy='alarm'",
+                                       (row["id"],))
                 ended = ("outside_window" if skipped else "cancelled" if row["stopped"]
                          else "stale_queue" if row["stale"] or row["stale_manual"] else reason)
                 state = "cancelled" if skipped or row["stopped"] else "interrupted"

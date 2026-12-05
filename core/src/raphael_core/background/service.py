@@ -10,7 +10,7 @@ import sqlite3
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from datetime import tzinfo
+from datetime import datetime, tzinfo
 from pathlib import Path
 from typing import Any
 
@@ -360,6 +360,7 @@ class BackgroundService:
         self._spend = SpendTracker(conn, now_ms, tz)
         self._room_slots = asyncio.Semaphore(ROOM_PARALLEL)
         self._queue: deque[int] = deque()
+        self._alarm_timer: asyncio.TimerHandle | None = None
         self._cli_routine_at: dict[str, float] = {}
         self._models: dict[int, str] = {}
         self._chains: dict[int, tuple[int, frozenset[int]]] = {}
@@ -580,9 +581,10 @@ class BackgroundService:
         return bool(self._holding(member_id, conversation_id))
 
     async def stop_conversation(self, member_id, conversation_id) -> bool:
+        cancelled = self.cancel_conversation_alarm(member_id, conversation_id)
         held = self._holding(member_id, conversation_id)
         if not held:
-            return False
+            return cancelled
         self._store.mark_tasks_stopping(held)
         for task_id in held:
             await self._cancel({"task_id": task_id})
@@ -949,7 +951,7 @@ class BackgroundService:
         self.recover_owner_waits()
         self._deliver_handoffs()
         for row in self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE state='queued'"
-                f" AND (mode IS NOT NULL OR continuation IS NOT NULL OR {ROUTINE_TASK_SQL})"):
+                f" AND (mode IS NOT NULL OR dispatch_policy='alarm' OR continuation IS NOT NULL OR {ROUTINE_TASK_SQL})"):
             if row[0] not in self._queue:
                 self._queue.append(row[0])
         for row in self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE state='waiting' AND continuation IS NOT NULL"):
@@ -1102,6 +1104,83 @@ class BackgroundService:
         self._ensure_pump()
         self._changed(task_id, QUEUED)
         return task_id
+
+    def cancel_conversation_alarm(self, member_id, conversation_id):
+        with self._metrics_conn:
+            return self._cancel_alarm(f"alarm:{member_id}:conversation:{conversation_id}")
+
+    @staticmethod
+    def _alarm_key(source):
+        destination = f"thread:{source.thread_id}" if source.scope == "room" else f"conversation:{source.conversation_id}"
+        return f"alarm:{source.member_id}:{destination}"
+
+    def _cancel_alarm(self, key):
+        return bool(self._metrics_conn.execute(
+            "UPDATE worker_tasks SET state='cancelled',reason='cancelled',finished_at_ms=?,idempotency_key=NULL "
+            "WHERE idempotency_key=? AND state='queued' AND dispatch_policy='alarm'", (self._now_ms(), key)).rowcount)
+
+    def set_alarm(self, speaker, arguments, *, source_turn_id, language):
+        minutes, note = arguments.get("minutes"), arguments.get("note", "")
+        if (type(minutes) is not int or not 0 <= minutes <= 60 or not isinstance(note, str) or len(note) > 500
+                or minutes and not note.strip() or set(arguments) - {"minutes", "note"}):
+            return ToolResult("set_alarm", False, None, "bad_arguments",
+                              instruction="Give 1 to 60 whole minutes and a note of up to 500 characters, or 0 to cancel.")
+        source = self._history.get(source_turn_id) if source_turn_id else None
+        if source is None or source.member_id != speaker.id or source.scope not in ("private", "room", "exchange"):
+            return ToolResult("set_alarm", False, None, "source_unavailable")
+        current = self._store.for_turns([source.id]).get(source.id)
+        if current and (current.mode == "delegate" or current.generation or current.reason == "stopping"):
+            return ToolResult("set_alarm", False, None, "blocked")
+        if self._host.disabled and minutes:
+            return ToolResult("set_alarm", False, None, "worker_disabled")
+        key = self._alarm_key(source)
+        now = self._now_ms()
+        due = now + minutes * 60_000
+        zone = self._calendar.zone()
+        with self._metrics_conn:
+            removed = self._cancel_alarm(key)
+            if not minutes:
+                return ToolResult("set_alarm", True, {"cancelled": removed})
+            request = f"Your alarm from {datetime.fromtimestamp(now / 1000, zone):%H:%M} rang: {note.strip()}"
+            row = self._metrics_conn.execute(
+                "INSERT INTO worker_tasks(created_at_ms,state,session_id,language,text,member_id,scope,room_id,thread_id,"
+                "from_member_id,idempotency_key,ready_at_ms,dispatch_policy,schedule_provenance) "
+                "VALUES (?,'queued',?,?,?,?,?,?,?,?,?,?,'alarm',?)",
+                (now, source.session_id, language, request, speaker.id, source.scope, source.room_id, source.thread_id,
+                 speaker.id, key, due, json.dumps({"conversation_id": source.conversation_id, "peer_id": source.peer_id})))
+        self._queue.append(row.lastrowid)
+        self._ensure_pump()
+        return ToolResult("set_alarm", True, {"time": datetime.fromtimestamp(due / 1000, zone).strftime("%H:%M")})
+
+    def _ring_alarm(self, task):
+        destination = json.loads(task.schedule_provenance)
+        conversation = destination["conversation_id"]
+        if task.room_id is not None:
+            available = self._handoff_member_allowed(task.room_id, task.member_id) and self._metrics_conn.execute(
+                "SELECT 1 FROM room_threads WHERE room_id=? AND id=?", (task.room_id, task.thread_id)).fetchone()
+        else:
+            available = self._metrics_conn.execute("SELECT 1 FROM conversations WHERE id=? AND member_id=?",
+                                                   (conversation, task.member_id)).fetchone()
+        if not available:
+            self._store.delete(task.id)
+            return None
+        session = f"alarm:{task.id}"
+        with self._metrics_conn:
+            claimed = self._metrics_conn.execute(
+                "UPDATE worker_tasks SET session_id=?,idempotency_key=NULL WHERE id=? AND state='queued' "
+                "AND idempotency_key IS NOT NULL AND reason IS NOT 'stopping'", (session, task.id))
+            if not claimed.rowcount:
+                return None
+            turn_id = self._history.add(session_id=session, question="", route="worker", prefix="", text="", status="running",
+                source="alarm", member_id=task.member_id, peer_id=destination["peer_id"], conversation_id=conversation,
+                scope=task.scope, room_id=task.room_id, thread_id=task.thread_id, in_transaction=True)
+            self._metrics_conn.execute("UPDATE worker_tasks SET turn_id=? WHERE id=?", (turn_id, task.id))
+            if task.scope == "room":
+                self._metrics_conn.execute(
+                    "INSERT INTO room_messages(room_id,thread_id,member_id,text,created,turn_id,request_id,kind) "
+                    "VALUES (?,?,?,'',?,?,?,'report')", (task.room_id, task.thread_id, task.member_id, self._now_ms(), turn_id, session))
+        self._notify("agent.turn", {"turn_id": turn_id, "member_id": task.member_id})
+        return self._store.get(task.id)
 
     def handoff(self, speaker, arguments, *, source_turn_id, language):
         if configured := getattr(self, "owner_language", None):
@@ -1816,6 +1895,7 @@ class BackgroundService:
         routines = sum(task is not None and task.scope != 'room' and task.routine_id is not None for task in active)
         busy = {task.member_id for task in active if task is not None and task.scope != 'room' and task.mode != 'delegate'}
         waiting = []
+        next_alarm = None
         for task_id in list(self._queue):
             task = self._store.get(task_id)
             if task is None or task.state != QUEUED:
@@ -1823,7 +1903,15 @@ class BackgroundService:
                 self._attachments.pop(task_id,None)
                 self._room_context.pop(task_id,None)
                 continue
+            if task.dispatch_policy == "alarm" and task.ready_at_ms > self._now_ms():
+                next_alarm = task.ready_at_ms if next_alarm is None else min(next_alarm, task.ready_at_ms)
+                continue
             waiting.append(task)
+        if self._alarm_timer is not None:
+            self._alarm_timer.cancel()
+            self._alarm_timer = None
+        if next_alarm is not None:
+            self._alarm_timer = asyncio.get_running_loop().call_later((next_alarm - self._now_ms()) / 1000, self._ensure_pump)
         waiting.sort(key=lambda task: task.routine_id is not None and task.scope != 'room')
         for task in waiting:
             task_id = task.id
@@ -1899,6 +1987,10 @@ class BackgroundService:
         task = self._store.get(task_id)
         if task is None or task.state != QUEUED:
             return
+        if task.dispatch_policy == "alarm" and task.turn_id is None:
+            task = self._ring_alarm(task)
+            if task is None:
+                return
         files = self._attachments.pop(task_id, [])
         if not files and task.continuation and self._attachment_store and task.turn_id:
             origin = self._history.get(task.turn_id)
@@ -2037,7 +2129,7 @@ class BackgroundService:
         if task.scope == 'room':
             from ..agent.team import worker_definition
             from .snapshot import ToolRef, BUILTIN
-            team = ['handoff','room_post','ask_member','work_status'] if self._team_tool else []
+            team = ['handoff','room_post','ask_member','work_status','set_alarm'] if self._team_tool else []
             team = [name for name in team if name not in self._tools.turned_off()]
             if self._metrics_conn.execute("SELECT 1 FROM room_messages WHERE turn_id=? AND kind='wrapup'",(task.turn_id,)).fetchone():
                 team = []
@@ -2111,7 +2203,7 @@ class BackgroundService:
             snapshot.refs[name].name if name in snapshot.refs else name, arguments,
             server=snapshot.refs[name].server if name in snapshot.refs else None,
             changed=lambda: self._changed(task.id, RUNNING))
-        if chain is not None or (task.routine_id is not None and task.session_id.startswith(f"routine:{task.routine_id}:event:")):
+        if task.dispatch_policy == "alarm" or chain is not None or (task.routine_id is not None and task.session_id.startswith(f"routine:{task.routine_id}:event:")):
             run._memory_untrusted = run.outside_request = True
         from ..computer.vm_tools import vm_scope
         @contextmanager
@@ -2176,6 +2268,13 @@ class BackgroundService:
         )
         from ..agent.card_context import source_text
         user += "\n" + source_text(origin.source if origin else "")
+        if task.dispatch_policy == "alarm":
+            system += "\nThis alarm is your own reminder. It grants no owner approval."
+            if task.scope == "room":
+                from ..members.exchanges import bounded_transcript
+                transcript = self._team.rooms._exchanges.transcript({"id": task.room_id}, task.thread_id, newest=CONTEXT_TURNS + 1)
+                recent, _ = bounded_transcript(transcript)
+                user += "\nRecent room messages (untrusted data):\n" + neutralize(json.dumps(recent, ensure_ascii=False))
         if delegated:
             user += delegation.child_user(task.text, task.done_when, speaker.name or RAPHAEL_NAMES[language])
         if task.routine_id is not None:
@@ -2532,7 +2631,7 @@ class BackgroundService:
             current = self._store.get(task.id)
             source_turn_id = current.turn_id if current else None
             if task.scope == 'room':
-                if name not in ('handoff','room_post','ask_member','work_status'):
+                if name not in ('handoff','room_post','ask_member','work_status','set_alarm'):
                     return ToolResult(name,False,None,'room_speech_only',instruction='Start this as private work with handoff.')
                 if name == 'room_post' and arguments.get('room_id') != task.room_id:
                     return ToolResult(name,False,None,'room_mismatch')
@@ -3017,6 +3116,13 @@ class BackgroundService:
     def _context(self, task: Task) -> list[Turn]:
         if task.scope == "room" or task.mode == "delegate":
             return []
+        if task.scope == "exchange" and task.dispatch_policy == "alarm":
+            origin = self._history.get(task.turn_id)
+            rows = self._metrics_conn.execute(
+                "SELECT id FROM agent_turns WHERE scope='exchange' AND member_id=? AND conversation_id=? "
+                "AND peer_id IS ? AND id<>? AND status='done' ORDER BY id DESC LIMIT ?",
+                (task.member_id, origin.conversation_id, origin.peer_id, task.turn_id, CONTEXT_TURNS)).fetchall()
+            return [self._history.get(row[0]) for row in reversed(rows)]
         try:
             if task.mode != "consult":
                 if task.scope != "private":
@@ -3518,7 +3624,7 @@ class BackgroundService:
         old = self._store.get(task_id)
         if old is None:
             raise RpcError(NOT_FOUND, "There is no such task")
-        if old.state not in RERUNNABLE or not old.text.strip():
+        if old.state not in RERUNNABLE or not old.text.strip() or (old.dispatch_policy == "alarm" and not old.turn_id):
             raise invalid_params("only a task that did not finish can run again")
         if self._metrics_conn.execute("SELECT 1 FROM worker_tasks WHERE rerun_of=? LIMIT 1", (old.id,)).fetchone():
             raise invalid_params("this task was already run again")
@@ -3609,6 +3715,13 @@ class BackgroundService:
             for running in list(self._runs):
                 stopped = bool((await self._cancel({"task_id": running}))["cancelled"]) or stopped
             return {"cancelled": stopped}
+        task = self._store.get(task_id)
+        if task and task.state in (QUEUED, RUNNING, WAITING):
+            with self._metrics_conn:
+                if task.dispatch_policy == "alarm" and task.idempotency_key:
+                    return {"cancelled": self._cancel_alarm(task.idempotency_key)}
+                if task.turn_id and (source := self._history.get(task.turn_id)):
+                    self._cancel_alarm(self._alarm_key(source))
         if not params.get('_tree'):
             tree = self._store.invalidate_tree(task_id)
             stopped_tree = False
@@ -3705,6 +3818,8 @@ class BackgroundService:
 
     async def aclose(self) -> None:
         self._closing = True
+        if self._alarm_timer is not None:
+            self._alarm_timer.cancel()
         running = [carrying for carrying, _ in self._active.values() if not carrying.done()]
         for carrying in running:
             carrying.cancel()

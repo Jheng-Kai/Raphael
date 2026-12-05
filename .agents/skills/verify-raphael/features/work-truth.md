@@ -107,11 +107,15 @@ tool snapshots and the single CLI driver.
   chief default), and tools from the same worker snapshot, including hidden catalog
   entries. It reports configured native file/image limits and the local-command mode,
   without asserting provider health, quota or a running computer.
+- `set_alarm` writes one queued `worker_tasks` row per member and conversation (`dispatch_policy='alarm'`,
+  `ready_at_ms` the due time, `idempotency_key` the destination). The queue pump skips it until due and
+  wakes on a timer; when it rings it gets a turn with source `alarm` and runs as outside data, so its note
+  is no owner request. A restart keeps it; a stop or `worker.cancel` in that conversation cancels it.
 
 ## Offline verification
 
-Use the named tests in R-WORK-06 through R-WORK-15 and R-WORK-21 (a tool cut off by the task's
-time ends the task at its limit, whatever the clock reads), plus background handoff/restart,
+Use the named tests in R-WORK-06 through R-WORK-15, R-WORK-21 (a tool cut off by the task's
+time ends the task at its limit, whatever the clock reads) and R-WORK-23 (a member's alarm), plus background handoff/restart,
 room scope, CLI images, member administration and architecture boundary tests.
 The whole core suite is required for this unit; use .fold/wait-heavy.ps1 first.
 No app/src changes or look run are part of this unit. UI scene, judge, native,

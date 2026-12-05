@@ -31,6 +31,23 @@ _ATTACHMENT_COPY = {
     "id": ("Menyalin lampiran ke komputer", "Lampiran disalin ke komputer"),
     "tr": ("Ek bilgisayara kopyalanıyor", "Ek bilgisayara kopyalandı"),
 }
+_WORK_ALARM = {
+    "zh-TW": ("正在更新工作提醒", "已更新工作提醒"),
+    "en": ("Updating a work alarm", "Updated the work alarm"),
+    "ja": ("作業用アラームを更新しています", "作業用アラームを更新しました"),
+    "zh-CN": ("正在更新工作提醒", "已更新工作提醒"),
+    "ko": ("작업 알림을 변경하는 중", "작업 알림을 변경함"),
+    "es": ("Actualizando una alarma de trabajo", "Alarma de trabajo actualizada"),
+    "fr": ("Mise à jour d’un rappel de travail", "Rappel de travail mis à jour"),
+    "de": ("Arbeitserinnerung wird aktualisiert", "Arbeitserinnerung aktualisiert"),
+    "pt-BR": ("Atualizando um lembrete de trabalho", "Lembrete de trabalho atualizado"),
+    "it": ("Aggiornamento del promemoria di lavoro", "Promemoria di lavoro aggiornato"),
+    "ru": ("Обновление рабочего напоминания", "Рабочее напоминание обновлено"),
+    "vi": ("Đang cập nhật lời nhắc công việc", "Đã cập nhật lời nhắc công việc"),
+    "th": ("กำลังอัปเดตการเตือนงาน", "อัปเดตการเตือนงานแล้ว"),
+    "id": ("Memperbarui pengingat pekerjaan", "Pengingat pekerjaan diperbarui"),
+    "tr": ("İş hatırlatıcısı güncelleniyor", "İş hatırlatıcısı güncellendi"),
+}
 _WORDS = with_ui_words({
     "en": {
         "read": ("Reading {x}", "Read {x}"), "write": ("Writing {x}", "Wrote {x}"),
@@ -117,6 +134,8 @@ def _sentence(tool, arguments, language, *, server=None):
     short = str(tool).rsplit("/", 1)[-1].rsplit("__", 1)[-1]
     if short == "attachment_to_computer":
         return _ATTACHMENT_COPY.get(language, _ATTACHMENT_COPY["zh-TW"])
+    if short == "set_alarm":
+        return _WORK_ALARM[language]
     if server and (server.lower() in ("composio", "connectors_composio") or server.startswith("composio:")):
         server = "composio"
     tokens = re.findall(r"[a-z]+", short.lower())

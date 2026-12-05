@@ -321,7 +321,7 @@ RISK = {
         "member_skill_update", "member_skills_list", "member_update", "members_mark_all_read", "memory_document_read",
         "memory_document_update", "memory_log", "memory_update", "open", "room_create", "room_list", "room_manage",
         "room_meeting", "room_post", "room_stop", "room_update", "routine_create", "routine_update",
-        "settings_agent_city", "settings_agent_model", "settings_assistant_model",
+        "set_alarm", "settings_agent_city", "settings_agent_model", "settings_assistant_model",
         "settings_cleanup_model", "settings_first_bot_profile",
         "settings_history_retention_days", "settings_image_model", "settings_languages",
         "settings_memory_model", "settings_model_favorites", "settings_owner_about", "settings_owner_name",
