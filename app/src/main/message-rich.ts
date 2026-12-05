@@ -228,7 +228,7 @@ export function mountRichContent(root: HTMLElement): void {
   readingAnchor(root);
   root.addEventListener("toggle", event => {
     const toggle = event.target;
-    if (!(toggle instanceof HTMLDetailsElement) || !toggle.matches(".message-details, .owner-details") || !toggle.dataset.source) return;
+    if (!(toggle instanceof HTMLDetailsElement) || !toggle.matches(".message-details") || !toggle.dataset.source) return;
     if (toggleStates.size >= 200) toggleStates.delete(toggleStates.keys().next().value!);
     toggleStates.set(toggle.dataset.source, toggle.open);
   }, true);

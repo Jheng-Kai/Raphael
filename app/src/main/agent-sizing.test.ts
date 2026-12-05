@@ -62,7 +62,7 @@ describe("the page's responsive sizes", () => {
   test("a table wider than its card always shows the app's own bar to drag, never the system's that shows only while scrolling", () => {
     const rich = strip(read("message-rich.css")), styles = strip(read("styles.css"));
     expect(rich).toContain(".rich-scroll { overflow-x: auto; max-width: 100%; }");
-    expect(rich).toContain(".rich-scroll, .rich-scroll:hover, .owner-message .message-text .owner-table, .cmp-input table { scrollbar-width: auto; scrollbar-color: auto; }");
+    expect(rich).toContain(".rich-scroll, .rich-scroll:hover, .cmp-input table { scrollbar-width: auto; scrollbar-color: auto; }");
     expect(rich).not.toMatch(/(rich-scroll|owner-table|cmp-input table)[^{]*\{[^}]*scrollbar-width: (thin|none)/);
     expect(styles).toContain("*::-webkit-scrollbar { width: 8px; height: 8px; }");
     expect(styles).toMatch(/\*::-webkit-scrollbar-thumb \{ background: var\(--scroll-thumb\);/);

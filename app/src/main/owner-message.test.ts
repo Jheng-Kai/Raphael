@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { messagePlainText, ownerMessageHTML, replyContentHTML } from "./message-content";
+import { messageHTML, messagePlainText, ownerMessageHTML, replyContentHTML } from "./message-content";
 import { mentionRanges, type MentionTarget } from "./mention-text";
 
 const html = (text: string, mentions: readonly MentionTarget[] = [], skills?: ReadonlyMap<string, number>): string => ownerMessageHTML(text, "", mentions, skills);
@@ -26,22 +26,48 @@ describe("the owner's own message is drawn as the reply it would be", () => {
   test("plain lines are lines, and a blank line sets paragraphs apart", () => {
     expect(html("one\ntwo\n\nthree")).toBe("<p>one<br>two</p><p>three</p>");
   });
-  test("code is its own words, with no card", () => {
-    const el = dom("run:\n\n```sh\nnpm test\n```\n\n`inline` too");
-    expect(el.querySelector("pre.owner-code")?.getAttribute("data-language")).toBe("sh");
-    expect(el.querySelector("pre.owner-code code")?.textContent).toBe("npm test");
-    expect(el.querySelector(".rich-block")).toBeNull();
-    expect(el.querySelector("p:last-child code")?.textContent).toBe("inline");
-    expect(el.querySelector("code[data-message-path]")).toBeNull();
-  });
-  test("a table, an equation and a toggle", () => {
-    const el = dom("| a | b |\n| --- | ---: |\n| 1 | 2 |\n\nEnergy $E=mc^2$ is\n\n$$\n\\int_0^1 x\\,dx\n$$\n\n<details open>\n<summary>More</summary>\n\nhidden **words**\n\n</details>");
-    expect(el.querySelectorAll(".owner-table th")).toHaveLength(2);
-    expect(el.querySelector(".owner-table td.align-right")?.textContent).toBe("2");
+  test("every block is drawn exactly as a reply draws it", () => {
+    const text = [
+      "# Title", "", "see https://example.com/a and `/sample/project/a.ts` and /sample/project/b.ts", "",
+      "a<br>b <b>c</b> <u>d</u> &amp; ==mark==", "", "- [x] done", "- item", "", "> quoted", "",
+      "```sh", "npm test", "```", "", "```mermaid", "graph TD; A-->B", "```", "",
+      "| a | b |", "| --- | ---: |", "| 1 | 2 |", "",
+      "<details open>", "<summary>More</summary>", "", "hidden **words**", "", "</details>", "",
+      "![a picture](https://example.com/p.png)", "", "Energy $E=mc^2$",
+    ].join("\n");
+    expect(html(text)).toBe(messageHTML(text, "", true));
+    const el = dom(text);
+    expect(el.querySelector("a.link-chip")?.getAttribute("data-url")).toBe("https://example.com/a");
+    expect([...el.querySelectorAll("code[data-message-path]")].map(code => code.getAttribute("data-message-path"))).toEqual(["/sample/project/a.ts", "/sample/project/b.ts"]);
+    const line = [...el.querySelectorAll("p")].find(p => p.querySelector("br"))!;
+    expect(["strong", "u", "mark.message-mark"].map(tag => line.querySelector(tag)?.textContent)).toEqual(["c", "d", "mark"]);
+    expect(line.textContent).toBe("ab c d & mark");
+    expect(el.querySelector('section.message-code[data-language="sh"] [data-rich-act="copy-source"]')).not.toBeNull();
+    expect(el.querySelector("section.message-diagram")).not.toBeNull();
+    expect(el.querySelector(".message-table td.align-right")?.textContent).toBe("2");
+    expect(el.querySelector("details.message-details:not([open]) > summary")?.textContent).toBe("More");
+    expect(el.querySelector("details.message-details .details-body strong")?.textContent).toBe("words");
+    expect(el.querySelector("section.message-image")?.getAttribute("data-image-url")).toBe("https://example.com/p.png");
     expect(el.querySelector(".math-inline[data-math='E=mc^2'] .katex")).not.toBeNull();
-    expect(el.querySelector(".math-display[data-math]")?.getAttribute("data-math")).toBe("\\int_0^1 x\\,dx");
-    expect(el.querySelector("details.owner-details[open] > summary")?.textContent).toBe("More");
-    expect(el.querySelector("details.owner-details .details-body strong")?.textContent).toBe("words");
+  });
+  test("a link's words are drawn as a reply draws them: bold, emphasis and code, in a line and in a list", () => {
+    const text = "write [**the Git guide**](https://example.com/p) first\n\n- [*one* `two`](https://example.com/q)\n- `three` and **four**";
+    const reply = document.createElement("div");
+    reply.innerHTML = replyContentHTML(text);
+    for (const el of [dom(text), reply]) {
+      expect(el.querySelector("p a.message-link strong")?.textContent).toBe("the Git guide");
+      expect(el.querySelector("li a.message-link em")?.textContent).toBe("one");
+      expect(el.querySelector("li a.message-link code")?.textContent).toBe("two");
+      expect(el.querySelector("li:last-child code")?.textContent).toBe("three");
+      expect(el.querySelector("li:last-child strong")?.textContent).toBe("four");
+      expect(el.textContent).not.toMatch(/[*`]/);
+    }
+  });
+  test("a link's words hold no second link", () => {
+    const el = document.createElement("div");
+    el.innerHTML = html("[see https://example.com/a and /outline](https://example.com/b)", [], new Map([["outline", 7]]));
+    expect(el.querySelectorAll("a")).toHaveLength(1);
+    expect(el.querySelector("a")?.textContent).toBe("see https://example.com/a and /outline");
   });
   test("a price is words, and a star between spaces is no emphasis", () => {
     expect(html("it costs $5 and $10, 2 * 3 * 4")).toBe("<p>it costs $5 and $10, 2 * 3 * 4</p>");
@@ -49,17 +75,17 @@ describe("the owner's own message is drawn as the reply it would be", () => {
 });
 
 describe("what the owner wrote stays the owner's", () => {
-  test("an address is a plain link in the words, its underscores are not emphasis, and no site chip is drawn", () => {
+  test("an address is the chip a reply draws, and its underscores are not emphasis", () => {
     const el = dom("see https://example.com/a_b_c_d and [the page](https://example.com/p)");
-    const links = [...el.querySelectorAll("a.message-link")];
-    expect(links.map(link => link.textContent)).toEqual(["https://example.com/a_b_c_d", "the page"]);
-    expect(el.querySelector(".link-chip, em")).toBeNull();
+    expect([...el.querySelectorAll("a.link-chip")].map(link => link.getAttribute("data-url"))).toEqual(["https://example.com/a_b_c_d", "https://example.com/p"]);
+    expect(el.querySelector("em")).toBeNull();
   });
-  test("a /skill is the owner's skill, a path is only words, and an @ is a mention chip", () => {
+  test("a /skill is the owner's skill, an @ is a mention chip, and a path is the chip a reply draws", () => {
     const people: MentionTarget[] = [{ name: "Notion", kind: "app", mark: () => "<i></i>" }];
     const out = html("run /outline on /usr/bin and ask @Notion", people, new Map([["outline", 7]]));
     expect(out).toContain('data-act="open-owner-skill" data-skill="7"');
-    expect(out).not.toContain("data-message-path");
+    expect(out).toContain('data-message-path="/usr/bin"');
+    expect(out).not.toContain('data-message-path="/outline"');
     expect(out).toContain('<span class="mention-chip" data-mention="app">');
     expect(mentionRanges("ask @Notion", people)).toHaveLength(1);
   });
@@ -93,27 +119,22 @@ describe("a reply draws the same Markdown, and copies back as it was written", (
   });
 });
 
-test("a group draws the owner's address as the chip a reply's is", () => {
-  const el = document.createElement("div");
-  el.innerHTML = ownerMessageHTML("see https://example.com/page", "", [], undefined, true);
-  expect(el.querySelector("a.link-chip")?.getAttribute("data-url")).toBe("https://example.com/page");
-});
-
 describe("a sent message's words in its bubble (R-COMPOSER-RICH-06; look: composer-rich-bubble-*)", () => {
   const css = (name: string): string => readFileSync(join(__dirname, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rich = css("message-rich.css"), agent = css("agent.css");
   test("a list, a quote or code that starts or ends the words adds no space on the bubble's padding", () => {
     const first = rich.indexOf(".message-text > :first-child, .owner-message .message-text > :first-child { margin-top: 0; }");
     const last = rich.indexOf(".message-text > :last-child, .owner-message .message-text > :last-child { margin-bottom: 0; }");
-    expect(first).toBeGreaterThan(rich.indexOf(".owner-message .message-text .owner-details {"));
+    expect(first).toBeGreaterThan(rich.indexOf(".owner-message .message-text .rich-block { margin-block: var(--sp-3); }"));
+    expect(rich).not.toMatch(/owner-(code|table|details)/);
     expect(last).toBeGreaterThan(first);
     expect(agent).toContain(".message-text li > :is(ul, ol) { margin-block: 0; }");
     expect(agent).toContain(".message-text :is(ul, ol) ul { list-style-type: circle; }");
   });
   test("a task's box is drawn in the bubble's colours, and the divider takes them too", () => {
     expect(rich).toMatch(/\.message-task input \{ appearance: none;/);
-    expect(rich).toContain(".owner-message .message-task input:checked::after { border-color: var(--bubble); }");
-    expect(rich).toContain(".owner-message .message-text hr { color: inherit;");
+    expect(rich).toContain(".owner-message .message-task:not(.rich-block *) input:checked::after { border-color: var(--bubble); }");
+    expect(rich).toContain(".owner-message .message-text hr:not(.rich-block *) { color: inherit;");
   });
 });
 
