@@ -530,7 +530,7 @@ test("the window's buttons take the ink of the tone the page says: set while the
   expect(stage.classList.contains("is-page")).toBe(false);
 });
 
-test("an opened page shows only the area's own background while it settles, then appears whole once it has said its tone and stayed quiet, the window's buttons in its tone with it (R-PAGE-20)", async () => {
+test("an opened page shows the loading bars while it settles, then appears whole once it has said its tone and stayed quiet, the window's buttons in its tone with it (R-PAGE-20)", async () => {
   const { thread, frame, stage } = mount();
   await flush();
   loaded(frame);
@@ -540,6 +540,8 @@ test("an opened page shows only the area's own background while it settles, then
     const area = stage.querySelector<HTMLElement>(".pgv-page")!;
     const tone = (): string | undefined => document.documentElement.dataset.pageTone;
     expect(area.hasAttribute("data-settling")).toBe(true);
+    expect(area.querySelector(':scope > .page-loading[role="status"] .loading-line')).not.toBeNull();
+    expect(readFileSync(join(__dirname, "page-view.css"), "utf8")).toContain(".pgv-page:not([data-settling]) > .page-loading { display: none; }");
     expect(area.querySelector(".pgv-frame-box > .pg-frame")).toBe(frame);
     fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "dark" });
     await vi.advanceTimersByTimeAsync(150);

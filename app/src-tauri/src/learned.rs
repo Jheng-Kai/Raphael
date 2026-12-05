@@ -155,12 +155,9 @@ fn queue(app: &AppHandle) -> MutexGuard<'_, Queue> {
 }
 
 fn send_current(queue: &mut Queue) -> Result<(), String> {
-    queue.send_current().inspect_err(|error| {
-        log::warn!("could not send learned pill event: {error}");
-        crate::commands::tell_main_window(crate::commands::MainEvent::SetupMissing {
-            missing: json!({"resource": "dictionary", "requirement": "learned", "state": "broken", "repair": null}),
-        });
-    })
+    queue
+        .send_current()
+        .inspect_err(|error| log::warn!("could not send learned pill event: {error}"))
 }
 
 fn advance(app: &AppHandle, queue: &mut Queue) -> Result<(), String> {

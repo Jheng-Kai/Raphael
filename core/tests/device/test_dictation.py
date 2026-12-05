@@ -379,7 +379,7 @@ def test_join_segments_ignores_blank_pieces_and_trims():
     assert join_segments(["only"]) == "only"
 
 
-async def test_missing_cleanup_delivers_original_with_one_window_notice(rig, router, conn):
+async def test_missing_cleanup_delivers_original_and_tells_the_window_nothing(rig, router, conn):
     from raphael_core.brain.secrets import MemoryKeyStore
     from raphael_core.brain.service import Brain
 
@@ -397,7 +397,7 @@ async def test_missing_cleanup_delivers_original_with_one_window_notice(rig, rou
         assert result["cleanup_failure"]["kind"] == "no_model"
         assert "fallback_reason" not in result
         assert core._history.latest().fallback_reason == "no_model"
-        assert notices == [("models.missing", {"role": "cleanup"})]
+        assert notices == []
     finally:
         await core.aclose()
 

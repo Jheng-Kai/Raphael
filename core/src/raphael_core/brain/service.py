@@ -172,7 +172,6 @@ class Brain:
         self._conn = conn
         self._client = client
         self._providers = providers
-        self._last_missing_cleanup = float("-inf")
         self._notify = lambda method, params: None
         self._notify_providers = lambda: None
         self._notify_settings = lambda: None
@@ -436,10 +435,6 @@ class Brain:
             entry_id = self._save(item)
         message = {}
         if missing:
-            now = time.monotonic()
-            if not cancelled and now - self._last_missing_cleanup >= 60:
-                self._last_missing_cleanup = now
-                self._notify("models.missing", {"role": "cleanup"})
             from ..agent.persona import DEFAULT_LANGUAGE, phrase
             message["cleanup_failure"] = {
                 "kind": reason,

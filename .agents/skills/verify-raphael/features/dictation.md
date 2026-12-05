@@ -48,8 +48,7 @@ Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalo
   `missing.microphone` note opens the Microphone pane.
 - Without Accessibility macOS drops a posted key unseen: `paste` keeps
   the text on the pasteboard and says `NO_PASTE_PERMISSION` (press ⌘V), the tidy key says `NO_TIDY_PERMISSION`, and
-  both tell the main window (`missing.accessibility`, `hotkey.rs` `tell_accessibility_missing`, at most once a minute),
-  whose button opens the Accessibility pane. Without Accessibility no global key is heard at all, so Settings > 聽寫 shows
+  the main window says nothing: Raphael said it where it happened (R-TOAST-01). Without Accessibility no global key is heard at all, so Settings > 聽寫 shows
   the same note above the shortcuts while `accessibility_access` (read without asking) says false, read again when the
   window comes back to the front: the place an owner who pressed Deny finds the pane again.
 - Learning from corrections: `learn/ax.rs` reads the focused text element through the accessibility API; terminals are
@@ -743,7 +742,9 @@ and hard-cut recovery for unpunctuated speech). Bounded neighboring context (600
 on either side) resolves local boundary references/corrections. Successful list continuations
 keep item lines and numbering; explicit paragraph boundaries retain separate lists. One failed
 piece makes the whole dictation unsuccessful, with recovery text and its reason retained in
-history. The words are still pasted, so nothing is lost, and the NOT_CLEANED notice says so every time.
+history. The words are still pasted, so nothing is lost, and the NOT_CLEANED notice says so every time; with no
+tidying model chosen it is TIDY_MODEL instead, once each time the app runs, which says to choose one in Models, and
+the main window is not told (`a_dictation_with_no_tidying_model_says_to_choose_one_once_a_run`).
 
 ## Passive control hit regions
 

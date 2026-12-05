@@ -1,9 +1,29 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
-import { missingHTML, bindMissing, type Missing } from "./missing";
+import { missingHTML, bindMissing, clearCoreDown, showCoreDown, type Missing } from "./missing";
 import { setLocale, t } from "./i18n";
 
 const missing: Missing = { resource: "searxng", requirement: "url", state: "missing", repair: "search" };
+test("a core that stopped is said once at the top of the main area until it is ready again, never as a toast (R-TOAST-01)", () => {
+  setLocale("zh-TW");
+  document.body.innerHTML = '<div class="wbody"><nav class="side" id="nav"></nav><main class="main" id="main"></main></div>';
+  const down: Missing = { resource: "app", requirement: "startup", state: "broken", repair: null };
+  showCoreDown(down);
+  showCoreDown(down);
+  const notes = document.querySelectorAll(".wbody > .core-down");
+  expect(notes).toHaveLength(1);
+  expect(notes[0].nextElementSibling?.id).toBe("main");
+  expect(notes[0].textContent).toContain(t("missing.startup"));
+  expect(document.querySelector(".toast")).toBeNull();
+  const css = readFileSync("src/main/styles.css", "utf8");
+  expect(css).toContain(".wbody:has(> .core-down) { grid-template-rows: auto minmax(0, 1fr); }");
+  expect(css).toContain(".wbody:has(> .core-down) > .side { grid-row: 1 / -1; }");
+  expect(css).toMatch(/\.wbody > \.core-down \{ grid-column: 2;/);
+  clearCoreDown();
+  expect(document.querySelector(".core-down")).toBeNull();
+  document.body.innerHTML = "";
+});
 test("moved recovery copy names Tools, Safety and the Computer tab in every language", () => {
   for (const [locale, panel] of [["zh-TW", "電腦分頁"], ["en", "Computer tab"], ["ja", "「コンピューター」タブ"]] as const) {
     setLocale(locale);

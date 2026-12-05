@@ -96,6 +96,7 @@ export interface SettingsView {
   altgr: boolean;
   microphone?: import("../types").MicrophonePermission | null;
   accessibility?: boolean | null;
+  keychainRefused?: boolean;
   version: string;
   rules?: RulesView;
   vault?: VaultView;
@@ -288,6 +289,10 @@ const settingsHeaderHTML = (v: SettingsView, action = ""): string => `<header cl
 
 const coreNote = (v: SettingsView): string => (v.brain === null ? `<div class="alert core-note">${st("err", t("settings.052"))}</div>` : "");
 
+const keychainNote = (v: SettingsView): string => v.keychainRefused
+  ? `<div class="missing-note keychain-refused" role="status"><span>${esc(t("keychain.refused"))}</span>${btn(esc(t("keychain.askAgain")), "sm", ' data-act="keychain-ask"')}</div>`
+  : "";
+
 function generalHTML(v: SettingsView): string {
   return (
     settingsHeaderHTML(v) +
@@ -363,7 +368,7 @@ export const retentionOf = (v: SettingsView): string => String(v.brain?.history_
 
 function modelsHTML(v: SettingsView): string {
   const providers = v.providers ?? emptyProvidersView();
-  return settingsHeaderHTML(v) + coreNote(v) + `<div class="models-page">` +
+  return settingsHeaderHTML(v) + coreNote(v) + keychainNote(v) + `<div class="models-page">` +
     section(t("models.used"), [quickRow(v), ...MODEL_ROWS.slice(1).map(r => modelRow(v, r))], v.catalog === "failed" ? priceSpan(v, "note") : "") +
     cliBrainsHTML(v.cliBrains ?? emptyCliBrainsView()) + providersHTML(providers) + providersAddHTML(providers, cliDirectoryHTML(v.cliBrains ?? emptyCliBrainsView(), providers.role)) +
     `</div>`;

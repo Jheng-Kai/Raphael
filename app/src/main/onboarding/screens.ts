@@ -2,7 +2,7 @@ import { getLocale, t } from "../i18n";
 import type { MessageKey } from "../i18n/zh-TW";
 
 import { CLIS, type CliBrainsView } from "../cli-brains";
-import { COMPOSIO_SVG, entryIcon, ownServerForm } from "../connections";
+import { composioMark, entryIcon, ownServerForm } from "../connections";
 import { nameScore } from "../find-match";
 import { popularServices } from "./helpers";
 import { providerMark } from "../provider-marks";
@@ -278,10 +278,9 @@ function composioTile(c: ComposioView): string {
   const control = entering
     ? keyEntry({ id: "ob-composio-input", placeholder: "ak_…", label: t("plugins.keyPrompt"), busy: c.busy, invalid: c.error !== null, cancel: "composio-cancel", paste: "composio-paste" })
     : btn(esc(t("providers.connect")), "sm", ` data-ob="composio-open" aria-label="${esc(`${t("providers.connect")} Composio`)}"`);
-  const mark = `<span class="mono md" aria-hidden="true">${COMPOSIO_SVG}</span>`;
   return (
     `<div class="ob-composio">` +
-    tile({ id: "composio", mark, name: "Composio", line: t(entering ? "onboarding.composioKeyLine" : "onboarding.composioLine"), control, wide: true, entry: entering }) +
+    tile({ id: "composio", mark: composioMark(), name: "Composio", line: t(entering ? "onboarding.composioKeyLine" : "onboarding.composioLine"), control, wide: true, entry: entering }) +
     (c.error ? alert(st("err", c.error)) : "") +
     `</div>`
   );

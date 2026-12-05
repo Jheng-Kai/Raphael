@@ -107,7 +107,7 @@ async def test_plugin_skill_keeps_its_namespace_when_an_updated_name_is_normaliz
     files["skills/write/SKILL.md"] = DOCUMENT.replace("research-summary", "Weather Report").encode()
     cap.install_set("local:" + str(folder), files)
     assert cap.plugin_sets()[0]["id"] == installed["id"] and cap.plugin_sets()[0]["version"] == "2.0.0"
-    assert cap._skill(0, plugin["id"])["slash_name"] == "weather-report"
+    assert cap._skill(0, plugin["id"])["slash_name"] == "desk:weather-report"
     assert rig.conn.execute("SELECT name FROM member_skills WHERE id=?", (plugin["id"],)).fetchone()[0] == "desk:weather-report"
 
 

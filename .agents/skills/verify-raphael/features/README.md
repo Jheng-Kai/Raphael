@@ -437,7 +437,10 @@ details are open, the shared toaster also reserves the panel's responsive width,
 including for long or stacked notices. They never cover resource/conversation rows
 or the composer. A toast shows only in the place it was raised in: one from a conversation hides
 on another conversation, a room, a page, member settings, an opened page or settings, and shows again
-if that place is back before it ends; one raised in settings or a dialog shows on it (toast-layer). Learned-skill
+if that place is back before it ends; one raised in settings or a dialog shows on it (toast-layer). A core that
+stopped and could not start again is one line at the top of the main area until it is ready again (`showCoreDown`,
+missing.test.ts); a refused Keychain is a line at the top of Settings › Models; a dictation with no tidying model
+or no Accessibility is said by Raphael on screen, never in the window. Learned-skill
 notices follow the producing reply; member skills and memory provenance use formatDate
 from format.ts, with explicit zh-TW, ja and en expectations.
 

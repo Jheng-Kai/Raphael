@@ -1503,7 +1503,7 @@ it("rejects divergent store add classes, row markup and card styling", () => {
 it("rejects a Composio row that the dialog's edge cuts, or that sinks under its list (composio-foot)", () => {
   const browser = new Window();
   browser.document.body.innerHTML = '<div class="modal" style="overflow:hidden"><div class="cs-results" data-cs-scroll style="overflow-y:auto"><div data-cs-body>' +
-    '<div class="cs-card"></div><div class="cs-composio-setup"><span class="cs-composio-mark"></span><span>Add a key for more apps</span><button data-conn="configure-composio">Add</button></div></div></div></div>';
+    '<div class="cs-card"></div><div class="cs-composio-setup"><span class="mono md logo-art"></span><span>Add a key for more apps</span><button data-conn="configure-composio">Add</button></div></div></div></div>';
   const doc = browser.document, box = (top, bottom) => ({ left: 0, right: 600, top, bottom, width: 600, height: bottom - top });
   const scroller = doc.querySelector('[data-cs-scroll]'), modal = doc.querySelector('.modal'), row = doc.querySelector('.cs-composio-setup'), card = doc.querySelector('.cs-card');
   const sentence = row.children[1], button = row.querySelector('button');

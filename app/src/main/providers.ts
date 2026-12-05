@@ -50,7 +50,7 @@ const choicesFor = (field: "region" | "location") => FIELD_CHOICES[field].map((v
 const GROUP_TITLES = { official: () => t("providers.official"), gateway: () => t("providers.gateway"), local: () => t("providers.local") };
 const ROLE_NEEDS: Record<string, "text" | "stt" | "image" | "video"> = { cleanup: "text", stt: "stt", image: "image", video: "video" };
 const ROLE_LABELS: Record<string, () => string> = { quick: () => t("settings.quickModel"), cleanup: () => t("settings.035"), stt: () => t("settings.031"), image: () => t("media.image"), video: () => t("media.video") };
-const ROLE_NOTES: Record<string, () => string> = { cleanup: () => t("providers.forCleanup"), stt: () => t("providers.forStt"), image: () => t("providers.forImage"), video: () => t("providers.forVideo") };
+const ROLE_NOTES: Record<string, () => string> = { stt: () => t("providers.forStt"), image: () => t("providers.forImage"), video: () => t("providers.forVideo") };
 const fitsRole = (kind: ProviderKind, role = ""): boolean => !ROLE_NEEDS[role] || (kind.features ?? ["text"]).includes(ROLE_NEEDS[role]);
 const GROUP_NOTES = { official: () => t("providers.officialNote"), gateway: () => t("providers.gatewayNote"), local: () => t("providers.localNote") };
 const POPULAR = ["openrouter", "litellm", "portkey", "vercel"];
