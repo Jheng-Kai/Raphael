@@ -14,7 +14,7 @@
 - Agents do not run `npm run look` (any scene, `--all` included) or `npm run judge`: rendering
   and reading scenes costs far more than it finds. A UI change is checked by its unit, rule and
   look-check unit tests, and by the maintainer on a test build of the change. Browser checks are
-  moving to Bombadil (property-based UI testing), which the maintainer runs by hand; the look
+  Bombadil properties (`app/scripts/bombadil/`, property-based UI testing), which the maintainer runs by hand; the look
   scripts stay for the maintainer to run by hand too.
 - A passing build or test suite alone never proves user-facing behavior.
 - Put deterministic steps in scripts. Extend the existing `verify` and `look`
