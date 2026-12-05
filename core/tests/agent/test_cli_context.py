@@ -4,10 +4,11 @@ from types import SimpleNamespace
 
 import pytest
 
+from raphael_core.agent.cli import compact as compacting
 from raphael_core.agent.cli.context import (OWNER_WORDS_TOKENS, context_tokens, fresh_user, line_hashes, resumed_user,
                                             section_delta, should_compact)
 from raphael_core.agent.public_events import COMPACTED_EVENT
-from raphael_core.brain.windows import DEFAULT_WINDOW, backstop_tokens, effective_window, fresh_budget, threshold_tokens
+from raphael_core.brain.windows import DEFAULT_WINDOW, effective_window, fresh_budget, threshold_tokens
 from raphael_core.memory.compression import FRESH_CONTEXT_CHARS
 from raphael_core.memory.terms import estimate_tokens
 from raphael_core.agent.cli.discovery import CliBrains
@@ -267,11 +268,9 @@ async def test_sixty_native_turns_submit_flat_deltas_and_fresh_gets_full_context
     assert "Earlier question 00" in calls[-1]["user"] and "Earlier question 58" in calls[-1]["user"]
 
 
-@pytest.mark.parametrize("brain", ["claude", "codex", "gemini", "cursor", "copilot"])
-@pytest.mark.parametrize("tokens", [7800, 9600])
-async def test_measured_near_limit_compacts_before_starting_provider(monkeypatch, tmp_path, brain, tokens):
+def near_limit_rig(monkeypatch, tmp_path, brain, tokens, native):
     async def play(loop, attempt):
-        yield Event("session", "new-session")
+        yield Event("session", loop._session or "new-session")
         yield Event("final", "Done.")
 
     rig = recovery_rig(monkeypatch, tmp_path, play, brain=brain, owner_text="Keep this request.",
@@ -279,13 +278,56 @@ async def test_measured_near_limit_compacts_before_starting_provider(monkeypatch
     sessions = rig.loop.sessions
     sessions.put(5, rig.loop.model, "full-session", 7)
     sessions.put_context(5, rig.loop.model, "full-session", {"turn": 4, "tokens": tokens, "window": 10000}, 7)
+    sent = []
+
+    async def run(driver, **kwargs):
+        sent.append({key: kwargs[key] for key in ("user", "session", "compact", "no_tools")})
+        for event in native:
+            yield event
+    monkeypatch.setattr(compacting.Driver, "run", run)
+    return rig, sessions, sent
+
+
+@pytest.mark.parametrize("brain", ["gemini", "cursor", "copilot"])
+@pytest.mark.parametrize("tokens", [7800, 9600])
+async def test_measured_near_limit_compacts_before_starting_provider(monkeypatch, tmp_path, brain, tokens):
+    rig, sessions, sent = near_limit_rig(monkeypatch, tmp_path, brain, tokens, [])
     await rig.loop.run()
-    kept = brain in ("claude", "codex") and tokens < backstop_tokens(10000)
-    assert len(rig.calls) == 1 and rig.calls[0]["session"] == ("full-session" if kept else None)
-    assert rig.events == ([] if kept else [COMPACTED_EVENT])
-    if not kept:
-        assert "Keep this request." in rig.calls[0]["user"] and "Most recent task." in rig.calls[0]["user"]
-        assert sessions.get_context(5, rig.loop.model, "new-session", 7)["window"] == 10000
+    assert sent == [] and len(rig.calls) == 1 and rig.calls[0]["session"] is None and rig.events == [COMPACTED_EVENT]
+    assert "Keep this request." in rig.calls[0]["user"] and "Most recent task." in rig.calls[0]["user"]
+    assert sessions.get_context(5, rig.loop.model, "new-session", 7)["window"] == 10000
+
+
+@pytest.mark.parametrize("brain", ["claude", "codex"])
+@pytest.mark.parametrize("tokens", [threshold_tokens(10000), 7800, 9600])
+async def test_a_cli_that_summarizes_itself_does_it_at_the_one_threshold_and_keeps_its_session(monkeypatch, tmp_path, brain, tokens):
+    rig, sessions, sent = near_limit_rig(monkeypatch, tmp_path, brain, tokens, [
+        Event("compacted", data={"post_tokens": 900}), Event("final", "")])
+    await rig.loop.run()
+    assert sent == [{"user": "/compact", "session": "full-session", "compact": True, "no_tools": True}]
+    assert len(rig.calls) == 1 and rig.calls[0]["session"] == "full-session" and rig.events == [COMPACTED_EVENT]
+    assert "Most recent task." not in rig.calls[0]["user"]
+    assert sessions.get(5, rig.loop.model, 7) == "full-session"
+    assert sessions.get_context(5, rig.loop.model, "full-session", 7)["tokens"] < threshold_tokens(10000)
+
+
+@pytest.mark.parametrize("brain", ["claude", "codex"])
+async def test_a_cli_under_the_threshold_is_not_asked_to_summarize(monkeypatch, tmp_path, brain):
+    rig, sessions, sent = near_limit_rig(monkeypatch, tmp_path, brain, threshold_tokens(10000) - 1000, [])
+    await rig.loop.run()
+    assert sent == [] and rig.events == [] and rig.calls[0]["session"] == "full-session"
+
+
+@pytest.mark.parametrize("brain", ["claude", "codex"])
+@pytest.mark.parametrize("native", [
+    [Event("error", "cli_stopped", {"reason": "CLI process ended before completion"})], [Event("final", "")]])
+async def test_a_cli_that_cannot_summarize_its_session_starts_a_new_one_once_with_one_line(monkeypatch, tmp_path, brain, native):
+    rig, sessions, sent = near_limit_rig(monkeypatch, tmp_path, brain, 7800, native)
+    await rig.loop.run()
+    assert len(sent) == 1 and len(rig.calls) == 1 and rig.calls[0]["session"] is None and rig.events == [COMPACTED_EVENT]
+    assert "Keep this request." in rig.calls[0]["user"] and "Most recent task." in rig.calls[0]["user"]
+    assert sessions.get(5, rig.loop.model, 7) == "new-session"
+    assert sessions.get_context(5, rig.loop.model, "new-session", 7)["window"] == 10000
 
 
 @pytest.mark.parametrize("brain", ["claude", "codex"])
