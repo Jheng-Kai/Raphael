@@ -598,11 +598,12 @@ function remembered(key: string, make: () => string): string {
   return made;
 }
 
-export function replyContentHTML(text: string, query = "", streaming = false, renderText?: (source: string) => string, files?: KnownFiles, partActions = ""): string {
+export function replyContentHTML(text: string, query = "", streaming = false, renderText?: (source: string) => string, files?: KnownFiles, partActions = "", firstActions = ""): string {
   const draw = (): string => {
     let html = "", words = "";
     const flush = (): void => {
-      if (words) html += `<div class="ans"><div class="message-text">${words}</div></div>${partActions && html ? partActions : ""}`;
+      const bubble = `<div class="ans"><div class="message-text">${words}</div></div>`, actions = html ? partActions : firstActions;
+      if (words) html += actions ? `<div class="ans-line">${bubble}${actions}</div>` : bubble;
       words = "";
     };
     for (const block of parseMessageBlocks(composioText(text), streaming)) {
@@ -615,7 +616,7 @@ export function replyContentHTML(text: string, query = "", streaming = false, re
     }
     flush(); return html;
   };
-  return streaming || renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${text}`, draw);
+  return streaming || renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
 }
 export function replyTextParts(text: string): string[] {
   const parts: string[] = [];

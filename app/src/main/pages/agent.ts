@@ -1992,8 +1992,8 @@ export function createAgent(app: AppContext, places?: {
     const pending = outgoing.find(item => item.requestId === control.closest<HTMLElement>("[data-session]")?.dataset.session);
     if (!source && !pending) return;
     const picture = source?.picture;
-    const bubble = whole || !source?.markdown ? null : control.closest(".part-actions")?.previousElementSibling ?? control.closest(".chat-message")?.querySelector(":scope > .ans");
-    const part = bubble?.parentElement ? replyTextParts(source!.text)[[...bubble.parentElement.querySelectorAll(":scope > .ans")].indexOf(bubble)] : undefined;
+    const bubble = whole || !source?.markdown ? null : control.closest(".ans-line")?.querySelector(":scope > .ans");
+    const part = bubble ? replyTextParts(source!.text)[[...bubble.closest(".chat-message")!.querySelectorAll(".ans")].indexOf(bubble)] : undefined;
     const words = part !== undefined ? messagePlainText(part, true) : source ? messagePlainText(source.text, source.markdown) : pending!.text;
     try { await copyButton(control, picture ? () => copyStoredPicture(picture.id ?? "", picture.name) : words); }
     catch (err) { toaster.info(describeError(err)); }
