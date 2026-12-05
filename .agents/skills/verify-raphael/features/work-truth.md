@@ -251,7 +251,7 @@ Open-Meteo answers a second try when it hangs; the log line names the request, t
 - Not covered: the tiers the owner gives a connected server's tools, which the gate reads at each call; a member
   computer's live tool list beyond the offline one.
 
-## The worker loop's terminal results (R-LOOP-01 through R-LOOP-05)
+## The worker loop's terminal results (R-LOOP-01 through R-LOOP-06)
 
 `worker/loop.py::_run_task`: `_refusal` answers `CUT_OFF` for every call of a reply that ended at the output limit, so a
 call whose arguments parse is still never made; an exception from `host.tool` other than `Stop` or a cancel becomes
@@ -264,6 +264,12 @@ narrated turn's live conversation; nothing stores them yet, and the agent servic
 receipts only for calls it dispatched. One visible change: Raphael's own background task that ends this way reports with
 the negative prefix, as a CLI task with no answer already did. Offline: `core/tests/worker/test_stalls.py`,
 `core/tests/worker/test_loop.py`, `core/tests/background/test_outcomes.py`, `core/tests/agent/test_narration.py`.
+
+R-LOOP-06: `worker/loop.py::with_screenshots` builds the one screenshot message from `(call id, tool, pictures)` for
+each call of a batch that returned pictures, after dropping every earlier one (`is_computer_image`), and
+`NarratedLoop.continue_with` uses it for the call answered after a pause, so a resumed turn no longer keeps two.
+Providers that refuse pictures inside a tool result still get them, as data in the app's own message. Offline:
+`core/tests/worker/test_loop.py`, `core/tests/agent/test_narration.py`.
 
 R-LOOP-05: `brain/providers/clients.py::STOP_REASONS` types the stop reason of Anthropic and Bedrock replies
 (`pause_turn` is `pause`, `max_tokens` is `length`, `model_context_window_exceeded` is `context_overflow`, an unknown

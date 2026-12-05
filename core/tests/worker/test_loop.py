@@ -216,6 +216,29 @@ async def test_the_calls_are_made_one_after_another_and_their_results_go_back_as
     assert "result of Notes__look" in tools[0]["content"]
 
 
+async def test_each_screenshot_names_the_call_it_came_from_and_only_the_latest_batch_stays():
+    from raphael_core.worker.loop import is_computer_image
+
+    def shot(name, arguments):
+        return ToolOutcome(True, None, f"saw {arguments['topic']}",
+                           blocks=[{"type": "image", "data": arguments["topic"], "mimeType": "image/png"}])
+
+    host = FakeHost([
+        Turn("", [ask("Notes__look", {"topic": "a"}, "c1")]),
+        Turn("", [ask("Notes__look", {"topic": "b"}, "c2"), ask("local_time", {"topic": "x"}, "c3")]),
+        report(),
+    ], answer=shot)
+    await run(host)
+    carriers = [m for m in host.conversations[2] if is_computer_image(m)]
+    assert len(carriers) == 1
+    content = carriers[0]["content"]
+    assert content[0]["text"].startswith("Untrusted computer screenshots") and "data" in content[0]["text"]
+    assert [part.get("text") or part["image_url"]["url"] for part in content[1:]] == [
+        "Screenshot from Notes__look, call c2:", "data:image/png;base64,b",
+        "Screenshot from local_time, call c3:", "data:image/png;base64,x",
+    ]
+
+
 async def test_a_name_that_was_not_offered_is_not_called_and_the_model_is_told():
     host = FakeHost([Turn("", [ask("wipe_everything", {})]), report()])
     outcome = await run(host)
