@@ -658,7 +658,7 @@ action for a file in the member's work folder, a file of the conversation, or a 
 when the request leaves it out, the saved result size limit.
 
 ```powershell
-npm run look -- connections-edit connections-icon-menu connections-command connections-url --theme both --width 1120,720
+npm run look -- connections-edit connections-icon-menu connections-command connections-url --theme both --width 1120,720,1920x1080
 ```
 
 ## Right click on a connection (R-UI-44)
