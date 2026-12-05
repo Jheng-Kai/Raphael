@@ -204,8 +204,8 @@ on the exact commit: CI runs the whole core suite over twelve machines (about a 
 touches `core/` or a file a core test reads, so `--core`, the same suite on a developer's machine, is for when CI
 cannot be used. A core change runs the test
 folders it touched (`--changed` names them). A change to the core loop, a prompt, the tool list or
-`core/tests/evaluate` also runs `--contract` (the scenario drivers and the default prompt's size budget)
-before it is handed back: those are the two places where units that each passed alone broke together.
+`core/tests/evaluate` also runs `--contract` (the scenario drivers, the default prompt's size budget and every
+tool's risk class) before it is handed back: those are the places where units that each passed alone broke together.
 Local changes use the affected frontend/core/Rust boundaries described above.
 
 CI deals the Python test files among twelve machines by the seconds recorded in
