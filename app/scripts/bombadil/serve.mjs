@@ -7,7 +7,7 @@ const mock = {
   name: "bombadil-mock-ipc",
   transformIndexHtml: () => [{
     tag: "script", attrs: { type: "module" }, injectTo: "head-prepend",
-    children: 'import { installMock } from "/scripts/look/mock-ipc.js"; import fixture from "/scripts/look/fixture.json"; installMock(fixture);',
+    children: 'import { installMock } from "/scripts/look/mock-ipc.js"; import fixture from "/scripts/look/fixture.json"; installMock(fixture, { fixture: { heavyThread: { count: 30 } } });',
   }],
 };
 const server = await createServer({ configFile: false, root: app, plugins: [mock], server: { host: "127.0.0.1", port, strictPort: true, hmr: false } });

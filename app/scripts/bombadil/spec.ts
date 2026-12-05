@@ -14,14 +14,19 @@ const view = extract((state) => {
     return right > left && bottom > top ? [{ left, top, right, bottom }] : [];
   };
   const scroller = state.document.querySelector(".mb-chat:not([hidden]) .ra-scroll");
-  const shown = scroller instanceof HTMLElement && scroller.clientHeight > 0;
+  const area = scroller?.getBoundingClientRect();
+  const shown = scroller instanceof HTMLElement && scroller.clientHeight > 0 && !!area
+    && scroller.contains(state.document.elementFromPoint((area.left + area.right) / 2, (area.top + area.bottom) / 2));
+  const line = shown ? scroller.querySelector(".thread-new")?.getBoundingClientRect() : undefined;
   return {
     member: state.document.querySelector('.mb-col [data-member][aria-current="true"]')?.getAttribute("data-member") ?? null,
     conversation: shown ? {
+      box: boxOf(scroller)[0] ?? null,
       opening: scroller.classList.contains("is-opening"),
       gap: scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight,
       top: scroller.scrollTop,
       turns: scroller.querySelectorAll(".thread > .tn").length,
+      atUnreadLine: !!line && !!area && line.top >= area.top && line.bottom <= area.bottom,
     } : null,
     edges: [".side-edge", ".det-edge"].flatMap((selector) => boxOf(state.document.querySelector(selector))),
     members: [...state.document.querySelectorAll(".mb-col .mb-item")].flatMap(boxOf),
@@ -35,6 +40,10 @@ const atBottom = () => {
   return conversation !== null && !conversation.opening && conversation.gap <= 1;
 };
 const atBottomOrHidden = () => view.current.conversation === null || atBottom();
+const scrolled = () => {
+  const action = lastAction.current;
+  return action !== null && typeof action === "object" && ("ScrollUp" in action || "ScrollDown" in action);
+};
 const draggedFrom = () => {
   const action = lastAction.current;
   return action !== null && typeof action === "object" && "MouseDrag" in action ? action.MouseDrag.from : null;
@@ -49,6 +58,13 @@ export const memberDrags = actions(() => {
   const items = view.current.members;
   return items.flatMap((from, i) => items.filter((_, j) => j !== i).map((to) => (
     { MouseDrag: { from: middle(from), to: middle(to), steps: [6, 16] as [number, number], delayMillis: [5, 25] as [number, number] } })));
+});
+
+export const conversationScrolls = actions(() => {
+  const box = view.current.conversation?.box;
+  if (!box) return [];
+  const origin = middle(box);
+  return [300, 1200, 6000].flatMap((distance) => [{ ScrollUp: { origin, distance } }, { ScrollDown: { origin, distance } }]);
 });
 
 export const viewports = weighted([
@@ -68,13 +84,13 @@ export const latestMessageStaysAtBottom = always(() => {
       const grew = view.current.member === before.member && (view.current.conversation?.turns ?? 0) > (before.conversation?.turns ?? 0);
       return resized || dragged || grew;
     }))
-    .implies(next(eventually(atBottomOrHidden).within(2, "seconds")));
+    .implies(next(eventually(() => atBottomOrHidden() || scrolled()).within(2, "seconds")));
 });
 
 export const anOpenedConversationShowsItsLatestMessage = always(() => {
   const before = view.current.member;
   return next(() => view.current.member !== null && view.current.member !== before)
-    .implies(next(eventually(atBottom).within(3, "seconds")));
+    .implies(next(eventually(() => atBottomOrHidden() || view.current.conversation?.atUnreadLine === true || scrolled()).within(3, "seconds")));
 });
 
 export const draggingAnEdgeOrAMemberLeavesTheConversationStill = always(() => {
