@@ -46,12 +46,21 @@ async def test_a_room_hand_off_the_end_of_the_core_cut_off_is_told_in_the_room_o
     else:
         rig.service._closing = True
     later = make_rig()
+    reported = task_id
+    expected = phrase("en", "worker_interrupted", steps="0")
+    if ending == "the core was killed":
+        [reported] = later.service._queue
+        assert later.task(reported).rerun_of == task_id
+        assert not rig.conn.execute("SELECT 1 FROM task_outbox WHERE task_id=? AND type='result'", (task_id,)).fetchone()
+        expected = "The source has been reviewed."
+        later.client.replies.append(report(expected))
     later.service.use_team(team_of(target), unused)
     assert later.task(task_id).state == "interrupted"
-    told = rig.conn.execute("SELECT member_id, text FROM room_messages WHERE request_id=?", (f"handoff-{task_id}",)).fetchall()
-    assert [tuple(row) for row in told] == [(target.id, phrase("en", "worker_interrupted", steps="0"))]
+    await until(lambda: later.task(reported).finished_at_ms is not None)
+    told = rig.conn.execute("SELECT member_id, text FROM room_messages WHERE report_task_id IS NOT NULL").fetchall()
+    assert [tuple(row) for row in told] == [(target.id, expected)]
     later.service._deliver_handoffs()
-    assert rig.conn.execute("SELECT COUNT(*) FROM room_messages WHERE request_id=?", (f"handoff-{task_id}",)).fetchone()[0] == 1
+    assert rig.conn.execute("SELECT COUNT(*) FROM room_messages WHERE request_id=?", (f"handoff-{reported}",)).fetchone()[0] == 1
 
 
 
@@ -107,7 +116,7 @@ async def test_the_end_of_an_old_run_does_not_end_the_run_that_replaced_it(make_
 
 async def test_tasks_left_unfinished_get_a_report_and_their_turn_is_completed(make_rig, conn):
     first = make_rig()
-    running, running_turn, history = hand_over(first, conn, language="zh-TW")
+    running, running_turn, history = hand_over(first, conn, language="zh-TW", text="")
     queued, _, _ = hand_over(first, conn, language="en")
     first.service._store.start(running)
     first.service._store.add_step(running, kind="model", outcome="ok")

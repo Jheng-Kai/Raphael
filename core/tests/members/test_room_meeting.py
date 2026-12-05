@@ -56,6 +56,38 @@ async def test_startup_closes_interrupted_speech_and_reoffers_its_address_once(r
     await again.aclose()
 
 
+async def test_room_startup_keeps_the_resumed_speaker_on_the_same_message(rig, exchange):
+    from raphael_core.agent.gate import ToolGate
+    from raphael_core.agent.tools import Tools
+    from raphael_core.background.service import BackgroundService
+
+    room, _ = await team(rig)
+    await send(rig, room, "@Alice review")
+    old, old_turn = rig.background.attached[-1]
+    rig.background.store.start(old)
+    message = rig.conn.execute("SELECT id FROM room_messages WHERE turn_id=?", (old_turn,)).fetchone()[0]
+    worker = BackgroundService(rig.conn, None, ToolGate(), Tools(None), notify=lambda *_: None)
+    restored = RoomsService(rig.conn, members=rig.service, background=rig.background)
+    try:
+        restored.start()
+        await restored.wait_idle()
+        [new] = worker._queue
+        turn = worker.task(new).turn_id
+        assert worker.task(new).rerun_of == old and turn != old_turn
+        assert len(rig.background.submitted) == 1
+        assert tuple(rig.conn.execute("SELECT turn_id,state FROM room_exchange_turns").fetchone()) == (turn, "running")
+        assert rig.conn.execute("SELECT turn_id FROM room_messages WHERE id=?", (message,)).fetchone()[0] == turn
+        assert tuple(rig.conn.execute("SELECT state,restart_count FROM room_reply_intents").fetchone()) == ("running", 1)
+        AgentHistory(rig.conn).resolve(turn, prefix="", text="Reviewed.", status="done")
+        rig.background.store.finish(new, "done", prefix="", text="Reviewed.", detail=None, reason=None)
+        restored.turn_arrived(turn)
+        await restored.wait_idle()
+        assert rig.conn.execute("SELECT state FROM room_reply_intents").fetchone()[0] == "done"
+    finally:
+        await restored.aclose()
+        await worker.aclose()
+
+
 async def test_a_digest_cannot_extend_itself_by_reposting(rig,exchange):
     room,ids=await team(rig)
     source=exchange._history.add(session_id='private-review',question='Review',route='answer',prefix='',text='',status='running',member_id=rig.lead)
