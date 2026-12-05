@@ -1,6 +1,6 @@
 # Dictation
 
-Settings › Dictation & shortcuts starts with the Dictation switch (on by default). Off hides the account-menu destination and dictation shortcuts and releases their keys. The Raphael voice shortcut stays as it is, so the microphone and the speech models stay in use while it is set; with no voice shortcut either, the microphone check and the automatic speech-model downloads stop. Turning it on restores the saved shortcuts (R-DICT-SWITCH-01). Check by hand: turn it off, press the dictation key in another app (it types normally), press the voice key (Raphael listens), turn it on again (dictation works with the same keys).
+Settings › Dictation & shortcuts starts with the Dictation switch (on by default). Off hides the account-menu destination, the tray's history and add-word items and the dictation shortcuts and releases their keys. The Raphael voice shortcut stays as it is, so the microphone and the speech models stay in use while it is set; with no voice shortcut either, the microphone check and the automatic speech-model downloads stop. Turning it on restores the saved shortcuts (R-DICT-SWITCH-01). Check by hand: turn it off, press the dictation key in another app (it types normally), press the voice key (Raphael listens), turn it on again (dictation works with the same keys).
 
 ## A muted microphone is said a second in
 

@@ -1467,7 +1467,7 @@ pub async fn apply_changes<E: Effects>(
     if (old.dictation && old.auto_learn) != learning_enabled {
         effects.auto_learn(learning_enabled);
     }
-    if microphone_changed || old.ui_language != new.ui_language {
+    if microphone_changed || old.ui_language != new.ui_language || old.dictation != new.dictation {
         effects.tray_menu();
     }
     Ok(())
@@ -4560,6 +4560,7 @@ mod tests {
         off.apply_patch(&json!({"dictation": false})).unwrap();
 
         apply_changes(&fake, &on, &off).await.unwrap();
+        assert_eq!(fake.done(), ["bindings F9", "tray_menu"]);
         let disabled = fake.bound.lock().unwrap().clone().unwrap();
         assert_ne!(disabled, bindings_of(&on));
         assert_eq!(disabled.agent, ["F8"]);

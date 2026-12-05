@@ -1147,6 +1147,7 @@ mod tests {
             ("onboarded", json!(1)),
             ("tour_offered", json!("yes")),
             ("microphone", json!(7)),
+            ("dictation", json!("off")),
             ("dictation_keys", json!("AltRight")),
             ("paste_last_keys", json!([1, 2])),
             ("agent_keys", json!({"key": "Space"})),
@@ -1155,6 +1156,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join(FILE_NAME);
             let mut stored = json!({
+                "dictation": false,
                 "dictation_keys": ["F9"],
                 "dictation_mode": "hold",
                 "paste_last_keys": ["F10"],
