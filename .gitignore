@@ -40,6 +40,7 @@ coverage/
 
 # Shared visual verification output
 /app/.look/
+/app/bombadil-trace*
 /core/.live/
 /core/durations-out/
 

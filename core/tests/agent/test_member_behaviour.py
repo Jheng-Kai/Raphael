@@ -92,6 +92,21 @@ def test_a_task_opens_the_page_in_its_own_browser_before_looking_for_another_sou
     assert "a timeout" in prompt and "a consent or terms page" in prompt
 
 
+@pytest.mark.parametrize("path", list(prompts()))
+def test_every_member_prompt_puts_a_connected_apps_tools_before_the_browser_and_never_falls_back_silently(path):
+    prompt = prompts()[path]
+    assert "Use a connected app's own tools before the browser or computer" in prompt
+    assert ("if they fail on a sign-in or an authorization, tell the owner the app needs signing in again, "
+            "never switch to the browser or computer silently") in prompt
+
+
+@pytest.mark.parametrize("path", ["task", "cli task", "chief's task"])
+def test_a_task_reads_a_connected_apps_page_with_the_apps_tools_before_its_browser(path):
+    prompt = prompts()[path]
+    own = prompt.index("A page of a connected app is read with that app's tools")
+    assert own < prompt.index("read the page in its browser first")
+
+
 def test_a_task_reports_what_it_made_by_its_title_and_what_is_not_done_once():
     task = prompts()["task"]
     assert "what you made, named by its title with what it contains" in task

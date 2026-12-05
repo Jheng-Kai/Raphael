@@ -66,7 +66,7 @@ if (harnessModels.length > 1 || harnessModels.some(arg => arg === "--harness-mod
   const changed = args.includes("--changed") ? await changedFiles() : [];
   if (args.includes("--changed")) console.log(`Changed since ${verifyBase()}: ${changed.length ? changed.join(", ") : "nothing"}`);
   const checks = verifyChecks({ args, directory, changed, judge: judgeValue && !judgeValue.startsWith("--") ? judgeValue : undefined });
-  if (args.includes("--changed")) for (const check of checks) console.log(`  ${check.name}: ${check.args.filter(arg => !arg.startsWith("-") && arg !== "runner" && arg !== "pytest" && !arg.includes("node_modules") && !arg.includes("vitest-cache")).join(" ")}`);
+  if (args.includes("--changed")) for (const check of checks) console.log(`  ${check.name}: ${check.args.filter(arg => !arg.startsWith("-") && arg !== "runner" && arg !== "pytest" && !arg.includes("node_modules") && !arg.includes("vitest-cache")).map(arg => check.files?.[arg.slice(1)]?.trim().split("\n").join(" ") ?? arg).join(" ")}`);
   const results = [];
   let activeChild, activeCheck;
   const interrupted = signal => {
@@ -82,6 +82,7 @@ if (harnessModels.length > 1 || harnessModels.some(arg => arg === "--harness-mod
     if (process.exitCode) break;
     await waitForIdle();
     console.log(`Running ${check.name}...`);
+    for (const [path, text] of Object.entries(check.files ?? {})) await writeFile(path, text);
     const start = performance.now(), log = join(directory, `${check.name}.log`);
     const handle = await open(log, "w");
     activeCheck = check;

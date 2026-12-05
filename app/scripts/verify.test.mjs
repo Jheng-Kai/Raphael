@@ -56,6 +56,7 @@ describe("the checks of a verify run", () => {
 describe("a verify run of only what changed (--changed)", () => {
   const run = (changed, args = ["--changed"]) => verifyChecks({ args, directory: "run", environment: {}, changed });
   const of = (changed, name, args) => run(changed, args).find(check => check.name === name);
+  const targets = check => check.files[check.args.at(-1).slice(1)].trim().split("\n");
   it("runs the frontend tests related to changed files and the rule tests, never the whole suite", () => {
     const checks = run(["app/src/main/desktop-viewer.ts", "app/src/main/desktop-viewer.test.ts", "app/scripts/look/checks.mjs", ".agents/product/RULES.md"]);
     expect(checks.map(check => check.name)).toEqual(["tsc", "related", "rules", "publish", "critical", "critical-ui"]);
@@ -73,7 +74,8 @@ describe("a verify run of only what changed (--changed)", () => {
       .toEqual(["tests/agent", "tests/computer", "tests/members", "tests/test_app.py"]);
     expect(coreTargets(["core/tests/computer/conftest.py", "core/src/raphael_core/nowhere/x.py", "core/pyproject.toml"], exists)).toEqual(["tests/computer"]);
     const core = of(["core/src/raphael_core/members/service.py"], "core");
-    expect(core.args).toEqual(expect.arrayContaining(["-W", "error", "tests/members"]));
+    expect(core.args).toEqual(expect.arrayContaining(["-W", "error"]));
+    expect(targets(core)).toEqual(["tests/members"]);
     expect(core.cwd).toBe(resolve(app, "../core"));
   });
   it("runs the core tests that read a changed app file as text, such as the boundary test the shell's method list feeds", () => {
@@ -81,7 +83,7 @@ describe("a verify run of only what changed (--changed)", () => {
     const exists = path => path.startsWith("tests/architecture/");
     expect(coreTargets(["app/src-tauri/src/commands.rs"], exists)).toEqual(["tests/architecture/test_boundaries.py", "tests/architecture/test_management_coverage.py"]);
     expect(coreTargets(["app/src/main/api.ts", "core/src/raphael_core/management.py"], exists)).toEqual(["tests/architecture/test_management_coverage.py"]);
-    expect(of(["app/src-tauri/src/commands.rs"], "core").args).toEqual(expect.arrayContaining(["tests/architecture/test_management_coverage.py"]));
+    expect(targets(of(["app/src-tauri/src/commands.rs"], "core"))).toContain("tests/architecture/test_management_coverage.py");
     const folders = path => path.startsWith("tests/integrations/") || path.startsWith("tests/computer/");
     expect(coreTargets(["app/src/main/service-logos/example.svg", "app/public/wallpapers/day.jpg"], folders)).toEqual(["tests/computer/test_wallpaper.py", "tests/integrations/test_catalog.py"]);
     expect(coreTargets(["app/src/main/service-logos-other/example.svg"], folders)).toEqual([]);
@@ -126,14 +128,23 @@ describe("a verify run of only what changed (--changed)", () => {
     expect(front.length).toBeGreaterThan(3);
     for (const changed of [[], ["app/src/main/agent.css"], ["docs/x.md"]]) {
       const checks = run(changed);
-      expect(checks.find(check => check.name === "critical").args).toEqual(expect.arrayContaining(core));
+      expect(targets(checks.find(check => check.name === "critical"))).toEqual(expect.arrayContaining(core));
       expect(checks.find(check => check.name === "critical-ui").args).toEqual(expect.arrayContaining(front));
     }
     const folder = "tests/agent";
     expect(core.some(id => id.startsWith(`${folder}/`))).toBe(true);
     const exact = run(["core/src/raphael_core/agent/x.py"]);
-    expect(exact.find(check => check.name === "core").args).toContain(folder);
-    expect(exact.find(check => check.name === "critical").args.filter(arg => arg.startsWith(`${folder}/`))).toEqual([]);
+    expect(targets(exact.find(check => check.name === "core"))).toContain(folder);
+    expect(targets(exact.find(check => check.name === "critical")).filter(arg => arg.startsWith(`${folder}/`))).toEqual([]);
+  });
+  it("hands pytest its targets in a file in the run's folder, so the critical list fits Windows' command line", () => {
+    const check = of([], "critical"), list = join("run", "critical.pytest-args");
+    expect(check.args.at(-1)).toBe(`@${list}`);
+    expect([check.command, ...check.args].join(" ").length).toBeLessThan(32767);
+    expect(check.files[list]).toBe(`${verifyModule.criticalTests().core.join("\n")}\n`);
+    const whole = verifyChecks({ args: ["--core"], directory: "run", environment: {} }).find(check => check.name === "pytest");
+    expect(whole.args.at(-1)).toBe("error");
+    expect(whole.files).toEqual({});
   });
   it("checks contrast only when CSS changed and Rust formatting only when Rust changed", () => {
     expect(run(["app/src/main/agent.ts"]).map(check => check.name)).not.toContain("contrast");

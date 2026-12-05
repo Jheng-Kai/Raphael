@@ -90,7 +90,7 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
     },
     FIND_TOOLS: {
         "description": (
-            "Find an unlisted tool by task or name (search pages, start sub-workers, set the volume), including template CreateAgent. Returns names, descriptions and input schemas "
+            "Find an unlisted tool by task or name (search pages, start sub-workers, set_alarm to check slow work later, set the volume), including template CreateAgent. The tools of the owner's connected apps are found here: search them before using the browser or the computer for that app. Returns names, descriptions and input schemas "
             "for use_tool. In the owner's private chat every member can manage members, routines, folders, groups, conversations, "
             "connections, models and settings with owner approvals. Use management tools; never change Raphael's database or core files yourself."
         ),

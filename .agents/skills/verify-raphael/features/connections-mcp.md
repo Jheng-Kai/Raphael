@@ -378,6 +378,13 @@ process at a time, Vitest --maxWorkers=2, CARGO_BUILD_JOBS=2 and the shared nati
 CARGO_TARGET_DIR apply.
 
 
+## A connected service's own tools come first: R-CONNECT-10
+
+The shared contract, the page-reading step of a task and the `find_tools` description all put a connected app's own tools before the
+browser or the computer, and say what to do when those tools fail on a sign-in: tell the owner the app needs signing in again, never
+move to the browser silently. Offline text tests cover it; no screen shows it. A real turn that shows it needs a connected app whose
+call answers 401, and is not part of the offline checks.
+
 ## Sub-features
 
 Settings > Connections contains one connected view (the tab 已連結) for Composio

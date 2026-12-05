@@ -26,6 +26,7 @@ ROOM_MEETING = "room_meeting"
 ROOM_TOOLS = ("room_list", "room_post")
 HANDOFF = "handoff"
 STOP_WORK = "stop_work"
+SET_ALARM = "set_alarm"
 ANSWER_WORK = "answer_work"
 _ANSWER_VERB = re.compile(r"answer|respond|reply|回答|回覆|回复|答え|返答", re.I)
 _ANSWER_ABOUT = re.compile(r"question|waiting for|問題|问题|提問|提问|質問", re.I)
@@ -33,8 +34,8 @@ _ANSWER_WHO = re.compile(r"colleague|teammate|handed|delegat|同事|交辦|交�
 _STOP_WORK = re.compile(r"stop|cancel|abort|kill|halt|停|取消|中止|終止|终止|中斷|中断|止め|キャンセル", re.I)
 _MEETING = re.compile(r"meeting|discuss|brainstorm|開會|會議|会议|会議|討論|讨论|商量", re.I)
 _SKILLS = re.compile(r"skill|procedure|學會|技能|技巧|スキル|手順", re.I)
-TEAM_TOOLS = (ASK_MEMBER, CREATE_MEMBER, *SKILL_TOOLS, ROOM_MEETING, *ROOM_TOOLS, HANDOFF, "work_status", STOP_WORK, ANSWER_WORK, DELEGATE_TASK)
-FOUND_TEAM_TOOLS = (STOP_WORK, ANSWER_WORK, DELEGATE_TASK)
+TEAM_TOOLS = (ASK_MEMBER, CREATE_MEMBER, *SKILL_TOOLS, ROOM_MEETING, *ROOM_TOOLS, HANDOFF, "work_status", STOP_WORK, SET_ALARM, ANSWER_WORK, DELEGATE_TASK)
+FOUND_TEAM_TOOLS = (STOP_WORK, SET_ALARM, ANSWER_WORK, DELEGATE_TASK)
 TEAM_SERVER = "Raphael"
 TEAM_TIER = Tier.T1
 REQUEST_MAX_CHARS = 2000
@@ -99,6 +100,11 @@ def _definition(name: str) -> dict[str, Any]:
                 "parameters": {"type":"object","properties":{},"additionalProperties":False}}
     if name == DELEGATE_TASK:
         return delegate_definition()
+    if name == SET_ALARM:
+        return {"description": "Waiting on slow work? Estimate the delay, set one alarm for this conversation, say when you will check back, then finish this turn. Zero cancels.",
+                "parameters": {"type": "object", "properties": {"minutes": {"type": "integer", "minimum": 0, "maximum": 60},
+                               "note": {"type": "string", "maxLength": 500, "description": "What to check when it rings."}},
+                               "required": ["minutes"], "additionalProperties": False}}
     if name == STOP_WORK:
         return {"description": "Stop one of your own unfinished background tasks, queued or running: one you handed on or that was handed to you, never another member's or the owner's. Without task_id it lists them (task_id, title, state, member_id); with it that task and the work waiting on it end, and nothing is posted in any conversation.",
                 "parameters": {"type": "object", "properties": {"task_id": {"type": "integer", "minimum": 1}}, "additionalProperties": False}}
@@ -385,6 +391,8 @@ def team_tools_for(
         tools.append(HANDOFF)
     if team is not None and always and speaker.depth == 0:
         tools.append(DELEGATE_TASK)
+    if team is not None and (always or re.search(r"alarm|check back|remind yourself|鬧鐘|闹钟|アラーム", text, re.I)):
+        tools.append(SET_ALARM)
     if team is not None and not always and _STOP_WORK.search(text):
         tools.append(STOP_WORK)
     if team is not None and (always or (_ANSWER_VERB.search(text) and _ANSWER_ABOUT.search(text) and _ANSWER_WHO.search(text))):

@@ -381,7 +381,7 @@ async def test_room_cli_board_and_permission_callback_share_the_actual_mcp_surfa
                     return response.json()
                 listing = await rpc('tools/list')
                 names = {item['name'] for item in listing['result']['tools']}
-                assert names == {'handoff', 'room_post', 'ask_member', 'work_status', *({'approve'} if brain == 'claude' else set())}
+                assert names == {'handoff', 'room_post', 'ask_member', 'work_status', 'set_alarm', *({'approve'} if brain == 'claude' else set())}
                 if brain == 'claude':
                     allowed = await rpc('tools/call', name='approve', arguments={'tool_name': 'mcp__raphael__work_status', 'input': {}})
                     assert not allowed['result']['isError']

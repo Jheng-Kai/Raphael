@@ -4555,7 +4555,7 @@ class AgentService:
             return ToolResult(name, False, None, "conversation_required")
         if name in ROUTINE_TOOLS and arguments.get("member_id", task.member_id) != task.member_id:
             return ToolResult(name, False, None, "own_routines_only")
-        ask = _Ask(task.session_id, task.text, task.language, history_generation=self._history_generation, conversation_id=origin.conversation_id,
+        ask = _Ask(task.session_id, "" if origin.source == "alarm" else task.text, task.language, history_generation=self._history_generation, conversation_id=origin.conversation_id,
             turn_id=task.turn_id, speaker=speaker, scope=task.scope, room_id=task.room_id,
             source=RESUMED, background_owner=True)
         with background_management(task.member_id):
@@ -5006,7 +5006,7 @@ class AgentService:
         team = self._team
         if team is None or name not in TEAM_TOOLS:
             return ToolResult(name, False, None, "blocked", instruction="This team tool is unavailable here. Answer with the information already available or tell the owner what is missing.")
-        if name not in (*SKILL_TOOLS, "handoff", "work_status", "stop_work", ANSWER_WORK, DELEGATE_TASK, *ROOM_TOOLS) and not speaker.may_ask:
+        if name not in (*SKILL_TOOLS, "handoff", "work_status", "stop_work", "set_alarm", ANSWER_WORK, DELEGATE_TASK, *ROOM_TOOLS) and not speaker.may_ask:
             return ToolResult(name, False, None, "blocked", instruction="This consultation chain is at its depth limit. Answer with what you have and name what is missing; do not ask another colleague in this chain.")
         current = self._speaker(speaker.id)
         if name in (CREATE_MEMBER, "room_meeting") and (current is None or speaker.depth):
@@ -5017,6 +5017,10 @@ class AgentService:
             self._gate.check_for(action or Action(name, dict(arguments)), name, arguments, approval)
         except (UnknownTool, NotApproved):
             return handoff_refused("blocked") if name == "handoff" else ToolResult(name, False, None, "blocked")
+        if name == "set_alarm":
+            if self._background is None:
+                return ToolResult(name, False, None, "worker_disabled")
+            return self._background.set_alarm(speaker, arguments, source_turn_id=source_turn_id, language=language)
         if name == "stop_work":
             if self._background is None:
                 return ToolResult(name, False, None, "unavailable")
@@ -6066,6 +6070,8 @@ class AgentService:
 
     async def _stop_work(self, scope, sessions, *, supersede=False):
         background = self._background
+        if scope and callable(cancel_alarm := getattr(background, "cancel_conversation_alarm", None)):
+            cancel_alarm(*scope)
         for session in sessions:
             if callable(mark_work := getattr(background, "mark_stopping", None)):
                 mark_work(session)
