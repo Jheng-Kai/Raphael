@@ -1,4 +1,4 @@
-import { always, eventually, next, now, weighted } from "@antithesishq/bombadil";
+import { always, eventually, type Formula, next, now, weighted } from "@antithesishq/bombadil";
 import { actions, extract, type Point } from "@antithesishq/bombadil/browser";
 import { clicks, inputs, lastAction, scroll } from "@antithesishq/bombadil/browser/defaults/actions";
 
@@ -15,18 +15,20 @@ const view = extract((state) => {
   };
   const scroller = state.document.querySelector(".mb-chat:not([hidden]) .ra-scroll");
   const area = scroller?.getBoundingClientRect();
-  const shown = scroller instanceof HTMLElement && scroller.clientHeight > 0 && !!area
-    && scroller.contains(state.document.elementFromPoint((area.left + area.right) / 2, (area.top + area.bottom) / 2));
+  const opening = scroller?.classList.contains("is-opening") ?? false;
+  const hit = area ? state.document.elementFromPoint((area.left + area.right) / 2, (area.top + area.bottom) / 2) : null;
+  const shown = scroller instanceof HTMLElement && scroller.clientHeight > 0 && !!hit
+    && (scroller.contains(hit) || (opening && hit.contains(scroller)));
   const line = shown ? scroller.querySelector(".thread-new")?.getBoundingClientRect() : undefined;
   return {
     member: state.document.querySelector('.mb-col [data-member][aria-current="true"]')?.getAttribute("data-member") ?? null,
     conversation: shown ? {
       box: boxOf(scroller)[0] ?? null,
-      opening: scroller.classList.contains("is-opening"),
+      opening,
       gap: scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight,
       top: scroller.scrollTop,
       turns: scroller.querySelectorAll(".thread > .tn").length,
-      atUnreadLine: !!line && !!area && line.top >= area.top && line.bottom <= area.bottom,
+      atUnreadLine: !!line && !!area && Math.abs(line.top - area.top - 24) <= 1,
     } : null,
     edges: [".side-edge", ".det-edge"].flatMap((selector) => boxOf(state.document.querySelector(selector))),
     members: [...state.document.querySelectorAll(".mb-col .mb-item")].flatMap(boxOf),
@@ -40,6 +42,8 @@ const atBottom = () => {
   return conversation !== null && !conversation.opening && conversation.gap <= 1;
 };
 const atBottomOrHidden = () => view.current.conversation === null || atBottom();
+const settledInView = () => view.current.conversation !== null && !view.current.conversation.opening;
+const placed = () => atBottom() || view.current.conversation?.atUnreadLine === true;
 const scrolled = () => {
   const action = lastAction.current;
   return action !== null && typeof action === "object" && ("ScrollUp" in action || "ScrollDown" in action);
@@ -72,7 +76,7 @@ export const viewports = weighted([
   [1, { SetViewport: { width: [640, 959], height: [480, 720] } }],
 ]);
 
-export const theAppOpensAConversation = eventually(() => view.current.member !== null).within(15, "seconds");
+export const theAppOpensAConversation = eventually(() => view.current.member !== null).within(2, "seconds");
 
 export const latestMessageStaysAtBottom = always(() => {
   const before = view.current;
@@ -84,13 +88,15 @@ export const latestMessageStaysAtBottom = always(() => {
       const grew = view.current.member === before.member && (view.current.conversation?.turns ?? 0) > (before.conversation?.turns ?? 0);
       return resized || dragged || grew;
     }))
-    .implies(next(eventually(() => atBottomOrHidden() || scrolled()).within(2, "seconds")));
+    .implies(next(() => atBottomOrHidden() || scrolled()));
 });
+
+const firstSight = (): Formula => now(() => settledInView() ? placed() || scrolled() : next(firstSight()));
 
 export const anOpenedConversationShowsItsLatestMessage = always(() => {
   const before = view.current.member;
   return next(() => view.current.member !== null && view.current.member !== before)
-    .implies(next(eventually(() => atBottomOrHidden() || view.current.conversation?.atUnreadLine === true || scrolled()).within(3, "seconds")));
+    .implies(next(firstSight().and(eventually(() => view.current.conversation?.opening !== true).within(2, "seconds"))));
 });
 
 export const draggingAnEdgeOrAMemberLeavesTheConversationStill = always(() => {

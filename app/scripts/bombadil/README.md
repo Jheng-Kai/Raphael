@@ -2,18 +2,26 @@
 
 Property-based browser tests of the main window, run by hand. Bombadil clicks, types, scrolls the conversation
 with the wheel, resizes the window and drags the sidebar edges and the member list at random, and checks after every
-step. A conversation covered by another pane or a menu counts as hidden, and a scroll of the wheel is the reader
-taking over, so neither is held against the conversation:
+step. A conversation covered by another pane or a menu counts as hidden, one the opening still holds hidden counts
+as not yet shown, and a scroll of the wheel is the reader taking over, so none of them is held against the
+conversation:
 
-- `latestMessageStaysAtBottom`: a conversation that was at its latest message is back at it within 2 seconds after
-  a window resize, an edge or member drag, or a new turn.
+- `latestMessageStaysAtBottom`: a conversation that was at its latest message is still at it in the very next state
+  after a window resize, an edge or member drag, or a new turn. R-FOLLOW-01 keeps it at its bottom in every painted
+  frame, and the app puts it back in the resize's own frame (`keepReadingPlace` in `src/main/reading-place.ts`).
 - `anOpenedConversationShowsItsLatestMessage`: a conversation opened from the member list shows its latest message
-  within 3 seconds, or its new-messages line when many turns are unread (R-UI-96).
+  the first time it can be seen, or its new-messages line 24 px below the top when many turns are unread (R-UI-96,
+  R-FOLLOW-01, `openUnread` in `src/main/unread-divider.ts`). The opening may hold it hidden for at most 1.5 s while
+  it reads the unread turns (`OPEN_HOLD_MS` in `src/main/pages/agent.ts`), so the hold must end within 2 seconds.
 - `draggingAnEdgeOrAMemberLeavesTheConversationStill`: dragging an edge or a member keeps the same conversation
   open, and a member drag leaves a conversation scrolled up where it was.
-- `theAppOpensAConversation`: the window shows an open conversation within 15 seconds of the start, so a page that
-  failed to load is a violation instead of a quiet run.
+- `theAppOpensAConversation`: the window shows an open conversation within 2 seconds of the first state (the page
+  has loaded by then), so a page that failed to load is a violation instead of a quiet run.
 - No uncaught exception or unhandled promise rejection.
+
+Every bar comes from a product rule or the app's own timing. Where a time is needed it is the app's own plus about
+0.5 s for Bombadil to capture the next state, and a distance allows 1 px for subpixel rounding. When a run fails,
+find out whether the app or the measurement is wrong; never widen a bar to make a run pass.
 
 ## Run
 
