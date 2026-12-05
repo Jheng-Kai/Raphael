@@ -7,7 +7,7 @@
 .rich-head > div { display: flex; flex-shrink: 0; gap: var(--sp-1); }
 .rich-head .i { width: 16px; height: 16px; }
 .rich-scroll { overflow-x: auto; max-width: 100%; }
-.rich-scroll, .rich-scroll:hover, .owner-message .message-text .owner-table, .cmp-input table { scrollbar-width: auto; scrollbar-color: auto; }
+.rich-scroll, .rich-scroll:hover, .cmp-input table { scrollbar-width: auto; scrollbar-color: auto; }
 .message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }
 .message-table th, .message-table td { padding: var(--sp-3); vertical-align: top; overflow-wrap: break-word; border-bottom: 1px solid var(--line); }
 .message-table :is(th, td):not(.short) { min-width: 8em; }
@@ -141,23 +141,15 @@
 .rich-block.message-details .details-body > :first-child { margin-top: 0; }
 .rich-block.message-details .details-body .message-text + .message-text, .rich-block.message-details .details-body .rich-block { margin-top: var(--sp-2); }
 
-.owner-message .message-text code { background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; }
-.owner-message .message-text blockquote { color: inherit; border-inline-start-color: color-mix(in srgb, currentColor 55%, transparent); }
-.owner-message .message-text hr { color: inherit; border-top-color: color-mix(in srgb, currentColor 40%, transparent); }
-.owner-message .message-task input { border-color: currentColor; }
-.owner-message .message-task input:checked { background: currentColor; }
-.owner-message .message-task input:checked::after { border-color: var(--bubble); }
-.owner-message .message-text .owner-code { margin: 0.4em 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: color-mix(in srgb, currentColor 14%, transparent); font: var(--fs-xs)/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.owner-message .message-text .owner-code code { padding: 0; background: transparent; font: inherit; }
-.owner-message .message-text .owner-table { max-width: 100%; margin: 0.4em 0; overflow-x: auto; }
-.owner-message .message-text .owner-table table { border-collapse: collapse; }
-.owner-message .message-text .owner-table :is(th, td) { padding: 0.15em 0.7em; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); text-align: start; vertical-align: top; }
-.owner-message .message-text .owner-table th { font-weight: var(--weight-semibold); background: color-mix(in srgb, currentColor 12%, transparent); }
-.owner-message .message-text .owner-details { margin: 0.4em 0; }
-.owner-message .message-text .owner-details > summary { font-weight: var(--weight-medium); cursor: pointer; }
-.owner-message .message-text .owner-details > .details-body { padding-inline-start: 1.2em; }
+.owner-message .message-text code:not(.rich-block *) { background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; }
+.owner-message .message-text blockquote:not(.rich-block *) { color: inherit; border-inline-start-color: color-mix(in srgb, currentColor 55%, transparent); }
+.owner-message .message-text hr:not(.rich-block *) { color: inherit; border-top-color: color-mix(in srgb, currentColor 40%, transparent); }
+.owner-message .message-task:not(.rich-block *) input { border-color: currentColor; }
+.owner-message .message-task:not(.rich-block *) input:checked { background: currentColor; }
+.owner-message .message-task:not(.rich-block *) input:checked::after { border-color: var(--bubble); }
+.owner-message .message-text .rich-block { margin-block: var(--sp-3); }
 
 .message-mark { padding: 0 0.12em; border-radius: var(--r-sm); background: var(--selection); color: var(--on-selection); }
-.owner-message .message-text .message-mark { background: color-mix(in srgb, black 22%, transparent); color: inherit; }
+.owner-message .message-text .message-mark:not(.rich-block *) { background: color-mix(in srgb, black 22%, transparent); color: inherit; }
 .message-text > :first-child, .owner-message .message-text > :first-child { margin-top: 0; }
 .message-text > :last-child, .owner-message .message-text > :last-child { margin-bottom: 0; }
