@@ -47,6 +47,13 @@ def test_a_connections_tools_are_found_not_listed():
     assert len(snapshot.hidden()) == 65
 
 
+def test_find_tools_says_a_connected_apps_tools_are_found_there_before_the_browser_or_computer():
+    snapshot = take_snapshot(Hub(notion_tools()))
+    described = next(d["function"]["description"] for d in snapshot.definitions if d["function"]["name"] == "find_tools")
+    assert ("The tools of the owner's connected apps are found here: search them before using the browser or the "
+            "computer for that app.") in described
+
+
 def test_find_returns_the_tools_that_fit_with_their_schemas_and_lists_nothing():
     snapshot = take_snapshot(Hub(notion_tools()))
     before = json.dumps(snapshot.definitions)
