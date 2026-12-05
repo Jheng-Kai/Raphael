@@ -719,19 +719,24 @@ class MembersService:
         return [skill for skill in self.capabilities.skills(member_id) if skill["enabled"]]
 
     def enabled_skill_summaries(self, member_id: int) -> list[dict]:
-        return [skill for skill in self.capabilities.skills(member_id, details=False) if skill["enabled"]]
+        return self.capabilities.enabled_skill_summaries(member_id)
+
+    async def enabled_skill_summaries_async(self, member_id: int) -> list[dict]:
+        return await self.capabilities.enabled_skill_summaries_async(member_id)
 
     def skill_uses(self, member_id: int) -> dict[str, int]:
         from collections import Counter
         from ..memory.tool_events import skill_loads
         return Counter(name.casefold() for _, name in skill_loads(self.capabilities.conn, member_id))
 
-    def skill_report(self, member_id: int) -> dict:
+    def skill_report(self, member_id: int, *, skills: list[dict] | None = None) -> dict:
         from ..agent.team import skill_report
         from ..brain.windows import known_window
         speaker = self.speaker(member_id)
         model = (speaker.model if speaker else "") or self._settings.get("agent_model")
-        return skill_report(self.enabled_skill_summaries(member_id), self.skill_uses(member_id), known_window(model))
+        if skills is None:
+            skills = self.enabled_skill_summaries(member_id)
+        return skill_report(skills, self.skill_uses(member_id), known_window(model))
 
     def native_skills(self, member_id: int) -> list[dict]:
         return self.capabilities.native_skills(member_id)
@@ -768,13 +773,13 @@ class MembersService:
     def skill_read(self, member_id: int, name: object) -> str | None:
         try:
             return self.capabilities.read_skill(member_id, name)
-        except (OSError, MemberError):
+        except (OSError, UnicodeError, MemberError):
             return None
 
     async def skill_read_async(self, member_id: int, name: object) -> str | None:
         try:
             return await self.capabilities.read_skill_async(member_id, name)
-        except (OSError, MemberError):
+        except (OSError, UnicodeError, MemberError):
             return None
 
     def skill_file(self, member_id: int, name: object, reference: object) -> str:
@@ -810,7 +815,8 @@ class MembersService:
             if flag in params and type(params[flag]) is not bool:
                 raise invalid_params(f"{flag} must be true or false")
         if params.get("report") is True and member_id != -1:
-            return {"report": self.skill_report(member_id)}
+            skills = await self.enabled_skill_summaries_async(member_id)
+            return {"report": self.skill_report(member_id, skills=skills)}
         result = {"skills": await self.capabilities.detailed_skills(member_id)}
         result["sets"] = await self.capabilities.plugin_sets_async() if member_id == -1 or params.get("discover") is True else []
         if params.get("discover") is True:

@@ -319,20 +319,21 @@ class SkillLibrary:
             raise MemberError("scope", "update or remove this skill through its plugin set")
 
     def native_skills(self, member_id):
-        return self._native_skill_paths(self._native_skill_inputs(member_id))
+        return self._native_skill_paths(self._native_skill_inputs(member_id), self._project_scope(member_id))
 
     async def native_skills_async(self, member_id):
         while True:
             revision = self.skill_revision()
-            skills = await asyncio.to_thread(self._native_skill_paths, self._native_skill_inputs(member_id))
-            if revision == self.skill_revision():
+            scope = self._project_scope(member_id)
+            skills = await asyncio.to_thread(self._native_skill_paths, self._native_skill_inputs(member_id), scope)
+            if revision == self.skill_revision() and scope == self._project_scope(member_id):
                 return skills
 
     def _native_skill_inputs(self, member_id):
         skills = [skill for skill in self.skills(member_id, details=False) if skill["enabled"]]
         return self._skill_detail_inputs(skills, member_id)
 
-    def _native_skill_paths(self, inputs):
+    def _native_skill_paths(self, inputs, scope):
         result = []
         for _, skill, path, plugin in inputs:
             entry = {"name": skill["slash_name"]}
@@ -343,4 +344,6 @@ class SkillLibrary:
             except (HomeError, OSError):
                 pass
             result.append(entry)
+        for _, skill, path, _ in self._project_skill_inputs([item[1] for item in inputs], scope):
+            result.append({"name": skill["slash_name"], "path": str(path), "project": True})
         return result
