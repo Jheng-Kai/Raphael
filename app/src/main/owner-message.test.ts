@@ -43,6 +43,25 @@ describe("the owner's own message is drawn as the reply it would be", () => {
     expect(el.querySelector("details.owner-details[open] > summary")?.textContent).toBe("More");
     expect(el.querySelector("details.owner-details .details-body strong")?.textContent).toBe("words");
   });
+  test("a link's words are drawn as a reply draws them: bold, emphasis and code, in a line and in a list", () => {
+    const text = "write [**the Git guide**](https://example.com/p) first\n\n- [*one* `two`](https://example.com/q)\n- `three` and **four**";
+    const reply = document.createElement("div");
+    reply.innerHTML = replyContentHTML(text);
+    for (const el of [dom(text), reply]) {
+      expect(el.querySelector("p a.message-link strong")?.textContent).toBe("the Git guide");
+      expect(el.querySelector("li a.message-link em")?.textContent).toBe("one");
+      expect(el.querySelector("li a.message-link code")?.textContent).toBe("two");
+      expect(el.querySelector("li:last-child code")?.textContent).toBe("three");
+      expect(el.querySelector("li:last-child strong")?.textContent).toBe("four");
+      expect(el.textContent).not.toMatch(/[*`]/);
+    }
+  });
+  test("a link's words hold no second link", () => {
+    const el = document.createElement("div");
+    el.innerHTML = html("[see https://example.com/a and /outline](https://example.com/b)", [], new Map([["outline", 7]]));
+    expect(el.querySelectorAll("a")).toHaveLength(1);
+    expect(el.querySelector("a")?.textContent).toBe("see https://example.com/a and /outline");
+  });
   test("a price is words, and a star between spaces is no emphasis", () => {
     expect(html("it costs $5 and $10, 2 * 3 * 4")).toBe("<p>it costs $5 and $10, 2 * 3 * 4</p>");
   });

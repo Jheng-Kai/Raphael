@@ -155,14 +155,14 @@ export interface OwnerWords { mentions: readonly MentionTarget[]; skills?: Reado
 function inline(text: string, query: string, markdown: boolean, urls: Set<string>, depth = 0, mentions: readonly MentionTarget[] = [], files?: KnownFiles, owner?: OwnerWords, inLink = false): string {
   let out = "", at = 0, plain = "";
   const flush = (): void => {
-    out += owner ? ownerTextHTML(plain, query, owner.mentions, owner.skills) : mentions.length ? mentionsHTML(plain, mentions, words => highlightHTML(words, query)) : highlightHTML(plain, query);
+    out += owner && !inLink ? ownerTextHTML(plain, query, owner.mentions, owner.skills) : mentions.length ? mentionsHTML(plain, mentions, words => highlightHTML(words, query)) : highlightHTML(plain, query);
     plain = "";
   };
   const link = (raw: string, label?: string, labelHTML?: string): string | null => {
     const url = owner ? messageUrl(raw) : messageLinkUrl(raw);
     if (!url || inLink) return null;
     if (messageUrl(url)) urls.add(url);
-    if (owner && !owner.chips) return `<a class="message-link" href="${esc(url)}" data-act="open-url" data-url="${esc(url)}" rel="noreferrer noopener">${label === undefined || !label.trim() ? esc(raw) : highlightHTML(label, query)}</a>`;
+    if (owner && !owner.chips) return `<a class="message-link" href="${esc(url)}" data-act="open-url" data-url="${esc(url)}" rel="noreferrer noopener">${label === undefined || !label.trim() ? esc(raw) : labelHTML ?? highlightHTML(label, query)}</a>`;
     return linkChipHTML(url, label === undefined || !label.trim() ? null : labelHTML ?? highlightHTML(label, query), query);
   };
   while (at < text.length) {
@@ -209,7 +209,7 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
           if (!file && /^file:\/\//i.test(destination)) {
             flush(); out += inline(label, query, true, urls, depth + 1, mentions, files, owner, true); at = end; continue;
           }
-          const html = link(target, owner ? label : decodeEntities(label));
+          const html = link(target, owner ? label : decodeEntities(label), inline(label, query, true, urls, depth + 1, mentions, files, owner, true));
           if (html) { flush(); out += html; at = end; continue; }
           if (isAttachmentLink(target)) { flush(); out += attachmentLinkHTML(target, label, files, query); at = end; continue; }
           if (LOCAL_PATH.test(target) || target.startsWith("/")) {
