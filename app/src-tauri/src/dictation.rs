@@ -1148,7 +1148,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                     Some(notices::INCOMPLETE)
                 } else {
                     match notices::notice_for_fallback(reason.as_deref()) {
-                        Some(every @ (notices::NOT_CLEANED | notices::TIDY_MODEL)) => Some(every),
+                        Some(notices::NOT_CLEANED) => Some(notices::NOT_CLEANED),
                         other => this.first_time(other),
                     }
                 };
@@ -4821,7 +4821,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_dictation_with_no_tidying_model_says_to_choose_one_every_time() {
+    async fn a_dictation_with_no_tidying_model_says_to_choose_one_once_a_run() {
         let c = controller(
             FakeCore::with("dictation.stop", stop_result("原文", Some("no_model"))),
             FakePaster::pasting("notepad.exe"),
@@ -4836,7 +4836,7 @@ mod tests {
             .iter()
             .filter(|e| **e == notice(notices::TIDY_MODEL.zh))
             .count();
-        assert_eq!(told, 2);
+        assert_eq!(told, 1);
         assert_eq!(c.paster().delivered(), vec!["原文", "原文"]);
     }
 

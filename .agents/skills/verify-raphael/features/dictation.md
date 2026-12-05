@@ -743,8 +743,8 @@ on either side) resolves local boundary references/corrections. Successful list 
 keep item lines and numbering; explicit paragraph boundaries retain separate lists. One failed
 piece makes the whole dictation unsuccessful, with recovery text and its reason retained in
 history. The words are still pasted, so nothing is lost, and the NOT_CLEANED notice says so every time; with no
-tidying model chosen it is TIDY_MODEL instead, every time, which says to choose one in Models, and the main window
-is not told (`a_dictation_with_no_tidying_model_says_to_choose_one_every_time`).
+tidying model chosen it is TIDY_MODEL instead, once each time the app runs, which says to choose one in Models, and
+the main window is not told (`a_dictation_with_no_tidying_model_says_to_choose_one_once_a_run`).
 
 ## Passive control hit regions
 
