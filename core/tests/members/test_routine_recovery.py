@@ -343,7 +343,8 @@ async def test_manual_routine_recovery_respects_its_slot_window(tmp_path, window
             await worker.aclose()
 
 
-async def test_routine_run_finishes_after_exit_at_worker_start(tmp_path, monkeypatch):
+@pytest.mark.parametrize("delay", [0, CATCH_UP_MS + 1], ids=["in_window", "outside_window"])
+async def test_routine_run_finishes_after_exit_at_worker_start(tmp_path, monkeypatch, delay):
     from raphael_core.agent.gate import ToolGate
     from raphael_core.agent.tools import Tools
     from raphael_core.background.service import BackgroundService
@@ -382,15 +383,22 @@ async def test_routine_run_finishes_after_exit_at_worker_start(tmp_path, monkeyp
             await worker._host.aclose()
             await worker._tools.aclose()
 
-    async with open_scheduler(interrupted, slot) as restarted:
+    async with open_scheduler(interrupted, slot + delay) as restarted:
         worker = install(restarted)
         try:
             restarted.service.start()
-            assert_one_task(restarted, routine, slot)
-            [task] = restarted.conn.execute("SELECT state,turn_id FROM worker_tasks")
             [run] = restarted.conn.execute("SELECT status,finished,turn_id FROM routine_runs")
-            assert tuple(task) == ("interrupted", turn_id)
-            assert tuple(run) == ("error", slot, turn_id)
+            if delay:
+                assert_one_task(restarted, routine, slot)
+                assert tuple(run) == ("error", slot + delay, turn_id)
+                assert restarted.conn.execute("SELECT state FROM worker_tasks").fetchone()[0] == "interrupted"
+                return
+            old, resumed = restarted.conn.execute("SELECT id,state,turn_id,rerun_of FROM worker_tasks ORDER BY id")
+            assert old["state"] == "interrupted" and resumed["rerun_of"] == old["id"]
+            assert resumed["state"] == "queued" and resumed["turn_id"] != turn_id
+            assert tuple(run) == ("running", None, resumed["turn_id"])
+            [claimed] = restarted.conn.execute("SELECT s.scheduled FROM routine_slots s JOIN routine_runs r ON r.id=s.run_id")
+            assert claimed[0] == slot
         finally:
             await worker.aclose()
 

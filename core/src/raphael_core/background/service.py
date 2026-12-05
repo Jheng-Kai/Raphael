@@ -402,7 +402,7 @@ class BackgroundService:
         self._expiry: asyncio.TimerHandle | None = None
         self._member_name: Callable[[int], str | None] | None = None
         self._recover_tool_approvals()
-        interrupted = self._interrupt_unfinished("restart")
+        interrupted = self._interrupt_unfinished("restart", resume=self._resume_after_restart)
         if interrupted:
             logger.info("%d background tasks were left unfinished by the last run", interrupted)
 
@@ -1598,13 +1598,17 @@ class BackgroundService:
         except sqlite3.Error as exc:
             logger.warning("Could not tie a task to its turn: %s", type(exc).__name__)
 
-    def _interrupt_unfinished(self, reason: str) -> int:
+    def _interrupt_unfinished(self, reason: str, *, resume=None) -> int:
         try:
-            tasks = self._store.interrupt_unfinished(_interrupted_report, reason, self._now_ms() - STALE_QUEUE_MS)
+            tasks = self._store.interrupt_unfinished(_interrupted_report, reason, self._now_ms() - STALE_QUEUE_MS, resume)
         except sqlite3.Error as exc:
             logger.warning("Could not close the background tasks: %s", type(exc).__name__)
             return 0
         for task in tasks:
+            if task.reason == "restart_resumed":
+                self._resolve_interrupted(task.turn_id, "", "", status="cancelled")
+                self._queue.append(self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE rerun_of=?", (task.id,)).fetchone()[0])
+                continue
             if task.reason in ("cancelled", "outside_window") or (task.reason == "stale_queue" and task.routine_id is None):
                 self._resolve_interrupted(task.turn_id, "", "", status="cancelled")
                 continue
@@ -1614,6 +1618,9 @@ class BackgroundService:
             "WHERE w.state='interrupted' AND a.status IN ('queued','running','confirm')"
         ).fetchall():
             task = self._store.get(row[0])
+            if task.reason == "restart_resumed":
+                self._resolve_interrupted(task.turn_id, "", "", status="cancelled")
+                continue
             prefix, text = _interrupted_report(task.language, self._store.tool_steps(task.id))
             self._store.finish_interrupted(task.id, prefix=prefix, text=text, reason=task.reason or reason)
             self._resolve_interrupted(task.turn_id, prefix, text)
@@ -1900,7 +1907,7 @@ class BackgroundService:
         if task is None or task.state != QUEUED:
             return
         files = self._attachments.pop(task_id, [])
-        if not files and task.continuation and self._attachment_store and task.turn_id:
+        if not files and (task.continuation or task.rerun_of) and self._attachment_store and task.turn_id:
             origin = self._history.get(task.turn_id)
             if origin:
                 for metadata in origin.attachments or []:
@@ -2990,11 +2997,14 @@ class BackgroundService:
         if task.rerun_of is None:
             return None
         chain: list[int] = []
+        notes = []
         try:
             parent: int | None = task.rerun_of
             while parent is not None and parent not in chain and len(chain) < MAX_CHAIN:
                 chain.append(parent)
                 earlier = self._store.get(parent)
+                if parent == task.rerun_of and earlier and earlier.reason == "restart_resumed":
+                    notes.append("A restart cut off this task. First check what was already done. Do not redo finished work.")
                 parent = None if earlier is None else earlier.rerun_of
             steps = [step for task_id in reversed(chain) for step in self._store.steps(task_id)]
         except sqlite3.Error:
@@ -3008,7 +3018,7 @@ class BackgroundService:
                 read = False
             return " [read-only]" if read else ""
 
-        return [
+        return notes + [
             f"{step.server} / {step.tool}: {_earlier_outcome(step)}{mark(step)}"
             for step in steps
             if step.kind == "tool" and step.tool and not _is_builtin(step)
@@ -3511,6 +3521,77 @@ class BackgroundService:
                 logger.warning("A rerun's attachment is unavailable")
         return files
 
+    def _write_rerun_turn(self, old: Task, earlier: Turn | None, new_id: int, *, restart: bool = False):
+        source = self._history.get(old.source_turn_id) if old.source_turn_id else None
+        exchange_id = None
+        if old.mode == 'work' and source and source.member_id != old.member_id:
+            exchange_id = self._store._work_exchange(new_id,source,old.member_id,old.text,old.model_ref,
+                earlier.conversation_id if earlier else None,self._now_ms())
+        work_at = max(self._now_ms(),source.created_at_ms if source else 0) + 1
+        history = AgentHistory(self._metrics_conn,lambda:work_at) if old.mode == 'work' else self._history
+        routine_run = old.routine_id is not None and earlier is not None and earlier.route == "routine"
+        latest = self._is_latest_run(earlier.id, old.routine_id) if routine_run else None
+        room_turn = restart and earlier is not None and earlier.route == "room"
+        working = routine_run or old.mode == "work" or room_turn
+        turn_id = history.add(
+            session_id=f'work:{new_id}' if old.mode == 'work' else old.session_id,
+            question=earlier.question if routine_run or earlier is not None and old.mode != 'work' else '' if old.mode == 'work' else old.text,
+            route="room" if room_turn else "routine" if routine_run else "worker" if old.mode == "work" else "delegate",
+            prefix=PREFIXES[old.language].understood if old.member_id == 0 and not routine_run and not room_turn else "",
+            text="" if working else phrase(old.language, "handoff"),
+            status="running" if working else "done",
+            conversation_id=earlier.conversation_id if earlier is not None else None,
+            source=VOICE if earlier is None else earlier.source,
+            member_id=old.member_id,
+            peer_id=earlier.peer_id if earlier is not None else None,
+            scope=earlier.scope if earlier is not None else "private",
+            room_id=earlier.room_id if earlier is not None else None,
+            thread_id=earlier.thread_id if earlier is not None else None,
+            source_turn_id=earlier.source_turn_id if earlier is not None else None,
+            **({"quote": earlier.quote, "attachments": earlier.attachments or ()} if earlier is not None and (restart or not routine_run and old.mode != 'work') else {}),
+            in_transaction=True,
+        )
+        self._store.attach_turn(new_id, turn_id, in_transaction=True)
+        if routine_run:
+            if restart:
+                self._metrics_conn.execute("UPDATE routine_runs SET turn_id=? WHERE turn_id=?", (turn_id, earlier.id))
+            else:
+                self._metrics_conn.execute(
+                    "INSERT INTO routine_runs (routine_id, scheduled, started, status, turn_id, trigger_json) "
+                    "SELECT routine_id, scheduled, ?, 'running', ?, trigger_json FROM routine_runs WHERE turn_id=? LIMIT 1",
+                    (self._now_ms(), turn_id, earlier.id))
+        if exchange_id is not None:
+            self._metrics_conn.execute('UPDATE agent_turns SET session_id=? WHERE id=?',(f'handoff:{turn_id}',exchange_id))
+        if room_turn:
+            self._metrics_conn.execute("UPDATE room_messages SET turn_id=? WHERE turn_id=?", (turn_id, earlier.id))
+            self._metrics_conn.execute("UPDATE room_exchanges SET active_turn=? WHERE active_turn=?", (turn_id, earlier.id))
+            self._metrics_conn.execute("UPDATE room_exchange_turns SET turn_id=? WHERE turn_id=?", (turn_id, earlier.id))
+            self._metrics_conn.execute("UPDATE room_reply_intents SET turn_id=?,restart_count=1 WHERE turn_id=?", (turn_id, earlier.id))
+        return turn_id, latest
+
+    def _resume_after_restart(self, old: Task) -> bool:
+        earlier = self._history.get(old.turn_id) if old.turn_id else None
+        if self._host.disabled or not old.text.strip() or (old.scope != "private" and earlier is None):
+            return False
+        if old.member_id and not self._metrics_conn.execute("SELECT 1 FROM members WHERE id=?", (old.member_id,)).fetchone():
+            return False
+        new_id = self._store.create(session_id=old.session_id, text=old.text, language=old.language,
+                                    member_id=old.member_id, routine_id=old.routine_id, rerun_of=old.id, in_transaction=True)
+        self._metrics_conn.execute("UPDATE worker_tasks SET model_ref=?, ready_at_ms=?, parent_task_id=?, root_task_id=? WHERE id=?",
+                                   (old.model_ref, self._now_ms(), old.parent_task_id, old.root_task_id, new_id))
+        turn_id, _ = self._write_rerun_turn(old, earlier, new_id, restart=True)
+        if earlier is not None and earlier.attachments:
+            self._metrics_conn.execute("INSERT INTO attachment_shares(id, scope, metadata) "
+                                       "SELECT id, ?, metadata FROM attachment_shares WHERE scope=? "
+                                       "AND id IN (SELECT value ->> '$.id' FROM json_each(?))",
+                                       (f"turn:{turn_id}", f"turn:{earlier.id}", json.dumps(earlier.attachments)))
+        if earlier is not None and old.mode is None and old.scope == earlier.scope == "private":
+            self._metrics_conn.execute("UPDATE attachment_owners SET source_turn=? WHERE source_turn=? AND scope=? "
+                                       "AND id IN (SELECT value ->> '$.id' FROM json_each(?))",
+                                       (turn_id, earlier.id, turn_scope(earlier), json.dumps(earlier.attachments or [])))
+            self._history._delete(earlier.id)
+        return True
+
     async def _rerun(self, params: dict) -> dict:
         task_id = params.get("task_id")
         if type(task_id) is not int:
@@ -3556,43 +3637,8 @@ class BackgroundService:
         except Refused as refused:
             raise RpcError(BUSY, "The background worker cannot take a task now", {"kind": refused.kind}) from None
         try:
-            source = self._history.get(old.source_turn_id) if old.source_turn_id else None
-            exchange_id = None
-            if old.mode == 'work' and source and source.member_id != old.member_id:
-                with self._metrics_conn:
-                    exchange_id = self._store._work_exchange(new_id,source,old.member_id,old.text,old.model_ref,
-                        earlier.conversation_id if earlier else None,self._now_ms())
-            work_at = max(self._now_ms(),source.created_at_ms if source else 0) + 1
-            history = AgentHistory(self._metrics_conn,lambda:work_at) if old.mode == 'work' else self._history
-            routine_run = old.routine_id is not None and earlier is not None and earlier.route == "routine"
-            latest = self._is_latest_run(earlier.id, old.routine_id) if routine_run else None
-            turn_id = history.add(
-                session_id=f'work:{new_id}' if old.mode == 'work' else old.session_id,
-                question=earlier.question if routine_run or earlier is not None and old.mode != 'work' else '' if old.mode == 'work' else old.text,
-                route="routine" if routine_run else "worker" if old.mode == "work" else "delegate",
-                prefix=PREFIXES[old.language].understood if speaker.is_raphael and not routine_run else "",
-                text="" if routine_run or old.mode == "work" else phrase(old.language, "handoff"),
-                status="running" if routine_run or old.mode == "work" else "done",
-                conversation_id=earlier.conversation_id if earlier is not None else None,
-                source=VOICE if earlier is None else earlier.source,
-                member_id=old.member_id,
-                peer_id=earlier.peer_id if earlier is not None else None,
-                scope=earlier.scope if earlier is not None else "private",
-                room_id=earlier.room_id if earlier is not None else None,
-                thread_id=earlier.thread_id if earlier is not None else None,
-                source_turn_id=earlier.source_turn_id if earlier is not None else None,
-                **({"quote": earlier.quote, "attachments": earlier.attachments or ()} if earlier is not None and not routine_run and old.mode != 'work' else {}),
-            )
-            self._store.attach_turn(new_id, turn_id)
-            if routine_run:
-                with self._metrics_conn:
-                    self._metrics_conn.execute(
-                        "INSERT INTO routine_runs (routine_id, scheduled, started, status, turn_id, trigger_json) "
-                        "SELECT routine_id, scheduled, ?, 'running', ?, trigger_json FROM routine_runs WHERE turn_id=? LIMIT 1",
-                        (self._now_ms(), turn_id, earlier.id))
-            if exchange_id is not None:
-                with self._metrics_conn:
-                    self._metrics_conn.execute('UPDATE agent_turns SET session_id=? WHERE id=?',(f'handoff:{turn_id}',exchange_id))
+            with self._metrics_conn:
+                _, latest = self._write_rerun_turn(old, earlier, new_id)
             if earlier is not None and old.mode is None and earlier.scope == "private" and old.scope == "private":
                 self._remove_failed_turn(old, earlier, latest)
         except sqlite3.Error as exc:

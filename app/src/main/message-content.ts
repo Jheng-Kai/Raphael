@@ -150,19 +150,18 @@ function linkChipHTML(url: string, labelHTML: string | null, query: string): str
 
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
-export interface OwnerWords { mentions: readonly MentionTarget[]; skills?: ReadonlyMap<string, number>; chips?: boolean }
+export interface OwnerWords { mentions: readonly MentionTarget[]; skills?: ReadonlyMap<string, number> }
 
 function inline(text: string, query: string, markdown: boolean, urls: Set<string>, depth = 0, mentions: readonly MentionTarget[] = [], files?: KnownFiles, owner?: OwnerWords, inLink = false): string {
   let out = "", at = 0, plain = "";
   const flush = (): void => {
-    out += owner ? ownerTextHTML(plain, query, owner.mentions, owner.skills) : mentions.length ? mentionsHTML(plain, mentions, words => highlightHTML(words, query)) : highlightHTML(plain, query);
+    out += owner && !inLink ? ownerTextHTML(plain, query, owner.mentions, owner.skills) : mentions.length ? mentionsHTML(plain, mentions, words => highlightHTML(words, query)) : highlightHTML(plain, query);
     plain = "";
   };
   const link = (raw: string, label?: string, labelHTML?: string): string | null => {
-    const url = owner ? messageUrl(raw) : messageLinkUrl(raw);
+    const url = messageLinkUrl(raw);
     if (!url || inLink) return null;
     if (messageUrl(url)) urls.add(url);
-    if (owner && !owner.chips) return `<a class="message-link" href="${esc(url)}" data-act="open-url" data-url="${esc(url)}" rel="noreferrer noopener">${label === undefined || !label.trim() ? esc(raw) : highlightHTML(label, query)}</a>`;
     return linkChipHTML(url, label === undefined || !label.trim() ? null : labelHTML ?? highlightHTML(label, query), query);
   };
   while (at < text.length) {
@@ -179,7 +178,7 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
       if (end > at + marker.length) {
         let code = text.slice(at + marker.length, end);
         if (code.length > 2 && code.startsWith(" ") && code.endsWith(" ") && code.trim()) code = code.slice(1, -1);
-        flush(); out += owner || inLink ? `<code>${highlightHTML(code, query)}</code>` : pathHTML(code, query); at = end + marker.length; continue;
+        flush(); out += inLink ? `<code>${highlightHTML(code, query)}</code>` : pathHTML(code, query); at = end + marker.length; continue;
       }
     }
     if (markdown && text.startsWith("![", at)) {
@@ -209,7 +208,7 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
           if (!file && /^file:\/\//i.test(destination)) {
             flush(); out += inline(label, query, true, urls, depth + 1, mentions, files, owner, true); at = end; continue;
           }
-          const html = link(target, owner ? label : decodeEntities(label));
+          const html = link(target, decodeEntities(label), inline(label, query, true, urls, depth + 1, mentions, files, owner, true));
           if (html) { flush(); out += html; at = end; continue; }
           if (isAttachmentLink(target)) { flush(); out += attachmentLinkHTML(target, label, files, query); at = end; continue; }
           if (LOCAL_PATH.test(target) || target.startsWith("/")) {
@@ -226,7 +225,6 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
     }
     const raw = /^https?:\/\//i.test(text.slice(at, at + 8)) ? bareUrl(text.slice(at)) : "";
     if (raw) {
-      if (owner && !owner.chips && markdown && messageUrl(raw)) { urls.add(messageUrl(raw)!); plain += raw; at += raw.length; continue; }
       const html = link(raw);
       if (html) { flush(); out += html; at += raw.length; continue; }
     }
@@ -234,12 +232,12 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
       const end = mathEnd(text, at);
       if (end > 0) { flush(); out += `<span class="math-inline" data-math="${esc(text.slice(at + 1, end))}">${mathHTML(text.slice(at + 1, end))}</span>`; at = end + 1; continue; }
     }
-    if (markdown && !owner && !inLink) {
+    if (markdown && !inLink) {
       const path = barePath(text, at);
-      if (path) { flush(); out += pathHTML(path, query, false); at += path.length; continue; }
+      if (path && !owner?.skills?.has(path.slice(1).toLowerCase())) { flush(); out += pathHTML(path, query, false); at += path.length; continue; }
     }
     if (markdown && text[at] === "<") {
-      const rest = owner ? "" : text.slice(at);
+      const rest = text.slice(at);
       const auto = /^<(https?:\/\/[^\s<>]+)>/i.exec(rest);
       const html = auto ? link(auto[1]) : null;
       if (auto && html) { flush(); out += html; at += auto[0].length; continue; }
@@ -248,8 +246,8 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
       const tag = htmlTagAt(text, at);
       if (tag) {
         const name = tag.name, drawn = inlineHtmlName(name);
-        if (!owner && !tag.closing && name === "br") { flush(); out += "<br>"; at = tag.end; continue; }
-        const pair = depth < 8 && drawn && (!owner || name === "u") ? htmlElementAt(text, tag) : null;
+        if (!tag.closing && name === "br") { flush(); out += "<br>"; at = tag.end; continue; }
+        const pair = depth < 8 && drawn ? htmlElementAt(text, tag) : null;
         if (pair) {
           flush();
           if (name === "code") out += inLink ? `<code>${highlightHTML(decodeEntities(pair.inner), query)}</code>` : pathHTML(decodeEntities(pair.inner), query, false);
@@ -262,7 +260,7 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
         }
         flush(); out += highlightHTML(text.slice(at, tag.end), query); at = tag.end; continue;
       }
-      if (!owner && /^<\/?[a-z][\w:-]*\s/i.test(rest)) {
+      if (/^<\/?[a-z][\w:-]*\s/i.test(rest)) {
         const close = text.indexOf(">", at);
         const end = close < 0 ? text.length : close + 1;
         flush(); out += highlightHTML(text.slice(at, end), query); at = end; continue;
@@ -292,7 +290,7 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
         at = end + marker.length; continue;
       }
     }
-    if (markdown && !owner && text[at] === "&") {
+    if (markdown && text[at] === "&") {
       const entity = entityAt(text, at);
       if (entity) { plain += entity.char; at += entity.length; continue; }
     }
@@ -310,8 +308,6 @@ export type MessageBlock =
   | { type: "details"; source: string; summary: string; body: string; open: boolean; complete: boolean };
 
 type TableCell = { tag: "th" | "td"; source: string };
-
-const DETAILS_OPEN = /^\s*<details(\s[^>]*)?>/i;
 
 function htmlChildren(text: string, names: readonly string[]): HtmlElement[] | null {
   const children: HtmlElement[] = [], next = /\S/g;
@@ -363,7 +359,7 @@ function htmlBlock(source: string, element: HtmlElement): MessageBlock {
   return { type: "html", source, element };
 }
 
-export function parseMessageBlocks(text: string, streaming = false, owner = false): MessageBlock[] {
+export function parseMessageBlocks(text: string, streaming = false): MessageBlock[] {
   const normalized = text.replace(/\r\n?/g, "\n"), lines = normalized.split("\n");
   let offset = 0;
   const offsets = lines.map(line => { const start = offset; offset += line.length + 1; return start; });
@@ -377,20 +373,6 @@ export function parseMessageBlocks(text: string, streaming = false, owner = fals
       while (++i < lines.length && !end.test(lines[i])) source.push(lines[i]);
       const language = fence[3].toLowerCase();
       blocks.push({ type: language === "mermaid" ? "diagram" : "code", source: source.join("\n"), language, info: fence[2].trimEnd(), complete: i < lines.length }); continue;
-    }
-    if (owner && DETAILS_OPEN.test(lines[i])) {
-      flush();
-      let level = 0, end = i;
-      for (; end < lines.length; end++) {
-        level += (lines[end].match(/(?<!\\)<details[\s>]/gi) ?? []).length - (lines[end].match(/(?<!\\)<\/details>/gi) ?? []).length;
-        if (level <= 0) break;
-      }
-      const complete = end < lines.length, region = lines.slice(i, complete ? end + 1 : lines.length).join("\n");
-      const open = DETAILS_OPEN.exec(region)!;
-      const inner = region.slice(open[0].length).replace(/<\/details>\s*$/i, "");
-      const summary = /^\s*<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary>/i.exec(inner);
-      blocks.push({ type: "details", source: region, summary: (summary?.[1] ?? "").replace(/\s*\n\s*/g, " ").trim(), body: (summary ? inner.slice(summary[0].length) : inner).trim(), open: /\bopen\b/i.test(open[1] ?? ""), complete });
-      i = complete ? end : lines.length; continue;
     }
     const separators = i + 1 < lines.length ? tableCells(lines[i + 1]) : [];
     const headers = tableCells(lines[i]);
@@ -422,7 +404,7 @@ export function parseMessageBlocks(text: string, streaming = false, owner = fals
           end = offsets[i] + image.end;
           block = { type: "image", source: normalized.slice(at, end), alt: image.label, url };
         }
-      } else if (!owner) {
+      } else {
         const tag = htmlTagAt(normalized, at);
         if (!tag) continue;
         tokens.lastIndex = tag.end - offsets[i];
@@ -492,7 +474,7 @@ function textHTML(text: string, query: string, urls: Set<string>, depth = 0, fil
         out += `<div class="math-display" data-math="${esc(latex.trim())}">${mathHTML(latex.trim(), true)}</div>`;
       }
       else if (heading) { flush(); out += `<h${heading[1].length}>${inline(heading[2], query, true, urls, 0, [], files, owner)}</h${heading[1].length}>`; }
-      else if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line) || (!owner && /^\s*<hr\s*\/?>\s*$/i.test(line))) { flush(); out += "<hr>"; }
+      else if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line) || /^\s*<hr\s*\/?>\s*$/i.test(line)) { flush(); out += "<hr>"; }
       else if (depth < 8 && /^\s*>/.test(line)) {
         flush(); const quote: string[] = [line.replace(/^\s*> ?/, "")];
         while (i + 1 < lines.length && /^\s*>/.test(lines[i + 1])) quote.push(lines[++i].replace(/^\s*> ?/, ""));
@@ -510,13 +492,13 @@ const shownWords = (cell: string): string => cell.replace(/!?\[([^\]]*)\]\([^)]*
 
 export const toggleStates = new Map<string, boolean>();
 
-function blockHTML(block: MessageBlock, query: string, urls: Set<string>, streaming = false, files?: KnownFiles, depth = 0): string {
-  const draw = (inner: MessageBlock): string => blockHTML(inner, query, urls, streaming, files, depth + 1);
-  if (block.type === "text") return textHTML(block.source, query, urls, 0, files);
+function blockHTML(block: MessageBlock, query: string, urls: Set<string>, streaming = false, files?: KnownFiles, depth = 0, owner?: OwnerWords): string {
+  const draw = (inner: MessageBlock): string => blockHTML(inner, query, urls, streaming, files, depth + 1, owner);
+  if (block.type === "text") return textHTML(block.source, query, urls, 0, files, owner);
   if (block.type === "html") {
     const { name, inner } = block.element;
     if (name === "hr") return "<hr>";
-    if (inlineHtmlName(name)) return `<p>${inline(block.source, query, true, urls, 0, [], files)}</p>`;
+    if (inlineHtmlName(name)) return `<p>${inline(block.source, query, true, urls, 0, [], files, owner)}</p>`;
     if (depth >= 24 || name === "table") return `<p>${highlightHTML(block.source, query)}</p>`;
     if (name === "ul" || name === "ol") {
       const items = htmlChildren(inner, ["li"]);
@@ -525,7 +507,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
     }
     const children = parseMessageBlocks(inner, streaming);
     if (name === "p" || /^h[1-6]$/.test(name)) {
-      const words = (text: string): string => `<${name}>${inline(text.trim().replace(/\s*\n\s*/g, " "), query, true, urls, 0, [], files)}</${name}>`;
+      const words = (text: string): string => `<${name}>${inline(text.trim().replace(/\s*\n\s*/g, " "), query, true, urls, 0, [], files, owner)}</${name}>`;
       if (!children.length) return words(inner);
       return children.map(child => child.type === "text" ? words(child.source) : draw(child)).join("");
     }
@@ -534,7 +516,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
   if (block.type === "table") {
     const short = block.align.map((_, i) => [block.headers, ...block.rows].every(row => [...shownWords(row[i] ?? "")].length <= SHORT_CELL));
     const cell = (source: string, tag: "th" | "td", i: number): string => {
-      const words = (text: string): string => inline(text, query, true, urls, 0, [], files);
+      const words = (text: string): string => inline(text, query, true, urls, 0, [], files, owner);
       const content = block.htmlRows && depth < 24
         ? parseMessageBlocks(source, streaming).map(inner => inner.type === "text" ? words(inner.source) : draw(inner)).join("")
         : words(source);
@@ -550,7 +532,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
     const found = !!query && block.source.toLocaleLowerCase().includes(query.toLocaleLowerCase());
     const body = parseMessageBlocks(block.body, streaming).map(inner => inner.type === "text" || inner.type === "html"
       ? `<div class="message-text">${draw(inner)}</div>` : draw(inner)).join("");
-    return `<details class="rich-block message-details" data-source="${esc(block.source)}"${(toggleStates.get(block.source) ?? (block.open || !block.complete || found)) ? " open" : ""}><summary>${inline(block.summary, query, true, urls, 0, [], files)}</summary><div class="details-body">${body}</div></details>`;
+    return `<details class="rich-block message-details" data-source="${esc(block.source)}"${(toggleStates.get(block.source) ?? (block.open || !block.complete || found)) ? " open" : ""}><summary>${inline(block.summary, query, true, urls, 0, [], files, owner)}</summary><div class="details-body">${body}</div></details>`;
   }
   if (block.type === "image") return `<section class="rich-block message-image" data-image-url="${esc(block.url)}"><header class="rich-head"><span>${esc(block.alt || t("chat.image"))}</span><span>${esc(new URL(block.url).host)}</span></header><div class="rich-image-body"><button type="button" class="btn sm" data-rich-act="load-image">${esc(t("chat.loadImage"))}</button></div></section>`;
   const diagram = block.type === "diagram";
@@ -566,26 +548,8 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
 export const messageHTML = (text: string, query = "", markdown = false, mentions: readonly MentionTarget[] = [], files?: KnownFiles): string => markdown
   ? parseMessageBlocks(composioText(text)).map(block => blockHTML(block, query, new Set(), false, files)).join("") : inline(text, query, false, new Set(), 0, mentions);
 
-function ownerBlockHTML(block: MessageBlock, query: string, owner: OwnerWords): string {
-  switch (block.type) {
-    case "html": return `<p>${highlightHTML(block.source, query)}</p>`;
-    case "text": return textHTML(block.source, query, new Set(), 0, undefined, owner);
-    case "code": case "diagram": return `<pre class="owner-code"${block.language ? ` data-language="${esc(block.language)}"` : ""}><code>${highlightHTML(block.source, query)}</code></pre>`;
-    case "image": return `<p>${highlightHTML(block.source, query)}</p>`;
-    case "table": {
-      const cells = (row: string[], tag: string): string => row.map((cell, i) => `<${tag} class="align-${block.align[i]}">${inline(cell, query, true, new Set(), 0, [], undefined, owner)}</${tag}>`).join("");
-      return `<div class="owner-table"><table><thead><tr>${cells(block.headers, "th")}</tr></thead><tbody>${block.rows.map(row => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table></div>`;
-    }
-    case "details": {
-      const found = !!query && block.source.toLocaleLowerCase().includes(query.toLocaleLowerCase());
-      return `<details class="owner-details" data-source="${esc(block.source)}"${(toggleStates.get(block.source) ?? (block.open || found)) ? " open" : ""}><summary>${inline(block.summary, query, true, new Set(), 0, [], undefined, owner)}</summary><div class="details-body">${parseMessageBlocks(block.body, false, true).map(inner => ownerBlockHTML(inner, query, owner)).join("")}</div></details>`;
-    }
-  }
-}
-
-export function ownerMessageHTML(text: string, query: string, mentions: readonly MentionTarget[], skills?: ReadonlyMap<string, number>, chips = false): string {
-  const owner: OwnerWords = { mentions, skills, chips };
-  return parseMessageBlocks(text, false, true).map(block => ownerBlockHTML(block, query, owner)).join("");
+export function ownerMessageHTML(text: string, query: string, mentions: readonly MentionTarget[], skills?: ReadonlyMap<string, number>): string {
+  return parseMessageBlocks(text).map(block => blockHTML(block, query, new Set(), false, undefined, 0, { mentions, skills })).join("");
 }
 
 const finished = new Map<string, string>();

@@ -74,6 +74,7 @@ async def test_background_approved_call_survives_restart(make_rig, conn, plugins
     restarted.client.replies = [report("The note was saved.")]
     restarted.service.start()
     assert restarted.task(task_id).state == "queued"
+    assert restarted.conn.execute("SELECT COUNT(*) FROM worker_tasks WHERE rerun_of=?", (task_id,)).fetchone()[0] == 0
     await restarted.wait_for_reports()
     assert committed == [{"text": "sample"}]
     assert "Saved the note." in restarted.client.chat_calls[-1]["messages"][-1]["content"]
@@ -190,7 +191,7 @@ async def test_a_call_left_in_progress_by_a_crash_is_cut_off_when_the_core_start
     second = make_rig()
     assert [s.outcome for s in second.steps(task_id)] == ["cancelled"]
     second.client.replies = [report("Redone.")]
-    await second.rpc.call("worker.rerun", {"task_id": task_id})
+    second.service.start()
     await second.wait_for_reports()
     user = second.client.chat_calls[-1]["messages"][1]["content"]
     assert "Gmail / send_email: cut off, may have run" in user
@@ -237,7 +238,7 @@ async def test_builtin_effect_cut_by_restart_leaves_a_cut_off_step(conn, plugins
     assert [(step.tool, step.outcome, step.reason) for step in restarted.steps(first.task_id)
             if step.kind == "tool"] == [(name, "cancelled", "cancelled")]
     restarted.client.replies = [report("Checked the calendar.")]
-    await restarted.rpc.call("worker.rerun", {"task_id": first.task_id})
+    restarted.service.start()
     await restarted.wait_for_reports()
     prompt = restarted.client.chat_calls[-1]["messages"][1]["content"]
     assert f"Raphael / {name}: cut off, may have run" in prompt

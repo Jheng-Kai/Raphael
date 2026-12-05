@@ -419,13 +419,14 @@ test("inline HTML in a reply: code, inline or fenced, keeps a tag as its text", 
   expect(el.querySelectorAll("br, strong")).toHaveLength(0);
 });
 
-test("inline HTML in a reply: the owner's own words show a tag as written, except the composer's underline", () => {
+test("inline HTML in the owner's own bubble is drawn as a reply draws it", () => {
+  const text = "a<br>b <b>c</b> <u>d</u> &amp;";
   const el = document.createElement("div");
-  el.innerHTML = ownerMessageHTML("a<br>b <b>c</b> <u>d</u> &amp;", "", []);
-  expect(el.querySelectorAll("br, strong")).toHaveLength(0);
-  expect(el.querySelector("u")?.textContent).toBe("d");
-  expect(el.textContent).toContain("a<br>b <b>c</b>");
-  expect(el.textContent).toContain("&amp;");
+  el.innerHTML = ownerMessageHTML(text, "", []);
+  expect(el.innerHTML).toBe(messageHTML(text, "", true));
+  expect(el.querySelector("br")).not.toBeNull();
+  expect([el.querySelector("strong")?.textContent, el.querySelector("u")?.textContent]).toEqual(["c", "d"]);
+  expect(el.textContent).toBe("ab c d &");
 });
 
 test("a reply shows an HTML entity as its character, in words, cells and labels, but not in code", () => {

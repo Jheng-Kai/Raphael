@@ -6807,11 +6807,11 @@ export function checkRendered(name, context = {}) {
         const strong = words.querySelector('strong'), em = words.querySelector('em'), del = words.querySelector('del'), code = words.querySelector('code'), link = words.querySelector('a.message-link');
         require(strong?.textContent === "粗體" && Number(style(strong).fontWeight) > Number(style(words).fontWeight) && em?.textContent === "斜體" && style(em).fontStyle === 'italic', `bold and italic: ${style(strong).fontWeight} against ${style(words).fontWeight}, ${style(em).fontStyle}`);
         require(del?.textContent === "刪除線" && style(del).textDecorationLine.includes('line-through') && code?.textContent === "程式碼", "strike and code");
-        require(link?.textContent === "https://example.com/docs" && [strong, em, del, code, link].every(node => style(node).color === own), "the link and every mark wear the bubble's words colour");
-        const cells = [...table.querySelectorAll('.owner-table th, .owner-table td')];
-        require(cells.length === 6 && cells.every(cell => style(cell).color === own && style(cell).borderTopStyle === 'solid') && box(table.querySelector('table')).right <= box(table).right - parseFloat(style(table).paddingRight) + 1, "the table's six cells, ruled, inside the bubble");
-        const details = toggle.querySelector('details.owner-details');
-        require(details?.open && details.querySelector('summary')?.textContent === "點開看細節" && visible(details.querySelector('.details-body')) && details.querySelector('.details-body').textContent.includes("收起來的內容"), "the open toggle with its title and what is under it");
+        require(link?.dataset.url === "https://example.com/docs" && link.classList.contains("link-chip") && [strong, em, del, code, link].every(node => style(node).color === own), "the link is a reply's chip, and it and every mark wear the bubble's words colour");
+        const card = table.querySelector('.message-text > .message-table:only-child'), cells = [...table.querySelectorAll('.message-table th, .message-table td')];
+        require(card && cells.length === 6 && card.querySelector('[data-rich-act="copy-table"]') && box(card).right <= box(table).right - parseFloat(style(table).paddingRight) + 1, "the table is a reply's card with its six cells and its copy button, inside the bubble");
+        const details = toggle.querySelector('details.message-details');
+        require(details && !details.open && visible(details.querySelector('summary')) && details.querySelector('summary')?.textContent === "點開看細節" && details.querySelector('.details-body').textContent.includes("收起來的內容"), "the toggle with its title, closed as a reply's is, holding what is under it");
         const hr = math.querySelector('hr');
         require(visible(math.querySelector('.math-display .katex')) && style(math.querySelector('.katex')).color === own && math.querySelector('p')?.textContent === "結尾", "the display equation in the bubble's colour and the last words");
         require(visible(hr) && style(hr).color === own && style(hr).borderTopWidth === '1px' && box(hr).width >= box(math.querySelector('.katex')).width - 1, `the divider wears the bubble's words colour across the words: ${style(hr).borderTopColor} (${style(hr).color} / ${own})`);
@@ -6823,7 +6823,7 @@ export function checkRendered(name, context = {}) {
         require(style(boxes[1]).backgroundColor === own && !boxes[0].checked && style(boxes[0]).backgroundColor === 'rgba(0, 0, 0, 0)', "the done task's box is filled, the open one is empty");
         require(boxes.every(input => Math.abs(box(input).width - size(input.closest('li'))) <= 2 && box(input).left >= box(tasks).left + parseFloat(style(tasks).paddingLeft) - 1), "each box is the size of the words, inside the bubble");
         require(style(tasks.querySelector('li:not(.message-task)')).listStyleType === 'disc', "the plain item keeps its bullet");
-        require(quote.querySelector('.message-text > blockquote:first-child') && code.querySelector('.message-text > .owner-code:only-child'), "a bubble that starts with a quote, and one of only code");
+        require(quote.querySelector('.message-text > blockquote:first-child') && code.querySelector('.message-text > .message-code:only-child'), "a bubble that starts with a quote, and one of only a reply's code card");
       }
       return { check: name, measures };
     }
