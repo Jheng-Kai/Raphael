@@ -10,6 +10,6 @@ const mock = {
     children: 'import { installMock } from "/scripts/look/mock-ipc.js"; import fixture from "/scripts/look/fixture.json"; installMock(fixture);',
   }],
 };
-const server = await createServer({ configFile: false, root: app, plugins: [mock], server: { host: "0.0.0.0", port, strictPort: true, hmr: false } });
+const server = await createServer({ configFile: false, root: app, plugins: [mock], server: { host: "127.0.0.1", port, strictPort: true, hmr: false } });
 await server.listen();
 server.printUrls();

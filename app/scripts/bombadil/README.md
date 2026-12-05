@@ -9,6 +9,8 @@ and drags the sidebar edges and the member list at random, and checks after ever
   within 3 seconds.
 - `draggingAnEdgeOrAMemberLeavesTheConversationStill`: dragging an edge or a member keeps the same conversation
   open, and a member drag leaves a conversation scrolled up where it was.
+- `theAppOpensAConversation`: the window shows an open conversation within 15 seconds of the start, so a page that
+  failed to load is a violation instead of a quiet run.
 - No uncaught exception or unhandled promise rejection.
 
 ## Run
@@ -19,7 +21,9 @@ and drags the sidebar edges and the member list at random, and checks after ever
    node scripts/bombadil/serve.mjs
    ```
 
-   It listens on port 5199 on every interface (`BOMBADIL_PORT` changes the port).
+   It listens on `127.0.0.1:5199` (`BOMBADIL_PORT` changes the port). The page must be opened as `localhost`:
+   Chrome treats only `localhost` as a secure context, and the app needs secure-context APIs such as
+   `crypto.randomUUID`.
 
 2. Run Bombadil (macOS or Linux binary, version 0.8.1) from `app/`:
 
@@ -27,12 +31,14 @@ and drags the sidebar edges and the member list at random, and checks after ever
    bombadil browser test http://localhost:5199 scripts/bombadil/spec.ts --time-limit=10m --output-path bombadil-trace
    ```
 
-   Or with Docker, where the host is `host.docker.internal`:
+   Or with Docker on the host network, so that `localhost` inside the container is this machine (Docker Desktop's
+   host networking, under Settings > Resources > Network):
 
    ```sh
-   docker run --rm -v "$PWD:/work" -w /work antithesishq/bombadil:0.8.1 browser test --headless http://host.docker.internal:5199 scripts/bombadil/spec.ts --time-limit=10m --output-path bombadil-trace
+   docker run --rm --network host -v "$PWD:/work" -w /work antithesishq/bombadil:0.8.1 browser test --headless --no-sandbox http://localhost:5199 scripts/bombadil/spec.ts --time-limit=10m --output-path bombadil-trace
    ```
 
 3. A violation is printed as an error. `bombadil browser inspect bombadil-trace` shows each step with its
-   screenshot; `bombadil browser test --reproduce=bombadil-trace http://localhost:5199 scripts/bombadil/spec.ts`
-   replays it.
+   screenshot (in Docker: add `--network host` and `--no-open`, then open `http://localhost:1073`);
+   `bombadil trace bombadil-trace --screenshots <folder>` writes the screenshots out;
+   `bombadil browser test --reproduce bombadil-trace http://localhost:5199 scripts/bombadil/spec.ts` replays it.

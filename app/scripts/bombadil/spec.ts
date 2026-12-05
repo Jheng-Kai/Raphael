@@ -42,7 +42,7 @@ const draggedFrom = () => {
 
 export const edgeDrags = actions(() => view.current.edges.flatMap((edge) => [-160, -60, 60, 160].map((distance) => {
   const from = middle(edge);
-  return { MouseDrag: { from, to: { x: from.x + distance, y: from.y }, steps: [3, 12] as [number, number], delayMillis: [0, 30] as [number, number] } };
+  return { MouseDrag: { from, to: { x: Math.max(0, from.x + distance), y: from.y }, steps: [3, 12] as [number, number], delayMillis: [0, 30] as [number, number] } };
 })));
 
 export const memberDrags = actions(() => {
@@ -55,6 +55,8 @@ export const viewports = weighted([
   [3, { SetViewport: { width: [960, 1600], height: [600, 1000] } }],
   [1, { SetViewport: { width: [640, 959], height: [480, 720] } }],
 ]);
+
+export const theAppOpensAConversation = eventually(() => view.current.member !== null).within(15, "seconds");
 
 export const latestMessageStaysAtBottom = always(() => {
   const before = view.current;
