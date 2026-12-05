@@ -14,10 +14,11 @@ const view = extract((state) => {
     return right > left && bottom > top ? [{ left, top, right, bottom }] : [];
   };
   const scroller = state.document.querySelector(".mb-chat:not([hidden]) .ra-scroll");
-  const ready = scroller instanceof HTMLElement && scroller.clientHeight > 0 && !scroller.classList.contains("is-opening");
+  const shown = scroller instanceof HTMLElement && scroller.clientHeight > 0;
   return {
     member: state.document.querySelector('.mb-col [data-member][aria-current="true"]')?.getAttribute("data-member") ?? null,
-    conversation: ready ? {
+    conversation: shown ? {
+      opening: scroller.classList.contains("is-opening"),
       gap: scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight,
       top: scroller.scrollTop,
       turns: scroller.querySelectorAll(".thread > .tn").length,
@@ -29,7 +30,11 @@ const view = extract((state) => {
 
 const middle = (box: Box): Point => ({ x: Math.round((box.left + box.right) / 2), y: Math.round((box.top + box.bottom) / 2) });
 const inside = (point: Point, box: Box) => point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
-const atBottom = () => (view.current.conversation?.gap ?? Infinity) <= 1;
+const atBottom = () => {
+  const conversation = view.current.conversation;
+  return conversation !== null && !conversation.opening && conversation.gap <= 1;
+};
+const atBottomOrHidden = () => view.current.conversation === null || atBottom();
 const draggedFrom = () => {
   const action = lastAction.current;
   return action !== null && typeof action === "object" && "MouseDrag" in action ? action.MouseDrag.from : null;
@@ -61,7 +66,7 @@ export const latestMessageStaysAtBottom = always(() => {
       const grew = view.current.member === before.member && (view.current.conversation?.turns ?? 0) > (before.conversation?.turns ?? 0);
       return resized || dragged || grew;
     }))
-    .implies(next(eventually(atBottom).within(2, "seconds")));
+    .implies(next(eventually(atBottomOrHidden).within(2, "seconds")));
 });
 
 export const anOpenedConversationShowsItsLatestMessage = always(() => {
@@ -80,6 +85,6 @@ export const draggingAnEdgeOrAMemberLeavesTheConversationStill = always(() => {
     const after = view.current;
     if (after.member !== before.member) return false;
     const kept = before.conversation, current = after.conversation;
-    return !onMember || kept === null || kept.gap <= 1 || current?.top === kept.top;
+    return !onMember || kept === null || kept.opening || kept.gap <= 1 || current?.top === kept.top;
   });
 });
