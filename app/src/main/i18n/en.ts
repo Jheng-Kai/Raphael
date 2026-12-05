@@ -605,7 +605,6 @@ export const en = {
   "providers.officialNote": "Paste the key the provider gives you. You pay for what you use.",
   "providers.gatewayNote": "One key for models from many makers. You pay for what you use.",
   "providers.localNote": "Runs on this computer for free, after you download a model.",
-  "providers.forCleanup": "Text tidying can use the ChatGPT plan, an API key or a model on this computer. Programs such as Claude Code and Codex start anew each time, too slow for it.",
   "providers.forStt": "Only the services below turn speech into text; no subscription does. You can also download a model on this computer, free, from the speech to text choice.",
   "providers.forImage": "Drawing can use the Codex subscription or an API key of the services below.",
   "providers.forVideo": "Only the services below make videos for now, with their API key.",

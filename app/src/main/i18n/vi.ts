@@ -900,7 +900,6 @@ export const vi = {
   "providers.officialNote": "Dán khóa nhà cung cấp cấp cho bạn. Dùng bao nhiêu trả bấy nhiêu.",
   "providers.gatewayNote": "Một khóa dùng được mô hình của nhiều hãng. Dùng bao nhiêu trả bấy nhiêu.",
   "providers.localNote": "Chạy miễn phí trên máy này sau khi tải mô hình về.",
-  "providers.forCleanup": "Chỉnh văn bản có thể dùng gói ChatGPT, khóa API hoặc mô hình trên máy này. Các chương trình như Claude Code, Codex phải khởi động lại mỗi lần nên quá chậm.",
   "providers.forStt": "Chỉ các dịch vụ bên dưới chuyển giọng nói thành văn bản, gói đăng ký thì không. Bạn cũng có thể tải mô hình trên máy miễn phí từ menu chuyển giọng nói.",
   "providers.forImage": "Vẽ hình có thể dùng gói Codex hoặc khóa API của các dịch vụ bên dưới.",
   "providers.forVideo": "Hiện chỉ các dịch vụ bên dưới làm được video, dùng khóa API của họ.",

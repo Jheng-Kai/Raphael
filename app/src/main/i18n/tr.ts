@@ -900,7 +900,6 @@ export const tr = {
   "providers.officialNote": "Sağlayıcının verdiği anahtarı yapıştırın. Kullandığınız kadar ödersiniz.",
   "providers.gatewayNote": "Birçok üreticinin modelleri için tek anahtar. Kullandığınız kadar ödersiniz.",
   "providers.localNote": "Bir model indirdikten sonra bu bilgisayarda ücretsiz çalışır.",
-  "providers.forCleanup": "Metni düzenlemek için ChatGPT planı, bir API anahtarı veya yerel bir model kullanılabilir. Claude Code ve Codex her seferinde yeniden başlar, bunun için fazla yavaştır.",
   "providers.forStt": "Konuşmayı metne yalnızca aşağıdaki hizmetler çevirir; hiçbir abonelik bunu yapmaz. Konuşmadan metne seçiminden ücretsiz yerel bir model de indirebilirsiniz.",
   "providers.forImage": "Çizim için Codex aboneliği veya aşağıdaki hizmetlerin bir API anahtarı kullanılabilir.",
   "providers.forVideo": "Şimdilik yalnızca aşağıdaki hizmetler, kendi API anahtarlarıyla video yapar.",
