@@ -13,7 +13,7 @@ import { linkedText } from "./message-content";
 import { STORE_GROUPS, popularApp, popularRank, storeGroup, storeMatches, storeNameRank, storeNear } from "./store-finder";
 import type { MessageKey } from "./i18n/zh-TW";
 import { serviceIconOf } from "./service-icons";
-import { entryIcon } from "./service-mark";
+import { entryIcon, iconHTML } from "./service-mark";
 export { entryIcon, iconHTML } from "./service-mark";
 import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, NewConnection, StoreService, Words } from "./types";
 import { type Choice, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, row, sel, st, tg, toaster } from "./ui";
@@ -364,8 +364,7 @@ function uniqueComposio(v: ConnectionsView): StoreService[] {
   });
 }
 
-export const COMPOSIO_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h6v10H4zM14 7h6v10h-6zM10 10h4m-4 4h4"/></svg>`;
-const composioMark = (): string => `<span class="cs-icon md cs-composio-mark" aria-hidden="true">${COMPOSIO_SVG}</span>`;
+export const composioMark = (): string => iconHTML("Composio", "composio", "md");
 
 const findsComposio = (search: string): boolean => {
   const query = search.normalize("NFKC").trim().toLowerCase();

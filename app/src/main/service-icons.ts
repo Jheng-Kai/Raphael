@@ -4,7 +4,7 @@ import { esc } from "./ui";
 
 export const LOGO_IDS = [
   "monday", "jam", "fireflies", "close", "attio", "granola", "klaviyo", "apify", "jotform", "context7", "deepwiki", "mobbin", "mslearn", "aws",
-  "huggingface", "exa", "tavily", "jina", "firecrawl",
+  "huggingface", "exa", "tavily", "jina", "firecrawl", "composio",
   "openai", "azure", "litellm", "portkey", "nebius", "bifrost", "groq", "anthropic", "googlegemini", "googlecloud",
   "ollama", "vercel", "lmstudio", "deepseek", "mistral",
   "xai", "fireworks", "novita", "deepinfra", "together", "perplexity", "cerebras", "sambanova", "hyperbolic", "nvidia",

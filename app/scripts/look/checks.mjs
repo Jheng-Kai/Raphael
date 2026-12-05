@@ -11412,7 +11412,7 @@ export function checkRendered(name, context = {}) {
     const where = box => `${Math.round(box.top)}-${Math.round(box.bottom)} in ${Math.round(room.top)}-${Math.round(room.bottom)}`;
     const frame = row.getBoundingClientRect();
     require(inside(frame), `the whole row is inside the dialog's visible part (${where(frame)})`);
-    const sentence = row.querySelector(':scope > span:not(.cs-composio-mark)'), button = row.querySelector('[data-conn="configure-composio"]');
+    const sentence = row.querySelector(':scope > span:not(.mono)'), button = row.querySelector('[data-conn="configure-composio"]');
     require(sentence && sentence.textContent.trim() && visible(button) && inside(button.getBoundingClientRect()), "the sentence and its button are inside it");
     const range = document.createRange();
     range.selectNodeContents(sentence);
