@@ -509,6 +509,7 @@
     "raphael/core/connection_tools": {"scenario_ids": ["S21.management.connection_tools"], "expected_assertions": ["production_state", "primary_only"]},
     "raphael/core/connection_disconnect": {"scenario_ids": ["S21.management.connection_disconnect"], "expected_assertions": ["production_state", "primary_only"]},
     "raphael/core/connection_refresh": {"scenario_ids": ["S21.management.connection_refresh"], "expected_assertions": ["production_state", "primary_only"]},
+    "raphael/core/connection_set_icon": {"scenario_ids": ["S21.management.connection_set_icon"], "expected_assertions": ["production_state", "primary_only"]},
     "raphael/core/connector_update": {"scenario_ids": ["S21.management.connector_update"], "expected_assertions": ["production_state", "primary_only"]},
     "raphael/core/connector_disconnect": {"scenario_ids": ["S21.management.connector_disconnect"], "expected_assertions": ["production_state", "primary_only"]},
     "raphael/core/dictation_delete": {"scenario_ids": ["S21.management.dictation_delete"], "expected_assertions": ["production_state", "primary_only"]},
