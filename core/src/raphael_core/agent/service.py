@@ -175,10 +175,11 @@ from .team import (
     handoff_refused,
     names_raphael,
     native_skills_for,
-    roster_prompt,
+    roster_prompt_async,
     skills_text,
     team_tool,
     team_tools_for,
+    team_tools_for_async,
 )
 from .tools import ToolResult, Tools
 
@@ -1943,10 +1944,12 @@ class AgentService:
             route = "chat"
         if route == "unclear" and ask.attachments:
             route = "chat"
-        if self._about_the_team(ask) and (
+        may_offer_team = (
             route in ("unclear", "chat", "discuss")
             or (route == "command" and COMMANDS.get(decision.command) is None)
-        ):
+        )
+        team_tools = await self._team_tools(ask) if may_offer_team or route == "answer" else []
+        if may_offer_team and team_tools:
             route = "answer"
         if route == "command":
             return await self._command(ask, decision, settings, ledger)
@@ -1954,7 +1957,7 @@ class AgentService:
             self._record(ask, "answer", "", "", "running", None, ledger)
             return await self._narrated(ask, settings, ledger)
         if route == "answer":
-            return await self._answer_with_tools(ask, decision, settings, ledger, self._offer(ask))
+            return await self._answer_with_tools(ask, decision, settings, ledger, self._offer(ask, team_tools))
         if route == "operate":
             return await self._operate(ask, settings, ledger)
         if route == "delegate":
@@ -1996,7 +1999,8 @@ class AgentService:
                 memory_snapshot=memory,
                 looked_up=looked_up,
                 speaker=ask.speaker,
-                roster=roster_prompt(self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model)), owner=self._owner_context(ask.speaker.id),
+                roster=await roster_prompt_async(self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model)),
+                owner=self._owner_context(ask.speaker.id),
                 reasoning_effort=self._effort(settings),
                 recall=self._recall(ask, context), source=ask.source, messaging=self._messaging_context(ask.speaker.id),
                 viewing=viewing_text(ask.viewing), skipped_cards=skipped_cards_text(ask.skipped_cards),
@@ -2533,7 +2537,7 @@ class AgentService:
             if native:
                 system += permission
             standing = [] if native else [
-                roster_prompt(self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model)).strip(),
+                (await roster_prompt_async(self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model))).strip(),
                 memory_files(memory) if memory is not None else "", permission.strip()]
             from ..management import tools_for_request
             management_tools = tools_for_request(ask.text, member_named=bool(
@@ -2597,7 +2601,7 @@ class AgentService:
                 if self._carries_setup(ask):
                     user += SETUP_AFTER_CONNECT
             if brain_ref(settings.model):
-                native_sections["Team"] = roster_prompt(self._team, ask.speaker, self._chat_language(ask), native_skills=True)
+                native_sections["Team"] = await roster_prompt_async(self._team, ask.speaker, self._chat_language(ask), native_skills=True)
                 native_sections["Memory"] = str(memory) if memory is not None else "No memory files."
             earlier = self._earlier_files(context.turns, ask)
             ask.attachment_indexes = (*[a.stored_id for a in ask.attachments], *[f["id"] for f in earlier])
@@ -3130,7 +3134,8 @@ class AgentService:
         from .owner_questions import ASK_OWNER, question_input
         from .persona import greeting_prompt
         system = greeting_prompt(ask.speaker, ask.language)
-        system += self._owner_context(ask.speaker.id) + roster_prompt(self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model))
+        system += self._owner_context(ask.speaker.id) + await roster_prompt_async(
+            self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model))
         if self._memory is not None:
             snapshot = await self._memory.snapshot_async(ask.speaker.id)
             memory = "\n".join(text for text in (snapshot.shared, snapshot.own) if text)
@@ -3539,8 +3544,8 @@ class AgentService:
             logger.warning("Could not read the conversation so far: %s", type(exc).__name__)
             return []
 
-    def _offer(self, ask: _Ask | None = None) -> Offer | None:
-        speaker = (self._speaker(0) or RAPHAEL) if ask is None else ask.speaker
+    def _offer(self, ask: _Ask, team_tools: list[str]) -> Offer | None:
+        speaker = ask.speaker
         tools = []
         if self._plugins is not None:
             try:
@@ -3548,24 +3553,20 @@ class AgentService:
                 tools = [tool for tool in offered(speaker.id) if speaker.uses_plugin(tool.key)]
             except Exception as exc:
                 logger.warning("Could not list the plugins' tools: %s", type(exc).__name__)
-        if ask is not None:
-            tools += [team_tool(name) for name in self._team_tools(ask)]
+        tools += [team_tool(name) for name in team_tools]
         return make_offer(tools) if tools else None
 
     @staticmethod
     def _owner_screen(ask: _Ask) -> bool:
         return reaches_owner_screen(source=ask.source, quick=ask.quick, nested=ask.nested)
 
-    def _team_tools(self, ask: _Ask) -> list[str]:
+    async def _team_tools(self, ask: _Ask) -> list[str]:
         try:
-            tools = team_tools_for(self._team, ask.speaker, ask.text)
+            tools = await team_tools_for_async(self._team, ask.speaker, ask.text)
             return [name for name in tools if name not in (CREATE_MEMBER, "room_meeting") or self._management_chat(ask)]
         except sqlite3.Error as exc:
             logger.warning("Could not read the members: %s", type(exc).__name__)
             return []
-
-    def _about_the_team(self, ask: _Ask) -> bool:
-        return bool(self._team_tools(ask))
 
     async def _pick_tools(
         self, ask: _Ask, settings: _Settings, ledger: Ledger, offer: Offer | None
@@ -5082,7 +5083,7 @@ class AgentService:
         if name in ("skills_list", "skill_manage"):
             try:
                 if name == "skills_list":
-                    load = getattr(team.capabilities, "detailed_skills", None)
+                    load = getattr(team.capabilities, "turn_skills", None) or getattr(team.capabilities, "detailed_skills", None)
                     skills = await load(speaker.id) if load else team.capabilities.skills(speaker.id)
                     return ToolResult(name, True, {"skills": skills}, untrusted=True)
                 skill = team.learn_skill(speaker.id, dict(arguments), source_turn_id)
