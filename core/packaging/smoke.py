@@ -355,6 +355,18 @@ def smoke_the_voice_decoder(executable: Path) -> dict:
     return {"passed": True, "elapsed_seconds": round(time.monotonic() - began, 2)}
 
 
+def smoke_the_guest_programs(executable: Path) -> dict:
+    began = time.monotonic()
+    result = subprocess.run(
+        [str(executable), "--check-guest-programs"], cwd=executable.parent, capture_output=True,
+        text=True, encoding="utf-8", errors="replace", timeout=60,
+    )
+    require(result.returncode == 0 and "guest programs ok" in result.stdout,
+            f"The programs the core runs inside a computer are not readable in the build (exit {result.returncode}): "
+            f"{(result.stdout + result.stderr)[-400:]}")
+    return {"passed": True, "elapsed_seconds": round(time.monotonic() - began, 2)}
+
+
 def smoke(executable: Path) -> dict:
     began = time.monotonic()
     report = smoke_without_a_key(executable)
@@ -365,6 +377,7 @@ def smoke(executable: Path) -> dict:
     report["stderr"] = [*report["stderr"], *cleanup["stderr"]]
     report["worker_pass"] = smoke_the_worker(executable)
     report["voice_pass"] = smoke_the_voice_decoder(executable)
+    report["guest_pass"] = smoke_the_guest_programs(executable)
     report["elapsed_seconds"] = round(time.monotonic() - began, 2)
     return report
 

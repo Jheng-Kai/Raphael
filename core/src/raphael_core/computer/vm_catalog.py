@@ -80,6 +80,14 @@ for _policy in SHARED_ARGUMENTS.values():
         _policy.update({"target." + parameter: "refuse" for parameter in ("display_id", "kind", "pid", "window_id")})
 
 
+def shared_parameters(name, schema):
+    policy = SHARED_ARGUMENTS.get(name)
+    if policy is None or not isinstance(schema.get("properties"), dict):
+        return schema
+    return {**schema, "properties": {key: value for key, value in schema["properties"].items()
+                                     if policy.get(key, "refuse") != "refuse"}}
+
+
 def shared_argument_paths(arguments, prefix=""):
     for key, value in arguments.items():
         path = prefix + key

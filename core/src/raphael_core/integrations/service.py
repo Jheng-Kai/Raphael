@@ -891,6 +891,12 @@ class IntegrationsService:
             return self.managed.tier(server.id, tool.name, arguments)
         return self.tier_of(key)
 
+    def refused_for_call(self, key: str, arguments: Mapping[str, Any]) -> str | None:
+        usable = self._usable(key)
+        if usable is None or usable[0].managed_by != "composio" or self.managed is None:
+            return None
+        return self.managed.account_refusal(usable[1].name, arguments)
+
     def repinned_in_apps(self, key: str) -> bool:
         parsed = _parse_key(key)
         server = self._config.get(parsed[0]) if parsed else None

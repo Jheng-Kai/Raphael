@@ -76,7 +76,7 @@ async def test_a_driver_that_lists_something_else_is_still_taken(computer, tmp_p
     await hub._discover(target)
     assert snapshot.refresh_computer(hub, 0) is True
     listed = {item["function"]["name"]: item["function"] for item in snapshot.definitions}
-    assert "future_parameter" in listed["computer__click"]["parameters"]["properties"]
+    assert ("future_parameter" in listed["computer__click"]["parameters"]["properties"]) is not bool(target.container)
     assert "computer__drag" not in listed and "computer__vm_exec" in listed
 
 

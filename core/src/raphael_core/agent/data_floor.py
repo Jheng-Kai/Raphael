@@ -45,6 +45,7 @@ class DataFloor:
         self.conn = conn
         self.environ = os.environ if environ is None else environ
         self.work_file = None
+        self.work_place = None
         if not core_root:
             package = Path(__file__).resolve().parents[1]
             core_root = package.parent.parent if package.parent.name == "src" else package
@@ -131,6 +132,14 @@ class DataFloor:
                         return True
         return bool(_DATABASE.search(path))
 
+    def _own_place(self, candidate, cwd):
+        if self.work_place is None:
+            return False
+        text = self.expand(candidate)
+        if cwd and not os.path.isabs(text):
+            text = os.path.join(self.expand(cwd), text)
+        return self.work_place(text)
+
     def _paths(self, text):
         expanded = self.expand(text)
         yield expanded
@@ -203,7 +212,7 @@ class DataFloor:
         values = list(strings(scanned))
         resolve_root = cache(self.resolved)
         hits = [candidate for value in values for candidate in self._paths(value)
-                if self._protected(candidate, cwd, resolve_root)]
+                if self._protected(candidate, cwd, resolve_root) and not self._own_place(candidate, cwd)]
         if not hits:
             return None
         attachments = [self._attachment(candidate, cwd, resolve_root) for candidate in hits]

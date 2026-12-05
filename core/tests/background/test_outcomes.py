@@ -161,6 +161,18 @@ async def test_cli_empty_final_nudges_same_session_once_without_tools(make_rig, 
     assert rig.client.chat_calls == []
 
 
+@pytest.mark.parametrize("filename", ["raphael_core\\agent\\cli\\turns.py", "/opt/build/src/raphael_core/agent/cli/turns.py"])
+def test_a_trace_names_our_frames_as_a_release_build_and_a_checkout_name_them(filename):
+    from raphael_core.background.outcomes import worker_trace
+    space = {}
+    exec(compile("def convert(value):\n    raise ValueError('private-' + value)\n", filename, "exec"), space)
+    try:
+        space["convert"]("value")
+    except ValueError as error:
+        trace = worker_trace(error)
+    assert trace == "ValueError: agent/cli/turns.py:2"
+
+
 async def test_worker_exception_is_logged_with_our_frames_and_never_its_values(make_rig, monkeypatch, caplog):
     rig = make_rig()
     async def broken(*args):
