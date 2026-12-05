@@ -627,12 +627,12 @@ Enter, the call held), `message-edit-picture` the message opened in its bubble b
 **The actions stand beside the bubble, not the pictures (R-UI-159).** The actions in sight (R-UI-189) stay beside the message bubble and do not change place because of a picture above it.
 Cause: the actions were the message's first column, centred on the whole of picture and bubble (a private conversation, `.owner-content` one grid item) or in row 1, at the pictures (a room's message,
 `filesHTML` and the bubble its own children). Now the message keeps its own layout (R-UI-149) and the actions are anchored to the bubble
-(`agent.css`: `anchor-name` on the bubble, `position-anchor` on `.message-actions`, `right: anchor(left)` plus the usual gap, centred on it, `anchor-scope` per message),
+(`agent.css`: `anchor-name` on the bubble, `position-anchor` on `.message-actions`, `right: anchor(left)` plus the usual gap, against its bottom edge, `anchor-scope` per message),
 out of the grid, with no column gap left behind, so a wider picture never moves them and R-UI-189's measure holds. Two earlier tries (a
 `display: contents` box and a three-column subgrid) left the actions at the picture's left edge or squeezed the bubble.
 A message of pictures only keeps them beside the pictures. `owner-picture-actions` (on `owner-picture-short`, `owner-picture-long`, `owner-pictures-four`, `owner-pictures-twelve`, `owner-pictures-mixed` (with a document), `message-edit-picture`
 and the room's `room-files-words-sent`) draws the same words and actions without a picture in the same column and requires the actions to end where the bubble begins at the same gap, to be within the
-bubble's height and centred on it as without a picture, and not at the pictures' height. `room-files-words-sent` passed in a rendered run at 1120, 720 and 1920 in both themes.
+bubble's height and at the same place on it as without a picture, and not at the pictures' height. `room-files-words-sent` passed in a rendered run at 1120, 720 and 1920 in both themes.
 
 ## Several pictures: a scrolling row in the composer, small squares once sent (R-ATTACH-01, R-ATTACH-02)
 
@@ -1334,7 +1334,8 @@ slime has its share button, holds only that button, hidden for it (R-UI-183; `ra
 Beside a message stand only the actions used most (R-UI-189, `messageActionsHTML` in timeline.ts): a
 reply has Copy and Read aloud (Run again after them when the latest failed), a member's picture 複製圖片,
 a video nothing, the owner's message Copy and, on their last one, 編輯. A reply drawn as several bubbles
-draws each bubble of words on its own `.ans-line` with its actions right beside it: the first holds the reply's
+draws each bubble of words on its own `.ans-line` with its actions right beside it, against its last line (a text bubble's
+actions sit at its bottom edge, so a narrower window that rewraps the words leaves them in place; a picture's stay centred): the first holds the reply's
 row, each later one a `.part-actions` Copy (`replyContentHTML`'s `firstActions` and `partActions`), and Copy cuts
 that bubble from the reply's words (`replyTextParts`); the menu's 複製 copies the whole reply. No react, reply or ⋯ is drawn:
 the ⋯ (`[data-act="more-message"][data-overflow]`) stays in the page, hidden by the overflow list in

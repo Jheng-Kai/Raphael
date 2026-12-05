@@ -504,6 +504,13 @@ describe("only the most used actions stand beside a message; the rest wait in it
     } finally { agent.hide(); stop(); }
   });
 
+  test("a bubble's actions stand against its last line, so a narrower window that rewraps the words leaves them in place, and a picture keeps them centred", () => {
+    const css = readFileSync(join(__dirname, "..", "agent.css"), "utf8");
+    expect(css).toContain(".ans-line { display: flex; align-items: flex-end;");
+    expect(css).toContain(".chat-message > .message-actions { grid-column: 2; grid-row: 1; align-self: end; }");
+    expect(css).toContain(".chat-message:is([data-picture], [data-video]) > .message-actions { align-self: center; }");
+  });
+
   test("each bubble of a reply has its own Copy on its line that copies only that bubble, and the menu's 複製 copies the whole reply", async () => {
     const stop = installContextMenus(document);
     const writeText = vi.fn(async () => {});

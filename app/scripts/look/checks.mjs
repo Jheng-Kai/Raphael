@@ -13465,7 +13465,7 @@ export function checkRendered(name, context = {}) {
       require(a.width > 0 && a.height > 0 && b.height >= a.height, `the actions have a place beside a bubble that is as high (${Math.round(a.height)} and ${Math.round(b.height)} px)`);
       require(a.right <= b.left + .5 && Math.abs((b.left - a.right) - (rb.left - ra.right)) <= 1, `the actions end where the bubble begins, as without a picture (${Math.round(b.left - a.right)} vs ${Math.round(rb.left - ra.right)} px apart)`);
       require(a.top >= b.top - 1 && a.bottom <= b.bottom + 1, `the actions are within the bubble's height (${Math.round(a.top)}-${Math.round(a.bottom)} in ${Math.round(b.top)}-${Math.round(b.bottom)})`);
-      require(Math.abs(((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) - ((ra.top + ra.bottom) / 2 - (rb.top + rb.bottom) / 2)) <= 1.5, 'they are centred on the bubble as without a picture');
+      require(Math.abs(((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) - ((ra.top + ra.bottom) / 2 - (rb.top + rb.bottom) / 2)) <= 1.5, 'they stand at the same place on the bubble as without a picture');
       require(a.top >= f.bottom - 1, `they are not at the pictures' height, nor between the pictures and the bubble (actions from ${Math.round(a.top)}, pictures to ${Math.round(f.bottom)})`);
       return { actions: `${Math.round(a.left)},${Math.round(a.top)}`, bubble: `${Math.round(b.left)},${Math.round(b.top)}`, gap: Math.round(b.left - a.right) };
     });
