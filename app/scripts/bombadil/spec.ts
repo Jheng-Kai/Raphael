@@ -20,15 +20,33 @@ const view = extract((state) => {
   const shown = scroller instanceof HTMLElement && scroller.clientHeight > 0 && !!hit
     && (scroller.contains(hit) || (opening && hit.contains(scroller)));
   const line = shown ? scroller.querySelector(".thread-new")?.getBoundingClientRect() : undefined;
+  const items = shown ? [...scroller.querySelectorAll(".thread > li")].map((item) => item.getBoundingClientRect()) : [];
+  const read = area ? items.findIndex((item) => item.bottom > area.top) : -1;
+  const member = state.document.querySelector('.mb-col [data-member][aria-current="true"]')?.getAttribute("data-member") ?? null;
+  const gap = shown ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight : 0;
+  const lead = shown ? parseFloat(state.window.getComputedStyle(scroller).scrollPaddingTop) || 0 : 0;
+  const replies = shown && area ? [...scroller.querySelectorAll('[data-reply="true"], .au-room-message > .ra')].map((node) => {
+    const turn = node.closest(".tn"), room = turn?.getAttribute("data-room-message");
+    const key = `${turn?.getAttribute("data-id") ?? (room ? `room:${room}` : "")}:${node.closest("[data-seq]")?.getAttribute("data-seq") ?? ""}`;
+    return { key: `${member}|${key}`, turn: `${member}|${key.slice(0, key.lastIndexOf(":") + 1)}`, line: node.getBoundingClientRect().top - area.top - lead };
+  }) : [];
+  const memory = state.window as unknown as { bombadilReplies?: { member: string | null; bottom: boolean; keys: string[]; fresh: string[] } };
+  const last = memory.bombadilReplies, fresh = new Set(last?.fresh ?? []);
+  if (last && last.member === member && last.bottom) for (const reply of replies) if (!last.keys.includes(reply.key)) fresh.add(reply.key);
+  memory.bombadilReplies = { member, bottom: shown && !opening && gap <= 1 && !Number(scroller?.getAttribute("data-window-later")), keys: replies.map((reply) => reply.key), fresh: [...fresh] };
+  const newReplies = replies.filter((reply) => fresh.has(reply.key));
+  const newest = newReplies.find((reply) => reply.turn === newReplies[newReplies.length - 1].turn);
   return {
-    member: state.document.querySelector('.mb-col [data-member][aria-current="true"]')?.getAttribute("data-member") ?? null,
+    member,
     conversation: shown ? {
       box: boxOf(scroller)[0] ?? null,
       opening,
-      gap: scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight,
+      gap,
+      atNewReply: !!newest && Math.abs(newest.line) <= 1,
       top: scroller.scrollTop,
       turns: scroller.querySelectorAll(".thread > .tn").length,
       atUnreadLine: !!line && !!area && Math.abs(line.top - area.top - 24) <= 1,
+      reading: area && read >= 0 ? { turn: read, offset: items[read].top - area.top } : null,
     } : null,
     edges: [".side-edge", ".det-edge"].flatMap((selector) => boxOf(state.document.querySelector(selector))),
     members: [...state.document.querySelectorAll(".mb-col .mb-item")].flatMap(boxOf),
@@ -88,7 +106,7 @@ export const latestMessageStaysAtBottom = always(() => {
       const grew = view.current.member === before.member && (view.current.conversation?.turns ?? 0) > (before.conversation?.turns ?? 0);
       return resized || dragged || grew;
     }))
-    .implies(next(() => atBottomOrHidden() || scrolled()));
+    .implies(next(() => atBottomOrHidden() || scrolled() || view.current.conversation?.atNewReply === true));
 });
 
 const firstSight = (): Formula => now(() => settledInView() ? placed() || scrolled() : next(firstSight()));
@@ -108,7 +126,8 @@ export const draggingAnEdgeOrAMemberLeavesTheConversationStill = always(() => {
     if (!onMember && !before.edges.some((box) => inside(from, box))) return true;
     const after = view.current;
     if (after.member !== before.member) return false;
-    const kept = before.conversation, current = after.conversation;
-    return !onMember || kept === null || kept.opening || kept.gap <= 1 || current?.top === kept.top;
+    const kept = before.conversation, reading = after.conversation?.reading, wasReading = kept?.reading;
+    return !onMember || kept === null || kept.opening || kept.gap <= 1
+      || (!!reading && !!wasReading && reading.turn === wasReading.turn && Math.abs(reading.offset - wasReading.offset) <= 1);
   });
 });

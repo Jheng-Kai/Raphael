@@ -19,10 +19,10 @@ export function mountConversationScroll(scroller: HTMLElement): void {
   scroller.tabIndex = 0;
   let nearBottom = true;
   const observed = typeof IntersectionObserver === 'function';
-  const sync = (): void => {
+  const sync = (announce = observed): void => {
     if (!observed) nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 80;
     button.hidden = scroller.hidden || (!Number(scroller.dataset.windowLater) && nearBottom);
-    if (observed) scroller.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: nearBottom && !Number(scroller.dataset.windowLater) }));
+    if (announce) scroller.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: nearBottom && !Number(scroller.dataset.windowLater) }));
   };
   const position = (): void => {
     button.style.bottom = `${Math.max(12, stage.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom + 12)}px`;
@@ -44,7 +44,7 @@ export function mountConversationScroll(scroller: HTMLElement): void {
   const schedule = (): void => {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; sync(); });
+    requestAnimationFrame(() => { queued = false; sync(observed && !!Number(scroller.dataset.windowLater)); });
   };
   if (!observed) scroller.addEventListener("scroll", schedule, { passive: true });
   new MutationObserver(schedule).observe(scroller, { attributes: true, attributeFilter: ["hidden", "data-window-later"] });

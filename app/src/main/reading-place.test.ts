@@ -67,6 +67,59 @@ test("a wider, shorter thread clamped to its new end before the width is reporte
   scroller.remove();
 });
 
+test("a place the app has just scrolled to stays when the column's width changes before that scroll is reported, by its scroll or by its resize, and nobody is said to hold it", () => {
+  for (const report of ["scroll", "resize"] as const) for (const to of [1e9, 3000]) {
+    let listener: () => void = () => {}, notify: () => void = () => {};
+    const frames: (() => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { notify = callback; } observe() {} disconnect() {} });
+    vi.stubGlobal("requestAnimationFrame", (run: () => void) => { frames.push(run); return frames.length; });
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const view = { width: 800, client: 600, height: 7000, top: 0 };
+    const scroller = document.createElement("div");
+    const added = scroller.addEventListener.bind(scroller);
+    scroller.addEventListener = ((type: string, run: EventListener, options?: AddEventListenerOptions) => { if (type === "scroll") listener = run as () => void; else added(type, run, options); }) as typeof scroller.addEventListener;
+    const holds: string[] = [];
+    scroller.addEventListener("conversation-hold", () => holds.push("hold"));
+    const item = document.createElement("div");
+    item.className = "item";
+    scroller.append(item);
+    Object.defineProperties(scroller, {
+      clientWidth: { configurable: true, get: () => view.width },
+      clientHeight: { configurable: true, get: () => view.client },
+      scrollHeight: { configurable: true, get: () => view.height },
+      scrollTop: { configurable: true, get: () => view.top, set: (value: number) => { view.top = Math.max(0, Math.min(value, view.height - view.client)); } },
+    });
+    scroller.getBoundingClientRect = () => ({ top: 0 } as DOMRect);
+    item.getBoundingClientRect = () => ({ top: 24 - view.top, bottom: 524 - view.top } as DOMRect);
+    document.body.append(scroller);
+    keepReadingPlace(scroller, ".item", 4, false);
+    scroller.scrollTop = to;
+    Object.assign(view, { width: 1100, height: 6800 });
+    view.top = Math.min(view.top, view.height - view.client);
+    if (report === "scroll") listener(); else notify();
+    frame(frames);
+    expect(view.top, `${report} ${to}`).toBe(to === 1e9 ? 6200 : 3000);
+    expect(holds, `${report} ${to}`).toEqual([]);
+    scroller.remove();
+  }
+});
+
+test("a place the app scrolls to between a width change and the change's next frame is not put back", () => {
+  const at = scrollerAt(1200);
+  const item = document.createElement("div");
+  item.className = "item";
+  at.scroller.append(item);
+  item.getBoundingClientRect = () => ({ top: 1180 - at.view.top, bottom: 1700 - at.view.top } as DOMRect);
+  document.body.append(at.scroller);
+  keepReadingPlace(at.scroller, ".item", 4, false);
+  at.view.width = 700; at.notify();
+  expect(at.view.top).toBe(1200);
+  at.scroller.scrollTop = 1e9;
+  frame(at.frames);
+  expect(at.view.top).toBe(3400);
+  at.scroller.remove();
+});
+
 function scrollerAt(top: number): { scroller: HTMLElement; view: { width: number; client: number; height: number; top: number }; notify: () => void; tops: number[]; frames: (() => void)[] } {
   let notify: () => void = () => {};
   const frames: (() => void)[] = [];

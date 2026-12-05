@@ -84,12 +84,24 @@ its wheel to the thread; PageUp, ArrowUp, Home or Shift+Space outside a field; a
 anything; from then on nothing moves the line they read, however near the bottom, until a scroll of theirs ends at the very bottom (2 px, not
 while still going up) or they press the latest button. A thread that cannot scroll up is not let go. Explicit navigation (search, quote,
 unread line, the settings page's way back) keeps its own place as before (`releaseRichScroll`). No timer and no smooth scrolling.
+The end marker's band (`conversation-scroll.ts`) is announced by its observer; a change of window announces only a window that leaves
+later turns out (not at the latest end). An opening returns to the latest window in the same task as it places the view, so repeating the
+observer's last report there (not near its end, from when the owner read higher up or the conversation was hidden) stopped the following
+for a few ms right after the opening had put the view at the bottom. Content that lands in a step of its own (code colored by `message-highlight`, loaded on demand; a
+drawn diagram or its source shown; a picture's bytes or its failure) keeps the place in that same step (`preserveRichScroll(root, change,
+true)`: the place read is taken just before the change when no correction is pending, and kept just after it), not in the next frame:
+Chromium's ResizeObserver did not report the column growing when a code block was colored (about 12 px for eleven lines), so a long
+conversation opened 12 px above its newest message and stayed there, and Bombadil reads the page between frames, where a correction
+still waiting for its frame showed as a moved place. Changes drawn in a render pass keep the one correction per frame.
 
 A new reply is read from its start. A reply that grew past the view used to leave the owner at its last line, scrolling up to find where it
 began. Now `preserveRichScroll` arms the first reply that a draw adds after every reply already there (`[data-reply="true"]`, a room's
 `.au-room-message > .ra`), only while the thread follows and only when the thread already had a turn, so the replies drawn on opening, in an
 older window or already there are never armed. It keeps the reply's turn and the replies that were there before, so a reply that streams
-as one text and ends as paced bubbles is still found, at its first bubble. While the armed reply fits, the stick writes the bottom as
+as one text and ends as paced bubbles is still found, at its first bubble. A reply added in a later turn takes the arming over, so a
+reply that fit and was followed past is not held when a room member's message, a greeting or a report brings a taller one: the
+owner's own send cleared it through `followRichScroll`, but a turn nobody sent for kept the old turn armed and held the view at the
+reply already read. While the armed reply fits, the stick writes the bottom as
 before; once its top would pass the line the scroller's padding keeps (`scroll-padding-top`, the row lead), the stick puts that top there
 and holds it as a place read (`holdAt`), and the reply grows below it. The owner's own scroll up, the latest button, a hold and explicit
 navigation disarm it. No other code writes the bottom when the thread grows: the file chips' redraw, an inline connection card and a room's
@@ -97,7 +109,9 @@ waiting question used to write `scrollTop = scrollHeight` with their own 80 px b
 frame held with the newest reply's top at that line as standing right.
 
 A width change of the thread (the details panel dragged, the window resized) keeps the reading place (`keepReadingPlace` in
-`reading-place.ts`). On a Mac it then scrolls the view two px up and back, in two frames, once the width has stayed the same for
+`reading-place.ts`). Only the browser's clamp to a shorter thread's end counts as the width change's move; any other move since the place
+was last read is the app's own (an opening at the newest message or the new-messages line, the latest button), and it stays, even when
+its scroll is reported after the width changed (R-FOLLOW-02). On a Mac it then scrolls the view two px up and back, in two frames, once the width has stayed the same for
 150 ms: WebKit could leave part of a thread whose place was set while its width changed unpainted, a hard cut over the background
 that only a scroll cleared, seen with the panel dragged wide over its Computer tab. Two px are a whole device pixel at the smallest
 zoom. The scroll is programmatic, not a wheel, so it never lets go of the bottom; it goes up, which never ends a held place, and down

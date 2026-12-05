@@ -168,19 +168,22 @@ interface ScrollTrace { elements: string[] }
 function scrollProbe(): ScrollProbe | undefined {
   return (window as typeof window & { __raphaelConversationProbe?: ScrollProbe }).__raphaelConversationProbe;
 }
-export function preserveRichScroll(root: HTMLElement, change: () => void): void {
+export function preserveRichScroll(root: HTMLElement, change: () => void, now = false): void {
   const state = readingAnchor(root), probe = scrollProbe();
   const trace = probe && { at: performance.now(), phase: probe.phase, elements: [] as string[], coalesced: state.correction, follows: state.follows };
   if (trace) probe!.richScroll.push(trace);
-  const before = state.follows && !state.reply && root.querySelector(".tn") ? replyKeys(root) : null;
+  if (now && !state.follows && !state.correction) selectAnchor(root, state);
+  const before = state.follows && root.querySelector(".tn") ? replyKeys(root) : null;
   change();
   if (before) {
     const old = new Set(before), after = replyKeys(root);
     const last = after.reduce((found, key, at) => old.has(key) ? at : found, -1);
     const key = after.slice(last + 1).find(key => !old.has(key));
-    state.reply = key === undefined ? undefined : { turn: key.slice(0, key.lastIndexOf(":") + 1), old };
+    const turn = key?.slice(0, key.lastIndexOf(":") + 1);
+    if (turn !== undefined && turn !== state.reply?.turn) state.reply = { turn, old };
   }
-  queueRichCorrection(root, state, trace);
+  if (now) keepPlace(root, state, trace);
+  else queueRichCorrection(root, state, trace);
 }
 function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace): void {
   if (state.correction) return;
@@ -189,23 +192,26 @@ function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: Sc
   requestAnimationFrame(() => {
     if (generation !== state.generation) return;
     state.correction = false;
-    if (!root.isConnected) return;
-    if (state.follows) { toLatest(root, state); return; }
-    let anchor = state.node;
-    if (anchor && !anchor.isConnected) {
-      const turns = state.turnId ? root.querySelectorAll<HTMLElement>(`.tn[data-id="${CSS.escape(state.turnId)}"]`)
-        : state.roomId ? root.querySelectorAll<HTMLElement>(`.tn[data-room-message="${CSS.escape(state.roomId)}"]`) : [];
-      anchor = [...turns].flatMap(turn => [...turn.querySelectorAll<HTMLElement>(ANCHOR_CONTENT)])
-        .find(node => (node.dataset.source ?? node.textContent) === state.content);
-    }
-    if (!anchor || state.position === undefined) return;
-    trace?.elements.push(`${state.turnId ?? state.roomId ?? 'content'}:${anchor.tagName.toLowerCase()}.${anchor.className}`);
-    const after = anchor.getBoundingClientRect().top, delta = after - state.position;
-    if (Math.abs(delta) >= 1) root.scrollTop = state.scrollTop + delta;
-    state.scrollTop += delta;
-    state.node = anchor;
-    state.position = after - delta;
+    keepPlace(root, state, trace);
   });
+}
+function keepPlace(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace): void {
+  if (!root.isConnected) return;
+  if (state.follows) { toLatest(root, state); return; }
+  let anchor = state.node;
+  if (anchor && !anchor.isConnected) {
+    const turns = state.turnId ? root.querySelectorAll<HTMLElement>(`.tn[data-id="${CSS.escape(state.turnId)}"]`)
+      : state.roomId ? root.querySelectorAll<HTMLElement>(`.tn[data-room-message="${CSS.escape(state.roomId)}"]`) : [];
+    anchor = [...turns].flatMap(turn => [...turn.querySelectorAll<HTMLElement>(ANCHOR_CONTENT)])
+      .find(node => (node.dataset.source ?? node.textContent) === state.content);
+  }
+  if (!anchor || state.position === undefined) return;
+  trace?.elements.push(`${state.turnId ?? state.roomId ?? 'content'}:${anchor.tagName.toLowerCase()}.${anchor.className}`);
+  const after = anchor.getBoundingClientRect().top, delta = after - state.position;
+  if (Math.abs(delta) >= 1) root.scrollTop = state.scrollTop + delta;
+  state.scrollTop += delta;
+  state.node = anchor;
+  state.position = after - delta;
 }
 
 let renderQueue: Promise<void> = Promise.resolve();
@@ -284,13 +290,13 @@ export function mountRichContent(root: HTMLElement): void {
                 block.dataset.diagramState = "source";
                 delete view.dataset.richAct; view.removeAttribute("tabindex"); view.removeAttribute("role"); view.removeAttribute("aria-label");
               }
-            });
+            }, true);
           }).catch(() => { if (block.isConnected) block.dataset.diagramState = "source"; });
         } else if (language && !block.dataset.query && !states.has(block)) {
           states.set(block, source);
           void import("./message-highlight").then(({ highlight }) => {
             const html = highlight(source, language);
-            if (block.isConnected && html) block.querySelector("code")!.innerHTML = html;
+            if (block.isConnected && html) preserveRichScroll(root, () => { block.querySelector("code")!.innerHTML = html; }, true);
             block.dataset.highlighted = "true";
           }).catch(() => { });
         }
@@ -305,9 +311,9 @@ export function mountRichContent(root: HTMLElement): void {
     const body = card.querySelector<HTMLElement>(".rich-image-body")!;
     const button = document.createElement("button"); button.type = "button"; button.className = "rich-image-open"; button.dataset.richAct = "expand-image";
     button.setAttribute("aria-label", t("chat.expandBlock")); button.append(image);
-    const settle = (): void => { if (card.isConnected) preserveRichScroll(root, () => { image.style.height = ""; }); };
+    const settle = (): void => { if (card.isConnected) preserveRichScroll(root, () => { image.style.height = ""; }, true); };
     image.style.height = "220px"; image.onload = settle;
-    image.onerror = () => { images.delete(card.dataset.imageUrl ?? ""); if (card.isConnected) preserveRichScroll(root, () => { body.textContent = t("chat.imageFailed"); }); };
+    image.onerror = () => { images.delete(card.dataset.imageUrl ?? ""); if (card.isConnected) preserveRichScroll(root, () => { body.textContent = t("chat.imageFailed"); }, true); };
     preserveRichScroll(root, () => body.replaceChildren(button));
     if (image.complete && image.naturalWidth) settle();
   }
@@ -343,7 +349,7 @@ export function mountRichContent(root: HTMLElement): void {
         if (sourceViews.size >= 64) sourceViews.delete(sourceViews.keys().next().value!);
         sourceViews.set(source, show);
         target.setAttribute("aria-expanded", String(show));
-        if (block.dataset.diagramState === "rendered") preserveRichScroll(root, () => { block.querySelector("pre")!.hidden = !show; });
+        if (block.dataset.diagramState === "rendered") preserveRichScroll(root, () => { block.querySelector("pre")!.hidden = !show; }, true);
         break;
       }
       case "load-image": {
