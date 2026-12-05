@@ -522,17 +522,21 @@ class ConfigStore:
         servers = self._load()
         gone = self.get(server_id)
         if gone is not None:
-            icon = self.icon_path(gone) if gone.has_icon else None
+            icon = self.icon_path(gone)
             index = servers.index(gone)
             servers.pop(index)
-            self.save()
-            if icon is not None:
-                try:
-                    icon.unlink(missing_ok=True)
-                except OSError:
-                    servers.insert(index, gone)
-                    self.save()
-                    raise
+            try:
+                self.save()
+            except OSError:
+                servers.insert(index, gone)
+                self._servers = servers
+                raise
+            try:
+                icon.unlink(missing_ok=True)
+            except OSError:
+                servers.insert(index, gone)
+                self.save()
+                raise
         return gone
 
     def icon_path(self, server: ServerConfig) -> Path:
@@ -547,8 +551,6 @@ class ConfigStore:
     def set_icon(self, server: ServerConfig, data: bytes | None) -> None:
         from ..bots.homes import atomic
 
-        if data is None and not server.has_icon:
-            return
         icon = self.icon_path(server)
         if data is not None:
             atomic(icon, data)
@@ -560,7 +562,7 @@ class ConfigStore:
                     server.has_icon = False
                     icon.unlink(missing_ok=True)
                     raise
-        else:
+        elif server.has_icon:
             server.has_icon = False
             try:
                 self.save()
@@ -573,6 +575,8 @@ class ConfigStore:
                 server.has_icon = True
                 self.save()
                 raise
+        else:
+            icon.unlink(missing_ok=True)
 
     def save(self) -> None:
         data = {"version": FORMAT_VERSION, "servers": [_server_to_json(s) for s in self._load()]}

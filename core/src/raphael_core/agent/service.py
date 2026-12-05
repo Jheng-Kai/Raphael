@@ -4268,8 +4268,8 @@ class AgentService:
 
     async def _connection_icon(self, hub, ask, args):
         from ..computer.file_tools import guest_path
-        from ..computer.vm import GUEST, VmError
-        from ..integrations.icons import MAX_ICON_BYTES, read_icon_file
+        from ..computer.vm import GUEST, VmError, VmFileTooLarge
+        from ..integrations.icons import MAX_ICON_BYTES, TOO_LARGE, read_icon_file
 
         server = hub.icon_server(args)
         source = args.keys() - {"id"}
@@ -4293,18 +4293,21 @@ class AgentService:
                     not posix.is_absolute() and not PureWindowsPath(path).drive)
                 if target is not None and on_guest:
                     vm = self._plugins.vm
-                    guest = guest_path(self._plugins.member_file_path(target, path, member))
-                    if not PurePosixPath(guest).is_relative_to(vm.guest_work_folder(target, member)):
+                    guest = PurePosixPath(guest_path(self._plugins.member_file_path(target, path, member)))
+                    work = PurePosixPath(guest_path(vm.guest_work_folder(target, member)))
+                    if not guest.is_relative_to(work):
                         raise VmError("outside_workspace")
-                    image = await vm.read_file(target, guest, limit=MAX_ICON_BYTES)
+                    image = await vm.read_file(target, str(guest), limit=MAX_ICON_BYTES + 1)
                 else:
                     files = self._plugins.owner_files
                     image = await asyncio.to_thread(read_icon_file, files.work_file(path, member))
+            except VmFileTooLarge:
+                raise invalid_params(TOO_LARGE) from None
             except (OSError, ValueError, VmError):
                 raise invalid_params("Use a readable image file up to 256 KB in your work folder") from None
         else:
             raise invalid_params("Supply work_path, a conversation attachment id, or clear: true")
-        hub.set_icon(server, image)
+        server = await hub.set_icon(server, image)
         return {"id": server.id, "connection": server.name, "has_icon": server.has_icon}
 
     async def _connection_tool(self, ask, name, args):

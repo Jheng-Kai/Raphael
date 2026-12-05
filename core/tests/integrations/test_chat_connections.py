@@ -1,5 +1,5 @@
 import json
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 
 import pytest
 
@@ -215,17 +215,35 @@ async def test_connection_icon_is_discovered_and_set_from_the_members_work_folde
 
 @pytest.mark.parametrize(("case", "message"), [
     ("outside", "work folder"),
+    ("symlink", "work folder"),
+    ("oversized", "256 KB"),
     ("renamed", "PNG"),
     ("unknown", "No connection has this id"),
 ])
 async def test_connection_icon_tool_refuses_unreadable_files_bad_images_and_unknown_servers(icon_chat, client, case, message):
+    from raphael_core.integrations.icons import MAX_ICON_BYTES
     from .test_server_icons import PNG, add_server, listed
 
     rig, _, work = icon_chat
     rig.settings.set("action_mode", "bypass")
     identifier = await add_server(rig.rpc)
-    path = (work.parent if case == "outside" else work) / "logo.png"
-    path.write_bytes(b"plain text" if case == "renamed" else PNG)
+    path = work / "logo.png"
+    if case in ("outside", "symlink"):
+        outside = work.parent / "outside.png"
+        outside.write_bytes(PNG)
+        if case == "symlink":
+            try:
+                path.symlink_to(outside)
+            except OSError as exc:
+                if getattr(exc, "winerror", None) != 1314:
+                    raise
+                pytest.skip("Creating a symlink requires Windows developer mode or permission")
+        else:
+            path = outside
+    elif case == "oversized":
+        path.write_bytes(PNG + b"\0" * (MAX_ICON_BYTES + 1 - len(PNG)))
+    else:
+        path.write_bytes(b"plain text" if case == "renamed" else PNG)
     arguments = {"id": "missing" if case == "unknown" else identifier, "work_path": str(path)}
     client.chats = [
         chat("Find the action.", ("find_tools", {"query": "connection icon"})),
@@ -244,6 +262,7 @@ async def test_connection_icon_tool_reads_only_attachments_owned_by_the_conversa
     from .test_server_icons import PNG, add_server, data_url, listed
 
     rig, attachments, _ = icon_chat
+    rig.settings.set("action_mode", "bypass")
     identifier = await add_server(rig.rpc)
     private = attachments.save(Attachment("private.png", "image/png", PNG), ownership="conversation:999999")
     available = attachments.save(Attachment("logo.png", "image/png", PNG),
@@ -256,6 +275,99 @@ async def test_connection_icon_tool_reads_only_attachments_owned_by_the_conversa
     await typed(rig, "Set the Notes connection icon from the conversation file")
     assert "attachment is unavailable" in client.chat_calls[-2]["messages"][-1]["content"]
     assert (await listed(rig.rpc, "toolsets.list", "groups", identifier))["icon_image"] == data_url("image/png", PNG)
+
+
+@pytest.mark.parametrize(("context", "error"), [
+    ({"scope": "room", "room_id": 1}, "owner_private_chat_only"),
+    ({"peer": 1}, "owner_private_chat_only"),
+    ({"quick": True}, "private_chat_only"),
+], ids=["room", "nested", "quick"])
+async def test_connection_icon_tool_requires_an_owner_private_conversation(icon_chat, context, error):
+    from raphael_core.agent.harness_tools import tool
+    from raphael_core.agent.service import _Ask
+    from raphael_core.agent.plugins import PlannedCall
+    from .test_server_icons import PNG, add_server, data_url, encoded, listed
+
+    rig, _, _ = icon_chat
+    rig.settings.set("action_mode", "bypass")
+    identifier = await add_server(rig.rpc)
+    await rig.call("integrations.set_icon", {"id": identifier, "image": encoded(PNG)})
+    ask = _Ask("icon-scope", "Clear the icon", "en", source="app", **context)
+    call = PlannedCall(tool("connection_set_icon"), {"id": identifier, "clear": True})
+    result = await rig.service._harness_call(ask, call, None, None)
+    assert not result.ok and result.error == error
+    assert (await listed(rig.rpc, "toolsets.list", "groups", identifier))["icon_image"] == data_url("image/png", PNG)
+
+
+@pytest.mark.parametrize("extra_bytes", [0, 1, 2], ids=["at_limit", "one_over", "two_over"])
+async def test_connection_icon_tool_reads_guest_files_with_a_strict_size_limit(icon_chat, client, extra_bytes):
+    from raphael_core.computer.vm import GUEST, LocalVm, Result
+    from raphael_core.integrations.icons import MAX_ICON_BYTES
+    from .test_server_icons import PNG, add_server, data_url, encoded, listed
+
+    rig, _, _ = icon_chat
+    rig.settings.set("action_mode", "bypass")
+    identifier = await add_server(rig.rpc)
+    guest_work = f"{GUEST}/desk"
+    target = SimpleNamespace(name="test", shared=False, projects=[], remote=True, container="")
+    data = PNG + b"\0" * (MAX_ICON_BYTES + extra_bytes - len(PNG))
+    reads = []
+
+    async def run_for(where, arguments, **options):
+        assert where is target
+        root, relative, limit = arguments[-3:]
+        reads.append((root, relative, int(limit)))
+        return Result(0, encoded(data) if len(data) <= int(limit) else "!file_too_large")
+
+    vm = SimpleNamespace(guest_work_folder=lambda *_: guest_work, run_for=run_for)
+    vm.read_file = MethodType(LocalVm.read_file, vm)
+    rig.service.folder_target = lambda _: target
+    rig.service._plugins.vm = vm
+    rig.service._plugins.member_file_path = lambda _, path, member: f"{guest_work}/{path}"
+    client.chats = [
+        chat("Read the image.", use("connection_set_icon", {"id": identifier, "work_path": "drafts/../logo.png"})),
+        chat("Done."),
+    ]
+    await typed(rig, "Set the Notes connection icon from the VM")
+    assert reads == [(GUEST, "desk/logo.png", MAX_ICON_BYTES + 1)]
+    server = await listed(rig.rpc, "toolsets.list", "groups", identifier)
+    if extra_bytes:
+        results = [item["content"] for call in client.chat_calls for item in call["messages"]
+                   if 'tool="use_tool" status="error"' in item["content"]]
+        assert any("An icon must be at most 256 KB" in result for result in results), results
+        assert "icon_image" not in server
+    else:
+        assert server["icon_image"] == data_url("image/png", data)
+
+
+async def test_connection_icon_tool_refuses_normalized_paths_outside_guest_work(icon_chat, client):
+    from raphael_core.computer.vm import GUEST
+    from .test_server_icons import add_server, listed
+
+    rig, _, _ = icon_chat
+    rig.settings.set("action_mode", "bypass")
+    identifier = await add_server(rig.rpc)
+    guest_work = f"{GUEST}/desk"
+    reads = []
+
+    async def read_file(*args, **kwargs):
+        reads.append(args)
+        return b""
+
+    target = SimpleNamespace(projects=[], remote=True, container="")
+    rig.service.folder_target = lambda _: target
+    rig.service._plugins.vm = SimpleNamespace(guest_work_folder=lambda *_: guest_work, read_file=read_file)
+    rig.service._plugins.member_file_path = lambda _, path, member: f"{guest_work}/{path}"
+    client.chats = [
+        chat("Read the image.", use("connection_set_icon", {"id": identifier, "work_path": "../logo.png"})),
+        chat("Stopped."),
+    ]
+    await typed(rig, "Set the Notes connection icon from the VM")
+    results = [item["content"] for call in client.chat_calls for item in call["messages"]
+               if 'tool="use_tool" status="error"' in item["content"]]
+    assert any("work folder" in result for result in results), results
+    assert not reads
+    assert "icon_image" not in await listed(rig.rpc, "toolsets.list", "groups", identifier)
 
 
 async def asyncio_sleep_for_resume(rig):

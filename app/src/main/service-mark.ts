@@ -43,6 +43,7 @@ export function pillMarks(connected: readonly MarkEntry[], starters: readonly Ma
 
 const OWN_IMAGE = /^data:image\/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
 export const ownImage = (value: string | undefined): string | null => (value && OWN_IMAGE.test(value) ? value : null);
+export const markLogo = (entry: { icon_image?: string; logo?: string }): string | undefined => ownImage(entry.icon_image) ?? entry.logo;
 
 export function entryMark(entry: MarkEntry, size: "md" | "xl"): string | null {
   const own = ownImage(entry.logo);

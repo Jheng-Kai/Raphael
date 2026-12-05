@@ -1346,16 +1346,16 @@ describe("what the dialog does", () => {
     expect(api.integrationsTest).toHaveBeenLastCalledWith({ id: "cu1" });
   });
 
-  test("an image picked for a server's icon is sent as it is, a large one is refused, and the default comes back", async () => {
+  test("an image picked for a server's icon is sent as it is, a large one is refused, the default comes back, and a server whose form is not open gets nothing", async () => {
     api.integrationsSetIcon.mockResolvedValue({ server: custom });
     const c = createConnections(host);
     await c.load();
     c.click(button("edit-server", { id: "cu1" }));
     const page = await mounted(c);
     try {
-      const pick = (file: File): void => {
+      const pick = (file: File, id = "cu1"): void => {
         const created = vi.spyOn(document, "createElement");
-        c.click(button("icon-upload", { id: "cu1" }));
+        c.click(button("icon-upload", { id }));
         const picker = created.mock.results[0]!.value as HTMLInputElement;
         created.mockRestore();
         expect(picker.type).toBe("file");
@@ -1375,6 +1375,10 @@ describe("what the dialog does", () => {
       expect(c.view().form).toMatchObject({ id: "cu1", busy: false, error: null });
       c.click(button("icon-clear", { id: "cu1" })); await settle(); await settle();
       expect(api.integrationsSetIcon).toHaveBeenLastCalledWith("cu1", null);
+      const sent = api.integrationsSetIcon.mock.calls.length;
+      pick(new File([new Uint8Array([137, 80, 78, 71])], "late.png", { type: "image/png" }), "cu9");
+      await settle(); await settle();
+      expect(api.integrationsSetIcon.mock.calls.length).toBe(sent);
     } finally { await page.done(); }
   });
 

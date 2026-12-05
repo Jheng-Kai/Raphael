@@ -13,7 +13,7 @@ import { linkedText } from "./message-content";
 import { STORE_GROUPS, popularApp, popularRank, storeGroup, storeMatches, storeNameRank, storeNear } from "./store-finder";
 import type { MessageKey } from "./i18n/zh-TW";
 import { serviceIconOf } from "./service-icons";
-import { entryIcon, iconHTML } from "./service-mark";
+import { entryIcon, iconHTML, markLogo } from "./service-mark";
 export { entryIcon, iconHTML } from "./service-mark";
 import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, NewConnection, StoreService, Words } from "./types";
 import { type Choice, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, row, sel, st, tg, toaster } from "./ui";
@@ -236,7 +236,7 @@ export function examplePrompt(s: StoreService | undefined): string | null {
 function groupIcon(g: ConnectionGroup, v: ConnectionsView, size: "md" | "xl"): string {
   const entry = entryOf(g, v);
   const icon = g.source === "google" ? "google" : entry?.icon ?? serviceIconOf({ name: g.name, command: g.command, args: g.args, url: g.url });
-  return entryIcon({ name: g.name, logo: g.icon_image ?? g.logo, icon }, size);
+  return entryIcon({ name: g.name, logo: markLogo(g), icon }, size);
 }
 
 function where(g: ConnectionGroup): string {
@@ -1291,7 +1291,7 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   async function setIcon(id: string, file: File | null): Promise<void> {
     const f = form;
-    if (!f || f.busy) return;
+    if (!f || f.busy || f.id !== id) return;
     if (file && file.size > ICON_MAX_BYTES) { f.error = () => t("mcp.iconTooBig"); redraw(); return; }
     f.busy = true; f.error = null; redraw();
     try {

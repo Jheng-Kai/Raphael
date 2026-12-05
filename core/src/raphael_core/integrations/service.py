@@ -588,23 +588,26 @@ class IntegrationsService:
 
     def icon_server(self, params: dict) -> ServerConfig:
         server = self._server(params)
-        if server.catalog_id or server.auth != "none":
+        if server.managed_by or server.catalog_id or server.auth != "none":
             raise invalid_params("Only a custom MCP server can have a custom icon")
         return server
 
-    def set_icon(self, server: ServerConfig, data: bytes | None) -> None:
-        if self._config.get(server.id) is not server:
-            raise invalid_params("The connection changed while its icon was being read")
-        if data is not None:
-            if len(data) > MAX_ICON_BYTES:
-                raise invalid_params(TOO_LARGE)
-            if not icon_mime(data):
-                raise invalid_params(WRONG_TYPE)
-        try:
-            self._config.set_icon(server, data)
-        except OSError as exc:
-            raise _not_saved(exc) from None
-        self._changed()
+    async def set_icon(self, server: ServerConfig, data: bytes | None) -> ServerConfig:
+        async with self._locks.setdefault(server.id, asyncio.Lock()):
+            current = self.icon_server({"id": server.id})
+            if current is not server:
+                raise invalid_params("The connection changed while its icon was being read")
+            if data is not None:
+                if len(data) > MAX_ICON_BYTES:
+                    raise invalid_params(TOO_LARGE)
+                if not icon_mime(data):
+                    raise invalid_params(WRONG_TYPE)
+            try:
+                self._config.set_icon(current, data)
+            except OSError as exc:
+                raise _not_saved(exc) from None
+            self._changed()
+            return current
 
     async def _set_icon(self, params: dict) -> dict:
         server = self.icon_server(params)
@@ -614,7 +617,7 @@ class IntegrationsService:
             data = decode_icon(params["image"])
         else:
             raise invalid_params("Supply an image or clear: true")
-        self.set_icon(server, data)
+        server = await self.set_icon(server, data)
         return {"server": self._view(server)}
 
     async def _disconnect(self, params: dict) -> dict:
