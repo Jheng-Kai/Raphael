@@ -71,7 +71,7 @@ async def test_another_model_never_resumes_a_session_it_did_not_make(meeting, mo
     assert calls[1]["session"] is None
 
 
-async def test_a_renewed_session_is_given_the_summary_and_the_newest_messages(meeting, monkeypatch, tmp_path):
+async def test_a_session_the_cli_could_not_summarize_is_renewed_with_the_summary_and_the_newest_messages(meeting, monkeypatch, tmp_path):
     rig, members, rooms, room, alice = meeting
     members.store.update_member(alice.id, model="cli:claude")
     rig.service.use_cli(Brains(tmp_path))
@@ -81,7 +81,8 @@ async def test_a_renewed_session_is_given_the_summary_and_the_newest_messages(me
     thread = rig.conn.execute("SELECT thread_id FROM room_messages WHERE member_id IS NULL").fetchone()[0]
     rooms.summaries._save(room["id"], thread, "Decisions:\n- the plan has three parts", 1)
     await ask(rooms, room, "@Alice SECOND-QUESTION", "two")
-    second = calls[1]
+    asked, second = calls[1:]
+    assert (asked["user"], asked["session"], asked["compact"]) == ("/compact", "native-1", True)
     assert second["session"] is None
     assert "Decisions:\n- the plan has three parts" in second["user"]
     assert "SECOND-QUESTION" in second["user"] and "TeamContextSnapshot" in second["user"]
