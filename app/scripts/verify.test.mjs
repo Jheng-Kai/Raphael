@@ -30,6 +30,10 @@ describe("the checks of a verify run", () => {
     expect(names(["--contract", "--core"])).toContain("pytest");
     expect(names(["--contract", "--core"])).not.toContain("contract");
   });
+  it("holds every tool of the list to its risk class in the core contract", () => {
+    const { files } = verifyChecks({ args: ["--contract"], directory: "run", environment: {} }).find(check => check.name === "contract");
+    expect(Object.values(files).join("").split("\n")).toEqual(expect.arrayContaining(["tests/evaluate", "tests/architecture/test_dispatch_inventory.py"]));
+  });
   it("checks formatting once when the Rust checks are asked for", () => {
     expect(names(["--core", "--rust"])).toEqual(["tsc", "vitest", "contrast", "pytest", "rustfmt", "cargo", "listener", "clippy"]);
   });

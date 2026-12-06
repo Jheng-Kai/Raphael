@@ -4,15 +4,17 @@ import re
 import sqlite3
 from pathlib import Path
 
+from ..brain.settings import SettingsStore
+from ..folders import choice, path_key
 from .store import MemberError, MemberStore, _text
 from ..bots.homes import HomeError, digest, redact_secrets
+from .project_skills import SECRET_FILE, project_documents, read_project_text, safe_project_path
 from .skill_library import SHARED, SkillHomes, SkillLibrary
 from .skill_plugins import PluginSets
 from .skill_references import SHARED_FOLDER
 
 MAX_SKILL_BYTES = 128 * 1024
 MAX_SKILL_FILE_BYTES = 256 * 1024
-_SECRET_FILE = re.compile(r"secret|credential|passw|token|vault|\.env|id_rsa|\.pem$|\.key$|\.db(?:-|$)|\.sqlite", re.I)
 DOWNLOAD_SECONDS = 3600
 DOWNLOAD_STALL_SECONDS = 120
 _COMMAND = re.compile(r"[a-z][a-z0-9_-]{0,31}")
@@ -89,6 +91,7 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         self.conn = conn
         self.folder = folder
         self.members = members
+        self.settings = SettingsStore(conn)
         self.homes = SkillHomes(folder.parent)
         self.skill_home = Path.home()
         self.homes.migrate()
@@ -220,6 +223,40 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
             if separator:
                 row.update(name=name, plugin=plugin)
         return skills
+
+    def enabled_skill_summaries(self, member_id):
+        return self._with_project_skills(self._enabled_skill_rows(member_id), self._project_scope(member_id))
+
+    async def enabled_skill_summaries_async(self, member_id):
+        return await self._with_project_skills_async(self._enabled_skill_rows(member_id), self._project_scope(member_id))
+
+    def _enabled_skill_rows(self, member_id):
+        return [skill for skill in self.skills(member_id, details=False) if skill["enabled"]]
+
+    def _project_scope(self, member_id):
+        project = choice(self.settings, member_id) if member_id != SHARED else None
+        if project is None:
+            return None, ()
+        others = [folder for folder in self.settings.get("project_folders") if path_key(folder) != path_key(project)]
+        return project, others
+
+    @staticmethod
+    def _project_skill_inputs(skills, scope):
+        project, others = scope
+        if project is None:
+            return []
+        taken = {name.casefold() for skill in skills if skill["enabled"] for name in (skill["name"], skill["slash_name"])}
+        return [(None, skill, path, None) for skill, path in project_documents(project, others, taken)]
+
+    async def turn_skills(self, member_id):
+        skills = await self.detailed_skills(member_id)
+        return await self._with_project_skills_async(skills, self._project_scope(member_id))
+
+    def _with_project_skills(self, skills, scope):
+        return skills + [skill for _, skill, _, _ in self._project_skill_inputs(skills, scope)]
+
+    async def _with_project_skills_async(self, skills, scope):
+        return await asyncio.to_thread(self._with_project_skills, skills, scope) if scope[0] else skills
 
     def _path(self, member_id: int, skill_id: int) -> Path:
         return self.set_skill_path(skill_id) or self.homes.path(self.skill_owner(member_id, skill_id), f"skills/{skill_id}/SKILL.md")
@@ -407,30 +444,37 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         return parts, folder
 
     def read_skill_file(self, member_id: int, name: object, reference: object) -> str:
-        parts, folder = self._named_reference(member_id, name, reference)
-        return self._read_reference(parts, folder)
+        inputs = self._named_skill(member_id, name)
+        return self._read_reference(*self._named_reference(member_id, name, reference, inputs))
 
     async def read_skill_file_async(self, member_id, name, reference):
         while True:
             revision = self.skill_revision()
-            parts, folder = self._named_reference(member_id, name, reference)
-            text = await asyncio.to_thread(self._read_reference, parts, folder)
+            inputs = await self._named_skill_async(member_id, name)
+            if revision != self.skill_revision():
+                continue
+            target = self._named_reference(member_id, name, reference, inputs)
+            text = await asyncio.to_thread(self._read_reference, *target)
             if revision == self.skill_revision():
                 return text
 
-    def _named_reference(self, member_id, name, reference):
+    def _named_reference(self, member_id, name, reference, inputs):
         if not isinstance(name, str):
             raise MemberError("skill", "give the skill's exact name")
-        inputs = self._named_skill(member_id, name)
         if inputs is None:
             raise MemberError("not_found", "no enabled skill has that name")
-        return self._reference_target(member_id, inputs, reference)
+        if inputs[0] is None:
+            return self._reference_parts(reference), inputs[2].parent, True
+        return (*self._reference_target(member_id, inputs, reference), False)
 
-    def _read_reference(self, parts, folder):
+    def _read_reference(self, parts, folder, project=False):
         target = folder.joinpath(*parts)
         try:
-            self.homes.safe(target)
-            inside = target.resolve().is_relative_to(folder.resolve())
+            if project:
+                inside = safe_project_path(target, folder)
+            else:
+                self.homes.safe(target)
+                inside = target.resolve().is_relative_to(folder.resolve())
             there = inside and target.exists()
             is_file = there and target.is_file()
             size = target.stat().st_size if is_file else 0
@@ -443,6 +487,8 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         if size > MAX_SKILL_FILE_BYTES:
             raise MemberError("size", "that file is too large to read; it is over 256 KB")
         try:
+            if project:
+                return read_project_text(target, folder, MAX_SKILL_FILE_BYTES)
             text = target.read_text(encoding="utf-8")
         except UnicodeError:
             raise MemberError("skill", "that file is not UTF-8 text, so it cannot be read here: a program or a binary is run by its "
@@ -460,21 +506,40 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
             raise MemberError("reference", "give a path in the skill's folder, such as templates/page.html")
         parts = [part for part in reference.strip().replace("\\", "/").split("/") if part not in ("", ".")]
         if (reference.strip().startswith(("/", "\\")) or re.match(r"[A-Za-z]:", reference.strip()) or not parts
-                or any(part == ".." or ":" in part or _SECRET_FILE.search(part) for part in parts)):
+                or any(part == ".." or ":" in part or SECRET_FILE.search(part) for part in parts)):
             raise MemberError("reference", "that path is not a text file in the skill's own folder")
         return parts
 
     def _named_skill(self, member_id, name):
-        skills = [skill for skill in self.skills(member_id, details=False) if skill["enabled"]]
+        if not isinstance(name, str):
+            return None
+        skills = self._enabled_skill_rows(member_id)
+        return self._matching_installed_skill(member_id, name, skills) or self._matching_project_skill(
+            name, skills, self._project_scope(member_id))
+
+    async def _named_skill_async(self, member_id, name):
+        if not isinstance(name, str):
+            return None
+        skills = self._enabled_skill_rows(member_id)
+        match = self._matching_installed_skill(member_id, name, skills)
+        if match is not None:
+            return match
+        scope = self._project_scope(member_id)
+        return await asyncio.to_thread(self._matching_project_skill, name, skills, scope) if scope[0] else None
+
+    def _matching_installed_skill(self, member_id, name, skills):
         matches = [skill for skill in skills if skill["slash_name"].casefold() == name.casefold()]
         if not matches:
             matches = [skill for skill in skills if skill["name"].casefold() == name.casefold()]
         if len(matches) == 1:
             return self._skill_detail_inputs(matches, member_id)[0]
-        return None
+
+    def _matching_project_skill(self, name, skills, scope):
+        return next((item for item in self._project_skill_inputs(skills, scope)
+                     if item[1]["name"].casefold() == name.casefold()), None)
 
     def read_skill(self, member_id: int, name: object) -> str | None:
-        inputs = self._named_skill(member_id, name) if isinstance(name, str) else None
+        inputs = self._named_skill(member_id, name)
         return self._read_skill_text(inputs, member_id) if inputs else None
 
     async def read_skill_async(self, member_id, name):
@@ -482,7 +547,9 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
             return None
         while True:
             revision = self.skill_revision()
-            inputs = self._named_skill(member_id, name)
+            inputs = await self._named_skill_async(member_id, name)
+            if revision != self.skill_revision():
+                continue
             if inputs is None:
                 return None
             text = await asyncio.to_thread(self._read_skill_text, inputs, member_id, self.guest(member_id))
@@ -493,19 +560,22 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         from .skill_index import plugin_entry_points, skill_files
 
         guest = self.guest(member_id) if guest is ... else guest
-        _, skill, path, plugin = inputs
-        path = self.homes.safe(path)
-        if path.stat().st_size > MAX_SKILL_BYTES:
-            return None
-        text = path.read_text(encoding="utf-8")
+        owner, skill, path, plugin = inputs
+        if owner is None:
+            text = read_project_text(path, path.parent, MAX_SKILL_BYTES)
+        else:
+            path = self.homes.safe(path)
+            if path.stat().st_size > MAX_SKILL_BYTES:
+                return None
+            text = path.read_text(encoding="utf-8")
         here = self.where(member_id, path.parent, guest=guest)
         root = self.where(member_id, self.homes.safe(plugin["root"]), guest=guest) if plugin else None
         for variable in ("${CLAUDE_SKILL_DIR}", "${SKILL_DIR}", "${HERMES_SKILL_DIR}"):
             text = text.replace(variable, here)
         if plugin:
             text = text.replace("${CLAUDE_PLUGIN_ROOT}", root)
-        files = skill_files(path.parent, [])
-        if files or skill["source"].startswith("local:") or skill["source"] == "upload" or plugin:
+        files = skill_files(path.parent, []) if owner is not None else []
+        if owner is None or files or skill["source"].startswith("local:") or skill["source"] == "upload" or plugin:
             runs = "vm_exec in your Docker computer" if guest and here.startswith(guest) else "the local command tool"
             text += "\n\nSkill folder: " + here
             if files:
