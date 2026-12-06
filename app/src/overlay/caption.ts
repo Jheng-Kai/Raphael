@@ -6,8 +6,8 @@ export const PAGE_CHARS: Record<UiLanguage, number> = {
   es: 110, fr: 110, de: 110, "pt-BR": 110, it: 110, ru: 110, vi: 110, id: 110, tr: 110,
 };
 
-const LINK = /\[([^\]\n]*)\]\((?:https?:\/\/|www\.)[^)\s]*\)/gi;
-const ADDRESS = /[（(]?\s*(?:https?:\/\/|www\.)[\x21-\x28\x2a-\x7e]*\s*[)）]?/gi;
+const LINK = /!?\[([^\]\n]*)\]\([^)\s]*\)/g;
+const ADDRESS = /[（(]?\s*(?:https?:\/\/|www\.|file:\/\/)[\x21-\x28\x2a-\x7e]*\s*[)）]?/gi;
 const MARKS = /\*\*|__|`+|^#{1,6}\s+|^>\s*/gm;
 const SPACE_BEFORE_MARK = /\s+(?=[，。！？、：；）」』》,.!?:;)])/g;
 

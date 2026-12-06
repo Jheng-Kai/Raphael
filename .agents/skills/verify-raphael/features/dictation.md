@@ -472,7 +472,8 @@ npm run look -- overlay-step overlay-long-answer --theme both --width 1120,720,1
 
 The corner never writes an address and never more than about two lines at a time (it needs no URL,
 and the text is cut into parts). `overlay/caption.ts` takes
-addresses and link syntax out and cuts a long line into pages at sentence ends and before
+addresses and link syntax out (a link of any kind keeps only its label, a `file://` path included,
+R-UI-CAPTION-01) and cuts a long line into pages at sentence ends and before
 each item of a numbered list; each page runs on its own time. `overlay-long-answer` replays the answer
 the owner saw run out of the window and checks that the first page is up to two lines, has
 no address and stays inside the real window (the canvas and 40 px, `overlay.rs` `place`).
