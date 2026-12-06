@@ -32,6 +32,21 @@ test("completed code highlighting needs no layout on ordinary reply mutations", 
   expect(geometry).not.toHaveBeenCalled();
 });
 
+test("code colored while the thread follows its bottom keeps the bottom in the step it is colored, without waiting for a frame or a resize report", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const root = document.createElement("div"); document.body.append(root);
+  root.innerHTML = replyContentHTML('```python\nprint(1)\n```');
+  vi.spyOn(root, "getBoundingClientRect").mockReturnValue(new DOMRect(0,0,600,400));
+  vi.spyOn(root.querySelector('.message-code')!, "getBoundingClientRect").mockReturnValue(new DOMRect(0,0,600,40));
+  const writes: number[] = [];
+  Object.defineProperty(root, "scrollTop", { configurable: true, get: () => 0, set: (value: number) => { writes.push(value); } });
+  mountRichContent(root);
+  await vi.waitFor(() => expect(root.querySelector('[data-highlighted="true"]')).not.toBeNull());
+  expect(writes).toEqual([1e9]);
+  await new Promise(requestAnimationFrame);
+  expect(writes).toEqual([1e9]);
+});
+
 test("ordinary reply mutations do not remeasure pending offscreen code", async () => {
   const root = document.createElement("div"); document.body.append(root);
   root.innerHTML = replyContentHTML('```python\nprint(1)\n```');
@@ -400,6 +415,24 @@ test("a place in the middle that a width change put back is the owner's: the end
   expect(richScrollFollows(thread.root)).toBe(true);
 });
 
+test("content that lands late keeps the place in the step it lands, at the bottom and where the owner reads higher up", () => {
+  const thread = stickThread({ height: 4000, client: 600, top: 3400 });
+  preserveRichScroll(thread.root, () => { thread.view.height = 4012; }, true);
+  expect(thread.gap()).toBe(0);
+  thread.root.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+  thread.root.scrollTop = 2000;
+  const list = thread.root.querySelector(".thread")!;
+  list.innerHTML = '<li class="tn" data-id="1"><div class="message-text">Above</div></li><li class="tn" data-id="2"><div class="message-text">Read</div></li>';
+  let grown = 0;
+  const at = (node: Element, top: () => number): void => { vi.spyOn(node, "getBoundingClientRect").mockImplementation(() => ({ top: top() - thread.view.top, bottom: top() + 80 - thread.view.top } as DOMRect)); };
+  const [above, read] = list.querySelectorAll(".tn");
+  at(above!, () => 1500); at(above!.firstElementChild!, () => 1500);
+  at(read!, () => 2100 + grown); at(read!.firstElementChild!, () => 2100 + grown);
+  preserveRichScroll(thread.root, () => { grown = 12; thread.view.height = 4024; }, true);
+  expect(thread.view.top).toBe(2012);
+  expect(richScrollFollows(thread.root)).toBe(false);
+});
+
 test("a scroll still going up does not take the bottom again, a thread that cannot scroll is not let go, and the latest button follows", async () => {
   const thread = stickThread();
   thread.root.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", bubbles: true }));
@@ -473,6 +506,20 @@ test("a reply that streams as one text and ends as paced bubbles is still the ne
   vi.spyOn(turn.querySelector<HTMLElement>('[data-seq="4"] [data-reply="true"]')!, "getBoundingClientRect").mockImplementation(() => ({ top: 1950 - thread.view.top } as DOMRect));
   thread.change({ height: 2700 });
   expect(thread.view.top).toBe(1950);
+  expect(richScrollFollows(thread.root)).toBe(false);
+});
+
+test("a reply that fit and was followed past is no longer the new reply once a later turn brings a taller one", () => {
+  const thread = stickThread();
+  const list = thread.root.querySelector(".thread")!;
+  list.innerHTML = TURN;
+  preserveRichScroll(thread.root, () => list.querySelector(".tn")!.insertAdjacentHTML("beforeend", REPLY(3)));
+  vi.spyOn(list.querySelector<HTMLElement>('[data-reply="true"]')!, "getBoundingClientRect").mockImplementation(() => ({ top: 1950 - thread.view.top } as DOMRect));
+  thread.change({ height: 2300 });
+  expect(thread.gap()).toBe(0);
+  arrive(thread, `<li class="tn" data-id="8">${REPLY(1, "Next")}</li>`, 2250);
+  thread.change({ height: 3200 });
+  expect(thread.view.top).toBe(2250);
   expect(richScrollFollows(thread.root)).toBe(false);
 });
 

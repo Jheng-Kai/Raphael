@@ -9,12 +9,18 @@ conversation:
 - `latestMessageStaysAtBottom`: a conversation that was at its latest message is still at it in the very next state
   after a window resize, an edge or member drag, or a new turn. R-FOLLOW-01 keeps it at its bottom in every painted
   frame, and the app puts it back in the resize's own frame (`keepReadingPlace` in `src/main/reading-place.ts`).
+  The rule's one exception counts too, and only it: the view stands with the first line of the newest turn's new
+  reply under the scroller's padding, within 1 px. A reply is new when it first shows while the conversation stood
+  at its latest end, after the opening, as R-FOLLOW-01 says; a reply drawn on opening, while the reader was higher up
+  or in another member's conversation is not.
 - `anOpenedConversationShowsItsLatestMessage`: a conversation opened from the member list shows its latest message
   the first time it can be seen, or its new-messages line 24 px below the top when many turns are unread (R-UI-96,
   R-FOLLOW-01, `openUnread` in `src/main/unread-divider.ts`). The opening may hold it hidden for at most 1.5 s while
   it reads the unread turns (`OPEN_HOLD_MS` in `src/main/pages/agent.ts`), so the hold must end within 2 seconds.
 - `draggingAnEdgeOrAMemberLeavesTheConversationStill`: dragging an edge or a member keeps the same conversation
-  open, and a member drag leaves a conversation scrolled up where it was.
+  open, and a member drag leaves a conversation scrolled up with the same turn at the top, standing where it stood.
+  The turn is the one `keepReadingPlace` keeps, so a width change in the same step (the details panel closing)
+  moves nothing the reader sees (R-FOLLOW-02).
 - `theAppOpensAConversation`: the window shows an open conversation within 2 seconds of the first state (the page
   has loaded by then), so a page that failed to load is a violation instead of a quiet run.
 - No uncaught exception or unhandled promise rejection.

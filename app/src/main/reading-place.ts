@@ -20,10 +20,11 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
   const column = scroller.querySelector<HTMLElement>(":scope > .ra-col") ?? scroller;
   const lineWidth = (): number => scroller.clientWidth && column.clientWidth;
   let width = lineWidth();
-  let anchor: HTMLElement | null = null, offset = 0, bottom = true;
+  let anchor: HTMLElement | null = null, offset = 0, bottom = true, seen = 0;
   const take = (): void => {
     if (!scroller.clientWidth || !scroller.clientHeight) return;
-    bottom = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= slack;
+    seen = scroller.scrollTop;
+    bottom = scroller.scrollHeight - scroller.clientHeight - seen <= slack;
     const top = scroller.getBoundingClientRect().top;
     anchor = null;
     for (const item of scroller.querySelectorAll<HTMLElement>(items)) {
@@ -34,22 +35,30 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
   let frame = 0, settle = 0, cancelNudge = (): void => {};
   const paint = (): void => { cancelNudge(); cancelNudge = repaintView(scroller, slack); };
   let drag: { line: Line | null; want: number; observer: ResizeObserver | null; lines: number } | null = null;
+  const moved = (): boolean => {
+    const top = scroller.scrollTop;
+    return Math.abs(top - seen) > 1 && !(top < seen && scroller.scrollHeight - scroller.clientHeight - top <= 1);
+  };
   const resized = (): void => {
     const now = lineWidth();
     if (!now || now === width) return;
     width = now;
     if (drag) return;
-    const keep = anchor, want = offset, atBottom = bottom;
-    const place = (): void => {
-      if (atBottom) scroller.scrollTop = scroller.scrollHeight;
-      else if (keep?.isConnected) {
-        scroller.scrollTop += keep.getBoundingClientRect().top - scroller.getBoundingClientRect().top - want;
-        scroller.dispatchEvent(new CustomEvent("conversation-hold"));
-      }
-    };
-    place();
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => { place(); take(); });
+    if (moved()) take();
+    else {
+      const keep = anchor, want = offset, atBottom = bottom;
+      const place = (): void => {
+        if (atBottom) scroller.scrollTop = scroller.scrollHeight;
+        else if (keep?.isConnected) {
+          scroller.scrollTop += keep.getBoundingClientRect().top - scroller.getBoundingClientRect().top - want;
+          scroller.dispatchEvent(new CustomEvent("conversation-hold"));
+        }
+        seen = scroller.scrollTop;
+      };
+      place();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { if (!moved()) place(); take(); });
+    }
     if (repaint) { clearTimeout(settle); settle = window.setTimeout(paint, SETTLE_MS); }
   };
   const scrolled = (): void => {

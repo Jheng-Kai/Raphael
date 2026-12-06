@@ -63,6 +63,37 @@ test("observer-driven latest visibility never measures container heights on cont
   await vi.waitFor(() => expect(latest.hidden).toBe(false));
 });
 
+test("an opening's return to the latest window says nothing of the bottom until the end is seen, and a later window says it is not there", async () => {
+  document.body.innerHTML = '<div class="mb-chat"><div class="ra-stage"><div class="ra-scroll"><ol></ol></div></div></div>';
+  const scroller = document.querySelector<HTMLElement>(".ra-scroll")!, chat = document.querySelector<HTMLElement>(".mb-chat")!;
+  let update!: IntersectionObserverCallback;
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(callback: IntersectionObserverCallback) { update = callback; }
+    observe = vi.fn();
+  });
+  const end = (isIntersecting: boolean) => [{ isIntersecting }] as IntersectionObserverEntry[];
+  scroller.dataset.windowLater = "20";
+  mountConversationScroll(scroller);
+  const latest = document.querySelector<HTMLButtonElement>(".conversation-latest")!;
+  const said: boolean[] = [];
+  scroller.addEventListener("conversation-near-bottom", event => said.push((event as CustomEvent<boolean>).detail));
+  update(end(false), {} as IntersectionObserver);
+  expect(said).toEqual([false]);
+  chat.hidden = true;
+  chat.hidden = false;
+  scroller.dataset.windowLater = "0";
+  await new Promise(requestAnimationFrame);
+  await new Promise(requestAnimationFrame);
+  expect(said).toEqual([false]);
+  expect(latest.hidden).toBe(false);
+  update(end(true), {} as IntersectionObserver);
+  expect(said).toEqual([false, true]);
+  expect(latest.hidden).toBe(true);
+  scroller.dataset.windowLater = "20";
+  await vi.waitFor(() => expect(said).toEqual([false, true, false]));
+  expect(latest.hidden).toBe(false);
+});
+
 test("a wheel turned over the header moves the thread under it, or the report open in its place, and leaves a zoom alone", () => {
   document.body.innerHTML = '<section><header class="mb-head"></header><div class="ra-stage"><div class="ra-scroll"></div><div class="pgv"><div class="rp-scroll"></div></div></div></section>';
   const head = document.querySelector<HTMLElement>(".mb-head")!, stage = document.querySelector<HTMLElement>(".ra-stage")!;
