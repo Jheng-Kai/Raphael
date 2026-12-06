@@ -86,13 +86,13 @@ INPUT_TARGET = r"""(point, checkSubmit) => {
     const control = node?.closest(selector) || node;
     const el = control?.control || control;
     if (!el || el.matches("body, html")) return {};
-    const label = element => {
+    const label = (element, fromContent = true) => {
         const refs = element.getAttribute("aria-labelledby")?.trim().split(/\s+/) || [];
         return refs.map(id => doc.getElementById(id)?.textContent).filter(Boolean).join(" ") ||
             element.getAttribute("aria-label") || element.labels?.[0]?.textContent ||
             element.getAttribute("placeholder") || element.getAttribute("title") ||
             element.getAttribute("alt") || (element.matches('input[type="submit"], input[type="button"]') ?
-                element.value : element.textContent?.trim().slice(0, 400)) || "";
+                element.value : fromContent ? element.textContent?.trim().slice(0, 400) : "") || "";
     };
     const autocomplete = el.autocomplete?.toLowerCase().split(/\s+/) || [];
     const reason = el.type === "password" ? "sign_in" : autocomplete.includes("one-time-code") ? "two_factor" :
@@ -101,7 +101,7 @@ INPUT_TARGET = r"""(point, checkSubmit) => {
         'input[type="email"], input[type="tel"], input[type="url"], input[type="number"]') || el.isContentEditable);
     const submit = checkSubmit && el.form && editable ?
         [...el.form.elements].find(item => item.type === "submit" && !item.disabled) : null;
-    return {name: label(el), role: editable ? "Edit" : (el.getAttribute("role") || el.localName),
+    return {name: label(el, !editable), role: editable ? "Edit" : (el.getAttribute("role") || el.localName),
         editable, reason, file: el.type === "file", submitName: submit ? label(submit) : "",
         submits: Boolean(el.form && (el.type === "submit" || (checkSubmit && editable && el.localName === "input")))};
 }"""

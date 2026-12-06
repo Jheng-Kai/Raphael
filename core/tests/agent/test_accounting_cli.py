@@ -229,7 +229,7 @@ send({{'event': 'result', 'result': {{'conversation_id': 'c1', 'status': 'SUCCES
     usages = [event.data for event in events if event.kind == "usage"]
     assert [Usage.from_dict(data.get("request")) for data in usages] == [
         Usage(input=12361, output=279, reasoning=189), Usage(input=2430, cache_read=10304, output=49, reasoning=47), None]
-    assert usages[-1] == RUN
+    assert usages[-1] == {**RUN, "context_tokens": 2430 + 10304 + 49}
 
 
 async def test_accounting_an_antigravity_turn_records_each_request_and_no_turn_row(monkeypatch, tmp_path, conn):

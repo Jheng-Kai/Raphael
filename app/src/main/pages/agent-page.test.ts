@@ -187,23 +187,35 @@ test("/skill-doctor shows the skill report under the conversation, sends nothing
   agent.hide();
 });
 
-test("a subscription window nine-tenths used is said above the composer, not in a toast, until a spent window takes its place", async () => {
+test("a subscription window nine-tenths used is said above the composer for as long as a notice reads, counted once the owner looks, then goes", async () => {
+  vi.useFakeTimers();
   api.agentHistoryList.mockResolvedValue({ turns: [turn(1)] });
+  const looking = vi.spyOn(document, "hasFocus").mockReturnValue(false);
   const agent = mount(); await flush();
   const resets_at = Math.floor(Date.now() / 1000) + 3600;
-  const warnings = () => [...agent.el.querySelectorAll(".quota-chips .quota-warning")].map(chip => chip.textContent);
+  const warnings = () => [...agent.el.querySelectorAll(".quota-chips:not([hidden]) .quota-warning")].map(chip => chip.textContent!);
   send({ type: "QuotaWarning", provider: "codex", period: "fiveHour", remaining_percent: 8, resets_at });
   expect(warnings()).toEqual([expect.stringMatching(/^Codex（5 小時）額度只剩 8%，.+ 重設$/)]);
   expect(agent.el.querySelector(".quota-warning")!.getAttribute("role")).toBe("status");
   expect(agent.el.querySelector(".quota-chips")!.nextElementSibling).toBe(agent.el.querySelector("form.composer"));
   expect(document.querySelector(".toast")).toBeNull();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(warnings()).toHaveLength(1);
+  looking.mockReturnValue(true); window.dispatchEvent(new Event("focus"));
+  await vi.advanceTimersByTimeAsync(ui.infoMs(warnings()[0]) - 100);
+  expect(warnings()).toHaveLength(1);
   send({ type: "QuotaWarning", provider: "codex", period: "fiveHour", remaining_percent: 4, resets_at });
+  await vi.advanceTimersByTimeAsync(200);
   expect(warnings()).toEqual([expect.stringMatching(/^Codex（5 小時）額度只剩 4%/)]);
+  await vi.advanceTimersByTimeAsync(ui.infoMs(warnings()[0]));
+  expect(warnings()).toEqual([]);
+  expect(agent.el.querySelector(".quota-chips")).toBeNull();
   api.core.mockImplementation(async (method: string) => method === "quota.list" ? { quotas: [{ provider: "codex", reset_at_ms: resets_at * 1000 }] } : null);
   send({ type: "QuotaChanged" }); await flush();
-  expect(warnings()).toEqual([]);
+  await vi.advanceTimersByTimeAsync(600_000);
   expect(agent.el.querySelector(".quota-chip")!.textContent).toMatch(/^Codex 額度已滿/);
   agent.hide();
+  looking.mockRestore();
 });
 
 test("a dictated correction is learned as the message goes, not when its answer ends, and once", async () => {

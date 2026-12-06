@@ -447,14 +447,13 @@ async def test_default_system_prompts_keep_tool_instructions_in_descriptions(tmp
     from raphael_core.background.snapshot import take_snapshot
     from raphael_core.computer.host_computer import HostComputerTools
     from raphael_core.computer.local_tools import LocalTools
-    from raphael_core.computer.suggestions import SUGGEST_COMPUTER
     from raphael_core.computer.vm_catalog import offline_catalog
     from raphael_core.computer.vm_tools import BROWSER_OPEN, COMPUTER_STATUS, VmTools
     from raphael_core.connectors.google import TOOLS as GOOGLE
     from raphael_core.connectors.router_tools import SHIPPED
     from raphael_core.services.generation_tools import GenerationTools
 
-    names = {APPROVE["function"]["name"], COMPUTER_STATUS.name, SUGGEST_COMPUTER.name, *CALENDAR_TOOLS,
+    names = {APPROVE["function"]["name"], COMPUTER_STATUS.name, *CALENDAR_TOOLS,
              *TEAM_TOOLS, *GOOGLE, *SHIPPED, *ToolGate()._registry._tiers}
     local = LocalTools(SimpleNamespace(offered=lambda: []), conn)
     media = GenerationTools(local, SimpleNamespace(media_choices=lambda kind, model: []),

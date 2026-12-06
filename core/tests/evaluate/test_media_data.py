@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
+from card_brains import call, found, worked
 from p15a_brains import Stage
 from background.conftest import Links, until
 from raphael_core.background.host import WorkerHost
@@ -85,12 +86,20 @@ async def test_member_image_and_routine_video_deliver_real_store_receipts(tmp_pa
         await owner.aclose()
 
 
+def query_dataset(tools, results, sql):
+    if not results:
+        assert not any(name.endswith('__dataset') for name in tools)
+        return '', [('find_tools', {'query': 'dataset'})]
+    name = found(tools, results, '__dataset')
+    assert name is not None, results
+    return '', [call(tools, name, {'action': 'query', 'dataset': 'sales', 'sql': sql})]
+
+
 @pytest.mark.parametrize('brain', ['A', 'C'])
 async def test_named_dataset_returns_tables_between_member_turns_and_routine(tmp_path, monkeypatch, brain):
     def act(user, tools, results):
-        if not results:
-            tool = next((name for name in tools if name.endswith('__dataset')), 'missing_dataset')
-            return '', [(tool, {'action':'query','dataset':'sales','sql':'SELECT sum(total) AS total FROM data'})]
+        if not worked(results):
+            return query_dataset(tools, results, 'SELECT sum(total) AS total FROM data')
         return 'DATA-36' if '36' in results[-1] else str(results[-1]), []
     owner = Stage(tmp_path, monkeypatch, brain, act)
     try:
@@ -183,11 +192,12 @@ async def test_allow_all_tools_keep_rules_and_the_selected_brain(tmp_path, monke
     from raphael_core.brain.settings import SettingsStore
     from raphael_core.services.attachments import Attachment
     def act(user, tools, results):
+        if tool == 'dataset' and not worked(results):
+            return query_dataset(tools, results, 'SELECT 36')
         if results:
             return str(results[-1]), []
         name = next((name for name in tools if name.endswith('__' + tool)), 'media__' + tool)
-        args = {'action': 'query', 'dataset': 'sales', 'sql': 'SELECT 36'} if tool == 'dataset' else {'prompt': 'Office'}
-        return '', [(name, args)]
+        return '', [(name, {'prompt': 'Office'})]
     owner = Stage(tmp_path, monkeypatch, brain, act)
     try:
         app = owner.app

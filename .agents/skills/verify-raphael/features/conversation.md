@@ -8,6 +8,12 @@
   carries drafts, else the ask card. A background permission's failure lands on its inner `.conversation-card`.
 - Stop and Send now answer the question the turn left open in the shell with a no (`declineLeftQuestion`), after the core
   stopped the turn. The Stop of a recording does not.
+- Send now returns at once while the running turn's tool waits on the owner: ending its CLI never leaves the tool server
+  waiting on a reset connection (R-QUEUE-05).
+- A CLI that cannot summarize itself shows the compacting progress line while Raphael folds the conversation, then the
+  quiet line, and its new session starts from that summary (R-CONTEXT-08).
+- A CLI turn of many steps is measured by its last request, not by the turn's totals, so a session well under the
+  threshold is never summarized on the next message (R-CONTEXT-08).
 - The Stop of a conversation whose work runs as a worker sends `workerCancel` in a `finally` after `agentStop`, so a failed
   `agentStop` still ends the worker.
 - An earlier-page read that a newer refresh made stale clears `loadingEarlier`, so the top spinner goes and paging up works.
@@ -3555,6 +3561,12 @@ is on its way stays the placeholder; and a page silent for 15 seconds (`DRAW_MS`
 15 locales) with 再試一次 and a failed pill, and stands after all if it draws later. page-card.test.ts and core
 tests/agent/test_pages.py hold it; no look scene covers a silent host yet (the look fixture's pages are `data:` documents that
 load nothing from elsewhere), and the real app with a silent font host was not run.
+
+A script from another host in a page's body held the page back the same way: a daily page loads Chart.js from cdnjs in its body, and
+with that host silent the page drew its first lines but its helper waited for `DOMContentLoaded` and sent no height, so the card stood
+grey for 15 seconds and then said it could not be shown (reproduced in Edge with the core's own document and cdnjs mapped to a local port
+that never answers: no message in 16 s). The helper now starts measuring once the body exists (a `MutationObserver` on the root until
+`<body>` comes), and sends its first height as soon as the body has laid out something (measured: 0.38 s with the same silent host).
 
 The matrix below covers both themes at 1120, 720 and 1920x1080:
 

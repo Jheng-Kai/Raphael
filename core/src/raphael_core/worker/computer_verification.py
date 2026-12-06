@@ -34,6 +34,7 @@ class ComputerVerification:
     def __init__(self):
         self.required = False
         self.nudged = False
+        self.owner_has_screen = False
 
     def restore(self, messages):
         calls = {}
@@ -66,15 +67,18 @@ class ComputerVerification:
         if not re.search(r"(?:computer[^/:]*[/_:]|computer__)", name):
             return
         if kind in NON_ACTION_RESULTS:
+            self.owner_has_screen = self.owner_has_screen or kind == "waiting_for_owner"
             return
         verb = re.split(r"/|__", name)[-1]
         if verb == "run_steps":
             self.required = not ok
+            self.owner_has_screen = False
         elif ok and kind not in ("computer_busy", "screen_changed"):
             if verb in OPENED:
                 self.required = False
             elif verb in CHANGES:
                 self.required = True
+                self.owner_has_screen = False
             elif verb == 'verify_state':
                 legacy = arguments.get('predicates')
                 flat = [{'window': item} for item in legacy if isinstance(item, dict)] if isinstance(legacy, list) else None
@@ -84,7 +88,7 @@ class ComputerVerification:
                 self.required = False
 
     def finishing(self):
-        if not self.required:
+        if not self.required or self.owner_has_screen:
             return None
         if self.nudged:
             return "stop"

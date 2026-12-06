@@ -70,7 +70,7 @@ export function preparationHTML(state: DesktopState, face = ""): string {
 }
 
 export function mountDesktopViewer(host: HTMLElement, member: () => number,
-  options: { timeline: HTMLElement; conversation: () => number | undefined; name: () => string; face?(): string; closePanel?(): void; openPanel(): void; panelVisible(): boolean; detailsOpen?(): boolean; status?(active: boolean): void; changed?(): void; stop?(turnId: number): Promise<unknown>; trySkill?(text: string): void; showConversation?(): void; chooseComputer?(transport: ComputerTransport): Promise<void> }): { show(): void; hide(closePreview?: boolean): void; refresh(): void; refreshStatus(): void; sync(): void; carry(before: Element): void; takeover(): void; watch(): void; expanded(): boolean; waitingForOwner(turnId: number): boolean; computerSettings: HTMLElement; settingsShown(): void } {
+  options: { timeline: HTMLElement; conversation: () => number | undefined; name: () => string; face?(): string; closePanel?(): void; openPanel(): void; panelVisible(): boolean; detailsOpen?(): boolean; status?(active: boolean): void; changed?(): void; stop?(turnId: number): Promise<unknown>; trySkill?(text: string): void; showConversation?(): void }): { show(): void; hide(closePreview?: boolean): void; refresh(): void; refreshStatus(): void; sync(): void; carry(before: Element): void; takeover(): void; watch(): void; expanded(): boolean; waitingForOwner(turnId: number): boolean; computerSettings: HTMLElement; settingsShown(): void } {
   const panel = document.createElement("section");
   panel.className = "desktop-panel"; panel.id = 'member-computer-panel'; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'member-tab-computer'); panel.hidden = true;
   panel.innerHTML = `<div class="desktop-takeover-bar" hidden>${roundBackButton(t("members.panelBack"), ' data-desktop="back" hidden')}${iconButton("shrink", t("desktop.collapse"), ' data-desktop="collapse" hidden')}</div><div class="desktop-shell">` +
@@ -85,8 +85,8 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   computerSettings.className = "ms-computer-settings";
   computerSettings.innerHTML =
     `<section class="ms-section" data-k="ms-computer"><div class="slist ms-list">` +
-    `<div class="row ms-row"><span class="ms-label" data-computer-label></span><div class="desktop-computer-choice"></div></div>` +
     `<div class="row ms-row"><span class="ms-label" data-computer-state-label></span><span class="ms-computer-state" data-computer-state-text role="status"></span></div>` +
+    `<div class="row ms-row" data-computer-place hidden><span class="ms-label" data-computer-label></span><div class="desktop-computer-choice"></div></div>` +
     `<p class="desktop-docker-setup" hidden></p><p class="ms-computer-note" data-computer-update role="status" hidden></p></div></section>` +
     `<section class="ms-section" data-k="ms-computer-maintenance" hidden></section>`;
   const choice = computerSettings.querySelector<HTMLElement>(".desktop-computer-choice")!;
@@ -94,51 +94,24 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   const under = panel.querySelector<HTMLElement>(".desktop-under")!;
   const status = computerSettings.querySelector<HTMLElement>("[data-computer-state-text]")!;
   const setupNotes = [panel, computerSettings].map(root => root.querySelector<HTMLElement>(".desktop-docker-setup")!);
-  let choosing = false;
-  let requested: { transport: ComputerTransport; status?: DesktopState; checking?: boolean } | undefined;
+  let placing = false;
   const location = mountComputerLocation(draw);
   const actual = (): ComputerTransport | "idle" => state?.transport ?? (state && (state.state !== "absent" || state.error === "docker_missing") ? "docker" : "idle");
-  const selected = () => requested?.transport ?? actual();
-  const dockerLabel = (alias: string) => t("memberComputer.dockerLocation", {p0: alias || t("desktop.locationLocal")});
-  const selectedValue = () => selected() === "docker" ? location.alias() ? "docker-remote" : "docker-local" : selected();
-  const choices = () => [
-    { value: "host", label: t("memberComputer.host") },
-    ...(selected() !== "docker" ? [{ value: "docker", label: t("memberComputer.docker") }] : [
-      { value: "docker-local", label: dockerLabel("") },
-      ...(location.alias() ? [{ value: "docker-remote", label: dockerLabel(location.alias()) }] : []),
-    ]),
+  const places = () => [
+    { value: "local", label: t("desktop.locationLocal") },
+    ...(location.alias() ? [{ value: "remote", label: location.alias() }] : []),
   ];
-  async function checkDocker(): Promise<void> {
-    const choice = requested;
-    if (choice?.transport !== "docker" || choice.checking) return;
-    choice.checking = true;
-    try {
-      choice.status = await api.desktopStatus(member(), options.conversation(), "docker");
-      if (requested === choice) draw();
-    } catch { }
-    finally { choice.checking = false; }
-  }
-  async function choose(transport: ComputerTransport, local = false): Promise<void> {
-    if (!options.chooseComputer || choosing || !local && transport === selected()) return;
-    const id = member(), conversation = options.conversation(), current = generation;
-    const here = () => member() === id && options.conversation() === conversation && generation === current;
-    const before = requested;
-    choosing = true;
+  const placeValue = () => location.alias() ? "remote" : "local";
+  async function useLocal(): Promise<void> {
+    if (placing) return;
+    placing = true;
     draw();
     try {
-      if (local) await location.useLocal();
-      if (!here()) return;
-      requested = { transport };
-      draw();
-      void checkDocker();
-      if (!local || actual() !== "docker") await options.chooseComputer(transport);
-      if (here()) { clearTimeout(timer); void poll(); }
-    } catch {
-      if (here()) {
-        requested = before;
-      }
-    } finally {
-      choosing = false;
+      await location.useLocal();
+      clearTimeout(timer); void poll();
+    } catch { }
+    finally {
+      placing = false;
       draw();
     }
   }
@@ -146,21 +119,16 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   choice.addEventListener("click", event => {
     const button = (event.target as Element).closest<HTMLButtonElement>("[data-computer-choice]");
     if (!button || button.disabled) return;
-    const docker = selected() === "docker";
-    openMenu(button, choices(), selectedValue(), value => {
-      if (value === "host" || value === "docker") void choose(value);
-      if (value === "docker-local" && location.alias()) void choose("docker", true);
-    }, undefined, docker && location.ready() ? [{ label: t("desktop.sshAlias"), run() {
+    openMenu(button, places(), placeValue(), value => {
+      if (value === "local" && location.alias()) void useLocal();
+    }, undefined, [{ label: t("desktop.sshAlias"), run() {
       closeMenu();
-      location.open(button, () => {
-        if (requested?.transport === "docker") { requested = { transport: "docker" }; void checkDocker(); }
-        else if (selected() === "docker") { clearTimeout(timer); void poll(); }
-      });
-    } }] : []);
+      location.open(button, () => { clearTimeout(timer); void poll(); });
+    } }]);
   });
   for (const note of setupNotes) {
     note.addEventListener("click", event => {
-      if (selected() !== "docker" || !(event.target as Element).closest("[data-docker-help]")) return;
+      if (actual() !== "docker" || !(event.target as Element).closest("[data-docker-help]")) return;
       askInChat(member(), "setup-docker");
       if (computerSettings.contains(note)) options.showConversation?.();
     });
@@ -236,7 +204,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   let state: DesktopState | undefined, session: DesktopSession | undefined;
   let stateMember: number | undefined, stateConversation: number | undefined;
   let maintenance: { member: number; phase: NonNullable<DesktopState['lifecycle']> } | undefined;
-  const maintenanceState = () => selected() === "docker" && actual() === "docker" && !choosing ? state : undefined;
+  const maintenanceState = () => actual() === "docker" && !placing ? state : undefined;
   const lifecycle = mountComputerLifecycle(lifecycleControls, member, maintenanceState, async (action, captured) => {
     const id = member();
     const operation = { member: id, phase: (action === 'update' ? 'updating' : action === 'repair' ? 'repairing' : 'waking') as NonNullable<DesktopState['lifecycle']> };
@@ -314,7 +282,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     const inline = inlineScreen();
     const face = inline || options.panelVisible() || panel.hasAttribute('data-expanded') ? options.face?.() ?? "" : "";
     const fallback = defaultWallpaper(Date.now());
-    const signature = JSON.stringify([visible, options.panelVisible(), member(), state, requested?.transport, requested?.status, choosing, connected, painted, interactive, changing, watching, opening, stalled, suspended, demonstration, skillName, teachingBusy, drafting, !!skillEditor, review.hidden, panel.hasAttribute('data-expanded'), options.name(), face.replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, ""), getLocale(), location.ready(), location.alias(), session, lastFrames.get(member()), fallback, wallpaperKnown, !!ownWallpaper]);
+    const signature = JSON.stringify([visible, options.panelVisible(), member(), state, placing, location.alias(), location.ready(), connected, painted, interactive, changing, watching, opening, stalled, suspended, demonstration, skillName, teachingBusy, drafting, !!skillEditor, review.hidden, panel.hasAttribute('data-expanded'), options.name(), face.replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, ""), getLocale(), location.ready(), location.alias(), session, lastFrames.get(member()), fallback, wallpaperKnown, !!ownWallpaper]);
     if (signature === drawn && inline === drawnInline) return;
     drawn = signature; drawnInline = inline ?? null;
     paint(panel, "hidden", !visible || !state);
@@ -332,24 +300,23 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     paint(enlarge.querySelector<HTMLElement>('.desktop-open-pill > span')!, 'textContent', t("desktop.openShort"));
     if (expanded && notice.parentElement === under) panel.querySelector('.desktop-recording')!.before(notice);
     else if (!expanded && notice.parentElement !== under) under.append(notice);
-    const transport = selected();
-    const selectedState = requested?.status ?? (transport === actual() ? state : undefined);
-    const dockerMissing = transport === "docker" && selectedState?.error === "docker_missing";
+    const dockerMissing = actual() === "docker" && state?.error === "docker_missing";
     const setup = dockerMissing ? `<span>${esc(t("memberComputer.dockerRequired"))}</span> ${btn(esc(t("memberComputer.setupHelp", { p0: options.name() })), "desktop-docker-help", ' data-docker-help data-k="docker-help"')}` : "";
     for (const note of setupNotes) {
       paint(note, "hidden", !dockerMissing || note.parentElement === under && expanded);
       patchHTML(note, setup);
     }
-    const choiceLabel = t("memberComputer.mode");
-    paint(computerSettings.querySelector<HTMLElement>("[data-computer-label]")!, "textContent", choiceLabel);
+    const placeLabel = t("memberComputer.docker");
+    paint(computerSettings.querySelector<HTMLElement>("[data-computer-label]")!, "textContent", placeLabel);
     paint(computerSettings.querySelector<HTMLElement>("[data-computer-state-label]")!, "textContent", t("memberComputer.status"));
-    paint(status, "textContent", computerStateLabel(selectedState));
+    paint(status, "textContent", computerStateLabel(state));
     const updateNote = computerSettings.querySelector<HTMLElement>("[data-computer-update]")!;
     paint(updateNote, "textContent", imageUpdate);
     paint(updateNote, "hidden", !imageUpdate);
-    if (options.chooseComputer) {
-      patchHTML(choice, sel([{ value: "idle", label: choiceLabel }, ...choices()], selectedValue(), choiceLabel,
-        ` data-computer-choice data-k="computer-choice"${location.ready() ? " data-location-ready" : ""}${choosing || state?.control === "owner" ? " disabled" : ""}`));
+    paint(computerSettings.querySelector<HTMLElement>("[data-computer-place]")!, "hidden", !location.ready());
+    if (location.ready()) {
+      patchHTML(choice, sel(places(), placeValue(), placeLabel,
+        ` data-computer-choice data-k="computer-choice" data-location-ready${placing || state?.control === "owner" ? " disabled" : ""}`));
     }
     lifecycle.draw(maintenanceState());
     placeStripButtons(expanded);
@@ -732,7 +699,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       opening = false;
       stalled = suspended = false;
     }
-    if (requested?.transport === next.transport && (next.transport !== "docker" || (next.host ?? "") === location.alias())) requested = undefined;
     const beganWork = next.transport === 'host'
       ? next.state === 'running' && !next.host_request && next.works?.length && next.target !== state?.target
       : state && !state.works?.some(work => work.state === 'running') && next.works?.some(work => work.state === 'running');
@@ -780,7 +746,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       if (here()) {
         pollDelay = JSON.stringify(next) === JSON.stringify(state) ? Math.min(10_000, pollDelay * 2) : 2000;
         update(next);
-        void checkDocker();
       }
     } catch {
       if (here()) {
@@ -1043,7 +1008,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   function refreshPanel(): void {
     if (session && streamMember === member() && streamConversation === options.conversation()) { clearTimeout(lingering); draw(); return; }
     if (!keepStream()) closeStream();
-    requested = undefined; opening = false; notice.hidden = true; suspended = false; pollDelay = 2000; clearReview(); demonstration = undefined; skillName = ''; teachingBusy = drafting = waking = false; state = undefined; stateMember = stateConversation = undefined; stateProblem = undefined; timeline.clear(); clearTimeout(timer);
+    opening = false; notice.hidden = true; suspended = false; pollDelay = 2000; clearReview(); demonstration = undefined; skillName = ''; teachingBusy = drafting = waking = false; state = undefined; stateMember = stateConversation = undefined; stateProblem = undefined; timeline.clear(); clearTimeout(timer);
     if (!restoreStream()) draw();
     if (visible) void poll();
   }
@@ -1063,7 +1028,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     sync() {
       if (foreign()) refreshPanel();
       if (!options.panelVisible()) {
-        if (!choice.isConnected || choice.closest('[hidden]')) location.hide();
+        if (!computerSettings.isConnected || computerSettings.closest('[hidden]')) location.hide();
         keepStream();
       } else if (!session) restoreStream();
       timeline.sync();

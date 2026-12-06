@@ -1,9 +1,10 @@
 import json
 
 from raphael_core.agent.cli import compact as compacting
+from raphael_core.agent.cli import loop as loop_module
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.history import is_readable
-from raphael_core.agent.public_events import NOTHING_COMPACTED_EVENT
+from raphael_core.agent.public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT
 from raphael_core.brain.openrouter import Completion
 
 from .test_service import make_rig  # noqa: F401
@@ -131,3 +132,33 @@ async def test_a_cli_that_could_not_summarize_its_session_starts_afresh_instead(
     turn = await compact(rig)
     assert rig.service._cli_sessions.get(0, model, conversation) is None
     assert compacted(rig, turn.id) == [{"type": "context_compacted"}]
+
+
+async def test_a_cli_that_cannot_summarize_itself_gets_raphaels_summary_before_its_session_is_reset(make_rig, monkeypatch):
+    rig = make_rig()
+    seeded = [rig.seed(f"第 {number} 句", "好。") for number in range(16)]
+    model = "cli:gemini:fake"
+    conversation = cli(rig, monkeypatch, model, "gemini-session")
+    rig.service._cli_sessions.put_context(0, model, "gemini-session", {"turn": seeded[-1], "tokens": 9600, "window": 10000}, conversation)
+    rig.client.replies.append(Completion(data={"summary": "Ongoing:\n- 較早的對話"}, model="openai/gpt-6-luna", cost_usd=0.0004,
+                                          prompt_tokens=900, completion_tokens=60, latency_ms=800))
+    calls = []
+
+    class Driver:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def interrupt(self):
+            pass
+
+        async def run(self, **kwargs):
+            calls.append(kwargs)
+            yield Event("session", "fresh-session")
+            yield Event("final", "好的。")
+    monkeypatch.setattr(loop_module, "Driver", Driver)
+    result = await rig.call("agent.ask", {"session_id": "after", "text": "接著做", "ui_language": "zh-TW", "source": "app"})
+    lines = rig.history.messages([result["turn_id"]]).get(result["turn_id"], [])
+    shown = [item["text"] for item in lines if item["kind"] in ("progress", "event")]
+    assert "正在整理對話" in shown[0] and shown[1] == COMPACTED_EVENT
+    assert rig.service._conversation_of(0).summary().text == "Ongoing:\n- 較早的對話"
+    assert len(calls) == 1 and calls[0]["session"] is None and "較早的對話" in calls[0]["user"]

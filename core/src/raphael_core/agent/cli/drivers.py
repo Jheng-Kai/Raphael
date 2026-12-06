@@ -361,7 +361,7 @@ class Driver:
 
     async def _antigravity(self):
         text = ""
-        responses, answer = [], []
+        responses, answer, last = [], [], None
         while True:
             packet = await self._read()
             kind = packet.get("event")
@@ -378,6 +378,7 @@ class Driver:
                         text += step["text_delta"]
                         yield Event("text_delta", step["text_delta"])
                     if step.get("state") in ("DONE", "COMPLETED") and (request := antigravity_usage(step.get("usage"))):
+                        last = request
                         yield Event("usage", data={"request": request.as_dict()})
                     if step.get("state") in ("DONE", "COMPLETED"):
                         message = step.get("text") or text
@@ -401,7 +402,8 @@ class Driver:
                 if result.get("conversation_id"):
                     self.session = result["conversation_id"]
                     yield Event("session", self.session)
-                yield Event("usage", data=result.get("usage") or {})
+                yield Event("usage", data={**(result.get("usage") or {}),
+                                           **({"context_tokens": last.prompt + last.output} if last else {})})
                 if result.get("status") != "SUCCESS":
                     yield self._event("error", result.get("error") or "CLI failed")
                 else:

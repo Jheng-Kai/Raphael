@@ -90,11 +90,13 @@ async def test_no_file_is_copied_into_the_computer_to_give_it_the_library(per_bo
     assert any(args == trust_args(target) and SKILLS in args for args, _ in runtime.calls)
 
 
-async def test_a_member_on_docker_is_told_where_the_library_is_in_its_computer(per_bot_desktop, tmp_path):
+async def test_member_skills_use_host_paths_even_with_a_mounted_docker_library(per_bot_desktop, tmp_path):
     vm, target, runtime = per_bot_desktop
     runtime.raw = container(vm, target, runtime)
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Bridge)
-    assert hub.library_path(0) == SKILLS
+    vm.settings.set("raphael_computer_mode", "docker")
+    assert vm.mounted_target(target).library == vm.library
+    assert hub.library_path(0) is None
     runtime.raw = container(vm, replace(target, library=None), runtime)
     await vm.status(target, probe=False)
     assert hub.library_path(0) is None

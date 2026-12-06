@@ -91,6 +91,8 @@ def fresh_user(owner_text, attachments, additions, note, records, *, turns=(), s
 def context_tokens(usage):
     if (measured := context_size(usage)) is not None:
         return measured
+    if type(in_use := usage.get("context_tokens")) is int and in_use > 0:
+        return in_use
     def number(key):
         value = usage.get(key, 0)
         return value if type(value) is int and value >= 0 else 0

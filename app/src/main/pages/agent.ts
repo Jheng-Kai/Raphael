@@ -103,7 +103,7 @@ import {
 } from "../timeline";
 import type { PageArgument, AgentQuestion, AgentTurn, AppContext, CliBrainId, GroupDraft, MemberDraft, MessageQuote, OwnerQuestion, Page, TurnAttachment, WireAttachment } from "../types";
 import { closeAndPress } from "../dismissals";
-import { btn, closeMenu, copyButton, esc, ico, iconButton, openMenu, patchHTML, toaster } from "../ui";
+import { btn, closeMenu, copyButton, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
 import { askInChat } from "../chat-ask";
 import { createRoomPane, currentRoomId, openGroupChat, roomExists } from "../group-chats";
 import { bindActionMode, bindComposerRow, bindPageComposer, composerHTML, drawTaskSlot } from "../chat-composer";
@@ -310,7 +310,6 @@ export function createAgent(app: AppContext, places?: {
     changed: () => { if (visible && !scroller.hidden) drawThread(); },
     trySkill: text => sendFromPage(text),
     showConversation: () => app.go("agent"),
-    chooseComputer: transport => api.core("agent.computer_choice", { member_id: members.current(), transport }),
     stop: turnId => { const turn = turns.find(turn => turn.id === turnId); return turn?.task ? api.workerCancel(turn.task.id) : turn?.session_id ? api.agentStop(turn.session_id, memberId()) : Promise.resolve(); },
   });
   members.settings.attachComputerSettings(desktop.computerSettings, desktop.settingsShown);
@@ -352,7 +351,7 @@ export function createAgent(app: AppContext, places?: {
   quotaHost.hidden = true;
   const modelHost = document.createElement("div"); modelHost.className = "model-chips";
   let quotas: { provider: string; reset_at_ms: number | null }[] = [];
-  let lows: QuotaWarning[] = [];
+  let lows: (QuotaWarning & { until?: number })[] = [];
   let quotaTimer: ReturnType<typeof setTimeout> | undefined;
   let signinLost: { cli: CliBrainId; name: string; cause: "expired" | "signed_out" }[] = [];
   const SIGNIN_KEYS = Object.fromEntries(CLIS.map((cli, index) => [cli.id, -1 - index])) as Record<CliBrainId, number>;
@@ -459,8 +458,9 @@ export function createAgent(app: AppContext, places?: {
   function drawQuotas(): void {
     clearTimeout(quotaTimer);
     const now = Date.now(); quotas = quotas.filter(q => q.reset_at_ms === null || q.reset_at_ms > now);
-    lows = lows.filter(w => !w.resets_at || w.resets_at * 1000 > now);
+    lows = lows.filter(w => (!w.resets_at || w.resets_at * 1000 > now) && (w.until === undefined || w.until > now));
     const low = lows.filter(w => !quotas.some(q => q.provider === w.provider));
+    if (visible && document.hasFocus()) for (const w of low) w.until ??= now + infoMs(quotaWarningText(w, now));
     const time =(ms: number): string => new Intl.DateTimeFormat(getLocale(), { hour: "numeric", minute: "2-digit" })
       .formatToParts(new Date(ms)).map(part => part.type === "dayPeriod" ? `${part.value} ` : part.value).join("").trim();
     const newest = turns.find(turn => turn.id === latestAnsweredId()), mended = newest ? signinOf(newest)?.cli : undefined;
@@ -471,7 +471,7 @@ export function createAgent(app: AppContext, places?: {
     quotaHost.hidden = quotas.length === 0 && low.length === 0 && lost.length === 0;
     if (quotaHost.hidden) quotaHost.remove();
     else if (quotaHost.nextElementSibling !== composer) composer.before(quotaHost);
-    const next = Math.min(...quotas.map(q => q.reset_at_ms ?? Infinity), ...low.map(w => w.resets_at ? w.resets_at * 1000 : Infinity));
+    const next = Math.min(...quotas.map(q => q.reset_at_ms ?? Infinity), ...low.map(w => Math.min(w.until ?? Infinity, w.resets_at ? w.resets_at * 1000 : Infinity)));
     if (Number.isFinite(next)) quotaTimer = setTimeout(drawQuotas, Math.min(2_147_483_647, Math.max(1, next - now)));
   }
   function signinChipHTML(item: { cli: CliBrainId; name: string; cause: "expired" | "signed_out" }): string {
@@ -2688,10 +2688,7 @@ export function createAgent(app: AppContext, places?: {
       case "template-share":
       case "template-copy-link":
       case "template-unshare":
-      case "computer-suggestion-switch":
-      case "computer-suggestion-setup":
-      case "computer-suggestion-dismiss":
-        chatCardAction(act, () => { app.go("agent", "raphael"); askInChat(RAPHAEL_ID, "setup-docker"); });
+        chatCardAction(act);
         break;
       case "card-save":
         void secretSave(act);
@@ -2798,6 +2795,7 @@ export function createAgent(app: AppContext, places?: {
   document.addEventListener("keyup", (e) => {
     if (heldKey !== null && e.key === heldKey) releaseKey();
   });
+  window.addEventListener("focus", () => { if (lows.some(w => w.until === undefined)) drawQuotas(); });
   window.addEventListener("blur", () => {
     releasePointer();
     if (heldKey !== null) releaseKey();

@@ -37,105 +37,119 @@ async def host_call(tools, name, arguments, *, member=1, turn_id=1, task_id=None
                             conversation_id=3, private=True, approver=approver, language="en", announce=None)
 
 
-async def test_each_computer_offers_the_other_one_only_in_a_private_chat(tmp_path, conn, monkeypatch):
-    from raphael_core.computer.suggestions import SUGGEST_COMPUTER_KEY
+@pytest.mark.parametrize("last_used", ["host", "docker"])
+async def test_both_catalogs_are_available_regardless_of_last_use(tmp_path, conn, monkeypatch, last_used):
+    from raphael_core.agent.speaker import Speaker
+    from raphael_core.background.snapshot import take_snapshot
 
     vm = LocalVm(tmp_path, settings=SettingsStore(conn))
-    vm.desktop = SimpleNamespace(installed=lambda: True)
-    vm.real_transport = False
-    monkeypatch.setattr("raphael_core.computer.host_browser.chrome_executable", lambda: "chrome")
-    tools = VmTools(SimpleNamespace(offered=lambda: []), vm, attachments=None, conn=conn)
-    tools.host_computer = HostComputerTools(vm, conn, BROWSER_OPEN)
-    member = 0
-
-    def suggestion(for_member):
-        return [tool for tool in tools.offered_for(for_member) if tool.key == SUGGEST_COMPUTER_KEY]
-
-    await tools.prepare(member)
-    on_chrome, = suggestion(member)
-    assert "the VM" in on_chrome.description and "this PC" not in on_chrome.description
-    with conn:
-        tools.set_computer_mode(member, "docker")
-    await tools.prepare(member)
-    on_vm, = suggestion(member)
-    assert "this PC" in on_vm.description and "signed-in" in on_vm.description and "company network" in on_vm.description
-    assert on_vm.schema == on_chrome.schema and on_vm.tier == on_chrome.tier
-    assert tools.tier_of(SUGGEST_COMPUTER_KEY) is not None
-
-    for kwargs in ({"task_id": 5}, {}):
-        refused = await tools.call(SUGGEST_COMPUTER_KEY, {"reason": "The page needs a signed-in site."}, approver="auto", **kwargs)
-        assert not refused.ok and refused.kind == "vm_required"
-    assert not conn.execute("SELECT 1 FROM computer_suggestions").fetchone()
-    assert tools.computer_mode(member) == "docker"
-
-
-async def test_a_suggestion_names_the_other_computer_and_is_refused_on_the_wrong_one(tmp_path, conn):
-    vm = LocalVm(tmp_path, settings=SettingsStore(conn))
+    vm.desktop = SimpleNamespace(installed=lambda: False)
     tools = VmTools(SimpleNamespace(offered=lambda: []), vm, attachments=None, conn=conn)
     tools.host_computer = HostComputerTools(vm, conn, BROWSER_OPEN)
     member = conn.execute("INSERT INTO members (name, role, position, created_at_ms) VALUES ('M','R',0,1)").lastrowid
-    turn = conn.execute("INSERT INTO agent_turns (created_at_ms, session_id, question, route, prefix, text, status, member_id, scope) "
-                        "VALUES (1, 's', 'q', 'operate', '', '', 'running', ?, 'private')", (member,)).lastrowid
-    suggestions = tools.suggestions
-    refused = await suggestions.show(turn, member, "Needs my signed-in site.", "en", "host")
-    assert not refused.ok and refused.kind == "computer_changed"
     with conn:
-        tools.set_computer_mode(member, "docker")
-    refused = await suggestions.show(turn, member, "Needs a shell.", "en", "docker")
-    assert not refused.ok and refused.kind == "computer_changed"
-    assert not conn.execute("SELECT 1 FROM computer_suggestions").fetchone()
-    shown = await suggestions.show(turn, member, "Needs my signed-in site.", "en", "host")
-    assert shown.ok and suggestions.views([turn])[turn]["target"] == "host"
-    with conn:
-        tools.set_computer_mode(member, "host")
-    suggestions.resume = None
-    with pytest.raises(Exception, match="already"):
-        await suggestions.act({"turn_id": turn, "action": "switch"})
-    assert suggestions.views([turn])[turn]["state"] == "pending"
-
-
-@pytest.mark.parametrize("installed", [False, True])
-async def test_only_the_assigned_computer_is_offered_with_read_only_status(tmp_path, conn, monkeypatch, installed):
-    vm = LocalVm(tmp_path, settings=SettingsStore(conn))
-    vm.desktop = SimpleNamespace(installed=lambda: installed)
-    vm.real_transport = False
-    probes = []
-
-    async def available(target=None):
-        probes.append("info")
-        return True
+        tools.set_computer_mode(member, last_used)
 
     async def unexpected(*args, **kwargs):
-        pytest.fail("Listing computer tools or reading status must not take a Docker seat or start it")
+        pytest.fail("Preparing the catalog must not contact Docker or take a seat")
 
-    monkeypatch.setattr(vm, "available", available)
-    monkeypatch.setattr(vm, "seat", unexpected)
-    monkeypatch.setattr(vm, "start", unexpected)
-    monkeypatch.setattr("raphael_core.computer.host_browser.chrome_executable", lambda: "chrome")
+    for name in ("available", "seat", "start"):
+        monkeypatch.setattr(vm, name, unexpected)
+    await tools.prepare(member)
+    offered = tools.offered_for(member)
+    docker = {tool.name: tool for tool in offered if tool.key in tools.routes}
+    assert {tool.name for tool in offered if tool.key in tools.host_computer.routes} == set(tools.host_computer.definitions)
+    assert {"vm_exec", "browser_open", "vault_entries", "fill_contact", "fill_card"} <= docker.keys()
+    assert {name for name, tool in docker.items() if not tool.deferred} == {"vm_exec"}
+    assert all(tool.description.startswith("Isolated Docker computer.") for tool in docker.values())
+    assert "suggest_computer" not in {tool.name for tool in offered}
+    snapshot = take_snapshot(tools, speaker=Speaker(id=member))
+    assert {"computer__computer_status", "computer__vm_exec", "computer_chrome__browser_open"} <= snapshot.listed()
+    assert not ({"computer__" + name for name in docker if name != "vm_exec"} & snapshot.listed())
+    found, _ = snapshot.find("computer__browser_open")
+    assert [item["function"]["name"] for item in found] == ["computer__browser_open"]
+    with vm_scope(("turn", member, 1)):
+        missing = await tools.call(docker["vm_exec"].key, {"command": "pwd"}, approver="auto")
+    assert not missing.ok and missing.kind == "docker_missing"
+    assert tools.computer_mode(member) == last_used
+
+
+@pytest.mark.parametrize("enabled,installed,running", [(False, False, False), (True, False, False),
+                                                     (True, True, False), (True, True, True)])
+async def test_status_checks_both_computers_without_starting_them(tmp_path, conn, monkeypatch, enabled, installed, running):
+    vm = LocalVm(tmp_path, settings=SettingsStore(conn), enabled=enabled)
     tools = VmTools(SimpleNamespace(offered=lambda: []), vm, attachments=None, conn=conn)
     tools.host_computer = HostComputerTools(vm, conn, BROWSER_OPEN)
-    await tools.prepare(0)
-    offered = tools.offered_for(0)
-    assert not any(tool.name == "vm_exec" for tool in offered)
-    host_open = next(tool.key for tool in offered if tool.name == "browser_open")
+    probes = []
+
+    async def installation():
+        probes.append("installed")
+        return installed
+
+    async def available():
+        probes.append("running")
+        return running
+
+    async def unexpected(*args, **kwargs):
+        pytest.fail("Reading status must not start either computer")
+
+    monkeypatch.setattr(vm, "installed", installation)
+    monkeypatch.setattr(vm, "available", available)
+    monkeypatch.setattr(vm, "start", unexpected)
+    monkeypatch.setattr(vm, "seat", unexpected)
+    monkeypatch.setattr(host_browser, "chrome_executable", lambda: "chrome" if running else None)
+    assert tools.tier_of(COMPUTER_STATUS_KEY) == Tier.T0
     result = await tools.call(COMPUTER_STATUS_KEY, {}, approver="auto")
-    assert result.ok and json.loads(result.text) == {"computer": "host", "available": True}
-    assert not probes
-    with conn:
-        tools.set_computer_mode(0, "docker")
-    await tools.prepare(0)
-    offered = tools.offered_for(0)
-    assert any(tool.name == "vm_exec" for tool in offered)
-    assert all(tool.key != host_open for tool in offered)
-    assert (await tools.call(host_open, {"url": "https://example.invalid"}, approver="auto")).kind == "computer_changed"
-    result = await tools.call(COMPUTER_STATUS_KEY, {}, approver="auto")
-    assert result.ok
-    assert json.loads(result.text) == {"computer": "docker", "installed": installed, "running": installed}
-    assert probes == (["info"] if installed else [])
-    if not installed:
-        docker_open = next(tool.key for tool in offered if tool.name == "browser_open" and tool.alias_group is None)
-        result = await tools.call(docker_open, {"url": "https://example.invalid"}, approver="auto")
-        assert result.kind == "docker_missing" and "Chrome" not in result.text
+    expected = {"this_pc": {"available": running}}
+    if enabled:
+        expected["docker"] = {"enabled": True, "installed": installed, "running": running}
+    assert result.ok and json.loads(result.text) == expected
+    assert probes == ((["installed", "running"] if installed else ["installed"]) if enabled else [])
+    if not enabled:
+        offered = tools.offered_for(0)
+        tabs = next(tool for tool in offered if tool.name == "browser_tabs")
+        assert tools.tier_of(tabs.key) == tabs.tier
+        assert COMPUTER_STATUS_KEY in {tool.key for tool in offered}
+        assert not any(tool.name == "vm_exec" for tool in offered)
+        with vm_scope(("turn", 0, 1)):
+            assert (await tools.call(tabs.key, {}, approver="auto")).ok
+
+
+async def test_the_panel_follows_each_members_last_computer_call(tmp_path, conn, monkeypatch):
+    from unittest.mock import Mock
+    from .test_vm import EmptyHub
+
+    settings = SettingsStore(conn)
+    settings.set("computer_vm_mode", "per-bot")
+    vm = LocalVm(tmp_path, settings=settings)
+    vm.desktop = SimpleNamespace(installed=lambda: True)
+    tools = VmTools(EmptyHub(), vm, attachments=None, conn=conn)
+    tools.host_computer = HostComputerTools(vm, conn, BROWSER_OPEN)
+    member = conn.execute("INSERT INTO members (name, role, position, created_at_ms) VALUES ('M','R',0,1)").lastrowid
+    await tools.prepare(member)
+    offered = tools.offered_for(member)
+    entries = next(tool for tool in offered if tool.name == "vault_entries")
+    tabs = next(tool for tool in offered if tool.name == "browser_tabs" and tool.key in tools.host_computer.routes)
+    save = Mock(wraps=tools.set_computer_mode)
+    monkeypatch.setattr(tools, "set_computer_mode", save)
+    with vm_scope(("turn", member, 1)):
+        for tool, mode in ((entries, "docker"), (tabs, "host")):
+            result = await tools.call(tool.key, {}, approver="auto")
+            assert result.ok and tools.computer_mode(member) == mode
+            assert tools.computer_mode(0) == "host"
+            save.assert_called_once_with(member, mode)
+            save.reset_mock()
+            assert (await tools.call(tool.key, {}, approver="auto")).ok
+            save.assert_not_called()
+
+
+def test_raphaels_last_computer_is_saved_once_in_its_existing_setting(tmp_path, conn):
+    tools = VmTools(SimpleNamespace(), LocalVm(tmp_path), attachments=None, conn=conn)
+    tools.record_computer_use(0, "docker")
+    assert tools.computer_mode(0) == SettingsStore(conn).get("raphael_computer_mode") == "docker"
+    writes = conn.total_changes
+    tools.record_computer_use(0, "docker")
+    assert conn.total_changes == writes
 
 
 async def test_two_members_do_not_wait_for_the_same_chrome_action_lock(tmp_path, conn, monkeypatch):
@@ -711,6 +725,10 @@ async def serve(reader, writer):
             content = b'<form><label>Password<input type="password" value="hidden-test-value"></label></form>'
         elif path == b"/download":
             content = b"download contents"
+        elif path == b"/notes":
+            content = ('<title>Notes</title><div contenteditable="true" style="position:fixed;left:0;top:0;width:600px;height:80px">'
+                       'Members sign in, then the owner finishes each payment and checkout: 登入 付款</div>'
+                       '<div style="position:fixed;left:0;top:120px;width:200px;height:40px" onclick="0">Pay now</div>').encode()
         elif path == b"/opener":
             content = (b'<title>Work page</title><button id="open-popup" onclick="window.open(\'/popup\',\'_blank\','
                        b'\'popup,width=280,height=250\')">Open sign-in</button>'
@@ -864,3 +882,22 @@ async def test_native_chrome_coordinates_work_across_turns_on_a_rerendering_page
                     await asyncio.sleep(0.025)
         finally:
             await tools.aclose()
+
+
+@pytest.mark.skipif(chrome_executable() is None or bool(os.environ.get("CI")), reason="Google Chrome is unavailable or this is CI")
+async def test_native_chrome_an_editors_own_text_never_makes_it_a_payment_or_sign_in_step(tmp_path):
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    browser = HostBrowser(tmp_path.resolve() / "browser")
+    async with server:
+        try:
+            assert await browser.start()
+            tab = await browser.new_tab(1, tmp_path.resolve() / "one")
+            assert await host_page.navigate(browser, tab, f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/notes")
+            clicked = await host_page.viewport_action(browser, tab, "click", {"x": 100, "y": 40}, "auto")
+            assert clicked["status"] == "delivered" and "owner_needed" not in clicked
+            pressed = await host_page.viewport_action(browser, tab, "press_key", {"key": "end"}, "auto")
+            assert pressed["status"] == "delivered" and "owner_needed" not in pressed
+            pay = await host_page.viewport_action(browser, tab, "click", {"x": 50, "y": 140}, "auto")
+            assert pay["owner_needed"] == "payment"
+        finally:
+            await browser.aclose()

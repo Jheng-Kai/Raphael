@@ -24,8 +24,7 @@ BINARY_PROBE = 8192
 LINE_CHECK = 1000
 WHOLE_FILE_BYTES = 1024 * 1024
 
-WHERE = ("the owner's own computer, the one Raphael runs on (not your own computer): path absolute, or from the owner's "
-         "home (~)")
+WHERE = "this PC, where Raphael runs: path absolute, or from the owner's home (~)"
 DEFINITIONS = {
     "read_file": {
         "description": f"Read a file on {WHERE}, as Claude Code's Read. Any file the owner's account can open, except "

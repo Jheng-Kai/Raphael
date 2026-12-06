@@ -248,8 +248,9 @@ def test_an_empty_reply_logs_its_shape_alone(caplog, value, shape):
 
 
 async def test_an_api_turn_keeps_the_answer_the_completion_check_does_not_count(computer_owner, client):
+    from .test_narration import use
     rig_, vm, hub, cards = computer_owner
-    client.chats = [chat("Look first.", ("computer__get_desktop_state", {})), chat("Click.", ("computer__click", {})),
+    client.chats = [chat("Look first.", use("computer__get_desktop_state", {})), chat("Click.", use("computer__click", {})),
                     finished(FIRST), finished(SECOND)]
     reply = await typed(rig_, "Use the computer")
     assert any(message.get("content") == NOTE for message in client.chat_calls[-1]["messages"])

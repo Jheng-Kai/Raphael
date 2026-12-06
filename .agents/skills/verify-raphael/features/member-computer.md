@@ -1,22 +1,22 @@
 # Member computer (Phases A and B)
 
-## Assigning a computer to a member
+## The computers a member can use
 
-R-COMP-CHOICE-01 through R-COMP-CHOICE-04 and R-COMP-HOST-02 through R-COMP-HOST-06.
-The first tab in every member's settings, including Raphael's, is Computer. Its first card shows the computer choice and current state.
-The menu includes local and SSH Docker locations and saves the choice without posting in chat.
-New members use Raphael Chrome. The member receives its assigned
-computer's tools and a read-only status tool. A failed startup is reported in the
-conversation. Switching the preference leaves an idle VM asleep. Only the owner's
-Alt+Space quick ask can operate the owner's actual desktop.
+Every member starts on this PC with Raphael Chrome, local commands and the owner's files.
+When Docker is enabled, the member can choose the sandbox for untrusted downloads,
+unknown software and programs or files of unknown origin. The initial request includes
+vm_exec. The member can find the other Docker tools with find_tools. Preparing a turn
+leaves Docker asleep. computer_status reports Chrome availability and, when enabled,
+Docker installation and engine status. Local commands follow the owner's permission mode.
 
-Chrome can open web pages and use workspace files. When a private request needs
-a shell, installation, a desktop app or a long-running process, the member says
-why and offers a virtual machine once. The card's full-width action switches the
-member and continues the original request. When Docker is missing, the action
-asks Raphael for setup in its conversation. The decision stays with the owner.
-Background work reports that it needs a VM and stops. An install on this computer is a
-local command like any other and keeps the same approval flow (R-COMP-CHOICE-05).
+The panel follows the computer the member used. A handoff shows the computer that
+needs the owner. The Computer settings provide status, setup and Docker maintenance.
+Only a quick question can operate the owner's actual desktop.
+
+Coverage includes both prior panel records, deferred tools, status without startup and
+changes to the panel in `core/tests/computer/test_host_computer.py`. The handoff is covered
+by `core/tests/computer/test_host_viewer.py` and the turn prompt by
+`core/tests/evaluate/test_host_computer_scenarios.py`.
 
 Raphael runs Google Chrome with one shared profile in the machine-local data folder.
 On Windows Chrome is headed and lives on a separate desktop with no Explorer taskbar and
@@ -58,18 +58,12 @@ changes): `core/tests/agent/test_write_boundary.py`, `core/tests/agent/test_unch
 `core/tests/computer/test_shell_writes.py`, `core/tests/computer/test_write_boundary_computer.py`,
 `core/tests/computer/test_unchosen_project_computer.py`, `core/tests/background/test_unchosen_project_background.py`.
 
-R-COMP-PROJECT-02: the member's prompt names its chosen project (name, path on this PC, path in the Docker computer, writable)
-without the owner saying so. A project chosen or added while the Docker computer runs is not mounted until the computer is made again: the prompt
-says so, the next idle call makes it again by itself, and a call that finds the computer in use says in its result that it ran in the
-workspace. Core only (no screen changes): `core/tests/brain/test_owner.py`, `core/tests/computer/test_vm.py`. Not run here, to check live with Docker: add a
-project while the computer runs and choose it, then ask the member where its project is (it names both paths), run a command and see the project at
-`/home/cua/projects/<name>`; repeat while another member's command runs and see the note.
-
-R-COMP-PROJECT-04: a member with a chosen project is told in one sentence which folder it works in (name, path on this PC, path in the
-computer) and to start there, and works in it: commands in the Docker computer start in the project's mount, relative paths of its file tools and a
-search that names no folder start there, and its own workspace stays for notes and downloads. No folder rule changes. Core only (no screen
-changes): `core/tests/brain/test_owner.py`, `core/tests/computer/test_project_defaults.py`, `core/tests/agent/test_owner_files.py`. To check live with
-Docker: choose a project for a member and send a first message; its first command prints the project's path.
+R-COMP-PROJECT-02 and R-COMP-PROJECT-04. A turn names the chosen project and skills
+by their paths on this PC. Docker commands and relative file tools start in the chosen
+project's mount. A call against an older mount reports when it ran in the workspace.
+Notes and downloads stay in the member workspace. Coverage is in
+`core/tests/computer/test_project_defaults.py`, `core/tests/computer/test_skill_library_mount.py`,
+`core/tests/agent/test_owner_files.py` and `core/tests/evaluate/test_host_computer_scenarios.py`.
 
 R-COMP-PROJECT-03: adding or removing a project folder in the composer's menu writes the shared `project_folders` setting and updates Docker mounts. An idle running computer is
 made again at once with the new mounts (workspace and sign-ins kept); one in use keeps its mounts, is never stopped, and is made again the moment
@@ -79,6 +73,8 @@ it is idle; a sleeping one is not woken and comes up with the folders. Core cove
 Opening a page opens the Computer tab on that same page. The page fills the frame
 under the [host browser toolbar](#host-browser-toolbar), which stands on the page's top edge. A takeover card appears only while a member waits for the owner for
 an owner-only step. The reason stays on the card, while the thread shows the member's own words.
+While it waits, the member's light is the orange one of a question and the owner is notified (R-COMP-HOST-03).
+An editor's own words (sign in, payment) never make a click in it an owner step; only a real control does.
 Done releases input and resumes the original call on the requested tab, its related
 popup or its live opener.
 Done, Skip and other request endings remove the card from the conversation.
@@ -109,14 +105,14 @@ Chrome's profile process tree. The VM keeps its own idle setting.
 
 Run from `app/`:
 ```sh
-npm run look -- member-settings desktop-computer-choice desktop-computer-choice-missing desktop-computer-choice-docker computer-choice-row-raphael computer-canvas-place desktop-computer-suggestion-installed desktop-computer-suggestion-missing desktop-computer-suggestion-this-pc desktop-panel desktop-host-no-card desktop-host-panel desktop-host-takeover desktop-host-handback desktop-host-skip-idle desktop-quiet-vm --theme both --width 1120,720,1920x1080
+npm run look -- member-settings computer-canvas-place computer-canvas-place-docker computer-choice-row-raphael desktop-computer-choice-missing desktop-computer-choice-docker desktop-panel desktop-host-no-card desktop-host-panel desktop-host-takeover desktop-host-handback desktop-host-skip-idle desktop-quiet-vm --theme both --width 1120,720,1920x1080
 ```
 
-The choice scenes open the member's settings from the panel's gear and choose there (`computer-choice-row` checks the row's name,
-place and sole menu). `computer-choice-row-raphael` opens Raphael's menu below the canvas. `computer-canvas-place` measures the screen for Raphael's Chrome and for
-the virtual machine in one scene (see "The screen's place in the Computer tab"). Inspect the local and SSH choices, saved switching, both suggestion actions and the one that comes back to this computer from the virtual machine, normal Chrome
-work opening the Computer tab without a card, the full-frame page, takeover and Done, and
-the idle panels after a skipped Chrome request or unavailable VM.
+The canvas scenes measure Chrome and the virtual machine against the Library layout. `computer-choice-row-raphael`
+checks the Docker row of Raphael's settings, `desktop-computer-choice-docker` its local and SSH places and the maintenance
+rows, and `desktop-computer-choice-missing` the setup action under the preview when Docker is missing.
+Inspect the full Chrome page, takeover, handback and the idle panel after a skipped request.
+
 Look uses the production canvas with fixture frames. Run `test_host_computer.py` and
 `test_host_viewer.py` locally with CI unset. Their native tests use Google Chrome,
 isolated profiles and local pages. They check the ordinary browser UA, `navigator.webdriver`
@@ -151,7 +147,8 @@ while watching, release on folding, a still-pending card and wallpaper after
 connection but before the first picture. The evaluate scenario checks the
 member's waiting reply with a fake brain. The real Chrome journey measures a
 first 1280×900 picture within one second on a static local page before and after
-reconnection, and changes that page through the toolbar without holding input.
+reconnection, and changes that page through the toolbar without holding input. A core
+test keeps a still page's picture coming when Chrome takes longer than a second.
 VM engine and native Chrome use their own gates.
 
 ## The screen's place in the Computer tab
@@ -174,6 +171,8 @@ the Library row as their reference. The panel has no lifecycle footer.
 R-COMP-HOST-07 and R-UI-180. The Computer panel and enlarged view share an
 editable address field and the same tab, close, new, back, forward and reload
 controls. They act on the member's Chrome while watching and during takeover.
+The toolbar's close acts at once, without waiting for a member's action on that tab.
+A refused or ended view stream writes its reason to the core log (`Viewer refused a stream: ...`).
 The member's `browser_tabs` close, the toolbar's close and cleanup of old pages
 use `Page.close` so a page can release its own resources in `beforeunload`. An
 explicit close accepts its `beforeunload` confirmation. Chrome receives
@@ -1387,7 +1386,7 @@ Inspect every contact sheet and full-size computer state at light 720/dark 1120 
 
 ## Settings and lifecycle merge
 
-Computer settings group state and computer choice in the first card. The virtual machine's second card gives the shared or per-member scope, idle sleep choices, and maintenance actions with their effects. Reset uses the shared confirmation dialog with the affected scope. The computer menu opens the SSH editor with its explicit host check and copyable repairs.
+Computer settings show computer status in the first card. The virtual machine's second card gives the shared or per-member scope, idle sleep choices, and maintenance actions with their effects. Reset uses the shared confirmation dialog with the affected scope. The computer menu opens the SSH editor with its explicit host check and copyable repairs.
 
 ```powershell
 npm run look -- settings-owner safety desktop-host-local desktop-host-remote desktop-panel computer-maintenance-menu computer-state-sleeping owner-output-folder --theme both --width 1120,720,1920x1080
@@ -1723,8 +1722,7 @@ invalidates preflight confidence. Member reads emit one localized progress line
 at ten seconds. Elapsed time is included in page JSON when present, otherwise in
 text; lease notices retain their existing JSON contract.
 
-All 30 curated driver tools and Raphael-owned browser_open, vm_exec, attach_file, request_takeover, fill_login and dataset are offered offline to every member in both computer modes.
-Every member sees the catalog from turn one. The first actual driver
+When Docker is enabled, every member can discover its driver and workspace tools offline from turn one. Only vm_exec is in the initial request. The first actual driver
 operation schedules a bounded background listing on a separate bridge, retaining
 the action session. For the pinned driver that listing changes nothing a member was
 offered (R-COMP-DRIVER-02): a CLI brain reads its tool list once, and a list that
@@ -1987,16 +1985,14 @@ defence against someone set on getting round it.
 PowerShell string expressions, format strings and assignments do not open anything. Explicit invocations such as
 `& "C:\Tools\app.exe"` still take the screen route.
 
-A quick question keeps the owner's PC as its default for everything, commands and what is seen alike, and also holds the
-member's own computer for a request whose words name it (`persona._OWNER_PC_RULES` says which is the default and how the
-owner names the other; the desktop `computer` stays beside the member's computer tools). The model picks; no word matched in
-code takes either computer away. A quick question can show no card, so a local command runs there only under 全部允許.
+A quick question can operate the owner's desktop. When the owner names the member's computer
+the turn skips the desktop shortcut. Local commands in a quick question retain their permission rules.
 
 Offline: core/tests/agent/test_owner_pc_reach.py (lists, prompts, API and CLI, every mode, a quick question beside the
 member's own computer), computer/test_local_commands.py (contexts, the table of commands that show something and of those
 that do not, every mode), agent/test_local_commands.py and agent/test_local_command_flow.py (cards in a conversation, the
 CLI's own command), background/test_local_commands.py (30-minute approvals, a task's refused opener),
-members/test_local_commands.py, members/test_cli_brains.py, members/test_connection_floor.py, agent/test_computer_choice.py
+members/test_local_commands.py, members/test_cli_brains.py, members/test_connection_floor.py
 and agent/test_whose_computer.py. No look scene changes: nothing rendered changed (the cards are the existing ones).
 
 ## The owner's files: read everywhere, write in the owner's folders (R-PC-04, R-PC-05)
@@ -2099,7 +2095,7 @@ no computer tools are offered; the existing Settings computer area has one requi
 `computer/vm_catalog.py` curates 30 driver tools plus Raphael's `vm_exec` and
 `attach_file` (32 total). Each selection has a one-line reason. Screenshot/window
 state, input, application/window discovery, clipboard, verification and the Linux
-CDP browser helpers are offered together offline from the first turn.
+CDP browser helpers can be found together in the offline catalog from the first turn.
 The checked-in compatibility schemas and Raphael-owned tools are refreshed on use
 by a background driver listing; exact pinned Linux schema capture remains pending
 as described above. Missing tools are removed, and changed schemas are validated
@@ -2144,7 +2140,7 @@ or request the equivalent owner approval through the API harness and wait for th
 owner's yes for the exact action and target. If that approval is unavailable, denied
 or expired, it must stop without acting. Sandbox success is never outward approval.
 The shared contract states the approval principle once. Each driver or shell tool gives its outward-action rule after
-its own description. The offered descriptions also explain how to target, inspect and verify the assigned computer. Contract tests check the actual snapshot and every CLI/API/worker persona.
+its own description. The offered descriptions also explain how to target, inspect and verify the computer used for the task. Contract tests check the actual snapshot and every CLI/API/worker persona.
 
 `vm_exec` defaults to 60 seconds, caps at 1800 seconds and 20,000 combined output
 characters, and times out in the guest as well as the host. With `background` it starts
@@ -2260,20 +2256,17 @@ inheritance, the refusal text of a routine without a grant, the panel's take-bac
 The table `computer_grants` (migration 45) and its member-delete trigger stay in the schema, unread and unwritten:
 dropping it would need a migration for nothing the owner sees.
 
-`VmTools.offered_for(member)` gives every member (routines and room speakers too) the tools of its own computer
-whenever computer tools are on and Docker Desktop is installed (or a remote host is chosen): the offer is offline,
-`prepare` probes nothing and a turn that never calls a computer tool never starts Docker. A PC without Docker offers
-no VM tool and leaves the owner's own desktop tool on offer (`has_own_computer` is false there). The first real call
-may start Docker Desktop on this PC for any member; a remote host never does.
+All member conversations, routines and room speakers can use Chrome. When Docker is enabled,
+its catalog is available offline. Only a Docker call can take a seat or start the engine.
+A missing installation is reported on the call. Remote Docker uses its configured host.
 
 The computer is not a connection (a member whose `members.tools` was `["web_search","web_read","weather","local_time","50a816b0b31c"]`
 said it would use its own computer to read a page and could not). A computer tool's key is `mcp:computer-<id>/<tool>`, and
 `Speaker.uses_plugin` read that as a connection the owner had not chosen. It now lets every computer tool through, so a member's
 list of tools, set or empty, never takes its computer: `core/tests/computer/test_member_computer_access.py`
 (`test_a_member_with_a_list_of_chosen_tools_keeps_its_own_computer`, `test_the_tools_a_member_with_a_list_sees_are_the_tools_it_can_call`).
-There is no per-member off switch to migrate (the list had no place for the computer), so nothing is migrated. A member on a PC
-with no computer is offered none, and its prompt says that with no computer tool listed it says so plainly and promises none
-(`test_a_member_without_a_computer_is_offered_none_and_told_not_to_promise_one`).
+The panel uses the saved member record to show the last computer used. The member's tool
+catalog is independent of that record.
 
 What stays exactly as it was: sandbox gestures pass the screening and need the lease; `fill_login`, `fill_contact`,
 `fill_card` and `dataset` still obey the safety rules and the mode (`fill_card` is T3); the worker still cannot

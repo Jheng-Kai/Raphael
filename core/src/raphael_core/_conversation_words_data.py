@@ -1,6 +1,10 @@
 _ORDER = ("zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr")
 
 _ROWS = {
+    "Compacting the conversation.": (
+        "正在整理对话。", "대화를 요약하는 중입니다.", "Resumiendo la conversación.", "Je résume la conversation.",
+        "Ich fasse die Unterhaltung zusammen.", "Resumindo a conversa.", "Sto riassumendo la conversazione.", "Сжимаю беседу.",
+        "Đang tóm tắt cuộc trò chuyện.", "กำลังสรุปบทสนทนา", "Sedang merangkum percakapan.", "Sohbeti özetliyorum."),
     "{name} (couldn't be sent here; open it on the computer)": (
         "{name}（无法发送到这里，请在电脑上打开）", "{name}(여기로 보낼 수 없습니다. 컴퓨터에서 여세요)",
         "{name} (no se pudo enviar aquí; ábrelo en el ordenador)", "{name} (impossible de l'envoyer ici ; ouvrez-le sur l'ordinateur)",

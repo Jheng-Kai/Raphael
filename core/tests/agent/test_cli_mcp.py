@@ -1,4 +1,8 @@
+import asyncio
+from asyncio import proactor_events, selector_events
+
 import httpx
+import pytest
 
 from raphael_core.agent.mcp_server import RaphaelMcp
 from raphael_core.worker.loop import ToolOutcome
@@ -142,3 +146,30 @@ async def test_a_cli_tool_reply_and_its_recovery_message_refer_to_one_complete_f
         assert store.owned_path(key).read_text(encoding="utf-8") == body
     assert result.ok and key in result.content and key in loop.tool_messages[-1]["content"]
     assert key in loop._recovery_block()
+
+
+@pytest.mark.parametrize("transport", [proactor_events._ProactorBasePipeTransport, selector_events._SelectorTransport])
+async def test_closing_never_waits_on_a_call_whose_cli_was_killed_mid_call(monkeypatch, transport):
+    started = asyncio.Event()
+
+    async def execute(identifier, name, args):
+        started.set()
+        await asyncio.Event().wait()
+
+    lost = transport._call_connection_lost
+
+    def reset(self, exc):
+        self._server = None
+        lost(self, exc)
+
+    tools = [{"type": "function", "function": {"name": "notes_look", "description": "Look.", "parameters": {"type": "object"}}}]
+    async with httpx.AsyncClient() as client:
+        server = RaphaelMcp(lambda: tools, execute)
+        await server.__aenter__()
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "notes_look", "arguments": {}}}
+        call = asyncio.create_task(client.post(server.url, headers={"Authorization": "Bearer " + server.token}, json=body))
+        await asyncio.wait_for(started.wait(), 2)
+        monkeypatch.setattr(transport, "_call_connection_lost", reset)
+        await asyncio.wait_for(server.__aexit__(None, None, None), 2)
+        await asyncio.gather(call, return_exceptions=True)
+    assert server.closed
