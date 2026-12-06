@@ -78,6 +78,7 @@ export interface MembersShell {
   bindMentions(input: HTMLTextAreaElement): void;
   mentionTargets(): readonly MentionTarget[];
   select(id: number, keepDetailsTab?: boolean): void;
+  keepCurrent(): void;
   readCurrent(): void;
   load(): Promise<void>;
   update(id: number, patch: MemberPatch): Promise<boolean>;
@@ -578,7 +579,7 @@ export function createMembers(host: MembersHost): MembersShell {
     void previewTemplateFile(String((event as CustomEvent<string>).detail ?? ""), createMember, null, () => {});
   });
   onLocaleChange(() => { drawAll(); });
-  window.addEventListener("raphael:open-room", () => { panelBeforeSettings = null; settings.close(); });
+  window.addEventListener("raphael:open-room", () => { chosen = true; panelBeforeSettings = null; settings.close(); });
   details.el.hidden = !open;
   if (open) bindPanelNavigation();
   column.draw();
@@ -590,6 +591,7 @@ export function createMembers(host: MembersHost): MembersShell {
     settings,
     update,
     openSettings() {
+      chosen = true;
       if (!settings.isOpen()) { panelBeforeSettings = open; panelOwnedBeforeSettings = panelOwned; }
       setDetails(false);
       settings.open();
@@ -626,6 +628,7 @@ export function createMembers(host: MembersHost): MembersShell {
     colorOf: id => memberColor(memberOf(list, id) ?? { id }),
     member,
     select,
+    keepCurrent: () => { chosen = true; },
     readCurrent,
     load,
     loaded: () => list !== null,

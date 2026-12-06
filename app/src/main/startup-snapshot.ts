@@ -13,6 +13,7 @@ const PAGED = ["after_id", "before_id", "around_id", "turn_ids"];
 type Owner = Pick<BrainSettings, "owner_name" | "owner_photo">;
 
 const VERSIONED = /^raphael\.startup\.\d[^ ]*?\.(?=(?:members\.list|rooms\.list|conversations\.list|agent\.history\.list) )/;
+const VERSIONED_INDEX = /^raphael\.startup\.\d[^ ]*\.index$/;
 
 let live = false;
 let swept = false;
@@ -25,14 +26,19 @@ export const resetStartupSnapshots = (): void => { live = false; swept = false; 
 function adoptVersioned(store: Storage): void {
   if (adopted) return;
   adopted = true;
-  if (store.getItem(INDEX) !== null) return;
-  const moved: Array<[string, string]> = [];
+  if (SNAPSHOT_FORMAT !== 1 || store.getItem(INDEX) !== null) return;
+  const listed: string[] = [];
   for (let i = 0; i < store.length; i++) {
     const key = store.key(i);
-    const text = key && VERSIONED.test(key) ? store.getItem(key) : null;
-    if (key && text !== null) moved.push([key.replace(VERSIONED, PREFIX), text]);
+    const names = key && VERSIONED_INDEX.test(key) ? parse<unknown>(store.getItem(key)) : undefined;
+    if (Array.isArray(names)) listed.push(...names.filter((name): name is string => typeof name === "string" && VERSIONED.test(name)));
   }
-  const index = moved.slice(0, SNAPSHOT_KEEP).filter(([key, text]) => put(store, key, text)).map(([key]) => key);
+  const index: string[] = [];
+  for (const key of listed) {
+    const text = store.getItem(key), moved = key.replace(VERSIONED, PREFIX);
+    store.removeItem(key);
+    if (text !== null && index.length < SNAPSHOT_KEEP && !index.includes(moved) && put(store, moved, text)) index.push(moved);
+  }
   put(store, INDEX, JSON.stringify(index));
 }
 
@@ -91,14 +97,15 @@ function newestTurnsThatFit(answer: unknown): string | undefined {
   if (!page || typeof page !== "object" || !Array.isArray(page.turns)) return undefined;
   const turns = page.turns as Array<{ id?: unknown }>;
   const id = (turn: { id?: unknown }): number => typeof turn.id === "number" ? turn.id : -Infinity;
-  let room = SNAPSHOT_LIMIT - JSON.stringify({ ...page, turns: [] }, withoutPictures).length;
+  const trimmed = { ...page, trimmed: true };
+  let room = SNAPSHOT_LIMIT - JSON.stringify({ ...trimmed, turns: [] }, withoutPictures).length + 1;
   const fit = new Set<object>();
   for (const turn of [...turns].sort((a, b) => id(b) - id(a))) {
     room -= JSON.stringify(turn, withoutPictures).length + 1;
     if (room < 0) break;
     fit.add(turn);
   }
-  return fit.size ? JSON.stringify({ ...page, turns: turns.filter(turn => fit.has(turn)) }, withoutPictures) : undefined;
+  return fit.size ? JSON.stringify({ ...trimmed, turns: turns.filter(turn => fit.has(turn)) }, withoutPictures) : undefined;
 }
 
 export function remember(method: string, params: object, answer: unknown): void {

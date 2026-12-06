@@ -53,8 +53,10 @@ R-PERF-32: the window draws its last view before the core answers. `api.ts` `cor
 answers the roster, the rooms, a member's conversations and a conversation's newest
 page from `startup-snapshot.ts` (local storage under `SNAPSHOT_FORMAT`, not the app's
 version, so the first window after an update draws the last view too; the first window of this
-format moves what an older app kept under its version; no pictures, 24 newest,
-800,000 characters each, a larger newest page keeping its newest turns that fit) until the first
+format moves what an older app kept under its version, in that app's order, freeing each old entry
+before writing its new one; no pictures, 24 newest, 800,000 characters each, a larger newest page
+keeping its newest turns that fit and marked `trimmed`, so the page still reads earlier turns from
+the core) until the first
 answer of any core call or a CoreReady; the core
 is not asked for those reads meanwhile, so the sidebar's first room snapshot
 (R-PERF-13) succeeds at once and its retries never start. Every CoreReady consumer

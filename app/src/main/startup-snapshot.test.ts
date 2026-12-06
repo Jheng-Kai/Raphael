@@ -203,6 +203,65 @@ test("a newest page too large for the snapshot keeps its newest turns that fit, 
   expect(snapshot.recall("agent.history.list", { limit: 50, member_id: 3 })).toBeUndefined();
 });
 
+test("a trimmed page says it was trimmed, and a newest turn that fills the limit exactly is kept", () => {
+  const shell = JSON.stringify({ turns: [{ id: 2, text: "" }], trimmed: true }).length;
+  const newest = { id: 2, text: "x".repeat(snapshot.SNAPSHOT_LIMIT - shell) };
+  snapshot.remember("agent.history.list", { limit: 50, member_id: 4 }, { turns: [newest, { id: 1, text: "y" }] });
+  const kept = snapshot.recall<{ turns: Array<{ id: number }>; trimmed?: boolean }>("agent.history.list", { limit: 50, member_id: 4 });
+  expect(kept?.turns.map(turn => turn.id)).toEqual([2]);
+  expect(kept?.trimmed).toBe(true);
+  snapshot.remember("agent.history.list", { limit: 50, member_id: 5 }, { turns: [{ id: 3, text: "small" }] });
+  expect(snapshot.recall("agent.history.list", { limit: 50, member_id: 5 })).toEqual({ turns: [{ id: 3, text: "small" }] });
+});
+
+function quotaStorage(limit: number): Storage {
+  const items = new Map<string, string>();
+  const used = (): number => [...items].reduce((sum, [key, value]) => sum + key.length + value.length, 0);
+  return {
+    get length() { return items.size; },
+    key: index => [...items.keys()][index] ?? null,
+    getItem: key => items.get(key) ?? null,
+    setItem(key, value) {
+      const before = items.get(key);
+      items.set(key, String(value));
+      if (used() <= limit) return;
+      if (before === undefined) items.delete(key); else items.set(key, before);
+      throw new DOMException("full", "QuotaExceededError");
+    },
+    removeItem: key => { items.delete(key); },
+    clear: () => items.clear(),
+  };
+}
+
+test("an update moves what the last version kept in its order, newest first, when the storage has no room for two copies", async () => {
+  const old = "raphael.startup.2.17.0.";
+  const page = `${old}agent.history.list {"limit":50,"member_id":1}`, people = `${old}members.list {"ui_language":"en"}`;
+  const lists = Array.from({ length: snapshot.SNAPSHOT_KEEP - 2 }, (_, id) => `${old}conversations.list {"member_id":${id}}`);
+  const store = quotaStorage(1_000_000);
+  store.setItem(page, JSON.stringify({ turns: [{ id: 9, text: "x".repeat(700_000) }] }));
+  store.setItem(people, JSON.stringify(roster()));
+  for (const name of [...lists].reverse()) store.setItem(name, JSON.stringify({ conversations: [] }));
+  store.setItem(`${old}index`, JSON.stringify([page, people, ...lists]));
+  vi.stubGlobal("localStorage", store);
+  try {
+    await newWindow();
+    invoke.mockClear();
+    expect((await api.agentHistoryList({ limit: 50, member_id: 1 })).turns.map(turn => turn.id)).toEqual([9]);
+    expect((await api.membersList("en")).members.map(member => member.name)).toEqual(["Moss", "Fern"]);
+    expect(invoke).not.toHaveBeenCalled();
+    await api.settingsGet();
+    await api.roomsList();
+    const ours = `raphael.startup.v${snapshot.SNAPSHOT_FORMAT}.`;
+    const keys = Array.from({ length: store.length }, (_, index) => store.key(index)!);
+    expect(keys.filter(key => key.startsWith(old))).toEqual([]);
+    expect(store.getItem(`${ours}conversations.list {"member_id":0}`)).not.toBeNull();
+    expect(store.getItem(`${ours}conversations.list {"member_id":${snapshot.SNAPSHOT_KEEP - 3}}`)).toBeNull();
+    expect(store.getItem(`${ours}rooms.list {}`)).not.toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test("the owner's name and photo are kept for the next window", () => {
   snapshot.rememberOwner({ owner_name: "Ann", owner_photo: "data:me" });
   expect(snapshot.recallOwner()).toEqual({ owner_name: "Ann", owner_photo: "data:me" });

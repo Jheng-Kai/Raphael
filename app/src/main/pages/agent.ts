@@ -201,6 +201,7 @@ export function createAgent(app: AppContext, places?: {
   sidebar: HTMLElement; loadSidebar(): Promise<void>; settingsOf(): number | null;
   conversationShown(): boolean;
   keepNavigationPlace(): boolean;
+  placeKnown(): boolean;
   currentChatPlace(): ChatPlace; chatPlaceExists(place: ChatPlace): boolean; showChatPlace(place: ChatPlace): void;
 } {
   const el = document.createElement("div");
@@ -333,7 +334,8 @@ export function createAgent(app: AppContext, places?: {
   conversationButton.append(members.pill);
   head.append(conversationButton);
   head.hidden = true;
-  void members.ready().then(() => { head.hidden = false; });
+  let named = false;
+  void members.ready().then(() => { named = true; head.hidden = false; drawComposer(); places?.changed(); });
   el.querySelector(".mb-head-c")!.append(head);
   const statusLight = mountStatusLight(statusButton, {
     roster: () => members.roster(),
@@ -427,6 +429,7 @@ export function createAgent(app: AppContext, places?: {
 
   function openConversation(member: number, id: number, turnId?: number, quiet = false, keepDetailsTab = false): void {
     const changed = memberId() !== member;
+    members.keepCurrent();
     if (!changed && !roomPane.active && conversationId() === id && turnId === undefined) {
       members.select(member, keepDetailsTab);
       return;
@@ -797,9 +800,10 @@ export function createAgent(app: AppContext, places?: {
     const setup = waitingSetup();
     const brand: Record<string, string> = { telegram: "Telegram", slack: "Slack", discord: "Discord" };
     const asked = questionWaits(turns, pendingQuestions?.member === memberId() && pendingQuestions.conversation === conversationId() ? pendingQuestions.questions : []);
-    const words = setup ? t("chat.askAboutSetup", { p0: brand[setup] ?? setup }) : asked ? t("ownerQuestion.type") : memberPlaceholder(members.member().name);
+    const words = setup ? t("chat.askAboutSetup", { p0: brand[setup] ?? setup }) : asked ? t("ownerQuestion.type") : named ? memberPlaceholder(members.member().name) : "";
     if (input.placeholder !== words) input.placeholder = words;
-    if (input.getAttribute("aria-label") !== words) input.setAttribute("aria-label", words);
+    if (!words) input.removeAttribute("aria-label");
+    else if (input.getAttribute("aria-label") !== words) input.setAttribute("aria-label", words);
   }
 
   function drawModelLine(): void {
@@ -1245,7 +1249,7 @@ export function createAgent(app: AppContext, places?: {
     if (!members.loaded()) {
       const before = loads;
       await members.ready();
-      if (loads !== before && activeRead) return activeRead.promise;
+      if (loads !== before) return activeRead?.promise;
     }
     const key = `${memberId()}:${conversationId()}:${loads}`;
     if (activeRead?.key === key) { readAgain = true; return activeRead.promise; }
@@ -1272,7 +1276,7 @@ export function createAgent(app: AppContext, places?: {
     const deltaRead = fromEvent && loadedThread && turns.length > 0 && targetTurn === undefined && staleVersion === undefined;
     const requestedIds = deltaRead ? [...new Set([...dirtyTurnIds, ...turns.filter(turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting" || turn.handoffs?.some(handoff => OPEN_HANDOFF.has(handoff.state))).map(turn => turn.id)])].slice(0, 50) : [];
     requestedIds.forEach(id => dirtyTurnIds.delete(id));
-    let delta = false, more = false, removed: number[] = [];
+    let delta = false, more = false, trimmed = false, removed: number[] = [];
     try {
       const before = earlier ? oldestId(turns) : undefined;
       const member = memberId();
@@ -1294,6 +1298,7 @@ export function createAgent(app: AppContext, places?: {
       const history = await (fromEvent ? eventRead(`agent.history.list:${JSON.stringify(params)}`,historyRead,app) : historyRead());
       delta = history.delta === true;
       more = history.has_more === true;
+      trimmed = history.trimmed === true;
       removed = history.removed_ids ?? [];
       if (mine === loads) {
         newestReadId = delta && history.next_after_id !== undefined ? history.next_after_id : Math.max(newestReadId, ...history.turns.map(turn => turn.id));
@@ -1351,7 +1356,7 @@ export function createAgent(app: AppContext, places?: {
     } else {
       pending = false;
       const next = refreshTurns(turns, got, PAGE_SIZE);
-      canLoadEarlier = next.keptOlder ? canLoadEarlier : got.length === PAGE_SIZE;
+      canLoadEarlier = next.keptOlder ? canLoadEarlier : got.length === PAGE_SIZE || trimmed;
       turns = next.turns;
     }
     if (!earlier) adoptSentPictures(got);
@@ -1448,6 +1453,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   async function send(): Promise<void> {
+    if (!named) await members.ready();
     if (attaching || files.some(file => file.pending)) return;
     if (missingFiles.length > 0) { toaster.info(t("chat.reattach")); return; }
     const command = !files.length && !composerQuote ? appCommandOf(input.value) : null;
@@ -1847,7 +1853,8 @@ export function createAgent(app: AppContext, places?: {
     unreadCaptured = true;
     openingThread = true;
     openedAt = Date.now();
-    if (composerKey !== "deleted") saveComposerDraft();
+    const early = named ? "" : input.value;
+    if (named && composerKey !== "deleted") saveComposerDraft();
     drawConversation();
     if (roomPane.active) roomPane.close();
     hideTooltip();
@@ -1880,6 +1887,7 @@ export function createAgent(app: AppContext, places?: {
     composerQuote = undefined;
     drawQuote();
     loadComposerDraft();
+    if (early && !input.value) input.value = early;
     drawFile();
     fit();
     drawComposer();
@@ -3014,6 +3022,7 @@ export function createAgent(app: AppContext, places?: {
     settingsOf: () => members.settings.isOpen() ? members.current() : null,
     conversationShown: () => !memberChat.hidden && !members.settings.isOpen() && !desktop.expanded() && !pagesHost.shown() && !peer,
     keepNavigationPlace,
+    placeKnown: () => named,
     currentChatPlace,
     chatPlaceExists,
     showChatPlace,
