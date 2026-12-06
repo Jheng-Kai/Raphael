@@ -30,6 +30,76 @@ const live = (more: Partial<AgentTurn> = {}): AgentTurn => ({
   id: 11, session_id: "reply-11", created_at_ms: Date.now(), question: "Please prepare the report", source: "app",
   route: "answer", prefix: "", text: "", detail: null, status: "running", member_id: 0, conversation_id: 1, messages: [], ...more,
 });
+const predictionCalls = () => api.core.mock.calls.filter(([method]) => method === "agent.predict_next");
+const prediction = () => document.querySelector(".cmp-empty")?.getAttribute("data-prediction");
+const key = (word: string, options: KeyboardEventInit = {}) => {
+  const event = new KeyboardEvent("keydown", { key: word, bubbles: true, cancelable: true, ...options });
+  $(".cmp-input").dispatchEvent(event);
+  return event;
+};
+function mockPrediction(result: Promise<{ text: string }>, enabled = true) {
+  const fallback = api.core.getMockImplementation()!;
+  api.core.mockImplementation((method, params) => method === "agent.predict_next" ? result
+    : method === "settings.get" ? Promise.resolve({ settings: { next_message_prediction: enabled } })
+    : fallback(method, params));
+}
+async function finishPredictionTurn() {
+  turns = [live({ status: "done", text: "Here is the outline." })];
+  await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
+}
+
+test("a finished private turn suggests words once and only Tab loads them without sending", async () => {
+  mockPrediction(Promise.resolve({ text: "Draft the first section" }));
+  mount(); await flush();
+  await finishPredictionTurn();
+  expect(prediction()).toBe("Draft the first section");
+  await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
+  expect(predictionCalls()).toEqual([["agent.predict_next", { turn_id: 11 }]]);
+  const input = $<HTMLTextAreaElement>(".cmp-input");
+  key("Enter");
+  expect(input.value).toBe("");
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  expect(key("Tab", { isComposing: true }).defaultPrevented).toBe(false);
+  expect(input.value).toBe("");
+  expect(key("Tab").defaultPrevented).toBe(true);
+  expect(input.value).toBe("Draft the first section");
+  expect(input.selectionStart).toBe(input.value.length);
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  expect(key("Tab").defaultPrevented).toBe(false);
+});
+
+test.each(["typing", "paste", "Escape", "dictation", "navigation", "new turn"])("a late next-message prediction is discarded after %s", async cause => {
+  let resolve!: (result: { text: string }) => void;
+  mockPrediction(new Promise(done => { resolve = done; }));
+  mount(); await flush();
+  await finishPredictionTurn();
+  expect(predictionCalls()).toHaveLength(1);
+  const input = $<HTMLTextAreaElement>(".cmp-input");
+  if (cause === "typing") input.dispatchEvent(new Event("input", { bubbles: true }));
+  if (cause === "paste") input.dispatchEvent(new Event("paste", { bubbles: true }));
+  if (cause === "Escape") key("Escape");
+  if (cause === "dictation") emit({ type: "Dictation", phase: "listening", agent: true, member_id: 0 });
+  if (cause === "navigation") await choose(3, 31);
+  if (cause === "new turn") {
+    turns.push(live({ id: 12, session_id: "reply-12" }));
+    await refresh({ type: "AgentTurn", turn_id: 12, member_id: 0 });
+  }
+  resolve({ text: "Draft the first section" }); await flush();
+  expect(prediction()).toBeFalsy();
+});
+
+test.each(["off", "queued", "stopped", "failed", "history"])("the composer does not request a prediction for %s", async cause => {
+  mockPrediction(Promise.resolve({ text: "Draft the first section" }), cause !== "off");
+  if (cause === "history") turns = [live({ status: "done", text: "An older answer." })];
+  mount(); await flush();
+  if (cause !== "history") {
+    turns = [live({ status: cause === "stopped" ? "cancelled" : cause === "failed" ? "error" : "done", text: "Here is the outline." })];
+    if (cause === "queued") turns.unshift(live({ id: 10, status: "queued" }));
+    await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
+  }
+  expect(predictionCalls()).toEqual([]);
+  expect(prediction()).toBeFalsy();
+});
 const expectStop = (state = "running") => {
   expect($(".composer").dataset.taskState).toBe(state);
   expect($(".cmp-voice").getAttribute("aria-label")).toBe("停止");

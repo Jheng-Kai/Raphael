@@ -3,6 +3,7 @@ import { analysisDe } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const de = {
+  "settings.nextMessagePrediction": "Nächste Nachricht vorschlagen",
   "speech.output": "Sprachausgabe",
   "speech.about": "Antworten vorlesen",
   "speech.voiceId": "ID des Stimmenmodells",

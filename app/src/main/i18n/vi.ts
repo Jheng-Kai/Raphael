@@ -3,6 +3,7 @@ import { analysisVi } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const vi = {
+  "settings.nextMessagePrediction": "Gợi ý tin nhắn tiếp theo",
   "speech.output": "Đầu ra giọng nói",
   "speech.about": "Đọc to câu trả lời",
   "speech.voiceId": "ID mô hình giọng đọc",

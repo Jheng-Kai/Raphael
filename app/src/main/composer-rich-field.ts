@@ -46,6 +46,7 @@ function linkOver(text: string, state: EditorState): Transaction | null {
 export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
   let chips: readonly RichChip[] = [], cache: { doc: PMNode; written: Written } | undefined;
   let disabled = false, readOnly = false, inputType = "", placeholder = host.getAttribute("data-placeholder") ?? "";
+  let prediction = "";
   let view!: EditorView;
 
   const written = (): Written => {
@@ -63,7 +64,11 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
 
   const decorations = (state: EditorState): DecorationSet => {
     const found: Decoration[] = [], doc = state.doc;
-    if (placeholder && doc.childCount === 1 && isBlankLine(doc.firstChild!)) found.push(Decoration.node(0, doc.firstChild!.nodeSize, { class: "cmp-empty", "data-placeholder": placeholder }));
+    if ((prediction || placeholder) && doc.childCount === 1 && isBlankLine(doc.firstChild!)) {
+      found.push(Decoration.node(0, doc.firstChild!.nodeSize, prediction
+        ? { class: "cmp-empty", "data-prediction": prediction }
+        : { class: "cmp-empty", "data-placeholder": placeholder }));
+    }
     if (chips.length) {
       const map = serializeMarkdown(doc).map;
       for (const chip of chips) {
@@ -166,6 +171,11 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
     setChips(next) {
       if (next.length === chips.length && next.every((chip, i) => { const was = chips[i]!; return was.start === chip.start && was.end === chip.end && was.kind === chip.kind && was.mention === chip.mention && was.icon === chip.icon; })) return;
       chips = next;
+      view.updateState(view.state);
+    },
+    setPrediction(text) {
+      if (text === prediction) return;
+      prediction = text;
       view.updateState(view.state);
     },
     destroy() { toolbar.destroy(); editor.destroy(); },

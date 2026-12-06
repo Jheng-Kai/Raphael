@@ -106,7 +106,7 @@ import { closeAndPress } from "../dismissals";
 import { btn, closeMenu, copyButton, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
 import { askInChat } from "../chat-ask";
 import { createRoomPane, currentRoomId, openGroupChat, roomExists } from "../group-chats";
-import { bindActionMode, bindComposerRow, bindPageComposer, composerHTML, drawTaskSlot } from "../chat-composer";
+import { bindActionMode, bindComposerPrediction, bindComposerRow, bindPageComposer, composerHTML, drawTaskSlot } from "../chat-composer";
 import { mountRichField, richFieldOf } from "../composer-rich-field";
 import { mountComposerBrain } from "../composer-brain";
 import { mountComposerFolder } from "../composer-folder";
@@ -513,6 +513,7 @@ export function createAgent(app: AppContext, places?: {
   el.append(roomPane.el);
   window.addEventListener("raphael:open-room", event => {
     if (!el.isConnected) return;
+    prediction.clear();
     unreadFrom = null;
     unreadCaptured = false;
     openingThread = true;
@@ -530,6 +531,10 @@ export function createAgent(app: AppContext, places?: {
   composer.noValidate = true;
   composer.innerHTML = composerHTML(true);
   const input = mountRichField(composer.querySelector<HTMLElement>(".cmp-input")!);
+  const prediction = bindComposerPrediction(input);
+  const predictionNotices = new Map<number, { revision: number }>();
+  const predictedTurns = new Map<number, number>();
+  let predictionSettingsRead = 0, predictionEnabled = false, predictionTurn = 0, predictionBaseline = 0;
   const pageDraft = bindPageComposer(input);
   const correctionLearning = bindComposerLearning(input);
   const commandRunner = { go: (page: "settings", argument: PageArgument) => app.go(page, argument),
@@ -1268,6 +1273,7 @@ export function createAgent(app: AppContext, places?: {
   async function readPage(earlier: boolean, fromEvent = false): Promise<void> {
     if (earlier && (loadingEarlier || !canLoadEarlier)) return;
     const mine = earlier ? loads : ++loads;
+    const predictionReads = earlier ? undefined : new Map(predictionNotices);
     if (earlier) loadingEarlier = true;
     else pending = true;
     if (turns.length === 0 && !earlier) render();
@@ -1332,6 +1338,7 @@ export function createAgent(app: AppContext, places?: {
       if (earlier) loadingEarlier = false;
       return;
     }
+    const openingHistory = !loadedThread;
     pacing.observe(turns, got, visible && loadedThread && !earlier && !searching, new Set(outgoing.filter(belongs).map(item => item.requestId)));
     loadedThread = true;
     let routinesChanged = false;
@@ -1364,6 +1371,10 @@ export function createAgent(app: AppContext, places?: {
     for (const turn of turns) if (turn.task && !isLive(turn.task)) state.stopping.delete(turn.task.id);
     forgetReruns(state, turns);
     settlePending();
+    if (predictionReads) {
+      if (openingHistory) predictionBaseline = newestMatch(turns, turn => turn.status === "done" && !predictionReads.has(turn.id))?.id ?? 0;
+      predictAfterReply(predictionReads);
+    }
     failure = null;
     if (earlier || renderedPage !== pageStamp()) render();
     else { stage.setAttribute("aria-busy", "false"); updateLiveTimes(thread); }
@@ -1394,6 +1405,46 @@ export function createAgent(app: AppContext, places?: {
     if (member === RAPHAEL_ID && composerBrain?.answerChosen() !== true) return;
     greetAsked.add(member);
     void api.membersGreet(member).then(() => { if (visible && memberId() === member) void load(false); }, () => undefined);
+  }
+
+  function readPredictionSetting(): void {
+    const read = ++predictionSettingsRead;
+    predictionEnabled = false;
+    prediction.clear();
+    void api.core<{ settings: { next_message_prediction?: boolean } }>("settings.get").then(result => {
+      if (read === predictionSettingsRead) predictionEnabled = !!result?.settings && result.settings.next_message_prediction !== false;
+    }, () => {});
+  }
+
+  function canShowPrediction(): boolean {
+    return predictionEnabled && visible && !memberChat.hidden && !members.settings.isOpen() && !desktop.expanded()
+      && !pagesHost.shown() && !peer && !composer.hidden && !listening && !hearing && !voiceRequested
+      && prediction.empty() && !files.length && !missingFiles.length && !composerQuote && !outgoing.some(belongs);
+  }
+
+  function predictAfterReply(read: ReadonlyMap<number, { revision: number }>): void {
+    for (const [id, notice] of read) if (predictionNotices.get(id) === notice) predictionNotices.delete(id);
+    if (!read.size && !predictionTurn) return;
+    const conversation = conversationId();
+    const latest = newestMatch(turns, turn =>
+      (turn.scope ?? "private") === "private" && (sourceOf(turn) === TYPED || sourceOf(turn) === VOICE));
+    const observed = latest && read.get(latest.id)?.revision === prediction.revision;
+    if (predictionTurn && (latest?.id !== predictionTurn || latest.status !== "done")) {
+      prediction.clear();
+      predictionTurn = 0;
+    }
+    if (!latest || conversation === undefined || latest.status !== "done" || !latest.text.trim()
+        || ["compact", "owner_input", "draft"].includes(latest.route) || !observed
+        || latest.id <= Math.max(predictionBaseline, predictedTurns.get(conversation) ?? 0) || !canShowPrediction()
+        || turns.some(turn => (turn.scope ?? "private") === "private" && ["queued", "running", "confirm"].includes(turn.status))) return;
+    predictedTurns.set(conversation, latest.id);
+    predictionTurn = latest.id;
+    const requested = prediction.revision;
+    const member = memberId();
+    void api.core<{ text: string }>("agent.predict_next", { turn_id: latest.id }).then(result => {
+      if (result?.text && requested === prediction.revision && member === memberId() && conversation === conversationId()
+          && canShowPrediction()) prediction.show(result.text);
+    }, () => {});
   }
 
   function settlePending(): void {
@@ -1471,6 +1522,7 @@ export function createAgent(app: AppContext, places?: {
       if (input.value.trim() !== "") toaster.info(t("agent.tooLong"));
       return;
     }
+    prediction.clear();
     reportSlot.replaceChildren();
     if (pageDraft.pageId && !files.length && !composerQuote && answerOwnerPage(thread, pageDraft.pageId, text, () => { void load(false); })) {
       clearTimeout(draftTimer); discardComposerDraft(composerKey);
@@ -1539,6 +1591,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function putDraft(words: string): void {
+    prediction.clear();
     correctionLearning.clear();
     input.value = words;
     fit();
@@ -1553,6 +1606,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   async function attachAll(list: readonly File[]): Promise<void> {
+    prediction.clear();
     const epoch = attachmentEpoch;
     const placed: { file: File; id: number; mime: string; name: string }[] = [];
     for (const file of list) {
@@ -1681,6 +1735,7 @@ export function createAgent(app: AppContext, places?: {
     const here = member === memberId() && conversation === conversationId();
     if(here && !(listening && voiceMember === memberId()) && composer.dataset.taskState && composer.dataset.taskState!=="idle"){taskStopPressed=true;void stopComposerTask().catch(error=>toaster.info(describeError(error)));return;}
     if (here && question) return;
+    if (here) prediction.clear();
     pressedMember = member;
     const starting = !listening;
     if (starting) {
@@ -1848,6 +1903,9 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function switchThread(): void {
+    prediction.clear();
+    predictionNotices.clear();
+    predictionTurn = 0;
     stopReplySpeech(el);
     turnWindow.reset(); openingWindowTarget = undefined; renderedTurns.clear(); renderedThread = [];
     unreadFrom = unreadFromIn(members.member(), conversationId());
@@ -2089,6 +2147,7 @@ export function createAgent(app: AppContext, places?: {
     const draft = await draftFor(turn, true);
     if (memberId() !== member || attachmentEpoch !== epoch) return;
     if (draft.missing.length) { giveBack(draft); toaster.info(t("chat.reattach")); return; }
+    prediction.clear();
     regenerating.add(turn.id);
     rememberDraft(requestId, draft);
     const mine: Outgoing = { key: `out:${++sent}`, requestId, member, conversationId: sentConversation, text: turn.question, sentAt: Date.now(),
@@ -2220,6 +2279,7 @@ export function createAgent(app: AppContext, places?: {
       return;
     }
     const member = memberId(), sentConversation = conversationId(), requestId = crypto.randomUUID(), sending = held.draft.files;
+    prediction.clear();
     const draft: ComposerDraft = { ...held.draft, text: editing.text, missing: [] };
     rememberDraft(requestId, draft);
     const mine: Outgoing = { key: `out:${++sent}`, requestId, member, conversationId: sentConversation, text, sentAt: Date.now(), quote: draft.quote,
@@ -2878,7 +2938,17 @@ export function createAgent(app: AppContext, places?: {
       scheduleRefresh();
     }
     if (event.type === "ConversationsChanged") { conversationsDirty.add(event.member_id); staleHistory.set(event.member_id, (staleHistory.get(event.member_id) ?? 0) + 1); conversationChange(event.member_id); }
-    if (event.type === "AgentTurn") { conversationsDirty.add(event.member_id ?? RAPHAEL_ID); conversationChange(event.member_id ?? RAPHAEL_ID); if (voiceDraft?.member === (event.member_id ?? RAPHAEL_ID)) voiceDraft = null; }
+    if (event.type === "SettingsChanged" && visible) readPredictionSetting();
+    if (event.type === "AgentTurn") {
+      const member = event.member_id ?? RAPHAEL_ID;
+      if (visible && !memberChat.hidden && member === memberId()) {
+        if (predictionTurn && event.turn_id > predictionTurn) { prediction.clear(); predictionTurn = 0; }
+        predictionNotices.set(event.turn_id, { revision: prediction.revision });
+      }
+      conversationsDirty.add(member);
+      conversationChange(member);
+      if (voiceDraft?.member === member) voiceDraft = null;
+    }
     if (event.type === "QuotaChanged") void readQuotas();
     if (event.type === "QuotaWarning") { lows = [...lows.filter(w => w.provider !== event.provider || w.period !== event.period), event]; drawQuotas(); }
     if (event.type === "BrainsChanged") void readSignin();
@@ -2909,6 +2979,7 @@ export function createAgent(app: AppContext, places?: {
     } else if (event.type === "VoiceLevel") {
       voice.level(event.value);
     } else if (event.type === "Dictation" && event.agent) {
+      if (event.phase === "listening" || event.phase === "processing") prediction.clear();
       if (event.phase === "listening") {
         const member = event.member_id ?? RAPHAEL_ID;
         if ((!listening && !voiceRequested) || voiceMember !== member) rememberVoiceBoundary(member);
@@ -3037,6 +3108,8 @@ export function createAgent(app: AppContext, places?: {
       if (leavingSettings) restoreChatPlace();
       if (!wasVisible) beginOpening();
       visible = true;
+      if (!wasVisible) readPredictionSetting();
+      if (settingsFor !== null) prediction.clear();
       if (arg === "computer") { if (roomPane.active) roomPane.close(); members.computer(); }
       if (arg === "raphael") { if (roomPane.active) roomPane.close(); members.select(RAPHAEL_ID); }
       const draft = draftText(arg);
@@ -3080,6 +3153,8 @@ export function createAgent(app: AppContext, places?: {
       if (settingsFor !== null && settingsFor === members.current()) { if (roomPane.active) roomPane.close(); members.openSettings(); }
     },
     hide() {
+      prediction.clear();
+      predictionNotices.clear();
       stopReplySpeech(el);
       unreadStatusVisit = undefined;
       releasePointer();

@@ -3,6 +3,7 @@ import { analysisTh } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const th = {
+  "settings.nextMessagePrediction": "แนะนำข้อความถัดไป",
   "speech.output": "เสียงพูด",
   "speech.about": "อ่านคำตอบออกเสียง",
   "speech.voiceId": "รหัสโมเดลเสียง",

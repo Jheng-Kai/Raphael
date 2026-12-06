@@ -3,6 +3,7 @@ import { analysisKo } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const ko = {
+  "settings.nextMessagePrediction": "다음 메시지 추천",
   "speech.output": "음성 출력",
   "speech.about": "답변을 소리 내어 읽기",
   "speech.voiceId": "음성 모델 ID",

@@ -3,6 +3,7 @@ import { analysisRu } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const ru = {
+  "settings.nextMessagePrediction": "Предлагать следующее сообщение",
   "speech.output": "Озвучивание",
   "speech.about": "Читать ответы вслух",
   "speech.voiceId": "ID модели голоса",

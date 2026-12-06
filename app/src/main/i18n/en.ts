@@ -7,6 +7,7 @@ import { missingEn } from "./missing-catalogs";
 import type { Messages } from './zh-TW';
 
 export const en = {
+  "settings.nextMessagePrediction": "Suggest the next message",
   "speech.output": "Speech output",
   "speech.about": "Read replies aloud",
   "speech.voiceId": "Voice model ID",

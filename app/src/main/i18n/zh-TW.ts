@@ -5,6 +5,7 @@ import { homeZh } from "./home-catalogs";
 import { reviewZh } from "./review-catalogs";
 import { missingZh } from "./missing-catalogs";
 export const zhTW = {
+  "settings.nextMessagePrediction": "建議下一則訊息",
   "speech.output": "語音輸出",
   "speech.about": "朗讀回覆",
   "speech.voiceId": "聲音模型 ID",

@@ -249,7 +249,7 @@ class CliLoop:
                  owner_text=None, resume_user=None, context_sections=None, context_turns=(), context_summary="",
                  context_summary_through=0, context_owner_words=(), turn_id=None, tool_conversation=(), steps=(),
                  acted=None, stall_s=None, tool_s=None, updates=None, owner_language=None, skill_notice=None,
-                 escalate_repetition=True, refold=None):
+                 escalate_repetition=True, refold=None, single_attempt=False):
         self.brains, self.sessions, self.member_id, self.model = brains, sessions, member_id, model
         self.refold = refold
         self.owner_language = owner_language
@@ -260,6 +260,7 @@ class CliLoop:
         self.conversation_id = sessions.conversations.resolve(member_id, conversation_id) if sessions else conversation_id
         self.quota = quota
         self.resume_session = resume_session
+        self.single_attempt = single_attempt
         self._session_generation = sessions.generation(self.conversation_id) if isinstance(sessions, Sessions) else None
         self.structured = structured
         self.no_tools = no_tools
@@ -277,7 +278,7 @@ class CliLoop:
         if structured is not None:
             self.system = system + "\nThis is a tool-less structured turn. Return only JSON matching this schema:\n" + json.dumps(structured)
         if no_tools and structured is None:
-            self.system = system + MESSAGE_RULES
+            self.system = system if single_attempt else system + MESSAGE_RULES
         from ...worker.owner_input import OwnerInput, provider_messages
         self.owner_input = OwnerInput(record_tickets=True)
         self._steering = {}
@@ -908,7 +909,9 @@ class CliLoop:
         if not command:
             self._failure("missing", NAMES[name])
             return
-        if not self.brains.available(name, command=command):
+        available = (await asyncio.to_thread(self.brains.available, name, command=command)
+                     if self.single_attempt else self.brains.available(name, command=command))
+        if not available:
             self._failure("login", NAMES[name])
             return
         lock = self.sessions.locks.setdefault((self.member_id, self.conversation_id), asyncio.Lock()) if self.resume_session else asyncio.Lock()
@@ -920,7 +923,7 @@ class CliLoop:
                 workspace = BRAINS[name].workspace(member_root, self.conversation_id)
                 workspace.mkdir(parents=True, exist_ok=True)
                 await secure_directory(workspace)
-                self._project = getattr(self.brains, "work_folder", lambda member: None)(self.member_id)
+                self._project = None if self.single_attempt else getattr(self.brains, "work_folder", lambda member: None)(self.member_id)
                 async with RaphaelMcp(self._mcp_tools, self._tool) as server:
                     self._session = self.sessions.get(self.member_id, self.model, self.conversation_id) if self.resume_session and self._session_current() else None
                     if self.context_sections:
@@ -965,6 +968,8 @@ class CliLoop:
                         resumed = self._session is not None
                         server.new_run()
                         failure = await self._attempt(name, command, model, server, self._session, workspace, recovering=recovering)
+                        if self.single_attempt:
+                            break
                         if self._final_nudged and failure not in (None, "tools_changed", "owner_input"):
                             self._missing_terminal()
                             failure = None

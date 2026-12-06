@@ -866,6 +866,7 @@ class AgentService:
             "agent.history.stop": self._history_stop,
             "agent.history.send_now": self._history_send_now,
             "agent.history.delete": self._history_delete,
+            "agent.predict_next": self._predict_next,
             "conversations.list": self._conversations_list,
             "quota.list": self._quota_list,
             "agent.react": self._react,
@@ -6486,6 +6487,47 @@ class AgentService:
         if member_id < 0 or self._speaker(member_id) is None:
             raise invalid_params("there is no such member")
         return member_id
+
+    def _prediction_current(self, turn: Turn) -> bool:
+        return self._settings.get("next_message_prediction") and not self._conn.execute(
+            "SELECT 1 FROM agent_turns WHERE member_id=? AND conversation_id=? AND scope='private' AND id<>?"
+            " AND (status IN ('running','queued','confirm') OR (id>? AND source IN (?,?))) LIMIT 1",
+            (turn.member_id, turn.conversation_id, turn.id, turn.id, TYPED, VOICE),
+        ).fetchone() and not self._conn.execute(
+            "SELECT 1 FROM agent_inbox WHERE member_id=? AND conversation_id=? AND turn_id<>? AND state<>'terminal' LIMIT 1",
+            (turn.member_id, turn.conversation_id, turn.id),
+        ).fetchone()
+
+    async def _predict_next(self, params: dict) -> dict:
+        from .prediction import JOB, predict
+
+        empty = {"text": ""}
+        if not self._settings.get("next_message_prediction"):
+            return empty
+        turn = self.turn(_opt_int(params, "turn_id"))
+        if (turn is None or turn.scope != "private" or turn.conversation_id is None or turn.status != "done"
+                or turn.source not in (TYPED, VOICE) or turn.route in ("compact", "owner_input", "draft")
+                or not turn.text.strip() or not self._prediction_current(turn)):
+            return empty
+        speaker = self._speaker(turn.member_id)
+        if speaker is None:
+            return empty
+        settings = self._read_settings(speaker)
+        if self._blocked(settings):
+            return empty
+        words = [row[0] for row in self._conn.execute(
+            "SELECT question FROM agent_turns WHERE member_id=? AND conversation_id=? AND scope='private'"
+            " AND id<=? AND source IN (?,?) AND status NOT IN ('withdrawn','queued')"
+            " AND route NOT IN ('compact','draft') AND trim(question)<>'' ORDER BY id DESC LIMIT 5",
+            (turn.member_id, turn.conversation_id, turn.id, TYPED, VOICE),
+        )]
+        if not words:
+            return empty
+        ledger = Ledger(self._spend)
+        ledger.job = JOB
+        ledger.member_id, ledger.conversation_id, ledger.turn_id = turn.member_id, turn.conversation_id, turn.id
+        text = await predict(self._client, self._cli_brains, settings.model, reversed(words), turn.text, ledger)
+        return {"text": text} if text and self.turn(turn.id) == turn and self._prediction_current(turn) else empty
 
     async def _history_list(self, params: dict) -> dict:
         member_id = self._member_param(params)

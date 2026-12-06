@@ -323,6 +323,7 @@ const ALLOWED_PREFIXES: [&str; 8] = [
     "toolsets.",
 ];
 const ALLOWED_METHODS: &[&str] = &[
+    "agent.predict_next",
     "integrations.proposal",
     "keychain.ask_again",
     "computer.viewer_status",

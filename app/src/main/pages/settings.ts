@@ -893,6 +893,10 @@ export function createSettings(app: AppContext): SettingsPage {
  el.addEventListener("click", (e) => {
     const target = e.target as Element;
     if (ownerControls.click(target)) return;
+    if (target.closest('.tg[data-k="next-message-prediction"]')) {
+      if (brain) void changeBrain("next_message_prediction", brain.next_message_prediction === false);
+      return;
+    }
     if (target.closest('.tg[data-k="auto-learn"]')) {
       void changeDevice({ auto_learn: !app.device().auto_learn });
       return;

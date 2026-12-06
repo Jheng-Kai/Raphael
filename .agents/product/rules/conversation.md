@@ -1,5 +1,13 @@
 # Raphael product rules: conversation and members
 
+## Next-message predictions
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-PREDICT-01 | 2026-12-07 | A prediction uses up to five recent owner messages from the private conversation and the final reply, bounded to about 2,000 characters. The member's own model makes one tool-free request within 15 seconds, through API or an isolated CLI run, and spend carries the next-message prediction job. An unusable result leaves the composer empty. | pytest | hard | core/tests/agent/test_service.py::test_next_prediction_uses_private_owner_words_the_reply_and_the_member_model; core/tests/agent/test_service.py::test_next_prediction_cli_is_one_toolless_run_without_a_session; core/tests/agent/test_service.py::test_next_prediction_is_empty_when_the_provider_fails_or_returns_unusable_words; core/tests/agent/test_service.py::test_next_prediction_cuts_a_provider_request_at_the_deadline; features/composer-discovery.md |
+| R-PREDICT-02 | 2026-12-07 | A normal completed private turn can trigger one prediction for the open conversation when no turn is queued or running. The General settings switch defaults to on. Turning it off prevents prediction requests. | pytest, vitest | hard | core/tests/agent/test_service.py::test_next_prediction_skips_turns_that_did_not_finish_normally; core/tests/agent/test_service.py::test_next_prediction_skips_queued_work_and_when_switched_off; app/src/main/pages/agent-stop.test.ts::a finished private turn suggests words once and only Tab loads them without sending; app/src/main/pages/agent-stop.test.ts::the composer does not request a prediction for %s; app/src/main/pages/settings-view.test.ts::General shows the next-message prediction switch on by default and respects a saved off value; features/composer-discovery.md |
+| R-PREDICT-03 | 2026-12-07 | An empty composer shows a prediction in muted text at the typed text position. Tab inserts it with the caret at the end, ready to edit. Enter on an empty composer never sends it. The ordinary Tab and IME behaviors hold. Typing, pasting, dictation, Escape, a different conversation or a new turn clears the prediction and drops late results. | vitest | hard | app/src/main/pages/agent-stop.test.ts::a finished private turn suggests words once and only Tab loads them without sending; app/src/main/pages/agent-stop.test.ts::a late next-message prediction is discarded after %s; features/composer-discovery.md |
+
 ## Speaker prompts and tool descriptions
 
 | ID | Date | Rule | Check | Severity | Evidence |

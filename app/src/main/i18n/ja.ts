@@ -7,6 +7,7 @@ import { missingJa } from "./missing-catalogs";
 import type { Messages } from './zh-TW';
 
 export const ja = {
+  "settings.nextMessagePrediction": "次のメッセージを提案",
   "speech.output": "音声出力",
   "speech.about": "返信を読み上げる",
   "speech.voiceId": "音声モデル ID",

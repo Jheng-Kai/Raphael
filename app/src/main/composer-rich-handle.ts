@@ -11,6 +11,7 @@ export interface RichField {
   readonly editor: Editor;
   caretRect(offset: number): DOMRect;
   setChips(chips: readonly RichChip[]): void;
+  setPrediction(text: string): void;
   destroy(): void;
 }
 

@@ -3,6 +3,7 @@ import { analysisPtBR } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const ptBR = {
+  "settings.nextMessagePrediction": "Sugerir a próxima mensagem",
   "speech.output": "Saída de voz",
   "speech.about": "Ler respostas em voz alta",
   "speech.voiceId": "ID do modelo de voz",

@@ -1553,6 +1553,7 @@ export function installMock(fixture, config = {}, target = window) {
         if (variant.branchSwitchSlow) throw new Error("[-32603] Git did not finish switching branches in time");
         return { path: p.path, name: p.path.split("\\").pop(), exists: true, git: true, branch: projectBranch, branches: ["draft", "main"] };
       case "settings.get": return { settings: data.settings };
+      case "agent.predict_next": return { text: "" };
       case "background.waiting.list": { data.waitingReads = (data.waitingReads ?? 0) + 1; return { waiting: variant.roomQuestion && (!variant.roomQuestionLate || data.waitingReads > 1) ? [{ id: "room-q", member_id: 1, notify: true, member_name: "小晴", room_id: 1 }] : [] }; }
       case "attachments.get": {
         const stored = storedFile(p.id);

@@ -3,6 +3,7 @@ import { analysisEs } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const es = {
+  "settings.nextMessagePrediction": "Sugerir el siguiente mensaje",
   "speech.output": "Salida de voz",
   "speech.about": "Leer las respuestas en voz alta",
   "speech.voiceId": "ID del modelo de voz",

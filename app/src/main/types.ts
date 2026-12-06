@@ -555,6 +555,7 @@ export interface DictionaryEntry {
 }
 
 export interface BrainSettings {
+  next_message_prediction?: boolean;
   speech_enabled?: boolean;
   speech_provider?: SpeechProvider;
   speech_edge_voice?: string;

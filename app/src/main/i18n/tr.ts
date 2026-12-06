@@ -3,6 +3,7 @@ import { analysisTr } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const tr = {
+  "settings.nextMessagePrediction": "Sonraki mesajı öner",
   "speech.output": "Ses çıkışı",
   "speech.about": "Yanıtları sesli oku",
   "speech.voiceId": "Ses modeli kimliği",

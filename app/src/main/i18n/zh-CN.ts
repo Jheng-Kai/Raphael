@@ -3,6 +3,7 @@ import { analysisZhCN } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const zhCN = {
+  "settings.nextMessagePrediction": "建议下一条消息",
   "speech.output": "语音输出",
   "speech.about": "朗读回复",
   "speech.voiceId": "声音模型 ID",

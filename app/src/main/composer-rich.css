@@ -4,6 +4,7 @@
 .cmp-input > * { margin: 0; }
 .cmp-input p, .cmp-input h1, .cmp-input h2, .cmp-input h3, .cmp-input h4, .cmp-input h5, .cmp-input h6, .cmp-input li, .cmp-input blockquote { margin: 0; }
 .cmp-input .cmp-empty::before { content: attr(data-placeholder); float: inline-start; height: 0; color: var(--text-3); pointer-events: none; }
+.cmp-input .cmp-empty[data-prediction]::before { content: attr(data-prediction); float: none; position: absolute; inset-inline: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; height: auto; }
 
 .cmp-input h1, .cmp-input h2, .cmp-input h3, .cmp-input h4, .cmp-input h5, .cmp-input h6 { font-weight: var(--weight-semibold); line-height: 1.45; }
 .cmp-input h1 { font-size: var(--fs-h1); }

@@ -3,6 +3,7 @@ import { analysisId } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const id = {
+  "settings.nextMessagePrediction": "Sarankan pesan berikutnya",
   "speech.output": "Keluaran suara",
   "speech.about": "Bacakan balasan",
   "speech.voiceId": "ID model suara",
