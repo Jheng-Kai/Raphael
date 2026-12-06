@@ -8,6 +8,7 @@
 .pending-questions [role=alert] { margin: var(--sp-1) 0 0; color: var(--err); }
 .conversation-search { width: min(390px, calc(100vw - 24px)); max-width: calc(100vw - 24px); }
 .conversation-head { display: flex; justify-content: center; min-width: 0; }
+.conversation-head[hidden] { display: none; }
 .page.page-agent .page-head.mb-head { grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); }
 .mb-head-l { display: flex; align-items: center; gap: var(--sp-1); }
 .mb-head-c { width: 100%; align-self: start; margin-top: calc((var(--pa-top) - 40px) / 2 - var(--sp-1) - 2px); }

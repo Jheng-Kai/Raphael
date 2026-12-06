@@ -1,8 +1,8 @@
-import { version } from "../../package.json";
 import type { BrainSettings } from "./types";
 
+export const SNAPSHOT_FORMAT = 1;
 const FAMILY = "raphael.startup.";
-const PREFIX = `${FAMILY}${version}.`;
+const PREFIX = `${FAMILY}v${SNAPSHOT_FORMAT}.`;
 const INDEX = `${PREFIX}index`;
 const OWNER = "raphael.owner-profile";
 export const SNAPSHOT_LIMIT = 800_000;
@@ -66,6 +66,21 @@ export function recall<T>(method: string, params: object): T | undefined {
   return parse<T>(storage()?.getItem(keyOf(method, params)) ?? null);
 }
 
+function newestTurnsThatFit(answer: unknown): string | undefined {
+  const page = answer as { turns?: unknown } | null;
+  if (!page || typeof page !== "object" || !Array.isArray(page.turns)) return undefined;
+  const turns = page.turns as Array<{ id?: unknown }>;
+  const id = (turn: { id?: unknown }): number => typeof turn.id === "number" ? turn.id : -Infinity;
+  let room = SNAPSHOT_LIMIT - JSON.stringify({ ...page, turns: [] }, withoutPictures).length;
+  const fit = new Set<object>();
+  for (const turn of [...turns].sort((a, b) => id(b) - id(a))) {
+    room -= JSON.stringify(turn, withoutPictures).length + 1;
+    if (room < 0) break;
+    fit.add(turn);
+  }
+  return fit.size ? JSON.stringify({ ...page, turns: turns.filter(turn => fit.has(turn)) }, withoutPictures) : undefined;
+}
+
 export function remember(method: string, params: object, answer: unknown): void {
   if (!kept(method, params)) return;
   const store = storage();
@@ -74,6 +89,9 @@ export function remember(method: string, params: object, answer: unknown): void 
   const key = keyOf(method, params);
   let text: string | undefined;
   try { text = JSON.stringify(answer, withoutPictures); } catch { text = undefined; }
+  if (text !== undefined && text.length > SNAPSHOT_LIMIT && method === "agent.history.list") {
+    try { text = newestTurnsThatFit(answer); } catch { text = undefined; }
+  }
   const index = readIndex(store).filter(other => other !== key);
   if (text === undefined || text.length > SNAPSHOT_LIMIT) {
     store.removeItem(key);

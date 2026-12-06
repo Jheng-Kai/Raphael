@@ -332,6 +332,8 @@ export function createAgent(app: AppContext, places?: {
   conversationButton.setAttribute("aria-expanded", String(members.detailsOpen()));
   conversationButton.append(members.pill);
   head.append(conversationButton);
+  head.hidden = true;
+  void members.ready().then(() => { head.hidden = false; });
   el.querySelector(".mb-head-c")!.append(head);
   const statusLight = mountStatusLight(statusButton, {
     roster: () => members.roster(),

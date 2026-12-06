@@ -1945,6 +1945,7 @@ test("a core without the members: Raphael's conversation alone, and the page wor
   mount();
   await flush();
   expect(document.querySelectorAll(".mb-col .mb-list .mb-row")).toHaveLength(0);
+  expect(document.querySelector<HTMLElement>(".conversation-head")!.hidden).toBe(false);
   expect($(".mb-pill-t").textContent).toBe("拉斐爾");
   expect($(".thread").textContent).toContain("回答 2");
 });
@@ -2415,6 +2416,7 @@ describe("Raphael apart from the slimes", () => {
     const agent = mount(); await flush();
     expect(api.agentHistoryList).not.toHaveBeenCalled();
     expect(api.core.mock.calls.filter(([method, params]) => method === "conversations.list" && !(params as { member_id?: number } | undefined)?.member_id)).toEqual([]);
+    expect(document.querySelector<HTMLElement>(".conversation-head")!.hidden).toBe(true);
     expect($(".mb-pill-t")?.textContent ?? "").not.toContain("拉斐爾");
     expect(document.querySelector<HTMLTextAreaElement>(".composer textarea")?.placeholder ?? "").not.toContain("拉斐爾");
     for (const place of [".mb-chat", ".mb-det"]) {
@@ -2423,6 +2425,7 @@ describe("Raphael apart from the slimes", () => {
       expect(shown.textContent).not.toContain("拉斐爾");
     }
     arrive(roster(3)); await flush();
+    expect(document.querySelector<HTMLElement>(".conversation-head")!.hidden).toBe(false);
     expect(pillName()).toBe("日文老師");
     expect(api.agentHistoryList.mock.calls.map(([params]) => (params as { member_id?: number }).member_id)).toEqual(expect.arrayContaining([3]));
     expect(api.agentHistoryList.mock.calls.every(([params]) => (params as { member_id?: number }).member_id === 3)).toBe(true);
