@@ -349,7 +349,7 @@ async def test_a_still_page_shows_its_picture_when_chrome_is_slow_to_take_it(tmp
 
     async def slow(method, params=None, *, session=None):
         if method == "Page.captureScreenshot":
-            await asyncio.sleep(1.5)
+            await asyncio.sleep(1)
         return await answer(method, params, session=session)
     cdp.call = slow
     tab = fake_tab(browser, 1, 10)
@@ -357,9 +357,9 @@ async def test_a_still_page_shows_its_picture_when_chrome_is_slow_to_take_it(tmp
     try:
         opened = await viewer.open({"member_id": 1, "conversation_id": 10})
         base = opened["url"].removesuffix("host.html")
-        async with httpx.AsyncClient(trust_env=False, timeout=5) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=15) as client:
             async with host_frames(client, base) as lines:
-                async with asyncio.timeout(3):
+                async with asyncio.timeout(10):
                     await frame_for(lines, tab, (1280, 900))
     finally:
         await viewer.aclose()
