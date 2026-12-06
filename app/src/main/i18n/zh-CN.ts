@@ -1546,6 +1546,8 @@ export const zhCN = {
   "home.noKeys": "尚未设置",
   "settings.paneGeneral": "一般",
   "settings.paneDictation": "听写与快捷键",
+  "settings.dictation": "听写",
+  "settings.dictationHelp": "关闭后，听写快捷键和听写页面将停用。",
   "settings.paneMessaging": "消息平台",
   "settings.ownerSection": "关于你",
   "settings.paneTools": "工具",

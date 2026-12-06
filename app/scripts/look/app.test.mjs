@@ -51,6 +51,44 @@ describe("real app entry with the shared look fixture", () => {
     }
     expect(state.errors).toEqual([]);
   });
+  it("saves the dictation switch, keeps the voice key's microphone, and removes and restores the account menu destination", async () => {
+    document.querySelector('.modal-scrim:not([hidden]) [data-act="close"]')?.click();
+    await viaAccountMenu("dictation");
+    await viaAccountMenu("settings");
+    const openShortcuts = () => document.querySelector('.modal-scrim [data-pane="dictation"]').click();
+    const toggle = () => document.querySelector('[data-k="dictation-enabled"]');
+    const closeSettings = () => document.querySelector('.modal-scrim [data-act="close"]').click();
+    openShortcuts();
+    expect(toggle()?.getAttribute("aria-checked")).toBe("true");
+    await vi.waitFor(() => expect(state.calls).toContainEqual({ command: "core_call", method: "audio.monitor", params: { on: true } }));
+    const beforeOff = state.calls.length;
+    toggle().click();
+    await vi.waitFor(() => {
+      expect(toggle()?.getAttribute("aria-checked")).toBe("false");
+      expect(state.calls.slice(beforeOff)).toContainEqual({ command: "device_settings_set", patch: { dictation: false } });
+    });
+    expect(state.calls.slice(beforeOff)).not.toContainEqual({ command: "core_call", method: "models.ensure", params: { cancel: true } });
+    expect(state.calls.slice(beforeOff)).not.toContainEqual({ command: "core_call", method: "audio.monitor", params: { on: false } });
+    closeSettings();
+    await vi.waitFor(() => expect(document.querySelector('.page-agent:not([hidden])')).not.toBeNull());
+    document.querySelector('#nav .sidebar-account').click();
+    expect(document.querySelector('#app-popover.account-menu [data-account="dictation"]')).toBeNull();
+    document.querySelector('#app-popover.account-menu [data-account="settings"]').click();
+    openShortcuts();
+    expect(toggle()?.getAttribute("aria-checked")).toBe("false");
+    const beforeOn = state.calls.length;
+    toggle().click();
+    await vi.waitFor(() => {
+      expect(toggle()?.getAttribute("aria-checked")).toBe("true");
+      expect(state.calls.slice(beforeOn)).toContainEqual({ command: "device_settings_set", patch: { dictation: true } });
+    });
+    closeSettings();
+    await viaAccountMenu("dictation");
+    await vi.waitFor(() => expect(document.querySelector('.page-dictation:not([hidden])')).not.toBeNull());
+    await viaAccountMenu("settings");
+    expect(state.errors).toEqual([]);
+  });
+
   it("shows this month's spending above each subscription's allowance, with the shared fixture", async () => {
     document.querySelector('.modal-scrim [data-pane="usage"]').click();
     await vi.waitFor(() => expect(document.querySelectorAll(".run-allowance .run-subscription").length).toBeGreaterThan(0));

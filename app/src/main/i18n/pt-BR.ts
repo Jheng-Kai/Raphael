@@ -1546,6 +1546,8 @@ export const ptBR = {
   "home.noKeys": "Não definido",
   "settings.paneGeneral": "Geral",
   "settings.paneDictation": "Ditado e atalhos",
+  "settings.dictation": "Ditado",
+  "settings.dictationHelp": "Ao desativar esta opção, os atalhos de ditado e a página Ditado ficam desativados.",
   "settings.paneMessaging": "Mensagens",
   "settings.ownerSection": "Sobre você",
   "settings.paneTools": "Ferramentas",

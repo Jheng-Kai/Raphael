@@ -203,6 +203,12 @@ fn model(
     entries
 }
 
+fn without_dictation(mut entries: Vec<Entry>) -> Vec<Entry> {
+    let dictation = [Action::ShowHistory.id(), Action::AddWord.id()];
+    entries.retain(|entry| !matches!(entry, Entry::Item { id, .. } if dictation.contains(id)));
+    entries
+}
+
 fn microphone_entries(language: &str, microphones: &Microphones) -> Vec<Entry> {
     let Microphones { found, selected } = microphones;
     let mut entries = vec![check(
@@ -424,9 +430,12 @@ async fn draw(app: &AppHandle) {
     let language = app
         .try_state::<LanguageCell>()
         .map_or_else(|| DEFAULT_LANGUAGE.to_owned(), |cell| cell.get());
-    let selected = match app.try_state::<DeviceStore>() {
-        Some(store) => store.get().await.microphone,
-        None => None,
+    let (selected, dictation) = match app.try_state::<DeviceStore>() {
+        Some(store) => {
+            let device = store.get().await;
+            (device.microphone, device.dictation)
+        }
+        None => (None, true),
     };
     let microphones = Microphones {
         found: lock(&state.microphones).clone(),
@@ -438,6 +447,11 @@ async fn draw(app: &AppHandle) {
         &microphones,
         state.background.load(Ordering::Acquire),
     );
+    let entries = if dictation {
+        entries
+    } else {
+        without_dictation(entries)
+    };
 
     let handle = app.clone();
     let drawn = app.run_on_main_thread(move || {
@@ -524,6 +538,26 @@ mod tests {
                 "Choose Microphone >",
                 "  o Auto-detect",
                 "  x Headset",
+                "-",
+                "(Version 0.1.0)",
+                "Quit Raphael",
+            ]
+        );
+    }
+
+    #[test]
+    fn dictation_switch_off_leaves_the_dictation_items_out_of_the_menu() {
+        let menu = without_dictation(model("en", "0.1.0", &listed(&["Headset"], None), true));
+        assert_eq!(
+            outline(&menu),
+            [
+                "Open Raphael",
+                "Stop Background Task",
+                "-",
+                "Settings…",
+                "Choose Microphone >",
+                "  x Auto-detect",
+                "  o Headset",
                 "-",
                 "(Version 0.1.0)",
                 "Quit Raphael",

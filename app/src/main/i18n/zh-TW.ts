@@ -1259,6 +1259,8 @@ export const zhTW = {
   "home.noKeys": "尚未設定",
   "settings.paneGeneral": "一般",
   "settings.paneDictation": "聽寫與快捷鍵",
+  "settings.dictation": "聽寫",
+  "settings.dictationHelp": "關閉後，聽寫快捷鍵和聽寫頁面會停用。",
   "settings.paneMessaging": "訊息平台",
   "settings.ownerSection": "關於你",
   "settings.paneTools": "工具",

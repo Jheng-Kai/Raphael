@@ -368,7 +368,7 @@ describe("the rules for every tab, in every language", () => {
 
   test("a line under a row's name only where the setting would otherwise be set wrong", () => {
     expect(described(tab("general"))).toEqual(["時區"]);
-    expect(described(tab("dictation"))).toEqual(["自動加入字典"]);
+    expect(described(tab("dictation"))).toEqual(["聽寫", "自動加入字典"]);
     expect(described(tab("models"))).toEqual(["拉斐爾的快速提問", "整理文字", "語音轉文字", "畫圖", "做影片"]);
     expect(described(tab("usage"))).toEqual([]);
   });
@@ -398,7 +398,7 @@ describe("聽寫", () => {
   test("is how a dictation starts, how Raphael listens, what it learns, then how long the history is kept", () => {
     const html = tab("dictation");
     expect(groups(html)).toEqual(["快捷鍵", "開始方式", "聆聽方式", "字典", "聽寫紀錄"]);
-    expect(names(html)).toEqual(["聽寫", "問拉斐爾", "整理選取文字", "貼上上一次", "取消", "聽寫方式", "你說的語言", "麥克風", "自動加入字典", "保留聽寫紀錄"]);
+    expect(names(html)).toEqual(["聽寫", "聽寫", "問拉斐爾", "整理選取文字", "貼上上一次", "取消", "聽寫方式", "你說的語言", "麥克風", "自動加入字典", "保留聽寫紀錄"]);
   });
 
   test("learning from corrections is a switch that is off until the owner turns it on", () => {
@@ -412,13 +412,14 @@ describe("聽寫", () => {
 
   test("lists every shortcut read-only as key caps, with one 編輯 at the section's top right and no pencil on any row", () => {
     const html = tab("dictation");
-    const dictate = rowOf(html, "聽寫");
+    const shortcuts = html.slice(html.lastIndexOf('<div class="row', html.indexOf('data-row="hotkey"')), html.indexOf("</section>", html.indexOf("set-shortcuts")));
+    const dictate = rowOf(shortcuts, "聽寫");
     expect(dictate).toContain('data-row="hotkey"');
     expect(dictate).toContain("<kbd>右 Alt</kbd>");
     expect(rowOf(html, "貼上上一次")).toContain('data-row="paste-hotkey"');
     expect(rowOf(html, "貼上上一次")).toContain("<kbd>V</kbd>");
     expect(rowOf(html, "取消")).toContain("<kbd>Esc</kbd>");
-    for (const name of ["聽寫", "問拉斐爾", "整理選取文字", "貼上上一次", "取消"]) expect(buttons(rowOf(html, name)), name).toEqual([]);
+    for (const name of ["聽寫", "問拉斐爾", "整理選取文字", "貼上上一次", "取消"]) expect(buttons(rowOf(shortcuts, name)), name).toEqual([]);
     expect(html).not.toContain(ico("pencil"));
     expect(html).not.toMatch(/data-act="rec/);
     const section = html.slice(html.indexOf('<section class="sgroup set-shortcuts">'), html.indexOf('<div class="row', html.indexOf("set-shortcuts")));
@@ -472,9 +473,10 @@ describe("聽寫", () => {
     expect(choices[choices.length - 1]).toEqual({ value: "USB Mic (C-Media)", label: "USB Mic (C-Media)（未連接）", short: "USB Mic（未連接）" });
   });
 
-  test("has no switch for pausing the media; learning from corrections is the one switch", () => {
+  test("offers the dictation and correction-learning switches without a media switch", () => {
     const html = tab("dictation");
-    expect(html.match(/class="tg"/g)).toHaveLength(1);
+    expect(html.match(/class="tg"/g)).toHaveLength(2);
+    expect(html).toContain('data-k="dictation-enabled"');
     expect(html).toContain('data-k="auto-learn"');
     expect(html).not.toMatch(/pause-media|data-k="learn"/);
   });
@@ -733,6 +735,26 @@ describe("Models", () => {
     expect(row).toContain('<strong class="mp-tname">old</strong>');
     expect(row).toContain('data-price="model"><span class="price-part">價格未知</span></span>');
   });
+});
+
+test("the dictation switch leads the shortcuts, hides only dictation shortcuts when off, and keeps the microphone while the voice key is set", () => {
+  setLocale("en");
+  const window = new Window();
+  const root = window.document.createElement("div");
+  for (const dictation of [undefined, true, false]) {
+    root.innerHTML = tab("dictation", { device: { ...device, dictation }, microphone: "undecided" });
+    const section = root.querySelector(".set-shortcuts .slist")!;
+    const toggle = section.querySelector('[data-k="dictation-enabled"]')!;
+    expect(section.firstElementChild?.contains(toggle)).toBe(true);
+    expect(toggle.getAttribute("aria-checked")).toBe(String(dictation !== false));
+    expect(section.firstElementChild?.textContent).toContain("Off: the dictation shortcuts and the Dictation page are turned off.");
+    expect([...section.querySelectorAll("[data-row]")].map(row => row.getAttribute("data-row"))).toEqual(
+      dictation === false ? ["agent-hotkey"] : ["hotkey", "agent-hotkey", "tidy-hotkey", "paste-hotkey"],
+    );
+    expect(!!root.querySelector('[data-act="mic-ask"]')).toBe(true);
+  }
+  root.innerHTML = tab("dictation", { device: { ...device, dictation: false, agent_keys: [] }, microphone: "undecided" });
+  expect(root.querySelector('[data-act="mic-ask"]')).toBeNull();
 });
 
 describe("dictation history retention", () => {

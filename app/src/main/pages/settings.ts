@@ -40,6 +40,7 @@ import {
   toggleTranscriptionLanguage,
 } from "../languages";
 import { openShortcutEditor } from "../shortcut-editor";
+import { speechInUse } from "../hotkey-recording";
 import type { Dialog } from "../member-dialogs";
 import { isTopLayer, registerDismissal } from "../dismissals";
 import { type ModelPicker, type ModelPickerLook, type PickerRole, mountModelPicker, priceHTML, replacementNotices, splitEffort, withFavorite } from "../model-picker";
@@ -832,7 +833,8 @@ export function createSettings(app: AppContext): SettingsPage {
   let microphoneTimer: ReturnType<typeof setInterval> | undefined;
 
   function syncMonitor(): void {
-    const want = visible && pane === "dictation" && !document.hidden && windowFocused && (microphone === null || microphone === "allowed");
+    const want = visible && pane === "dictation" && speechInUse(app.device())
+      && !document.hidden && windowFocused && (microphone === null || microphone === "allowed");
     monitor.set(want);
     if (want && microphoneTimer === undefined) {
       microphoneTimer = setInterval(() => {
@@ -893,6 +895,13 @@ export function createSettings(app: AppContext): SettingsPage {
     if (ownerControls.click(target)) return;
     if (target.closest('.tg[data-k="auto-learn"]')) {
       void changeDevice({ auto_learn: !app.device().auto_learn });
+      return;
+    }
+    if (target.closest('.tg[data-k="dictation-enabled"]')) {
+      void changeDevice({ dictation: app.device().dictation === false }).then(() => {
+        if (speechInUse(app.device())) void readMicrophone();
+        syncMonitor();
+      });
       return;
     }
     if (target.closest('.tg[data-k="detailed-analysis"]')) {
@@ -963,6 +972,7 @@ export function createSettings(app: AppContext): SettingsPage {
         backSettings();
         break;
       case "mic-ask": {
+        if (!speechInUse(app.device())) break;
         const button = target.closest<HTMLButtonElement>('[data-act="mic-ask"]');
         if (button) button.disabled = true;
         void api.microphoneAsk().catch(() => false).then(() => readMicrophone()).finally(() => { if (button?.isConnected) button.disabled = false; });
@@ -1048,7 +1058,7 @@ export function createSettings(app: AppContext): SettingsPage {
 
   async function readMicrophone(): Promise<void> {
     const value = await api.microphonePermission().catch(() => microphone);
-    if (value === microphone) return;
+    if (value === microphone || !speechInUse(app.device())) return;
     microphone = value;
     if (visible) render();
     syncMonitor();
@@ -1058,7 +1068,8 @@ export function createSettings(app: AppContext): SettingsPage {
     windowFocused = true;
     syncMonitor();
     if (visible && pane === "dictation") {
-      void readMicrophone();      void api.accessibilityAccess().then((value) => {
+      if (speechInUse(app.device())) void readMicrophone();
+      void api.accessibilityAccess().then((value) => {
         if (value === accessibility || !visible) return;
         accessibility = value;
         render();
@@ -1081,7 +1092,7 @@ export function createSettings(app: AppContext): SettingsPage {
       api.keyboardHasAltgr(),
       getVersion(),
       api.languagesList(),
-      api.microphonePermission(),
+      speechInUse(app.device()) ? api.microphonePermission() : Promise.resolve(null),
       api.accessibilityAccess(),
       app.refreshDevice(),
     ]);

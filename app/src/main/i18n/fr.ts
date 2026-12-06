@@ -1546,6 +1546,8 @@ export const fr = {
   "home.noKeys": "Non défini",
   "settings.paneGeneral": "Général",
   "settings.paneDictation": "Dictée et raccourcis",
+  "settings.dictation": "Dictée",
+  "settings.dictationHelp": "Désactivez cette option pour désactiver les raccourcis de dictée et la page Dictée.",
   "settings.paneMessaging": "Messagerie",
   "settings.ownerSection": "À propos de vous",
   "settings.paneTools": "Outils",

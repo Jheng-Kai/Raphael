@@ -1546,6 +1546,8 @@ export const it = {
   "home.noKeys": "Non impostato",
   "settings.paneGeneral": "Generale",
   "settings.paneDictation": "Dettatura e scorciatoie",
+  "settings.dictation": "Dettatura",
+  "settings.dictationHelp": "Disattivando questa opzione, le scorciatoie per la dettatura e la pagina Dettatura vengono disabilitate.",
   "settings.paneMessaging": "Messaggistica",
   "settings.ownerSection": "Su di te",
   "settings.paneTools": "Strumenti",

@@ -1546,6 +1546,8 @@ export const ru = {
   "home.noKeys": "Не задано",
   "settings.paneGeneral": "Общие",
   "settings.paneDictation": "Диктовка и горячие клавиши",
+  "settings.dictation": "Диктовка",
+  "settings.dictationHelp": "Если отключить диктовку, её горячие клавиши и страница «Диктовка» станут недоступны.",
   "settings.paneMessaging": "Сообщения",
   "settings.ownerSection": "О вас",
   "settings.paneTools": "Инструменты",

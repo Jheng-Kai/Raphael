@@ -19,6 +19,12 @@ export const SHORTCUTS: ReadonlyArray<{ field: HotkeyField; name: () => string }
   { field: "paste_last_keys", name: () => t("home.021") },
 ];
 
+export const shortcutsFor = (device: Pick<DeviceSettings, "dictation">): typeof SHORTCUTS =>
+  device.dictation === false ? SHORTCUTS.filter(({ field }) => field === "agent_keys") : SHORTCUTS;
+
+export const speechInUse = (device: Partial<Pick<DeviceSettings, "dictation" | "agent_keys">>): boolean =>
+  device.dictation !== false || (device.agent_keys?.length ?? 0) > 0;
+
 export const shortcutCaps = (bindings: readonly string[]): string =>
   bindings.length > 0
     ? bindings.map((binding) => keys(bindingLabels(binding))).join(t("common.or"))

@@ -20,6 +20,7 @@ const NOT_RUNNING: &str = "the hotkey service is not running";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum HotkeyEvent {
+    DictationDisabled,
     DictationDown,
     DictationUp,
     AgentDown,
@@ -34,6 +35,15 @@ pub enum HotkeyEvent {
     CancelReset,
     PasteLast,
     Tidy,
+}
+
+impl HotkeyEvent {
+    fn is_dictation_action(self) -> bool {
+        matches!(
+            self,
+            Self::DictationDown | Self::DictationUp | Self::PasteLast | Self::Tidy
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -95,6 +105,7 @@ impl DuplicateGate {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bindings {
+    pub dictation_enabled: bool,
     pub dictation: Vec<String>,
     pub paste_last: Vec<String>,
     pub agent: Vec<String>,
@@ -104,6 +115,7 @@ pub struct Bindings {
 impl Default for Bindings {
     fn default() -> Self {
         Self {
+            dictation_enabled: true,
             dictation: vec!["AltRight".to_string()],
             paste_last: vec!["AltRight+V".to_string()],
             agent: vec!["AltRight+Space".to_string()],
@@ -341,6 +353,7 @@ enum Role {
 
 #[derive(Debug, Clone, PartialEq)]
 struct Wanted {
+    dictation_enabled: bool,
     dictation: Vec<Hotkey>,
     paste_last: Vec<Hotkey>,
     agent: Vec<Hotkey>,
@@ -372,12 +385,19 @@ impl Wanted {
             }
             seen.push((text, *hotkey));
         }
-        Ok(Self {
+        let mut wanted = Self {
+            dictation_enabled: bindings.dictation_enabled,
             dictation,
             paste_last,
             agent,
             tidy,
-        })
+        };
+        if !wanted.dictation_enabled {
+            wanted.dictation.clear();
+            wanted.paste_last.clear();
+            wanted.tidy.clear();
+        }
+        Ok(wanted)
     }
 }
 
@@ -684,7 +704,8 @@ impl<B: Backend> Worker<B> {
             }
             Command::Update { wanted, reply } => {
                 let previous = std::mem::replace(&mut self.wanted, wanted);
-                if previous.dictation != self.wanted.dictation
+                if previous.dictation_enabled != self.wanted.dictation_enabled
+                    || previous.dictation != self.wanted.dictation
                     || previous.agent != self.wanted.agent
                 {
                     self.dictation_prefix = None;
@@ -694,9 +715,16 @@ impl<B: Backend> Worker<B> {
                     log::error!("could not apply the new hotkey bindings: {err}");
                     self.wanted = previous;
                     self.sync_logged();
-                }
-                #[cfg(windows)]
-                if result.is_ok() {
+                } else {
+                    if previous.dictation_enabled != self.wanted.dictation_enabled {
+                        self.duplicates
+                            .0
+                            .retain(|(event, _, _)| !event.is_dictation_action());
+                        if !self.wanted.dictation_enabled {
+                            let _ = self.events.send(HotkeyEvent::DictationDisabled);
+                        }
+                    }
+                    #[cfg(windows)]
                     self.system_menu.update(&self.wanted.agent);
                 }
                 let _ = reply.send(result);
@@ -759,6 +787,9 @@ impl<B: Backend> Worker<B> {
     }
 
     fn key_edge(&mut self, event: HotkeyEvent, source: EventSource, prefix: bool, blur: bool) {
+        if !self.wanted.dictation_enabled && event.is_dictation_action() {
+            return;
+        }
         if !self.duplicates.accept(event, source, Instant::now()) {
             log::debug!("hotkey duplicate ignored: {event:?} source={source:?}");
             return;
@@ -903,6 +934,7 @@ mod tests {
 
     fn bindings_with_agent(dictation: &[&str], paste_last: &[&str], agent: &[&str]) -> Bindings {
         Bindings {
+            dictation_enabled: true,
             dictation: dictation.iter().map(|s| s.to_string()).collect(),
             paste_last: paste_last.iter().map(|s| s.to_string()).collect(),
             agent: agent.iter().map(|s| s.to_string()).collect(),
@@ -1575,6 +1607,75 @@ mod tests {
         assert_eq!(
             fake.registered(),
             hks(&["AltRight", "AltRight+V", "AltRight+Space", "AltRight+T"])
+        );
+    }
+
+    #[test]
+    fn dictation_switch_unregisters_three_actions_and_restores_them_without_touching_voice() {
+        let fake = FakeBackend::default();
+        let mut bindings = bindings_with_agent(&["F9"], &["F10"], &["F8"]);
+        bindings.tidy = vec!["F11".to_owned()];
+        bindings.dictation_enabled = false;
+        let (mut worker, mut events) = worker(&fake, &bindings);
+        worker.sync().unwrap();
+        let agent_id = fake.id_of("F8");
+        assert_eq!(fake.registered(), hks(&["F8"]));
+
+        let mut update = |worker: &mut Worker<FakeBackend>, enabled| {
+            bindings.dictation_enabled = enabled;
+            let (reply, result) = std::sync::mpsc::channel();
+            worker.handle(Command::Update {
+                wanted: Wanted::from_bindings(&bindings).unwrap(),
+                reply,
+            });
+            result.try_recv().unwrap().unwrap();
+        };
+        update(&mut worker, true);
+        assert_eq!(fake.registered(), hks(&["F8", "F9", "F10", "F11"]));
+        let dictation_ids = [fake.id_of("F9"), fake.id_of("F10"), fake.id_of("F11")];
+        update(&mut worker, false);
+        assert_eq!(drain(&mut events), [HotkeyEvent::DictationDisabled]);
+        assert_eq!(fake.registered(), hks(&["F8"]));
+        assert_eq!(fake.id_of("F8"), agent_id);
+        for id in dictation_ids {
+            fake.queue(id, HotkeyState::Pressed);
+            fake.queue(id, HotkeyState::Released);
+        }
+        for kind in [
+            WindowHotkey::DictationDown,
+            WindowHotkey::DictationPrefixDown,
+            WindowHotkey::DictationUp,
+            WindowHotkey::DictationPrefixUp,
+            WindowHotkey::DictationBlur,
+            WindowHotkey::PasteLast,
+            WindowHotkey::Tidy,
+        ] {
+            worker.handle(Command::WindowHotkey(kind));
+        }
+        fake.press("F8");
+        fake.release("F8");
+        worker.pump();
+        assert_eq!(
+            drain(&mut events),
+            [HotkeyEvent::AgentDown, HotkeyEvent::AgentUp]
+        );
+
+        update(&mut worker, true);
+        assert_eq!(fake.registered(), hks(&["F8", "F9", "F10", "F11"]));
+        assert_eq!(fake.id_of("F8"), agent_id);
+        for key in ["F9", "F10", "F11"] {
+            fake.press(key);
+            fake.release(key);
+        }
+        worker.pump();
+        assert_eq!(
+            drain(&mut events),
+            [
+                HotkeyEvent::DictationDown,
+                HotkeyEvent::DictationUp,
+                HotkeyEvent::PasteLast,
+                HotkeyEvent::Tidy,
+            ]
         );
     }
 

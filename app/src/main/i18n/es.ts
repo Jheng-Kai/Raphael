@@ -1546,6 +1546,8 @@ export const es = {
   "home.noKeys": "Sin configurar",
   "settings.paneGeneral": "General",
   "settings.paneDictation": "Dictado y atajos",
+  "settings.dictation": "Dictado",
+  "settings.dictationHelp": "Al desactivarlo, se desactivan los atajos de dictado y la página de Dictado.",
   "settings.paneMessaging": "Mensajería",
   "settings.ownerSection": "Sobre ti",
   "settings.paneTools": "Herramientas",
