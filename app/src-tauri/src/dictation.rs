@@ -2090,8 +2090,8 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         let mut reply = self.core.call("agent.ask", params).await;
         let mut asked = 0;
         loop {
-            let typed = source == Some(TYPED_SOURCE);
-            let notify = if typed {
+            let in_conversation = source == Some(TYPED_SOURCE) || conversation_id.is_some();
+            let notify = if in_conversation {
                 self.member_notifies(member).await
             } else {
                 true
@@ -2105,7 +2105,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             };
             asked += 1;
             let Some(answer) = self
-                .await_answer(id, &prompt, answer, typed.then_some(member))
+                .await_answer(id, &prompt, answer, in_conversation.then_some(member))
                 .await
             else {
                 return;
@@ -10844,6 +10844,48 @@ mod tests {
         c.on_confirm_in_app("c-1", true);
         task.await.unwrap();
         assert!(c.overlay().events().is_empty());
+    }
+
+    async fn composer_voice_answered_with_the_window_behind(notify: Option<bool>) -> Vec<String> {
+        let (core, gate) = agent_core(answer("答", "好")).gated("agent.ask");
+        if let Some(notify) = notify {
+            core.script(
+                "members.notification_enabled",
+                Ok(json!({"notify": notify})),
+            );
+        }
+        let (c, front) = with_front(controller(core, FakePaster::pasting("chrome.exe")), true);
+        run(
+            &c,
+            HotkeyEvent::ConversationDown {
+                member: 0,
+                conversation: 42,
+                quick: false,
+            },
+            0,
+        )
+        .await;
+        let turn = c.on_hotkey(AgentUp, 900).expect("the turn runs in a task");
+        settle().await;
+        assert_eq!(c.core().count("agent.ask"), 1);
+        set_front(&front, false);
+        gate.notify_one();
+        turn.await.unwrap();
+        c.overlay().events()
+    }
+
+    #[tokio::test]
+    async fn an_opted_out_composer_voice_answer_stays_in_the_conversation_with_the_window_behind() {
+        let events = composer_voice_answered_with_the_window_behind(Some(false)).await;
+        assert_eq!(events, Vec::<String>::new());
+    }
+
+    #[tokio::test]
+    async fn an_opted_in_composer_voice_answer_follows_the_window_to_the_overlay() {
+        for notify in [None, Some(true)] {
+            let events = composer_voice_answered_with_the_window_behind(notify).await;
+            assert!(events.iter().any(|e| e == "say:答|好"), "{events:?}");
+        }
     }
 
     #[tokio::test]
