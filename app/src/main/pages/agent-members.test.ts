@@ -385,14 +385,14 @@ test("a delayed initial roster still opens at news before the newest history pag
   agent.hide();
 });
 
-test("a thread whose boundary is still on its way is drawn but not shown, then shown at its place once", async () => {
+test("a thread whose boundary is still on its way waits unshown for the roster, then is shown at its place once", async () => {
   let deliver!: (list: MembersList) => void;
   const roster = structuredClone(LIST);
   Object.assign(roster.members[0], { unread: true, unread_from: 2 });
   api.membersList.mockImplementation(() => new Promise(resolve => { deliver = resolve; }));
   const agent = mount(); await flush();
-  expect($('.mb-chat .tn[data-id="1"]')).not.toBeNull();
-  expect($('.mb-chat .ra-scroll').classList.contains("is-opening")).toBe(true);
+  expect($('.mb-chat .tn[data-id="1"]')).toBeNull();
+  expect(api.agentHistoryList).not.toHaveBeenCalled();
   deliver(roster); await flush();
   expect($('.mb-chat .ra-scroll').classList.contains("is-opening")).toBe(false);
   expect($('.thread-new').nextElementSibling).toBe($('.tn[data-id="2"]'));
@@ -578,7 +578,7 @@ test('hidden thread metadata waits until the thread is shown, and the header nam
   vi.useFakeTimers();
   let title='Original sample';
   api.core.mockImplementation(async (method:string)=>method==='conversations.list' ? {conversations:[{id:701,member_id:0,is_default:1,kind:'standard',title,created_at_ms:1,updated_at_ms:1}]} : {questions:[]});
-  const agent=mount(); await flush(); agent.hide();
+  const agent=mount(); await vi.waitFor(()=>expect(api.agentHistoryList).toHaveBeenCalled()); await flush(); agent.hide();
   api.core.mockClear(); title='Updated sample';
   send({type:'AgentTurn',turn_id:1,member_id:0});
   await vi.advanceTimersByTimeAsync(400); await flush();
@@ -2406,6 +2406,26 @@ describe("Raphael apart from the slimes", () => {
     expect(api.agentHistoryList).toHaveBeenLastCalledWith(expect.objectContaining({ member_id: 3 }));
     await openDetails();
     expect(document.querySelector('.mb-det [data-slot="conversations"]')).toBeNull();
+    agent.hide();
+  });
+
+  test("before the roster names the chief the app shows and reads nothing of Raphael's, then opens on the chief", async () => {
+    let arrive!: (list: MembersList) => void;
+    api.membersList.mockImplementation(() => new Promise<MembersList>(resolve => { arrive = resolve; })); readConversations();
+    const agent = mount(); await flush();
+    expect(api.agentHistoryList).not.toHaveBeenCalled();
+    expect(api.core.mock.calls.filter(([method, params]) => method === "conversations.list" && !(params as { member_id?: number } | undefined)?.member_id)).toEqual([]);
+    expect($(".mb-pill-t")?.textContent ?? "").not.toContain("拉斐爾");
+    expect(document.querySelector<HTMLTextAreaElement>(".composer textarea")?.placeholder ?? "").not.toContain("拉斐爾");
+    for (const place of [".mb-chat", ".mb-det"]) {
+      const shown = document.querySelector(place)!.cloneNode(true) as HTMLElement;
+      for (const unseen of shown.querySelectorAll(".mb-h1, [hidden]")) unseen.remove();
+      expect(shown.textContent).not.toContain("拉斐爾");
+    }
+    arrive(roster(3)); await flush();
+    expect(pillName()).toBe("日文老師");
+    expect(api.agentHistoryList.mock.calls.map(([params]) => (params as { member_id?: number }).member_id)).toEqual(expect.arrayContaining([3]));
+    expect(api.agentHistoryList.mock.calls.every(([params]) => (params as { member_id?: number }).member_id === 3)).toBe(true);
     agent.hide();
   });
 

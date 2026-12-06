@@ -1240,6 +1240,11 @@ export function createAgent(app: AppContext, places?: {
   }
   async function load(earlier: boolean, fromEvent = false): Promise<void> {
     if (earlier) return readPage(true);
+    if (!members.loaded()) {
+      const before = loads;
+      await members.ready();
+      if (loads !== before && activeRead) return activeRead.promise;
+    }
     const key = `${memberId()}:${conversationId()}:${loads}`;
     if (activeRead?.key === key) { readAgain = true; return activeRead.promise; }
     const promise = readPage(false,fromEvent);

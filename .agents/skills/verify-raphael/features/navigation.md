@@ -4,7 +4,8 @@
 
 ### Product contract (R-SIDE-01 and R-SIDE-02)
 
-There is no Home page. The app opens on the chief's conversation, and the calendar opens only when it is asked for. A daily
+There is no Home page. The app opens on the chief's conversation, with nobody named and no thread read until the roster
+says who the chief is, so Raphael's conversation never shows first (R-RAPHAEL-UI-05); the calendar opens only when it is asked for. A daily
 report is something the owner asks Raphael for, not a page. The foot of the sidebar is the owner's face and the Connections
 pill; dictation and the calendar sit beside it in the account menu, and the pill has an effect on hover.
 

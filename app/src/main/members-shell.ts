@@ -82,6 +82,7 @@ export interface MembersShell {
   load(): Promise<void>;
   update(id: number, patch: MemberPatch): Promise<boolean>;
   loaded(): boolean;
+  ready(): Promise<void>;
   show(): void;
   changed(delay?: number): void;
   follow(event: MainEvent): void;
@@ -117,6 +118,8 @@ export function createMembers(host: MembersHost): MembersShell {
   let refreshOnShow = false;
   let saving = 0;
   let saved: Promise<unknown> = Promise.resolve();
+  let rosterRead = (): void => {};
+  const rosterReady = new Promise<void>(resolve => { rosterRead = resolve; });
 
   const member = (): Member => memberOf(list, current) ?? raphaelOf(list);
   const faceKey = (m: Member): string => faceHTML(m, 64).replace(/ data-tooltip="[^"]*"/, "");
@@ -229,12 +232,7 @@ export function createMembers(host: MembersHost): MembersShell {
   async function load(fromEvent = false): Promise<void> {
     if (saving) return;
     const mine = ++loads;
-    if (!panelRead) {
-      panelRead = true;
-      details.showMember();
-    } else if (refreshOnShow) {
-      details.refreshRoutines();
-    }
+    if (panelRead && refreshOnShow) details.refreshRoutines();
     refreshOnShow = false;
     let read: MembersList;
     try {
@@ -243,7 +241,11 @@ export function createMembers(host: MembersHost): MembersShell {
       if (!read || !Array.isArray(read.members) || !Array.isArray(read.groups)) throw new Error("no members");
     } catch {
       if (mine !== loads) return;
-      if (list === null) drawAll();
+      if (list === null) {
+        drawAll();
+        if (!panelRead) { panelRead = true; details.showMember(); }
+        rosterRead();
+      }
       return;
     }
     if (mine !== loads) return;
@@ -271,12 +273,15 @@ export function createMembers(host: MembersHost): MembersShell {
     for (const m of read.members) previews.set(m.id, m.preview ?? "");
     for (const field of fields) field.refresh();
     const open = current !== RAPHAEL_ID && !ids.has(current) ? fallbackMemberId(read, current) : !chosen && current === RAPHAEL_ID ? primaryIdOf(read) ?? RAPHAEL_ID : current;
+    const firstPanel = !panelRead;
+    panelRead = true;
     if (open !== current) {
       current = open;
       host.onSelect(current);
       details.showMember();
-    }
+    } else if (firstPanel) details.showMember();
     drawAll(!settled || current !== openMember || faceKey(member()) !== panelFace);
+    rosterRead();
     if (!first && !settled) details.refreshResources();
     host.onUpdate?.();
     readCurrent();
@@ -576,7 +581,8 @@ export function createMembers(host: MembersHost): MembersShell {
   window.addEventListener("raphael:open-room", () => { panelBeforeSettings = null; settings.close(); });
   details.el.hidden = !open;
   if (open) bindPanelNavigation();
-  drawAll();
+  column.draw();
+  placePanel();
 
   return {
     column: column.el,
@@ -623,6 +629,7 @@ export function createMembers(host: MembersHost): MembersShell {
     readCurrent,
     load,
     loaded: () => list !== null,
+    ready: () => rosterReady,
     show: () => column.draw(),
     changed,
     detailsOpen: () => open,
