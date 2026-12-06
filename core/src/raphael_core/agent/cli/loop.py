@@ -249,8 +249,9 @@ class CliLoop:
                  owner_text=None, resume_user=None, context_sections=None, context_turns=(), context_summary="",
                  context_summary_through=0, context_owner_words=(), turn_id=None, tool_conversation=(), steps=(),
                  acted=None, stall_s=None, tool_s=None, updates=None, owner_language=None, skill_notice=None,
-                 escalate_repetition=True):
+                 escalate_repetition=True, refold=None):
         self.brains, self.sessions, self.member_id, self.model = brains, sessions, member_id, model
+        self.refold = refold
         self.owner_language = owner_language
         self.updates = updates
         self.alive = alive
@@ -940,6 +941,10 @@ class CliLoop:
                         kept = self._session is not None and await summarize_session(
                             self.brains, self.sessions, self.ledger, self.member_id, self.model, self.conversation_id, self._session)
                         if self._session is not None:
+                            if not kept and self.refold is not None:
+                                self.progress(phrase(self.language, "compacting"))
+                                for field, value in (await self.refold()).items():
+                                    setattr(self, field, value)
                             self.event(COMPACTED_EVENT)
                         if kept:
                             self._context_state = self.sessions.get_context(

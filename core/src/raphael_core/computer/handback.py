@@ -107,6 +107,11 @@ class HandbackStore:
         row = self._conn.execute(f"SELECT {_COLUMNS} FROM handback_cards WHERE id=?", (card_id,)).fetchone()
         return None if row is None else _card(row)
 
+    def waiting(self) -> list[tuple[int, str, int | None]]:
+        self.expire_due()
+        return [tuple(row) for row in self._conn.execute(
+            "SELECT member_id, id, conversation_id FROM handback_cards WHERE state='control' ORDER BY created_at_ms")]
+
     def for_turns(self, turn_ids: Iterable[int]) -> dict[int, list[HandbackCard]]:
         self.expire_due()
         ids = sorted({int(turn_id) for turn_id in turn_ids})
@@ -142,6 +147,7 @@ class HandbackCards:
         self._tasks: set[asyncio.Task] = set()
         self._browser = {}
         self.release_browser = None
+        self.needs_owner: Callable[[int], None] | None = None
         self._wait_ms = wait_ms
 
     def register(self, router) -> None:
@@ -337,6 +343,8 @@ class HandbackCards:
     def _changed(self, card: HandbackCard) -> None:
         if self._notify is not None:
             self._notify("agent.turn", {"turn_id": card.turn_id, "member_id": card.member_id})
+        if card.state == "control" and self.needs_owner is not None:
+            self.needs_owner(card.member_id)
 
     async def idle(self) -> None:
         while self._tasks:

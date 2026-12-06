@@ -630,6 +630,13 @@ class _CardSpec:
     descriptor_change: bool = False
 
 
+def native_context(context):
+    return {"context_summary": context.summary, "context_summary_through": context.summary_through_turn_id,
+            "context_turns": [(turn.id, turn_text(turn, detail=turn.route == "discuss"))
+                              for turn in context.turns if turn.id is not None],
+            "context_owner_words": owner_words(context.turns)}
+
+
 class AgentService:
     def __init__(
         self,
@@ -1860,8 +1867,7 @@ class AgentService:
         return (said.strip().lower() == COMPACT_COMMAND and not ask.attachments and not ask.nested
                 and ask.source not in _NO_OWNER_WORDS)
 
-    async def _compact(self, ask: _Ask, model: str, ledger: Ledger) -> dict:
-        self._record(ask, COMPACT_ROUTE, "", "", "running", None, ledger)
+    async def _fold_all(self, ask: _Ask, model: str, ledger: Ledger):
         member_id = ask.speaker.id
         conversation = self._conversation_of(member_id, ask.conversation_id)
         conversation.context_window = effective_window(model)
@@ -1874,8 +1880,12 @@ class AgentService:
             def ledger_for():
                 return ledger
         await conversation.wait_for_fold()
-        folded = await conversation.fold_all(model, ledger_for)
-        reset = bool(brain_ref(model)) and await compact_session(self._cli_brains, self._cli_sessions, ledger, member_id,
+        return conversation, await conversation.fold_all(model, ledger_for)
+
+    async def _compact(self, ask: _Ask, model: str, ledger: Ledger) -> dict:
+        self._record(ask, COMPACT_ROUTE, "", "", "running", None, ledger)
+        _, folded = await self._fold_all(ask, model, ledger)
+        reset = bool(brain_ref(model)) and await compact_session(self._cli_brains, self._cli_sessions, ledger, ask.speaker.id,
                                                                   model, ask.conversation_id)
         self._message(ask, "event", COMPACTED_EVENT if folded or reset else NOTHING_COMPACTED_EVENT)
         return self._finish(ask, COMPACT_ROUTE, "", "", ledger)
@@ -2948,13 +2958,13 @@ class AgentService:
 
             if brain_ref(settings.model):
                 common["execute"] = cli_execute
+                async def refold():
+                    conversation, _ = await self._fold_all(ask, settings.model, ledger)
+                    return native_context(conversation.context(omit_cards=ask.skipped_cards))
+
                 loop = CliLoop(brains=self._cli_brains, sessions=self._cli_sessions,
                     owner_text=ask.text, resume_user=native_turn + user[len(native_base):],
-                    context_sections=native_sections, context_summary=context.summary, turn_id=ask.turn_id,
-                    context_summary_through=context.summary_through_turn_id,
-                    context_turns=[(turn.id, turn_text(turn, detail=turn.route == "discuss"))
-                                   for turn in context.turns if turn.id is not None],
-                    context_owner_words=owner_words(context.turns),
+                    context_sections=native_sections, turn_id=ask.turn_id, refold=refold, **native_context(context),
                     skills=await native_skills_for(self._team, ask.speaker.id),
                     skill_notice=lambda notice: self._message(ask, "event", json.dumps(notice, ensure_ascii=False)),
                     attachments=ask.attachments, resume_session=not ask.nested,

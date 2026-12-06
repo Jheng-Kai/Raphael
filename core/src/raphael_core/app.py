@@ -949,6 +949,8 @@ class App(Router):
         self.agent.sync_owner_cards()
         self.background.use_cli(self.agent._cli_brains, self.agent.quotas.record)
         self.members.add_waiting_source(self.background.waiting_member_cards)
+        self.members.add_waiting_source(self.handbacks.store.waiting)
+        self.handbacks.needs_owner = self.members.needs_input
         self.background.use_member_names(self.members.name_of)
         self.desktop_viewer.task_artifact = self.background.artifact_path
         def panel_workspaces(member):

@@ -333,9 +333,10 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
       link.replaceWith(late);
     }
   }, 3000);
-  addEventListener('DOMContentLoaded', () => {
+  const measure = () => {
     let previous = 0, framed = innerHeight;
     const report = () => { const box = document.body.getBoundingClientRect(), style = getComputedStyle(document.body);
+      if (!box.height && document.readyState === 'loading') return;
       const own = box.height + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
       // The root also holds the margins of a first and last child, which collapse through the body.
       const height = Math.max(80, Math.min(20000, Math.ceil(Math.max(own, document.documentElement.getBoundingClientRect().height))));
@@ -347,7 +348,9 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
       previous = height; post('height', {height}); };
     const sizes = new ResizeObserver(report);
     sizes.observe(document.body); sizes.observe(document.documentElement); report();
-  }, {once:true});
+  };
+  if (document.body) measure();
+  else new MutationObserver((_, watch) => { if (!document.body) return; watch.disconnect(); measure(); }).observe(document.documentElement, {childList: true});
 })();
 </script>"""
 

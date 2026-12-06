@@ -10,6 +10,7 @@ class Screencast:
         self.watchers = set()
         self.lock = asyncio.Lock()
         self.latest = None
+        self.picture = None
 
     @staticmethod
     def offer(queue, frame):
@@ -31,11 +32,19 @@ class Screencast:
 
     async def first_picture(self):
         with suppress(ValueError, OSError, TimeoutError):
-            async with asyncio.timeout(0.75):
-                shot = await self.browser.command(self.tab, "Page.captureScreenshot",
-                                                  {"format": "jpeg", "quality": 75, "fromSurface": True})
-            if not self.latest and shot and shot.get("data"):
+            shot = await self.browser.command(self.tab, "Page.captureScreenshot",
+                                              {"format": "jpeg", "quality": 75, "fromSurface": True})
+            if not self.latest and self.watchers and shot and shot.get("data"):
                 self.publish(shot["data"], *self.tab.viewport)
+
+    def take_picture(self):
+        if self.picture is None or self.picture.done():
+            self.picture = asyncio.create_task(self.first_picture())
+
+    def drop_picture(self):
+        if self.picture is not None:
+            self.picture.cancel()
+            self.picture = None
 
     async def watch(self):
         queue = asyncio.Queue(maxsize=1)
@@ -45,10 +54,10 @@ class Screencast:
             try:
                 if first:
                     await self.browser.command(self.tab, "Page.startScreencast", {"format": "jpeg", "quality": 75})
-                if not self.latest:
-                    await self.first_picture()
                 if self.latest:
                     self.offer(queue, self.latest)
+                else:
+                    self.take_picture()
             except BaseException:
                 await self._unwatch(queue)
                 raise
@@ -69,12 +78,14 @@ class Screencast:
         self.watchers.discard(queue)
         if not self.watchers:
             self.latest = None
+            self.drop_picture()
             with suppress(ValueError, OSError, TimeoutError):
                 async with asyncio.timeout(2):
                     await self.browser.command(self.tab, "Page.stopScreencast")
 
     def close(self):
         self.latest = None
+        self.drop_picture()
         for queue in self.watchers:
             self.offer(queue, None)
 

@@ -967,7 +967,7 @@ export function matchingChoices(options: Choice[], query: string): Choice[] {
 
 export const CHECK = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON.check}</svg>`;
 
-const infoMs = (message: string): number => Math.min(8000, 2000 + 100 * message.length);
+export const infoMs = (message: string): number => Math.min(8000, 2000 + 100 * message.length);
 const TOAST_LAYERS = [".av-crop-scrim", ".mb-scrim:not([hidden])", ":root[data-desktop-expanded] .page-agent:not([hidden]) .mb-det", ".modal-scrim:not([hidden])"];
 let toastPlace = (): string => "";
 

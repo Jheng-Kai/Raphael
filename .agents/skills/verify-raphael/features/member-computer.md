@@ -75,6 +75,8 @@ it is idle; a sleeping one is not woken and comes up with the folders. Core cove
 Opening a page opens the Computer tab on that same page. The page fills the frame
 under the [host browser toolbar](#host-browser-toolbar), which stands on the page's top edge. A takeover card appears only while a member waits for the owner for
 an owner-only step. The reason stays on the card, while the thread shows the member's own words.
+While it waits, the member's light is the orange one of a question and the owner is notified (R-COMP-HOST-03).
+An editor's own words (sign in, payment) never make a click in it an owner step; only a real control does.
 Done releases input and resumes the original call on the requested tab, its related
 popup or its live opener.
 Done, Skip and other request endings remove the card from the conversation.
@@ -145,7 +147,8 @@ while watching, release on folding, a still-pending card and wallpaper after
 connection but before the first picture. The evaluate scenario checks the
 member's waiting reply with a fake brain. The real Chrome journey measures a
 first 1280×900 picture within one second on a static local page before and after
-reconnection, and changes that page through the toolbar without holding input.
+reconnection, and changes that page through the toolbar without holding input. A core
+test keeps a still page's picture coming when Chrome takes longer than a second.
 VM engine and native Chrome use their own gates.
 
 ## The screen's place in the Computer tab
@@ -168,6 +171,8 @@ the Library row as their reference. The panel has no lifecycle footer.
 R-COMP-HOST-07 and R-UI-180. The Computer panel and enlarged view share an
 editable address field and the same tab, close, new, back, forward and reload
 controls. They act on the member's Chrome while watching and during takeover.
+The toolbar's close acts at once, without waiting for a member's action on that tab.
+A refused or ended view stream writes its reason to the core log (`Viewer refused a stream: ...`).
 The member's `browser_tabs` close, the toolbar's close and cleanup of old pages
 use `Page.close` so a page can release its own resources in `beforeunload`. An
 explicit close accepts its `beforeunload` confirmation. Chrome receives

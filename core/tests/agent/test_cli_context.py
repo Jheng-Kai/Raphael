@@ -268,13 +268,13 @@ async def test_sixty_native_turns_submit_flat_deltas_and_fresh_gets_full_context
     assert "Earlier question 00" in calls[-1]["user"] and "Earlier question 58" in calls[-1]["user"]
 
 
-def near_limit_rig(monkeypatch, tmp_path, brain, tokens, native):
+def near_limit_rig(monkeypatch, tmp_path, brain, tokens, native, **options):
     async def play(loop, attempt):
         yield Event("session", loop._session or "new-session")
         yield Event("final", "Done.")
 
     rig = recovery_rig(monkeypatch, tmp_path, play, brain=brain, owner_text="Keep this request.",
-        resume_user="<question>Keep this request.</question>", context_turns=[(4, "Most recent task.")], turn_id=5)
+        resume_user="<question>Keep this request.</question>", context_turns=[(4, "Most recent task.")], turn_id=5, **options)
     sessions = rig.loop.sessions
     sessions.put(5, rig.loop.model, "full-session", 7)
     sessions.put_context(5, rig.loop.model, "full-session", {"turn": 4, "tokens": tokens, "window": 10000}, 7)
@@ -291,10 +291,19 @@ def near_limit_rig(monkeypatch, tmp_path, brain, tokens, native):
 @pytest.mark.parametrize("brain", ["gemini", "cursor", "copilot"])
 @pytest.mark.parametrize("tokens", [7800, 9600])
 async def test_measured_near_limit_compacts_before_starting_provider(monkeypatch, tmp_path, brain, tokens):
-    rig, sessions, sent = near_limit_rig(monkeypatch, tmp_path, brain, tokens, [])
+    folded = []
+
+    async def refold():
+        folded.append(list(rig.events))
+        return {"context_summary": "Everything before the recent task.", "context_summary_through": 3,
+                "context_turns": [(4, "Most recent task.")], "context_owner_words": ()}
+
+    rig, sessions, sent = near_limit_rig(monkeypatch, tmp_path, brain, tokens, [], refold=refold)
     await rig.loop.run()
     assert sent == [] and len(rig.calls) == 1 and rig.calls[0]["session"] is None and rig.events == [COMPACTED_EVENT]
+    assert folded == [[]] and rig.lines[0] == "Compacting the conversation."
     assert "Keep this request." in rig.calls[0]["user"] and "Most recent task." in rig.calls[0]["user"]
+    assert "Everything before the recent task." in rig.calls[0]["user"]
     assert sessions.get_context(5, rig.loop.model, "new-session", 7)["window"] == 10000
 
 
@@ -537,6 +546,31 @@ async def test_later_failure_keeps_a_real_message_already_published(monkeypatch,
 def test_context_usage_counts_cached_native_history():
     assert context_tokens({"input_tokens": 10, "cache_read_input_tokens": 80, "cache_creation_input_tokens": 20}) == 110
     assert context_tokens({"context_tokens": 500, "inputTokens": 20}) == 500
+
+
+def test_the_context_in_use_wins_over_a_whole_turns_totals():
+    assert context_tokens({"context_tokens": 48_962, "inputTokens": 900_000, "outputTokens": 6_000}) == 48_962
+
+
+async def test_an_antigravity_turn_of_many_steps_measures_its_last_request():
+    steps = [{"input_tokens": 37_233, "cache_read_tokens": 0, "output_tokens": 1_873, "thinking_tokens": 1_737},
+             {"input_tokens": 3_151, "cache_read_tokens": 42_847, "output_tokens": 2_964, "thinking_tokens": 2_579}]
+    packets = iter([{"event": "init", "conversation_id": "kept"},
+                    *({"event": "step_update", "step_update": {"step_type": "agent_response", "state": "DONE",
+                                                                "id": str(index), "text": "Step.", "usage": usage}}
+                      for index, usage in enumerate(steps)),
+                    {"event": "result", "result": {"conversation_id": "kept", "status": "SUCCESS", "response": "Step.",
+                                                   "usage": {"input_tokens": 809_728, "cache_read_tokens": 42_847,
+                                                             "output_tokens": 4_837, "thinking_tokens": 4_316}}}])
+    driver = Driver("gemini", ["unused"])
+
+    async def read():
+        return next(packets)
+
+    driver._read = read
+    usage = [event.data async for event in driver._antigravity() if event.kind == "usage"][-1]
+    assert context_tokens(usage) == 3_151 + 42_847 + 2_964
+    assert should_compact({"tokens": context_tokens(usage), "window": 1_048_576}, "", "Next question.") is False
 
 
 @pytest.mark.parametrize("brain", ["claude", "codex", "gemini"])
