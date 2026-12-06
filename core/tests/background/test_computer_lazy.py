@@ -28,17 +28,20 @@ async def test_background_turn_starts_only_for_real_computer_call(make_rig, tmp_
     async def work(loop):
         nonlocal used
         names = {tool["function"]["name"] for tool in loop.tools}
-        assert "computer__get_desktop_state" in names
+        assert "computer__get_desktop_state" not in names and "computer__vm_exec" in names
         if use_computer and not used:
-            assert {"computer__click", "computer__browser_open", "computer__browser_type"} <= names
-            result = await loop._tool("screen", "computer__get_desktop_state", {})
-            assert result.ok and result.replace_tools and loop.catalog_changed
-            assert "computer__click" in {tool["function"]["name"] for tool in loop.tools}
+            assert {"computer__click", "computer__browser_open", "computer__browser_type"}.isdisjoint(names)
+            found = await loop._tool("find", "find_tools", {"query": "computer__get_desktop_state"})
+            assert found.ok and "computer__get_desktop_state" in found.content
+            result = await loop._tool("screen", "use_tool", {"name": "computer__get_desktop_state", "arguments": {}})
+            assert result.ok and not result.replace_tools and not loop.catalog_changed
+            assert "computer__click" not in {tool["function"]["name"] for tool in loop.tools}
             if cli == "claude":
                 assert "approve" in {tool["function"]["name"] for tool in loop.tools}
             loop.catalog_changed = False
-            assert (await loop._tool("click", "computer__click", {})).ok
-            assert (await loop._tool("check", "computer__get_window_state", {"pid": 7, "window_id": 9})).ok
+            assert (await loop._tool("click", "use_tool", {"name": "computer__click", "arguments": {}})).ok
+            assert (await loop._tool("check", "use_tool", {"name": "computer__get_window_state",
+                                                         "arguments": {"pid": 7, "window_id": 9}})).ok
             used = True
         loop._queue.put_nowait(Outcome("done", final="Done."))
 
@@ -47,9 +50,9 @@ async def test_background_turn_starts_only_for_real_computer_call(make_rig, tmp_
         monkeypatch.setattr(CliLoop, "_work", work)
     for index in range(2):
         if not cli:
-            rig.client.replies = ([turn("Look.", [call("computer__get_desktop_state", {})]),
-                turn("Click.", [call("computer__click", {})]),
-                turn("Check.", [call("computer__get_window_state", {"pid": 7, "window_id": 9})])] if use_computer and index == 0 else []) + [report("Done.")]
+            rig.client.replies = ([turn("Look.", [call("use_tool", {"name": "computer__get_desktop_state", "arguments": {}})]),
+                turn("Click.", [call("use_tool", {"name": "computer__click", "arguments": {}})]),
+                turn("Check.", [call("use_tool", {"name": "computer__get_window_state", "arguments": {"pid": 7, "window_id": 9}})])] if use_computer and index == 0 else []) + [report("Done.")]
         before = vm.start.await_count, len(runtime.calls)
         task = rig.submit(session=f"lazy-{index}", model=f"cli:{cli}:test" if cli else "fake/model")
         await until(lambda: rig.task(task).state in ("done", "failed"))

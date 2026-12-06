@@ -235,13 +235,13 @@ async def test_the_file_tools_are_listed_whole_without_the_outward_sentence(comp
     tools = {tool.name: tool for tool in hub.offered()}
     for name in ("write_file", "edit_file"):
         tool = tools[name]
-        assert tool.server == "computer" and tool.whole and tool.pinned and not tool.deferred
-        assert tool.description == file_tools.DEFINITIONS[name]["description"]
+        assert tool.server == "computer" and tool.whole and tool.pinned and tool.deferred
+        assert tool.description == "Isolated Docker computer. " + file_tools.DEFINITIONS[name]["description"]
         assert "Claude Code" in tool.description and "read_file" in tool.description
     assert hub.kind_of("computer", "write_file") == hub.kind_of("computer", "edit_file") == "write"
     history = tools["file_history"]
-    assert history.tier.name == "T0" and history.whole and history.pinned and not history.deferred
-    assert history.description == file_tools.DEFINITIONS["file_history"]["description"]
+    assert history.tier.name == "T0" and history.whole and history.pinned and history.deferred
+    assert history.description == "Isolated Docker computer. " + file_tools.DEFINITIONS["file_history"]["description"]
     assert all(word in history.description.lower() for word in ("undo", "revert", "put back", "remove", "workspace", "team folder"))
     schema = history.schema
     assert schema["properties"]["action"]["enum"] == ["list", "show", "restore"]
@@ -251,12 +251,14 @@ async def test_the_file_tools_are_listed_whole_without_the_outward_sentence(comp
 
 async def test_file_history_is_offered_to_the_cli_computer_server(computer):
     hub, _ = computer
-    definitions = [{"function": {"name": f"computer__{tool.name}", "parameters": tool.schema}}
-                   for tool in hub.offered()]
-    async with RaphaelMcp(lambda: definitions, lambda *_: ToolOutcome(True)) as server, httpx.AsyncClient() as client:
+    from raphael_core.background.snapshot import take_snapshot
+    snapshot = take_snapshot(hub)
+    async with RaphaelMcp(lambda: snapshot.definitions, lambda *_: ToolOutcome(True)) as server, httpx.AsyncClient() as client:
         answer = (await client.post(server.computer_url, headers={"Authorization": "Bearer " + server.token},
                                     json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})).json()
-    assert "computer__file_history" in {tool["name"] for tool in answer["result"]["tools"]}
+    assert {tool["name"] for tool in answer["result"]["tools"]} == {"computer__vm_exec", "computer__computer_status"}
+    [history], _ = snapshot.find("computer__file_history")
+    assert history["function"]["parameters"] == snapshot.pool.by_alias["computer__file_history"].schema
 
 
 async def test_file_history_lists_shows_and_restores_with_an_undo_checkpoint(computer, tmp_path):

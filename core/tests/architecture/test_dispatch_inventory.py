@@ -12,7 +12,6 @@ from raphael_core.agent.speaker import RAPHAEL
 from raphael_core.agent.team import TEAM_TOOLS
 from raphael_core.background.snapshot import FIND, MCP, USE, take_snapshot
 from raphael_core.computer.host_computer import HostComputerTools
-from raphael_core.computer.suggestions import SUGGEST_COMPUTER, SUGGEST_THIS_PC
 from raphael_core.computer.vm_catalog import offline_catalog
 from raphael_core.computer.vm_tools import BROWSER_OPEN, COMPUTER_STATUS
 from raphael_core.management import OWNER_ONLY
@@ -303,7 +302,7 @@ RISK = {
     Tier.T0: {
         "ask_owner", "calendar_list", "computer", "computer_apps", "computer_hand_over", "computer_look", "connect_app",
         "connect_messaging", "connections_list", "email_draft", "find_app", "history_search", "local_time",
-        "mcp:computer/computer_status", "mcp:computer/suggest_computer", "mcp:local/local_job", "mcp:owner_files/glob",
+        "mcp:computer/computer_status", "mcp:local/local_job", "mcp:owner_files/glob",
         "mcp:owner_files/grep", "mcp:owner_files/read_file", "next_step", "raphael_help", "read_attachment", "request_secret",
         "routine_list", "self_check", "session_read", "session_search", "set_my_job", "share_template", "show",
         "show_page", "slack_draft", "team_overview", "team_work", "update_page", "weather", "web_read", "web_search",
@@ -388,7 +387,7 @@ async def test_every_production_tool_has_explicit_risk_class(tmp_path):
         meta = {name: ref.kind for name, ref in offered.items() if ref.kind in (FIND, USE)}
         builtin = {ref.key: ref.tier for ref in offered.values() if ref.kind not in (FIND, USE, MCP)}
         declared = {key: app.gate.tier(key) for key in {*registered, *(ref.key for ref in offered.values() if ref.kind == MCP)}}
-        declared.update({tool.key: tool.tier for tool in (COMPUTER_STATUS, SUGGEST_COMPUTER, SUGGEST_THIS_PC)})
+        declared[COMPUTER_STATUS.key] = app.gate.tier(COMPUTER_STATUS.key)
         app.vm_tools._catalog(SimpleNamespace(key="probe", container=""), offline_catalog())
         member_computer = {tool.name: tool.tier for tool in app.vm_tools.tools.values()}
     finally:

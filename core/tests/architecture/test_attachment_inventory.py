@@ -17,7 +17,6 @@ OWNER_PATHS = {
 OWNER_PATHS |= {
     ("agent/service.py", "_ask", "resolve"),
     ("members/rooms.py", "_send", "resolve"),
-    ("agent/service.py", "resume_on_computer", "resolve"),
 }
 WRITERS = {
     ("agent/service.py", "_record", "share"),
@@ -63,7 +62,6 @@ REQUIRED = {
     ("agent/service.py", "_stage_inputs"): {"stage_input"},
     ("agent/service.py", "_claim_inputs"): {"claim_inputs"},
     ("agent/service.py", "_restore_queued_ask"): {"owned_path"},
-    ("agent/service.py", "resume_on_computer"): {"owned_path"},
     ("agent/service.py", "_stored_path"): {"owned_path"},
     ("agent/service.py", "_narrated"): {"_stored_path"},
     ("agent/service.py", "execute"): {"owned_path", "_stored_path", "read_attachment"},

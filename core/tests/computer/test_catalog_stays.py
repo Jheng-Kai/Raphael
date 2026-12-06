@@ -54,7 +54,8 @@ async def test_asking_the_pinned_driver_changes_nothing_a_member_was_offered(com
     snapshot = take_snapshot(hub)
     offered = json.dumps(snapshot.definitions, ensure_ascii=False)
     checked = {key: deepcopy(schema) for key, schema in hub.schemas.items()}
-    assert sum(item["function"]["name"].startswith("computer__") for item in snapshot.definitions) >= len(DRIVER_TOOLS)
+    assert {"computer__" + name for name in DRIVER_TOOLS} <= set(snapshot.hidden())
+    assert {name for name in snapshot.listed() if name.startswith("computer__")} == {"computer__computer_status", "computer__vm_exec"}
 
     await hub._discover(target)
 
@@ -74,8 +75,8 @@ async def test_a_driver_that_lists_something_else_is_still_taken(computer, tmp_p
     await hub.prepare()
     snapshot = take_snapshot(hub)
     await hub._discover(target)
-    assert snapshot.refresh_computer(hub, 0) is True
-    listed = {item["function"]["name"]: item["function"] for item in snapshot.definitions}
+    assert not snapshot.refresh_computer(hub, 0)
+    listed = {name: item["function"] for name, item in snapshot.catalog().items()}
     assert ("future_parameter" in listed["computer__click"]["parameters"]["properties"]) is not bool(target.container)
     assert "computer__drag" not in listed and "computer__vm_exec" in listed
 
@@ -94,8 +95,9 @@ async def test_every_computer_tool_says_what_it_is_for_first_and_is_read_whole(c
         assert not tool.description.startswith(VM_CONTRACT), f"{name} opens with the approval rule, not what it does"
         assert tool.description.endswith(SHARED_CONTRACT) == bool(target.container and name in SHARED_NOTED)
     for name, line in DRIVER_TOOLS.items():
-        assert tools[name].description.startswith(line + " " + VM_CONTRACT)
+        assert tools[name].description.startswith("Isolated Docker computer. " + line + " " + VM_CONTRACT)
     openings = {description[:DESCRIPTION_CHARS // 8] for description in shown.values()}
     assert len(openings) == len(shown)
     assert sum(map(len, shown.values())) <= 14_600
+    assert sum(len(item["function"]["description"]) for item in snapshot.definitions) <= 14_600
     assert max(map(len, shown.values())) <= 1_400

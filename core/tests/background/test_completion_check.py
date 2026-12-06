@@ -68,7 +68,7 @@ async def test_a_background_api_task_keeps_the_answer_the_completion_check_does_
     vm.start = AsyncMock(side_effect=start)
     hub = VmTools(rig.plugins.hub, vm, attachments=AttachmentStore(tmp_path), conn=rig.conn, bridge=Bridge)
     rig.gate = rig.service._gate = ToolGate(hub, conn=rig.conn)
-    rig.client.replies = [turn("Look.", [call("computer__get_desktop_state", {})]), turn("Click.", [call("computer__click", {})]),
+    rig.client.replies = [turn("Look.", [call("use_tool", {"name": "computer__get_desktop_state", "arguments": {}})]), turn("Click.", [call("use_tool", {"name": "computer__click", "arguments": {}})]),
                           report("The cut is ready.", prefix=""), report(ANSWER, prefix="")]
     history, task, linked = linked_task(rig, "fake/model")
     await until(lambda: rig.task(task).state not in ("queued", "running"))

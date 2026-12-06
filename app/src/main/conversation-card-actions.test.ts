@@ -54,18 +54,15 @@ test("Retry on a key that could not be saved in a room puts the owner back in th
   expect(document.activeElement).toBe(field);
 });
 
-test("a room's pairing, computer suggestion and failed connection cards act on their own buttons", async () => {
+test("a room's pairing and failed connection cards act on their own buttons", async () => {
   const manage = vi.fn();
   const thread = room(conversationCardsHTML(turn({
     pairings: [{ id: "pair", member_id: 2, platform: "telegram", code: "12345", who: "Alex", expires_at_ms: 0, state: "pending" }],
-    computer_suggestion: { state: "pending", reason: "A computer of its own helps", installed: true, target: "docker" },
     connectors: [{ id: "c1", app: "gmail", name: "Gmail", state: "failed", error: "not_configured", reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false }],
   } as Partial<AgentTurn>)), manage);
   thread.querySelector<HTMLButtonElement>('[data-act="pairing-allow"]')!.click();
-  thread.querySelector<HTMLButtonElement>('[data-act="computer-suggestion-switch"]')!.click();
   thread.querySelector<HTMLButtonElement>('[data-act="card-settings"]')!.click();
   await vi.waitFor(() => expect(api.core).toHaveBeenCalledWith("messaging.pairing.answer", { id: "pair", approve: true }));
-  expect(api.core).toHaveBeenCalledWith("agent.computer_suggestion", { turn_id: 5, action: "switch" });
   expect(manage).toHaveBeenCalledOnce();
 });
 

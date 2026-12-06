@@ -37,7 +37,7 @@ export function mountConversationCardActions(thread: HTMLElement, manageConnecti
   thread.addEventListener("input", fieldsChanged);
   thread.addEventListener("click", event => {
     const target = event.target as Element;
-    const shared = target.closest<HTMLElement>('[data-act^="pairing-"], [data-act^="template-"], [data-act^="computer-suggestion-"], [data-act="bot-link"]');
+    const shared = target.closest<HTMLElement>('[data-act^="pairing-"], [data-act^="template-"], [data-act="bot-link"]');
     if (shared) { chatCardAction(shared); return; }
     const permission = target.closest<HTMLButtonElement>('[data-act^="perm-"][data-source="run"]');
     if (permission) { if (!permission.disabled) void answerRunPermission(permission); return; }

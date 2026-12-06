@@ -100,6 +100,7 @@ async def test_seventh_member_disconnects_displaced_seat_and_invalidates_its_rou
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Bridge)
     viewer = DesktopViewer(vm)
     for member in range(1, 7):
+        await vm.seat(member)
         await hub.prepare(member)
     first = vm.target(1)
     runtime.raw = container(vm, first, runtime)
@@ -108,6 +109,10 @@ async def test_seventh_member_disconnects_displaced_seat_and_invalidates_its_rou
     viewer.sessions["old"] = Session(first, vm.clock() + 100, member_id=1)
     vm.close_displaced_seat_windows = AsyncMock()
     await hub.prepare(7)
+    assert vm.target(7).screen == 0 and vm.target(1).screen == 1
+    entries = next(tool for tool in hub.offered_for(7) if tool.name == "vault_entries")
+    with vm_scope(("turn", 7, 1)):
+        assert (await hub.call(entries.key, {}, approver="auto")).ok
     assert vm.target(7).screen == 1 and vm.target(1).screen == 0
     assert first.key not in hub.connections and "old" not in viewer.sessions
     vm.close_displaced_seat_windows.assert_awaited_once_with(first)
@@ -557,6 +562,7 @@ async def test_returning_member_cached_route_cannot_launch_during_displacement_c
     vm, runtime = shared_vm
     vm.seats = ComputerSeats(count=1)
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Bridge)
+    await vm.seat(1)
     await hub.prepare(1)
     first = vm.target(1)
     runtime.raw = container(vm, first, runtime)
@@ -839,6 +845,7 @@ async def test_a_cached_displaced_route_keeps_the_busy_answer_when_cleanup_canno
     vm.seats = ComputerSeats(count=1)
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Bridge)
     try:
+        await vm.seat(1)
         await hub.prepare(1)
         cached = next(tool.key for tool in hub.offered_for(1) if tool.name == 'list_windows')
         await vm.seat(2)

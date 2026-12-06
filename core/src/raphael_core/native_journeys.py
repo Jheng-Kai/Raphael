@@ -61,8 +61,8 @@ async def vm_smoke(directory):
         await hub.prepare()
         assert not docker_commands, "Preparing a turn must not invoke Docker"
         snapshot = take_snapshot(hub)
-        shot = next((name for name in snapshot.refs if name == "computer__get_desktop_state"), None)
-        if not shot:
+        shot = "computer__get_desktop_state"
+        if snapshot.ref(shot) is None:
             raise VmError("Desktop tool discovery failed: " + str(hub.problem or "unavailable"))
         gate, completed = ToolGate(hub, conn=conn), []
         calls = [(shot, {}), ("computer__click", {"x": 640, "y": 480, "scope": "desktop"}), (shot, {}),
@@ -74,10 +74,14 @@ async def vm_smoke(directory):
                 if len(completed) == len(calls):
                     return Turn("Done")
                 name, args = calls[len(completed)]
+                if name not in snapshot.listed():
+                    name, args = "use_tool", {"name": name, "arguments": args}
                 return Turn("Checking the desktop.", [Call(str(len(completed)), name, args, json.dumps(args))])
 
             async def tool(self, identifier, name, arguments):
-                ref = snapshot.refs[name]
+                if name == "use_tool":
+                    name, arguments = snapshot.use(arguments)
+                ref = snapshot.ref(name)
                 assert gate.tier(ref.key) == Tier.T0 and not gate.needs_confirmation(ref.key)
                 result = await gate.call_plugin(ref.key, arguments)
                 assert result.ok, f"{name}: {result.kind}"
@@ -95,7 +99,7 @@ async def vm_smoke(directory):
                 completed.append(name)
                 changed = snapshot.refresh_computer(hub, 0)
                 if name == shot:
-                    assert "computer__click" in snapshot.refs, "Desktop click tool discovery failed"
+                    assert snapshot.ref("computer__click") is not None, "Desktop click tool discovery failed"
                 return ToolOutcome(True, content=result.text, blocks=result.blocks,
                                    tools=list(snapshot.definitions) if changed else [], replace_tools=changed)
 
@@ -110,7 +114,7 @@ async def vm_smoke(directory):
         vm.hold(target, True)
         refused = []
         for name, arguments in calls:
-            result = await gate.call_plugin(snapshot.refs[name].key, arguments)
+            result = await gate.call_plugin(snapshot.ref(name).key, arguments)
             assert result.ok and result.kind == "waiting_for_owner", name
             assert json.loads(result.text)["status"] == "waiting_for_owner", name
             refused.append(name)
@@ -134,7 +138,7 @@ async def _page_tools(snapshot, gate):
             "c.onpointerup=()=>{d=0;document.title='dragged '+m}</script>")
 
     async def use(name, **arguments):
-        result = await gate.call_plugin(snapshot.refs["computer__" + name].key, arguments)
+        result = await gate.call_plugin(snapshot.ref("computer__" + name).key, arguments)
         assert result.ok, f"{name}: {result.kind} {str(result.text)[:300]}"
         return result.text
 
@@ -468,6 +472,8 @@ def native_computer(messages, offered, seen):
             return "reply", "已登入，原本的工作已繼續一次。"
         name, arguments = calls[seen]
         if name not in offered:
+            if "use_tool" in offered:
+                return "use_tool", {"name": name, "arguments": arguments}
             raise ValueError("Native computer tool is absent")
         return name, arguments
     if "[native-computer:signin]" not in latest:
@@ -489,6 +495,8 @@ sleep 3"""}),
         return "reply", "已登入，原本的工作已繼續一次。"
     name, arguments = calls[seen]
     if name not in offered:
+        if "use_tool" in offered:
+            return "use_tool", {"name": name, "arguments": arguments}
         raise ValueError("Native computer tool is absent")
     return name, arguments
 

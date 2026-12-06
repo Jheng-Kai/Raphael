@@ -9,7 +9,6 @@ import { connectionMarkHTML } from "./secret-card";
 import { slimeFaceHTML } from "./slime";
 import type { AgentTurn, PairingCard, TemplateCard } from "./types";
 import { btn, copyButton, esc, ico, toaster } from "./ui";
-import { raphaelName } from "./raphael";
 
 const PLATFORM = { telegram: "Telegram", slack: "Slack", discord: "Discord" } as const;
 export const BOT_SETUP_URLS = { telegram: "https://t.me/BotFather", slack: "https://api.slack.com/apps", discord: "https://discord.com/developers/applications" } as const;
@@ -59,20 +58,7 @@ function templateCardHTML(card: TemplateCard): string {
 }
 
 export function chatCardsHTML(turn: AgentTurn): string {
-  const suggestion = turn.computer_suggestion;
-  const pending = suggestion?.state === "pending";
-  const attrs = ` data-suggestion-turn="${esc(turn.id)}"`;
-  const toHost = suggestion?.target === "host";
-  const computer = suggestion ? cardHTML({
-    title: t(toHost ? "memberComputer.suggestionTitleHost" : "memberComputer.suggestionTitle"), status: pending ? "waiting" : "done",
-    statusText: pending ? t("cards.needsYou") : undefined, statusInHeading: true,
-    content: `<p class="card-body">${esc(suggestion.reason)}</p>`,
-    close: waitingCloseHTML(` data-act="computer-suggestion-dismiss"${attrs}`, t("common.close")),
-    actions: pending ? btn(`<span>${esc(toHost ? t("memberComputer.suggestionSwitchHost") : suggestion.installed ? t("memberComputer.suggestionSwitch") : t("memberComputer.suggestionInstall", { p0: raphaelName() }))}</span>${ico("right")}`,
-      "sm computer-suggestion-action", ` data-act="computer-suggestion-${suggestion.installed ? "switch" : "setup"}"${attrs}`) : "",
-    cls: "computer-suggestion-card",
-  }) : "";
-  return (turn.pairings ?? []).map(pairingCardHTML).join("") + (turn.templates ?? []).map(templateCardHTML).join("") + computer;
+  return (turn.pairings ?? []).map(pairingCardHTML).join("") + (turn.templates ?? []).map(templateCardHTML).join("");
 }
 
 async function viewTemplate(id: string, avatar = ""): Promise<void> {
@@ -89,7 +75,7 @@ async function viewTemplate(id: string, avatar = ""): Promise<void> {
   mountTemplateReview(dialog, template, { face, notes: reviewNotes(findings) });
 }
 
-export function chatCardAction(act: HTMLElement, askDockerSetup?: () => void): boolean {
+export function chatCardAction(act: HTMLElement): boolean {
   const kind = act.dataset.act ?? "";
   const pairing = act.dataset.pairing, template = act.dataset.templateCard;
   const card = act.closest<HTMLElement>(".conversation-card");
@@ -98,22 +84,6 @@ export function chatCardAction(act: HTMLElement, askDockerSetup?: () => void): b
     busy(true);
     void work().catch((error) => { if (!cardFailure(card, () => run(work))) toaster.info(describeError(error)); }).finally(() => busy(false));
   };
-  if (kind === "computer-suggestion-switch" || kind === "computer-suggestion-setup" || kind === "computer-suggestion-dismiss") {
-    const action = kind.slice("computer-suggestion-".length);
-    const button = act as HTMLButtonElement;
-    if (button.disabled) return true;
-    const change = async (): Promise<void> => {
-      const turn = Number(act.dataset.suggestionTurn);
-      button.disabled = true;
-      try {
-        if ((await api.core<{ setup?: boolean }>("agent.computer_suggestion", { turn_id: turn, action })).setup) askDockerSetup?.();
-      } catch (error) {
-        if (!cardFailure(card, () => { void change(); }, undefined, t("memberComputer.switchFailed"))) toaster.info(describeError(error));
-      } finally { button.disabled = false; }
-    };
-    void change();
-    return true;
-  }
   if (kind === "bot-link") {
     const platform = act.dataset.platform as keyof typeof BOT_SETUP_URLS | undefined;
     if (platform && platform in BOT_SETUP_URLS) void api.openLink(BOT_SETUP_URLS[platform]).catch((error) => toaster.info(describeError(error)));

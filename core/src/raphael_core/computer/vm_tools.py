@@ -27,13 +27,12 @@ from ..services.attachments import Attachment, MAX_FILE_BYTES, sniff_ok
 from ..agent.data_floor import DataFloor
 from .. import work_area
 from ..folders import choice, path_key
-from .vm import GUEST, SHARED, SKILLS, VmError, engine_start_allowed
+from .vm import GUEST, SHARED, VmError, engine_start_allowed
 from .vm_bridge import CuaBridge, call_driver_tool
 from .owner_files import KEPT_WORDS, MAC_PRIVATE, kept_place, place as owner_place
 from .owner_transfer import REMOTE_FILE_MAX, hand_over, safe_name
 from .vm_catalog import DRIVER_TOOLS, FRESH_READS, NATIVE_INPUT_TOOLS, NOTICES, PAGE_TOOLS, READS, SCREEN_READS, SHARED_ARGUMENTS, BROWSER_APPS, definition as driver_definition, offline_catalog, shared_argument_paths, shared_native_input, shared_parameters
 from .takeover import TAKEOVER, TAKEOVER_REASON_REQUIRED, owner_waiting_result, takeover_detail
-from .suggestions import ComputerSuggestions, OTHER, SUGGEST_COMPUTER, SUGGEST_COMPUTER_KEY, SUGGEST_THIS_PC
 from .browser_tabs import BLANK, BROWSER_TABS, NEW_TAB, new_tab_of, rows as tab_rows, shown_tab
 from . import seat_launch
 from . import seat_view
@@ -211,13 +210,13 @@ def vm_scope(owner, *, turn_id=0, private=False, task=None, progress=None, notic
 COMPUTER_STATUS_KEY = tool_key("computer", "computer_status")
 COMPUTER_STATUS = PluginTool(
     COMPUTER_STATUS_KEY, "computer", "computer_status",
-    "Check your assigned computer's availability without launching it.",
+    "Check Raphael Chrome and, when enabled, Docker installation and engine status without starting either.",
     {"type": "object", "properties": {}, "additionalProperties": False}, Tier.T0, pinned=True, whole=True,
 )
 
-VM_CONTRACT = ("Before sending, posting, deleting outside the workspace or paying, get exact owner approval "
+VM_CONTRACT = ("Before sending/posting/paying or deleting outside the workspace, get exact owner approval "
                "(CLI: approve). Sandbox success grants none.")
-SHARED_CONTRACT = (" Shared with other members, a screen each: /home/cua/workspace, the clipboard and sign-ins."
+SHARED_CONTRACT = (" Separate screens share /home/cua/workspace, clipboard and sign-ins."
                    " The shell has no screen here; open a window with launch_app.")
 SHARED_NOTED = frozenset({"vm_exec", "launch_app", "clipboard_read", "clipboard_write"})
 UNTIED_LAUNCH = ("A window opened during this launch that nothing ties to it, so it was left where it opened, on another screen. "
@@ -225,7 +224,7 @@ UNTIED_LAUNCH = ("A window opened during this launch that nothing ties to it, so
                  "copy (xfce4-terminal --disable-server), and open web pages with browser_open.")
 NO_LAUNCH_WINDOW = "No window of this launch appeared within {seconds} s; call list_windows before launching it again."
 
-RUN_STEPS = {"description": "Perform 1–10 short driver actions, then return one window/page observation. Every step uses the ordinary gate and current control checks. Stop on the first failure; failed_step is one-based. Never batch shell commands, secrets, takeover or another composite. " + VM_CONTRACT,
+RUN_STEPS = {"description": "Run 1–10 driver actions with normal approval/control checks, then observe a window/page. Stop on failure (1-based failed_step). Excludes shell, secrets, takeover and composites. " + VM_CONTRACT,
     "parameters": {"type": "object", "properties": {
         "steps": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "object", "properties": {
             "name": {"type": "string", "enum": [name for name in DRIVER_TOOLS if name not in READS]},
@@ -234,23 +233,23 @@ RUN_STEPS = {"description": "Perform 1–10 short driver actions, then return on
             "arguments": {"type": "object"}}, "required": ["name", "arguments"], "additionalProperties": False}},
         "required": ["steps", "observation"], "additionalProperties": False}}
 
-EXEC = {"description": "Run Linux shell commands (sh, not PowerShell) in the computer workspace, never on the host. Your files are in /home/cua/workspace; team files go in /home/cua/team. The shell has no screen: use it for programs, never to fetch a page. For files use read_file, grep, glob, edit_file and write_file, not cat, find, sed or heredocs. Commands wait timeout_seconds (60 default, 1800 max) then end. Run long builds or servers in background and read their logs and .exit files with vm_exec. Other members' commands and the screen remain available. Install under /home/cua/workspace; rebuilds discard unmounted files. Serve files in background with python3 -m http.server, then visit http://localhost. Docker screen input, app launches and shell need no per-action approval. Never act while the owner holds control. keys: names of saved keys (request_secret key) given to this command as environment variables; their values are withheld from every output. " + VM_CONTRACT,
+EXEC = {"description": "This PC is the default. Use this sandbox for untrusted downloads, installing unknown software, and running programs or files of unknown origin. Linux sh has no screen; use it for programs, never to fetch a page. Work/install in /home/cua/workspace; share in /home/cua/team. Unmounted files vanish on rebuild. For files use read_file, grep, glob, edit_file and write_file. timeout_seconds: 60 default, 1800 max. Background long builds/servers; read logs and .exit files with vm_exec. Peers can work. Serve via python3 -m http.server at http://localhost. Docker input, launches and shell need no per-action approval. Never act while the owner holds control. keys injects request_secret names as environment variables; output hides values. " + VM_CONTRACT,
         "parameters": {"type": "object", "properties": {"command": {"type": "string", "minLength": 1},
         "timeout_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 21600},
         "background": {"type": "boolean"},
         "keys": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"}, "maxItems": 8}}, "required": ["command"], "additionalProperties": False}}
-COPY_FROM_OWNER = {"description": "Copy a file of the owner's own computer (absolute or ~ path) into /home/cua/team to work on it; at most 250 MB.",
+COPY_FROM_OWNER = {"description": "Copy a file from this PC (absolute or ~ path) to /home/cua/team, up to 250 MB.",
                    "parameters": {"type": "object", "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 4096}}, "required": ["path"], "additionalProperties": False}}
 OWN_DATA_WORDS = "This is Raphael's own data, which is never copied into a computer."
-BROWSER_OPEN = {"description": "Open an http/https URL in your browser and return its page references, no screenshot. " + NEW_TAB + "Reopen an idle browser here. From turn one, opening a URL binds isolated_named/main; read its semantic refs with get_browser_state. Reject non-essential cookies; an expressly requested consent step already has the owner's yes. Answer in your reply; show the page only when asked. " + VM_CONTRACT,
+BROWSER_OPEN = {"description": "Open HTTP(S) for page refs without a screenshot. " + NEW_TAB + "From turn one bind isolated_named/main; reopen idle browsers. Read refs with get_browser_state. Reject optional cookies; an expressly requested consent step already has the owner's yes. Reply in chat; show the page only on request. " + VM_CONTRACT,
     "parameters": {"type": "object", "properties": {"url": {"type": "string", "pattern": "^https?://", "maxLength": 8192},
         "query": {"type": "string"}, "scope_ref": {"type": "string"}, "new_tab": {"type": "boolean"}}, "required": ["url"], "additionalProperties": False}}
-FILL_LOGIN = {"description": "Use vault_entries labels and owner hints to choose a saved login; if two fit, ask_owner. Fill only the current exact HTTPS origin. Never submit or request private values in chat; use request_takeover for owner-only steps. Legacy request_secret(site) references still work. " + VM_CONTRACT,
+FILL_LOGIN = {"description": "Choose a vault_entries login by label/hint; ask_owner if two fit. Match the exact current HTTPS origin. Never submit or ask for private values in chat. Owner-only steps use request_takeover. Legacy request_secret(site) references work. " + VM_CONTRACT,
     "parameters": {"type": "object", "properties": {key: {"type": "string", "minLength": 1, "maxLength": 2048} for key in
         ("reference", "site", "target_id", "username_ref", "password_ref")},
         "required": ["reference", "site", "target_id", "username_ref", "password_ref"], "additionalProperties": False}}
 
-ENTRY_CHOICES = {"description": "List the saved entries this member may use: opaque IDs, kinds, labels and owner hints only. Choose by the owner's hint. If two entries fit, ask_owner before choosing. Never ask for private values in chat.",
+ENTRY_CHOICES = {"description": "List authorized opaque IDs, kinds, labels and owner hints. Choose by hint; ask_owner if two fit. Never ask for private values in chat.",
     "parameters": {"type": "object", "properties": {}, "additionalProperties": False}}
 
 
@@ -261,7 +260,7 @@ def fill_definition(kind, fields):
     if kind == "card":
         properties["amount"] = {"type": "string", "maxLength": 120}
     guidance = ("Every use needs owner approval naming site/merchant, visible amount (empty if absent), and label. Never pay/submit; request_takeover lets the owner finish. " if kind == "card" else "Never submit or request private values in chat. ")
-    return {"description": f"Fill a saved {kind}. " + guidance + "Use vault_entries labels/hints; if two fit, ask_owner. fields maps private field names to page refs, never values. Exact HTTPS site and label are required. " + VM_CONTRACT,
+    return {"description": f"Fill {kind} fields. " + guidance + "Choose by vault_entries hint/label; ask_owner if two fit. fields maps names to refs, never values. Match exact HTTPS site and label. " + VM_CONTRACT,
             "parameters": {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}}
 
 
@@ -316,7 +315,6 @@ class VmTools:
         self.audit = AuditLog(conn) if conn is not None else None
         self.conn = conn
         self.host_computer = None
-        self.suggestions = ComputerSuggestions(conn, self) if conn is not None else None
         self.catalogs, self.tools, self.routes, self.locks, self.actions = {}, {}, {}, {}, {}
         self.schemas = {}
         self.problem = None
@@ -495,24 +493,15 @@ class VmTools:
         return getattr(self.delegate, name)
 
     async def prepare(self, member_id=0):
-        if not self.vm.enabled or self.host_computer is not None and self.computer_mode(member_id) == "host":
+        if not self.vm.enabled:
             return
         target = self.vm.target(member_id)
-        if self.host_computer is not None:
-            keys = self.catalogs.get(target.key, [])
-            if not keys or self.routes[keys[0]] != target:
-                self._catalog(target, offline_catalog())
-            if not await self.vm.installed():
-                return
-        elif not self.vm.remote and self.vm.desktop and not self.vm.desktop.installed():
+        keys = self.catalogs.get(target.key, [])
+        if not keys or self.routes[keys[0]] != target:
+            self.listed.discard(target.key)
+            self._catalog(target, offline_catalog())
+        if self.vm.desktop is not None and not await self.vm.installed():
             return
-        try:
-            if self.host_computer is None:
-                target = await self.vm.seat(member_id)
-        except VmError as error:
-            if str(error) != "seats_full":
-                raise
-            target = self.vm.target(member_id)
         if self.logins:
             try:
                 if hasattr(self.logins, "preload"):
@@ -524,10 +513,6 @@ class VmTools:
                         logger.warning("Login vault read failed: %s", type(error).__name__)
             except Exception as error:
                 logger.warning("Login registry read failed: %s", type(error).__name__)
-        keys = self.catalogs.get(target.key, [])
-        if not keys or self.routes[keys[0]] != target:
-            self.listed.discard(target.key)
-            self._catalog(target, offline_catalog())
 
     def _catalog(self, target, definitions):
         definitions.update(vm_exec=EXEC, attach_file=ATTACH, copy_from_owner=COPY_FROM_OWNER, request_takeover=TAKEOVER, fill_login=FILL_LOGIN,
@@ -540,9 +525,7 @@ class VmTools:
         keys = []
         for name, definition in definitions.items():
             key = tool_key(f"computer-{target.key}", name)
-            description = definition["description"]
-            if self.host_computer is not None:
-                description = "Isolated Docker computer. " + description
+            description = "Isolated Docker computer. " + definition["description"]
             if name in DRIVER_TOOLS:
                 description += " " + VM_CONTRACT
             parameters = definition["parameters"]
@@ -557,7 +540,7 @@ class VmTools:
                     parameters = deepcopy(parameters)
                     parameters["properties"]["url"]["pattern"] = "^(https?://|about:blank(?:#.*)?$)"
             self.tools[key] = PluginTool(key, "computer", name, description, parameters, Tier.T3 if name == "fill_card" else Tier.T0, pinned=True,
-                                         deferred=name in ("vault_entries", "fill_contact", "fill_card"), whole=True)
+                                         deferred=name != "vm_exec", whole=True)
             self.routes[key] = target
             self.schemas[key] = parameters if name == "browser_open" and target.container else definition.get("validation", parameters)
             keys.append(key)
@@ -609,30 +592,39 @@ class VmTools:
         self.refreshes[target.key] = asyncio.create_task(refresh())
 
     def offered_for(self, member_id):
-        offered = self.delegate.offered()
-        if not self.vm.enabled:
-            return offered
+        offered = [*self.delegate.offered(), COMPUTER_STATUS]
         if self.host_computer is not None:
-            offered = [*offered, COMPUTER_STATUS]
-            if self.computer_mode(member_id) == "host":
-                return [*offered, *self.host_computer.offered(member_id), *([SUGGEST_COMPUTER] if self.suggestions else [])]
-        target = self.vm.target(member_id)
-        back = [SUGGEST_THIS_PC] if self.host_computer is not None and self.suggestions else []
-        return [*offered, *(self.tools[key] for key in self.catalogs.get(target.key, []) if self.routes[key] == target), *back]
+            offered.extend(self.host_computer.offered(member_id))
+        if self.vm.enabled:
+            target = self.vm.target(member_id)
+            offered.extend(self.tools[key] for key in self.catalogs.get(target.key, []) if self.routes[key] == target)
+        return offered
 
     def computer_mode(self, member):
-        if member == 0 and self.vm.settings is not None:
-            return self.vm.settings.get("raphael_computer_mode")
+        if member == 0:
+            if self.vm.settings is not None:
+                return self.vm.settings.get("raphael_computer_mode")
+            if self.conn is not None:
+                from ..brain.settings import SettingsStore
+                return SettingsStore(self.conn).get("raphael_computer_mode")
+            return "host"
         row = self.conn.execute("SELECT computer_mode FROM members WHERE id=?", (member,)).fetchone() if self.conn else None
         return row[0] if row else "host"
 
-    def library_path(self, member):
-        if not self.vm.enabled or self.vm.remote or self.host_computer is not None and self.computer_mode(member) == "host":
-            return None
-        return SKILLS if self.vm.mounted_target(self.vm.target(member)).library is not None else None
+    @property
+    def sandbox_guidance(self):
+        if not self.vm.enabled:
+            return ""
+        return ("\nUse the isolated Docker computer for untrusted downloads, installing unknown software, "
+                "and running programs or files of unknown origin. Discover its tools with find_tools.")
 
-    def member_exists(self, member):
-        return member == 0 or self.conn is not None and self.conn.execute("SELECT 1 FROM members WHERE id=?", (member,)).fetchone() is not None
+    def library_path(self, member):
+        return None
+
+    def record_computer_use(self, member, transport):
+        if self.conn is not None and self.computer_mode(member) != transport:
+            with self.conn:
+                self.set_computer_mode(member, transport)
 
     def set_computer_mode(self, member, mode):
         if member == 0:
@@ -641,18 +633,19 @@ class VmTools:
         else:
             self.conn.execute("UPDATE members SET computer_mode=? WHERE id=?", (mode, member))
 
-    async def computer_status(self, arguments, member):
+    async def computer_status(self, arguments):
         from .host_browser import chrome_executable
         if arguments:
             return PluginResult(False, "bad_arguments")
-        if self.computer_mode(member) == "host":
-            return PluginResult(True, text=json.dumps({"computer": "host", "available": chrome_executable() is not None}))
-        installed = await self.vm.installed()
-        try:
-            running = installed and await self.vm.available()
-        except (VmError, OSError, TimeoutError):
-            running = False
-        return PluginResult(True, text=json.dumps({"computer": "docker", "installed": installed, "running": running}))
+        status = {"this_pc": {"available": chrome_executable() is not None}}
+        if self.vm.enabled:
+            installed = await self.vm.installed()
+            try:
+                running = installed and await self.vm.available()
+            except (VmError, OSError, TimeoutError):
+                running = False
+            status["docker"] = {"enabled": True, "installed": installed, "running": running}
+        return PluginResult(True, text=json.dumps(status))
 
     def _mount_busy(self, target):
         start = self.mount_start.get()
@@ -675,7 +668,7 @@ class VmTools:
         return self.offered_for(0)
 
     def has_own_computer(self, member_id):
-        return self.vm.enabled and (self.host_computer is not None or bool(self.catalogs.get(self.vm.target(member_id).key)))
+        return self.host_computer is not None or self.vm.enabled and bool(self.catalogs.get(self.vm.target(member_id).key))
 
     def page_tool(self, server_id, name):
         return self.delegate.page_tool(server_id, name)
@@ -684,11 +677,11 @@ class VmTools:
         return key in self.tools
 
     def tier_of(self, key):
-        if self.host_computer and key in (COMPUTER_STATUS_KEY, SUGGEST_COMPUTER_KEY):
-            return COMPUTER_STATUS.tier if self.vm.enabled else None
+        if key == COMPUTER_STATUS_KEY:
+            return COMPUTER_STATUS.tier
         if self.host_computer and key in self.host_computer.routes:
             _, tool = self.host_computer.routes[key]
-            return tool.tier if self.vm.enabled else None
+            return tool.tier
         if key in self.tools:
             shared = self.vm.mode == "shared"
             matches = (self.routes[key].container == "shared") == shared
@@ -704,7 +697,7 @@ class VmTools:
                 return Tier.T3
             if reach == work_area.PROJECT:
                 return Tier.T0
-        return self.tier_of(key) if key in (COMPUTER_STATUS_KEY, SUGGEST_COMPUTER_KEY) or self.is_computer_tool(key) else self.delegate.tier_for_call(key, arguments)
+        return self.tier_of(key) if key == COMPUTER_STATUS_KEY or self.is_computer_tool(key) else self.delegate.tier_for_call(key, arguments)
 
     def firm_for_call(self, key, arguments):
         if self.host_computer and key in self.host_computer.routes:
@@ -850,7 +843,7 @@ class VmTools:
 
     def kind_of(self, server, name, **live):
         if server == "computer":
-            return "read" if name in READS or name in FILE_READS or name in ("attach_file", "vault_entries", "computer_status", "suggest_computer") else "write"
+            return "read" if name in READS or name in FILE_READS or name in ("attach_file", "vault_entries", "computer_status") else "write"
         return self.delegate.kind_of(server, name, **live)
 
     def kind_for_call(self, server, name, arguments, **live):
@@ -869,7 +862,7 @@ class VmTools:
             self.audit.add(server="computer", tool=tool.name, tier=tool.tier.name, approver="none", outcome=outcome, task_id=task_id)
         elif key in self.tools:
             self._audit(key, outcome, "none", task_id)
-        elif key not in (COMPUTER_STATUS_KEY, SUGGEST_COMPUTER_KEY):
+        elif key != COMPUTER_STATUS_KEY:
             self.delegate.record_unrun(key, outcome=outcome, task_id=task_id)
 
     def private_task_origin(self, task_id):
@@ -879,7 +872,7 @@ class VmTools:
 
     async def call(self, key, arguments, *, approver, task_id=None, pool=None):
         host_key = self.host_computer is not None and key in self.host_computer.routes
-        if not host_key and key not in (COMPUTER_STATUS_KEY, SUGGEST_COMPUTER_KEY) and not self.is_computer_tool(key):
+        if not host_key and key != COMPUTER_STATUS_KEY and not self.is_computer_tool(key):
             result = await self.delegate.call(key, arguments, approver=approver, task_id=task_id, pool=pool)
             if self.logins:
                 result.text = self.logins.redact_credentials(result.text)
@@ -891,45 +884,35 @@ class VmTools:
             if row:
                 member = row[0]
         if key == COMPUTER_STATUS_KEY:
-            return await self.computer_status(arguments, member) if self.vm.enabled and approver != "none" else PluginResult(False, "blocked")
+            return await self.computer_status(arguments) if approver != "none" else PluginResult(False, "blocked")
         turn_id, private, _ = _TURN.get()
-        if self.host_computer is not None:
-            chosen = self.computer_mode(member)
-            if key != SUGGEST_COMPUTER_KEY and chosen != ("host" if host_key else "docker"):
-                return PluginResult(False, "computer_changed", "The owner selected a different computer. Use only its tools on the next turn.")
-        if key == SUGGEST_COMPUTER_KEY:
-            if not self.vm.enabled or self.host_computer is None or self.suggestions is None or approver == "none":
-                return PluginResult(False, "blocked")
-            if task_id or not private or not turn_id or not scope or scope[0] != "turn":
-                return PluginResult(False, "vm_required", "Report why the other computer is required and stop. A suggestion card is only available in a private app conversation.")
-            if not Draft202012Validator(SUGGEST_COMPUTER.schema).is_valid(arguments) or not (reason := " ".join(arguments["reason"].split())):
-                return PluginResult(False, "bad_arguments")
-            return await self.suggestions.show(turn_id, member, reason, _NOTE.get()[1], OTHER[chosen])
         conversation_id = scope[2] if scope and scope[0] == "turn" else None
         if task_id and self.conn is not None:
             origin = self.private_task_origin(task_id)
             if origin is not None:
                 turn_id, conversation_id, private = origin["turn_id"], origin["conversation_id"], True
         if host_key:
-            if not self.vm.enabled:
-                return PluginResult(False, "blocked")
             result = await self.host_computer.call(
                 key, arguments, member=member, scope=scope, turn_id=turn_id, conversation_id=conversation_id, private=private,
                 approver=approver, language=_NOTE.get()[1], announce=None)
+            if result.ok:
+                self.record_computer_use(member, "host")
             if self.audit:
                 _, tool = self.host_computer.routes[key]
                 self.audit.add(server="computer", tool=tool.name, tier=tool.tier.name, approver=approver,
                                outcome="ok" if result.ok and result.kind not in NOTICES else "blocked", task_id=task_id)
             return result
-        if self.host_computer is not None and self.tier_of(key) is not None and approver != "none":
-            if not await self.vm.installed():
-                return PluginResult(False, "docker_missing", "The selected virtual machine cannot start because Docker is not installed. Tell the owner so plainly.")
+        if self.tier_of(key) is not None and approver != "none":
+            if self.vm.desktop is not None and not await self.vm.installed():
+                return PluginResult(False, "docker_missing", "The Docker computer cannot start because Docker is not installed. Tell the owner so plainly.")
             if self.routes[key] == self.vm.target(member):
                 if self.routes[key].container and not self.routes[key].screen:
                     try:
                         self._catalog(await self.vm.seat(member), offline_catalog())
                     except VmError as error:
-                        return PluginResult(False, str(error), "No virtual machine screen is free.")
+                        if str(error) == "seats_full":
+                            return self._busy(self.routes[key], None, 0, note="every screen of the computer is in use")
+                        return PluginResult(False, str(error), "The Docker computer could not reserve a screen.")
         picture_target = self.routes.get(key, self.vm.target(member))
         private_before = picture_target.key in self.payment_holds or any(
             page[0] == picture_target.key for page in self.private_pages)
@@ -989,6 +972,8 @@ class VmTools:
                     for identifier in private_members:
                         result.text = self.logins.redact(identifier, result.text)
                 result.blocks = []
+        if result.ok:
+            self.record_computer_use(member, "docker")
         return result
 
     def _file_run(self, target, member, owner, turn):
@@ -2224,8 +2209,6 @@ class VmTools:
             self.host_computer.finish_work(turn_id=turn_id)
 
     async def aclose(self):
-        if self.suggestions is not None:
-            await self.suggestions.aclose()
         if self.host_computer is not None:
             await self.host_computer.aclose()
         for task in list(self.refreshes.values()):

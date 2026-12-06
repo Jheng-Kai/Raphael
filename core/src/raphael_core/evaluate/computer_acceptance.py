@@ -1821,6 +1821,10 @@ class Acceptance:
             result = await tool(member, "list_windows", {})
             return seat_view.canvas_windows({"content": [{"type": "text", "text": result.text}]})["windows"]
 
+        async def use_shared_computer(member):
+            await hub.prepare(member)
+            await tool(member, "list_windows", {})
+
         def page(result):
             return json.loads(result.text.splitlines()[-1])
 
@@ -1852,14 +1856,16 @@ class Acceptance:
                 return 'Per-bot test cookie flushed for 40 seconds, file and dataset made, computer stopped'
             seed_ok = await self.check('shared carry seed', carry_seed)
             async def prepare():
-                await asyncio.gather(*(hub.prepare(member) for member in members))
+                targets.update((member, machine.target(member)) for member in members)
+                before = self.docker.created.count(targets[members[0]].name)
+                await asyncio.gather(*(use_shared_computer(member) for member in members))
                 targets.update((member, machine.target(member)) for member in members)
                 first, second = (targets[member] for member in members)
                 require((first.screen, second.screen) == (1, 2) and first.name == second.name,
                         f"Expected seats 1 and 2 of one container, observed {first}, {second}")
-                before = self.docker.created.count(first.name)
-                await asyncio.gather(*(self.start(target) for target in (first, second)))
                 require(self.docker.created.count(first.name) - before == 1, "Expected one container creation for two concurrent starts")
+                states = await asyncio.gather(machine.status(first), machine.status(second))
+                require(all(state.get("ready") for state in states), f"Expected both seats ready, observed {states}")
                 raw = await machine.inspect(first)
                 host = raw["HostConfig"]
                 memory, cpus = await self.machine.machine_size(first)
@@ -2600,7 +2606,7 @@ class Acceptance:
                 placed = next(row for row in (await machine.seat_windows(target))['windows'] if row['window_id'] == beside['window_id'])
                 require(seat_view.overlaps(placed['bounds'], 3, 6) and seat_view.holder(placed['bounds'], 6) == 2,
                         f'Expected a window of screen 2 reaching into screen 3, observed {placed["bounds"]}')
-                await hub.prepare(third)
+                await use_shared_computer(third)
                 require(machine.target(third).screen == 3 and all(machine.target(member) == targets[member] for member in members),
                         "Expected third member on free seat 3 without displacement")
                 listed = (await machine.seat_windows(target))['windows']
@@ -2636,7 +2642,7 @@ class Acceptance:
                             f'Expected the ordinary every-screen-in-use answer, observed {refused.kind}: {refused.text}')
                 finally:
                     self.docker.runner = original_runner
-                await hub.prepare(third)
+                await use_shared_computer(third)
                 require(machine.target(third).screen == 1 and machine.target(members[0]).screen == 0,
                         "Expected least recently used idle seat 1 displaced")
                 until = time.monotonic() + 5
@@ -2650,7 +2656,7 @@ class Acceptance:
             await self.check("shared seat displacement", displacement)
             if seed_ok and browsers_ok:
                 hub.leases.clear()
-                await hub.prepare(members[0])
+                await use_shared_computer(members[0])
                 targets[members[0]] = machine.target(members[0])
                 await self.check('shared carried home', lambda: self.check_shared_carry(
                     tool, seed, targets[members[0]], members[0]))

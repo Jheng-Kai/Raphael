@@ -37,8 +37,12 @@ async def test_explicit_skill_reaches_first_api_cli_and_background_prompt(tmp_pa
         assert app.background.task(task_id).state == "done"
         assert any("FIELD-6732" in prompt and "references/check.md" in prompt and "quarter three" in prompt for prompt in owner.prompts)
         app.members.capabilities.update_skill(member, skill["id"], False)
-        await owner.driver.ask("/field-notes:review disabled input", member=member, session="disabled")
-        assert "FIELD-6732" not in owner.prompts[-1]
+        before = len(owner.prompts)
+        result = await owner.driver.ask("/field-notes:review disabled input", member=member, session="disabled")
+        await until(lambda: app.agent.stored_reply(result["turn_id"]) is not None)
+        prompts = owner.prompts[before:]
+        assert prompts and "disabled input" in prompts[0]
+        assert all("FIELD-6732" not in prompt for prompt in prompts)
         assert app.members.expand_command(member, "/unknown ordinary words") == "/unknown ordinary words"
     finally:
         await owner.aclose()

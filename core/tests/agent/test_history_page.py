@@ -63,8 +63,8 @@ async def test_history_page_projection_profile(tmp_path, size, loaded):
             'response_kib': len(json.dumps(views).encode()) / 1024, 'median_ms': statistics.median(samples),
             'selects': sum(tables.values()), 'selects_by_table': dict(tables), 'top_cumulative_ms': top}))
         assert len(views) == size and all(len(view['messages']) == 4 for view in views)
-        assert sum(tables.values()) == 21
-        assert tables['COMPUTER_SUGGESTIONS'] == 1
+        assert sum(tables.values()) == 20
+        assert tables['COMPUTER_SUGGESTIONS'] == 0
         assert tables['WORKER_TASKS'] == 3
         assert tables['MESSAGE_REACTIONS'] == tables['OWNER_QUESTIONS'] == tables['AGENT_TURN_VERSIONS'] == 1
     finally:

@@ -13,15 +13,10 @@ import { resetAsks } from './chat-ask';
 const running: DesktopState = { state:"running", ready:true, control:"member" };
 const work = { id:"task", request_id:"nonce", turn_id:42, state:"waiting_control", reason:"sign_in", tool:"get_desktop_state" } as const;
 let host: HTMLElement, mounted: ReturnType<typeof mountDesktopViewer>, member = 1, panelOpen = false, detailsOpen = false;
-const chooseComputer = vi.fn(async (_transport: "host" | "docker") => {});
 const flush = async (): Promise<void> => { for (let i=0; i<30; i++) await Promise.resolve(); };
 const panel = (): HTMLElement => host.querySelector('.desktop-panel')!;
 const frame = (): HTMLIFrameElement => host.querySelector('iframe')!;
 const computerChoice = (): HTMLButtonElement => mounted.computerSettings.querySelector("[data-computer-choice]")!;
-const selectComputer = (value: string): void => {
-  computerChoice().click();
-  document.querySelector<HTMLButtonElement>(`[role="menuitemradio"][data-value="${value}"]`)!.click();
-};
 const take = (): HTMLButtonElement => host.querySelector('[data-desktop="take"]')!;
 const enlarge = (): HTMLButtonElement => host.querySelector('[data-desktop="enlarge"]')!;
 const takeOver = async (): Promise<void> => { enlarge().click(); await flush(); take().click(); await flush(); };
@@ -132,12 +127,12 @@ beforeEach(() => {
   api.desktopOpen.mockResolvedValue({session:'one',url:'http://127.0.0.1:5000/one/vnc.html'});
   api.ownerClipboardSequence.mockResolvedValue(null); api.desktopClipboard.mockResolvedValue({put:true});
   host=document.createElement('aside'); host.innerHTML='<div class="mb-det-scroll"></div><ol><li data-desktop-slot="42"></li></ol>'; document.body.append(host);
-  mounted=mountDesktopViewer(host,()=>member,{timeline:host.querySelector('ol')!,conversation:()=>11,name:()=>"小晴",face:()=>faceHTML({id:member,name:'Sample'},22),openPanel:()=>{panelOpen=true;detailsOpen=true;},closePanel:()=>{panelOpen=false;detailsOpen=false;},panelVisible:()=>panelOpen,detailsOpen:()=>detailsOpen||panelOpen,trySkill:trySent,changed:waitChanged,chooseComputer});
+  mounted=mountDesktopViewer(host,()=>member,{timeline:host.querySelector('ol')!,conversation:()=>11,name:()=>"小晴",face:()=>faceHTML({id:member,name:'Sample'},22),openPanel:()=>{panelOpen=true;detailsOpen=true;},closePanel:()=>{panelOpen=false;detailsOpen=false;},panelVisible:()=>panelOpen,detailsOpen:()=>detailsOpen||panelOpen,trySkill:trySent,changed:waitChanged});
   host.append(mounted.computerSettings);
 });
 afterEach(async()=>{mounted.hide(true);resetAsks();await flush();document.body.replaceChildren();vi.useRealTimers();});
 
-test("interjects the computer choice and follows the member to the newly active transport", async () => {
+test("the panel follows the computer the member used last, with no choice to make", async () => {
   const hostState: DesktopState = {...running, transport:"host"};
   const dockerState: DesktopState = {...running, transport:"docker"};
   panelOpen = true;
@@ -145,71 +140,63 @@ test("interjects the computer choice and follows the member to the newly active 
   api.desktopRenew.mockResolvedValue(hostState);
   api.desktopOpen.mockResolvedValue({session:"chrome",url:"http://127.0.0.1:5000/chrome/host.html"});
   mounted.show(); await flush(); message("connected");
-  selectComputer("docker");
-  await flush();
-  expect(chooseComputer).toHaveBeenLastCalledWith("docker");
-  expect(api.desktopStatus).toHaveBeenLastCalledWith(1, 11, "docker");
-  expect(api.desktopClose).not.toHaveBeenCalled();
+  expect(frame().src).toContain("/chrome/host.html");
+  expect(computerChoice().textContent).toBe("本機");
+  expect(document.querySelector('[role="menuitemradio"][data-value="host"], [role="menuitemradio"][data-value="docker"]')).toBeNull();
   api.desktopOpen.mockResolvedValue({session:"isolated",url:"http://127.0.0.1:5000/isolated/vnc.html"});
   api.desktopRenew.mockResolvedValue(dockerState);
   await vi.advanceTimersByTimeAsync(10_000); await flush();
   expect(api.desktopClose).toHaveBeenCalledWith("chrome");
   expect(frame().src).toContain("/isolated/vnc.html");
-  expect(computerChoice().textContent).toBe("虛擬機（本機）");
+  expect(api.core).not.toHaveBeenCalledWith("agent.computer_choice", expect.anything());
   expect(panel().querySelector("[data-desktop-permission]")).toBeNull();
 });
 
-test("only a Docker choice shows the missing-Docker line and asks the member, by its name, through the existing intent", async () => {
-  const hostState: DesktopState = {...running, transport:"host"};
+test("a virtual machine without Docker shows the missing-Docker line and asks the member, by its name, through the existing intent", async () => {
   const missing: DesktopState = {state:"absent", ready:false, control:"member", transport:"docker", error:"docker_missing"};
   panelOpen = true;
-  api.desktopStatus.mockImplementation(async (_id, _conversation, transport) => transport === "docker" ? missing : hostState);
-  api.desktopRenew.mockResolvedValue(hostState);
-  api.desktopOpen.mockResolvedValue({session:"chrome",url:"http://127.0.0.1:5000/chrome/host.html"});
+  api.desktopStatus.mockResolvedValue({...running, transport:"host"});
   mounted.show(); await flush();
-  expect(computerChoice().textContent).toBe("這台電腦");
   expect(panel().querySelector("[data-docker-help]")).toBeNull();
   expect(panel().querySelector("[data-computer-choice]")).toBeNull();
   expect(mounted.computerSettings.querySelectorAll("button[aria-haspopup]")).toHaveLength(1);
-  selectComputer("docker"); await flush();
-  expect(computerChoice().textContent).toBe("虛擬機（本機）");
-  expect(frame().src).toContain("/chrome/host.html");
+  mounted.hide(true); await flush();
+  api.desktopStatus.mockResolvedValue(missing);
+  mounted.show(); await flush();
   const help = panel().querySelector<HTMLButtonElement>("[data-docker-help]")!;
   expect(help.textContent).toBe("請 小晴 安裝");
   expect(help.parentElement!.textContent).toBe("尚未安裝 Docker 請 小晴 安裝");
   expect(panel().querySelector('[data-act="docker-download"]')).toBeNull();
   help.click(); help.click(); await flush();
   expect(api.agentAskText).toHaveBeenCalledExactlyOnceWith(t("memberComputer.setup"), [], 1, {intent:"setup-docker"});
-  selectComputer("host"); await flush();
-  expect(computerChoice().textContent).toBe("這台電腦");
-  expect(panel().querySelector("[data-docker-help]")).toBeNull();
 });
 
-test("the same Docker menu names its SSH host and can save the local location", async () => {
+test("the virtual machine's place menu names its SSH host and can save the local place", async () => {
   panelOpen = true;
   api.desktopStatus.mockResolvedValue({...running, transport:"docker", host:"studio-mini"});
   api.settingsGet.mockResolvedValue({settings:{computer_ssh_alias:"studio-mini"}});
   api.settingsSet.mockResolvedValue({settings:{computer_ssh_alias:""}});
   mounted.show(); await flush();
-  expect(computerChoice().textContent).toBe("虛擬機（studio-mini）");
+  expect(computerChoice().textContent).toBe("studio-mini");
+  expect(mounted.computerSettings.querySelector("[data-computer-place] .ms-label")!.textContent).toBe("虛擬機");
   computerChoice().click();
-  expect(document.querySelector('[data-value="docker-remote"][aria-checked="true"]')?.textContent).toContain("studio-mini");
-  document.querySelector<HTMLButtonElement>('[data-value="docker-local"]')!.click();
+  expect(document.querySelector('[data-value="remote"][aria-checked="true"]')?.textContent).toContain("studio-mini");
+  document.querySelector<HTMLButtonElement>('[data-value="local"]')!.click();
   await flush();
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("computer_ssh_alias", "");
-  expect(computerChoice().textContent).toBe("虛擬機（本機）");
-  expect(chooseComputer).not.toHaveBeenCalled();
+  expect(computerChoice().textContent).toBe("本機");
 });
 
-test("the settings' row reads the SSH locations once, though the Computer tab is closed", async () => {
+test("the settings' row reads the SSH places once, though the Computer tab is closed", async () => {
   panelOpen = false;
   api.desktopStatus.mockResolvedValue({...running, transport:"docker", host:"studio-mini"});
   api.settingsGet.mockResolvedValue({settings:{computer_ssh_alias:"studio-mini"}});
   mounted.show(); await flush();
-  expect(computerChoice().hasAttribute("data-location-ready")).toBe(false);
+  expect(mounted.computerSettings.querySelector<HTMLElement>("[data-computer-place]")!.hidden).toBe(true);
   mounted.settingsShown(); await flush();
+  expect(mounted.computerSettings.querySelector<HTMLElement>("[data-computer-place]")!.hidden).toBe(false);
   expect(computerChoice().hasAttribute("data-location-ready")).toBe(true);
-  expect(computerChoice().textContent).toBe("虛擬機（studio-mini）");
+  expect(computerChoice().textContent).toBe("studio-mini");
   mounted.settingsShown(); await flush();
   expect(api.settingsGet).toHaveBeenCalledTimes(1);
 });
@@ -1161,7 +1148,7 @@ test('the sleeping panel is the wallpaper alone: no caption, face or line, and t
  expect(panel().querySelector<HTMLButtonElement>('[data-desktop="collapse"]')!.hidden).toBe(true);
 });
 
-test('a member without a computer retains the computer choice without starting one',async()=>{
+test('a member without a computer keeps its settings row without starting one',async()=>{
  panelOpen=true; api.desktopStatus.mockResolvedValue({state:'missing',ready:false,control:'member'}); mounted.show(); await flush();
  expect(panel().hidden).toBe(false); expect(computerChoice()).not.toBeNull(); expect(api.desktopOpen).not.toHaveBeenCalled();
 });

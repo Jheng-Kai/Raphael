@@ -48,9 +48,9 @@ async def test_full_permission_login_stays_private_and_an_explicit_deny_wins(des
     await hub.prepare()
     await bind_page(hub, vm.target(0))
     forwarded.clear()
-    client.chats = [chat("", ("computer__fill_login", {"site": "https://example.com", "reference": reference,
+    client.chats = [chat("", use("computer__fill_login", {"site": "https://example.com", "reference": reference,
                      "target_id": "tab", "username_ref": member_ref(hub, vm.target(0), "tab", "username"), "password_ref": member_ref(hub, vm.target(0), "tab", "password")})),
-                    *([] if deny else [chat("", ("computer__get_browser_state", {"target_id": "tab", "tab_id": "tab-1"}))]),
+                    *([] if deny else [chat("", use("computer__get_browser_state", {"target_id": "tab", "tab_id": "tab-1"}))]),
                     chat('{"text":"Finished."}')]
     try:
         result = await typed(rig, "Fill my saved login")
@@ -91,7 +91,7 @@ async def test_contact_values_never_reach_model_history_notifications_or_logs(de
     client.chats = [chat("", ("find_tools", {"query": "vault_entries fill_contact"})),
         chat("", use("computer__vault_entries", {})), chat("", use("computer__fill_contact", {"site": "https://example.com", "reference": identifier,
         "label": "Company", "target_id": "tab", "fields": {key: member_ref(hub, vm.target(0), "tab", key) for key in private}})),
-        chat("", ("computer__get_browser_state", {"target_id": "tab", "tab_id": "tab-1"})), chat('{"text":"Finished."}')]
+        chat("", use("computer__get_browser_state", {"target_id": "tab", "tab_id": "tab-1"})), chat('{"text":"Finished."}')]
     try:
         result = await typed(rig, "Fill my work contact details")
         assert result["status"] != "confirm"

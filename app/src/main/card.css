@@ -25,7 +25,6 @@
 .conversation-card .card-actions .pri, .conversation-card .sc-form .pri, .conversation-card .question-submit .pri { background: var(--card-primary); color: var(--card-primary-ink); border: 1px solid var(--card-primary-edge); }
 .conversation-card :is(.card-actions, .sc-form, .question-submit) .pri:disabled { border-color: transparent; }
 .conversation-card :is(.card-actions, .question-submit) .btn:not(.icon) { min-height: var(--h-field); padding-block: 0; line-height: calc(var(--h-field) - 2px); }
-.computer-suggestion-card .card-actions .computer-suggestion-action { width: 100%; justify-content: space-between; text-align: start; white-space: normal; }
 .conversation-card .card-actions > .card-quiet { background: transparent; border-color: transparent; color: var(--text-2); }
 .conversation-card.next-step p { margin: 0; overflow-wrap: anywhere; }
 .conversation-card.next-step .card-actions { flex-flow: row nowrap; }

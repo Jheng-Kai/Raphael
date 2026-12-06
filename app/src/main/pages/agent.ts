@@ -310,7 +310,6 @@ export function createAgent(app: AppContext, places?: {
     changed: () => { if (visible && !scroller.hidden) drawThread(); },
     trySkill: text => sendFromPage(text),
     showConversation: () => app.go("agent"),
-    chooseComputer: transport => api.core("agent.computer_choice", { member_id: members.current(), transport }),
     stop: turnId => { const turn = turns.find(turn => turn.id === turnId); return turn?.task ? api.workerCancel(turn.task.id) : turn?.session_id ? api.agentStop(turn.session_id, memberId()) : Promise.resolve(); },
   });
   members.settings.attachComputerSettings(desktop.computerSettings, desktop.settingsShown);
@@ -2798,10 +2797,7 @@ export function createAgent(app: AppContext, places?: {
       case "template-share":
       case "template-copy-link":
       case "template-unshare":
-      case "computer-suggestion-switch":
-      case "computer-suggestion-setup":
-      case "computer-suggestion-dismiss":
-        chatCardAction(act, () => { app.go("agent", "raphael"); askInChat(RAPHAEL_ID, "setup-docker"); });
+        chatCardAction(act);
         break;
       case "card-save":
         void secretSave(act);

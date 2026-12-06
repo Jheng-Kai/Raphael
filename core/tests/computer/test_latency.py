@@ -79,7 +79,7 @@ async def test_full_catalog_is_offered_to_worker_before_any_docker_or_screen(des
     assert not runtime.calls
     assert set(DRIVER_TOOLS) | {"browser_open", "vm_exec"} <= {item.name for item in hub.offered()}
     snapshot = take_snapshot(hub)
-    assert {"computer__click", "computer__browser_open", "computer__browser_type"} <= snapshot.refs.keys()
+    assert {"computer__click", "computer__browser_open", "computer__browser_type"} <= set(snapshot.hidden())
     for definition in offline_catalog().values():
         Draft202012Validator.check_schema(definition["parameters"])
         assert "session" not in definition["parameters"]["properties"]

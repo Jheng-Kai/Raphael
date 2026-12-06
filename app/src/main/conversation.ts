@@ -47,7 +47,7 @@ export type ThreadItem =
   | { kind: "turn"; key: string; turn: AgentTurn; together?: AgentTurn[]; part?: TurnPart };
 
 const bareExchange = (turn: AgentTurn): boolean => exchangeTurn(turn) && turn.status !== "confirm" &&
-  !turn.permissions?.length && !turn.connectors?.length && !turn.secrets?.length && !turn.computers?.length && !turn.computer_suggestion;
+  !turn.permissions?.length && !turn.connectors?.length && !turn.secrets?.length && !turn.computers?.length;
 
 export const exchangeTurn = (turn: AgentTurn): boolean =>
   turn.scope === "exchange" || turn.route === "exchange" || sourceOf(turn) === "member";
@@ -65,7 +65,7 @@ export function visibleTurn(turn: AgentTurn): boolean {
   return !!(turn.question.trim() || turn.text.trim() || turn.detail?.trim() ||
     turn.messages?.some(message => message.text.trim()) || turn.attachments?.length || turn.handoffs?.length ||
     turn.connectors?.length || turn.secrets?.length || turn.computers?.length || turn.permissions?.length || turn.drafts?.length || turn.pages?.length ||
-    turn.pairings?.length || turn.templates?.length || turn.computer_suggestion ||
+    turn.pairings?.length || turn.templates?.length ||
     turn.status === "running" || turn.status === "confirm" || (turn.task && !stoppedQuietly(turn)) || turn.steps?.length);
 }
 
