@@ -62,6 +62,12 @@ async def test_generated_skill_requires_sections_and_bounded_safe_references(rig
     assert "Owner workflow" in cap.read_skill_file(0, skill["name"], "references/sources.md")
 
 
+@pytest.mark.parametrize("references", [{"scripts/fill.py": "print(1)"}, {"notes.md": "x" * 8001}])
+async def test_a_refused_reference_names_the_way_for_a_skill_with_scripts(rig, references):
+    with pytest.raises(HomeError, match="skill-sources/<name>.*member_library_import"):
+        rig.service.capabilities.manage_skill(0, {"text": DOCUMENT, "references": references})
+
+
 async def test_learning_distinguishes_creation_content_and_reference_updates_from_identical_writes(rig):
     member = (await rig.call("members.create", {"name": "Ada"}))["member"]["id"]
     service = rig.service

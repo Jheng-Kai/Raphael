@@ -3,7 +3,7 @@ import asyncio
 import contextlib
 import copy
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from ..computer.local_tools import INSTALL_IN_VM, ask_context, card_arguments, command_context, command_of, command_scope, installs_software, is_local, on_screen_refusal
+from ..computer.local_tools import ask_context, card_arguments, command_context, command_of, command_scope, is_local, on_screen_refusal
 import hashlib
 import json
 import logging
@@ -3382,11 +3382,8 @@ class AgentService:
             return ToolOutcome(False, "forbidden", instruction=words)
         if not self._gate.full_permission and (ask.source not in _AT_THIS_COMPUTER or ask.nested):
             return ToolOutcome(False, "presence_required")
-        if (command := command_of(args)) and not self._owner_screen(ask):
-            if getattr(self._plugins, "enforces_computer_choice", False) is True and installs_software(command):
-                return ToolOutcome(False, "assigned_computer_required", instruction=INSTALL_IN_VM)
-            if refusal := on_screen_refusal(command):
-                return ToolOutcome(False, "shows_on_screen", instruction=refusal)
+        if (command := command_of(args)) and not self._owner_screen(ask) and (refusal := on_screen_refusal(command)):
+            return ToolOutcome(False, "shows_on_screen", instruction=refusal)
         if ask.declined:
             return ToolOutcome(False, "declined", instruction=DECLINED_NOTE)
         screening = await self._gate.screen(Proposed("cli_permission", "CLI native action", summarize(args)), language=ask.language, ledger=ledger)

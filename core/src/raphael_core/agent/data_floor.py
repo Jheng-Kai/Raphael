@@ -28,11 +28,11 @@ _READ_COMMANDS = frozenset({
     "cat", "type", "head", "tail", "ls", "dir", "pwd", "get-location", "select-object",
     "where-object", "sort-object", "format-list", "format-table", "out-string", "convertfrom-json",
 })
-_CHANGES = re.compile(
+_WRITES = re.compile(
     r"[>`]|::\s*(?:write|append|delete|move|copy|create|replace|open)|(?<![\w-])(?:-out(?:file)?|tee(?:-object)?|out-file|"
     r"(?:set|add|clear|remove|rename|move|copy|new)-(?:content|item|itemproperty)|invoke-(?:expression|webrequest|restmethod|command)|"
-    r"iex|start-process|saps|rm|del|erase|rd|rmdir|mv|ren|cp|copy|move|ni|sc|ac|xcopy|robocopy|attrib|icacls|takeown|"
-    r"python3?|py|node|powershell|pwsh|cmd|bash|sh|perl|ruby|php|java|dotnet|curl|wget|git|7z|tar|zip|certutil)(?![\w-])", re.I)
+    r"iex|start-process|saps|rm|del|erase|rd|rmdir|mv|ren|cp|copy|move|ni|sc|ac|xcopy|robocopy|attrib|icacls|takeown)(?![\w-])", re.I)
+_LIBRARY = re.compile(r"(?:shared|bots\\\d+)\\skills(?:\\(?!\.raphael)[^\\]+)*")
 _ATTACHMENT_ID = re.compile(r"[a-f0-9]{32}\.[a-z0-9]{1,12}")
 _WRITE = re.compile(r"write|append|delete|remove|rename|move|copy|create|save|upload|edit|patch|set[-_]?content|add[-_]?content|new[-_]?item|truncate", re.I)
 _READ_TOOL = re.compile(r"read|list|stat|search|find|inspect|view|^(?:get|cat|head|tail)(?:[_-]|[A-Z])", re.I)
@@ -111,26 +111,25 @@ class DataFloor:
     def _protected(self, value, cwd, resolve_root):
         path = self.resolved(value, cwd)
         env = {key.casefold(): value for key, value in self.environ.items()}
-        roots = self._roots()
-        for root in roots:
-            normalized = resolve_root(str(root))
-            if path == normalized or path.startswith(normalized + "\\"):
-                return True
+        folders = [resolve_root(str(root)) for root in self._roots()]
         for key in ("appdata", "localappdata"):
             if not env.get(key):
                 continue
             parent = resolve_root(env[key]) + "\\"
-            if path.startswith(parent) and path[len(parent):].split("\\", 1)[0].startswith("raphael"):
-                return True
+            if path.startswith(parent) and (name := path[len(parent):].split("\\", 1)[0]).startswith("raphael"):
+                folders.append(parent + name)
         if self.conn is not None:
             for row in self.conn.execute("PRAGMA database_list"):
                 if row[2]:
                     database = resolve_root(row[2])
-                    parent = ntpath.dirname(database)
-                    if (path in {database, resolve_root(row[2] + "-wal"), resolve_root(row[2] + "-shm")}
-                            or ntpath.basename(database) == 'raphael.db' and (path == parent or path.startswith(parent + '\\'))):
+                    if path in {database, resolve_root(row[2] + "-wal"), resolve_root(row[2] + "-shm")}:
                         return True
-        return bool(_DATABASE.search(path))
+                    if ntpath.basename(database) == "raphael.db":
+                        folders.append(ntpath.dirname(database))
+        if _DATABASE.search(path):
+            return True
+        return any((path == folder or path.startswith(folder + "\\")) and not _LIBRARY.fullmatch(path[len(folder) + 1:])
+                   for folder in folders)
 
     def _own_place(self, candidate, cwd):
         if self.work_place is None:
@@ -143,9 +142,15 @@ class DataFloor:
     def _paths(self, text):
         expanded = self.expand(text)
         yield expanded
-        for quoted in _QUOTED.finditer(expanded):
-            yield next(group for group in quoted.groups() if group is not None)
-        yield from (match[0] for match in _PATH.finditer(expanded))
+        starts, pending = {0}, [(expanded, 0)]
+        while pending:
+            chunk, offset = pending.pop()
+            for quoted in _QUOTED.finditer(chunk):
+                group = 1 if quoted.group(1) is not None else 2
+                yield quoted.group(group)
+                starts.add(offset + quoted.start(group))
+                pending.append((quoted.group(group), offset + quoted.start(group)))
+        yield from (match[0] for match in _PATH.finditer(expanded) if match.start() not in starts)
         if sys.platform == "darwin":
             yield from (match[0].replace("\\ ", " ") for match in _POSIX_PATH.finditer(expanded))
 
@@ -231,7 +236,7 @@ class DataFloor:
         if command is not None:
             if self._read_command(self.expand(command)):
                 return None if attached else "read"
-            return None if attached and not _CHANGES.search(self.expand(command)) else "write"
+            return None if attached and not _WRITES.search(self.expand(command)) else "write"
         if search:
             return "write"
         operation = str(arguments.get("operation", arguments.get("mode", "")))

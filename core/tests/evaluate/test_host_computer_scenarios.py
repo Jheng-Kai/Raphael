@@ -312,9 +312,9 @@ async def test_a_member_on_the_vm_suggests_this_pc_and_waits_for_the_owner(tmp_p
 
 
 @pytest.mark.parametrize("command", ["npm install example", "python -m pip install openai-whisper", "ollama pull whisper"])
-async def test_a_task_cannot_install_software_through_the_owners_local_commands(tmp_path, command):
+async def test_an_install_on_this_computer_is_judged_like_any_other_local_command(tmp_path, command):
     from raphael_core.agent.plugins import tool_key
-    from raphael_core.computer.local_tools import LocalTools
+    from raphael_core.computer.local_tools import LocalTools, command_scope
 
     driver = RpcDriver(tmp_path, "fake/model", FakeClient([]), Budget(8))
     try:
@@ -322,7 +322,11 @@ async def test_a_task_cannot_install_software_through_the_owners_local_commands(
         app.vm.enabled = True
         app.vm_tools.host_computer = HostComputerTools(app.vm, app._conn, BROWSER_OPEN)
         local = LocalTools(app.vm_tools, app._conn)
-        result = await local.call(tool_key("local", "local_exec"), {"command": command}, approver="user")
-        assert not result.ok and result.kind == "assigned_computer_required"
+        key = tool_key("local", "local_exec")
+        with command_scope(("owner", False, True, "", False, 0)):
+            assert local.tier_for_call(key, {"command": command}) == local.tier_for_call(key, {"command": "npm test"})
+        installed = await local.call(key, {"command": command}, approver="user")
+        plain = await local.call(key, {"command": "npm test"}, approver="user")
+        assert (installed.ok, installed.kind) == (plain.ok, plain.kind) and installed.kind != "assigned_computer_required"
     finally:
         await driver.aclose()
