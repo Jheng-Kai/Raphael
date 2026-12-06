@@ -59,7 +59,7 @@ Add to it only what the change itself calls for:
 | The change touches | Also run |
 | --- | --- |
 | UI (markup, CSS, words on screen) | the unit tests of the look checks it changes, and a test build for the maintainer to check; no look run |
-| The core loop, a prompt, the tool list or `core/tests/evaluate` | `--contract` (the scenario drivers and the default prompt's size budget) |
+| The core loop, a prompt, the tool list or `core/tests/evaluate` | `--contract` (the scenario drivers, the default prompt's size budget and every tool's risk class) |
 | Rust that no owner build or CI run will compile before hand-off | `--rust` |
 | A path offline tests cannot reach (a container, a native call, a provider) | one real run of that path, or record it as unverified |
 | The brain/tool path | `npm run verify -- --live` in an authorized live environment |

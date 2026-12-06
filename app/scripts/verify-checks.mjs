@@ -4,7 +4,7 @@ import { coreCheck } from "./guardian.mjs";
 
 const app = resolve(import.meta.dirname, ".."), root = resolve(app, "..");
 const CI_WORKERS = 3;
-export const CORE_CONTRACT = ["tests/evaluate", "tests/members/test_management_discovery.py"];
+export const CORE_CONTRACT = ["tests/evaluate", "tests/members/test_management_discovery.py", "tests/architecture/test_dispatch_inventory.py"];
 
 export const RULE_TESTS = ["src/architecture", "guardian-contract", "feature-map", "src/design-tokens", "src/focus-rings", "src/motion-rules", "src/layout.test", "src/main/nav-layer-rule.test", "src/ui-rules", "src/main/ui.test", "i18n/i18n.test", "scripts/repo-clean", "scripts/strip-comments", "scripts/publish-check", "scripts/publish-gate", "src/main/settings-paths"];
 
