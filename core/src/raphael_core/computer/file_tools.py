@@ -31,11 +31,10 @@ SEARCH_SECONDS = 55
 SKIPPED = (".git", ".browser-profiles", ".raphael-checkpoints", ".raphael-jobs")
 
 READ_FILE = {
-    "description": "Read a file in your computer, as Claude Code's Read: path absolute or relative to /home/cua/workspace. "
-                   "Text comes as numbered lines (cat -n: the number and a tab are not part of the line), 2000 from offset "
-                   "(a line, from 1) unless limit says fewer; a line over 2000 characters is cut, and when there is more "
-                   "the result says the offset to go on from. A picture comes back as an image; a PDF as the text of its "
-                   "pages (pages, e.g. \"1-5\", at most 20 a call). Read a file before you edit_file or write_file it.",
+    "description": "Read a file like Claude Code's Read. Paths are absolute or relative to /home/cua/workspace. Text: up to "
+                   "limit lines (default 2000) from offset (1-based), truncated at 2000 chars per line. Line numbers and tabs "
+                   "are display only. Continue at the returned offset. Images return pixels; PDF pages return text (e.g. 1-5, "
+                   "max 20). Read before editing or writing.",
     "parameters": {"type": "object", "properties": {
         "path": {"type": "string", "minLength": 1, "maxLength": 4096},
         "offset": {"type": "integer", "minimum": 1},
@@ -43,19 +42,17 @@ READ_FILE = {
         "pages": {"type": "string", "pattern": "^[0-9]{1,5}(-[0-9]{1,5})?$"}},
         "required": ["path"], "additionalProperties": False}}
 WRITE_FILE = {
-    "description": "Write a whole file in your computer, as Claude Code's Write: path absolute or relative to "
-                   "/home/cua/workspace; missing folders are made. A file that exists must have been read with read_file "
-                   "in this turn first, and is refused if it changed since. Prefer edit_file for part of a file. The "
-                   "text is sent whole, so it may be far longer than a vm_exec command." + TEAM_FILE_GUIDANCE,
+    "description": "Write a whole file like Claude Code's Write. Paths are absolute or relative to /home/cua/workspace; "
+                   "creates parent folders. For existing files, read_file this turn first; changes since the read are refused. "
+                   "For partial changes use edit_file. Content can exceed the vm_exec command limit." + TEAM_FILE_GUIDANCE,
     "parameters": {"type": "object", "properties": {
         "path": {"type": "string", "minLength": 1, "maxLength": 4096},
         "content": {"type": "string"}},
         "required": ["path", "content"], "additionalProperties": False}}
 EDIT_FILE = {
-    "description": "Replace exact text in a file in your computer, as Claude Code's Edit. old_string must match the file "
-                   "exactly, indentation included and without read_file's line-number prefix, and appear once, unless "
-                   "replace_all changes every occurrence. The file must have been read with read_file in this turn, and "
-                   "the edit is refused if it changed since. Returns the edited lines, numbered." + TEAM_FILE_GUIDANCE,
+    "description": "Replace exact text like Claude Code's Edit. Use read_file this turn; later changes are refused. Include "
+                   "indentation, omit read_file line numbers. old_string must occur once unless replace_all is set. Returns "
+                   "numbered changed lines." + TEAM_FILE_GUIDANCE,
     "parameters": {"type": "object", "properties": {
         "path": {"type": "string", "minLength": 1, "maxLength": 4096},
         "old_string": {"type": "string"},
@@ -72,22 +69,19 @@ FILE_HISTORY = {
         "required": ["action"], "additionalProperties": False}}
 
 GLOB = {
-    "description": "Find files in your computer by name, as Claude Code's Glob: pattern is a glob such as **/*.py or "
-                   "src/**/*.{ts,tsx} (gitignore style: one without / matches at any depth), under path (a folder; the "
-                   "workspace by default). Newest first, 100 at most. Lists hidden files; skips .gitignore'd ones, .git "
-                   "and the computer's own .browser-profiles and .raphael-* folders.",
+    "description": "Find files like Claude Code's Glob. Use gitignore-style patterns (e.g. **/*.py; without / matches at any "
+                   "depth). path defaults to the workspace. Returns up to 100, newest first, including hidden files except "
+                   "ignored paths, .git, .browser-profiles and .raphael-*.",
     "parameters": {"type": "object", "properties": {
         "pattern": {"type": "string", "minLength": 1, "maxLength": 1000},
         "path": {"type": "string", "minLength": 1, "maxLength": 4096}},
         "required": ["pattern"], "additionalProperties": False}}
 _COUNT = {"type": "integer", "minimum": 0, "maximum": 1000}
 GREP = {
-    "description": "Search file contents in your computer with ripgrep, as Claude Code's Grep: pattern is a regular "
-                   "expression (ripgrep syntax), path a file or folder (the workspace by default); glob (e.g. *.{ts,tsx}) "
-                   "or type (e.g. py) picks files; ignore_case; multiline lets . match newlines. output_mode: "
-                   "files_with_matches (default: paths, newest first), content (matching lines; line_numbers, on by "
-                   "default; after, before or context lines around them) or count. head_limit (default 250, 0 for all) and "
-                   "offset page the results. Skips what glob skips. Use it rather than grep or rg in vm_exec.",
+    "description": "Search with ripgrep like Claude Code's Grep. Give a regex, optional path, glob or type. Set ignore_case or "
+                   "multiline (dot matches newline). output_mode: files_with_matches (default, newest first), content "
+                   "(line_numbers default on, after/before/context), or count. Page with offset and head_limit (250 by "
+                   "default, 0 for all). Skips what glob skips. Use for searches instead of vm_exec.",
     "parameters": {"type": "object", "properties": {
         "pattern": {"type": "string", "minLength": 1, "maxLength": 4000},
         "path": {"type": "string", "minLength": 1, "maxLength": 4096},

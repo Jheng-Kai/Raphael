@@ -724,8 +724,8 @@ test.each(["details", "library", "computer"])("the panel gear opens Computer set
   $('[data-det="gear"]').click();
   await flush();
   expect($('.ms-nav [data-cat="computer"]').getAttribute("aria-current")).toBe("page");
-  expect($('.ms-content [data-computer-choice]')).not.toBeNull();
   expect($('.ms-content [data-computer-state-text]')).not.toBeNull();
+  await vi.waitFor(() => expect($('.ms-content [data-computer-choice]')).not.toBeNull());
   agent.hide();
 });
 

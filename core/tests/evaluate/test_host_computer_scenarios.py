@@ -75,7 +75,6 @@ async def test_showing_youtube_opens_the_live_host_panel_without_a_link_or_takeo
         assert state["works"][0]["turn_id"] == tab.turn_id
         assert "host_request" not in state
         assert not app._conn.execute("SELECT 1 FROM handback_cards").fetchone()
-        assert not app._conn.execute("SELECT 1 FROM computer_suggestions").fetchone()
     finally:
         reader.cancel()
         host.browser.cdp = None
@@ -192,121 +191,46 @@ async def test_member_says_it_is_waiting_when_the_owner_holds_chrome(tmp_path, m
         await driver.aclose()
 
 
-@pytest.mark.parametrize("installed", [True, False])
-async def test_installing_a_package_on_chrome_suggests_the_vm_and_waits_for_the_owner(tmp_path, monkeypatch, installed):
-    question = "Install this npm package and run it."
-    reason = "Installing and running an npm package requires a shell."
-    offers = []
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_the_turn_describes_the_available_computers_and_uses_host_project_paths(tmp_path, monkeypatch, enabled):
+    requests = []
 
     class Client(FakeClient):
         async def chat_tools(self, **kwargs):
-            definitions = {tool["function"]["name"] for tool in kwargs["tools"]}
-            offers.append(definitions)
-            if "computer__vm_exec" in definitions:
-                assert "this PC" in next(tool["function"]["description"] for tool in kwargs["tools"]
-                                         if tool["function"]["name"] == "computer__suggest_computer")
-                assert "The owner switched this member to the virtual machine" in str(kwargs["messages"])
-                assert question in str(kwargs["messages"])
-                self.turns = iter([("I can continue in the virtual machine.", [])])
-            elif any(message["role"] == "tool" for message in kwargs["messages"]):
-                self.turns = iter([(reason, [])])
-            else:
-                assert "computer__suggest_computer" in definitions
-                self.turns = iter([("", [("computer__suggest_computer", {"reason": reason})])])
+            requests.append(kwargs)
+            self.turns = iter([("Ready.", [])])
             return await super().chat_tools(**kwargs)
 
-    async def docker_installed():
-        return installed
+    async def unexpected(*args, **kwargs):
+        pytest.fail("An ordinary conversation must not wake a computer")
 
-    async def never_start(*args, **kwargs):
-        pytest.fail("Displaying a suggestion or choosing a VM must not start it")
-
-    driver = RpcDriver(tmp_path, "fake/model", Client([]), Budget(8))
+    driver = RpcDriver(tmp_path, "fake/model", Client([]), Budget(5))
     app = driver.app
-    app.vm.enabled = True
+    app.vm.enabled = enabled
     app.vm_tools.host_computer = HostComputerTools(app.vm, app._conn, BROWSER_OPEN)
-    monkeypatch.setattr(app.vm, "installed", docker_installed)
-    monkeypatch.setattr(app.vm, "start", never_start)
-    member = app.members.store.create_member(name="Browser member")
-    try:
-        original = await driver.ask(question, member=member.id)
-        turn_id = original["turn_id"]
-        assert original["text"] == reason and app.vm_tools.computer_mode(member.id) == "host"
-        assert [(trace["name"], trace["outcome"]) for trace in driver.traces] == [("mcp:computer/suggest_computer", "ok")]
-        assert app.vm_tools.suggestions.views([turn_id])[turn_id] == {
-            "reason": reason, "installed": installed, "state": "pending", "target": "docker"}
-        action = await app.call("agent.computer_suggestion", {"turn_id": turn_id, "action": "switch" if installed else "setup"})
-        if not installed:
-            assert action == {"setup": True}
-            assert app.vm_tools.computer_mode(member.id) == "host" and not app.vm_tools.suggestions.tasks
-        else:
-            assert action == {}
-            await asyncio.wait_for(asyncio.gather(*app.vm_tools.suggestions.tasks), 5)
-            assert app.vm_tools.computer_mode(member.id) == "docker"
-            continued = app._conn.execute("SELECT question,text FROM agent_turns WHERE source_turn_id=?", (turn_id,)).fetchall()
-            assert [tuple(row) for row in continued] == [(question, "I can continue in the virtual machine.")]
-            assert await app.call("agent.computer_suggestion", {"turn_id": turn_id, "action": "switch"}) == {}
-            assert not app.vm_tools.suggestions.tasks
-            assert "computer__vm_exec" in offers[-1]
-        assert await app.call("agent.computer_suggestion", {"turn_id": turn_id, "action": "dismiss"}) == {}
-        assert not app.vm_tools.suggestions.views([turn_id])
-    finally:
-        await driver.aclose()
-
-
-@pytest.mark.parametrize("action", ["switch", "dismiss"])
-async def test_a_member_on_the_vm_suggests_this_pc_and_waits_for_the_owner(tmp_path, monkeypatch, action):
-    question = "Read the onboarding page of our company wiki and summarise it."
-    reason = "The wiki is behind the company network and needs the sites you are signed in to on this PC."
-    offers = []
-
-    class Client(FakeClient):
-        async def chat_tools(self, **kwargs):
-            definitions = {tool["function"]["name"]: tool["function"] for tool in kwargs["tools"]}
-            offers.append(set(definitions))
-            if "computer__vm_exec" not in definitions:
-                assert "The owner switched this member back to this computer" in str(kwargs["messages"])
-                assert question in str(kwargs["messages"])
-                self.turns = iter([("I can continue in Raphael Chrome.", [])])
-            elif any(message["role"] == "tool" for message in kwargs["messages"]):
-                self.turns = iter([(reason, [])])
-            else:
-                assert "this PC" in definitions["computer__suggest_computer"]["description"]
-                self.turns = iter([("", [("computer__suggest_computer", {"reason": reason})])])
-            return await super().chat_tools(**kwargs)
-
-    async def never_start(*args, **kwargs):
-        pytest.fail("Showing a suggestion or choosing this PC must not start the VM")
-
-    driver = RpcDriver(tmp_path, "fake/model", Client([]), Budget(8))
-    app = driver.app
-    app.vm.enabled = True
-    app.vm_tools.host_computer = HostComputerTools(app.vm, app._conn, BROWSER_OPEN)
-    monkeypatch.setattr(app.vm, "start", never_start)
-    member = app.members.store.create_member(name="Browser member")
+    app.vm.desktop = SimpleNamespace(installed=lambda: False)
+    monkeypatch.setattr(app.vm, "start", unexpected)
+    member = app.members.store.create_member(name="Browser member").id
+    project = tmp_path / "project"
+    project.mkdir()
+    app.vm.settings.set("project_folders", [str(project)])
+    app.vm.settings.set("member_work_folder", {str(member): str(project)})
     with app._conn:
-        app.vm_tools.set_computer_mode(member.id, "docker")
+        app.vm_tools.set_computer_mode(member, "docker")
     try:
-        original = await driver.ask(question, member=member.id)
-        turn_id = original["turn_id"]
-        assert original["text"] == reason and app.vm_tools.computer_mode(member.id) == "docker"
-        assert [(trace["name"], trace["outcome"]) for trace in driver.traces] == [("mcp:computer/suggest_computer", "ok")]
-        assert app.vm_tools.suggestions.views([turn_id])[turn_id] == {
-            "reason": reason, "installed": True, "state": "pending", "target": "host"}
-        assert not app.vm_tools.suggestions.tasks
-        result = await app.call("agent.computer_suggestion", {"turn_id": turn_id, "action": action})
-        assert result == {}
-        if action == "dismiss":
-            assert app.vm_tools.computer_mode(member.id) == "docker" and not app.vm_tools.suggestions.tasks
-            assert not app.vm_tools.suggestions.views([turn_id])
-        else:
-            await asyncio.wait_for(asyncio.gather(*app.vm_tools.suggestions.tasks), 5)
-            assert app.vm_tools.computer_mode(member.id) == "host"
-            continued = app._conn.execute("SELECT question,text FROM agent_turns WHERE source_turn_id=?", (turn_id,)).fetchall()
-            assert [tuple(row) for row in continued] == [(question, "I can continue in Raphael Chrome.")]
-            assert await app.call("agent.computer_suggestion", {"turn_id": turn_id, "action": "switch"}) == {}
-            assert not app.vm_tools.suggestions.tasks
-            assert "computer__vm_exec" not in offers[-1]
+        assert (await driver.ask("Which computer should you use?", member=member))["text"] == "Ready."
+        prompt = "\n".join(str(m["content"]) for m in requests[0]["messages"] if m["role"] == "system")
+        assert "This PC is the default" in prompt and "Raphael Chrome" in prompt
+        assert "local commands" in prompt and "owner's files" in prompt
+        assert ("isolated Docker computer" in prompt) == enabled
+        if enabled:
+            assert all(word in prompt for word in ("find_tools", "untrusted downloads", "unknown software", "unknown origin"))
+        profile = json.loads(prompt.split("<owner_context>", 1)[1].split("</owner_context>", 1)[0])
+        assert profile["work_folder"] == str(project) and profile["project"]["on_this_pc"] == str(project)
+        assert "in_docker" not in profile["project"]
+        assert app.agent.folder_target(member) is None and app.background.folder_target(member) is None
+        assert app.vm_tools.library_path(member) is None
+        assert app.vm_tools.computer_mode(member) == "docker"
     finally:
         await driver.aclose()
 

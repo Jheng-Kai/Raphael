@@ -37,7 +37,7 @@ async def rig(tmp_path, conn, monkeypatch):
             await hub.prepare(member)
             snapshot.refresh_computer(hub, member)
         with vm_scope(("turn", member, 11), turn_id=turn, private=private, notice=notice, progress=progress):
-            result = await gate.call_plugin(snapshot.refs["computer__" + name].key, arguments or {}, task_id=task_id)
+            result = await gate.call_plugin(snapshot.ref("computer__" + name).key, arguments or {}, task_id=task_id)
             snapshot.refresh_computer(hub, 1)
             return result
 
@@ -70,8 +70,9 @@ async def test_private_takeover_blocks_every_tool_and_resumes_once_after_explici
         assert "works" not in await viewer.status({"member_id": 1, "conversation_id": 12})
         snapshot.find("vault_entries fill_contact fill_card")
         before = list(vm.run.calls)
-        for ref in list(snapshot.refs.values()):
-            if ref.server == "computer":
+        for alias in snapshot.catalog():
+            ref = snapshot.ref(alias)
+            if ref.server == "computer" and ref.name != "computer_status":
                 result = await call(ref.name, {"action": "list", "dataset": "sales"} if ref.name == "dataset" else None)
                 assert result.ok == (ref.name != "fill_card")
                 assert result.kind == ("blocked" if ref.name == "fill_card" else "waiting_for_owner")
@@ -140,11 +141,11 @@ async def test_typed_reason_rejects_secrets_and_non_private_requests(rig, conn):
     assert (await call("request_takeover", {"reason": "sign_in"}, private=False)).kind == "private_conversation_required"
     assert secret not in json.dumps(vm.work.views(1, 11))
     assert secret not in json.dumps([dict(row) for row in conn.execute("SELECT * FROM tool_audit")])
-    definition = next(d for d in snapshot.definitions if d["function"]["name"] == "computer__request_takeover")
+    [definition], _ = snapshot.find("computer__request_takeover")
     async with RaphaelMcp(lambda: snapshot.definitions, lambda *args: None) as server:
         listed = await server._dispatch({"method": "tools/list"}, computer=True)
-        offered = next(d for d in listed["result"]["tools"] if d["name"] == "computer__request_takeover")
-        assert offered["inputSchema"] == definition["function"]["parameters"]
+        assert "computer__request_takeover" not in {tool["name"] for tool in listed["result"]["tools"]}
+    assert definition["function"]["parameters"] == snapshot.pool.by_alias["computer__request_takeover"].schema
 
 
 async def test_preview_cannot_acquire_control_or_start_docker(rig):

@@ -99,7 +99,7 @@ class Crew:
                 await asyncio.sleep(0.01)
             self.active.add(name)
             self.peak = max(self.peak, len(self.active))
-            return self.turn("Looking at the screen.", [self.call("computer__get_desktop_state")], kwargs)
+            return self.turn("Looking at the screen.", [self.call("use_tool", name="computer__get_desktop_state", arguments={})], kwargs)
         if step == 1:
             command = "build office.html" if name == "Builder" else "run the test"
             return self.turn("Working in the workspace.", [self.call("computer__vm_exec", command=command)], kwargs)

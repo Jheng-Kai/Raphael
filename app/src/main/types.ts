@@ -292,7 +292,6 @@ export interface AgentTurn {
   templates?: TemplateCard[];
   connection_proposals?: ConnectionProposal[];
   computers?: ComputerCard[];
-  computer_suggestion?: { reason: string; installed: boolean; state: "pending" | "switched"; target: "host" | "docker" };
   resumed_secrets?: string[];
   resumed_computers?: string[];
   permissions?: PermissionCard[];

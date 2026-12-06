@@ -361,12 +361,7 @@ def take_snapshot(
     owner_screen: bool = False,
     child: bool = False,
 ) -> Snapshot:
-    from ..computer.suggestions import SUGGEST_COMPUTER_KEY
-
-    def tool_allowed(key):
-        return speaker.uses_plugin(key) and (key != SUGGEST_COMPUTER_KEY or interactive and not owner_screen)
-
-    snapshot = Snapshot({}, [], max_tier=max_tier, tool_allowed=tool_allowed, owner_screen=owner_screen)
+    snapshot = Snapshot({}, [], max_tier=max_tier, tool_allowed=speaker.uses_plugin, owner_screen=owner_screen)
 
     def own(name: str, tier: Tier, item: dict[str, Any], kind: str = BUILTIN) -> None:
         snapshot.refs[name] = ToolRef(kind, name, BUILTIN_SERVER, name, tier)
@@ -430,7 +425,7 @@ def take_snapshot(
                 tool
                 for tool in getattr(plugins, "offered_for", lambda member: plugins.offered())(speaker.id)
                 if (tool.tier <= max_tier or getattr(plugins, "is_computer_tool", lambda key: False)(tool.key))
-                and tool_allowed(tool.key)
+                and snapshot.tool_allowed(tool.key)
             ]
         except Exception:
             tools = []

@@ -10,6 +10,7 @@ from raphael_core.computer.vm_tools import VmTools
 from raphael_core.services.attachment_store import AttachmentStore
 from computer.test_vm import Runtime, Bridge, EmptyHub, container
 from .conftest import decision
+from .test_narration import use
 from .test_permission_cards import chat, finished, typed
 from .test_service import make_rig  # noqa: F401
 
@@ -36,7 +37,7 @@ async def test_a_member_never_asked_uses_its_computer_from_the_first_step_with_n
     assert reply["status"] == "done" and reply["text"] == "File created."
     assert "confirm" not in reply
     first = {tool["function"]["name"] for tool in client.chat_calls[0]["tools"]}
-    assert {"computer__vm_exec", "computer__get_desktop_state"} <= first
+    assert {"computer__vm_exec", "computer__computer_status"} <= first and "computer__get_desktop_state" not in first
     assert not any("request_computer" in name or "computer-access" in name for name in first)
     assert vm.start.await_count >= 1
     assert conn.execute("SELECT COUNT(*) FROM computer_grants").fetchone()[0] == 0
@@ -63,32 +64,32 @@ async def test_turns_without_computer_calls_never_probe_or_start(computer_owner,
         reply = await typed(rig, "Hello")
         assert reply["status"] == "done"
         names = {tool["function"]["name"] for tool in client.chat_calls[-1]["tools"]}
-        assert "computer__get_desktop_state" in names and "computer__vm_exec" in names
+        assert "computer__get_desktop_state" not in names and "computer__vm_exec" in names
     vm.start.assert_not_awaited()
     assert vm.run.calls == []
 
 
-async def test_a_pc_without_docker_offers_no_computer_tools(computer_owner, client):
+async def test_a_pc_without_docker_keeps_the_offline_catalog(computer_owner, client):
     rig, vm, hub, cards = computer_owner
     vm.desktop = SimpleNamespace(installed=lambda: False)
     client.chats = [finished("Hello.")]
     assert (await typed(rig, "Hello"))["status"] == "done"
-    assert not any(tool["function"]["name"].startswith("computer__") for tool in client.chat_calls[-1]["tools"])
+    assert {tool["function"]["name"] for tool in client.chat_calls[-1]["tools"] if tool["function"]["name"].startswith("computer__")} == {"computer__computer_status", "computer__vm_exec"}
     vm.start.assert_not_awaited()
     assert vm.run.calls == []
 
 
 async def test_first_api_turn_offers_controls_and_refreshes_after_screen(computer_owner, client):
     rig, vm, hub, cards = computer_owner
-    client.chats = [chat("Look first.", ("computer__get_desktop_state", {})),
-                    chat("Click.", ("computer__click", {})),
-                    chat("Check the result.", ("computer__get_window_state", {"pid": 7, "window_id": 9})), finished("Done.")]
+    client.chats = [chat("Look first.", use("computer__get_desktop_state", {})),
+                    chat("Click.", use("computer__click", {})),
+                    chat("Check the result.", use("computer__get_window_state", {"pid": 7, "window_id": 9})), finished("Done.")]
     reply = await typed(rig, "Use the computer")
     assert reply["status"] == "done" and reply["text"] == "Done."
     first = {tool["function"]["name"] for tool in client.chat_calls[0]["tools"]}
     second = {tool["function"]["name"] for tool in client.chat_calls[1]["tools"]}
-    assert {"computer__click", "computer__browser_open", "computer__browser_type"} <= first
-    assert "computer__click" in second
+    assert {"computer__click", "computer__browser_open", "computer__browser_type"}.isdisjoint(first) and "find_tools" in first
+    assert "computer__click" not in second and "use_tool" in second
     assert vm.start.await_count == 3
     before = vm.start.await_count
     client.decisions.append(decision("answer"))
@@ -109,9 +110,10 @@ async def test_real_catalog_replaces_bootstrap_schema_without_forwarding_bad_cal
                     "inputSchema": {"type": "object", "properties": {"scope": {"type": "string"}}, "required": ["scope"]}}]}
             return await super().request(method, params)
     hub.bridge = ChangedBridge
-    client.chats = [chat("Look.", ("computer__get_desktop_state", {})), finished("The tools changed.")]
+    client.chats = [chat("Look.", use("computer__get_desktop_state", {})), finished("The tools changed.")]
     assert (await typed(rig, "Use the computer"))["status"] == "done"
-    actual = {tool["function"]["name"]: tool["function"] for tool in client.chat_calls[1]["tools"]}
+    from raphael_core.background.snapshot import take_snapshot
+    actual = {name: tool["function"] for name, tool in take_snapshot(hub).catalog().items()}
     if missing:
         assert "computer__get_desktop_state" not in actual and "computer__click" in actual
     else:
@@ -120,7 +122,7 @@ async def test_real_catalog_replaces_bootstrap_schema_without_forwarding_bad_cal
 
 
 @pytest.mark.parametrize("use_computer", [False, True])
-async def test_cli_is_lazy_and_reloads_after_first_screen(computer_owner, client, tmp_path, monkeypatch, use_computer):
+async def test_cli_finds_docker_screen_tools_without_restarting(computer_owner, client, tmp_path, monkeypatch, use_computer):
     import httpx
     from raphael_core.agent.cli.discovery import CliBrains
     from raphael_core.agent.cli.drivers import Event
@@ -129,37 +131,33 @@ async def test_cli_is_lazy_and_reloads_after_first_screen(computer_owner, client
     monkeypatch.setattr(brains, "available", lambda *args, **kwargs: True)
     rig.service._cli_brains = brains
     rig.settings.set("agent_model", "cli:codex:test")
-    sessions, catalogs = [], []
+    sessions = []
 
     async def run(driver, **kwargs):
         sessions.append(kwargs.get("session"))
         yield Event("session", "screen-thread")
         async with httpx.AsyncClient(headers={"Authorization": "Bearer " + kwargs["token"]}) as http:
-            async def rpc(method, params=None):
-                response = await http.post(kwargs["computer_endpoint"], json={
+            async def rpc(endpoint, method, params=None):
+                response = await http.post(kwargs[endpoint], json={
                     "jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}})
                 return response.json()["result"]
-            names = {tool["name"] for tool in (await rpc("tools/list"))["tools"]}
-            catalogs.append(names)
-            assert "computer__get_desktop_state" in names
-            if use_computer and len(catalogs) == 1:
-                assert {"computer__click", "computer__browser_open", "computer__browser_type"} <= names
-                result = await rpc("tools/call", {"name": "computer__get_desktop_state", "arguments": {}})
-                assert not result["isError"]
-                yield Event("tool_end")
-                pytest.fail("Reload the discovered catalog before continuing")
+            names = {tool["name"] for tool in (await rpc("computer_endpoint", "tools/list"))["tools"]}
+            assert names == {"computer__computer_status", "computer__vm_exec"}
             if use_computer:
-                assert "computer__click" in names
-                result = await rpc("tools/call", {"name": "computer__click", "arguments": {}})
-                assert not result["isError"]
-                result = await rpc("tools/call", {"name": "computer__get_window_state", "arguments": {"pid": 7, "window_id": 9}})
-                assert not result["isError"]
+                for name, arguments in (("get_desktop_state", {}), ("click", {}),
+                                        ("get_window_state", {"pid": 7, "window_id": 9})):
+                    alias = "computer__" + name
+                    found = await rpc("endpoint", "tools/call", {"name": "find_tools", "arguments": {"query": alias}})
+                    assert alias in found["content"][0]["text"] and not found["isError"]
+                    result = await rpc("endpoint", "tools/call", {"name": "use_tool",
+                                       "arguments": {"name": alias, "arguments": arguments}})
+                    assert not result["isError"]
             yield Event("final", "Finished.")
 
     monkeypatch.setattr("raphael_core.agent.cli.loop.Driver.run", run)
     assert (await typed(rig, "Help me"))["text"] == "Finished."
     if use_computer:
-        assert sessions == [None, "screen-thread"]
+        assert sessions == [None]
         assert vm.start.await_count == 3
     else:
         assert sessions == [None]

@@ -782,8 +782,9 @@ class App(Router):
 
         import os
         from .native_journeys import native_enabled
+        native_computers = not fake_llm or (native_enabled(fake_llm) and os.environ.get("RAPHAEL_TEST_NATIVE_COMPUTER") == "1")
         self.vm = LocalVm(data_dir, settings=SettingsStore(self._conn), conn=self._conn, machine_dir=paths.machine_dir(data_dir),
-                          enabled=not fake_llm or (native_enabled(fake_llm) and os.environ.get("RAPHAEL_TEST_NATIVE_COMPUTER") == "1"))
+                          enabled=native_computers)
         from .computer.viewer import DesktopViewer
         self.desktop_viewer = DesktopViewer(self.vm, member_exists=lambda member: member == 0 or self._conn.execute("SELECT 1 FROM members WHERE id=?", (member,)).fetchone() is not None,
                                             copy_to_owner=getattr(agent_actions, "copy_to_clipboard", None),
@@ -793,7 +794,7 @@ class App(Router):
         self.tool_hub.logins = self.login_vault
         from .computer.local_tools import LocalTools
         self.vm_tools = self.tool_hub
-        if self.vm.enabled:
+        if native_computers:
             from .computer.host_computer import HostComputerTools
             from .computer.vm_tools import BROWSER_OPEN
             self.vm_tools.host_computer = HostComputerTools(self.vm, self._conn, BROWSER_OPEN, attachments=self.attachment_store)
@@ -934,8 +935,6 @@ class App(Router):
                 return self.agent.computer_scope_busy(*scope[1:])
             return scope[0] == "async" and not scope[1].done()
         self.vm_tools.scope_busy = computer_scope_busy
-        self.vm_tools.suggestions.notify = self.notify
-        self.vm_tools.suggestions.resume = self.agent.resume_on_computer
         self.home = HomeOverview(self._conn, self, self.members, calendar_events=ConnectedCalendar(self.connectors, notify=self.notify))
         self.home.register()
         self.calendar.shown, self.calendar.zone, self.calendar.google_state = self.home.between, self.home.zone, self.home.google_state
@@ -943,11 +942,6 @@ class App(Router):
         self.home.timezone_changed = self.vm.refresh_timezone
         self.members.timezone_seen = self.home.note_timezone
         self.agent.member_folders = self.background.member_folders = self.members.member_folders = self.vm.local_folders
-        def folder_target(member):
-            if self.vm.enabled and self.vm_tools.computer_mode(member) == "docker":
-                return self.vm.mounted_target(self.vm.target(member))
-            return None
-        self.agent.folder_target = self.background.folder_target = folder_target
         self.background.use_team(self.members, self.agent.team_tool)
         self.background.use_owner_tools(self.agent.background_owner_tool)
         self.background.use_attachment_store(self.attachment_store)

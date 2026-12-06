@@ -50,8 +50,8 @@ async def test_a_quick_request_for_the_members_computer_skips_the_shortcut_and_t
     assert not rig.actions.calls
     rig.host.execute.assert_not_awaited()
     offered = names(client.chat_calls[0]["tools"])
-    assert {"computer__browser_open", "computer__vm_exec", "open", "local__local_exec"} <= offered
-    assert "only when the owner's words name it" in prompt_of(client.chat_calls[0])
+    assert {"computer_chrome__browser_open", "computer__vm_exec", "open", "local__local_exec"} <= offered
+    assert "keep their desktop untouched" in prompt_of(client.chat_calls[0])
 
 
 async def test_the_member_that_has_no_computer_says_so_and_still_does_not_borrow_the_owners(make_rig, client, conn):
@@ -62,7 +62,7 @@ async def test_the_member_that_has_no_computer_says_so_and_still_does_not_borrow
     assert result["status"] == "done" and result["text"]
     assert client.decide_calls == [] and not rig.actions.calls
     assert not rig.host.execute.await_count
-    assert "when they do and you have none, say so plainly and never use the owner's" in prompt_of(client.chat_calls[0])
+    assert "keep their desktop untouched" in prompt_of(client.chat_calls[0])
 
 
 @pytest.mark.parametrize("text", ["用我的電腦開 youtube.com", "open youtube.com on my computer", "打開 youtube.com"])

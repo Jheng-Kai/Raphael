@@ -1618,11 +1618,11 @@ export function checkRendered(name, context = {}) {
   if (name === 'computer-choice-row') {
     const pane = document.querySelector('.ms-pane:not([hidden])');
     require(pane, 'the member settings are open');
-    const row = pane.querySelector('[data-k="ms-computer"] .ms-row'), dropdown = row?.querySelector('[data-computer-choice]');
+    const row = pane.querySelector('[data-computer-place]'), dropdown = row?.querySelector('[data-computer-choice]');
     require(pane.querySelector('.ms-nav [data-cat]')?.dataset.cat === 'computer', 'Computer is the first settings tab');
-    require(pane.querySelector('.ms-content')?.dataset.cat === 'computer' && visible(row) && visible(dropdown), 'the Computer settings hold the computer row');
+    require(pane.querySelector('.ms-content')?.dataset.cat === 'computer' && visible(row) && visible(dropdown), 'the Computer settings hold the virtual machine\'s place row');
     require(visible(pane.querySelector('[data-computer-state-text]')), 'the current state is shown in the same card');
-    require(row.querySelector('.ms-label').textContent === '電腦', 'the row is named as the Computer tab named the choice');
+    require(row.querySelector('.ms-label').textContent === '虛擬機' && dropdown.textContent === '本機', 'the row names the virtual machine and its place');
     const box = row.getBoundingClientRect(), choice = dropdown.getBoundingClientRect(), label = row.querySelector('.ms-label').getBoundingClientRect();
     require(choice.left >= label.right - 1 && choice.right <= box.right + 1 && Math.abs((choice.top + choice.bottom) / 2 - (box.top + box.bottom) / 2) <= 2, 'the menu is at the row\'s end, level with its name');
     require(!document.querySelector('.desktop-panel [data-computer-choice]'), 'the Computer tab holds no second menu');
@@ -1635,10 +1635,8 @@ export function checkRendered(name, context = {}) {
     const dropdown = pane?.querySelector('[data-computer-choice]');
     require(!panel.querySelector('[data-computer-choice]'), 'the Computer tab holds no menu of the choice');
     require(!document.querySelector('[data-act="docker-download"]'), 'there is no Docker download button');
-    if (name === 'desktop-computer-choice-host') {
-      require(pane && visible(dropdown) && dropdown.textContent === '這台電腦' && !visible(setup), 'watching this computer shows the choice alone, in the settings');
-    } else if (name === 'desktop-computer-choice-missing') {
-      require(visible(panel) && !visible(pane ?? null), 'the Computer tab is shown again, and the settings are left');
+    if (name === 'desktop-computer-choice-missing') {
+      require(visible(panel) && !visible(pane ?? null), 'the Computer tab is shown, not the settings');
       const screen = panel.querySelector('.desktop-screen').getBoundingClientRect(), explanation = setup.querySelector('span'), style = getComputedStyle(help);
       require(visible(setup) && explanation.textContent === '尚未安裝 Docker' && help.textContent === `請 ${window.__look.data.members.find(member => member.id === 1).name} 安裝`, 'a missing Docker has one explanation and one ask action, of the member whose computer it is, by its name');
       require(setup.querySelectorAll('button').length === 1 && help.matches(':hover') && style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.borderTopWidth === '0px', 'the action remains plain text under the pointer');
@@ -1647,12 +1645,8 @@ export function checkRendered(name, context = {}) {
       canvasPlace(panel);
       require(!panel.querySelector('iframe[src]'), 'the unavailable virtual machine has no stream');
     } else if (name === 'desktop-computer-choice-docker') {
-      const local = document.querySelector('.menu [data-value="docker-local"]'), remote = document.querySelector('.menu [data-value="docker-remote"]');
-      require(dropdown.textContent === '虛擬機（studio-mini）' && visible(local) && local.textContent.includes('虛擬機（本機）') && visible(remote) && remote.getAttribute('aria-checked') === 'true', 'the one menu shows the local and selected SSH locations');
-    } else if (name === 'desktop-computer-choice') {
-      require(window.__look.calls.some(call => call.method === 'agent.computer_choice' && call.params.transport === 'docker') && window.__look.calls.some(call => call.method === 'computer.viewer_close'), 'the choice follows the member to Docker and closes the host stream');
-      require(window.__look.calls.filter(call => call.method === 'agent.computer_choice').length === 1 && !window.__look.calls.some(call => call.command === 'agent_ask_text'), 'saving the choice creates no conversation message');
-      require(!panel.querySelector('iframe[src]'), 'saving the choice leaves a stopped virtual machine asleep');
+      const local = document.querySelector('.menu [data-value="local"]'), remote = document.querySelector('.menu [data-value="remote"]');
+      require(dropdown.textContent === 'studio-mini' && visible(local) && local.textContent.includes('本機') && visible(remote) && remote.getAttribute('aria-checked') === 'true', 'the one menu shows the local and selected SSH places');
     }
     return { check: name, choice: dropdown?.textContent };
   }
@@ -1662,17 +1656,7 @@ export function checkRendered(name, context = {}) {
     require(Boolean(bar) === name.endsWith(':host'), 'the measurement uses the requested computer');
     return {check: name, top, libraryTop};
   }
-  if (name.startsWith('computer-suggestion-')) {
-    const card = document.querySelector('.computer-suggestion-card'), button = card.querySelector('.computer-suggestion-action');
-    const style = getComputedStyle(button), footer = button.parentElement.getBoundingClientRect();
-    const back = name.endsWith('this-pc');
-    require(card.querySelector('.card-title').textContent === (back ? '這件事需要這台電腦' : '這件事需要虛擬機') && card.querySelector('.card-body').textContent.includes(back ? '登入' : '終端機'),
-      back ? 'the card names what needs this computer' : 'the card names the step that needs the virtual machine');
-    require(card.querySelectorAll('.card-close').length === 1 && card.querySelectorAll('.card-actions button').length === 1, 'one close and one action');
-    require(shownText(button) === (back ? '改用這台電腦' : name.endsWith('installed') ? '改用虛擬機' : `請 ${window.__look.data.members.find(member => member.id === 0).name} 協助安裝`), 'the action matches the computer proposed and Docker availability');
-    require(button.matches(':hover') && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && Math.abs(button.getBoundingClientRect().width - footer.width) <= 1, 'the whole action row lights up');
-    return { check: name, action: shownText(button) };
-  }
+
   if (name.startsWith('computer-maintenance-')) {
     const calls = window.__look.calls.filter(call => call.method === 'computer.lifecycle');
     if (name === 'computer-maintenance-menu') {
@@ -5541,8 +5525,8 @@ export function checkRendered(name, context = {}) {
     return { check: name, left, lines, field: { left: control.left, right: control.right } };
   }
   if (name === "host-settings-local") {
-    const current = document.querySelector('.menu [data-value="docker-local"][aria-checked="true"]');
-    require(visible(current) && current.textContent.includes('虛擬機（本機）') && !document.querySelector('.computer-location-popover'), 'the one menu names the local Docker host');
+    const current = document.querySelector('.menu [data-value="local"][aria-checked="true"]');
+    require(visible(current) && current.textContent.includes('本機') && !document.querySelector('.computer-location-popover'), 'the one menu names the local Docker host');
     return {check:name};
   }
   if (name === "host-settings-error") {

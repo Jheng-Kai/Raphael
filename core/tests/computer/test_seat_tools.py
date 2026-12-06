@@ -72,8 +72,8 @@ async def seat_tools(shared_vm, tmp_path):
     vm, runtime = shared_vm
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=SeatBridge)
     for member in (1, 2):
+        target = await vm.seat(member)
         await hub.prepare(member)
-        target = vm.target(member)
         hub.connections[target.key] = SeatBridge(vm, target), f"session-{member}"
         hub._catalog(target, {name: dict(description=DRIVER_TOOLS[name], parameters=without_session(schema)) for name, schema in SCHEMAS.items()})
         hub.listed.add(target.key)
