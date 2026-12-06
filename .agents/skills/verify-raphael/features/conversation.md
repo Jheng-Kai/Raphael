@@ -3562,6 +3562,12 @@ is on its way stays the placeholder; and a page silent for 15 seconds (`DRAW_MS`
 tests/agent/test_pages.py hold it; no look scene covers a silent host yet (the look fixture's pages are `data:` documents that
 load nothing from elsewhere), and the real app with a silent font host was not run.
 
+A script from another host in a page's body held the page back the same way: a daily page loads Chart.js from cdnjs in its body, and
+with that host silent the page drew its first lines but its helper waited for `DOMContentLoaded` and sent no height, so the card stood
+grey for 15 seconds and then said it could not be shown (reproduced in Edge with the core's own document and cdnjs mapped to a local port
+that never answers: no message in 16 s). The helper now starts measuring once the body exists (a `MutationObserver` on the root until
+`<body>` comes), and sends its first height as soon as the body has laid out something (measured: 0.38 s with the same silent host).
+
 The matrix below covers both themes at 1120, 720 and 1920x1080:
 
 ```powershell
