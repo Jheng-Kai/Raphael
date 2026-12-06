@@ -711,6 +711,10 @@ async def serve(reader, writer):
             content = b'<form><label>Password<input type="password" value="hidden-test-value"></label></form>'
         elif path == b"/download":
             content = b"download contents"
+        elif path == b"/notes":
+            content = ('<title>Notes</title><div contenteditable="true" style="position:fixed;left:0;top:0;width:600px;height:80px">'
+                       'Members sign in, then the owner finishes each payment and checkout: 登入 付款</div>'
+                       '<div style="position:fixed;left:0;top:120px;width:200px;height:40px" onclick="0">Pay now</div>').encode()
         elif path == b"/opener":
             content = (b'<title>Work page</title><button id="open-popup" onclick="window.open(\'/popup\',\'_blank\','
                        b'\'popup,width=280,height=250\')">Open sign-in</button>'
@@ -864,3 +868,22 @@ async def test_native_chrome_coordinates_work_across_turns_on_a_rerendering_page
                     await asyncio.sleep(0.025)
         finally:
             await tools.aclose()
+
+
+@pytest.mark.skipif(chrome_executable() is None or bool(os.environ.get("CI")), reason="Google Chrome is unavailable or this is CI")
+async def test_native_chrome_an_editors_own_text_never_makes_it_a_payment_or_sign_in_step(tmp_path):
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    browser = HostBrowser(tmp_path.resolve() / "browser")
+    async with server:
+        try:
+            assert await browser.start()
+            tab = await browser.new_tab(1, tmp_path.resolve() / "one")
+            assert await host_page.navigate(browser, tab, f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/notes")
+            clicked = await host_page.viewport_action(browser, tab, "click", {"x": 100, "y": 40}, "auto")
+            assert clicked["status"] == "delivered" and "owner_needed" not in clicked
+            pressed = await host_page.viewport_action(browser, tab, "press_key", {"key": "end"}, "auto")
+            assert pressed["status"] == "delivered" and "owner_needed" not in pressed
+            pay = await host_page.viewport_action(browser, tab, "click", {"x": 50, "y": 140}, "auto")
+            assert pay["owner_needed"] == "payment"
+        finally:
+            await browser.aclose()
