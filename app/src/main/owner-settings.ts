@@ -4,9 +4,7 @@ import type { BrainSettings } from "./types";
 import { btn, esc, ico, toaster } from "./ui";
 import { describeError } from "./format";
 import { ownerFaceHTML, setOwnerProfile } from "./owner-avatar";
-import { pickPicture, readPicture } from "./member-dialogs";
-import { cropDialog } from "./avatar-settings";
-import { croppedMemberPicture } from "./member-profile-resources";
+import { pickFramedPicture } from "./avatar-settings";
 import "./owner-settings.css";
 
 export function applyAppearance(appearance: "system" | "light" | "dark", systemDark: boolean): void {
@@ -27,12 +25,7 @@ export function createOwnerControls(saved: (settings: BrainSettings) => void) {
     click(target: Element): boolean {
       const photo = target.closest<HTMLElement>("[data-owner-photo]");
       if (photo) {
-        pickPicture(file => { void (async () => {
-          const read = await readPicture(file); if (!read) return;
-          const crop = await cropDialog(`data:${read.mime};base64,${read.data}`); if (!crop) return;
-          const cropped = await croppedMemberPicture(read, crop, 192, "image/webp");
-          set("owner_photo", `data:${cropped.mime};base64,${cropped.data}`);
-        })().catch(error => toaster.info(describeError(error))); });
+        pickFramedPicture(picture => set("owner_photo", `data:${picture.mime};base64,${picture.data}`));
         return true;
       }
       return false;

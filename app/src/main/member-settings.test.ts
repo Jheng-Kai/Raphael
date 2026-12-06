@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   membersCommandsDelete: vi.fn(),
   membersToolChoices: vi.fn(),
   membersSetAvatar: vi.fn(),
+  membersSetCover: vi.fn(async () => ({})),
   memberFolder: vi.fn(),
   openMemberFolder: vi.fn(),
   avatarPick: vi.fn(),
@@ -222,6 +223,39 @@ describe("the page of a member", () => {
     expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(false);
     expect(host.back).not.toHaveBeenCalled();
     expect($<HTMLImageElement>(".ms-cover-img").style.objectPosition).toBe("50% 30%");
+  });
+
+  test("a cover picture from this PC is placed before it is kept: 取消 sends nothing and leaves the old cover, 儲存位置 sends the picture and its place", async () => {
+    list = LIST;
+    await open();
+    const choose = async (): Promise<void> => {
+      await press('[data-ms="cover"]');
+      document.querySelector<HTMLElement>('#app-popover [data-cover-act="upload"]')!.click();
+      const picker = document.querySelector<HTMLInputElement>("input.mb-picker")!;
+      Object.defineProperty(picker, "files", { value: [new File([new Uint8Array([137, 80, 78, 71])], "sea.png", { type: "image/png" })], configurable: true });
+      picker.dispatchEvent(new Event("change"));
+      await flush();
+    };
+    await choose();
+    expect(api.membersSetCover).not.toHaveBeenCalled();
+    expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(true);
+    expect($<HTMLImageElement>(".ms-cover-img").getAttribute("src")).toBe("data:image/png;base64,iVBORw==");
+    expect(document.activeElement).toBe($('[data-ms="cover-save"]'));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await flush();
+    expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(false);
+    expect(page.el.querySelector(".ms-cover-img")).toBeNull();
+    await choose();
+    await press('[data-ms="cover-cancel"]');
+    expect(api.membersSetCover).not.toHaveBeenCalled();
+    expect(page.el.querySelector(".ms-cover-img")).toBeNull();
+    expect($(".ms-cover").dataset.pattern).toBe("dots");
+    expect(host.back).not.toHaveBeenCalled();
+    await choose();
+    await press('[data-ms="cover-save"]');
+    expect(api.membersSetCover).toHaveBeenCalledWith(3, { name: "sea.png", mime: "image/png", data: "iVBORw==" });
+    expect(host.update).toHaveBeenCalledWith(3, { cover_position: 50 });
+    expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(false);
   });
 
   test("personality and instructions are one kind of row, whole: a press opens a field in place, as tall as its words, and leaving it saves", async () => {

@@ -1415,8 +1415,6 @@ export const zhTW = {
   "conn.audit.user": "你確認",
   "conn.audit.none": "沒有執行",
   "conn.form.type": "連線方式",
-  "conn.type.stdio": "本機程式",
-  "conn.type.http": "網址",
   "conn.form.name": "名稱",
   "conn.form.nameHint": "例如 Notes",
   "conn.form.command": "指令",

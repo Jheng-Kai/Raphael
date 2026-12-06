@@ -1,8 +1,12 @@
 import logging
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from .icons import MAX_ENCODED_ICON
+
 logger = logging.getLogger(__name__)
+ICON_IMAGE = re.compile(r"data:image/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}")
 
 READY = "ready"
 DUPLICATE = "duplicate"
@@ -68,11 +72,15 @@ def legacy_state(app: Mapping) -> str:
 
 def public_app(app: Mapping) -> dict:
     state = app["state"] if "state" in app else legacy_state(app)
+    icon = app.get("icon_image")
+    has_icon = (isinstance(icon, str) and len(icon) - icon.find(",") - 1 <= MAX_ENCODED_ICON
+                and ICON_IMAGE.fullmatch(icon))
     return {"id": app["id"], "name": app["name"], "enabled": bool(app["enabled"]), "state": state,
             "tools": app["tools"] if type(app.get("tools")) is int else 0, "connected": state == READY,
             **({"last_used_at": app["last_used_at"]} if type(app.get("last_used_at")) is int else {}),
             **({"plugin": app["plugin"][:100]} if isinstance(app.get("plugin"), str) else {}),
             **({"logo": app["logo"][:500]} if isinstance(app.get("logo"), str) and app["logo"].startswith("https://") else {}),
+            **({"icon_image": icon} if has_icon else {}),
             **({"aliases": list(app["services"])} if app.get("services") else {})}
 
 

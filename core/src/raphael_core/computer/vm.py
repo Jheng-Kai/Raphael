@@ -111,6 +111,10 @@ class VmError(Exception):
     pass
 
 
+class VmFileTooLarge(VmError):
+    pass
+
+
 @dataclass
 class Result:
     code: int
@@ -2018,17 +2022,20 @@ for part in parts[:-1]:
 file_fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
 os.close(fd)
 assert stat.S_ISREG(os.fstat(file_fd).st_mode)
+limit = int(sys.argv[3])
 with os.fdopen(file_fd, 'rb') as stream:
-    data = stream.read(int(sys.argv[3]) + 1)
-assert len(data) <= int(sys.argv[3])
-print(base64.b64encode(data).decode())
+    data = stream.read(limit + 1)
+print("!file_too_large" if len(data) > limit else base64.b64encode(data).decode())
 """
         result = await self.run_for(target, exec_args(target, ["/opt/venv/bin/python", "-c", script, root, str(path.relative_to(root)), str(limit)]), timeout=30, limit=limit * 2)
         if result.code or result.truncated:
             raise VmError("file_unavailable")
+        output = result.stdout.strip()
+        if output == "!file_too_large":
+            raise VmFileTooLarge("file_unavailable")
         import base64
         try:
-            return base64.b64decode(result.stdout.strip(), validate=True)
+            return base64.b64decode(output, validate=True)
         except ValueError:
             raise VmError("file_unavailable") from None
 

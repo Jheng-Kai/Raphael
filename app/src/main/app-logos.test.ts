@@ -21,3 +21,15 @@ test("a card that only knows an app's name draws the picture the lists draw, fro
   box.innerHTML = connectionMarkHTML("Elsewhere");
   expect(box.querySelector("img")).toBeNull();
 });
+
+test("a server's own icon is remembered while it is set and forgotten when it goes back to the default", () => {
+  const own = "data:image/png;base64,iVBORw0KGgo=";
+  rememberAppLogos([{ name: "Notes", icon_image: own }]);
+  expect(appLogo("Notes")).toBe(own);
+  rememberAppLogos([{ name: "Notes" }]);
+  expect(appLogo("Notes")).toBeUndefined();
+  rememberAppLogos([{ name: "Files", icon_image: "https://logos.composio.dev/api/outlook" }]);
+  expect(appLogo("Files")).toBeUndefined();
+  rememberAppLogos([{ name: "Files", icon_image: "data:text/html;base64,PGI+", logo: "https://logos.composio.dev/api/slack" }]);
+  expect(appLogo("Files")).toBe("https://logos.composio.dev/api/slack");
+});

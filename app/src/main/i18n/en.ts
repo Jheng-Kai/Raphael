@@ -1417,8 +1417,6 @@ export const en = {
   "conn.audit.user": "You confirmed",
   "conn.audit.none": "Not run",
   "conn.form.type": "Connection",
-  "conn.type.stdio": "Local program",
-  "conn.type.http": "Address",
   "conn.form.name": "Name",
   "conn.form.nameHint": "For example Notes",
   "conn.form.command": "Command",

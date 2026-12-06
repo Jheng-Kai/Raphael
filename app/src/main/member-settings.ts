@@ -15,7 +15,7 @@ import { rememberAppLogos } from "./app-logos";
 import { connectedApps, toolOn, toolsAfterToggle, type ToolChoices } from "./member-tools";
 import { skillOriginLabel } from "./skill-source";
 import { slimeColorOf } from "./slime";
-import type { AppContext, LibraryRef, Member, MemberCommand, MemberPatch, MemberSkill, MembersList } from "./types";
+import type { AppContext, LibraryRef, Member, MemberCommand, MemberPatch, MemberSkill, MembersList, WireAttachment } from "./types";
 import { type IconName, actionRow, btn, closeMenu, esc, ico, iconBtn, backButton as roundBackButton, iconButton, openMenuOnArrow, openPopover, patchHTML, tg, toaster } from "./ui";
 
 function memberTint(member: Member): string {
@@ -88,7 +88,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
 
   let view: View = { kind: "main" };
   let category: Category = DEFAULT_CATEGORY;
-  let reposition: { from: number; at: number } | null = null;
+  let reposition: { from: number; at: number; picture?: WireAttachment; saving?: boolean } | null = null;
   const editing = new Set<Field>();
   const saving = new Map<string, string>();
   let adding = false;
@@ -223,10 +223,13 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   }
 
   function coverHTML(member: Member): string {
-    if (member.cover?.kind !== "image") return iconButton("image", t("memberSettings.cover"), ' data-ms="cover" data-k="ms-cover" aria-haspopup="menu" aria-expanded="false"', "ms-cover-btn");
+    const menu = iconButton("image", t("memberSettings.cover"), ' data-ms="cover" data-k="ms-cover" aria-haspopup="menu" aria-expanded="false"', "ms-cover-btn");
+    const picked = reposition?.picture;
+    const url = picked ? `data:${picked.mime};base64,${picked.data}` : member.cover?.kind === "image" ? member.cover.url : null;
+    if (url === null) return menu;
     const at = reposition ? reposition.at : coverPosition(member);
-    const image = `<img class="ms-cover-img" src="${esc(member.cover.url)}" alt="" style="object-position: 50% ${at}%">`;
-    if (!reposition) return image + iconButton("image", t("memberSettings.cover"), ' data-ms="cover" data-k="ms-cover" aria-haspopup="menu" aria-expanded="false"', "ms-cover-btn");
+    const image = `<img class="ms-cover-img" src="${esc(url)}" alt="" style="object-position: 50% ${at}%">`;
+    if (!reposition) return image + menu;
     return image + `<span class="ms-cover-hint" aria-hidden="true">${esc(t("memberSettings.dragToReposition"))}</span>` +
       actionRow({ cls: "ms-cover-actions", secondary: btn(esc(t("common.cancel")), "sm", ' data-ms="cover-cancel" data-k="ms-cover-cancel"'), primary: { label: esc(t("memberSettings.savePosition")), kind: "sm", attrs: ' data-ms="cover-save" data-k="ms-cover-save"' } });
   }
@@ -241,9 +244,24 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
 
   bindNavLayer(cover, goBack, { active: () => reposition !== null });
 
+  async function savePickedCover(moved: NonNullable<typeof reposition>, picture: WireAttachment): Promise<void> {
+    if (moved.saving) return;
+    moved.saving = true;
+    const id = host.member().id;
+    try {
+      await api.membersSetCover(id, picture);
+      await host.update(id, { cover_position: Math.round(moved.at * 10) / 10 });
+    } catch (error) { toaster.info(describeError(error)); }
+    if (reposition !== moved) return;
+    reposition = null;
+    delete cover.dataset.repositioning;
+    draw();
+  }
+
   function endReposition(save: boolean): void {
     const moved = reposition;
     if (!moved) return;
+    if (moved.picture && save) { void savePickedCover(moved, moved.picture); return; }
     reposition = null;
     delete cover.dataset.repositioning;
     const member = host.member();
@@ -292,8 +310,11 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
         closeMenu();
         pickPicture(async (file) => {
           const picture = await readPicture(file);
-          if (!picture) return;
-          try { await api.membersSetCover(id, picture); host.refreshList(); } catch (error) { toaster.info(describeError(error)); }
+          if (!picture || host.member().id !== id) return;
+          reposition = { from: 50, at: 50, picture };
+          cover.dataset.repositioning = "";
+          draw();
+          el.querySelector<HTMLElement>('[data-ms="cover-save"]')?.focus({ preventScroll: true });
         });
       } else if (target.dataset.coverAct === "reposition") {
         closeMenu();
@@ -342,10 +363,10 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     if (el.hidden) return;
     const member = host.member();
     const sameMember = drawnFor === member.id;
-    if (reposition && (!sameMember || member.cover?.kind !== "image")) { reposition = null; delete cover.dataset.repositioning; }
+    if (reposition && (!sameMember || (member.cover?.kind !== "image" && !reposition.picture))) { reposition = null; delete cover.dataset.repositioning; }
     const face = faceHTML(member, 96).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
     const signature = JSON.stringify([stableMember(member), face, view, category, [...editing], [...saving], adding, skills, library, commands, toolChoices, skillText, skillBusy, command, getLocale(),
-      reposition ? reposition.from : null]);
+      reposition ? [reposition.from, !!reposition.picture] : null]);
     if (drawn === signature) return;
     drawn = signature;
     el.dataset.view = view.kind;
@@ -405,7 +426,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
 
   function goBack(): void {
     if (reposition) {
-      if (reposition.at === reposition.from) endReposition(false);
+      if (reposition.at === reposition.from && !reposition.picture) endReposition(false);
       else cover.querySelector<HTMLElement>('[data-ms="cover-save"]')?.focus();
       return;
     }

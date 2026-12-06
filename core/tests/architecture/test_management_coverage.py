@@ -40,6 +40,13 @@ def test_settings_are_classified_by_key_and_never_expose_generic_writes():
     assert all(OWNER_ONLY.values()) and all(OWNER_ONLY_SETTINGS.values())
 
 
+def test_connection_icon_rpc_is_classified_without_exposing_a_raw_upload_tool():
+    method = "integrations.set_icon"
+    assert not unclassified({method})
+    action, = (item for item in ACTIONS if item.rpc == method)
+    assert action.service != "rpc" and "image" not in action.schema["properties"]
+
+
 def test_owner_only_rpc_cannot_become_a_direct_tool_by_adding_a_row():
     assert len({item.name for item in ACTIONS}) == len(ACTIONS)
     for item in ACTIONS:

@@ -1417,8 +1417,6 @@ export const ja = {
   "conn.audit.user": "確認済み",
   "conn.audit.none": "実行されず",
   "conn.form.type": "接続方法",
-  "conn.type.stdio": "ローカルプログラム",
-  "conn.type.http": "アドレス",
   "conn.form.name": "名前",
   "conn.form.nameHint": "例：Notes",
   "conn.form.command": "コマンド",

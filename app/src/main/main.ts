@@ -256,7 +256,7 @@ watchChipRows(document.body);
   }
 
   function notePlace(): void {
-    if (stepping || !current || !guide.hidden) return;
+    if (stepping || !current || !guide.hidden || current === "agent" && !agent.placeKnown()) return;
     const place: MainPlace = current === "agent" ? agent.currentChatPlace() : { page: current };
     if (placeHistory.arrive(place, layerMark())) clearLayerForward();
     setLayerPlace(placeHistory.currentVisit());

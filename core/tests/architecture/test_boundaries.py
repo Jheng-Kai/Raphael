@@ -107,6 +107,7 @@ async def test_shell_named_rpc_methods_have_registered_core_handlers(tmp_path):
     assert methods
     app = App(data_dir=tmp_path / "data", memory_dir=tmp_path / "memory", fake_llm=True)
     try:
+        assert "integrations.set_icon" in app.methods()
         assert not methods - set(app.methods())
     finally:
         await app.aclose()

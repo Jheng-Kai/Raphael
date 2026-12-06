@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   integrationsConnectCancel: vi.fn(),
   integrationsAdd: vi.fn(),
   integrationsUpdate: vi.fn(),
+  integrationsSetIcon: vi.fn(),
   integrationsTest: vi.fn(),
   integrationsRefresh: vi.fn(),
   integrationsSetEnabled: vi.fn(),
@@ -30,6 +31,8 @@ const api = vi.hoisted(() => ({
 vi.mock("./api", () => api);
 vi.mock("./ui", async (original) => ({ ...(await original<typeof import("./ui")>()), toaster: { info: vi.fn() } }));
 vi.mock("./member-dialogs", () => ({ confirmDelete: vi.fn(async () => true), openDialog: vi.fn() }));
+const framed = vi.hoisted(() => ({ pickFramedPicture: vi.fn() }));
+vi.mock("./avatar-settings", () => framed);
 
 import {
   type ConnectionForm,
@@ -1098,10 +1101,15 @@ describe("the page of an app that is not connected", () => {
 });
 
 describe("the form that connects a server of the user's own", () => {
-  test("takes the place of the view with a transport dropdown, multiline fields and test and save actions", () => {
+  test("takes the place of the view with the name, a transport dropdown, multiline fields and test and save actions", () => {
     const html = connectionsHTML(view({ form: form() }));
+    const page = dom(html);
     expect(html).toContain("新增 MCP 伺服器");
-    expect(html).toContain('data-k="conn-type"');
+    expect(texts(page, '[data-k="conn-type"]')).toEqual(["執行指令"]);
+    expect([...page.querySelectorAll(".add-grid > *")].map((el) => el.querySelector("[id], [data-k]")?.getAttribute("id") ?? el.querySelector("[data-k]")?.getAttribute("data-k")))
+      .toEqual(["conn-name", "conn-type", "conn-command", "conn-pairs"]);
+    expect(html).not.toContain('id="conn-limit"');
+    expect(html).not.toContain('data-conn="icon-menu"');
     expect(html).not.toContain('role="tablist"');
     expect(html).not.toContain("data-cs-body");
     expect(html).toContain('id="conn-args" rows="4"');
@@ -1112,8 +1120,26 @@ describe("the form that connects a server of the user's own", () => {
     expect(html).toContain('data-conn="form-cancel"');
     expect(html.indexOf('data-conn="form-cancel"')).toBeLessThan(html.indexOf('data-conn="connect"'));
     expect(html).toContain('class="action-row add-acts is-sticky"');
-    expect(html).toContain('aria-haspopup="menu"');
     expect(html).not.toContain('role="dialog"');
+  });
+
+  test("a server being edited shows its icon beside its name, and the icon opens a menu", () => {
+    const html = connectionsHTML(view({ form: form({ id: "cu1", name: "Files", command: "npx" }) }));
+    const icon = dom(html).querySelector<HTMLButtonElement>('.conn-who > [data-conn="icon-menu"][data-id="cu1"]')!;
+    expect(icon.getAttribute("aria-haspopup")).toBe("menu");
+    expect(icon.getAttribute("aria-label")).toBe("圖示");
+    expect(icon.nextElementSibling!.querySelector("#conn-name")).not.toBeNull();
+    expect(dom(connectionsHTML(view({ form: form({ id: "cu1", busy: true }) }))).querySelector<HTMLButtonElement>('[data-conn="icon-menu"]')!.disabled).toBe(true);
+  });
+
+  test("an icon of the server's own is drawn in the form and the list, and only an image is drawn", () => {
+    const png = "data:image/png;base64,iVBORw0KGgo=";
+    const own = { ...custom, name: "GitHub Lab", icon_image: png };
+    const html = connectionsHTML(view({ groups: [notes, own], form: form({ id: "cu1", name: "GitHub Lab" }) }));
+    expect(dom(html).querySelector('[data-conn="icon-menu"] img')!.getAttribute("src")).toBe(png);
+    expect(connectedList({ groups: [notes, own] })).toContain(`src="${png}"`);
+    const page = connectedList({ groups: [notes, { ...own, icon_image: "data:text/html;base64,PGI+" }] });
+    expect(page).not.toContain("data:text/html");
   });
 
   test("an address and a header for the network type; the values of secrets are never printed", () => {
@@ -1125,7 +1151,7 @@ describe("the form that connects a server of the user's own", () => {
     expect(html).toContain("標頭");
     expect(html).not.toContain("TOPSECRET");
     expect(html).toContain('id="conn-pairs"');
-    expect(html).toContain('id="conn-limit"');
+    expect(texts(dom(html), '[data-k="conn-type"]')).toEqual(["連到網址"]);
   });
 });
 
@@ -1307,18 +1333,61 @@ describe("what the dialog does", () => {
     const c = createConnections(host);
     await c.load();
     c.click(button("edit-server", { id: "cu1" }));
-    expect(c.view().form).toMatchObject({ id: "cu1", pairLines: "API_KEY=", command: "npx", limit: 8000 });
+    expect(c.view().form).toMatchObject({ id: "cu1", pairLines: "API_KEY=", command: "npx" });
     c.input(input("conn-command", "uvx"));
-    c.input(input("conn-limit", "2400"));
     c.click(button("test-draft")); await settle();
-    expect(api.integrationsTest).toHaveBeenCalledWith(expect.objectContaining({ id: "cu1", command: "uvx", env: [{ name: "API_KEY", value: "" }], result_size_limit: 2400 }));
+    expect(api.integrationsTest).toHaveBeenCalledWith(expect.objectContaining({ id: "cu1", command: "uvx", env: [{ name: "API_KEY", value: "" }] }));
+    expect(api.integrationsTest.mock.calls[0]![0]).not.toHaveProperty("result_size_limit");
     expect(api.integrationsUpdate).not.toHaveBeenCalled();
     expect(c.view().form).not.toBeNull();
     c.click(button("connect")); await settle();
-    expect(api.integrationsUpdate).toHaveBeenCalledWith("cu1", expect.objectContaining({ command: "uvx", result_size_limit: 2400 }));
+    expect(api.integrationsUpdate).toHaveBeenCalledWith("cu1", expect.objectContaining({ command: "uvx" }));
+    expect(api.integrationsUpdate.mock.calls[0]![1]).not.toHaveProperty("result_size_limit");
     expect(c.view().form).toBeNull();
     c.click(button("test-server", { id: "cu1" })); await settle();
     expect(api.integrationsTest).toHaveBeenLastCalledWith({ id: "cu1" });
+  });
+
+  test("a picture for a server's icon is framed as a face is before it is sent, the default comes back, and a server whose form is not open gets nothing", async () => {
+    api.integrationsSetIcon.mockResolvedValue({ server: custom });
+    framed.pickFramedPicture.mockReset();
+    const c = createConnections(host);
+    await c.load();
+    c.click(button("edit-server", { id: "cu1" }));
+    const page = await mounted(c);
+    try {
+      const pick = async (data: string, id = "cu1"): Promise<void> => {
+        const picks = framed.pickFramedPicture.mock.calls.length, sent = api.integrationsSetIcon.mock.calls.length;
+        c.click(button("icon-upload", { id }));
+        expect(framed.pickFramedPicture.mock.calls.length).toBe(picks + 1);
+        const [then, title] = framed.pickFramedPicture.mock.calls[picks]! as [(picture: { name: string; mime: string; data: string }) => Promise<void>, () => string];
+        expect(title()).toBe("圖示");
+        expect(api.integrationsSetIcon.mock.calls.length).toBe(sent);
+        await then({ name: "avatar.png", mime: "image/webp", data });
+      };
+      const loads = api.toolsetsList.mock.calls.length;
+      await pick("UklGRg==");
+      await settle(); await settle();
+      expect(api.integrationsSetIcon).toHaveBeenCalledWith("cu1", "UklGRg==");
+      expect(api.toolsetsList.mock.calls.length).toBeGreaterThan(loads);
+      expect(c.view().form).toMatchObject({ id: "cu1", busy: false, error: null });
+      c.click(button("icon-clear", { id: "cu1" })); await settle(); await settle();
+      expect(api.integrationsSetIcon).toHaveBeenLastCalledWith("cu1", null);
+      const sent = api.integrationsSetIcon.mock.calls.length;
+      await pick("UklGRh==", "cu9");
+      await settle(); await settle();
+      expect(api.integrationsSetIcon.mock.calls.length).toBe(sent);
+    } finally { await page.done(); }
+  });
+
+  test("asking Raphael for a server's icon hands it the server's name", async () => {
+    const askIcon = vi.fn();
+    const c = createConnections({ ...host, askIcon });
+    await c.load();
+    c.click(button("edit-server", { id: "cu1" }));
+    c.click(button("icon-ask", { id: "cu1" }));
+    expect(askIcon).toHaveBeenCalledWith("Files");
+    expect(api.integrationsSetIcon).not.toHaveBeenCalled();
   });
 
   test("with nothing connected yet it is still the one view: no chip, no list of the connected, and no switching away", async () => {
@@ -2461,7 +2530,7 @@ describe("what the dialog does", () => {
       c.click(button("connect"));
       await settle();
       expect(api.integrationsAdd).toHaveBeenCalledWith({
-        name: "Notes", transport: "stdio", command: "npx", args: ["-y", "notes-server", "path with spaces"], env: [{ name: "API_KEY", value: "TOPSECRET" }], headers: undefined, result_size_limit: 8000,
+        name: "Notes", transport: "stdio", command: "npx", args: ["-y", "notes-server", "path with spaces"], env: [{ name: "API_KEY", value: "TOPSECRET" }], headers: undefined,
       });
       expect(api.integrationsRefresh).not.toHaveBeenCalled();
       expect(c.view().form).toBeNull();
@@ -2492,7 +2561,7 @@ describe("what the dialog does", () => {
       await settle();
       expect(api.integrationsAdd).toHaveBeenCalledTimes(1);
       expect(api.integrationsAdd).toHaveBeenCalledWith({
-        name: "Remote", transport: "http", url: "https://example.com/mcp", headers: [{ name: "Authorization", value: "Bearer TOKEN" }], env: undefined, result_size_limit: 8000,
+        name: "Remote", transport: "http", url: "https://example.com/mcp", headers: [{ name: "Authorization", value: "Bearer TOKEN" }], env: undefined,
       });
     });
 

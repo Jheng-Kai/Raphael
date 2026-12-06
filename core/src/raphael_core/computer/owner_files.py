@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from .. import work_area
-from ..folders import default_folders
+from ..folders import default_folders, work_folder
 from ..agent.plugins import PluginResult
 from . import files_guest
 from .file_tools import (GLOB_LIMIT, HEAD_LIMIT, QUOTE_CHARS, FileReads, Files, Refused, VmError, _paged, _refusal)
@@ -540,6 +540,14 @@ class OwnerFileTools:
 
     def writable(self, arguments, member_id=0):
         return self.reach(arguments, member_id) == "inside"
+
+    def work_file(self, path, member_id):
+        root = work_folder(self.settings, member_id, self.member_folders)
+        asked = work_area.absolute(path, root, _home())
+        resolved = place(asked)
+        if not work_area.inside(resolved, (str(root),)) or kept_place(asked) or self.guard(member_id)(resolved):
+            raise VmError("outside_workspace")
+        return resolved
 
     async def call(self, name, arguments, *, approver, run, member_id=0):
         try:

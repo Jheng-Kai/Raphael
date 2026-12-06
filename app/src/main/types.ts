@@ -839,7 +839,7 @@ export interface TeamContextSnapshot {
 
 export type AppState = "ready" | "duplicate" | "disabled" | "no_tools" | "needs_sign_in" | "needs_secret" | "error" | "unchecked" | "unknown";
 
-export interface InventoryApp { id: string; name: string; enabled: boolean; state: AppState; tools: number; connected: boolean; aliases?: string[]; plugin?: string; last_used_at?: number; logo?: string }
+export interface InventoryApp { id: string; name: string; enabled: boolean; state: AppState; tools: number; connected: boolean; aliases?: string[]; plugin?: string; last_used_at?: number; logo?: string; icon_image?: string }
 
 export interface AppsInventory { state: "complete" | "partial" | "unknown"; count: number | null; apps: InventoryApp[] }
 
@@ -1036,7 +1036,7 @@ export interface ConnectionGroup {
   accounts?: { id?: string; status: string; label?: string; display_name?: string; alias?: string; created_at?: number; newest?: boolean }[];
   disabled_tools?: string[];
   tools_state?: "loading" | "failed" | "ready";
-  result_size_limit?: number;
+  icon_image?: string;
   id: string;
   name: string;
   enabled: boolean;
@@ -1093,7 +1093,6 @@ export interface AuditEntry {
 }
 
 export interface NewConnection {
-  result_size_limit?: number;
   name: string;
   transport: "stdio" | "http";
   command?: string;

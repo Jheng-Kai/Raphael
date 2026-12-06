@@ -79,6 +79,19 @@ test("no picture can be dragged out of the window", () => {
   expect(loose).toEqual([]);
 });
 
+test("every picture taken from this PC is placed before it is kept", () => {
+  const using = (pattern: RegExp): string[] => sources.filter((file) => pattern.test(read(file))).map(rel).sort();
+  expect(using(/accept="[^"]*image\//)).toEqual([]);
+  expect(using(/\.accept\s*=/)).toEqual(["member-dialogs.ts"]);
+  expect(read(join(MAIN, "member-dialogs.ts"))).toMatch(/\.accept\s*=\s*PICTURE_ACCEPT;/);
+  expect(using(/\bpickPicture\(/)).toEqual(["avatar-settings.ts", "member-dialogs.ts", "member-settings.ts"]);
+  expect(using(/\bavatarPick\(/)).toEqual(["avatar-settings.ts"]);
+  const framed = read(join(MAIN, "avatar-settings.ts"));
+  expect(framed).toMatch(/pickPicture\([\s\S]*?cropDialog\(/);
+  expect(framed).toMatch(/avatarPick\(\)[\s\S]*?cropDialog\(/);
+  expect(read(join(MAIN, "member-settings.ts"))).toMatch(/pickPicture\([\s\S]*?reposition = \{ from: 50, at: 50, picture \}/);
+});
+
 test("closing is a ×, never a 「關閉」 text button", () => {
   for (const file of sources) {
     const text = read(file);

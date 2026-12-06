@@ -11308,7 +11308,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "connections-form-edges" || name === "connections-form-end") {
     const grid = document.querySelector('.cs-form .add-grid'), port = grid.getBoundingClientRect();
-    const last = document.querySelector('#conn-limit'), edge = last.getBoundingClientRect().right;
+    const last = document.querySelector('#conn-pairs'), edge = last.getBoundingClientRect().right;
     if (name === "connections-form-edges") {
       const actions = [...document.querySelectorAll('.add-acts button')];
       require(actions.length === 3 && !document.querySelector('[data-k="conn-add"]'), `the form has its three footer actions and no add menu above it: ${actions.length}`);
@@ -11317,10 +11317,8 @@ export function checkRendered(name, context = {}) {
       return { check: name, right: edge };
     }
     const footer = document.querySelector('.cs-form > .trust').getBoundingClientRect();
-    for (const field of [document.querySelector('#conn-pairs').closest('.fld'), last.closest('.fld')]) {
-      const box = field.getBoundingClientRect();
-      require(box.top >= port.top - 1 && box.bottom <= Math.min(port.bottom, footer.top) - 15, "last fields scroll fully above the fixed footer with bottom space");
-    }
+    const box = last.closest('.fld').getBoundingClientRect();
+    require(box.top >= port.top - 1 && box.bottom <= Math.min(port.bottom, footer.top) - 15, "the last field scrolls fully above the fixed footer with bottom space");
     return { check: name, bottomGap: port.bottom - last.getBoundingClientRect().bottom };
   }
   if (name === "plugins-store-last-detail") {

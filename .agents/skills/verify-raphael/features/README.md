@@ -334,7 +334,9 @@ proves a window that loaded before the core still hears it and shows the saved p
 Groups are the owner's own: there is no everyone entry, and an empty former team room is not listed.
 Below 860px the same list is the 88px rail of faces. Team route/canvas are removed. Settings > Connections owns apps;
 the account menu's 行事曆 owns calendar navigation. Owner avatar upload reuses the
-existing picker/crop component and presets; footer and owner messages share identity.
+existing picker/crop component and presets; footer and owner messages share identity. Every picture taken from this PC
+is placed before it is kept (R-UI-191): Raphael's face, the owner's photo and a custom server's icon go through the
+same frame dialog (`pickFramedPicture`), and a member's cover opens in place to be moved and is sent only on 儲存位置.
 
 Selected acceptance: sidebar, sidebar-folders, sidebar-folded, sidebar-many,
 sidebar-unread, sidebar-drawer, sidebar-air, sidebar-air-foot, sidebar-rail-menu, sidebar-drag-row, sidebar-drag-nowhere, sidebar-drag-folder, sidebar-reorder-members, sidebar-reorder-across, sidebar-reorder-folder, sidebar-reorder-before-primary, sidebar-metrics, sidebar-search, sidebar-search-rail, sidebar-chief-pinned, sidebar-rail, sidebar-plus, sidebar-group-avatar,
