@@ -8,6 +8,10 @@
   carries drafts, else the ask card. A background permission's failure lands on its inner `.conversation-card`.
 - Stop and Send now answer the question the turn left open in the shell with a no (`declineLeftQuestion`), after the core
   stopped the turn. The Stop of a recording does not.
+- Send now returns at once while the running turn's tool waits on the owner: ending its CLI never leaves the tool server
+  waiting on a reset connection (R-QUEUE-05).
+- A CLI that cannot summarize itself shows the compacting progress line while Raphael folds the conversation, then the
+  quiet line, and its new session starts from that summary (R-CONTEXT-08).
 - The Stop of a conversation whose work runs as a worker sends `workerCancel` in a `finally` after `agentStop`, so a failed
   `agentStop` still ends the worker.
 - An earlier-page read that a newer refresh made stale clears `loadingEarlier`, so the top spinner goes and paging up works.
