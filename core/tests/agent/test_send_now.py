@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import httpx
 from types import SimpleNamespace
 
 import pytest
@@ -162,6 +163,48 @@ async def test_send_now_ends_the_running_turn_and_starts_the_message_as_its_own(
     assert rig.service._inbox.get(next(t for t in turns if t["question"] == "Request A")["id"])["outcome"] == "cancelled"
     assert rig.service._inbox.get(queued["turn_id"])["outcome"] == "completed"
     assert not rig.service._was_cancelled(next(t for t in turns if t["question"] == "Request A")["session_id"])
+
+
+async def test_send_now_ends_a_turn_whose_tool_is_waiting_for_the_owner(make_rig, monkeypatch, tmp_path):
+    rig = make_rig()
+    calls, waiting = [], asyncio.Event()
+
+    async def wait_for_owner(identifier, name, arguments):
+        waiting.set()
+        await asyncio.Event().wait()
+
+    class Driver:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def interrupt(self):
+            pass
+
+        async def run(self, **kwargs):
+            calls.append(kwargs)
+            if len(calls) == 1:
+                next(iter(rig.service._owner_loops.values())).execute = wait_for_owner
+                headers = {"Authorization": "Bearer " + kwargs["token"]}
+                async with httpx.AsyncClient(timeout=None) as client:
+                    listed = await client.post(kwargs["endpoint"], headers=headers,
+                                               json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+                    name = listed.json()["result"]["tools"][0]["name"]
+                    await client.post(kwargs["endpoint"], headers=headers, json={
+                        "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": name, "arguments": {}}})
+            yield Event("final", f"Answer {len(calls)}")
+
+    monkeypatch.setattr(cli, "Driver", Driver)
+    rig.service._cli_brains.home = tmp_path
+    monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
+    monkeypatch.setattr(rig.service._cli_brains, "available", lambda *a, **k: True)
+    SettingsStore(rig.conn).set("agent_model", "cli:gemini:fake")
+    first = asyncio.create_task(typed(rig, "Request A"))
+    await asyncio.wait_for(waiting.wait(), 3)
+    queued = await ask_with_file(rig, "while-waiting", "Request B")
+    assert (await asyncio.wait_for(send_now(rig, queued, "while-waiting"), 3)) == {"sent": True, "stopped": True}
+    await asyncio.gather(first, return_exceptions=True)
+    await until(lambda: len(calls) == 2 and not rig.service._drains)
+    assert "Request B" in calls[1]["user"]
 
 
 async def test_send_now_goes_ahead_of_the_messages_queued_before_it(make_rig, monkeypatch, tmp_path):

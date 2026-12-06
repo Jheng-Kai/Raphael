@@ -124,6 +124,17 @@ def test_a_computer_notice_does_not_count_as_a_delivered_click(status):
     assert check.finishing() is None
 
 
+def test_a_member_whose_check_finds_the_owner_using_the_screen_finishes_by_saying_it_waits():
+    from raphael_core.worker.computer_verification import ComputerVerification
+    check = ComputerVerification()
+    check.after("computer__browser_navigate", {"url": "https://example.com"}, True)
+    check.after("computer__get_browser_state", {}, True, "waiting_for_owner")
+    check.after("computer__browser_tabs", {}, True, "waiting_for_owner")
+    assert check.finishing() is None
+    check.after("computer__browser_click", {}, True)
+    assert check.finishing() is not None
+
+
 @pytest.mark.parametrize("arguments,checked", [
     ({"expect": [{"window": {"exists": True}}]}, True),
     ({"predicates": [{"exists": True}]}, True),

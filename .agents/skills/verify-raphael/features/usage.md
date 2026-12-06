@@ -105,11 +105,13 @@ Whoever reads it (a CLI turn, a background task or this page), the core tells ea
 window and reset time once, `quota.warning` → `MainEvent::QuotaWarning`, and keeps what it told
 in the `quota_warned` setting: a restart says nothing again, the next window after a reset is
 told again. The open conversation says it above its composer, in the line where a spent window
-shows (`quota-chips`, words from `quota-warning.ts`), as Claude shows its usage warning, with no
-toast: the subscription, the window, what is left and when it resets, as a time within a day and
-with its date beyond. It stays until that window resets or a spent window of the same subscription
-takes its place; a newer word for the same window replaces it.
-A spent window keeps its own line, a subscription blocked by another window says nothing more,
+shows (`quota-chips`, words from `quota-warning.ts`), with no toast: the subscription, the window,
+what is left and when it resets, as a time within a day and with its date beyond. It is said once
+and goes after a notice's reading time (`infoMs` in `ui.ts`, at most 8 s), counted from the first
+moment the conversation is in front and the window has focus (a word that came while the owner was
+away waits for them); a reset or a spent window of the same subscription ends it sooner, and a newer
+word for the same window replaces it and starts its time again.
+A spent window keeps its own line until it resets, a subscription blocked by another window says nothing more,
 and no model, member or setting moves.
 
 ## How to get to it (user POV)

@@ -60,6 +60,21 @@ def rig(conn, shell, make_run):
     return Rig(conn, shell, make_run)
 
 
+async def test_a_card_that_needs_the_owner_tells_them_and_waits_with_them_until_it_ends(rig):
+    from types import SimpleNamespace
+    told = []
+    rig.cards.needs_owner = told.append
+    waiting = asyncio.create_task(rig.cards.wait_for_browser(
+        turn_id=rig.turn, member_id=4, conversation_id=7, language="zh-TW", reason="sign_in",
+        tab=SimpleNamespace(closed=asyncio.Event())))
+    await asyncio.sleep(0)
+    card, = rig.cards.cards_of(rig.turn)
+    assert told == [4] and rig.cards.store.waiting() == [(4, card.id, 7)]
+    assert (await rig.done(card))["done"]
+    await waiting
+    assert told == [4] and rig.cards.store.waiting() == []
+
+
 @pytest.mark.parametrize("finish", ["done", "stop"])
 async def test_browser_handback_keeps_the_same_tab_and_only_resolves_once(rig, finish):
     from raphael_core.computer.host_browser import BrowserError

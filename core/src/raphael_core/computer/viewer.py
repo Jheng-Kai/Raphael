@@ -8,7 +8,7 @@ import secrets
 import shutil
 import stat
 import time
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from weakref import WeakValueDictionary
@@ -27,6 +27,7 @@ from .host_view_script import SCRIPT as HOST_VIEW
 from .viewer_input import FRAME_PRESENTATION
 from ..paths import local_storage_root
 
+logger = logging.getLogger(__name__)
 LEASE_SECONDS = 15
 DRIVER_CALL_S = 3
 TAKE_WAIT_S = 10
@@ -537,6 +538,9 @@ class DesktopViewer:
                 or state.get("transport") == "host" and state["state"] == "absent"
                 or params.get("observed_target") not in (None, state.get("target"))):
             return
+        if problem == "show the screen":
+            logger.info("Viewer could not show the screen: transport=%s state=%s peers=%d", state.get("transport"),
+                        state.get("state"), len(self.host_peers))
         await self.note_problem(params.get("member_id", 0), params.get("conversation_id"), state["transport"], problem)
 
     async def note_problem(self, member, conversation, transport, problem):
@@ -1110,19 +1114,24 @@ class DesktopViewer:
     async def _register_peer(self, token, revision, identifier):
         session = self.sessions.get(token)
         if not session or session.revision != revision or session.expires <= self.vm.clock():
+            logger.info("Viewer refused a stream: %s", "no session" if not session else
+                        "revision changed" if session.revision != revision else "lease expired")
             return False
         try:
             await self.check_session_target(token, session)
-        except Exception:
+        except Exception as error:
+            logger.info("Viewer refused a stream: target check failed (%s)", type(error).__name__)
             return False
         if session.host_tab is not None:
             cast = self.host_selected(session).cast
             try:
                 async with asyncio.timeout(4):
                     queue = await cast.watch()
-            except (ValueError, OSError, TimeoutError):
+            except (ValueError, OSError, TimeoutError) as error:
+                logger.info("Viewer refused a stream: Chrome screencast did not start (%s)", type(error).__name__)
                 return False
             if self.sessions.get(token) is not session or session.expires <= self.vm.clock() or not self.host_current(session):
+                logger.info("Viewer refused a stream: the tab or session changed while it started")
                 await cast.unwatch(queue)
                 return False
             self.host_peers[identifier] = (token, session, cast, queue)
@@ -1135,15 +1144,17 @@ class DesktopViewer:
             token, session, cast, queue = peer
             changed = browser.changed
             if self.sessions.get(token) is not session or not self.host_current(session):
+                logger.info("Viewer stream ended: the session or its tab changed")
                 return None
             tab = self.host_selected(session)
             if cast is not tab.cast:
                 try:
                     async with asyncio.timeout(4):
                         next_queue = await tab.cast.watch()
-                except (ValueError, OSError, TimeoutError):
+                except (ValueError, OSError, TimeoutError) as error:
                     if self.host_selected(session) is not tab:
                         continue
+                    logger.info("Viewer stream ended: the new tab's screencast did not start (%s)", type(error).__name__)
                     return None
                 if self.host_peers.get(identifier) is not peer:
                     await tab.cast.unwatch(next_queue)
@@ -1331,7 +1342,7 @@ class DesktopViewer:
             return False
         if session.preview:
             return False
-        async with browser.action_lock(tab):
+        async with nullcontext() if action == "close" else browser.action_lock(tab):
             owned = self.host_input_allowed(token, session)
             handback = browser.handback.get(tab.member)
             if (not self.host_current(session)

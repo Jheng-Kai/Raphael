@@ -921,6 +921,16 @@ def test_the_helper_does_not_pass_on_growth_that_only_follows_its_frame():
     assert _HELPER.index("framed = innerHeight;") < _HELPER.index("post('height', {height})")
 
 
+def test_the_helper_speaks_once_the_body_is_there_though_a_script_from_elsewhere_holds_the_rest():
+    from raphael_core.agent.pages import _HELPER
+    measuring = _HELPER[_HELPER.index("const measure = () => {"):]
+    assert "post('height', {height})" in measuring and "DOMContentLoaded" not in measuring
+    assert "if (!box.height && document.readyState === 'loading') return;" in measuring
+    assert "if (document.body) measure();" in measuring
+    assert ("else new MutationObserver((_, watch) => { if (!document.body) return; watch.disconnect(); measure(); })"
+            ".observe(document.documentElement, {childList: true});") in measuring
+
+
 def test_the_window_paints_no_background_of_its_own_on_a_page():
     from raphael_core.agent.pages import document, page_file
     page = {"title": "t", "html": "<h1>x</h1>", "source": "html", "network": {}}
