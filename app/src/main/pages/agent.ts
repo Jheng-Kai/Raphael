@@ -620,6 +620,7 @@ export function createAgent(app: AppContext, places?: {
   const attachmentMedia = createAttachmentMedia(el, id => api.core("attachments.get", { id }));
   const previews = createLinkPreviews(scroller, url => api.core<LinkPreview | null>("links.preview", { url }));
   const regenerating = new Set<number>();
+  let unfinishedError: { id: number; text: string } | null = null;
   const signin = createCliSignin({
     phases: state.signin,
     redraw: () => { drawQuotas(); if (visible) render(); },
@@ -745,11 +746,13 @@ export function createAgent(app: AppContext, places?: {
   const isEmpty = (): boolean =>
     !turns.some(visibleTurn) && !outgoing.some(belongs) && !hearingBelongs();
 
-  const latestAnsweredId = (): number => turns.filter(turn => turn.question.trim() && sourceOf(turn) !== "routine" && sourceOf(turn) !== "member" && turn.route !== "exchange" && !delegatedTurn(turn) && (turn.text.trim() || turn.messages?.some(m => m.kind === "reply"))).reduce((id, turn) => Math.max(id, turn.id), 0);
+  const latestAnsweredId = (): number => turns.filter(turn => (turn.question.trim() || sourceOf(turn) === "continuation") && sourceOf(turn) !== "routine" && sourceOf(turn) !== "member" && turn.route !== "exchange" && !delegatedTurn(turn) && (turn.text.trim() || turn.messages?.some(m => m.kind === "reply"))).reduce((id, turn) => Math.max(id, turn.id), 0);
   const look = (): TurnLook => {
     const latest = latestAnsweredId();
     const busy = pacing.active || regenerating.size > 0 || outgoing.some(belongs) || own().some(turn => turn.status === "running" || isLive(turn.task));
-    const shared = { regenerateTurnId: busy ? undefined : latest, revealing: (id: number) => pacing.waiting(id), waitingForOwner: desktop.waitingForOwner, memberName: members.nameOf, memberFace: (id: number, size = 18) => members.faceOf(id, size), mentions: members.mentionTargets(),
+    const last = turns.reduce<AgentTurn | undefined>((tail, turn) => !tail || turn.id > tail.id ? turn : tail, undefined);
+    const unfinishedTurnId = last?.unfinished_cause && !regenerating.has(last.id) && !outgoing.some(belongs) ? last.id : undefined;
+    const shared = { unfinishedTurnId, unfinishedError: unfinishedError && unfinishedError.id === unfinishedTurnId ? unfinishedError.text : undefined, regenerateTurnId: busy ? undefined : latest, revealing: (id: number) => pacing.waiting(id), waitingForOwner: desktop.waitingForOwner, memberName: members.nameOf, memberFace: (id: number, size = 18) => members.faceOf(id, size), mentions: members.mentionTargets(),
       skills: new Map(slashMenu.skills().filter(skill => skill.enabled).map(skill => [(skill.slash_name ?? skill.name).toLowerCase(), skill.id])),
       answerable: (cardId: string) => question?.id === cardId && !answering };
     if (inRaphael()) return { ...shared, face: moving => faceHTML(members.member(), 26, { moving }), liveFace: () => faceHTML(members.member(), 28, { moving: true }), activityLabel: members.member().activity_label };
@@ -1038,7 +1041,7 @@ export function createAgent(app: AppContext, places?: {
           return renderedTurns.line(item.key, shown === turn ? historyRevisions.get(turn) ?? turn : shown, [presentationVersion, getLocale(), shape.mentions, turnLook.query ?? "", details.has(turn.id),
             state.open.get(turn.id), state.thinkingOpen.get(turn.id), expanded, task !== undefined && state.stopping.has(task), task !== undefined && state.rerunning.has(task),
             state.workStartedAt.get(turn.id), state.signin.get(turn.id), view.messages?.length, pacing.waiting(turn.id), desktop.waitingForOwner(turn.id),
-            turnLook.presenceTurnId === turn.id, fileLinks(turn, state.files), live ? shape.activityLabel : "", live ? members.member().activity ?? "" : "", turn.permissions?.some(card => shape.answerable?.(card.id)), turn.id === latestFailedTurnId, turn.id === signinTurnId,
+            turnLook.presenceTurnId === turn.id, fileLinks(turn, state.files), live ? shape.activityLabel : "", live ? members.member().activity ?? "" : "", turn.permissions?.some(card => shape.answerable?.(card.id)), turn.id === latestFailedTurnId, turn.id === signinTurnId, turn.id === shape.unfinishedTurnId, turn.id === shape.unfinishedTurnId && shape.unfinishedError,
             item.together?.map(earlier => `${earlier.id}:${earlier.status}:${earlier.messages?.length ?? 0}`).join(",") ?? "",
             editing, shown.version ?? 0, nextStep,
             item.part ? `${item.part.from ?? ""}-${item.part.until ?? ""}-${item.part.owner ?? ""}` : "", tailPresence],
@@ -2133,6 +2136,23 @@ export function createAgent(app: AppContext, places?: {
     } } : undefined);
   }
 
+  async function continueTurn(id: number): Promise<void> {
+    if (regenerating.has(id)) return;
+    const member = memberId(), conversation = conversationId();
+    unfinishedError = null;
+    regenerating.add(id);
+    render(true);
+    try {
+      await api.agentAskText("", [], member, { requestId: crypto.randomUUID(), resumeTurnId: id, ...destinationOf(member, conversation) });
+    } catch (error) {
+      unfinishedError = { id, text: describeError(error) };
+    } finally {
+      if (visible && memberId() === member && conversationId() === conversation) await load(false);
+      regenerating.delete(id);
+      if (visible) render();
+    }
+  }
+
   async function regenerate(control: HTMLElement): Promise<void> {
     const source = messageSource(control);
     const latest = look().regenerateTurnId;
@@ -2141,6 +2161,10 @@ export function createAgent(app: AppContext, places?: {
   }
 
   async function regenerateTurn(turn: AgentTurn): Promise<void> {
+    if (sourceOf(turn) === "continuation" && turn.status === "error") {
+      if (look().regenerateTurnId === turn.id) await continueTurn(turn.id);
+      return;
+    }
     const member = memberId();
     if (turn.route === "greeting") {
       if (turn.status !== "error") return;
@@ -2690,6 +2714,11 @@ export function createAgent(app: AppContext, places?: {
       case "copy-code": {
         const code = act.closest(".message-code")?.querySelector("code")?.textContent;
         if (code !== undefined && code !== null) void copyButton(act, code).catch(err => toaster.info(describeError(err)));
+        break;
+      }
+      case "continue-turn": {
+        const id = Number(act.closest<HTMLElement>(".tn[data-id]")?.dataset.id);
+        if (look().unfinishedTurnId === id) void continueTurn(id);
         break;
       }
       case "regenerate":

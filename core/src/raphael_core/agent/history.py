@@ -14,6 +14,7 @@ from ..protocol import RpcError
 from ..memory.terms import QueryWord, fts_quote, index_terms, query_words
 from .steps import Step, reason_of, work_summary
 from .failure import public_failure
+from .interruption import CLOSED, CONTINUATION
 from .quotes import quote_from_wire
 from .conversations import Conversations
 from .public_events import event_text
@@ -50,6 +51,7 @@ class Turn:
     source_turn_id: int | None = None
     work: str = ""
     stopped: str = ""
+    closed: bool = False
     reactions: dict = field(default_factory=dict)
     card_outcomes: list[str] = field(default_factory=list)
     failure: dict | None = None
@@ -129,6 +131,8 @@ def _attachments(saved: str | None) -> list[dict[str, str | int]] | None:
 
 
 def _failure_json(value, status):
+    if status == "expired" and value == {"unfinished": "closed"}:
+        return CLOSED
     failure = public_failure(value) if status == "error" else None
     return json.dumps(failure) if failure else None
 
@@ -137,6 +141,7 @@ def _to_turn(row: sqlite3.Row) -> Turn:
     data = dict(row)
     if "admitted" in data:
         data["admitted"] = bool(data["admitted"])
+    data["closed"] = data["status"] == "expired" and data.get("failure") == CLOSED
     data["attachments"] = _attachments(data.get("attachments"))
     try:
         data["failure"] = public_failure(json.loads(data["failure"])) if data.get("failure") and data["status"] == "error" else None
@@ -420,6 +425,8 @@ class AgentHistory:
         asked = self.asked_from(turn.id for turn in turns if turn.id is not None)
         added, joined = self._steered_words(turn.id for turn in turns if turn.id is not None)
         for turn in turns:
+            if turn.source == CONTINUATION:
+                turn.question = ""
             turn.card_outcomes = outcomes.get(turn.id, [])
             turn.reactions = private_reactions(self._conn, turn.id)
             turn.messages = [event_text(m["text"]) if m["kind"] == "event" else m["text"] for m in saved.get(turn.id, []) if not (m["kind"] == "event" and is_action(m["text"]))]
@@ -903,8 +910,8 @@ class AgentHistory:
     def expire_pending(self) -> int:
         with self._conn:
             cursor = self._conn.execute(
-                "UPDATE agent_turns SET status = 'expired' WHERE status IN ('confirm', 'running')"
+                "UPDATE agent_turns SET status = 'expired', failure=? WHERE status IN ('confirm', 'running')"
                 " AND NOT EXISTS (SELECT 1 FROM worker_tasks w WHERE w.state IN ('queued', 'running', 'waiting')"
-                " AND (w.turn_id = agent_turns.id OR agent_turns.session_id = 'handoff:' || w.turn_id))"
+                " AND (w.turn_id = agent_turns.id OR agent_turns.session_id = 'handoff:' || w.turn_id))", (CLOSED,),
             )
         return cursor.rowcount

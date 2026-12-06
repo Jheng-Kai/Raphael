@@ -44,8 +44,9 @@ from .compact import summarize_session
 from .context import context_tokens, fresh_user, line_hashes, resumed_user, should_compact
 from .process import secure_directory
 from .native_diagnostics import capture as native_capture
+from ..interruption import RESUME_NOTE
 from . import records
-from ...failures import Failure, KINDS, TRANSIENT, RETRY_WAITS, PATIENT_WAITS, classify, failed_kind, failure_ledger, tool_failure
+from ...failures import Failure, KINDS, TRANSIENT, RETRY_WAITS, PATIENT_WAITS, classify, failed_kind, failure_ledger, short_rate_wait, tool_failure
 from ...retry_utils import MODEL_SILENCE_S, Outage
 
 logger = logging.getLogger(__name__)
@@ -246,7 +247,7 @@ class CliLoop:
                  system, user, tools, progress, thinking, event, execute, expire=None,
                  conversation_id=None, quota=None, attachments=(), wait_timeout_s=None, resume_session=True,
                  rate_limit_waits=None, structured=None, alive=lambda waiting=0.0: None, skills=(), no_tools=False, reply=None, only=(),
-                 owner_text=None, resume_user=None, context_sections=None, context_turns=(), context_summary="",
+                 owner_text=None, resume_user=None, interrupted_turn=None, interrupted_model=None, context_sections=None, context_turns=(), context_summary="",
                  context_summary_through=0, context_owner_words=(), turn_id=None, tool_conversation=(), steps=(),
                  acted=None, stall_s=None, tool_s=None, updates=None, owner_language=None, skill_notice=None,
                  escalate_repetition=True, refold=None, single_attempt=False):
@@ -288,13 +289,19 @@ class CliLoop:
         self.acknowledge_owner_resume = None
         self.owner_text = user if owner_text is None else owner_text
         self._continuation_steers = [message["content"] for message in tool_conversation if "owner_ticket" in message]
-        if tool_conversation:
-            user += PREVIOUS_CONVERSATION + json.dumps(provider_messages(tool_conversation), ensure_ascii=False)
+        history = PREVIOUS_CONVERSATION + json.dumps(provider_messages(tool_conversation), ensure_ascii=False) if tool_conversation else ""
+        user += history
+        if interrupted_turn and tool_conversation:
+            user += "\n\n" + RESUME_NOTE
+            resume_user = (resume_user or self.owner_text) + history + "\n\n" + RESUME_NOTE
         self.steps = [*map(dict, steps), *recorded_steps(tool_conversation)]
         self.user = user
         self._original_user = user
         self.attachments = attachments
         self.resume_user = resume_user
+        self.interrupted_turn = interrupted_turn
+        self.interrupted_model = interrupted_model
+        self.interrupted_history = bool(tool_conversation)
         self.context_sections = context_sections or {}
         self.context_turns, self.context_summary, self.turn_id = context_turns, context_summary, turn_id
         self.context_summary_through = context_summary_through
@@ -887,14 +894,6 @@ class CliLoop:
             self._queue.put_nowait(Outcome('stopped', kind='handoff'))
         return self._handoff_pending
 
-    def _rate_limit_wait(self, name, seconds):
-        seconds = f"{round(seconds):g}"
-        if str(self.language).startswith("ja"):
-            return f"{name} はレート制限中です。{seconds} 秒後に再試行します。"
-        if self.language != "zh-TW":
-            return f"{name} is rate-limited; retrying in {seconds} s."
-        return f"{name} 暫時限流，{seconds} 秒後重試。"
-
     async def _work(self):
         with records.at_work(self.member_id):
             await self._run()
@@ -926,12 +925,17 @@ class CliLoop:
                 self._project = None if self.single_attempt else getattr(self.brains, "work_folder", lambda member: None)(self.member_id)
                 async with RaphaelMcp(self._mcp_tools, self._tool) as server:
                     self._session = self.sessions.get(self.member_id, self.model, self.conversation_id) if self.resume_session and self._session_current() else None
+                    if self.interrupted_model and self.interrupted_model != self.model:
+                        self._session = None
                     if self.context_sections:
                         self.user += "\n\n" + "\n\n".join(self.context_sections.values())
                     if self._session and self.resume_user is not None:
                         self._context_state = self.sessions.get_context(self.member_id, self.model, self._session, self.conversation_id) or {}
                         self._context_window = self._context_state.get("window")
-                        if not self._context_state:
+                        if self.interrupted_turn and (self._context_state.get("turn") == self.interrupted_turn
+                                                      or self.interrupted_history):
+                            self.user = RESUME_NOTE
+                        elif not self._context_state:
                             self._forget_session()
                             self._session = None
                         else:
@@ -1023,7 +1027,7 @@ class CliLoop:
                             self.progress((self.failure_reason or Failure(failure, failure)).waiting(NAMES[name], self.language, wait))
                         elif not told:
                             told = True
-                            self.progress(self._rate_limit_wait(NAMES[name], wait) if failure == "rate_limit" else
+                            self.progress(short_rate_wait(NAMES[name], self.language, wait) if failure == "rate_limit" else
                                           (self.failure_reason or Failure(failure, failure)).waiting(NAMES[name], self.language, wait))
                         self.alive(wait)
                         await asyncio.sleep(wait)
@@ -1273,6 +1277,8 @@ class CliLoop:
                     self._thought = (self._thought + event.text)[-240:]
                 elif event.kind in ("tool_start", "permission"):
                     self._release_held(answer=False)
+                    if not self._worked and self.turn_id:
+                        self._save_context()
                     self._worked = True
                     if event.kind == "tool_start":
                         steps.start(event.data)

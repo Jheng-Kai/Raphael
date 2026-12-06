@@ -945,8 +945,14 @@ R-UI-101 supersedes the older centred routine/event and thirty-minute separator
 contracts in R-UI-42/75/76/79. Each private calendar day has one date-only heading,
 including pending turns. Message clocks stay in each hover action row. Routine runs
 have a muted, clickable routine name inside their first reply, including a failure
-without an ordinary reply. Terminal failures have one error sentence; the existing
-rerun action sits beside reply/copy, visible for the latest failed turn and on hover
+without an ordinary reply. An unfinished conversation turn follows R-RESUME-01 through
+R-RESUME-04. Only the last turn shows a card explaining that Raphael closed, the model
+connection broke, or the model service returned an error. Try again continues from the
+saved replies and tool results. Sending a new message or starting the continuation
+removes the card. A manual stop stays quiet, and sign-in and usage failures keep their
+own actions. Check the card, its single button, the retained reply and sending another
+message in `app/src/main/pages/agent-page.test.ts`. Other terminal failures keep the
+rerun action beside reply/copy, visible for the latest failed turn and on hover
 for older failures. The core no longer emits the same terminal CLI sentence as an
 event. Historical matching events are omitted from the rendered projection.
 
