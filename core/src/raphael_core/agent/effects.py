@@ -200,7 +200,7 @@ class EffectReceipts:
         chain = (
             "WITH RECURSIVE replay_turns(id) AS (VALUES (?) UNION "
             "SELECT t.source_turn_id FROM agent_turns t JOIN replay_turns r ON t.id=r.id "
-            "WHERE t.source=? AND t.source_turn_id IS NOT NULL) "
+            "WHERE t.source IN (?, 'continuation') AND t.source_turn_id IS NOT NULL) "
         )
         matches = "e.turn_id IN (SELECT id FROM replay_turns) AND e.task_id IS NULL AND e.tool=? AND e.digest=? "
         arguments = (origin_turn_id, resume_source, effect.tool, effect.digest)

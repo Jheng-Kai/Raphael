@@ -251,6 +251,7 @@ export interface MediaPayload {
 }
 
 export interface AgentTurn {
+  unfinished_cause?: "closed" | "connection" | "service";
   admitted?: boolean;
   failure?: { kind: string; provider: string; resets_at: number | null; cause?: "expired" | "signed_out" | "not_installed" } | null;
   reactions?: Record<string, string[]>;

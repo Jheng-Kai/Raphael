@@ -1,3 +1,4 @@
+import { cardHTML } from "./card";
 import { replySpeechEnabled } from "./reply-speech";
 import { missingHTML, missingRepairHTML, missingText, type Missing } from "./missing";
 import { fileKind, sentFileHTML } from "./attachments";
@@ -116,6 +117,12 @@ const REASONS: Record<string, MessageKey> = {
   error: "agent.reason.error",
 };
 export const RERUNNABLE: ReadonlySet<string> = new Set(["interrupted", "cancelled", "limit", "failed"]);
+const UNFINISHED_CAUSES = {
+  closed: "agent.unfinished.closed",
+  connection: "agent.unfinished.connection",
+  service: "agent.unfinished.service",
+} as const satisfies Record<NonNullable<AgentTurn["unfinished_cause"]>, MessageKey>;
+
 const TASK_ENDS: Record<string, MessageKey> = {
   limit: "agent.taskLimit",
   failed: "agent.taskFailed",
@@ -509,6 +516,8 @@ export interface TurnLook {
   waitingForOwner?: (turnId: number) => boolean;
   regenerateTurnId?: number;
   latestFailedTurnId?: number;
+  unfinishedTurnId?: number;
+  unfinishedError?: string;
   signinTurnId?: number;
   face: (loop: boolean) => string;
   liveFace?: () => string;
@@ -579,7 +588,7 @@ function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: numb
   text = composioText(text, composioAction(turn));
   const expanded = state.expandedMessages.has(`${turn.id}:${key}`);
   const earlier = earlierVersion(turn);
-  const retry = reply && last && !earlier ? rerunActionHTML(turn, state, regenerate) : "";
+  const retry = reply && last && !earlier && !turn.unfinished_cause ? rerunActionHTML(turn, state, regenerate) : "";
   const copy = action("copy", t("chat.copy"), "copy-message");
   const actions = messageActionsHTML(time, regenerate, undefined, reply && !earlier,
     reply ? (text.trim() && turn.status !== "running" ? readAloudActionHTML() : "") + retry : "");
@@ -889,7 +898,7 @@ function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, 
     const cards = asked(message.seq);
     if (message.kind === "event") return cards + (inline.get(message.seq) ?? "");
     const text = message.kind === "reply" ? said.get(message.seq) ?? "" : message.text.trim();
-    if (!text) return cards;
+    if (!text || (turn.unfinished_cause && turn.status === "error" && message.seq === lastReply && text === turn.text.trim())) return cards;
     if (message.kind === "media") {
       if (replySpeaks(turn) && mediaMissing(text)) return cards;
       const artifact = artifactHTML(text, message.seq, false, { actions: messageActionsHTML(message.at_ms, false, undefined, !earlierVersion(turn)), reactions: turn.reactions?.[String(message.seq)] });
@@ -999,7 +1008,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const resumed = sourceOf(turn) === "connector";
   const handed = exchangeTurn(turn);
   const said = turn.question.trim() !== "" && !routine && !resumed && !handed && !delegatedTurn(turn) && !turn.setup;
-  const asked = said || (turn.attachments?.length ?? 0) > 0;
+  const asked = sourceOf(turn) !== "continuation" && (said || (turn.attachments?.length ?? 0) > 0);
   const waitingForOwner = look.waitingForOwner?.(turn.id) ?? false;
   const live = !waitingForOwner && !waitsAtCard(turn) && turn.task?.state !== "waiting" && (turn.status === "running" || isLive(turn.task));
   const revealing = look.revealing?.(turn.id) ?? false;
@@ -1011,8 +1020,11 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     return `<li class="tn" data-id="${id}" data-status="${esc(turn.status)}"${live ? ' data-live="true"' : ""}>` + receivedLineHTML(turn, look) +
       (cards ? `<div class="ra"><div class="ra-body">${cards}</div></div>` : "") + `</li>`;
   }
-  const regenerate = !live && (said || turn.route === "greeting") && turn.id === look.regenerateTurnId;
-  const textAnswer = turn.status === "confirm" || settledDraft || turn.route === "draft" || !turn.text.trim() || cardAsks(turn, turn.text)
+  const regenerate = !turn.unfinished_cause && !live && (said || turn.route === "greeting" || sourceOf(turn) === "continuation" && turn.status === "error") && turn.id === look.regenerateTurnId;
+  const unfinished = turn.unfinished_cause && turn.id === look.unfinishedTurnId && !earlierVersion(turn)
+    ? cardHTML({ title: t(UNFINISHED_CAUSES[turn.unfinished_cause]), status: "failed", hideStatus: true, close: "", body: look.unfinishedError,
+        actions: btn(esc(t("cards.retry")), "sm pri", ' data-act="continue-turn"') }) : "";
+  const textAnswer = turn.unfinished_cause || turn.status === "confirm" || settledDraft || turn.route === "draft" || !turn.text.trim() || cardAsks(turn, turn.text)
     ? "" : messageBlockHTML(turn, "reply", turn.text, turn.created_at_ms, query, state, true, regenerate, true, true, turn.id === look.signinTurnId);
   const name = turn.member_id ? look.memberName?.(turn.member_id) : raphaelName();
   const part = look.part, first = part?.from === undefined && part?.owner !== "answer", ends = part?.until === undefined;
@@ -1055,7 +1067,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     connectorCardsHTML(turn) + mcpProposalsHTML(turn) + secretCardsHTML(turn, secretCancel) + chatCardsHTML(turn) + computerCardsHTML(turn) +
     `<div data-desktop-slot="${id}"></div>` +
     permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(turn, look) + pageCardsHTML(turn) +
-    ownerQuestionsHTML(turn, false) +
+    ownerQuestionsHTML(turn, false) + unfinished +
     (turn.status === "confirm" ? `<div class="turn-question" data-question-turn="${id}"></div>` : "") +
     (want && !look.deferPresence && (look.presenceTurnId === undefined || look.presenceTurnId === turn.id) ? livePresenceHTML(look, latestProgress(turn), want === "words") : "") +
     `</div></div>`) +
