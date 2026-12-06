@@ -620,10 +620,6 @@ class VmTools:
         back = [SUGGEST_THIS_PC] if self.host_computer is not None and self.suggestions else []
         return [*offered, *(self.tools[key] for key in self.catalogs.get(target.key, []) if self.routes[key] == target), *back]
 
-    @property
-    def enforces_computer_choice(self):
-        return self.vm.enabled and self.host_computer is not None
-
     def computer_mode(self, member):
         if member == 0 and self.vm.settings is not None:
             return self.vm.settings.get("raphael_computer_mode")

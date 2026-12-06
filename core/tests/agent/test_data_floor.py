@@ -242,12 +242,52 @@ def test_a_member_reads_the_files_the_owner_attached_in_its_conversation(floor, 
     f"Get-Content '{_ATTACHED}' > 'D:/copy.html'",
     f"Remove-Item '{_ATTACHED}'",
     f"rm '{_ATTACHED}'",
-    f"python -c \"open(r'{_ATTACHED}', 'w').write('x')\"",
     f"[IO.File]::WriteAllText('{_ATTACHED}', 'x')",
 ])
 def test_an_attachment_is_still_not_written_by_a_command(floor, command):
     assert floor.access("local__local_exec", {"command": command}) == "write"
     assert floor.access("write_file", {"path": _ATTACHED, "content": "x"}) == "write"
+
+
+def test_a_folder_cut_at_a_space_is_no_hit_when_the_quoted_path_is_judged_whole(floor):
+    library = r"C:\Users\Owner\AppData\Local\Raphael Dev\shared\skills\deck\build.py"
+    assert floor.access("local__local_exec", {"command": f'python "{library}"'}) is None
+    assert floor.access("local__local_exec", {"command": f'Remove-Item "{_LOCAL}"; Write-Output "{library}"'}) == "write"
+    assert floor.access("local__local_exec", {"command": f"python -c \"import os; os.remove(r'{_LOCAL}\\shared\\USER.md')\""}) == "write"
+
+
+@pytest.mark.parametrize("command", [
+    f"python D:\\tools\\fill.py '{_ATTACHED}'",
+    f"python -c \"print(open(r'{_ATTACHED}', encoding='utf-8').read()[:200])\"",
+    f"node D:\\tools\\read.js \"{_ATTACHED}\"",
+])
+def test_a_program_given_an_attachment_goes_through_the_usual_approval(floor, command):
+    assert floor.access("local__local_exec", {"command": command}) is None
+
+
+_LOCAL = r"C:\Users\Owner\AppData\Local\Raphael"
+
+
+@pytest.mark.parametrize("path", [
+    _LOCAL + r"\shared\skills", _LOCAL + r"\shared\skills\fill-pdf\scripts\fill.py",
+    _LOCAL + r"\bots\3\skills\notes\SKILL.md", r"C:\Users\Owner\AppData\Local\Raphael Dev\shared\skills\deck\build.py",
+])
+def test_the_skill_library_is_the_members_own_material(floor, path):
+    assert floor.access("local__local_exec", {"command": f'python "{path}"'}) is None
+    assert floor.access("local__local_exec", {"command": f'Get-Content "{path}"'}) is None
+    assert floor.access("read_file", {"path": path}) is None
+    assert floor.access("grep", {"pattern": "def main", "path": path}) is None
+    assert floor.access("write_file", {"path": path, "content": "x"}) is None
+
+
+@pytest.mark.parametrize("path", [
+    _LOCAL + r"\shared\USER.md", _LOCAL + r"\bots\3\MEMORY.md", _LOCAL + r"\bots\3\skills-old\a.md",
+    _LOCAL + r"\shared\skills\..\USER.md", _LOCAL + r"\shared\skills\deck\.raphael-commands\build.md",
+    _LOCAL + r"\shared\skills\deck\raphael.db", _LOCAL + r"\browser\Default\Cookies", _LOCAL,
+])
+def test_the_rest_of_the_data_folder_stays_protected_beside_the_skill_library(floor, path):
+    assert floor.access("local__local_exec", {"command": f'python "{path}"'}) == "write"
+    assert floor.access("read_file", {"path": path}) == "read"
 
 
 @pytest.mark.parametrize("path", [

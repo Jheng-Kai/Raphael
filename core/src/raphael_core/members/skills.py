@@ -45,6 +45,8 @@ def slash_skills(skills, commands):
 
 
 NEW_SKILL_CAP = 1
+SKILL_FOLDER = ("A skill with scripts or other files is a folder in your work folder at skill-sources/<name>, imported with "
+                "member_manage's member_library_import.")
 NEW_SKILL_WINDOW = timedelta(hours=24)
 
 
@@ -139,9 +141,9 @@ class GrowingSkills:
             raise HomeError("at most eight references are allowed")
         for name, content in references.items():
             if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}\.(?:md|txt|json)", name):
-                raise HomeError("invalid reference name")
+                raise HomeError("invalid reference name: a .md, .txt or .json file name with no folder. " + SKILL_FOLDER)
             if not isinstance(content, str) or "\x00" in content or len(content.encode("utf-8")) > 8000:
-                raise HomeError("reference must be bounded UTF-8 text")
+                raise HomeError("a reference is UTF-8 text of at most 8000 bytes. " + SKILL_FOLDER)
         from .capabilities import MAX_SKILL_BYTES, skill_metadata
         from ..bots.homes import redact_secrets
         if len(text.encode("utf-8")) > MAX_SKILL_BYTES or "\x00" in text:

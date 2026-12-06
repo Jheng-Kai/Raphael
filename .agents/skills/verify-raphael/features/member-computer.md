@@ -15,8 +15,8 @@ a shell, installation, a desktop app or a long-running process, the member says
 why and offers a virtual machine once. The card's full-width action switches the
 member and continues the original request. When Docker is missing, the action
 asks Raphael for setup in its conversation. The decision stays with the owner.
-Background work reports that it needs a VM and stops. Task installs use the VM.
-Local commands keep their existing approval flow for other owner-PC work.
+Background work reports that it needs a VM and stops. An install on this computer is a
+local command like any other and keeps the same approval flow (R-COMP-CHOICE-05).
 
 Raphael runs Google Chrome with one shared profile in the machine-local data folder.
 On Windows Chrome is headed and lives on a separate desktop with no Explorer taskbar and
