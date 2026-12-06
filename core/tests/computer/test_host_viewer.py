@@ -341,6 +341,31 @@ async def test_idle_screencast_starts_and_restarts_with_a_screenshot(tmp_path):
         await browser.aclose()
 
 
+async def test_a_still_page_shows_its_picture_when_chrome_is_slow_to_take_it(tmp_path):
+    viewer, browser = host_viewer(tmp_path)
+    cdp = browser.cdp = Cdp(browser)
+    cdp.frame = lambda _session: None
+    answer = cdp.call
+
+    async def slow(method, params=None, *, session=None):
+        if method == "Page.captureScreenshot":
+            await asyncio.sleep(1.5)
+        return await answer(method, params, session=session)
+    cdp.call = slow
+    tab = fake_tab(browser, 1, 10)
+    tab.viewport = (1280, 900)
+    try:
+        opened = await viewer.open({"member_id": 1, "conversation_id": 10})
+        base = opened["url"].removesuffix("host.html")
+        async with httpx.AsyncClient(trust_env=False, timeout=5) as client:
+            async with host_frames(client, base) as lines:
+                async with asyncio.timeout(3):
+                    await frame_for(lines, tab, (1280, 900))
+    finally:
+        await viewer.aclose()
+        await browser.aclose()
+
+
 async def test_the_owner_answers_a_dialog_in_the_view_only_while_holding_the_tab(tmp_path):
     viewer, browser = host_viewer(tmp_path)
     cdp = browser.cdp = Cdp(browser)
