@@ -12,12 +12,29 @@ const PAGED = ["after_id", "before_id", "around_id", "turn_ids"];
 
 type Owner = Pick<BrainSettings, "owner_name" | "owner_photo">;
 
+const VERSIONED = /^raphael\.startup\.\d[^ ]*?\.(?=(?:members\.list|rooms\.list|conversations\.list|agent\.history\.list) )/;
+
 let live = false;
 let swept = false;
+let adopted = false;
 
 export const coreAnswered = (): void => { live = true; };
 export const startupSnapshotsServed = (): boolean => !live;
-export const resetStartupSnapshots = (): void => { live = false; swept = false; };
+export const resetStartupSnapshots = (): void => { live = false; swept = false; adopted = false; };
+
+function adoptVersioned(store: Storage): void {
+  if (adopted) return;
+  adopted = true;
+  if (store.getItem(INDEX) !== null) return;
+  const moved: Array<[string, string]> = [];
+  for (let i = 0; i < store.length; i++) {
+    const key = store.key(i);
+    const text = key && VERSIONED.test(key) ? store.getItem(key) : null;
+    if (key && text !== null) moved.push([key.replace(VERSIONED, PREFIX), text]);
+  }
+  const index = moved.slice(0, SNAPSHOT_KEEP).filter(([key, text]) => put(store, key, text)).map(([key]) => key);
+  put(store, INDEX, JSON.stringify(index));
+}
 
 function sweep(store: Storage): void {
   if (swept) return;
@@ -63,7 +80,10 @@ function put(store: Storage, key: string, text: string): boolean {
 
 export function recall<T>(method: string, params: object): T | undefined {
   if (live || !kept(method, params)) return undefined;
-  return parse<T>(storage()?.getItem(keyOf(method, params)) ?? null);
+  const store = storage();
+  if (!store) return undefined;
+  adoptVersioned(store);
+  return parse<T>(store.getItem(keyOf(method, params)));
 }
 
 function newestTurnsThatFit(answer: unknown): string | undefined {
@@ -85,6 +105,7 @@ export function remember(method: string, params: object, answer: unknown): void 
   if (!kept(method, params)) return;
   const store = storage();
   if (!store) return;
+  adoptVersioned(store);
   sweep(store);
   const key = keyOf(method, params);
   let text: string | undefined;

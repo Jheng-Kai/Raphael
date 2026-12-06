@@ -163,15 +163,28 @@ test("after an update the next window still draws what the last version kept, be
   }
 });
 
-test("what was kept in another snapshot format is never drawn, and is removed once this format keeps its own", async () => {
+test("what the app kept under its version, before the snapshot had a format number, is drawn by the first window of this format and then moved", async () => {
   localStorage.setItem('raphael.startup.2.17.0.members.list {"ui_language":"en"}', JSON.stringify(roster()));
-  localStorage.setItem("raphael.startup.2.17.0.index", "[]");
+  localStorage.setItem("raphael.startup.2.17.0.index", JSON.stringify(['raphael.startup.2.17.0.members.list {"ui_language":"en"}']));
+  await newWindow();
+  invoke.mockClear();
+  expect((await api.membersList("en")).members.map(member => member.name)).toEqual(["Moss", "Fern"]);
+  expect(asked("members.list")).toBe(0);
+  await api.settingsGet();
+  await api.roomsList();
+  const ours = `raphael.startup.v${snapshot.SNAPSHOT_FORMAT}.`;
+  expect(Object.keys(localStorage).filter(key => key.startsWith("raphael.startup.2.17.0."))).toEqual([]);
+  expect(Object.keys(localStorage).filter(key => key.startsWith(ours)).sort()).toEqual([`${ours}index`, `${ours}members.list {"ui_language":"en"}`, `${ours}rooms.list {}`]);
+});
+
+test("what was kept in another snapshot format is never drawn, and is removed once this format keeps its own", async () => {
+  localStorage.setItem('raphael.startup.v0.members.list {"ui_language":"en"}', JSON.stringify(roster()));
+  localStorage.setItem("raphael.startup.v0.index", "[]");
   await newWindow();
   const ours = `raphael.startup.v${snapshot.SNAPSHOT_FORMAT}.`;
-  expect(Object.keys(localStorage).filter(key => key.startsWith(ours))).toEqual([]);
   await api.membersList("en");
   expect(asked("members.list")).toBe(1);
-  expect(Object.keys(localStorage).filter(key => key.startsWith("raphael.startup.2.17.0."))).toEqual([]);
+  expect(Object.keys(localStorage).filter(key => key.startsWith("raphael.startup.v0."))).toEqual([]);
   expect(Object.keys(localStorage).some(key => key.startsWith(`${ours}members.list`))).toBe(true);
 });
 
