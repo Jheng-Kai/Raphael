@@ -268,13 +268,13 @@ async def test_sixty_native_turns_submit_flat_deltas_and_fresh_gets_full_context
     assert "Earlier question 00" in calls[-1]["user"] and "Earlier question 58" in calls[-1]["user"]
 
 
-def near_limit_rig(monkeypatch, tmp_path, brain, tokens, native):
+def near_limit_rig(monkeypatch, tmp_path, brain, tokens, native, **options):
     async def play(loop, attempt):
         yield Event("session", loop._session or "new-session")
         yield Event("final", "Done.")
 
     rig = recovery_rig(monkeypatch, tmp_path, play, brain=brain, owner_text="Keep this request.",
-        resume_user="<question>Keep this request.</question>", context_turns=[(4, "Most recent task.")], turn_id=5)
+        resume_user="<question>Keep this request.</question>", context_turns=[(4, "Most recent task.")], turn_id=5, **options)
     sessions = rig.loop.sessions
     sessions.put(5, rig.loop.model, "full-session", 7)
     sessions.put_context(5, rig.loop.model, "full-session", {"turn": 4, "tokens": tokens, "window": 10000}, 7)
@@ -291,10 +291,19 @@ def near_limit_rig(monkeypatch, tmp_path, brain, tokens, native):
 @pytest.mark.parametrize("brain", ["gemini", "cursor", "copilot"])
 @pytest.mark.parametrize("tokens", [7800, 9600])
 async def test_measured_near_limit_compacts_before_starting_provider(monkeypatch, tmp_path, brain, tokens):
-    rig, sessions, sent = near_limit_rig(monkeypatch, tmp_path, brain, tokens, [])
+    folded = []
+
+    async def refold():
+        folded.append(list(rig.events))
+        return {"context_summary": "Everything before the recent task.", "context_summary_through": 3,
+                "context_turns": [(4, "Most recent task.")], "context_owner_words": ()}
+
+    rig, sessions, sent = near_limit_rig(monkeypatch, tmp_path, brain, tokens, [], refold=refold)
     await rig.loop.run()
     assert sent == [] and len(rig.calls) == 1 and rig.calls[0]["session"] is None and rig.events == [COMPACTED_EVENT]
+    assert folded == [[]] and rig.lines[0] == "Compacting the conversation."
     assert "Keep this request." in rig.calls[0]["user"] and "Most recent task." in rig.calls[0]["user"]
+    assert "Everything before the recent task." in rig.calls[0]["user"]
     assert sessions.get_context(5, rig.loop.model, "new-session", 7)["window"] == 10000
 
 
