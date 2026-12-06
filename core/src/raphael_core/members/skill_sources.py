@@ -651,7 +651,7 @@ def _cached_files(path, entries, size):
 
 
 def folder_snapshot(path, *, byte_limit=None, entry_limit=None, depth_limit=None, installed=False, skill_links=False, cached=False,
-                    prefix=""):
+                    prefix="", keep=None):
     if any(linked(p) for p in (path, *path.parents)):
         raise invalid()
     snapshot = Snapshot(byte_limit, entry_limit)
@@ -669,6 +669,8 @@ def folder_snapshot(path, *, byte_limit=None, entry_limit=None, depth_limit=None
                     continue
                 relative = child.relative_to(path).as_posix()
                 if not installed and junk(relative):
+                    continue
+                if keep is not None and not keep(child):
                     continue
                 info = child.stat(follow_symlinks=False)
                 directory = stat.S_ISDIR(info.st_mode)

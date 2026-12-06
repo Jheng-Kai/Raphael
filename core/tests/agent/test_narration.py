@@ -27,6 +27,19 @@ async def typed(rig, text="Check the time", member_id=0, language="en"):
     return await rig.call("agent.ask", {"session_id": session, "text": text, "ui_language": language, "source": "app", "member_id": member_id})
 
 
+async def test_a_turn_that_breaks_inside_raphael_logs_where_and_never_its_values(make_rig, monkeypatch, caplog):
+    rig = make_rig()
+
+    async def broken(*args, **kwargs):
+        raise ValueError("private-value-must-not-be-logged")
+    monkeypatch.setattr(rig.service, "_narrated", broken)
+    with caplog.at_level("WARNING", logger="raphael_core.agent.service"):
+        await typed(rig)
+    [line] = [record.getMessage() for record in caplog.records if "harness failed" in record.getMessage()]
+    assert line.startswith("The typed harness failed: ValueError: agent/service.py:")
+    assert "private-value" not in caplog.text
+
+
 async def test_repeated_owner_tool_loop_escalates_after_warning(make_rig, client, conn):
     rig = make_rig()
     conn.executescript("""

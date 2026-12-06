@@ -24,7 +24,6 @@ from ..conversations import Conversations
 from ..failure import AgentFailure
 from ..mcp_server import RaphaelMcp
 from ...brain.clis import CLI
-from ...brain.model_ref import compacts_itself
 from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, claude_code_rows, less, most, price_weight, spread
 from ...worker.makeup import prompt_parts
 from ...brain.reasoning import split_notes, split_reasoning
@@ -41,11 +40,12 @@ from ..public_events import COMPACTED_EVENT
 from .discovery import NAMES, brain_ref, brain_effort
 from .drivers import Driver
 from .brains import BRAINS
+from .compact import summarize_session
 from .context import context_tokens, fresh_user, line_hashes, resumed_user, should_compact
 from .process import secure_directory
 from .native_diagnostics import capture as native_capture
 from . import records
-from ...failures import Failure, KINDS, TRANSIENT, RETRY_WAITS, PATIENT_WAITS, classify, failure_ledger, tool_failure
+from ...failures import Failure, KINDS, TRANSIENT, RETRY_WAITS, PATIENT_WAITS, classify, failed_kind, failure_ledger, tool_failure
 from ...retry_utils import MODEL_SILENCE_S, Outage
 
 logger = logging.getLogger(__name__)
@@ -503,7 +503,7 @@ class CliLoop:
             verdict = self._guardrails.after_call(tool, arguments, result)
             note = verdict.note
             if (not result.ok and result.result_class not in CHECK_EXISTING_EFFECT
-                    and (ledger := self._ledger(tool, result.kind, bool(result.instruction)))):
+                    and (ledger := self._ledger(tool, result))):
                 note = (note + "\n\n" if note else "") + ledger
             if result.ok and result.kind == 'handoff':
                 self._handoff_pending = True
@@ -531,12 +531,12 @@ class CliLoop:
             return ToolOutcome(result.ok, result.kind, shown + ("\n\n" + note if note else ""), blocks=result.blocks,
                                tools=result.tools, replace_tools=result.replace_tools)
 
-    def _ledger(self, tool, kind, worded=False):
-        self._owner_denied = self._owner_denied or kind in OWNER_DENIED
-        if self._owner_denied or kind in NOT_MADE:
+    def _ledger(self, tool, result):
+        self._owner_denied = self._owner_denied or result.kind in OWNER_DENIED
+        if self._owner_denied or result.kind in NOT_MADE:
             return ""
         first = all(failed != tool for failed, _ in self._failed_calls)
-        self._failed_calls.append((tool, "" if worded else kind or "failed"))
+        self._failed_calls.append((tool, failed_kind(result.kind, result.content, bool(result.instruction))))
         if not first or self._ledgers >= 3:
             return ""
         self._ledgers += 1
@@ -936,14 +936,19 @@ class CliLoop:
                     self._submitted_user = self.user
                     self._turn_user = self.user
                     self._context_window = self._context_window or known_window(self.model)
-                    if should_compact(self._context_state, self.system, self.user, window=self._context_window,
-                                      own=compacts_itself(self.model)):
+                    if should_compact(self._context_state, self.system, self.user, window=self._context_window):
+                        kept = self._session is not None and await summarize_session(
+                            self.brains, self.sessions, self.ledger, self.member_id, self.model, self.conversation_id, self._session)
                         if self._session is not None:
                             self.event(COMPACTED_EVENT)
-                        self._forget_session()
-                        self._session = None
-                        self._context_state = {}
-                        self._fresh_context = True
+                        if kept:
+                            self._context_state = self.sessions.get_context(
+                                self.member_id, self.model, self._session, self.conversation_id) or self._context_state
+                        else:
+                            self._forget_session()
+                            self._session = None
+                            self._context_state = {}
+                            self._fresh_context = True
                     quick = tuple(RATE_LIMIT_WAITS_S if self.rate_limit_waits is None else self.rate_limit_waits)
                     outage = Outage(quick, (), patient_ok=False)
                     recovery_outage = None

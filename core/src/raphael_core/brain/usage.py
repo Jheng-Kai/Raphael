@@ -4,10 +4,9 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..protocol import invalid_params
-from ..worker.context import (DEFAULT_WINDOW, LARGE_WINDOW, SHARE_OF_LARGE_WINDOW, SHARE_OF_WINDOW, backstop_tokens,
-                              reply_reserve, threshold_tokens)
+from ..worker.context import (DEFAULT_WINDOW, LARGE_WINDOW, SHARE_OF_LARGE_WINDOW, SHARE_OF_WINDOW, reply_reserve,
+                              threshold_tokens)
 from .meter import PRICE_WEIGHTS, billing_of
-from .model_ref import compacts_itself
 from .settings import DEFAULTS
 
 from .spend import _day_start_ms
@@ -112,11 +111,11 @@ class UsageAnalytics:
         from ..agent.public_events import CONTEXT_COMPACTED
         at, model, turn, prompt, output, read, written, written_long, reasoning, window, makeup = rows[0]
         known = window or known_window(model)
-        size, own = known or DEFAULT_WINDOW, compacts_itself(model)
+        size = known or DEFAULT_WINDOW
         cap = 0 if (model or "").startswith("cli:") else (
             self.settings.get("memory_threshold_tokens_cap") if self.settings is not None
             else DEFAULTS["memory_threshold_tokens_cap"])
-        limit = backstop_tokens(size) if own else threshold_tokens(size)
+        limit = threshold_tokens(size)
         conversation_limit = threshold_tokens(size, cap)
         events = [(found, _event(text)) for found, text in self.conn.execute(
             "SELECT m.at_ms, m.text FROM agent_messages m JOIN agent_turns t ON t.id = m.turn_id"
@@ -131,7 +130,7 @@ class UsageAnalytics:
             "window": size, "window_default": not known, "reply_reserve": reply_reserve(size),
             "limit_share": SHARE_OF_LARGE_WINDOW if size >= LARGE_WINDOW else SHARE_OF_WINDOW, "limit": limit,
             "conversation_limit": conversation_limit if conversation_limit < limit and cap else None,
-            "compacts_itself": own, "compactions": compactions,
+            "compactions": compactions,
             "input": prompt - read - written - written_long, "cache_read": read, "cache_write": written,
             "cache_write_long": written_long, "output": output, "reasoning": reasoning, "makeup": parts,
             "after": {"at_ms": compactions[-1]} if compactions and compactions[-1] > at else None,

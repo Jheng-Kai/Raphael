@@ -71,9 +71,8 @@ is drawn above the composer: the agent page only reads the open conversation's c
 (`ContextReading.current()`; `changed` redraws the panel), whose fourth tab, 分析 (`context-analysis.ts`, wired in
 `member-details.ts`), draws it. Every share is of the app's own limit, not the model's window, so the owner sees where
 the harness folds: `limit` is `threshold_tokens(window)` (worker/context.py: the window less `reply_reserve`, times 0.75,
-or 0.5 from a 512K window), or `backstop_tokens(window)` (the larger of the window less 10K and 95% of it) for a CLI that
-summarizes its own conversation (`compacts_itself`, Claude Code and Codex, R-CONTEXT-08), the window being the one the
-request recorded, else `known_window` (a CLI brain that reports no window, such as Gemini's, reads its model's window in
+or 0.5 from a 512K window) for every brain, a CLI that summarizes its own conversation included (R-CONTEXT-08), the
+window being the one the request recorded, else `known_window` (a CLI brain that reports no window, such as Gemini's, reads its model's window in
 the live catalog, 1M for Gemini 4 Neon and a limit of about 520K, then its model family's window), else `DEFAULT_WINDOW`
 (256K, said so as `window_default`). 上下文 has the share in large
 type (past 100% when a request went over, as a CLI turn can, since `should_compact` runs only at a turn's start) and 已用
@@ -82,9 +81,8 @@ used, 上限 limit, the model and the time, one bar on the limit coloured part b
 tokens and share of the limit, 工具結果 as one part, 剩餘空間 last while under. 對話內容 includes the last reply, so the
 parts add up to used. Under them, where the limit comes from: the window (or the default, said so), the reserve and the
 share, what happens at the limit for the app's own loop (`ContextKeeper.fit` folds the turn's earlier steps and
-shortens old tool results) or a CLI brain (a new session at the next turn), or, for a CLI that summarizes its own
-conversation, one line in place of the share and the reset (`analysis.limitNative`: it summarizes itself near full and
-keeps its session, and the limit is only Raphael's backstop), and for the app's own loop where the
+shortens old tool results) or a CLI brain (`analysis.limitCli`: at the next turn a CLI that can summarizes itself and keeps its session, any other
+starts a new one), and for the app's own loop where the
 conversation is summarized (`conversation_limit`, under `memory_threshold_tokens_cap`). 上下文走勢 follows (`history`,
 the last 200 requests): each request's context in `--chart-1`, its cache read in `--chart-3` and the limit dashed, read
 with the same tip as Settings' charts (the context with its share of the limit, the cache read with its share of that

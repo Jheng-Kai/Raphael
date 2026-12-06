@@ -117,6 +117,7 @@ def _antigravity_final(response: str, responses: list[str], answer: list[str], t
 
 def _stage_skills(plugin, skills):
     from ...members.skill_library import package
+    from ...members.project_skills import project_snapshot
     from ...members.store import MemberError
     from ..failure import skill_failure
 
@@ -129,7 +130,8 @@ def _stage_skills(plugin, skills):
         try:
             if "path" not in skill:
                 raise MemberError("archive", "invalid skill package")
-            snapshot = package(Path(skill["path"]).parent, installed=True, cached=True)
+            source = Path(skill["path"]).parent
+            snapshot = project_snapshot(source) if skill.get("project") else package(source, installed=True, cached=True)
         except MemberError as error:
             skipped.append(skill_failure(skill["name"], error))
             continue

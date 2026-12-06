@@ -1,6 +1,10 @@
+import csv
 import importlib.util
+import os
 import shutil
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -40,6 +44,62 @@ def launcher(tmp_path_factory):
 @pytest.fixture(scope="module")
 def report(smoke, launcher):
     return smoke.smoke(launcher)
+
+
+def process_is_running(pid):
+    if sys.platform == "win32":
+        listed = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+            capture_output=True, text=True, errors="replace", timeout=5, check=True,
+        ).stdout
+        return any(row[1:2] == [str(pid)] for row in csv.reader(listed.splitlines()))
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def test_rpc_close_kills_the_launched_process_tree(smoke, launcher, tmp_path):
+    package = tmp_path / "raphael_core"
+    package.mkdir()
+    (package / "__init__.py").touch()
+    stop = package / "stop-child"
+    child_code = (
+        "import os, sys, time\n"
+        "from pathlib import Path\n"
+        "stop = Path(sys.argv[1])\n"
+        "print(os.getpid(), flush=True)\n"
+        "for _ in range(600):\n"
+        "    if stop.exists():\n"
+        "        break\n"
+        "    time.sleep(0.1)\n"
+    )
+    (package / "__main__.py").write_text(
+        "import json, os, subprocess, sys\n"
+        "from pathlib import Path\n"
+        "child = subprocess.Popen(\n"
+        f"    [sys.executable, '-c', {child_code!r}, str(Path(__file__).with_name('stop-child'))],\n"
+        "    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,\n"
+        ")\n"
+        "pid = int(child.stdout.readline())\n"
+        "print(json.dumps({'jsonrpc': '2.0', 'method': 'ready', 'params': {'pid': pid}}), flush=True)\n"
+        "sys.stdin.buffer.read()\n"
+        "os._exit(0)\n",
+        encoding="ascii",
+    )
+    rpc = smoke.RpcProcess(launcher, tmp_path, {"PYTHONPATH": str(tmp_path)})
+    try:
+        try:
+            pid = rpc.wait_for_notification("ready", timeout=10)["pid"]
+        finally:
+            rpc.close()
+        deadline = time.monotonic() + 3
+        while process_is_running(pid):
+            assert time.monotonic() < deadline, f"Child process {pid} survived RpcProcess.close()"
+            time.sleep(0.05)
+    finally:
+        stop.touch()
 
 
 def test_both_passes_pass_on_the_development_core(report):
@@ -138,3 +198,19 @@ def test_the_voice_pass_fails_when_the_decoder_does_not_work(smoke, tmp_path):
         broken.chmod(0o755)
     with pytest.raises(RuntimeError, match="audio decoder"):
         smoke.smoke_the_voice_decoder(broken)
+
+
+def test_the_guest_pass_reads_the_programs_the_core_runs_inside_a_computer(report):
+    assert report["guest_pass"]["passed"] is True
+
+
+def test_the_guest_pass_fails_when_a_program_is_missing_from_the_build(smoke, tmp_path):
+    if sys.platform == "win32":
+        broken = tmp_path / "broken-core.cmd"
+        broken.write_text("@echo off\r\necho guest program files_guest unreadable: OSError\r\nexit /b 1\r\n", encoding="ascii")
+    else:
+        broken = tmp_path / "broken-core"
+        broken.write_text("#!/bin/sh\necho guest program files_guest unreadable: OSError\nexit 1\n", encoding="ascii")
+        broken.chmod(0o755)
+    with pytest.raises(RuntimeError, match="inside a computer"):
+        smoke.smoke_the_guest_programs(broken)

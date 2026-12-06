@@ -11,7 +11,7 @@ from raphael_core.agent.self_check import ABOUT_INDEX, DOCTRINE, OWN_CONNECTIONS
 from raphael_core.agent.speaker import Speaker
 from raphael_core.agent.steps import Step
 from raphael_core.agent.tools import READ_CAUSES, READ_NEEDS_BROWSER, Tools
-from raphael_core.failures import CORRECTIVE_NOTE, failure_ledger
+from raphael_core.failures import CORRECTIVE_NOTE, SIGN_IN_FAILED, failed_kind, failure_ledger
 from raphael_core.memory.conversation import SUMMARY_HEADER, Conversation, _SUMMARY_SYSTEM, turn_text
 from raphael_core.services.common import ServiceError
 from raphael_core.services.web import needs_rendered_read
@@ -88,6 +88,53 @@ def test_any_other_failure_is_a_failure_with_its_cause_and_another_way(outcome):
         assert f"The call failed.\n{outcome.instruction}" in shown and f"({outcome.kind})" not in shown
     else:
         assert f"The call failed ({outcome.kind})." in shown and outcome.content in shown
+
+
+SIGNED_OUT = '{"successful": false, "error": "401 Unauthorized"}'
+
+
+def test_a_tool_that_answered_401_is_the_owners_to_sign_in_again_not_another_way_to_find():
+    shown = result_text("COMPOSIO_MULTI_EXECUTE_TOOL", ToolOutcome(False, "tool_error", SIGNED_OUT))
+    assert SIGN_IN_FAILED in shown and OTHER_WAYS not in shown and "refused" not in shown
+    assert OTHER_WAYS in result_text("COMPOSIO_MULTI_EXECUTE_TOOL", ToolOutcome(False, "tool_error", "The page layout changed."))
+    turned_away = ToolOutcome(False, "http_error", instruction="The site answered 401: that is no sign-in of the owner's.")
+    assert OTHER_WAYS in result_text("web_read", turned_away) and SIGN_IN_FAILED not in result_text("web_read", turned_away)
+
+
+def test_the_note_after_a_sign_in_failure_leaves_out_the_browser_and_the_computer_until_another_failure_comes():
+    signed_out = failure_ledger([("COMPOSIO_MULTI_EXECUTE_TOOL", failed_kind("tool_error", SIGNED_OUT))], [])
+    assert SIGN_IN_FAILED in signed_out and "your computer's browser" not in signed_out
+    later = failure_ledger([("COMPOSIO_MULTI_EXECUTE_TOOL", "auth_expired"), ("web_read", "timeout")], [])
+    assert SIGN_IN_FAILED not in later and "your computer's browser" in later
+    assert failed_kind("tool_error", SIGNED_OUT, worded=True) == "" and failed_kind("timeout", "") == "timeout"
+
+
+async def test_a_background_run_whose_app_answered_401_is_told_the_owner_signs_it_in_again():
+    class SignedOut(Script):
+        async def tool(self, call_id, name, arguments):
+            return ToolOutcome(False, "tool_error", SIGNED_OUT)
+
+    give_up = Turn("The app needs signing in again.")
+    host = SignedOut([Turn("", [Call("1", "show_page", {})]), give_up, give_up], {})
+    outcome = await run_task(host, system="", user="", tools=TOOLS, corrective_rounds=1)
+    [note] = ledgers(host)
+    assert outcome.final == "The app needs signing in again." and "Failed: show_page (auth_expired)." in note
+    assert SIGN_IN_FAILED in note and "your computer's browser" not in note
+
+
+async def test_a_cli_brain_is_told_the_same_after_a_401():
+    async def execute(identifier, name, args):
+        return ToolOutcome(False, "tool_error", SIGNED_OUT)
+
+    loop = CliLoop(brains=None, sessions=None, member_id=3, model="cli:codex", ledger=None, language="en", plain=True,
+                   system="", user="", tools=TOOLS, progress=lambda _: None, thinking=lambda _: None,
+                   event=lambda _: None, execute=execute, wait_timeout_s=0)
+    try:
+        result = await loop._tool("1", "show_page", {})
+    finally:
+        await loop.aclose()
+    assert SIGN_IN_FAILED in result.content and OTHER_WAYS not in result.content
+    assert "(auth_expired)" in result.content and "your computer's browser" not in result.content
 
 
 def test_a_tools_own_words_of_why_are_held_to_a_bound_and_stay_redacted():

@@ -52,6 +52,10 @@ def main() -> None:
         from raphael_core.messaging.voice import self_check
 
         sys.exit(self_check())
+    if "--check-guest-programs" in sys.argv[1:]:
+        from raphael_core.computer.vm import guest_programs_check
+
+        sys.exit(guest_programs_check())
     logging.basicConfig(
         stream=sys.stderr, level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
     )

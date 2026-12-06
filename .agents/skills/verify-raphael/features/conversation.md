@@ -2170,16 +2170,22 @@ history small either way. No CLI or vendor has a number of its own outside the f
 the owner's `memory_threshold_tokens_cap`), the in-turn `ContextKeeper` (`worker/context.py`, also bounded by the
 input limit less the next result) and the CLI session reset (`agent/cli/context.py` `should_compact`), all in tokens
 from `memory/terms.estimate_tokens`. A CLI that summarizes its own conversation (`compacts=True` in `brain/clis.py`:
-Claude Code and Codex; `model_ref.compacts_itself`) is reset only at `backstop_tokens` (the larger of the window less
-10K and 95% of it, after OpenMausBot's fold backstop), passed to `should_compact` as `own`; Antigravity, Cursor and
-GitHub Copilot, whose own summaries Raphael does not read yet, keep the threshold (R-CONTEXT-08). Its drivers (`agent/cli/drivers.py`) turn the CLI's own summary
+Claude Code and Codex; `model_ref.compacts_itself`) meets the same threshold as every brain, as Hermes' Codex app-server
+brain does (`agent/context_compressor.py` decides, `agent/transports/codex_app_server_session.py` `compact_thread` asks
+Codex for `thread/compact/start`): when a turn starts at or over it, the loop (`agent/cli/loop.py`) calls
+`summarize_session` (`agent/cli/compact.py`, the request the owner's /compact makes: Claude Code's `/compact`, Codex's
+`thread/compact/start`), takes the boundary's `post_tokens` as the session's context and goes on in the same session.
+When the CLI is missing, signed out, reports no summary or fails, the loop drops the session and starts a new one, as
+it does for Antigravity, Cursor and GitHub Copilot, whose own summaries Raphael does not ask for yet (R-CONTEXT-08); a
+new session is small, so nothing asks again every turn (Hermes arms a failure cooldown for the same reason). The CLI's
+own automatic summary stays the safety net inside a turn and Raphael sets no CLI compaction setting. Its drivers (`agent/cli/drivers.py`) turn the CLI's own summary
 into an `Event("compacted")`: Claude Code's `system` packet with `subtype` `compact_boundary` and no
 `parent_tool_use_id` (a sub-agent's summary is not the conversation's), Codex's `item/completed` of an item of type
 `contextCompaction`. The loop (`agent/cli/loop.py`) writes `COMPACTED_EVENT` (`agent/public_events.py`,
-`context_compacted`) among the turn's messages for each, and also when its own reset drops a session that existed,
-so the conversation shows one quiet line, 「較早的對話已整理成摘要，完整紀錄仍保留」 (`event.compacted`), either way. A
+`context_compacted`) among the turn's messages for each, and also at a turn's start when it asked for a summary or its
+own reset drops a session that existed, so the conversation shows one quiet line, 「較早的對話已整理成摘要，完整紀錄仍保留」 (`event.compacted`), either way. A
 summary the CLI made in a turn also sets the session's `estimated_tokens` back to 0. The owner's /compact
-(R-SLASH-APP-02, `agent/cli/compact.py`) asks for the same summary at once and takes the boundary's `post_tokens`
+(R-SLASH-APP-02, `agent/cli/compact.py`) asks for the same summary at once (`summarize_session`) and takes the boundary's `post_tokens`
 as the session's context; `compact_session` returns `True` for a session it summarized or dropped, or `False` with
 none, and the service writes `COMPACTED_EVENT` with no size: no request has measured the summary yet, so 分析 shows
 none until the next one (R-SPEND-06). `fresh_budget` gives a fresh CLI prompt that threshold less the system prompt for its

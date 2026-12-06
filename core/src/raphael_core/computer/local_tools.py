@@ -196,6 +196,10 @@ class LocalTools:
         self.host, self.enabled = host or LocalHost(), enabled
         self.jobs = {}
         self.owner_files = OwnerFileTools(self.settings, self.data_floor)
+        self.data_floor.work_place = self.own_place
+
+    def own_place(self, path):
+        return self.owner_files.shared_path(path, _CONTEXT.get()[5])
 
     def __getattr__(self, name):
         return getattr(self.delegate, name)

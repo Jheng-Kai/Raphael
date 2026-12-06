@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 from uuid import uuid4
-from ..failures import CORRECTIVE_NOTE, failure_ledger, tool_failure, redact
+from ..failures import CORRECTIVE_NOTE, SIGN_IN_FAILED, failed_kind, failure_ledger, signed_out, tool_failure, redact
 
 from .context import CONTEXT_OVERFLOW, MIN_OUTPUT, REPLY_TOKENS, ContextKeeper, request_output_limit
 from .guards import (
@@ -423,7 +423,7 @@ async def _run_task(
                         owner_denied = owner_denied or outcome.kind in OWNER_DENIED
                         if outcome.kind not in NOT_MADE and outcome.result_class not in CHECK_EXISTING_EFFECT:
                             last_failed = True
-                            failed_calls.append((tool, "" if outcome.instruction else outcome.kind or "failed"))
+                            failed_calls.append((tool, failed_kind(outcome.kind, outcome.content, bool(outcome.instruction))))
                         tool_failure(outcome.kind, outcome.content)
                     verdict = guardrails.after_call(tool, arguments, outcome)
                     if verdict.note:
@@ -682,4 +682,5 @@ def failure_text(outcome: ToolOutcome) -> str:
         return f"The call was refused{head}.{said}"
     if outcome.kind in NOT_MADE:
         return f"The call was not made{head}.{said}"
-    return f"The call failed{head}.{said}\n{OTHER_WAYS}"
+    way = SIGN_IN_FAILED if not outcome.instruction and signed_out(outcome.kind, outcome.content) else OTHER_WAYS
+    return f"The call failed{head}.{said}\n{way}"

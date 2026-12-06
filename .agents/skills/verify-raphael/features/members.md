@@ -1049,6 +1049,11 @@ including Allow All (R-SKILL-30).
 Member prompts, slash expansion, native skills and document/reference reads share
 the same package and skill visibility check. See R-SKILL-15 and R-SKILL-16.
 
+When the owner chooses a project for a member, the skills in its `.agents/skills`
+and `.claude/skills`, from the chosen folder up to the repository root, join the
+member's skill list and its command-line brain's skills (R-SKILL-40). Member and
+plugin skills win a name clash; a project skill reads only its own folder.
+
 Single-skill discovery opens only bounded SKILL.md documents; plugin-set discovery
 also opens bounded plugin manifests. Package fingerprints use relative
 file paths, sizes and nanosecond mtimes, without reading scripts/references/assets.

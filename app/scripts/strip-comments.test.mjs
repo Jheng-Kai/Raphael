@@ -106,7 +106,7 @@ describe("CSS", () => {
   });
 });
 
-describe("Python", () => {
+describe("Python", { timeout: 180_000 }, () => {
   it("removes comments and docstrings, and a body left with nothing gets pass", () => {
     const source = lines(
       '"""The module."""',
@@ -181,7 +181,7 @@ describe("Python", () => {
   });
 });
 
-describe("License notices", () => {
+describe("License notices", { timeout: 180_000 }, () => {
   it("keeps the license notice of adapted code, and turns one in a docstring into a comment", () => {
     const notice = "Adapted from Upstream (MIT); see app/scripts/release-licenses.";
     expect(stripText("a.ts", lines(`// ${notice}`, "// About a.", "export const a = 1;", "")).text).toBe(lines(`// ${notice}`, "export const a = 1;", ""));

@@ -48,7 +48,7 @@ from ..worker.tool_results import ResultClass
 from ..agent.safety import PASS, asked_with
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
-from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, handoff_refused, native_skills_for, team_tools_for, roster_prompt
+from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, handoff_refused, native_skills_for, team_tools_for, roster_prompt_async
 from ..agent.tools import ToolResult, Tools, without_internal_ids
 from ..brain.clis import CLI
 from ..brain.model_ref import CLI_NAMES
@@ -2291,8 +2291,8 @@ class BackgroundService:
             user += current(speaker.id)
         from ..brain.owner import owner_context
         if not delegated:
-            user += roster_prompt(self._team, speaker, self._chat_language(task, origin, context), native_skills=bool(room_cli),
-                                 window=known_window(model))
+            user += await roster_prompt_async(self._team, speaker, self._chat_language(task, origin, context),
+                                              native_skills=bool(room_cli), window=known_window(model))
         system += owner_context(self._settings, speaker.id, folders=self.member_folders,
                                 target=self.folder_target(speaker.id))
         if not delegated:

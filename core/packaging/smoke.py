@@ -22,11 +22,13 @@ import json
 import os
 import queue
 import re
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 
 WINDOWS = sys.platform == "win32"
@@ -41,6 +43,15 @@ def isolated_environment(root: Path, home: Path) -> dict[str, str]:
         environment = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": str(root)}
     environment.update({"TEMP": str(root), "TMP": str(root), "HOME": str(home), "USERPROFILE": str(home)})
     return environment
+
+
+def end_tree(process: subprocess.Popen) -> None:
+    if not WINDOWS:
+        with suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+    elif process.poll() is None:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, timeout=30)
+    process.wait(timeout=10)
 
 
 class RpcProcess:
@@ -61,7 +72,7 @@ class RpcProcess:
         self.process = subprocess.Popen(
             [str(executable)], cwd=executable.parent, env=environment,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, encoding="utf-8", errors="strict", bufsize=1,
+            text=True, encoding="utf-8", errors="strict", bufsize=1, start_new_session=not WINDOWS,
         )
         self.messages: queue.Queue = queue.Queue()
         self.notifications: list[dict] = []
@@ -138,9 +149,7 @@ class RpcProcess:
 
     def close(self) -> None:
         try:
-            if self.process.poll() is None:
-                self.process.kill()
-                self.process.wait(timeout=10)
+            end_tree(self.process)
         finally:
             for stream in (self.process.stdin, self.process.stdout, self.process.stderr):
                 stream.close()
@@ -311,7 +320,7 @@ def smoke_the_worker(executable: Path, extra_environment: dict[str, str] | None 
         process = subprocess.Popen(
             [str(executable), "--worker"], cwd=executable.parent, env=environment,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, encoding="utf-8", errors="strict", bufsize=1,
+            text=True, encoding="utf-8", errors="strict", bufsize=1, start_new_session=not WINDOWS,
         )
         try:
             hello = {"jsonrpc": "2.0", "id": 1, "method": "worker.hello", "params": {}}
@@ -329,9 +338,7 @@ def smoke_the_worker(executable: Path, extra_environment: dict[str, str] | None 
             returncode = process.wait(timeout=15)
             rest, log = process.stdout.read(), process.stderr.read()
         finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait(timeout=10)
+            end_tree(process)
             for stream in (process.stdin, process.stdout, process.stderr):
                 stream.close()
         require(returncode == 0, f"The worker exited with {returncode}")
@@ -355,6 +362,18 @@ def smoke_the_voice_decoder(executable: Path) -> dict:
     return {"passed": True, "elapsed_seconds": round(time.monotonic() - began, 2)}
 
 
+def smoke_the_guest_programs(executable: Path) -> dict:
+    began = time.monotonic()
+    result = subprocess.run(
+        [str(executable), "--check-guest-programs"], cwd=executable.parent, capture_output=True,
+        text=True, encoding="utf-8", errors="replace", timeout=60,
+    )
+    require(result.returncode == 0 and "guest programs ok" in result.stdout,
+            f"The programs the core runs inside a computer are not readable in the build (exit {result.returncode}): "
+            f"{(result.stdout + result.stderr)[-400:]}")
+    return {"passed": True, "elapsed_seconds": round(time.monotonic() - began, 2)}
+
+
 def smoke(executable: Path) -> dict:
     began = time.monotonic()
     report = smoke_without_a_key(executable)
@@ -365,6 +384,7 @@ def smoke(executable: Path) -> dict:
     report["stderr"] = [*report["stderr"], *cleanup["stderr"]]
     report["worker_pass"] = smoke_the_worker(executable)
     report["voice_pass"] = smoke_the_voice_decoder(executable)
+    report["guest_pass"] = smoke_the_guest_programs(executable)
     report["elapsed_seconds"] = round(time.monotonic() - began, 2)
     return report
 

@@ -4,7 +4,7 @@ import { coreCheck } from "./guardian.mjs";
 
 const app = resolve(import.meta.dirname, ".."), root = resolve(app, "..");
 const CI_WORKERS = 3;
-export const CORE_CONTRACT = ["tests/evaluate", "tests/members/test_management_discovery.py"];
+export const CORE_CONTRACT = ["tests/evaluate", "tests/members/test_management_discovery.py", "tests/architecture/test_dispatch_inventory.py"];
 
 export const RULE_TESTS = ["src/architecture", "guardian-contract", "feature-map", "src/design-tokens", "src/focus-rings", "src/motion-rules", "src/layout.test", "src/main/nav-layer-rule.test", "src/ui-rules", "src/main/ui.test", "i18n/i18n.test", "scripts/repo-clean", "scripts/strip-comments", "scripts/publish-check", "scripts/publish-gate", "src/main/settings-paths"];
 
@@ -88,9 +88,10 @@ export function verifyChecks({ args, directory, judge, environment = process.env
   const vitest = [join(app, "node_modules/vitest/vitest.mjs")], vitestOptions = ["--configLoader", "runner", `--maxWorkers=${environment.CI ? CI_WORKERS : 2}`, "--no-cache", "--fsModuleCachePath", join(directory, "vitest-cache")];
   const core = join(root, "core"), python = environment.RAPHAEL_CORE_PYTHON || join(core, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
   const pytestCheck = (name, targets) => {
-    const options = ["-p", "no:cacheprovider", "-W", "error", ...targets];
-    return existsSync(python) ? { name, command: process.execPath, args: [join(app, "scripts/pytest-shards.mjs"), python, ...options], cwd: core }
-      : { name, command: "uv", args: ["run", "--offline", "--frozen", "--no-sync", "python", "-m", "pytest", ...options], cwd: core };
+    const files = targets.length ? { [join(directory, `${name}.pytest-args`)]: `${targets.join("\n")}\n` } : {};
+    const options = ["-p", "no:cacheprovider", "-W", "error", ...Object.keys(files).map(list => `@${list}`)];
+    return existsSync(python) ? { name, command: process.execPath, args: [join(app, "scripts/pytest-shards.mjs"), python, ...options], cwd: core, files }
+      : { name, command: "uv", args: ["run", "--offline", "--frozen", "--no-sync", "python", "-m", "pytest", ...options], cwd: core, files };
   };
   const tauri = join(app, "src-tauri"), rust = args.includes("--rust"), only = args.includes("--changed");
   const checks = [{ name: "tsc", command: process.execPath, args: [join(app, "node_modules/typescript/bin/tsc"), "--noEmit"], cwd: app }];
