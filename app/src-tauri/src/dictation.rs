@@ -225,6 +225,7 @@ struct State {
     group_drafts: Option<Vec<Value>>,
     voice_extra: Option<VoiceExtra>,
     started_ms: u64,
+    paste_generation: u64,
     shown: Vec<Notice>,
     down_noticed: bool,
     media: MediaHold,
@@ -359,6 +360,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 group_drafts: None,
                 voice_extra: None,
                 started_ms: 0,
+                paste_generation: 0,
                 shown: Vec::new(),
                 down_noticed: false,
                 media: MediaHold::default(),
@@ -634,6 +636,16 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
     pub fn on_hotkey(&self, ev: HotkeyEvent, now_ms: u64) -> Option<JoinHandle<()>> {
         let _transition = lock(&self.transitions);
         match ev {
+            HotkeyEvent::DictationDisabled => {
+                let mut state = lock(&self.state);
+                state.paste_generation += 1;
+                state.holdtap.reset();
+                if state.kind() != Some(Kind::Dictation) {
+                    return None;
+                }
+                drop(state);
+                self.cancel_current()
+            }
             HotkeyEvent::CancelKey | HotkeyEvent::CancelReset => None,
             HotkeyEvent::DictationDown => {
                 self.end_speaking();
@@ -1224,17 +1236,18 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         if let Some(hook) = &self.after_paste {
             hook.paste_started();
         }
-        let cancelled = {
+        let (cancelled, generation) = {
             let mut state = lock(&self.state);
             let fresh = state.phase == Phase::Recording
                 && state.kind() == Some(Kind::Dictation)
                 && now_ms.saturating_sub(state.started_ms) < CHORD_CANCELS_WITHIN_MS;
-            if fresh {
+            let cancelled = if fresh {
                 self.set_cancel(false);
                 state.go_idle()
             } else {
                 None
-            }
+            };
+            (cancelled, state.paste_generation)
         };
         if cancelled.is_some() {
             self.overlay.hide();
@@ -1248,16 +1261,21 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                     cancel_after_start(this.core.as_ref(), session).await;
                 }
             };
-            tokio::join!(cancel, this.paste_latest(target));
+            tokio::join!(cancel, this.paste_latest(target, generation));
         })
     }
 
-    async fn paste_latest(&self, target: Option<Target>) {
+    async fn paste_latest(&self, target: Option<Target>, generation: u64) {
         let Some(text) = self.latest_text().await else {
             return;
         };
-        let delivery = self.deliver(text.clone(), target.clone(), None).await;
+        let delivery = self
+            .deliver_checked(text.clone(), target.clone(), None, None, Some(generation))
+            .await;
         let _transition = lock(&self.transitions);
+        if lock(&self.state).paste_generation != generation {
+            return;
+        }
         self.report(delivery.as_ref(), None, false);
         if self.is_quiet() {
             self.learn_after_paste(&text, target.as_ref(), delivery);
@@ -1429,7 +1447,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             self.overlay.progress(Progress::DONE);
         }
         let delivery = self
-            .deliver_checked(tidied, target, Some(&id), Some(text))
+            .deliver_checked(tidied, target, Some(&id), Some(text), None)
             .await;
         let language = self.language.get();
         self.finish(&id, |this| {
@@ -1485,7 +1503,8 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         target: Option<Target>,
         session: Option<&str>,
     ) -> Option<PasteDelivery> {
-        self.deliver_checked(text, target, session, None).await
+        self.deliver_checked(text, target, session, None, None)
+            .await
     }
 
     async fn deliver_checked(
@@ -1494,10 +1513,16 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         target: Option<Target>,
         session: Option<&str>,
         selection: Option<String>,
+        paste_generation: Option<u64>,
     ) -> Option<PasteDelivery> {
         let this = self.clone();
         let session = session.map(str::to_owned);
         let delivered = tokio::task::spawn_blocking(move || {
+            if paste_generation
+                .is_some_and(|generation| lock(&this.state).paste_generation != generation)
+            {
+                return None;
+            }
             if let Some(session) = &session
                 && !this.is_current(session)
             {
@@ -4190,6 +4215,23 @@ mod tests {
             "the old dictation's notice must not wipe the new one's emblem"
         );
         assert_eq!(c.phase(), Phase::Recording);
+    }
+
+    #[tokio::test]
+    async fn dictation_switch_cancels_active_dictation_and_leaves_voice_recording_alone() {
+        let c = controller(FakeCore::default(), FakePaster::pasting("notepad.exe"));
+        run(&c, HotkeyEvent::DictationDown, 0).await;
+        assert_eq!(c.phase(), Phase::Recording);
+        run(&c, HotkeyEvent::DictationDisabled, 100).await;
+        assert_eq!(c.phase(), Phase::Idle);
+        assert_eq!(c.core().count("dictation.cancel"), 1);
+        assert_eq!(c.core().count("dictation.stop"), 0);
+
+        run(&c, HotkeyEvent::AgentDown, 1000).await;
+        assert_eq!(c.phase(), Phase::Recording);
+        run(&c, HotkeyEvent::DictationDisabled, 1100).await;
+        assert_eq!(c.phase(), Phase::Recording);
+        assert_eq!(c.core().count("dictation.cancel"), 1);
     }
 
     #[tokio::test]

@@ -636,9 +636,31 @@ description names and see it used; delete it and see that it is not.
 
 ## UI audit regression coverage
 
-Custom MCP transport uses the shared dropdown (`data-k="conn-type"`); HTTP
-journeys choose the `http` menu item. Custom server deletion asks to delete; managed
-connector disconnection asks to disconnect. Security and secret-storage notices remain.
+The custom MCP form is the server's name (with its icon beside it when editing), the transport in the shared dropdown
+(`data-k="conn-type"`: 執行指令 or 連到網址), then the command and arguments or the address, and the environment or
+header lines; it has no result size field, and a save keeps the size the server has. HTTP journeys choose the `http`
+menu item. Custom server deletion asks to delete; managed connector disconnection asks to disconnect. Security and
+secret-storage notices remain.
+
+## A custom server's icon
+
+Each custom server can have an icon of its own, so several servers are told apart. In 編輯伺服器 the icon beside the
+name opens a menu: 上傳圖片 (a PNG, JPEG, WebP or GIF up to 10 MB, framed in the same dialog as a face and sent as
+the framed square by `integrations.set_icon`, R-UI-191), 請拉斐爾換
+(goes to Raphael's conversation with 「幫我換 <name> 的圖示」; Raphael finds the brand's logo or makes one and sets it
+with its own tool) and 恢復預設 (shown only when an icon is set). The icon shows wherever the server shows: the list, its
+page, the form, the member's tool list and the @ menu. Check by hand: give two servers different icons, restart the
+app and see both; ask Raphael to change one; restore the default on the other.
+
+R-CONNECT-12 to R-CONNECT-17 hold it. The server in `integrations.set_icon`'s answer and the `toolsets.list` and
+`integrations.inventory` listings carry `icon_image` as an image data URL when one is set; `members.tool_choices`
+gives it as `icon_image` and `logo`. In a private conversation `find_tools` offers the T1 `connection_set_icon`
+action for a file in the member's work folder, a file of the conversation, or a clear. An edit keeps the icon and,
+when the request leaves it out, the saved result size limit.
+
+```powershell
+npm run look -- connections-edit connections-icon-menu connections-command connections-url --theme both --width 1120,720,1920x1080
+```
 
 ## Right click on a connection (R-UI-44)
 

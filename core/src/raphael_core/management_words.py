@@ -38,6 +38,7 @@ FAMILIES = {
     "skill_update": ("Change a skill or turn it on or off", "變更技能或將其開啟或關閉", "スキルを変更またはオン/オフ"),
     "connection_toggle": ("Turn a connection or its tools on or off", "開啟或關閉連線或其工具", "接続またはそのツールをオン/オフ"),
     "connection_refresh": ("Refresh the connection's tools", "重新整理連線的工具", "接続のツールを更新"),
+    "connection_icon": ("Change the connection's icon", "變更連線的圖示", "接続のアイコンを変更"),
     "dictionary_add": ("Add words to the dictionary", "新增字典詞彙", "辞書に単語を追加"),
     "memory_update": ("Edit the memory document", "編輯記憶文件", "メモリ文書を編集"),
     "setting": ("Change a setting", "變更一項設定", "設定を1つ変更"),
@@ -51,6 +52,7 @@ FAMILY = {
     "member_routine_create": "routine_create", "member_routine_update": "routine_update", "member_skill_update": "skill_update",
     "connection_enable": "connection_toggle", "connection_tool": "connection_toggle", "connection_tools": "connection_toggle",
     "connector_update": "connection_toggle", "connection_refresh": "connection_refresh",
+    "connection_set_icon": "connection_icon",
     "dictionary_add": "dictionary_add", "dictionary_import": "dictionary_add", "memory_document_update": "memory_update",
     "member_read": "mark_read", "members_mark_all_read": "mark_read", "add_mcp_server": "add_mcp_server",
 }

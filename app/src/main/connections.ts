@@ -13,10 +13,11 @@ import { linkedText } from "./message-content";
 import { STORE_GROUPS, popularApp, popularRank, storeGroup, storeMatches, storeNameRank, storeNear } from "./store-finder";
 import type { MessageKey } from "./i18n/zh-TW";
 import { serviceIconOf } from "./service-icons";
-import { entryIcon, iconHTML } from "./service-mark";
+import { entryIcon, iconHTML, markLogo } from "./service-mark";
 export { entryIcon, iconHTML } from "./service-mark";
 import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, NewConnection, StoreService, Words } from "./types";
 import { type Choice, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, row, sel, st, tg, toaster } from "./ui";
+import { pickFramedPicture } from "./avatar-settings";
 
 const LOGIN_STOP_MS = 600_000;
 
@@ -61,7 +62,6 @@ export function parseMcpPairs(text: string): PairDraft[] {
 export interface ConnectionForm {
   id?: string;
   pairLines?: string;
-  limit?: number;
   testReport?: string;
   type: "stdio" | "http";
   name: string;
@@ -179,8 +179,8 @@ function presetEntries(v: ConnectionsView): StoreService[] {
 }
 
 const typeChoices = (): Choice[] => [
-  { value: "stdio", label: t("conn.type.stdio") },
-  { value: "http", label: t("conn.type.http") },
+  { value: "stdio", label: t("mcp.commandTab") },
+  { value: "http", label: t("mcp.urlTab") },
 ];
 
 const words = (w: Words): string => w[getLocale()] ?? w.en;
@@ -234,7 +234,7 @@ export function examplePrompt(s: StoreService | undefined): string | null {
 function groupIcon(g: ConnectionGroup, v: ConnectionsView, size: "md" | "xl"): string {
   const entry = entryOf(g, v);
   const icon = g.source === "google" ? "google" : entry?.icon ?? serviceIconOf({ name: g.name, command: g.command, args: g.args, url: g.url });
-  return entryIcon({ name: g.name, logo: g.logo, icon }, size);
+  return entryIcon({ name: g.name, logo: markLogo(g), icon }, size);
 }
 
 function where(g: ConnectionGroup): string {
@@ -731,8 +731,9 @@ function pairsHTML(f: ConnectionForm): string {
   return fld(label, adder, t(f.id ? "mcp.keepSecrets" : "conn.form.secretNote"));
 }
 
-function formHTML(f: ConnectionForm, close: string): string {
+function formHTML(f: ConnectionForm, close: string, mark: string): string {
   const off = f.busy;
+  const disabled = off ? " disabled" : "";
   const fields =
     f.type === "stdio"
       ? `<div class="two">` +
@@ -741,14 +742,17 @@ function formHTML(f: ConnectionForm, close: string): string {
         `</div>`
       : fld(t("conn.form.url"), fieldHTML(f.urlHint ?? t("conn.form.urlHint"), f.url, { id: "conn-url", label: t("conn.form.url"), disabled: off }), "", "conn-url");
   const error = f.error ? `<div class="note" role="alert">${st("err", f.error())}</div>` : "";
-  const typeSel = sel(typeChoices(), f.type, t("conn.form.type"), ` data-k="conn-type"${off ? " disabled" : ""}`);
+  const typeSel = sel(typeChoices(), f.type, t("conn.form.type"), ` data-k="conn-type"${disabled}`);
+  const icon = mark && f.id
+    ? `<button type="button" class="btn conn-icon" data-conn="icon-menu" data-id="${esc(f.id)}" aria-haspopup="menu" aria-label="${esc(t("mcp.icon"))}"${disabled}><span class="cs-tile">${mark}</span></button>`
+    : "";
   return (
     `<header class="cs-top">${backButton(t("conn.back"), ' data-conn="form-back"', "cs-back")}<h2 class="big cs-top-t" id="set-title" tabindex="-1">${esc(t(f.id ? "mcp.edit" : "mcp.add"))}</h2>${close}</header>` +
     `<div class="add-grid">` +
-    `<div class="two">${fld(t("conn.form.type"), typeSel)}${fld(t("conn.form.name"), fieldHTML(t("conn.form.nameHint"), f.name, { id: "conn-name", label: t("conn.form.name"), disabled: off }), "", "conn-name")}</div>` +
+    `<div class="conn-who">${icon}${fld(t("conn.form.name"), fieldHTML(t("conn.form.nameHint"), f.name, { id: "conn-name", label: t("conn.form.name"), disabled: off }), "", "conn-name")}</div>` +
+    fld(t("conn.form.type"), typeSel) +
     fields +
     pairsHTML(f) +
-    fld(t("mcp.limit"), `<input class="field" type="number" id="conn-limit" min="100" max="100000" value="${f.limit ?? 8000}" ${off ? "disabled" : ""}>`, "", "conn-limit") +
     (f.testReport ? `<p role="status">${esc(f.testReport)}</p>` : "") +
     `</div><div class="trust">${ico("shield")}<span><b>${esc(t("conn.form.trustTitle"))}</b> ${esc(t("conn.form.trustBody"))}</span></div>` +
     error +
@@ -775,7 +779,10 @@ const quietHeading = (heading: string): string => (heading ? `<div class="cs-vh"
 
 export function connectionsHTML(v: ConnectionsView, heading = "", close = ""): string {
   const key = v.keyOpen ? keyDialogHTML(v) : "";
-  if (v.form) return `<div class="cs cs-form">${formHTML(v.form, close)}</div>`;
+  if (v.form) {
+    const edited = v.form.id && Array.isArray(v.groups) ? v.groups.find((g) => g.id === v.form!.id) : undefined;
+    return `<div class="cs cs-form">${formHTML(v.form, close, edited ? groupIcon(edited, v, "md") : "")}</div>`;
+  }
   const target = openTarget(v);
   if (target) return `<div class="cs cs-page">${quietHeading(heading)}${appPageHTML(target.entry, target.group, v, close)}</div>` + key;
   if (v.screen === "connected" && Array.isArray(v.groups) && v.groups.length) {
@@ -803,6 +810,7 @@ export interface ConnectionsHost {
   redraw(): void;
   tryPrompt(text: string): void;
   askConnect?(slug: string, name: string): void;
+  askIcon?(name: string): void;
 }
 
 export interface Connections {
@@ -1060,14 +1068,14 @@ export function createConnections(host: ConnectionsHost): Connections {
     if (!group || group.catalog_id) return;
     formParent = open;
     open = null;
-    form = { ...emptyForm(), id, type: group.transport, name: group.name, command: group.command, args: group.args.join("\n"), url: group.url, limit: group.result_size_limit ?? 8000,
+    form = { ...emptyForm(), id, type: group.transport, name: group.name, command: group.command, args: group.args.join("\n"), url: group.url,
       pairLines: (group.transport === "stdio" ? group.env : group.headers).map(name => `${name}=`).join("\n") };
     originalForm = formValues(form);
     redraw(); focusOn("#conn-name");
   }
 
   const formValues = (draft: ConnectionForm): string =>
-    JSON.stringify([draft.type, draft.name, draft.command, draft.args, draft.url, draft.pairLines, draft.limit]);
+    JSON.stringify([draft.type, draft.name, draft.command, draft.args, draft.url, draft.pairLines]);
 
   function backFromForm(): void {
     if (!form || form.busy) return;
@@ -1249,7 +1257,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     f.error = null;
     redraw();
     try {
-      request.result_size_limit = f.limit ?? 8000;
       request.env = f.type === "stdio" ? parseMcpPairs(f.pairLines ?? "") : undefined;
       request.headers = f.type === "http" ? parseMcpPairs(f.pairLines ?? "") : undefined;
       if (f.id) await api.integrationsUpdate(f.id, request);
@@ -1274,10 +1281,34 @@ export function createConnections(host: ConnectionsHost): Connections {
     try {
       const values = parseMcpPairs(f.pairLines ?? "");
       const result = await api.integrationsTest({ ...(f.id ? { id: f.id } : {}), name: f.name.trim(), transport: f.type, command: f.command.trim(), args: f.args.split(/\r?\n/).filter(Boolean), url: f.url.trim(),
-        env: f.type === "stdio" ? values : undefined, headers: f.type === "http" ? values : undefined, result_size_limit: f.limit ?? 8000 });
+        env: f.type === "stdio" ? values : undefined, headers: f.type === "http" ? values : undefined });
       f.testReport = result.ok ? `${t("mcp.testOk")} (${result.tools.length}): ${result.tools.join(", ")}` : `${t("mcp.testFailed")}: ${result.error ?? ""}`;
     } catch (error) { const message = describeError(error); f.error = () => message; }
     f.busy = false; redraw();
+  }
+
+  async function setIcon(id: string, image: string | null): Promise<void> {
+    const f = form;
+    if (!f || f.busy || f.id !== id) return;
+    f.busy = true; f.error = null; redraw();
+    try {
+      await api.integrationsSetIcon(id, image);
+      await load();
+    } catch (error) { const message = describeError(error); f.error = () => message; }
+    f.busy = false; redraw();
+  }
+
+  function actionMenu(button: HTMLElement, id: string, items: { act: string; label: string; danger?: boolean }[], label: string): void {
+    const panel = openPopover(button, items.map(({ act, label, danger }) => `<button type="button" role="menuitem"${danger ? ' class="danger"' : ""} data-conn="${act}" data-id="${esc(id)}">${esc(label)}</button>`).join(""), { className: "menu", role: "menu", label });
+    panel.addEventListener("click", event => {
+      const action = (event.target as Element).closest("[data-conn]");
+      if (action) {
+        closeMenu();
+        if ((action as HTMLElement).dataset.conn === "disconnect") button.focus({ preventScroll: true });
+        click(action);
+      }
+    });
+    panel.querySelector<HTMLButtonElement>("button")?.focus();
   }
 
   function click(target: Element): boolean {
@@ -1297,16 +1328,24 @@ export function createConnections(host: ConnectionsHost): Connections {
           ...(!group.source ? [{ act: "test-server", label: t("mcp.test") }, { act: "edit-server", label: t("mcp.edit") }] : []),
           { act: "disconnect", label: t(group.source ? "conn.disconnect" : "mcp.delete"), danger: true },
         ];
-        const panel = openPopover(button, items.map(({ act, label, danger }) => `<button type="button" role="menuitem"${danger ? ' class="danger"' : ""} data-conn="${act}" data-id="${esc(id)}">${esc(label)}</button>`).join(""), { className: "menu", role: "menu", label: t("mcp.actions") });
-        panel.addEventListener("click", event => {
-          const action = (event.target as Element).closest("[data-conn]");
-          if (action) {
-            closeMenu();
-            if ((action as HTMLElement).dataset.conn === "disconnect") button.focus({ preventScroll: true });
-            click(action);
-          }
-        });
-        panel.querySelector<HTMLButtonElement>("button")?.focus();
+        actionMenu(button, id, items, t("mcp.actions"));
+        break;
+      }
+      case "icon-menu": {
+        const group = groupById(id);
+        if (!group || form?.busy) return true;
+        actionMenu(button, id, [
+          { act: "icon-upload", label: t("mcp.iconUpload") },
+          { act: "icon-ask", label: t("mcp.iconAsk") },
+          ...(group.icon_image ? [{ act: "icon-clear", label: t("mcp.iconReset") }] : []),
+        ], t("mcp.icon"));
+        break;
+      }
+      case "icon-upload": pickFramedPicture(picture => setIcon(id, picture.data), () => t("mcp.icon")); break;
+      case "icon-clear": void setIcon(id, null); break;
+      case "icon-ask": {
+        const group = groupById(id);
+        if (group) host.askIcon?.(group.name);
         break;
       }
       case "test-server":
@@ -1498,7 +1537,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     if (!form || !el.id.startsWith("conn-")) return false;
     switch (el.id) {
       case "conn-pairs": form.pairLines = el.value; break;
-      case "conn-limit": form.limit = Number(el.value); break;
       case "conn-name":
         form.name = el.value;
         break;

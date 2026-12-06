@@ -2150,6 +2150,7 @@ export function installMock(fixture, config = {}, target = window) {
       }
       case "models.catalog": return data.chatgpt?.signed_in ? { ...data.catalog, llm: [...data.catalog.llm, { ...data.catalog.llm[0], id: "gpt-6-sol", provider_id: "chatgpt", provider_name: "ChatGPT", provider: "OpenAI", name: "GPT-6-Sol", input_per_mtok: null, output_per_mtok: null, free: false, variable_price: false, per_minute: null, reasoning_efforts: ["low", "medium", "high", "xhigh", "max"], default_effort: "medium" }] } : data.catalog;
       case "models.status": return data.modelStatus;
+      case "models.ensure": if (p.cancel === true) return { ok: true }; break;
       case "models.local": return { models: data.localModels };
       case "providers.list": return { providers: data.providers };
       case "providers.kinds": return { kinds: data.providerKinds };

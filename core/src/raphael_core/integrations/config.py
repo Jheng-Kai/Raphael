@@ -114,6 +114,7 @@ class ServerConfig:
     header_refs: dict[str, str] = field(default_factory=dict)
     last_used_at: int = 0
     tool_pins: dict[str, ToolPin] | None = None
+    has_icon: bool = False
 
     def accept_initial_tools(self, *, legacy: bool = False) -> None:
         if self.tool_pins is None:
@@ -389,6 +390,7 @@ def _server_to_json(server: ServerConfig) -> dict[str, Any]:
             for name, pin in server.tool_pins.items()
         },
         **({"last_used_at": server.last_used_at} if server.last_used_at else {}),
+        **({"has_icon": True} if server.has_icon else {}),
     }
 
 
@@ -420,6 +422,7 @@ def _server_from_json(raw: Any) -> ServerConfig | None:
         managed_by=raw.get("managed_by") if raw.get("managed_by") in ("composio", "google") else "",
         header_refs={"x-api-key": "connectors:composio:key"} if raw.get("managed_by") == "composio" else {},
         last_used_at=raw["last_used_at"] if type(raw.get("last_used_at")) is int else 0,
+        has_icon=raw.get("has_icon") is True,
     )
     checked = raw.get("tools_checked_at_ms")
     limit = raw.get("result_size_limit", DEFAULT_RESULT_SIZE)
@@ -463,6 +466,7 @@ def _server_from_json(raw: Any) -> ServerConfig | None:
 class ConfigStore:
     def __init__(self, directory: Path) -> None:
         self._path = directory / FILE_NAME
+        self._icons = directory.resolve() / "integration-icons"
         self._servers: list[ServerConfig] | None = None
 
     def _load(self) -> list[ServerConfig]:
@@ -518,9 +522,61 @@ class ConfigStore:
         servers = self._load()
         gone = self.get(server_id)
         if gone is not None:
-            servers.remove(gone)
-            self.save()
+            icon = self.icon_path(gone)
+            index = servers.index(gone)
+            servers.pop(index)
+            try:
+                self.save()
+            except OSError:
+                servers.insert(index, gone)
+                self._servers = servers
+                raise
+            try:
+                icon.unlink(missing_ok=True)
+            except OSError:
+                servers.insert(index, gone)
+                self.save()
+                raise
         return gone
+
+    def icon_path(self, server: ServerConfig) -> Path:
+        from ..paths import local_storage_root
+
+        identifier = server.id if re.fullmatch(r"[0-9a-f]{12}", server.id) else hashlib.sha256(server.id.encode()).hexdigest()
+        try:
+            return local_storage_root(self._icons / identifier)
+        except (ValueError, RuntimeError) as exc:
+            raise OSError("The icon path is unavailable") from exc
+
+    def set_icon(self, server: ServerConfig, data: bytes | None) -> None:
+        from ..bots.homes import atomic
+
+        icon = self.icon_path(server)
+        if data is not None:
+            atomic(icon, data)
+            if not server.has_icon:
+                server.has_icon = True
+                try:
+                    self.save()
+                except OSError:
+                    server.has_icon = False
+                    icon.unlink(missing_ok=True)
+                    raise
+        elif server.has_icon:
+            server.has_icon = False
+            try:
+                self.save()
+            except OSError:
+                server.has_icon = True
+                raise
+            try:
+                icon.unlink(missing_ok=True)
+            except OSError:
+                server.has_icon = True
+                self.save()
+                raise
+        else:
+            icon.unlink(missing_ok=True)
 
     def save(self) -> None:
         data = {"version": FORMAT_VERSION, "servers": [_server_to_json(s) for s in self._load()]}

@@ -4,6 +4,9 @@ import { isTopLayer, registerDismissal } from "./dismissals";
 import * as api from "./api";
 import { type AvatarCrop, ZOOM_MAX, cleanCrop, loadAvatar } from "./avatar";
 import { describeError } from "./format";
+import { pickPicture, readPicture } from "./member-dialogs";
+import { croppedMemberPicture } from "./member-profile-resources";
+import type { WireAttachment } from "./types";
 import { actionRow, btn, esc, toaster } from "./ui";
 
 const STAGE_PX = 320;
@@ -61,7 +64,7 @@ export function resizeCrop(v: CropView, corner: Corner, px: number, py: number, 
   return { ...v, f, fx: west ? ax - f : ax, fy: north ? ay - f : ay };
 }
 
-export function cropDialog(url: string): Promise<AvatarCrop | null> {
+export function cropDialog(url: string, title: () => string = () => t("settings.avatar")): Promise<AvatarCrop | null> {
   return new Promise((resolve) => {
     let view: CropView | null = null;
     const scrim = document.createElement("div");
@@ -69,7 +72,7 @@ export function cropDialog(url: string): Promise<AvatarCrop | null> {
     const corners = (["nw", "ne", "sw", "se"] as const).map((corner) => `<span class="av-crop-corner" data-corner="${corner}"></span>`).join("");
     scrim.innerHTML =
       `<div class="av-crop" role="dialog" aria-modal="true" aria-labelledby="av-crop-title" style="--stage:${STAGE_PX}px">` +
-      `<h2 id="av-crop-title">${esc(t("settings.avatar"))}</h2>` +
+      `<h2 id="av-crop-title">${esc(title())}</h2>` +
       `<div class="av-crop-view" tabindex="0" aria-label="${esc(t("settings.avatarFrame"))}">` +
       `<img src="${esc(url)}" alt="" draggable="false"><div class="av-crop-ring" hidden><span class="av-crop-grid"></span></div><div class="av-crop-frame" hidden>${corners}</div></div>` +
       actionRow({ cls: "av-crop-act", secondary: btn(esc(t("common.cancel")), "", ' data-act="crop-cancel"'), primary: { label: esc(t("settings.avatarDone")), attrs: ' data-act="crop-done"' } }) +
@@ -185,7 +188,7 @@ export function cropDialog(url: string): Promise<AvatarCrop | null> {
     document.body.append(scrim);
     if (img.complete) start();
     stopLocale = onLocaleChange(() => {
-      scrim.querySelector("h2")!.textContent = t("settings.avatar");
+      scrim.querySelector("h2")!.textContent = title();
       stage.setAttribute("aria-label", t("settings.avatarFrame"));
       scrim.querySelector('[data-act="crop-cancel"]')!.textContent = t("common.cancel");
       scrim.querySelector('[data-act="crop-done"]')!.textContent = t("settings.avatarDone");
@@ -193,6 +196,16 @@ export function cropDialog(url: string): Promise<AvatarCrop | null> {
     stopOutside = registerDismissal(scrim.querySelector<HTMLElement>(".av-crop")!, () => close(null), undefined, undefined, { step: () => true });
     scrim.querySelector<HTMLElement>('[data-act="crop-done"]')!.focus();
   });
+}
+
+export function pickFramedPicture(then: (picture: WireAttachment) => void | Promise<void>, title?: () => string): void {
+  pickPicture(file => void (async () => {
+    const read = await readPicture(file);
+    if (!read) return;
+    const crop = await cropDialog(`data:${read.mime};base64,${read.data}`, title);
+    if (!crop) return;
+    await then(await croppedMemberPicture(read, crop, 192, "image/webp"));
+  })().catch(error => toaster.info(describeError(error))));
 }
 
 let pictureChoices = 0;

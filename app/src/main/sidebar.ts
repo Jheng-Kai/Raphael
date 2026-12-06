@@ -2,7 +2,7 @@ import { onLocaleChange, t } from "./i18n";
 import { messageTooltip } from "./message-tooltip";
 import * as api from "./api";
 import { entryLabel, type InventoryView } from "./apps-inventory";
-import { pillMarks } from "./service-mark";
+import { markLogo, pillMarks } from "./service-mark";
 import { rememberAppLogos } from "./app-logos";
 import type { AppContext } from "./types";
 import { onOwnerProfile, ownerFaceHTML, ownerName } from "./owner-avatar";
@@ -19,7 +19,7 @@ const WIDTH_KEY = "raphael.sidebar.width";
 const STARTER_APPS = [{ name: "Gmail", icon: "gmail" }, { name: "Notion", icon: "notion" }, { name: "Google Calendar", icon: "googlecalendar" }] as const;
 const clampWidth = (width: number): number => Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width)));
 
-export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<AppContext, "onEvent" | "go">): void {
+export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<AppContext, "onEvent" | "go"> & Partial<Pick<AppContext, "device">>): void {
   nav.classList.add("sidebar");
   nav.innerHTML = `<div class="sidebar-conversations"></div><div class="side-foot"><div class="sidebar-update" hidden></div><div class="sidebar-foot-row"><button type="button" class="nav sidebar-account" aria-haspopup="menu" aria-expanded="false"></button><button type="button" class="nav sidebar-apps" data-connect-apps><span class="sidebar-apps-icon" aria-hidden="true">${ico("gridPlus")}</span><span class="nav-t"></span><span class="sidebar-app-marks" aria-hidden="true"></span></button></div></div>`;
   let inventory: InventoryView = "loading";
@@ -32,7 +32,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     if (apps.querySelector(".nav-t")!.textContent !== name) apps.querySelector(".nav-t")!.textContent = name;
     if (typeof inventory === "object") rememberAppLogos(inventory.apps);
     const connected: { name: string; logo?: string }[] = typeof inventory === "object" ? [...inventory.apps].filter(item => item.connected)
-      .sort((a, b) => (b.last_used_at ?? 0) - (a.last_used_at ?? 0)) : [];
+      .sort((a, b) => (b.last_used_at ?? 0) - (a.last_used_at ?? 0)).map(item => ({ name: item.name, logo: markLogo(item) })) : [];
     const marks = typeof inventory === "object" ? pillMarks(connected, STARTER_APPS, 3)
       .map(({ key, html }, at, all) => `<span class="sidebar-app-mark" data-mark="${esc(key)}" style="--spread:${at - (all.length - 1) / 2}">${html}</span>`).join("") : "";
     const host = apps.querySelector(".sidebar-app-marks")!;
@@ -135,7 +135,10 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   let drawnFace = "";
   account.addEventListener("click", () => {
     if (!app?.go) return;
-    openAccountMenu(account, { go: app.go, allowances: api.usageAllowances, chatgptStatus: api.chatgptStatus, status: api.statusGet }, rail() ? "right" : "above");
+    openAccountMenu(account, {
+      go: app.go, dictationEnabled: () => app.device?.().dictation !== false,
+      allowances: api.usageAllowances, chatgptStatus: api.chatgptStatus, status: api.statusGet,
+    }, rail() ? "right" : "above");
   });
   compactWindow.addEventListener("change", placeRail);
   window.addEventListener("resize", () => placeWidth());

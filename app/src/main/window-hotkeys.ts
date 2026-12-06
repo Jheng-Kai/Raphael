@@ -4,7 +4,7 @@ import { IS_MAC } from "../shared/platform";
 
 export type WindowHotkey = "dictation_down" | "dictation_up" | "dictation_prefix_down" | "dictation_prefix_up" |
   "dictation_blur" | "paste_last" | "tidy" | "cancel" | "cancel_key" | "agent_down" | "agent_up";
-interface Bindings { dictation_keys: string[]; paste_last_keys: string[]; agent_keys?: string[]; tidy_keys?: string[] }
+interface Bindings { dictation?: boolean; dictation_keys: string[]; paste_last_keys: string[]; agent_keys?: string[]; tidy_keys?: string[] }
 export interface KeyInput {
   code: string;
   type: "keydown" | "keyup";
@@ -55,11 +55,12 @@ export function reduceHotkey(previous: HotkeyState, event: KeyInput, bindings: B
 } {
   if (paused) return { state: emptyHotkeyState(), actions: [], preventDefault: false };
   const code = codeName(event.code);
+  const enabled = bindings.dictation !== false;
   const state: HotkeyState = {
     held: previous.held.filter((part) => part !== code),
     swallowed: [...previous.swallowed],
-    dictation: [...previous.dictation],
-    dictationPrefix: previous.dictationPrefix,
+    dictation: enabled ? [...previous.dictation] : [],
+    dictationPrefix: enabled && previous.dictationPrefix,
     agent: [...previous.agent],
   };
   const actions: WindowHotkey[] = [];
@@ -82,8 +83,9 @@ export function reduceHotkey(previous: HotkeyState, event: KeyInput, bindings: B
     if (event.altGraph && state.held.includes("altright")) {
       state.held = state.held.filter((part) => part !== "controlleft");
     }
+    const dictationBindings = enabled ? [...bindings.dictation_keys, ...bindings.paste_last_keys, ...(bindings.tidy_keys ?? [])] : [];
     if ((code === "altright" || code === "altleft") &&
-      [...bindings.dictation_keys, ...bindings.paste_last_keys, ...agentBindings, ...(bindings.tidy_keys ?? [])].some((binding) =>
+      [...dictationBindings, ...agentBindings].some((binding) =>
         binding.split("+").map(codeName).includes(code))) {
       if (!state.swallowed.includes(code)) state.swallowed.push(code);
       preventDefault = true;
@@ -92,10 +94,10 @@ export function reduceHotkey(previous: HotkeyState, event: KeyInput, bindings: B
       if (code === "escape") {
         actions.push("cancel");
       } else {
-        const dictation = matchBinding(bindings.dictation_keys, state.held, code);
-        const paste = matchBinding(bindings.paste_last_keys, state.held, code);
+        const dictation = enabled && matchBinding(bindings.dictation_keys, state.held, code);
+        const paste = enabled && matchBinding(bindings.paste_last_keys, state.held, code);
         const agent = matchBinding(agentBindings, state.held, code);
-        const tidy = matchBinding(bindings.tidy_keys ?? [], state.held, code);
+        const tidy = enabled && matchBinding(bindings.tidy_keys ?? [], state.held, code);
         if (dictation && state.dictation.length === 0) {
           state.dictation = dictation;
           state.dictationPrefix = dictation.every(part => MODIFIERS.has(part)) &&
@@ -180,7 +182,7 @@ export function installWindowHotkeys(
     result.actions.filter(action => action !== "cancel").forEach(forward);
   };
   const blur = (): void => {
-    if (!recorderPaused && state.dictation.length > 0) forward(state.dictationPrefix ? "dictation_blur" : "dictation_up");
+    if (!recorderPaused && bindings().dictation !== false && state.dictation.length > 0) forward(state.dictationPrefix ? "dictation_blur" : "dictation_up");
     if (!recorderPaused && state.agent.length > 0) forward("agent_up");
     state = emptyHotkeyState();
   };

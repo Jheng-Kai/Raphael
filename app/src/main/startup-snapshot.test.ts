@@ -148,17 +148,118 @@ test("an answer too large for the snapshot is not kept, and only the newest read
   expect(Object.keys(localStorage).filter(key => key.includes(".conversations.list "))).toHaveLength(snapshot.SNAPSHOT_KEEP);
 });
 
-test("what another version of the app kept is never drawn, and is removed once this version keeps its own", async () => {
-  localStorage.setItem('raphael.startup.0.0.1.members.list {"ui_language":"en"}', JSON.stringify(roster()));
-  localStorage.setItem("raphael.startup.0.0.1.index", "[]");
+test("after an update the next window still draws what the last version kept, before the core answers", async () => {
+  await api.membersList("en");
+  await api.agentHistoryList({ limit: 50, member_id: 1 });
+  vi.doMock("../../package.json", () => ({ version: "99.0.0", default: { version: "99.0.0" } }));
+  try {
+    await newWindow();
+    invoke.mockClear();
+    expect((await api.membersList("en")).members.map(member => member.name)).toEqual(["Moss", "Fern"]);
+    expect((await api.agentHistoryList({ limit: 50, member_id: 1 })).turns).toEqual([{ id: 9, text: "hello" }]);
+    expect(invoke).not.toHaveBeenCalled();
+  } finally {
+    vi.doUnmock("../../package.json");
+  }
+});
+
+test("what the app kept under its version, before the snapshot had a format number, is drawn by the first window of this format and then moved", async () => {
+  localStorage.setItem('raphael.startup.2.17.0.members.list {"ui_language":"en"}', JSON.stringify(roster()));
+  localStorage.setItem("raphael.startup.2.17.0.index", JSON.stringify(['raphael.startup.2.17.0.members.list {"ui_language":"en"}']));
   await newWindow();
-  const { version } = await import("../../package.json");
-  const ours = Object.keys(localStorage).filter(key => key.startsWith(`raphael.startup.${version}.`));
-  expect(ours).toEqual([]);
+  invoke.mockClear();
+  expect((await api.membersList("en")).members.map(member => member.name)).toEqual(["Moss", "Fern"]);
+  expect(asked("members.list")).toBe(0);
+  await api.settingsGet();
+  await api.roomsList();
+  const ours = `raphael.startup.v${snapshot.SNAPSHOT_FORMAT}.`;
+  expect(Object.keys(localStorage).filter(key => key.startsWith("raphael.startup.2.17.0."))).toEqual([]);
+  expect(Object.keys(localStorage).filter(key => key.startsWith(ours)).sort()).toEqual([`${ours}index`, `${ours}members.list {"ui_language":"en"}`, `${ours}rooms.list {}`]);
+});
+
+test("what was kept in another snapshot format is never drawn, and is removed once this format keeps its own", async () => {
+  localStorage.setItem('raphael.startup.v0.members.list {"ui_language":"en"}', JSON.stringify(roster()));
+  localStorage.setItem("raphael.startup.v0.index", "[]");
+  await newWindow();
+  const ours = `raphael.startup.v${snapshot.SNAPSHOT_FORMAT}.`;
   await api.membersList("en");
   expect(asked("members.list")).toBe(1);
-  expect(Object.keys(localStorage).filter(key => key.startsWith("raphael.startup.0.0.1."))).toEqual([]);
-  expect(Object.keys(localStorage).some(key => key.startsWith(`raphael.startup.${version}.members.list`))).toBe(true);
+  expect(Object.keys(localStorage).filter(key => key.startsWith("raphael.startup.v0."))).toEqual([]);
+  expect(Object.keys(localStorage).some(key => key.startsWith(`${ours}members.list`))).toBe(true);
+});
+
+test("a newest page too large for the snapshot keeps its newest turns that fit, in their order, and a page whose newest turn alone is too large is not kept", () => {
+  const big = (id: number) => ({ id, text: "x".repeat(Math.floor(snapshot.SNAPSHOT_LIMIT / 3)) });
+  const page = { turns: [big(14), big(13), big(12), big(11)], pending_questions: [] };
+  snapshot.remember("agent.history.list", { limit: 50, member_id: 1 }, page);
+  const kept = snapshot.recall<typeof page>("agent.history.list", { limit: 50, member_id: 1 });
+  expect(kept?.turns.map(turn => turn.id)).toEqual([14, 13]);
+  expect(kept?.pending_questions).toEqual([]);
+  const oldestFirst = { turns: [big(21), big(22), big(23)] };
+  snapshot.remember("agent.history.list", { limit: 50, member_id: 2 }, oldestFirst);
+  expect(snapshot.recall<typeof oldestFirst>("agent.history.list", { limit: 50, member_id: 2 })?.turns.map(turn => turn.id)).toEqual([22, 23]);
+  for (const key of Object.keys(localStorage)) expect(localStorage.getItem(key)!.length).toBeLessThanOrEqual(snapshot.SNAPSHOT_LIMIT);
+  snapshot.remember("agent.history.list", { limit: 50, member_id: 3 }, { turns: [{ id: 5, text: "x".repeat(snapshot.SNAPSHOT_LIMIT) }] });
+  expect(snapshot.recall("agent.history.list", { limit: 50, member_id: 3 })).toBeUndefined();
+});
+
+test("a trimmed page says it was trimmed, and a newest turn that fills the limit exactly is kept", () => {
+  const shell = JSON.stringify({ turns: [{ id: 2, text: "" }], trimmed: true }).length;
+  const newest = { id: 2, text: "x".repeat(snapshot.SNAPSHOT_LIMIT - shell) };
+  snapshot.remember("agent.history.list", { limit: 50, member_id: 4 }, { turns: [newest, { id: 1, text: "y" }] });
+  const kept = snapshot.recall<{ turns: Array<{ id: number }>; trimmed?: boolean }>("agent.history.list", { limit: 50, member_id: 4 });
+  expect(kept?.turns.map(turn => turn.id)).toEqual([2]);
+  expect(kept?.trimmed).toBe(true);
+  snapshot.remember("agent.history.list", { limit: 50, member_id: 5 }, { turns: [{ id: 3, text: "small" }] });
+  expect(snapshot.recall("agent.history.list", { limit: 50, member_id: 5 })).toEqual({ turns: [{ id: 3, text: "small" }] });
+});
+
+function quotaStorage(limit: number): Storage {
+  const items = new Map<string, string>();
+  const used = (): number => [...items].reduce((sum, [key, value]) => sum + key.length + value.length, 0);
+  return {
+    get length() { return items.size; },
+    key: index => [...items.keys()][index] ?? null,
+    getItem: key => items.get(key) ?? null,
+    setItem(key, value) {
+      const before = items.get(key);
+      items.set(key, String(value));
+      if (used() <= limit) return;
+      if (before === undefined) items.delete(key); else items.set(key, before);
+      throw new DOMException("full", "QuotaExceededError");
+    },
+    removeItem: key => { items.delete(key); },
+    clear: () => items.clear(),
+  };
+}
+
+test("an update moves what the last version kept in its order, newest first, when the storage has no room for two copies", async () => {
+  const old = "raphael.startup.2.17.0.";
+  const page = `${old}agent.history.list {"limit":50,"member_id":1}`, people = `${old}members.list {"ui_language":"en"}`;
+  const lists = Array.from({ length: snapshot.SNAPSHOT_KEEP - 2 }, (_, id) => `${old}conversations.list {"member_id":${id}}`);
+  const store = quotaStorage(1_000_000);
+  store.setItem(page, JSON.stringify({ turns: [{ id: 9, text: "x".repeat(700_000) }] }));
+  store.setItem(people, JSON.stringify(roster()));
+  for (const name of [...lists].reverse()) store.setItem(name, JSON.stringify({ conversations: [] }));
+  store.setItem(`${old}index`, JSON.stringify([page, people, ...lists]));
+  vi.stubGlobal("localStorage", store);
+  try {
+    await newWindow();
+    invoke.mockClear();
+    expect((await api.agentHistoryList({ limit: 50, member_id: 1 })).turns.map(turn => turn.id)).toEqual([9]);
+    expect((await api.membersList("en")).members.map(member => member.name)).toEqual(["Moss", "Fern"]);
+    expect(invoke).not.toHaveBeenCalled();
+    await api.settingsGet();
+    await api.roomsList();
+    const ours = `raphael.startup.v${snapshot.SNAPSHOT_FORMAT}.`;
+    const keys = Array.from({ length: store.length }, (_, index) => store.key(index)!);
+    expect(keys.filter(key => key.startsWith(old))).toEqual([]);
+    expect(store.getItem(`${ours}conversations.list {"member_id":0}`)).not.toBeNull();
+    expect(store.getItem(`${ours}conversations.list {"member_id":${snapshot.SNAPSHOT_KEEP - 3}}`)).toBeNull();
+    expect(store.getItem(`${ours}rooms.list {}`)).not.toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 test("the owner's name and photo are kept for the next window", () => {

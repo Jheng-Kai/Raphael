@@ -14,10 +14,11 @@ import { createHistory } from "./pages/history";
 import { createDictationOverview } from "./pages/dictation-overview";
 import { createDictation } from "./pages/dictation";
 import { createSettings } from "./pages/settings";
-import { createNavigationPage, registerNavigationPages, resolvePage, START_PAGE } from "./navigation-pages";
+import { createNavigationPage, isDictationPage, registerNavigationPages, resolvePage, START_PAGE } from "./navigation-pages";
 import { applyAppearance } from "./owner-settings";
 import { DeviceState } from "./device";
 import { resumeModels } from "./models";
+import { speechInUse } from "./hotkey-recording";
 import { mountOnboarding } from "./onboarding";
 import { createTour, type Tour } from "./tour";
 import { fitGuideWindow, releaseGuideWindow } from "./guide-window";
@@ -63,6 +64,7 @@ sizeFieldsByScript();
 const GLYPH_URL = "/brand/glyph-ring.png";
 
 const DEFAULT_DEVICE: DeviceSettings = {
+  dictation: true,
   dictation_keys: ["AltRight"],
   dictation_mode: "toggle",
   paste_last_keys: ["AltRight+V"],
@@ -237,6 +239,7 @@ watchChipRows(document.body);
 
   let current: MainPageId | null = null;
   let settingsOpen = false;
+  let dictationEnabled = device.get().dictation !== false;
   setToastPlace(() => JSON.stringify(settingsOpen ? ["settings", settings.pane()]
     : !guide.hidden ? ["guide"]
     : current === "agent" ? [current, agent.currentChatPlace(), agent.conversationShown(), agent.settingsOf()]
@@ -256,7 +259,7 @@ watchChipRows(document.body);
   }
 
   function notePlace(): void {
-    if (stepping || !current || !guide.hidden) return;
+    if (stepping || !current || !guide.hidden || current === "agent" && !agent.placeKnown()) return;
     const place: MainPlace = current === "agent" ? agent.currentChatPlace() : { page: current };
     if (placeHistory.arrive(place, layerMark())) clearLayerForward();
     setLayerPlace(placeHistory.currentVisit());
@@ -269,7 +272,8 @@ watchChipRows(document.body);
       stepPlace(direction, placeHistory, {
         layer: (direction, since) => !!tour?.navigate(direction) || stepOpenLayer(direction, since) || !guide.hidden,
         leave: () => current === "agent" && agent.keepNavigationPlace(),
-        exists: place => place.page === "member" || place.page === "room" ? agent.chatPlaceExists(place) : true,
+        exists: place => place.page === "member" || place.page === "room" ? agent.chatPlaceExists(place)
+          : dictationEnabled || !isDictationPage(place.page),
         show(place) {
           setLayerPlace(placeHistory.currentVisit());
           if (place.page === "member" || place.page === "room") {
@@ -295,9 +299,9 @@ watchChipRows(document.body);
     notePlace();
   }
 
-  function showPage(target: Exclude<PageId, "settings">, arg?: PageArgument): void {
-    const { page: id, tab } = resolvePage(target);
-    if (settingsOpen) closeSettings(false);
+  function showPage(target: Exclude<PageId, "settings">, arg?: PageArgument, dismissSettings = true): void {
+    const { page: id, tab } = resolvePage(target, dictationEnabled);
+    if (settingsOpen && dismissSettings) closeSettings(false);
     if (current && current !== id) pages[current].hide();
     if (tab) dictation.setTab(tab, false);
     current = id;
@@ -307,6 +311,43 @@ watchChipRows(document.body);
     void pages[id].show(arg);
     tellAgentPage();
   }
+
+  let speechDownloadGeneration = 0;
+  let stoppingSpeechDownloads = Promise.resolve();
+  let speechOn = speechInUse(device.get());
+
+  async function resumeSpeechModels(): Promise<void> {
+    const generation = speechDownloadGeneration;
+    const wanted = () => speechOn && generation === speechDownloadGeneration;
+    await stoppingSpeechDownloads;
+    if (!wanted()) return;
+    await resumeModels({
+      status: api.modelsStatus,
+      ensure: names => wanted() ? api.modelsEnsure(names) : Promise.resolve({ ok: true }),
+    }, message => { if (wanted()) console.warn("main:", message); });
+  }
+
+  window.addEventListener("raphael:device", () => {
+    const enabled = device.get().dictation !== false;
+    if (enabled !== dictationEnabled) {
+      dictationEnabled = enabled;
+      if (!enabled && current === "dictation") {
+        showPage(START_PAGE, undefined, false);
+        notePlace();
+      }
+    }
+    const speech = speechInUse(device.get());
+    if (speech === speechOn) return;
+    speechOn = speech;
+    speechDownloadGeneration++;
+    if (speech) {
+      if (guide.hidden) void resumeSpeechModels();
+      return;
+    }
+    stoppingSpeechDownloads = api.modelsCancelEnsure().then(() => {}, error => {
+      console.warn("main: could not stop automatic speech downloads", error);
+    });
+  });
 
   let stopLeaving: (() => void) | null = null;
 
@@ -354,7 +395,10 @@ watchChipRows(document.body);
   });
 
 
-  ctx.onEvent((event) => followTray(event, { inGuide: () => !guide.hidden, go, addWord: () => dictionary.addWord() }));
+  ctx.onEvent((event) => {
+    if (event.type === "TrayOpen" && !dictationEnabled && isDictationPage(event.page)) return;
+    followTray(event, { inGuide: () => !guide.hidden, go, addWord: () => dictionary.addWord() });
+  });
 
   const templateFile: TemplateOpenTarget = {
     inGuide: () => !guide.hidden,
@@ -373,7 +417,7 @@ watchChipRows(document.body);
     if (event.type === "SetupMissing") showCoreDown(event.missing);
     followDeviceLogin(event);
     if (event.type === "Dictation") followDictation(event.phase, event.agent);
-    if (event.type === "DictationPasted" && document.activeElement instanceof HTMLTextAreaElement) {
+    if (event.type === "DictationPasted" && dictationEnabled && document.activeElement instanceof HTMLTextAreaElement) {
       document.activeElement.dispatchEvent(new CustomEvent("dictation-pasted", { detail: event.text }));
     }
     listeners.forEach((handler) => handler(event));
@@ -405,7 +449,7 @@ watchChipRows(document.body);
           firstViewShown();
           tour?.offerOnce();
           void openPendingTemplate(templateFile).catch((err) => console.warn("main: the opened template file was not shown", err));
-          void resumeModels({ status: api.modelsStatus, ensure: api.modelsEnsure }, (message) => console.warn("main:", message));
+          void resumeSpeechModels();
         },
       },
       ctx,
@@ -420,7 +464,7 @@ watchChipRows(document.body);
     firstViewShown();
     if (deviceRead && device.get().onboarded) tour?.offerOnce();
     void openPendingTemplate(templateFile).catch((err) => console.warn("main: the opened template file was not shown", err));
-    void resumeModels({ status: api.modelsStatus, ensure: api.modelsEnsure }, (message) => console.warn("main:", message));
+    void resumeSpeechModels();
   }
 }
 

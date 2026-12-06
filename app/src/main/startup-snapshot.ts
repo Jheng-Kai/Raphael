@@ -1,8 +1,8 @@
-import { version } from "../../package.json";
 import type { BrainSettings } from "./types";
 
+export const SNAPSHOT_FORMAT = 1;
 const FAMILY = "raphael.startup.";
-const PREFIX = `${FAMILY}${version}.`;
+const PREFIX = `${FAMILY}v${SNAPSHOT_FORMAT}.`;
 const INDEX = `${PREFIX}index`;
 const OWNER = "raphael.owner-profile";
 export const SNAPSHOT_LIMIT = 800_000;
@@ -12,12 +12,35 @@ const PAGED = ["after_id", "before_id", "around_id", "turn_ids"];
 
 type Owner = Pick<BrainSettings, "owner_name" | "owner_photo">;
 
+const VERSIONED = /^raphael\.startup\.\d[^ ]*?\.(?=(?:members\.list|rooms\.list|conversations\.list|agent\.history\.list) )/;
+const VERSIONED_INDEX = /^raphael\.startup\.\d[^ ]*\.index$/;
+
 let live = false;
 let swept = false;
+let adopted = false;
 
 export const coreAnswered = (): void => { live = true; };
 export const startupSnapshotsServed = (): boolean => !live;
-export const resetStartupSnapshots = (): void => { live = false; swept = false; };
+export const resetStartupSnapshots = (): void => { live = false; swept = false; adopted = false; };
+
+function adoptVersioned(store: Storage): void {
+  if (adopted) return;
+  adopted = true;
+  if (SNAPSHOT_FORMAT !== 1 || store.getItem(INDEX) !== null) return;
+  const listed: string[] = [];
+  for (let i = 0; i < store.length; i++) {
+    const key = store.key(i);
+    const names = key && VERSIONED_INDEX.test(key) ? parse<unknown>(store.getItem(key)) : undefined;
+    if (Array.isArray(names)) listed.push(...names.filter((name): name is string => typeof name === "string" && VERSIONED.test(name)));
+  }
+  const index: string[] = [];
+  for (const key of listed) {
+    const text = store.getItem(key), moved = key.replace(VERSIONED, PREFIX);
+    store.removeItem(key);
+    if (text !== null && index.length < SNAPSHOT_KEEP && !index.includes(moved) && put(store, moved, text)) index.push(moved);
+  }
+  put(store, INDEX, JSON.stringify(index));
+}
 
 function sweep(store: Storage): void {
   if (swept) return;
@@ -63,17 +86,40 @@ function put(store: Storage, key: string, text: string): boolean {
 
 export function recall<T>(method: string, params: object): T | undefined {
   if (live || !kept(method, params)) return undefined;
-  return parse<T>(storage()?.getItem(keyOf(method, params)) ?? null);
+  const store = storage();
+  if (!store) return undefined;
+  adoptVersioned(store);
+  return parse<T>(store.getItem(keyOf(method, params)));
+}
+
+function newestTurnsThatFit(answer: unknown): string | undefined {
+  const page = answer as { turns?: unknown } | null;
+  if (!page || typeof page !== "object" || !Array.isArray(page.turns)) return undefined;
+  const turns = page.turns as Array<{ id?: unknown }>;
+  const id = (turn: { id?: unknown }): number => typeof turn.id === "number" ? turn.id : -Infinity;
+  const trimmed = { ...page, trimmed: true };
+  let room = SNAPSHOT_LIMIT - JSON.stringify({ ...trimmed, turns: [] }, withoutPictures).length + 1;
+  const fit = new Set<object>();
+  for (const turn of [...turns].sort((a, b) => id(b) - id(a))) {
+    room -= JSON.stringify(turn, withoutPictures).length + 1;
+    if (room < 0) break;
+    fit.add(turn);
+  }
+  return fit.size ? JSON.stringify({ ...trimmed, turns: turns.filter(turn => fit.has(turn)) }, withoutPictures) : undefined;
 }
 
 export function remember(method: string, params: object, answer: unknown): void {
   if (!kept(method, params)) return;
   const store = storage();
   if (!store) return;
+  adoptVersioned(store);
   sweep(store);
   const key = keyOf(method, params);
   let text: string | undefined;
   try { text = JSON.stringify(answer, withoutPictures); } catch { text = undefined; }
+  if (text !== undefined && text.length > SNAPSHOT_LIMIT && method === "agent.history.list") {
+    try { text = newestTurnsThatFit(answer); } catch { text = undefined; }
+  }
   const index = readIndex(store).filter(other => other !== key);
   if (text === undefined || text.length > SNAPSHOT_LIMIT) {
     store.removeItem(key);

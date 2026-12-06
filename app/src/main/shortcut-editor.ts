@@ -1,6 +1,6 @@
 import { t } from "./i18n";
 import { describeError } from "./format";
-import { type HotkeyField, type ShortcutKeys, SHORTCUTS, createHotkeyRecording, shortcutCaps, shortcutTakenBy } from "./hotkey-recording";
+import { type HotkeyField, type ShortcutKeys, SHORTCUTS, createHotkeyRecording, shortcutCaps, shortcutsFor, shortcutTakenBy } from "./hotkey-recording";
 import { bindingFromCodes, validateCodes } from "./keys";
 import { type Dialog, openDialog } from "./member-dialogs";
 import type { AppContext, DeviceSettings } from "./types";
@@ -12,8 +12,8 @@ const keyRow = (name: string, bindings: readonly string[], field?: HotkeyField):
     (field ? iconBtn("pencil", t("keys.change", { p0: name }), ` data-dlg="record" data-field="${field}"`) : ""),
   { cls: `row-shortcut kd-row${field ? "" : " kd-fixed"}`, attrs: field ? ` data-kd-row="${field}"` : "" });
 
-export function shortcutEditorHTML(draft: ShortcutKeys): string {
-  const rows = SHORTCUTS.map(({ field, name }) => keyRow(name(), draft[field] ?? [], field)).join("");
+export function shortcutEditorHTML(draft: ShortcutKeys, device: Pick<DeviceSettings, "dictation"> = {}): string {
+  const rows = shortcutsFor(device).map(({ field, name }) => keyRow(name(), draft[field] ?? [], field)).join("");
   return `<div class="kd-list">${rows}${keyRow(t("common.cancel"), ["Escape"])}</div><p class="kd-error" role="alert" hidden></p>`;
 }
 
@@ -27,14 +27,15 @@ export function changedKeys(draft: ShortcutKeys, device: DeviceSettings): Shortc
 }
 
 export function openShortcutEditor(app: Pick<AppContext, "device" | "setDevice">, saved: () => void): Dialog {
-  const draft: ShortcutKeys = Object.fromEntries(SHORTCUTS.map(({ field }) => [field, [...(app.device()[field] ?? [])]]));
+  const device = app.device();
+  const draft: ShortcutKeys = Object.fromEntries(SHORTCUTS.map(({ field }) => [field, [...(device[field] ?? [])]]));
   let busy = false;
   let recordingField: HotkeyField | null = null;
   const recording = createHotkeyRecording((field, codes) => take(field, codes), () => paintRow(recordingField));
   const dialog = openDialog({
     title: t("keys.editTitle"),
     cls: "mb-confirm kd-dialog",
-    body: shortcutEditorHTML(draft),
+    body: shortcutEditorHTML(draft, device),
     actions: { secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'), primary: { label: esc(t("keys.save")), attrs: ' data-dlg="save"' } },
     onAct(act, target) {
       if (act === "cancel") { if (!busy && !recording.active()) dialog.close(); }

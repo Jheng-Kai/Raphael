@@ -9,6 +9,48 @@ const defaults = { dictation_keys: ["AltRight"], paste_last_keys: ["AltRight+V"]
 const key = (code: string, type: "keydown" | "keyup" = "keydown", repeat = false): KeyInput =>
   ({ code, type, repeat, altGraph: false });
 
+test("the dictation switch passes its keys through while the voice chord still works", () => {
+  const bindings = {
+    dictation_keys: ["AltRight"], paste_last_keys: ["AltRight+V"], tidy_keys: ["AltRight+T"], agent_keys: ["AltRight+Space"],
+  };
+  let state = emptyHotkeyState();
+  const press = (code: string, type: KeyInput["type"], dictation: boolean) => {
+    const result = reduceHotkey(state, key(code, type), { ...bindings, dictation }, false, false);
+    state = result.state;
+    return [result.actions, result.preventDefault];
+  };
+  expect(press("AltRight", "keydown", false)).toEqual([[], true]);
+  expect(press("AltRight", "keyup", false)).toEqual([[], true]);
+  for (const code of ["KeyV", "KeyT"]) {
+    expect(press(code, "keydown", false)).toEqual([[], false]);
+    expect(press(code, "keyup", false)).toEqual([[], false]);
+  }
+  expect(press("AltRight", "keydown", false)).toEqual([[], true]);
+  for (const code of ["KeyV", "KeyT"]) {
+    expect(press(code, "keydown", false)).toEqual([[], false]);
+    expect(press(code, "keyup", false)).toEqual([[], false]);
+  }
+  expect(press("Space", "keydown", false)).toEqual([["agent_down"], true]);
+  expect(press("Space", "keyup", false)).toEqual([["agent_up"], true]);
+  expect(press("AltRight", "keyup", false)).toEqual([[], true]);
+  expect(press("AltRight", "keydown", true)).toEqual([["dictation_prefix_down"], true]);
+  expect(press("AltRight", "keyup", false)).toEqual([[], true]);
+  expect(press("AltRight", "keydown", true)).toEqual([["dictation_prefix_down"], true]);
+  expect(press("KeyV", "keydown", true)).toEqual([["paste_last"], true]);
+  expect(press("KeyV", "keyup", true)).toEqual([[], true]);
+  expect(press("KeyT", "keydown", true)).toEqual([["tidy"], true]);
+});
+
+test("with dictation off, a right Alt the voice key does not use reaches the page untouched", () => {
+  const bindings = { dictation: false, dictation_keys: ["AltRight"], paste_last_keys: ["AltRight+V"], agent_keys: ["F8"] };
+  let state = emptyHotkeyState();
+  for (const type of ["keydown", "keyup"] as const) {
+    const result = reduceHotkey(state, key("AltRight", type), bindings, false, false);
+    state = result.state;
+    expect([result.actions, result.preventDefault]).toEqual([[], false]);
+  }
+});
+
 test("Escape reaches the shared UI gesture without forwarding a native cancel", () => {
   setWindowHotkeysPaused(false);
   const target=new EventTarget(),send=vi.fn().mockResolvedValue(undefined);

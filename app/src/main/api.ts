@@ -199,7 +199,7 @@ export interface AgentHistoryQuery {
   member_id?: number;
 }
 
-export const agentHistoryList = (q: AgentHistoryQuery = {}): Promise<{ turns: AgentTurn[]; pending_questions?: OwnerQuestion[]; delta?: boolean; removed_ids?: number[]; has_more?: boolean; next_after_id?: number }> => core("agent.history.list", q);
+export const agentHistoryList = (q: AgentHistoryQuery = {}): Promise<{ turns: AgentTurn[]; pending_questions?: OwnerQuestion[]; delta?: boolean; removed_ids?: number[]; has_more?: boolean; next_after_id?: number; trimmed?: boolean }> => core("agent.history.list", q);
 export const agentSent = async (limit = 50): Promise<string[]> => (await core<{ texts: string[] }>("agent.history.sent", { limit })).texts;
 export const agentHistoryClear = (): Promise<{ deleted: number }> => core("agent.history.clear", { member_id: 0 });
 export const workerCancel = (taskId: number): Promise<{ cancelled: boolean }> => core("worker.cancel", { task_id: taskId });
@@ -383,7 +383,9 @@ export const mailHandover = (id: string, choice: "yes" | "no"): Promise<{ draft:
   core("integrations.draft_handover", { id, choice });
 export const integrationsAdd = (server: NewConnection): Promise<{ server: { id: string } }> => core("integrations.add", server);
 export const integrationsUpdate = (id: string, server: NewConnection): Promise<{ server: { id: string } }> => core("integrations.update", { ...server, id });
-export const integrationsTest = (server: (NewConnection & { id?: string }) | { id: string }): Promise<import("./types").McpTest> => core("integrations.test", server);
+export const integrationsSetIcon = (id: string, image: string | null): Promise<{ server: { id: string } }> =>
+  core("integrations.set_icon", image === null ? { id, clear: true } : { id, image });
+export const integrationsTest =(server: (NewConnection & { id?: string }) | { id: string }): Promise<import("./types").McpTest> => core("integrations.test", server);
 export const integrationsPreview = (text: string): Promise<import("./types").McpPreview> => core("integrations.preview", { text });
 export const integrationsDiscover = (): Promise<import("./types").McpPreview> => core("integrations.discover");
 export const integrationsImport = (ids: string[]): Promise<unknown> => core("integrations.import", { ids });
@@ -444,6 +446,7 @@ export const modelsLocalUse = (name: string): Promise<{ ok: true; settings: Brai
 export const modelsLocalCancel = (): Promise<{ cancelled: boolean }> => core("models.local_cancel");
 export const modelsLocalDelete = (name: string): Promise<{ deleted: boolean; fallback?: string | null }> => core("models.local_delete", { name });
 export const modelsEnsure = (names: string[]): Promise<{ ok: boolean }> => core("models.ensure", { names });
+export const modelsCancelEnsure = (): Promise<{ ok: boolean }> => core("models.ensure", { cancel: true });
 
 export const openLink = (url: string): Promise<void> => invoke("open_link", { url });
 export const openExternalUrl = (url: string): Promise<void> => invoke("open_external_url", { url });

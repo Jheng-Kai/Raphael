@@ -148,6 +148,8 @@ ACTIONS = (
     row("member_routine_update", "routines.update", "Edit a routine for any member.", {"id": ID, **ROUTINE}, ("id",)),
     row("member_routine_delete", "routines.delete", "Delete any member's routine and its schedule.", {"id": ID}, ("id",), destructive=True),
     row("connection_enable", "integrations.set_enabled", "Enable or disable an existing connection.", {"id": TEXT, "enabled": BOOL}, ("id", "enabled")),
+    row("connection_set_icon", "integrations.set_icon", "Set or clear a custom MCP server's icon. Get its exact id with connections_list. Supply one of work_path (a file in your work folder), attachment (a conversation file id), or clear: true. Use PNG, JPEG, WebP, GIF or SVG up to 256 KB.",
+        {"id": TEXT, "work_path": TEXT, "attachment": TEXT, "clear": BOOL}, ("id",), service="connection"),
     row("connection_tool", "integrations.set_tool_enabled", "Turn one connection tool on/off.", {"id": TEXT, "tool": TEXT, "enabled": BOOL}, ("id", "tool", "enabled")),
     row("connection_tools", "integrations.set_tools_enabled", "Turn several connection tools on/off.", {"id": TEXT, "tools": STRINGS, "enabled": BOOL}, ("id", "tools", "enabled")),
     row("connection_disconnect", "integrations.disconnect", "Disconnect and remove a connection and revoke its stored authorization.", {"id": TEXT}, ("id",), destructive=True),

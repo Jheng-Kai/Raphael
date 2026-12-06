@@ -20,7 +20,7 @@ import { type ServicesView, servicesHTML, servicesPageOpen } from "../services";
 import { type ProvidersView, providersHTML, providersAddHTML, emptyProvidersView } from "../providers";
 import { type CliBrainsView, cliBrainsHTML, cliDirectoryHTML, cliModels, emptyCliBrainsView } from "../cli-brains";
 import { pricingNote } from "../pricing";
-import { type HotkeyField, SHORTCUTS, shortcutCaps } from "../hotkey-recording";
+import { type HotkeyField, shortcutCaps, shortcutsFor, speechInUse } from "../hotkey-recording";
 import type { AudioDevices, BrainSettings, DeviceSettings, LocalModel, ModelCatalog, ModelRole, SettingsPane, Status } from "../types";
 import { micRow } from "../setup-rows";
 import { type Choice, type IconName, btn, esc, headerCloseButton, ico, iconBtn, note, row, sel, settingsSection as section, st, tabs, tg } from "../ui";
@@ -259,13 +259,15 @@ const shortcutRow = (name: string, bindings: readonly string[], field?: HotkeyFi
   row(name, "", `<span class="caps">${shortcutCaps(bindings)}</span>`, { cls: "row-shortcut", attrs: field ? ` data-row="${HOTKEY_ROWS[field]}"` : "" });
 
 function shortcutsSection(v: SettingsView): string {
-  const rows = SHORTCUTS.flatMap(({ field, name }) => {
+  const enabled = v.device.dictation !== false;
+  const toggle = row(t("settings.dictation"), t("settings.dictationHelp"), tg(enabled, t("settings.dictation"), ' data-k="dictation-enabled"'));
+  const rows = shortcutsFor(v.device).flatMap(({ field, name }) => {
     const bindings = v.device[field] ?? [];
     return [shortcutRow(name(), bindings, field), ...(field === "dictation_keys" || field === "agent_keys" ? altgrNote(v, bindings) : [])];
   });
   return `<section class="sgroup set-shortcuts"><div class="data-heading"><h2>${esc(t("home.shortcuts"))}</h2>` +
     btn(esc(t("keys.edit")), "sm", ' data-act="keys-edit" data-k="keys-edit"') + `</div>` +
-    `<div class="slist">${[...rows, shortcutRow(t("common.cancel"), ["Escape"])].join("")}</div></section>`;
+    `<div class="slist">${[toggle, ...rows, shortcutRow(t("common.cancel"), ["Escape"])].join("")}</div></section>`;
 }
 
 const altgrNote = (v: SettingsView, bindings: readonly string[]): string[] =>
@@ -313,7 +315,7 @@ function dictationHTML(v: SettingsView): string {
     settingsHeaderHTML(v) +
     coreNote(v) +
     accessibilityNote(v) +
-    microphoneNote(v) +
+    (speechInUse(d) ? microphoneNote(v) : "") +
     shortcutsSection(v) +
     section(t("settings.groupStart"), [row(t("settings.055"), "", sel(DICTATION_MODES, d.dictation_mode, t("settings.055"), ' data-k="mode"'))]) +
     section(t("settings.groupListen"), [
