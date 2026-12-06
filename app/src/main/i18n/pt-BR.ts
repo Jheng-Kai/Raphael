@@ -3,6 +3,7 @@ import { analysisPtBR } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const ptBR = {
+  "settings.nextMessagePrediction": "Sugerir a próxima mensagem",
   "speech.output": "Saída de voz",
   "speech.about": "Ler respostas em voz alta",
   "speech.voiceId": "ID do modelo de voz",
@@ -361,6 +362,9 @@ export const ptBR = {
   "cards.show": "Mostrar detalhes",
   "cards.hide": "Ocultar detalhes",
   "cards.retained": "A ação não foi concluída. Seu rascunho e configurações continuam aqui.",
+  "agent.unfinished.closed": "O Raphael foi fechado antes de concluir esta resposta.",
+  "agent.unfinished.connection": "A conexão com o modelo caiu antes de concluir a resposta.",
+  "agent.unfinished.service": "O serviço do modelo retornou um erro antes de concluir a resposta.",
   "cards.retry": "Tentar novamente",
   "card.retry": "Tentar novamente",
   "onboarding.retry": "Tentar novamente",

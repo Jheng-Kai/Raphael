@@ -145,6 +145,7 @@ pub struct TypedQuestion<'a> {
     pub member: u64,
     pub request_id: Option<String>,
     pub replace_turn_id: Option<u64>,
+    pub resume_turn_id: Option<u64>,
     pub quote: Option<Value>,
     pub conversation_id: Option<u64>,
     pub quick: bool,
@@ -165,6 +166,7 @@ struct AgentQuestion<'a> {
     attachments: Vec<Value>,
     member: u64,
     replace_turn_id: Option<u64>,
+    resume_turn_id: Option<u64>,
     quote: Option<Value>,
     conversation_id: Option<u64>,
     quick: bool,
@@ -1903,6 +1905,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                     attachments,
                     member: session.member,
                     replace_turn_id: None,
+                    resume_turn_id: None,
                     quote,
                     conversation_id: session.conversation_id,
                     quick: session.quick,
@@ -1943,6 +1946,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             member,
             request_id,
             replace_turn_id,
+            resume_turn_id: None,
             quote,
             conversation_id: None,
             quick: false,
@@ -1957,6 +1961,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             member,
             request_id,
             replace_turn_id,
+            resume_turn_id,
             quote,
             conversation_id,
             quick,
@@ -1980,6 +1985,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                     attachments,
                     member,
                     replace_turn_id,
+                    resume_turn_id,
                     quote,
                     conversation_id,
                     quick,
@@ -2083,6 +2089,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             attachments,
             member,
             replace_turn_id,
+            resume_turn_id,
             quote,
             conversation_id,
             quick,
@@ -2114,6 +2121,9 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
         if let Some(conversation) = conversation_id {
             params["conversation_id"] = json!(conversation);
+        }
+        if let Some(turn) = resume_turn_id {
+            params["resume_turn_id"] = json!(turn);
         }
         if let Some(turn) = replace_turn_id {
             params["replace_turn_id"] = json!(turn);
@@ -6896,6 +6906,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn try_again_names_the_unfinished_turn_without_another_owner_message() {
+        let c = agent(answer("Answer", "Finished."));
+        c.ask_composed_in(TypedQuestion {
+            intent: None,
+            text: "",
+            attachments: Vec::new(),
+            member: 3,
+            request_id: None,
+            replace_turn_id: None,
+            resume_turn_id: Some(17),
+            quote: None,
+            conversation_id: Some(42),
+            quick: false,
+        })
+        .unwrap()
+        .await
+        .unwrap();
+        let params = c.core().call_params("agent.ask");
+        assert_eq!(params["text"], "");
+        assert_eq!(params["resume_turn_id"], 17);
+        assert_eq!(params["conversation_id"], 42);
+        assert!(params.get("replace_turn_id").is_none());
+    }
+
+    #[tokio::test]
     async fn a_composed_request_names_its_conversation_and_voice_keeps_the_default() {
         let c = agent(answer("Answer", "Hello"));
         c.ask_composed_in(TypedQuestion {
@@ -6905,6 +6940,7 @@ mod tests {
             member: 3,
             request_id: Some("conversation-1".into()),
             replace_turn_id: None,
+            resume_turn_id: None,
             quote: None,
             conversation_id: Some(42),
             quick: false,
@@ -6946,6 +6982,7 @@ mod tests {
                 member: 3,
                 request_id: None,
                 replace_turn_id: None,
+                resume_turn_id: None,
                 quote: None,
                 conversation_id: Some(42),
                 quick: false,
@@ -6973,6 +7010,7 @@ mod tests {
             member: 0,
             request_id: Some("quick-1".into()),
             replace_turn_id: None,
+            resume_turn_id: None,
             quote: None,
             conversation_id: Some(4),
             quick: true,
@@ -7835,6 +7873,7 @@ mod tests {
                 member: 3,
                 request_id: None,
                 replace_turn_id: None,
+                resume_turn_id: None,
                 quote: None,
                 conversation_id: Some(42),
                 quick: false,
@@ -7904,6 +7943,7 @@ mod tests {
                     member: 0,
                     request_id: Some("typed".into()),
                     replace_turn_id: None,
+                    resume_turn_id: None,
                     quote: None,
                     conversation_id: Some(42),
                     quick: false,
@@ -7943,6 +7983,7 @@ mod tests {
                 member: 3,
                 request_id: Some("first".into()),
                 replace_turn_id: None,
+                resume_turn_id: None,
                 quote: None,
                 conversation_id: Some(41),
                 quick: false,
@@ -7956,6 +7997,7 @@ mod tests {
                 member: 3,
                 request_id: Some("second".into()),
                 replace_turn_id: None,
+                resume_turn_id: None,
                 quote: None,
                 conversation_id: Some(42),
                 quick: false,
@@ -8092,6 +8134,7 @@ mod tests {
                 member: 3,
                 request_id: Some("first".into()),
                 replace_turn_id: None,
+                resume_turn_id: None,
                 quote: None,
                 conversation_id: Some(41),
                 quick: false,
@@ -8106,6 +8149,7 @@ mod tests {
                 member: 3,
                 request_id: Some("second".into()),
                 replace_turn_id: None,
+                resume_turn_id: None,
                 quote: None,
                 conversation_id: Some(42),
                 quick: false,

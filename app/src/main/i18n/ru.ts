@@ -3,6 +3,7 @@ import { analysisRu } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const ru = {
+  "settings.nextMessagePrediction": "Предлагать следующее сообщение",
   "speech.output": "Озвучивание",
   "speech.about": "Читать ответы вслух",
   "speech.voiceId": "ID модели голоса",
@@ -361,6 +362,9 @@ export const ru = {
   "cards.show": "Показать подробности",
   "cards.hide": "Скрыть подробности",
   "cards.retained": "Не удалось завершить действие. Черновик и настройки сохранены здесь.",
+  "agent.unfinished.closed": "Raphael закрылся до завершения ответа.",
+  "agent.unfinished.connection": "Связь с моделью прервалась до завершения ответа.",
+  "agent.unfinished.service": "Сервис модели вернул ошибку до завершения ответа.",
   "cards.retry": "Повторить",
   "card.retry": "Повторить",
   "onboarding.retry": "Повторить",

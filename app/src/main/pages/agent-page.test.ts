@@ -90,6 +90,109 @@ beforeEach(() => {
   api.agentVoice.mockResolvedValue(undefined);
 });
 
+function nextStep(seq: number, question: string, ...options: string[]) {
+  return { kind: "event" as const, seq, at_ms: seq, text: JSON.stringify({ type: "next_step", question, options }) };
+}
+
+test("the latest finished turn shows only its last next step below the reply and sends the clicked label once", async () => {
+  api.agentHistoryList.mockResolvedValue({ turns: [
+    turn(2, { text: "The draft is ready.", messages: [
+      nextStep(1, "An earlier question?", "Earlier answer"),
+      nextStep(2, "Review <the draft>?", "Review & approve", "Revise <draft>"),
+    ], steps: [{ kind: "tool", tool: "next_step", server: "Raphael", outcome: "ok", ms: 0, reason: null, at_ms: 2 }] }),
+    turn(1, { messages: [nextStep(1, "An older question?", "Older answer")] }),
+  ] });
+  api.agentAskText.mockResolvedValue(undefined);
+  const agent = mount(); await flush();
+  const input = agent.el.querySelector<HTMLTextAreaElement>(".cmp-input")!;
+  input.value = "My unsent draft"; input.dispatchEvent(new Event("input", { bubbles: true }));
+  const [card] = agent.el.querySelectorAll<HTMLElement>(".next-step");
+  expect(agent.el.querySelectorAll(".next-step")).toHaveLength(1);
+  expect(card.previousElementSibling?.textContent).toContain("The draft is ready.");
+  expect(card.querySelector("p")?.textContent).toBe("Review <the draft>?");
+  const [primary, plain] = card.querySelectorAll("button");
+  expect(primary.textContent).toBe("Review & approve");
+  expect(primary.classList.contains("pri")).toBe(true);
+  expect(plain.textContent).toBe("Revise <draft>");
+  expect(plain.classList.contains("pri")).toBe(false);
+  expect(agent.el.querySelector(".timeline-event, .work-sentences")).toBeNull();
+  plain.click(); primary.click(); await flush();
+  expect(api.agentAskText).toHaveBeenCalledExactlyOnceWith("Revise <draft>", [], 0, expect.any(Object));
+  expect(agent.el.querySelector(".next-step")).toBeNull();
+  expect(input.value).toBe("My unsent draft");
+  agent.hide();
+});
+
+test.each([
+  ["running", [turn(1, { status: "running", messages: [nextStep(1, "Ready?", "Continue")] })]],
+  ["a newer queued message", [turn(2, { status: "queued" }), turn(1, { messages: [nextStep(1, "Ready?", "Continue")] })]],
+  ["a newer steered message", [turn(2, { route: "owner_input" }), turn(1, { messages: [nextStep(1, "Ready?", "Continue")] })]],
+  ["no tool call", [turn(1)]],
+])("no next step appears with %s", async (_reason, turns) => {
+  api.agentHistoryList.mockResolvedValue({ turns });
+  const agent = mount(); await flush();
+  expect(agent.el.querySelector(".next-step, .timeline-event")).toBeNull();
+  agent.hide();
+});
+
+test.each(["closed", "connection", "service"] as const)("only the latest unfinished turn shows the %s card and continues once", async cause => {
+  setLocale("en");
+  const old = turn(1, { text: "Failure detail", status: "error", unfinished_cause: cause });
+  const latest = turn(2, { text: "Failure detail", status: "error", unfinished_cause: cause, messages: [
+    { seq: 1, kind: "reply", text: "I checked the depot.", at_ms: 1 },
+    { seq: 2, kind: "reply", text: "Failure detail", at_ms: 2 },
+  ] });
+  api.agentHistoryList.mockResolvedValue({ turns: [latest, old] });
+  const pending = deferred<void>();
+  api.agentAskText.mockReturnValue(pending.promise);
+  const agent = mount(); await flush();
+  const cards = agent.el.querySelectorAll<HTMLElement>(".tn .conversation-card");
+  expect(cards).toHaveLength(1);
+  expect(cards[0].closest("[data-id]")?.getAttribute("data-id")).toBe("2");
+  expect(cards[0].textContent).toContain({ closed: "Raphael closed", connection: "connection", service: "service returned an error" }[cause]);
+  const buttons = cards[0].querySelectorAll("button");
+  expect(buttons).toHaveLength(1);
+  expect(buttons[0].textContent).toBe("Try again");
+  expect(buttons[0].matches("[title], [data-tooltip]")).toBe(false);
+  expect(agent.el.querySelector('[data-id="2"]')?.textContent).toContain("I checked the depot.");
+  expect(agent.el.querySelector('[data-id="2"]')?.textContent).not.toContain("Failure detail");
+  buttons[0].click(); buttons[0].click(); await flush();
+  expect(api.agentAskText).toHaveBeenCalledExactlyOnceWith("", [], 0, expect.objectContaining({ resumeTurnId: 2 }));
+  expect(agent.el.querySelector(".tn .conversation-card")).toBeNull();
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(3), latest, old] });
+  pending.resolve(); await flush();
+  expect(agent.el.querySelector(".tn .conversation-card")).toBeNull();
+  agent.hide(); setLocale("zh-TW");
+});
+
+test("sending another message immediately removes the unfinished card", async () => {
+  const old = turn(1, { text: "", status: "expired", unfinished_cause: "closed" });
+  api.agentHistoryList.mockResolvedValue({ turns: [old] });
+  const pending = deferred<void>();
+  api.agentAskText.mockReturnValue(pending.promise);
+  const agent = mount(); await flush();
+  expect(agent.el.querySelector('[data-act="continue-turn"]')).toBeTruthy();
+  const input = agent.el.querySelector<HTMLTextAreaElement>(".cmp-input")!;
+  input.value = "A different question"; input.dispatchEvent(new Event("input", { bubbles: true }));
+  agent.el.querySelector<HTMLFormElement>("form.composer")!.requestSubmit(); await flush();
+  expect(agent.el.querySelector('[data-act="continue-turn"]')).toBeNull();
+  expect(api.agentAskText.mock.calls[0]?.[0]).toBe("A different question");
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(2), old] });
+  pending.resolve(); await flush(); agent.hide();
+});
+
+test("a continuation with an expired sign-in keeps its sign-in action without another owner bubble", async () => {
+  const original = turn(1, { status: "error", unfinished_cause: "service" });
+  const again = turn(2, { source: "continuation", question: "", text: "Sign in again.", status: "error",
+    failure: { kind: "auth_expired", cause: "expired", provider: "cli:claude", resets_at: null } });
+  api.agentHistoryList.mockResolvedValue({ turns: [again, original] });
+  const agent = mount(); await flush();
+  expect(agent.el.querySelectorAll(".tn .owner-message")).toHaveLength(1);
+  expect(agent.el.querySelector('[data-id="2"] [data-act="cli-signin"]')).toBeTruthy();
+  expect(agent.el.querySelector('[data-act="continue-turn"]')).toBeNull();
+  agent.hide();
+});
+
 test("a sure page gesture appends a draft and sends nothing until the owner submits", async () => {
   const page = { id: "page-draft", title: "Sample page", rev: 0, height: 320, source: "html", server: null, fallback: "Sample fallback" } as const;
   api.pagesOpen.mockResolvedValue({ ...page, url: "http://127.0.0.1:9/page-draft" });

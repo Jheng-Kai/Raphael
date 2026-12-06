@@ -3,6 +3,7 @@ import { analysisId } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const id = {
+  "settings.nextMessagePrediction": "Sarankan pesan berikutnya",
   "speech.output": "Keluaran suara",
   "speech.about": "Bacakan balasan",
   "speech.voiceId": "ID model suara",
@@ -361,6 +362,9 @@ export const id = {
   "cards.show": "Tampilkan detail",
   "cards.hide": "Sembunyikan detail",
   "cards.retained": "Tindakan tidak selesai. Draf dan pengaturan Anda masih tersimpan di sini.",
+  "agent.unfinished.closed": "Raphael ditutup sebelum balasan ini selesai.",
+  "agent.unfinished.connection": "Koneksi ke model terputus sebelum balasan ini selesai.",
+  "agent.unfinished.service": "Layanan model mengalami kesalahan sebelum balasan ini selesai.",
   "cards.retry": "Coba lagi",
   "card.retry": "Coba lagi",
   "onboarding.retry": "Coba lagi",

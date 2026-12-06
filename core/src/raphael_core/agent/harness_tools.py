@@ -215,6 +215,16 @@ DEFINITIONS = {
          "revise": {"type": "boolean"}},
         ["to", "subject", "body"]),
 }
+NEXT_STEP = "next_step"
+DEFINITIONS[NEXT_STEP] = definition(
+    "Call last only if the owner has a decision or step, never to ask if they need anything else. Recommend the first option.",
+    {"question": {"type": "string", "minLength": 1, "maxLength": 100},
+     "options": {"type": "array", "minItems": 1, "maxItems": 2,
+                 "items": {"type": "string", "minLength": 1, "maxLength": 24}}},
+    ["question", "options"],
+)
+DEFINITIONS[NEXT_STEP]["parameters"]["additionalProperties"] = False
+
 DEFINITIONS[ASK_OWNER] = definition(
     "Ask by card when only the owner knows a blocking fact or a decision is theirs and fits two to four choices; decide the rest yourself, and never ask what the app "
     "or you can find out (connected apps, time zone, language, names you know). One card at a time. "
@@ -253,7 +263,7 @@ TIERS = {name: Tier.T0 if name in (ASK_OWNER, "self_check", "raphael_help", "sho
 ROUTINE_TOOLS = frozenset(name for name in DEFINITIONS if name.startswith("routine_"))
 DEFINITIONS.update(ADMIN_TOOLS)
 TIERS.update(ADMIN_TIERS)
-TIERS.update({"connections_list": Tier.T0})
+TIERS.update({"connections_list": Tier.T0, NEXT_STEP: Tier.T0})
 
 
 def definitions_for(speaker):

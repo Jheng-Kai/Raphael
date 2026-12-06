@@ -208,7 +208,7 @@ export const agentHistorySearch = (query: string, memberId = 0, conversationId?:
   core("agent.history.search", { query, member_id: memberId, ...(conversationId !== undefined ? { conversation_id: conversationId } : {}) });
 
 export type AskIntent = "setup-telegram" | "setup-slack" | "setup-discord" | "setup-docker" | "share-template" | "settings" | "import-skill" | `connect-app:${string}`;
-export const agentAskText = (text: string, attachments: WireAttachment[] = [], memberId = 0, options: { requestId?: string; replaceTurnId?: number; quote?: import("./types").MessageQuote; conversationId?: number; intent?: AskIntent } = {}): Promise<void> =>
+export const agentAskText = (text: string, attachments: WireAttachment[] = [], memberId = 0, options: { requestId?: string; replaceTurnId?: number; resumeTurnId?: number; quote?: import("./types").MessageQuote; conversationId?: number; intent?: AskIntent } = {}): Promise<void> =>
   invoke("agent_ask_text", {
     text,
     ...(attachments.length > 0 ? { attachments } : {}),

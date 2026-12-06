@@ -3,6 +3,7 @@ import { analysisTr } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const tr = {
+  "settings.nextMessagePrediction": "Sonraki mesajı öner",
   "speech.output": "Ses çıkışı",
   "speech.about": "Yanıtları sesli oku",
   "speech.voiceId": "Ses modeli kimliği",
@@ -361,6 +362,9 @@ export const tr = {
   "cards.show": "Ayrıntıları göster",
   "cards.hide": "Ayrıntıları gizle",
   "cards.retained": "İşlem tamamlanamadı. Taslağınız ve ayarlarınız burada duruyor.",
+  "agent.unfinished.closed": "Yanıt tamamlanmadan Raphael kapandı.",
+  "agent.unfinished.connection": "Yanıt tamamlanmadan modelle bağlantı kesildi.",
+  "agent.unfinished.service": "Yanıt tamamlanmadan model hizmeti hata verdi.",
   "cards.retry": "Yeniden dene",
   "card.retry": "Yeniden dene",
   "onboarding.retry": "Yeniden dene",

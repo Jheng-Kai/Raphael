@@ -78,6 +78,9 @@ tools, management, the commands for this PC except `open`, the desktop `computer
 same gate, steps, audit and guardrails as a direct call. `open` and `update_page` stay listed: a
 model picks a listed look-alike (`show`, `show_page`) over searching for a hidden tool. The core's
 pinned tools (local commands, the member's computer, media models, Composio's router) stay listed.
+The private app conversation lists `next_step` for API models and through Raphael MCP for command-line brains.
+The definition carries the instruction to call it last only when the owner has a decision or step.
+Room, messaging, quick and background tool lists omit it.
 The commands for this PC and `computer` are in a quick question's list alone (R-PC-01): every other turn
 has none, listed or found. The local command tools are listed for every turn and task (R-PC-02).
 The member's computer catalog (a grant, the driver's own catalog) is the one change a task's list

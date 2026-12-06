@@ -305,6 +305,8 @@ function generalHTML(v: SettingsView): string {
     ]) + `</div>` +
     section(t("agent.title"), [
       row(t("zone.title"), t("zone.help"), sel([{value:v.brain?.routine_timezone ?? "",label:v.brain?.routine_timezone ? zoneLabel(v.brain.routine_timezone) : `${t("zone.auto")} · ${zoneLabel(detectedTimezone())}`}], v.brain?.routine_timezone ?? "", t("zone.title"), ' data-k="routine-timezone"' + (v.brain === null ? ' disabled' : ''))),
+      row(t("settings.nextMessagePrediction"), "", tg(v.brain?.next_message_prediction !== false, t("settings.nextMessagePrediction"),
+        ' data-k="next-message-prediction"' + (v.brain === null ? " disabled" : ""))),
     ])
   );
 }

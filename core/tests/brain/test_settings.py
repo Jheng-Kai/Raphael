@@ -98,6 +98,7 @@ def test_the_defaults_are_the_documented_ones():
         "speech_fish_audio_voice": "",
         "speech_gemini_voice": "",
         "action_mode": "direct",
+        "next_message_prediction": True,
         "router_model": "",
         "memory_model": "",
         "memory_threshold_tokens_cap": 24000,

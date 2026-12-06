@@ -379,6 +379,11 @@ describe("一般", () => {
     const withProjects = tab("general", { brain: { ...brain, project_folders: ["C:\\Example\\Repo", "D:\\Example\\Notes"] } });
     expect(withProjects).toBe(tab("general", { brain: { ...brain, project_folders: [] } }));
   });
+  test("General shows the next-message prediction switch on by default and respects a saved off value", () => {
+    const switchPattern = (value: boolean) => new RegExp(`<button(?=[^>]*role="switch")(?=[^>]*aria-checked="${value}")(?=[^>]*data-k="next-message-prediction")`);
+    expect(tab("general")).toMatch(switchPattern(true));
+    expect(tab("general", { brain: { ...brain, next_message_prediction: false } })).toMatch(switchPattern(false));
+  });
   test("General groups its sections: you, appearance and Raphael, the bots live elsewhere, and no way back into the guide", () => {
     const html = tab("general");
     expect(html).not.toContain("data-msg-section");

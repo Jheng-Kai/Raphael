@@ -86,6 +86,7 @@ beforeEach(() => {
   api.agentHistoryList.mockResolvedValue({ turns: [] });
   api.agentAskText.mockResolvedValue(undefined);
   api.agentRetract.mockResolvedValue(undefined);
+  api.core.mockResolvedValue(null);
 });
 
 afterEach(() => {

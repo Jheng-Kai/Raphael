@@ -3,6 +3,7 @@ import { analysisTh } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const th = {
+  "settings.nextMessagePrediction": "แนะนำข้อความถัดไป",
   "speech.output": "เสียงพูด",
   "speech.about": "อ่านคำตอบออกเสียง",
   "speech.voiceId": "รหัสโมเดลเสียง",
@@ -361,6 +362,9 @@ export const th = {
   "cards.show": "แสดงรายละเอียด",
   "cards.hide": "ซ่อนรายละเอียด",
   "cards.retained": "ดำเนินการไม่สำเร็จ ฉบับร่างและการตั้งค่ายังอยู่ที่นี่",
+  "agent.unfinished.closed": "Raphael ปิดก่อนที่จะตอบเสร็จ",
+  "agent.unfinished.connection": "การเชื่อมต่อกับโมเดลขาดหายไปก่อนที่จะตอบเสร็จ",
+  "agent.unfinished.service": "บริการโมเดลส่งข้อผิดพลาดกลับมาก่อนที่จะตอบเสร็จ",
   "cards.retry": "ลองอีกครั้ง",
   "card.retry": "ลองอีกครั้ง",
   "onboarding.retry": "ลองอีกครั้ง",

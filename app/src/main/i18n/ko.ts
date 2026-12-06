@@ -3,6 +3,7 @@ import { analysisKo } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const ko = {
+  "settings.nextMessagePrediction": "다음 메시지 추천",
   "speech.output": "음성 출력",
   "speech.about": "답변을 소리 내어 읽기",
   "speech.voiceId": "음성 모델 ID",
@@ -361,6 +362,9 @@ export const ko = {
   "cards.show": "세부 정보 표시",
   "cards.hide": "세부 정보 숨기기",
   "cards.retained": "작업을 완료하지 못했습니다. 초안과 설정은 여기에 남아 있습니다.",
+  "agent.unfinished.closed": "답변을 마치기 전에 Raphael이 종료됐습니다.",
+  "agent.unfinished.connection": "답변 도중 모델과의 연결이 끊겼습니다.",
+  "agent.unfinished.service": "답변 도중 모델 서비스에서 오류가 발생했습니다.",
   "cards.retry": "다시 시도",
   "card.retry": "다시 시도",
   "onboarding.retry": "다시 시도",

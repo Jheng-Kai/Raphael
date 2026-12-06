@@ -3,6 +3,7 @@ import { analysisDe } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const de = {
+  "settings.nextMessagePrediction": "Nächste Nachricht vorschlagen",
   "speech.output": "Sprachausgabe",
   "speech.about": "Antworten vorlesen",
   "speech.voiceId": "ID des Stimmenmodells",
@@ -361,6 +362,9 @@ export const de = {
   "cards.show": "Details anzeigen",
   "cards.hide": "Details ausblenden",
   "cards.retained": "Die Aktion konnte nicht abgeschlossen werden. Entwurf und Einstellungen sind noch vorhanden.",
+  "agent.unfinished.closed": "Raphael wurde geschlossen, bevor diese Antwort fertig war.",
+  "agent.unfinished.connection": "Die Verbindung zum Modell wurde unterbrochen, bevor die Antwort fertig war.",
+  "agent.unfinished.service": "Der Modelldienst hat einen Fehler gemeldet, bevor die Antwort fertig war.",
   "cards.retry": "Erneut versuchen",
   "card.retry": "Erneut versuchen",
   "onboarding.retry": "Erneut versuchen",

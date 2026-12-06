@@ -5,6 +5,7 @@ import { homeZh } from "./home-catalogs";
 import { reviewZh } from "./review-catalogs";
 import { missingZh } from "./missing-catalogs";
 export const zhTW = {
+  "settings.nextMessagePrediction": "建議下一則訊息",
   "speech.output": "語音輸出",
   "speech.about": "朗讀回覆",
   "speech.voiceId": "聲音模型 ID",
@@ -324,6 +325,9 @@ export const zhTW = {
   "cards.show": "顯示內容",
   "cards.hide": "隱藏明細",
   "cards.retained": "操作未完成，草稿與設定還在。請再試一次。",
+  "agent.unfinished.closed": "Raphael 關閉時，這則回覆還沒完成。",
+  "agent.unfinished.connection": "回覆尚未完成，與模型的連線就中斷了。",
+  "agent.unfinished.service": "模型服務傳回錯誤，這則回覆未能完成。",
   "cards.retry": "再試一次",
   "cards.connect": "連結 {p0}",
   "cards.connectWhy": "連結後就能繼續這項工作，隨時可以在設定中斷連結。",

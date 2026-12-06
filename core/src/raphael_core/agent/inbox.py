@@ -1,6 +1,7 @@
 import json
 import uuid
 
+from .interruption import CLOSED, CONTINUATION
 from .persona import PREFIXES, fixed_language, phrase
 from .receipts import ChannelReceipts
 
@@ -22,9 +23,11 @@ class AgentInbox:
         if existing and not ask.place and ask.source not in ("telegram", "slack", "discord"):
             return existing, False
         with self.conn:
+            question = ask.original_text if ask.original_text is not None else ask.text
             turn_id = self.history.add(
-                session_id=ask.session_id, question=ask.original_text if ask.original_text is not None else ask.text,
-                route="answer", prefix="", text="", status="queued", source=ask.source,
+                session_id=ask.session_id, question=question,
+                route="answer", prefix="", text="", status="queued", source=CONTINUATION if ask.resume_turn_id else ask.source,
+                source_turn_id=ask.source_turn_id,
                 member_id=ask.speaker.id, conversation_id=ask.conversation_id,
                 attachments=[a.metadata() for a in ask.attachments], quote=ask.quote,
                 admission=json.dumps(payload, ensure_ascii=False), place=ask.place,
@@ -168,8 +171,11 @@ class AgentInbox:
                     "UPDATE agent_turns SET prefix=?, text=? WHERE id=?",
                     (PREFIXES[fixed_language(language)].notice, phrase(language, 'worker_interrupted', steps=str(row['calls'])), row['turn_id']),
                 )
-            self.conn.execute("UPDATE agent_turns SET status='expired' WHERE id IN (SELECT turn_id FROM agent_inbox WHERE state='started')")
+            self.conn.execute("UPDATE agent_turns SET status='expired',failure=? WHERE id IN "
+                              "(SELECT turn_id FROM agent_inbox WHERE state='started')", (CLOSED,))
             self.conn.execute("UPDATE agent_inbox SET state='terminal',outcome='lost',settled_at_ms=? WHERE state='started'", (self.now_ms(),))
+            self.conn.execute("UPDATE agent_turns SET failure=? WHERE status='expired' AND failure IS NULL "
+                              "AND id IN (SELECT turn_id FROM agent_inbox WHERE outcome='lost')", (CLOSED,))
             for row in steers:
                 self._requeue(row['turn_id'], True, settled=row['state'] == 'terminal')
 

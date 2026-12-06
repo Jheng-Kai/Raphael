@@ -3,6 +3,7 @@ import { analysisZhCN } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const zhCN = {
+  "settings.nextMessagePrediction": "建议下一条消息",
   "speech.output": "语音输出",
   "speech.about": "朗读回复",
   "speech.voiceId": "声音模型 ID",
@@ -361,6 +362,9 @@ export const zhCN = {
   "cards.show": "显示内容",
   "cards.hide": "隐藏明细",
   "cards.retained": "操作未完成，草稿与设置还在。请再试一次。",
+  "agent.unfinished.closed": "Raphael 关闭时，这条回复还没完成。",
+  "agent.unfinished.connection": "回复尚未完成，与模型的连接就中断了。",
+  "agent.unfinished.service": "模型服务返回了错误，这条回复未能完成。",
   "cards.retry": "再试一次",
   "card.retry": "再试一次",
   "onboarding.retry": "再试一次",

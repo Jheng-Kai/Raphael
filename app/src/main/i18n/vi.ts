@@ -3,6 +3,7 @@ import { analysisVi } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const vi = {
+  "settings.nextMessagePrediction": "Gợi ý tin nhắn tiếp theo",
   "speech.output": "Đầu ra giọng nói",
   "speech.about": "Đọc to câu trả lời",
   "speech.voiceId": "ID mô hình giọng đọc",
@@ -361,6 +362,9 @@ export const vi = {
   "cards.show": "Hiện chi tiết",
   "cards.hide": "Ẩn chi tiết",
   "cards.retained": "Không hoàn tất được thao tác. Bản nháp và cài đặt vẫn ở đây.",
+  "agent.unfinished.closed": "Raphael đã đóng trước khi trả lời xong.",
+  "agent.unfinished.connection": "Kết nối với mô hình bị ngắt trước khi trả lời xong.",
+  "agent.unfinished.service": "Dịch vụ mô hình báo lỗi trước khi trả lời xong.",
   "cards.retry": "Thử lại",
   "card.retry": "Thử lại",
   "onboarding.retry": "Thử lại",

@@ -3,6 +3,7 @@ import { analysisEs } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const es = {
+  "settings.nextMessagePrediction": "Sugerir el siguiente mensaje",
   "speech.output": "Salida de voz",
   "speech.about": "Leer las respuestas en voz alta",
   "speech.voiceId": "ID del modelo de voz",
@@ -361,6 +362,9 @@ export const es = {
   "cards.show": "Mostrar detalles",
   "cards.hide": "Ocultar detalles",
   "cards.retained": "No se pudo completar la acción. Tu borrador y ajustes siguen aquí.",
+  "agent.unfinished.closed": "Raphael se cerró antes de terminar esta respuesta.",
+  "agent.unfinished.connection": "La conexión con el modelo se perdió antes de terminar la respuesta.",
+  "agent.unfinished.service": "El servicio del modelo devolvió un error antes de terminar la respuesta.",
   "cards.retry": "Reintentar",
   "card.retry": "Reintentar",
   "onboarding.retry": "Reintentar",

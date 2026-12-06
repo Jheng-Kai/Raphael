@@ -162,6 +162,27 @@ _WAITING_MESSAGES = with_ui_words({
 })
 
 
+_SHORT_RATE_WAIT = with_ui_words({
+    "ja": "{name} はレート制限中です。{seconds} 秒後に再試行します。",
+    "en": "{name} is rate-limited; retrying in {seconds} s.",
+    "zh-TW": "{name} 暫時限流，{seconds} 秒後重試。",
+})
+
+
+def short_rate_wait(name, language, seconds):
+    return _SHORT_RATE_WAIT[_language(language)].format(name=name, seconds=round(seconds))
+
+
+def is_retry_notice(text):
+    templates = [template for words in _WAITING_MESSAGES.values() for template in words.values()]
+    templates.extend(_SHORT_RATE_WAIT.values())
+    for template in templates:
+        pattern = re.escape(template).replace(r"\{name\}", ".+?").replace(r"\{when\}", ".+?").replace(r"\{seconds\}", r"\d+")
+        if re.fullmatch(pattern, text):
+            return True
+    return False
+
+
 def _language(language):
     from .ui_languages import normalize_language
     return normalize_language(language)

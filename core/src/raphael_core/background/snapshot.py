@@ -14,7 +14,7 @@ from ..agent.team import FOUND_TEAM_TOOLS, TEAM_TIER, TEAM_TOOLS, team_tool, wor
 from ..agent.harness_tools import CALENDAR_LIST, CALENDAR_TOOLS, REMOVE_KEY, DEFINITIONS as HARNESS_DEFINITIONS, definitions_for, tool as harness_tool
 from ..memory.growth import DEFINITIONS as MEMORY_DEFINITIONS
 from ..agent.owner_questions import BACKGROUND_TOOLS
-from ..agent.harness_tools import ROUTINE_TOOLS
+from ..agent.harness_tools import NEXT_STEP, ROUTINE_TOOLS
 from ..agent.team_admin import TEAM_READS
 from ..computer.tools import PRESENCE_TOOLS
 from ..services.attachment_store import TRANSFER_NOTE
@@ -360,6 +360,7 @@ def take_snapshot(
     routine: bool = False,
     owner_screen: bool = False,
     child: bool = False,
+    next_step: bool = False,
 ) -> Snapshot:
     snapshot = Snapshot({}, [], max_tier=max_tier, tool_allowed=speaker.uses_plugin, owner_screen=owner_screen)
 
@@ -403,7 +404,7 @@ def take_snapshot(
     if interactive:
         from ..management import MANAGEMENT_TOOLS
         for name, item in definitions_for(speaker):
-            if name in everywhere:
+            if name in everywhere or (name == NEXT_STEP and not next_step):
                 continue
             if name in MANAGEMENT_TOOLS or name == REMOVE_KEY:
                 if owner_management:

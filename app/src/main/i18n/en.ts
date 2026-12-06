@@ -7,6 +7,7 @@ import { missingEn } from "./missing-catalogs";
 import type { Messages } from './zh-TW';
 
 export const en = {
+  "settings.nextMessagePrediction": "Suggest the next message",
   "speech.output": "Speech output",
   "speech.about": "Read replies aloud",
   "speech.voiceId": "Voice model ID",
@@ -326,6 +327,9 @@ export const en = {
   "cards.show": "Show details",
   "cards.hide": "Hide details",
   "cards.retained": "The action could not finish. Your draft and settings are still here.",
+  "agent.unfinished.closed": "Raphael closed before this reply was finished.",
+  "agent.unfinished.connection": "The connection to the model was lost before this reply was finished.",
+  "agent.unfinished.service": "The model service returned an error before this reply was finished.",
   "cards.retry": "Try again",
   "cards.connect": "Connect {p0}",
   "cards.connectWhy": "Connect this app to continue the task. Disconnect it in Settings at any time.",

@@ -62,6 +62,7 @@ DEFAULTS: dict[str, Any] = {
     "pdf_model": "",
     "agent_city": "",
     "action_mode": "direct",
+    "next_message_prediction": True,
     "computer_vm_mode": "shared",
     "computer_ssh_alias": "",
     "local_commands_mode": "ask",

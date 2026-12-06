@@ -84,6 +84,7 @@ from .device import DeviceActions
 from .failure import AgentFailure, failure_kind, provider_of, skill_failure, skill_instruction, turn_failure
 from ..failures import Failure, Missing, classify
 from .gate import BUILTIN_SERVER, ToolGate
+from . import interruption
 from .history import COMPACT_ROUTE, VOICE, AgentHistory, Turn
 from .receipts import channel_key
 from .conversations import QUICK, Conversations
@@ -99,7 +100,7 @@ from .pages import Pages, PageError, checked_text, is_report
 from .report_page import checked_report, report_fallback, report_html
 from .public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT, event_record
 from .harness_tools import (
-    CALENDAR_LIST, CALENDAR_TOOLS, CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
+    CALENDAR_LIST, CALENDAR_TOOLS, CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, NEXT_STEP, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
     tool as harness_tool,
 )
 from ..own_calendar import CalendarError, OwnCalendar, means_own_calendar
@@ -430,6 +431,10 @@ class _Ask:
     silent: bool = False
 
     @property
+    def resume_turn_id(self):
+        return self.resumption.turn_id if self.resumption and self.resumption.interrupted else None
+
+    @property
     def nested(self) -> bool:
         return self.peer is not None
 
@@ -459,6 +464,7 @@ class Resumption:
     management: tuple[dict, ...] = ()
     composio_key_saved: bool = False
     composio_app: str = ""
+    interrupted: bool = False
 
     @property
     def needs_composio_key(self) -> bool:
@@ -859,6 +865,7 @@ class AgentService:
             "agent.history.stop": self._history_stop,
             "agent.history.send_now": self._history_send_now,
             "agent.history.delete": self._history_delete,
+            "agent.predict_next": self._predict_next,
             "conversations.list": self._conversations_list,
             "quota.list": self._quota_list,
             "agent.react": self._react,
@@ -1057,6 +1064,22 @@ class AgentService:
         if quote is not None and params.get("source") not in (None, TYPED, VOICE):
             raise invalid_params("quotes are supported for composer requests")
         replacement = _opt_int(params, "replace_turn_id")
+        resume = _opt_int(params, "resume_turn_id")
+        if resume is not None:
+            if (params.get("source") != TYPED or text or attachments or replacement is not None or quick
+                    or quote is not None or intent or channel_message):
+                raise invalid_params("a continuation needs only the unfinished turn")
+            if self._effect_recovery is not None and not self._effect_recovery.done():
+                await asyncio.shield(self._effect_recovery)
+            turn = self._unfinished_turn(resume, member_id, conversation_id)
+            chain = interruption.attempts(self._history, turn)
+            original = chain[0]
+            text, quote = original.question, original.quote
+            for item in original.attachments or ():
+                if self._attachment_store is None or not item.get("id"):
+                    raise invalid_params("the original attachment is unavailable")
+                attachments.append(self._attachment_store.resolve_owned({"stored_id": item["id"], "name": item["name"]},
+                                                                       turn_scope(original), turn_id=original.id))
         place = None
         old = None
         if replacement is not None:
@@ -1083,9 +1106,17 @@ class AgentService:
             intent=intent,
             transcript_ms=params.get("transcript_ms"),
             place=place,
+            resumption=Resumption(resume, (), frozenset(), interrupted=True) if resume is not None else None,
             replacing_session=old.session_id if old else None,
             channel_message=channel_message,
         )
+
+    def _unfinished_turn(self, turn_id, member_id, conversation_id):
+        latest = self._history.list(1, member_id=member_id, conversation_id=conversation_id, exchanges=True)
+        if (not latest or latest[0].id != turn_id or not interruption.can_continue(latest[0])
+                or self._conn.execute("SELECT 1 FROM worker_tasks WHERE turn_id=?", (turn_id,)).fetchone()):
+            raise invalid_params("this turn is no longer the last unfinished reply")
+        return latest[0]
 
     def _destination(self, member_id: int, conversation_id: int | None, *, quick: bool) -> int:
         return self.conversations.destination(member_id, conversation_id, quick=quick)
@@ -1215,7 +1246,7 @@ class AgentService:
         if resumption is None and not ask.quick and not ask.attachments and ask.source in _OWNER_TEXT_SOURCES and self._close_waiting_question(ask):
             self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
-        if resumption is None and (ask.place or not ask.quick and ask.source in (_OWNER_TEXT_SOURCES | {VOICE})):
+        if ask.resume_turn_id is not None or resumption is None and (ask.place or not ask.quick and ask.source in (_OWNER_TEXT_SOURCES | {VOICE})):
             return await self._queue_ask(ask)
         if self._was_cancelled(ask.session_id):
             return self._done(
@@ -1332,6 +1363,8 @@ class AgentService:
                     return self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
                 if ask.history_generation != self._history_generation:
                     return self._done(0, ask.language, "understood", "", silent=True)
+                if ask.resume_turn_id is not None:
+                    self._unfinished_turn(ask.resume_turn_id, *scope)
                 if ask.place:
                     current = self._history.get(ask.place[0])
                     if current is None or current.session_id != ask.replacing_session or current.status == "withdrawn":
@@ -1339,6 +1372,7 @@ class AgentService:
                 payload = dict(session_id=ask.session_id, draft_text=ask.draft_text, text=ask.text, original_text=ask.original_text, language=ask.language,
                                source=ask.source, quick=ask.quick, quote=ask.quote, memory_untrusted=ask.memory_untrusted,
                                skill_notices=ask.skill_notices,
+                               **({"resume_turn_id": ask.resume_turn_id} if ask.resume_turn_id else {}),
                                attachments=[a.metadata() for a in ask.attachments])
                 row, _ = self._inbox.admit(ask, payload, lambda turn_id: self._claim_inputs(ask, turn_id))
                 if ask.place and row['turn_id'] != old.id:
@@ -1360,7 +1394,7 @@ class AgentService:
             "SELECT 1 FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' AND seq<?",
             (*scope, row['seq']),
         ).fetchone()
-        may_steer = not older and not ask.attachments and not self._waiting_cards_before(ask)
+        may_steer = ask.resume_turn_id is None and not older and not ask.attachments and not self._waiting_cards_before(ask)
         if active and may_steer and not active.owner_input.closed and await self._hand_words(ask, active):
             self._replace_cards(active)
             return self._steering_receipt(ask)
@@ -1420,7 +1454,7 @@ class AgentService:
             ask = self._queued_asks.get(row['turn_id'])
             if ask is None:
                 ask = self._queued_asks[row['turn_id']] = await self._restore_queued_ask(row)
-            if self._waiting_cards_before(ask) or not await self._hand_words(ask, loop):
+            if ask.resume_turn_id or self._waiting_cards_before(ask) or not await self._hand_words(ask, loop):
                 return
 
     def _steering_receipt(self, ask):
@@ -1502,8 +1536,10 @@ class AgentService:
     def _restore_effect_status(self, effect, outcome, *, cost=0.0):
         turn = self._history.get(effect.turn_id)
         if turn is not None and turn.status in ("running", "confirm", "expired", "interrupted"):
-            self._history.resolve(effect.turn_id, prefix="", text=turn.text,
-                                  status="done" if outcome == ResultClass.DONE else "error",
+            closed = interruption.cause(turn) == "closed"
+            status = turn.status if closed else "done" if outcome == ResultClass.DONE else "error"
+            self._history.resolve(effect.turn_id, prefix=turn.prefix if closed else "", text=turn.text,
+                                  status=status, failure={"unfinished": "closed"} if closed else None,
                                   detail=outcome.next_step(effect.tool), cost_usd=cost)
             self._turn_changed(effect.turn_id, turn.member_id)
 
@@ -1544,6 +1580,8 @@ class AgentService:
             files.append(Attachment(item['name'], item['mime'], data, item['id']))
         return _Ask(history_generation=generation, session_id=payload.get('session_id', row['request_id']), turn_id=row['turn_id'], text=payload['text'],
                     effect_replay_turn=row['turn_id'],
+                    source_turn_id=payload.get("resume_turn_id"),
+                    resumption=Resumption(payload["resume_turn_id"], (), frozenset(), interrupted=True) if payload.get("resume_turn_id") else None,
                     language=payload['language'], source=payload['source'], quick=payload.get('quick', False), speaker=speaker,
                     conversation_id=row['conversation_id'], original_text=payload.get('original_text'),
                     memory_untrusted=payload.get('memory_untrusted', False), skill_notices=payload.get('skill_notices', []),
@@ -2404,7 +2442,7 @@ class AgentService:
             self._message(ask, "reply", line, reply.prefix if ask.speaker.is_raphael else "",
                           first=number == 0, last=number == len(lines) - 1)
 
-    def _message(self, ask: _Ask, kind: str, text: str, prefix: str = "", *, first: bool = True, last: bool = True) -> None:
+    def _message(self, ask: _Ask, kind: str, text: str, prefix: str = "", *, first: bool = True, last: bool = True, replace_event: str | None = None) -> None:
         if ask.history_generation != self._history_generation or not ask.turn_id or not text.strip():
             return
         if kind == "reply":
@@ -2427,7 +2465,7 @@ class AgentService:
             if any(m["kind"] == kind and m["text"] == line
                    for m in self._history.messages([ask.turn_id]).get(ask.turn_id, ())):
                 return
-        self._write(lambda: self._history.add_message(ask.turn_id, kind, line))
+        self._write(lambda: self._history.add_message(ask.turn_id, kind, line, replace_event=replace_event))
         if kind in ("progress", "thinking"):
             self._mark_latency(ask, "first_step")
             if self._notify and ask.quick:
@@ -2474,6 +2512,14 @@ class AgentService:
             if prepare is not None:
                 await prepare(ask.speaker.id)
             context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick, omit_cards=ask.skipped_cards)
+            previous = []
+            interrupted_model = None
+            if ask.resume_turn_id is not None:
+                chain = interruption.attempts(self._history, self._history.get(ask.resume_turn_id))
+                interrupted_model = chain[-1].model
+                previous = interruption.transcript(self._conn, chain)
+                ids = {t.id for t in chain}
+                context = replace(context, turns=[t for t in context.turns if t.id not in ids])
             native = brain_ref(settings.model)
             visible = () if native and context.summary else context.turns
             skills = await attach_skills(self._team, ask.speaker.id, context.skill_loads, visible)
@@ -2604,6 +2650,8 @@ class AgentService:
                 self._plugins, memory=self._memory is not None, speaker=ask.speaker,
                 team=team_tools_for(self._team, ask.speaker, always=True), max_tier=Tier.T3,
                 interactive=True, owner_management=self._management_chat(ask), owner_screen=self._owner_screen(ask),
+                next_step=(ask.scope == "private" and not ask.quick and not ask.nested and not ask.background_owner
+                           and ask.exchange_speakers is None and ask.source in _AT_THIS_COMPUTER),
             )
             urls = SeenUrls([ask.text, context.summary, *[
                 "\n".join([turn.question, turn.text, turn.detail or "", *turn.messages])
@@ -2627,7 +2675,7 @@ class AgentService:
                     return PlannedCall(snapshot.pool.by_alias[name], args)
                 if name in TEAM_TOOLS:
                     return PlannedCall(team_tool(name), args)
-                if name in HARNESS_TOOLS and name not in ("show", "computer"):
+                if name in HARNESS_TOOLS and name not in ("show", "computer", NEXT_STEP):
                     return PlannedCall(harness_tool(name), args)
                 return None
 
@@ -2640,6 +2688,16 @@ class AgentService:
                 ref = snapshot.ref(name)
                 if ref is None:
                     return ToolOutcome(False, "unavailable", instruction="This tool is no longer enabled or connected. Read connections_list for current access; do not retry its old alias.")
+                if name == NEXT_STEP:
+                    question, options = args.get("question"), args.get("options")
+                    if (args.keys() != {"question", "options"} or not isinstance(question, str)
+                            or not question.strip() or len(question) > 100
+                            or not isinstance(options, list) or not 1 <= len(options) <= 2
+                            or any(not isinstance(option, str) or not option.strip() or len(option) > 24 for option in options)):
+                        return ToolOutcome(False, "bad_arguments", "Use a question of 1–100 characters and one or two answers of 1–24 characters each.")
+                    self._message(ask, "event", json.dumps({"type": NEXT_STEP, "question": question.strip(),
+                                                          "options": [option.strip() for option in options]}), replace_event=NEXT_STEP)
+                    return ToolOutcome(True, content="The next step was shown to the owner.")
                 if name == "ask_owner":
                     from .owner_questions import question_input
                     try:
@@ -2863,7 +2921,7 @@ class AgentService:
                 effect = None
                 if (refusal := argument_refusal(name, args, schema_of(snapshot.definitions, name))) is not None:
                     result = ToolOutcome(False, "bad_arguments", refusal)
-                elif planned is not None:
+                elif planned is not None or name == NEXT_STEP:
                     result = await execute(call_id, name, args, receipt_id)
                 else:
                     effect = Effect.of(ask.turn_id, receipt_id, name, args) if writes and ask.turn_id else None
@@ -2971,6 +3029,8 @@ class AgentService:
 
                 loop = CliLoop(brains=self._cli_brains, sessions=self._cli_sessions,
                     owner_text=ask.text, resume_user=native_turn + user[len(native_base):],
+                    interrupted_turn=ask.resume_turn_id, interrupted_model=interrupted_model,
+                    tool_conversation=previous,
                     context_sections=native_sections, turn_id=ask.turn_id, refold=refold, **native_context(context),
                     restore_skills=restore_skills,
                     attachments=ask.attachments, resume_session=not ask.nested,
@@ -3003,6 +3063,10 @@ class AgentService:
                         {"role": "user", "content": [{"type": "text", "text": text} for text in [*history, user]],
                          **options},
                     ]
+                if previous:
+                    loop.messages = loop.messages or [{"role": "system", "content": loop.system}, {"role": "user", "content": user}]
+                    loop.messages.extend(previous)
+                    loop.messages.append({"role": "user", "content": interruption.RESUME_NOTE, "harness_note": True})
             def listed():
                 extra = [item for item in loop.tools if item["function"]["name"] in ("cli_permission", "approve")]
                 loop.tools[:] = [*snapshot.definitions, *extra]
@@ -6429,6 +6493,47 @@ class AgentService:
             raise invalid_params("there is no such member")
         return member_id
 
+    def _prediction_current(self, turn: Turn) -> bool:
+        return self._settings.get("next_message_prediction") and not self._conn.execute(
+            "SELECT 1 FROM agent_turns WHERE member_id=? AND conversation_id=? AND scope='private' AND id<>?"
+            " AND (status IN ('running','queued','confirm') OR (id>? AND source IN (?,?))) LIMIT 1",
+            (turn.member_id, turn.conversation_id, turn.id, turn.id, TYPED, VOICE),
+        ).fetchone() and not self._conn.execute(
+            "SELECT 1 FROM agent_inbox WHERE member_id=? AND conversation_id=? AND turn_id<>? AND state<>'terminal' LIMIT 1",
+            (turn.member_id, turn.conversation_id, turn.id),
+        ).fetchone()
+
+    async def _predict_next(self, params: dict) -> dict:
+        from .prediction import JOB, predict
+
+        empty = {"text": ""}
+        if not self._settings.get("next_message_prediction"):
+            return empty
+        turn = self.turn(_opt_int(params, "turn_id"))
+        if (turn is None or turn.scope != "private" or turn.conversation_id is None or turn.status != "done"
+                or turn.source not in (TYPED, VOICE) or turn.route in ("compact", "owner_input", "draft")
+                or not turn.text.strip() or not self._prediction_current(turn)):
+            return empty
+        speaker = self._speaker(turn.member_id)
+        if speaker is None:
+            return empty
+        settings = self._read_settings(speaker)
+        if self._blocked(settings):
+            return empty
+        words = [row[0] for row in self._conn.execute(
+            "SELECT question FROM agent_turns WHERE member_id=? AND conversation_id=? AND scope='private'"
+            " AND id<=? AND source IN (?,?) AND status NOT IN ('withdrawn','queued')"
+            " AND route NOT IN ('compact','draft') AND trim(question)<>'' ORDER BY id DESC LIMIT 5",
+            (turn.member_id, turn.conversation_id, turn.id, TYPED, VOICE),
+        )]
+        if not words:
+            return empty
+        ledger = Ledger(self._spend)
+        ledger.job = JOB
+        ledger.member_id, ledger.conversation_id, ledger.turn_id = turn.member_id, turn.conversation_id, turn.id
+        text = await predict(self._client, self._cli_brains, settings.model, reversed(words), turn.text, ledger)
+        return {"text": text} if text and self.turn(turn.id) == turn and self._prediction_current(turn) else empty
+
     async def _history_list(self, params: dict) -> dict:
         member_id = self._member_param(params)
         limit = _opt_int(params, "limit")
@@ -6537,7 +6642,7 @@ class AgentService:
                     **self._exchange_order(turn, works=works, messages=messages.get(turn.id, [])),
                     "session_id": turn.session_id,
                     "source": turn.source,
-                    "question": turn.question,
+                    "question": "" if turn.source == interruption.CONTINUATION else turn.question,
                     **({"setup": True} if turn.session_id.startswith(SETUP_PREFIX) else {}),
                     **({"routine": triggers[turn.id]} if triggers.get(turn.id) else {}),
                     "route": turn.route,
@@ -6546,6 +6651,7 @@ class AgentService:
                     "detail": turn.detail,
                     "status": turn.status,
                     "failure": turn.failure,
+                    **({"unfinished_cause": why} if not task and (why := interruption.cause(turn)) else {}),
                     "cost_usd": turn.cost_usd,
                     "model": turn.model,
                     "member_id": turn.member_id,
@@ -6836,6 +6942,8 @@ class AgentService:
         failure: dict | None = None,
     ) -> dict:
         prefix = _prefix(ask.language, which) if ask.speaker.is_raphael else ""
+        if status == "expired" and self._closing:
+            failure = {"unfinished": "closed"}
         if status in ("cancelled", "expired") and ask.exchange_speakers is None:
             prefix, text = "", ""
         if status == "cancelled" and ask.superseded:

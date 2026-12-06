@@ -323,6 +323,7 @@ const ALLOWED_PREFIXES: [&str; 8] = [
     "toolsets.",
 ];
 const ALLOWED_METHODS: &[&str] = &[
+    "agent.predict_next",
     "integrations.proposal",
     "keychain.ask_again",
     "computer.viewer_status",
@@ -1002,6 +1003,7 @@ pub async fn agent_ask_text(
     member_id: Option<u64>,
     request_id: Option<String>,
     replace_turn_id: Option<u64>,
+    resume_turn_id: Option<u64>,
     quote: Option<Value>,
     conversation_id: Option<u64>,
     destination: Option<String>,
@@ -1014,7 +1016,7 @@ pub async fn agent_ask_text(
     let quick = typed_quick(destination.as_deref())?;
     let attachments = typed_attachments(attachments)?;
     let quote = typed_quote(quote)?;
-    let text = typed_question_with(&text, !attachments.is_empty())?;
+    let text = typed_question_with(&text, !attachments.is_empty() || resume_turn_id.is_some())?;
     let desk = app
         .try_state::<DeskHandle>()
         .map(|desk| desk.inner().clone())
@@ -1028,6 +1030,7 @@ pub async fn agent_ask_text(
             member: member_id.unwrap_or(0),
             request_id,
             replace_turn_id,
+            resume_turn_id,
             quote,
             conversation_id,
             quick,

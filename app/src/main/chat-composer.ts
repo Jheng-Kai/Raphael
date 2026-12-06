@@ -4,7 +4,7 @@ import { cancelGesture } from "../shared/cancel-gesture";
 import "../shared/cancel-gesture.css";
 import "../shared/task-action.css";
 import { bindComposerHistory } from "./composer-history";
-import { mountRichField } from "./composer-rich-field";
+import { mountRichField, richFieldOf } from "./composer-rich-field";
 import { bindComposerLearning, learnComposerCorrections } from "./composer-learning";
 import { ATTACH_MAX, TOTAL_MAX_BYTES, attachmentLimit, readComposerFile, attachRefusal, base64Of, bindFilePaste, draftFileHTML, fileKind, fileMime } from "./attachments";
 import { avatarHTML } from "./avatar";
@@ -19,6 +19,35 @@ import { confirmDelete } from "./member-dialogs";
 import "./agent.css";
 
 export type ComposerTaskState = "idle" | "ack" | "running" | "waiting" | "recording";
+
+export function bindComposerPrediction(input: HTMLTextAreaElement) {
+  const field = richFieldOf(input)!;
+  let text = "", revision = 0, composing = false;
+  const clear = (): void => {
+    revision++;
+    text = "";
+    field.setPrediction("");
+  };
+  for (const event of ["beforeinput", "input", "paste", "composer-draft-restored"]) input.addEventListener(event, clear, true);
+  input.addEventListener("compositionstart", () => { composing = true; clear(); }, true);
+  input.addEventListener("compositionend", () => { composing = false; });
+  const empty = (): boolean => !composing && !input.disabled && !input.readOnly && input.value === "";
+  input.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || composing) return;
+    if (event.key === "Escape") clear();
+    if (event.key !== "Tab" || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || !text || !empty()) return;
+    event.preventDefault();
+    const accepted = text;
+    clear();
+    const { view } = field;
+    view.dispatch(view.state.tr.insertText(accepted).scrollIntoView());
+  }, true);
+  return {
+    clear, empty,
+    get revision() { return revision; },
+    show(words: string) { if (empty()) { text = words; field.setPrediction(words); } },
+  };
+}
 
 export function bindPageComposer(input: HTMLTextAreaElement) {
   const composer = input.closest<HTMLFormElement>(".composer")!;

@@ -3,7 +3,9 @@ import dataclasses
 import inspect
 import logging
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -11,7 +13,7 @@ import pytest
 from raphael_core.agent import commands, service
 from raphael_core.agent.commands import NONE, Command
 from raphael_core.agent.device import StartApp
-from raphael_core.agent.history import AgentHistory
+from raphael_core.agent.history import VOICE, AgentHistory
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.routing import Router as Decider
 from raphael_core.agent.service import AgentService
@@ -41,6 +43,7 @@ METHODS = [
     "agent.history.sent",
     "agent.history.stop",
     "agent.history.version",
+    "agent.predict_next",
     "agent.react",
     "brains.cli",
     "brains.cli_disconnect",
@@ -199,6 +202,114 @@ def rig(make_rig):
 
 def test_the_assistant_and_cli_brain_methods_are_registered(rig):
     assert rig.rpc.methods() == METHODS
+
+
+def seed_prediction_turn(rig, question="Draft an outline", text="The outline is ready.", **options):
+    return rig.history.add(**{
+        "session_id": "prediction", "question": question, "route": "answer", "prefix": "", "text": text,
+        "status": "done", "source": service.TYPED, "conversation_id": rig.service.conversations.main(0),
+        **options,
+    })
+
+
+async def predict(rig, turn_id):
+    return await rig.call("agent.predict_next", {"turn_id": turn_id})
+
+
+async def test_next_prediction_uses_private_owner_words_the_reply_and_the_member_model(rig, client):
+    for index in range(6):
+        seed_prediction_turn(rig, question=f"Draft {index}", text="Older reply outside the prompt.")
+    seed_prediction_turn(rig, question="An unrelated instruction", source="routine")
+    turn_id = seed_prediction_turn(rig, question="Use the shorter outline", source=VOICE,
+                                   text="The outline is ready. " + "x" * 2100 + " Outside the limit.")
+    rig.settings.set("agent_model", "openai/member-model")
+    client.texts.append(found("Write the first section"))
+    assert await predict(rig, turn_id) == {"text": "Write the first section"}
+    [call] = client.text_calls
+    assert call["model"] == "openai/member-model"
+    assert 0 < call["max_tokens"] <= 96 and call["timeout_s"] <= 15
+    assert call.get("tools") is None
+    assert all(word in call["user"] for word in ["Draft 3", "Draft 5", "Use the shorter outline", "The outline is ready."])
+    assert all(word not in call["user"] for word in ["Draft 0", "Older reply", "unrelated instruction", "Outside the limit."])
+    assert rig.conn.execute("SELECT job, turn_id FROM spend").fetchone()[:] == ("next_message_prediction", turn_id)
+
+
+@pytest.mark.parametrize("status", ["error", "cancelled", "running"])
+async def test_next_prediction_skips_turns_that_did_not_finish_normally(rig, client, status):
+    assert await predict(rig, seed_prediction_turn(rig, status=status)) == {"text": ""}
+    assert client.calls == 0
+
+
+async def test_next_prediction_skips_queued_work_and_when_switched_off(rig, client):
+    assert rig.settings.get("next_message_prediction") is True
+    old = seed_prediction_turn(rig)
+    seed_prediction_turn(rig, status="queued")
+    assert await predict(rig, old) == {"text": ""}
+    latest = seed_prediction_turn(rig)
+    rig.settings.set("next_message_prediction", False)
+    assert await predict(rig, latest) == {"text": ""}
+    assert client.calls == 0
+
+
+@pytest.mark.parametrize("response", ["", "First line\nSecond line", "x" * 81, OpenRouterError(503, "error", "")])
+async def test_next_prediction_is_empty_when_the_provider_fails_or_returns_unusable_words(rig, client, response):
+    client.texts.append(found(response) if isinstance(response, str) else response)
+    assert await predict(rig, seed_prediction_turn(rig)) == {"text": ""}
+
+
+async def test_next_prediction_cuts_a_provider_request_at_the_deadline(rig, client, monkeypatch):
+    from raphael_core.agent import prediction
+
+    cancelled = asyncio.Event()
+
+    async def slow(**kwargs):
+        try:
+            await asyncio.Future()
+        finally:
+            cancelled.set()
+
+    monkeypatch.setattr(prediction, "TIMEOUT_S", 0.01)
+    monkeypatch.setattr(client, "chat_text", slow)
+    assert await predict(rig, seed_prediction_turn(rig)) == {"text": ""}
+    assert cancelled.is_set()
+    assert rig.conn.execute("SELECT job, estimated FROM spend").fetchone()[:] == ("next_message_prediction", 1)
+
+
+@pytest.mark.parametrize("text", ["Write the first section", ""])
+async def test_next_prediction_cli_is_one_toolless_run_without_a_session(rig, monkeypatch, text):
+    from raphael_core.agent.cli import loop as cli
+    from raphael_core.agent.cli.drivers import Event
+
+    seen = []
+
+    @asynccontextmanager
+    async def mcp(tools, execute):
+        assert tools() == []
+        yield SimpleNamespace(url="unused", token="unused", computer_url=None, new_run=lambda: None)
+
+    class FakeDriver:
+        def __init__(self, name, command, **options):
+            assert name == "codex" and options["model"] == "test-model"
+
+        async def run(self, **options):
+            seen.append(options)
+            yield Event("session", "discarded-native-session")
+            yield Event("final", text)
+
+        async def interrupt(self):
+            pass
+
+    monkeypatch.setattr(cli, "RaphaelMcp", mcp)
+    monkeypatch.setattr(cli, "Driver", FakeDriver)
+    monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
+    monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
+    monkeypatch.setattr(rig.service._cli_brains, "work_folder", lambda member: "private-project")
+    rig.settings.set("agent_model", "cli:codex:test-model")
+    assert await predict(rig, seed_prediction_turn(rig)) == {"text": text}
+    [call] = seen
+    assert call["no_tools"] and call["session"] is None and "project" not in call
+    assert rig.conn.execute("SELECT count(*) FROM agent_conversation_cli_sessions").fetchone()[0] == 0
+    assert rig.conn.execute("SELECT job, billing FROM spend").fetchone()[:] == ("next_message_prediction", "subscription")
 
 
 @pytest.mark.parametrize(

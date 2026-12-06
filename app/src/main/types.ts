@@ -251,6 +251,7 @@ export interface MediaPayload {
 }
 
 export interface AgentTurn {
+  unfinished_cause?: "closed" | "connection" | "service";
   admitted?: boolean;
   failure?: { kind: string; provider: string; resets_at: number | null; cause?: "expired" | "signed_out" | "not_installed" } | null;
   reactions?: Record<string, string[]>;
@@ -554,6 +555,7 @@ export interface DictionaryEntry {
 }
 
 export interface BrainSettings {
+  next_message_prediction?: boolean;
   speech_enabled?: boolean;
   speech_provider?: SpeechProvider;
   speech_edge_voice?: string;

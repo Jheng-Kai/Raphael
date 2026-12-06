@@ -14,6 +14,7 @@ from datetime import datetime, tzinfo
 from pathlib import Path
 from typing import Any
 
+from ..agent.interruption import RESUME_NOTE
 from ..agent.answers import Reply, owner_script, parse_reply, pending_replies
 from ..agent import delegate as delegation
 from ..brain.textnorm import authored_chinese
@@ -3112,7 +3113,7 @@ class BackgroundService:
                 chain.append(parent)
                 earlier = self._store.get(parent)
                 if parent == task.rerun_of and earlier and earlier.reason == "restart_resumed":
-                    notes.append("A restart cut off this task. First check what was already done. Do not redo finished work.")
+                    notes.append("A restart cut off this task. " + RESUME_NOTE)
                 parent = None if earlier is None else earlier.rerun_of
             steps = [step for task_id in reversed(chain) for step in self._store.steps(task_id)]
         except sqlite3.Error:
