@@ -153,7 +153,8 @@ while watching, release on folding, a still-pending card and wallpaper after
 connection but before the first picture. The evaluate scenario checks the
 member's waiting reply with a fake brain. The real Chrome journey measures a
 first 1280×900 picture within one second on a static local page before and after
-reconnection, and changes that page through the toolbar without holding input.
+reconnection, and changes that page through the toolbar without holding input. A core
+test keeps a still page's picture coming when Chrome takes longer than a second.
 VM engine and native Chrome use their own gates.
 
 ## The screen's place in the Computer tab
