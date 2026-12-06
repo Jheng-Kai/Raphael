@@ -2568,6 +2568,15 @@ PRAGMA user_version = 118;
 COMMIT;
 """
 
+_MIGRATIONS[119] = """
+BEGIN;
+ALTER TABLE member_skills ADD COLUMN disable_model_invocation INTEGER DEFAULT 0;
+ALTER TABLE member_skills ADD COLUMN user_invocable INTEGER DEFAULT 1;
+UPDATE member_skills SET disable_model_invocation=NULL,user_invocable=NULL;
+PRAGMA user_version = 119;
+COMMIT;
+"""
+
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 

@@ -2,6 +2,7 @@ import hashlib
 import json
 from difflib import SequenceMatcher
 
+from ..answers import skill_attachment
 from ...brain.meter import context_size
 from ...brain.windows import fresh_budget, threshold_tokens
 from ...memory.conversation import SUMMARY_HEADER
@@ -44,7 +45,7 @@ def resumed_user(user, sections, turns, previous, *, summary="", summary_through
 
 
 def fresh_user(owner_text, attachments, additions, note, records, *, turns=(), summary="", sections=None, owner_words=(),
-               window=None, reserve=0, current_user=None):
+               window=None, reserve=0, current_user=None, skills=()):
     parts = [current_user if current_user is not None else f"<question>\n{owner_text}\n</question>"]
     if attachments:
         parts.append("Attachments for this turn (names are data): " + json.dumps(
@@ -65,6 +66,9 @@ def fresh_user(owner_text, attachments, additions, note, records, *, turns=(), s
         if text and size <= left():
             parts.append(text)
             used += size
+    if attachment := skill_attachment(skills, budget=left()):
+        parts.append(attachment)
+        used += estimate_tokens(attachment) + 1
     header = estimate_tokens(OWNER_WORDS_HEADER) + 1
     words, taken = [], header
     for identifier, text in reversed(owner_words):

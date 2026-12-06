@@ -52,7 +52,7 @@ def project_directories(project, other_projects):
 
 
 def project_documents(project, other_projects, taken):
-    from .capabilities import MAX_SKILL_BYTES, skill_metadata
+    from .capabilities import MAX_SKILL_BYTES, parse_skill
 
     remaining = MAX_DISCOVERY_ENTRIES
     for folder in project_directories(project, other_projects):
@@ -73,29 +73,15 @@ def project_documents(project, other_projects, taken):
                 path = skills / directory / "SKILL.md"
                 try:
                     text = read_project_text(path, skills, MAX_SKILL_BYTES)
-                    name, description = skill_metadata(text)
+                    if path.resolve(strict=True).name != "SKILL.md":
+                        continue
+                    metadata = parse_skill(text)
+                    name = metadata.name
                     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name) or name in taken:
                         continue
                 except (OSError, UnicodeError, MemberError):
                     continue
                 taken.add(name)
-                yield {"name": name, "slash_name": name, "description": description, "source": "project", "enabled": True}, path
+                yield {**metadata._asdict(), "slash_name": name, "source": "project", "enabled": True}, path
             if remaining == 0:
                 return
-
-
-def project_snapshot(folder):
-    from .skill_sources import folder_snapshot
-
-    try:
-        files = folder_snapshot(folder, keep=lambda path: safe_project_path(path, folder)).finish()
-    except OSError as error:
-        raise MemberError("not_found", "skill files are unavailable") from error
-    for name, data in files.items():
-        try:
-            text = data.decode("utf-8-sig" if name == "SKILL.md" else "utf-8")
-        except UnicodeDecodeError:
-            continue
-        if "\x00" not in text:
-            files[name] = redact_secrets(text).encode("utf-8")
-    return files

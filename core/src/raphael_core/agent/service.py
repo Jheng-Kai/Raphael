@@ -159,6 +159,7 @@ from .steps import Step, reason_of, step_view as _step_view
 from .owner_questions import SYSTEM
 from .targets import OpenTargets
 from .team import (
+    attach_skills,
     ANSWER_MAX_CHARS,
     ANSWER_WORK,
     ASK_MEMBER,
@@ -174,7 +175,6 @@ from .team import (
     asks_to_create_member,
     handoff_refused,
     names_raphael,
-    native_skills_for,
     roster_prompt_async,
     skills_text,
     team_tool,
@@ -1981,7 +1981,7 @@ class AgentService:
     ) -> tuple[Reply, list[ToolResult]]:
         member_id = ask.speaker.id
         context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick, omit_cards=ask.skipped_cards)
-        skills = await self._attach_skills(member_id, context)
+        skills = await attach_skills(self._team, member_id, context.skill_loads, context.turns)
         memory = None if self._memory is None else await self._memory.snapshot_async(member_id)
 
         async def word(results: list[ToolResult], looked_up: bool) -> Reply:
@@ -2512,9 +2512,10 @@ class AgentService:
             if prepare is not None:
                 await prepare(ask.speaker.id)
             context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick, omit_cards=ask.skipped_cards)
-            skills = await self._attach_skills(ask.speaker.id, context)
-            memory = None if self._memory is None else await self._memory.snapshot_async(ask.speaker.id)
             native = brain_ref(settings.model)
+            visible = () if native and context.summary else context.turns
+            skills = await attach_skills(self._team, ask.speaker.id, context.skill_loads, visible)
+            memory = None if self._memory is None else await self._memory.snapshot_async(ask.speaker.id)
             if native:
                 system = cli_system_prompt(
                     name=None if ask.speaker.is_raphael else ask.speaker.name,
@@ -2601,7 +2602,7 @@ class AgentService:
                 if self._carries_setup(ask):
                     user += SETUP_AFTER_CONNECT
             if brain_ref(settings.model):
-                native_sections["Team"] = await roster_prompt_async(self._team, ask.speaker, self._chat_language(ask), native_skills=True)
+                native_sections["Team"] = await roster_prompt_async(self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model))
                 native_sections["Memory"] = str(memory) if memory is not None else "No memory files."
             earlier = self._earlier_files(context.turns, ask)
             ask.attachment_indexes = (*[a.stored_id for a in ask.attachments], *[f["id"] for f in earlier])
@@ -2995,6 +2996,12 @@ class AgentService:
                 return {name for name, ref in snapshot.refs.items() if ref.kind == MCP}
 
             if brain_ref(settings.model):
+                from ..memory.tool_events import skill_loads
+
+                async def restore_skills():
+                    current = skill_loads(self._conn, ask.speaker.id, turn_id=ask.turn_id) if ask.turn_id else []
+                    return await attach_skills(self._team, ask.speaker.id, (*context.skill_loads, *current))
+
                 common["execute"] = cli_execute
                 loop = CliLoop(brains=self._cli_brains, sessions=self._cli_sessions,
                     owner_text=ask.text, resume_user=native_turn + user[len(native_base):],
@@ -3002,9 +3009,7 @@ class AgentService:
                     context_summary_through=context.summary_through_turn_id,
                     context_turns=[(turn.id, turn_text(turn, detail=turn.route == "discuss"))
                                    for turn in context.turns if turn.id is not None],
-                    context_owner_words=owner_words(context.turns),
-                    skills=await native_skills_for(self._team, ask.speaker.id),
-                    skill_notice=lambda notice: self._message(ask, "event", json.dumps(notice, ensure_ascii=False)),
+                    context_owner_words=owner_words(context.turns), restore_skills=restore_skills,
                     attachments=ask.attachments, resume_session=not ask.nested,
                     rate_limit_waits=() if ask.quick else None,
                     conversation_id=ask.conversation_id, quota=self.quotas.record,
@@ -4960,23 +4965,6 @@ class AgentService:
             self._memory.configure_conversation(conversation)
             conversation._client = self._memory._brain(speaker.id)
         return conversation.context(omit_cards=omit_cards)
-
-    async def _attach_skills(self, member_id, context):
-        from ..worker.context import kept_skills
-        read = getattr(self._team, "skill_read_async", None)
-        texts = {}
-        for _, name in context.skill_loads:
-            if name not in texts:
-                texts[name] = await read(member_id, name) if read is not None else None
-        shown = {turn.id: turn for turn in context.turns}
-        for turn_id, name in context.skill_loads:
-            turn = shown.get(turn_id)
-            if turn is not None and texts[name] and (name, texts[name]) not in turn.skills:
-                turn.skills.append((name, texts[name]))
-        loaded = {name for turn in context.turns for name, _ in turn.skills}
-        earlier = dict.fromkeys(name for turn_id, name in reversed(context.skill_loads)
-                                if turn_id not in shown and name not in loaded and texts[name])
-        return kept_skills([(name, texts[name]) for name in earlier])
 
     def _conversation_of(self, member_id: int, conversation_id: int | None = None) -> Conversation:
         conversation = self._find_conversation(member_id, conversation_id)

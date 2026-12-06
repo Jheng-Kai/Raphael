@@ -41,10 +41,11 @@ class Copilot(Acp):
 
     async def prepare(self, driver, launch):
         await super().prepare(driver, launch)
-        home = Path(launch.root) / "home"
+        home, profile = Path(launch.root) / "home", Path(launch.root) / "profile"
         home.mkdir(parents=True, exist_ok=True)
+        profile.mkdir(exist_ok=True)
         launch.command += [*locked(server["name"] for server in self.servers(launch)), *([f"--model={driver.model}"] if driver.model else [])]
-        launch.environ = private(launch.environ, home)
+        launch.environ = {**private(launch.environ, home), "HOME": str(profile), "USERPROFILE": str(profile)}
         return ()
 
 

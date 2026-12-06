@@ -5,7 +5,7 @@ import pytest
 
 from raphael_core.agent.cli import loop
 from raphael_core.agent.cli.discovery import CliBrains
-from raphael_core.agent.cli.drivers import Event, _stage_skills
+from raphael_core.agent.cli.drivers import Event
 from raphael_core.members import capabilities, project_skills
 from raphael_core.members.store import MemberError
 
@@ -21,6 +21,16 @@ def skill(folder, source, name, description, body="Read the project procedure.",
     timing = f"when_to_use: {when}\n" if when else ""
     path.write_text(f"---\nname: {name}\ndescription: {description}\n{timing}---\n{body}\n", encoding="utf-8")
     return path.parent
+
+
+@pytest.fixture(autouse=True)
+def isolated_project_roots(tmp_path, monkeypatch):
+    exists = Path.exists
+    def exists_in_project(path):
+        if path.name == ".git" and not path.is_relative_to(tmp_path):
+            return False
+        return exists(path)
+    monkeypatch.setattr(Path, "exists", exists_in_project)
 
 
 @pytest.fixture
@@ -105,16 +115,15 @@ async def test_project_skill_read_stays_in_its_folder_and_a_member_skill_wins(ma
         await members.skill_file_async(0, "deploy", "notes.md")
 
 
-async def test_cli_turn_stages_chosen_project_skills_through_the_native_paths(make_rig, tmp_path, project, monkeypatch):
-    loaded = {}
+async def test_cli_turn_lists_chosen_project_skills_in_the_roster(make_rig, tmp_path, project, monkeypatch):
+    requests = []
 
     class Driver:
         def __init__(self, *args, **kwargs):
             pass
 
         async def run(self, **kwargs):
-            paths, skills, _ = _stage_skills(tmp_path / "staged", kwargs["skills"])
-            loaded.update((item["name"], Path(path).read_text(encoding="utf-8")) for item, path in zip(skills, paths, strict=True))
+            requests.append(kwargs)
             yield Event("final", "Done.")
 
         async def interrupt(self):
@@ -134,57 +143,31 @@ async def test_cli_turn_stages_chosen_project_skills_through_the_native_paths(ma
     _link_folder(deploy / "outside", other / ".agents" / "skills" / "foreign")
     rig.settings.set("agent_model", "cli:codex:deep")
     await typed(rig, "Check the release.")
-    assert set(loaded) == {"deploy", "lint", "test-app", "check-root"}
-    assert "Member procedure." in loaded["lint"] and "Deploy the project" in loaded["deploy"]
-    [notes] = list((tmp_path / "staged").rglob("notes.md"))
-    assert notes.read_text(encoding="utf-8") == "Project deployment notes"
-    assert not list((tmp_path / "staged").rglob(".env"))
-    assert not list((tmp_path / "staged").rglob("outside"))
-
-
-def test_cli_staging_redacts_all_project_text_and_preserves_binary_files(tmp_path):
-    secret = "sk-or-v1-" + "a" * 64
-    folder = skill(tmp_path, ".agents", "deploy", "Deploy", f"Document key {secret}")
-    (folder / "references").mkdir()
-    (folder / "references" / "notes.md").write_text(f"Reference key {secret}", encoding="utf-8-sig")
-    binary = b"\x00\xff" + secret.encode()
-    (folder / "asset.bin").write_bytes(binary)
-
-    paths, _, skipped = _stage_skills(tmp_path / "staged", [
-        {"name": "deploy", "path": str(folder / "SKILL.md"), "project": True},
-    ])
-
-    [document] = map(Path, paths)
-    assert not skipped
-    assert "Document key [redacted]" in document.read_text(encoding="utf-8")
-    assert (document.parent / "references" / "notes.md").read_text(encoding="utf-8-sig") == "Reference key [redacted]"
-    assert (document.parent / "asset.bin").read_bytes() == binary
+    [request] = requests
+    assert "skills" not in request
+    for description in ("Deploy the project After a review", "Member linting", "Test the app", "Check the repository"):
+        assert description in request["user"]
+    assert "Member procedure." not in request["user"] and "Project deployment notes" not in request["user"]
 
 
 @pytest.mark.parametrize("change", ["removed", "invalid-utf8", "lowercase"])
-async def test_cli_staging_skips_a_project_skill_whose_document_changed(make_rig, tmp_path, change):
+async def test_a_project_document_that_becomes_unreadable_is_no_longer_listed_or_read(make_rig, tmp_path, change):
     rig = make_rig()
     members = await members_for(rig, tmp_path / "state")
     chosen = tmp_path / "project"
     broken = skill(chosen, ".agents", "broken", "First skill") / "SKILL.md"
     skill(chosen, ".agents", "healthy", "Second skill")
     choose(rig, chosen, tmp_path / "other")
-    skills = await members.native_skills_async(0)
-    assert [item["name"] for item in skills] == ["broken", "healthy"]
-    if change == "invalid-utf8":
-        broken.write_bytes(b"\xff")
-    else:
-        data = broken.read_bytes()
+    (chosen / ".git").mkdir()
+    assert {item["name"] for item in await members.enabled_skill_summaries_async(0)} == {"broken", "healthy"}
+    if change == "removed":
         broken.unlink()
-        if change == "lowercase":
-            broken.with_name("skill.md").write_bytes(data)
-
-    paths, loaded, skipped = _stage_skills(tmp_path / "staged", skills)
-
-    assert [item["name"] for item in loaded] == ["healthy"]
-    assert [item["name"] for item in skipped] == ["broken"]
-    [document] = map(Path, paths)
-    assert "Second skill" in document.read_text(encoding="utf-8")
+    elif change == "lowercase":
+        broken.rename(broken.with_name("skill.md"))
+    else:
+        broken.write_bytes(b"\xff")
+    assert [item["name"] for item in await members.enabled_skill_summaries_async(0)] == ["healthy"]
+    assert await members.skill_read_async(0, "broken") is None
 
 
 def test_project_discovery_keeps_the_skills_collected_before_the_entry_limit(tmp_path, monkeypatch):
@@ -331,3 +314,22 @@ async def test_enabled_plugin_wins_a_project_skill_clash_and_disabled_member_ski
     }
     assert "Plugin procedure." in await members.skill_read_async(0, "deploy")
     assert "Project lint procedure." in await members.skill_read_async(0, "lint")
+
+
+async def test_a_project_skill_honors_each_invocation_flag(make_rig, tmp_path):
+    rig = make_rig()
+    members = await members_for(rig, tmp_path / "state")
+    project = tmp_path / "project"
+    for name, flag in (("owner-only", "disable-model-invocation: true"), ("automatic", "user-invocable: false")):
+        path = skill(project, ".agents", name, "Project procedure", "Run [$ARGUMENTS].") / "SKILL.md"
+        path.write_text(path.read_text(encoding="utf-8").replace("description:", flag + "\ndescription:"), encoding="utf-8")
+    (project / ".git").mkdir()
+    choose(rig, project, tmp_path / "other")
+    assert [item["name"] for item in await members.enabled_skill_summaries_async(0)] == ["automatic"]
+    listed = await members._skills_list({"member_id": 0})
+    assert [row["name"] for row in listed["project_skills"]] == ["owner-only"]
+    assert await members.skill_read_async(0, "owner-only") is None
+    assert "Run [$ARGUMENTS]." in await members.skill_read_async(0, "automatic")
+    assert await members.resolve_slash_async(0, "/automatic now") == ("/automatic now", False)
+    expanded, loaded = await members.resolve_slash_async(0, "/owner-only now")
+    assert loaded and "Run [now]." in expanded

@@ -90,7 +90,8 @@ async def test_compact_sends_claude_code_its_own_command_in_its_session_and_keep
     turn = await compact(rig)
     assert sent == [{"user": "/compact", "session": "claude-session", "compact": True, "no_tools": True}]
     assert sessions.get(0, model, conversation) == "claude-session"
-    assert sessions.get_context(0, model, "claude-session", conversation) == {"turn": 3, "tokens": 12_000, "estimated_tokens": 0}
+    assert sessions.get_context(0, model, "claude-session", conversation) == {
+        "turn": 3, "tokens": 12_000, "estimated_tokens": 0, "restore_skills": True}
     assert compacted(rig, turn.id) == [{"type": "context_compacted"}]
 
 

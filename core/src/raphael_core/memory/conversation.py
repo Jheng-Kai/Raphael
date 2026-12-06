@@ -20,6 +20,7 @@ from ..brain.windows import effective_window, threshold_tokens
 from ..clock import wall_clock_ms
 from ..worker.context import is_context_overflow
 from ..worker.makeup import text_parts
+from .tool_events import SkillLoad, skill_loads
 from .terms import estimate_tokens
 from .compression import PROTECT_LAST_MESSAGES, message_count, summary_budget
 
@@ -186,7 +187,7 @@ class Context:
     summary: str
     turns: list[Turn]
     summary_through_turn_id: int = 0
-    skill_loads: tuple[tuple[int, str], ...] = ()
+    skill_loads: tuple[SkillLoad, ...] = ()
 
 
 def plan_fold(
@@ -352,9 +353,8 @@ class Conversation:
         from ..agent.card_context import outcomes_text
         visible = {turn.id for turn in start + shown}
         folded = [f"Turn {turn.id}: {fact}" for turn in answered if turn.id not in visible for fact in turn.card_outcomes]
-        from .tool_events import skill_loads
         ids = {turn.id for turn in answered}
-        loads = tuple(load for load in skill_loads(self._conn, self.member_id) if load[0] in ids)
+        loads = tuple(load for load in skill_loads(self._conn, self.member_id) if load.turn_id in ids)
         return Context(summary.text + outcomes_text(folded), start + shown, summary.through_turn_id, loads)
 
     def _fragment_key(self):

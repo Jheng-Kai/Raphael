@@ -4,7 +4,6 @@ import json
 import re
 import os
 import logging
-import shutil
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -83,8 +82,6 @@ class Launch:
     cwd: str = ""
     config: str = ""
     prompt_file: str = ""
-    plugin: Path | None = None
-    skill_paths: list = field(default_factory=list)
     auth: Path | None = None
 
 
@@ -113,39 +110,6 @@ def _antigravity_final(response: str, responses: list[str], answer: list[str], t
         extra = response
     parts = [*answer, *([text] if text and not extra.startswith(text) else []), *([extra] if extra else [])]
     return "\n".join(part for part in parts if part)
-
-
-def _stage_skills(plugin, skills):
-    from ...members.skill_library import package
-    from ...members.project_skills import project_snapshot
-    from ...members.store import MemberError
-    from ..failure import skill_failure
-
-    manifest = plugin / ".claude-plugin/plugin.json"
-    manifest.parent.mkdir(parents=True)
-    manifest.write_text(json.dumps({"name": "raphael-skills", "version": "1.0.0"}), encoding="utf-8")
-    paths, loaded, skipped = [], [], []
-    for index, skill in enumerate(skills):
-        folder = plugin / "skills" / f"skill-{index}"
-        try:
-            if "path" not in skill:
-                raise MemberError("archive", "invalid skill package")
-            source = Path(skill["path"]).parent
-            snapshot = project_snapshot(source) if skill.get("project") else package(source, installed=True, cached=True)
-        except MemberError as error:
-            skipped.append(skill_failure(skill["name"], error))
-            continue
-        for relative, data in snapshot.items():
-            if relative == "SKILL.md":
-                data = data.replace(b"!`", b"\\!`")
-                if skill.get("plugin_root"):
-                    data = data.replace(b"${CLAUDE_PLUGIN_ROOT}", skill["plugin_root"].replace("\\", "/").encode())
-            target = folder / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
-        paths.append(str(folder / "SKILL.md"))
-        loaded.append(skill)
-    return paths, loaded, skipped
 
 
 class Driver:
@@ -234,7 +198,7 @@ class Driver:
             await self.child.kill()
         self._close_steers()
 
-    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, skills=(), no_tools=False, fresh_context=None, compact=False):
+    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, no_tools=False, fresh_context=None, compact=False):
         files = PrivateFiles()
         launch = Launch(files=files, root=cwd or str(files.path), work=project or None, user=user, system=system,
                         endpoint=endpoint, token=token, session=session, permission=permission, images=images,
@@ -253,18 +217,6 @@ class Driver:
             launch.command = list(self.command)
             launch.environ = dict(os.environ if self.environ is None else self.environ)
             launch.cwd = launch.root
-            if skills and structured is None:
-                from ...members.skill_library import stage_files
-                from ..failure import skill_instruction
-
-                plugin = launch.plugin = files.path / "raphael-skills"
-                launch.skill_paths, _, skipped = await stage_files(
-                    _stage_skills, plugin, skills, discard=lambda _: shutil.rmtree(plugin, ignore_errors=True),
-                )
-                for notice in skipped:
-                    yield Event("skill_unavailable", data=notice)
-                if skipped:
-                    launch.system += "\n\n" + skill_instruction(skipped)
             launch.prompt_file = files.write("system.txt", launch.system)
             for event in await self.brain.prepare(self, launch):
                 yield event

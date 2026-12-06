@@ -21,6 +21,7 @@ from .failure import AgentFailure, failure_kind
 from .history import Turn
 from .ledger import Ledger
 from ..memory.conversation import SUMMARY_HEADER, turn_text
+from ..memory.terms import estimate_tokens
 from .persona import (
     MEMBER_TEXT_MAX,
     PREFIXES,
@@ -147,10 +148,26 @@ def _skill_document(name: str, text: str) -> str:
     return json.dumps({"name": name, "document": text}, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
 
 
+def skill_attachment(skills, *, budget=None):
+    if not skills:
+        return ""
+    lines = [SKILLS_AGAIN]
+    left = budget - estimate_tokens(SKILLS_AGAIN) - 1 if budget is not None else None
+    for name, text in skills:
+        document = _skill_document(name, text)
+        if left is not None:
+            size = estimate_tokens(document) + 1
+            if size > left:
+                break
+            left -= size
+        lines.append(document)
+    return "\n".join(lines) if len(lines) > 1 else ""
+
+
 def history_blocks(summary: str, context: Sequence[Turn], skills: Sequence[tuple[str, str]] = ()) -> list[str]:
     blocks = [f"{SUMMARY_HEADER}\n<summary>\n{summary}\n</summary>"] if summary else []
     if skills:
-        blocks.append("\n".join([SKILLS_AGAIN, *(_skill_document(name, text) for name, text in skills)]))
+        blocks.append(skill_attachment(skills))
     if context:
         seen: dict[str, str] = {}
         lines = []

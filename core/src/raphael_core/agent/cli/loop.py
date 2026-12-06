@@ -19,7 +19,7 @@ from ...worker.guards import result_file_id, wrap_untrusted
 from ...services.video import is_video, sample_all
 from ...worker.tool_guardrails import ToolGuardrails
 from ...worker.computer_verification import STOPPED, UNCHECKED
-from ..answers import MESSAGE_RULES, message_parts, parse_reply, public_reply, pending_replies
+from ..answers import MESSAGE_RULES, skill_attachment, message_parts, parse_reply, public_reply, pending_replies
 from ..conversations import Conversations
 from ..failure import AgentFailure
 from ..mcp_server import RaphaelMcp
@@ -54,7 +54,7 @@ RATE_LIMIT_WAITS_S = RETRY_WAITS
 ROOM_RATE_LIMIT_WAITS_S = (30.0, 60.0, 120.0, 240.0)
 CLI_SILENCE_S = MODEL_SILENCE_S
 CLI_TOOL_S = 7200.0
-NATIVE_READS = frozenset(("Read", "Glob", "Grep", "LS", "Skill", "ToolSearch", "WebSearch", "WebFetch", "TodoWrite",
+NATIVE_READS = frozenset(("Read", "Glob", "Grep", "LS", "ToolSearch", "WebSearch", "WebFetch", "TodoWrite",
                           "webSearch"))
 RECOVERY_RECORD_CHARS = 2000
 RECOVERY_BLOCK_CHARS = 40000
@@ -245,10 +245,10 @@ class CliLoop:
     def __init__(self, *, brains, sessions, member_id, model, ledger, language, plain,
                  system, user, tools, progress, thinking, event, execute, expire=None,
                  conversation_id=None, quota=None, attachments=(), wait_timeout_s=None, resume_session=True,
-                 rate_limit_waits=None, structured=None, alive=lambda waiting=0.0: None, skills=(), no_tools=False, reply=None, only=(),
+                 rate_limit_waits=None, structured=None, alive=lambda waiting=0.0: None, no_tools=False, reply=None, only=(),
                  owner_text=None, resume_user=None, context_sections=None, context_turns=(), context_summary="",
                  context_summary_through=0, context_owner_words=(), turn_id=None, tool_conversation=(), steps=(),
-                 acted=None, stall_s=None, tool_s=None, updates=None, owner_language=None, skill_notice=None,
+                 acted=None, stall_s=None, tool_s=None, updates=None, owner_language=None, restore_skills=None,
                  escalate_repetition=True):
         self.brains, self.sessions, self.member_id, self.model = brains, sessions, member_id, model
         self.owner_language = owner_language
@@ -264,8 +264,10 @@ class CliLoop:
         self.no_tools = no_tools
         self._only = frozenset(only)
         self.last_speech = ""
-        self.skills = skills
-        self.skill_notice = skill_notice
+        self.restore_skills = restore_skills
+        self._skills_pending = False
+        self._skill_steer = None
+        self._fresh_skills = ()
         self.rate_limit_waits = rate_limit_waits
         self.ledger, self.language, self.plain = ledger, language, plain
         mcp_names = "Raphael and computer" if any(item["function"]["name"].startswith("computer__") for item in tools) else "Raphael"
@@ -528,6 +530,11 @@ class CliLoop:
                 note = (note + "\n\n" if note else "") + OWNER_NOW + "\n" + "\n\n".join(message["content"] for message in said)
             if self._publish_reply is not None and self.updates is not None and (reminder := self.updates.reminder()):
                 note = (note + "\n\n" if note else "") + reminder
+            if self._skills_pending and (self._skill_steer is None or self._skill_steer.done()):
+                attachment = skill_attachment(await self._used_skills())
+                if attachment:
+                    note = "\n\n".join(filter(None, (note, attachment)))
+                self._skills_pending = False
             return ToolOutcome(result.ok, result.kind, shown + ("\n\n" + note if note else ""), blocks=result.blocks,
                                tools=result.tools, replace_tools=result.replace_tools)
 
@@ -812,6 +819,17 @@ class CliLoop:
         request = "\n\n".join([base, *owner_messages])
         return request + "\n\n" + RECOVER + "\n" + self._recovery_block()
 
+    async def _used_skills(self):
+        return await self.restore_skills() if self.restore_skills is not None else ()
+
+    async def _steer_skills(self, send):
+        try:
+            attachment = skill_attachment(await self._used_skills())
+            if not attachment or await send(attachment):
+                self._skills_pending = False
+        except (OSError, TimeoutError, RuntimeError):
+            pass
+
     def _fresh_user(self):
         window = next((value for value in (self._usage.get("context_window"), self._context_state.get("window"), self._context_window)
                        if type(value) is int and value > 0), None)
@@ -819,7 +837,7 @@ class CliLoop:
         user = fresh_user(self.owner_text, self.attachments,
             [*self._continuation_steers, *(message["content"] for message in self.tool_messages if message["role"] == "user")],
             RECOVER, self._recovery_block(8000), turns=self.context_turns,
-            summary=self.context_summary, sections=self.context_sections,
+            summary=self.context_summary, sections=self.context_sections, skills=self._fresh_skills,
             owner_words=self.context_owner_words, current_user=self.resume_user or (self._turn_user if not self.owner_text else None),
             window=window, reserve=estimate_tokens(self.system))
         self._fresh_sections = {name: text for name, text in self.context_sections.items() if text and text in user}
@@ -840,6 +858,8 @@ class CliLoop:
                  "tokens": context_tokens(self._usage),
                  "estimated_tokens": self._context_state.get("estimated_tokens", 0) + estimate_tokens(self._submitted_user),
                  "window": self._usage.get("context_window") or self._context_state.get("window") or self._context_window}
+        if self._skills_pending:
+            state["restore_skills"] = True
         if marks := self._usage_marks.get(self._session) or self._context_state.get("model_usage"):
             state["model_usage"] = marks
         self.sessions.put_context(self.member_id, self.model, self._session, state, self.conversation_id)
@@ -926,6 +946,7 @@ class CliLoop:
                         self.user += "\n\n" + "\n\n".join(self.context_sections.values())
                     if self._session and self.resume_user is not None:
                         self._context_state = self.sessions.get_context(self.member_id, self.model, self._session, self.conversation_id) or {}
+                        self._skills_pending = self._context_state.get("restore_skills", False)
                         self._context_window = self._context_state.get("window")
                         if not self._context_state:
                             self._forget_session()
@@ -941,6 +962,7 @@ class CliLoop:
                             self.brains, self.sessions, self.ledger, self.member_id, self.model, self.conversation_id, self._session)
                         if self._session is not None:
                             self.event(COMPACTED_EVENT)
+                            self._skills_pending = True
                         if kept:
                             self._context_state = self.sessions.get_context(
                                 self.member_id, self.model, self._session, self.conversation_id) or self._context_state
@@ -1053,11 +1075,17 @@ class CliLoop:
                 if pending:
                     self.user += "\n\n" + "\n\n".join(message["content"] for message in pending)
                 if getattr(self, '_fresh_context', False):
+                    self._fresh_skills = await self._used_skills()
+                    self._skills_pending = False
                     user = self._fresh_user()
                     if self._final_nudged:
                         user = FINAL_REPORT + "\n\n" + user
                 else:
                     user = self._recovery_user() if recovering else self.user
+                    if self._skills_pending:
+                        if attachment := skill_attachment(await self._used_skills()):
+                            user += "\n\n" + attachment
+                        self._skills_pending = False
                 self._submitted_user = user
             with StreamSteps(lambda: self.activity_turn) as steps:
                 self.catalog_changed = False
@@ -1073,6 +1101,10 @@ class CliLoop:
                     heard["ended"] = type(error).__name__
                     raise
                 finally:
+                    if self._skill_steer is not None:
+                        self._skill_steer.cancel()
+                        await asyncio.gather(self._skill_steer, return_exceptions=True)
+                        self._skill_steer = None
                     child = getattr(self.driver, "child", None)
                     heard["exit"] = getattr(getattr(child, "process", None), "returncode", None)
                     self._release_held(answer=True)
@@ -1202,7 +1234,6 @@ class CliLoop:
         stream_records = {}
         async with aclosing(self.driver.run(user=user, system=self.system, endpoint=server.url,
                 fresh_context=self._fresh_user,
-                **({"skills": self.skills} if self.skills else {}),
                 **({"structured": self.structured} if self.structured is not None else {}),
                 **({"no_tools": True} if self.no_tools else {}),
                 token=server.token, session=session, permission=self._native_permission,
@@ -1225,8 +1256,6 @@ class CliLoop:
                     if self.resume_session:
                         guard = {} if self._session_generation is None else {"generation": self._session_generation}
                         self.sessions.put(self.member_id, self.model, event.text, self.conversation_id, **guard)
-                elif event.kind == "skill_unavailable" and self.skill_notice is not None:
-                    self.skill_notice(event.data)
                 elif event.kind == "context_reset":
                     self._context_state = {}
                     self._submitted_user = self._fresh_user()
@@ -1283,7 +1312,13 @@ class CliLoop:
                     self._heard_request(event.data)
                 elif event.kind == "compacted":
                     self.event(COMPACTED_EVENT)
+                    self._skills_pending = True
                     self._context_state = {**self._context_state, "estimated_tokens": 0}
+                    self._save_context()
+                    if name == "codex" and self._turn_open and (send := getattr(self.driver, "steer", None)):
+                        if self._skill_steer is not None:
+                            self._skill_steer.cancel()
+                        self._skill_steer = asyncio.create_task(self._steer_skills(send))
                 elif event.kind == "usage":
                     self._usage = event.data
                     remember(self.model, event.data.get("context_window") if isinstance(event.data, dict) else None)

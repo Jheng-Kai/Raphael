@@ -594,12 +594,14 @@ deleting it, or turning it off, removes it from the prompt and from `skill_read`
 The prompt lists each enabled skill by its name and its description with `when_to_use` (at most
 `SKILL_ENTRY_CHARS`, 1,536) within 1% of the model's context window; past it every name stays and the
 least-used skills lose their descriptions first, counting slash calls and `skill_read` reads from the
-turns' tool events. A run that stages its skills for the command-line tool lists none of
-them there (R-TOOL-16; `core/tests/agent/test_roster_skills.py`, `core/tests/agent/test_skill_context.py`).
+turns' tool events. Every API and CLI brain receives that roster and uses Raphael's skill_read.
+disable-model-invocation hides an owner-only skill from the model and its skill tools. With
+user-invocable set to false the owner sees no slash entry and typing its name leaves the message intact.
+On an owner slash call, the skill document substitutes the supplied words for $ARGUMENTS (R-TOOL-16; `core/tests/agent/test_roster_skills.py`, `core/tests/agent/test_skill_context.py`).
 A skill loaded in a turn (`skill_read`, or a slash call recorded as a `skill_read` tool event of the turn) is shown
 with its current text at that turn in later turns' context; once the turn is folded or out of the context, the
 latest load of each skill comes back after the summary (5,000 tokens each, 25,000 in all, most recent first),
-and a task's checkpoint does the same for the rounds it summarizes (R-SKILL-39; `core/tests/agent/test_skill_context.py`,
+including after CLI compaction. A task's checkpoint does the same for the rounds it summarizes (R-SKILL-39; `core/tests/agent/test_skill_context.py`,
 `core/tests/worker/test_context.py`).
 `members.skills.read` is in the shell's method allowlist (`commands.rs`), covered by its
 unit test and compiled only in CI. Fixture connections and skills are synthetic; the
