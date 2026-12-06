@@ -805,7 +805,6 @@ export const tr = {
   "mcp.iconUpload": "Görsel yükle",
   "mcp.iconAsk": "Raphael'den iste",
   "mcp.iconReset": "Varsayılanı kullan",
-  "mcp.iconTooBig": "Görsel 256 KB'tan küçük olmalı",
   "mcp.iconRequest": "{p0} simgesini değiştir",
   "mcp.save": "Kaydet",
   "providers.save": "Kaydet",

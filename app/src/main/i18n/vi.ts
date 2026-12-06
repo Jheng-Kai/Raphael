@@ -805,7 +805,6 @@ export const vi = {
   "mcp.iconUpload": "Tải ảnh lên",
   "mcp.iconAsk": "Nhờ Raphael làm",
   "mcp.iconReset": "Dùng mặc định",
-  "mcp.iconTooBig": "Ảnh phải nhỏ hơn 256 KB",
   "mcp.iconRequest": "Đổi biểu tượng của {p0}",
   "mcp.save": "Lưu",
   "providers.save": "Lưu",

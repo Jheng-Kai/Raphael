@@ -805,7 +805,6 @@ export const ko = {
   "mcp.iconUpload": "이미지 업로드",
   "mcp.iconAsk": "라파엘에게 맡기기",
   "mcp.iconReset": "기본값으로",
-  "mcp.iconTooBig": "이미지는 256KB보다 작아야 해요",
   "mcp.iconRequest": "{p0} 아이콘을 바꿔줘",
   "mcp.save": "저장",
   "providers.save": "저장",

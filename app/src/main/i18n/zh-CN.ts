@@ -805,7 +805,6 @@ export const zhCN = {
   "mcp.iconUpload": "上传图片",
   "mcp.iconAsk": "请拉斐尔换",
   "mcp.iconReset": "恢复默认",
-  "mcp.iconTooBig": "图片需小于 256 KB",
   "mcp.iconRequest": "帮我换 {p0} 的图标",
   "mcp.save": "保存",
   "providers.save": "保存",

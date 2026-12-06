@@ -805,7 +805,6 @@ export const ru = {
   "mcp.iconUpload": "Загрузить изображение",
   "mcp.iconAsk": "Попросить Рафаэля",
   "mcp.iconReset": "Вернуть стандартный",
-  "mcp.iconTooBig": "Изображение должно быть меньше 256 КБ",
   "mcp.iconRequest": "Смени значок {p0}",
   "mcp.save": "Сохранить",
   "providers.save": "Сохранить",

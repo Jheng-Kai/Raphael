@@ -805,7 +805,6 @@ export const id = {
   "mcp.iconUpload": "Unggah gambar",
   "mcp.iconAsk": "Minta Raphael",
   "mcp.iconReset": "Pakai bawaan",
-  "mcp.iconTooBig": "Gambar harus kurang dari 256 KB",
   "mcp.iconRequest": "Ganti ikon {p0}",
   "mcp.save": "Simpan",
   "providers.save": "Simpan",

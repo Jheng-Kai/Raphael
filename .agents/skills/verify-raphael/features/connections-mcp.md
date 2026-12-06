@@ -645,7 +645,8 @@ secret-storage notices remain.
 ## A custom server's icon
 
 Each custom server can have an icon of its own, so several servers are told apart. In 編輯伺服器 the icon beside the
-name opens a menu: 上傳圖片 (a PNG, JPEG, WebP, GIF or SVG under 256 KB, sent by `integrations.set_icon`), 請拉斐爾換
+name opens a menu: 上傳圖片 (a PNG, JPEG, WebP or GIF up to 10 MB, framed in the same dialog as a face and sent as
+the framed square by `integrations.set_icon`, R-UI-191), 請拉斐爾換
 (goes to Raphael's conversation with 「幫我換 <name> 的圖示」; Raphael finds the brand's logo or makes one and sets it
 with its own tool) and 恢復預設 (shown only when an icon is set). The icon shows wherever the server shows: the list, its
 page, the form, the member's tool list and the @ menu. Check by hand: give two servers different icons, restart the

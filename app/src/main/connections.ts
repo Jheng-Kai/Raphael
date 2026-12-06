@@ -17,11 +17,9 @@ import { entryIcon, iconHTML, markLogo } from "./service-mark";
 export { entryIcon, iconHTML } from "./service-mark";
 import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, NewConnection, StoreService, Words } from "./types";
 import { type Choice, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, row, sel, st, tg, toaster } from "./ui";
-import { base64Of } from "./attachments";
+import { pickFramedPicture } from "./avatar-settings";
 
 const LOGIN_STOP_MS = 600_000;
-const ICON_MAX_BYTES = 256 * 1024;
-const ICON_TYPES = "image/png,image/jpeg,image/webp,image/gif,image/svg+xml";
 
 const tr = t as unknown as (key: MessageKey) => string;
 const STORE_GROUP_LABELS: Record<string, MessageKey> = {
@@ -1289,13 +1287,12 @@ export function createConnections(host: ConnectionsHost): Connections {
     f.busy = false; redraw();
   }
 
-  async function setIcon(id: string, file: File | null): Promise<void> {
+  async function setIcon(id: string, image: string | null): Promise<void> {
     const f = form;
     if (!f || f.busy || f.id !== id) return;
-    if (file && file.size > ICON_MAX_BYTES) { f.error = () => t("mcp.iconTooBig"); redraw(); return; }
     f.busy = true; f.error = null; redraw();
     try {
-      await api.integrationsSetIcon(id, file ? base64Of(new Uint8Array(await file.arrayBuffer())) : null);
+      await api.integrationsSetIcon(id, image);
       await load();
     } catch (error) { const message = describeError(error); f.error = () => message; }
     f.busy = false; redraw();
@@ -1344,14 +1341,7 @@ export function createConnections(host: ConnectionsHost): Connections {
         ], t("mcp.icon"));
         break;
       }
-      case "icon-upload": {
-        const picker = document.createElement("input");
-        picker.type = "file";
-        picker.accept = ICON_TYPES;
-        picker.addEventListener("change", () => { const file = picker.files?.[0]; if (file) void setIcon(id, file); }, { once: true });
-        picker.click();
-        break;
-      }
+      case "icon-upload": pickFramedPicture(picture => setIcon(id, picture.data), () => t("mcp.icon")); break;
       case "icon-clear": void setIcon(id, null); break;
       case "icon-ask": {
         const group = groupById(id);

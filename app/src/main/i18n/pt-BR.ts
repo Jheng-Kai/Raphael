@@ -805,7 +805,6 @@ export const ptBR = {
   "mcp.iconUpload": "Enviar uma imagem",
   "mcp.iconAsk": "Pedir ao Raphael",
   "mcp.iconReset": "Usar o padrão",
-  "mcp.iconTooBig": "A imagem precisa ter menos de 256 KB",
   "mcp.iconRequest": "Troque o ícone de {p0}",
   "mcp.save": "Salvar",
   "providers.save": "Salvar",

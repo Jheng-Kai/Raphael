@@ -31,6 +31,8 @@ const api = vi.hoisted(() => ({
 vi.mock("./api", () => api);
 vi.mock("./ui", async (original) => ({ ...(await original<typeof import("./ui")>()), toaster: { info: vi.fn() } }));
 vi.mock("./member-dialogs", () => ({ confirmDelete: vi.fn(async () => true), openDialog: vi.fn() }));
+const framed = vi.hoisted(() => ({ pickFramedPicture: vi.fn() }));
+vi.mock("./avatar-settings", () => framed);
 
 import {
   type ConnectionForm,
@@ -1346,37 +1348,33 @@ describe("what the dialog does", () => {
     expect(api.integrationsTest).toHaveBeenLastCalledWith({ id: "cu1" });
   });
 
-  test("an image picked for a server's icon is sent as it is, a large one is refused, the default comes back, and a server whose form is not open gets nothing", async () => {
+  test("a picture for a server's icon is framed as a face is before it is sent, the default comes back, and a server whose form is not open gets nothing", async () => {
     api.integrationsSetIcon.mockResolvedValue({ server: custom });
+    framed.pickFramedPicture.mockReset();
     const c = createConnections(host);
     await c.load();
     c.click(button("edit-server", { id: "cu1" }));
     const page = await mounted(c);
     try {
-      const pick = (file: File, id = "cu1"): void => {
-        const created = vi.spyOn(document, "createElement");
+      const pick = async (data: string, id = "cu1"): Promise<void> => {
+        const picks = framed.pickFramedPicture.mock.calls.length, sent = api.integrationsSetIcon.mock.calls.length;
         c.click(button("icon-upload", { id }));
-        const picker = created.mock.results[0]!.value as HTMLInputElement;
-        created.mockRestore();
-        expect(picker.type).toBe("file");
-        expect(picker.accept).toBe("image/png,image/jpeg,image/webp,image/gif,image/svg+xml");
-        Object.defineProperty(picker, "files", { value: [file] });
-        picker.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("change"));
+        expect(framed.pickFramedPicture.mock.calls.length).toBe(picks + 1);
+        const [then, title] = framed.pickFramedPicture.mock.calls[picks]! as [(picture: { name: string; mime: string; data: string }) => Promise<void>, () => string];
+        expect(title()).toBe("圖示");
+        expect(api.integrationsSetIcon.mock.calls.length).toBe(sent);
+        await then({ name: "avatar.png", mime: "image/webp", data });
       };
-      pick(new File([new Uint8Array(256 * 1024 + 1)], "big.png", { type: "image/png" }));
-      await settle();
-      expect(api.integrationsSetIcon).not.toHaveBeenCalled();
-      expect(c.view().form!.error!()).toBe("圖片要小於 256 KB");
       const loads = api.toolsetsList.mock.calls.length;
-      pick(new File([new Uint8Array([137, 80, 78, 71])], "mark.png", { type: "image/png" }));
+      await pick("UklGRg==");
       await settle(); await settle();
-      expect(api.integrationsSetIcon).toHaveBeenCalledWith("cu1", "iVBORw==");
+      expect(api.integrationsSetIcon).toHaveBeenCalledWith("cu1", "UklGRg==");
       expect(api.toolsetsList.mock.calls.length).toBeGreaterThan(loads);
       expect(c.view().form).toMatchObject({ id: "cu1", busy: false, error: null });
       c.click(button("icon-clear", { id: "cu1" })); await settle(); await settle();
       expect(api.integrationsSetIcon).toHaveBeenLastCalledWith("cu1", null);
       const sent = api.integrationsSetIcon.mock.calls.length;
-      pick(new File([new Uint8Array([137, 80, 78, 71])], "late.png", { type: "image/png" }), "cu9");
+      await pick("UklGRh==", "cu9");
       await settle(); await settle();
       expect(api.integrationsSetIcon.mock.calls.length).toBe(sent);
     } finally { await page.done(); }

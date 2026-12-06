@@ -805,7 +805,6 @@ export const th = {
   "mcp.iconUpload": "อัปโหลดรูปภาพ",
   "mcp.iconAsk": "ให้ราฟาเอลทำ",
   "mcp.iconReset": "ใช้ค่าเริ่มต้น",
-  "mcp.iconTooBig": "รูปภาพต้องเล็กกว่า 256 KB",
   "mcp.iconRequest": "เปลี่ยนไอคอนของ {p0} ให้หน่อย",
   "mcp.save": "บันทึก",
   "providers.save": "บันทึก",

@@ -805,7 +805,6 @@ export const es = {
   "mcp.iconUpload": "Subir una imagen",
   "mcp.iconAsk": "Pedírselo a Raphael",
   "mcp.iconReset": "Usar el predeterminado",
-  "mcp.iconTooBig": "La imagen debe pesar menos de 256 KB",
   "mcp.iconRequest": "Cambia el icono de {p0}",
   "mcp.save": "Guardar",
   "providers.save": "Guardar",
