@@ -3,7 +3,6 @@
 import asyncio
 import base64
 import datetime
-import json
 import logging
 import secrets
 import copy
@@ -13,8 +12,9 @@ from typing import TYPE_CHECKING, Any
 
 from ..agent.owner_language import configured_language
 from ..agent.plugins import (
-    MAX_ARGUMENT_CHARS, PluginResult, PluginTool, clean_arguments, shape_advice, shape_problem, tool_key,
+    PluginResult, PluginTool, clean_arguments, shape_advice, shape_problem, tool_key,
 )
+from ..worker.guards import argument_refusal
 from ..agent.policy import PLUGIN_PREFIX, Tier
 from ..clock import wall_clock_ms
 from ..connectors.http import ConnectorFailure
@@ -1082,10 +1082,10 @@ class IntegrationsService:
         server, tool = usable
         if approver not in ("auto", "user"):
             return end("blocked", PluginResult(False, "blocked"))
-        if not isinstance(arguments, Mapping) or len(
-            json.dumps(arguments, ensure_ascii=False, default=str)
-        ) > MAX_ARGUMENT_CHARS:
+        if not isinstance(arguments, Mapping):
             return end("blocked", PluginResult(False, "blocked"))
+        if (refusal := argument_refusal(tool.name, arguments, tool.input_schema)) is not None:
+            return end("blocked", PluginResult(False, "bad_arguments", refusal))
         if server.managed_by and not self.managed.allow_call(server.id, tool.name, arguments, approver):
             return end("blocked", PluginResult(False, "blocked"))
         from ..worker.tool_results import ResultClass

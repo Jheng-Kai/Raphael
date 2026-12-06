@@ -62,7 +62,7 @@ from ..messaging.words import compose
 from ..worker.loop import ESCALATION, Stop, ToolOutcome, WAITING, preserve_result, result_text
 from ..worker.tool_results import ResultClass
 from .effects import Effect, EffectReceipts, builtin_writes, replay_arguments, tool_deadline
-from ..worker.guards import MAX_ARGUMENT_CHARS, argument_limit, canonical
+from ..worker.guards import MAX_ARGUMENT_CHARS, argument_refusal, canonical, schema_of
 from .answers import Reply, Voice, build_user_message, history_blocks, owner_script, parse_reply, turn_text
 from .attribution import labelled_lines, owner_lines, owner_words, relayed_answer
 from .narration import NarratedLoop
@@ -2695,7 +2695,7 @@ class AgentService:
                     checked_batch = loop.batch_calls
                     batch = [(call.id, planned) for call in loop.batch_calls
                              if isinstance(call.arguments, dict)
-                             and len(canonical(call.arguments)) <= argument_limit(call.name)
+                             and argument_refusal(call.name, call.arguments, schema_of(snapshot.definitions, call.name)) is None
                              and (planned := plan(call.name, call.arguments)) is not None]
                     judged = await asyncio.gather(*(
                         self._screen_call(ask, planned, ledger) for _, planned in batch
@@ -2898,7 +2898,9 @@ class AgentService:
                 external = bool(ask.memory_untrusted or ref and
                                 (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment")))
                 effect = None
-                if planned is not None:
+                if (refusal := argument_refusal(name, args, schema_of(snapshot.definitions, name))) is not None:
+                    result = ToolOutcome(False, "bad_arguments", refusal)
+                elif planned is not None:
                     result = await execute(call_id, name, args, receipt_id)
                 else:
                     effect = Effect.of(ask.turn_id, receipt_id, name, args) if writes and ask.turn_id else None

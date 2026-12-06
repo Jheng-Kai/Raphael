@@ -21,7 +21,7 @@ from ..agent.harness_tools import CALENDAR_LIST, CALENDAR_TOOLS, CALENDAR_WRITES
 from ..agent.ledger import Ledger
 from ..agent.plugins import SAID_WHOLE, PluginResult
 from ..agent.progress_updates import ProgressUpdates
-from ..worker.guards import argument_limit, neutralize
+from ..worker.guards import argument_refusal, neutralize, schema_of
 from ..brain.prompt_cache import cache_options
 from ..agent.steps import reason_of
 from ..agent.policy import Action, Approval, NotApproved, Tier, UnknownTool
@@ -747,17 +747,17 @@ class TaskRun:
         self._check(tool=True, paid=paying)
         self.tool_calls += 1
         began = time.perf_counter()
-        if ref is None or len(json.dumps(arguments, ensure_ascii=False)) > argument_limit(name):
+        if ref is not None and (refusal := argument_refusal(name, arguments, schema_of(self.snapshot.definitions, name))) is not None:
+            self._step(kind="tool", outcome="blocked", ms=_ms(began), reason="bad_arguments")
+            return {"ok": False, "kind": "bad_arguments", "content": refusal, "truncated": False}
+        if ref is None:
             self._step(kind="tool", outcome="blocked", ms=_ms(began), reason="blocked")
-            if ref is None:
-                self.last_refused = (name, "unknown_tool")
-            if ref is None and name in self.snapshot._aliases:
+            self.last_refused = (name, "unknown_tool")
+            if name in self.snapshot._aliases:
                 return {**_refused(), "content": "This tool is no longer enabled or connected. Read connections_list for current access; do not retry its old alias."}
             if self.room_speech:
                 return {**_refused(),'instruction':'Start this as private work with handoff.','content':'This room is for speech only.'}
-            if ref is None:
-                return {**_refused(), "content": "This tool is not available to this member. The owner may have disabled its connection in the member's tool list; use find_tools for currently allowed tools." + self._nearby(name)}
-            return _refused()
+            return {**_refused(), "content": "This tool is not available to this member. The owner may have disabled its connection in the member's tool list; use find_tools for currently allowed tools." + self._nearby(name)}
         sent: int | None = None
         detail: str | None = None
         if ref.kind == MCP and (said := self._repeat_refusal(ref, arguments, name)) is not None:

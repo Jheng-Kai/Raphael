@@ -20,8 +20,46 @@ FILE_ARGUMENT_CHARS = 200_000
 FILE_ARGUMENT_TOOLS = frozenset({"computer__write_file", "computer__edit_file"})
 
 
-def argument_limit(name: object) -> int:
-    return FILE_ARGUMENT_CHARS if name in FILE_ARGUMENT_TOOLS else MAX_ARGUMENT_CHARS
+def declared_chars(schema: object) -> int:
+    if not isinstance(schema, Mapping):
+        return 0
+
+    def count(key):
+        value = schema.get(key)
+        return value if type(value) is int and value > 0 else 0
+
+    kind = schema.get("type")
+    kinds = kind if isinstance(kind, list) else [kind]
+    if "string" in kinds:
+        return count("maxLength")
+    if "array" in kinds:
+        return count("maxItems") * declared_chars(schema.get("items"))
+    if "object" in kinds:
+        properties = schema.get("properties")
+        named = sum(declared_chars(value) for value in properties.values()) if isinstance(properties, Mapping) else 0
+        return named + count("maxProperties") * declared_chars(schema.get("additionalProperties"))
+    return 0
+
+
+def argument_limit(name: object, schema: object = None) -> int:
+    return max(FILE_ARGUMENT_CHARS if name in FILE_ARGUMENT_TOOLS else MAX_ARGUMENT_CHARS,
+               MAX_ARGUMENT_CHARS + declared_chars(schema))
+
+
+def schema_of(definitions: Any, name: object) -> object:
+    for item in definitions or ():
+        function = item.get("function") if isinstance(item, Mapping) else None
+        if isinstance(function, Mapping) and function.get("name") == name:
+            return function.get("parameters")
+    return None
+
+
+def argument_refusal(name: object, arguments: Mapping[str, Any], schema: object = None) -> str | None:
+    size, limit = len(canonical(arguments)), argument_limit(name, schema)
+    if size <= limit:
+        return None
+    return (f"The arguments of {name} are {size:,} characters (limit: {limit:,}). Call it again with less: "
+            "write a large file in several parts, one call for each.")
 
 _TAGS = re.compile(r"<(/?)\s*(tool_result|task|question|conversation|previous_attempt|background_tasks|context_summary|checkpoint_so_far|rounds)\b", re.IGNORECASE)
 

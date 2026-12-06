@@ -16,6 +16,7 @@ from ..brain.providers.base import ModelProvider
 from ..brain.pricing import builtin_catalog
 from ..memory.conversation import turn_text
 from ..system_words import for_this_system
+from ..worker.guards import argument_refusal
 from ..worker.makeup import text_parts
 from .failure import AgentFailure, failure_kind
 from .history import Turn
@@ -29,9 +30,6 @@ logger = logging.getLogger(__name__)
 
 MAX_OFFERED = 40
 MAX_CALLS = 3
-MAX_ARGUMENT_CHARS = 16000
-FILE_ARGUMENT_CHARS = 200_000
-FILE_ARGUMENT_NAMES = frozenset({"write_file", "edit_file"})
 DESCRIPTION_CHARS = 400
 TOOL_REFUSAL_TTL_S = 600.0
 PREVIEW_CHARS = 60
@@ -310,7 +308,7 @@ def resolve_calls(offer: Offer, requested: list[tuple[str, Any]]) -> list[Planne
         tool = offer.by_alias.get(alias)
         if tool is None or not isinstance(arguments, dict):
             continue
-        if len(json.dumps(arguments, ensure_ascii=False)) > (FILE_ARGUMENT_CHARS if tool.server == "computer" and tool.name in FILE_ARGUMENT_NAMES else MAX_ARGUMENT_CHARS):
+        if argument_refusal(f"{tool.server}__{tool.name}", arguments, tool.schema) is not None:
             continue
         planned.append(PlannedCall(tool, arguments))
         if len(planned) == MAX_CALLS:

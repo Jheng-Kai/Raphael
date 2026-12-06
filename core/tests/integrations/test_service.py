@@ -569,9 +569,11 @@ async def test_arguments_that_are_not_an_object_or_far_too_long_are_not_sent(
     rpc, service, servers, calls
 ):
     server_id = await add(rpc, servers)
-    for arguments in ([1, 2], "text", None, {"text": "x" * 20000}):
+    for arguments in ([1, 2], "text", None):
         result = await service.call(f"mcp:{server_id}/note", arguments, approver="auto")
         assert (result.ok, result.kind) == (False, "blocked")
+    long = await service.call(f"mcp:{server_id}/note", {"text": "x" * 20000}, approver="auto")
+    assert (long.ok, long.kind) == (False, "bad_arguments") and "characters (limit: 16,000)" in long.text
     assert calls == []
 
 

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import re
 from dataclasses import asdict
 from datetime import timezone
 
@@ -420,11 +421,20 @@ async def test_a_name_that_is_not_a_tool_of_the_task_is_not_called_and_not_audit
     assert rig.run.tool_calls == 3
 
 
-async def test_arguments_that_are_far_too_long_are_refused_before_the_tool(rig, calls):
+async def test_arguments_that_are_far_too_long_are_refused_before_the_tool_with_their_size_and_recorded(rig, calls):
+    from raphael_core.agent.history import AgentHistory
+    identifier = AgentHistory(rig.conn).add(session_id='synthetic', question='Read a note', route='delegate',
+                                           prefix='', text='', status='running')
+    with rig.conn:
+        rig.conn.execute('UPDATE worker_tasks SET turn_id=? WHERE id=?', (identifier, rig.task_id))
     await rig.plugins.connect(look="T0")
     rig.resnap()
     reply = await rig.tool("Notes__look", {"topic": "x" * 20000})
-    assert reply["kind"] == "blocked" and calls == []
+    assert (reply["ok"], reply["kind"]) == (False, "bad_arguments") and calls == []
+    assert re.search(r"are 20,0\d\d characters \(limit: 16,000\)", reply["content"])
+    assert rig.steps()[0].reason == "bad_arguments"
+    event = rig.conn.execute('SELECT tool,outcome FROM turn_tool_events').fetchone()
+    assert tuple(event) == ('Notes__look', 'bad_arguments')
 
 
 @pytest.mark.parametrize("params", [{"name": 1, "arguments": {}}, {"name": "x", "arguments": "no"}, {}])

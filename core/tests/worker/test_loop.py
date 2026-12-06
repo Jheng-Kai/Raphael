@@ -10,7 +10,6 @@ from raphael_core.worker.guards import MAX_RESULT_CHARS, MAX_SKILL_RESULT_CHARS,
 from raphael_core.worker.loop import (
     BAD_ARGUMENTS,
     FINAL_REPORT,
-    TOO_LONG,
     UNKNOWN_TOOL,
     Call,
     Limits,
@@ -259,11 +258,10 @@ async def test_arguments_that_are_not_an_object_are_not_called_and_not_sent_back
     assert all(BAD_ARGUMENTS in text for text in results)
 
 
-async def test_arguments_that_are_far_too_long_are_not_called():
+async def test_the_size_of_the_arguments_is_left_to_the_host_that_records_its_refusal():
     host = FakeHost([Turn("", [ask("Notes__look", {"topic": "x" * 20000})]), report()])
     await run(host)
-    assert host.tool_calls == []
-    assert TOO_LONG in host.conversations[1][-1]["content"]
+    assert [name for _, name, _ in host.tool_calls] == ["Notes__look"]
 
 
 def notes_of(conversation):

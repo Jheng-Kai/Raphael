@@ -176,6 +176,18 @@ async def test_tool_narration_is_progress_and_only_final_is_a_reply(make_rig, cl
     assert [tuple(event) for event in events] == [(turn['id'], 'local_time', 'ok')]
 
 
+async def test_a_call_past_its_argument_limit_is_refused_with_its_size_and_recorded(make_rig, client):
+    rig = make_rig()
+    client.decisions.append(decision("answer"))
+    done = json.dumps({"prefix": "Answer", "text": "Done.", "detail": ""})
+    client.chats = [chat("", ("local_time", {"note": "x" * 20_000})), chat(done), chat(done)]
+    assert (await typed(rig))["text"] == "Done."
+    [(tool, outcome, result)] = rig.conn.execute("SELECT tool,outcome,redacted_result FROM turn_tool_events").fetchall()
+    assert (tool, outcome) == ("local_time", "bad_arguments") and "characters (limit: 16,000)" in result
+    told = [m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool"][-1]
+    assert "characters (limit: 16,000)" in told and "several parts" in told
+
+
 async def test_observed_action_words_are_prepared_off_the_loop(make_rig, client, monkeypatch):
     from raphael_core.agent import actions
     import raphael_core.agent.history as history
