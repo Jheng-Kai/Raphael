@@ -11,6 +11,8 @@ def event_text(text):
         event = json.loads(text)
     except (ValueError, TypeError):
         return text
+    if isinstance(event, dict) and event.get("type") == "next_step":
+        return " / ".join([str(event.get("question", "")), *map(str, event.get("options") or [])])
     if not isinstance(event, dict) or event.get("type") not in ("routine", "calendar", "meeting", "skill_learned", "job_set", "renamed", "computer_woke"):
         if isinstance(event, dict) and event.get("type") in ("action", CONTEXT_COMPACTED):
             return ""

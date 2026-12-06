@@ -99,7 +99,7 @@ from .pages import Pages, PageError, checked_text, is_report
 from .report_page import checked_report, report_fallback, report_html
 from .public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT, event_record
 from .harness_tools import (
-    CALENDAR_LIST, CALENDAR_TOOLS, CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
+    CALENDAR_LIST, CALENDAR_TOOLS, CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, NEXT_STEP, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
     tool as harness_tool,
 )
 from ..own_calendar import CalendarError, OwnCalendar, means_own_calendar
@@ -2453,7 +2453,7 @@ class AgentService:
             self._message(ask, "reply", line, reply.prefix if ask.speaker.is_raphael else "",
                           first=number == 0, last=number == len(lines) - 1)
 
-    def _message(self, ask: _Ask, kind: str, text: str, prefix: str = "", *, first: bool = True, last: bool = True) -> None:
+    def _message(self, ask: _Ask, kind: str, text: str, prefix: str = "", *, first: bool = True, last: bool = True, replace_event: str | None = None) -> None:
         if ask.history_generation != self._history_generation or not ask.turn_id or not text.strip():
             return
         if kind == "reply":
@@ -2476,7 +2476,7 @@ class AgentService:
             if any(m["kind"] == kind and m["text"] == line
                    for m in self._history.messages([ask.turn_id]).get(ask.turn_id, ())):
                 return
-        self._write(lambda: self._history.add_message(ask.turn_id, kind, line))
+        self._write(lambda: self._history.add_message(ask.turn_id, kind, line, replace_event=replace_event))
         if kind in ("progress", "thinking"):
             self._mark_latency(ask, "first_step")
             if self._notify and ask.quick:
@@ -2652,6 +2652,8 @@ class AgentService:
                 self._plugins, memory=self._memory is not None, speaker=ask.speaker,
                 team=team_tools_for(self._team, ask.speaker, always=True), max_tier=Tier.T3,
                 interactive=True, owner_management=self._management_chat(ask), owner_screen=self._owner_screen(ask),
+                next_step=(ask.scope == "private" and not ask.quick and not ask.nested and not ask.background_owner
+                           and ask.exchange_speakers is None and ask.source in _AT_THIS_COMPUTER),
             )
             urls = SeenUrls([ask.text, context.summary, *[
                 "\n".join([turn.question, turn.text, turn.detail or "", *turn.messages])
@@ -2675,7 +2677,7 @@ class AgentService:
                     return PlannedCall(snapshot.pool.by_alias[name], args)
                 if name in TEAM_TOOLS:
                     return PlannedCall(team_tool(name), args)
-                if name in HARNESS_TOOLS and name not in ("show", "computer"):
+                if name in HARNESS_TOOLS and name not in ("show", "computer", NEXT_STEP):
                     return PlannedCall(harness_tool(name), args)
                 return None
 
@@ -2688,6 +2690,16 @@ class AgentService:
                 ref = snapshot.ref(name)
                 if ref is None:
                     return ToolOutcome(False, "unavailable", instruction="This tool is no longer enabled or connected. Read connections_list for current access; do not retry its old alias.")
+                if name == NEXT_STEP:
+                    question, options = args.get("question"), args.get("options")
+                    if (args.keys() != {"question", "options"} or not isinstance(question, str)
+                            or not question.strip() or len(question) > 100
+                            or not isinstance(options, list) or not 1 <= len(options) <= 2
+                            or any(not isinstance(option, str) or not option.strip() or len(option) > 24 for option in options)):
+                        return ToolOutcome(False, "bad_arguments", "Use a question of 1–100 characters and one or two answers of 1–24 characters each.")
+                    self._message(ask, "event", json.dumps({"type": NEXT_STEP, "question": question.strip(),
+                                                          "options": [option.strip() for option in options]}), replace_event=NEXT_STEP)
+                    return ToolOutcome(True, content="The next step was shown to the owner.")
                 if name == "ask_owner":
                     from .owner_questions import question_input
                     try:
@@ -2911,7 +2923,7 @@ class AgentService:
                 effect = None
                 if (refusal := argument_refusal(name, args, schema_of(snapshot.definitions, name))) is not None:
                     result = ToolOutcome(False, "bad_arguments", refusal)
-                elif planned is not None:
+                elif planned is not None or name == NEXT_STEP:
                     result = await execute(call_id, name, args, receipt_id)
                 else:
                     effect = Effect.of(ask.turn_id, receipt_id, name, args) if writes and ask.turn_id else None

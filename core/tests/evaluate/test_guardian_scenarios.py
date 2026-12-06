@@ -55,6 +55,17 @@ def selected(identifier):
     return next(cell for cell in cells() if cell.id == identifier)
 
 
+async def test_next_step_scenario_checks_the_saved_card(tmp_path):
+    arguments = {"question": "Which version?", "options": ["Short version", "Long version"]}
+    client = FakeClient([("", [("next_step", arguments)]), ("Ready.", [])])
+    driver = RpcDriver(tmp_path, "fake/model", client, Budget(5))
+    try:
+        reasons, _ = await driver.execute(selected("S21.settings-quick.next-step"))
+        assert not reasons
+    finally:
+        await driver.aclose()
+
+
 @pytest.mark.parametrize("operation,tool", [("self-check", "self_check"), ("help", "raphael_help")])
 async def test_read_only_diagnostics_use_the_production_harness(tmp_path, operation, tool):
     driver = RpcDriver(tmp_path, "fake/model", FakeClient([("", [(tool, {})]), ("已檢查現有設定。", [])]), Budget(5))

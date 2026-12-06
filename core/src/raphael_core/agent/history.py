@@ -390,10 +390,16 @@ class AgentHistory:
                 found[turn.id] = turn
         return found
 
-    def add_message(self, turn_id: int, kind: str, text: str, *, action: bool = False) -> bool:
+    def add_message(self, turn_id: int, kind: str, text: str, *, action: bool = False, replace_event: str | None = None) -> bool:
         if kind not in ("progress", "reply", "event", "thinking", "media"):
             raise ValueError("unknown message kind")
         with self._conn:
+            if kind == "event" and replace_event is not None:
+                self._conn.execute(
+                    "DELETE FROM agent_messages WHERE turn_id = ? AND kind = 'event'"
+                    " AND json_extract(CASE WHEN json_valid(text) THEN text END, '$.type') = ?",
+                    (turn_id, replace_event),
+                )
             cursor = self._conn.execute(
                 "INSERT INTO agent_messages (turn_id, seq, kind, text, at_ms)"
                 " SELECT ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ? FROM agent_messages"

@@ -113,7 +113,7 @@ async def inventory(servers=()):
                                  speaker=Speaker(id=member, name="Fixture", role="Assistant",
                                                  capabilities=frozenset({"chief"}) if role == "chief" else frozenset()),
                                  team=TEAM_TOOLS,
-                                 interactive=True, max_tier=Tier.T3, owner_screen=True)
+                                 interactive=True, max_tier=Tier.T3, owner_screen=True, next_step=True)
         reachable = list(snapshot.catalog().values())
         api = [*reachable, *computer_definitions()]
         mcp = RaphaelMcp(lambda: [*reachable, APPROVE], None)

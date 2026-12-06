@@ -1,5 +1,14 @@
 # Conversation
 
+## A next step after a reply (R-NEXT-01 to R-NEXT-03)
+
+When the latest owner turn in a private app conversation finishes with a saved `next_step`,
+a card beneath the reply shows the member's question and one or two buttons. The recommendation
+comes first in the primary style. Clicking either button sends its words as the owner through
+the normal send path and removes the card. Reloading reads the saved card on a still-current turn.
+A running turn or a newer owner message takes the card out of view. The call itself is hidden from
+the timeline. The conversation page tests cover the position, replacement, history and send behavior.
+
 ## Questions and cards after a quick press, a failed answer or a stop (R-CARD-23, R-CARD-24, R-STOP-05, R-STOP-06, R-AG-38)
 
 - A T3 question is armed 600 ms after it reaches the page (`armsAt` in `pages/agent.ts`). A yes before then is dropped, as the
