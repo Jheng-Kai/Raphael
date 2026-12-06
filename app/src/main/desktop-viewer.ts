@@ -1028,7 +1028,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     sync() {
       if (foreign()) refreshPanel();
       if (!options.panelVisible()) {
-        if (!choice.isConnected || choice.closest('[hidden]')) location.hide();
+        if (!computerSettings.isConnected || computerSettings.closest('[hidden]')) location.hide();
         keepStream();
       } else if (!session) restoreStream();
       timeline.sync();

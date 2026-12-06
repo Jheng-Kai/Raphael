@@ -2,8 +2,6 @@
 
 ## The computers a member can use
 
-Updated 2026-12-06 for R-COMP-CHOICE-01, R-COMP-CHOICE-05 and R-COMP-PERF-06.
-
 Every member starts on this PC with Raphael Chrome, local commands and the owner's files.
 When Docker is enabled, the member can choose the sandbox for untrusted downloads,
 unknown software and programs or files of unknown origin. The initial request includes
@@ -107,10 +105,12 @@ Chrome's profile process tree. The VM keeps its own idle setting.
 
 Run from `app/`:
 ```sh
-npm run look -- member-settings computer-canvas-place desktop-panel desktop-host-no-card desktop-host-panel desktop-host-takeover desktop-host-handback desktop-host-skip-idle desktop-quiet-vm --theme both --width 1120,720,1920x1080
+npm run look -- member-settings computer-canvas-place computer-canvas-place-docker computer-choice-row-raphael desktop-computer-choice-missing desktop-computer-choice-docker desktop-panel desktop-host-no-card desktop-host-panel desktop-host-takeover desktop-host-handback desktop-host-skip-idle desktop-quiet-vm --theme both --width 1120,720,1920x1080
 ```
 
-The canvas scene measures Chrome and the virtual machine against the Library layout.
+The canvas scenes measure Chrome and the virtual machine against the Library layout. `computer-choice-row-raphael`
+checks the Docker row of Raphael's settings, `desktop-computer-choice-docker` its local and SSH places and the maintenance
+rows, and `desktop-computer-choice-missing` the setup action under the preview when Docker is missing.
 Inspect the full Chrome page, takeover, handback and the idle panel after a skipped request.
 
 Look uses the production canvas with fixture frames. Run `test_host_computer.py` and
