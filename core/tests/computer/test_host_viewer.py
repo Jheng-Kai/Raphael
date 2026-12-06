@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import json
+import logging
 import os
 from contextlib import aclosing, asynccontextmanager, suppress
 from pathlib import Path
@@ -1075,3 +1076,10 @@ async def test_native_headed_chrome_streams_off_the_owner_desktop(tmp_path):
             finally:
                 await browser.aclose()
                 await asyncio.sleep(0.1)
+
+
+async def test_a_refused_view_stream_leaves_its_reason_in_the_log(tmp_path, caplog):
+    viewer, _ = host_viewer(tmp_path)
+    caplog.set_level(logging.INFO, logger="raphael_core.computer.viewer")
+    assert not await viewer._register_peer("gone", 1, "peer")
+    assert "Viewer refused a stream: no session" in caplog.text
