@@ -15,6 +15,27 @@ test("the corner writes no address: a link keeps its words, an address goes with
   expect(captionText("**重點**：`settings`")).toBe("重點：settings");
 });
 
+const FILE_REPLY = "我已對照 [config.py](file:///C:/work/example/core/src/example_core/integrations/config.py) 與 " +
+  "[service.py](file:///C:/work/example/core/src/example_core/integrations/service.py)，兩者一致。";
+
+test("a link keeps its words whatever its target is: a file, a relative path or any other scheme", () => {
+  expect(captionText("[config.py](file:///C:/work/example/config.py)")).toBe("config.py");
+  expect(captionText("見 [說明](docs/setup.md) 與 [信箱](mailto:name@example.test)。")).toBe("見 說明 與 信箱。");
+  expect(captionText("![圖](file:///C:/work/example/a.png) 完成")).toBe("圖 完成");
+  expect(captionText("路徑 file:///C:/work/example/config.py 已讀")).toBe("路徑 已讀");
+});
+
+test("a reply that links files is told in plain words on every page, never cut inside a link", () => {
+  for (const framed of [FILE_REPLY, `《答。${FILE_REPLY}》`]) {
+    const pages = captionLines(framed, "zh-TW");
+    const told = pages.join(" ");
+    expect(told).not.toMatch(/\[|\]|\(file|file:|C:\/work/);
+    expect(told).toContain("config.py");
+    expect(told).toContain("service.py");
+    for (const page of pages) expect(page).not.toMatch(/\[|\]|\(|\)\s*$/u);
+  }
+});
+
 test("a long line is told in pages of about two lines, cut where a sentence or an item ends, and nothing is lost", () => {
   const text = captionText(COMPOSIO);
   const pages = pagesOf(text, PAGE_CHARS["zh-TW"]);
