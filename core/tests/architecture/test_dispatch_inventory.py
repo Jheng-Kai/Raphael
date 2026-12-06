@@ -295,7 +295,7 @@ async def test_every_dispatch_kind_has_enforced_control():
 
 VARIANTS = (
     {"memory": True, "team": TEAM_TOOLS, "interactive": True, "owner_screen": True},
-    {"memory": True, "team": TEAM_TOOLS, "interactive": True},
+    {"memory": True, "team": TEAM_TOOLS, "interactive": True, "next_step": True},
     {"memory": True, "team": TEAM_TOOLS, "background_management": True, "routine": True},
     {"child": True},
 )
@@ -304,7 +304,7 @@ RISK = {
         "ask_owner", "calendar_list", "computer", "computer_apps", "computer_hand_over", "computer_look", "connect_app",
         "connect_messaging", "connections_list", "email_draft", "find_app", "history_search", "local_time",
         "mcp:computer/computer_status", "mcp:computer/suggest_computer", "mcp:local/local_job", "mcp:owner_files/glob",
-        "mcp:owner_files/grep", "mcp:owner_files/read_file", "raphael_help", "read_attachment", "request_secret",
+        "mcp:owner_files/grep", "mcp:owner_files/read_file", "next_step", "raphael_help", "read_attachment", "request_secret",
         "routine_list", "self_check", "session_read", "session_search", "set_my_job", "share_template", "show",
         "show_page", "slack_draft", "team_overview", "team_work", "update_page", "weather", "web_read", "web_search",
     },

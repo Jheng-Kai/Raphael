@@ -196,6 +196,7 @@ export const shortModel = (model: string): string => model.slice(model.lastIndex
 export const shownSteps = (turn: AgentTurn): AgentStep[] => (turn.steps ?? []).filter((step) => (step.kind !== "model" || step.outcome !== "ok") && step.outcome !== "cancelled" && !bookkeeping(step));
 
 const bookkeeping = (step: AgentStep): boolean =>
+  (step.server === RAPHAEL && step.tool === "next_step") ||
   step.outcome === "ok" &&
   ((step.server === RAPHAEL && step.tool === "find_tools") ||
     (step.kind === "computer" && (step.tool === "apps" || step.tool === "look")));
@@ -510,6 +511,7 @@ export interface TurnLook {
   regenerateTurnId?: number;
   latestFailedTurnId?: number;
   signinTurnId?: number;
+  nextStepTurnId?: number;
   face: (loop: boolean) => string;
   liveFace?: () => string;
   activityLabel?: string;
@@ -927,6 +929,24 @@ function turnEventsHTML(turn: AgentTurn, look: TurnLook): string {
     delegateGroupHTML(turn.delegates ?? []);
 }
 
+function nextStepHTML(turn: AgentTurn): string {
+  let nextStep: { question: string; options: string[] } | undefined;
+  for (const message of turnMessageOrder(turn)) {
+    if (message.kind !== "event") continue;
+    try {
+      const event = JSON.parse(message.text);
+      if (event?.type !== "next_step" || typeof event.question !== "string" || !Array.isArray(event.options) ||
+          event.options.length < 1 || event.options.length > 2 ||
+          !event.options.every((option: unknown) => typeof option === "string")) continue;
+      nextStep = event;
+    } catch { }
+  }
+  if (!nextStep) return "";
+  const buttons = nextStep.options.map((option, index) =>
+    btn(esc(option), index === 0 ? "pri" : "card-quiet", ' data-act="next-step"')).join("");
+  return `<div class="conversation-card connector-card next-step"><p>${esc(nextStep.question)}</p><div class="card-actions">${buttons}</div></div>`;
+}
+
 function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline" | "after" = "after"): Map<number, string> {
   const labels = {
     "routine.created": "event.routine.created", "routine.updated": "event.routine.updated", "routine.deleted": "event.routine.deleted",
@@ -937,7 +957,7 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
     if (message.kind !== "event") { groups.push({kind: "break", lines: [], names: new Map(), seq: message.seq}); continue; }
     let event: {type?: string; action?: string; id?: number; name?: string; date?: string; member_id?: number; nothing?: boolean} = {};
     try { event = JSON.parse(message.text); } catch { }
-    if (event?.type === "action" || event?.type === "skill_unavailable") continue;
+    if (event?.type === "action" || event?.type === "skill_unavailable" || event?.type === "next_step") continue;
     const plain = plainLine(message.text);
     if (plain && (plain === plainLine(turn.text) || turn.messages?.some(reply => reply.kind === "reply" && plainLine(reply.text) === plain))) continue;
     const known = ["routine", "calendar"].includes(event?.type ?? "") && ["created", "updated", "deleted"].includes(event?.action ?? "") && typeof event.name === "string" && Number.isSafeInteger(event.id) && event.id! > 0;
@@ -1051,6 +1071,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     (hasMsgs
       ? turnMessagesHTML(turn, state, query, regenerate, revealing, textAnswer, waitingForOwner, turn.id === look.signinTurnId, part)
       : ownerQuestionsHTML(turn, true) + textAnswer + workSectionHTML(turn, state, query, revealing, waitingForOwner)) +
+    (turn.id === look.nextStepTurnId && turn.status === "done" && !revealing ? nextStepHTML(turn) : "") +
     (settledDraft ? settledDraftHTML(turn, detailOpen, query) : "") +
     connectorCardsHTML(turn) + mcpProposalsHTML(turn) + secretCardsHTML(turn, secretCancel) + chatCardsHTML(turn) + computerCardsHTML(turn) +
     `<div data-desktop-slot="${id}"></div>` +

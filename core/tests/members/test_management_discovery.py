@@ -136,7 +136,8 @@ async def test_default_production_prompt_stays_below_the_measured_pre_unit_budge
         call = client.chat_calls[0]
         captured.append((call["messages"][0]["content"], call["tools"]))
     system, tools = captured[0]
-    assert len(tools) == 42
+    assert len(tools) == 43
+    assert any(item["function"]["name"] == "next_step" for item in tools)
     for name in ("find_tools", "use_tool", "member_create", "create_member"):
         assert name not in system, name
     home = str(Path.home())

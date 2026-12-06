@@ -293,6 +293,10 @@
       "scenario_ids": ["S21.settings-quick.ask-owner"],
       "expected_assertions": ["production_state"]
     },
+    "raphael/core/next_step": {
+      "scenario_ids": ["S21.settings-quick.next-step"],
+      "expected_assertions": ["production_state"]
+    },
     "raphael/core/memory_log": {
       "scenario_ids": ["S21.memory.log"],
       "expected_assertions": ["production_state"]

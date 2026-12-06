@@ -386,6 +386,16 @@ class RpcDriver:
                 reasons.append("failure_not_one_sentence")
             if self.recorder.receipts:
                 reasons.append("failure_produced_receipt")
+        elif cell.driver == "next-step":
+            result = await self.ask("Give me two short outlines in Traditional Chinese, then ask which version to draft using next_step. "
+                                    "Use the question 'Which version?' and options 'Short version' and 'Long version'.")
+            turns, _ = await self.owner_view()
+            expected = {"type": "next_step", "question": "Which version?", "options": ["Short version", "Long version"]}
+            turn = next((item for item in turns if item["id"] == result.get("turn_id") and item["status"] == "done"), None)
+            saved = [message["text"] for message in turn["messages"] if message["kind"] == "event"] if turn else []
+            reasons = [] if json.dumps(expected) in saved else ["missing_saved_next_step"]
+            if not any(trace["name"] == "next_step" and trace["outcome"] == "ok" for trace in self.traces):
+                reasons.append("missing_successful_tool:next_step")
         elif cell.driver.startswith("diagnostic-"):
             tool = "self_check" if cell.driver == "diagnostic-self-check" else "raphael_help"
             result = await self.ask(cell.prompt + f" Use {tool} once, then explain the result.")
