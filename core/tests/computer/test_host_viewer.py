@@ -589,6 +589,30 @@ async def test_host_toolbar_navigation_does_not_block_another_members_control(tm
         await browser.aclose()
 
 
+async def test_the_owner_closes_a_tab_at_once_while_a_member_is_using_it(tmp_path):
+    viewer, browser = host_viewer(tmp_path)
+    cdp = browser.cdp = Cdp(browser)
+    cdp.socket = SimpleNamespace(port=12345)
+    tab = fake_tab(browser, 1, 10)
+    tab.ready = True
+    try:
+        opened = await viewer.open({"member_id": 1, "conversation_id": 10})
+        base = opened["url"].removesuffix("host.html")
+        async with httpx.AsyncClient(trust_env=False, timeout=5) as client, host_frames(client, base) as lines:
+            await frame_for(lines, tab)
+            await tab.lock.acquire()
+            try:
+                async with asyncio.timeout(1):
+                    closed = await client.post(base + "host-browser", headers={"Origin": viewer.origin},
+                                               json={"action": "close", "tab": tab.id})
+            finally:
+                tab.lock.release()
+            assert closed.status_code == 204 and tab.id not in browser.tabs
+    finally:
+        await viewer.aclose()
+        await browser.aclose()
+
+
 async def test_popup_can_close_before_done_without_ending_its_handback(tmp_path, conn):
     viewer, browser = host_viewer(tmp_path)
     browser.cdp = Cdp(browser)
@@ -712,6 +736,54 @@ async def test_native_chrome_sign_in_handback_releases_input_and_resumes_same_ta
                     value = await browser.command(tab, "Runtime.evaluate", {
                         "expression": "document.querySelector('#name').value", "returnByValue": True})
                     assert value["result"]["value"] == typed["text"]
+        finally:
+            if request and not request.done():
+                request.cancel()
+                await asyncio.gather(request, return_exceptions=True)
+            try:
+                await viewer.aclose()
+            finally:
+                await browser.aclose()
+                await asyncio.sleep(0.1)
+
+
+@pytest.mark.skipif(chrome_executable() is None or bool(os.environ.get("CI")), reason="Google Chrome is unavailable or this is CI")
+async def test_native_chrome_takeover_view_shows_the_page_again_after_the_owner_leaves_and_returns(tmp_path, conn):
+    viewer, _ = host_viewer(tmp_path.resolve())
+    tools = HostComputerTools(viewer.vm, conn, BROWSER_OPEN)
+    viewer.host_browser = browser = tools.browser
+    viewer.handbacks = tools.cards = HandbackCards(conn, None)
+    turn_id = AgentHistory(conn).add(session_id="native-return", question="Sign in", route="answer",
+                                     prefix="", text="", status="running", source="app", member_id=0)
+    params = {"member_id": 0, "conversation_id": 10}
+    keys = {tool.name: tool.key for tool in tools.offered(0)}
+
+    async def call(name, arguments):
+        return await tools.call(keys[name], arguments, member=0, scope=("turn", 0, 10), turn_id=turn_id,
+                                conversation_id=10, private=True, approver="auto", language="en", announce=None)
+
+    request = None
+    site = await asyncio.start_server(serve, "127.0.0.1", 0)
+    async with site:
+        try:
+            page = await call("browser_open", {"url": f"http://127.0.0.1:{site.sockets[0].getsockname()[1]}"})
+            assert page.ok, page.text
+            tab_id = json.loads(page.text)["tab_id"]
+            tab = browser.tabs[tab_id]
+            request = asyncio.create_task(call("request_takeover", {"reason": "sign_in"}))
+            await expect_eventually(lambda: tools.cards.browser_request(0, 10)[0] is tab)
+            async with httpx.AsyncClient(trust_env=False, timeout=10) as client:
+                for visit in ("first", "return"):
+                    wait = (await viewer.status(params))["host_request"]
+                    opened = await viewer.open({**params, "transport": "host", "target_id": tab_id})
+                    base = opened["url"].removesuffix("host.html")
+                    async with host_frames(client, base) as lines:
+                        await frame_for(lines, tab, (1280, 900))
+                        taken = await viewer.control({"session": opened["session"], "held": True, "takeover": wait["request_id"]})
+                        assert taken["control"] == "owner", visit
+                        assert (await client.get(base + "control")).json() == {"held": True}, visit
+                    await expect_eventually(lambda: not browser.held)
+            assert not request.done()
         finally:
             if request and not request.done():
                 request.cancel()

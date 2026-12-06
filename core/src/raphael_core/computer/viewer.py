@@ -8,7 +8,7 @@ import secrets
 import shutil
 import stat
 import time
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from weakref import WeakValueDictionary
@@ -1331,7 +1331,7 @@ class DesktopViewer:
             return False
         if session.preview:
             return False
-        async with browser.action_lock(tab):
+        async with nullcontext() if action == "close" else browser.action_lock(tab):
             owned = self.host_input_allowed(token, session)
             handback = browser.handback.get(tab.member)
             if (not self.host_current(session)
