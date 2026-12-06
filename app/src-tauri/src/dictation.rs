@@ -1015,45 +1015,52 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         let ui_language = self.language.get();
         let this = self.clone();
         Some(tokio::spawn(async move {
-            if kind == Kind::Agent {
-                let notify = this.member_notifies(member).await;
-                this.open_agent_overlay(&id, notify);
-            }
-            if let Some(old) = &replaced {
-                cancel_after_start(this.core.as_ref(), old).await;
-                if !this.is_current(&id) {
-                    log::info!("the question was cancelled before it started; no dictation.start");
-                    answered.send_replace(Started::Failed);
+            let overlay = async {
+                if kind == Kind::Agent {
+                    let notify = this.member_notifies(member).await;
+                    this.open_agent_overlay(&id, notify);
+                }
+            };
+            let start = async {
+                if let Some(old) = &replaced {
+                    cancel_after_start(this.core.as_ref(), old).await;
+                    if !this.is_current(&id) {
+                        log::info!(
+                            "the question was cancelled before it started; no dictation.start"
+                        );
+                        answered.send_replace(Started::Failed);
+                        return;
+                    }
+                }
+                let params = match kind {
+                    Kind::Dictation => json!({ "session_id": id, "ui_language": ui_language }),
+                    Kind::Agent => {
+                        json!({ "session_id": id, "purpose": "agent", "ui_language": ui_language })
+                    }
+                };
+                let reply = this.core.call("dictation.start", params).await;
+                let Err(err) = reply else {
+                    answered.send_replace(Started::Yes);
                     return;
+                };
+                match err.code {
+                    BUSY => log::error!(
+                        "dictation.start: the core is busy with another dictation session ({err}); \
+                         this dictation is dropped and the stuck session is cancelled"
+                    ),
+                    TIMEOUT => log::error!(
+                        "dictation.start timed out ({err}); the core may start it late, so it is \
+                         cancelled"
+                    ),
+                    _ => log::warn!("dictation.start failed: {err}"),
                 }
-            }
-            let params = match kind {
-                Kind::Dictation => json!({ "session_id": id, "ui_language": ui_language }),
-                Kind::Agent => {
-                    json!({ "session_id": id, "purpose": "agent", "ui_language": ui_language })
+                if matches!(err.code, BUSY | TIMEOUT) && this.is_current(&id) {
+                    recovery_cancel(this.core.as_ref()).await;
                 }
+                this.finish(&id, |this| this.show_failure(&err, kind == Kind::Agent));
+                answered.send_replace(Started::Failed);
             };
-            let reply = this.core.call("dictation.start", params).await;
-            let Err(err) = reply else {
-                answered.send_replace(Started::Yes);
-                return;
-            };
-            match err.code {
-                BUSY => log::error!(
-                    "dictation.start: the core is busy with another dictation session ({err}); \
-                     this dictation is dropped and the stuck session is cancelled"
-                ),
-                TIMEOUT => log::error!(
-                    "dictation.start timed out ({err}); the core may start it late, so it is \
-                     cancelled"
-                ),
-                _ => log::warn!("dictation.start failed: {err}"),
-            }
-            if matches!(err.code, BUSY | TIMEOUT) && this.is_current(&id) {
-                recovery_cancel(this.core.as_ref()).await;
-            }
-            this.finish(&id, |this| this.show_failure(&err, kind == Kind::Agent));
-            answered.send_replace(Started::Failed);
+            tokio::join!(overlay, start);
         }))
     }
 
@@ -2114,14 +2121,16 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         if let Some(quote) = quote {
             params["quote"] = quote;
         }
-        let notify = self.member_notifies(member).await;
-        let hide = {
-            let mut state = lock(&self.state);
-            state.notify_overlay = notify;
-            !notify && std::mem::replace(&mut state.on_overlay, false)
-        };
-        if hide {
-            self.overlay.hide();
+        let shown = lock(&self.state).on_overlay;
+        if shown && !self.member_notifies(member).await {
+            let hide = {
+                let mut state = lock(&self.state);
+                state.notify_overlay = false;
+                std::mem::replace(&mut state.on_overlay, false)
+            };
+            if hide {
+                self.overlay.hide();
+            }
         }
         let mut reply = self.core.call("agent.ask", params).await;
         let mut asked = 0;
@@ -10862,6 +10871,37 @@ mod tests {
         run(&c, DictationDown, 0).await;
         run(&c, AgentDown, 150).await;
         assert_eq!(c.overlay().events(), vec!["show:listening", "hide"]);
+    }
+
+    #[tokio::test]
+    async fn a_quick_question_starts_recording_without_waiting_for_the_switch() {
+        let c = agent(answer("答", "好"));
+        c.core()
+            .notify_hangs
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let press = c
+            .on_hotkey(AgentDown, 0)
+            .expect("the key press runs in a task");
+        settle().await;
+        assert_eq!(c.core().count("dictation.start"), 1);
+        press.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_opted_in_quick_question_after_an_opted_out_turn_is_shown() {
+        let core = agent_core(answer("了", "好。"));
+        core.script("members.notification_enabled", Ok(json!({"notify": false})));
+        let c = controller(core, FakePaster::pasting("chrome.exe"));
+        ask_aloud(&c).await;
+        assert_eq!(c.overlay().events(), Vec::<String>::new());
+        tokio::time::sleep(Duration::from_millis(agent::say_hold_ms("好。") * 2)).await;
+        c.core()
+            .script("members.notification_enabled", Ok(json!({"notify": true})));
+        run(&c, AgentDown, 10_000).await;
+        run(&c, AgentUp, 10_900).await;
+        let events = c.overlay().events();
+        assert!(events.iter().any(|e| e == "greet"), "{events:?}");
+        assert!(events.iter().any(|e| e == "say:了|好。"), "{events:?}");
     }
 
     #[tokio::test]
