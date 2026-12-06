@@ -12,6 +12,8 @@
   waiting on a reset connection (R-QUEUE-05).
 - A CLI that cannot summarize itself shows the compacting progress line while Raphael folds the conversation, then the
   quiet line, and its new session starts from that summary (R-CONTEXT-08).
+- A CLI turn of many steps is measured by its last request, not by the turn's totals, so a session well under the
+  threshold is never summarized on the next message (R-CONTEXT-08).
 - The Stop of a conversation whose work runs as a worker sends `workerCancel` in a `finally` after `agentStop`, so a failed
   `agentStop` still ends the worker.
 - An earlier-page read that a newer refresh made stale clears `loadingEarlier`, so the top spinner goes and paging up works.

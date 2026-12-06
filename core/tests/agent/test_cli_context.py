@@ -548,6 +548,31 @@ def test_context_usage_counts_cached_native_history():
     assert context_tokens({"context_tokens": 500, "inputTokens": 20}) == 500
 
 
+def test_the_context_in_use_wins_over_a_whole_turns_totals():
+    assert context_tokens({"context_tokens": 48_962, "inputTokens": 900_000, "outputTokens": 6_000}) == 48_962
+
+
+async def test_an_antigravity_turn_of_many_steps_measures_its_last_request():
+    steps = [{"input_tokens": 37_233, "cache_read_tokens": 0, "output_tokens": 1_873, "thinking_tokens": 1_737},
+             {"input_tokens": 3_151, "cache_read_tokens": 42_847, "output_tokens": 2_964, "thinking_tokens": 2_579}]
+    packets = iter([{"event": "init", "conversation_id": "kept"},
+                    *({"event": "step_update", "step_update": {"step_type": "agent_response", "state": "DONE",
+                                                                "id": str(index), "text": "Step.", "usage": usage}}
+                      for index, usage in enumerate(steps)),
+                    {"event": "result", "result": {"conversation_id": "kept", "status": "SUCCESS", "response": "Step.",
+                                                   "usage": {"input_tokens": 809_728, "cache_read_tokens": 42_847,
+                                                             "output_tokens": 4_837, "thinking_tokens": 4_316}}}])
+    driver = Driver("gemini", ["unused"])
+
+    async def read():
+        return next(packets)
+
+    driver._read = read
+    usage = [event.data async for event in driver._antigravity() if event.kind == "usage"][-1]
+    assert context_tokens(usage) == 3_151 + 42_847 + 2_964
+    assert should_compact({"tokens": context_tokens(usage), "window": 1_048_576}, "", "Next question.") is False
+
+
 @pytest.mark.parametrize("brain", ["claude", "codex", "gemini"])
 async def test_successful_messages_publish_once_as_they_complete(monkeypatch, tmp_path, brain):
     published = []
