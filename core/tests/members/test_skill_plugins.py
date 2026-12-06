@@ -1,13 +1,9 @@
 import json
-import os
-import sys
-from pathlib import Path
 
 import httpx
 import pytest
 
 from raphael_core.brain import db
-from raphael_core.agent.cli.drivers import Driver
 from raphael_core.members import skill_plugins as plugins
 from raphael_core.members.store import MemberError
 from raphael_core.protocol import RpcError
@@ -102,7 +98,7 @@ async def test_local_plugin_is_one_set_with_individual_imports_and_all_member_ac
         assert (cap._path(identifier, write["id"]).parent / "scripts/task.py").read_bytes() == package()["skills/write/scripts/task.py"]
         review = next(s for s in shared if s["name"] == "review")
         assert "Review the plan" in cap.expand(identifier, "/" + review["slash_name"] + " the plan")
-        assert all(Path(s["path"]).exists() for s in cap.native_skills(identifier))
+        assert all(cap.read_skill(identifier, skill["slash_name"]) for skill in shared)
     assert folder.exists()
     servers = installed["set"]["mcp_servers"]
     assert len(servers) == 2 and servers[0]["env"] == ["TOKEN"] and "not-returned" not in json.dumps(servers)
@@ -298,60 +294,18 @@ def test_migration_62_keeps_rooms_and_existing_shared_grants(monkeypatch, tmp_pa
     reopened.close()
 
 
-@pytest.mark.parametrize("brain", ["claude", "codex"])
-async def test_plugin_skills_and_commands_use_native_delivery_without_plugin_hooks(rig, tmp_path, brain):
+async def test_plugin_skills_and_commands_are_read_as_guidance(rig, tmp_path):
     cap = rig.service.capabilities
     folder = local(cap, tmp_path)
     command = folder / "commands/review.md"
     command.write_bytes(command.read_bytes() + b"\n!`must-not-run`\nRead ${CLAUDE_PLUGIN_ROOT}/assets/check.txt")
-    installed = await cap.import_plugin("local:" + str(folder), access="all")
+    await cap.import_plugin("local:" + str(folder), access="all")
     check = next(s for s in cap.skills(0) if s["name"] == "check")
     cap.update_skill(-1, check["id"], False)
-    broken = cap.keep_skill(0, "paste", "---\nname: broken\ndescription: Broken skill\n---\nBody")
-    cap._path(0, broken["id"]).unlink()
-    script = tmp_path / "fake-cli.py"
-    record = tmp_path / "native.json"
-    script.write_text('''import json, sys, tomllib
-from pathlib import Path
-args = sys.argv[2:]
-if '--plugin-dir' in args:
-    root = Path(args[args.index('--plugin-dir') + 1])
-    assert not (root / 'hooks').exists() and not (root / 'agents').exists()
-    assert json.loads(args[args.index('--settings') + 1])['disableAllHooks']
-    paths = list(root.glob('skills/*/SKILL.md'))
-else:
-    options = dict(item.split('=', 1) for item in args[3::2])
-    assert options['features.plugins'] == 'false'
-    assert options['features.shell_tool'] == 'false'
-    paths = [Path(item['path']) for item in tomllib.loads('v = ' + options['skills.config'])['v'] if item['enabled']]
-texts = [path.read_text(encoding='utf-8') for path in paths]
-assert len(texts) == 2 and any('name: write' in text for text in texts)
-review = next(text for text in texts if 'name: "review"' in text)
-assert '\\\\!`must-not-run`' in review and '${CLAUDE_PLUGIN_ROOT}' not in review
-assert any((path.parent / 'scripts/task.py').exists() for path in paths)
-Path(sys.argv[1]).write_text(json.dumps(texts), encoding='utf-8')
-def send(value): print(json.dumps(value), flush=True)
-for line in sys.stdin:
-    msg = json.loads(line)
-    if '--plugin-dir' in args:
-        send({'type':'result','subtype':'success','result':'Done'}); break
-    if msg.get('method') == 'initialize': send({'id':msg['id'],'result':{}})
-    elif msg.get('method') == 'thread/start': send({'id':msg['id'],'result':{'thread':{'id':'synthetic'}}})
-    elif msg.get('method') == 'turn/start':
-        assert [x for x in msg['params']['input'] if x['type']=='skill'] == []
-        send({'method':'item/completed','params':{'item':{'type':'agentMessage','text':'Done'}}})
-        send({'method':'turn/completed','params':{'turn':{'status':'completed'}}}); break
-''', encoding="utf-8")
-    environment = {**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path), "CODEX_HOME": str(tmp_path / "codex-home")}
-    environment.pop("CLAUDE_CONFIG_DIR", None)
-    environment.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
-    driver = Driver(brain, [sys.executable, str(script), str(record)], home=tmp_path, environ=environment)
-    events = [event async for event in driver.run(user="Review the plan", system="Use approved MCP actions only", endpoint="http://127.0.0.1:1/mcp", token="synthetic", permission=None, cwd=str(tmp_path), skills=cap.native_skills(0))]
-    assert events[-1].kind == "final", events
-    [notice] = [event.data for event in events if event.kind == "skill_unavailable"]
-    assert notice == {"type": "skill_unavailable", "name": "broken", "reason": "not_found"}
-    assert len(json.loads(record.read_text(encoding="utf-8"))) == 2
-    assert cap.plugin_sets()[0]["id"] == installed["id"]
+    assert cap.read_skill(0, "desk:check") is None
+    document = await cap.read_skill_async(0, "desk:review")
+    assert "!`must-not-run`" in document and "${CLAUDE_PLUGIN_ROOT}" not in document
+    assert "scripts/task.py" in await cap.read_skill_async(0, "desk:write")
 
 
 def test_skipped_parts_are_matched_to_their_files_ignoring_case_and_separators():

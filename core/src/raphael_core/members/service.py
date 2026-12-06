@@ -727,7 +727,7 @@ class MembersService:
     def skill_uses(self, member_id: int) -> dict[str, int]:
         from collections import Counter
         from ..memory.tool_events import skill_loads
-        return Counter(name.casefold() for _, name in skill_loads(self.capabilities.conn, member_id))
+        return Counter(load.name.casefold() for load in skill_loads(self.capabilities.conn, member_id))
 
     def skill_report(self, member_id: int, *, skills: list[dict] | None = None) -> dict:
         from ..agent.team import skill_report
@@ -737,12 +737,6 @@ class MembersService:
         if skills is None:
             skills = self.enabled_skill_summaries(member_id)
         return skill_report(skills, self.skill_uses(member_id), known_window(model))
-
-    def native_skills(self, member_id: int) -> list[dict]:
-        return self.capabilities.native_skills(member_id)
-
-    async def native_skills_async(self, member_id: int) -> list[dict]:
-        return await self.capabilities.native_skills_async(member_id)
 
     def learn_skill(self, member_id, args, turn_id=None, *, source="tool"):
         cap = self.capabilities
@@ -818,6 +812,8 @@ class MembersService:
             skills = await self.enabled_skill_summaries_async(member_id)
             return {"report": self.skill_report(member_id, skills=skills)}
         result = {"skills": await self.capabilities.detailed_skills(member_id)}
+        if member_id != -1 and (projects := await self.capabilities.project_slash_skills(member_id)):
+            result["project_skills"] = projects
         result["sets"] = await self.capabilities.plugin_sets_async() if member_id == -1 or params.get("discover") is True else []
         if params.get("discover") is True:
             result["sources"] = await asyncio.to_thread(self.capabilities.plugin_sources)

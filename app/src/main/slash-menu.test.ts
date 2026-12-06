@@ -195,12 +195,15 @@ test('commands and enabled skills share grouped completion, plugin attribution a
   vi.mocked(membersSkillsList).mockResolvedValue({ skills: [
     { id: 10, name: 'review', description: 'Check sources', source: 'plugin:Field Notes', plugin: 'Field Notes', enabled: true, slash_name: 'field-notes:review' },
     { id: 11, name: 'outline', description: 'Prepare structure', source: 'owner', enabled: true, slash_name: 'outline' },
+    { id: 13, name: 'model-only', description: 'Automatic guidance', source: 'owner', enabled: true, user_invocable: false },
     { id: 12, name: 'hidden', description: 'Disabled guidance', source: 'owner', enabled: false },
-  ] });
+  ], project_skills: [{ name: 'project-check', description: 'Check the project' }] });
   const { input, menu } = setup(); type(input, '/'); await flush();
   expect([...document.querySelectorAll('.menu-head')].map(head => head.textContent)).toEqual(['指令', '技能']);
   expect(document.querySelector('.slash-menu')!.textContent).toContain('Field Notes');
   expect(document.querySelector('.slash-menu')!.textContent).not.toContain('hidden');
+  expect(document.querySelector('.slash-menu')!.textContent).not.toContain('model-only');
+  expect(document.querySelector('.slash-menu')!.textContent).toContain('/project-check');
   type(input, '/field-notes:rev'); await flush();
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
   expect(input.value).toBe('/field-notes:review ');

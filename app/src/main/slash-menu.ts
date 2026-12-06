@@ -27,6 +27,7 @@ export function mountSlashMenu(input: HTMLTextAreaElement | HTMLInputElement, op
   let loadedFor: number | null = null;
   let stale = false;
   let commands: MemberCommand[] = [], skills: MemberSkill[] = [];
+  let projectSkills: Pick<MemberSkill, "name" | "description">[] = [];
   let choices: Choice[] = [], locale: string | undefined, loadingFor: number | null = null;
   function close(): void {
     if (menuIsOpenFor(input) && document.querySelector("#app-popover.slash-menu")) closeMenu();
@@ -69,6 +70,8 @@ export function mountSlashMenu(input: HTMLTextAreaElement | HTMLInputElement, op
       ...commands.filter(command => free(command.name)).map(command => ({ value: command.name, label: "/" + command.name, desc: command.description, group: commandGroup })),
       ...skills.filter(skill => skill.enabled && free(skill.slash_name ?? skill.name)).map(skill => ({ value: skill.slash_name ?? skill.name, label: "/" + (skill.slash_name ?? skill.name), desc: skill.description,
         aliases: [skill.name], source: skill.plugin, group: skillGroup })),
+      ...projectSkills.filter(skill => free(skill.name) && !commands.some(command => command.name === skill.name))
+        .map(skill => ({ value: skill.name, label: "/" + skill.name, desc: skill.description, group: skillGroup })),
     ];
   }
   async function refresh(fromEvent=false): Promise<void> {
@@ -80,10 +83,10 @@ export function mountSlashMenu(input: HTMLTextAreaElement | HTMLInputElement, op
       const [commandAnswer, skillAnswer] = await Promise.all(fromEvent ? [eventRead(`members.commands.list:${memberId}`,()=>membersCommandsList(memberId),options.scope ?? input),eventRead(`members.skills.list:${memberId}`,()=>membersSkillsList(memberId),options.scope ?? input)] : [membersCommandsList(memberId), membersSkillsList(memberId)]);
       if (!alive || mine !== generation || memberId !== options.memberId()) return;
       const previousSkills = skills;
-      commands = commandAnswer.commands; skills = skillAnswer.skills;
+      projectSkills = skillAnswer.project_skills ?? [];
+      commands = commandAnswer.commands; skills = skillAnswer.skills.filter(skill => skill.user_invocable !== false);
       const stamp = (known: MemberSkill[]) => JSON.stringify(known.map(skill => [skill.id, skill.enabled, skill.slash_name ?? skill.name]));
-      const nextSkills = skillAnswer.skills;
-      const changed = loadedFor !== memberId || stamp(previousSkills) !== stamp(nextSkills);
+      const changed = loadedFor !== memberId || stamp(previousSkills) !== stamp(skills);
       indexChoices();
       loadedFor = memberId; draw();
       if (changed) options.changed?.();

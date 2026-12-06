@@ -1088,14 +1088,11 @@ includes the imported folder and directs scripts to local__local_exec. The
 ordinary command consent, setting, dangerous-command and outside-content gates
 remain authoritative; skill guidance never grants execution permission.
 
-Claude receives a generated plugin containing only enabled skill packages, the
-Skill tool plus Raphael MCP, empty setting sources and disabled hooks. Assigned
-skill turns keep the normal config directory and CLI-managed login/refresh, without
-reading Claude credentials or setting CLAUDE_CONFIG_DIR/CLAUDE_CODE_OAUTH_TOKEN.
-Empty setting sources exclude personal skills/plugins. Codex keeps
-its existing private home, host-discovery isolation and disabled native shell;
-assigned paths use explicit native skill input and skills.config. API/CLI/private,
-room and background paths retain their shared production engines.
+Every brain sees its member's skills in the team roster and reads them through
+Raphael's skill_read tool. Claude keeps its CLI-managed login, empty setting
+sources, disabled hooks and isolated command tools. Codex keeps its private home
+and skips host skill discovery. Skill calls use text on private, room and
+background runs.
 
 Offline tests: core/tests/members/test_skill_library.py,
 core/tests/agent/test_cli_skill_packages.py,

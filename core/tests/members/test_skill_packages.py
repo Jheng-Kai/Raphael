@@ -142,7 +142,7 @@ async def test_only_granted_members_can_list_load_and_read_enabled_package_skill
     async def check(member, names, enabled=True):
         result = await rig.call("members.skills.list", {"member_id": member})
         assert {s["name"] for s in result["skills"]} == names
-        assert {s["name"] for s in service.native_skills(member)} == names
+        assert {s["slash_name"] for s in service.enabled_skill_summaries(member)} == names
         from raphael_core.agent.team import roster_prompt
         prompt = roster_prompt(service, service.speaker(member), "en")
         assert {s["name"] for s in service.enabled_skills(member)} == names
@@ -229,7 +229,7 @@ async def test_management_uses_the_owner_card_and_the_library_rpc(rig, tmp_path)
     result = await rig.service.admin_tool(0, name, arguments, interactive=True, approval=yes)
     assert result["package"]["access"] == []
     assert (await rig.call("skills.library.list", {}))["packages"] == [result["package"]]
-    assert not rig.service.native_skills(0)
+    assert not rig.service.enabled_skill_summaries(0)
 
 
 @pytest.mark.parametrize("filename", ["private.md", "private.tar.gz", "private.zip"])
@@ -287,10 +287,7 @@ async def test_only_selected_skill_links_are_resolved_and_external_links_are_not
 
     from raphael_core.members.skill_library import package as load_package
 
-    [native] = rig.service.native_skills(0)
-    from pathlib import Path
-
-    folder = Path(native["path"]).parent
+    folder = rig.service.capabilities._path(-1, skill["id"]).parent
     with pytest.raises(MemberError, match="not a path a skill may hold"):
         load_package(folder)
     assert load_package(folder, installed=True)["deep/read.txt"] == b"read this"
@@ -443,9 +440,7 @@ async def test_the_imported_plugin_skill_reads_its_linked_files_and_the_result_n
     assert rig.service.skill_file(0, "lazy-mode", "_plugin/actions/_common.md").startswith("# Common")
     assert rig.service.skill_file(0, "lazy-mode", "_plugin/README.md") == "the plugin"
     assert rig.service.skill_file(0, "lazy-mode", "references/own.md") == "own reference"
-    from pathlib import Path
-
-    folder = Path(next(n for n in rig.service.native_skills(0) if n["name"].endswith("lazy-mode"))["path"]).parent
+    folder = rig.service.capabilities._path(-1, named["id"]).parent
     assert (folder / "_plugin" / "actions" / "report.md").is_file()
     assert not (folder / "_plugin" / "actions" / "linked.md").exists()
     assert not (folder.parent / "actions").exists()

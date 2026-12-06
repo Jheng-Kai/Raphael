@@ -7,7 +7,7 @@ import stat
 from contextlib import suppress
 from pathlib import Path
 
-from ..bots.homes import BotHomes, HomeError, atomic
+from ..bots.homes import BotHomes, atomic
 from .skill_errors import oversized_package, too_many_files
 from .store import MemberError
 
@@ -56,11 +56,11 @@ def linked(path):
     return path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction())
 
 
-def package(folder, *, installed=False, cached=False):
+def package(folder, *, installed=False):
     from .skill_sources import folder_snapshot
 
     try:
-        files = folder_snapshot(folder, installed=installed, skill_links=True, cached=cached).finish()
+        files = folder_snapshot(folder, installed=installed, skill_links=True).finish()
     except OSError as error:
         raise MemberError("not_found", "skill files are unavailable") from error
     return files
@@ -317,33 +317,3 @@ class SkillLibrary:
             raise MemberError("scope", "edit shared skills in the shared library")
         if self.conn.execute("SELECT set_id FROM member_skills WHERE id=? AND set_id IS NOT NULL", (identifier,)).fetchone():
             raise MemberError("scope", "update or remove this skill through its plugin set")
-
-    def native_skills(self, member_id):
-        return self._native_skill_paths(self._native_skill_inputs(member_id), self._project_scope(member_id))
-
-    async def native_skills_async(self, member_id):
-        while True:
-            revision = self.skill_revision()
-            scope = self._project_scope(member_id)
-            skills = await asyncio.to_thread(self._native_skill_paths, self._native_skill_inputs(member_id), scope)
-            if revision == self.skill_revision() and scope == self._project_scope(member_id):
-                return skills
-
-    def _native_skill_inputs(self, member_id):
-        skills = [skill for skill in self.skills(member_id, details=False) if skill["enabled"]]
-        return self._skill_detail_inputs(skills, member_id)
-
-    def _native_skill_paths(self, inputs, scope):
-        result = []
-        for _, skill, path, plugin in inputs:
-            entry = {"name": skill["slash_name"]}
-            try:
-                entry["path"] = str(self.homes.safe(path))
-                if plugin:
-                    entry["plugin_root"] = str(self.homes.safe(plugin["root"]))
-            except (HomeError, OSError):
-                pass
-            result.append(entry)
-        for _, skill, path, _ in self._project_skill_inputs([item[1] for item in inputs], scope):
-            result.append({"name": skill["slash_name"], "path": str(path), "project": True})
-        return result

@@ -139,7 +139,7 @@ def without_skipped(files, parts, gone):
 
 
 def plugin_parts(files, *, existing_names=None):
-    from .capabilities import MAX_SKILL_BYTES, skill_metadata
+    from .capabilities import MAX_SKILL_BYTES, parse_skill
     from .skill_names import unique_skill_name
     from ..bots.homes import redact_secrets
 
@@ -171,10 +171,10 @@ def plugin_parts(files, *, existing_names=None):
             description = match[1].strip().strip("\"'") if match else name
             text = "---\nname: " + json.dumps(name, ensure_ascii=False) + "\ndescription: " + json.dumps(description, ensure_ascii=False) + "\n---\n" + text
         key = str(PurePosixPath(path).parent) if kind == "skill" else path
-        name, description = skill_metadata(text, writing=True, previous_name=(existing_names or {}).get(key))
-        name = unique_skill_name(name, taken)
+        metadata = parse_skill(text, writing=True, previous_name=(existing_names or {}).get(key))
+        name = unique_skill_name(metadata.name, taken)
         taken.add(name.casefold())
-        parts.append({"key": path, "kind": kind, "name": name, "description": description, "text": text})
+        parts.append({**metadata._asdict(), "key": path, "kind": kind, "name": name, "text": text})
     return manifest, parts
 
 
@@ -627,11 +627,15 @@ class PluginSets:
             if previous:
                 self.conn.execute("UPDATE member_skills SET name=char(0)||id,set_key=NULL WHERE set_id=?", (identifier,))
             for part, key, stored, existing in plan.components:
+                flags = part["disable_model_invocation"], part["user_invocable"]
                 if existing:
-                    self.conn.execute("UPDATE member_skills SET name=?,description=?,source=?,set_kind=?,set_key=? WHERE id=?",
-                                      (stored, part["description"], "plugin:" + manifest["name"], part["kind"], key, existing["id"]))
+                    self.conn.execute("UPDATE member_skills SET name=?,description=?,source=?,set_kind=?,set_key=?,"
+                                      "disable_model_invocation=?,user_invocable=? WHERE id=?",
+                                      (stored, part["description"], "plugin:" + manifest["name"], part["kind"], key, *flags, existing["id"]))
                 else:
-                    self.conn.execute("INSERT INTO member_skills(member_id,name,description,source,set_id,set_key,set_kind) VALUES (-1,?,?,?,?,?,?)", (stored, part["description"], "plugin:" + manifest["name"], identifier, key, part["kind"]))
+                    self.conn.execute("INSERT INTO member_skills(member_id,name,description,source,set_id,set_key,set_kind,"
+                                      "disable_model_invocation,user_invocable) VALUES (-1,?,?,?,?,?,?,?,?)",
+                                      (stored, part["description"], "plugin:" + manifest["name"], identifier, key, part["kind"], *flags))
             for removed in plan.old.values():
                 if removed["id"] not in plan.retained:
                     self.conn.execute("DELETE FROM member_skills WHERE id=?", (removed["id"],))

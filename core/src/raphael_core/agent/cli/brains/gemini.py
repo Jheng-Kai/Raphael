@@ -38,7 +38,7 @@ class Gemini(Brain):
     async def prepare(self, driver, launch):
         home = drivers.antigravity_home(launch.root, launch.endpoint, launch.token, launch.system,
                                         computer_endpoint=launch.computer_endpoint)
-        launch.command += [f"--gemini_dir={home / '.gemini'}", "--input-format", "stream-json", "--output-format", "stream-json", "-p="]
+        launch.command += [f"--gemini_dir={home / '.gemini'}", "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "-p="]
         if driver.model:
             launch.command += ["--model", driver.model]
         if launch.session:

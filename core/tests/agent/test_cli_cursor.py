@@ -226,6 +226,7 @@ def read(path):
 record.write_text(json.dumps({"args": args, "cwd": os.getcwd(),
     "env": {key: os.environ[key] for key in ("CURSOR_CONFIG_DIR", "CURSOR_DATA_DIR", "CURSOR_INVOKED_AS", "CURSOR_API_KEY",
                                              "CURSOR_AUTH_TOKEN", "OPENAI_API_KEY") if key in os.environ},
+    "home": {key: os.environ.get(key) for key in ("HOME", "USERPROFILE", "APPDATA")},
     "agents": read(workspace / "AGENTS.md"), "mcp": json.loads(read(workspace / ".cursor" / "mcp.json")),
     "config": json.loads(read(config / "cli-config.json"))}), encoding="utf-8")
 def send(value): print(json.dumps(value), flush=True)
@@ -288,6 +289,19 @@ def cursor_driver(tmp_path, mode, **options):
 async def run(driver, **options):
     values = {"user": "question", "system": "persona", "endpoint": ENDPOINT, "token": "ephemeral", "permission": None, **options}
     return [event async for event in driver.run(**values)]
+
+
+async def test_cursor_runs_with_a_home_of_its_own_so_the_accounts_skill_folders_stay_out(tmp_path):
+    workspace = tmp_path / "conversation" / "cursor"
+    script = tmp_path / "cursor_agent.py"
+    script.write_text(FAKE_CURSOR, encoding="utf-8")
+    record = tmp_path / "record.json"
+    driver = Driver("cursor", [sys.executable, str(script), "answer", str(record)],
+                    environ={**os.environ, "HOME": "owner", "USERPROFILE": "owner", "APPDATA": "signed-in"})
+    await run(driver, cwd=str(workspace))
+    profile = workspace / "profile"
+    assert json.loads(record.read_text(encoding="utf-8"))["home"] == {"HOME": str(profile), "USERPROFILE": str(profile), "APPDATA": "signed-in"}
+    assert profile.is_dir() and not any(profile.iterdir())
 
 
 async def test_cursor_streams_its_answer_tools_session_and_usage_with_only_raphaels_tools(tmp_path):

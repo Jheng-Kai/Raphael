@@ -529,7 +529,7 @@ export const roomStop = (roomId: number, threadId?: number): Promise<{ stopped: 
 export const keepAwakeGet = (): Promise<boolean> => invoke("schedule_keep_awake_get");
 export const keepAwakeSet = (enabled: boolean): Promise<boolean> => invoke("schedule_keep_awake_set", { enabled });
 const skillScope = (memberId: number): { member_id: number; shared?: boolean } => memberId === -1 ? { member_id: 0, shared: true } : { member_id: memberId };
-export const membersSkillsList = (memberId: number): Promise<{ skills: import("./types").MemberSkill[]; library?: import("./types").LibraryRef[] }> => core("members.skills.list", { ...skillScope(memberId) });
+export const membersSkillsList = (memberId: number): Promise<{ skills: import("./types").MemberSkill[]; project_skills?: Pick<import("./types").MemberSkill, "name" | "description">[]; library?: import("./types").LibraryRef[] }> => core("members.skills.list", { ...skillScope(memberId) });
 export const membersSkillReport = (memberId: number): Promise<{ report: import("./skill-report").SkillReport }> => core("members.skills.list", { member_id: memberId, report: true });
 export const membersSkillsImport = (memberId: number, source: string): Promise<{ skill: import("./types").MemberSkill; skills?: import("./types").MemberSkill[] }> => core("members.skills.import", { ...skillScope(memberId), source });
 export const membersSkillsUpdate = (memberId: number, id: number, enabled: boolean): Promise<unknown> => core("members.skills.update", { ...skillScope(memberId), id, enabled });

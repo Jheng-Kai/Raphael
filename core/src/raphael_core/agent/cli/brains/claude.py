@@ -48,13 +48,11 @@ class Claude(Brain):
         launch.command += ["-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
                            "--setting-sources", "",
                            "--include-partial-messages", "--append-system-prompt-file", launch.prompt_file,
-                           "--mcp-config", launch.config, "--strict-mcp-config", "--tools", "Skill" if launch.skill_paths else "",
-                           "--allowedTools", ("Skill," if launch.skill_paths else "") + tools]
+                           "--mcp-config", launch.config, "--strict-mcp-config", "--tools", "",
+                           "--allowedTools", tools, "--settings", '{"disableAllHooks":true}']
         launch.environ["MCP_TOOL_TIMEOUT"] = str(MCP_TOOL_S * 1000)
         launch.cwd = launch.work or launch.cwd
-        if launch.skill_paths:
-            launch.command += ["--plugin-dir", str(launch.plugin), "--settings", '{"disableAllHooks":true}']
-        elif not launch.compact:
+        if not launch.compact:
             launch.command += ["--disable-slash-commands"]
         if launch.structured is not None:
             launch.command += ["--json-schema", json.dumps(launch.structured)]

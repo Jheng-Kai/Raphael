@@ -1,9 +1,13 @@
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from raphael_core.agent.speaker import Speaker
 from raphael_core.agent.team import SKILL_ENTRY_CHARS, roster_prompt, skill_report
 from raphael_core.memory.terms import estimate_tokens
+
+from .test_service import make_rig
 
 WRITER = Speaker(id=1, name="Writer", role="Writer")
 SENTENCE = "Use this when the owner asks for a long, careful piece of work with many parts and wants every part checked. "
@@ -61,11 +65,55 @@ def test_a_larger_window_keeps_every_description_the_smaller_one_dropped():
     assert len(small) < len(large) == 99
 
 
-def test_a_run_that_stages_its_skills_natively_does_not_list_them_a_second_time():
-    prompt = roster_prompt(team(skills(99)), WRITER, "en", native_skills=True)
-    assert "skill-0" not in prompt and "First line" not in prompt
-    assert "listed by the Skill tool" in prompt
-    assert "Skill tool" not in roster_prompt(team([]), WRITER, "en", native_skills=True)
+@pytest.mark.parametrize("brain", ["claude", "codex", "gemini", "copilot", "cursor"])
+async def test_a_cli_turn_lists_the_same_skills_as_an_api_turn(make_rig, client, tmp_path, monkeypatch, brain):
+    from raphael_core.agent.cli.discovery import CliBrains
+    from raphael_core.agent.cli.drivers import Event
+    from raphael_core.agent.mcp_server import RaphaelMcp
+
+    from .test_narration import typed
+    from .test_skill_context import REVIEW, answer, members_for
+
+    servers = []
+    enter = RaphaelMcp.__aenter__
+
+    async def entering(server):
+        servers.append(server)
+        return await enter(server)
+
+    monkeypatch.setattr(RaphaelMcp, "__aenter__", entering)
+    seen = []
+
+    class Driver:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def run(self, **kwargs):
+            response = await servers[-1]._dispatch({"method": "tools/call", "id": 1, "params": {
+                "name": "use_tool", "arguments": {"name": "skill_read", "arguments": {"name": "code-review"}}}})
+            seen.append((kwargs, response))
+            yield Event("final", "Done.")
+
+        async def interrupt(self):
+            pass
+
+    monkeypatch.setattr("raphael_core.agent.cli.loop.Driver", Driver)
+    brains = CliBrains(home=tmp_path, environ={}, commands={brain: ["synthetic"]})
+    monkeypatch.setattr(brains, "available", lambda *args, **kwargs: True)
+    brains._models[brain] = [{"id": f"cli:{brain}:deep"}]
+    rig = make_rig(cli_brains=brains)
+    await members_for(rig, tmp_path / "state", REVIEW)
+    client.chats = [answer("Done.")]
+    await typed(rig, "Review the plan.")
+    expected = listing(client.chat_calls[-1]["messages"][-1]["content"])
+    assert expected == [{"name": "code-review", "description": "Review code"}]
+    rig.settings.set("agent_model", f"cli:{brain}:deep")
+    await typed(rig, "Review again.")
+    [(call, response)] = seen
+    assert "Read every changed line." in str(response), response
+    assert listing(call["user"]) == expected
+    assert "skills" not in call and "Read every changed line." not in call["user"]
+
 
 def test_the_skill_report_gives_each_skills_listing_cost_and_uses_and_who_lost_the_description():
     uses = {"skill-5": 9, "skill-60": 3}
