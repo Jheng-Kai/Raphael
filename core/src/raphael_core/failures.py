@@ -162,16 +162,15 @@ _WAITING_MESSAGES = with_ui_words({
 })
 
 
-_SHORT_RATE_WAIT = {
+_SHORT_RATE_WAIT = with_ui_words({
     "ja": "{name} はレート制限中です。{seconds} 秒後に再試行します。",
     "en": "{name} is rate-limited; retrying in {seconds} s.",
     "zh-TW": "{name} 暫時限流，{seconds} 秒後重試。",
-}
+})
 
 
 def short_rate_wait(name, language, seconds):
-    key = "ja" if str(language).startswith("ja") else "zh-TW" if language == "zh-TW" else "en"
-    return _SHORT_RATE_WAIT[key].format(name=name, seconds=round(seconds))
+    return _SHORT_RATE_WAIT[_language(language)].format(name=name, seconds=round(seconds))
 
 
 def is_retry_notice(text):

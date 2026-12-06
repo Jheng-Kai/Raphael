@@ -118,6 +118,19 @@ _ROWS = {
         "ขั้นตอนเดิม ({step}) ซ้ำและได้ผลลัพธ์เดิม จึงหยุดโดยไม่มีคำตอบ โปรดถามใหม่ด้วยคำขออื่นหรือลองวิธีอื่น",
         "Langkah yang sama ({step}) terulang dengan hasil yang sama, sehingga saya berhenti tanpa jawaban. Ajukan lagi dengan permintaan lain atau coba cara lain.",
         "Aynı adım ({step}) aynı sonuçla tekrarlandı, bu yüzden yanıt vermeden durdum. İsteği değiştirerek yeniden sorun ya da başka bir yol deneyin."),
+    "{name} is rate-limited; retrying in {seconds} s.": (
+        "{name} 暂时限流，{seconds} 秒后重试。",
+        "{name}이 요청을 제한 중입니다. {seconds}초 후 다시 시도합니다.",
+        "{name} está limitando las solicitudes; reintento en {seconds} s.",
+        "{name} limite les requêtes ; nouvel essai dans {seconds} s.",
+        "{name} begrenzt die Anfragen; neuer Versuch in {seconds} s.",
+        "{name} está limitando as solicitações; nova tentativa em {seconds} s.",
+        "{name} sta limitando le richieste; nuovo tentativo tra {seconds} s.",
+        "{name} ограничивает запросы; повтор через {seconds} с.",
+        "{name} đang giới hạn yêu cầu; thử lại sau {seconds} giây.",
+        "{name} กำลังจำกัดคำขอ จะลองใหม่ใน {seconds} วินาที",
+        "{name} sedang membatasi permintaan; mencoba lagi dalam {seconds} detik.",
+        "{name} istekleri sınırlıyor; {seconds} sn sonra yeniden denenecek."),
 }
 
 CONVERSATION_WORDS = {source: dict(zip(_ORDER, row, strict=True)) for source, row in _ROWS.items()}
