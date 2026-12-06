@@ -16,6 +16,7 @@ const keyOwners: Record<string, RegExp> = {
   "host-browser-toolbar.ts:mountHostBrowserToolbar": /address\.value = shownUrl\(\)/,
   "ui.ts:listenForMenuEvents": /registerDismissal\(el, dismiss/,
   "composer-rich-toolbar.ts:composerToolbar": /backToWords\(\)/,
+  "chat-composer.ts:bindComposerPrediction": /if \(event\.key === "Escape"\) clear\(\)/,
 };
 
 function uncovered(file: string, source: string): string[] {
