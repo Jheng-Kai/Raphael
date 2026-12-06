@@ -3,7 +3,6 @@ import hmac
 import json
 import secrets
 
-from ..worker.guards import argument_limit, canonical
 
 MAX_BODY = 1024 * 1024
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
@@ -124,7 +123,7 @@ class RaphaelMcp:
                     "inputSchema": item.get("parameters", {"type": "object"})} for item in tools.values()]}}
         if method == "tools/call" and isinstance(params.get("name"), str) and params["name"] in tools:
             args = params.get("arguments", {})
-            if not isinstance(args, dict) or len(canonical(args)) > argument_limit(params["name"]):
+            if not isinstance(args, dict):
                 return {"error": {"code": -32602, "message": "Invalid arguments"}}
             try:
                 result = await self.execute(f"{'computer' if computer else 'raphael'}-{self._calls}-{packet['id']}", params["name"], args)

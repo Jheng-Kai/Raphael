@@ -1,4 +1,4 @@
-from raphael_core.agent.plugins import MAX_ARGUMENT_CHARS as CORE_MAX_ARGUMENT_CHARS
+from raphael_core.agent.team import SKILL_MANAGE, _definition
 from raphael_core.worker import guards
 from raphael_core.worker.guards import (
     MAX_ARGUMENT_CHARS,
@@ -10,14 +10,30 @@ from raphael_core.worker.guards import (
 from raphael_core.worker.loop import ToolOutcome, result_text
 
 
-def test_the_worker_and_the_core_refuse_arguments_of_the_same_size():
-    assert MAX_ARGUMENT_CHARS == CORE_MAX_ARGUMENT_CHARS
-    from raphael_core.agent.plugins import FILE_ARGUMENT_CHARS, FILE_ARGUMENT_NAMES
-    assert guards.FILE_ARGUMENT_CHARS == FILE_ARGUMENT_CHARS
-    assert guards.FILE_ARGUMENT_TOOLS == {"computer__" + name for name in FILE_ARGUMENT_NAMES}
-    assert guards.argument_limit("computer__write_file") == guards.argument_limit("computer__edit_file") == FILE_ARGUMENT_CHARS
+def test_a_tool_without_a_bounded_schema_keeps_the_default_limit():
+    assert guards.argument_limit("computer__write_file") == guards.argument_limit("computer__edit_file") == guards.FILE_ARGUMENT_CHARS
     for name in ("computer__vm_exec", "write_file", "fs__write_file", "use_tool", None):
         assert guards.argument_limit(name) == MAX_ARGUMENT_CHARS
+        assert guards.argument_limit(name, {"type": "object", "properties": {"text": {"type": "string"}}}) == MAX_ARGUMENT_CHARS
+
+
+def test_a_tools_limit_grows_with_what_its_own_schema_accepts():
+    schema = _definition(SKILL_MANAGE)["parameters"]
+    assert guards.argument_limit(SKILL_MANAGE, schema) == MAX_ARGUMENT_CHARS + 131072 + 8 * 8000
+    listed = {"type": "object", "properties": {"rows": {"type": "array", "maxItems": 20, "items": {"type": ["string", "null"], "maxLength": 2000}}}}
+    assert guards.argument_limit("t", listed) == MAX_ARGUMENT_CHARS + 20 * 2000
+    assert guards.argument_limit("t", {"type": "object", "properties": {"x": {"type": "string", "maxLength": "9"}}}) == MAX_ARGUMENT_CHARS
+
+
+def test_a_skill_with_a_long_document_passes_and_a_call_past_the_limit_is_told_its_size_and_the_limit():
+    definitions = [{"type": "function", "function": {"name": SKILL_MANAGE, **_definition(SKILL_MANAGE)}}]
+    schema = guards.schema_of(definitions, SKILL_MANAGE)
+    assert guards.argument_refusal(SKILL_MANAGE, {"text": "x" * 60_000}, schema) is None
+    limit = guards.argument_limit(SKILL_MANAGE, schema)
+    arguments = {"text": "x" * limit}
+    said = guards.argument_refusal(SKILL_MANAGE, arguments, schema)
+    assert said is not None and f"{len(guards.canonical(arguments)):,} characters" in said and f"(limit: {limit:,})" in said
+    assert guards.schema_of(definitions, "other") is None
 
 
 def test_a_short_text_is_not_touched():

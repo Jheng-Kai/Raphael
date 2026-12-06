@@ -10,9 +10,6 @@ from ..failures import CORRECTIVE_NOTE, SIGN_IN_FAILED, failed_kind, failure_led
 
 from .context import CONTEXT_OVERFLOW, MIN_OUTPUT, REPLY_TOKENS, ContextKeeper, request_output_limit
 from .guards import (
-    MAX_ARGUMENT_CHARS,
-    argument_limit,
-    canonical,
     result_limit,
     wrap_untrusted,
 )
@@ -53,10 +50,6 @@ BAD_ARGUMENTS = "The arguments are not a JSON object. Call the tool again with a
 CUT_OFF = (
     "Your reply reached the output limit while you wrote this call, so it was cut off and not made. "
     "Call it again with less: write a large file in several parts, one call for each."
-)
-TOO_LONG = (
-    f"The arguments are far too long (over {MAX_ARGUMENT_CHARS} characters). Call the tool again with "
-    "less: write a large file in several parts, one call for each."
 )
 WAITING_FOR_WORK = "Not made: waiting for delegated work."
 STOPPED_NOT_MADE = "Not made: the task was stopped."
@@ -555,8 +548,6 @@ def _refusal(call: Call, offered: set[str], *, cut: bool) -> str | None:
         return CUT_OFF
     if not isinstance(call.arguments, dict):
         return BAD_ARGUMENTS
-    if len(canonical(call.arguments)) > argument_limit(call.name):
-        return TOO_LONG
     return None
 
 

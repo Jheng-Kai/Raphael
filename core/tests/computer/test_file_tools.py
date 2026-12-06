@@ -10,7 +10,8 @@ from raphael_core.computer import file_tools, files_guest
 from raphael_core.computer.vm import GUEST, SHARED, LocalVm, Result
 from raphael_core.computer.vm_tools import VmTools, vm_scope
 from raphael_core.services.attachment_store import AttachmentStore
-from raphael_core.worker.loop import TOO_LONG, Call, ToolOutcome, _refusal
+from raphael_core.worker.guards import FILE_ARGUMENT_CHARS, MAX_ARGUMENT_CHARS, argument_refusal
+from raphael_core.worker.loop import ToolOutcome
 
 from .test_vm import CHECKPOINT, HELPER, Bridge, EmptyHub, Runtime, container
 
@@ -330,13 +331,14 @@ async def test_file_history_refuses_while_the_owner_holds_control(computer):
     assert result.ok and result.kind == "waiting_for_owner"
 
 
-def test_the_loop_takes_a_whole_file_for_write_file_but_not_a_long_command():
-    offered = {"computer__write_file", "computer__edit_file", "computer__vm_exec"}
+def test_a_whole_file_is_taken_for_write_file_but_not_a_long_command_and_a_refusal_says_the_size_and_the_limit():
     text = "x" * 60_000
-    assert _refusal(Call("1", "computer__write_file", {"path": "a", "content": text}), offered, cut=False) is None
-    assert _refusal(Call("2", "computer__edit_file", {"path": "a", "old_string": "y", "new_string": text}), offered, cut=False) is None
-    assert _refusal(Call("3", "computer__vm_exec", {"command": text}), offered, cut=False) == TOO_LONG
-    assert _refusal(Call("4", "computer__write_file", {"path": "a", "content": "x" * 250_000}), offered, cut=False) == TOO_LONG
+    assert argument_refusal("computer__write_file", {"path": "a", "content": text}) is None
+    assert argument_refusal("computer__edit_file", {"path": "a", "old_string": "y", "new_string": text}) is None
+    command = argument_refusal("computer__vm_exec", {"command": text})
+    assert "60,015 characters" in command and f"(limit: {MAX_ARGUMENT_CHARS:,})" in command
+    whole = argument_refusal("computer__write_file", {"path": "a", "content": "x" * 250_000})
+    assert f"(limit: {FILE_ARGUMENT_CHARS:,})" in whole and "several parts" in whole
 
 
 async def test_a_cli_brain_sends_a_whole_file_through_the_computer_server():
@@ -353,5 +355,5 @@ async def test_a_cli_brain_sends_a_whole_file_through_the_computer_server():
                                 ("computer__vm_exec", {"command": "x" * 60_000})):
             packet = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
             answer = (await client.post(server.computer_url, headers=headers, json=packet)).json()
-            assert ("error" in answer) == (name == "computer__vm_exec")
-    assert called == [("computer__write_file", 60_000)]
+            assert answer["result"]["isError"] is False
+    assert called == [("computer__write_file", 60_000), ("computer__vm_exec", 60_000)], "the host judges the size"

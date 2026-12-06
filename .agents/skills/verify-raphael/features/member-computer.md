@@ -497,7 +497,8 @@ Where they live: `computer/file_tools.py` (definitions, the run's read state `Fi
 command line and output), `computer/files_guest.py` (the guest's reads and compare-and-rename writes, standard library only,
 sent like `checkpoints.py`), `services/lines.py` (the line reader, shared), `LocalVm.file_request` and `Docker.__call__`'s
 `input` (the request and the file over `docker exec -i` stdin), `VmTools._call` (dispatch, the checkpoint before a write, not
-screen work), `worker.guards.argument_limit` (200,000 characters for `write_file` and `edit_file` only). A run is a turn (its
+screen work), `worker.guards.argument_limit` (200,000 characters for `write_file` and `edit_file`; every other tool 16,000 and what its
+schema accepts, R-TOOL-20). A run is a turn (its
 id) or a task; what it read is the file's sha256. Paths are absolute or taken from `/home/cua/workspace`; in the workspace and
 the team folder the guest opens each component without following a link. Searches skip `.git`, `.browser-profiles`,
 `.raphael-checkpoints` and `.raphael-jobs` and honour `.gitignore`; they search hidden files. Results pass the same login
