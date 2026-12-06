@@ -377,8 +377,6 @@ OWNER_ONLY = {
                    "Messaging authentication and access approval belong to the owner."),
     **dict.fromkeys(("computer.viewer_open", "computer.viewer_renew", "computer.viewer_control", "computer.viewer_close",
                      "computer.teach"), "Owner computer viewing, takeover and teaching."),
-    "agent.computer_choice": "The owner's Computer panel selection for a member.",
-    "agent.computer_suggestion": "The owner's decision on a virtual machine suggestion.",
     **dict.fromkeys(("computer.viewer_clipboard", "computer.viewer_put_file"),
                    "The owner's own paste, copy and files through the computer's screen they view."),
     "computer.lifecycle": "Restarting, updating, repairing or resetting a member computer is the owner's maintenance; reset removes a workspace.",

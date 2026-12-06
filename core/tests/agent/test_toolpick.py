@@ -154,7 +154,8 @@ async def test_a_few_tools_need_no_extra_call(make_rig, client):
 async def test_fast_tier_pins_computer_tools_without_using_plugin_slots(make_rig, client, count):
     computer = [replace(tool, key=f"mcp:computer-shared/{name}", server="computer", name=name, pinned=True)
                 for tool, name in zip(notion_tools(2), ["click", "get_desktop_state"])]
-    hub = Hub([*notion_tools(count), *computer])
+    deferred = replace(computer[0], key="mcp:computer-shared/drag", name="drag", deferred=True)
+    hub = Hub([*notion_tools(count), *computer, deferred])
     rig = make_rig(plugins=hub)
     route(client)
     if count > MAX_OFFERED:
@@ -164,6 +165,7 @@ async def test_fast_tier_pins_computer_tools_without_using_plugin_slots(make_rig
     await rig.ask(QUESTION)
     offered = tools_offered(client)
     assert {"computer__click", "computer__get_desktop_state"} <= set(offered)
+    assert "computer__drag" not in offered
     assert len(client.plan_calls) == (1 if count == MAX_OFFERED else 2)
     if count == MAX_OFFERED:
         assert len(offered) == MAX_OFFERED + 2

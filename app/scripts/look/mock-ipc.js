@@ -13,14 +13,6 @@ export function installMock(fixture, config = {}, target = window) {
     { id: "qwen3-8b", name: "Qwen3 8B", context: 40960, vision: false, tools: true, audio_in: false, price_in: null, price_out: null },
     { id: "gemma-3-12b", name: "Gemma 3 12B", context: 131072, vision: true, tools: true, audio_in: false, price_in: null, price_out: null },
   ];
-  if (variant.computerSuggestion) {
-    const turn = data.turns.find(turn => turn.id === 2);
-    const toHost = variant.computerSuggestion === "this-pc";
-    const reason = toHost ? "公司內部網站要用你在這台電腦上已登入的帳號和公司網路才打得開。" : "安裝套件需要執行終端機指令。";
-    Object.assign(turn, { question: toHost ? "請整理公司內部網站的新人指南。" : "請安裝並執行這個套件。", text: reason, status: "done",
-      computer_suggestion: { reason, installed: toHost || variant.computerSuggestion === "installed", state: "pending", target: toHost ? "host" : "docker" },
-      messages: [{ seq: 1, kind: "reply", text: reason, at_ms: turn.created_at_ms + 500 }] });
-  }
   if (variant.typingPerformance) {
     const conversation = data.conversations.find(item => item.member_id === 0 && item.is_default);
     const base = data.turns.find(turn => turn.conversation_id === conversation.id);
@@ -1466,22 +1458,6 @@ export function installMock(fixture, config = {}, target = window) {
         if (p.start_docker) data.desktop = {state:'stopped',ready:false,control:'member',host:'',target:'synthetic-member'};
         return p.check_host ? {host:p.alias,ok:false,checks:[{kind:'ssh',ok:true},{kind:'docker_path',ok:false,command:`ssh ${p.alias} "echo 'export PATH=/usr/local/bin:/opt/homebrew/bin:/Applications/Docker.app/Contents/Resources/bin:/usr/bin:/bin:/usr/sbin:/sbin' >> ~/.zshenv"`}]} : data.desktop ?? { state: "absent", ready: false, control: "member" };
       }
-      case "agent.computer_choice": {
-        if (p.member_id !== 1) throw new Error("Computer choice must go to the active member");
-        if (p.transport === "docker" && variant.computerChoice) data.desktop = variant.dockerMissing
-          ? {transport:"docker",state:"absent",ready:false,control:"member",error:"docker_missing"}
-          : {transport:"docker",state:"stopped",ready:false,control:"member"};
-        else data.desktop = {...data.desktop, transport: p.transport};
-        return {transport: p.transport};
-      }
-      case "agent.computer_suggestion": {
-        const turn = data.turns.find(turn => turn.id === p.turn_id);
-        if (p.action === "dismiss") delete turn.computer_suggestion;
-        else if (!turn.computer_suggestion.installed) return {setup: true};
-        else turn.computer_suggestion.state = "switched";
-        notify("AgentTurn", { turn_id: p.turn_id, member_id: turn.member_id });
-        return {};
-      }
       case "computer.viewer_open": {
         if (variant.desktopStarts) data.desktop = { ...data.desktop, state: "running", ready: true };
         const session = `look-desktop-${++desktopSequence}`;
@@ -1896,7 +1872,7 @@ export function installMock(fixture, config = {}, target = window) {
         const cards = ["drafts", "permissions", "owner_questions", "connectors", "secrets", "pages", "computers", "handoffs", "delegates", "templates", "pairings", "connection_proposals"];
         const taken = [];
         for (const turn of data.turns.filter(item => item.session_id === p.session_id && item.member_id === (p.member_id ?? 0) && ["running", "confirm"].includes(item.status))) {
-          if (!answeredTurn(turn) && !cards.some(key => turn[key]?.length) && !turn.computer_suggestion && !turn.task) {
+          if (!answeredTurn(turn) && !cards.some(key => turn[key]?.length) && !turn.task) {
             data.turns = data.turns.filter(item => item !== turn);
             taken.push({session_id:turn.session_id,text:turn.question,attachments:turn.attachments,quote:turn.quote});
           } else {

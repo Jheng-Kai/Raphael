@@ -18,23 +18,6 @@ from .test_narration import chat, typed
 from .test_service import make_rig  # noqa: F401
 
 
-async def test_switching_a_computer_saves_the_members_preference_without_a_chat_turn(make_rig, client, conn, tmp_path):
-    from raphael_core.computer.vm import LocalVm
-    from raphael_core.computer.vm_tools import VmTools
-
-    rig = rig_with_pc(make_rig, conn)
-    hub = VmTools(rig.service._plugins, LocalVm(tmp_path, settings=SettingsStore(conn)), attachments=None, conn=conn)
-    rig.service._plugins = hub
-    with conn:
-        member = conn.execute("INSERT INTO members (name,role,position,created_at_ms) VALUES ('Member','',0,1)").lastrowid
-    assert hub.computer_mode(member) == hub.computer_mode(0) == "host"
-    before = conn.execute("SELECT COUNT(*) FROM agent_turns").fetchone()[0]
-    assert await rig.call("agent.computer_choice", {"member_id": member, "transport": "docker"}) == {"transport": "docker"}
-    assert hub.computer_mode(member) == "docker" and hub.computer_mode(0) == "host"
-    assert conn.execute("SELECT COUNT(*) FROM agent_turns").fetchone()[0] == before
-    assert not client.chat_calls
-
-
 @pytest.mark.parametrize("interactive", [True, False])
 def test_a_member_snapshot_never_exposes_desktop_tools_in_api_cli_or_background(conn, interactive):
     from raphael_core.agent.speaker import Speaker
@@ -48,7 +31,7 @@ def test_a_member_snapshot_never_exposes_desktop_tools_in_api_cli_or_background(
 PC_TOOLS = {"computer", *COMMANDS}
 LOCAL = {"local__local_exec", "local__local_job"}
 MODES = ["ask", "direct", "plan", "bypass"]
-QUICK_WORDS = ("In this quick question", "default for everything")
+QUICK_WORDS = ("In this quick question", "can act on their desktop")
 
 
 def local_guidance(tools):
@@ -240,7 +223,12 @@ async def with_own_computer(tmp_path, conn, make_rig):
         return {"ready": True}
     vm.start = AsyncMock(side_effect=start)
     host = AsyncMock()
-    hub = LocalTools(VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Bridge), conn, host=host)
+    from raphael_core.computer.host_computer import HostComputerTools
+    from raphael_core.computer.vm_tools import BROWSER_OPEN
+    computers = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Bridge)
+    computers.host_computer = HostComputerTools(vm, conn, BROWSER_OPEN)
+    vm.desktop = SimpleNamespace(installed=lambda: True)
+    hub = LocalTools(computers, conn, host=host)
     rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=PermissionCards(conn))
     rig.host = host
     return rig, hub
@@ -251,13 +239,16 @@ async def test_open_chrome_on_my_computer_in_an_ordinary_thread_goes_to_the_memb
     rig, hub = with_own_computer
     rig.settings.set("action_mode", mode)
     await hub.prepare(0)
-    client.chats = [chat("Opening it.", ("computer__browser_open", {"url": "https://example.com/"})), chat('{"text":"Opened."}')]
+    client.chats = [chat("Opening it.", ("computer_chrome__browser_tabs", {})), chat('{"text":"Opened."}')]
     result = await typed(rig, "Open Chrome on my computer")
+    if mode in ("ask", "plan"):
+        assert result["status"] == "confirm"
+        result = await rig.confirm(result["confirm"]["id"])
     assert result["status"] == "done"
     offered = names(client.chat_calls[0]["tools"])
-    assert {"computer__browser_open", "computer__vm_exec", *LOCAL} <= offered
+    assert {"computer_chrome__browser_open", "computer__vm_exec", *LOCAL} <= offered
     assert not offered & PC_TOOLS
-    assert "your own isolated computer" in prompt_of(client.chat_calls[0])
+    assert "This PC is the default" in prompt_of(client.chat_calls[0])
     rig.host.execute.assert_not_awaited()
     assert not rig.actions.calls
 
@@ -270,9 +261,9 @@ async def test_a_quick_question_offers_the_owners_pc_beside_the_members_own_comp
                        conversation_id=rig.service.conversations.main(0))
     assert result["status"] == "done"
     offered = names(client.chat_calls[0]["tools"])
-    assert {"computer__browser_open", "open", *LOCAL} <= offered
+    assert {"computer_chrome__browser_open", "open", *LOCAL} <= offered
     system = prompt_of(client.chat_calls[0])
-    assert all(word in system for word in QUICK_WORDS) and "only when the owner's words name it" in system
+    assert all(word in system for word in QUICK_WORDS) and "keep their desktop untouched" in system
 
 
 async def test_without_a_computer_of_its_own_the_member_is_told_to_say_so_and_never_to_use_the_owners_screen(make_rig, client, conn):
@@ -283,4 +274,4 @@ async def test_without_a_computer_of_its_own_the_member_is_told_to_say_so_and_ne
     offered = names(client.chat_calls[0]["tools"])
     assert not offered & PC_TOOLS and not [n for n in offered if n.startswith("computer__")]
     system = prompt_of(client.chat_calls[0])
-    assert "say so plainly; promise none" in system and "your own isolated computer, never on the owner's screen" in system
+    assert "say so plainly; promise none" in system and "keep screen work off the owner's desktop" in system

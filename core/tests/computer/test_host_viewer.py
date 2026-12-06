@@ -95,6 +95,19 @@ async def host_frames(client, base):
             yield lines
 
 
+@pytest.mark.parametrize("pending,previous", [("host", "docker"), ("docker", "host")])
+async def test_an_owner_handoff_shows_its_computer_before_the_tool_returns(tmp_path, pending, previous):
+    viewer, browser = host_viewer(tmp_path)
+    viewer.active_transport = lambda member, conversation: previous
+    tab = fake_tab(browser, 1, 10)
+    viewer.handbacks = SimpleNamespace(browser_request=lambda member, conversation:
+                                       (tab, 42) if pending == "host" and conversation == 10 else (None, None))
+    viewer.vm.work.views = lambda member, conversation: (
+        [{"state": "waiting_control"}] if pending == "docker" and conversation == 10 else [])
+    assert viewer.transport({"member_id": 1, "conversation_id": 10}) == pending
+    assert viewer.transport({"member_id": 1, "conversation_id": 11}) == previous
+
+
 async def test_a_renewed_panel_follows_the_active_transport_for_its_conversation(tmp_path):
     viewer, browser = host_viewer(tmp_path)
     activity = {}

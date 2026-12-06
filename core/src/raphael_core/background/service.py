@@ -2293,6 +2293,7 @@ class BackgroundService:
         if not delegated:
             user += await roster_prompt_async(self._team, speaker, self._chat_language(task, origin, context),
                                               native_skills=bool(room_cli), window=known_window(model))
+        system += getattr(self._gate.plugins, "sandbox_guidance", "")
         system += owner_context(self._settings, speaker.id, folders=self.member_folders,
                                 target=self.folder_target(speaker.id))
         if not delegated:

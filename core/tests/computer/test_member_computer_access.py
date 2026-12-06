@@ -37,11 +37,8 @@ async def test_every_member_is_offered_the_computer_without_a_question_and_nothi
     assert conn.execute("SELECT COUNT(*) FROM computer_grants").fetchone()[0] == 0
     vm.start.assert_not_awaited()
     vm.launch.assert_not_called()
-    if mode == 'per-bot':
-        assert len(runtime.calls) == before
-    else:
-        assert any(args[:2] == ['container', 'inspect'] for args, _ in runtime.calls[before:])
-        assert not any(args[0] in ('run', 'start', 'stop', 'rm') for args, _ in runtime.calls[before:])
+    assert len(runtime.calls) == before
+    assert not vm.seats.rows
 
 
 async def test_a_never_asked_member_calls_the_computer_and_the_call_starts_it(tmp_path, conn):
@@ -88,19 +85,23 @@ async def test_a_room_speaker_is_offered_the_computer_the_same_way(tmp_path, con
     assert "request_computer" not in in_room
 
 
-async def test_a_pc_without_docker_offers_no_computer_tools_and_leaves_the_owners_desktop_on_offer(tmp_path, conn):
+async def test_a_pc_without_docker_offers_the_catalog_and_reports_the_missing_installation_on_use(tmp_path, conn):
     vm = LocalVm(tmp_path, runner=Runtime())
     vm.desktop = Mock(installed=Mock(return_value=False))
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Bridge)
     await hub.prepare(7)
-    assert hub.offered_for(7) == [] and not hub.has_own_computer(7)
+    offered = {tool.name: tool for tool in hub.offered_for(7)}
+    assert {"computer_status", "vm_exec"} <= offered.keys() and hub.has_own_computer(7)
+    with vm_scope(("turn", 7, 1)):
+        result = await hub.call(offered["vm_exec"].key, {"command": "pwd"}, approver="auto")
+    assert not result.ok and result.kind == "docker_missing"
 
 
 async def test_computer_tools_off_offer_nothing(tmp_path, conn):
     vm = LocalVm(tmp_path, runner=Runtime(), enabled=False)
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Bridge)
     await hub.prepare(7)
-    assert hub.offered_for(7) == [] and not hub.has_own_computer(7)
+    assert [t.name for t in hub.offered_for(7)] == ["computer_status"] and not hub.has_own_computer(7)
 
 
 @pytest.mark.parametrize("mode", ["ask", "direct", "plan", "bypass"])
@@ -230,12 +231,13 @@ async def test_the_tools_a_member_with_a_list_sees_are_the_tools_it_can_call(tmp
         member = Speaker(id=7, name="小葵", tools=chosen)
         snapshot = take_snapshot(hub, speaker=member, interactive=True, max_tier=Tier.T3)
         listed = {item["function"]["name"] for item in snapshot.definitions}
-        assert {"computer__vm_exec", "computer__get_desktop_state"} <= listed
+        assert {"computer__vm_exec", "computer__computer_status"} <= listed
+        assert "computer__get_desktop_state" in snapshot.hidden()
         assert "computer" not in set(snapshot.refs) | set(snapshot.work)
         assert all(snapshot.tool_allowed(tool.key) for tool in hub.offered_for(7))
 
 
-async def test_a_member_without_a_computer_is_offered_none_and_told_not_to_promise_one(tmp_path, conn):
+async def test_a_missing_docker_installation_keeps_its_discoverable_tools(tmp_path, conn):
     from raphael_core.agent.persona import _SHARED_CONTRACT
     from raphael_core.agent.speaker import Speaker
     from raphael_core.background.snapshot import take_snapshot
@@ -244,5 +246,6 @@ async def test_a_member_without_a_computer_is_offered_none_and_told_not_to_promi
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Bridge)
     await hub.prepare(7)
     snapshot = take_snapshot(hub, speaker=Speaker(id=7, tools=CHOSEN), interactive=True, max_tier=Tier.T3)
-    assert not any(item["function"]["name"].startswith("computer__") for item in snapshot.definitions)
+    assert {name for name in snapshot.listed() if name.startswith("computer__")} == {"computer__computer_status", "computer__vm_exec"}
+    assert "computer__get_desktop_state" in snapshot.hidden()
     assert "With no computer tool listed, say so plainly; promise none." in _SHARED_CONTRACT

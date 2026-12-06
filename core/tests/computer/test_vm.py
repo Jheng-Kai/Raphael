@@ -1213,10 +1213,10 @@ async def test_real_driver_catalog_offers_only_the_curated_tools(desktop, tmp_pa
     assert CURATED <= set(DRIVER_CATALOG["names"])
     deferred = {"vault_entries", "fill_contact", "fill_card"}
     from raphael_core.computer.file_tools import DEFINITIONS as FILE_DEFINITIONS
-    assert {tool.name for tool in hub.offered()} == CURATED | {"request_takeover", "fill_login", "browser_open", "browser_tabs", "run_steps", "dataset", "copy_from_owner", "attachment_to_computer"} | deferred | set(FILE_DEFINITIONS)
+    assert {tool.name for tool in hub.offered()} == CURATED | {"computer_status", "request_takeover", "fill_login", "browser_open", "browser_tabs", "run_steps", "dataset", "copy_from_owner", "attachment_to_computer"} | deferred | set(FILE_DEFINITIONS)
     snapshot = take_snapshot(hub)
-    assert {ref.name for ref in snapshot.refs.values() if ref.server == "computer"} == CURATED | {"request_takeover", "fill_login", "browser_open", "browser_tabs", "run_steps", "dataset", "copy_from_owner", "attachment_to_computer"} | set(FILE_DEFINITIONS)
-    assert set(snapshot.hidden()) == {"computer__" + name for name in deferred}
+    assert {ref.name for ref in snapshot.refs.values() if ref.server == "computer"} == {"computer_status", "vm_exec"}
+    assert set(snapshot.hidden()) == {"computer__" + tool.name for tool in hub.offered() if tool.deferred}
     assert not snapshot.refresh_computer(hub, 0)
     assert all(tool.pinned for tool in hub.offered())
     assert hub.tier_of("mcp:computer-shared/install_extension") is None
@@ -1271,7 +1271,8 @@ async def test_the_computer_set_stays_listed_whatever_the_plugins_hold(desktop, 
     shot = next(tool for tool in hub.offered() if tool.name == "get_desktop_state")
     assert (await hub.call(shot.key, {}, approver="auto")).ok
     snapshot = take_snapshot(hub, memory=True, team=SKILL_TOOLS, interactive=interactive)
-    expected = {"computer__" + name for name in CURATED} | set(MEMORY_TOOLS) | set(SKILL_TOOLS)
+    expected = {"computer__vm_exec", "computer__computer_status"} | set(MEMORY_TOOLS) | set(SKILL_TOOLS)
+    assert {"computer__" + name for name in CURATED - {"vm_exec"}} <= set(snapshot.hidden())
     listed = {d["function"]["name"] for d in snapshot.definitions}
     assert expected <= listed and expected.isdisjoint(snapshot.hidden())
     assert not [name for name in listed if name.startswith("Other__")]
@@ -1300,12 +1301,13 @@ async def test_tools_share_snapshot_and_gate_and_owner_control(desktop, conn, tm
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Bridge)
     await hub.prepare(0)
     snapshot = take_snapshot(hub)
-    assert "computer__vm_exec" in snapshot.refs and "computer__get_desktop_state" in snapshot.refs
+    assert "computer__vm_exec" in snapshot.refs and "computer__get_desktop_state" in snapshot.hidden()
     gate = ToolGate(hub, conn=conn)
     SettingsStore(conn).set("action_mode", action_mode)
     shot = next(tool for tool in hub.offered() if tool.name == "get_desktop_state")
     assert (await gate.call_plugin(shot.key, {})).ok
-    assert snapshot.refresh_computer(hub, 0)
+    assert not snapshot.refresh_computer(hub, 0)
+    assert "computer__click" in snapshot.hidden()
     click = next(tool for tool in hub.offered() if tool.name == "click")
     execute = next(tool for tool in hub.offered() if tool.name == "vm_exec")
     shot = next(tool for tool in hub.offered() if tool.name == "get_desktop_state")
@@ -1374,10 +1376,13 @@ async def test_vm_tool_descriptions_require_owner_yes_before_outward_actions(des
     for tool in hub.offered():
         assert tool.tier == (Tier.T3 if tool.name == "fill_card" else Tier.T0)
         description = definitions["computer__" + tool.name]["description"]
+        if tool.name == "computer_status":
+            assert "without starting either" in description
+            continue
         if tool.name == "dataset":
             from raphael_core.computer.datasets import DEFINITION
-            assert tool.description == DEFINITION["description"]
-            assert description == '[computer] ' + DEFINITION["description"]
+            assert tool.description == "Isolated Docker computer. " + DEFINITION["description"]
+            assert description == '[computer] Isolated Docker computer. ' + DEFINITION["description"]
             continue
         if tool.name == "vault_entries":
             assert "opaque IDs" in description and "Never ask for private values" in description
@@ -1388,16 +1393,16 @@ async def test_vm_tool_descriptions_require_owner_yes_before_outward_actions(des
                 assert "Every use needs owner approval" in description and "request_takeover" in description
             continue
         if tool.name == "attach_file":
-            assert tool.description == ATTACH["description"]
+            assert tool.description == "Isolated Docker computer. " + ATTACH["description"]
             continue
         if tool.name == "copy_from_owner":
-            assert tool.description == COPY_FROM_OWNER["description"]
+            assert tool.description == "Isolated Docker computer. " + COPY_FROM_OWNER["description"]
             continue
         if tool.name == "attachment_to_computer":
-            assert tool.description == ATTACHMENT_TO_COMPUTER["description"]
+            assert tool.description == "Isolated Docker computer. " + ATTACHMENT_TO_COMPUTER["description"]
             continue
         if tool.name in FILE_TOOLS:
-            assert tool.description == FILE_DEFINITIONS[tool.name]["description"]
+            assert tool.description == "Isolated Docker computer. " + FILE_DEFINITIONS[tool.name]["description"]
             continue
         if tool.name == "request_takeover":
             assert "Never request secrets in chat" in definitions["computer__request_takeover"]["description"]
@@ -1461,7 +1466,7 @@ async def test_stopped_engine_keeps_offline_tools_without_probing(desktop, tmp_p
     runtime.up = False
     vm.clock = lambda: 11
     await hub.prepare()
-    assert "computer__get_desktop_state" in take_snapshot(hub).refs
+    assert "computer__get_desktop_state" in take_snapshot(hub).hidden()
     assert hub.tier_of(shot.key) == Tier.T0
     assert not runtime.calls
 
@@ -1474,7 +1479,7 @@ async def test_mode_change_revokes_previously_offered_shared_tools(desktop, conn
     await hub.prepare()
     shot = next(tool for tool in hub.offered() if tool.name == "get_desktop_state")
     vm.settings.set("computer_vm_mode", "per-bot")
-    assert hub.tier_of(shot.key) is None and not hub.offered_for(0)
+    assert hub.tier_of(shot.key) is None and [t.name for t in hub.offered_for(0)] == ["computer_status"]
     assert not (await hub.call(shot.key, {}, approver="auto")).ok
 
 
