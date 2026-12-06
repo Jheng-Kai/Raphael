@@ -272,7 +272,7 @@ def test_migration_conflict_preserves_every_source(tmp_path):
 def test_old_revisions_leave_the_journal_but_each_skills_newest_and_every_recent_one_stay(tmp_path):
     from datetime import datetime, timedelta
     from raphael_core.bots.homes import BotHomes
-    now = datetime(2026, 11, 16, 12, 0)
+    now = datetime.now().replace(microsecond=0)
 
     def revision(owner, days, number, **entry):
         folder = tmp_path / "bot-state" / owner / "journal"
