@@ -478,6 +478,7 @@ if name == "claude":
     send({"type":"user", "message":{"content":[{"type":"tool_result","is_error":False}]}})
     send({"type":"result", "subtype":"success", "result":"Hello", "usage":{"input_tokens":4,"output_tokens":2}})
 elif name == "gemini":
+    assert "--disable-slash-commands" in sys.argv
     assert sys.argv[sys.argv.index("--conversation") + 1] == "previous"
     # Its private Gemini folder is named by --gemini_dir and its home stays the owner's, where agy reads its sign-in from
     # the system's store (R-CLI-SIGNIN-07).

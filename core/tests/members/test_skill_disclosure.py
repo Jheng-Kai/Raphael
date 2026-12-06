@@ -118,3 +118,57 @@ async def test_a_slash_call_does_not_read_every_file_of_the_skill(rig, tmp_path,
     monkeypatch.setattr(skill_library, "package", refuse)
     expanded = rig.service.capabilities.expand(0, "/report make it")
     assert "report" in expanded and "huge.bin" in expanded
+
+
+@pytest.mark.parametrize("flag", ["disable-model-invocation: true", "user-invocable: false",
+                                 "disable-model-invocation: true # owner only", "user-invocable: false # model only"])
+async def test_skill_invocation_flags_separate_owner_and_model_access(rig, flag):
+    from raphael_core.members.store import MemberError
+
+    document = f"---\nname: review\ndescription: Review work\n{flag}\n---\nReview the selected work."
+    await rig.call("skills.library.import", {"text": document})
+    service = rig.service
+    model = flag.startswith("user")
+    assert bool(await service.enabled_skill_summaries_async(0)) is model
+    assert bool(await service.skill_read_async(0, "review")) is model
+    assert bool(service.skill_read(0, "review")) is model
+    if not model:
+        with pytest.raises(MemberError, match="no enabled skill"):
+            await service.skill_file_async(0, "review", "SKILL.md")
+    [listed] = (await rig.call("members.skills.list", {"member_id": 0}))["skills"]
+    assert listed["user_invocable"] is (not model)
+    for expanded, loaded in (service.resolve_slash(0, "/review report"), await service.resolve_slash_async(0, "/review report")):
+        assert loaded is (not model)
+        assert "Review the selected work." in expanded if loaded else expanded == "/review report"
+
+
+@pytest.mark.parametrize("arguments", ["", "first and second"])
+async def test_a_slash_skill_substitutes_the_owners_arguments(rig, arguments):
+    from raphael_core.members.capabilities import slash_skill
+
+    await rig.call("skills.library.import", {"text": "---\nname: review\ndescription: Review\n---\nReview [$ARGUMENTS]."})
+    request, loaded = await rig.service.resolve_slash_async(0, ("/review " + arguments).rstrip())
+    assert loaded and f"Review [{arguments}]." in slash_skill(request)[1]
+    assert "$ARGUMENTS" in await rig.service.skill_read_async(0, "review")
+
+
+async def test_invocation_flags_follow_existing_documents_edits_and_plugin_refresh(rig):
+    from raphael_core.members.capabilities import MemberCapabilities
+
+    cap = rig.service.capabilities
+    body = "---\nname: review\ndescription: Review changes\ndisable-model-invocation: true\n---\nCheck it."
+    skill = cap.keep_skill(0, "owner", body)
+    with rig.conn:
+        rig.conn.execute("UPDATE member_skills SET user_invocable=NULL,disable_model_invocation=NULL WHERE id=?", (skill["id"],))
+    cap = MemberCapabilities(rig.conn, cap.folder, cap.members)
+    assert cap.read_skill(0, "review") is None
+    assert cap.resolve_slash(0, "/review")[1]
+    automatic = body.replace("disable-model-invocation: true", "user-invocable: false")
+    cap.rewrite_skill(0, skill["id"], automatic)
+    assert "Check it." in cap.read_skill(0, "review") and not cap.resolve_slash(0, "/review")[1]
+    files = {".claude-plugin/plugin.json": b'{"name":"desk","version":"1.0.0"}', "skills/review/SKILL.md": body.encode()}
+    plugin = cap.install_set("local:desk", files, access="all")
+    assert cap.read_skill(0, "desk:review") is None and cap.resolve_slash(0, "/desk:review")[1]
+    files["skills/review/SKILL.md"] = automatic.encode()
+    cap.install_set("local:desk", files, expected_id=plugin["id"])
+    assert "Check it." in cap.read_skill(0, "desk:review") and not cap.resolve_slash(0, "/desk:review")[1]

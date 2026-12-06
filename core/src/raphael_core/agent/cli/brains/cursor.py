@@ -107,7 +107,9 @@ class Cursor(Brain):
             raise ValueError("context_overflow")
         project, config = drivers.cursor_home(root, launch.endpoint, launch.token, rules, computer_endpoint=launch.computer_endpoint)
         launch.command += ["--", prompt]
-        launch.environ.update(CURSOR_CONFIG_DIR=str(config), CURSOR_DATA_DIR=str(config), **CURSOR_INVOKED)
+        profile = root / "profile"
+        profile.mkdir(exist_ok=True)
+        launch.environ.update(CURSOR_CONFIG_DIR=str(config), CURSOR_DATA_DIR=str(config), HOME=str(profile), USERPROFILE=str(profile), **CURSOR_INVOKED)
         launch.cwd = str(project)
         return ()
 

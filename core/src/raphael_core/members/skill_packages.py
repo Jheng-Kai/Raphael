@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..bots.homes import atomic, redact_secrets
-from .capabilities import MAX_SKILL_BYTES, skill_metadata
+from .capabilities import MAX_SKILL_BYTES, parse_skill, skill_metadata
 from .skill_errors import not_utf8, oversized_file
 from .skill_names import family, with_name
 from .skill_library import SHARED, stage_files
@@ -231,7 +231,8 @@ class SkillPackages:
                     previous_slug = old[previous]["name"].rsplit(":", 1)[-1]
                 elif local:
                     previous_slug = local["previous"]["name"].rsplit(":", 1)[-1]
-            slug, desc = skill_metadata(text, writing=True, previous_name=previous_slug, path=shown)
+            fields = parse_skill(text, writing=True, previous_name=previous_slug, path=shown)
+            slug = fields.name
             stored = stored_skill_name(slug, skill_plugin(text, skill_source))
             if stored.casefold() in taken:
                 if slug == skill_metadata(text)[0]:
@@ -260,7 +261,7 @@ class SkillPackages:
                 metadata["skipped_references"] = skipped_references
             if origin in ("template", "copy"):
                 metadata = None
-            prepared.append((stored, desc, skill_source, validate_files({**files, "SKILL.md": text.encode()}), metadata))
+            prepared.append((stored, fields, skill_source, validate_files({**files, "SKILL.md": text.encode()}), metadata))
         if required_skill is not None and not any(
                 old[name.casefold()]["id"] == required_skill for name, *_ in prepared if name.casefold() in old):
             raise MemberError("not_found", "the refreshed package no longer has that skill")
@@ -333,19 +334,19 @@ class SkillPackages:
                     self.conn.execute("INSERT INTO skill_packages(key,name,source,origin,access) VALUES (?,?,?,?,?)",
                                       (key, name or (prepared[0][0].rsplit(":", 1)[-1] if single else label), source, origin,
                                        json.dumps(default if access is None else access)))
-                for index, (stored, desc, skill_source, _, _) in enumerate(prepared):
+                for index, (stored, fields, skill_source, _, _) in enumerate(prepared):
                     existing = old.pop(stored.casefold(), None)
                     if local and old:
                         existing = old.popitem()[1]
                     if existing:
                         identifier = existing["id"]
-                        self.conn.execute("UPDATE member_skills SET name=?,description=?,source=? WHERE id=?",
-                                          (stored, desc, skill_source, identifier))
+                        self.conn.execute("UPDATE member_skills SET name=?,description=?,source=?,disable_model_invocation=?,user_invocable=? WHERE id=?",
+                                          (stored, fields.description, skill_source, fields.disable_model_invocation, fields.user_invocable, identifier))
                     else:
                         active = skill_switches[index] if skill_switches is not None else member == SHARED or enabled is not False
                         identifier = self.conn.execute(
-                            "INSERT INTO member_skills(member_id,name,description,source,package_key,enabled) VALUES (?,?,?,?,?,?)",
-                            (member, stored, desc, skill_source, key, active)).lastrowid
+                            "INSERT INTO member_skills(member_id,name,description,source,package_key,enabled,disable_model_invocation,user_invocable) VALUES (?,?,?,?,?,?,?,?)",
+                            (member, stored, fields.description, skill_source, key, active, fields.disable_model_invocation, fields.user_invocable)).lastrowid
                     ids.append(identifier)
                     target = self.cap.homes.safe(root / str(identifier))
                     self._backup(target, temp, rollback)

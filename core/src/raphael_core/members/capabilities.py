@@ -3,6 +3,7 @@ import json
 import re
 import sqlite3
 from pathlib import Path
+from typing import NamedTuple
 
 from ..brain.settings import SettingsStore
 from ..folders import choice, path_key
@@ -27,7 +28,14 @@ async def download_skills(source: object, *, plugins=False):
     return await fetch(source, plugins=plugins)
 
 
-def skill_metadata(text: str, *, writing=False, previous_name=None, path="") -> tuple[str, str]:
+class SkillMetadata(NamedTuple):
+    name: str
+    description: str
+    disable_model_invocation: bool
+    user_invocable: bool
+
+
+def parse_skill(text: str, *, writing=False, previous_name=None, path="") -> SkillMetadata:
     lines = text.splitlines()
     values: dict[str, str] = {}
     at: dict[str, int] = {}
@@ -43,9 +51,11 @@ def skill_metadata(text: str, *, writing=False, previous_name=None, path="") -> 
                 continue
             field = None
             key, sep, value = line.partition(":")
-            if sep and key in ("name", "description", "when_to_use"):
+            if sep and key in ("name", "description", "when_to_use", "disable-model-invocation", "user-invocable"):
                 at[key] = number
                 value = value.strip()
+                if key in ("disable-model-invocation", "user-invocable"):
+                    value = re.split(r"\s+#", value, maxsplit=1)[0]
                 if value in ("|", ">", "|-", ">-"):
                     values[key] = ""
                     field = key
@@ -65,7 +75,13 @@ def skill_metadata(text: str, *, writing=False, previous_name=None, path="") -> 
     description = " ".join([description, *values.get("when_to_use", "").split()])
     cap = SKILL_ENTRY_CHARS
     description = _text(description if len(description) <= cap else description[:cap - 1].rstrip() + "…", "description", cap, blank=False)
-    return name, description
+    return SkillMetadata(name, description, values.get("disable-model-invocation", "").casefold() == "true",
+                        values.get("user-invocable", "").casefold() != "false")
+
+
+def skill_metadata(text: str, **options) -> tuple[str, str]:
+    skill = parse_skill(text, **options)
+    return skill.name, skill.description
 
 
 from .skills import GrowingSkills, skill_plugin, slash_skills, stored_skill_name
@@ -96,6 +112,7 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         self.skill_home = Path.home()
         self.homes.migrate()
         self.unify_library()
+        self._index_skill_invocation()
         self.guest_library = None
         self._skill_cache = {}
         self._skill_cache_revision = None
@@ -106,6 +123,25 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
                 conn.execute(f"CREATE TEMP TRIGGER IF NOT EXISTS skill_cache_{table}_{action} "
                              f"AFTER {action} ON main.{table} BEGIN "
                              "UPDATE skill_cache_revision SET revision=revision+1; END")
+
+    def _index_skill_invocation(self):
+        if self.conn.execute("PRAGMA user_version").fetchone()[0] < 119:
+            return
+        rows = self.conn.execute("SELECT member_id,id FROM member_skills WHERE disable_model_invocation IS NULL").fetchall()
+        if not rows:
+            return
+        with self.conn:
+            for member_id, identifier in rows:
+                try:
+                    path = self.homes.safe(self._path(member_id, identifier))
+                    if path.stat().st_size > MAX_SKILL_BYTES:
+                        continue
+                    metadata = parse_skill(path.read_text(encoding="utf-8-sig"))
+                except (OSError, UnicodeError, MemberError, HomeError):
+                    continue
+                self.conn.execute("UPDATE member_skills SET disable_model_invocation=?,user_invocable=? "
+                                  "WHERE id=? AND disable_model_invocation IS NULL",
+                                  (metadata.disable_model_invocation, metadata.user_invocable, identifier))
 
     def library_folder(self) -> Path:
         return self.homes.home(SHARED) / "skills"
@@ -139,10 +175,18 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
     def owned_skills(self, member_id: int) -> list[dict]:
         return self._read_skill_details(self._owned_skill_inputs(member_id))
 
+    @staticmethod
+    def _skill_row(row, **extra):
+        values = dict(row)
+        skill = {key: values[key] for key in ("id", "name", "description", "source", "set_id", "set_kind", "set_key")}
+        return dict(skill, enabled=bool(values["enabled"]), disable_model_invocation=values.get("disable_model_invocation") != 0,
+                    user_invocable=bool(values.get("user_invocable")), **extra)
+
     def _owned_skill_inputs(self, member_id):
         self.check(member_id)
-        rows = self.conn.execute("SELECT id,name,description,enabled,source,set_id,set_kind,set_key FROM member_skills WHERE member_id=? ORDER BY id", (member_id,))
-        return self._skill_detail_inputs((dict(row, enabled=bool(row["enabled"])) for row in rows), member_id)
+        rows = self.conn.execute(
+            "SELECT * FROM member_skills WHERE member_id=? ORDER BY id", (member_id,))
+        return self._skill_detail_inputs((self._skill_row(row) for row in rows), member_id)
 
     def _skill_detail_inputs(self, rows, member_id):
         sets = {}
@@ -208,16 +252,16 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
     def _visible_skill_rows(self, member_id):
         self.check(member_id)
         rows = self.conn.execute(
-            "SELECT id,name,description,enabled,source,set_id,set_kind,set_key FROM member_skills WHERE member_id=? ORDER BY id",
+            "SELECT * FROM member_skills WHERE member_id=? ORDER BY id",
             (member_id,))
-        skills = [dict(row, enabled=bool(row["enabled"])) for row in rows]
+        skills = [self._skill_row(row) for row in rows]
         if member_id != SHARED:
             rows = self.conn.execute(
-                "SELECT s.id,s.name,s.description,s.source,s.enabled,s.set_id,s.set_kind,s.set_key FROM member_skills s "
+                "SELECT s.* FROM member_skills s "
                 "JOIN skill_packages p ON p.key=s.package_key WHERE s.member_id=-1 AND s.enabled AND p.enabled "
                 "AND (p.access=? OR ? IN (SELECT value FROM json_each(p.access))) ORDER BY s.id",
                 ('"all"', member_id))
-            skills += [dict(row, enabled=True, shared=True) for row in rows]
+            skills += [self._skill_row(row, shared=True) for row in rows]
         for row in skills:
             plugin, separator, name = row["name"].rpartition(":")
             if separator:
@@ -253,10 +297,20 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         return await self._with_project_skills_async(skills, self._project_scope(member_id))
 
     def _with_project_skills(self, skills, scope):
-        return skills + [skill for _, skill, _, _ in self._project_skill_inputs(skills, scope)]
+        combined = [*skills, *(skill for _, skill, _, _ in self._project_skill_inputs(skills, scope))]
+        return [skill for skill in combined if not skill["disable_model_invocation"]]
 
     async def _with_project_skills_async(self, skills, scope):
-        return await asyncio.to_thread(self._with_project_skills, skills, scope) if scope[0] else skills
+        if scope[0]:
+            return await asyncio.to_thread(self._with_project_skills, skills, scope)
+        return self._with_project_skills(skills, scope)
+
+    async def project_slash_skills(self, member_id):
+        scope = self._project_scope(member_id)
+        if not scope[0]:
+            return []
+        projects = await asyncio.to_thread(self._project_skill_inputs, self._enabled_skill_rows(member_id), scope)
+        return [skill for _, skill, _, _ in projects if skill["user_invocable"]]
 
     def _path(self, member_id: int, skill_id: int) -> Path:
         return self.set_skill_path(skill_id) or self.homes.path(self.skill_owner(member_id, skill_id), f"skills/{skill_id}/SKILL.md")
@@ -300,12 +354,15 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         if len(text.encode("utf-8")) > MAX_SKILL_BYTES:
             raise MemberError("size", "skill document is too large")
         text = redact_secrets(text)
-        name, description = skill_metadata(text, writing=True)
-        name = self._available_skill_name(member_id, source, text, name)
+        metadata = parse_skill(text, writing=True)
+        name = self._available_skill_name(member_id, source, text, metadata.name)
         path = None
         try:
             with self.conn:
-                cursor = self.conn.execute("INSERT INTO member_skills (member_id, name, description, source) VALUES (?, ?, ?, ?)", (member_id, stored_skill_name(name, skill_plugin(text, source)), description, source))
+                cursor = self.conn.execute(
+                    "INSERT INTO member_skills (member_id,name,description,source,disable_model_invocation,user_invocable) "
+                    "VALUES (?,?,?,?,?,?)", (member_id, stored_skill_name(name, skill_plugin(text, source)), metadata.description,
+                                            source, metadata.disable_model_invocation, metadata.user_invocable))
                 path = self._path(member_id, int(cursor.lastrowid))
                 path.parent.mkdir(parents=True, exist_ok=True)
                 self.homes.keep(member_id, f"skills/{cursor.lastrowid}/SKILL.md", text)
@@ -388,7 +445,8 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
             raise MemberError("size", "skill document is too large")
         if not text.strip() or "\x00" in text:
             raise MemberError("skill", "skill must be a UTF-8 Markdown document")
-        name, description = skill_metadata(text, writing=True, previous_name=current["name"])
+        metadata = parse_skill(text, writing=True, previous_name=current["name"])
+        name = metadata.name
         _, previous_text = self.document(member_id, skill_id)
         if skill_metadata(previous_text)[0] == skill_metadata(text)[0]:
             name = current["name"]
@@ -397,7 +455,9 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         path = self._path(member_id, skill_id)
         try:
             with self.conn:
-                self.conn.execute("UPDATE member_skills SET name = ?, description = ? WHERE member_id = ? AND id = ?", (stored_skill_name(name, skill_plugin(text, source)), description, member_id, skill_id))
+                self.conn.execute("UPDATE member_skills SET name=?,description=?,disable_model_invocation=?,user_invocable=? "
+                                  "WHERE member_id=? AND id=?", (stored_skill_name(name, skill_plugin(text, source)),
+                                  metadata.description, metadata.disable_model_invocation, metadata.user_invocable, member_id, skill_id))
                 path.parent.mkdir(parents=True, exist_ok=True)
                 self.homes.keep(member_id, f"skills/{skill_id}/SKILL.md", text)
         except OSError:
@@ -461,7 +521,7 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
     def _named_reference(self, member_id, name, reference, inputs):
         if not isinstance(name, str):
             raise MemberError("skill", "give the skill's exact name")
-        if inputs is None:
+        if inputs is None or inputs[1]["disable_model_invocation"]:
             raise MemberError("not_found", "no enabled skill has that name")
         if inputs[0] is None:
             return self._reference_parts(reference), inputs[2].parent, True
@@ -540,7 +600,7 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
 
     def read_skill(self, member_id: int, name: object) -> str | None:
         inputs = self._named_skill(member_id, name)
-        return self._read_skill_text(inputs, member_id) if inputs else None
+        return self._read_skill_text(inputs, member_id) if inputs and not inputs[1]["disable_model_invocation"] else None
 
     async def read_skill_async(self, member_id, name):
         if not isinstance(name, str):
@@ -550,7 +610,7 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
             inputs = await self._named_skill_async(member_id, name)
             if revision != self.skill_revision():
                 continue
-            if inputs is None:
+            if inputs is None or inputs[1]["disable_model_invocation"]:
                 return None
             text = await asyncio.to_thread(self._read_skill_text, inputs, member_id, self.guest(member_id))
             if revision == self.skill_revision():
@@ -624,39 +684,47 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         return self.resolve_slash(member_id, text)[0]
 
     def resolve_slash(self, member_id: int, text: str, *, on_failure=None) -> tuple[str, bool]:
-        request, inputs = self._plan_slash(member_id, text)
+        calls = list(_SLASH_WORD.finditer(text))
+        if not calls:
+            return text, False
+        scope = self._project_scope(member_id)
+        projects = self._project_skill_inputs(self._enabled_skill_rows(member_id), scope) if scope[0] else []
+        request, inputs, arguments = self._plan_slash(member_id, text, calls, projects)
         if inputs is None:
             return request, False
-        result, error = self._load_slash(request, inputs, member_id)
+        result, error = self._load_slash(request, inputs, arguments, member_id)
         if on_failure is not None and error is not None:
             on_failure(inputs[1]["slash_name"], error)
         return result, error is None
 
     async def resolve_slash_async(self, member_id, text, *, on_failure=None):
+        calls = list(_SLASH_WORD.finditer(text))
+        if not calls:
+            return text, False
         while True:
-            request, inputs = self._plan_slash(member_id, text)
+            revision = self.skill_revision()
+            scope = self._project_scope(member_id)
+            projects = await asyncio.to_thread(self._project_skill_inputs, self._enabled_skill_rows(member_id), scope) if scope[0] else []
+            if scope != self._project_scope(member_id) or revision != self.skill_revision():
+                continue
+            request, inputs, arguments = self._plan_slash(member_id, text, calls, projects)
             if inputs is None:
                 return request, False
-            revision = self.skill_revision()
-            result, error = await asyncio.to_thread(self._load_slash, request, inputs, member_id, self.guest(member_id))
-            if revision == self.skill_revision():
+            result, error = await asyncio.to_thread(self._load_slash, request, inputs, arguments, member_id, self.guest(member_id))
+            if revision == self.skill_revision() and scope == self._project_scope(member_id):
                 if on_failure is not None and error is not None:
                     on_failure(inputs[1]["slash_name"], error)
                 return result, error is None
 
-    def _plan_slash(self, member_id, text):
-        if "/" not in text:
-            return text, None
-        calls = list(_SLASH_WORD.finditer(text))
-        if not calls:
-            return text, None
+    def _plan_slash(self, member_id, text, calls, projects):
         commands = {command["name"].casefold(): command for command in self.commands(member_id)}
         skills = {skill["slash_name"].casefold(): skill
-                  for skill in self.skills(member_id, details=False) if skill["enabled"]}
+                  for skill in self.skills(member_id, details=False) if skill["enabled"] and skill["user_invocable"]}
+        project_inputs = {item[1]["name"]: item for item in projects if item[1]["user_invocable"]}
         for call in calls:
             name = call.group(1).casefold()
             command, skill = commands.get(name), skills.get(name)
-            if command is None and skill is None:
+            if command is None and skill is None and name not in project_inputs:
                 continue
             before, after = text[:call.start()], text[call.end():]
             if not before.strip():
@@ -667,24 +735,24 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
                 after = after.lstrip(" \t")
                 rest = before + (after[1:] if before.endswith("\n") and after.startswith("\n") else after)
             if command is not None:
-                return command["template"].replace("{input}", rest), None
-            inputs = self._skill_detail_inputs([skill], member_id)[0]
-            inputs[1]["set_kind"] = skill["set_kind"]
-            return rest, inputs
-        return text, None
+                return command["template"].replace("{input}", rest), None, ""
+            inputs = self._skill_detail_inputs([skill], member_id)[0] if skill else project_inputs[name]
+            arguments = rest if skill and skill.get("set_kind") == "command" else text[call.end():].lstrip()
+            return rest, inputs, arguments
+        return text, None, ""
 
-    def _load_slash(self, request, inputs, member_id=None, guest=...):
+    def _load_slash(self, request, inputs, arguments, member_id=None, guest=...):
         from .skill_library import fingerprint
 
         _, skill, path, _ = inputs
         try:
-            fingerprint(self.homes.safe(path).parent)
+            if inputs[0] is not None:
+                fingerprint(self.homes.safe(path).parent)
             document = self._read_skill_text(inputs, member_id, guest)
             if document is None:
                 raise MemberError("not_found", "skill document is unavailable")
         except (MemberError, HomeError, OSError, UnicodeError) as error:
             return request, error
-        if skill.get("set_kind") == "command":
-            document = document.replace("$ARGUMENTS", request)
+        document = document.replace("$ARGUMENTS", arguments)
         return request + (SLASH_SKILL + json.dumps({"name": skill["slash_name"], "document": document}, ensure_ascii=False)
                           .replace("<", "\\u003c").replace(">", "\\u003e")), None

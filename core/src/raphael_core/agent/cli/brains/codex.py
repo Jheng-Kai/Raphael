@@ -49,9 +49,6 @@ class Codex(Brain):
         launch.session = launch.session.removeprefix(SESSION_PREFIX) if launch.session and launch.session.startswith(SESSION_PREFIX) else None
         overrides = {**CODEX_ISOLATION, "mcp_servers.raphael.url": launch.endpoint,
                      "mcp_servers.raphael.bearer_token_env_var": "RAPHAEL_MCP_TOKEN"}
-        if launch.skill_paths:
-            overrides["skills.include_instructions"] = True
-            overrides["skills.config"] = [{"path": path, "enabled": True} for path in launch.skill_paths]
         if launch.computer_endpoint:
             overrides.update({"mcp_servers.computer.url": launch.computer_endpoint,
                 "mcp_servers.computer.bearer_token_env_var": "RAPHAEL_MCP_TOKEN",

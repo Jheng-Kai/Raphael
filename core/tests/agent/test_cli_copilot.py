@@ -81,7 +81,8 @@ from pathlib import Path
 mode, record = sys.argv[1], Path(sys.argv[2])
 rules = Path.cwd() / "AGENTS.md"
 seen = {"args": sys.argv[3:], "cwd": os.getcwd(), "rules": rules.read_text(encoding="utf-8") if rules.exists() else None,
-        "env": {key: value for key, value in os.environ.items() if key.startswith(("COPILOT_", "GH_", "GITHUB_"))}, "received": []}
+        "env": {key: value for key, value in os.environ.items() if key.startswith(("COPILOT_", "GH_", "GITHUB_"))},
+        "home": {key: os.environ.get(key) for key in ("HOME", "USERPROFILE", "APPDATA")}, "received": []}
 def receive():
     line = sys.stdin.readline()
     if not line:
@@ -141,6 +142,18 @@ async def test_a_copilot_run_has_its_own_home_and_only_raphaels_tools(tmp_path, 
     assert os.path.realpath(said["cwd"]) == os.path.realpath(workspace / "workspace") and said["rules"] == "persona"
     assert said["received"][0]["params"]["clientCapabilities"] == {"fs": {"readTextFile": False, "writeTextFile": False},
                                                                    "terminal": False}
+
+
+async def test_a_copilot_run_has_a_home_of_its_own_so_the_accounts_skill_folders_stay_out(tmp_path, copilot):
+    command, seen = copilot
+    workspace = tmp_path / "conversation" / "copilot"
+    driver = Driver("copilot", command("answer"), environ={**os.environ, "HOME": "owner", "USERPROFILE": "owner", "APPDATA": "signed-in"})
+    events = [event async for event in driver.run(user="question", system="persona", endpoint=ENDPOINT, token="ephemeral",
+                                                  permission=None, cwd=str(workspace))]
+    assert events[-1] == Event("final", "ok")
+    profile = workspace / "profile"
+    assert seen()["home"] == {"HOME": str(profile), "USERPROFILE": str(profile), "APPDATA": "signed-in"}
+    assert profile.is_dir() and not any(profile.iterdir())
 
 
 async def test_a_copilot_run_without_a_chosen_model_uses_its_own_default(tmp_path, copilot):

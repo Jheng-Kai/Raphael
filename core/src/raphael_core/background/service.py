@@ -48,7 +48,7 @@ from ..worker.tool_results import ResultClass
 from ..agent.safety import PASS, asked_with
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
-from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, handoff_refused, native_skills_for, team_tools_for, roster_prompt_async
+from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, attach_skills, handoff_refused, team_tools_for, roster_prompt_async
 from ..agent.tools import ToolResult, Tools, without_internal_ids
 from ..brain.clis import CLI
 from ..brain.model_ref import CLI_NAMES
@@ -2200,9 +2200,18 @@ class BackgroundService:
         from ..agent.actions import observed_action
         run.tool_allowed = lambda key, arguments=None: self._member_allows(task.member_id, key, arguments)
         snapshot.tool_allowed = run.tool_allowed
+
+        async def restore_skills():
+            from ..memory.tool_events import skill_loads
+            if task.scope == "room":
+                loads = skill_loads(self._metrics_conn, task.member_id, room=(task.room_id, task.thread_id))
+            else:
+                loads = skill_loads(self._metrics_conn, task.member_id, turn_id=task.turn_id) if task.turn_id else []
+            return await attach_skills(self._team, task.member_id, loads)
+
+        run.restore_skills = restore_skills if room_cli and not delegated else None
         run.room_speech = task.scope == "room"
         run.owner_language = self._owner_words(task, speaker)
-        run.skill_notice = lambda notice: self._skill_notice(task, notice)
         run.updates = (ProgressUpdates(self._clock)
                        if task.scope == "private" and task.routine_id is None and task.mode not in ("consult", "delegate") else None)
         run.tool_seconds = self._limits.seconds
@@ -2292,7 +2301,7 @@ class BackgroundService:
         from ..brain.owner import owner_context
         if not delegated:
             user += await roster_prompt_async(self._team, speaker, self._chat_language(task, origin, context),
-                                              native_skills=bool(room_cli), window=known_window(model))
+                                              window=known_window(model))
         system += getattr(self._gate.plugins, "sandbox_guidance", "")
         system += owner_context(self._settings, speaker.id, folders=self.member_folders,
                                 target=self.folder_target(speaker.id))
@@ -2325,7 +2334,6 @@ class BackgroundService:
                        'Pass their complete answers to the owner when they answer the request; you may add one line of your own. Never replace the result with a recap; do not ask them again.')
         spec = {
             "task_id": task.id,
-            "skills": await native_skills_for(self._team, task.member_id) if room_cli and not delegated else [],
             "system": system,
             "user": user,
             "tools": run.snapshot.definitions,

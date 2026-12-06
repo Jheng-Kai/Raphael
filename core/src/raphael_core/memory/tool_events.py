@@ -3,6 +3,7 @@ import json
 import re
 import uuid
 from contextlib import nullcontext
+from typing import NamedTuple
 
 from ..clock import wall_clock_ms
 from ..failures import scrub
@@ -72,11 +73,23 @@ def read(conn, turn_id):
         "SELECT id,tool,redacted_args,redacted_result,outcome,external FROM turn_tool_events WHERE turn_id=? ORDER BY id", (turn_id,))]
 
 
-def skill_loads(conn, member_id):
-    return [(turn, name) for turn, name in conn.execute(
+class SkillLoad(NamedTuple):
+    turn_id: int
+    name: str
+    owner_call: str | None
+
+
+def skill_loads(conn, member_id, *, turn_id=None, room=None):
+    scope, params = "", (member_id,)
+    if turn_id is not None:
+        scope, params = " AND t.id=?", (member_id, turn_id)
+    elif room is not None:
+        scope, params = " AND t.scope='room' AND t.room_id=? AND t.thread_id IS ?", (member_id, *room)
+    return [SkillLoad(turn, name, owner_call) for turn, name, owner_call in conn.execute(
         "SELECT e.turn_id, CASE WHEN json_valid(e.redacted_args) AND json_extract(e.redacted_args, '$.reference') IS NULL"
-        " THEN json_extract(e.redacted_args, '$.name') END FROM agent_turns t JOIN turn_tool_events e ON e.turn_id=t.id"
-        " WHERE t.member_id=? AND e.tool='skill_read' AND e.outcome='ok' ORDER BY e.id", (member_id,))
+        " THEN json_extract(e.redacted_args, '$.name') END, CASE WHEN e.call_id='slash' THEN t.question END"
+        " FROM agent_turns t JOIN turn_tool_events e ON e.turn_id=t.id"
+        " WHERE t.member_id=? AND e.tool='skill_read' AND e.outcome='ok'" + scope + " ORDER BY e.id", params)
         if isinstance(name, str) and name]
 
 

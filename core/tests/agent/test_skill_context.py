@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from raphael_core.members.skill_library import SHARED
 from raphael_core.memory.tool_events import record
 
@@ -82,6 +84,19 @@ async def test_after_a_fold_the_latest_skills_come_back_after_the_summary_and_a_
     assert "Tag the build" in sent(client) and "Read every changed line." not in sent(client)
 
 
+async def test_a_fold_restores_an_explicit_owner_only_skill_with_its_arguments(make_rig, client, tmp_path):
+    rig = make_rig()
+    members = await members_for(rig, tmp_path, "---\nname: review\ndescription: Check work\ndisable-model-invocation: true\n---\nCheck $ARGUMENTS carefully.")
+    client.chats = [answer("Hi."), answer("Ready."), answer("Reviewed."), answer("Done.")]
+    for text in ("Hello", "Ready?", "/review the release"):
+        await typed(rig, text)
+    rig.service._conversation_of(0)._save("Work reviewed.", max(turn["id"] for turn in await rig.turns()))
+    await typed(rig, "What happened?")
+    prompt = sent(client)
+    assert prompt.index("Work reviewed.") < prompt.index("Skills used earlier") < prompt.index("Check the release carefully.")
+    assert await members.skill_read_async(0, "review") is None
+
+
 def test_a_skill_loaded_again_with_the_same_text_is_named_and_not_repeated():
     from raphael_core.agent.answers import history_blocks
     from raphael_core.agent.history import Turn
@@ -109,3 +124,101 @@ def test_a_skill_attached_after_the_summary_keeps_each_turn_beside_its_saved_cha
     loop = SimpleNamespace(context_window=200_000, system="", tools=[])
     parts = AgentService._plan_history(SimpleNamespace(_conn=conn), context, history, loop, "question 2")
     assert parts == [history[0], history[1], "SAVED-INPUT-1", history[2]]
+
+
+@pytest.mark.parametrize("brain", ["claude", "gemini"])
+async def test_a_cli_fold_restores_only_used_skills_newest_first_once(make_rig, tmp_path, monkeypatch, brain):
+    from raphael_core.agent.cli.discovery import CliBrains
+    from raphael_core.agent.cli.drivers import Event
+
+    model = f"cli:{brain}:deep"
+    brains = CliBrains(home=tmp_path, environ={}, commands={brain: ["synthetic"]})
+    monkeypatch.setattr(brains, "available", lambda *args, **kwargs: True)
+    brains._models[brain] = [{"id": model}]
+    rig = make_rig(cli_brains=brains)
+    await members_for(rig, tmp_path / "state", REVIEW, RELEASE + "\n" + "x" * 21_000 + "CUT-HERE",
+                      "---\nname: unused\ndescription: Unused\n---\nUNUSED-DOCUMENT")
+    rig.settings.set("agent_model", model)
+    calls = []
+
+    class Driver:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def run(self, **kwargs):
+            calls.append(kwargs)
+            yield Event("session", "session")
+            if brain == "claude" and len(calls) == 2:
+                yield Event("compacted")
+            yield Event("final", "Done.")
+
+        async def interrupt(self):
+            pass
+
+    monkeypatch.setattr("raphael_core.agent.cli.loop.Driver", Driver)
+    await typed(rig, "/code-review check this")
+    await typed(rig, "/release version two")
+    if brain == "gemini":
+        sessions = rig.service._cli_sessions
+        state = sessions.get_context(0, model, "session")
+        sessions.put_context(0, model, "session", {**state, "tokens": 180_000, "window": 200_000})
+    await typed(rig, "Continue the work.")
+    latest = calls[-1]["user"]
+    assert "Skills used earlier" in latest
+    assert latest.index("Tag the build") < latest.index("Read every changed line.")
+    assert "CUT-HERE" not in latest and "UNUSED-DOCUMENT" not in latest
+    assert latest.count("Read every changed line.") == 1
+    await typed(rig, "Any further work?")
+    assert "Skills used earlier" not in calls[-1]["user"]
+
+
+async def test_a_reset_keeps_the_recent_skill_that_fits_a_small_window(monkeypatch, tmp_path):
+    from raphael_core.agent.cli.drivers import Event
+
+    from .test_cli_recovery import recovery_rig
+
+    async def restore():
+        return [("recent", "REVIEW-THE-CHANGE"), ("older", "OLD-DOCUMENT " * 1_000)]
+
+    async def play(loop, attempt):
+        yield Event("session", "new-session")
+        yield Event("final", "Done.")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, brain="gemini", restore_skills=restore,
+                       resume_user="Continue.", turn_id=2)
+    sessions = rig.loop.sessions
+    sessions.put(5, rig.loop.model, "previous-session", 7)
+    sessions.put_context(5, rig.loop.model, "previous-session", {"turn": 1, "tokens": 4_000, "window": 4_000}, 7)
+    assert (await rig.loop.run()).final == "Done."
+    [call] = rig.calls
+    assert "REVIEW-THE-CHANGE" in call["user"] and "OLD-DOCUMENT" not in call["user"]
+
+
+async def test_codex_receives_used_skills_during_the_turn_it_compacts(monkeypatch, tmp_path):
+    import asyncio
+    from raphael_core.agent.cli.drivers import Event
+    from .test_cli_recovery import recovery_rig
+
+    delivered = asyncio.Event()
+    steers = []
+
+    async def steer(driver, text):
+        steers.append(text)
+        delivered.set()
+        return True
+
+    async def restore():
+        return [("review", "CHECK-EVERY-LINE")]
+
+    async def play(loop, attempt):
+        yield Event("session", "native")
+        yield Event("turn", "current")
+        yield Event("compacted")
+        await asyncio.wait_for(delivered.wait(), 1)
+        yield Event("final", "Done.")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, restore_skills=restore, resume_user="Continue.", turn_id=2)
+    monkeypatch.setattr("raphael_core.agent.cli.loop.Driver.steer", steer, raising=False)
+    assert (await rig.loop.run()).final == "Done."
+    assert len(steers) == 1 and "CHECK-EVERY-LINE" in steers[0]
+    assert not rig.loop.sessions.get_context(5, rig.loop.model, "native", 7).get("restore_skills")

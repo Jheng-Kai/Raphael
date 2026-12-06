@@ -41,8 +41,8 @@ async def test_shared_packages_reach_every_member_and_grants_are_individual(rig,
     [package] = (await rig.call("skills.library.list", {}))["packages"]
     await rig.call("skills.library.update", {"key": package["key"], "access": [member]})
     assert cap.read_skill(0, "writing") is None
-    assert cap.native_skills(0) == []
-    assert cap.native_skills(member)
+    assert cap.enabled_skill_summaries(0) == []
+    assert cap.enabled_skill_summaries(member)
     assert cap.read_skill(member, "writing")
     await rig.call("skills.library.update", {"key": package["key"], "access": "all"})
     assert cap.read_skill(0, "writing")
