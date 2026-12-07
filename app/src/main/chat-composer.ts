@@ -28,9 +28,9 @@ export function bindComposerPrediction(input: HTMLTextAreaElement) {
     text = "";
     field.setPrediction("");
   };
-  for (const event of ["beforeinput", "input", "paste", "composer-draft-restored"]) input.addEventListener(event, clear, true);
-  input.addEventListener("compositionstart", () => { composing = true; clear(); }, true);
-  input.addEventListener("compositionend", () => { composing = false; });
+  input.addEventListener("composer-draft-restored", clear, true);
+  input.addEventListener("compositionstart", () => { composing = true; field.setPrediction(""); }, true);
+  input.addEventListener("compositionend", () => { composing = false; field.setPrediction(text); });
   const empty = (): boolean => !composing && !input.disabled && !input.readOnly && input.value === "";
   input.addEventListener("keydown", event => {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || composing) return;
@@ -38,14 +38,13 @@ export function bindComposerPrediction(input: HTMLTextAreaElement) {
     if (event.key !== "Tab" || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || !text || !empty()) return;
     event.preventDefault();
     const accepted = text;
-    clear();
     const { view } = field;
     view.dispatch(view.state.tr.insertText(accepted).scrollIntoView());
   }, true);
   return {
     clear, empty,
     get revision() { return revision; },
-    show(words: string) { if (empty()) { text = words; field.setPrediction(words); } },
+    show(words: string) { text = words; if (!composing) field.setPrediction(words); },
   };
 }
 

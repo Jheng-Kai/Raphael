@@ -1422,10 +1422,14 @@ export function createAgent(app: AppContext, places?: {
     }, () => {});
   }
 
-  function canShowPrediction(): boolean {
+  function predictionAllowed(): boolean {
     return predictionEnabled && visible && !memberChat.hidden && !members.settings.isOpen() && !desktop.expanded()
       && !pagesHost.shown() && !peer && !composer.hidden && !listening && !hearing && !voiceRequested
-      && prediction.empty() && !files.length && !missingFiles.length && !composerQuote && !outgoing.some(belongs);
+      && !files.length && !missingFiles.length && !composerQuote && !outgoing.some(belongs);
+  }
+
+  function canShowPrediction(): boolean {
+    return predictionAllowed() && prediction.empty();
   }
 
   function predictAfterReply(read: ReadonlyMap<number, { revision: number }>): void {
@@ -1449,7 +1453,7 @@ export function createAgent(app: AppContext, places?: {
     const member = memberId();
     void api.core<{ text: string }>("agent.predict_next", { turn_id: latest.id }).then(result => {
       if (result?.text && requested === prediction.revision && member === memberId() && conversation === conversationId()
-          && canShowPrediction()) prediction.show(result.text);
+          && predictionAllowed()) prediction.show(result.text);
     }, () => {});
   }
 
