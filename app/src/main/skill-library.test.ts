@@ -343,7 +343,7 @@ test("the access menu still opens with a face on every row when the roster canno
   expect(menu.querySelector('[data-access="all"] .mlead > .room-avatar')?.getAttribute("data-faces")).toBe("3");
 });
 
-test("Raphael is the first character the access menu can give a package to", async () => {
+test("Raphael is the first character the access menu can give a package to, by the name the interface gives him", async () => {
   api.membersList.mockResolvedValue(roster);
   api.core.mockImplementation(async (method: string, params: Record<string, unknown>) =>
     method === "skills.library.list" ? { packages: packages(), members: [{ id: 0, name: "Raphael" }, ...members] }
@@ -355,7 +355,7 @@ test("Raphael is the first character the access menu can give a package to", asy
   press(root, '[data-skl="access"][data-key="pack:2"]');
   const menu = document.querySelector(".skl-access-menu")!;
   expect([...menu.querySelectorAll<HTMLElement>("[data-member]")].map(row => row.dataset.member)).toEqual(["0", "1", "2", "3"]);
-  expect(menu.querySelector('[data-member="0"] .mt')?.textContent).toBe("Raphael");
+  expect(menu.querySelector('[data-member="0"] .mt')?.textContent).toBe("拉斐爾");
   (menu.querySelector('[data-member="0"]') as HTMLElement).click();
   expect(api.core).toHaveBeenLastCalledWith("skills.library.update", { key: "pack:2", access: [1, 2, 0] });
 });
