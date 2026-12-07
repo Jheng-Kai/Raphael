@@ -1,4 +1,5 @@
-# Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
+# Adapted from milind-soni/OpenMausBot (Apache-2.0), with changes; see core/packaging/licenses/NOTICES.md.
+
 import hashlib
 import json
 import re

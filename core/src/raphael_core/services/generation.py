@@ -1,3 +1,5 @@
+# Adapted from NousResearch/hermes-agent (MIT); see core/packaging/licenses/NOTICES.md.
+
 import asyncio
 import base64
 import binascii

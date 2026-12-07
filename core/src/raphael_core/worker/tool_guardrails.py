@@ -1,3 +1,5 @@
+# Adapted from NousResearch/hermes-agent (MIT); see core/packaging/licenses/NOTICES.md.
+
 import hashlib
 import re
 from collections import deque

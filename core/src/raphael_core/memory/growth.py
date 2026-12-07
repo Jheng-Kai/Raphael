@@ -1,3 +1,5 @@
+# Adapted from NousResearch/hermes-agent (MIT); see core/packaging/licenses/NOTICES.md.
+
 import json
 from datetime import datetime
 

@@ -1,3 +1,5 @@
+# Adapted from NousResearch/hermes-agent (MIT); see core/packaging/licenses/NOTICES.md.
+
 import difflib
 import hashlib
 import json

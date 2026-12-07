@@ -107,8 +107,8 @@ alignment, the static fallback summary, the cooldown ladder and anti-thrash),
 reading a provider's limits from its error) and `agent/usage_anchor.py` (real usage plus an estimate
 of what came since). The result limit in `core/src/raphael_core/worker/guards.py` follows
 `tools/budget_config.py`. Its checkpoint template is rewritten for Raphael, and also draws on
-opencode (`packages/core/src/session/compaction.ts`, revision `bf544cd4`, MIT, Copyright (c) 2025
-opencode).
+opencode (https://github.com/anomalyco/opencode, `packages/core/src/session/compaction.ts`, revision
+`bf544cd4`, MIT, Copyright (c) 2025 opencode).
 
 MIT License
 
@@ -407,14 +407,16 @@ The marks are trademarks of their owners, who do not sponsor or endorse Raphael.
 
 ## Files that carry adapted code
 
-Each file below holds code adapted from the named project and changed for Raphael. The files themselves point here.
+Each file below holds code adapted from the named project and changed for Raphael, and names that project and its
+license in one line that points here.
 
-OpenMausBot (Apache-2.0):
+milind-soni/OpenMausBot (Apache-2.0):
 
 - `app/src/main/transcript-window.ts`
 - `core/src/raphael_core/agent/pages.py`
 - `core/src/raphael_core/computer/dataset_runtime.py`
 - `core/src/raphael_core/computer/datasets.py`
+- `core/src/raphael_core/computer/host_browser.py`
 - `core/src/raphael_core/computer/image/Dockerfile`
 - `core/src/raphael_core/computer/logins.py`
 - `core/src/raphael_core/computer/ssh_tunnel.py`
@@ -425,8 +427,9 @@ OpenMausBot (Apache-2.0):
 - `core/src/raphael_core/connectors/mcp.py`
 - `core/src/raphael_core/integrations/client.py`
 - `core/src/raphael_core/integrations/service.py`
+- `core/src/raphael_core/members/skill_github.py`
 
-OpenBot (MIT):
+CopilotKit/OpenBot (MIT):
 
 - `core/src/raphael_core/computer/teaching.py`
 
@@ -436,7 +439,7 @@ NousResearch/hermes-agent (MIT):
 - `core/src/raphael_core/agent/inbox.py`
 - `core/src/raphael_core/bots/homes.py`
 - `core/src/raphael_core/brain/providers/clients.py`
-- `core/src/raphael_core/brain/streams.py` (with opencode, MIT)
+- `core/src/raphael_core/brain/streams.py` (with anomalyco/opencode, MIT)
 - `core/src/raphael_core/computer/checkpoints.py`
 - `core/src/raphael_core/computer/local_patterns.py`
 - `core/src/raphael_core/failures.py`
@@ -451,7 +454,7 @@ NousResearch/hermes-agent (MIT):
 - `core/src/raphael_core/services/generation.py`
 - `core/src/raphael_core/services/generation_tools.py`
 - `core/src/raphael_core/services/web_backends.py`
-- `core/src/raphael_core/worker/context.py` (with opencode, MIT)
+- `core/src/raphael_core/worker/context.py` (with anomalyco/opencode, MIT)
 - `core/src/raphael_core/worker/guards.py`
 - `core/src/raphael_core/worker/owner_input.py`
 - `core/src/raphael_core/worker/repetition_guard.py`

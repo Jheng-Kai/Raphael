@@ -1,3 +1,5 @@
+# Adapted from NousResearch/hermes-agent (MIT); see core/packaging/licenses/NOTICES.md.
+
 DANGEROUS_PATTERNS = [
     ('\\brm\\s+(-[^\\s]*\\s+)*/', 'delete in root path'),
     ('\\brm\\s+-[^\\s]*r', 'recursive delete'),
