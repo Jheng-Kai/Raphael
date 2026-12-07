@@ -1247,7 +1247,7 @@ class AgentService:
             ask.text = _LOOK_AT_THIS[self._chat_language(ask)]
         self._last_language = ask.language
         self._yield_reactions((speaker.id, conversation_id))
-        if resumption is None and not ask.quick and not ask.attachments and ask.source in _OWNER_TEXT_SOURCES and self._close_waiting_question(ask):
+        if resumption is None and not ask.quick and ask.source in _OWNER_TEXT_SOURCES and self._close_waiting_question(ask):
             self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
         if ask.resume_turn_id is not None or resumption is None and (ask.place or not ask.quick and ask.source in (_OWNER_TEXT_SOURCES | {VOICE})):
