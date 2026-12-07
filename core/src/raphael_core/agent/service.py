@@ -1247,7 +1247,7 @@ class AgentService:
             ask.text = _LOOK_AT_THIS[self._chat_language(ask)]
         self._last_language = ask.language
         self._yield_reactions((speaker.id, conversation_id))
-        if resumption is None and not ask.quick and not ask.attachments and ask.source in _OWNER_TEXT_SOURCES and self._close_waiting_question(ask):
+        if resumption is None and not ask.quick and ask.source in _OWNER_TEXT_SOURCES and self._close_waiting_question(ask):
             self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
         if ask.resume_turn_id is not None or resumption is None and (ask.place or not ask.quick and ask.source in (_OWNER_TEXT_SOURCES | {VOICE})):
@@ -3451,13 +3451,13 @@ class AgentService:
         if screening.verdict == DENY:
             self._gate.record_unrun("cli_permission", outcome="denied")
             return ToolOutcome(False, "blocked")
+        bypassed = self._gate.full_permission and screening.verdict != ASK
         with command_scope(ask_context(ask)):
-            outside = self._gate.outside_work_folder("cli_permission", args)
-        bypassed = self._gate.full_permission and screening.verdict != ASK and not outside
-        if access != "read" and (bypassed or self._gate.waived(Action("cli_permission", args))):
+            waived = bypassed or self._gate.waived(Action("cli_permission", args))
+        if access != "read" and waived:
             self._gate.record_builtin("cli_permission", outcome="ok", approver="user")
             return ToolOutcome(True, None)
-        if self._gate.full_permission and (screening.verdict == ASK or outside) and (ask.source not in _AT_THIS_COMPUTER or ask.nested):
+        if self._gate.full_permission and screening.verdict == ASK and (ask.source not in _AT_THIS_COMPUTER or ask.nested):
             return ToolOutcome(False, "presence_required")
         operation = args.get("command") or args.get("tool_name") or (args.get("toolCall") or {}).get("title") or args.get("method", "CLI action")
         shown = {"operation": operation, "details": args}

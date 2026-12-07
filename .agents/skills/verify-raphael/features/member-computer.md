@@ -45,8 +45,8 @@ separate site sign-ins. Docker on another host uses its own volumes.
 R-FILE-06: a member writes in its work folder only, the project chosen in the composer
 alone, or with none chosen its own folder and the team folder. A file tool of the host
 computer, of the Docker computer (on a folder bound from the PC), of the owner's file
-tools, or a command that names a file elsewhere asks the owner's yes card in every mode,
-全部允許 included, and a no or no card to show writes nothing (R-AG-35); a command's own programs are
+tools, or a command that names a file elsewhere asks the owner's yes card in 自動, 手動
+and 計畫, and a no writes nothing; in 全部允許 it is made with no card (R-AG-35); a command's own programs are
 not read. A write into another remembered project, one that is not the member's chosen one, is refused in every
 mode and with or without a yes, asks no card (not in 手動 or 計畫 either, in a task or a CLI brain's command), and is not run when a command names such a file. Every project is
 mounted read-only in the Docker computer (R-COMP-PROJECT-01), so no command there writes a project; a file tool's

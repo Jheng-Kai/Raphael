@@ -124,15 +124,15 @@ async def test_with_no_project_chosen_every_remembered_project_is_refused_and_th
 
 
 @pytest.mark.parametrize("mode", MODES)
-async def test_a_place_that_is_no_project_is_asked_in_every_mode(place, mode):
+async def test_a_place_that_is_no_project_is_asked_and_in_allow_all_free_as_before(place, mode):
     choose(place)
     place.settings.set("action_mode", mode)
     gate = ToolGate(place.hub, conn=place.conn)
     target = args(place.elsewhere / "a.md")
     assert tier(place, place.elsewhere / "a.md") == Tier.T3 and place.hub.firm_for_call(WRITE, target)
-    assert gate.firm_confirmation(WRITE, target)
+    assert gate.firm_confirmation(WRITE, target) is (mode != "bypass")
     result = await gate.call_plugin(WRITE, target)
-    assert (result.ok, result.kind) == (False, "approval_required") and not (place.elsewhere / "a.md").exists()
+    assert (result.ok, result.kind) == ((True, None) if mode == "bypass" else (False, "approval_required"))
 
 
 async def test_a_link_inside_the_chosen_project_that_leads_into_an_unchosen_one_is_refused(place):
@@ -246,7 +246,7 @@ async def test_with_no_project_chosen_a_command_naming_a_project_file_is_refused
     assert place.host.execute.await_count == 1
 
 
-async def test_a_command_that_names_a_place_that_is_no_project_is_asked_in_every_mode(place):
+async def test_a_command_that_names_a_place_that_is_no_project_is_asked_as_before(place):
     choose(place)
     place.settings.set("local_commands_mode", "always")
     gate = ToolGate(place.hub, conn=place.conn)
@@ -254,7 +254,7 @@ async def test_a_command_that_names_a_place_that_is_no_project_is_asked_in_every
     assert place.hub.tier_for_call(EXEC, outside) == Tier.T3 and gate.firm_confirmation(EXEC, outside)
     assert (await gate.call_plugin(EXEC, outside)).kind == "approval_required"
     place.settings.set("action_mode", "bypass")
-    assert (await ToolGate(place.hub, conn=place.conn).call_plugin(EXEC, outside)).kind == "approval_required"
+    assert (await ToolGate(place.hub, conn=place.conn).call_plugin(EXEC, outside)).ok
 
 
 def test_the_files_a_command_names_in_an_unchosen_project_are_told_apart_from_the_rest(place):

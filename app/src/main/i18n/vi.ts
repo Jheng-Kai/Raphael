@@ -758,7 +758,7 @@ export const vi = {
   "chat.modeBypass": "Cho phép tất cả",
   "chat.modeBypassHint": "Không bao giờ dừng lại để hỏi, trừ các quy tắc an toàn “Hỏi tôi trước”",
   "chat.bypassConfirmTitle": "Bật Cho phép tất cả?",
-  "chat.bypassConfirmHint": "Thành viên sẽ không hỏi ý bạn trước bất kỳ thao tác nào, kể cả xóa và gửi tin nhắn. Thành viên chỉ hỏi trước khi ghi ra ngoài thư mục dự án và với những gì quy tắc an toàn của bạn đặt là “Hỏi tôi trước”. Điều này làm tăng nguy cơ mất hoặc rò rỉ dữ liệu.",
+  "chat.bypassConfirmHint": "Thành viên sẽ không hỏi ý bạn trước bất kỳ thao tác nào, kể cả xóa, gửi tin nhắn và ghi ra ngoài thư mục dự án, trừ những gì quy tắc an toàn của bạn đặt là “Hỏi tôi trước”. Điều này làm tăng nguy cơ mất hoặc rò rỉ dữ liệu.",
   "chat.bypassConfirmAction": "Cho phép tất cả",
   "desktop.start": "Khởi động máy tính",
   "desktop.screenOf": "Màn hình của {p0}",
