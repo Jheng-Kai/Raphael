@@ -44,7 +44,8 @@ from git (everything that differs from where the branch left `origin/main`, comm
    `textReaders` in `verify-checks.mjs`).
 3. The repository's rule tests, which read the whole tree: the product rules (RULES.md and its area files in
    `.agents/product/rules/`) and their named tests, the feature maps,
-   design tokens, focus rings, layout, UI rules, every locale and the history marks (`repo-clean`).
+   design tokens, focus rings, layout, UI rules, every locale, the history marks (`repo-clean`) and the public
+   text rules (`publish-check --tree`).
 4. For each changed core package, its test folder (`raphael_core/members/…` → `core/tests/members`), for a
    changed top-level module its test file, each changed core test file, and the core tests that read a changed
    file as text (the shell's method list feeds the boundary tests; `READ_BY_CORE_TESTS` in `verify-checks.mjs`), with
