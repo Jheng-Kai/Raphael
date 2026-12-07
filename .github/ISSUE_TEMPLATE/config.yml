@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Jheng-Kai/Raphael/security/advisories/new
+    about: Report vulnerabilities privately, never in a public issue. Read SECURITY.md for the scope first.
+  - name: Contributing guide
+    url: https://github.com/Jheng-Kai/Raphael/blob/main/CONTRIBUTING.md
+    about: Read this before opening a pull request.

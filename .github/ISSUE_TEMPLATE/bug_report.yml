@@ -1,0 +1,81 @@
+name: Bug report
+description: Something is broken, crashes or behaves incorrectly.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before you submit, search the [existing issues](https://github.com/Jheng-Kai/Raphael/issues) and confirm the bug on the [latest release](https://github.com/Jheng-Kai/Raphael/releases/latest).
+
+        Leave out keys, passwords and private messages. A vulnerability is reported privately, as SECURITY.md describes.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: What is broken, with the error text or a screenshot when there is one.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: The fewest steps that trigger it.
+      placeholder: |
+        1. Open ...
+        2. Send the message "..."
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: What should have happened instead.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Members and conversations
+        - Group chats
+        - A member's own computer
+        - Dictation
+        - Models and sign-in
+        - Routines and messaging (Telegram, Slack, Discord)
+        - Install and update
+        - Settings
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Raphael version
+      description: Shown in About.
+      placeholder: "2.21.1"
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11, macOS 15.2
+    validations:
+      required: true
+
+  - type: input
+    id: model
+    attributes:
+      label: Model source
+      description: When a member's reply or a tool is involved.
+      placeholder: ChatGPT sign-in, OpenRouter, Claude Code, Codex, Antigravity
