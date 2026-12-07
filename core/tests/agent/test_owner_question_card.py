@@ -166,6 +166,22 @@ async def test_typed_words_a_card_cannot_take_close_it_and_are_an_ordinary_messa
     assert turn["id"] in [item["id"] for item in await agent.turns()]
 
 
+async def test_a_message_with_a_file_closes_the_waiting_card_and_is_an_ordinary_message(wired, client):
+    agent, background = wired
+    _, question = await ask_card(agent, client, **FULL)
+    client.chats = [chat("The file says hello.")]
+    background.client.replies = [report("Left the question for later.")]
+    said = await agent.call("agent.ask", {"session_id": "with-file", "text": "Read this first", "ui_language": "en", "source": "app",
+                                          "attachments": [{"name": "sample.txt", "mime": "text/plain", "data": "U2FtcGxlLg=="}]})
+    assert said["status"] == "queued"
+    told = await finish(background, question)
+    saved = background.service.owner_questions.get(question["id"])
+    assert saved["state"] == "cancelled" and saved["result"] == closed_by_message("Read this first")
+    assert "unanswered" in told["content"] and "Read this first" in told["content"]
+    await until(lambda: settled(agent, said["turn_id"]))
+    assert any(item["question"] == "Read this first" and "The file says hello." in item["text"] for item in await agent.turns())
+
+
 async def test_the_answered_card_is_not_answered_again_and_a_new_question_can_be_open(wired, client):
     agent, background = wired
     _, question = await ask_card(agent, client, options=["Mail", "Notes"])
