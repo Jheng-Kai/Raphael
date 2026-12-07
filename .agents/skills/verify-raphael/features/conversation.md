@@ -3279,9 +3279,9 @@ has ended (R-QUEUE-14).
 R-QUEUE-14, one writer per conversation: `BackgroundService.busy(member, conversation)` is true while a task started
 from a turn of that private conversation is queued or running in the store, still has a run or a carrier
 (`_runs`, `_active`), or waits on a permission card (`_paused` with no answer yet). A task waiting on a colleague
-(`pause_for_children`) or on the owner's answer to its question does not hold it. A typed message closes such a
-question (`_close_waiting_question`), the task goes on and holds the conversation again, and the message waits for it
-(core/tests/agent/test_owner_question_card.py::test_an_ordinary_message_closes_the_waiting_card_and_the_member_is_told). While it is true, `AgentService.ask` queues a quick or voice question at this
+(`pause_for_children`) or on the owner's answer to its question does not hold it. Words typed then are the
+question's answer (`_close_waiting_question`): the task goes on and holds the conversation again, with no turn of their own
+(core/tests/agent/test_owner_question_card.py::test_words_typed_while_a_question_waits_are_its_answer_and_make_no_second_turn). While it is true, `AgentService.ask` queues a quick or voice question at this
 computer that would otherwise run beside the work, a declined steer or a file leaves its row queued, and `_claim`
 starts nothing. `BackgroundService.conversation_free`, set to `_start_drain`, is called when a task leaves the
 queued and running states (`_changed`) and again when its carrier has ended (`_over`), so the queue starts by itself
