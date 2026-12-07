@@ -877,7 +877,8 @@ class MembersService:
 
     async def _packages_list(self, params):
         self._package_fields(params, ())
-        return {"packages": await self.packages.list_async(), "members": [{"id": m.id, "name": m.name} for m in self.store.members()]}
+        return {"packages": await self.packages.list_async(),
+                "members": [{"id": 0, "name": "Raphael"}, *({"id": m.id, "name": m.name} for m in self.store.members())]}
 
     async def _packages_import(self, params):
         params = dict(params) if isinstance(params, dict) else params

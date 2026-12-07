@@ -65,6 +65,7 @@
 .cmp-input :is(td, th)[align="right"] { text-align: end; }
 
 .cmp-input .mention-slot { position: relative; display: inline-block; width: 0; height: 1lh; vertical-align: top; }
+.cmp-input .mention-slot > .mention-ico { translate: -5px 0; }
 .cmp-input .mention-at { -webkit-text-fill-color: transparent; }
 
 .cmp-fmt { position: fixed; z-index: 130; top: 0; left: 0; display: flex; box-sizing: border-box; max-width: calc(100vw - 16px); padding: var(--sp-1); border-radius: var(--r-md); border: 1px solid var(--float-edge); background: var(--float); box-shadow: var(--pop); }

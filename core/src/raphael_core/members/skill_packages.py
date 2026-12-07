@@ -83,7 +83,7 @@ class SkillPackages:
             return
         if not isinstance(access, list) or any(type(i) is not int for i in access) or len(set(access)) != len(access):
             raise MemberError("access", "access must be all or distinct member ids")
-        if set(access) - {m.id for m in self.cap.members.members()}:
+        if set(access) - {0} - {m.id for m in self.cap.members.members()}:
             raise MemberError("access", "access contains an unknown member")
 
     def row(self, key):
@@ -330,10 +330,9 @@ class SkillPackages:
             with self.conn:
                 if member == SHARED and key is None:
                     key = "pack:" + uuid.uuid4().hex
-                    default = "all" if single else []
                     self.conn.execute("INSERT INTO skill_packages(key,name,source,origin,access) VALUES (?,?,?,?,?)",
                                       (key, name or (prepared[0][0].rsplit(":", 1)[-1] if single else label), source, origin,
-                                       json.dumps(default if access is None else access)))
+                                       json.dumps("all" if access is None else access)))
                 for index, (stored, fields, skill_source, _, _) in enumerate(prepared):
                     existing = old.pop(stored.casefold(), None)
                     if local and old:

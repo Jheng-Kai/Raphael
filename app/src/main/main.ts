@@ -127,7 +127,10 @@ function mountWindowChrome(): void {
   }
   try {
     const webview = getCurrentWebview(), frame = getCurrentWindow();
-    installWindowZoom(window, (factor) => webview.setZoom(factor), {
+    installWindowZoom(window, (factor) => {
+      if (IS_MAC) document.documentElement.style.setProperty("--frame-zoom", String(factor));
+      return webview.setZoom(factor);
+    }, {
       read: () => frame.scaleFactor(),
       watch: (listener) => frame.onScaleChanged(({ payload }) => listener(payload.scaleFactor)),
     });

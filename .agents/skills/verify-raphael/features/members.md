@@ -105,7 +105,7 @@ enters it through the account menu) unless its fixture says `start: "app"`.
 npm run look -- raphael-entry raphael-space chief-space raphael-route-back no-slimes no-chief --theme both --width 1120,720,1920x1080
 ```
 
-The core keeps the same line (R-RAPHAEL-01, R-RAPHAEL-02, R-CHIEF-02; offline tests `core/tests/members/test_raphael_apart.py` and `test_primary.py`): `members.list` flags member 0, lists slimes from id 1,
+The core keeps the same line (R-RAPHAEL-01, R-RAPHAEL-02, R-RAPHAEL-08, R-CHIEF-02; offline tests `core/tests/members/test_raphael_apart.py` and `test_primary.py`): `members.list` flags member 0, lists slimes from id 1,
 and sends `team_context.primary_id` null with no slime; `members.update` (only personality, instructions, tools, notify, draft, cover),
 `members.delete`, `members.set_primary` and `members.set_avatar` refuse id 0 with kind `raphael`. An install from before is upgraded by schema
 101 (R-RAPHAEL-03; `core/tests/brain/test_raphael_split_migration.py`, `core/tests/members/test_raphael_files.py`): the member 0 the owner

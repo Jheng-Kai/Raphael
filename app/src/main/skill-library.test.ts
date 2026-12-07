@@ -343,6 +343,23 @@ test("the access menu still opens with a face on every row when the roster canno
   expect(menu.querySelector('[data-access="all"] .mlead > .room-avatar')?.getAttribute("data-faces")).toBe("3");
 });
 
+test("Raphael is the first character the access menu can give a package to", async () => {
+  api.membersList.mockResolvedValue(roster);
+  api.core.mockImplementation(async (method: string, params: Record<string, unknown>) =>
+    method === "skills.library.list" ? { packages: packages(), members: [{ id: 0, name: "Raphael" }, ...members] }
+      : method === "skills.library.update" ? { package: { ...packages()[1], ...params } } : {});
+  const root = document.createElement("div");
+  document.body.append(root);
+  const library = createSkillLibrary(root, () => { root.innerHTML = skillLibraryHTML(library.view()); });
+  await library.load();
+  press(root, '[data-skl="access"][data-key="pack:2"]');
+  const menu = document.querySelector(".skl-access-menu")!;
+  expect([...menu.querySelectorAll<HTMLElement>("[data-member]")].map(row => row.dataset.member)).toEqual(["0", "1", "2", "3"]);
+  expect(menu.querySelector('[data-member="0"] .mt')?.textContent).toBe("Raphael");
+  (menu.querySelector('[data-member="0"]') as HTMLElement).click();
+  expect(api.core).toHaveBeenLastCalledWith("skills.library.update", { key: "pack:2", access: [1, 2, 0] });
+});
+
 const made: LibraryPackage = { key: "pack:9", name: "簡報工具", kind: "pack", source: "owner/slides", description: "", version: "", enabled: true, access: [], updatable: true,
   skills: [skill(7, "簡報大綱"), skill(8, "講稿")] };
 async function setupBox(extra: (method: string, params: Record<string, unknown>) => unknown = () => undefined) {

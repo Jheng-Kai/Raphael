@@ -126,16 +126,16 @@ async def test_a_plugin_with_taken_skill_names_imports_the_rest_and_names_each_h
         await rig.call("skills.library.import", {"plugin": True, "source": "local:" + str(third)})
     assert len((await rig.call("skills.library.list", {}))["packages"]) == 2
 
-async def test_a_package_that_loses_skills_to_taken_names_stays_closed_like_a_package(rig):
+async def test_a_package_that_loses_skills_to_taken_names_is_for_everyone_like_any_new_package(rig):
     single = (await rig.call("skills.library.import", {"text": document("tdd")}))["package"]
     assert single["access"] == "all"
     made = await rig.call("skills.library.import", pack("tdd", "lint", name="more.zip"))
     assert made["skipped"] == [{"name": "tdd", "held_by": "tdd"}]
     assert [s["name"] for s in made["package"]["skills"]] == ["lint"]
-    assert made["package"]["access"] == []
-    assert (await packages(rig))["more.zip"]["access"] == []
-    named = await rig.call("skills.library.import", {**pack("tdd", "plan", name="named.zip"), "access": "all"})
-    assert named["package"]["access"] == "all"
+    assert made["package"]["access"] == "all"
+    assert (await packages(rig))["more.zip"]["access"] == "all"
+    named = await rig.call("skills.library.import", {**pack("tdd", "plan", name="named.zip"), "access": [0]})
+    assert named["package"]["access"] == [0]
 
 
 def holder(tmp_path, market, name="desk"):
@@ -152,15 +152,15 @@ def plugin_at(cap, tmp_path, market, files, name="desk"):
     return "local:" + str(folder)
 
 
-async def test_a_plugin_that_loses_skills_to_taken_names_stays_closed_like_a_package(rig, tmp_path):
+async def test_a_plugin_that_loses_skills_to_taken_names_is_for_everyone_like_any_new_package(rig, tmp_path):
     cap = rig.service.capabilities
     first = (await rig.call("skills.library.import", {"plugin": True, "source": "local:" + str(desk(cap, tmp_path, "one"))}))["package"]
-    assert first["access"] == []
+    assert first["access"] == "all"
     second = desk(cap, tmp_path, "two", extra=("extra",))
     made = await rig.call("skills.library.import", {"plugin": True, "source": "local:" + str(second)})
     assert len(made["skipped"]) == 2
     assert [s["name"] for s in made["package"]["skills"]] == ["extra"]
-    assert made["package"]["access"] == []
+    assert made["package"]["access"] == "all"
     solo = plugin_at(cap, tmp_path, "solo", {"skills/only/SKILL.md": document("only")}, name="solo")
     assert (await rig.call("skills.library.import", {"plugin": True, "source": solo}))["package"]["access"] == "all"
 
@@ -205,7 +205,7 @@ async def test_a_skipped_skill_does_not_take_the_files_of_the_skill_nested_in_it
     root = cap.plugin_root(int(made["package"]["key"][4:]))
     assert not (root / "skills/outer/SKILL.md").exists() and not (root / "skills/outer/notes.md").exists()
     assert (root / "skills/outer/inner/SKILL.md").is_file() and (root / "skills/outer/inner/data.txt").read_text() == "inner data"
-    assert made["package"]["access"] == []
+    assert made["package"]["access"] == "all"
 
 
 MIXED_CASE = {".claude-plugin/plugin.json": json.dumps({"name": "desk", "version": "1.0.0"}),

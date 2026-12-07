@@ -248,8 +248,10 @@ async def _run_task(
     )
     messages = conversation
     guardrails = guardrails or ToolGuardrails()
-    from .computer_verification import STOPPED, ComputerVerification
-    computer_check = ComputerVerification()
+    from .computer_verification import NOTE, PREVIOUS_NOTE, ComputerVerification
+    sent_notes = sum(is_harness_user_message(message) and message.get("content") in (PREVIOUS_NOTE, NOTE)
+                     for message in messages)
+    computer_check = ComputerVerification(nudges=sent_notes)
     computer_check.restore(messages)
     corrective = sum(is_harness_user_message(message) and str(message.get("content")).startswith(CORRECTIVE_NOTE)
                      for message in messages)
@@ -348,8 +350,6 @@ async def _run_task(
                     continue
                 said = "".join([*pieces, turn.content])
                 if check := computer_check.finishing():
-                    if check == "stop":
-                        return Outcome("stopped", said, STOPPED, None, model_calls, tool_calls)
                     messages.append(harness_message(check))
                     continue
                 if tools and nudged < MAX_NUDGES and stalled(said):
@@ -588,10 +588,10 @@ def is_harness_user_message(message):
 
 
 def _saved_note(content):
-    from .computer_verification import NOTE
+    from .computer_verification import NOTE, PREVIOUS_NOTE
 
     return isinstance(content, str) and (
-        content in (CONTINUE_NOW, CONTINUE_TEXT, LOOPED, NOTE, OMITTED_SCREENSHOT, WRAP_UP, FINAL_REPORT)
+        content in (CONTINUE_NOW, CONTINUE_TEXT, LOOPED, PREVIOUS_NOTE, NOTE, OMITTED_SCREENSHOT, WRAP_UP, FINAL_REPORT)
         or content.startswith(_SAVED_NOTE_PREFIXES)
     )
 

@@ -75,7 +75,7 @@ async def test_the_library_accepts_documents_and_packaged_skills(rig, layout):
         args = upload("notes.tgz" if layout == "tgz" else "notes.zip", archive(entries, layout == "tgz"))
     package = (await rig.call("skills.library.import", args))["package"]
     assert not package["updatable"]
-    assert package["access"] == ([] if layout == "multiple" else "all")
+    assert package["access"] == "all"
     assert package["kind"] == ("pack" if layout == "multiple" else "single")
     if layout != "multiple":
         assert text in rig.service.skill_read(0, "read-notes")
@@ -115,12 +115,12 @@ async def test_invalid_packages_leave_the_library_and_files_untouched(rig, monke
     assert not (rig.service.capabilities.homes.home(-1) / "skills").exists()
 
 
-async def test_a_repository_import_is_one_package_with_no_members_until_granted(rig, monkeypatch):
+async def test_a_repository_import_is_one_package_for_everyone_until_narrowed(rig, monkeypatch):
     async def download(source, **_):
         return [(source + "/" + slug, {"SKILL.md": document(slug).encode()}) for slug in ("read-notes", "write-notes")]
     monkeypatch.setattr("raphael_core.members.service.download_skills", download)
     package = (await rig.call("skills.library.import", {"source": "owner/notes"}))["package"]
-    assert (package["kind"], package["name"], package["source"], package["access"]) == ("pack", "notes", "owner/notes", [])
+    assert (package["kind"], package["name"], package["source"], package["access"]) == ("pack", "notes", "owner/notes", "all")
     assert package["updatable"] and len(package["skills"]) == 2
     assert (await rig.call("skills.library.list", {}))["packages"] == [package]
     with pytest.raises(RpcError, match="read-notes") as error:

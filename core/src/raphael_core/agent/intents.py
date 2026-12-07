@@ -51,8 +51,8 @@ def instruction(intent):
                 "(front matter with a lower-case name and a description of when to use it, then the steps in the material's own words, "
                 "never invented) and only the files its steps need. (4) Import that folder with the member_manage tool's action "
                 "member_library_import (find_tools finds it), source = the folder's full path; the owner's approval card asks first, and a name already taken is "
-                "said with who holds it, then ask for another. (5) End in one sentence: the skill's name, that it is in Team skills (in "
-                "Settings) for the whole team, and that who may use it can be changed there. If nothing in the material can become "
+                "said with who holds it, then ask for another. (5) End in one sentence: the skill's name, who may use it, and that this "
+                "can be changed in Team skills (in Settings). If nothing in the material can become "
                 "a skill, say why in one sentence and stop.</panel_intent_step>")
     if intent == "share-template":
         return ("\n\n<panel_intent_step>The owner pressed Share on your panel. Call share_template now with a short description "

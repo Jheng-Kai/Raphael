@@ -1268,6 +1268,10 @@ export function installMock(fixture, config = {}, target = window) {
     order.splice(Math.min(place, order.length), 0, item);
     order.forEach((other, index) => { other.position = index; });
   };
+  if (variant.mentionCustomServer && !data.servers.some(server => server.name === "Onyx")) {
+    data.servers.push({ id: "onyx01", name: "Onyx", transport: "http", url: "https://knowledge.example/mcp", enabled: true, status: "ok", error: null, catalog_id: "",
+      tools: [{ name: "search", enabled: true, description: "Search the knowledge base" }] });
+  }
   const inventory = () => {
     if (variant.inventoryUnreadable) return { state: "unknown", count: null, apps: [] };
     if (variant.mentionMany) return { state: "complete", count: data.mentionServices.filter(app => app.connected).length, apps: data.mentionServices };

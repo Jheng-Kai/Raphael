@@ -16,7 +16,6 @@ from ..background.run import estimate_cost, summary_reply
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
 from ..worker.makeup import prompt_parts
 from ..worker.loop import ESCALATION, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, assistant_message, run_task, tool_escalation
-from ..worker.computer_verification import STOPPED as UNCHECKED_STOP, UNCHECKED
 from ..worker.owner_input import harness_message
 from ..worker.tool_guardrails import ToolGuardrails
 from .answers import MESSAGE_RULES, Reply, loose_reply, parse_reply, public_reply
@@ -397,14 +396,6 @@ class NarratedLoop:
         if outcome.kind == ESCALATION:
             words = phrase(self.language, "tool_loop_asker" if self.to_asker else "tool_loop", step=outcome.final)
             return parse_reply(words, self.language, plain=True, long=True)
-        if outcome.kind == UNCHECKED_STOP:
-            if outcome.final.strip() and self.publish_reply is not None:
-                try:
-                    self.publish_reply(parse_reply(outcome.final, self.language, plain=self.plain, long=True))
-                except AgentFailure:
-                    pass
-            self.failure = UNCHECKED
-            return parse_reply(phrase(self.language, UNCHECKED), self.language, plain=True, long=True)
         if outcome.status != "done":
             self._keep_cut()
             if self.last_failure is not None and outcome.kind == "failed":
