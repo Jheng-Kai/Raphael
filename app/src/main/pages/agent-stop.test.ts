@@ -68,15 +68,41 @@ test("a finished private turn suggests words once and only Tab loads them withou
   expect(key("Tab").defaultPrevented).toBe(false);
 });
 
-test.each(["typing", "paste", "Escape", "dictation", "navigation", "new turn"])("a late next-message prediction is discarded after %s", async cause => {
+test.each(["typed", "pasted", "accepted"])("a suggestion hides while words are %s and comes back once the field is empty, until a message is sent", async how => {
+  let resolve!: (result: { text: string }) => void;
+  mockPrediction(new Promise(done => { resolve = done; }));
+  api.agentAskText.mockReturnValue(new Promise(() => {}));
+  mount(); await flush();
+  await finishPredictionTurn();
+  const input = $<HTMLTextAreaElement>(".cmp-input");
+  if (how === "accepted") { resolve({ text: "Draft the first section" }); await flush(); key("Tab"); }
+  else {
+    input.value = "One more";
+    input.dispatchEvent(new Event(how === "typed" ? "input" : "paste", { bubbles: true }));
+    resolve({ text: "Draft the first section" }); await flush();
+  }
+  expect(input.value).not.toBe("");
+  expect(prediction()).toBeFalsy();
+  input.value = "";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await flush();
+  expect(prediction()).toBe("Draft the first section");
+  input.value = "One more thing";
+  $(".composer").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  await flush();
+  expect(api.agentAskText).toHaveBeenCalled();
+  input.value = "";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await flush();
+  expect(prediction()).toBeFalsy();
+});
+
+test.each(["Escape", "dictation", "navigation", "new turn"])("a late next-message prediction is discarded after %s", async cause => {
   let resolve!: (result: { text: string }) => void;
   mockPrediction(new Promise(done => { resolve = done; }));
   mount(); await flush();
   await finishPredictionTurn();
   expect(predictionCalls()).toHaveLength(1);
-  const input = $<HTMLTextAreaElement>(".cmp-input");
-  if (cause === "typing") input.dispatchEvent(new Event("input", { bubbles: true }));
-  if (cause === "paste") input.dispatchEvent(new Event("paste", { bubbles: true }));
   if (cause === "Escape") key("Escape");
   if (cause === "dictation") emit({ type: "Dictation", phase: "listening", agent: true, member_id: 0 });
   if (cause === "navigation") await choose(3, 31);
