@@ -1438,7 +1438,7 @@ test.each([1, 2])("the stream has a layout box before connecting at device pixel
     expect(waiting.display).toBe("block");
     expect(waiting.visibility).toBe("hidden");
     expect(waiting.position).toBe("absolute");
-    expect([waiting.width, waiting.height]).toEqual(["100%", "100%"]);
+    expect([waiting.width, waiting.height]).toEqual(["calc(100% * 1)", "calc(100% * 1)"]);
     message("connected");
     expect(stream.hidden).toBe(false);
     expect(getComputedStyle(stream).visibility).not.toBe("hidden");
@@ -1456,6 +1456,23 @@ test("a seat's frame draws its line inside and takes no room, so the 1280:900 pi
   expect(screen).toContain("box-shadow: inset 0 0 0 1px var(--line)");
   expect(css("card.css")).toMatch(/\.card-computer-screen \{[^}]*box-shadow: inset 0 0 0 1px var\(--edge\)/);
   expect(css("card.css")).not.toMatch(/\.card-computer-screen \{[^}]*border: 1px/);
+});
+
+test("every frame of a computer's screen keeps the light scheme of its page and grows by the Mac's page zoom", () => {
+  const css = (name: string): string => readFileSync(resolve(__dirname, name), "utf8");
+  const rules = [
+    /\.desktop-screen iframe, \[data-card-desktop-screen\] iframe, \[data-card-screen\] iframe \{([^}]*)\}/.exec(css("desktop-viewer.css"))![1]!,
+    /\.card-computer-screen iframe \{([^}]*)\}/.exec(css("card.css"))![1]!,
+  ];
+  for (const rule of rules) {
+    expect(rule).toContain("width: calc(100% * var(--frame-zoom, 1))");
+    expect(rule).toContain("height: calc(100% * var(--frame-zoom, 1))");
+    expect(rule).toContain("color-scheme: normal");
+  }
+  expect(css("card.css")).toContain(".card-computer-screen > iframe { height: calc(100% * var(--frame-zoom, 1)); }");
+  expect(css("desktop-viewer.css")).toMatch(/\.desktop-screen \{[^}]*overflow: clip/);
+  expect(css("card.css")).toMatch(/\.card-computer-screen \{[^}]*overflow: clip/);
+  expect(readFileSync(resolve(__dirname, "main.ts"), "utf8")).toContain('if (IS_MAC) document.documentElement.style.setProperty("--frame-zoom", String(factor));');
 });
 
 test('switching members keeps the same live session and owner control on return', async () => {
