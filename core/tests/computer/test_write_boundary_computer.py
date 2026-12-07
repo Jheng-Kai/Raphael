@@ -7,7 +7,7 @@ import pytest
 from raphael_core import work_area
 from raphael_core.brain.settings import SettingsStore
 from raphael_core.agent.gate import ToolGate
-from raphael_core.agent.policy import Action, NotApproved, Tier
+from raphael_core.agent.policy import Action, Tier
 from raphael_core.computer import files_guest
 from raphael_core.computer.host_computer import HostComputerTools
 from raphael_core.computer.vm import GUEST, SHARED, LocalVm
@@ -108,8 +108,8 @@ async def test_the_card_of_a_computers_write_names_where_it_lands(computer):
     assert hub.landing(key_of(hub, "read_file"), {"path": "a.txt"}, 0) is None
 
 
-@pytest.mark.parametrize("mode", ["direct", "ask", "plan", "bypass"])
-async def test_a_write_onto_the_pc_outside_the_work_folder_is_asked_by_the_door_in_every_mode(computer, conn, mode):
+@pytest.mark.parametrize("mode", ["direct", "ask", "plan"])
+async def test_a_write_onto_the_pc_outside_the_work_folder_is_asked_by_the_door_in_every_mode_but_allow_all(computer, conn, mode):
     hub, runtime, settings, project, guest = computer
     settings.set("member_work_folder", {"0": str(project)})
     settings.set("action_mode", mode)
@@ -122,23 +122,25 @@ async def test_a_write_onto_the_pc_outside_the_work_folder_is_asked_by_the_door_
     assert not refused.ok and not (runtime.folders[GUEST] / "a.txt").exists()
 
 
-async def test_allow_all_writes_in_the_work_folder_with_no_card_and_asks_for_the_pc_outside_it(computer, conn):
+async def test_allow_all_writes_onto_the_pc_outside_the_work_folder_with_no_card(computer, conn):
     hub, runtime, settings, project, guest = computer
     settings.set("member_work_folder", {"0": str(project)})
     settings.set("action_mode", "bypass")
     gate = ToolGate(hub, conn=conn)
     key = key_of(hub, "write_file")
     outside, inside = {"path": f"{GUEST}/a.txt", "content": "x"}, {"path": "b.txt", "content": "y"}
-    assert gate.needs_confirmation(key, outside) and gate.firm_confirmation(key, outside)
-    assert not gate.needs_confirmation(key, inside) and not gate.firm_confirmation(key, inside)
+    assert not gate.needs_confirmation(key, outside) and not gate.firm_confirmation(key, outside)
     with vm_scope(("turn", 0, 1), turn_id=7):
-        refused = await gate.call_plugin(key, outside)
+        made = await gate.call_plugin(key, outside)
         near = await gate.call_plugin(key, inside)
-    assert not refused.ok and not (runtime.folders[GUEST] / "a.txt").exists()
+    assert made.ok and (runtime.folders[GUEST] / "a.txt").read_text() == "x"
     assert near.ok and (project / "b.txt").read_text() == "y"
+    requests = [json.loads(kwargs["input"]) for args, kwargs in runtime.calls if kwargs.get("input")]
+    held = [request for request in requests if request["action"] == "write"]
+    assert held and all("allowed" not in request for request in held)
 
 
-async def test_every_mode_asks_for_the_host_computers_outside_writes(tmp_path, conn):
+async def test_allow_all_asks_nothing_of_the_host_computers_outside_writes(tmp_path, conn):
     settings = SettingsStore(conn)
     project = tmp_path / "project"
     project.mkdir()
@@ -151,11 +153,12 @@ async def test_every_mode_asks_for_the_host_computers_outside_writes(tmp_path, c
     outside = {"path": str(tmp_path / "other.txt"), "content": "x"}
     gate = ToolGate(hub, conn=conn)
     with vm_scope(("turn", 1, 2), turn_id=1):
-        for mode in ("direct", "ask", "plan", "bypass"):
+        for mode in ("direct", "ask", "plan"):
             settings.set("action_mode", mode)
             assert gate.needs_confirmation(key, outside) and gate.firm_confirmation(key, outside), mode
-            with pytest.raises(NotApproved):
-                gate._door(Action(key, outside), None)
+        settings.set("action_mode", "bypass")
+        assert not gate.needs_confirmation(key, outside) and not gate.firm_confirmation(key, outside)
+        assert gate._door(Action(key, outside), None) == "user"
 
 
 def test_the_helper_holds_an_unasked_write_to_the_work_folder_even_through_a_link_made_in_the_computer(tmp_path):

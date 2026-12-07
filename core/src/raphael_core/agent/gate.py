@@ -86,9 +86,7 @@ class ToolGate:
             for op in operations
         ):
             return True
-        if self.outside_work_folder(name, arguments):
-            return True
-        return not self.full_permission and self.destructive_change(name, arguments)
+        return not self.full_permission and (self.outside_work_folder(name, arguments) or self.destructive_change(name, arguments))
 
     def refused_for_call(self, name, arguments) -> str | None:
         refuse = getattr(self._plugins, "refused_for_call", None)

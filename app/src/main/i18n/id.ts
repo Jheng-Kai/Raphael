@@ -758,7 +758,7 @@ export const id = {
   "chat.modeBypass": "Izinkan semua",
   "chat.modeBypassHint": "Tidak pernah berhenti untuk bertanya, kecuali untuk aturan keamanan “Tanya saya dulu”",
   "chat.bypassConfirmTitle": "Aktifkan Izinkan semua?",
-  "chat.bypassConfirmHint": "Anggota tidak akan meminta persetujuan Anda sebelum tindakan apa pun, termasuk menghapus dan mengirim pesan. Anggota hanya bertanya sebelum menulis di luar folder proyek dan untuk yang diatur aturan keamanan Anda ke “Tanya saya dulu”. Ini meningkatkan risiko data hilang atau bocor.",
+  "chat.bypassConfirmHint": "Anggota tidak akan meminta persetujuan Anda sebelum tindakan apa pun, termasuk menghapus, mengirim pesan, dan menulis di luar folder proyek, kecuali yang diatur aturan keamanan Anda ke “Tanya saya dulu”. Ini meningkatkan risiko data hilang atau bocor.",
   "chat.bypassConfirmAction": "Izinkan semua",
   "desktop.start": "Mulai komputer",
   "desktop.screenOf": "Layar {p0}",

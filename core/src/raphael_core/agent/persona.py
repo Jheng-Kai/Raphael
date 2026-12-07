@@ -866,8 +866,8 @@ PLAN_MODE = (
     "of what you would do, and stop there. Carry it out only after the owner has said yes to it in this conversation.\n</plan_mode>"
 )
 FULL_PERMISSION = (
-    "\n<full_permission>\nThe owner chose 全部允許: nothing asks them for permission, deletions included, whatever a tool's "
-    "note says about waiting for approval. Only a write outside your work folder, their own Ask-first safety rules, reading "
+    "\n<full_permission>\nThe owner chose 全部允許: nothing asks them for permission, deletions and writes outside your work "
+    "folder included, whatever a tool's note says about waiting for approval. Only their own Ask-first safety rules, reading "
     "Raphael's own data and what only they can give (a sign-in, a secret, a payment) still need them. A waiting card is not "
     "success. Do the whole job and come back "
     "with what came of it. Do not stop for confirmations or progress. Mail that is meant to go out, send rather than "

@@ -758,7 +758,7 @@ export const es = {
   "chat.modeBypass": "Permitir todo",
   "chat.modeBypassHint": "Nunca se detiene a preguntar, salvo por las reglas de seguridad con «Preguntarme primero»",
   "chat.bypassConfirmTitle": "¿Activar Permitir todo?",
-  "chat.bypassConfirmHint": "Los miembros no te pedirán aprobación antes de ninguna acción, incluido borrar y enviar mensajes. Solo te preguntarán antes de escribir fuera de la carpeta del proyecto y por lo que tus reglas de seguridad marquen como «Preguntarme primero». Esto aumenta el riesgo de pérdida o filtración de datos.",
+  "chat.bypassConfirmHint": "Los miembros no te pedirán aprobación antes de ninguna acción, incluido borrar, enviar mensajes y escribir fuera de la carpeta del proyecto, salvo lo que tus reglas de seguridad marquen como «Preguntarme primero». Esto aumenta el riesgo de pérdida o filtración de datos.",
   "chat.bypassConfirmAction": "Permitir todo",
   "desktop.start": "Iniciar ordenador",
   "desktop.screenOf": "Pantalla de {p0}",
