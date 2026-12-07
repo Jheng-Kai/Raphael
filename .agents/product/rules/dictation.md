@@ -31,7 +31,7 @@ With a headset's mute switch on, the owner talked for a long time and only learn
 | R-DICT-MUTE-01 | | When a recording's first second stays at digital silence (below `MUTED_PEAK`, far under a real microphone's noise floor), the core says `dictation.sound` with `heard` false while the recording goes on, and the emblem shows 《告。未收到聲音。麥克風可能已靜音。》 beside it at once; the first sound after it says `heard` true and the line goes. A quiet room is never taken for a muted microphone. | pytest | hard | core/tests/device/test_dictation.py::test_a_muted_microphone_is_said_a_second_in_while_the_recording_goes_on; core/tests/device/test_dictation.py::test_sound_after_a_muted_start_is_said_once_when_it_arrives; core/tests/device/test_dictation.py::test_a_quiet_room_is_never_taken_for_a_muted_microphone |
 ## Shortcuts are read in their lists and changed in one dialog
 
-Settings › 聽寫 had a pencil on most shortcut rows but none on 貼上上一次, which could not be changed, and the 聽寫 overview's card had a pencil of its own; the owner wanted one way to edit them. The first dialog then put each shortcut's keys in a framed, field-like box, and he wanted no boxes: the dialog's rows look like the list's.
+Settings › 聽寫 had a pencil on most shortcut rows but none on 貼上上一次, which could not be changed, and the 聽寫 overview's card had a pencil of its own: there was more than one way to edit them. The first dialog then put each shortcut's keys in a framed, field-like box; the dialog's rows now look like the list's.
 
 | ID | Date | Rule | Check | Severity | Evidence |
 | --- | --- | --- | --- | --- | --- |

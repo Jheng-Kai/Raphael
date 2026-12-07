@@ -319,7 +319,7 @@ closes the panel; its close button updates the same remembered session state. De
 every picture and colour at once; under the pointer the face dims along its own outline with a white pencil in its middle, as on the owner's photo in Settings), the routines, Raphael's conversations, 訊息平台 (each Telegram, Slack and
 Discord bot not set up is one row with 設定; a connected one shows its pairing rows in the same card) and 成員設定: rows for 技能 and 記憶 with their counts and 成員設定 for the rest
 (commands, voice, personality, instructions, group, hiding), each opening its page in the panel with a way back. A bot's
-設定 and the header's share send the owner's words into that member's conversation with an `intent` (chat-ask.ts): the
+設定 and the header's share send the typed words into that member's conversation with an `intent` (chat-ask.ts): the
 member sets it up there, with a card for a token, and share answers with a template card. Settings holds no bot. Scenes: details, raphael-details,
 member-avatar, slime-picker, slime-picker-tab, work-messaging-setup, work-messaging-pairing, messaging-paired-aligned, telegram-disconnect-ask, telegram-disconnected. The sidebar plus is the member creation entry; verify the
 complete flow for creation changes.
@@ -702,7 +702,7 @@ A model chooses the file; the host checks the choice for USER.md. From a private
 when it is about who the owner is, not a conversation, a plan or a task, and the owner did not ask to keep it from
 the others; otherwise it goes to the member's own file and the model is told so. An explicit request to tell
 everyone, and a room's turn, write there whatever it is about. Every entry that reaches USER.md through a member
-ends with whom the owner told it to and when.
+ends with which member it was told to and when.
 
 There is no review queue. It protected against a web page planting a fact or an order through the model, and it
 held nearly every working turn's facts in rows the owner had to approve one by one. Now: instructions and secrets
@@ -714,7 +714,7 @@ preserves negation and clause boundaries; unmatched paraphrases conservatively k
 and routines do not supply owner evidence. Clean own-history search is not external ingestion; a recalled web
 claim or marked log still is. Only the owner's matching words or removing the mark through the existing document
 editor confirm a claim; model rewrites, remove/add batches and moves between files retain its mark.
-The reflection pass reads only the owner's words of a turn that read outside content, so
+The reflection pass reads only what the owner typed in a turn that read outside content, so
 what it writes needs no mark.
 
 The owner's own correction is the exception to "outside claims never change confirmed entries" (R-MEM-12; an address typo had

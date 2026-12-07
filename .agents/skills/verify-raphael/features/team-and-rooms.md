@@ -60,7 +60,7 @@ bubble (`kind: wrapup`) in the chief's name, the only words a failure puts in th
 
 - What a reply is given of the discussion follows the model's window (`fresh_budget` of `effective_window`, R-CONTEXT-07) as well as `ROOM_CONTEXT_CHARS`.
   A message that must be there and alone outgrows the window is left out and says how long it was.
-- `RoomExchanges.breaker` reads the thread's replies since the owner last wrote: 3 failures in a row of one cause
+- `RoomExchanges.breaker` reads the thread's replies since the owner's last message: 3 failures in a row of one cause
   (overflow, provider, refused hand-offs) stop the room (`reason: circuit_open`) and `RoomsService._breaker_notice`
   posts one line, in the owner's language, once. A pass neither counts nor breaks the run. The owner writing in the
   thread ends it.

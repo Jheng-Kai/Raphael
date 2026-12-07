@@ -175,7 +175,7 @@ containers are in [Member computer](member-computer.md).
 ## Pending questions and readable Composio results
 
 See [Conversation](conversation.md#pending-conversation-questions-and-readable-results)
-for R-OWNER-03, R-CARD-09/10, page-independent pending questions, the existing
+for R-OWNER-03, R-CARD-09 and R-CARD-10, page-independent pending questions, the existing
 bring RPC in private/room scope, one-line permission labels and readable result
 projection. The selected seven new scenes and representative shared consumers
 are listed there. The selected look matrix and visual review apply; native and
