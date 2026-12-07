@@ -235,18 +235,20 @@ class LocalTools:
         if not Draft202012Validator(schema).is_valid(arguments):
             return Tier.T0
         if (key.endswith("/local_job") or self.settings.get("local_commands_mode") == "never" or _SECRET.search(str(arguments))
-                or not _CONTEXT.get()[2] or shows_on_screen(key, arguments)):
+                or shows_on_screen(key, arguments)):
             return Tier.T0
         project, outside = self.shell_reach(arguments)
         if project:
             return Tier.T0
         if outside:
             return Tier.T3
-        return Tier.T2 if self.requires_approval(arguments) else Tier.T0
+        return Tier.T2 if _CONTEXT.get()[2] and self.requires_approval(arguments) else Tier.T0
 
     def firm_for_call(self, key, arguments):
         if owner_file_tool(key) in OWNER_FILE_WRITES or key == tool_key("local", "local_exec"):
             return self.tier_for_call(key, arguments) == Tier.T3
+        if key == "cli_permission":
+            return bool(self.cli_reach(arguments)[1])
         firm = getattr(self.delegate, "firm_for_call", None)
         return callable(firm) and firm(key, arguments) is True
 
@@ -266,6 +268,12 @@ class LocalTools:
                                      lambda path: work_area.reach(self.settings, member, path, self.owner_files.member_folders),
                                      home=home)
 
+    def cli_reach(self, arguments):
+        if not (command := command_of(arguments)):
+            return [], []
+        cwd = arguments.get("cwd")
+        return self.shell_reach({"command": command, **({"cwd": cwd} if isinstance(cwd, str) and cwd else {})})
+
     def refused_for_call(self, key, arguments):
         member = _CONTEXT.get()[5]
         if (name := owner_file_tool(key)) is not None:
@@ -278,10 +286,7 @@ class LocalTools:
                 return None
             return work_area.UNCHOSEN_WORDS if self.shell_reach(arguments)[0] else None
         if key == "cli_permission":
-            command = command_of(arguments)
-            cwd = arguments.get("cwd") if isinstance(arguments, dict) else None
-            named = {"command": command, **({"cwd": cwd} if isinstance(cwd, str) and cwd else {})}
-            return work_area.UNCHOSEN_WORDS if command and self.shell_reach(named)[0] else None
+            return work_area.UNCHOSEN_WORDS if self.cli_reach(arguments)[0] else None
         if is_local(key):
             return None
         refuse = getattr(self.delegate, "refused_for_call", None)

@@ -86,6 +86,8 @@ class ToolGate:
             for op in operations
         ):
             return True
+        if self.outside_work_folder(name, arguments):
+            return True
         return not self.full_permission and self.destructive_change(name, arguments)
 
     def refused_for_call(self, name, arguments) -> str | None:
@@ -105,11 +107,11 @@ class ToolGate:
         retention = self._settings.get("history_retention_days") if self._settings else None
         return (background_requires_approval(name, arguments)
                 or name in ("routine_delete", REMOVE_KEY, "management_batch")
-                or destructive(name, arguments, retention) or self._outside_work_folder(name, arguments))
+                or destructive(name, arguments, retention))
 
-    def _outside_work_folder(self, name, arguments) -> bool:
+    def outside_work_folder(self, name, arguments) -> bool:
         firm = getattr(self._plugins, "firm_for_call", None)
-        if not callable(firm) or not name.startswith("mcp:"):
+        if not callable(firm) or not (name.startswith("mcp:") or name == "cli_permission"):
             return False
         try:
             return firm(name, arguments) is True

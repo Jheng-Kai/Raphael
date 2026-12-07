@@ -758,7 +758,7 @@ export const it = {
   "chat.modeBypass": "Consenti tutto",
   "chat.modeBypassHint": "Non si ferma mai a chiedere, tranne per le regole di sicurezza su «Chiedermi prima»",
   "chat.bypassConfirmTitle": "Attivare Consenti tutto?",
-  "chat.bypassConfirmHint": "I membri non ti chiederanno approvazione prima di nessuna azione, compresi eliminare, inviare messaggi e scrivere fuori dalla cartella del progetto, tranne ciò che le tue regole di sicurezza impostano su «Chiedermi prima». Questo aumenta il rischio di perdita o fuga di dati.",
+  "chat.bypassConfirmHint": "I membri non ti chiederanno approvazione prima di nessuna azione, compresi eliminare e inviare messaggi. Ti chiederanno solo prima di scrivere fuori dalla cartella del progetto e per ciò che le tue regole di sicurezza impostano su «Chiedermi prima». Questo aumenta il rischio di perdita o fuga di dati.",
   "chat.bypassConfirmAction": "Consenti tutto",
   "desktop.start": "Avvia computer",
   "desktop.screenOf": "Schermo di {p0}",

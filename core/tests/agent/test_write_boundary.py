@@ -15,7 +15,6 @@ from .test_narration import chat, typed
 from .test_owner_files import _link_folder
 from .test_owner_pc_reach import MODES
 
-ASKING = [mode for mode in MODES if mode != "bypass"]
 from .test_service import make_rig  # noqa: F401
 
 WRITE = "mcp:owner_files/write_file"
@@ -173,18 +172,17 @@ def test_a_short_8_3_name_of_the_project_is_the_project(place):
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_a_write_outside_the_work_folder_is_asked_in_every_permission_mode_but_allow_all(place, mode):
+def test_a_write_outside_the_work_folder_is_asked_in_every_permission_mode_allow_all_included(place, mode):
     choose(place)
     place.settings.set("action_mode", mode)
     gate = ToolGate(place.hub, conn=place.conn)
     outside = args(place.elsewhere / "a.md")
     assert gate.tier(WRITE, outside) == Tier.T3 and not gate.waived(Action(WRITE, outside))
-    assert gate.needs_confirmation(WRITE, outside) is (mode != "bypass")
-    assert gate.firm_confirmation(WRITE, outside) is (mode != "bypass")
+    assert gate.needs_confirmation(WRITE, outside) and gate.firm_confirmation(WRITE, outside)
     assert not gate.needs_confirmation(WRITE, args(place.other / "a.md"))
 
 
-@pytest.mark.parametrize("mode", ASKING)
+@pytest.mark.parametrize("mode", MODES)
 async def test_the_door_refuses_an_outside_write_that_came_without_the_owners_yes(place, mode):
     choose(place)
     place.settings.set("action_mode", mode)
@@ -215,17 +213,7 @@ async def test_allow_all_still_writes_inside_the_work_folder_without_a_card(make
     assert done["status"] != "confirm" and (place.project / "note.md").read_text() == "hello\n"
 
 
-async def test_allow_all_writes_outside_the_work_folder_without_a_card(make_rig, client, conn, place):
-    choose(place)
-    rig = make_rig(plugins=place.hub, gate=ToolGate(place.hub, conn=conn), permissions=PermissionCards(conn))
-    rig.settings.set("action_mode", "bypass")
-    target = place.elsewhere / "note.md"
-    client.chats = [chat("Saving.", ("owner_files__write_file", args(target, "hello\n"))), chat('{"text":"Saved."}')]
-    done = await typed(rig, "Save a note")
-    assert done["status"] != "confirm" and target.read_text() == "hello\n"
-
-
-@pytest.mark.parametrize("mode", ["direct", "ask"])
+@pytest.mark.parametrize("mode", ["direct", "ask", "bypass"])
 async def test_a_write_outside_the_work_folder_asks_before_it_is_made_and_not_a_no(make_rig, client, conn, place, mode):
     choose(place)
     rig = make_rig(plugins=place.hub, gate=ToolGate(place.hub, conn=conn), permissions=PermissionCards(conn))
@@ -267,19 +255,19 @@ def outside_command(place):
 
 @pytest.mark.parametrize("commands", ["ask", "always"])
 @pytest.mark.parametrize("mode", MODES)
-def test_a_command_that_names_a_file_outside_the_work_folder_is_asked_in_every_mode_but_allow_all(place, mode, commands):
+def test_a_command_that_names_a_file_outside_the_work_folder_is_asked_in_every_mode_allow_all_included(place, mode, commands):
     choose(place)
     place.settings.set("action_mode", mode)
     place.settings.set("local_commands_mode", commands)
     gate = ToolGate(place.hub, conn=place.conn)
     outside = outside_command(place)
     assert place.hub.shell_outside(outside) and place.hub.tier_for_call(EXEC, outside) == Tier.T3
-    assert gate.needs_confirmation(EXEC, outside) is (mode != "bypass") and gate.firm_confirmation(EXEC, outside) is (mode != "bypass")
+    assert gate.needs_confirmation(EXEC, outside) and gate.firm_confirmation(EXEC, outside)
     inside = {"command": f"Set-Content -Path '{(place.project / 'a.txt').as_posix()}' -Value hello"}
     assert not place.hub.shell_outside(inside) and not gate.firm_confirmation(EXEC, inside)
 
 
-@pytest.mark.parametrize("mode", ["ask", "direct"])
+@pytest.mark.parametrize("mode", ["ask", "direct", "bypass"])
 async def test_a_command_that_names_a_file_outside_is_not_run_without_the_owners_yes(place, mode):
     choose(place)
     place.settings.set("action_mode", mode)
@@ -305,15 +293,6 @@ async def test_a_command_with_nothing_to_ask_about_runs_as_it_did_in_allow_all(p
     assert place.host.execute.await_count == 3
 
 
-async def test_allow_all_runs_a_command_that_names_a_file_outside_the_work_folder_with_no_card(place):
-    choose(place)
-    place.settings.set("action_mode", "bypass")
-    place.settings.set("local_commands_mode", "ask")
-    gate = ToolGate(place.hub, conn=place.conn)
-    assert (await gate.call_plugin(EXEC, outside_command(place))).ok
-    assert place.host.execute.await_count == 1
-
-
 @pytest.mark.parametrize("mode", ["direct", "ask"])
 async def test_a_command_outside_the_work_folder_is_not_run_where_no_card_can_be_shown(place, mode):
     choose(place)
@@ -326,16 +305,45 @@ async def test_a_command_outside_the_work_folder_is_not_run_where_no_card_can_be
     assert not refused.ok and refused.kind in ("approval_required", "presence_required") and place.host.execute.await_count == 0
 
 
-async def test_allow_all_runs_a_command_outside_the_work_folder_where_no_card_can_be_shown(place):
+async def test_allow_all_does_not_run_a_command_outside_the_work_folder_where_no_card_can_be_shown(place):
     choose(place)
     place.settings.set("action_mode", "bypass")
     gate = ToolGate(place.hub, conn=place.conn)
     token = _CONTEXT.set((("task", 7), False, False, "", False, 0))
     try:
-        made = await gate.call_plugin(EXEC, outside_command(place))
+        refused = await gate.call_plugin(EXEC, outside_command(place))
+        inside = await gate.call_plugin(EXEC, {"command": f"Set-Content -Path '{(place.project / 'a.txt').as_posix()}' -Value hello"})
     finally:
         _CONTEXT.reset(token)
-    assert made.ok and place.host.execute.await_count == 1
+    assert not refused.ok and refused.kind == "approval_required"
+    assert inside.ok and place.host.execute.await_count == 1
+
+
+async def test_allow_all_asks_before_a_cli_brains_own_command_writes_outside_the_work_folder(make_rig, conn, place, monkeypatch):
+    from types import SimpleNamespace
+    from raphael_core.worker.loop import Stop
+    choose(place)
+    rig = make_rig(plugins=place.hub, gate=ToolGate(place.hub, conn=conn), permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "bypass")
+    ask = SimpleNamespace(source="app", quick=False, nested=False, declined=False, language="en", memory_untrusted=False,
+                          attachments=(), steps=[], speaker=SimpleNamespace(id=0), conversation_id=None, scope=None,
+                          session_id=None, turn_id=None)
+    loop = SimpleNamespace(response=None)
+    cards = []
+
+    def card(ask, call, results, ledger, screening):
+        cards.append(call)
+        rig.service._followups["synthetic"] = SimpleNamespace(loop=None)
+        return {"confirm": {"id": "synthetic"}}
+    monkeypatch.setattr(rig.service, "_ask_plugin", card)
+    inside = {"command": f"Set-Content -Path '{(place.project / 'a.txt').as_posix()}' -Value hello"}
+    assert (await rig.service._cli_permission(ask, inside, None, loop)).ok and not cards
+    with pytest.raises(Stop):
+        await rig.service._cli_permission(ask, outside_command(place), None, loop)
+    assert len(cards) == 1
+    away = SimpleNamespace(**{**vars(ask), "source": "telegram"})
+    assert (await rig.service._cli_permission(away, outside_command(place), None, loop)).kind == "presence_required"
+    assert (await rig.service._cli_permission(away, inside, None, loop)).ok and len(cards) == 1
 
 
 def test_a_relative_target_is_taken_from_the_folder_the_command_runs_in(place):

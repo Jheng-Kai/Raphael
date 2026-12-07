@@ -758,7 +758,7 @@ export const ko = {
   "chat.modeBypass": "모두 허용",
   "chat.modeBypassHint": "안전 규칙의 '먼저 물어보기' 외에는 위험한 작업도 멈추지 않고 실행합니다",
   "chat.bypassConfirmTitle": "모두 허용을 켤까요?",
-  "chat.bypassConfirmHint": "켜면 멤버가 삭제, 메시지 보내기, 프로젝트 폴더 밖에 쓰기를 포함해 어떤 작업도 묻지 않고 실행합니다. 안전 규칙에서 '먼저 물어보기'로 정한 일만 묻습니다. 데이터 손실이나 유출 위험이 높아집니다.",
+  "chat.bypassConfirmHint": "켜면 멤버가 삭제와 메시지 보내기를 포함해 어떤 작업도 묻지 않고 실행합니다. 프로젝트 폴더 밖에 쓰는 일과 안전 규칙에서 '먼저 물어보기'로 정한 일만 묻습니다. 데이터 손실이나 유출 위험이 높아집니다.",
   "chat.bypassConfirmAction": "모두 허용",
   "desktop.start": "컴퓨터 시작",
   "desktop.screenOf": "{p0}의 화면",
