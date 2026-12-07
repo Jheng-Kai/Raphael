@@ -551,6 +551,8 @@ Layer 12 (`image/layer12/`, one Dockerfile step after layer 11's, so a PC that b
 
 Page calls and lost tab ids (R-COMP-DRIVER-04): the driver's window list is asked once more when it gave none; a list still missing, a tab or window not known and the driver's `browser_tab_not_found` each say to read the tabs again with `browser_tabs` or open the browser again with `browser_open` (`test_seat_tools.py`, fake driver). The real driver's own tab ids are not changed and not proved here.
 
+Page dialogs on the Docker computer (R-COMP-DRIVER-06): `browser_dialog` never reaches the driver. `vm_tools.page_dialog` reads the dialog from `get_window_state` of the member's Chrome window and `VmTools._dialog` answers it with `type_text` and `press_key`; a refused page call looks for a dialog and reports `dialog_open` (`test_vm_page_dialog.py`, fake driver, shared seat and a member's own computer). The fake cannot show that Chrome draws the dialog as the window's only child or that Return and Escape answer it: after a change here, open a page with confirm, prompt and alert buttons in a real Docker computer and answer each through the tools. The click that opens a dialog still waits out the driver's own timeout before it reports the dialog.
+
 Offline: `core/tests/computer/test_seat_windows.py` (scripts read and run without Docker, the tools against fakes), plus the
 updated layer tests in `test_seat_tools.py`, `test_screens.py`, `tests/evaluate/test_computer_acceptance.py`.
 
