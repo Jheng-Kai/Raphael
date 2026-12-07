@@ -40,7 +40,7 @@ def folder(projects, working, *, sessions=(), memory=None, when=OLD):
 OWN = [(ROOT / "3" / "claude", 3), (ROOT / "12" / "7" / "claude", 12), (ROOT / "4" / "room-task-295" / "claude", 4),
        (ROOT / "1" / "room-1-2" / "claude", 1), (ROOT / "4" / "memory-4" / "claude", 4),
        (ROOT / "8" / "room-listen-8" / "claude", 8), (TEMP / "raphael-cli-ab_cd1e2", None), (TEMP / "raphael-cli-_x7k2pq9", None)]
-NOT_OURS = [PureWindowsPath(r"D:\Documentation\github_repos\Raphael"), PureWindowsPath(r"D:\Documentation\github_repos\Raphael\.worktrees\y-image-workflow"),
+NOT_OURS = [PureWindowsPath(r"D:\Code\Raphael"), PureWindowsPath(r"D:\Code\Raphael\.worktrees\feature"),
             HOME, HOME / ".raphael", ROOT, ROOT / "models", ROOT / "claude", ROOT / "3" / "codex",
             TEMP / "claude" / "a80e" / "scratchpad" / "run" / ".raphael" / "cli-workspaces" / "3" / "claude",
             TEMP / "raphael-cli-toolongname", TEMP / "raphael-cli-abc", TEMP / "other" / "raphael-cli-ab_cd1e2",
