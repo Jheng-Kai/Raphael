@@ -54,6 +54,24 @@ async def test_shared_packages_reach_every_member_and_grants_are_individual(rig,
     assert cap.skills(member) == []
 
 
+async def test_raphael_is_the_first_character_a_team_skill_can_be_given_to(rig, tmp_path):
+    cap = rig.service.capabilities
+    cap.skill_home = tmp_path / "synthetic-home"
+    installed(cap.skill_home)
+    [source] = (await rig.call("members.skills.list", {"member_id": 0, "discover": True}))["sources"]
+    await rig.call("members.skills.import", {"member_id": 0, "shared": True, "source": source["source"]})
+    member = (await rig.call("members.create", {"name": "Ada"}))["member"]["id"]
+    listed = await rig.call("skills.library.list", {})
+    assert listed["members"][0] == {"id": 0, "name": "Raphael"} and {"id": member, "name": "Ada"} in listed["members"]
+    [package] = listed["packages"]
+    await rig.call("skills.library.update", {"key": package["key"], "access": [0]})
+    assert cap.read_skill(0, "writing") and cap.read_skill(member, "writing") is None
+    await rig.call("skills.library.update", {"key": package["key"], "access": [member]})
+    assert cap.read_skill(0, "writing") is None and cap.read_skill(member, "writing")
+    await rig.call("skills.library.update", {"key": package["key"], "access": [0, member]})
+    assert cap.read_skill(0, "writing") and cap.read_skill(member, "writing")
+
+
 async def test_local_reimport_reports_changes_preserves_identity_and_member_choice(rig, tmp_path):
     cap = rig.service.capabilities
     cap.skill_home = tmp_path

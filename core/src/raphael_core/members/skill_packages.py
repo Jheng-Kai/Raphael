@@ -83,7 +83,7 @@ class SkillPackages:
             return
         if not isinstance(access, list) or any(type(i) is not int for i in access) or len(set(access)) != len(access):
             raise MemberError("access", "access must be all or distinct member ids")
-        if set(access) - {m.id for m in self.cap.members.members()}:
+        if set(access) - {0} - {m.id for m in self.cap.members.members()}:
             raise MemberError("access", "access contains an unknown member")
 
     def row(self, key):
