@@ -20,7 +20,7 @@ a routine opens to read (`routine-view.ts`: its name, when it runs, who runs it,
 footer) from the member panel, a conversation's receipt, the calendar and its popover. A routine is made, changed,
 tested, paused for good or deleted by asking its member in the conversation (the routine tools; the member explains
 webhooks, tunnels and event filters there). The calendar's 例行任務 at a time, and a member dropped on a slot, open that
-member's conversation with the owner's words for it in the composer (`auto.askRoutine`); nothing is created by the
+member's conversation with the typed words for it in the composer (`auto.askRoutine`); nothing is created by the
 window. The member panel has no plus; a routine row keeps its own switch, inside the row's one lit surface.
 
 ```powershell

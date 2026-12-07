@@ -957,11 +957,11 @@ async def test_a_spent_plan_says_when_it_resets_and_how_to_let_raphael_use_credi
         await rig.registry.chatgpt.chat_tools(model="chosen-model", messages=[], tools=[], timeout_s=2, max_tokens=50)
     failure = classify(error.value)
     assert (failure.kind, failure.cause) == ("usage_limit", "plan_spent")
-    english, chinese = failure.sentence("Diablo", "en"), failure.sentence("Diablo", "zh-TW")
+    english, chinese = failure.sentence("Scout", "en"), failure.sentence("Scout", "zh-TW")
     assert "resets in about 50 min" in english and "allow other apps to use credits in ChatGPT Settings > Usage" in english
-    assert "Raphael's app limit there to 100%" in english and "Diablo" not in english
+    assert "Raphael's app limit there to 100%" in english and "Scout" not in english
     assert "預計約 50 分鐘後重設" in chinese and "ChatGPT「設定 › 用量」允許應用程式使用點數" in chinese
-    assert all(failure.sentence("Diablo", language) != english for language in ("zh-CN", "ko", "de", "tr"))
+    assert all(failure.sentence("Scout", language) != english for language in ("zh-CN", "ko", "de", "tr"))
     assert "code=usage_limit_reached" in caplog.text and "secret-provider-text" not in caplog.text
 
 
@@ -972,7 +972,7 @@ async def test_a_spent_plan_inside_the_stream_names_no_reset_it_was_not_given(ri
         await rig.registry.chatgpt.chat_tools(model="chosen-model", messages=[], tools=[], timeout_s=2, max_tokens=50)
     failure = classify(error.value)
     assert (error.value.status, failure.cause, failure.resets_at) == (200, "plan_spent", None)
-    assert failure.sentence("Diablo", "en").startswith("Your ChatGPT plan's usage is used up. To let Raphael")
+    assert failure.sentence("Scout", "en").startswith("Your ChatGPT plan's usage is used up. To let Raphael")
 
 
 async def test_a_plan_stop_from_chatgpt_names_both_limits_it_may_be_and_no_reset(rig, caplog):
@@ -983,22 +983,22 @@ async def test_a_plan_stop_from_chatgpt_names_both_limits_it_may_be_and_no_reset
         await rig.registry.chatgpt.chat_tools(model="chosen-model", messages=[], tools=[], timeout_s=2, max_tokens=50)
     failure = classify(error.value)
     assert (failure.kind, failure.cause, failure.resets_at) == ("usage_limit", "shared_limit", None)
-    english, chinese = failure.sentence("Diablo", "en"), failure.sentence("Diablo", "zh-TW")
+    english, chinese = failure.sentence("Scout", "en"), failure.sentence("Scout", "zh-TW")
     assert "the plan's usage is used up, or Raphael's app limit is reached" in english
     assert "ChatGPT Settings > Usage shows when it resets" in english and "resets in" not in english
     assert "可能是方案額度已用完，也可能是拉斐爾的應用程式上限已到" in chinese and "允許應用程式使用點數" in chinese
-    assert "App 上限" not in chinese and "Diablo" not in english + chinese
-    assert all(failure.sentence("Diablo", language) != english for language in ("zh-CN", "ja", "ko", "fr"))
+    assert "App 上限" not in chinese and "Scout" not in english + chinese
+    assert all(failure.sentence("Scout", language) != english for language in ("zh-CN", "ja", "ko", "fr"))
     assert "code=subscription_sharing_usage_limit_exceeded" in caplog.text
 
 
 def test_a_usage_limit_from_another_provider_keeps_its_own_sentence_and_a_limit_survives_the_wire():
     other = classify(OpenRouterError(429, "usage_limit", "Codex usage limit"), record=False)
-    assert other.cause is None and other.sentence("Diablo", "en").startswith("Diablo has reached its usage limit")
+    assert other.cause is None and other.sentence("Scout", "en").startswith("Scout has reached its usage limit")
     spent = OpenRouterError(429, "usage_limit", "ChatGPT request failed: usage_limit")
     spent.details = {"limit": "shared"}
     wired = classify(classify(spent, record=False).wire(), record=False)
-    assert wired.cause == "shared_limit" and "Raphael's app limit is reached" in wired.sentence("Diablo", "en")
+    assert wired.cause == "shared_limit" and "Raphael's app limit is reached" in wired.sentence("Scout", "en")
     assert classify({"kind": "rate_limit", "cause": "shared_limit"}, record=False).cause is None
 
 

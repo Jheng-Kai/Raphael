@@ -346,8 +346,8 @@ for line in sys.stdin:
 
 
 async def test_every_member_is_told_raphael_is_no_member_and_how_to_ask_it(rig):
-    luminous, knowledge = await make(rig, "Luminous"), await make(rig, "Library")
-    await rig.call("members.set_primary", {"id": luminous})
+    lantern, knowledge = await make(rig, "Lantern"), await make(rig, "Library")
+    await rig.call("members.set_primary", {"id": lantern})
     for language, name in (("zh-TW", "拉斐爾"), ("en", "Raphael"), ("ja", "ラファエル")):
         text = roster_prompt(rig.service, rig.service.speaker(knowledge), language)
         assert f"{name} (Raphael) is the app itself, not a member" in text

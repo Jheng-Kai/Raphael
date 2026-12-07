@@ -249,7 +249,7 @@ Where the dictionary could be lost, and what carries it (R-DICT-STT-01, R-DICT-S
 
 1. Speech-to-text. MAI-Transcribe 2 gets the dictionary as an Azure phrase list
    (`openrouter.transcription_body`, `provider.options.azure.phraseList.phrases`; `keyterms` is a 400). Words the
-   owner chose come first, learned ones after, 50 at most. Local Qwen3-ASR keeps its hotwords; the other cloud models
+   owner added come first, learned ones after, 50 at most. Local Qwen3-ASR keeps its hotwords; the other cloud models
    still get none (their fields are undocumented, and Azure refuses unknown ones).
 2. Cleanup prompt. Beside each word the transcript may hold misheard, the prompt names those parts (「這次可能是」,
    `mishearing.misheard_spans`: same first letter, one edit in six letters and two in more, no plural, not another
@@ -277,7 +277,7 @@ composition, nothing for a message never sent); another application's field is l
 text (the send), by the last text two reads in a row agreed on, and a focus move, the end of the watch or a new dictation
 learns nothing. The field is read every 500 ms and every 100 ms while its text changes, so a fix sent a moment after it
 was typed is still read twice; the watch lasts three minutes from the paste (a keyboard source or terminal keeps its
-observer's minute). A keyboard source or terminal learns after its own Enter. The owner's report, 珠蔡 saved on the way to
+observer's minute). A keyboard source or terminal learns after its own Enter. The reported case, 珠蔡 saved on the way to
 朱菜, is proved by the composer's input-method test and the Rust watch tests, not by a real input method in the app.
 自動加入字典 then never added a word (R-LEARN-REVIEW-01): the logs and spend rows showed every edit reaching the review
 and every review answering an empty list, misheard names the owner put right among them, because the prompt turned away
@@ -475,7 +475,7 @@ and the text is cut into parts). `overlay/caption.ts` takes
 addresses and link syntax out (a link of any kind keeps only its label, a `file://` path included,
 R-UI-CAPTION-01) and cuts a long line into pages at sentence ends and before
 each item of a numbered list; each page runs on its own time. `overlay-long-answer` replays the answer
-the owner saw run out of the window and checks that the first page is up to two lines, has
+that ran out of the window and checks that the first page is up to two lines, has
 no address and stays inside the real window (the canvas and 40 px, `overlay.rs` `place`).
 
 Offline latency plumbing: `uv run python -m raphael_core.tools.quick_latency --fake --count 9` from core/.

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { dirname, extname, resolve } from "node:path";
+import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hitsOf, isScanned } from "./repo-clean.mjs";
 
@@ -14,7 +14,7 @@ const PERSON = String.raw`(?:the |our |my |his |her |their )?(?:owner|maintainer
 const SAID = String.raw`(?:said|asked|wrote|told|wanted|reported|requested|ruled|decided|complained|noticed|pointed out|confirmed|approved|instructed|insisted|rejected|chose|preferred|liked|disliked|saw|believed|thought|expected|felt|meant)`;
 const SPEECH = new RegExp(
   [
-    String.raw`\b${PERSON}\b(?! (?:questions?|bubbles?|messages?|cards?|rows?|input|turns?|drafts?|repl(?:y|ies)|side|view|role)\b)[^.;:\n]{0,40}?\b${SAID}\b`,
+    String.raw`(?<!-)\b${PERSON}\b(?!-(?!${SAID}\b))(?! (?:questions?|bubbles?|messages?|cards?|rows?|input|turns?|drafts?|repl(?:y|ies)|side|view|role)\b)[^.;:\n]{0,40}?\b${SAID}\b`,
     String.raw`\b(?:owner|maintainer|requester|reporter)'s (?:instructions?|words?|requests?|ruling|decisions?|feedback|task|notes?|report|say-so|own (?:history|data|database|account|keys|members?)|keys|credits|account|plan|test builds?)\b`,
     String.raw`\b(?:per|on|by|at|following|after) (?:the )?(?:owner|maintainer)(?:'s)? (?:request|instruction|word|feedback|report|ruling|decision|say-so)`,
     String.raw`\b(?:as|like) (?:the )?(?:owner|maintainer|user) (?:asked|said|wanted)\b`,
@@ -85,7 +85,7 @@ export function textHits(text, { identity = [], kinds } = {}) {
     if (want("build") && BUILD.test(line)) found.push("build");
     if (want("path") && PATH.test(line)) found.push("path");
     if (want("email") && [...line.matchAll(EMAIL)].some(([address]) => !PLACEHOLDER_EMAIL.test(address))) found.push("email");
-    if (want("local") && local?.test(line)) found.push("local");
+    if (want("local") && local && (local.test(line) || local.test(line.replace(/[\\/]+/gu, "/")))) found.push("local");
     if (want("skip") && SKIP.test(line)) found.push("skip");
     for (const mark of marks) if (mark.line === index + 1 && !found.includes(mark.rule)) found.push(mark.rule);
     for (const rule of found) hits.push({ line: index + 1, rule, text: line.trim() });
@@ -105,6 +105,9 @@ export function commitMessage(text) {
 const PROSE = new Set([".md", ".txt"]);
 const CODE_KINDS = ["local", "build"];
 const PROSE_KINDS = ["speech", "dated", "build", "path", "email", "local", "owner"];
+const FIXTURE = /(?:^|\/)fixtures\//u;
+const scanned = (path) => isScanned(path) && path !== "app/scripts/publish-check.test.mjs";
+const kindsOf = (path) => (PROSE.has(extname(path).toLowerCase()) && !FIXTURE.test(path) ? PROSE_KINDS : CODE_KINDS);
 
 export function addedLines(diff) {
   const added = [];
@@ -129,9 +132,19 @@ export function rangeHits(base, head = "HEAD", { cwd = repository, identity = lo
   }
   const diff = git(["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", `${from}..${head}`]);
   for (const row of addedLines(diff)) {
-    if (!isScanned(row.path) || row.path === "app/scripts/publish-check.test.mjs") continue;
-    const kinds = PROSE.has(extname(row.path).toLowerCase()) ? PROSE_KINDS : CODE_KINDS;
-    for (const hit of textHits(row.text, { identity, kinds })) hits.push({ where: row.path, ...hit, line: row.line });
+    if (!scanned(row.path)) continue;
+    for (const hit of textHits(row.text, { identity, kinds: kindsOf(row.path) })) hits.push({ where: row.path, ...hit, line: row.line });
+  }
+  return hits;
+}
+
+export function treeHits({ cwd = repository, identity = localIdentity(), paths = execFileSync("git", ["ls-files", "-z"], { cwd, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0"), read = (path) => readFileSync(join(cwd, path), "utf8") } = {}) {
+  const hits = [];
+  for (const path of paths) {
+    if (!path || !scanned(path)) continue;
+    let text;
+    try { text = read(path); } catch { continue; }
+    for (const hit of textHits(text, { identity, kinds: kindsOf(path) })) hits.push({ where: path, ...hit });
   }
   return hits;
 }
@@ -157,12 +170,14 @@ if (process.argv[1] && resolve(process.argv[1]) === script) {
     report([...(subject ? [subject] : []), ...textHits(text, { identity })].map((hit) => ({ where: source === "-" ? "text" : source, ...hit })), "the text");
   } else if (value("--range") !== undefined) {
     report(rangeHits(value("--range"), value("--head") ?? "HEAD", { cwd: process.cwd(), identity }), "the branch");
+  } else if (args.includes("--tree")) {
+    report(treeHits({ identity }), "the tree");
   } else if (value("--pr") !== undefined) {
     const pull = JSON.parse(execFileSync("gh", ["pr", "view", value("--pr"), "--json", "title,body"], { cwd: repository, encoding: "utf8" }));
     const subject = subjectHit(pull.title);
     report([...(subject ? [subject] : []), ...textHits(`${pull.title}\n\n${pull.body}`, { identity })].map((hit) => ({ where: `pull request ${value("--pr")}`, ...hit })), "the pull request");
   } else {
-    console.error("Usage: publish-check.mjs --text <file | -> [--commit-message] | --range <base> [--head <rev>] | --pr <number>");
+    console.error("Usage: publish-check.mjs --text <file | -> [--commit-message] | --range <base> [--head <rev>] | --tree | --pr <number>");
     process.exitCode = 2;
   }
 }

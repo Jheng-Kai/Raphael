@@ -232,10 +232,10 @@ test("a link to a file on a computer shows its path, not the markdown around it"
 
 test("a link in <...> or with a title is read as CommonMark reads it, whatever model wrote it", () => {
   const el = document.createElement("div");
-  el.innerHTML = messageHTML('[開啟新聞課](<D:\\Documentation\\bots\\raphael\\daily lesson.html>) 與 [範本](<D:\\x\\template.html> "範本")，來源 [NHK](https://www3.nhk.or.jp/news/ "NHK")。', "", true);
-  expect(el.textContent).toBe("開啟新聞課 D:\\Documentation\\bots\\raphael\\daily lesson.html 與 範本 D:\\x\\template.html，來源 NHK。");
+  el.innerHTML = messageHTML('[開啟新聞課](<D:\\Lessons\\daily lesson.html>) 與 [範本](<D:\\x\\template.html> "範本")，來源 [NHK](https://www3.nhk.or.jp/news/ "NHK")。', "", true);
+  expect(el.textContent).toBe("開啟新聞課 D:\\Lessons\\daily lesson.html 與 範本 D:\\x\\template.html，來源 NHK。");
   expect(el.innerHTML).not.toContain("](");
-  expect([...el.querySelectorAll("code")].map(code => code.textContent)).toEqual(["D:\\Documentation\\bots\\raphael\\daily lesson.html", "D:\\x\\template.html"]);
+  expect([...el.querySelectorAll("code")].map(code => code.textContent)).toEqual(["D:\\Lessons\\daily lesson.html", "D:\\x\\template.html"]);
   expect(el.querySelector("a")!.dataset.url).toBe("https://www3.nhk.or.jp/news/");
 });
 

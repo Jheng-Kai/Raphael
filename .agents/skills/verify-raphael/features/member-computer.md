@@ -214,7 +214,7 @@ coverage is in `core/tests/computer/test_host_page_frames.py`; a real Chrome cas
 page's `beforeunload`) is in `core/tests/computer/test_host_native_frames.py`,
 which runs where Chrome is installed and never in CI.
 A page's JavaScript dialog, which a headless Chrome never draws, shows over the page in
-the view; a watching owner reads it and is asked to take control, and the owner holding
+the view; a watching owner reads it and gets the offer to take control, and the owner holding
 the tab answers it there (OK, Cancel and a prompt's answer), Enter and Escape included:
 taking control leaves the keys in the dialog, not the page. A message past 2000 characters
 shows its first and last thousand and a line saying how many are left out between them.
@@ -571,7 +571,7 @@ Real computer (throwaway tag `raphael-probe/seat-windows:l12`, own data folder a
   "shared seat displacement" because the watch had mixed the two and left a seat's terminal 5 px over the free screen.
 
 ```powershell
-$env:RAPHAEL_CORE_PYTHON = "D:\Documentation\github_repos\Raphael\core\.venv\Scripts\python.exe"
+$env:RAPHAEL_CORE_PYTHON = "<repository>\core\.venv\Scripts\python.exe"
 $env:PYTHONPATH = "<worktree>\core\src"
 npm.cmd run verify -- --computer
 ```
@@ -603,7 +603,7 @@ said into the overlay, opened the page on the owner's own PC with an empty reply
   and the owner's own stop).
 - Whose computer: `agent/whose_computer.py` reads a quick request (member, owner, unsure). The member's skips the fast
   router's shortcut (which can only use the owner's PC) and goes to the member's turn of the quick question, which holds both
-  computers: the model reads the owner's words and picks (R-PC-01); the owner's, and a request that names no one's computer
+  computers: the model reads the message and picks (R-PC-01); the owner's, and a request that names no one's computer
   (the owner's PC is the default), keep the router and the shortcut, and nothing asks which computer; the shortcut says
   `opened`. Offline: core/tests/agent/test_whose_computer.py.
   The quick overlay's own look scenes are unchanged (no UI change), so no look run.
@@ -781,7 +781,7 @@ that the same document, open count and close count are preserved.
 
 R-COMP-DISK-01. A member told the owner 電腦磁碟快滿了 and named `.browser-profiles` (326 MiB), `.raphael-checkpoints` (12 MiB)
 and a member folder (0 MiB). `docker exec ... df -Pk / /home/cua/workspace` on the running shared computer (read only):
-`/` is Docker's overlay at 2 percent; `/home/cua/workspace` and `/home/cua/team` are the bind mount of the host's `C:\` at 94
+`/` is Docker's overlay at 2 percent; `/home/cua/workspace` and `/home/cua/team` are the bind mount of the host's C: drive at 94
 percent (463 602 684 KiB, 29 528 756 KiB free). The reading took the larger of the two, so the notice was about C:, and the
 folders it listed were measured in the workspace only. `lifecycle.py::disk_pressure` now returns a `DiskPressure` (which
 disk, its name, percent, free, the folders, the workspace total); `vm_tools.py::_disk_notice` says the disk and its free space
@@ -1985,7 +1985,7 @@ member is told to open it on its own computer (`computer/on_screen.py`, checked 
 `AgentService._cli_permission` and the background CLI loop). It stops a model that picked the wrong computer; it is no
 defence against someone set on getting round it.
 PowerShell string expressions, format strings and assignments do not open anything. Explicit invocations such as
-`& "C:\Tools\app.exe"` still take the screen route.
+`& "<folder>\app.exe"` still take the screen route.
 
 A quick question can operate the owner's desktop. When the owner names the member's computer
 the turn skips the desktop shortcut. Local commands in a quick question retain their permission rules.
@@ -1999,7 +1999,7 @@ and agent/test_whose_computer.py. No look scene changes: nothing rendered change
 
 ## The owner's files: read everywhere, write in the owner's folders (R-PC-04, R-PC-05)
 
-Members read every file of the owner's computer from every turn, task and source, and write only in folders the owner chose; its screen stays a quick question's. Modelled on Claude Code (its file tools read the whole computer; Write and Edit only the
+Members read every file of the owner's computer from every turn, task and source, and write only in chosen folders; its screen stays a quick question's. Modelled on Claude Code (its file tools read the whole computer; Write and Edit only the
 working and added directories). `computer/owner_files.py` adds five pinned plugin tools under the `owner_files` server,
 offered by `LocalTools.offered_for` beside the local commands but not keyed `mcp:local/`, so `take_snapshot` never drops them:
 every turn and task, every source and brain (API, and CLI through its MCP list) and every permission mode has them.
@@ -2023,7 +2023,7 @@ every turn and task, every source and brain (API, and CLI through its MCP list) 
   its own two minutes (`SWITCH_SECONDS`), one at a time per repository, so a slow PC no longer hears "failed" for a
   switch Git made. A second press while one runs starts nothing. After a failed answer the menu re-reads the real
   branch (a read that fails retains the known branch),
-  and the core's refusals (too slow, own filters) are said in the owner's words. Core Git calls disable hooks and fsmonitor. Repositories with their own filters
+  and the core's refusals (too slow, own filters) are said in plain words. Core Git calls disable hooks and fsmonitor. Repositories with their own filters
   must be switched in the owner's terminal. Migration 99 keeps the valid old paths within the project limit.
 - Local Docker bind-mounts existing local projects under /home/cua/projects. It skips UNC paths and, if launching
   with project mounts fails, tries once with only the workspace and team mounts. The prompt uses the available
@@ -2249,7 +2249,7 @@ Docker runs only in an exclusive heavy slot. Stop only the journey-created conta
 Every member's computer works the same way: nothing asks and no grant exists, and as little as possible is shown in the front
 end. Rule: R-COMP-ACCESS-01.
 
-A member uses its computer when its work needs it, as it uses any tool, under the permission mode the owner chose.
+A member uses its computer when its work needs it, as it uses any tool, under the permission mode in force.
 Removed: `computer/grants.py`, the pinned `computer__request_computer` T2 request and its 「允許 {member} 使用電腦」
 card, the grant written by the owner's open of the viewer and by the maintenance CLI, the member-made-by-a-member
 inheritance, the refusal text of a routine without a grant, the panel's take-back button, the `computer.revoke` RPC
@@ -2575,7 +2575,7 @@ own words (a model may still word it badly; its result and note give it no path 
 ## Answers stay in the reply
 
 R-COMP-HOST-09. The words a member reads about the Computer panel never replace an answer: the
-reply carries it, and the panel shows a page only when the owner asked to see one. Offline
+reply carries it, and the panel shows a page only on a request to see one. Offline
 text tests and the host Computer scenario cover it; no screen shows it.
 
 ## A page that asks for a certificate
