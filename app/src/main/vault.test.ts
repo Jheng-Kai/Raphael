@@ -97,7 +97,7 @@ it("lists the members to choose as rows with no box: the face on the left, press
   expect(rows.map(row => [row.tagName, row.dataset.vaultMember, row.getAttribute("aria-pressed")])).toEqual([["BUTTON", "0", "false"], ["BUTTON", "1", "false"]]);
   expect(rows.map(row => [...row.children].map(part => part.classList[0]))).toEqual(rows.map(() => ["av", "room-row-name", "room-row-mark"]));
   expect(rows[1].querySelector(".mb-av-pic img")?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
-  expect(rows.map(row => row.querySelector(".room-row-name")?.textContent)).toEqual(["Raphael", "Member"]);
+  expect(rows.map(row => row.querySelector(".room-row-name")?.textContent)).toEqual(["拉斐爾", "Member"]);
   rows[1].click();
   expect([rows[1].getAttribute("aria-pressed"), !!rows[1].querySelector(".room-row-mark svg")]).toEqual(["true", true]);
   rows[0].click(); rows[0].click();

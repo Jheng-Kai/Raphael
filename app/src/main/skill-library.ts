@@ -6,6 +6,7 @@ import { isTopLayer } from "./dismissals";
 import { confirmDelete, openDialog, type Dialog } from "./member-dialogs";
 import { findsName } from "./find-match";
 import { faceHTML, groupFacesHTML, RAPHAEL_ID } from "./members";
+import { raphaelName } from "./raphael";
 import { replyContentHTML } from "./message-content";
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer, keepEditedField } from "./nav-layers";
@@ -389,7 +390,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
       const result = await core<{ packages: LibraryPackage[]; members: LibraryMember[] }>("skills.library.list", {});
       const team = await roster;
       if (request !== epoch) return;
-      state.packages = result.packages; state.members = result.members; state.loaded = true; state.failed = false;
+      state.packages = result.packages; state.members = result.members.map(m => m.id === RAPHAEL_ID ? { ...m, name: raphaelName() } : m); state.loaded = true; state.failed = false;
       if (team) faces = new Map(team.map(member => [member.id, member]));
     } catch { if (request === epoch) state.failed = true; }
     if (request !== epoch) return;

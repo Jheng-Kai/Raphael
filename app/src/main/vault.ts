@@ -4,6 +4,7 @@ import { t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
 import { backButton, btn, esc, fieldHTML, ico, iconBtn, iconButton, openMenu, sel, tabs } from "./ui";
 import { faceHTML } from "./members";
+import { raphaelName } from "./raphael";
 import { confirmDelete, openDialog } from "./member-dialogs";
 import { bindNavLayer } from "./nav-layers";
 import "./automations.css";
@@ -101,8 +102,7 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
       if (request !== epoch) return;
       state.entries = composio?.composio_configured ? [composioEntry(), ...result.entries] : result.entries;
       state.composioApps = !!composio?.connectors.some(c => c.kind === "composio");
-      state.members = team.members;
-      if (!state.members.some(m => m.id === 0)) state.members = [{ id: 0, name: "Raphael" }, ...state.members];
+      state.members = [{ id: 0, name: raphaelName() }, ...team.members.filter(m => m.id !== 0)];
       state.loaded = true;
     } catch { if (request === epoch) state.error = word("error"); }
     if (request === epoch) redraw();
