@@ -343,3 +343,15 @@ for line in sys.stdin:
     assert says(first).startswith('"%s" (id %d).' % (chief.name, chief.id))
     assert 'And now?' in second
     assert says(second).startswith('"Writer" (id %d).' % writer.id)
+
+
+async def test_every_member_is_told_raphael_is_no_member_and_how_to_ask_it(rig):
+    luminous, knowledge = await make(rig, "Luminous"), await make(rig, "Library")
+    await rig.call("members.set_primary", {"id": luminous})
+    for language, name in (("zh-TW", "拉斐爾"), ("en", "Raphael"), ("ja", "ラファエル")):
+        text = roster_prompt(rig.service, rig.service.speaker(knowledge), language)
+        assert f"{name} (Raphael) is the app itself, not a member" in text
+        assert "never the primary contact and never a renamed member" in text
+        assert f'ask_member (member "{name}")' in text
+    assert "is the app itself" not in roster_prompt(rig.service, rig.service.speaker(0), "zh-TW")
+    assert rig.service.find("拉斐爾").id == 0
