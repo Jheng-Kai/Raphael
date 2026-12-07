@@ -10,6 +10,7 @@ from raphael_core.computer.remote_host import RemoteSession, host_health
 from raphael_core.computer.vm import VmError
 from raphael_core.computer.vm_tools import VmTools
 from raphael_core.services.attachment_store import AttachmentStore
+from raphael_core.worker.computer_verification import NOTE, PREVIOUS_NOTE
 from raphael_core.worker.loop import Call, Turn, ToolOutcome, run_task
 from .test_vm import CatalogBridge, EmptyHub, desktop  # noqa: F401
 
@@ -62,21 +63,21 @@ async def test_batch_stops_at_first_failed_gate_without_replay(desktop, tmp_path
     assert json.loads(result.text)["completed_steps"] == 1
 
 
-async def test_fake_brain_cannot_claim_success_without_a_post_action_check():
+async def test_a_member_that_still_does_not_read_the_screen_after_two_notes_ends_done_with_its_own_answer():
     class Brain:
         def __init__(self): self.messages = []
         async def chat(self, messages, tools):
             self.messages = list(messages)
             if len(messages) == 2:
                 return Turn("", [Call("1", "computer__click", {}, "{}")])
-            return Turn("Successfully saved; done.")
+            return Turn("I clicked Save. I could not read the confirmation.")
         async def tool(self, *args): return ToolOutcome(True, content="clicked")
     brain = Brain()
     result = await run_task(brain, system="", user="Save", tools=[{"type": "function", "function": {
         "name": "computer__click", "parameters": {"type": "object"}}}])
-    assert result.status == "stopped" and result.kind == "computer_verification_required"
-    assert result.final == "Successfully saved; done."
-    assert any("Before finishing computer work" in str(message.get("content")) for message in brain.messages)
+    assert result.status == "done" and result.final == "I clicked Save. I could not read the confirmation."
+    assert sum(message.get("content") == NOTE for message in brain.messages) == 2
+    assert "say plainly what you did and what you could not check" in NOTE
 
 
 async def test_fake_brain_can_finish_after_reading_the_intended_window():
@@ -88,6 +89,26 @@ async def test_fake_brain_can_finish_after_reading_the_intended_window():
     result = await run_task(Brain(), system="", user="Save", tools=[{"type": "function", "function": {
         "name": name, "parameters": {"type": "object"}}} for name in calls])
     assert result.status == "done"
+
+
+@pytest.mark.parametrize("saved_note", [PREVIOUS_NOTE, NOTE])
+async def test_a_resumed_member_with_one_screen_check_note_receives_only_one_more(saved_note):
+    from raphael_core.worker.loop import result_text
+
+    class Brain:
+        async def chat(self, messages, tools):
+            return Turn("I could not check the dialog.")
+
+    click = "computer__click"
+    messages = [
+        {"role": "system", "content": ""},
+        {"role": "user", "content": "Save"},
+        {"role": "assistant", "tool_calls": [{"id": "click", "function": {"name": click, "arguments": "{}"}}]},
+        {"role": "tool", "tool_call_id": "click", "content": result_text(click, ToolOutcome(True, content="clicked"))},
+        {"role": "user", "content": saved_note},
+    ]
+    result = await run_task(Brain(), system="", user="", tools=[], messages=messages)
+    assert result.model_calls == 2 and result.status == "done" and result.final == "I could not check the dialog."
 
 
 @pytest.mark.parametrize("read_ok", [False, True])

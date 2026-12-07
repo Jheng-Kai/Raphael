@@ -71,7 +71,6 @@ from ..services.attachment_store import TRANSFER_NOTE, attachment_access, files_
 from contextlib import contextmanager
 from ..agent.attachment_inputs import earlier_files, text_context
 from ..router import Router
-from ..worker.computer_verification import STOPPED as UNCHECKED_STOP, UNCHECKED
 from ..worker.guards import neutralize, wrap_untrusted
 from ..worker.loop import WAITING as PAUSED_KIND
 from .brief import BRIEF_WINDOW_MS, TaskBrief, ToolUse
@@ -3319,13 +3318,6 @@ class BackgroundService:
             else:
                 from ..agent.answers import split_messages
                 self._conclude(task, run, "limit", notice, said, None, kind, replies=split_messages(said))
-        elif status == "stopped" and kind == UNCHECKED_STOP:
-            plain = task.member_id != 0 or task.room_id is not None
-            said = report_from(str(reply.get("final") or ""), language, plain=plain, long=not plain,
-                               literal=run.model.startswith("cli:"))
-            if said:
-                self._reply(task, said, final=True)
-            self._conclude(task, run, "failed", negative, phrase(language, UNCHECKED), None, UNCHECKED)
         elif status == "stopped" and kind == "missing_terminal":
             self._conclude(task, run, "failed", negative, phrase(language, "no_answer"), None, "missing_terminal")
         elif status == "stopped" and kind == "failed":

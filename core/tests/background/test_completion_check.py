@@ -3,20 +3,20 @@ from unittest.mock import AsyncMock
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.history import AgentHistory
-from raphael_core.agent.persona import phrase
 from raphael_core.messaging.words import plain_replies
 from raphael_core.computer.vm import LocalVm
 from raphael_core.computer.vm_tools import VmTools
 from raphael_core.services.attachment_store import AttachmentStore
+from raphael_core.worker.computer_verification import NOTE
 from raphael_core.worker.loop import ToolOutcome
 from computer.test_vm import Bridge, Runtime, container
 from .conftest import call, report, turn, until
 from .test_room_cli import Brains
 
-ANSWER = "The cut is ready; the team folder holds both files."
+ANSWER = "The team folder holds both files. I could not check the cut on screen."
 
 
-async def test_a_background_cli_task_keeps_the_answer_the_completion_check_does_not_count(make_rig, monkeypatch, tmp_path):
+async def test_a_background_cli_task_finishes_with_the_members_answer_after_two_screen_check_notes(make_rig, monkeypatch, tmp_path):
     rig = make_rig()
     rig.service.use_cli(Brains(tmp_path))
     history, task, linked = linked_task(rig, "cli:codex:test")
@@ -33,14 +33,17 @@ async def test_a_background_cli_task_keeps_the_answer_the_completion_check_does_
         if len(runs) == 1:
             await loop._tool("nav", "computer__browser_navigate", {"url": "file:///home/team/sheet.html"})
             yield Event("final", "The cut is ready.")
-        else:
+        elif len(runs) == 2:
             await loop._tool("check", "computer__vm_exec", {"command": "ls /home/team"})
+            yield Event("final", "The team folder holds both files.")
+        else:
             yield Event("final", ANSWER)
 
     monkeypatch.setattr("raphael_core.agent.cli.loop.Driver.run", run)
     await until(lambda: rig.task(task).state not in ("queued", "running"))
-    assert len(runs) == 2 and runs[1]["session"] == "native-1"
-    assert rig.task(task).state == "failed" and rig.task(task).reason == "cli_computer_unchecked"
+    assert len(runs) == 3
+    assert all(run["session"] == "native-1" and run["user"].startswith(NOTE) for run in runs[1:])
+    assert rig.task(task).state == "done" and rig.task(task).report_text == ANSWER
     assert_kept(history, linked)
 
 
@@ -54,11 +57,11 @@ def linked_task(rig, model):
 
 def assert_kept(history, linked):
     said = plain_replies([item["text"] for item in history.messages([linked])[linked] if item["kind"] == "reply"])
-    assert ANSWER in " ".join(said) and said[-1] == phrase("en", "computer_unchecked")
-    assert history.get(linked).text == phrase("en", "computer_unchecked")
+    assert said.count(ANSWER) == 1 and said[-1] == ANSWER
+    assert history.get(linked).status == "done" and history.get(linked).text == ANSWER
 
 
-async def test_a_background_api_task_keeps_the_answer_the_completion_check_does_not_count(make_rig, tmp_path):
+async def test_a_background_api_task_finishes_with_the_members_answer_after_two_screen_check_notes(make_rig, tmp_path):
     rig = make_rig()
     runtime = Runtime()
     vm = LocalVm(tmp_path, runner=runtime)
@@ -69,10 +72,10 @@ async def test_a_background_api_task_keeps_the_answer_the_completion_check_does_
     hub = VmTools(rig.plugins.hub, vm, attachments=AttachmentStore(tmp_path), conn=rig.conn, bridge=Bridge)
     rig.gate = rig.service._gate = ToolGate(hub, conn=rig.conn)
     rig.client.replies = [turn("Look.", [call("use_tool", {"name": "computer__get_desktop_state", "arguments": {}})]), turn("Click.", [call("use_tool", {"name": "computer__click", "arguments": {}})]),
-                          report("The cut is ready.", prefix=""), report(ANSWER, prefix="")]
+                          report("The cut is ready.", prefix=""), report("The team folder holds both files.", prefix=""),
+                          report(ANSWER, prefix="")]
     history, task, linked = linked_task(rig, "fake/model")
     await until(lambda: rig.task(task).state not in ("queued", "running"))
-    assert rig.task(task).state == "failed" and rig.task(task).reason == "computer_unchecked"
-    assert any("Before finishing computer work" in str(message.get("content"))
-               for message in rig.client.chat_calls[-1]["messages"])
+    assert rig.task(task).state == "done" and rig.task(task).report_text == ANSWER
+    assert sum(message.get("content") == NOTE for message in rig.client.chat_calls[-1]["messages"]) == 2
     assert_kept(history, linked)

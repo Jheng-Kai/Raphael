@@ -1,4 +1,3 @@
-import json
 from types import SimpleNamespace
 
 import pytest
@@ -18,6 +17,7 @@ from .test_service import make_rig  # noqa: F401
 
 FIRST = "Version two is ready.\n\nThe English and Chinese cuts are in the team folder, with the font sheet."
 SECOND = "Version two is ready; I checked the folder again.\n\nThe English and Chinese cuts are in the team folder."
+FINAL = "The team folder contains both cuts. I could not check how they look on screen."
 
 
 def assistant(identifier, blocks, stop_reason):
@@ -76,7 +76,13 @@ def claude_night(stop_reason):
             yield packet
         yield {"type": "result", "subtype": "success", "is_error": False, "result": SECOND, "session_id": "native-1"}
 
-    return [first, second]
+    async def third(loop):
+        yield {"type": "system", "subtype": "init", "session_id": "native-1"}
+        for packet in streamed_text("answer-4", FINAL, stop_reason):
+            yield packet
+        yield {"type": "result", "subtype": "success", "is_error": False, "result": FINAL, "session_id": "native-1"}
+
+    return [first, second, third]
 
 
 def event_night(brain):
@@ -95,7 +101,11 @@ def event_night(brain):
         yield Event("message", SECOND, data={"id": "answer-2", "final": brain == "codex"})
         yield Event("final", SECOND)
 
-    return [first, second]
+    async def third(loop):
+        yield Event("message", FINAL, data={"id": "answer-3", "final": brain == "codex"})
+        yield Event("final", FINAL)
+
+    return [first, second, third]
 
 
 def rig(monkeypatch, tmp_path, brain, runs, language="en"):
@@ -131,12 +141,12 @@ def rig(monkeypatch, tmp_path, brain, runs, language="en"):
     return SimpleNamespace(loop=loop, calls=calls, shown=shown)
 
 
-def assert_answer_kept(turn, outcome, language="en"):
-    assert len(turn.calls) == 2 and turn.calls[1]["session"] == "native-1"
-    assert turn.calls[1]["user"].startswith(NOTE.partition(".")[0])
-    assert SECOND in "\n\n".join(turn.shown)
-    reply = turn.loop.reply(outcome)
-    assert turn.loop.failure and reply.text == phrase(language, "computer_unchecked")
+def assert_answer_kept(turn, outcome):
+    assert len(turn.calls) == 3
+    assert all(call["session"] == "native-1" and call["user"].startswith(NOTE) for call in turn.calls[1:])
+    assert turn.shown.count(FINAL) == 1 and turn.shown[-1] == FINAL
+    assert outcome.status == "done" and outcome.final == FINAL
+    assert turn.loop.reply(outcome).text == FINAL and turn.loop.failure is None
 
 
 @pytest.mark.parametrize("stop_reason", [None, "end_turn"])
@@ -148,8 +158,10 @@ async def test_a_claude_member_that_answers_again_without_reading_the_screen_kee
 
 
 @pytest.mark.parametrize("brain", ["codex", "gemini"])
-async def test_every_cli_brain_keeps_an_answer_the_completion_check_does_not_count(monkeypatch, tmp_path, brain):
+@pytest.mark.parametrize("fresh_context", [False, True])
+async def test_every_cli_brain_finishes_with_its_own_answer_after_two_screen_check_notes(monkeypatch, tmp_path, brain, fresh_context):
     turn = rig(monkeypatch, tmp_path, brain, event_night(brain))
+    turn.loop._fresh_context = fresh_context
     assert_answer_kept(turn, await turn.loop.run())
 
 
@@ -169,7 +181,7 @@ async def test_a_member_that_reads_the_screen_after_the_note_ends_done(monkeypat
     assert turn.loop.reply(outcome).text == SECOND
 
 
-async def test_the_conversation_shows_the_answer_and_why_it_does_not_count_never_the_unknown_failure(make_rig, monkeypatch):
+async def test_the_conversation_shows_the_members_final_answer_once_without_an_unknown_failure(make_rig, monkeypatch):
     rig_ = make_rig()
     rig_.settings.set("agent_model", "cli:claude:fake")
     monkeypatch.setattr(rig_.service._cli_brains, "command", lambda name: ["fake"])
@@ -191,27 +203,22 @@ async def test_the_conversation_shows_the_answer_and_why_it_does_not_count_never
     monkeypatch.setattr(cli.Driver, "run", run)
     reply = await rig_.call("agent.ask", {"session_id": "s", "text": "可以繼續了", "ui_language": "zh-TW",
                                           "source": "app", "member_id": 0})
-    assert len(played) == 2
+    assert len(played) == 3
     said = plain_replies([row[0] for row in rig_.conn.execute(
         "SELECT text FROM agent_messages WHERE kind='reply' ORDER BY turn_id, seq")])
     status, text = rig_.conn.execute("SELECT status, text FROM agent_turns WHERE id=?", (reply["turn_id"],)).fetchone()
-    unchecked = phrase("zh-TW", "computer_unchecked")
-    assert "\n\n".join(said).count(SECOND) == 1 and said[-1] == unchecked
-    assert status == "error" and text == unchecked
+    assert said.count(FINAL) == 1 and said[-1] == FINAL
+    assert status == "done" and text == FINAL
     assert phrase("zh-TW", "error") not in said
 
 
-async def test_the_log_counts_what_the_cli_sent_and_never_its_words(monkeypatch, tmp_path, caplog):
+async def test_the_cli_logs_each_screen_check_restart_without_the_members_words(monkeypatch, tmp_path, caplog):
     turn = rig(monkeypatch, tmp_path, "claude", claude_night(None))
     with caplog.at_level("INFO", logger="raphael_core.agent.cli.loop"):
         await turn.loop.run()
-    [line] = [record.getMessage() for record in caplog.records if "ends unchecked" in record.getMessage()]
-    runs = json.loads(line.split(": ", 2)[2])
-    assert [run["ended"] for run in runs] == ["tools_changed", None]
-    assert [run["resumed"] for run in runs] == [None, "native-1"] and runs[1]["session"] == "native-1"
-    assert runs[0]["final_chars"] == len(FIRST) and runs[0]["text_chars"] == len(FIRST)
-    assert runs[1]["events"]["tool_start"] == 2 and runs[1]["events"]["final"] == 1
-    assert "Version two" not in line and "team folder" not in line
+    restarts = [record.getMessage() for record in caplog.records if "CLI turn starts again" in record.getMessage()]
+    assert len(restarts) == 2 and all(NOTE.partition(".")[0] in line for line in restarts)
+    assert "Version two" not in caplog.text and "team folder" not in caplog.text
 
 
 async def test_a_reply_with_no_words_logs_the_runs_that_led_to_it(monkeypatch, tmp_path, caplog):
@@ -247,18 +254,18 @@ def test_an_empty_reply_logs_its_shape_alone(caplog, value, shape):
     assert line.startswith("The model's reply said nothing: " + shape) and "secret words" not in line
 
 
-async def test_an_api_turn_keeps_the_answer_the_completion_check_does_not_count(computer_owner, client):
+async def test_an_api_turn_finishes_with_the_members_answer_after_two_screen_check_notes(computer_owner, client):
     from .test_narration import use
     rig_, vm, hub, cards = computer_owner
     client.chats = [chat("Look first.", use("computer__get_desktop_state", {})), chat("Click.", use("computer__click", {})),
-                    finished(FIRST), finished(SECOND)]
+                    finished(FIRST), finished(SECOND), finished(FINAL)]
     reply = await typed(rig_, "Use the computer")
-    assert any(message.get("content") == NOTE for message in client.chat_calls[-1]["messages"])
+    assert sum(message.get("content") == NOTE for message in client.chat_calls[-1]["messages"]) == 2
     said = plain_replies([row[0] for row in rig_.conn.execute(
         "SELECT text FROM agent_messages WHERE kind='reply' ORDER BY turn_id, seq")])
     status, text = rig_.conn.execute("SELECT status, text FROM agent_turns WHERE id=?", (reply["turn_id"],)).fetchone()
-    assert SECOND in "\n\n".join(said) and said[-1] == phrase("en", "computer_unchecked")
-    assert status == "error" and text == phrase("en", "computer_unchecked")
+    assert said.count(FINAL) == 1 and said[-1] == FINAL
+    assert status == "done" and text == FINAL
     assert phrase("en", "error") not in said
 
 

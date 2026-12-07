@@ -18,7 +18,6 @@ from ...members.activity import StreamSteps, current, tool_step
 from ...worker.guards import result_file_id, wrap_untrusted
 from ...services.video import is_video, sample_all
 from ...worker.tool_guardrails import ToolGuardrails
-from ...worker.computer_verification import STOPPED, UNCHECKED
 from ..answers import MESSAGE_RULES, skill_attachment, message_parts, parse_reply, public_reply, pending_replies
 from ..conversations import Conversations
 from ..failure import AgentFailure
@@ -988,12 +987,15 @@ class CliLoop:
                     recovery_outage = None
                     told = False
                     recovering = False
+                    restart_note = None
                     stalls = 0
                     fresh_context = getattr(self, "_fresh_context", False)
                     while True:
                         resumed = self._session is not None
                         server.new_run()
-                        failure = await self._attempt(name, command, model, server, self._session, workspace, recovering=recovering)
+                        failure = await self._attempt(name, command, model, server, self._session, workspace,
+                                                      recovering=recovering, restart_note=restart_note)
+                        restart_note = None
                         if self.single_attempt:
                             break
                         if self._final_nudged and failure not in (None, "tools_changed", "owner_input"):
@@ -1029,8 +1031,11 @@ class CliLoop:
                             if failure == "tools_changed":
                                 self._again = True
                                 logger.info("CLI turn starts again, tools changed: %s", self.reload_note.partition(".")[0])
-                                self.user = (FINAL_REPORT + "\n" + self._recovery_user() if self._final_nudged else
-                                    self.reload_note + "\n" + (RECOVER + "\n" + self._recovery_block() if self._session else self.user))
+                                restart_note = self.reload_note
+                                if self._final_nudged:
+                                    self.user = self._recovery_user()
+                                elif self._session:
+                                    self.user = RECOVER + "\n" + self._recovery_block()
                             continue
                         if self._stalled and failure == "timeout":
                             stalls += 1
@@ -1078,7 +1083,7 @@ class CliLoop:
                     self.ledger.add(model=self.answered_by, cost_usd=0, ms=int((time.perf_counter() - began) * 1000),
                                     grain="turn")
 
-    async def _attempt(self, name, command, model, server, session, workspace, *, recovering=False):
+    async def _attempt(self, name, command, model, server, session, workspace, *, recovering=False, restart_note=None):
         try:
             self._stalled = False
             async with self._serial:
@@ -1092,14 +1097,16 @@ class CliLoop:
                     self._fresh_skills = await self._used_skills()
                     self._skills_pending = False
                     user = self._fresh_user()
-                    if self._final_nudged:
-                        user = FINAL_REPORT + "\n\n" + user
                 else:
                     user = self._recovery_user() if recovering else self.user
                     if self._skills_pending:
                         if attachment := skill_attachment(await self._used_skills()):
                             user += "\n\n" + attachment
                         self._skills_pending = False
+                if self._final_nudged and restart_note != FINAL_REPORT:
+                    user = FINAL_REPORT + "\n\n" + user
+                if restart_note:
+                    user = restart_note + "\n" + user
                 self._submitted_user = user
             with StreamSteps(lambda: self.activity_turn) as steps:
                 self.catalog_changed = False
@@ -1365,8 +1372,7 @@ class CliLoop:
                     if final and self.structured is None and not self._worded(final):
                         final = ""
                     if final:
-                        check = self._computer_check.finishing()
-                        if check and check != "stop":
+                        if check := self._computer_check.finishing():
                             self.reload_note = check
                             self.catalog_changed = True
                             return "tools_changed"
@@ -1377,12 +1383,6 @@ class CliLoop:
                         self.owner_input.closed = True
                         if hasattr(self.brains, "sign_in_back"):
                             self.brains.sign_in_back(name)
-                        if check == "stop":
-                            self.failure, self.failure_reason = UNCHECKED, None
-                            logger.info("CLI turn ends unchecked: no screen read after the last change: %s",
-                                        heard_runs(self._heard_runs))
-                            self._queue.put_nowait(Outcome("stopped", final=phrase(self.language, UNCHECKED), kind=STOPPED))
-                            return None
                         self._queue.put_nowait(Outcome("done", final=final))
                         return None
                     logger.info("CLI final answer was empty: %s", heard_runs(self._heard_runs))

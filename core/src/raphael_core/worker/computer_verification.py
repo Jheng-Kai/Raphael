@@ -1,10 +1,10 @@
 import json
 import re
 
-NOTE = ("Before finishing computer work, check the result with verify_state and an expectation, "
-        "or read the intended get_window_state/get_browser_state. Do not claim success without that check.")
-STOPPED = "computer_verification_required"
-UNCHECKED = "computer_unchecked"
+PREVIOUS_NOTE = ("Before finishing computer work, check the result with verify_state and an expectation, "
+                 "or read the intended get_window_state/get_browser_state. Do not claim success without that check.")
+NOTE = (PREVIOUS_NOTE + " If you cannot check it, say plainly what you did and what you could not check, "
+        "and do not claim it is done.")
 READS = {"get_window_state", "get_browser_state", "get_desktop_state", "verify_state"}
 OPENED = {"browser_open"}
 NON_ACTION_RESULTS = ("waiting_for_owner", "tab_closed")
@@ -31,9 +31,9 @@ def meaningful_expectation(expect):
 
 
 class ComputerVerification:
-    def __init__(self):
+    def __init__(self, nudges=0):
         self.required = False
-        self.nudged = False
+        self.nudges = nudges
         self.owner_has_screen = False
 
     def restore(self, messages):
@@ -88,9 +88,7 @@ class ComputerVerification:
                 self.required = False
 
     def finishing(self):
-        if not self.required or self.owner_has_screen:
+        if not self.required or self.owner_has_screen or self.nudges >= 2:
             return None
-        if self.nudged:
-            return "stop"
-        self.nudged = True
+        self.nudges += 1
         return NOTE
