@@ -58,7 +58,7 @@ Current executable flows are S17's missing-auth/missing-permission cases,
 S21.routines create/list/edit/pause/resume/delete and S21.calendar
 create/list/move/delete. Routine setup uses RPC; the model must select the
 mutation/read tool, and the driver reads the result back through RPC. The calendar
-cells ask in the owner's words (今天的行程) and fail when the turn reaches for another
+cells ask in everyday words (今天的行程) and fail when the turn reaches for another
 calendar through find_app or connect_app. All other complete owner contracts remain explicit failures with their
 responsible PRs in `guardian_scenarios.py`. The coverage guard itself is executable,
 but S22 correctly fails until the mapped calls pass on both brains and every

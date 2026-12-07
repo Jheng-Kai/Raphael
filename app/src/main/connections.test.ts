@@ -1882,7 +1882,7 @@ describe("what the dialog does", () => {
     } finally { vi.unstubAllGlobals(); await grid.happyDOM.abort(); }
   });
 
-  test("連結 on n8n, or on an app that needs a developer app, leaves for the conversation with the owner's words", async () => {
+  test("連結 on n8n, or on an app that needs a developer app, leaves for the conversation with what was typed", async () => {
     api.integrationsCatalog.mockResolvedValue({ services: [...CATALOG, service("acme", "Acme", { needs: "own_app" })] });
     const c = createConnections(host);
     await c.load();

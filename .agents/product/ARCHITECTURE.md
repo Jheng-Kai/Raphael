@@ -472,7 +472,7 @@ computer. `local__local_exec` and `local__local_job` run hidden on the owner's P
 with the card where one can be shown (R-PC-02); `LocalTools.call` refuses, outside a quick question and in every mode, a
 command that would show something on the owner's screen (`computer/on_screen.py`, R-PC-06), as `_cli_permission` and the
 background CLI loop do for a CLI's own command. A quick question's prompt adds `persona._OWNER_PC_RULES`: the owner's PC is
-its default for everything, and the member's own computer, offered beside it, is used when the owner's words name it; the
+its default for everything, and the member's own computer, offered beside it, is used when the message names it; the
 model picks. What follows describes the adapter as built.
 
 `computer/local_tools.py` wraps the existing `VmTools` hub with two pinned tools:
@@ -649,8 +649,8 @@ the selected member brain; CLI uses the production CliLoop with no tools and a s
 ephemeral session. `memory/legacy.py` moves what the row-per-note store left into the files
 at every start until none is left, and backs it up under `bot-state/<id>/notes-backup/`.
 There is no review queue: `memory/scan.py` refuses instructions and secrets, a turn that
-read outside content writes only marked entries, and the reflection pass reads only the
-owner's words of such a turn. Reads never call notification or mutation paths (A-01).
+read outside content writes only marked entries, and the reflection pass reads only what
+the owner typed in such a turn. Reads never call notification or mutation paths (A-01).
 
 
 ## Prompt prefixes a provider can cache
@@ -1093,7 +1093,7 @@ Codex, Cursor, a marketplace or a bare layout of commands and agents) as the sam
 skill_index.py tells a model the files of a skill by name and size (R-SKILL-29 to R-SKILL-31). The importer of Team skills
 (skills.library.import) takes only what follows the rules, with no model: skill_intake.py says what a pasted string is and
 which refusals mean "not a skill", skill_git.py clones a Git address (SSH, or https of a forge) with the system's git and the
-owner's own keys (R-SKILL-33), and what needs an agent is answered as `handoff` (material put below Raphael's own folder),
+keys the computer already has (R-SKILL-33), and what needs an agent is answered as `handoff` (material put below Raphael's own folder),
 which the window gives to Raphael's conversation with the `import-skill` intent (R-SKILL-28, R-SKILL-35). The Docker
 computers bind that same folder, read-only, at /home/cua/skills (computer/vm.py `SKILLS`), so no copy of a skill
 exists between this PC and the computer. Stable component paths retain IDs and grants;
@@ -1104,7 +1104,7 @@ and assigned native skill delivery. Native guidance escapes automatic shell
 substitutions and resolves plugin-root references to the owned set; it never loads
 the source plugin's MCP/hook/agent configuration. Scripts retain ordinary approval.
 
-Marketplace records cache the explicit owner-requested catalog. Refresh checks for
+Marketplace records cache the catalog that was explicitly asked for. Refresh checks for
 newer listed versions; normal member reads perform no network. Source strings and
 GitHub/url/git-subdir declarations resolve to an immutable commit before reading
 manifests and downloading the selected regular-file subtree. Redirects, truncated
@@ -1131,7 +1131,7 @@ An account row of a Composio app may carry `since`, the time a sign-in began, an
 
 LocalVm creates the three team directories on the existing shared mount when a computer first becomes ready, locally or through an exact remote mkdir command. Handoffs and requested wrap-ups can cite this shared contract; no new file store or renderer is added.
 
-The existing routines.webhook RPC accepts an owner-requested URL probe. PageFetcher pins a public HTTPS address without redirects. A short-lived authenticated nonce reaches Webhooks._receive and returns 204 before admission or background work, including for paused routines. No tunnel subprocess is launched. Existing loopback binding, HMAC/Bearer validation, rate limits and untrusted body handling remain authoritative.
+The existing routines.webhook RPC accepts a URL probe when one is asked for. PageFetcher pins a public HTTPS address without redirects. A short-lived authenticated nonce reaches Webhooks._receive and returns 204 before admission or background work, including for paused routines. No tunnel subprocess is launched. Existing loopback binding, HMAC/Bearer validation, rate limits and untrusted body handling remain authoritative.
 
 The main-window-only pick_output_folder and member_template_file shell commands reuse tauri_plugin_dialog. No webview-supplied path is accepted; recipe files are bounded text (UTF-8 or UTF-16, with or without a byte-order mark) and filtered to .raphael-member. The installer gives .raphael-member files to Raphael (bundle.fileAssociations): template_file.rs reads the file a launch or the single-instance handover names, keeps its text, and the main window takes it once through member_template_pending (the TemplateFile event only nudges it) to show the import review; show_template_export reveals a prepared publish folder by its 16-character id, which the core resolves (members.template, action folder). Native dialog and installed file-opening acceptance remain separate from IPC fixtures (A-06/10).
 

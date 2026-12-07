@@ -97,5 +97,9 @@ All three run `app/scripts/publish-check.mjs` (`publish-check.test.mjs` names an
 - **CI**: `.github/workflows/publish.yml` checks the pull request's title and body when it is opened or edited, and
   the branch's commit messages and added lines.
 
+The rules hold for the whole tree, not only for new lines: `publish-check.mjs --tree` reads every tracked file (prose
+for the rules above, code and fixtures for this machine's own names and folders), and `publish-check.test.mjs` runs
+it with the rule tests on every pull request.
+
 A rule that keeps refusing honest product text is fixed in the checker with a test, never skipped with
 `--no-verify`.

@@ -586,7 +586,7 @@ The count is the core's, never the page's: `integrations.inventory` returns it w
 app's state, `connections()` carries the same states, and a change of either notifies
 `integrations.changed` (a failure that appears or recovers, a connection added or
 removed, a switch). A tool switched off or an app disconnected leaves the offered tools of both
-brains at once and the gate refuses it too, also when the owner had said 一律允許 (the
+brains at once and the gate refuses it too, also after 一律允許 was chosen (the
 narrow rule `tool:<key>` never revives it; the rule itself stays listed in Settings).
 The account is shown by status only (「帳號 N」, 「你的 Google 帳號」, 「已登入」) because the core
 keeps no name or address for one. A skill's trigger is its description plus its switch;

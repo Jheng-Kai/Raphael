@@ -440,7 +440,7 @@ attachment-links.test.ts holds it with a turn of the real shape; `message-attach
 
 ## A link a phone cannot open goes as the file, or in words (R-MSG-LINK-03)
 
-The owner reads members on Telegram on his phone and could not open links they sent: in his database, three replies of 43
+Links that members send to Telegram are opened on a phone, and some could not be opened: three replies of 43
 Telegram turns (and 22 tasks) named a file by its path in the member's computer (`/home/cua/team/...`), next to six with
 public links that open. Every message to an outside chat (Telegram, Slack, Discord; Raphael's bot and a member's own; a reply,
 a task's report, a routine's) leaves through `Switchboard.tell`, and there it passes `messaging/links.py deliverable`. The one
@@ -1603,8 +1603,8 @@ face where the question came (exchange-line.ts); several in a row from one colle
 never a pasted transcript or a per-line label. Both ways of asking leave the same record, the asked
 member's exchange turn: `ask_member` answers in the asker's turn, a `handoff` in consult mode runs as the
 asked member's task with its own notes and conversation, and a private chat turn that consulted that way
-comes back once with the answer. An entry of the shared file ends with whom the owner told it to and when, in every
-member's prompt (no page shows it, R-MEM-10); what the owner told one member stays its own until a colleague asks.
+comes back once with the answer. An entry of the shared file ends with which member it was told to and when, in every
+member's prompt (no page shows it, R-MEM-10); what one member was told stays its own until a colleague asks.
 
 When one member speaks with another, both sides keep the conversation. Each side keeps its own copy in its thread and later context; the receiver's context includes the received question and answer, and the asker's context includes the colleague's answer.
 
@@ -1695,7 +1695,7 @@ through the owner's own Google authorization (loopback, PKCE, `state`) or Compos
 (`integrations.card_cancel`) ends it. The card reads pending, authorizing, connected with the real tool count,
 failed with its reason (Open Connections when nothing is set up), cancelled, or expired after 24 hours; an expired
 grant shows Reconnect. When every card of the turn is connected, the request runs once more in the same thread as a
-`connector` turn: one centred line with the app's mark names the apps in place of the owner's words, the apps'
+`connector` turn: one centred line with the app's mark names the apps in place of the typed words, the apps'
 tools are offered, and an action the task did before its card is refused if repeated with the same arguments. A
 replayed callback or a second Connect resumes nothing. No URL, code, `state` or token reaches the card, a model,
 the history or a log, and each member's TeamContextSnapshot counts the app's usable tools.
@@ -1707,7 +1707,7 @@ npm run look -- chat-connect-gmail chat-connect-calendar connector-authorizing c
 The scenes press the real card buttons; the IPC fixture reports the card's states as the core does. They cannot
 prove a sign-in. Core tests (`core/tests/test_connect_cards.py`) and Guardian `S14.gmail` run the core's own
 loopback sign-in against an automatic Google fixture on both brain paths. A real Google account stays an
-owner-approved smoke, and Instagram (P08d) keeps the parent S14 open.
+authorized smoke, and Instagram (P08d) keeps the parent S14 open.
 
 ## Handing a key or the computer to the owner from the chat (P08b)
 
@@ -1728,7 +1728,7 @@ reads 已儲存 and then 工作已繼續; when the resume failed it reads 金鑰
 the failed attempt did. A replayed save does not touch the vault and resumes nothing; Stop, expiry (24 hours) and a
 cancelled card never resume; a resume cut off by a restart is saved with `interrupted`.
 
-**The watch on the owner's input (macOS).** A run on the owner's PC is operated only while the owner's keys and mouse
+**The watch on the owner's input (macOS).** A run on the owner's PC is operated only while the owner's key presses and mouse
 reach the shell's watch (`computer/watch.rs`), so that any input of theirs stops it. macOS takes the events it does not
 allow out of an event tap and refuses only a tap left with none: without Input Monitoring a tap of keys and mouse is made
 and sees the mouse alone. The watch first makes a tap of the keys alone (`keys_delivered`); without it no run starts, every
@@ -1756,7 +1756,7 @@ and every call for it). They cannot prove the vault, a sign-in or a desktop. Cor
 `core/tests/computer/test_handback*.py`) and Guardian `S15.secret` run the production cards and a recorded
 MCP server that opens only to the saved key, on both brain paths. `S15.computer` (the owner's turn at a sign-in on their
 desktop) is retired (R-PC-01): that desktop is a quick question's alone, which shows no card.
-`S15.permission` (below) is the other half of S15. A real key and a real sign-in stay owner-approved native
+`S15.permission` (below) is the other half of S15. A real key and a real sign-in stay authorized native
 smokes: type a test key into the card, read the connection's result, and sign in on an isolated test account.
 
 ## Asking the owner's yes and writing mail for them (P08c)
@@ -1797,7 +1797,7 @@ choice card (「這封回信可以交給{name}寄嗎？」, 不用 or 可以); o
 (a `draft` turn that shows no words of its own; the card says whose draft it is); handing over never sends. A member's
 profile (Permissions) has a switch for writing mail as a draft first, on by default: while it is on, a fast-tier
 request cannot send mail with a connection's tool and is told to write the draft; when it is off the member sends
-through the gate like any tool, and a rule of the owner's that asks first has the question asked (the permission card
+through the gate like any tool, and a safety rule set to ask first has the question asked (the permission card
 names the rule). A routine or a background task keeps sending through the gate. Rooms, exchanges, quick questions,
 spoken requests and messages from a phone are told to write it in the member's private chat and get no draft.
 
@@ -1817,7 +1817,7 @@ states and the digests as the core does and keeps no mail. Rendered scenes canno
 question or a real send: core tests (`core/tests/agent/test_permission_cards.py`, `test_drafts.py`,
 `test_draft_tool.py`, `core/tests/computer/test_handback_permission.py`) and Guardian `S15.permission` and
 `S05.draft-handoff` run the production cards, gates and the recorded connector on both brain paths with every send
-recorded and none real. `S05.gmail` (P08d) keeps the parent S05 open. A real mailbox stays an owner-approved native
+recorded and none real. `S05.gmail` (P08d) keeps the parent S05 open. A real mailbox stays an authorized native
 smoke.
 
 ## P04 task lifecycle
@@ -2297,7 +2297,7 @@ words remain two terms in one batch; the final core acceptance stays authoritati
 
 ## Mentions as chips, and the input method
 
-An address in the owner's words (`@Raphael`, a member, `@everyone`, a group in a private chat, a connected app) is drawn as a
+An address in a typed message (`@Raphael`, a member, `@everyone`, a group in a private chat, a connected app) is drawn as a
 chip: the mark where the @ is (the member's slime, the service's own logo, the team grid), then the name, in a quiet pill, apart
 from the words. It is drawn in the composer's field and in the owner's sent bubble (private chat, pending and sent, and rooms).
 The words stay the plain text `@Name` everywhere else: what the core receives, what is copied or quoted, the draft, voice input,
@@ -2807,7 +2807,7 @@ Markdown, and the reply renderer draws both.
 - `composer-rich-bar-keyboard`: Alt+F10 goes to the bar, the arrows move its one tab stop, the focus ring is drawn.
 - `composer-rich-sent-marks`: underline, highlight, strike and code go out as Markdown and the bubble draws each in its own colours.
 
-Why TipTap (the comparison, with the versions the npm registry gave): the owner asked for every format, with an
+Why TipTap (the comparison, with the versions the npm registry gave): every format is needed, with an
 open-source framework used systematically rather than hand-written.
 
 | | TipTap 3.35 (MIT) | Milkdown 7.23 (MIT) | Lexical 0.53 (MIT) | hand-written ProseMirror (before) |
@@ -3181,8 +3181,8 @@ Claude Code and Antigravity
 cannot (their stream-json input is one message), but their built-in tools are off, so
 every step they take is a call to Raphael's own tools: a message said meanwhile
 (no files, nothing queued before it) rides on the result of the next such call under
-one label, "The owner just wrote (read this before continuing; decide whether it
-changes what you are doing):", so the model reads it and decides what to do with its
+one label, `OWNER_NOW` ("read this before continuing; decide whether it
+changes what you are doing"), so the model reads it and decides what to do with its
 work. It is read once (marked steered, kept in the turn's
 records), and withdrawing it first removes it from the pending note. A turn that
 makes no further call before it ends leaves the message unread; it then starts the

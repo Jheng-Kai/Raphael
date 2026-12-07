@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addedLines, commitMessage, rangeHits, subjectHit, textHits } from "./publish-check.mjs";
+import { addedLines, commitMessage, rangeHits, subjectHit, textHits, treeHits } from "./publish-check.mjs";
 
 const sample = (text) => text.replaceAll("~", "");
 const identity = ["someone", "c:\\work\\someone", "c:/work/someone", "someone@corp.test"];
@@ -24,6 +24,7 @@ describe("no account of who said, asked or decided what", () => {
     ["Per the maint~ainer's request the row moved."],
     ["It needs the own~er's keys."],
     ["Read from the own~er's own database."],
+    ["An own~er-approved exception keeps the old row."],
   ])("%s", (text) => {
     expect(rules(text)).toContain("speech");
   });
@@ -34,6 +35,7 @@ describe("no account of who said, asked or decided what", () => {
     ["The owner question card stays above the composer."],
     ["A card waits while an owner question is still asked."],
     ["An owner message that was sent stays at the bottom."],
+    ["The scenes owner-question-asked and owner-question-order-answered pass, and so does the flag --owner-approved-real-smoke."],
   ])("product behaviour passes: %s", (text) => {
     expect(rules(text)).toEqual([]);
   });
@@ -66,6 +68,7 @@ describe("no personal build, path, address or machine", () => {
   it("this machine's own user name, folder and e-mail, as whole words", () => {
     expect(rules("Ran as someone on the laptop", ["local"])).toEqual(["local"]);
     expect(rules("Under C:/work/someone/app", ["local"])).toEqual(["local"]);
+    expect(rules(String.raw`"path": "C:\\work\\someone\\app"`, ["local"])).toEqual(["local"]);
     expect(rules("Mail someone@corp.test", ["local"])).toEqual(["local"]);
     expect(rules("Everyone and someones", ["local"])).toEqual([]);
   });
@@ -109,4 +112,15 @@ describe("commit messages and branches", () => {
     const hits = rangeHits("origin/main", "HEAD", { identity, git }).map(({ where, line, rule }) => `${where}:${line}:${rule}`);
     expect(hits).toEqual(["commit aaaaaaaaa:3:speech", "commit bbbbbbbbb:1:language", "docs/notes.md:1:speech", "app/src/a.ts:2:local"]);
   });
+});
+
+describe("the whole tree", () => {
+  const files = { "docs/notes.md": sample("The own~er asked for a wider row.\nSee C:/Data"), "app/src/a.ts": sample('const note = "the own~er asked";\nconst home = "C:/work/someone/app";'), "app/src/fixtures/screen.txt": "A:\\Example\\notes" };
+  it("reads every tracked file by kind: prose for accounts, code and fixtures for the machine's own", () => {
+    const hits = treeHits({ identity, paths: [...Object.keys(files), ""], read: (path) => files[path] }).map(({ where, line, rule }) => `${where}:${line}:${rule}`);
+    expect(hits).toEqual(["docs/notes.md:1:speech", "docs/notes.md:2:path", "app/src/a.ts:2:local"]);
+  });
+  it("holds no line the publishing rules refuse", () => {
+    expect(treeHits().map(({ where, line, rule, text }) => `${where}:${line}:${rule}: ${text.slice(0, 120)}`)).toEqual([]);
+  }, 120_000);
 });
