@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from raphael_core.agent.team_admin import DEFINITIONS
+from raphael_core.management import REGISTRY
 from raphael_core.members.store import MemberError
 from raphael_core.protocol import RpcError
 
@@ -70,6 +71,28 @@ async def test_raphael_is_the_first_character_a_team_skill_can_be_given_to(rig, 
     assert cap.read_skill(0, "writing") is None and cap.read_skill(member, "writing")
     await rig.call("skills.library.update", {"key": package["key"], "access": [0, member]})
     assert cap.read_skill(0, "writing") and cap.read_skill(member, "writing")
+
+
+async def test_an_install_asks_who_it_is_for_and_a_new_package_is_for_everyone(rig, tmp_path):
+    words = REGISTRY["member_library_import"].description
+    assert "Unless the owner already said who it is for, ask first with ask_owner" in words
+    assert "one character alone (`access` [its id]; Raphael is 0)" in words and "(`access` all, the default of a new package)" in words
+    pack = tmp_path / "pack"
+    for name in ("writing", "review"):
+        (pack / name).mkdir(parents=True)
+        (pack / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: Use for {name}\n---\nSteps.", encoding="utf-8")
+    made = (await rig.call("skills.library.import", {"source": "local:" + str(pack)}))["package"]
+    assert len(made["skills"]) == 2 and made["access"] == "all"
+    plugin = tmp_path / "plugin"
+    (plugin / ".claude-plugin").mkdir(parents=True)
+    (plugin / ".claude-plugin" / "plugin.json").write_text('{"name": "desk", "version": "1.0.0"}', encoding="utf-8")
+    for name in ("plan", "lint"):
+        (plugin / "skills" / name).mkdir(parents=True)
+        (plugin / "skills" / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: Use for {name}\n---\nSteps.", encoding="utf-8")
+    made = (await rig.call("skills.library.import", {"plugin": True, "source": "local:" + str(plugin)}))["package"]
+    assert len(made["skills"]) == 2 and made["access"] == "all"
+    mine = (await rig.call("skills.library.import", {"text": "---\nname: notes\ndescription: Use for notes\n---\nSteps.", "access": [0]}))["package"]
+    assert mine["access"] == [0]
 
 
 async def test_local_reimport_reports_changes_preserves_identity_and_member_choice(rig, tmp_path):

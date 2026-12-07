@@ -622,7 +622,7 @@ class PluginSets:
                 self.conn.execute("UPDATE skill_sets SET name=?,version=?,source=?,description=?,folder=?,metadata=? WHERE id=?", (*values, identifier))
             else:
                 identifier = self.conn.execute("INSERT INTO skill_sets(name,version,source,description,folder,metadata,identity) VALUES (?,?,?,?,?,?,?)", (*values, plan.identity)).lastrowid
-            if access is None and not previous and len(plan.components) + len(plan.skipped) == 1:
+            if access is None and not previous:
                 access = "all"
             if previous:
                 self.conn.execute("UPDATE member_skills SET name=char(0)||id,set_key=NULL WHERE set_id=?", (identifier,))

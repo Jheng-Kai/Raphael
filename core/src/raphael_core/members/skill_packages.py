@@ -330,10 +330,9 @@ class SkillPackages:
             with self.conn:
                 if member == SHARED and key is None:
                     key = "pack:" + uuid.uuid4().hex
-                    default = "all" if single else []
                     self.conn.execute("INSERT INTO skill_packages(key,name,source,origin,access) VALUES (?,?,?,?,?)",
                                       (key, name or (prepared[0][0].rsplit(":", 1)[-1] if single else label), source, origin,
-                                       json.dumps(default if access is None else access)))
+                                       json.dumps("all" if access is None else access)))
                 for index, (stored, fields, skill_source, _, _) in enumerate(prepared):
                     existing = old.pop(stored.casefold(), None)
                     if local and old:
