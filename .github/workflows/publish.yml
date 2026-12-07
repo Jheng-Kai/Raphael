@@ -1,8 +1,5 @@
 name: Publishing
 
-# What a pull request publishes is public for good: its title and body, its commit messages and the lines it adds keep
-# the publishing rules (.agents/skills/open-pr/SKILL.md, app/scripts/publish-check.mjs). Apart from CI, so that editing
-# a title or a body reruns only this.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
@@ -22,7 +19,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      # The whole history (for the merge base) without every old file's contents.
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,7 +46,6 @@ jobs:
             printf '%s\n\n%s\n' "$TITLE" "$BODY" > "$text"
             printf '%s\n' "$TITLE" > "$title"
           else
-            # A run started by hand checks the open pull request of its branch, when there is one.
             number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
             if [ -z "$number" ]; then
               echo "No open pull request for $BRANCH: only the branch is checked."
@@ -60,7 +55,6 @@ jobs:
             gh pr view "$number" --json title --jq .title > "$title"
           fi
           node app/scripts/publish-check.mjs --text "$text"
-          # The title becomes the merge's subject: the commit format, at most 72 characters.
           node app/scripts/publish-check.mjs --text "$title" --commit-message
 
       - name: Check the branch's commit messages and added lines

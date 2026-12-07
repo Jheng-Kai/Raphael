@@ -11,8 +11,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The matrix runs only when started by hand and the key is present. The question is asked on a small
-  # Linux machine so that the Windows machine below is only started for a real run.
   gate:
     name: Is the live matrix enabled
     runs-on: ubuntu-24.04
