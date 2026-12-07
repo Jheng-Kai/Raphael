@@ -94,18 +94,17 @@ async def test_a_project_inside_the_chosen_one_is_written_and_the_one_that_holds
     assert not (host.project / "a.txt").exists() and not (host.project / "sub" / "a.txt").exists()
 
 
-async def test_a_place_that_is_no_project_is_asked_in_every_mode_allow_all_included(host):
+async def test_a_place_that_is_no_project_is_asked_and_in_allow_all_free_as_before(host):
     target = args(host.elsewhere / "a.txt")
     assert host.tools.tier_for_call(host.key, target) == Tier.T3 and host.tools.firm_for_call(host.key, target)
     assert (await refused_with(host, host.elsewhere / "a.txt", "auto")).kind == "approval_required"
     assert (await refused_with(host, host.elsewhere / "a.txt", "user")).ok
     host.settings.set("action_mode", "bypass")
     gate = ToolGate(host.hub, conn=host.conn)
-    asked = args(host.elsewhere / "b.txt")
-    assert gate.needs_confirmation(host.key, asked) and gate.firm_confirmation(host.key, asked)
+    free = args(host.elsewhere / "b.txt")
+    assert not gate.needs_confirmation(host.key, free) and not gate.firm_confirmation(host.key, free)
     with vm_scope(("turn", 1, 2), turn_id=1):
-        refused = await gate.call_plugin(host.key, asked)
-    assert not refused.ok and not (host.elsewhere / "b.txt").exists()
+        assert (await gate.call_plugin(host.key, free)).ok
 
 
 async def test_a_relative_name_and_a_link_that_lead_into_an_unchosen_project_are_refused(host):

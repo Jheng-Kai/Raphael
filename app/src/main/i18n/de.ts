@@ -758,7 +758,7 @@ export const de = {
   "chat.modeBypass": "Alles erlauben",
   "chat.modeBypassHint": "Hält nie an, um zu fragen, außer bei Sicherheitsregeln mit „Mich zuerst fragen“",
   "chat.bypassConfirmTitle": "Alles erlauben einschalten?",
-  "chat.bypassConfirmHint": "Mitglieder fragen vor keiner Aktion mehr nach Ihrer Zustimmung, auch nicht beim Löschen und Senden von Nachrichten. Sie fragen nur noch, bevor sie außerhalb des Projektordners schreiben, und bei dem, was Ihre Sicherheitsregeln auf „Mich zuerst fragen“ setzen. Das erhöht das Risiko von Datenverlust oder Datenlecks.",
+  "chat.bypassConfirmHint": "Mitglieder fragen vor keiner Aktion mehr nach Ihrer Zustimmung, auch nicht beim Löschen, Senden von Nachrichten und Schreiben außerhalb des Projektordners, außer bei dem, was Ihre Sicherheitsregeln auf „Mich zuerst fragen“ setzen. Das erhöht das Risiko von Datenverlust oder Datenlecks.",
   "chat.bypassConfirmAction": "Alles erlauben",
   "desktop.start": "Computer starten",
   "desktop.screenOf": "{p0}s Bildschirm",

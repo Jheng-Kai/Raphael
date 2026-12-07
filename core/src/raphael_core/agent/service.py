@@ -3451,13 +3451,13 @@ class AgentService:
         if screening.verdict == DENY:
             self._gate.record_unrun("cli_permission", outcome="denied")
             return ToolOutcome(False, "blocked")
+        bypassed = self._gate.full_permission and screening.verdict != ASK
         with command_scope(ask_context(ask)):
-            outside = self._gate.outside_work_folder("cli_permission", args)
-        bypassed = self._gate.full_permission and screening.verdict != ASK and not outside
-        if access != "read" and (bypassed or self._gate.waived(Action("cli_permission", args))):
+            waived = bypassed or self._gate.waived(Action("cli_permission", args))
+        if access != "read" and waived:
             self._gate.record_builtin("cli_permission", outcome="ok", approver="user")
             return ToolOutcome(True, None)
-        if self._gate.full_permission and (screening.verdict == ASK or outside) and (ask.source not in _AT_THIS_COMPUTER or ask.nested):
+        if self._gate.full_permission and screening.verdict == ASK and (ask.source not in _AT_THIS_COMPUTER or ask.nested):
             return ToolOutcome(False, "presence_required")
         operation = args.get("command") or args.get("tool_name") or (args.get("toolCall") or {}).get("title") or args.get("method", "CLI action")
         shown = {"operation": operation, "details": args}
