@@ -582,6 +582,21 @@ def auth_blocked(tab):
                     "answers: use request_takeover with reason sign_in. Unanswered, it is cancelled in 5 minutes."}
 
 
+def dialog_refusal(message, text, approver):
+    message = readable(message)
+    verdicts = {safety.judge(action="click", declared_final=False, name=message, role="button")}
+    if text:
+        verdicts.add(safety.judge(action="type", declared_final=False, text=readable(text), focused_name=message,
+                                  focused_role="Edit", focused_actions=("value",)))
+    if safety.HANDOFF in verdicts or safety.handoff_by_name(message):
+        return "browser_dialog_private"
+    if safety.REFUSE in verdicts:
+        return "browser_action_refused"
+    if safety.CONFIRM in verdicts and approver != "user":
+        return "browser_owner_approval_required"
+    return None
+
+
 async def dialog_action(browser, tab, arguments, approver):
     dialog, action = tab.dialog, arguments["action"]
     if dialog is None:
@@ -596,17 +611,9 @@ async def dialog_action(browser, tab, arguments, approver):
     if action == "accept":
         if tab.dialog_text is None:
             raise BrowserError("browser_dialog_private")
-        message = readable(tab.dialog_text)
-        verdicts = {safety.judge(action="click", declared_final=False, name=message, role="button")}
-        if text:
-            verdicts.add(safety.judge(action="type", declared_final=False, text=readable(text), focused_name=message,
-                                      focused_role="Edit", focused_actions=("value",)))
-        if safety.HANDOFF in verdicts or safety.handoff_by_name(message):
-            raise BrowserError("browser_dialog_private")
-        if safety.REFUSE in verdicts:
-            raise BrowserError("browser_action_refused")
-        if safety.CONFIRM in verdicts and approver != "user":
-            raise BrowserError("browser_owner_approval_required")
+        refusal = dialog_refusal(tab.dialog_text, text, approver)
+        if refusal:
+            raise BrowserError(refusal)
     await browser.answer_dialog(tab, dialog, action == "accept", text)
     return {**tab_ids(tab), "status": "dialog_accepted" if action == "accept" else "dialog_dismissed"}
 

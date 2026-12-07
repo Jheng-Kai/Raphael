@@ -3,6 +3,7 @@ from raphael_core.ui_words import ui_word, with_ui_words
 import asyncio
 import base64
 import contextlib
+import hashlib
 import itertools
 import json
 import logging
@@ -186,6 +187,33 @@ TAB_UNKNOWN = ("This tab or window is not available now: the browser may have be
 def tab_unknown(data):
     refusal = (data.get("structuredContent") or {}).get("refusal")
     return isinstance(refusal, dict) and refusal.get("code") == "browser_tab_not_found"
+
+
+DIALOG_OPEN = ("The page shows this dialog and waits for it, so the request was not finished. Use browser_dialog with "
+               "its dialog_id to accept or dismiss it.")
+DIALOG_FIELDS = ("entry", "password text")
+
+
+def page_refused(data):
+    state = data.get("structuredContent")
+    state = state if isinstance(state, dict) else {}
+    return bool(data.get("isError")) or "refused" in (state.get("status"), state.get("effect"))
+
+
+def page_dialog(state, window_id):
+    from .host_browser import dialog_message
+    rows = state.get("elements") if isinstance(state, dict) else None
+    rows = [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+    tops = [row for row in rows if row.get("depth") == 1]
+    if len(tops) != 1 or tops[0].get("role") != "dialog":
+        return None, None
+    fields = [row.get("role") for row in rows if row.get("role") in DIALOG_FIELDS]
+    buttons = sum(row.get("role") == "push button" for row in rows)
+    kind = "prompt" if fields else "confirm" if buttons > 1 else "alert"
+    title, message = str(tops[0].get("label") or ""), str(tops[0].get("description") or "")
+    identity = hashlib.sha256(json.dumps([window_id, kind, title, message]).encode()).hexdigest()[:12]
+    dialog = {"dialog_id": identity, "type": kind, "title": title[:200], **dialog_message(message)}
+    return dialog, message if fields in ([], ["entry"]) and len(message) <= 200_000 else None
 
 
 @contextmanager
@@ -1352,8 +1380,6 @@ class VmTools:
                     if not Draft202012Validator(self.schemas[key]).is_valid(arguments):
                         return PluginResult(False, "bad_arguments", "Read the refreshed computer tool schema.")
                     foreground = {"delivery_mode": "foreground"} if "delivery_mode" in self.schemas[key].get("properties", {}) else {}
-                    if target.container and tool.name == "browser_dialog" and arguments.get("action") == "inspect":
-                        foreground = {}
                     sent = {**foreground, **arguments, "session": session}
                     if tool.name == "get_window_state":
                         sent.update(max_elements=min(arguments.get("max_elements", 200), 200),
@@ -1366,8 +1392,16 @@ class VmTools:
                             async with asyncio.timeout(self.browser_open_s):
                                 data = await (self._browser_open if tool.name == "browser_open" else self._browser_tabs)(
                                     target, member, client, session, arguments)
+                        elif tool.name == "browser_dialog":
+                            answers = target.container and arguments["action"] != "inspect"
+                            async with self._native_lock(target) if answers else contextlib.nullcontext():
+                                data = await self._dialog(target, client, session, arguments, approver)
                         else:
                             data = await self._driver_call(target, client, tool.name, sent, own=True)
+                            if tool.name.startswith(PAGE_TOOLS) and page_refused(data):
+                                _, dialog, _ = await self._dialog_window(target, client, session)
+                                if dialog:
+                                    data = self._dialog_reply(arguments, status="dialog_open", dialog=dialog, note=DIALOG_OPEN)
                     except (VmError, ConnectionError, TimeoutError) as error:
                         if isinstance(error, VmError) and str(error) in ("computer_busy", "owner_holds_control", "computer_changed"):
                             raise
@@ -1971,6 +2005,60 @@ class VmTools:
             self.page_windows.pop(key, None)
             return None
         return row
+
+    @staticmethod
+    def _dialog_reply(arguments, **state):
+        return {"content": [], "structuredContent": {
+            **{key: arguments[key] for key in ("target_id", "tab_id") if key in arguments}, **state}}
+
+    async def _dialog_window(self, target, client, session):
+        if target.container:
+            rows = seat_view.windows(await self._canvas_windows(client, session), target.screen, target.screens)["windows"]
+        else:
+            listed = self._reply_state(await call_driver_tool(client, "list_windows", {"session": session}))
+            rows = listed.get("windows") if isinstance(listed, dict) else None
+        for row in rows if isinstance(rows, list) else []:
+            if str(row.get("app_name", "")).lower() not in BROWSER_APPS:
+                continue
+            window = {"pid": row["pid"], "window_id": row["window_id"]}
+            reply = await self._driver_call(target, client, "get_window_state", {
+                **window, "session": session, "include_screenshot": False, "max_elements": 60, "tree_format": "elements"},
+                remember=False, own=True)
+            dialog, text = (None, None) if reply.get("isError") else page_dialog(self._reply_state(reply), row["window_id"])
+            if dialog:
+                return window, dialog, text
+        return None, None, None
+
+    async def _dialog(self, target, client, session, arguments, approver):
+        from .host_computer import WORDS
+        from .host_page import dialog_refusal
+        refused = lambda code: {"isError": True, "content": [{"type": "text", "text": WORDS[code]}]}
+        action, text = arguments["action"], arguments.get("prompt_text")
+        window, dialog, shown = await self._dialog_window(target, client, session)
+        if dialog is None:
+            return self._dialog_reply(arguments, dialog=None, **({} if action == "inspect" else {"status": "no_dialog"}))
+        if action == "inspect":
+            return self._dialog_reply(arguments, dialog=dialog)
+        if arguments.get("dialog_id") != dialog["dialog_id"]:
+            return refused("browser_dialog_changed")
+        if text is not None and (action != "accept" or dialog["type"] != "prompt"):
+            return refused("browser_dialog_text")
+        keys = [{"key": "Escape"}]
+        if action == "accept":
+            refusal = "browser_dialog_private" if shown is None else dialog_refusal(shown, text, approver)
+            if refusal and refusal != "browser_owner_approval_required":
+                return refused(refusal)
+            keys = [*([] if text is None else [{"text": text}] if text else [{"key": "Delete"}]), {"key": "Return"}]
+        for sent in keys:
+            reply = await self._driver_call(target, client, "type_text" if "text" in sent else "press_key",
+                                            {**window, **sent, "delivery_mode": "foreground", "session": session},
+                                            remember=False, own=True)
+            if reply.get("isError"):
+                return reply
+        _, left, _ = await self._dialog_window(target, client, session)
+        if left and left["dialog_id"] == dialog["dialog_id"]:
+            return refused("browser_action_refused")
+        return self._dialog_reply(arguments, status="dialog_accepted" if action == "accept" else "dialog_dismissed")
 
     async def _seat_driver_call(self, target, client, name, arguments, *, own=False):
         session = arguments.get("session")
