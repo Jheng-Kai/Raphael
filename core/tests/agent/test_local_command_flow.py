@@ -30,17 +30,18 @@ async def test_cli_local_question_contains_the_exact_command_even_at_t3(make_rig
     rig, hub, host = rig_with_command(make_rig, conn)
     rig.settings.set('agent_model', 'cli:claude')
     if native:
-        calls = [('approve', {'tool_name': 'Bash', 'input': {'command': COMMAND}, 'reason': 'Inspect synthetic processes'})]
+        calls = [('approve', {'tool_name': 'Bash', 'input': {'command': COMMAND, 'description': 'List three  processes'}, 'reason': 'Inspect synthetic processes'})]
     else:
         original = rig.service._gate.tier
         monkeypatch.setattr(rig.service._gate, 'tier', lambda name, args: Tier.T3 if name == 'mcp:local/local_exec' else original(name, args))
-        calls = [('local__local_exec', {'command': COMMAND})]
+        calls = [('local__local_exec', {'command': COMMAND, 'description': 'List three  processes'})]
     fake_mcp(rig, tmp_path, calls)
     asked = await typed(rig, 'Inspect synthetic processes')
     identifier = asked['confirm']['id']
     card = rig.service._confirmation_cards.get(identifier)
     assert card.view()['kind'] == 'local_command'
     assert card.summary == COMMAND and not card.context_only
+    assert card.view()['explain'] == 'List three processes'
     assert asked['confirm']['text'] == 'Local commands\n' + COMMAND
     assert asked['confirm']['timeout_ms'] == 0
     if native:

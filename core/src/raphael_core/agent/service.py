@@ -154,7 +154,7 @@ from .policy import (
 from .routing import OpenAnswer, RouteDecision, Router
 from .speaker import RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..ui_languages import interface_language_name
-from .permissions import AT_A_CHAT, message_preview, owner_screen as reaches_owner_screen, permission_identity, qualifies as permission_cards_for
+from .permissions import AT_A_CHAT, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, qualifies as permission_cards_for
 from .safety import ASK, DENY, PASS, Proposed, Screening, asked_with, forbidden, narrow_scope, needs_yes, rule_lead, summarize
 from .steps import Step, reason_of, step_view as _step_view
 from .owner_questions import SYSTEM
@@ -633,6 +633,7 @@ class _CardSpec:
     always: bool = False
     message: dict[str, str] | None = None
     descriptor_change: bool = False
+    explain: str = ""
 
 
 def native_context(context):
@@ -4925,7 +4926,8 @@ class AgentService:
             if local:
                 first = not self._settings.get("local_commands_seen")
                 card = _CardSpec("app" if first else "step", ask.speaker.name or "Raphael", call.tool.name,
-                                 question, str(call.arguments.get("cwd") or Path.home()), first and not ask_context(ask)[1] and self._tier_now(call) < Tier.T3)
+                                 question, str(call.arguments.get("cwd") or Path.home()), first and not ask_context(ask)[1] and self._tier_now(call) < Tier.T3,
+                                 explain=plain_words(call.arguments.get("description")))
         action = Action(call.tool.key, dict(call.arguments),
                         descriptor=screening.descriptor.fingerprint if screening.descriptor else "",
                         descriptor_approval=screening.descriptor is not None,
@@ -5661,9 +5663,11 @@ class AgentService:
             label = with_ui_words({"en": "Local commands", "zh-TW": "\u672c\u6a5f\u6307\u4ee4", "ja": "\u30ed\u30fc\u30ab\u30eb\u30b3\u30de\u30f3\u30c9"}).get(language, "Local commands")
             text = label + "\n" + command
             if card is None:
-                reason = action.args.get("details", {}).get("reason", "")
+                details = action.args.get("details", {})
+                reason, given = details.get("reason", ""), details.get("input") or details.get("tool_input")
                 card = _CardSpec("step", ask.speaker.name or "Raphael", "local_exec",
-                                 command, reason if isinstance(reason, str) else "", False)
+                                 command, reason if isinstance(reason, str) else "", False,
+                                 explain=plain_words(given.get("description") if isinstance(given, dict) else None))
         prefix = PREFIXES[language].question
         untimed = local or self._owner_decides_at_leisure(ask, action)
         turn_id = self._record(ask, route, prefix, "" if local else text, "confirm", None, ledger)
@@ -5685,7 +5689,7 @@ class AgentService:
                 source="ask", kind=card.kind, service=card.service, tool=card.tool, summary=card.summary,
                 reason=card.reason, digest=pending.digest, always=card.always and tier < Tier.T3, language=language,
                 wait_ms=0 if untimed else round(pending.wait_s * 1000), message=card.message,
-                descriptor_change=card.descriptor_change)
+                descriptor_change=card.descriptor_change, explain=card.explain)
             confirm["digest"] = pending.digest
             if card.always and tier < Tier.T3:
                 labels = answer_labels(language)
@@ -5694,7 +5698,7 @@ class AgentService:
             self._confirmation_cards.open(
                 card_id=pending.id, turn_id=turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
                 source="ask", kind="step" if local else "tool", service="", tool="local_exec" if local else action.tool,
-                summary=command if local else text, reason=card.reason if local and card else "",
+                summary=command if local else text, reason=card.reason if local and card else "", explain=card.explain if local and card else "",
                 digest=pending.digest, always=False, language=language,
                 wait_ms=0 if untimed else round(pending.wait_s * 1000),
                 context_only=not (local and permission_cards_for(source=ask.source, quick=ask.quick, nested=ask.nested, scope=ask.scope)))
