@@ -2609,15 +2609,16 @@ export function installMock(fixture, config = {}, target = window) {
         if (variant.ownerQuestion) {
           const asked = data.turns.flatMap(turn => (turn.owner_questions ?? []).filter(item => item.state === "asked" && item.kind === "ask_owner").map(item => [turn, item]));
           for (const [turn, item] of asked) {
-            item.state = "cancelled"; item.result = { state: "cancelled", by: "message", said: args.text };
+            item.state = "answered"; item.result = { state: "answered", answer: args.text, by: "message" };
             turn.task = { ...turn.task, state: "done", waiting_owner: 0, finished_at_ms: data.now };
-            notify("AgentTurn", { turn_id: turn.id, member_id: turn.member_id });
           }
           if (asked.length) {
             const base = asked[0][0], id = nextId(data.turns);
-            data.turns.push({ ...structuredClone(base), id, session_id: args.requestId, question: args.text, route: "answer", source: "app", status: "done", detail: null,
-              text: "好，先不處理這個問題。", messages: [{ seq: 1, kind: "reply", text: "好，先不處理這個問題。", at_ms: data.now }], owner_questions: [], task: null, steps: [], created_at_ms: data.now + 1 });
+            data.turns.push({ ...structuredClone(base), id, session_id: args.requestId, question: args.text, route: "owner_input", source: "app", status: "done", detail: null,
+              text: "", messages: [], owner_questions: [], task: null, steps: [], created_at_ms: data.now + 1 });
+            base.messages = [...base.messages ?? [], { seq: (base.messages?.length ?? 0) + 1, kind: "reply", text: "好，先看今天的行事曆。", at_ms: data.now + 2 }];
             notify("AgentTurn", { turn_id: id, member_id: base.member_id });
+            notify("AgentTurn", { turn_id: base.id, member_id: base.member_id });
             return null;
           }
         }

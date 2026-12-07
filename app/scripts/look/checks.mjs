@@ -3662,10 +3662,10 @@ export function checkRendered(name, context = {}) {
       require(card.dataset.cardState === "answered" && composer.placeholder && composer.placeholder !== waitingWords, `the composer returns to its usual words: ${composer.placeholder}`);
     } else if (name === "question-card-closed") {
       const sent = window.__look.calls.filter(call => call.command === "agent_ask_text");
-      require(card.dataset.cardState === "cancelled" && card.querySelector('.card-status')?.textContent.trim() === "未回答", "the card shows closed, not answered");
-      require(!card.querySelector('.question-answer-line,[data-owner-option],textarea') && calls.length === 0, "a closed card has no row, no controls and was never answered");
-      require(sent.length === 1 && sent[0].text === "先看看今天的行事曆", "the words went as an ordinary message");
-      require(document.querySelector('.page-agent .thread').textContent.includes("好，先不處理這個問題。"), "the member answered the message");
+      const thread = document.querySelector('.page-agent .thread');
+      require(!thread.querySelector('[data-owner-question]') && calls.length === 0, "the card left the conversation and was not answered on the card");
+      require(sent.length === 1 && sent[0].text === "先看看今天的行事曆", "the words went as a message");
+      require(thread.textContent.includes("先看看今天的行事曆") && thread.textContent.includes("好，先看今天的行事曆。"), "the owner's words and the member's answer to them stand in the thread");
       require(composer.placeholder && composer.placeholder !== waitingWords, "the composer returned to its usual words");
     }
     return { check: name, state: card.dataset.cardState };

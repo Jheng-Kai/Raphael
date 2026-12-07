@@ -116,6 +116,19 @@ test("a local command that waits shows the command itself and its directory, wit
   expect(permissionCardHTML(card({ kind: "local_command", service: "Alex", summary: "Get-Process", state: "allowed", always: false }))).toContain("data-card-disclosure");
 });
 
+test("a local command the member explained says it in plain words and keeps the command and its folder under details", () => {
+  const html = permissionCardHTML(card({ kind: "local_command", service: "Alex", summary: "Get-Process", reason: "D:\\Project", explain: "看看哪個程式最吃 CPU", always: false }));
+  expect(html).toContain('<p class="card-body cc-state">看看哪個程式最吃 CPU</p>');
+  expect(html).not.toContain("在你的電腦執行這個指令前");
+  const detail = html.slice(html.indexOf('<div class="card-detail"'));
+  expect(detail).toMatch(/^<div class="card-detail" id="[^"]+" hidden>/);
+  expect(detail).toContain('<pre class="local-command">Get-Process</pre>');
+  expect(detail).toContain("D:\\Project");
+  const first = permissionCardHTML(card({ kind: "local_access", service: "Alex", summary: "Get-Process", reason: "D:\\Project", explain: "看看哪個程式最吃 CPU", always: true }));
+  expect(first).toContain("看看哪個程式最吃 CPU");
+  expect(first).not.toContain("data-card-disclosure");
+});
+
 test("settled permission pills are short and the full decision remains in details", () => {
   for (const [locale, words] of [
     ["zh-TW", ["已允許一次", "已一律允許", "已拒絕", "已逾時", "已取消"]],

@@ -134,9 +134,25 @@ async def test_a_card_without_a_skip_row_cannot_be_skipped(wired, client):
     assert background.service.owner_questions.get(question["id"])["state"] == "asked"
 
 
-async def test_an_ordinary_message_closes_the_waiting_card_and_the_member_is_told(wired, client):
+async def test_words_typed_while_a_question_waits_are_its_answer_and_make_no_second_turn(wired, client):
     agent, background = wired
-    turn, question = await ask_card(agent, client, **FULL)
+    _, question = await ask_card(agent, client, **FULL)
+    asked = len(client.chat_calls)
+    background.client.replies = [report("Lunch is at noon.")]
+    said = await typed(agent, "When is lunch?")
+    assert said["steered"] is True and said["text"] == ""
+    told = await finish(background, question)
+    saved = background.service.owner_questions.get(question["id"])
+    assert saved["state"] == "answered" and saved["result"] == {"state": "answered", "answer": ["When is lunch?"], "by": "message"}
+    assert "When is lunch?" in told["content"] and "instead of on the card" in told["content"]
+    assert len(client.chat_calls) == asked
+    page = await agent.rpc.call("agent.history.list", {"limit": 5})
+    assert page["pending_questions"] == []
+
+
+async def test_typed_words_a_card_cannot_take_close_it_and_are_an_ordinary_message(wired, client):
+    agent, background = wired
+    turn, question = await ask_card(agent, client, options=["Mail", "Notes"], free_text=False)
     client.chats = [chat("Lunch is at noon.")]
     background.client.replies = [report("Left the question for later.")]
     said = await typed(agent, "When is lunch?")
@@ -146,21 +162,19 @@ async def test_an_ordinary_message_closes_the_waiting_card_and_the_member_is_tol
     assert saved["state"] == "cancelled" and saved["result"] == closed_by_message("When is lunch?")
     assert "unanswered" in told["content"] and "When is lunch?" in told["content"]
     await until(lambda: settled(agent, said["turn_id"]))
-    page = await agent.rpc.call("agent.history.list", {"limit": 5})
-    assert page["pending_questions"] == []
     assert any(item["question"] == "When is lunch?" and "Lunch is at noon." in item["text"] for item in await agent.turns())
     assert turn["id"] in [item["id"] for item in await agent.turns()]
 
 
-async def test_the_closed_card_is_not_closed_again_and_a_new_question_can_be_open(wired, client):
+async def test_the_answered_card_is_not_answered_again_and_a_new_question_can_be_open(wired, client):
     agent, background = wired
     _, question = await ask_card(agent, client, options=["Mail", "Notes"])
-    client.chats = [chat("Fine."), chat("Fine again.")]
+    client.chats = [chat("Fine again.")]
     background.client.replies = [report("Ok.")]
     await typed(agent, "First thing")
     await finish(background, question)
     await typed(agent, "Second thing")
-    assert background.service.owner_questions.get(question["id"])["result"]["said"] == "First thing"
+    assert background.service.owner_questions.get(question["id"])["result"]["answer"] == "First thing"
 
 
 async def test_a_quick_question_in_the_other_conversation_leaves_the_card_waiting(wired, client):
@@ -181,7 +195,7 @@ async def test_a_chat_reply_that_names_the_choices_is_the_answer(wired, client, 
     assert reply["steered"] is True and reply["text"] == ""
     await finish(background, question)
     saved = background.service.owner_questions.get(question["id"])["result"]
-    assert saved == ({"state": "answered", "skipped": True} if answer is None else {"state": "answered", "answer": answer})
+    assert saved == {**({"state": "answered", "skipped": True} if answer is None else {"state": "answered", "answer": answer}), "by": "message"}
 
 
 async def test_a_chat_reply_to_a_card_that_takes_no_words_of_its_own_closes_it(wired, client):
@@ -208,6 +222,8 @@ def test_what_the_member_is_told_names_the_owners_own_words():
     told = model_result(closed_by_message("  Not now, check my calendar "))
     assert told["unanswered"] is True and told["owner_said_instead"] == "Not now, check my calendar"
     assert model_result({"state": "answered", "skipped": True})["skipped"] is True
+    typed_answer = model_result({"state": "answered", "answer": "Mail", "by": "message"})
+    assert typed_answer["answer"] == "Mail" and "instead of on the card" in typed_answer["note"]
 
 
 def test_a_card_written_for_a_chat_has_its_lettered_rows_hints_and_skip():

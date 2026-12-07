@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 STATES = ("pending", "allowed", "always", "denied", "expired", "cancelled")
 _COLUMNS = ("id, turn_id, member_id, conversation_id, source, kind, service, tool, summary, reason, digest, always,"
-            " language, state, created_at_ms, expires_at_ms, message, context_only, descriptor_change")
+            " language, state, created_at_ms, expires_at_ms, message, context_only, descriptor_change, explain")
 
 _MESSAGE_FIELDS = ("workspace", "to", "cc", "subject", "thread", "body")
 _MESSAGE_ALIASES = {
@@ -56,6 +56,10 @@ def permission_identity(tool: "PluginTool", arguments: dict, connectors: Iterabl
         entry = max(entries, key=lambda item: len(item.id))
         return entry.name or entry.id.removeprefix("composio:").replace("_", " ").title(), slug
     return slug.split("_")[0].title(), slug
+
+
+def plain_words(value: object) -> str:
+    return " ".join(value.split())[:500] if isinstance(value, str) else ""
 
 
 def _message_fields(value: object) -> dict[str, str] | None:
@@ -108,6 +112,7 @@ class PermissionCard:
     message: dict[str, str] | None = None
     context_only: bool = False
     descriptor_change: bool = False
+    explain: str = ""
 
     def view(self) -> dict:
         kind = ("local_access" if self.kind == "app" else "local_command") if self.tool == "local_exec" and self.kind in ("app", "step") else self.kind
@@ -116,14 +121,14 @@ class PermissionCard:
         return {"id": self.id, "source": self.source, "kind": kind, "service": self.service, "tool": self.tool,
                 "summary": self.summary, "reason": self.reason or None, "digest": self.digest, "always": self.always,
                 "state": self.state, "expires_at_ms": self.expires_at_ms,
-                **({"message": dict(self.message)} if self.message else {})}
+                **({"message": dict(self.message)} if self.message else {}), **({"explain": self.explain} if self.explain else {})}
 
 
 def _card(row: sqlite3.Row) -> PermissionCard:
     return PermissionCard(row["id"], row["turn_id"], row["member_id"], row["conversation_id"], row["source"],
                           row["kind"], row["service"], row["tool"], row["summary"], row["reason"], row["digest"],
                           bool(row["always"]), row["language"], row["state"], row["created_at_ms"], row["expires_at_ms"],
-                          _message_fields(json.loads(row["message"])), bool(row["context_only"]), bool(row["descriptor_change"]))
+                          _message_fields(json.loads(row["message"])), bool(row["context_only"]), bool(row["descriptor_change"]), row["explain"])
 
 
 class PermissionCardStore:
@@ -135,17 +140,17 @@ class PermissionCardStore:
     def open(self, *, card_id: str, turn_id: int, member_id: int, conversation_id: int | None, source: str, kind: str,
              service: str, tool: str, summary: str, reason: str, digest: str, always: bool, language: str,
              wait_ms: int, message: dict[str, str] | None = None, context_only: bool = False,
-             descriptor_change: bool = False) -> PermissionCard:
+             descriptor_change: bool = False, explain: str = "") -> PermissionCard:
         now = self._now_ms()
         with self._conn:
             self._conn.execute(
                 "INSERT OR IGNORE INTO permission_cards (id, turn_id, member_id, conversation_id, source, kind, service,"
                 " tool, summary, reason, digest, always, language, state, created_at_ms, updated_at_ms, expires_at_ms,"
-                " message, context_only, descriptor_change)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)",
+                " message, context_only, descriptor_change, explain)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)",
                 (card_id, turn_id, member_id, conversation_id, source, kind, service, tool, summary, reason, digest,
                  int(always), language, now, now, now + wait_ms if wait_ms else 0, json.dumps(_message_fields(message) or {}),
-                 int(context_only), int(descriptor_change)))
+                 int(context_only), int(descriptor_change), explain[:500]))
         return self.get(card_id)  # type: ignore[return-value]
 
     def expire_due(self) -> None:
@@ -222,11 +227,11 @@ class PermissionCards:
     def show(self, *, card_id: str, turn_id: int, member_id: int, conversation_id: int | None, source: str, kind: str,
              service: str, tool: str, summary: str, reason: str, digest: str, always: bool, language: str,
              wait_ms: int, message: dict[str, str] | None = None, context_only: bool = False,
-             descriptor_change: bool = False) -> PermissionCard:
+             descriptor_change: bool = False, explain: str = "") -> PermissionCard:
         card = self.store.open(card_id=card_id, turn_id=turn_id, member_id=member_id, conversation_id=conversation_id,
                                source=source, kind=kind, service=service, tool=tool, summary=summary, reason=reason,
                                digest=digest, always=always, language=language, wait_ms=wait_ms, message=message,
-                               context_only=context_only, descriptor_change=descriptor_change)
+                               context_only=context_only, descriptor_change=descriptor_change, explain=explain)
         self._changed(card)
         return card
 

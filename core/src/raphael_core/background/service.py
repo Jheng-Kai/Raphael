@@ -24,6 +24,7 @@ from ..agent.failure import KINDS, AgentFailure, turn_failure
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS, ToolGate
 from ..memory.conversation import turn_text
 from ..agent.history import VOICE, AgentHistory, Turn
+from ..agent.permissions import plain_words
 from ..agent.owner_questions import OWNER, SYSTEM, Answerer, not_yours, question_ref
 from ..agent.ledger import Ledger
 from ..agent.narration import PUBLIC_PROGRESS_RULES
@@ -2861,6 +2862,7 @@ class BackgroundService:
                 view["permission"] = {"id": q.id, "source": "background", "kind": "local_access" if first else "local_command",
                     "service": (self._member_name(q.member_id) if self._member_name else None) or "Raphael", "tool": "local_exec",
                     "summary": paused.waiting.arguments.get("command", ""), "reason": str(paused.waiting.arguments.get("cwd") or Path.home()),
+                    "explain": plain_words(paused.waiting.arguments.get("description")),
                     "digest": paused.pending.digest, "always": first and not paused.run._memory_untrusted,
                     "state": "pending", "expires_at_ms": q.expires_at_ms}
             elif paused.waiting.screening.descriptor is not None:

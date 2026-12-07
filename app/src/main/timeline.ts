@@ -11,7 +11,7 @@ import { handoffGroupHTML } from "./handoff-line";
 import { reactionRowHTML, withReactions } from "./message-metadata";
 import { mailCardsHTML, mailHandedLinesHTML } from "./mail-card";
 import { pageCardsHTML } from "./page-card";
-import { ownerQuestionsHTML, permissionCardsHTML, settledQuestions } from "./permission-card";
+import { ownerQuestionsHTML, permissionCardsHTML, settledByMessage, settledQuestions } from "./permission-card";
 import { chatCardsHTML } from "./chat-cards";
 import { secretCardsHTML, secretResumedLineHTML, secretNeedsInput } from "./secret-card";
 import { mcpProposalsHTML } from "./mcp-proposal";
@@ -879,7 +879,7 @@ export function mediaCardHTML(payload: MediaPayload, query: string, seq?: number
 function cardAsks(turn: AgentTurn, text: string): boolean {
   const line = plainLine(text).trim();
   return !!line && (turn.owner_questions ?? []).some(question =>
-    (question.kind === "ask_owner" || question.kind === "show_page") && plainLine(question.question).trim() === line);
+    (question.kind === "ask_owner" || question.kind === "show_page") && !settledByMessage(question) && plainLine(question.question).trim() === line);
 }
 
 function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, regenerate: boolean, revealing: boolean, fallback = "", waitingForOwner = false, latestFailure = false, part?: TurnPart): string {

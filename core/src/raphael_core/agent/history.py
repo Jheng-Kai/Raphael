@@ -417,11 +417,11 @@ class AgentHistory:
                     self._index(turn_id, turn.question, turn.text, turn.detail)
         return bool(cursor.rowcount)
 
-    def _with_messages(self, turns: list[Turn], *, omit_cards: Iterable[str] = ()) -> list[Turn]:
+    def _with_messages(self, turns: list[Turn]) -> list[Turn]:
         saved = self.messages(turn.id for turn in turns if turn.id is not None)
         from .reactions import private_reactions
         from .card_context import card_outcomes
-        outcomes = card_outcomes(self._conn, (turn.id for turn in turns), self._now_ms(), omit_cards=omit_cards)
+        outcomes = card_outcomes(self._conn, (turn.id for turn in turns), self._now_ms())
         asked = self.asked_from(turn.id for turn in turns if turn.id is not None)
         added, joined = self._steered_words(turn.id for turn in turns if turn.id is not None)
         for turn in turns:
@@ -618,7 +618,7 @@ class AgentHistory:
 
     def after(
         self, turn_id: int, *, limit: int | None = None, member_id: int = 0,
-        conversation_id: int | None = None, exchanges: bool = False, omit_cards: Iterable[str] = (),
+        conversation_id: int | None = None, exchanges: bool = False,
     ) -> list[Turn]:
         where, params = _thread(member_id, conversation_id, exchanges)
         where = f"id > ? AND {where}"
@@ -627,14 +627,14 @@ class AgentHistory:
             rows = self._conn.execute(
                 f"SELECT {_COLUMNS} FROM agent_turns WHERE {where} ORDER BY id", params,
             ).fetchall()
-            return self._with_messages([_to_turn(row) for row in rows], omit_cards=omit_cards)
+            return self._with_messages([_to_turn(row) for row in rows])
         if limit <= 0:
             return []
         rows = self._conn.execute(
             f"SELECT {_COLUMNS} FROM agent_turns WHERE {where} ORDER BY id DESC LIMIT ?",
             [*params, limit],
         ).fetchall()
-        return self._with_messages([_to_turn(row) for row in reversed(rows)], omit_cards=omit_cards)
+        return self._with_messages([_to_turn(row) for row in reversed(rows)])
 
     def last_id(self) -> int:
         (found,) = self._conn.execute("SELECT COALESCE(MAX(id), 0) FROM agent_turns").fetchone()

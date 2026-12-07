@@ -2531,7 +2531,9 @@ Raphael's flows use one form of choices for set-up and for everyday work
   (`core/src/raphael_core/agent/owner_questions.py` `question_input`; the schema in `harness_tools.py`). The card is the existing
   `owner_questions.payload` (labels in `options`, `descriptions` beside them, `subtitle`, `multiple`, `skip`), so no migration. An answer is a string, a list
   of labels (a several-choice card) or `{skip: true}` (`owner_questions.answer` takes `skip: true`); the member reads `{"state":"answered","answer":[...]}`, a skip as
-  an answer, or a card closed by a message as unanswered with the owner's words (`model_result`).
+  an answer, words the owner typed in the conversation as the answer with a note that they came as a message, or a card closed by a
+  message it cannot take as unanswered with the message's words (`model_result`). A card settled by a message (`result.by == "message"`)
+  is not drawn (`ownerQuestionHTML` returns nothing), and the member's reply that repeated its question is a bubble again.
 - Card (`permission-card.ts` `ownerQuestionHTML`, `owner-questions.ts`, `owner-question-sync.ts`, `card.css`): title and ×, an optional grey sub-line, a well of rows (letter badge,
   words, optional smaller grey line), a skip row lettered after the options, the own-answer row last (a textarea that grows to three lines, its pill hidden until something is typed),
   a several-choice card's checks and one submit. Answered, one row under the title with a check at the right; the typed words on one line with an ellipsis, a press shows them whole.
@@ -3277,9 +3279,9 @@ has ended (R-QUEUE-14).
 R-QUEUE-14, one writer per conversation: `BackgroundService.busy(member, conversation)` is true while a task started
 from a turn of that private conversation is queued or running in the store, still has a run or a carrier
 (`_runs`, `_active`), or waits on a permission card (`_paused` with no answer yet). A task waiting on a colleague
-(`pause_for_children`) or on the owner's answer to its question does not hold it. A typed message closes such a
-question (`_close_waiting_question`), the task goes on and holds the conversation again, and the message waits for it
-(core/tests/agent/test_owner_question_card.py::test_an_ordinary_message_closes_the_waiting_card_and_the_member_is_told). While it is true, `AgentService.ask` queues a quick or voice question at this
+(`pause_for_children`) or on the owner's answer to its question does not hold it. Words typed then are the
+question's answer (`_close_waiting_question`): the task goes on and holds the conversation again, with no turn of their own
+(core/tests/agent/test_owner_question_card.py::test_words_typed_while_a_question_waits_are_its_answer_and_make_no_second_turn). While it is true, `AgentService.ask` queues a quick or voice question at this
 computer that would otherwise run beside the work, a declined steer or a file leaves its row queued, and `_claim`
 starts nothing. `BackgroundService.conversation_free`, set to `_start_drain`, is called when a task leaves the
 queued and running states (`_changed`) and again when its carrier has ended (`_over`), so the queue starts by itself

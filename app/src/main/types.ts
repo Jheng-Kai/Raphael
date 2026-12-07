@@ -376,6 +376,7 @@ export interface PermissionCard {
   tool: string;
   summary: string;
   reason: string | null;
+  explain?: string;
   message?: { workspace?: string; to?: string; cc?: string; subject?: string; thread?: string; body: string };
   digest: string;
   always: boolean;

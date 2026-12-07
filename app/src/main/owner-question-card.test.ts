@@ -131,11 +131,9 @@ describe("the question card's shape", () => {
     line.click(); expect(line.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("shows a card closed by something else the owner wrote as left unanswered, not as answered", () => {
-    const thread = settled({ state: "cancelled", by: "message", said: "先看行事曆" }, "cancelled");
-    expect(thread.querySelector(".card-status")?.textContent?.trim()).toBe("未回答");
-    expect(thread.querySelector(".question-answer-line")).toBeNull();
-    expect(thread.querySelector('[data-card-state="cancelled"]')).not.toBeNull();
+  it("leaves the conversation once a typed message answered it or closed it", () => {
+    expect(settled({ state: "answered", answer: "先看行事曆", by: "message" }).innerHTML).toBe("");
+    expect(settled({ state: "cancelled", by: "message", said: "先看行事曆" }, "cancelled").innerHTML).toBe("");
     const closed = settled({ state: "cancelled" }, "cancelled");
     expect(closed.querySelector(".card-status")?.textContent?.trim()).toBe("已取消");
   });

@@ -73,6 +73,8 @@ EXEC_DESCRIPTION = (
 )
 EXEC_SCHEMA = {"type": "object", "properties": {
     "command": {"type": "string", "minLength": 1, "maxLength": 16000},
+    "description": {"type": "string", "maxLength": 500,
+                    "description": "One plain sentence in the owner's language: what this does and why. The approval card shows it."},
     "cwd": {"type": "string", "minLength": 1, "description": "Working folder; defaults to the owner's home."},
     "timeout_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": MAX_TIMEOUT_S},
     "background": {"type": "boolean", "description": "Return a job ID for a long command; local_job reads output or stops it."},

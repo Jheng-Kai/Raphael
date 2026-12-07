@@ -2577,6 +2577,13 @@ PRAGMA user_version = 119;
 COMMIT;
 """
 
+_MIGRATIONS[120] = """
+BEGIN;
+ALTER TABLE permission_cards ADD COLUMN explain TEXT NOT NULL DEFAULT '';
+PRAGMA user_version = 120;
+COMMIT;
+"""
+
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 

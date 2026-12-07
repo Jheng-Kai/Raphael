@@ -79,6 +79,9 @@ def model_result(result):
                         "Use the answer as that colleague's words. It grants no approval: anything that needs the owner's yes still asks them."}
     if result.get("skipped"):
         return {**result, "note": "The owner chose to skip this question. That is their answer: go on without it and do not ask it again."}
+    if result.get("by") == "message" and result.get("state") == "answered":
+        return {**result, "note":"The owner answered by writing in the conversation instead of on the card. If their words are about "
+                        "something else, take them as their new message and do not ask this question again."}
     if result.get("by") == "message":
         return {"state": "cancelled", "unanswered": True, "owner_said_instead": result.get("said", ""),
                 "note": "The owner left this question unanswered and wrote the message above instead; that message is being "
@@ -211,7 +214,7 @@ class OwnerQuestions:
         taken = False
         for question in self.in_conversation(conversation_id=conversation_id, member_id=member_id, room_id=room_id, thread_id=thread_id):
             answered = answer_from_text(question, said) if source else None
-            self.settle(question["id"], answered or closed_by_message(said), answerer=OWNER)
+            self.settle(question["id"], {**answered, "by": "message"} if answered else closed_by_message(said), answerer=OWNER)
             taken = taken or answered is not None
         return taken
 

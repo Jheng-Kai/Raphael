@@ -33,8 +33,8 @@ Check the foreground and background permission journeys and the fifteen card loc
 ## Closing cards by choice or by sending a message
 
 R-CARD-CLOSE-01, R-CARD-CLOSE-02 and R-CARD-SKIP-01. The owner's close RPC dismisses a waiting connect, credential or computer
-handback card and settles a linked background question with a null answer. A new message dismisses earlier waiting cards in the
-same private conversation as skipped. The receiving member is told once per closed card. The core checks use the production RPC
+handback card and settles a linked background question with a null answer. A new message leaves those cards waiting, and the
+member reads in its context that they still wait. The core checks use the production RPC
 and capture the actual next-turn prompt with a fake model. In the window every waiting card's way out is the × at its top right
 (card.ts `waitingCloseHTML`, `cardCloseHTML`), and no decline button stands in a footer. Scenes: `local-permission-card`,
 `card-permission-waiting`, `card-permission-deny`, `connector-authorizing`, `connector-server`, `chat-connect-gmail`,

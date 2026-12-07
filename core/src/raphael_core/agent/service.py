@@ -95,7 +95,7 @@ from .reactions import private_reactions_for_turns
 from ..background.final import is_pass
 from ..background.outcomes import worker_trace
 from .drafts import DraftError, clean_field, is_mail_sender, is_slack_sender
-from .card_context import skipped_cards_text, viewing_text
+from .card_context import viewing_text
 from .pages import Pages, PageError, checked_text, is_report
 from .report_page import checked_report, report_fallback, report_html
 from .public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT, event_record
@@ -154,7 +154,7 @@ from .policy import (
 from .routing import OpenAnswer, RouteDecision, Router
 from .speaker import RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..ui_languages import interface_language_name
-from .permissions import AT_A_CHAT, message_preview, owner_screen as reaches_owner_screen, permission_identity, qualifies as permission_cards_for
+from .permissions import AT_A_CHAT, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, qualifies as permission_cards_for
 from .safety import ASK, DENY, PASS, Proposed, Screening, asked_with, forbidden, narrow_scope, needs_yes, rule_lead, summarize
 from .steps import Step, reason_of, step_view as _step_view
 from .owner_questions import SYSTEM
@@ -380,7 +380,6 @@ class _Ask:
     attachment_indexes: tuple = ()
     quote: dict[str, str] | None = None
     viewing: dict | None = None
-    skipped_cards: dict[str, str] = field(default_factory=dict)
     intent: str | None = None
     speaker: Speaker = RAPHAEL
     peer: int | None = None
@@ -634,6 +633,7 @@ class _CardSpec:
     always: bool = False
     message: dict[str, str] | None = None
     descriptor_change: bool = False
+    explain: str = ""
 
 
 def native_context(context):
@@ -1258,7 +1258,7 @@ class AgentService:
             )
         if resumption is None and ask.source in _AT_THIS_COMPUTER and self._background_busy((speaker.id, conversation_id)):
             return await self._queue_ask(ask)
-        if not ask.attachments and not self._waiting_cards_before(ask) and self._joinable((speaker.id, conversation_id)):
+        if not ask.attachments and self._joinable((speaker.id, conversation_id)):
             return await self._queue_ask(ask)
         return await self._run_ask(ask)
 
@@ -1296,7 +1296,7 @@ class AgentService:
         if questions is None or ask.conversation_id is None:
             return False
         return questions.close_for_message(said=ask.original_text or ask.text, conversation_id=ask.conversation_id, member_id=ask.speaker.id,
-                                           source=None if ask.source == TYPED or ask.attachments else ask.source)
+                                           source=None if ask.attachments else ask.source)
 
     def _joinable(self, scope):
         active = self._owner_loops.get(scope)
@@ -1398,7 +1398,7 @@ class AgentService:
             "SELECT 1 FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' AND seq<?",
             (*scope, row['seq']),
         ).fetchone()
-        may_steer = ask.resume_turn_id is None and not older and not ask.attachments and not self._waiting_cards_before(ask)
+        may_steer = ask.resume_turn_id is None and not older and not ask.attachments
         if active and may_steer and not active.owner_input.closed and await self._hand_words(ask, active):
             self._replace_cards(active)
             return self._steering_receipt(ask)
@@ -1458,7 +1458,7 @@ class AgentService:
             ask = self._queued_asks.get(row['turn_id'])
             if ask is None:
                 ask = self._queued_asks[row['turn_id']] = await self._restore_queued_ask(row)
-            if ask.resume_turn_id or self._waiting_cards_before(ask) or not await self._hand_words(ask, loop):
+            if ask.resume_turn_id or not await self._hand_words(ask, loop):
                 return
 
     def _steering_receipt(self, ask):
@@ -1743,10 +1743,6 @@ class AgentService:
                                     Ledger(self._spend), status="cancelled")
             return self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
         self._expire(self._confirmations.sweep())
-        for cards, identifier in self._waiting_cards_before(ask):
-            if (card := cards.store.get(identifier)) and (closed := self._close_card(cards, card, error="skipped")):
-                ask.skipped_cards[identifier] = (closed.server_id if getattr(closed, "kind", None) == "key"
-                                                 else getattr(closed, "name", None) or getattr(closed, "app", "") or "the computer")
         if ask.source in _AT_THIS_COMPUTER:
             self._deny(self._confirmations.cancel_where(
                 lambda pending: (getattr(self.turn(pending.turn_id), "member_id", None),
@@ -1986,7 +1982,7 @@ class AgentService:
         question: str | None = None,
     ) -> tuple[Reply, list[ToolResult]]:
         member_id = ask.speaker.id
-        context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick, omit_cards=ask.skipped_cards)
+        context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick)
         skills = await attach_skills(self._team, member_id, context.skill_loads, context.turns)
         memory = None if self._memory is None else await self._memory.snapshot_async(member_id)
 
@@ -2009,7 +2005,7 @@ class AgentService:
                 owner=self._owner_context(ask.speaker.id),
                 reasoning_effort=self._effort(settings),
                 recall=self._recall(ask, context), source=ask.source, messaging=self._messaging_context(ask.speaker.id),
-                viewing=viewing_text(ask.viewing), skipped_cards=skipped_cards_text(ask.skipped_cards),
+                viewing=viewing_text(ask.viewing),
                 owner_screen=self._owner_screen(ask), skills=skills,
             )
             return owner_script(reply, chinese_variant(self._settings.get("languages")))
@@ -2166,11 +2162,11 @@ class AgentService:
 
     async def _before_run_async(self, ask: _Ask) -> str:
         memory = "" if self._memory is None else await self._memory.snapshot_async(ask.speaker.id)
-        return self._before_run(ask.speaker, ask.conversation_id, source=ask.source, skipped=ask.skipped_cards, memory=memory)
+        return self._before_run(ask.speaker, ask.conversation_id, source=ask.source, memory=memory)
 
     def _before_run(self, speaker: Speaker = RAPHAEL, conversation_id: int | None = None, *,
-                    source: str = "", skipped: dict[str, str] | None = None, memory=None) -> str:
-        context = self._conversation_of(speaker.id, conversation_id).context(omit_cards=skipped or ())
+                    source: str = "", memory=None) -> str:
+        context = self._conversation_of(speaker.id, conversation_id).context()
         index = memory if memory is not None else "" if self._memory is None else self._memory.snapshot(speaker.id)
         if isinstance(index, MemorySnapshot):
             index = "\n".join(part for part in (index.shared, index.own) if part)
@@ -2182,7 +2178,7 @@ class AgentService:
         from .card_context import source_text
         return (persona + owner_context(self._settings, include_folders=False)
                 + conversation_block(context.summary, context.turns, index)
-                + source_text(source) + self._messaging_context(speaker.id) + skipped_cards_text(skipped or {}))
+                + source_text(source) + self._messaging_context(speaker.id))
 
     @member_turn(lambda self, run: run.context.speaker.id)
     @tool_step(lambda self, run: "computer")
@@ -2518,7 +2514,7 @@ class AgentService:
             prepare = getattr(self._plugins, "prepare", None)
             if prepare is not None:
                 await prepare(ask.speaker.id)
-            context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick, omit_cards=ask.skipped_cards)
+            context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick)
             previous = []
             interrupted_model = None
             if ask.resume_turn_id is not None:
@@ -2586,7 +2582,6 @@ class AgentService:
                 quote=ask.quote,
                 recall=self._recall(ask, context), source=ask.source, messaging=self._messaging_context(ask.speaker.id),
                 viewing=viewing_text(ask.viewing),
-                skipped_cards=skipped_cards_text(ask.skipped_cards),
                 standing="\n\n".join(part for part in standing if part),
                 skills=() if cache_format else skills,
             )
@@ -3032,7 +3027,7 @@ class AgentService:
                 common["execute"] = cli_execute
                 async def refold():
                     conversation, _ = await self._fold_all(ask, settings.model, ledger)
-                    return native_context(conversation.context(omit_cards=ask.skipped_cards))
+                    return native_context(conversation.context())
 
                 loop = CliLoop(brains=self._cli_brains, sessions=self._cli_sessions,
                     owner_text=ask.text, resume_user=native_turn + user[len(native_base):],
@@ -4695,25 +4690,6 @@ class AgentService:
     def _closable_card_services(self):
         return (("connect_cards", self._cards), ("secret_cards", self._secret_cards), ("handback_cards", self._handbacks))
 
-    def _waiting_cards_before(self, ask):
-        if (ask.scope != "private" or ask.nested or ask.resumption is not None or ask.source == RESUMED
-                or ask.source not in _OWNER_CHAT_SOURCES or ask.conversation_id is None or not ask.text.strip()):
-            return []
-        found = []
-        for table, cards in self._closable_card_services():
-            if cards is None or not hasattr(cards, "store"):
-                continue
-            states = ",".join("?" * len(cards.waiting_states))
-            rows = self._conn.execute(
-                f"SELECT c.id FROM {table} c JOIN agent_turns t ON t.id=c.turn_id "
-                f"WHERE t.scope='private' AND c.member_id=? AND c.conversation_id=? "
-                f"AND (? IS NULL OR c.turn_id<?) AND c.state IN ({states}) "
-                "ORDER BY c.turn_id, c.rowid",
-                (ask.speaker.id, ask.conversation_id, ask.turn_id or None, ask.turn_id, *cards.waiting_states),
-            )
-            found.extend((cards, row["id"]) for row in rows)
-        return found
-
     def _close_card(self, cards, card, *, error=""):
         closed = cards.close(card, error=error)
         if closed is not None and (questions := getattr(self._background, "owner_questions", None)) is not None:
@@ -4950,7 +4926,8 @@ class AgentService:
             if local:
                 first = not self._settings.get("local_commands_seen")
                 card = _CardSpec("app" if first else "step", ask.speaker.name or "Raphael", call.tool.name,
-                                 question, str(call.arguments.get("cwd") or Path.home()), first and not ask_context(ask)[1] and self._tier_now(call) < Tier.T3)
+                                 question, str(call.arguments.get("cwd") or Path.home()), first and not ask_context(ask)[1] and self._tier_now(call) < Tier.T3,
+                                 explain=plain_words(call.arguments.get("description")))
         action = Action(call.tool.key, dict(call.arguments),
                         descriptor=screening.descriptor.fingerprint if screening.descriptor else "",
                         descriptor_approval=screening.descriptor is not None,
@@ -5020,13 +4997,13 @@ class AgentService:
             ask.steps.append(self._step("tool", "session_search", BUILTIN_SERVER, "ok", time.perf_counter(), None, "external_content"))
         return text
 
-    def _memory_context(self, speaker, conversation_id, *, quick=False, omit_cards=()):
+    def _memory_context(self, speaker, conversation_id, *, quick=False):
         conversation = self._conversation_of(speaker.id, conversation_id)
         conversation.context_window = effective_window(self._read_settings(speaker, quick=quick).model)
         if self._memory is not None:
             self._memory.configure_conversation(conversation)
             conversation._client = self._memory._brain(speaker.id)
-        return conversation.context(omit_cards=omit_cards)
+        return conversation.context()
 
     def _conversation_of(self, member_id: int, conversation_id: int | None = None) -> Conversation:
         conversation = self._find_conversation(member_id, conversation_id)
@@ -5686,9 +5663,11 @@ class AgentService:
             label = with_ui_words({"en": "Local commands", "zh-TW": "\u672c\u6a5f\u6307\u4ee4", "ja": "\u30ed\u30fc\u30ab\u30eb\u30b3\u30de\u30f3\u30c9"}).get(language, "Local commands")
             text = label + "\n" + command
             if card is None:
-                reason = action.args.get("details", {}).get("reason", "")
+                details = action.args.get("details", {})
+                reason, given = details.get("reason", ""), details.get("input") or details.get("tool_input")
                 card = _CardSpec("step", ask.speaker.name or "Raphael", "local_exec",
-                                 command, reason if isinstance(reason, str) else "", False)
+                                 command, reason if isinstance(reason, str) else "", False,
+                                 explain=plain_words(given.get("description") if isinstance(given, dict) else None))
         prefix = PREFIXES[language].question
         untimed = local or self._owner_decides_at_leisure(ask, action)
         turn_id = self._record(ask, route, prefix, "" if local else text, "confirm", None, ledger)
@@ -5710,7 +5689,7 @@ class AgentService:
                 source="ask", kind=card.kind, service=card.service, tool=card.tool, summary=card.summary,
                 reason=card.reason, digest=pending.digest, always=card.always and tier < Tier.T3, language=language,
                 wait_ms=0 if untimed else round(pending.wait_s * 1000), message=card.message,
-                descriptor_change=card.descriptor_change)
+                descriptor_change=card.descriptor_change, explain=card.explain)
             confirm["digest"] = pending.digest
             if card.always and tier < Tier.T3:
                 labels = answer_labels(language)
@@ -5719,7 +5698,7 @@ class AgentService:
             self._confirmation_cards.open(
                 card_id=pending.id, turn_id=turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
                 source="ask", kind="step" if local else "tool", service="", tool="local_exec" if local else action.tool,
-                summary=command if local else text, reason=card.reason if local and card else "",
+                summary=command if local else text, reason=card.reason if local and card else "", explain=card.explain if local and card else "",
                 digest=pending.digest, always=False, language=language,
                 wait_ms=0 if untimed else round(pending.wait_s * 1000),
                 context_only=not (local and permission_cards_for(source=ask.source, quick=ask.quick, nested=ask.nested, scope=ask.scope)))

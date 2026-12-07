@@ -302,6 +302,41 @@ async def test_a_cli_member_goes_through_the_same_steps(chain, monkeypatch):
     assert not rig.service._cli_loops
 
 
+@pytest.mark.parametrize("brain", ["claude", "codex"])
+async def test_words_typed_under_a_cli_members_first_card_answer_it(chain, monkeypatch, brain):
+    rig = chain
+    runs = []
+
+    async def run(driver, **kwargs):
+        runs.append(kwargs)
+        async with httpx.AsyncClient(headers={"Authorization": "Bearer " + kwargs["token"]}, trust_env=False) as http:
+            async def rpc(method, params):
+                reply = (await http.post(kwargs["endpoint"], json={"jsonrpc": "2.0", "id": method, "method": method, "params": params})).json()
+                return reply.get("result") or {"isError": True, **reply}
+            yield Event("session", f"synthetic-session-{len(runs)}")
+            if len(runs) == 1:
+                yield Event("text_delta", "Hi, I'm Mia, your new colleague.")
+                await rpc("tools/call", {"name": "ask_owner", "arguments": FIRST_CARD})
+            else:
+                yield Event("text_delta", "Got it, mail first.")
+                await rpc("tools/call", {"name": "ask_owner", "arguments": TASK_CARD})
+
+    monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["unused-test-boundary"])
+    monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
+    monkeypatch.setattr(Driver, "run", run)
+    new = (await rig.call("members.create", {"name": "Mia", "greet": True, "model": f"cli:{brain}:test", "ui_language": "en"}))["member"]
+    [turn] = await rig.turns(member_id=new["id"])
+    await until(lambda: rig.history.get(turn["id"]).status == "done")
+    result = await say(rig, ANSWER, new["id"])
+    assert result["steered"] is True
+    first = next(item for item in await rig.turns(member_id=new["id"]) if item["id"] == turn["id"])
+    assert [(q["state"], q["result"]["answer"], q["result"]["by"]) for q in first["owner_questions"]] == [("answered", ANSWER, "message")]
+    step = await setup_turn(rig, new["id"], count=3)
+    await until(lambda: rig.history.get(step["id"]).status == "done")
+    assert step["setup"] is True and step["question"] == ANSWER and FIRST_CARD["question"] in runs[1]["user"]
+    assert [q["question"] for q in rig.background.service.owner_questions.pending()] == [TASK_CARD["question"]]
+
+
 async def test_the_answer_starts_a_turn_that_saves_the_job_says_so_and_asks_the_first_task(chain, client):
     rig = chain
     new, turn = await greet(rig, client)
@@ -388,20 +423,19 @@ async def test_a_one_off_answer_saves_nothing_and_is_just_answered(chain, client
     assert not step_view(await rig.turns(member_id=new["id"]), step["id"]).get("owner_questions")
 
 
-async def test_typing_instead_of_answering_closes_the_card_and_is_an_ordinary_message(chain, client):
+async def test_words_typed_under_the_first_card_answer_it_and_a_question_is_just_answered(chain, client):
     rig = chain
     new, turn = await greet(rig, client)
-    [question] = turn["owner_questions"]
     client.chats.append(chat("I can sort mail, plan your day or look things up."))
     result = await say(rig, "What can you do?", new["id"])
-    assert result["status"] == "queued"
-    await until(lambda: rig.service._inbox.get(result["turn_id"])["state"] == "terminal")
-    [first, typed_turn] = sorted(await rig.turns(member_id=new["id"]), key=lambda item: item["id"])
-    assert [q["state"] for q in first["owner_questions"]] == ["cancelled"] and first["task"]["state"] == "done"
-    assert typed_turn["question"] == "What can you do?" and not typed_turn.get("setup")
-    assert typed_turn["text"] == "I can sort mail, plan your day or look things up."
-    told = client.chat_calls[1]["messages"][-1]["content"]
-    assert "<new_member_step>" in told and "never bring the set-up up again" in told and "<new_member_setup>" not in told
+    assert result["steered"] is True
+    step = await setup_turn(rig, new["id"], count=3)
+    await until(lambda: rig.history.get(step["id"]).status == "done")
+    first = next(item for item in await rig.turns(member_id=new["id"]) if item["id"] == turn["id"])
+    assert [(q["state"], q["result"]["by"]) for q in first["owner_questions"]] == [("answered", "message")] and first["task"]["state"] == "done"
+    step = step_view(await rig.turns(member_id=new["id"]), step["id"])
+    assert step["question"] == "What can you do?" and step["text"] == "I can sort mail, plan your day or look things up."
+    assert not rig.team.members.store.member(new["id"]).role and not step.get("owner_questions")
     assert not rig.background.service.owner_questions.pending()
     with pytest.raises(RpcError) as caught:
         await rig.call("members.greet", {"id": new["id"]})
