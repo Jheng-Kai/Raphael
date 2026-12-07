@@ -797,6 +797,9 @@ async def test_paused_cli_cancels_on_stop_but_finishes_after_expiry_and_closes_m
                 await asyncio.sleep(.01)
         turn = rig.service._history.get(pending["turn_id"])
         assert turn.status == "done" and turn.text == "Finished."
+        async with asyncio.timeout(5):
+            while alive(pid) or config.parent.exists():
+                await asyncio.sleep(.01)
     assert not alive(pid) and not config.parent.exists()
     assert not rig.service._cli_loops
     async with httpx.AsyncClient() as http:

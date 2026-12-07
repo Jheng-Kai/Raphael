@@ -7,7 +7,7 @@ import re
 import traceback
 import time
 from collections import Counter
-from contextlib import aclosing
+from contextlib import AsyncExitStack, aclosing, nullcontext
 from dataclasses import replace
 
 from ...worker.loop import Call, Outcome, Stop, ToolOutcome, WAITING, FINAL_REPORT, NOT_MADE, OWNER_DENIED, called, result_text
@@ -32,6 +32,7 @@ from ...memory.terms import estimate_tokens
 from ...conversation_language import in_language
 from ...ui_languages import LANGUAGE_NAMES, fixed_language
 from ..narration import CLI_PROGRESS_RULES
+from .. import prediction
 from ..owner_questions import OWNER_CARDS
 from ..persona import phrase
 from ..policy import CONFIRM_TIMEOUT_S, EXPIRED_NOTE
@@ -85,6 +86,20 @@ async def _settled(task):
         task.exception()
     if cancelled:
         raise asyncio.CancelledError
+
+
+async def _read_suggestion(stream, child):
+    try:
+        async with asyncio.timeout(prediction.TIMEOUT_S):
+            await asyncio.sleep(0)
+            async for event in stream:
+                if event.kind == "prompt_suggestion":
+                    return prediction.suggestion(event.text)
+    except Exception:
+        pass
+    finally:
+        await _settled(asyncio.create_task(child.aclose()))
+    return ""
 
 
 def hear(heard, event):
@@ -241,6 +256,8 @@ def language_rule(language) -> str:
 
 class CliLoop:
     to_asker = False
+    prompt_suggestions = False
+    prediction = None
 
     def __init__(self, *, brains, sessions, member_id, model, ledger, language, plain,
                  system, user, tools, progress, thinking, event, execute, expire=None,
@@ -249,7 +266,7 @@ class CliLoop:
                  owner_text=None, resume_user=None, interrupted_turn=None, interrupted_model=None, context_sections=None, context_turns=(), context_summary="",
                  context_summary_through=0, context_owner_words=(), turn_id=None, tool_conversation=(), steps=(),
                  acted=None, stall_s=None, tool_s=None, updates=None, owner_language=None, restore_skills=None,
-                 escalate_repetition=True, refold=None, single_attempt=False):
+                 escalate_repetition=True, refold=None):
         self.brains, self.sessions, self.member_id, self.model = brains, sessions, member_id, model
         self.refold = refold
         self.owner_language = owner_language
@@ -260,7 +277,6 @@ class CliLoop:
         self.conversation_id = sessions.conversations.resolve(member_id, conversation_id) if sessions else conversation_id
         self.quota = quota
         self.resume_session = resume_session
-        self.single_attempt = single_attempt
         self._session_generation = sessions.generation(self.conversation_id) if isinstance(sessions, Sessions) else None
         self.structured = structured
         self.no_tools = no_tools
@@ -280,7 +296,7 @@ class CliLoop:
         if structured is not None:
             self.system = system + "\nThis is a tool-less structured turn. Return only JSON matching this schema:\n" + json.dumps(structured)
         if no_tools and structured is None:
-            self.system = system if single_attempt else system + MESSAGE_RULES
+            self.system = system + MESSAGE_RULES
         from ...worker.owner_input import OwnerInput, provider_messages
         self.owner_input = OwnerInput(record_tickets=True)
         self._steering = {}
@@ -927,9 +943,7 @@ class CliLoop:
         if not command:
             self._failure("missing", NAMES[name])
             return
-        available = (await asyncio.to_thread(self.brains.available, name, command=command)
-                     if self.single_attempt else self.brains.available(name, command=command))
-        if not available:
+        if not self.brains.available(name, command=command):
             self._failure("login", NAMES[name])
             return
         lock = self.sessions.locks.setdefault((self.member_id, self.conversation_id), asyncio.Lock()) if self.resume_session else asyncio.Lock()
@@ -941,7 +955,7 @@ class CliLoop:
                 workspace = BRAINS[name].workspace(member_root, self.conversation_id)
                 workspace.mkdir(parents=True, exist_ok=True)
                 await secure_directory(workspace)
-                self._project = None if self.single_attempt else getattr(self.brains, "work_folder", lambda member: None)(self.member_id)
+                self._project = getattr(self.brains, "work_folder", lambda member: None)(self.member_id)
                 async with RaphaelMcp(self._mcp_tools, self._tool) as server:
                     self._session = self.sessions.get(self.member_id, self.model, self.conversation_id) if self.resume_session and self._session_current() else None
                     if self.interrupted_model and self.interrupted_model != self.model:
@@ -996,8 +1010,6 @@ class CliLoop:
                         failure = await self._attempt(name, command, model, server, self._session, workspace,
                                                       recovering=recovering, restart_note=restart_note)
                         restart_note = None
-                        if self.single_attempt:
-                            break
                         if self._final_nudged and failure not in (None, "tools_changed", "owner_input"):
                             self._missing_terminal()
                             failure = None
@@ -1253,15 +1265,20 @@ class CliLoop:
         if name == "codex" and model and hasattr(self.brains, "model_ids"):
             self.driver.model_aliases = self.brains.model_ids(self.model)
         stream_records = {}
-        async with aclosing(self.driver.run(user=user, system=self.system, endpoint=server.url,
-                fresh_context=self._fresh_user,
-                **({"structured": self.structured} if self.structured is not None else {}),
-                **({"no_tools": True} if self.no_tools else {}),
-                token=server.token, session=session, permission=self._native_permission,
-                **({"computer_endpoint": server.computer_url} if server.computer_url else {}),
-                **({"project": self._project} if getattr(self, "_project", None) else {}),
-                cwd=str(workspace), images=await self._native_images(name))) as stream, \
-                aclosing(self._events(stream) if self.stall_s else stream) as events:
+        suggest = self.prompt_suggestions and name == "claude" and not self.no_tools and self.structured is None
+        stream = self.driver.run(
+            user=user, system=self.system, endpoint=server.url, fresh_context=self._fresh_user,
+            **({"prompt_suggestions": True} if suggest else {}),
+            **({"structured": self.structured} if self.structured is not None else {}),
+            **({"no_tools": True} if self.no_tools else {}),
+            token=server.token, session=session, permission=self._native_permission,
+            **({"computer_endpoint": server.computer_url} if server.computer_url else {}),
+            **({"project": self._project} if getattr(self, "_project", None) else {}),
+            cwd=str(workspace), images=await self._native_images(name),
+        )
+        events_context = aclosing(self._events(stream)) if self.stall_s else nullcontext(stream)
+        async with AsyncExitStack() as child, events_context as events:
+            await child.enter_async_context(aclosing(stream))
             async for event in events:
                 if self._escalated:
                     return None
@@ -1383,6 +1400,11 @@ class CliLoop:
                         self.owner_input.closed = True
                         if hasattr(self.brains, "sign_in_back"):
                             self.brains.sign_in_back(name)
+                        if suggest:
+                            self.prediction = asyncio.Task(
+                                _read_suggestion(stream, child.pop_all()), loop=asyncio.get_running_loop(), eager_start=True,
+                            )
+                            self.driver = None
                         self._queue.put_nowait(Outcome("done", final=final))
                         return None
                     logger.info("CLI final answer was empty: %s", heard_runs(self._heard_runs))

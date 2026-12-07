@@ -193,7 +193,7 @@ async def _until(
             work.exception()
 
 
-def _assistant_message(turn: Turn) -> dict[str, Any]:
+def assistant_message(turn: Turn) -> dict[str, Any]:
     message: dict[str, Any] = {"role": "assistant", "content": turn.content or None}
     if turn.responses_output:
         message["responses_output"] = turn.responses_output
@@ -336,7 +336,7 @@ async def _run_task(
                 batch_id = uuid4().hex
                 turn = replace(turn, calls=[replace(call, id=f"{call.id}_{batch_id}")
                     if call.id.startswith("unnamed_call_") else call for call in turn.calls])
-            messages.append(_assistant_message(turn))
+            messages.append(assistant_message(turn))
             if not turn.calls:
                 if turn.finish_reason == PAUSE:
                     if paused == MAX_PAUSES:

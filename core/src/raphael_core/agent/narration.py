@@ -15,7 +15,7 @@ from ..conversation_language import in_language
 from ..background.run import estimate_cost, summary_reply
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
 from ..worker.makeup import prompt_parts
-from ..worker.loop import ESCALATION, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, run_task, tool_escalation
+from ..worker.loop import ESCALATION, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, assistant_message, run_task, tool_escalation
 from ..worker.owner_input import harness_message
 from ..worker.tool_guardrails import ToolGuardrails
 from .answers import MESSAGE_RULES, Reply, loose_reply, parse_reply, public_reply
@@ -111,6 +111,7 @@ class NarratedLoop:
     cache_session: str | None = None
     cache_ttl: str | None = None
     to_asker = False
+    cached_request = None
 
     def __init__(
         self, *, client: ModelProvider, model: str, ledger: Ledger,
@@ -161,6 +162,7 @@ class NarratedLoop:
     async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1, *, max_tokens: int | None = None) -> Turn:
         from ..worker.owner_input import provider_messages
 
+        self.cached_request = None
         self.live = messages  # type: ignore[assignment]
         began = time.perf_counter()
         estimate = estimate_cost(self.model, len(str(messages)))
@@ -191,13 +193,15 @@ class NarratedLoop:
                         raise Stop("failed", CONTEXT_OVERFLOW)
                     request = self.ledger.request(self.model, estimate, retry_of=retry_of, window=self.context_window)
                     sent = provider_messages(messages)
+                    sent_tools = list(tools)
+                    options = dict(reasoning_effort=self.reasoning_effort, **cache_options(self.cache_session, self.cache_ttl))
+                    if output_room is not None and self.reasoning_effort != "none":
+                        options["output_room"] = output_room
                     request.sent()
                     answer = await self.client.chat_tools(
                         model=self.model, fallbacks=self.fallbacks,
-                        messages=sent, tools=list(tools), timeout_s=MODEL_SILENCE_S,
-                        max_tokens=output, reasoning_effort=self.reasoning_effort,
-                        **({"output_room": output_room} if output_room is not None and self.reasoning_effort != "none" else {}),
-                        **cache_options(self.cache_session, self.cache_ttl),
+                        messages=sent, tools=sent_tools, timeout_s=MODEL_SILENCE_S,
+                        max_tokens=output, **options,
                     )
                     self.last_failure = None
                     self.cut = ""
@@ -252,15 +256,7 @@ class NarratedLoop:
         except Exception as error:
             self.last_failure = classify(error)
             raise Stop("failed", self.last_failure.kind) from None
-        request.paid(
-            model=answer.model, cost_usd=answer.cost_usd if answer.usage_known else max(
-                answer.cost_usd, estimate
-            ),
-            usage=getattr(answer, "usage", None), prompt_tokens=answer.prompt_tokens, completion_tokens=answer.completion_tokens,
-            ms=int((time.perf_counter() - began) * 1000),
-            estimated=not answer.usage_known, stop_reason=getattr(answer, "finish_reason", "") or "stop",
-            prompt=prompt_parts(sent, tools, sections=self.sections, connected=self.connected()),
-        )
+        self.record_answer(request, answer, began, estimate, sent, sent_tools)
         if (thought := " ".join(getattr(answer, "reasoning", "").split())) and self._fits(thought):
             self.thinking(thought[-240:])
         if answer.content.strip():
@@ -283,10 +279,25 @@ class NarratedLoop:
                 if text and self._fits(text):
                     self.progress(text)
         self.batch_calls = answer.calls
-        return Turn(answer.content, [
+        turn = Turn(answer.content, [
             Call(call.id, call.name, call.arguments, call.raw_arguments) for call in answer.calls
         ], responses_output=getattr(answer, "responses_output", []), finish_reason=getattr(answer, "finish_reason", ""),
             prompt_tokens=answer.prompt_tokens, tools=list(tools), anthropic_output=getattr(answer, "anthropic_output", []))
+
+        if not turn.calls and (usage := getattr(answer, "usage", None)) and usage.cache_read:
+            self.cached_request = (answer.model, [*sent, assistant_message(turn)], sent_tools, options)
+        return turn
+
+    def record_answer(self, request, answer, began, estimate, sent, tools):
+        request.paid(
+            model=answer.model, cost_usd=answer.cost_usd if answer.usage_known else max(
+                answer.cost_usd, estimate
+            ),
+            usage=getattr(answer, "usage", None), prompt_tokens=answer.prompt_tokens, completion_tokens=answer.completion_tokens,
+            ms=int((time.perf_counter() - began) * 1000),
+            estimated=not answer.usage_known, stop_reason=getattr(answer, "finish_reason", "") or "stop",
+            prompt=prompt_parts(sent, tools, sections=self.sections, connected=self.connected()),
+        )
 
     def _keep_cut(self) -> None:
         prose = _content(self.cut)[1] if self.cut else ""

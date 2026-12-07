@@ -52,6 +52,8 @@ class Claude(Brain):
                            "--allowedTools", tools, "--settings", '{"disableAllHooks":true}']
         launch.environ["MCP_TOOL_TIMEOUT"] = str(MCP_TOOL_S * 1000)
         launch.cwd = launch.work or launch.cwd
+        if launch.prompt_suggestions:
+            launch.command += ["--prompt-suggestions", "true"]
         if not launch.compact:
             launch.command += ["--disable-slash-commands"]
         if launch.structured is not None:
@@ -75,7 +77,7 @@ class Claude(Brain):
         ]) if launch.images else launch.user
         await driver.child.send({"type": "user", "message": {"role": "user", "content": content}})
         driver.child.process.stdin.close()
-        async for event in driver._claude():
+        async for event in driver._claude(prompt_suggestions=launch.prompt_suggestions):
             yield event
 
 
