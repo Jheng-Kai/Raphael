@@ -136,8 +136,10 @@ def delta(now: Usage, before: Usage | None) -> Usage:
 
 
 def most(one: Usage, other: Usage) -> Usage:
-    return Usage(**{name: max(getattr(one, name), getattr(other, name)) for name in TOKENS},
-                 reported_cost=one.reported_cost if other.reported_cost is None else other.reported_cost)
+    merged = Usage(**{name: max(getattr(one, name), getattr(other, name)) for name in TOKENS},
+                   reported_cost=one.reported_cost if other.reported_cost is None else other.reported_cost)
+    written = max(one.cache_write + one.cache_write_long, other.cache_write + other.cache_write_long)
+    return replace(merged, cache_write=written - merged.cache_write_long)
 
 
 def less(total: Usage, part: Usage) -> Usage:

@@ -120,7 +120,7 @@ function requestHTML(r: ContextRequest): string {
   const prompted = (key: string): boolean => ["read", "write", "write_long", "input"].includes(key);
   const cached = request.filter((row) => prompted(row.key));
   return head("cx-request", t("analysis.requestTitle")) + `<div class="mb-card cx-card">` +
-    (r.prompt > 0 ? `<div class="cx-sum"><span>${esc(t("analysis.cacheHit", { p0: percent(r.cache_read, r.prompt) }))}</span></div>` +
+    (r.prompt > 0 ? `<div class="cx-sum"><span>${esc(t("analysis.cacheHit", { p0: percent(r.cache_read, r.prompt, 1) }))}</span></div>` +
       `<div class="cx-track" aria-hidden="true"><div class="cx-bar">${cached.map((row) => `<i data-c="${row.key}" style="width:${width(row.tokens, r.prompt)}%"></i>`).join("")}</div></div>` : "") +
     `<ul class="cx-rows">${request.map((row) => `<li data-c="${row.key}"><i aria-hidden="true"></i><span class="cx-name">${esc(row.name)}</span>` +
       `<span class="num">${esc(tokenCount(row.tokens))}</span><span class="num cx-pct">${prompted(row.key) ? esc(percent(row.tokens, r.prompt, 1)) : ""}</span></li>`).join("")}</ul></div></section>`;

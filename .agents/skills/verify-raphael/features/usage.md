@@ -90,8 +90,11 @@ request). A fold shows as a drop in the context line; a first request after a ch
 cache read at 0. Each summary a CLI made itself (`compactions`: the times of this conversation's `context_compacted`
 events since its oldest request in `history`) is a dotted line halfway between the requests around it
 (`.cx-compacted`), counted in one quiet line under the legend (`analysis.compacted`, 整理成摘要 N 次), never a legend
-item, so the tip has no row for it. 這次請求 follows: the cache hit, a bar of the prompt by cache (read, write, one-hour write, uncached input)
-and each count, all as recorded from the provider's usage.
+item, so the tip has no row for it. 這次請求 follows: the cache hit, to a tenth like each row's share, a bar of the prompt by
+cache (read, write, one-hour write, uncached input) and each count, all as recorded from the provider's usage. A Claude
+Code message is heard several times (its start, its deltas, the assistant message); a delta reports the cache write
+without the five-minute and one-hour split, so the readings merge to the largest write, with the one-hour part the split
+reported and only the rest as the five-minute write, never the same write in both rows.
 The reading counts a routine's and other background work's requests in the conversation too (`job` of the member's own
 loop: `chat`, `task`, `work`, `consult`, `room`), so a member that only runs routines still has a context. After a
 summary newer than the last request (a /compact, R-SLASH-APP-02, or a CLI's own), `after` holds its time and no size:
