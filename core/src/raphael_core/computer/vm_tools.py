@@ -1,4 +1,4 @@
-# Adapted from milind-soni/OpenMausBot (Apache-2.0), with changes; see core/packaging/licenses/NOTICES.md.
+# Adapted from milind-soni/OpenMausBot (Apache-2.0).
 
 from raphael_core.ui_words import ui_word, with_ui_words
 import asyncio

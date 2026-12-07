@@ -1,4 +1,4 @@
-# Adapted from NousResearch/hermes-agent (MIT); see core/packaging/licenses/NOTICES.md.
+# Adapted from NousResearch/hermes-agent (MIT).
 
 SUMMARY_RATIO = 0.20
 SUMMARY_MIN_TOKENS = 2_000

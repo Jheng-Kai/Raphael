@@ -1,4 +1,4 @@
-# Adapted from NousResearch/hermes-agent (MIT); see core/packaging/licenses/NOTICES.md.
+# Adapted from NousResearch/hermes-agent (MIT).
 
 import threading
 from datetime import UTC, datetime, timedelta

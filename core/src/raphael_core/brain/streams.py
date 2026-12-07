@@ -1,4 +1,4 @@
-# Adapted from NousResearch/hermes-agent and anomalyco/opencode (MIT); see core/packaging/licenses/NOTICES.md.
+# Adapted from NousResearch/hermes-agent and anomalyco/opencode (MIT).
 
 import asyncio
 import json

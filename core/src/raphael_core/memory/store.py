@@ -1,4 +1,4 @@
-# Adapted from NousResearch/hermes-agent (MIT); see core/packaging/licenses/NOTICES.md.
+# Adapted from NousResearch/hermes-agent (MIT).
 
 from raphael_core.ui_words import ui_word, with_ui_words
 import difflib

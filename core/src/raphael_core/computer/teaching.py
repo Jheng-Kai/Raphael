@@ -1,4 +1,4 @@
-# Adapted from CopilotKit/OpenBot (MIT); see core/packaging/licenses/NOTICES.md.
+# Adapted from CopilotKit/OpenBot (MIT).
 
 import asyncio
 import hashlib

@@ -16,7 +16,7 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
 LICENSES = Path(__file__).resolve().parent / "licenses"
-ADAPTED_LICENSE_FILES = ("NOTICES.md", "Apache-2.0.txt", "hermes-agent-MIT.txt", "OpenBot-MIT.txt")
+ADAPTED_LICENSE_FILES = ("Apache-2.0.txt", "hermes-agent-MIT.txt", "OpenBot-MIT.txt")
 SOURCE_MANIFESTS = {"win32": "sources.json", "darwin": "sources-macos.json"}
 
 

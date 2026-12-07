@@ -1,4 +1,4 @@
-// Adapted from Lucide (ISC); see app/scripts/release-licenses.
+// Adapted from lucide-icons/lucide (ISC).
 export const ICON = {
   menu: "<path d=\"M4 5h16\"/><path d=\"M4 12h16\"/><path d=\"M4 19h16\"/>",
   sidebar: "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/>",

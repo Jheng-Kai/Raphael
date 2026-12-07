@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { python, scopedFiles, stripFiles, stripText } from "./strip-comments.mjs";
 
@@ -186,8 +183,9 @@ describe("Python", { timeout: 180_000 }, () => {
 
 describe("License notices", { timeout: 180_000 }, () => {
   it("keeps the license notice of adapted code, and turns one in a docstring into a comment", () => {
-    const notice = "Adapted from Upstream (MIT); see app/scripts/release-licenses.";
+    const notice = "Adapted from owner/upstream (MIT).";
     expect(stripText("a.ts", lines(`// ${notice}`, "// About a.", "export const a = 1;", "")).text).toBe(lines(`// ${notice}`, "export const a = 1;", ""));
+    expect(stripText("a.ts", lines("// Adapted from Upstream (MIT); see notes.", "export const a = 1;", "")).text).toBe(lines("export const a = 1;", ""));
     expect(stripText("a.rs", lines("//! Crate docs.", `//! ${notice}`, "", "fn a() {}", "")).text).toBe(lines(`//! ${notice}`, "", "fn a() {}", ""));
     const [result] = strippedPython(lines('"""The module.', "", notice, '"""', "", "import os  # why", ""));
     expect(result.text).toBe(lines(`# ${notice}`, "", "import os", ""));
@@ -200,23 +198,5 @@ describe("this repository", () => {
     const results = stripFiles(scopedFiles());
     expect(results.filter((entry) => entry.error).map((entry) => `${entry.path}: ${entry.error}`)).toEqual([]);
     expect(results.flatMap(({ path, found }) => found.map(([line, text]) => `${path}:${line}: ${text}`))).toEqual([]);
-  }, 180_000);
-
-  it("names the upstream project and license in every file listed as adapted, and lists every file that points at the notices", () => {
-    const notices = "core/packaging/licenses/NOTICES.md";
-    const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-    const read = (path) => readFileSync(join(repository, path), "utf8");
-    const listed = new Map();
-    let work = null;
-    for (const row of read(notices).split("## Files that carry adapted code")[1].split(/\r?\n/)) {
-      const heading = /^(\S+) \(([^)]+)\):$/.exec(row), file = /^- `([^`]+)`/.exec(row);
-      if (heading) work = { name: heading[1], license: heading[2] };
-      else if (file && work) listed.set(file[1], work);
-    }
-    const pointer = `; see ${notices}.`;
-    const noticeOf = (path) => read(path).split(/\r?\n/).find((row) => row.includes("Adapted from ") && row.endsWith(pointer)) ?? "";
-    expect(listed.size).toBeGreaterThan(0);
-    expect([...listed].filter(([path, { name, license }]) => !noticeOf(path).includes(`Adapted from ${name}`) || !noticeOf(path).includes(`(${license})`)).map(([path]) => path)).toEqual([]);
-    expect(scopedFiles().filter((path) => read(path).includes(pointer) && !listed.has(path))).toEqual([]);
   }, 180_000);
 });

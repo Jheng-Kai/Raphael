@@ -32,7 +32,7 @@ const entries = Object.entries(MAP).map(([name, lucide]) => {
   if (!inner || /<(?!\/?(?:path|circle|rect|line|polyline|polygon|ellipse)\b)/.test(inner)) throw new Error(`${lucide}: unexpected markup`);
   return `  ${/^[a-z][A-Za-z]*$/.test(name) ? name : JSON.stringify(name)}: ${JSON.stringify(inner)},`;
 }).concat(Object.entries(OWN).map(([name, inner]) => `  ${name}: ${JSON.stringify(inner)},`));
-writeFileSync(new URL("src/main/icon-set.ts", root), `// Adapted from Lucide (ISC); see app/scripts/release-licenses.
+writeFileSync(new URL("src/main/icon-set.ts", root), `// Adapted from lucide-icons/lucide (ISC).
 export const ICON = {
 ${entries.join("\n")}
 } as const;

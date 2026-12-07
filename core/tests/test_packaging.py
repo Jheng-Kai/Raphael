@@ -198,7 +198,7 @@ def test_the_audit_requires_the_license_texts_of_its_own_platform(build, notices
     assert upstream == {item["file"] for item in notices.load_source_manifest(system)["licenses"]}
 
 
-@pytest.mark.parametrize("name", ["NOTICES.md", "Apache-2.0.txt", "hermes-agent-MIT.txt", "OpenBot-MIT.txt"])
+@pytest.mark.parametrize("name", ["Apache-2.0.txt", "hermes-agent-MIT.txt", "OpenBot-MIT.txt"])
 def test_the_audit_requires_every_adapted_code_notice(build, bundle, name):
     (bundle / "_internal" / "licenses" / name).unlink()
     with pytest.raises(RuntimeError, match=re.escape(name)):
@@ -244,7 +244,6 @@ def test_generated_notices_ship_adapted_code_texts_in_the_bundle_and_release_not
     for name in notices.ADAPTED_LICENSE_FILES:
         assert (generated / name).read_bytes() == (notices.LICENSES / name).read_bytes()
         assert (notices.LICENSES / name).read_text(encoding="utf-8") in text
-    assert "Copyright (c) 2025 CJ Pais" in text
     assert "Copyright (c) 2026 CopilotKit" in text
     assert (generated / "python" / "LICENSE.txt").read_text(encoding="utf-8") == "test Python license"
 
