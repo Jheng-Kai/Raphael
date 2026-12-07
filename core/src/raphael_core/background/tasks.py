@@ -16,6 +16,7 @@ from ..worker.stall_guards import stalled
 from .outcomes import file_named_in
 
 QUEUED, RUNNING, WAITING = "queued", "running", "waiting"
+HANDED_ON_SQL = "(state='waiting' AND continuation IS '{}')"
 FINAL_STATES = ("done", "failed", "limit", "cancelled", "interrupted")
 ROUTINE_CATCH_UP_MS = 12 * 3_600_000
 ROUTINE_TASK_SQL = """EXISTS (
@@ -133,6 +134,10 @@ class Task:
     report_room_id: int | None = None
     report_thread_id: int | None = None
     handback: str | None = None
+
+    @property
+    def handed_on(self) -> bool:
+        return self.state == WAITING and self.continuation == "{}"
 
     @property
     def full_report(self) -> str:

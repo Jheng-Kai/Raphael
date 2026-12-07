@@ -80,7 +80,7 @@ from .routine_outcome import failure as routine_failure
 from .snapshot import BUILTIN_SERVER, SNAPSHOT_MAX_TIER, Snapshot, take_snapshot
 from .outcomes import computer_files, exists_unreadable, file_named_in, named_files, worker_trace
 from .handback import title
-from .tasks import FINAL_STATES, QUEUED, ROUTINE_TASK_SQL, RUNNING, WAITING, Question, Refused, Step, Task, TaskStore, deliverable_names
+from .tasks import FINAL_STATES, HANDED_ON_SQL, QUEUED, ROUTINE_TASK_SQL, RUNNING, WAITING, Question, Refused, Step, Task, TaskStore, deliverable_names
 
 logger = logging.getLogger(__name__)
 
@@ -1859,7 +1859,7 @@ class BackgroundService:
                     {**self._brief(task), **({"progress": run.public_progress} if (run := self._runs.get(task.id)) and run.public_progress else {}), **({"waiting_owner": count} if (count := sum(q["state"] == "asked" for q in self.owner_questions.for_turn(turn_id))) else {})},
                     [_step_view(s) for s in self._store.steps(task.id) if s.outcome != "in_progress"],
                 )
-                for turn_id, task in found.items()
+                for turn_id, task in found.items() if not task.handed_on
             }
         except sqlite3.Error as exc:
             logger.warning("Could not read the tasks of the turns: %s", type(exc).__name__)
@@ -3590,7 +3590,7 @@ class BackgroundService:
             "OR EXISTS (SELECT 1 FROM owner_questions q WHERE q.task_id=worker_tasks.id AND q.result IS NULL)) AS waiting_owner, "
             "(SELECT members.name FROM worker_tasks child JOIN members ON members.id=child.member_id "
             "WHERE child.parent_task_id=worker_tasks.id AND child.mode IS NOT 'delegate' AND child.state IN ('queued','running','waiting') ORDER BY child.id LIMIT 1) AS waiting_for "
-            f"FROM worker_tasks WHERE member_id IN ({','.join('?' for _ in chunk)}) AND state IN ('queued','running','waiting') ORDER BY id", chunk)]
+            f"FROM worker_tasks WHERE member_id IN ({','.join('?' for _ in chunk)}) AND state IN ('queued','running','waiting') AND NOT {HANDED_ON_SQL} ORDER BY id", chunk)]
             for task in tasks:
                 if task['waiting_for'] is None:
                     task.pop('waiting_for')
