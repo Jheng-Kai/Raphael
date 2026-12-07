@@ -248,6 +248,7 @@ async def score_scenario(cell, directory, model, provider, auth, rows, budget):
         settings = SettingsStore(conn)
         for key in MODEL_SETTINGS:
             settings.set(key, model)
+        settings.set("next_message_prediction", False)
         original_brains = driver.app.agent._cli_brains
         brains = CliBrains(home=directory, environ={}, commands={}, settings=settings)
         driver.app.agent._cli_brains = driver.app.memory._cli_brains = registry.cli_brains = brains
