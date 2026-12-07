@@ -2532,7 +2532,7 @@ Raphael's flows use one form of choices for set-up and for everyday work
   `owner_questions.payload` (labels in `options`, `descriptions` beside them, `subtitle`, `multiple`, `skip`), so no migration. An answer is a string, a list
   of labels (a several-choice card) or `{skip: true}` (`owner_questions.answer` takes `skip: true`); the member reads `{"state":"answered","answer":[...]}`, a skip as
   an answer, words the owner typed in the conversation as the answer with a note that they came as a message, or a card closed by a
-  message it cannot take as unanswered with the owner's words (`model_result`). A card settled by a message (`result.by == "message"`)
+  message it cannot take as unanswered with the message's words (`model_result`). A card settled by a message (`result.by == "message"`)
   is not drawn (`ownerQuestionHTML` returns nothing), and the member's reply that repeated its question is a bubble again.
 - Card (`permission-card.ts` `ownerQuestionHTML`, `owner-questions.ts`, `owner-question-sync.ts`, `card.css`): title and ×, an optional grey sub-line, a well of rows (letter badge,
   words, optional smaller grey line), a skip row lettered after the options, the own-answer row last (a textarea that grows to three lines, its pill hidden until something is typed),

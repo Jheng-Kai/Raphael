@@ -131,7 +131,7 @@ describe("the question card's shape", () => {
     line.click(); expect(line.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("leaves the conversation once the owner answered by writing a message, or wrote something else", () => {
+  it("leaves the conversation once a typed message answered it or closed it", () => {
     expect(settled({ state: "answered", answer: "先看行事曆", by: "message" }).innerHTML).toBe("");
     expect(settled({ state: "cancelled", by: "message", said: "先看行事曆" }, "cancelled").innerHTML).toBe("");
     const closed = settled({ state: "cancelled" }, "cancelled");
