@@ -131,6 +131,15 @@ describe("what a conversation's context holds", () => {
     ]);
   });
 
+  test("the cache hit reads to a tenth like its row, so a prompt not wholly read from the cache does not read 100%", () => {
+    const request = draw({ ...REQUEST, prompt: 328419, used: 329545, input: 2, cache_read: 328056, cache_write: 0, cache_write_long: 361,
+      output: 1126, reasoning: 0 }).querySelector("[data-k=cx-request]")!;
+    expect(request.querySelector(".cx-sum")!.textContent).toBe("快取命中 99.9%");
+    expect(cells(request, ".cx-rows > li")).toEqual([
+      ["快取讀取", "328,056", "99.9%"], ["快取寫入（1 小時）", "361", "0.1%"], ["未快取輸入", "2", "0%"], ["輸出", "1,126", ""],
+    ]);
+  });
+
   test("a reading under way waits quietly, a conversation with no request says so in one line, and another language reads the same", () => {
     const host = document.createElement("div");
     host.innerHTML = contextWaitHTML(undefined);

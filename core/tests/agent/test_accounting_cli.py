@@ -112,6 +112,23 @@ async def test_accounting_claude_code_spreads_each_model_cost_over_its_messages_
         assert sum(cost for name, _, cost in costs if name == label) == pytest.approx(entry["costUSD"], abs=1e-12)
 
 
+async def test_accounting_a_claude_code_hour_cache_write_counts_once_when_its_delta_reports_no_split(monkeypatch, tmp_path, conn):
+    counts = {"input_tokens": 2, "cache_read_input_tokens": 328_056, "cache_creation_input_tokens": 361}
+    split = {"cache_creation": {"ephemeral_1h_input_tokens": 361, "ephemeral_5m_input_tokens": 0}}
+
+    async def play(loop, attempt):
+        yield message("m1", OPUS, {**counts, **split, "output_tokens": 1})
+        yield message("m1", "", {**counts, "output_tokens": 1_126})
+        yield message("m1", OPUS, {**counts, **split, "output_tokens": 1_126})
+        yield Event("final", "Done.")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, brain="claude")
+    rig.loop.ledger = ledger_for(conn)
+    assert (await rig.loop.run()).final == "Done."
+    assert rows(conn, "prompt_tokens, cache_read_tokens, cache_write_tokens, cache_write_long_tokens, completion_tokens, grain") == [
+        (328_419, 328_056, 0, 361, 1_126, "request")]
+
+
 async def test_accounting_a_claude_code_run_cut_before_its_result_still_records_each_message_once(monkeypatch, tmp_path, conn):
     async def play(loop, attempt):
         yield message("m1", OPUS, {"input_tokens": 4, "output_tokens": 9})
