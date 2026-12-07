@@ -101,7 +101,9 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
                 return ToolOutcome(False, "forbidden", instruction=words)
             if refusal := on_screen_refusal(command_of(arguments)):
                 return ToolOutcome(False, "shows_on_screen", instruction=refusal)
-            if access == "read":
+            with command_scope(run_context(run)):
+                outside = getattr(run._gate, "full_permission", False) and run._gate.outside_work_folder(name, arguments)
+            if access == "read" or outside:
                 from .snapshot import BUILTIN, ToolRef
                 from ..agent.policy import Tier
                 run.snapshot.refs[name] = ToolRef(BUILTIN, name, "Raphael", name, Tier.T3)

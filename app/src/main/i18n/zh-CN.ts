@@ -758,7 +758,7 @@ export const zhCN = {
   "chat.modeBypass": "全部允许",
   "chat.modeBypassHint": "除了安全规则设为“先问我”的事，不会停下来问你",
   "chat.bypassConfirmTitle": "开启全部允许？",
-  "chat.bypassConfirmHint": "开启后，成员执行任何操作前都不会先问你，包括删除、发送消息，以及写入项目文件夹以外的地方，只有安全规则设为“先问我”的事除外。这会提高数据丢失或泄露的风险。",
+  "chat.bypassConfirmHint": "开启后，成员执行任何操作前都不会先问你，包括删除和发送消息。只有写入项目文件夹以外的地方，以及安全规则设为“先问我”的事，仍会先问你。这会提高数据丢失或泄露的风险。",
   "chat.bypassConfirmAction": "全部允许",
   "desktop.start": "启动电脑",
   "desktop.screenOf": "{p0}的画面",

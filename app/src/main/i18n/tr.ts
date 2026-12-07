@@ -758,7 +758,7 @@ export const tr = {
   "chat.modeBypass": "Tümüne izin ver",
   "chat.modeBypassHint": "“Önce bana sor” güvenlik kuralları dışında riskli işlemlerde bile durup sormaz",
   "chat.bypassConfirmTitle": "Tümüne izin ver açılsın mı?",
-  "chat.bypassConfirmHint": "Üyeler silme, mesaj gönderme ve proje klasörü dışına yazma dahil hiçbir işlemden önce onayınızı istemez; yalnızca güvenlik kurallarınızda “Önce bana sor” olarak ayarlananlar için sorar. Bu, veri kaybı veya sızıntısı riskini artırır.",
+  "chat.bypassConfirmHint": "Üyeler silme ve mesaj gönderme dahil hiçbir işlemden önce onayınızı istemez; yalnızca proje klasörü dışına yazmadan önce ve güvenlik kurallarınızda “Önce bana sor” olarak ayarlananlar için sorar. Bu, veri kaybı veya sızıntısı riskini artırır.",
   "chat.bypassConfirmAction": "Tümüne izin ver",
   "desktop.start": "Bilgisayarı başlat",
   "desktop.screenOf": "{p0} ekranı",

@@ -67,3 +67,24 @@ async def test_a_cli_tasks_own_command_that_names_a_file_in_an_unchosen_project_
             assert not refused.ok and refused.kind == "forbidden" and work_area.UNCHOSEN_WORDS in refused.instruction, mode
     finally:
         await rig.meteo.http.aclose()
+
+
+async def test_in_allow_all_a_cli_tasks_own_command_that_writes_outside_the_work_folder_is_not_let_through_unasked(conn, plugins, tmp_path):
+    with_local_tools(plugins, conn)
+    rig = Rig(conn, plugins)
+    try:
+        chosen, other = projects(rig.settings, tmp_path)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        task = rig.store.get(rig.task_id)
+        loop = member_loop(None, None, task, rig.run, {"system": "Persona", "user": "Task", "tools": []},
+                           wait_s=1, progress=lambda text: None)
+        rig.settings.set("action_mode", "bypass")
+        assert (await loop.execute("inside", "cli_permission", {"command": f"echo hi > {chosen.as_posix()}/out.txt"})).ok
+        try:
+            outcome = await loop.execute("outside", "cli_permission", {"command": f"echo hi > {elsewhere.as_posix()}/out.txt"})
+        except BaseException as stopped:
+            outcome = stopped
+        assert getattr(outcome, "ok", False) is False, outcome
+    finally:
+        await rig.meteo.http.aclose()
