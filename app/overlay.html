@@ -18,14 +18,11 @@
 
   <body>
     <canvas id="emblem" aria-hidden="true"></canvas>
-    <!-- The person's picture over the emblem's circle, when they chose one (emblem.ts, setPicture). -->
     <span id="picture" aria-hidden="true" hidden><img alt="" draggable="false" /></span>
     <div id="progress" class="progress" hidden></div>
     <div id="subtitles" class="subs" aria-live="polite">
       <div class="sub-line"></div>
     </div>
-    <!-- The buttons of a question (an `ask` event), under its line: no, always (only a question with the
-         third answer), yes. Their words come from the event. -->
     <button type="button" id="overlay-stop" class="btn task-action" hidden></button>
     <div id="ask" class="ask ask-card" role="region" aria-labelledby="ask-title" hidden>
       <h2 id="ask-title" class="ask-title"></h2>

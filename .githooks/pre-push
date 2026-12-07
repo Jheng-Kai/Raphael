@@ -1,6 +1,5 @@
 #!/bin/sh
-# What a push publishes, every commit message and every added line of the branch, keeps the publishing rules
-# (.agents/skills/open-pr/SKILL.md). Git passes one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
+# Git passes one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
 checker="$(git rev-parse --show-toplevel)/app/scripts/publish-check.mjs"
 [ -f "$checker" ] || exit 0
 git rev-parse --verify --quiet origin/main >/dev/null || exit 0

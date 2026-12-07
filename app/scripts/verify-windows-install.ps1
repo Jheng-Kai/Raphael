@@ -18,9 +18,6 @@ $localDirectory = Join-Path $env:LOCALAPPDATA 'Raphael'
 $logFile = Join-Path $localDirectory 'logs/raphael.log'
 $webviewDirectory = Join-Path $localDirectory 'WebView2'
 $legacyDirectories = @((Join-Path $env:LOCALAPPDATA 'app.raphael.desktop'), (Join-Path $env:APPDATA 'app.raphael.desktop'))
-# Where the core keeps its data when RAPHAEL_DATA_DIR is not set. The checks put one marker file here to
-# show that an upgrade and a silent uninstall keep user data, and remove nothing but that marker (and the
-# folder, if the checks created it and it is empty again).
 $userDataDirectory = Join-Path $env:APPDATA 'Raphael'
 $userDataMarker = Join-Path $userDataDirectory 'installer-verification.txt'
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Raphael'
@@ -53,7 +50,6 @@ function Assert-InstalledFiles {
     }
 }
 
-# How the checks launch the installed desktop app: hidden, with isolated data.
 function New-AppLaunch {
     param([string]$Executable, [string[]]$Arguments = @())
     $launch = [System.Diagnostics.ProcessStartInfo]::new()
@@ -66,14 +62,11 @@ function New-AppLaunch {
     $launch.Environment['RAPHAEL_DATA_DIR'] = $dataDirectory
     $launch.Environment['RAPHAEL_MODELS_DIR'] = $modelsDirectory
     $launch.Environment['PYTHON_KEYRING_BACKEND'] = 'keyring.backends.fail.Keyring'
-    # Poison development overrides: an installed release must still use its own core.
     $launch.Environment['RAPHAEL_CORE_PYTHON'] = Join-Path $verificationRoot 'missing-python.exe'
     $launch.Environment['PYTHONPATH'] = Join-Path $verificationRoot 'missing-source'
     return $launch
 }
 
-# What a failed start leaves to read: the app's exit code, the end of its log and of the core's logs, and
-# every process still running from the install folder (another instance would take a launch's place).
 function Show-AppState {
     param($Application, [string]$Description)
     Write-Host "Desktop app ($Description): exited $($Application.HasExited), exit code $(if ($Application.HasExited) { $Application.ExitCode } else { 'none' })."
@@ -88,12 +81,10 @@ function Show-AppState {
         Write-Host "--- the last lines of $log"
         Get-Content -LiteralPath $log -Tail 80 | ForEach-Object { Write-Host $_ }
     }
-    # How Windows saw the process end: the faulting module and exception code of a crash or an abort.
     $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', 'Windows Error Reporting'; StartTime = $verificationStarted } -ErrorAction SilentlyContinue)
     foreach ($record in $events | Select-Object -First 6) { Write-Host "--- $($record.ProviderName) $($record.TimeCreated)"; Write-Host $record.Message }
 }
 
-# Fails when the app that is running stops on its own within $Seconds, showing why.
 function Assert-KeepsRunning {
     param($Instance, [int]$Seconds, [string]$Description)
     $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
@@ -107,8 +98,6 @@ function Assert-KeepsRunning {
     Write-Host "Installed desktop app ($Description): still running $Seconds seconds after its handshake."
 }
 
-# Starts the installed desktop app with isolated data, waits for its own core handshake and checks
-# that the one child it launched is the installed core. The caller stops it with Stop-InstalledApp.
 function Start-InstalledApp {
     param([string]$Description)
     $applications = @(Get-ChildItem -LiteralPath $installDirectory -File -Filter '*.exe' |
@@ -129,8 +118,6 @@ function Start-InstalledApp {
             Start-Sleep -Milliseconds 200
         }
         if (-not $handshake) { throw "The installed desktop app did not complete its core handshake ($Description)." }
-        # Every window keeps its webview data in Raphael's own local folder, and nothing is written
-        # under the app identifier's folders.
         if (-not (Test-Path -LiteralPath $webviewDirectory -PathType Container)) { throw "The webview data is not in $webviewDirectory ($Description)." }
         foreach ($legacy in $legacyDirectories) {
             if (Test-Path -LiteralPath $legacy) { throw "The desktop app wrote to $legacy ($Description)." }
@@ -148,10 +135,6 @@ function Start-InstalledApp {
     return $instance
 }
 
-# Launches the installed app again while $Instance runs, with $Arguments (none, or --autostart as
-# Windows does at sign-in). The launch must hand over to the running app and exit before it starts
-# anything of its own: the running app hears of it, the log shows no second start-up, and there is
-# still one core.
 function Assert-SecondLaunchHandsOver {
     param($Instance, [string[]]$Arguments, [string]$Description)
     $count = { param([string]$Text) @(Select-String -LiteralPath $logFile -SimpleMatch $Text).Count }
@@ -182,7 +165,6 @@ function Assert-SecondLaunchHandsOver {
     Write-Host "Second launch ($Description): handed over to the running app and exited."
 }
 
-# The installer gave `.raphael-member` files to Raphael: Windows knows the extension and the command that opens it.
 function Assert-TemplateAssociation {
     param([string]$Description)
     $extension = 'HKCU:\Software\Classes\.raphael-member'
@@ -195,7 +177,6 @@ function Assert-TemplateAssociation {
     Write-Host "Template file association ($Description): registered."
 }
 
-# A template file opened while Raphael runs reaches the running app (its window shows the import review) and starts nothing new.
 function Assert-TemplateFileHandsOver {
     param($Instance, [string]$Description)
     $file = Join-Path $verificationRoot 'verification.raphael-member'
@@ -237,15 +218,12 @@ try {
     $running += $first
     Assert-KeepsRunning -Instance $first -Seconds 20 -Description 'fresh install'
 
-    # Upgrade path: the same installer run again, silently, over the running app. The installer must
-    # close the app (and with it the core) to replace their files, and keep the user's data.
     Install-Raphael -Description 'Upgrade over the running app'
     if (-not $first.Application.WaitForExit(30000)) { throw 'The upgrade left the old desktop app running.' }
     Stop-InstalledApp -Instance $first -Description 'upgrade'
     Assert-InstalledFiles -Description 'after the upgrade'
     if (-not (Test-Path -LiteralPath $userDataMarker)) { throw 'The upgrade removed user data.' }
 
-    # The log is appended to: remove it so that the second handshake cannot be the first one.
     Remove-Item -LiteralPath $logFile
     $second = Start-InstalledApp -Description 'after the upgrade'
     $running += $second
@@ -254,10 +232,8 @@ try {
     Assert-TemplateFileHandsOver -Instance $second -Description 'a template file opened from the file manager'
     Stop-InstalledApp -Instance $second -Description 'after the upgrade'
 
-    # Uninstall silently, as a user would from Apps & features. The NSIS uninstaller copies itself to
-    # %TEMP% so that it can delete its own folder, which makes its first process return early: wait
-    # for the result instead. A silent uninstall never shows the "delete app data" box, so it must
-    # keep user data.
+    # The NSIS uninstaller copies itself to %TEMP% so that it can delete its own folder, which makes its
+    # first process return early: wait for the result instead.
     $uninstaller = Join-Path $installDirectory 'uninstall.exe'
     if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw 'The installer did not write uninstall.exe.' }
     if (-not (Test-Path -LiteralPath $uninstallKey)) { throw 'The installer did not register itself for Apps & features.' }
@@ -279,7 +255,6 @@ try {
     foreach ($instance in $running) {
         if (-not $instance.Application.HasExited) { $instance.Application.Kill($true); $instance.Application.WaitForExit(10000) | Out-Null }
     }
-    # Remove only what this script created: its marker, then its folder if it made it and nothing else is in it.
     if (Test-Path -LiteralPath $userDataMarker) { Remove-Item -LiteralPath $userDataMarker -Force }
     if ($createdUserDataDirectory -and (Test-Path -LiteralPath $userDataDirectory) -and -not (Get-ChildItem -LiteralPath $userDataDirectory -Force)) {
         Remove-Item -LiteralPath $userDataDirectory

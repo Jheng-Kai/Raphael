@@ -21,21 +21,15 @@ from notices import runtime_distributions
 binaries = []
 datas = []
 WINDOWS = sys.platform == "win32"
-# The native libraries of the platform: DLLs on Windows, dylibs on macOS.
 LIBRARY_SUFFIX = ".dll" if WINDOWS else ".dylib"
 
 hiddenimports = [
-    # The background worker is this executable started with --worker; __main__ imports its module
-    # inside a function, which the build would find too, but a worker left out is not found by a test
-    # until the smoke test, so it is named.
     "raphael_core.worker.runner",
-    # The credential store: Windows Credential Manager, or the macOS Keychain.
     "keyring.backends.Windows" if WINDOWS else "keyring.backends.macOS",
     "keyring.backends.fail", "keyring.backends.null",
     "opencc.clib.opencc_clib", "sherpa_onnx.lib._sherpa_onnx",
     # soundfile (the audio decoder of voice messages) loads libsndfile from _soundfile_data.
     "_soundfile",
-    # The speech output backend is imported on the first synthesis request.
     "edge_tts",
 ]
 for package in ("sherpa_onnx", "numpy", "soxr", "opencc", "_soundfile_data"):

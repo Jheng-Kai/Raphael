@@ -1,10 +1,5 @@
 name: CI
 
-# A pull request runs the layers its files reach (app/scripts/ci-layers.mjs): the frontend suite with the
-# repository rule tests always, the Python suite and the two Rust jobs only when the change can affect them.
-# Merge-queue entries and manual runs (Actions > CI > Run workflow) run every layer. Nothing starts on a
-# schedule. A release needs every layer green on its commit (release.yml). The rendered UI matrix and the
-# design judge run locally, never here.
 on:
   push:
     branches: [main]
@@ -48,8 +43,6 @@ jobs:
         with:
           node-version: "22"
 
-      # The frontend job runs the repository rule tests, which read the whole tree, so it always runs. A pull
-      # request runs the other layers when a file it changes can reach them; a renamed file counts at both paths.
       - name: Pick the layers for this event
         id: pick
         env:
@@ -67,8 +60,6 @@ jobs:
           files=$(gh api "repos/$GH_REPO/pulls/$PULL_REQUEST/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)')
           printf '%s\n' "$files" | node app/scripts/ci-layers.mjs | tee -a "$GITHUB_OUTPUT"
 
-      # The layers chosen above are the required ones. The frozen-core smoke test is slower and needs a Windows
-      # build, so it runs only when the change can break the freeze.
       - name: Does the change touch the Python packaging
         id: packaging
         env:
@@ -134,18 +125,13 @@ jobs:
           include-hidden-files: true
           retention-days: 14
 
-  # One machine took 42 minutes over the suite; eight shares still took 18 to 20 minutes each, the longest wait of every
-  # pull request, so twelve share it. conftest deals whole test files to the shares (keep_this_share); the required gate
-  # passes only when every share does.
   python:
     name: Python tests (${{ matrix.share }} of 12)
     needs: changes
     if: needs.changes.outputs.python == 'true'
     runs-on: windows-2025
-    # A share ran 24.5 minutes of tests on a busy runner and was cancelled at 25 with every test passed.
     timeout-minutes: 35
     strategy:
-      # Every share reports, so one red run names all the failures.
       fail-fast: false
       matrix:
         share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
@@ -155,7 +141,6 @@ jobs:
         working-directory: core
     env:
       RAPHAEL_TEST_MODELS: "0"
-      # Subprocesses also fail closed; conftest installs a fresh memory keyring per test.
       PYTHON_KEYRING_BACKEND: keyring.backends.fail.Keyring
       RAPHAEL_TEST_SHARE: ${{ matrix.share }}/12
     steps:
@@ -181,10 +166,6 @@ jobs:
       - name: Install locked Python dependencies
         run: uv sync --locked --dev
 
-      # The slowest tests are listed so the next thing to speed up is named in the log.
-      # Each machine also writes the seconds of the files it ran. conftest deals the files by the
-      # record in core/tests/shard-durations.json; core/tests/shard_durations.py says how to refresh it
-      # from these artifacts.
       - name: Run Python tests with warnings denied
         env:
           RAPHAEL_RECORD_DURATIONS: durations-out/share-${{ matrix.share }}.json
@@ -210,7 +191,6 @@ jobs:
         shell: pwsh
         working-directory: app/src-tauri
     env:
-      # The hosted Windows runner is expected to have 4 cores, which a Rust build has to itself.
       CARGO_BUILD_JOBS: "4"
       CARGO_INCREMENTAL: "0"
       CARGO_TERM_COLOR: always
@@ -260,7 +240,6 @@ jobs:
         working-directory: app
         run: npm ci
 
-      # This runs beforeBuildCommand, embeds the real frontend, and links the Windows executable.
       - name: Build Tauri debug application
         working-directory: app
         run: node scripts/tauri.mjs build --debug --no-bundle --ci -- --locked
@@ -275,8 +254,6 @@ jobs:
       - name: Run Clippy with warnings denied
         run: cargo clippy --locked --all-targets -- -D warnings
 
-  # The same shell for macOS (Apple silicon): its own native modules (src/macos, the event tap of the
-  # vendored keyboard listener, the accessibility probes) build, pass their tests and Clippy here.
   macos-shell:
     name: macOS Rust and Tauri shell
     needs: changes
@@ -333,8 +310,6 @@ jobs:
       - name: Run Clippy with warnings denied
         run: cargo clippy --locked --all-targets -- -D warnings
 
-  # The frozen core builds and starts from the PyInstaller bundle, as in a release. It is not one of
-  # the required gates: it runs only for changes that can break the freeze (see above).
   packaging:
     name: Frozen core smoke test
     needs: changes
@@ -384,8 +359,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      # A layer passes when it succeeded, or when it was skipped because the change does not reach it. A layer
-      # that was chosen and then skipped, cancelled or failed fails the gate, and so does a failed `changes`.
       - name: Require every chosen implementation gate
         env:
           CHANGES: ${{ needs.changes.result }}
