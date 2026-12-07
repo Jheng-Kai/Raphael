@@ -1,3 +1,5 @@
+# Adapted from NousResearch/hermes-agent (MIT).
+
 import json
 from datetime import datetime
 

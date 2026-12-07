@@ -1,3 +1,5 @@
+# Adapted from NousResearch/hermes-agent and anomalyco/opencode (MIT).
+
 import hashlib
 import json
 import logging

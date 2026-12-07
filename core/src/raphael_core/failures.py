@@ -1,3 +1,5 @@
+# Adapted from NousResearch/hermes-agent (MIT).
+
 from raphael_core.ui_words import ui_word, with_ui_words
 import json
 import logging

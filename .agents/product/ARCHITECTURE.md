@@ -499,7 +499,7 @@ mode. Always does not bypass explicit command approval for dangerous patterns,
 opaque scripts/subscription CLIs or a turn that consumed outside content. Secret
 store patterns refuse even an explicit approval. Patterns are best effort, not a
 shell sandbox. The pattern definitions are adapted offline from another open-source project under its licence, with
-the notice and licence kept in `core/packaging/licenses/NOTICES.md`. The exact command is persisted only in its card;
+the licence kept in `core/packaging/licenses`. The exact command is persisted only in its card;
 public progress and audit retain operation metadata only. Driver discovery removes
 session from offered and validation schemas and rejects runtime session injection.
 

@@ -1,4 +1,4 @@
-//! Adapted from Handy (MIT); see app/scripts/release-licenses.
+//! Adapted from cjpais/Handy (MIT).
 
 use std::sync::{Mutex, PoisonError};
 use std::thread;

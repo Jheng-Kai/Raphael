@@ -1,3 +1,5 @@
+# Adapted from NousResearch/hermes-agent (MIT).
+
 DANGEROUS_PATTERNS = [
     ('\\brm\\s+(-[^\\s]*\\s+)*/', 'delete in root path'),
     ('\\brm\\s+-[^\\s]*r', 'recursive delete'),

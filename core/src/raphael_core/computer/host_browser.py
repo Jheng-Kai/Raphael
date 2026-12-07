@@ -1,3 +1,5 @@
+# Adapted from milind-soni/OpenMausBot (Apache-2.0).
+
 import asyncio
 import errno
 import json

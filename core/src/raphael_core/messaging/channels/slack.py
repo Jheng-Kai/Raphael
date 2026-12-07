@@ -1,3 +1,5 @@
+# Adapted from NousResearch/hermes-agent (MIT).
+
 import asyncio
 import time
 from decimal import Decimal

@@ -1734,7 +1734,7 @@ the existing API/CLI/worker snapshot. Preparing a turn never starts or probes Do
 
 Schema provenance: driver_schemas.json holds the offered tools' schemas from the
 tools/list of cua-driver 0.37.0 in Raphael's computer image, captured from a running
-computer (MIT, see NOTICES). It replaces a compatibility
+computer (MIT). It replaces a compatibility
 offer adapted from older macOS schemas with reconstructed Linux definitions, every
 one of whose 30 tools differed from the driver. `npm run verify -- --computer`
 compares a running driver's list with it, words and order included, and writes the
@@ -2184,7 +2184,7 @@ contact sheets; a missing engine/image is a blocker, never native acceptance.
 Phase A adds no application UI. Phase B extends the existing member details side panel with the live desktop. The own-PC cua driver remains Phase C.
 
 Tests: `core/tests/computer/test_vm.py`, existing agent CLI/MCP, background and
-worker suites. Attribution: `core/packaging/licenses/NOTICES.md` and `core/packaging/licenses/Apache-2.0.txt`.
+worker suites. Attribution: `core/packaging/licenses/Apache-2.0.txt`.
 
 
 ## Live desktop (Phase B)

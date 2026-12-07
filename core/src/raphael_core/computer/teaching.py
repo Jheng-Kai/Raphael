@@ -1,3 +1,5 @@
+# Adapted from CopilotKit/OpenBot (MIT).
+
 import asyncio
 import hashlib
 import json

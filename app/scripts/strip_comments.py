@@ -11,7 +11,7 @@ DIRECTIVE_PART = re.compile(
     r"|isort:\s*(?:skip_file|skip|off|on)|pragma:\s*no\s+cover)"
 )
 ENCODING = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*[-\w.]+")
-NOTICE = re.compile(r"Adapted from .+; see \S+\.")
+NOTICE = re.compile(r"Adapted from [\w.-]+/[\w.-]+(?: and [\w.-]+/[\w.-]+)* \([\w .+-]+\)\.")
 TOOL_DECORATORS = {"tool", "prompt", "resource"}
 OPENERS = (":", "(", "[", "{")
 CLOSERS = (")", "]", "}")

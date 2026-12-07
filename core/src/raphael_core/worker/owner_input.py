@@ -1,3 +1,5 @@
+# Adapted from NousResearch/hermes-agent (MIT).
+
 def harness_message(content):
     return {"role": "user", "content": content, "harness_note": True}
 

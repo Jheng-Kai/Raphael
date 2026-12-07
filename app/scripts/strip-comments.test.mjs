@@ -183,8 +183,9 @@ describe("Python", { timeout: 180_000 }, () => {
 
 describe("License notices", { timeout: 180_000 }, () => {
   it("keeps the license notice of adapted code, and turns one in a docstring into a comment", () => {
-    const notice = "Adapted from Upstream (MIT); see app/scripts/release-licenses.";
+    const notice = "Adapted from owner/upstream (MIT).";
     expect(stripText("a.ts", lines(`// ${notice}`, "// About a.", "export const a = 1;", "")).text).toBe(lines(`// ${notice}`, "export const a = 1;", ""));
+    expect(stripText("a.ts", lines("// Adapted from Upstream (MIT); see notes.", "export const a = 1;", "")).text).toBe(lines("export const a = 1;", ""));
     expect(stripText("a.rs", lines("//! Crate docs.", `//! ${notice}`, "", "fn a() {}", "")).text).toBe(lines(`//! ${notice}`, "", "fn a() {}", ""));
     const [result] = strippedPython(lines('"""The module.', "", notice, '"""', "", "import os  # why", ""));
     expect(result.text).toBe(lines(`# ${notice}`, "", "import os", ""));

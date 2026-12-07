@@ -21,7 +21,7 @@ const LANGUAGES = {
 };
 
 const SCRIPT_DIRECTIVE = /^(?:\/\/\/\s*<(?:reference|amd-module|amd-dependency)\b|\/[/*]\s*(?:@ts-(?:expect-error|ignore|nocheck|check)\b|@vitest-environment\b|eslint-(?:disable|enable)\b|prettier-ignore\b|biome-ignore\b|@vite-ignore\b|[#@]__PURE__|[cv]8 ignore\b|istanbul ignore\b))/;
-const NOTICE = /^Adapted from [^\n]+; see \S+\.$/;
+const NOTICE = /^Adapted from [\w.-]+\/[\w.-]+(?: and [\w.-]+\/[\w.-]+)* \([\w .+-]+\)\.$/;
 const OPENERS = new Set(["{", "(", "["]);
 
 const isNotice = (comment) => NOTICE.test(comment.replace(/^\/[/*][/!*]?\s*/, "").replace(/\s*\*\/$/, ""));

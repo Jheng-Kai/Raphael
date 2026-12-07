@@ -1,4 +1,4 @@
-// Adapted from Simple Icons (CC0-1.0); see app/scripts/release-licenses.
+// Adapted from simple-icons/simple-icons (CC0-1.0).
 
 import { esc } from "./ui";
 
