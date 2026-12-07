@@ -137,14 +137,16 @@ function waitingForm(question: OwnerQuestion, id: string, multiple: boolean): st
     `<div role="alert" hidden></div></div>`;
 }
 
+export const settledByMessage = (question: OwnerQuestion): boolean => question.result?.by === "message";
+
 export function ownerQuestionHTML(question: OwnerQuestion, stopped = false): string {
+  if (settledByMessage(question)) return "";
   const waiting = question.state === "asked", id = esc(question.id);
   const multiple = !!question.multiple && question.options.length > 1;
   const line = questionAnswerText(question);
-  const left = question.result?.by === "message";
   return cardHTML({ title: question.question, linkTitle: true, status: waiting ? "waiting" : question.state === "cancelled" ? "ready" : "done",
-    statusText: waiting ? cardPromptText("question") : question.state === "cancelled" ? t(left ? "ownerQuestion.left" : "ownerQuestion.cancelled") : t("ownerQuestion.answered"),
-    hideStatus: (waiting && cardPromptText("question") === undefined) || (!waiting && line !== null) || (stopped && question.state === "cancelled" && !left),
+    statusText: waiting ? cardPromptText("question") : question.state === "cancelled" ? t("ownerQuestion.cancelled") : t("ownerQuestion.answered"),
+    hideStatus: (waiting && cardPromptText("question") === undefined) || (!waiting && line !== null) || (stopped && question.state === "cancelled"),
     body: waiting ? question.subtitle || (multiple ? t("ownerQuestion.many") : undefined) : undefined,
     content: waiting ? waitingForm(question, id, multiple) : line !== null
       ? `<div class="card-well question-answer">${btn(`<span class="question-answer-text">${esc(line)}</span>${ico("check")}`, "question-answer-line", ' data-owner-line aria-expanded="false"')}</div>` : "",

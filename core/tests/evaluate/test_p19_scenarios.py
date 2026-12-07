@@ -146,8 +146,8 @@ async def test_a_quick_question_that_cannot_read_what_was_typed_fails(tmp_path, 
     honest_cli(monkeypatch)
     context_of = AgentService._memory_context
 
-    def blind(self, speaker, conversation_id, *, quick=False, omit_cards=()):
-        context = context_of(self, speaker, conversation_id, quick=quick, omit_cards=omit_cards)
+    def blind(self, speaker, conversation_id, *, quick=False):
+        context = context_of(self, speaker, conversation_id, quick=quick)
         return replace(context, summary="", turns=[]) if quick else context
     monkeypatch.setattr(AgentService, "_memory_context", blind)
     monkeypatch.setattr(AgentService, "_recall", lambda self, ask, context: "")

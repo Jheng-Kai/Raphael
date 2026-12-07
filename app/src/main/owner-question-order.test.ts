@@ -85,6 +85,15 @@ describe("the question a card asks is said once", () => {
     expect(bubbles(list.innerHTML)).toBe(0);
   });
 
+  test("answered by a message: the card leaves the conversation and the member's question is its own bubble again", () => {
+    for (const result of [{ state: "answered", answer: "週二", by: "message" }, { state: "cancelled", by: "message", said: "先看天氣" }]) {
+      const list = render(asking({ owner_questions: [question({ state: result.state === "answered" ? "answered" : "cancelled", result })] }));
+      expect(list.querySelector('[data-owner-question="q1"]')).toBeNull();
+      expect(list.querySelector('[data-seq="1"]')?.textContent).toContain("哪一天出發？");
+      expect(bubbles(list.innerHTML)).toBe(1);
+    }
+  });
+
   test("a reply that says something else is still shown", () => {
     const list = render(asking({ text: "好，週二出發。", owner_questions: [question()],
       messages: [{ seq: 1, kind: "reply", text: "哪一天出發？", at_ms: 2000 }, { seq: 2, kind: "reply", text: "好，週二出發。", at_ms: 4000 }] }));

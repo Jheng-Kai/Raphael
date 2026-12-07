@@ -2531,7 +2531,9 @@ Raphael's flows use one form of choices for set-up and for everyday work
   (`core/src/raphael_core/agent/owner_questions.py` `question_input`; the schema in `harness_tools.py`). The card is the existing
   `owner_questions.payload` (labels in `options`, `descriptions` beside them, `subtitle`, `multiple`, `skip`), so no migration. An answer is a string, a list
   of labels (a several-choice card) or `{skip: true}` (`owner_questions.answer` takes `skip: true`); the member reads `{"state":"answered","answer":[...]}`, a skip as
-  an answer, or a card closed by a message as unanswered with the owner's words (`model_result`).
+  an answer, words the owner typed in the conversation as the answer with a note that they came as a message, or a card closed by a
+  message it cannot take as unanswered with the owner's words (`model_result`). A card settled by a message (`result.by == "message"`)
+  is not drawn (`ownerQuestionHTML` returns nothing), and the member's reply that repeated its question is a bubble again.
 - Card (`permission-card.ts` `ownerQuestionHTML`, `owner-questions.ts`, `owner-question-sync.ts`, `card.css`): title and ×, an optional grey sub-line, a well of rows (letter badge,
   words, optional smaller grey line), a skip row lettered after the options, the own-answer row last (a textarea that grows to three lines, its pill hidden until something is typed),
   a several-choice card's checks and one submit. Answered, one row under the title with a check at the right; the typed words on one line with an ellipsis, a press shows them whole.

@@ -317,17 +317,17 @@ class Conversation:
             self._on_change()
         return cursor.rowcount > 0
 
-    def _read(self, *, omit_cards=()) -> list[Turn]:
+    def _read(self) -> list[Turn]:
         return [turn for turn in self._history.after(0, member_id=self.member_id, conversation_id=self._conversation_id(),
-                                                     exchanges=True, omit_cards=omit_cards) if turn.route != COMPACT_ROUTE]
+                                                     exchanges=True) if turn.route != COMPACT_ROUTE]
 
     def _worked(self, turns: list[Turn]) -> list[Turn]:
         return self._history.with_work(turns, self.changes)
 
-    def context(self, *, context_window: int | None = None, omit_cards=()) -> Context:
+    def context(self, *, context_window: int | None = None) -> Context:
         try:
             summary = self.summary()
-            answered = [turn for turn in self._read(omit_cards=omit_cards) if is_readable(turn)]
+            answered = [turn for turn in self._read() if is_readable(turn)]
             start = answered[:KEEP_START_TURNS]
             tail = [turn for turn in answered[KEEP_START_TURNS:] if (turn.id or 0) > summary.through_turn_id]
             self._worked(start + tail)
