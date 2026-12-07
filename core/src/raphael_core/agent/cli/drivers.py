@@ -77,6 +77,7 @@ class Launch:
     no_tools: bool
     fresh_context: object
     compact: bool = False
+    prompt_suggestions: bool = False
     command: list = field(default_factory=list)
     environ: dict = field(default_factory=dict)
     cwd: str = ""
@@ -198,12 +199,12 @@ class Driver:
             await self.child.kill()
         self._close_steers()
 
-    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, no_tools=False, fresh_context=None, compact=False):
+    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, no_tools=False, fresh_context=None, compact=False, prompt_suggestions=False):
         files = PrivateFiles()
         launch = Launch(files=files, root=cwd or str(files.path), work=project or None, user=user, system=system,
                         endpoint=endpoint, token=token, session=session, permission=permission, images=images,
                         computer_endpoint=computer_endpoint, structured=structured, no_tools=no_tools, fresh_context=fresh_context,
-                        compact=compact)
+                        compact=compact, prompt_suggestions=prompt_suggestions and not compact and not no_tools and structured is None)
         self._diagnostic_secrets = [token]
         try:
             await files.secure()
@@ -278,7 +279,7 @@ class Driver:
                 if self.quota:
                     self.quota(self.name, data)
 
-    async def _claude(self):
+    async def _claude(self, *, prompt_suggestions=False):
         partial, text, completed = False, "", 0
         current = {}
         while True:
@@ -357,7 +358,18 @@ class Driver:
                 else:
                     output = packet.get("structured_output")
                     yield self._event("final", json.dumps(output) if output is not None else packet.get("result") or "")
+                    if prompt_suggestions:
+                        yield Event("prompt_suggestion", await self._claude_suggestion())
                 return
+
+    async def _claude_suggestion(self):
+        try:
+            while True:
+                packet = await self._read()
+                if packet.get("type") == "prompt_suggestion" and packet.get("session_id") == self.session:
+                    return packet.get("suggestion")
+        except (EOFError, OSError, ValueError):
+            return ""
 
     async def _antigravity(self):
         text = ""

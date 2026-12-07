@@ -84,7 +84,7 @@ from .device import DeviceActions
 from .failure import AgentFailure, failure_kind, provider_of, skill_failure, skill_instruction, turn_failure
 from ..failures import Failure, Missing, classify
 from .gate import BUILTIN_SERVER, ToolGate
-from . import interruption
+from . import interruption, prediction
 from .history import COMPACT_ROUTE, VOICE, AgentHistory, Turn
 from .receipts import channel_key
 from .conversations import QUICK, Conversations
@@ -735,6 +735,8 @@ class AgentService:
         if self._memory is not None:
             self._memory._cli_brains = self._cli_brains
         self._cli_loops: set[CliLoop] = set()
+        self._predictions: dict[int, tuple[Turn, asyncio.Task[str]]] = {}
+        self._prediction_tasks: set[asyncio.Task[str]] = set()
         self._now_ms = now_ms
         self._actions = actions
         self._metrics_conn = conn
@@ -1001,11 +1003,13 @@ class AgentService:
 
     async def aclose(self) -> None:
         self._closing = True
-        drains = list(self._drains.values())
+        drains = [*self._drains.values(), *self._prediction_tasks]
+        self._predictions.clear()
         if self._effect_recovery is not None:
             drains.append(self._effect_recovery)
         for task in drains:
-            task.cancel()
+            if not task.cancelling():
+                task.cancel()
         await asyncio.gather(*drains, return_exceptions=True)
         await self.pages.host.aclose()
         if self._connection_proposals:
@@ -1694,6 +1698,9 @@ class AgentService:
             self._turn_changed(turn_id, scope[0])
 
     async def _discard_inbox(self, scope=None, *, member_id=None):
+        for turn, _ in list(self._predictions.values()):
+            if scope in (None, (turn.member_id, turn.conversation_id)) and member_id in (None, turn.member_id):
+                self._drop_prediction(turn.id)
         scopes = set(self._inbox.scopes()) | set(self._drains)
         selected = [key for key in scopes if (scope is None or key == scope) and (member_id is None or key[0] == member_id)]
         tasks = []
@@ -3085,6 +3092,18 @@ class AgentService:
             loop.refresh_tools = refresh_tools
             loop.to_asker = ask.nested
             loop.owner_seen_urls = urls
+        if isinstance(loop, CliLoop):
+            loop.prompt_suggestions = bool(ask.scope == "private" and not ask.nested and ask.source in (TYPED, VOICE)
+                                           and (turn := self.turn(ask.turn_id)) and self._prediction_current(turn))
+        try:
+            return await self._run_narrated(ask, settings, ledger, loop)
+        finally:
+            if isinstance(loop, CliLoop) and loop.prediction is not None:
+                loop.prediction.cancel()
+                await asyncio.gather(loop.prediction, return_exceptions=True)
+                loop.prediction = None
+
+    async def _run_narrated(self, ask, settings, ledger, loop):
         scope = (ask.speaker.id, ask.conversation_id)
         owned = not ask.nested and ask.source not in _NO_OWNER_WORDS
         if owned:
@@ -3161,7 +3180,20 @@ class AgentService:
             asked = self._propose_management(ask, ledger, loop.seen)
             self._followups[asked["confirm"]["id"]].carry = loop
             return asked
-        return self._finish_reply(ask, "exchange" if ask.nested else "answer", reply, loop.seen, ledger)
+        result = self._finish_reply(ask, "exchange" if ask.nested else "answer", reply, loop.seen, ledger)
+        pending = loop.prediction if isinstance(loop, CliLoop) else None
+        cached = loop.cached_request if isinstance(loop, NarratedLoop) else None
+        if outcome.status == "done" and not self._closing and (pending is not None or cached is not None):
+            turn = self.turn(ask.turn_id)
+            if self._prediction_eligible(turn):
+                if pending is not None:
+                    loop.prediction = None
+                else:
+                    pending = asyncio.create_task(prediction.from_cache(loop, *cached))
+                self._predictions[turn.id] = (turn, pending)
+                self._prediction_tasks.add(pending)
+                pending.add_done_callback(self._prediction_tasks.discard)
+        return result
 
     async def _greeting_loop(self, ask, settings, ledger):
         from .harness_tools import DEFINITIONS
@@ -6179,6 +6211,7 @@ class AgentService:
 
     async def _cancel(self, params: dict, *, turn_id=None) -> dict:
         session_id = _str(params, "session_id")
+        self._drop_session_predictions(session_id, turn_id)
         if hasattr(self._plugins, "stop_session"):
             self._plugins.stop_session(session_id)
         self._forget_old_cancels()
@@ -6209,6 +6242,7 @@ class AgentService:
             self._connection_proposals.cancel_session(session, turn_id=turn_id)
 
     def stop_session(self, session_id: str) -> bool:
+        self._drop_session_predictions(session_id)
         if hasattr(self._plugins, "stop_session"):
             self._plugins.stop_session(session_id)
         task = self._inflight.get(session_id)
@@ -6503,36 +6537,49 @@ class AgentService:
             (turn.member_id, turn.conversation_id, turn.id),
         ).fetchone()
 
-    async def _predict_next(self, params: dict) -> dict:
-        from .prediction import JOB, predict
-
-        empty = {"text": ""}
-        if not self._settings.get("next_message_prediction"):
-            return empty
-        turn = self.turn(_opt_int(params, "turn_id"))
+    def _prediction_eligible(self, turn):
         if (turn is None or turn.scope != "private" or turn.conversation_id is None or turn.status != "done"
                 or turn.source not in (TYPED, VOICE) or turn.route in ("compact", "owner_input", "draft")
                 or not turn.text.strip() or not self._prediction_current(turn)):
-            return empty
+            return False
         speaker = self._speaker(turn.member_id)
-        if speaker is None:
-            return empty
-        settings = self._read_settings(speaker)
-        if self._blocked(settings):
-            return empty
-        words = [row[0] for row in self._conn.execute(
-            "SELECT question FROM agent_turns WHERE member_id=? AND conversation_id=? AND scope='private'"
-            " AND id<=? AND source IN (?,?) AND status NOT IN ('withdrawn','queued')"
-            " AND route NOT IN ('compact','draft') AND trim(question)<>'' ORDER BY id DESC LIMIT 5",
-            (turn.member_id, turn.conversation_id, turn.id, TYPED, VOICE),
-        )]
-        if not words:
-            return empty
-        ledger = Ledger(self._spend)
-        ledger.job = JOB
-        ledger.member_id, ledger.conversation_id, ledger.turn_id = turn.member_id, turn.conversation_id, turn.id
-        text = await predict(self._client, self._cli_brains, settings.model, reversed(words), turn.text, ledger)
-        return {"text": text} if text and self.turn(turn.id) == turn and self._prediction_current(turn) else empty
+        return speaker is not None and not self._blocked(self._read_settings(speaker))
+
+    def _drop_prediction(self, turn_id):
+        if kept := self._predictions.pop(turn_id, None):
+            kept[1].cancel()
+
+    def _drop_session_predictions(self, session_id, turn_id=None):
+        for turn, _ in list(self._predictions.values()):
+            if turn.session_id == session_id and turn_id in (None, turn.id):
+                self._drop_prediction(turn.id)
+
+    async def _predict_next(self, params: dict) -> dict:
+        if not self._settings.get("next_message_prediction"):
+            for turn_id in list(self._predictions):
+                self._drop_prediction(turn_id)
+            return {"text": ""}
+        turn_id = _opt_int(params, "turn_id")
+        kept = self._predictions.get(turn_id)
+        if kept is None:
+            return {"text": ""}
+        turn, task = kept
+        if self.turn(turn_id) != turn or not self._prediction_eligible(turn):
+            self._drop_prediction(turn_id)
+            return {"text": ""}
+        try:
+            async with asyncio.timeout(prediction.TIMEOUT_S):
+                text = await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if not task.cancelled():
+                raise
+            text = ""
+        except Exception:
+            text = ""
+        if self._predictions.get(turn_id) is not kept:
+            return {"text": ""}
+        self._drop_prediction(turn_id)
+        return {"text": text if text and self.turn(turn_id) == turn and self._prediction_current(turn) else ""}
 
     async def _history_list(self, params: dict) -> dict:
         member_id = self._member_param(params)
@@ -7119,12 +7166,18 @@ class AgentService:
             self._notify("agent.turn", {"turn_id": ask.turn_id, "member_id": ask.speaker.id, "activity_only": True})
 
     def _turn_changed(self, turn_id: int, member_id: int | None = None) -> None:
-        if self._notify is None or not turn_id:
+        if not turn_id or (self._notify is None and not self._predictions):
+            return
+        turn = self.turn(turn_id)
+        for saved, _ in list(self._predictions.values()):
+            if (saved.id == turn_id and turn != saved or turn is not None and turn.scope == "private"
+                    and turn.conversation_id == saved.conversation_id and turn.id != saved.id
+                    and (turn.id > saved.id or turn.status in ("queued", "running", "confirm"))):
+                self._drop_prediction(saved.id)
+        if self._notify is None:
             return
         if member_id is None:
-            turn = self.turn(turn_id)
             member_id = 0 if turn is None else turn.member_id
-        turn = self.turn(turn_id)
         self._notify("agent.turn", {"turn_id": turn_id, "member_id": member_id,
                                     "failure": turn.failure if turn is not None else None})
 
