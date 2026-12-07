@@ -412,7 +412,7 @@ def claude_child(monkeypatch):
 
     packets = asyncio.StreamReader()
     closed = asyncio.Event()
-    commands = []
+    commands, environs = [], []
     killing, release = asyncio.Event(), asyncio.Event()
     release.set()
 
@@ -424,6 +424,7 @@ def claude_child(monkeypatch):
 
         def __init__(self, command, **options):
             commands.append(command)
+            environs.append(options.get("environ") or {})
             self.process = SimpleNamespace(returncode=None, stdout=packets, stdin=SimpleNamespace(close=lambda: None))
 
         async def start(self):
@@ -439,7 +440,8 @@ def claude_child(monkeypatch):
             closed.set()
 
     monkeypatch.setattr(drivers, "Child", Child)
-    return SimpleNamespace(packet=packet, packets=packets, closed=closed, commands=commands, killing=killing, release=release)
+    return SimpleNamespace(packet=packet, packets=packets, closed=closed, commands=commands, environs=environs,
+                           killing=killing, release=release)
 
 
 @pytest.mark.parametrize("ending", ["suggestion", "new_turn", "stop", "timeout", "disabled", "eof", "stop_during_cleanup"])
@@ -503,6 +505,8 @@ async def test_next_prediction_claude_asks_for_a_suggestion_only_on_an_ordinary_
             assert await asyncio.wait_for(loop.prediction, 1) == "Write the first section"
     [command] = claude_child.commands
     assert ("--prompt-suggestions" in command) == (mode == "member")
+    [environ] = claude_child.environs
+    assert environ.get("CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION") == ("true" if mode == "member" else None)
     assert claude_child.closed.is_set()
 
 

@@ -1574,7 +1574,9 @@ The live-scenario-owner-view scene replays S17 synthetic history through the sha
 Durable assignments use `handoff`, which returns a task receipt immediately. The requesting
 conversation displays one centred grey line (the assignee's face, 已轉交給/已詢問 and the name, then the
 state) whose detail shows the request, the result and the produced files, never task numbers. Work runs
-in the assignee's isolated work turn; results return only to the requesting source. A quick
+in the assignee's isolated work turn; results return only to the requesting source. A member that handed work
+to a colleague is free meanwhile (R-DELEGATE-08): no Stop and no waiting line in its conversation, an idle face in the
+sidebar, and Stop for the work in the assignee's conversation; it is at work again once the result is back. A quick
 `ask_member` question is answered in the same turn and draws the same 已詢問 line, with no task behind it.
 Source-document deadlines never schedule work.
 The room handoff scenes in [Team and rooms](team-and-rooms.md) cover the shared event renderer;

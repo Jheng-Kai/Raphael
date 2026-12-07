@@ -569,6 +569,26 @@ async def test_a_chat_that_handed_out_work_is_told_how_it_went_and_goes_on(make_
     assert '全部做好了' in AgentHistory(rig.conn).get(source.id).text
 
 
+async def test_a_member_that_handed_work_to_a_colleague_is_free_until_the_result_comes_back(make_rig):
+    rig=make_rig()
+    target,source=setup(rig,room=False)
+    rig.client.replies.extend([report('The design is written. '+'Four desks stand around the middle aisle. '*12),report('The designer finished it.')])
+    receipt=rig.service.handoff(RAPHAEL,args(target,stage_id='design',request='Write the design',done_when='A written design.'),
+                                source_turn_id=source.id,language='en')
+    child=rig.task(receipt.data['task_id'])
+    AgentHistory(rig.conn,rig.wall).resolve(source.id,prefix='',text='The designer has it now.',status='done')
+    rig.service.settle_asker(source.id,answered=True)
+    asker=rig.task(child.parent_task_id)
+    assert asker.state=='waiting' and rig.task(child.id).state in ('queued','running')
+    assert rig.service.tasks_for_turns([source.id])=={} and rig.service._activity_tasks(0)==[]
+    assert rig.service.activity.state(0)=='idle' and rig.service.activity.state(target.id)!='idle'
+    assert not rig.service.busy(0,source.conversation_id)
+    assert rig.service.handoff_views_for_turns([source.id])[source.id][0]['state'] in ('queued','running')
+    await until(lambda:rig.task(asker.id).state in ('done','failed'))
+    assert rig.task(child.id).state=='done' and rig.service.tasks_for_turns([source.id])[source.id][0]['state']=='done'
+    assert 'The designer finished it.' in AgentHistory(rig.conn).get(source.id).text
+
+
 async def test_a_chat_that_handed_out_work_keeps_going_until_the_job_is_done(make_rig):
     rig=make_rig()
     target,source=setup(rig,room=False)

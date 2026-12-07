@@ -54,6 +54,7 @@ class Claude(Brain):
         launch.cwd = launch.work or launch.cwd
         if launch.prompt_suggestions:
             launch.command += ["--prompt-suggestions", "true"]
+            launch.environ["CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION"] = "true"
         if not launch.compact:
             launch.command += ["--disable-slash-commands"]
         if launch.structured is not None:
