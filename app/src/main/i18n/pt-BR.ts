@@ -758,7 +758,7 @@ export const ptBR = {
   "chat.modeBypass": "Permitir tudo",
   "chat.modeBypassHint": "Nunca para para perguntar, exceto nas regras de segurança com “Perguntar antes”",
   "chat.bypassConfirmTitle": "Ativar Permitir tudo?",
-  "chat.bypassConfirmHint": "Os membros não vão pedir sua aprovação antes de nenhuma ação, incluindo excluir, enviar mensagens e escrever fora da pasta do projeto, exceto o que suas regras de segurança marcarem como “Perguntar antes”. Isso aumenta o risco de perda ou vazamento de dados.",
+  "chat.bypassConfirmHint": "Os membros não vão pedir sua aprovação antes de nenhuma ação, incluindo excluir e enviar mensagens. Eles só perguntam antes de escrever fora da pasta do projeto e pelo que suas regras de segurança marcarem como “Perguntar antes”. Isso aumenta o risco de perda ou vazamento de dados.",
   "chat.bypassConfirmAction": "Permitir tudo",
   "desktop.start": "Iniciar computador",
   "desktop.screenOf": "Tela de {p0}",

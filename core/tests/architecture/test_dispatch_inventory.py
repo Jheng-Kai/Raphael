@@ -59,12 +59,13 @@ ORIGINS = {
 }
 CLI_PERMISSION = {
     ("agent/service.py", "AgentService._narrated.execute"): {"_cli_permission"},
-    ("background/cli.py", "member_loop.execute"): {"refused_for_call", "full_permission", "use_mcp_tools"},
+    ("background/cli.py", "member_loop.execute"): {"refused_for_call", "full_permission", "outside_work_folder", "use_mcp_tools"},
     ("background/run.py", "TaskRun._lookup"): {"check_for"},
     ("agent/gate.py", "ToolGate.refused_for_call"): {"refused_for_call"},
+    ("agent/gate.py", "ToolGate.outside_work_folder"): {"firm_for_call"},
 }
 CONTROLS = {
-    ("agent/service.py", "AgentService._cli_permission"): {"refused_for_call", "screen", "waived"},
+    ("agent/service.py", "AgentService._cli_permission"): {"refused_for_call", "outside_work_folder", "screen", "waived"},
     ("agent/pages.py", "Pages.call"): {"mcp", "tool_call"},
     ("agent/service.py", "AgentService._page_tool_call"): {"_carry_out"},
     ("agent/mcp_server.py", "RaphaelMcp._connection"): {"compare_digest", "_dispatch"},
