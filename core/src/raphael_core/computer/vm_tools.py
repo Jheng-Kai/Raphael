@@ -1331,8 +1331,10 @@ class VmTools:
                         path = self.member_file_path(target, path, member)
                     data = await self.vm.read_file(target, path, limit=MAX_FILE_BYTES)
                     name = PurePosixPath(arguments["path"]).name
+                    origin = None if target.remote else {
+                        "member": member, "path": path if path.startswith("/") else self.member_file_path(target, path, member)}
                     attachment = await self.attachments.save_async(
-                        Attachment(name, mimetypes.guess_type(name)[0] or "application/octet-stream", data))
+                        Attachment(name, mimetypes.guess_type(name)[0] or "application/octet-stream", data, origin=origin))
                     result = PluginResult(True, text=json.dumps({"attachment": attachment.metadata()}))
                 elif tool.name == "copy_from_owner":
                     result = await self._copy_from_owner(target, arguments["path"])

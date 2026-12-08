@@ -59,8 +59,9 @@ async def place_attachment(store, arguments, team, *, vm=None, target=None, reac
                                               "name": wrap_untrusted("attachment_to_computer", name, ok=True)}, ensure_ascii=False))
 
 
-async def attach_local(store, path):
+async def attach_local(store, path, origin=None):
     if store is None or not path.is_file() or path.stat().st_size > MAX_FILE_BYTES:
         raise OSError("file unavailable")
     data = await asyncio.to_thread(path.read_bytes)
-    return await store.save_async(Attachment(path.name, mimetypes.guess_type(path.name)[0] or "application/octet-stream", data))
+    return await store.save_async(Attachment(path.name, mimetypes.guess_type(path.name)[0] or "application/octet-stream", data,
+                                             origin=origin))

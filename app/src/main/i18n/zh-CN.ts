@@ -1254,6 +1254,8 @@ export const zhCN = {
   "chat.copy": "拷贝",
   "chat.copyImage": "拷贝图片",
   "chat.copyFile": "复制文件",
+  "chat.saveFileAs": "另存为…",
+  "chat.showInExplorer": "在文件资源管理器中显示",
   "setup.copy": "拷贝",
   "history.005": "<div class=\"hdetail\"{p0}><h4>原始辨识</h4><div class=\"raw\">{p1}</div></div>",
   "history.006": "<div class=\"page-head\"><h1>历史纪录</h1></div>",

@@ -223,8 +223,8 @@ as the picture's 36 px thumbnail, the author and 「圖片」, in the composer a
 to it names its `seq`: the core takes a media message's reaction (`set_reaction`) and tells the member it was the file it sent, by name and
 type (`_ask_about_reaction`). In a group room (and a side thread) the picture of a member's room message stands with that room message's own
 row (`pictureActionsHTML`): its Copy is 複製圖片 (`copy-picture`), react, thread and reply act on the room message. A document and an
-older URL card are unchanged (a video is a message too, R-MEDIA-02, below); there is no save, since the app has no save
-path for a stored file (opening one is `attachment-open`).
+older URL card are unchanged (a video is a message too, R-MEDIA-02, below); saving a stored file and finding its original
+are in its right-click menu (R-FILE-08, below), and opening one is `attachment-open`.
 
 ```powershell
 npm run look -- picture-message picture-message-menu picture-message-reply room-picture-message generated-image message-hugs-bubble reaction-row room-text --theme both --width 1120,720,1920x1080
@@ -235,7 +235,7 @@ actions in its order and drawn as its buttons (28 px, same colours), each pictur
 8 px from the picture and are centred on it, and the reaction stands on the picture's corner clear of them; `picture-message-hover` (a step of
 the scene, with the reply scrolled into view) points at the landscape picture and requires its actions shown beside its ❤️ and the
 other's hidden. `picture-message-menu` right-clicks the picture:
-回覆 and 複製圖片 under the reactions. `picture-message-reply` chooses 回覆 in that menu: the composer's quote shows the loaded thumbnail, 小晴 and 圖片,
+另存新檔…, 回覆 and 複製圖片 under the reactions. `picture-message-reply` chooses 回覆 in that menu: the composer's quote shows the loaded thumbnail, 小晴 and 圖片,
 never the link or the file name, and the composer has the focus. `room-picture-message` hovers the picture of a room message: copy-picture,
 react, thread and reply beside it, the words keeping their own row. Vitest: `pages/agent-picture-message.test.ts` (the page),
 `group-picture-message.test.ts` (the room), `picture-message.test.ts` (quote, clipboard). Core: `tests/agent/test_emoji_reactions.py`,

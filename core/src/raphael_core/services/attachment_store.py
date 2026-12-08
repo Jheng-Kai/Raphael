@@ -269,7 +269,8 @@ class AttachmentStore:
             try:
                 destination.write(attachment.data)
                 with sidecar.open("x", encoding="utf-8") as metadata:
-                    json.dump({"name": attachment.name, "mime": attachment.mime, "inline": True}, metadata)
+                    json.dump({"name": attachment.name, "mime": attachment.mime, "inline": True,
+                               **({"origin": attachment.origin} if attachment.origin else {})}, metadata)
             except BaseException:
                 destination.close()
                 target.unlink(missing_ok=True)
@@ -407,6 +408,7 @@ class AttachmentStore:
         router.register("attachments.get", self.get)
         router.register("attachments.path", self.open_path)
         router.register("attachments.copy", self.copy_path)
+        router.register("attachments.original", self.original_place)
         router.register("attachments.upload", self.upload)
         router.register("attachments.info", self.info)
 
@@ -546,6 +548,21 @@ class AttachmentStore:
             return str(target)
 
         return {"path": await asyncio.to_thread(make)}
+
+    def original(self, path):
+        try:
+            origin = self._metadata(path).get("origin")
+        except (OSError, ValueError):
+            return None
+        if isinstance(origin, dict) and type(origin.get("member")) is int and isinstance(origin.get("path"), str):
+            return {"member": origin["member"], "path": origin["path"]}
+        return None
+
+    async def original_place(self, params):
+        origin = self.original(self.owned_path(params.get("id"), owner_approved=True))
+        if origin is None:
+            raise invalid_params("the original is unavailable")
+        return origin
 
     async def open_path(self, params):
         path = self.owned_path(params.get("id"), owner_approved=True)

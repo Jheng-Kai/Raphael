@@ -41,7 +41,7 @@ import { openUnread, unreadInTail, unreadLine } from "../unread-divider";
 import { measureMessagePreviews, messagePreviewMeasure } from "../message-preview";
 import { messageTooltip } from "../message-tooltip";
 import { quoteHTML, selectionQuote } from "../message-quote";
-import { copyStoredPicture, mediaPicture, mediaVideo, pictureQuote } from "../picture-message";
+import { copyStoredPicture, mediaAttachment, mediaPicture, mediaVideo, pictureQuote } from "../picture-message";
 import { contextMenuTarget } from "../context-menu";
 import { ReplyPacing } from "../reply-pacing";
 import { avatarHTML, currentAvatar, onAvatarChange } from "../avatar";
@@ -2056,7 +2056,7 @@ export function createAgent(app: AppContext, places?: {
     if (visible) void load(false);
   }
 
-  function messageSource(control: HTMLElement): { turn: AgentTurn; key: string; text: string; markdown: boolean; picture?: TurnAttachment; video?: TurnAttachment } | null {
+  function messageSource(control: HTMLElement): { turn: AgentTurn; key: string; text: string; markdown: boolean; picture?: TurnAttachment; video?: TurnAttachment; file?: TurnAttachment } | null {
     const id = Number(control.closest<HTMLElement>(".tn[data-id]")?.dataset.id);
     const live = turns.find(item => item.id === id), turn = live && shownTurn(live);
     const key = control.closest<HTMLElement>("[data-message]")?.dataset.message;
@@ -2069,6 +2069,8 @@ export function createAgent(app: AppContext, places?: {
       if (picture) return { turn, key, text: pictureQuote(picture), markdown: false, picture };
       const video = mediaVideo(message.text);
       if (video) return { turn, key, text: pictureQuote(video), markdown: false, video };
+      const file = mediaAttachment(message.text);
+      if (file) return { turn, key, text: pictureQuote(file), markdown: false, file };
       const media = parseMediaPayload(message.text);
       return { turn, key, text: media ? [media.title, media.description, media.url].filter(Boolean).join("\n") : message.text, markdown: false };
     }
@@ -2111,19 +2113,24 @@ export function createAgent(app: AppContext, places?: {
     const pointedPicture = !!pointedId && pointedFile!.classList.contains("attachment-picture");
     const pointedName = (pointedFile?.querySelector(".me-file-t")?.textContent ?? pointedFile?.querySelector("img")?.getAttribute("alt")) || undefined;
     if (pointedId && !(pointedPicture && source?.picture)) items.push({ id: "copy-attachment", label: t(pointedPicture ? "chat.copyImage" : "chat.copyFile"), icon: "copy" });
-    if (source) items.push({ id: "reply", label: t("chat.reply"), icon: "reply" });
-    if (!source?.video) items.push({ id: "copy", label: t(source?.picture ? "chat.copyImage" : "chat.copy"), icon: "copy" });
+    if (pointedId) items.push({ id: "save-attachment", label: t("chat.saveFileAs"), icon: "download" });
+    if (pointedId && pointedFile!.dataset.original === "true") items.push({ id: "show-original", label: t("chat.showInExplorer"), icon: "folder" });
+    if (source && !source.file) items.push({ id: "reply", label: t("chat.reply"), icon: "reply" });
+    if (!source?.video && !source?.file) items.push({ id: "copy", label: t(source?.picture ? "chat.copyImage" : "chat.copy"), icon: "copy" });
     if (source && !owner && control.dataset.regenerate === "true" && look().regenerateTurnId === source.turn.id && source.turn.route !== "greeting") items.push({ id: "regenerate", label: t("chat.regenerate"), icon: "refresh" });
     const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
     if (source && ownerAct && owner && editable(source.turn)) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
     if (ownerAct === "cancel") items.push({ id: "cancel", label: t("common.cancel"), icon: "x" });
     const reactionKey = owner ? "owner" : source?.key ?? "";
-    const reactions = source ? ownReaction(source.turn.reactions?.[reactionKey]) : null;
+    const reactions = source && !source.file ? ownReaction(source.turn.reactions?.[reactionKey]) : null;
+    if (!items.length && !reactions) return;
     openActions(control, items, pick => {
       if (pick === "copy-attachment") {
         const copied = pointedPicture ? copyStoredPicture(pointedId, pointedName) : api.copyAttachment(pointedId, pointedName);
         void copied.catch(error => toaster.info(describeError(error)));
-      } else if (pick === "regenerate") void regenerate(control);
+      } else if (pick === "save-attachment") void api.saveAttachment(pointedId, pointedName).catch(error => toaster.info(describeError(error)));
+      else if (pick === "show-original") void api.revealAttachment(pointedId).catch(() => toaster.info(t("agent.pathUnavailable")));
+      else if (pick === "regenerate") void regenerate(control);
       else if (pick === "reply") replyMessage(control);
       else if (pick === "edit") void editMessage(control);
       else if (pick === "cancel") void cancelMessage(control);

@@ -1254,6 +1254,8 @@ export const tr = {
   "chat.copy": "Kopyala",
   "chat.copyImage": "Görseli kopyala",
   "chat.copyFile": "Dosyayı kopyala",
+  "chat.saveFileAs": "Farklı kaydet…",
+  "chat.showInExplorer": "Dosya Gezgini’nde göster",
   "setup.copy": "Kopyala",
   "history.005": "<div class=\"hdetail\"{p0}><h4>Ham döküm</h4><div class=\"raw\">{p1}</div></div>",
   "history.006": "<div class=\"page-head\"><h1>Geçmiş</h1></div>",

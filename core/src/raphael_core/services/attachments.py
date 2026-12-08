@@ -43,6 +43,7 @@ class Attachment:
     data: bytes
     stored_id: str | None = None
     source_path: Path | None = None
+    origin: dict | None = None
 
     def metadata(self) -> dict:
         result = {"name": self.name, "mime": self.mime}

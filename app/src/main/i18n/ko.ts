@@ -1254,6 +1254,8 @@ export const ko = {
   "chat.copy": "복사",
   "chat.copyImage": "이미지 복사",
   "chat.copyFile": "파일 복사",
+  "chat.saveFileAs": "다른 이름으로 저장…",
+  "chat.showInExplorer": "파일 탐색기에서 보기",
   "setup.copy": "복사",
   "history.005": "<div class=\"hdetail\"{p0}><h4>원본 받아쓰기</h4><div class=\"raw\">{p1}</div></div>",
   "history.006": "<div class=\"page-head\"><h1>기록</h1></div>",

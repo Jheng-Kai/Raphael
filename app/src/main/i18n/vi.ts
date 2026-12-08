@@ -1254,6 +1254,8 @@ export const vi = {
   "chat.copy": "Sao chép",
   "chat.copyImage": "Sao chép hình ảnh",
   "chat.copyFile": "Sao chép tệp",
+  "chat.saveFileAs": "Lưu thành…",
+  "chat.showInExplorer": "Hiển thị trong File Explorer",
   "setup.copy": "Sao chép",
   "history.005": "<div class=\"hdetail\"{p0}><h4>Bản chép lời gốc</h4><div class=\"raw\">{p1}</div></div>",
   "history.006": "<div class=\"page-head\"><h1>Lịch sử</h1></div>",

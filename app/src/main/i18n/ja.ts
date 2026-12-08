@@ -1138,6 +1138,8 @@ export const ja = {
   "chat.copy": "コピー",
   "chat.copyImage": "画像をコピー",
   "chat.copyFile": "ファイルをコピー",
+  "chat.saveFileAs": "名前を付けて保存…",
+  "chat.showInExplorer": "エクスプローラーで表示",
   "chat.send": "送信",
   "chat.edit": "編集",
   "chat.versions": "バージョン",

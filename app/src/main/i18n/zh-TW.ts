@@ -1136,6 +1136,8 @@ export const zhTW = {
   "chat.copy": "複製",
   "chat.copyImage": "複製圖片",
   "chat.copyFile": "複製檔案",
+  "chat.saveFileAs": "另存新檔…",
+  "chat.showInExplorer": "在檔案總管中顯示",
   "chat.send": "送出",
   "chat.edit": "編輯",
   "chat.versions": "版本",

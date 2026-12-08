@@ -16,7 +16,8 @@ def artifact_payload(content, store, *, scope=None, turn_id=None):
         if not isinstance(file, dict) or not isinstance(file.get("name"), str) or not isinstance(file.get("mime"), str):
             return None
         path = store.owned_path(file.get("id"), scope, turn_id=turn_id)
-        return {"attachment": {"id": path.name, "name": file["name"], "mime": file["mime"], "size": path.stat().st_size}}
+        return {"attachment": {"id": path.name, "name": file["name"], "mime": file["mime"], "size": path.stat().st_size,
+                               **({"original": True} if store.original(path) else {})}}
     except (ValueError, AttributeError, OSError, RpcError):
         return None
 
