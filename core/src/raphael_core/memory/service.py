@@ -163,7 +163,7 @@ class MemoryService(Growth):
 
     def _sync_log_index(self):
         from .recall_index import write_document
-        for folder in self.homes.safe(self.homes.root / 'bots').glob('*'):
+        for folder in self.homes.safe(self.homes.root / 'members').glob('*'):
             if not folder.name.isascii() or not folder.name.isdigit():
                 continue
             member_id = int(folder.name)

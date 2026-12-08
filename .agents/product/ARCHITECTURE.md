@@ -432,7 +432,7 @@ For per-bot teaching, the pinned CuaBridge permits only the two exact, argument-
 Per-bot accessibility observations and shared seat-window observations fail closed for private or unavailable content; shared private-page marks also withhold text and pixels and redact typed input.
 The existing viewer monitor samples changed screens and enforces the duration limit.
 
-Bounded JSON recordings live under `bots/<member>/demonstrations/` in the member's
+Bounded JSON recordings live under `members/<member>/demonstrations/` in the member's
 host-owned workspace. Safe path checks and atomic replacement protect this data.
 Restart restores a draft or interrupted data, never input ownership. Drafts run on
 MemoryBrain (API or CLI, without tools), through its normal spend ledger, and stay
@@ -632,8 +632,8 @@ centred; window-state restores nothing. Conversation content never depends on pr
 
 ## Member memory as living files
 
-`memory/store.py` is one `MemoryFile` per file: `bots/<id>/MEMORY.md`
-for each member (Raphael too) and one `shared/USER.md`. `bots/<id>/SOUL.md` is written by
+`memory/store.py` is one `MemoryFile` per file: `members/<id>/MEMORY.md`
+for each member (Raphael too) and one `shared/USER.md`. `members/<id>/SOUL.md` is written by
 the core from the member's details, which stay in the database (the details pane is its
 editor, many consumers read it), and no member may write it. A file is entries separated
 by a blank line, with a character limit, edited by atomic add/replace/remove batches under
@@ -647,7 +647,7 @@ API brain's system prompt holds the memory's rules alone, and a CLI's session ge
 whole at first and then their edits. `memory/brain.py` runs the reflection pass, the consolidation and folding on
 the selected member brain; CLI uses the production CliLoop with no tools and a separate
 ephemeral session. `memory/legacy.py` moves what the row-per-note store left into the files
-at every start until none is left, and backs it up under `bot-state/<id>/notes-backup/`.
+at every start until none is left, and backs it up under `members/<id>/state/notes-backup/`.
 There is no review queue: `memory/scan.py` refuses instructions and secrets, a turn that
 read outside content writes only marked entries, and the reflection pass reads only what
 the owner typed in such a turn. Reads never call notification or mutation paths (A-01).

@@ -422,6 +422,13 @@ def previous_mounts(raw, target):
     return replace(target, projects=tuple(projects), writable=tuple(writable), library=library)
 
 
+def members_only(folder):
+    try:
+        return not folder.is_symlink() and all(child.name.isdigit() for child in folder.iterdir())
+    except OSError:
+        return False
+
+
 def same_folder(one, other):
     if one is None or other is None:
         return one is other
@@ -882,6 +889,8 @@ class LocalVm:
         destination = self.machine / name
         legacy = LEGACY_FOLDERS[name]
         candidates = (destination, self.machine / legacy, self.root / name, self.root / legacy)
+        if name == HOMES and members_only(destination):
+            candidates = candidates[1:] + candidates[:1]
         return next((path for path in candidates if os.path.lexists(path)), destination)
 
     def relocate_soon(self):
@@ -932,7 +941,15 @@ class LocalVm:
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     if os.stat(earlier).st_dev != os.stat(destination.parent).st_dev:
                         return self._waits("volume")
-                    os.rename(earlier, destination)
+                    if os.path.lexists(destination):
+                        children = os.listdir(earlier)
+                        if not members_only(destination) or any(os.path.lexists(destination / child) for child in children):
+                            return self._waits("rename")
+                        for child in children:
+                            os.rename(earlier / child, destination / child)
+                        os.rmdir(earlier)
+                    else:
+                        os.rename(earlier, destination)
                     moved += 1
                     self._repoint(earlier, destination)
             except OSError:

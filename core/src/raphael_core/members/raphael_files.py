@@ -27,7 +27,7 @@ def _rename(source: Path, target: Path) -> bool:
 
 
 def _homes(root: Path, slime: int) -> None:
-    for folder in ("bots", "bot-state"):
+    for folder in ("bots", "bot-state", "members"):
         _rename(root / folder / "0", root / folder / str(slime))
 
 

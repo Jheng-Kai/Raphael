@@ -35,6 +35,9 @@ class SkillHomes(BotHomes):
     def home(self, member_id):
         return self.root / "shared" if member_id == SHARED else super().home(member_id)
 
+    def state(self, member_id):
+        return self.root / "bot-state/shared" if member_id == SHARED else super().state(member_id)
+
 
 async def stage_files(write, *args, discard):
     worker = asyncio.create_task(asyncio.to_thread(write, *args))

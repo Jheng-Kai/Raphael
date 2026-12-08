@@ -285,18 +285,18 @@ else:
     connection = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)
     connection.row_factory = sqlite3.Row
     if operation == "homes":
-        paths = ("bots/0/MEMORY.md", "shared/USER.md", "bots/1/MEMORY.md", "bots/1/skills/1/SKILL.md")
+        paths = ("members/0/MEMORY.md", "shared/USER.md", "members/1/MEMORY.md", "members/1/skills/1/SKILL.md")
         import hashlib
         files = {name: (directory / name).read_text(encoding="utf-8") for name in paths}
         manifest = json.loads((directory / "bot-state/migration.json").read_text(encoding="utf-8"))
-        verified = all(hashlib.sha256((directory / item["to"]).read_bytes()).hexdigest() == item["sha256"] for item in manifest["files"] if item["to"].endswith("SKILL.md")) and "Project review" in files["bots/0/MEMORY.md"] and "The owner speaks English" in files["shared/USER.md"] and "private-review" in files["bots/1/MEMORY.md"]
+        verified = all(hashlib.sha256((directory / item["to"]).read_bytes()).hexdigest() == item["sha256"] for item in manifest["files"] if item["to"].endswith("SKILL.md")) and "Project review" in files["members/0/MEMORY.md"] and "The owner speaks English" in files["shared/USER.md"] and "private-review" in files["members/1/MEMORY.md"]
         receipt = directory / "native-cli/receipt.json"
         print(json.dumps({"files": files, "verified": verified, "receipt": json.loads(receipt.read_text()) if receipt.exists() else None}))
     elif operation == "memory-home":
         member_id = int(sys.argv[3])
-        relative = f"bots/{member_id}/MEMORY.md"
+        relative = f"members/{member_id}/MEMORY.md"
         path = directory / relative
-        others = [str(found.relative_to(directory)) for found in directory.glob("bots/*/MEMORY.md") if found != path and "heliotrope" in found.read_text(encoding="utf-8")]
+        others = [str(found.relative_to(directory)) for found in directory.glob("members/*/MEMORY.md") if found != path and "heliotrope" in found.read_text(encoding="utf-8")]
         if (directory / "shared/USER.md").exists() and "heliotrope" in (directory / "shared/USER.md").read_text(encoding="utf-8"):
             others.append("shared/USER.md")
         print(json.dumps({"path": relative, "exists": path.exists(), "body": path.read_text(encoding="utf-8") if path.exists() else "", "otherHomes": others}))

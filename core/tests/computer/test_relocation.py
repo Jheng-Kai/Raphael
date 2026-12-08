@@ -109,6 +109,23 @@ async def test_an_earlier_install_moves_once_by_rename_and_its_stopped_computers
     assert engine.calls == []
 
 
+async def test_an_earlier_install_whose_members_memory_moved_first_still_moves_its_computers_beside_it(tmp_path):
+    data, local = earlier_install(tmp_path)
+    (local / "members" / "3").mkdir(parents=True)
+    (local / "members" / "3" / "MEMORY.md").write_text("notes", encoding="utf-8")
+    engine = Engine()
+    vm = machine(data, local, engine)
+    key = "a1b2c3d4e5f60718"
+    assert vm.target_for("", key).workspace == data.resolve() / "vm-homes" / key
+
+    assert await vm.relocate() == "moved"
+
+    assert not (data / "vm-homes").exists()
+    assert (local / "members" / key / "notes.txt").read_text(encoding="utf-8") == "kept"
+    assert (local / "members" / "3" / "MEMORY.md").read_text(encoding="utf-8") == "notes"
+    assert machine(data, local, engine).target_for("", key).workspace == local.resolve() / "members" / key
+
+
 @pytest.mark.parametrize("hold", ["running", "carry", "engine", "preparing", "removal"])
 async def test_the_move_waits_while_anything_could_still_use_the_old_folders(tmp_path, hold):
     data, local = earlier_install(tmp_path)

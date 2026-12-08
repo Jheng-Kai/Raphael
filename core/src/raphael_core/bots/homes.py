@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -21,6 +22,7 @@ except ImportError:
     fcntl = None
     import msvcrt
 
+logger = logging.getLogger(__name__)
 _LOCK = threading.RLock()
 _PART = r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}"
 _PATH = re.compile(rf"MEMORY\.md|memory/log/\d{{4}}-\d{{2}}-\d{{2}}\.md|skills/{_PART}/(?:SKILL\.md|references/(?:{_PART}/)*{_PART}\.(?:md|txt|json))")
@@ -75,6 +77,17 @@ def atomic(path: Path, data: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def _merge(source: Path, target: Path) -> None:
+    if not os.path.lexists(target):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        source.rename(target)
+        return
+    if source.is_dir() and not source.is_symlink() and target.is_dir() and not target.is_symlink():
+        for child in sorted(source.iterdir()):
+            _merge(child, target / child.name)
+        source.rmdir()
+
+
 @contextmanager
 def _file_lock(path: Path) -> Iterator[None]:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -112,10 +125,24 @@ class BotHomes:
     def home(self, member_id: int) -> Path:
         if type(member_id) is not int or member_id < 0:
             raise HomeError("invalid member id")
-        return self.root / "bots" / str(member_id)
+        return self.root / "members" / str(member_id)
 
     def state(self, member_id: int) -> Path:
-        return self.root / "bot-state" / self.home(member_id).name
+        return self.home(member_id) / "state"
+
+    def gather(self) -> None:
+        with _LOCK:
+            for base, inside in ((self.root / "bots", ""), (self.root / "bot-state", "state")):
+                if base.is_symlink() or not base.is_dir():
+                    continue
+                for source in sorted(base.iterdir()):
+                    if source.name.isdigit() and source.is_dir() and not source.is_symlink():
+                        try:
+                            _merge(self.safe(source), self.safe(self.home(int(source.name)) / inside))
+                        except (OSError, HomeError) as error:
+                            logger.warning("A member's memory stays in %s until a later start (%s)", base.name, type(error).__name__)
+                with suppress(OSError):
+                    base.rmdir()
 
     def safe(self, path: Path) -> Path:
         normalized = _unprefixed(path)
@@ -148,8 +175,8 @@ class BotHomes:
 
     @contextmanager
     def locked(self, member_id: int | None) -> Iterator[None]:
-        name = "shared/USER.md.lock" if member_id is None else f"{self.home(member_id).name}/MEMORY.md.lock"
-        with _LOCK, _file_lock(self.safe(self.root / "bot-state" / name)):
+        lock = self.root / "bot-state/shared/USER.md.lock" if member_id is None else self.state(member_id) / "MEMORY.md.lock"
+        with _LOCK, _file_lock(self.safe(lock)):
             yield
 
     def _change(self, member_id: int, relative: str, data: bytes | None, expected_hash: str | None) -> str | None:
@@ -193,11 +220,12 @@ class BotHomes:
         cutoff = datetime.fromtimestamp(now - keep_s).strftime(_STAMP)
         removed = 0
         with _LOCK:
-            state = self.safe(self.root / "bot-state")
-            if not state.is_dir():
-                return 0
-            for folder in sorted(state.glob("*/journal")):
-                self.safe(folder)
+            members = self.safe(self.root / "members")
+            folders = [self.root / "bot-state/shared/journal"] + ([home / "state/journal" for home in sorted(members.iterdir())
+                                                                   if home.name.isdigit()] if members.is_dir() else [])
+            for folder in folders:
+                if not self.safe(folder).is_dir():
+                    continue
                 newest = {}
                 for path in sorted(folder.glob("*.json")):
                     if path.name[:len(cutoff)] >= cutoff:
@@ -292,6 +320,7 @@ class BotHomes:
 
     def migrate(self, legacy_memory: Path | None = None) -> None:
         with _LOCK:
+            self.gather()
             marker = self.safe(self.root / "bot-state/migration.json")
             if marker.exists():
                 return

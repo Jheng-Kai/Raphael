@@ -44,11 +44,11 @@ async def test_a_members_commands_run_the_skill_librarys_scripts_beneath_the_app
     data = tmp_path / "app-data"
     monkeypatch.setenv("RAPHAEL_DATA_DIR", str(data))
     hub.settings.set("local_commands_mode", "always")
-    for path in (data / "shared" / "skills" / "fill-pdf" / "scripts" / "fill.py", data / "bots" / "1" / "skills" / "notes" / "run.py"):
+    for path in (data / "shared" / "skills" / "fill-pdf" / "scripts" / "fill.py", data / "members" / "1" / "skills" / "notes" / "run.py"):
         command = f'python "{path}" --check'
         assert hub.data_floor.access(key, {"command": command}) is None, path
         assert (await hub.call(key, {"command": command}, approver="user")).kind != "protected_data", path
-    for path in (data / "bots" / "1" / "MEMORY.md", data / "shared" / "USER.md", data / "shared" / "skills" / "x" / ".raphael-commands" / "a.md"):
+    for path in (data / "members" / "1" / "MEMORY.md", data / "shared" / "USER.md", data / "shared" / "skills" / "x" / ".raphael-commands" / "a.md"):
         assert (await hub.call(key, {"command": f'python "{path}"'}, approver="user")).kind == "protected_data", path
     assert host.execute.await_count == 2
 
