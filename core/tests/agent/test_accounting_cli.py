@@ -57,6 +57,86 @@ send({'type': 'result', 'subtype': 'success', 'result': 'Finished', 'session_id'
     assert heard == [("m1", OPUS, 1, False), ("m1", "", 40, False), ("s1", HAIKU, 10, True)]
 
 
+MEASURED = {"categories": [{"id": "system_prompt", "name": "System prompt", "tokens": 300, "kind": "used"},
+                           {"id": "mcp_tools", "name": "MCP tools", "tokens": 200, "kind": "used"},
+                           {"id": "messages", "name": "Messages", "tokens": 703, "kind": "used"},
+                           {"id": "free_space", "name": "Free space", "tokens": 198_797, "kind": "free"}],
+            "messageBreakdown": {"toolResultTokens": 300, "assistantMessageTokens": 100, "userMessageTokens": 200,
+                                 "toolCallsByType": [{"name": "mcp__raphael__web_fetch", "resultTokens": 300}]}}
+
+
+@pytest.mark.parametrize("when", ["answer", "result", "after"])
+async def test_accounting_claude_code_is_asked_what_its_context_holds_once_the_turn_is_done(tmp_path, when):
+    script = tmp_path / "claude.py"
+    script.write_text("""import json, os, sys, threading
+WHEN = %r
+threading.Timer(20, lambda: os._exit(3)).start()
+def send(value): print(json.dumps(value), flush=True)
+def answer():
+    asked = json.loads(sys.stdin.readline())
+    assert asked['type'] == 'control_request' and asked['request'] == {'subtype': 'get_context_usage'}
+    if WHEN == 'result': send(suggestion)
+    send({'type': 'control_response', 'response': {'subtype': 'success', 'request_id': asked['request_id'],
+          'response': {'categories': [], 'totalTokens': 5}}})
+    assert sys.stdin.read() == ''
+result = {'type': 'result', 'subtype': 'success', 'result': 'Finished', 'session_id': 's', 'usage': {'input_tokens': 5}}
+suggestion = {'type': 'prompt_suggestion', 'session_id': 's', 'suggestion': 'And tomorrow?'}
+json.loads(sys.stdin.readline())
+def ended(parent): send({'type': 'stream_event', 'parent_tool_use_id': parent, 'event': {
+    'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}, 'usage': {'output_tokens': 3}}})
+ended('toolu_1')
+if WHEN == 'answer':
+    ended(None)
+    answer()
+    send(result)
+else:
+    send(result)
+    answer()
+if WHEN != 'result': send(suggestion)
+os._exit(0)
+""" % when, encoding="utf-8")
+    events = [event async for event in Driver("claude", [sys.executable, str(script)]).run(
+        user="Count", system="Fake", endpoint="http://127.0.0.1:1/mcp", token="fake", permission=None,
+        prompt_suggestions=True)]
+    kinds = [event.kind for event in events]
+    assert kinds.index("context") < kinds.index("final") < kinds.index("prompt_suggestion")
+    assert events[kinds.index("context")].data == {"categories": [], "totalTokens": 5}
+    assert events[kinds.index("prompt_suggestion")].text == "And tomorrow?"
+
+
+async def test_accounting_a_claude_code_call_without_tools_is_not_asked_about_its_context(tmp_path):
+    script = tmp_path / "claude.py"
+    script.write_text("""import json, os, sys, threading
+threading.Timer(20, lambda: os._exit(3)).start()
+json.loads(sys.stdin.readline())
+closed = sys.stdin.readline() == ''
+print(json.dumps({'type': 'result', 'subtype': 'success', 'result': 'closed' if closed else 'open', 'session_id': 's'}), flush=True)
+os._exit(0)
+""", encoding="utf-8")
+    events = [event async for event in Driver("claude", [sys.executable, str(script)]).run(
+        user="Name it", system="Fake", endpoint="http://127.0.0.1:1/mcp", token="fake", permission=None, no_tools=True)]
+    assert [(event.kind, event.text) for event in events if event.kind in ("context", "final")] == [("final", "closed")]
+
+
+async def test_accounting_the_last_claude_code_request_keeps_the_make_up_claude_code_measured(monkeypatch, tmp_path, conn):
+    async def play(loop, attempt):
+        yield message("m1", OPUS, {"input_tokens": 3, "cache_read_input_tokens": 900, "output_tokens": 20})
+        yield message("m2", OPUS, {"input_tokens": 3, "cache_read_input_tokens": 1200, "output_tokens": 20})
+        yield Event("context", data=MEASURED)
+        yield Event("final", "Done.")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, brain="claude")
+    rig.loop.ledger = ledger_for(conn)
+    assert (await rig.loop.run()).final == "Done."
+    first, last = made_of(conn)
+    assert first["estimated"] is True and first["harness"] > 0
+    measured = 1203 - 300 - 200
+    assert last["estimated"] is False and last["harness"] == 0 and total(last) == 1203
+    assert (last["system"], last["tools"]["builtin"]) == (300, 200)
+    assert last["tool_results"] == {"web_fetch": measured * 300 // 600}
+    assert last["messages"] == measured - measured * 300 // 600
+
+
 STARTED = {"input_tokens": 5, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 200, "output_tokens": 1}
 TOTALS = {OPUS: {"inputTokens": 8, "cacheReadInputTokens": 2200, "cacheCreationInputTokens": 200, "outputTokens": 60,
                  "costUSD": 0.5, "contextWindow": 200_000},

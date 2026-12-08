@@ -71,6 +71,60 @@ def text_parts(system: str = "", user: str = "", tools: Sequence[Mapping[str, An
     return prompt_parts(messages, tools, sections=sections, connected=connected)
 
 
+_CLAUDE_PARTS = {"system_prompt": ("system",), "mcp_instructions": ("system",), "custom_agents": ("system",),
+                 "system_tools": ("tools", "builtin"), "memory_files": ("memory",), "skills": ("skills",)}
+_UNSENT = frozenset({"prompt_snapshot"})
+_SPENT = ("toolCallTokens", "toolResultTokens", "assistantMessageTokens", "userMessageTokens", "attachmentTokens",
+          "redirectedContextTokens", "unattributedTokens")
+
+
+def _tokens(value: Any) -> int:
+    return value if type(value) is int and value > 0 else 0
+
+
+def _tool_name(name: Any) -> str:
+    text = str(name or "")
+    return text.split("__", 2)[2] if text.startswith("mcp__") and text.count("__") >= 2 else text or OTHER
+
+
+def measured_parts(context: Mapping[str, Any] | None, total: int, *, connected: Collection[str] = ()) -> dict | None:
+    if not isinstance(context, Mapping) or not isinstance(context.get("categories"), list) or total <= 0:
+        return None
+    parts = {**empty_parts(), "measured": True}
+    fixed = 0
+    for category in context["categories"]:
+        tokens = _tokens(category.get("tokens")) if isinstance(category, Mapping) else 0
+        if not tokens or category.get("kind") != "used" or category.get("isDeferred") or category.get("id") == "messages":
+            continue
+        if category.get("id") == "mcp_tools":
+            linked = sum(_tokens(tool.get("tokens")) for tool in context.get("mcpTools") or () if isinstance(tool, Mapping)
+                         and tool.get("isLoaded") is not False and _tool_name(tool.get("name")) in connected)
+            parts["tools"]["connected"] += min(tokens, linked)
+            parts["tools"]["builtin"] += tokens - min(tokens, linked)
+        else:
+            path = _CLAUDE_PARTS.get(category.get("id"), ("system",))
+            if len(path) == 2:
+                parts[path[0]][path[1]] += tokens
+            else:
+                parts[path[0]] += tokens
+        fixed += tokens
+    messages = max(0, total - fixed)
+    breakdown = context.get("messageBreakdown") if isinstance(context.get("messageBreakdown"), Mapping) else {}
+    results: dict[str, int] = {}
+    for call in breakdown.get("toolCallsByType") or ():
+        if isinstance(call, Mapping) and (tokens := _tokens(call.get("resultTokens"))):
+            results[_tool_name(call.get("name"))] = results.get(_tool_name(call.get("name")), 0) + tokens
+    sent = sum(_tokens(breakdown.get(key)) for key in _SPENT) - sum(
+        _tokens(item.get("tokens")) for item in breakdown.get("attachmentsByType") or ()
+        if isinstance(item, Mapping) and item.get("name") in _UNSENT)
+    whole = max(sent, sum(results.values()))
+    for name, tokens in results.items():
+        if share := messages * tokens // whole:
+            parts["tool_results"][name] = share
+    parts["messages"] = messages - sum(parts["tool_results"].values())
+    return parts
+
+
 def _shares(weights: list[int], total: int) -> list[int]:
     whole = sum(weights)
     counts = [weight * total // whole for weight in weights]
@@ -100,7 +154,7 @@ def scaled(parts: Mapping[str, Any] | None, total: int) -> dict | None:
     else:
         counts = [0] * len(weights)
         counts[leaves.index(("messages",))] = total
-    made = {"estimated": True, **empty_parts(), "harness": harness}
+    made = {"estimated": not parts.get("measured"), **empty_parts(), "harness": harness}
     for path, count in zip(leaves, counts):
         if path[0] == "tool_results":
             made["tool_results"][path[1]] = count
