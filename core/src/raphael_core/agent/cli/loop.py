@@ -27,7 +27,7 @@ from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, 
 from ...worker.makeup import prompt_parts
 from ...brain.reasoning import split_notes, split_reasoning
 from ...brain.textnorm import public_line
-from ...brain.windows import known_window, remember
+from ...brain.windows import known_window, remember, threshold_tokens
 from ...memory.terms import estimate_tokens
 from ...conversation_language import in_language
 from ...ui_languages import LANGUAGE_NAMES, fixed_language
@@ -1269,6 +1269,7 @@ class CliLoop:
             **({"prompt_suggestions": True} if suggest else {}),
             **({"structured": self.structured} if self.structured is not None else {}),
             **({"no_tools": True} if self.no_tools else {}),
+            **({"compact_at": threshold_tokens(self._context_window)} if self._context_window else {}),
             token=server.token, session=session, permission=self._native_permission,
             **({"computer_endpoint": server.computer_url} if server.computer_url else {}),
             **({"project": self._project} if getattr(self, "_project", None) else {}),
