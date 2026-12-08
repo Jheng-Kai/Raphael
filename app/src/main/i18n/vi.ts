@@ -4,6 +4,8 @@ import type { Messages } from "./zh-TW";
 
 export const vi = {
   "settings.nextMessagePrediction": "Gợi ý tin nhắn tiếp theo",
+  "settings.memoryBackground": "Sắp xếp ghi nhớ trong nền",
+  "settings.memoryBackgroundHelp": "Khi cuộc trò chuyện lắng xuống, thành viên xem lại bằng mô hình của mình và cập nhật ghi nhớ cùng kỹ năng.",
   "speech.output": "Đầu ra giọng nói",
   "speech.about": "Đọc to câu trả lời",
   "speech.voiceId": "ID mô hình giọng đọc",

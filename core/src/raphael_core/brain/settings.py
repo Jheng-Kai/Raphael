@@ -32,6 +32,7 @@ DEFAULTS: dict[str, Any] = {
     "monthly_limit_usd": None,
     "memory_threshold_tokens_cap": 24000,
     "memory_max_unused_days": 90,
+    "memory_background": True,
     "cleanup_model": "",
     "languages": list(DEFAULT_LANGUAGES),
     "history_retention_days": 30,

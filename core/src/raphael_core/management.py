@@ -414,6 +414,7 @@ OWNER_ONLY_SETTINGS = {
     **dict.fromkeys(("project_folders", "member_work_folder"),
                    "Where members may write on the owner's computer is the owner's choice, never a member's (R-PC-05)."),
     "memory_max_unused_days": "Automatic forgetting policy is chosen by the owner.",
+    "memory_background": "Whether members review their memory and skills in the background is the owner's choice.",
     "next_message_prediction": "The owner chooses whether the composer requests predictions.",
     "routine_timezone": "The owner's routine time zone preference is never model-editable.",
     "routine_detected_timezone": "Internal detected device time zone, never model-editable.",

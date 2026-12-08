@@ -8,6 +8,8 @@ import type { Messages } from './zh-TW';
 
 export const en = {
   "settings.nextMessagePrediction": "Suggest the next message",
+  "settings.memoryBackground": "Review memory in the background",
+  "settings.memoryBackgroundHelp": "After a conversation winds down, members look back over it with their own model and update their memory and skills.",
   "speech.output": "Speech output",
   "speech.about": "Read replies aloud",
   "speech.voiceId": "Voice model ID",

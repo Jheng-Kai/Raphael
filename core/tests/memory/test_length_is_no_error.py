@@ -178,7 +178,7 @@ async def test_an_api_summariser_is_budgeted_by_the_live_catalogs_window(memory,
     use_catalog(lambda: [CatalogEntry(id=model, kind=LLM, name=model, provider="Maker",
                                       price=ModelPrice(input_per_mtok=0.1, output_per_mtok=0.5), variable_price=False,
                                       context_length=6_000, created_at_ms=None, capabilities=frozenset({"tool_calling"}))
-                         for model in {"m", memory.summary_model("m")}])
+                         for model in ("m",)])
     conversation._client.replies.append({"summary": "ok"})
     assert await conversation.fold("m", ledger(conn, clock)) is True
     assert estimate_tokens(conversation._client.calls[0]["user"]) < 6_000

@@ -353,7 +353,7 @@ class BrainDecisions:
         from ..brain.openrouter import Decision, OpenRouterError
 
         memory = self._memory()
-        model = memory.summary_model(memory._model(0))
+        model = memory._model(0)
         if not model:
             raise OpenRouterError(0, "no_model", "No brain is set up to check the safety rules")
         schema = {"type": "object", "properties": {key: {"type": "boolean"} for key in questions},

@@ -8,6 +8,8 @@ import type { Messages } from './zh-TW';
 
 export const ja = {
   "settings.nextMessagePrediction": "次のメッセージを提案",
+  "settings.memoryBackground": "バックグラウンドで記憶を整理",
+  "settings.memoryBackgroundHelp": "会話が一段落すると、メンバーが自分のモデルで会話を振り返り、記憶とスキルを更新します。",
   "speech.output": "音声出力",
   "speech.about": "返信を読み上げる",
   "speech.voiceId": "音声モデル ID",

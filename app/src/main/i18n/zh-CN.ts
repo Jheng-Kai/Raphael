@@ -4,6 +4,8 @@ import type { Messages } from "./zh-TW";
 
 export const zhCN = {
   "settings.nextMessagePrediction": "建议下一条消息",
+  "settings.memoryBackground": "在后台整理记忆",
+  "settings.memoryBackgroundHelp": "对话告一段落后，成员用自己的模型回顾对话，更新记忆和技能。",
   "speech.output": "语音输出",
   "speech.about": "朗读回复",
   "speech.voiceId": "声音模型 ID",

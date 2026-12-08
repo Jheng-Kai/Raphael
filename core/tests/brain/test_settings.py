@@ -103,6 +103,7 @@ def test_the_defaults_are_the_documented_ones():
         "memory_model": "",
         "memory_threshold_tokens_cap": 24000,
         "memory_max_unused_days": 90,
+        "memory_background": True,
         "pdf_model": "",
         "agent_city": "",
         "worker_cost_cap_usd": 0.2,

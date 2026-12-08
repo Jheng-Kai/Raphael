@@ -4,6 +4,8 @@ import type { Messages } from "./zh-TW";
 
 export const id = {
   "settings.nextMessagePrediction": "Sarankan pesan berikutnya",
+  "settings.memoryBackground": "Rapikan memori di latar belakang",
+  "settings.memoryBackgroundHelp": "Saat percakapan mereda, anggota meninjaunya dengan model mereka sendiri lalu memperbarui memori dan keahlian.",
   "speech.output": "Keluaran suara",
   "speech.about": "Bacakan balasan",
   "speech.voiceId": "ID model suara",

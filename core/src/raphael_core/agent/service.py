@@ -7128,7 +7128,7 @@ class AgentService:
         if self._memory is not None and not ask.nested and ask.source not in _NO_OWNER_WORDS and status not in ("running", "confirm"):
             try:
                 model = self._ask_settings(ask).model
-                if ask.conversation_id != self.conversations.main(member_id) and (self._memory.may_spend(member_id) or self._memory.summary_model(model) != model):
+                if ask.conversation_id != self.conversations.main(member_id) and self._memory.may_spend(member_id):
                     conversation = self._conversation_of(member_id, ask.conversation_id)
                     self._memory.configure_conversation(conversation)
                     conversation._client = self._memory._brain(member_id)

@@ -4,6 +4,8 @@ import type { Messages } from "./zh-TW";
 
 export const tr = {
   "settings.nextMessagePrediction": "Sonraki mesajı öner",
+  "settings.memoryBackground": "Belleği arka planda düzenle",
+  "settings.memoryBackgroundHelp": "Bir sohbet durulduğunda üyeler onu kendi modelleriyle gözden geçirir, belleklerini ve becerilerini günceller.",
   "speech.output": "Ses çıkışı",
   "speech.about": "Yanıtları sesli oku",
   "speech.voiceId": "Ses modeli kimliği",

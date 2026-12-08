@@ -4,6 +4,8 @@ import type { Messages } from "./zh-TW";
 
 export const ptBR = {
   "settings.nextMessagePrediction": "Sugerir a próxima mensagem",
+  "settings.memoryBackground": "Organizar a memória em segundo plano",
+  "settings.memoryBackgroundHelp": "Quando uma conversa se acalma, os membros a revisam com o próprio modelo e atualizam a memória e as habilidades.",
   "speech.output": "Saída de voz",
   "speech.about": "Ler respostas em voz alta",
   "speech.voiceId": "ID do modelo de voz",

@@ -3948,8 +3948,9 @@ the first two complete turns; retain the latest 20 messages and a 20% token tail
 plus pending/running turns, pending approvals, unreported tasks, unread corrections and the owner's last four turns.
 Oldest-first bounded passes keep a durable partial-turn offset; no unread text is marked
 covered and no source turn is deleted. Summary budget is 20%, bounded to 2K..10K tokens.
-quick_model is the auxiliary summariser; unavailable/failed auxiliary execution logs its
-reason and retains the member brain, with spend purpose=memory.
+The member's own brain and model write the fold, with spend purpose=memory; quick_model
+answers quick questions alone (R-MEM-14). A failed fold call is not repeated on another
+model in the same pass. The fold runs whether or not background memory is on (R-MEM-17).
 
 Migration 73 adds private redacted turn_tool_events, memory_search_documents and
 memory_entry_metadata. Tool outputs are pruned to placeholders during summarising;

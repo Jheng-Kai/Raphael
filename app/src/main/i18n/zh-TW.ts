@@ -6,6 +6,8 @@ import { reviewZh } from "./review-catalogs";
 import { missingZh } from "./missing-catalogs";
 export const zhTW = {
   "settings.nextMessagePrediction": "建議下一則訊息",
+  "settings.memoryBackground": "在背景整理記憶",
+  "settings.memoryBackgroundHelp": "對話告一段落後，成員用自己的模型回顧對話，更新記憶和技能。",
   "speech.output": "語音輸出",
   "speech.about": "朗讀回覆",
   "speech.voiceId": "聲音模型 ID",

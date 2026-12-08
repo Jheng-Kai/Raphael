@@ -4,6 +4,8 @@ import type { Messages } from "./zh-TW";
 
 export const ko = {
   "settings.nextMessagePrediction": "다음 메시지 추천",
+  "settings.memoryBackground": "백그라운드에서 기억 정리",
+  "settings.memoryBackgroundHelp": "대화가 일단락되면 멤버가 자신의 모델로 대화를 돌아보고 기억과 스킬을 업데이트합니다.",
   "speech.output": "음성 출력",
   "speech.about": "답변을 소리 내어 읽기",
   "speech.voiceId": "음성 모델 ID",
