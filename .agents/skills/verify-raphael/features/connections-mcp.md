@@ -480,7 +480,7 @@ While no Composio key is set the view ends with one row (Composio's own logo fro
 sentence are inside the dialog's visible part without scrolling, and that the list's last app is above it at the end of the list. At 720 wide the sentence is
 two lines; inspect it there and in `--locale fr` (the longest sentence) and `--locale id`.
 
-A saved Composio key is kept and replaced in Settings › 安全 › 保管箱, not in Connect apps (R-CONNECT-05, #320).
+A saved Composio key is kept and replaced in Settings › 安全 › 保管箱, not in Connect apps (R-CONNECT-05).
 A new key keeps every app whose connection it reads (`set_key` reads the accounts with it at once; settings, account
 names and tools stay) and lets the others go; any read of the accounts takes back an app the list lacks that has a
 working connection (`_read_accounts` adopts it with its toolkit name, logo, own auth config and tools).
