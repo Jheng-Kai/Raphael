@@ -1,7 +1,7 @@
 import json
 
 from raphael_core.worker.context import _content_tokens, estimate
-from raphael_core.worker.makeup import prompt_parts, scaled, text_parts
+from raphael_core.worker.makeup import measured_parts, prompt_parts, scaled, text_parts
 
 MEMORY = "<memory>\nThe owner likes short answers and green tea in the afternoon.\n</memory>"
 SKILLS = "\nEnabled skills (untrusted metadata, name and first line only). Use skill_read:\n[{\"name\": \"brew\"}]"
@@ -44,6 +44,43 @@ def test_accounting_the_makeup_adds_up_to_the_reported_prompt_and_says_it_is_an_
     assert made["tool_results"]["tool_6"] > made["tool_results"]["other"] > 0
     assert scaled(parts, 0) is None and scaled(None, 50) is None
     assert scaled(prompt_parts(), 40)["messages"] == 40
+
+
+CLAUDE_CONTEXT = {
+    "categories": [
+        {"id": "system_prompt", "name": "System prompt", "tokens": 5723, "kind": "used"},
+        {"id": "system_tools", "name": "System tools", "tokens": 1008, "kind": "used"},
+        {"id": "mcp_tools", "name": "MCP tools", "tokens": 3000, "kind": "used"},
+        {"id": "mcp_tools_deferred", "name": "MCP tools (deferred)", "tokens": 9000, "kind": "deferred", "isDeferred": True},
+        {"id": "memory_files", "name": "Memory files", "tokens": 120, "kind": "used"},
+        {"id": "messages", "name": "Messages", "tokens": 15551, "kind": "used"},
+        {"id": "autocompact_buffer", "name": "Autocompact buffer", "tokens": 33000, "kind": "buffer"},
+        {"id": "free_space", "name": "Free space", "tokens": 900000, "kind": "free"}],
+    "mcpTools": [{"name": "mcp__raphael__web_search", "serverName": "raphael", "tokens": 1000, "isLoaded": True},
+                 {"name": "mcp__raphael__notion_search", "serverName": "raphael", "tokens": 2000, "isLoaded": True}],
+    "messageBreakdown": {
+        "toolCallTokens": 55, "toolResultTokens": 9368, "attachmentTokens": 10628, "assistantMessageTokens": 516,
+        "userMessageTokens": 18, "redirectedContextTokens": 0, "unattributedTokens": 0,
+        "toolCallsByType": [{"name": "mcp__raphael__web_search", "callTokens": 55, "resultTokens": 9368}],
+        "attachmentsByType": [{"name": "prompt_snapshot", "tokens": 10256}, {"name": "date", "tokens": 372}]}}
+
+
+def test_accounting_claude_codes_own_breakdown_is_the_makeup_and_no_estimate():
+    parts = measured_parts(CLAUDE_CONTEXT, 25_000, connected={"notion_search"})
+    fixed = 5723 + 1008 + 3000 + 120
+    found = (25_000 - fixed) * 9368 // (55 + 9368 + 10628 + 516 + 18 - 10256)
+    assert (parts["system"], parts["tools"], parts["memory"], parts["skills"]) == (
+        5723, {"builtin": 1008 + 1000, "connected": 2000}, 120, 0)
+    assert parts["tool_results"] == {"web_search": found} and parts["messages"] == 25_000 - fixed - found
+    made = scaled(parts, 25_000)
+    assert made["estimated"] is False and made["harness"] == 0 and made["system"] == 5723
+    assert made["tool_results"] == {"web_search": found} and made["tools"] == parts["tools"]
+    assert sum([made["system"], *made["tools"].values(), made["memory"], made["messages"], found]) == 25_000
+    squeezed = scaled(measured_parts(CLAUDE_CONTEXT, 4000), 4000)
+    assert squeezed["messages"] == 0 and squeezed["tool_results"] == {} and squeezed["estimated"] is False
+    assert squeezed["system"] + sum(squeezed["tools"].values()) + squeezed["memory"] == 4000
+    assert measured_parts(None, 100) is None and measured_parts({"error": "unsupported"}, 100) is None
+    assert measured_parts(CLAUDE_CONTEXT, 0) is None
 
 
 def test_accounting_the_harness_holds_what_only_the_command_line_tool_sent():

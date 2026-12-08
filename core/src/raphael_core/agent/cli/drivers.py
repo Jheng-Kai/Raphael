@@ -20,6 +20,8 @@ from ...clock import wall_clock_ms
 logger = logging.getLogger(__name__)
 
 READ_LIMIT_S = 3 * 3600.0
+CONTEXT_WAIT_S = 10.0
+CONTEXT_REQUEST = "raphael_context"
 MCP_TOOL_S = 7200
 CURSOR_DENIED = ["Shell(*)", "Read(**)", "Write(**)", "WebFetch(*)"]
 
@@ -134,6 +136,7 @@ class Driver:
         self._diagnostic_secrets = []
         self._steers = {}
         self._last_tool_error = None
+        self._held_suggestion = None
         self._turn_base = None
         self._turn_live = False
 
@@ -282,9 +285,10 @@ class Driver:
                 if self.quota:
                     self.quota(self.name, data)
 
-    async def _claude(self, *, prompt_suggestions=False):
+    async def _claude(self, *, prompt_suggestions=False, context=False):
         partial, text, completed = False, "", 0
         current = {}
+        asked, answered = False, not context
         while True:
             packet = await self._read()
             kind = packet.get("type")
@@ -304,6 +308,8 @@ class Driver:
                     yield _request(message.get("id"), message.get("model"), message.get("usage"), parent)
                 elif event.get("type") == "message_delta" and current.get(parent):
                     yield _request(current[parent], None, event.get("usage"), parent)
+                if delta.get("stop_reason") == "end_turn" and not parent and not answered and not asked:
+                    asked = await self._ask_context()
                 if delta.get("type") == "text_delta":
                     partial = True
                     text += delta.get("text", "")
@@ -359,13 +365,61 @@ class Driver:
                     yield self._event("error", {"error": packet.get("result") or packet.get("errors") or "CLI failed",
                                                 "status": packet.get("api_error_status")})
                 else:
+                    if not answered and (asked or await self._ask_context()) and (measured := await self._claude_context()):
+                        yield Event("context", data=measured)
                     output = packet.get("structured_output")
                     yield self._event("final", json.dumps(output) if output is not None else packet.get("result") or "")
                     if prompt_suggestions:
                         yield Event("prompt_suggestion", await self._claude_suggestion())
+                if context:
+                    self._close_input()
                 return
+            elif kind == "control_response" and (measured := self._context_answer(packet)) is not None:
+                answered = True
+                if measured:
+                    yield Event("context", data=measured)
+
+    async def _ask_context(self):
+        try:
+            await asyncio.wait_for(self.child.send({"type": "control_request", "request_id": CONTEXT_REQUEST,
+                                                    "request": {"subtype": "get_context_usage"}}), CONTEXT_WAIT_S)
+            return True
+        except (OSError, TimeoutError, RuntimeError):
+            return False
+
+    def _context_answer(self, packet):
+        reply = packet.get("response")
+        if not isinstance(reply, dict) or reply.get("request_id") != CONTEXT_REQUEST:
+            return None
+        self._close_input()
+        measured = reply.get("response") if reply.get("subtype") == "success" else None
+        return measured if isinstance(measured, dict) else {}
+
+    def _close_input(self):
+        stdin = self.child.process.stdin
+        if stdin is not None and not stdin.is_closing():
+            stdin.close()
+
+    async def _claude_context(self):
+        async def answer():
+            while True:
+                packet = await self._read()
+                if packet.get("type") == "prompt_suggestion":
+                    self._held_suggestion = packet
+                elif packet.get("type") == "control_response" and (measured := self._context_answer(packet)) is not None:
+                    return measured
+
+        try:
+            return await asyncio.wait_for(answer(), CONTEXT_WAIT_S)
+        except (OSError, TimeoutError, EOFError, ValueError):
+            return None
+        finally:
+            self._close_input()
 
     async def _claude_suggestion(self):
+        held, self._held_suggestion = self._held_suggestion, None
+        if held is not None and held.get("session_id") == self.session:
+            return held.get("suggestion")
         try:
             while True:
                 packet = await self._read()

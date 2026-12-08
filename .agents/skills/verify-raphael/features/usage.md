@@ -226,7 +226,12 @@ request left pending by schema 114 with five empty fields and `request`. The `Le
 `worker/makeup.py`: `prompt_parts` counts a request as sent (system, tools split built-in or connected by name, skills and
 memory found by their text in the prompt, messages, tool results by name with `use_tool` unwrapped), `text_parts` does the
 same for a system and user pair, and `scaled` fits the parts to the reported prompt by largest remainder. It is an
-estimate by characters, never a tokenizer. Grains: `request` for one request, `turn` for a whole run that reported
+estimate by characters, never a tokenizer, except for the last request of a Claude Code turn with tools that is not `/compact`: the driver
+asks Claude Code `get_context_usage` when the stream's `message_delta` says the main answer ended (`end_turn`), or at
+the result if it did not ask yet (`drivers.py` `_ask_context`, `_claude_context`: stdin left open until the answer,
+at most `CONTEXT_WAIT_S` after the result, a prompt suggestion that comes first held for `_claude_suggestion`), and
+`measured_parts` turns its categories into the same parts against the reported prompt, `scaled` keeping them and
+saying they are not estimated. Grains: `request` for one request, `turn` for a whole run that reported
 nothing finer (every Cursor or GitHub Copilot run, an Antigravity run whose steps carry no usage, a Codex run with no token update, an empty CLI fallback),
 `reconcile` for Claude Code's difference to its result totals. Claude Code's reported API-equivalent cost per model is
 spread over that model's message rows by `price_weight` (`brain/meter.py` `PRICE_WEIGHTS`, the same weights
@@ -255,8 +260,9 @@ written back, so a price change moves the equivalent of past rows too. `cost_by`
 carries `plan_usd` beside `cost_usd` (its share and order use both), and `usage.by_tool` adds the equivalent to a
 subscription row's part.
 Not covered: a helper call (safety check, tool picker, tool planning, web search, fold, reflection, image reading, skill
-review, teaching) cut before its answer still leaves no row, as R-SPEND-01 says; the Claude make-up is estimated from what
-Raphael sent and the session's earlier size, and the CLI's own system prompt and tools land in `harness`. The tests are the
+review, teaching) cut before its answer still leaves no row, as R-SPEND-01 says; the Claude make-up of a turn's earlier requests is
+estimated from what Raphael sent and the session's earlier size, with the CLI's own system prompt and tools in `harness`;
+only the last one is Claude Code's own, and its tool results are each tool's share of the messages Claude Code counted. The tests are the
 `test_accounting_*` files in core/tests/brain, core/tests/worker, core/tests/agent and core/tests/background.
 
 CLI allowances, spend rows and the analytics are synthetic. A real `usage.analytics` reading is core/tests/brain/test_usage.py;
