@@ -371,7 +371,8 @@ class Driver:
                     yield self._event("final", json.dumps(output) if output is not None else packet.get("result") or "")
                     if prompt_suggestions:
                         yield Event("prompt_suggestion", await self._claude_suggestion())
-                self._close_input()
+                if context:
+                    self._close_input()
                 return
             elif kind == "control_response" and (measured := self._context_answer(packet)) is not None:
                 answered = True

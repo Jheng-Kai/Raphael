@@ -104,7 +104,8 @@ os._exit(0)
     assert events[kinds.index("prompt_suggestion")].text == "And tomorrow?"
 
 
-async def test_accounting_a_claude_code_call_without_tools_is_not_asked_about_its_context(tmp_path):
+@pytest.mark.parametrize("call", [{"no_tools": True}, {"compact": True}])
+async def test_accounting_a_claude_code_call_without_tools_or_a_compact_is_not_asked_about_its_context(tmp_path, call):
     script = tmp_path / "claude.py"
     script.write_text("""import json, os, sys, threading
 threading.Timer(20, lambda: os._exit(3)).start()
@@ -114,7 +115,7 @@ print(json.dumps({'type': 'result', 'subtype': 'success', 'result': 'closed' if 
 os._exit(0)
 """, encoding="utf-8")
     events = [event async for event in Driver("claude", [sys.executable, str(script)]).run(
-        user="Name it", system="Fake", endpoint="http://127.0.0.1:1/mcp", token="fake", permission=None, no_tools=True)]
+        user="Name it", system="Fake", endpoint="http://127.0.0.1:1/mcp", token="fake", permission=None, **call)]
     assert [(event.kind, event.text) for event in events if event.kind in ("context", "final")] == [("final", "closed")]
 
 

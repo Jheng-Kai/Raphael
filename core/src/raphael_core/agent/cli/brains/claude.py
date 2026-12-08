@@ -82,7 +82,7 @@ class Claude(Brain):
                 [{"type": "image", "source": {"type": "base64", "media_type": image.mime,
                   "data": base64.b64encode(image.data).decode("ascii")}}])
         ]) if launch.images else launch.user
-        measured = not launch.no_tools and launch.structured is None
+        measured = not launch.no_tools and not launch.compact and launch.structured is None
         await driver.child.send({"type": "user", "message": {"role": "user", "content": content}})
         if not measured:
             driver.child.process.stdin.close()

@@ -226,7 +226,7 @@ request left pending by schema 114 with five empty fields and `request`. The `Le
 `worker/makeup.py`: `prompt_parts` counts a request as sent (system, tools split built-in or connected by name, skills and
 memory found by their text in the prompt, messages, tool results by name with `use_tool` unwrapped), `text_parts` does the
 same for a system and user pair, and `scaled` fits the parts to the reported prompt by largest remainder. It is an
-estimate by characters, never a tokenizer, except for the last request of a Claude Code turn with tools: the driver
+estimate by characters, never a tokenizer, except for the last request of a Claude Code turn with tools that is not `/compact`: the driver
 asks Claude Code `get_context_usage` when the stream's `message_delta` says the main answer ended (`end_turn`), or at
 the result if it did not ask yet (`drivers.py` `_ask_context`, `_claude_context`: stdin left open until the answer,
 at most `CONTEXT_WAIT_S` after the result, a prompt suggestion that comes first held for `_claude_suggestion`), and
