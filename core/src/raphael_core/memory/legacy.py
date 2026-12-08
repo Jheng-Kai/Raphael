@@ -149,7 +149,7 @@ class _Space:
         self.homes, self.member_id = homes, member_id
         self.shared = member_id is None
         self.notes_dir = homes.root / "shared/memory" if self.shared else homes.home(member_id) / "memory"
-        state = homes.root / "bot-state" / ("shared" if self.shared else str(member_id))
+        state = homes.root / "bot-state/shared" if self.shared else homes.state(member_id)
         self.backup_dir = state / "notes-backup"
         self.pending_dir = state / "pending"
         self.document = homes.root / "shared/USER.md" if self.shared else homes.home(member_id) / "MEMORY.md"
@@ -278,9 +278,9 @@ def migrate(homes, *, told_name: Callable[[int], str], language: str = "zh-TW") 
     shared = _Space(homes, None)
     shared_entries = _safely(lambda: _migrate_space(shared, shared_entries=[], told=told, mark=mark)) if shared.waiting() else None
     members: set[int] = set()
-    for base in (homes.root / "bots", homes.root / "bot-state"):
-        if base.is_dir():
-            members |= {int(path.name) for path in base.iterdir() if path.is_dir() and path.name.isdigit()}
+    base = homes.root / "members"
+    if base.is_dir():
+        members |= {int(path.name) for path in base.iterdir() if path.is_dir() and path.name.isdigit()}
     for member_id in sorted(members):
         space = _Space(homes, member_id)
         if not space.waiting():

@@ -32,7 +32,7 @@ _WRITES = re.compile(
     r"[>`]|::\s*(?:write|append|delete|move|copy|create|replace|open)|(?<![\w-])(?:-out(?:file)?|tee(?:-object)?|out-file|"
     r"(?:set|add|clear|remove|rename|move|copy|new)-(?:content|item|itemproperty)|invoke-(?:expression|webrequest|restmethod|command)|"
     r"iex|start-process|saps|rm|del|erase|rd|rmdir|mv|ren|cp|copy|move|ni|sc|ac|xcopy|robocopy|attrib|icacls|takeown)(?![\w-])", re.I)
-_LIBRARY = re.compile(r"(?:shared|bots\\\d+)\\skills(?:\\(?!\.raphael)[^\\]+)*")
+_LIBRARY = re.compile(r"(?:shared|members\\\d+)\\skills(?:\\(?!\.raphael)[^\\]+)*")
 _ATTACHMENT_ID = re.compile(r"[a-f0-9]{32}\.[a-z0-9]{1,12}")
 _WRITE = re.compile(r"write|append|delete|remove|rename|move|copy|create|save|upload|edit|patch|set[-_]?content|add[-_]?content|new[-_]?item|truncate", re.I)
 _READ_TOOL = re.compile(r"read|list|stat|search|find|inspect|view|^(?:get|cat|head|tail)(?:[_-]|[A-Z])", re.I)
