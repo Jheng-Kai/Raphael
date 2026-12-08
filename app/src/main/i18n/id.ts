@@ -1085,7 +1085,6 @@ export const id = {
   "format.012": "Kunci API tidak valid",
   "format.013": "Kunci OpenRouter ini kehabisan kredit",
   "format.014": "Tidak dapat terhubung ke OpenRouter. Coba lagi nanti",
-  "heatmap.001": "Bulan {p0}",
   "heatmap.002": "Min",
   "heatmap.003": "Sen",
   "heatmap.004": "Sel",

@@ -1085,7 +1085,6 @@ export const ru = {
   "format.012": "Неверный ключ API",
   "format.013": "У этого ключа OpenRouter закончились кредиты",
   "format.014": "Не удаётся подключиться к OpenRouter. Повторите позже",
-  "heatmap.001": "Месяц {p0}",
   "heatmap.002": "Вс",
   "heatmap.003": "Пн",
   "heatmap.004": "Вт",

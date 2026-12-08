@@ -1085,7 +1085,6 @@ export const de = {
   "format.012": "Ungültiger API-Schlüssel",
   "format.013": "Dieser OpenRouter-Schlüssel hat kein Guthaben mehr",
   "format.014": "OpenRouter nicht erreichbar. Später erneut versuchen",
-  "heatmap.001": "Monat {p0}",
   "heatmap.002": "So",
   "heatmap.003": "Mo",
   "heatmap.004": "Di",

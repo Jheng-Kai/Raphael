@@ -1085,7 +1085,6 @@ export const ptBR = {
   "format.012": "Chave API inválida",
   "format.013": "Esta chave OpenRouter não tem mais créditos",
   "format.014": "Não foi possível conectar ao OpenRouter. Tente mais tarde",
-  "heatmap.001": "Mês {p0}",
   "heatmap.002": "Dom",
   "heatmap.003": "Seg",
   "heatmap.004": "Ter",
