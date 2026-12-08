@@ -1085,7 +1085,6 @@ export const vi = {
   "format.012": "Khóa API không hợp lệ",
   "format.013": "Khóa OpenRouter này đã hết tín dụng",
   "format.014": "Không kết nối được OpenRouter. Thử lại sau",
-  "heatmap.001": "Tháng {p0}",
   "heatmap.002": "CN",
   "heatmap.003": "T2",
   "heatmap.004": "T3",

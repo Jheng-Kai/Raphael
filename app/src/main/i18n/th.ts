@@ -1085,7 +1085,6 @@ export const th = {
   "format.012": "คีย์ API ไม่ถูกต้อง",
   "format.013": "คีย์ OpenRouter นี้ไม่มีเครดิตเหลือ",
   "format.014": "เชื่อมต่อ OpenRouter ไม่ได้ ลองภายหลัง",
-  "heatmap.001": "เดือน {p0}",
   "heatmap.002": "อา",
   "heatmap.003": "จ",
   "heatmap.004": "อ",

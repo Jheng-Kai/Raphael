@@ -1085,7 +1085,6 @@ export const zhCN = {
   "format.012": "密钥无效",
   "format.013": "这把密钥在 OpenRouter 上已经没有额度",
   "format.014": "连不上 OpenRouter，请稍后再试",
-  "heatmap.001": "{p0} 月",
   "heatmap.002": "日",
   "heatmap.003": "一",
   "heatmap.004": "二",

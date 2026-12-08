@@ -1085,7 +1085,6 @@ export const ko = {
   "format.012": "유효하지 않은 API 키",
   "format.013": "이 OpenRouter 키의 크레딧이 없습니다",
   "format.014": "OpenRouter에 연결할 수 없습니다. 나중에 다시 시도하세요",
-  "heatmap.001": "{p0}월",
   "heatmap.002": "일",
   "heatmap.003": "월",
   "heatmap.004": "화",

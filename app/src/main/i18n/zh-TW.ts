@@ -777,7 +777,6 @@ export const zhTW = {
   "format.012": "金鑰無效",
   "format.013": "這把金鑰在 OpenRouter 上已經沒有額度",
   "format.014": "連不上 OpenRouter，請稍後再試",
-  "heatmap.001": "{p0} 月",
   "heatmap.002": "日",
   "heatmap.003": "一",
   "heatmap.004": "二",

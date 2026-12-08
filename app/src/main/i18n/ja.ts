@@ -779,7 +779,6 @@ export const ja = {
   "format.012": "APIキーが無効です",
   "format.013": "このOpenRouterキーの残高がありません",
   "format.014": "OpenRouterに接続できません。しばらくしてからお試しください",
-  "heatmap.001": "{p0}月",
   "heatmap.002": "日",
   "heatmap.003": "月",
   "heatmap.004": "火",

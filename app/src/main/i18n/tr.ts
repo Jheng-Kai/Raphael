@@ -1085,7 +1085,6 @@ export const tr = {
   "format.012": "Geçersiz API anahtarı",
   "format.013": "Bu OpenRouter anahtarının kredisi kalmadı",
   "format.014": "OpenRouter’a bağlanılamıyor. Daha sonra deneyin",
-  "heatmap.001": "Ay {p0}",
   "heatmap.002": "Pa",
   "heatmap.003": "Pt",
   "heatmap.004": "Sa",

@@ -1085,7 +1085,6 @@ export const it = {
   "format.012": "Chiave API non valida",
   "format.013": "Questa chiave OpenRouter non ha più crediti",
   "format.014": "Impossibile connettersi a OpenRouter. Riprova più tardi",
-  "heatmap.001": "Mese {p0}",
   "heatmap.002": "Do",
   "heatmap.003": "Lu",
   "heatmap.004": "Ma",

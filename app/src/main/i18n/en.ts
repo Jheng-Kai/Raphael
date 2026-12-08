@@ -779,7 +779,6 @@ export const en = {
   "format.012": "Invalid API key",
   "format.013": "This OpenRouter key has no credits left",
   "format.014": "Cannot connect to OpenRouter. Try again later",
-  "heatmap.001": "Month {p0}",
   "heatmap.002": "Su",
   "heatmap.003": "Mo",
   "heatmap.004": "Tu",
