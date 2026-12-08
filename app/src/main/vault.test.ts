@@ -237,7 +237,7 @@ it("edits a key's value as its other fields, and never offers to type a new key 
   await vi.waitFor(() => expect(api.core).toHaveBeenCalledWith("vault.update", expect.objectContaining({ id: "key", label: "OPENROUTER_API_KEY", exact: true, values: { value: "sk-new" } })));
 });
 
-it("lists the Composio key as a key of the whole team, shows it masked, replaces it through Composio's own check, and removes it with a question that says what goes (#320)", async () => {
+it("lists the Composio key as a key of the whole team, shows it masked, replaces it through Composio's own check, and removes it with a question that says what goes", async () => {
   const gmail = { id: "composio:gmail", kind: "composio", name: "Gmail", description: "", logo: "", status: "ACTIVE", enabled: true, accounts: [], enabled_tools: [], disabled_tools: [] };
   api.membersList.mockResolvedValue({ members: [{ id: 1, name: "Member" }] });
   api.connectorsStatus.mockResolvedValue({ connectors: [gmail], composio_configured: true, google_configured: false });
@@ -282,7 +282,7 @@ it("lists the Composio key as a key of the whole team, shows it masked, replaces
   expect(api.core).not.toHaveBeenCalledWith("vault.remove", expect.anything());
 });
 
-it("opens the Composio key's page when a card leads here, and nothing without a saved key (#320)", async () => {
+it("opens the Composio key's page when a card leads here, and nothing without a saved key", async () => {
   const { root, controller } = await setup();
   await controller.editComposio();
   expect(root.querySelector('[data-vault-system="composio"]')).toBeNull();

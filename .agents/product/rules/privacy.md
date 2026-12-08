@@ -12,7 +12,7 @@ A new macOS build can ask the owner again for each Keychain item it reads.
 
 ## A key card is for a secret, and says why a key was refused
 
-A Jira user name `jon` could not be saved, and the card said only that the key was empty or had a line break (#281).
+A Jira user name `jon` could not be saved, and the card said only that the key was empty or had a line break.
 
 | ID | Date | Rule | Check | Severity | Evidence |
 | --- | --- | --- | --- | --- | --- |

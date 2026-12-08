@@ -193,7 +193,7 @@ describe("the one view", () => {
     expect(connectionsHTML(view({ configured: null }))).not.toContain("configure-composio");
   });
 
-  test("once a Composio key is saved Connect apps offers no setting for it: it is replaced in Settings › 安全 › 保管箱 (#320)", () => {
+  test("once a Composio key is saved Connect apps offers no setting for it: it is replaced in Settings › 安全 › 保管箱", () => {
     for (const composioCatalog of [[], "loading", "failed"] as const) {
       const d = dom(connectionsHTML(view({ configured: true, composioCatalog: composioCatalog as ConnectionsView["composioCatalog"] }), "<h1>連結應用程式</h1>", '<button class="modal-x"></button>'));
       expect(d.querySelector('[data-conn="configure-composio"], [data-k="cs-key-settings"], .cs-composio-setup')).toBeNull();
@@ -1934,7 +1934,7 @@ describe("what the dialog does", () => {
     expect(ownGoogleEntry("google").server_id).toBe("google");
   });
 
-  test("a new key saved over the saved one reads the connections and the catalog again (#320)", async () => {
+  test("a new key saved over the saved one reads the connections and the catalog again", async () => {
     const c = createConnections(host);
     await c.load();
     await settle();
@@ -1958,7 +1958,7 @@ describe("what the dialog does", () => {
     } finally { await done(); }
   });
 
-  test("a read of the catalog still on its way when a new key is saved is of the old key, and the new key's catalog is read (#320)", async () => {
+  test("a read of the catalog still on its way when a new key is saved is of the old key, and the new key's catalog is read", async () => {
     let oldCatalog!: (value: unknown) => void;
     api.connectorsCatalog.mockReturnValueOnce(new Promise((resolve) => { oldCatalog = resolve; }));
     const c = createConnections(host);
@@ -1984,7 +1984,7 @@ describe("what the dialog does", () => {
     } finally { await done(); }
   });
 
-  test("a key saved after the dialog was closed and opened again is written after the one still being checked (#320)", async () => {
+  test("a key saved after the dialog was closed and opened again is written after the one still being checked", async () => {
     const c = createConnections(host);
     await c.load();
     await settle();
@@ -2009,7 +2009,7 @@ describe("what the dialog does", () => {
     } finally { await done(); }
   });
 
-  test("a key replaced in the vault, with the connections unread, still takes the Composio apps off the page and reads the catalog again (#320)", async () => {
+  test("a key replaced in the vault, with the connections unread, still takes the Composio apps off the page and reads the catalog again", async () => {
     const gmail = { id: "composio:gmail", kind: "composio", name: "Gmail", description: "", logo: "", status: "ACTIVE", enabled: true, accounts: [{ id: "a1", status: "ACTIVE" }], enabled_tools: [], disabled_tools: [] };
     api.connectorsStatus.mockResolvedValue({ connectors: [gmail], composio_configured: true, google_configured: false });
     const c = createConnections(host);
@@ -2030,7 +2030,7 @@ describe("what the dialog does", () => {
     expect(c.view().configured).toBe(false);
   });
 
-  test("a new key saved while its dialog was closed still takes the old apps off the page, and the same key again keeps them (#320)", async () => {
+  test("a new key saved while its dialog was closed still takes the old apps off the page, and the same key again keeps them", async () => {
     const gmail = { id: "composio:gmail", kind: "composio", name: "Gmail", description: "", logo: "", status: "ACTIVE", enabled: true, accounts: [{ id: "a1", status: "ACTIVE" }], enabled_tools: [], disabled_tools: [] };
     const hasGmail = (c: ReturnType<typeof createConnections>): boolean => { const g = c.view().groups; return Array.isArray(g) && g.some(x => x.id === "composio:gmail"); };
     api.connectorsStatus.mockResolvedValue({ connectors: [gmail], composio_configured: true, google_configured: false });
@@ -2063,7 +2063,7 @@ describe("what the dialog does", () => {
     } finally { await done(); }
   });
 
-  test("a new key whose connections cannot be read again still takes the old apps off the page (#320)", async () => {
+  test("a new key whose connections cannot be read again still takes the old apps off the page", async () => {
     const gmail = { id: "composio:gmail", kind: "composio", name: "Gmail", description: "", logo: "", status: "ACTIVE", enabled: true, accounts: [{ id: "a1", status: "ACTIVE" }], enabled_tools: [], disabled_tools: [] };
     api.connectorsStatus.mockResolvedValue({ connectors: [gmail], composio_configured: true, google_configured: false });
     const c = createConnections(host);

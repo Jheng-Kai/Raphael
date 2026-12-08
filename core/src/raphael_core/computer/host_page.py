@@ -27,7 +27,7 @@ ELEMENT_ACTION = r"""function(action, text, replace, identity, matchLabel) {
     if (!this.isConnected || !this.getClientRects().length) return "browser_ref_changed";
     const labelledBy = this.getAttribute("aria-labelledby")?.split(/\s+/).map(
         id => this.ownerDocument.getElementById(id)?.textContent).filter(Boolean).join(" ");
-    // A select's accessible name never comes from its options (#329): an unlabelled one is named "", not their text, and
+    // A select's accessible name never comes from its options: an unlabelled one is named "", not their text, and
     // a label around it names it by its own words alone.
     const around = this.labels?.[0]?.cloneNode(true);
     around?.querySelectorAll("select, textarea").forEach(control => control.remove());

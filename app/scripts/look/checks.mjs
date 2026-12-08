@@ -2874,7 +2874,7 @@ export function checkRendered(name, context = {}) {
       const status = card.querySelector('.card-status'), cancel = card.querySelector('.card-head > [data-act=cancel-secret-turn]');
       require(field.type === 'password' && !save.disabled && !field.closest('.sc-field').querySelector('svg'), 'a masked field without an icon and an enabled Save');
       require(!card.querySelector('.key-context .cc-state') && card.textContent.split('價格腳本要呼叫模型').length === 2 && card.querySelector('.card-shield')?.textContent.includes('這台電腦'), 'the purpose appears once, in the title, and the vault hint once');
-      require(!card.querySelector('input[type=checkbox], [data-secret-plain]'), 'a key card has no choice under its field (#281)');
+      require(!card.querySelector('input[type=checkbox], [data-secret-plain]'), 'a key card has no choice under its field');
       require(status.textContent === '等你填入' && getComputedStyle(status).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(status.querySelector('i')).animationName === 'none', 'waiting is shown as words and a static dot');
       const box = card.getBoundingClientRect(), input = field.closest('.sc-field').getBoundingClientRect(), primary = save.getBoundingClientRect();
       require(Math.abs(primary.top - input.top) <= 1 && input.right <= primary.left && primary.right <= box.right && input.width > 120, 'the field and Save share one usable row');
