@@ -1523,6 +1523,88 @@ mod tests {
     }
 
     #[test]
+    fn every_default_shortcut_reaches_the_controller_in_both_modes_and_esc_with_both_hooks() {
+        use HotkeyEvent::*;
+        for mode in [DictationMode::Hold, DictationMode::Toggle] {
+            for input_stream in [true, false] {
+                let fake = FakeBackend::default();
+                fake.0.lock().unwrap().input_stream = input_stream;
+                let (mut w, mut rx) = worker(&fake, &Bindings::default());
+                w.mode.set(mode);
+                w.sync().unwrap();
+                assert_eq!(
+                    fake.registered(),
+                    hks(&["AltRight", "AltRight+V", "AltRight+Space", "AltRight+T"]),
+                    "{mode:?}"
+                );
+                let hold = mode == DictationMode::Hold;
+
+                fake.press("AltRight");
+                w.pump();
+                assert_eq!(
+                    drain(&mut rx),
+                    if hold { vec![DictationDown] } else { vec![] },
+                    "{mode:?}"
+                );
+                fake.release("AltRight");
+                w.pump();
+                assert_eq!(
+                    drain(&mut rx),
+                    if hold {
+                        vec![DictationUp]
+                    } else {
+                        vec![DictationDown, DictationUp]
+                    },
+                    "{mode:?}"
+                );
+
+                for (chord, down, up) in [
+                    ("AltRight+V", PasteLast, None),
+                    ("AltRight+Space", AgentDown, Some(AgentUp)),
+                    ("AltRight+T", Tidy, None),
+                ] {
+                    fake.press("AltRight");
+                    fake.press(chord);
+                    fake.release(chord);
+                    fake.release("AltRight");
+                    w.pump();
+                    let mut expected = Vec::new();
+                    if hold {
+                        expected.push(DictationDown);
+                    }
+                    expected.push(down);
+                    expected.extend(up);
+                    if hold {
+                        expected.push(DictationUp);
+                    }
+                    assert_eq!(drain(&mut rx), expected, "{mode:?} {chord}");
+                }
+
+                w.handle(Command::SetCancel(true));
+                assert!(
+                    fake.registered().contains(&hk("Escape")),
+                    "Esc is taken while something can be stopped"
+                );
+                for _ in 0..3 {
+                    if input_stream {
+                        fake.0.lock().unwrap().cancel_inputs.push_back(false);
+                    } else {
+                        fake.press("Escape");
+                    }
+                    w.pump();
+                    assert_eq!(
+                        drain(&mut rx),
+                        vec![CancelKey],
+                        "{mode:?} stream: {input_stream}"
+                    );
+                }
+                w.handle(Command::SetCancel(false));
+                assert!(!fake.registered().contains(&hk("Escape")));
+            }
+        }
+    }
+
+    #[test]
     fn window_keys_are_deduplicated_against_queued_hook_events() {
         let fake = FakeBackend::default();
         let (mut w, mut rx) = worker(&fake, &Bindings::default());

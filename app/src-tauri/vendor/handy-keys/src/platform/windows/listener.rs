@@ -689,7 +689,7 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: 
                 crate::observation::note_cancel_interruption();
             }
             if vk_code == 0x1B && kb_struct.flags.0 & 0x10 == 0 {
-                crate::observation::note_escape(is_key_down);
+                crate::observation::note_escape(is_key_down, None);
             }
 
             // Raphael patch: the raw Alt events, before any filtering, for tracking down a hotkey
