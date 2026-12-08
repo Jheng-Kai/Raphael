@@ -1,3 +1,4 @@
+import hashlib
 import os
 import sqlite3
 from contextlib import closing
@@ -12,7 +13,7 @@ DAY = 86_400
 NOW = 1_800_000_000
 OLD, FRESH = NOW - 8 * DAY, NOW - DAY
 HOME = PureWindowsPath(r"C:\Users\owner")
-ROOT = HOME / ".raphael" / "cli-workspaces"
+ROOT = HOME / "AppData" / "Local" / "Raphael" / "members"
 TEMP = HOME / "AppData" / "Local" / "Temp"
 SESSION, RECORDED, OTHER = ("0b6c2f1e-6d4a-4c1b-9a51-1f0e7d2c3b4a", "5e9d1c2b-3a4f-4e6d-8b7c-0a1b2c3d4e5f",
                             "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d")
@@ -37,14 +38,16 @@ def folder(projects, working, *, sessions=(), memory=None, when=OLD):
     return where
 
 
-OWN = [(ROOT / "3" / "claude", 3), (ROOT / "12" / "7" / "claude", 12), (ROOT / "4" / "room-task-295" / "claude", 4),
-       (ROOT / "1" / "room-1-2" / "claude", 1), (ROOT / "4" / "memory-4" / "claude", 4),
-       (ROOT / "8" / "room-listen-8" / "claude", 8), (TEMP / "raphael-cli-ab_cd1e2", None), (TEMP / "raphael-cli-_x7k2pq9", None)]
+OWN = [(ROOT / "3" / "cli" / "claude", 3), (ROOT / "12" / "cli" / "7" / "claude", 12),
+       (ROOT / "4" / "cli" / "room-task-295" / "claude", 4), (ROOT / "1" / "cli" / "room-1-2" / "claude", 1),
+       (ROOT / "4" / "cli" / "memory-4" / "claude", 4), (ROOT / "8" / "cli" / "room-listen-8" / "claude", 8),
+       (TEMP / "raphael-cli-ab_cd1e2", None), (TEMP / "raphael-cli-_x7k2pq9", None)]
 NOT_OURS = [PureWindowsPath(r"D:\Code\Raphael"), PureWindowsPath(r"D:\Code\Raphael\.worktrees\feature"),
-            HOME, HOME / ".raphael", ROOT, ROOT / "models", ROOT / "claude", ROOT / "3" / "codex",
-            TEMP / "claude" / "a80e" / "scratchpad" / "run" / ".raphael" / "cli-workspaces" / "3" / "claude",
+            HOME, HOME / ".raphael", ROOT, ROOT / "shared" / "cli" / "claude", ROOT / "3" / "claude", ROOT / "3" / "cli",
+            ROOT / "3" / "cli" / "codex", HOME / ".raphael" / "cli-workspaces" / "3" / "claude",
+            TEMP / "claude" / "a80e" / "scratchpad" / "run" / "Raphael" / "members" / "3" / "cli" / "claude",
             TEMP / "raphael-cli-toolongname", TEMP / "raphael-cli-abc", TEMP / "other" / "raphael-cli-ab_cd1e2",
-            PureWindowsPath(r"D:\Projects\.raphael\cli-workspaces\3\claude")]
+            PureWindowsPath(r"D:\Projects\Raphael\members\3\cli\claude")]
 
 
 def test_only_the_records_of_raphaels_own_runs_match(tmp_path):
@@ -59,7 +62,7 @@ def test_only_the_records_of_raphaels_own_runs_match(tmp_path):
 
 def test_a_session_no_conversation_resumes_goes_after_a_week_and_every_other_stays(tmp_path):
     projects = tmp_path / "projects"
-    where = folder(projects, ROOT / "3" / "claude", memory="- the member's own note",
+    where = folder(projects, ROOT / "3" / "cli" / "claude", memory="- the member's own note",
                    sessions=[(SESSION, OLD), (RECORDED, OLD), (OTHER, FRESH)])
     touch(where / SESSION / "subagents" / "agent-1.jsonl", OLD, "{}\n")
     for part in (where / SESSION / "subagents", where / SESSION):
@@ -75,10 +78,10 @@ def test_a_session_no_conversation_resumes_goes_after_a_week_and_every_other_sta
 
 def test_a_folder_left_with_an_empty_memory_goes_but_never_during_a_run_of_that_member(tmp_path):
     projects = tmp_path / "projects"
-    idle = folder(projects, ROOT / "5" / "claude", sessions=[(SESSION, OLD)])
-    working = folder(projects, ROOT / "6" / "claude", sessions=[(SESSION, OLD)])
-    noted = folder(projects, ROOT / "7" / "claude", sessions=[(SESSION, OLD)], memory="kept")
-    recent = folder(projects, ROOT / "9" / "4" / "claude", when=FRESH)
+    idle = folder(projects, ROOT / "5" / "cli" / "claude", sessions=[(SESSION, OLD)])
+    working = folder(projects, ROOT / "6" / "cli" / "claude", sessions=[(SESSION, OLD)])
+    noted = folder(projects, ROOT / "7" / "cli" / "claude", sessions=[(SESSION, OLD)], memory="kept")
+    recent = folder(projects, ROOT / "9" / "cli" / "4" / "claude", when=FRESH)
 
     assert sweep(projects, ROOT, tmp_path / "Temp", set(), now=NOW, busy=lambda member: member == 6) == (2, 1)
 
@@ -112,7 +115,7 @@ def test_the_owners_own_projects_are_never_touched(tmp_path):
 
 def test_without_another_builds_sessions_the_members_folders_are_left_alone(tmp_path):
     projects = tmp_path / "projects"
-    member = folder(projects, ROOT / "3" / "claude", sessions=[(SESSION, OLD)])
+    member = folder(projects, ROOT / "3" / "cli" / "claude", sessions=[(SESSION, OLD)])
     private = folder(projects, tmp_path / "Temp" / "raphael-cli-ab_cd1e2")
 
     assert sweep(projects, ROOT, tmp_path / "Temp", set(), now=NOW, members=False) == (0, 1)
@@ -145,12 +148,12 @@ async def test_the_sweep_runs_at_most_once_a_day_and_reads_what_the_database_res
     data.mkdir(parents=True)
     monkeypatch.setattr(records, "native_directory", lambda name: None)
     projects = tmp_path / "claude" / "projects"
-    where = folder(projects, ROOT / "3" / "claude", sessions=[(SESSION, OLD), (RECORDED, OLD)])
+    where = folder(projects, ROOT / "3" / "cli" / "claude", sessions=[(SESSION, OLD), (RECORDED, OLD)])
     conn = sqlite3.connect(":memory:")
     conn.execute("CREATE TABLE agent_conversation_cli_sessions (conversation_id INTEGER, brain TEXT, session_id TEXT)")
     conn.execute("INSERT INTO agent_conversation_cli_sessions VALUES (1, 'cli:claude:opus', ?)", (RECORDED,))
     clock = [NOW]
-    sweeper = CliRecords(conn, HOME, data, clock=lambda: clock[0], temp=tmp_path / "Temp", claude_folder=tmp_path / "claude")
+    sweeper = CliRecords(conn, HOME, data, members=ROOT, clock=lambda: clock[0], temp=tmp_path / "Temp", claude_folder=tmp_path / "claude")
 
     assert await sweeper.sweep_once() == (1, 0)
     assert not (where / f"{SESSION}.jsonl").exists() and (where / f"{RECORDED}.jsonl").exists()
@@ -170,11 +173,11 @@ async def test_a_failed_database_read_keeps_every_record_and_retries_the_same_da
     monkeypatch.setattr(records, "native_directory", lambda name: None)
     projects = tmp_path / "claude" / "projects"
     temp = tmp_path / "Temp"
-    member = folder(projects, ROOT / "3" / "claude", sessions=[(SESSION, OLD), (RECORDED, OLD), (OTHER, OLD)])
+    member = folder(projects, ROOT / "3" / "cli" / "claude", sessions=[(SESSION, OLD), (RECORDED, OLD), (OTHER, OLD)])
     private = folder(projects, temp / "raphael-cli-ab_cd1e2", sessions=[(SESSION, OLD)])
 
     with closing(sqlite3.connect(current)) as conn, closing(sqlite3.connect(other)) as blocked:
-        sweeper = CliRecords(conn, HOME, current.parent, clock=lambda: NOW, temp=temp, claude_folder=projects.parent)
+        sweeper = CliRecords(conn, HOME, current.parent, members=ROOT, clock=lambda: NOW, temp=temp, claude_folder=projects.parent)
         if unreadable == "locked":
             blocked.execute("BEGIN EXCLUSIVE")
         else:
@@ -200,6 +203,40 @@ def test_a_member_at_work_is_counted_until_its_run_ends():
             assert records.ACTIVE[41] == 2
         assert records.ACTIVE[41] == 1
     assert 41 not in records.ACTIVE
+
+
+def test_a_members_cli_folders_move_into_its_own_folder_and_keep_their_native_sessions(tmp_path, monkeypatch):
+    monkeypatch.setattr(records, "native_directory", lambda name: None)
+    home, members, projects = tmp_path / "h", tmp_path / "m", tmp_path / "p"
+    earlier, homes = home / ".raphael" / "cli-workspaces", home / ".raphael" / "codex-brains"
+    codex = earlier / "3" / "12" / "codex"
+    codex.mkdir(parents=True)
+    identity = hashlib.sha256(os.path.normcase(str(codex.resolve())).encode()).hexdigest()[:24]
+    touch(homes / identity / "sessions" / "rollout.jsonl", OLD, "{}\n")
+    for name in ("state_5.sqlite", "state_5.sqlite-wal", "logs_2.sqlite"):
+        touch(homes / identity / name, OLD, "a path of the earlier home")
+    touch(homes / "4f0c2a" / "auth.json", OLD, "a copied sign-in")
+    touch(earlier / "3" / "claude" / "CLAUDE.md", OLD, "earlier")
+    touch(earlier / "3" / "room-task-9" / "gemini" / "home" / "settings.json", OLD, "{}")
+    touch(members / "3" / "cli" / "claude" / "CLAUDE.md", FRESH, "later")
+    touch(earlier / "8" / "claude" / "CLAUDE.md", OLD, "a deleted member's")
+    folder(projects, earlier / "3" / "claude", sessions=[(SESSION, OLD)])
+    folder(projects, earlier / "3" / "room-task-9" / "claude", sessions=[(RECORDED, OLD)])
+
+    records.gather(home, members, projects, {"3"})
+
+    moved = members / "3" / "cli"
+    assert (moved / "12" / "codex" / "home" / "sessions" / "rollout.jsonl").exists() and not (homes / identity).exists()
+    assert sorted(path.name for path in (moved / "12" / "codex" / "home").glob("*.sqlite*")) == ["logs_2.sqlite"]
+    assert (moved / "room-task-9" / "gemini" / "home" / "settings.json").exists()
+    assert (moved / "claude" / "CLAUDE.md").read_text(encoding="utf-8") == "later"
+    assert (earlier / "3" / "claude" / "CLAUDE.md").read_text(encoding="utf-8") == "earlier"
+    assert (earlier / "8" / "claude" / "CLAUDE.md").exists() and (homes / "4f0c2a").is_dir()
+    assert not (homes / "4f0c2a" / "auth.json").exists()
+    assert {(path.name, member) for path, member in app_folders(projects, members, tmp_path / "Temp")} == {
+        (project_name(moved / "claude"), 3), (project_name(moved / "room-task-9" / "claude"), 3)}
+    assert (projects / project_name(moved / "claude") / f"{SESSION}.jsonl").exists()
+    assert (projects / project_name(moved / "room-task-9" / "claude") / f"{RECORDED}.jsonl").exists()
 
 
 def test_the_records_folder_is_named_as_claude_code_names_it():

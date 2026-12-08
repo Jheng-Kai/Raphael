@@ -296,9 +296,13 @@ def test_a_members_memory_and_its_state_move_into_its_own_folder_once(tmp_path):
 
 def test_a_document_already_in_the_members_folder_leaves_the_earlier_one_where_it_was(tmp_path):
     from raphael_core.bots.homes import BotHomes
-    _place(tmp_path, {"bots/3/MEMORY.md": "earlier", "bots/3/SOUL.md": "# Alice\n", "members/3/MEMORY.md": "later"})
+    _place(tmp_path, {"bots/3/MEMORY.md": "earlier", "bots/3/SOUL.md": "# Alice\n", "members/3/MEMORY.md": "later",
+                      "bots/3/memory/log/2026-12-01.md": "earlier day", "members/3/memory/log/2026-12-01.md": "later day",
+                      "bots/3/skills/review/SKILL.md": "review"})
     BotHomes(tmp_path).gather()
-    assert _files(tmp_path) == {"bots/3/MEMORY.md": "earlier", "members/3/MEMORY.md": "later", "members/3/SOUL.md": "# Alice\n"}
+    assert _files(tmp_path) == {"bots/3/MEMORY.md": "earlier", "members/3/MEMORY.md": "later", "members/3/SOUL.md": "# Alice\n",
+                                "bots/3/memory/log/2026-12-01.md": "earlier day", "members/3/memory/log/2026-12-01.md": "later day",
+                                "members/3/skills/review/SKILL.md": "review"}
 
 
 def test_old_revisions_leave_the_journal_but_each_skills_newest_and_every_recent_one_stay(tmp_path):

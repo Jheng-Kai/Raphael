@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import logging
 import os
 import re
@@ -7,9 +8,11 @@ import sqlite3
 import tempfile
 import time
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
+from ...bots.homes import merge
+from ..speaker import RAPHAEL_ID
 from .native_diagnostics import directory as native_directory
 from .process import PRIVATE_PREFIX
 
@@ -21,6 +24,7 @@ CHECK_EVERY_S = 3600
 SESSION = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 SESSION_TABLES = ("agent_conversation_cli_sessions", "agent_cli_sessions", "room_cli_sessions")
 IDENTITY_FOLDERS = ("Raphael", "Raphael Dev")
+RUN = r"((?:[a-z]+(?:-[a-z]+)*-)?(?:\d+(?:-\d+)?-)?claude)"
 ACTIVE = Counter()
 
 
@@ -39,12 +43,20 @@ def workspace_root(home):
     return native_directory("workspaces") or Path(home) / ".raphael" / "cli-workspaces"
 
 
+def members_root(brains):
+    return Path(getattr(brains, "members", None) or workspace_root(brains.home))
+
+
+def member_root(brains, member_id):
+    return members_root(brains) / str(member_id) / "cli"
+
+
 def project_name(path):
     return re.sub(r"[^A-Za-z0-9]", "-", str(path))
 
 
 def app_folders(projects, root, temp):
-    member = re.compile(re.escape(project_name(root)) + r"-(\d+)-(?:[a-z]+(?:-[a-z]+)*-)?(?:\d+(?:-\d+)?-)?claude")
+    member = re.compile(re.escape(project_name(root)) + r"-(\d+)-cli-" + RUN)
     private = re.compile(re.escape(project_name(Path(temp) / PRIVATE_PREFIX)) + r"[a-z0-9-]{8}")
     try:
         folders = sorted(projects.iterdir())
@@ -161,13 +173,46 @@ def sweep(projects, root, temp, keep, *, now, busy=lambda member: False, members
     return sessions, folders
 
 
+def gather(home, members, projects, ids):
+    earlier = workspace_root(home)
+    homes = native_directory("codex-brains") or Path(home) / ".raphael" / "codex-brains"
+    named = re.compile(re.escape(project_name(earlier)) + r"-(\d+)-" + RUN)
+    try:
+        sources = [path for path in sorted(earlier.iterdir()) if path.name in ids and path.is_dir() and not path.is_symlink()]
+        runs = [path for path in sorted(projects.iterdir()) if path.is_dir() and not path.is_symlink()] if projects.is_dir() else []
+    except OSError:
+        return
+    for source in sources:
+        try:
+            for workspace in sorted(source.glob("*/codex")):
+                codex = homes / hashlib.sha256(os.path.normcase(str(workspace.resolve())).encode()).hexdigest()[:24]
+                if codex.is_dir() and not codex.is_symlink() and not os.path.lexists(workspace / "home"):
+                    codex.rename(workspace / "home")
+                    for index in (workspace / "home").glob("state_*.sqlite*"):
+                        index.unlink()
+            for run in runs:
+                if (match := named.fullmatch(run.name)) and match[1] == source.name:
+                    merge(run, projects / f"{project_name(members)}-{source.name}-cli-{match[2]}")
+            merge(source, Path(members) / source.name / "cli")
+        except OSError as error:
+            logger.warning("A member's CLI folders stay where they were until a later start (%s)", type(error).__name__)
+    for copy in homes.glob("*/auth.json"):
+        with suppress(OSError):
+            copy.unlink()
+
+
 class CliRecords:
-    def __init__(self, conn, home, data_dir, *, claude_folder=None, clock=time.time, temp=None):
+    def __init__(self, conn, home, data_dir, *, members=None, claude_folder=None, clock=time.time, temp=None):
         self.conn, self.data_dir, self.clock = conn, Path(data_dir), clock
         self.home, self.temp = Path(home), temp
+        self.members = Path(members) if members else workspace_root(self.home)
         self.projects = Path(claude_folder or self.home / ".claude") / "projects"
         self.stamp = self.data_dir / "cli-records-swept"
         self.task = None
+
+    def gather(self):
+        ids = {RAPHAEL_ID, *(row[0] for row in self.conn.execute("SELECT id FROM members"))}
+        gather(self.home, self.members, self.projects, {str(member) for member in ids})
 
     def due(self):
         try:
@@ -188,7 +233,7 @@ class CliRecords:
             elsewhere = recorded_elsewhere(other_databases(self.data_dir))
             if elsewhere is None:
                 return None
-            return sweep(self.projects, workspace_root(self.home), self.temp or tempfile.gettempdir(), keep | elsewhere,
+            return sweep(self.projects, self.members, self.temp or tempfile.gettempdir(), keep | elsewhere,
                          now=self.clock(), busy=lambda member: ACTIVE.get(member, 0) > 0)
         removed = await asyncio.to_thread(work)
         if removed is None:

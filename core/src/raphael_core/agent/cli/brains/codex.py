@@ -19,7 +19,7 @@ class Codex(Brain):
     executable = "codex"
     login = ("login",)
     sandbox = "read-only"
-    purge = ("codex-brains", "*/auth.json")
+    purge = "*/cli/*/codex/home/auth.json"
 
     def credential_files(self, brains):
         return (Path(brains.environ.get("CODEX_HOME", brains.home / ".codex")) / "auth.json",)

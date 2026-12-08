@@ -135,7 +135,7 @@ def test_cursor_signs_in_with_its_login_command_in_a_visible_console(tmp_path, m
 
 
 def test_disconnecting_cursor_forgets_the_server_token_of_every_conversation(tmp_path):
-    kept = tmp_path / ".raphael" / "cli-workspaces" / "1" / "2" / "cursor" / "workspace" / ".cursor" / "mcp.json"
+    kept = tmp_path / ".raphael" / "cli-workspaces" / "1" / "cli" / "2" / "cursor" / "workspace" / ".cursor" / "mcp.json"
     kept.parent.mkdir(parents=True)
     kept.write_text(json.dumps({"mcpServers": {"raphael": {"headers": {"Authorization": "Bearer old"}}}}), encoding="utf-8")
     brains = CliBrains(home=tmp_path, environ={}, commands={"cursor": ["fake"]})

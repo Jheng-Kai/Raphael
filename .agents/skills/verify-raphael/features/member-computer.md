@@ -369,9 +369,9 @@ one-time folder move, replace stale containers while preserving the moved bind-m
 | The owner's desktop picture for the computers | `%APPDATA%\<F>\computer-wallpaper.jpg` | `vm.py` `OWN_WALLPAPER` | none (a `wallpaper-own-kept` folder of 0.2 MB that no code writes) | one file | 8 MB |
 | Pictures of members | `%LOCALAPPDATA%\<F>\avatars`, `avatar` | shell `avatar.rs`; `MembersService` | 7.2 MB | one per member | replaced |
 | Exported templates | `%LOCALAPPDATA%\<F>\template-exports` | `members/member_catalog.py` | 4 folders, under 1 MB | per export | nothing |
-| CLI workspaces | `~\.raphael\cli-workspaces\<member>\claude`, `<member>\<conversation>\codex` and `\gemini` (Gemini's private home inside) | `agent/cli/records.py` `workspace_root` | 140 MB, 38 member folders | a folder per conversation for Codex and Gemini | nothing |
-| Members' Codex homes (their own `CODEX_HOME`, with Codex's records) | `~\.raphael\codex-brains\<sha256 of the workspace>` | `agent/cli/drivers.py` `codex_home` | 1,945 MB, 192 homes | one per conversation workspace | nothing |
-| Claude Code's records of the members' runs | `~\.claude\projects\<folder named after the working folder>` | Claude Code; the names come from `workspace_root` and `process.PRIVATE_PREFIX` | 1,225 folders: 336 of member workspaces (1,000 sessions), 822 of the model listing's temporary folders (an empty `memory` each), the rest the owner's own; none older than 19 days | a folder per working folder, a file per session | R-CLI-12, with cleanup deferred until both builds' databases can be read |
+| CLI workspaces | `%LOCALAPPDATA%\<F>\members\<member>\cli\claude`, `cli\<conversation>\codex` and `\gemini` (Gemini's private home inside); were `~\.raphael\cli-workspaces\<member>`, a current member's moved at a start (R-MEM-16) | `agent/cli/records.py` `member_root`, `gather` | 140 MB, 38 member folders (measured at the earlier place) | a folder per conversation for Codex and Gemini | a member's deletion |
+| Members' Codex homes (their own `CODEX_HOME`, with Codex's records) | `home` inside each Codex workspace; were `~\.raphael\codex-brains\<sha256 of the workspace>`, where a deleted member's and a one-off run's stay | `agent/cli/drivers.py` `codex_home` | 1,945 MB, 192 homes (measured at the earlier place) | one per conversation workspace | a member's deletion |
+| Claude Code's records of the members' runs | `~\.claude\projects\<folder named after the working folder>` | Claude Code; the names come from `member_root` and `process.PRIVATE_PREFIX` | 1,225 folders: 336 of member workspaces (1,000 sessions), 822 of the model listing's temporary folders (an empty `memory` each), the rest the owner's own; none older than 19 days | a folder per working folder, a file per session | R-CLI-12, with cleanup deferred until both builds' databases can be read |
 | The CLIs' own homes `~\.codex`, `~\.gemini` | the owner's | the CLIs | not measured | | not Raphael's |
 | Swap backups `backup-<time>` | `%APPDATA%\Raphael` | the owner's swap script, outside the repository | 3 x 190 MB | per swap | three kept |
 | Look and judge output | `app\.look` in the checkout, never in a user's data | `app/scripts/look` | | per run | git-ignored |
@@ -380,14 +380,14 @@ Layout. Roaming (`%APPDATA%\<F>`) keeps the database and the small settings. Eve
 is in `%LOCALAPPDATA%\<F>`: the memory, the logs, the webview, the pictures, the exported templates and now the computer
 folders; the speech models stay in the release's local folder for both builds. Proposed next, each the owner's call:
 the attachments (988 MB) and the downloaded catalogue to `%LOCALAPPDATA%\<F>` (turns name an attachment by id, but the
-data floor and the shell know the folder, so both move together); the swap backups out of Roaming; and `~\.raphael` to
-`%LOCALAPPDATA%\<F>\cli`, one per build. Today the release and a development build run members of the same id in the
-same `~\.raphael\cli-workspaces\<id>` and Codex homes, so their native sessions share folders. Moving it is not free:
-Claude Code finds a session to `--resume` in the records folder named after the working folder (`drivers.py` passes
-`--resume`, `loop.py` the workspace as `cwd`), and a Codex home is named by a hash of the workspace's path
-(`codex_home`), so every conversation's native session would be lost once. The loop survives that (a session not found
-is forgotten and a fresh one starts with a bounded record of the turns, `loop.py` `missing_session`), but it costs each
-conversation its native context; it is left until the owner decides.
+data floor and the shell know the folder, so both move together); and the swap backups out of Roaming. The members'
+CLI workspaces are in their own folders, one per build; only the model listing's folder stays in
+`~\.raphael\cli-workspaces\models`. The move keeps each conversation's native session: Claude Code finds a session to
+`--resume` in the records folder named after the working folder (`drivers.py` passes `--resume`, `loop.py` the workspace
+as `cwd`), so `gather` renames that folder with the workspace; a Codex home moves into the workspace it served and loses
+its `state_*.sqlite` thread index, which names the earlier paths and which Codex rebuilds from the moved session files. A
+session that is still not found is forgotten and a fresh one starts with a bounded record of the turns (`loop.py`
+`missing_session`).
 
 Checks: `core/tests/computer/test_relocation.py`, `core/tests/test_paths.py`, `core/tests/agent/cli/test_records.py`,
 `core/tests/agent/test_cli_models.py`, `core/tests/members/test_bot_homes.py`. On a real engine, with Docker already

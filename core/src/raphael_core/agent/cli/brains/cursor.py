@@ -55,7 +55,7 @@ class Cursor(Brain):
     id = "cursor"
     executable = "cursor-agent"
     login = ("login",)
-    purge = ("cli-workspaces", "*/*/cursor/workspace/.cursor/mcp.json")
+    purge = "*/cli/*/cursor/workspace/.cursor/mcp.json"
 
     def find(self, brains):
         if brains.environ.get("LOCALAPPDATA"):

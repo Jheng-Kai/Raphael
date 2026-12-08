@@ -950,9 +950,7 @@ class CliLoop:
         async with lock:
             began = time.perf_counter()
             try:
-                workspace_root = records.workspace_root(self.brains.home)
-                member_root = workspace_root / str(self.member_id)
-                workspace = BRAINS[name].workspace(member_root, self.conversation_id)
+                workspace = BRAINS[name].workspace(records.member_root(self.brains, self.member_id), self.conversation_id)
                 workspace.mkdir(parents=True, exist_ok=True)
                 await secure_directory(workspace)
                 self._project = getattr(self.brains, "work_folder", lambda member: None)(self.member_id)
