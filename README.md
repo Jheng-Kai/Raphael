@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Jheng-Kai/Raphael/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Windows-0078D4?style=for-the-badge" alt="Download for Windows"></a>
-  <a href="https://github.com/Jheng-Kai/Raphael/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20macOS-111111?style=for-the-badge" alt="Download for macOS"></a>
+  <a href="https://github.com/Jheng-Kai/Raphael/releases/latest"><kbd><br>&nbsp;&nbsp;Download for Windows&nbsp;&nbsp;<br><br></kbd></a>&nbsp;
+  <a href="https://github.com/Jheng-Kai/Raphael/releases/latest"><kbd><br>&nbsp;&nbsp;Download for macOS&nbsp;&nbsp;<br><br></kbd></a>
 </p>
 
 <!-- video -->

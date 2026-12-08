@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Jheng-Kai/Raphael/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89%20Windows%20%E7%89%88-0078D4?style=for-the-badge" alt="下載 Windows 版"></a>
-  <a href="https://github.com/Jheng-Kai/Raphael/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89%20macOS%20%E7%89%88-111111?style=for-the-badge" alt="下載 macOS 版"></a>
+  <a href="https://github.com/Jheng-Kai/Raphael/releases/latest"><kbd><br>&nbsp;&nbsp;下載 Windows 版&nbsp;&nbsp;<br><br></kbd></a>&nbsp;
+  <a href="https://github.com/Jheng-Kai/Raphael/releases/latest"><kbd><br>&nbsp;&nbsp;下載 macOS 版&nbsp;&nbsp;<br><br></kbd></a>
 </p>
 
 <!-- video -->
