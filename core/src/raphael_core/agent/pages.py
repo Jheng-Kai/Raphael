@@ -181,6 +181,15 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
       set(value) { try { custom = value === undefined ? null : JSON.parse(JSON.stringify(value)); } catch { return; } save(); },
     }),
   });
+  addEventListener('click', event => {
+    const link = !event.defaultPrevented && event.target instanceof Element ? event.target.closest('a[href]') : null;
+    if (!link) return;
+    let to;
+    try { to = new URL(link.getAttribute('href'), document.baseURI); } catch { return; }
+    if (to.hash && to.href.split('#')[0] === location.href.split('#')[0]) return;
+    event.preventDefault();
+    window.raphael.open(to.href);
+  });
   addEventListener('DOMContentLoaded', () => {
     restore();
     // A page that draws its fields from its script after it loads gets their values as they appear, for a few seconds.

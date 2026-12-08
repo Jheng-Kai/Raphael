@@ -10,6 +10,8 @@ from ..records import workspace_root
 from .base import Brain
 from ....services.video import Frame
 
+AUTO_COMPACT_FLOOR = 100_000
+
 
 class Claude(Brain):
     id = "claude"
@@ -49,8 +51,12 @@ class Claude(Brain):
                            "--setting-sources", "",
                            "--include-partial-messages", "--append-system-prompt-file", launch.prompt_file,
                            "--mcp-config", launch.config, "--strict-mcp-config", "--tools", "",
-                           "--allowedTools", tools, "--settings", '{"disableAllHooks":true}']
+                           "--allowedTools", tools, "--settings", '{"disableAllHooks":true,"autoCompactEnabled":true}']
         launch.environ["MCP_TOOL_TIMEOUT"] = str(MCP_TOOL_S * 1000)
+        for name in ("DISABLE_AUTO_COMPACT", "DISABLE_COMPACT", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"):
+            launch.environ.pop(name, None)
+        if launch.compact_at:
+            launch.environ["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = str(max(AUTO_COMPACT_FLOOR, launch.compact_at))
         launch.cwd = launch.work or launch.cwd
         if launch.prompt_suggestions:
             launch.command += ["--prompt-suggestions", "true"]

@@ -268,6 +268,38 @@ async def test_sixty_native_turns_submit_flat_deltas_and_fresh_gets_full_context
     assert "Earlier question 00" in calls[-1]["user"] and "Earlier question 58" in calls[-1]["user"]
 
 
+async def test_a_cli_is_told_the_apps_limit_so_it_compacts_there_within_a_turn(monkeypatch, tmp_path):
+    from raphael_core.brain.windows import threshold_tokens
+    sessions = RoomCliSessions()
+    calls = []
+
+    class FakeDriver:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def run(self, **kwargs):
+            calls.append(kwargs)
+            yield Event("session", "same-native-session")
+            yield Event("usage", data={"input_tokens": 1000, "context_window": 1_000_000})
+            yield Event("final", "Complete.")
+
+        async def interrupt(self):
+            pass
+
+    monkeypatch.setattr("raphael_core.agent.cli.loop.Driver", FakeDriver)
+    for index in range(2):
+        current = f"<question>Request {index}</question>"
+        loop = CliLoop(brains=SimpleNamespace(environ={}, home=tmp_path, command=lambda _: ["fake"],
+            available=lambda *args, **kwargs: True), sessions=sessions, member_id=5, conversation_id=7,
+            model="cli:claude:fake", ledger=SimpleNamespace(add=lambda **kwargs: None), language="en", plain=True,
+            system="Persona", user=current, owner_text=f"Request {index}", resume_user=current,
+            context_turns=[], turn_id=index + 1, context_sections={}, tools=[], progress=lambda _: None,
+            thinking=lambda _: None, event=lambda _: None, execute=None)
+        assert (await loop.run()).final == "Complete."
+    assert "compact_at" not in calls[0]
+    assert calls[1]["compact_at"] == threshold_tokens(1_000_000) == 495_904
+
+
 def near_limit_rig(monkeypatch, tmp_path, brain, tokens, native, **options):
     async def play(loop, attempt):
         yield Event("session", loop._session or "new-session")

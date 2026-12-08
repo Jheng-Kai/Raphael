@@ -552,6 +552,31 @@ else:
     assert len(permissions) == (1 if name == "codex" else 0)
 
 
+@pytest.mark.parametrize(("name", "limit", "window"), [("claude", 495_904, "495904"), ("claude", 95_904, "100000"),
+                                                        ("codex", 495_904, None)])
+async def test_a_cli_compacts_by_itself_at_the_apps_limit_whatever_the_owners_own_setting(tmp_path, name, limit, window):
+    from raphael_core.agent.cli.drivers import Driver
+    seen = tmp_path / "seen.json"
+    script = tmp_path / "launch.py"
+    script.write_text(f"import json, os, sys\njson.dump({{'argv': sys.argv, 'env': dict(os.environ)}}, open({str(seen)!r}, 'w'))\n",
+                      encoding="utf-8")
+    owner = {"DISABLE_AUTO_COMPACT": "1", "DISABLE_COMPACT": "1", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "95",
+             "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "900000"}
+    driver = Driver(name, [sys.executable, str(script)], environ={**os.environ, **owner})
+    async for _ in driver.run(user="question", system="persona", endpoint="http://127.0.0.1:1/mcp", token="ephemeral",
+                              permission=None, compact_at=limit):
+        pass
+    launched = json.loads(seen.read_text(encoding="utf-8"))
+    argv, env = launched["argv"], launched["env"]
+    if name == "claude":
+        settings = json.loads(argv[argv.index("--settings") + 1])
+        assert settings == {"disableAllHooks": True, "autoCompactEnabled": True}
+        assert env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] == window
+        assert not {"DISABLE_AUTO_COMPACT", "DISABLE_COMPACT", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"} & set(env)
+    else:
+        assert f"model_auto_compact_token_limit={limit}" in argv
+
+
 @pytest.mark.parametrize("name", ["claude", "codex", "gemini"])
 @pytest.mark.parametrize("state", ["failed", "exhausted_with_answer", "recovered"])
 async def test_driver_quota_notifications_and_terminal_events(tmp_path, monkeypatch, name, state):

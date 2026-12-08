@@ -79,6 +79,7 @@ class Launch:
     fresh_context: object
     compact: bool = False
     prompt_suggestions: bool = False
+    compact_at: int | None = None
     command: list = field(default_factory=list)
     environ: dict = field(default_factory=dict)
     cwd: str = ""
@@ -200,12 +201,13 @@ class Driver:
             await self.child.kill()
         self._close_steers()
 
-    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, no_tools=False, fresh_context=None, compact=False, prompt_suggestions=False):
+    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, no_tools=False, fresh_context=None, compact=False, prompt_suggestions=False, compact_at=None):
         files = PrivateFiles()
         launch = Launch(files=files, root=cwd or str(files.path), work=project or None, user=user, system=system,
                         endpoint=endpoint, token=token, session=session, permission=permission, images=images,
                         computer_endpoint=computer_endpoint, structured=structured, no_tools=no_tools, fresh_context=fresh_context,
-                        compact=compact, prompt_suggestions=prompt_suggestions and not compact and not no_tools and structured is None)
+                        compact=compact, prompt_suggestions=prompt_suggestions and not compact and not no_tools and structured is None,
+                        compact_at=compact_at)
         self._diagnostic_secrets = [token]
         try:
             await files.secure()

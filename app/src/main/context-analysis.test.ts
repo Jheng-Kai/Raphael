@@ -56,7 +56,7 @@ describe("what a conversation's context holds", () => {
     ]);
     expect(lines(view, "[data-k=cx-context] .cx-why > li")).toEqual([
       "模型視窗 20萬", "上限是視窗扣掉回覆保留 8192 後的 75%",
-      "到了上限，下一輪開始時會先把較早的對話整理成摘要：能自己整理的 CLI 保留 session，其他的換新的 CLI session；同一輪裡不檢查，可能超過",
+      "到了上限，CLI 會在同一輪裡自己把較早的對話整理成摘要再繼續；下一輪開始時也會先檢查一次",
     ]);
     expect(view.querySelector("[data-k=cx-context] .cx-card > .cx-note:last-child")!.textContent).toBe("各部分是估計值，加起來等於這次請求的提示");
   });
@@ -94,8 +94,12 @@ describe("what a conversation's context holds", () => {
     const rule = "上限是視窗扣掉回覆保留 8192 後的 75%";
     expect(lines(view, "[data-k=cx-context] .cx-why > li")).toEqual([
       "模型視窗 20萬", rule,
-      "到了上限，下一輪開始時會先把較早的對話整理成摘要：能自己整理的 CLI 保留 session，其他的換新的 CLI session；同一輪裡不檢查，可能超過",
+      "到了上限，CLI 會在同一輪裡自己把較早的對話整理成摘要再繼續；下一輪開始時也會先檢查一次",
     ]);
+    expect(lines(draw({ ...REQUEST, model: "cli:codex:gpt-6-sol" }), "[data-k=cx-context] .cx-why > li")[2])
+      .toBe("到了上限，CLI 會在同一輪裡自己把較早的對話整理成摘要再繼續；下一輪開始時也會先檢查一次");
+    expect(lines(draw({ ...REQUEST, model: "cli:gemini:gemini-3-pro" }), "[data-k=cx-context] .cx-why > li")[2])
+      .toBe("到了上限，下一輪開始時會先把較早的對話整理成摘要：能自己整理的 CLI 保留 session，其他的換新的 CLI session；同一輪裡不檢查，可能超過");
     expect(lines(draw({ ...REQUEST, model: "vendor/model" }), "[data-k=cx-context] .cx-why > li").slice(1)).toEqual([
       rule, "到了上限，這一輪會把較早的步驟整理成摘要，並縮短舊的工具結果",
     ]);
