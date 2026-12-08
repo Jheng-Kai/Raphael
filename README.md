@@ -9,22 +9,70 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Jheng-Kai/Raphael/releases/latest">Download</a> ·
-  <a href="#build-from-source">Build from source</a> ·
-  <a href="LICENSE">MIT License</a>
+  English · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.zh-CN.md">简体中文</a>
 </p>
+
+<p align="center">
+  <a href="https://github.com/Jheng-Kai/Raphael/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Windows-0078D4?style=for-the-badge" alt="Download for Windows"></a>
+  <a href="https://github.com/Jheng-Kai/Raphael/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20macOS-111111?style=for-the-badge" alt="Download for macOS"></a>
+</p>
+
+<!-- video -->
+
+## Supported systems
+
+| System | Version | Processor |
+| --- | --- | --- |
+| Windows | 10 or 11 | x64 |
+| macOS | 13 or later | Apple silicon |
 
 ## Features
 
-- **Members that work.** Give each member a role, a model and its own memory. Members take on tasks, hand work to each other and report back, and they keep going for hours while you do something else.
-- **Group chats.** Put members in a room. Each one reads the conversation and decides whether to speak.
-- **Computers of their own.** A member can use its own desktop, which starts only when you allow it. You can watch it, take over at a sign-in, and hand it back.
-- **Dictation anywhere.** Press a key, speak, and clean text appears where your cursor is. Filler words are dropped, and your names and terms keep their spelling.
-- **Your models.** Sign in with ChatGPT, use an OpenRouter key, or run members on your Claude Code, Codex or Antigravity subscription. A member never switches to another model on its own.
-- **Routines and messaging.** Members run tasks on a schedule or when something happens, and you can reach them from Telegram, Slack and Discord.
-- **Stays on your computer.** Conversations, memory and settings live in local files you can read and edit.
+### Members that work
+
+Give each member a role, a model and its own memory. Members take on tasks, hand work to each other and report back, and they keep going for hours while you do something else.
+
+<!-- screenshot: members -->
+
+### Group chats
+
+Put members in a room. Each one reads the conversation and decides whether to speak.
+
+<!-- screenshot: group-chats -->
+
+### Computers of their own
+
+A member can use its own desktop, which starts only when you allow it. You can watch it, take over at a sign-in, and hand it back.
+
+<!-- screenshot: computer -->
+
+### Dictation anywhere
+
+Press a key, speak, and clean text appears where your cursor is. Filler words are dropped, and your names and terms keep their spelling.
+
+<!-- screenshot: dictation -->
+
+### Your models
+
+Sign in with ChatGPT, use an OpenRouter key, or run members on your Claude Code, Codex or Antigravity subscription. A member never switches to another model on its own.
+
+<!-- screenshot: models -->
+
+### Routines and messaging
+
+Members run tasks on a schedule or when something happens, and you can reach them from Telegram, Slack and Discord.
+
+<!-- screenshot: routines -->
+
+### Stays on your computer
+
+Conversations, memory and settings live in local files you can read and edit.
+
+<!-- screenshot: local-files -->
 
 ## Install
+
+### Windows
 
 Download `Raphael-<version>-windows-x64-setup.exe` from the [latest release](https://github.com/Jheng-Kai/Raphael/releases/latest) and run it. It installs per user and needs no administrator rights.
 
@@ -134,6 +182,10 @@ core            Core (Python)          members, memory, speech, tools
 ```
 
 The UI talks to the shell through Tauri commands, and the shell talks to the core through JSON-RPC over stdio.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers the setup, the checks and pull requests. A vulnerability is reported privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## Disclaimer
 

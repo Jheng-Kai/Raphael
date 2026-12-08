@@ -1,6 +1,8 @@
 # Working in Raphael
 
 - Use English for code and everything published; talk to the maintainer in Traditional Chinese (繁體中文).
+  The app's interface strings and the translated READMEs (`README.zh-TW.md`, `README.zh-CN.md`) are in their own
+  language, and a change to `README.md` changes both translations in the same pull request.
 - Code carries no comments and no docstrings, only tool directives and license notices: names, tests and the
   product rules say what it does.
   `app/scripts/strip-comments.mjs --write` removes them, and its rule test keeps them out (R-REPO-01).
