@@ -262,7 +262,10 @@ subscription row's part.
 Not covered: a helper call (safety check, tool picker, tool planning, web search, fold, reflection, image reading, skill
 review, teaching) cut before its answer still leaves no row, as R-SPEND-01 says; the Claude make-up of a turn's earlier requests is
 estimated from what Raphael sent and the session's earlier size, with the CLI's own system prompt and tools in `harness`;
-only the last one is Claude Code's own, and its tool results are each tool's share of the messages Claude Code counted. The tests are the
+only the last one is Claude Code's own, and its tool results are each tool's share of the messages Claude Code counted. The
+other CLIs keep the estimate with `harness` on every request: Codex's app server and Cursor's stream report totals only,
+Antigravity refuses `/context` in print mode, and GitHub Copilot's ACP server documents no format for its `/context`
+output. The tests are the
 `test_accounting_*` files in core/tests/brain, core/tests/worker, core/tests/agent and core/tests/background.
 
 CLI allowances, spend rows and the analytics are synthetic. A real `usage.analytics` reading is core/tests/brain/test_usage.py;
