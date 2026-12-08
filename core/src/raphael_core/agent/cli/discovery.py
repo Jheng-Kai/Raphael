@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from .process import Child, subscription_env
-from .records import workspace_root
+from .records import members_root, workspace_root
 from .terminal_login import TerminalSignIn
 from .models import ANSI, runnable_model, claude_cli_models, antigravity_models, find_model
 from ...brain.model_ref import CLI_NAMES as NAMES
@@ -231,6 +231,7 @@ class CliBrains:
         self._verdict = {}
         self._agy_lock = asyncio.Lock()
         self.home = Path.home() if home is None else Path(home)
+        self.members = None
         self.environ = dict(os.environ if environ is None else environ)
         self.commands = commands
         self.notify = notify
@@ -633,12 +634,8 @@ class CliBrains:
     def _purge_raphael_credentials(self, name):
         if brain(name).purge is None:
             return
-        folder, pattern = brain(name).purge
-        root = self.home / ".raphael" / folder
-        paths = list(root.glob(pattern))
-        if not root.resolve().is_relative_to((self.home / ".raphael").absolute()):
-            raise ValueError("cli_credential_path")
-        for path in paths:
+        root = members_root(self)
+        for path in list(root.glob(brain(name).purge)):
             if not path.parent.resolve().is_relative_to(root.resolve()):
                 raise ValueError("cli_credential_path")
             path.unlink(missing_ok=True)

@@ -81,7 +81,7 @@ async def test_native_codex_state_stays_in_run_while_login_source_stays_owner(mo
     original = json.dumps({"tokens": {"access_token": "synthetic-access", "id_token": "synthetic-id", "refresh_token": "never-copy"}})
     auth.write_text(original)
     home, environ, borrowed = await codex_home(tmp_path / "workspace", {}, owner=owner)
-    assert home.is_relative_to(tmp_path / "data" / "cli")
+    assert home == tmp_path / "workspace" / "home"
     assert environ["CODEX_HOME"] == str(home)
     assert borrowed["tokens"]["access_token"] == "synthetic-access"
     assert borrowed["tokens"]["refresh_token"] == ""

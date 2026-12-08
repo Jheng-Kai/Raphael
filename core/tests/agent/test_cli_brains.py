@@ -175,7 +175,7 @@ for line in sys.stdin:
     assert result["thread"]["params"]["config"] == {"features.shell_tool": False, "features.apply_patch_freeform": False}
     child_env = result["environment"]
     home = Path(child_env["CODEX_HOME"])
-    assert home != owner and home.is_relative_to(tmp_path / ".raphael")
+    assert home == tmp_path / "workspace" / "home"
     assert child_env["HOME"] == child_env["USERPROFILE"] == str(home / "profile")
     assert {key for key in child_env if key.startswith("CODEX_")} == {"CODEX_HOME"}
     assert not any(key.startswith("OPENAI_") for key in child_env)
@@ -872,7 +872,7 @@ async def test_disconnect_purges_raphael_credentials_hides_models_and_reconnects
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
-    copied_auth = home / ".raphael" / "codex-brains" / "session-1" / "auth.json"
+    copied_auth = home / ".raphael" / "cli-workspaces" / "1" / "cli" / "session-1" / "codex" / "home" / "auth.json"
     copied_cfg = copied_auth.parent / "config.toml"
     copied_auth.parent.mkdir(parents=True, exist_ok=True)
     copied_auth.write_text("raphael-copy", encoding="utf-8")
@@ -880,7 +880,7 @@ async def test_disconnect_purges_raphael_credentials_hides_models_and_reconnects
 
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
-    copied_mcp = home / ".raphael" / "cli-workspaces" / "1" / "0" / "gemini" / "home" / ".gemini" / "config" / "mcp_config.json"
+    copied_mcp = home / ".raphael" / "cli-workspaces" / "1" / "cli" / "0" / "gemini" / "home" / ".gemini" / "config" / "mcp_config.json"
     copied_mcp.parent.mkdir(parents=True, exist_ok=True)
     copied_mcp.write_text("{}", encoding="utf-8")
 

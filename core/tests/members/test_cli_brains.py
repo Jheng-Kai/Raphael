@@ -262,7 +262,7 @@ async def test_members_main_cli_conversations_resume_only_their_own_native_sessi
 from pathlib import Path
 json.loads(sys.stdin.readline())
 workspace = Path.cwd()
-native = "native-" + workspace.parent.name
+native = "native-" + workspace.parent.parent.name
 resume = sys.argv[sys.argv.index("--resume")+1] if "--resume" in sys.argv else None
 assert resume is None or resume == native
 with Path(RECORD).open("a", encoding="utf-8") as stream:
@@ -346,7 +346,7 @@ for line in sys.stdin:
     assert any(step["tool"] == "cli_permission" for step in turn["steps"])
     assert any(msg["kind"] == "progress" and msg["text"] == "我先確認這個動作。" for msg in turn["messages"])
     assert not rig.service._cli_loops
-    assert len(list((home / ".raphael" / "codex-brains").iterdir())) == 1
+    assert len(list((home / ".raphael" / "cli-workspaces").glob("*/cli/*/codex/home"))) == 1
 
 
 @pytest.mark.parametrize("folder", ["own", "peer"])

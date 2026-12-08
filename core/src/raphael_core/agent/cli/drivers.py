@@ -1,7 +1,6 @@
 # Adapted from NousResearch/hermes-agent (MIT).
 
 import asyncio
-import hashlib
 import json
 import re
 import os
@@ -12,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .process import Child, PrivateFiles, secure_directory
-from .native_diagnostics import capture as native_capture, directory as native_directory, enabled as native_enabled
+from .native_diagnostics import capture as native_capture, enabled as native_enabled
 from ..quota import parse_quota
 from ...brain.meter import antigravity as antigravity_usage, codex as codex_usage, delta as usage_delta
 from ...failures import classify, redact, sign_in_cause
@@ -576,8 +575,7 @@ class Driver:
 async def codex_home(workspace, environ, *, owner=None):
     owner = Path(owner or environ.get("USERPROFILE") or environ.get("HOME") or Path.home())
     source = Path(environ.get("CODEX_HOME") or owner / ".codex") / "auth.json"
-    identity = hashlib.sha256(os.path.normcase(str(Path(workspace).resolve())).encode()).hexdigest()[:24]
-    home = (native_directory("codex-brains") or owner / ".raphael" / "codex-brains") / identity
+    home = Path(workspace) / "home"
     home.mkdir(parents=True, exist_ok=True)
     await secure_directory(home)
     (home / "auth.json").unlink(missing_ok=True)

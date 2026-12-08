@@ -56,7 +56,7 @@ async def _native(brains, ledger, member_id, model, conversation_id, session):
         return None
     if not command or not brains.available(name, command=command):
         return None
-    workspace = BRAINS[name].workspace(records.workspace_root(brains.home) / str(member_id), conversation_id)
+    workspace = BRAINS[name].workspace(records.member_root(brains, member_id), conversation_id)
     project = getattr(brains, "work_folder", lambda member: None)(member_id)
     driver = Driver(name, command, model=cli_model, effort=brain_effort(model), environ=brains.environ, home=brains.home)
     if name == "codex" and cli_model and hasattr(brains, "model_ids"):

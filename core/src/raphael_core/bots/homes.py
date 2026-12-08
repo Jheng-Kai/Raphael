@@ -77,15 +77,16 @@ def atomic(path: Path, data: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def _merge(source: Path, target: Path) -> None:
+def merge(source: Path, target: Path) -> None:
     if not os.path.lexists(target):
         target.parent.mkdir(parents=True, exist_ok=True)
         source.rename(target)
         return
     if source.is_dir() and not source.is_symlink() and target.is_dir() and not target.is_symlink():
         for child in sorted(source.iterdir()):
-            _merge(child, target / child.name)
-        source.rmdir()
+            merge(child, target / child.name)
+        if not any(source.iterdir()):
+            source.rmdir()
 
 
 @contextmanager
@@ -138,7 +139,7 @@ class BotHomes:
                 for source in sorted(base.iterdir()):
                     if source.name.isdigit() and source.is_dir() and not source.is_symlink():
                         try:
-                            _merge(self.safe(source), self.safe(self.home(int(source.name)) / inside))
+                            merge(self.safe(source), self.safe(self.home(int(source.name)) / inside))
                         except (OSError, HomeError) as error:
                             logger.warning("A member's memory stays in %s until a later start (%s)", base.name, type(error).__name__)
                 with suppress(OSError):

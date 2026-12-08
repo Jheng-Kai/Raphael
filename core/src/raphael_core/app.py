@@ -925,8 +925,12 @@ class App(Router):
             self.memory._cli_brains = native_brain
         from .agent.cli.records import CliRecords
         brains = self.agent._cli_brains
+        brains.members = self.memory.homes.root / "members"
         self.providers.cli_brains = brains
-        self.cli_records = None if fake_llm else CliRecords(self._conn, brains.home, data_dir, claude_folder=brains._claude_folder())
+        self.cli_records = None if fake_llm else CliRecords(self._conn, brains.home, data_dir, members=brains.members,
+                                                            claude_folder=brains._claude_folder())
+        if self.cli_records is not None:
+            self.cli_records.gather()
         def computer_scope_busy(scope):
             if scope[0] == "task":
                 task = self.background.task(scope[1])

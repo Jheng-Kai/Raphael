@@ -10,7 +10,7 @@ class Gemini(Brain):
     executable = "agy"
     low_priority = False
     listing_signs_in = True
-    purge = ("cli-workspaces", "*/*/gemini/home/.gemini/config/mcp_config.json")
+    purge = "*/cli/*/gemini/home/.gemini/config/mcp_config.json"
 
     def roots(self, brains):
         return [Path(brains.environ["LOCALAPPDATA"]) / "agy" / "bin"] if brains.environ.get("LOCALAPPDATA") else []
