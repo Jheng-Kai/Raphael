@@ -1,72 +1,115 @@
-<p align="center">
-  <img src="app/public/brand/raphael-portrait.png" width="112" alt="Raphael">
-</p>
+<div align="center">
 
-<h1 align="center">Raphael</h1>
+<img src="app/public/brand/raphael-portrait.png" width="112" alt="Raphael">
 
-<p align="center">
-  A team of AI members on your Windows PC or Mac, and dictation that works in every app.
-</p>
+# Raphael
 
-<p align="center">
-  English · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.zh-CN.md">简体中文</a>
-</p>
+**A team of AI members on your Windows PC or Mac, and dictation that works in every app.**
 
-<p align="center">
-  <a href="https://github.com/Jheng-Kai/Raphael/releases/latest"><kbd><br>&nbsp;&nbsp;Download for Windows&nbsp;&nbsp;<br><br></kbd></a>&nbsp;
-  <a href="https://github.com/Jheng-Kai/Raphael/releases/latest"><kbd><br>&nbsp;&nbsp;Download for macOS&nbsp;&nbsp;<br><br></kbd></a>
-</p>
+English &nbsp;·&nbsp; [繁體中文](README.zh-TW.md) &nbsp;·&nbsp; [简体中文](README.zh-CN.md)
+
+Every member has its own role, its own model, its own memory and, when you allow it, its own computer.
+Talk to them as you would in a chat app. Watch them work. Decide what matters.
+
+![Windows](https://img.shields.io/badge/Windows-10%20%C2%B7%2011-0078D4?logo=windows&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20silicon-111111?logo=apple&logoColor=white)
+[![Release](https://img.shields.io/github/v/release/Jheng-Kai/Raphael?label=release&color=3b82f6&cacheSeconds=300)](https://github.com/Jheng-Kai/Raphael/releases/latest)
+[![License](https://img.shields.io/badge/license-MIT-22a06b)](LICENSE)
+
+<br>
+
+<a href="https://github.com/Jheng-Kai/Raphael/releases/latest">
+  <img src="https://img.shields.io/github/v/release/Jheng-Kai/Raphael?style=for-the-badge&label=%E2%AC%87%EF%B8%8F%20%20Download%20for%20Windows&labelColor=070707&color=0078D4&cacheSeconds=300" alt="Download the latest Raphael for Windows" height="40">
+</a>
+&nbsp;
+<a href="https://github.com/Jheng-Kai/Raphael/releases/latest">
+  <img src="https://img.shields.io/github/v/release/Jheng-Kai/Raphael?style=for-the-badge&label=%E2%AC%87%EF%B8%8F%20%20Download%20for%20macOS&labelColor=070707&color=3b82f6&cacheSeconds=300" alt="Download the latest Raphael for macOS with Apple silicon" height="40">
+</a>
+
+<sub>Windows 10 or 11: x64 installer &nbsp;·&nbsp; macOS 13 or later: Apple silicon .dmg &nbsp;·&nbsp; [all releases](https://github.com/Jheng-Kai/Raphael/releases)</sub>
 
 <!-- video -->
 
-## Supported systems
+</div>
 
-| System | Version | Processor |
-| --- | --- | --- |
-| Windows | 10 or 11 | x64 |
-| macOS | 13 or later | Apple silicon |
+## Why Raphael
+
+- **Your own models.** Members run on the Claude Code, Codex or Antigravity CLI you already use, on a ChatGPT
+  sign-in or on an OpenRouter key. A member never switches to another model on its own.
+- **On your computer.** Conversations, memory and settings live in local files you can read and edit.
+- **Members act, you decide.** A member works on a desktop of its own, or on this computer when you allow it,
+  and asks you first as often as you choose.
 
 ## Features
 
-### Members that work
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🤝 Members that work
 
 Give each member a role, a model and its own memory. Members take on tasks, hand work to each other and report back, and they keep going for hours while you do something else.
 
-<img src=".github/readme/members.webp" alt="A member's conversation beside its panel">
+<img src=".github/readme/members.webp" alt="A member's conversation beside its panel" width="100%">
 
-### Group chats
+</td>
+<td width="50%" valign="top">
+
+### 💬 Group chats
 
 Put members in a room. Each one reads the conversation and decides whether to speak.
 
-<img src=".github/readme/group-chats.webp" alt="Two members replying in a group chat">
+<img src=".github/readme/group-chats.webp" alt="Two members replying in a group chat" width="100%">
 
-### Computers of their own
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🖥️ Computers of their own
 
 A member can use its own desktop, which starts only when you allow it. You can watch it, take over at a sign-in, and hand it back.
 
-<img src=".github/readme/computer.webp" alt="A member's computer, live in the conversation">
+<img src=".github/readme/computer.webp" alt="A member's computer, live in the conversation" width="100%">
 
-### Dictation anywhere
+</td>
+<td width="50%" valign="top">
 
-Press a key, speak, and clean text appears where your cursor is. Filler words are dropped, and your names and terms keep their spelling.
-
-<img src=".github/readme/dictation.webp" alt="The dictation overview with its shortcuts">
-
-### Your models
+### 🧠 Your models
 
 Sign in with ChatGPT, use an OpenRouter key, or run members on your Claude Code, Codex or Antigravity subscription. A member never switches to another model on its own.
 
-<img src=".github/readme/models.webp" alt="Choosing a provider in a conversation: subscriptions and an API key">
+<img src=".github/readme/models.webp" alt="Choosing a provider in a conversation: subscriptions and an API key" width="100%">
 
-### Routines and messaging
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🎙️ Dictation anywhere
+
+Press a key, speak, and clean text appears where your cursor is. Filler words are dropped, and your names and terms keep their spelling.
+
+<img src=".github/readme/dictation.webp" alt="The dictation overview with its shortcuts" width="100%">
+
+</td>
+<td width="50%" valign="top">
+
+### ⏰ Routines and messaging
 
 Members run tasks on a schedule or when something happens, and you can reach them from Telegram, Slack and Discord.
 
-<img src=".github/readme/routines.webp" alt="A week of routines in the calendar">
+<img src=".github/readme/routines.webp" alt="A week of routines in the calendar" width="100%">
 
-### Stays on your computer
+</td>
+</tr>
+</table>
 
-Conversations, memory and settings live in local files you can read and edit.
+### 🙋 You choose how often they ask
+
+**Manual** asks you before every change. **Auto** does ordinary things and asks you when there is a risk. **Plan** shows
+you a plan first and acts once you agree. **Allow all** never stops to ask, except for the safety rules you set to
+“Ask me first”.
 
 ## Install
 
