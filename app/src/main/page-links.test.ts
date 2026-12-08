@@ -13,7 +13,7 @@ const press = (id: string): MouseEvent => {
   return event;
 };
 
-test("a link on an HTML page opens in the owner's browser and the page stays; a link to a place in the page still goes there (R-PAGE-21)", () => {
+test("a link on an HTML page opens in the owner's browser and the page stays, while a link to a place in the page still goes there (R-PAGE-21)", () => {
   const browser = (window as unknown as { happyDOM: { setURL(url: string): void; settings: { navigation: Record<string, boolean> } } }).happyDOM;
   browser.setURL("http://127.0.0.1:9/p/abc?theme=light");
   Object.assign(browser.settings.navigation, { disableMainFrameNavigation: true, disableChildPageNavigation: true, disableFallbackToSetURL: true });
