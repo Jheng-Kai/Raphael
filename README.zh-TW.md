@@ -32,43 +32,41 @@
 
 給每位成員一個角色、一個模型和它自己的記憶。成員會接下任務、把工作交給彼此、做完再回報；你去忙別的事的時候，它們可以連續工作好幾個小時。
 
-<!-- screenshot: members -->
+<img src=".github/readme/members.webp" alt="成員的對話和它的面板">
 
 ### 群組對話
 
 把成員放進同一個群組。每位成員都會讀對話，自己決定要不要開口。
 
-<!-- screenshot: group-chats -->
+<img src=".github/readme/group-chats.webp" alt="兩位成員在群組裡回覆">
 
 ### 自己的電腦
 
 成員可以使用它自己的桌面，只有在你允許時才會啟動。你可以看著它操作，在需要登入時接手，再把控制交還給它。
 
-<!-- screenshot: computer -->
+<img src=".github/readme/computer.webp" alt="接手成員的電腦來登入">
 
 ### 到處都能聽寫
 
 按下按鍵、開口說話，整理好的文字就出現在游標所在的位置。贅字會去掉，你的人名和用語維持原本的寫法。
 
-<!-- screenshot: dictation -->
+<img src=".github/readme/dictation.webp" alt="聽寫總覽和快捷鍵">
 
 ### 用你自己的模型
 
 用 ChatGPT 登入、使用 OpenRouter 金鑰，或讓成員用你的 Claude Code、Codex 或 Antigravity 訂閱。成員不會自己換成別的模型。
 
-<!-- screenshot: models -->
+<img src=".github/readme/models.webp" alt="新增供應商：訂閱帳號和 API 金鑰">
 
 ### 例行任務與訊息平台
 
 成員會按排程或在事情發生時執行任務，你也能從 Telegram、Slack 和 Discord 找到它們。
 
-<!-- screenshot: routines -->
+<img src=".github/readme/routines.webp" alt="行事曆裡一週的例行任務">
 
 ### 留在你的電腦上
 
 對話、記憶和設定都存在本機的檔案裡，你可以直接閱讀和編輯。
-
-<!-- screenshot: local-files -->
 
 ## 安裝
 

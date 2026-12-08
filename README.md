@@ -32,43 +32,41 @@
 
 Give each member a role, a model and its own memory. Members take on tasks, hand work to each other and report back, and they keep going for hours while you do something else.
 
-<!-- screenshot: members -->
+<img src=".github/readme/members.webp" alt="A member's conversation beside its panel">
 
 ### Group chats
 
 Put members in a room. Each one reads the conversation and decides whether to speak.
 
-<!-- screenshot: group-chats -->
+<img src=".github/readme/group-chats.webp" alt="Two members replying in a group chat">
 
 ### Computers of their own
 
 A member can use its own desktop, which starts only when you allow it. You can watch it, take over at a sign-in, and hand it back.
 
-<!-- screenshot: computer -->
+<img src=".github/readme/computer.webp" alt="A member's computer, taken over for a sign-in">
 
 ### Dictation anywhere
 
 Press a key, speak, and clean text appears where your cursor is. Filler words are dropped, and your names and terms keep their spelling.
 
-<!-- screenshot: dictation -->
+<img src=".github/readme/dictation.webp" alt="The dictation overview with its shortcuts">
 
 ### Your models
 
 Sign in with ChatGPT, use an OpenRouter key, or run members on your Claude Code, Codex or Antigravity subscription. A member never switches to another model on its own.
 
-<!-- screenshot: models -->
+<img src=".github/readme/models.webp" alt="Adding a provider: subscriptions and API keys">
 
 ### Routines and messaging
 
 Members run tasks on a schedule or when something happens, and you can reach them from Telegram, Slack and Discord.
 
-<!-- screenshot: routines -->
+<img src=".github/readme/routines.webp" alt="A week of routines in the calendar">
 
 ### Stays on your computer
 
 Conversations, memory and settings live in local files you can read and edit.
-
-<!-- screenshot: local-files -->
 
 ## Install
 
