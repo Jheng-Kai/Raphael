@@ -14,11 +14,12 @@ logger = logging.getLogger(__name__)
 
 API_KEYS = frozenset(key for cli in CLIS for key in cli.keys)
 PRIVATE_PREFIX = "raphael-cli-"
+NO_SELF_UPDATE = {"AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
 
 
 def subscription_env(environ=None):
-    return {key: value for key, value in (os.environ if environ is None else environ).items()
-            if key.upper() not in API_KEYS}
+    return {**{key: value for key, value in (os.environ if environ is None else environ).items()
+               if key.upper() not in API_KEYS}, **NO_SELF_UPDATE}
 
 
 class PrivateFiles:

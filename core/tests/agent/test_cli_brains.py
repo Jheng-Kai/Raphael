@@ -874,6 +874,13 @@ print(json.dumps({"type":"result","subtype":"success","result":"Done"}),flush=Tr
         await Child([sys.executable, "x" * 30000]).start()
 
 
+def test_antigravity_never_starts_its_own_updater_from_a_process_raphael_starts(monkeypatch):
+    from raphael_core.agent.cli.process import Child, subscription_env
+    monkeypatch.setenv("AGY_CLI_DISABLE_AUTO_UPDATE", "false")
+    assert Child(["agy", "models"]).environ["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true"
+    assert subscription_env({"PATH": "bin"}) == {"PATH": "bin", "AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
+
+
 def test_antigravity_is_found_in_its_own_folder(tmp_path):
     agy = tmp_path / "agy" / "bin"
     agy.mkdir(parents=True)
