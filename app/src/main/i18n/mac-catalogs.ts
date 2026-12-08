@@ -22,6 +22,7 @@ export const macRenames: Partial<Record<MessageKey, readonly Rename[]>> = {
 
 export const macCatalogs: Record<UiLocale, MacCatalog> = {
   "zh-TW": {
+    "chat.showInExplorer": "在 Finder 中顯示",
     "desktop.health.runHere": "在這台 Mac 的「終端機」執行以下指令，再按一次「檢查主機」：",
     "keys.001": "右 Option",
     "keys.002": "左 Option",
@@ -37,6 +38,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "登入憑證存不進 macOS 鑰匙圈，請再試一次。",
   },
   en: {
+    "chat.showInExplorer": "Show in Finder",
     "desktop.health.runHere": "Run these lines in Terminal on this Mac, then check the host again:",
     "keys.001": "Right Option",
     "keys.002": "Left Option",
@@ -52,6 +54,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "Your sign-in could not be saved in the macOS Keychain. Try again.",
   },
   ja: {
+    "chat.showInExplorer": "Finder で表示",
     "desktop.health.runHere": "この Mac の「ターミナル」で次の行を実行し、もう一度ホストを確認してください：",
     "keys.001": "右Option",
     "keys.002": "左Option",
@@ -67,6 +70,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "サインイン情報を macOS のキーチェーンに保存できません。もう一度お試しください。",
   },
   "zh-CN": {
+    "chat.showInExplorer": "在访达中显示",
     "desktop.health.runHere": "在这台 Mac 的“终端”运行以下命令，然后再点一次“检查主机”：",
     "keys.001": "右 Option",
     "keys.002": "左 Option",
@@ -82,6 +86,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "登录凭证存不进 macOS 钥匙串，请再试一次。",
   },
   ko: {
+    "chat.showInExplorer": "Finder에서 보기",
     "desktop.health.runHere": "이 Mac의 터미널에서 아래 줄을 실행한 뒤 호스트를 다시 확인하세요:",
     "keys.001": "오른쪽 Option",
     "keys.002": "왼쪽 Option",
@@ -97,6 +102,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "macOS 키체인에 로그인을 저장하지 못했습니다. 다시 시도하세요.",
   },
   es: {
+    "chat.showInExplorer": "Mostrar en Finder",
     "desktop.health.runHere": "Ejecuta estas líneas en Terminal en este Mac y vuelve a comprobar el host:",
     "keys.001": "Opción derecha",
     "keys.002": "Opción izquierda",
@@ -112,6 +118,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "No se pudo guardar el acceso en el llavero de macOS. Reintenta.",
   },
   fr: {
+    "chat.showInExplorer": "Afficher dans le Finder",
     "desktop.health.runHere": "Exécutez ces lignes dans Terminal sur ce Mac, puis revérifiez l’hôte :",
     "keys.001": "Option droite",
     "keys.002": "Option gauche",
@@ -127,6 +134,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "Impossible d’enregistrer la connexion dans le trousseau macOS. Réessayez.",
   },
   de: {
+    "chat.showInExplorer": "Im Finder anzeigen",
     "desktop.health.runHere": "Diese Zeilen im Terminal dieses Macs ausführen, danach den Host erneut prüfen:",
     "keys.001": "Rechte Wahltaste",
     "keys.002": "Linke Wahltaste",
@@ -142,6 +150,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "Anmeldung konnte nicht im macOS-Schlüsselbund gespeichert werden. Erneut versuchen.",
   },
   "pt-BR": {
+    "chat.showInExplorer": "Mostrar no Finder",
     "desktop.health.runHere": "Execute estas linhas no Terminal deste Mac e verifique o host novamente:",
     "keys.001": "Option direito",
     "keys.002": "Option esquerdo",
@@ -157,6 +166,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "Não foi possível salvar o login nas Chaves do macOS. Tente novamente.",
   },
   it: {
+    "chat.showInExplorer": "Mostra nel Finder",
     "desktop.health.runHere": "Esegui queste righe nel Terminale di questo Mac, poi ricontrolla l’host:",
     "keys.001": "Opzione destro",
     "keys.002": "Opzione sinistro",
@@ -172,6 +182,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "Impossibile salvare l’accesso nel portachiavi di macOS. Riprova.",
   },
   ru: {
+    "chat.showInExplorer": "Показать в Finder",
     "desktop.health.runHere": "Выполните эти строки в Терминале на этом Mac, затем проверьте хост снова:",
     "keys.001": "Правый Option",
     "keys.002": "Левый Option",
@@ -187,6 +198,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "Не удалось сохранить вход в связке ключей macOS. Повторите.",
   },
   vi: {
+    "chat.showInExplorer": "Hiển thị trong Finder",
     "desktop.health.runHere": "Chạy các dòng này trong Terminal trên máy Mac này, rồi kiểm tra lại máy chủ:",
     "keys.001": "Option phải",
     "keys.002": "Option trái",
@@ -202,6 +214,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "Không lưu được đăng nhập trong Chuỗi khóa của macOS. Thử lại.",
   },
   th: {
+    "chat.showInExplorer": "แสดงใน Finder",
     "desktop.health.runHere": "เรียกใช้บรรทัดเหล่านี้ใน Terminal บน Mac เครื่องนี้ แล้วตรวจสอบโฮสต์อีกครั้ง:",
     "keys.001": "Option ขวา",
     "keys.002": "Option ซ้าย",
@@ -217,6 +230,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "บันทึกการเข้าสู่ระบบในพวงกุญแจ macOS ไม่ได้ ลองอีกครั้ง",
   },
   id: {
+    "chat.showInExplorer": "Tampilkan di Finder",
     "desktop.health.runHere": "Jalankan baris ini di Terminal pada Mac ini, lalu periksa host lagi:",
     "keys.001": "Option kanan",
     "keys.002": "Option kiri",
@@ -232,6 +246,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "Login tidak dapat disimpan di Rantai Kunci macOS. Coba lagi.",
   },
   tr: {
+    "chat.showInExplorer": "Finder’da göster",
     "desktop.health.runHere": "Bu satırları bu Mac’teki Terminal’de çalıştırın, sonra ana makineyi yeniden denetleyin:",
     "keys.001": "Sağ Option",
     "keys.002": "Sol Option",

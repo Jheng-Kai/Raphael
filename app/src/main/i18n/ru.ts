@@ -1254,6 +1254,8 @@ export const ru = {
   "chat.copy": "Копировать",
   "chat.copyImage": "Копировать изображение",
   "chat.copyFile": "Копировать файл",
+  "chat.saveFileAs": "Сохранить как…",
+  "chat.showInExplorer": "Показать в проводнике",
   "setup.copy": "Копировать",
   "history.005": "<div class=\"hdetail\"{p0}><h4>Исходная расшифровка</h4><div class=\"raw\">{p1}</div></div>",
   "history.006": "<div class=\"page-head\"><h1>История</h1></div>",

@@ -1254,6 +1254,8 @@ export const id = {
   "chat.copy": "Salin",
   "chat.copyImage": "Salin gambar",
   "chat.copyFile": "Salin file",
+  "chat.saveFileAs": "Simpan sebagai…",
+  "chat.showInExplorer": "Tampilkan di File Explorer",
   "setup.copy": "Salin",
   "history.005": "<div class=\"hdetail\"{p0}><h4>Transkrip mentah</h4><div class=\"raw\">{p1}</div></div>",
   "history.006": "<div class=\"page-head\"><h1>Riwayat</h1></div>",

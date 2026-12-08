@@ -56,6 +56,7 @@ REQUIRED = {
     ("services/attachment_store.py", "get"): {"owned_path"},
     ("services/attachment_store.py", "copy_path"): {"owned_path"},
     ("services/attachment_store.py", "open_path"): {"owned_path"},
+    ("services/attachment_store.py", "original_place"): {"owned_path"},
     ("agent/data_floor.py", "access"): {"check_ownership"},
     ("app.py", "__init__"): {"owned_path"},
     ("agent/service.py", "_queue_ask"): {"_stage_inputs", "_claim_inputs"},

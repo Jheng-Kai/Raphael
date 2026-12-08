@@ -4,12 +4,17 @@ import type { TurnAttachment } from "./types";
 
 const STORED_ID = /^[a-f0-9]{32}\.[a-z0-9]{1,12}$/;
 
-function mediaFile(text: string, kind: "image" | "video"): TurnAttachment | null {
+export function mediaAttachment(text: string): TurnAttachment | null {
   try {
     const file = JSON.parse(text)?.attachment;
-    if (!file || typeof file.id !== "string" || !STORED_ID.test(file.id) || typeof file.name !== "string" || typeof file.mime !== "string" || fileKind(file.mime) !== kind) return null;
-    return { id: file.id, name: file.name, mime: file.mime, ...(typeof file.size === "number" && Number.isFinite(file.size) && file.size >= 0 ? { size: file.size } : {}) };
+    if (!file || typeof file.id !== "string" || !STORED_ID.test(file.id) || typeof file.name !== "string" || typeof file.mime !== "string") return null;
+    return { id: file.id, name: file.name, mime: file.mime, ...(typeof file.size === "number" && Number.isFinite(file.size) && file.size >= 0 ? { size: file.size } : {}), ...(file.original === true ? { original: true } : {}) };
   } catch { return null; }
+}
+
+function mediaFile(text: string, kind: "image" | "video"): TurnAttachment | null {
+  const file = mediaAttachment(text);
+  return file && fileKind(file.mime) === kind ? file : null;
 }
 
 export const mediaPicture = (text: string): TurnAttachment | null => mediaFile(text, "image");

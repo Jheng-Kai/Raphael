@@ -1138,6 +1138,8 @@ export const en = {
   "chat.copy": "Copy",
   "chat.copyImage": "Copy image",
   "chat.copyFile": "Copy file",
+  "chat.saveFileAs": "Save as…",
+  "chat.showInExplorer": "Show in File Explorer",
   "chat.send": "Send",
   "chat.edit": "Edit",
   "chat.versions": "Versions",

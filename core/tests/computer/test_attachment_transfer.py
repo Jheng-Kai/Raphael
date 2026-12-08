@@ -291,6 +291,8 @@ async def test_host_tool_path_works_in_browser_upload_and_downloads_keep_ownersh
         assert uploaded["files"] == ["owner.png"]
         attached = await host_call(tools, "attach_file", {"path": str(host_path)})
         download, = await tools.attach_downloads([host_path])
+        assert store.original(store.path(json.loads(attached.text)["attachment"]["id"])) == {"member": 1, "path": str(host_path)}
+        assert store.original(store.path(download["id"])) is None
         for entry in (json.loads(attached.text)["attachment"], download):
             assert store.owned_path(entry["id"]).read_bytes() == b"image"
             assert (await host_call(tools, "attachment_to_computer", {"id": entry["id"]})).ok

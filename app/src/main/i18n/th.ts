@@ -1254,6 +1254,8 @@ export const th = {
   "chat.copy": "คัดลอก",
   "chat.copyImage": "คัดลอกรูปภาพ",
   "chat.copyFile": "คัดลอกไฟล์",
+  "chat.saveFileAs": "บันทึกเป็น…",
+  "chat.showInExplorer": "แสดงใน File Explorer",
   "setup.copy": "คัดลอก",
   "history.005": "<div class=\"hdetail\"{p0}><h4>ข้อความถอดเสียงดิบ</h4><div class=\"raw\">{p1}</div></div>",
   "history.006": "<div class=\"page-head\"><h1>ประวัติ</h1></div>",

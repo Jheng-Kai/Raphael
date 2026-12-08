@@ -3206,7 +3206,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === 'picture-message-menu') {
     const items = [...document.querySelectorAll('#app-popover [data-pick]')].filter(visible).map(item => `${item.dataset.pick}:${item.textContent.trim()}`);
-    require(items.join() === 'reply:回覆,copy:複製圖片', `the picture's menu offers Reply and 複製圖片 (${items})`);
+    require(items.join() === 'save-attachment:另存新檔…,reply:回覆,copy:複製圖片', `the picture's menu offers 另存新檔…, Reply and 複製圖片 (${items})`);
     require(visible(document.querySelector('#app-popover .menu-reactions')), "its reactions lead the menu, as a reply's do");
     return { check: name, items };
   }

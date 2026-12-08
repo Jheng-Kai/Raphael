@@ -1254,6 +1254,8 @@ export const de = {
   "chat.copy": "Kopieren",
   "chat.copyImage": "Bild kopieren",
   "chat.copyFile": "Datei kopieren",
+  "chat.saveFileAs": "Speichern unter…",
+  "chat.showInExplorer": "Im Explorer anzeigen",
   "setup.copy": "Kopieren",
   "history.005": "<div class=\"hdetail\"{p0}><h4>Rohtranskript</h4><div class=\"raw\">{p1}</div></div>",
   "history.006": "<div class=\"page-head\"><h1>Verlauf</h1></div>",
