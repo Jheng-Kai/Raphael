@@ -15,7 +15,8 @@
 //! `accept_injected_input(true)` (only tests that drive the tap with posted events do).
 //!
 //! Third change: the physical Escape and every other physical key or button press are reported
-//! to the cancel gesture (`note_escape`, `note_cancel_interruption`), as the Windows hook does.
+//! to the cancel gesture (`note_escape`, `note_cancel_interruption`), as the Windows hook does. An
+//! Escape key-down that is no auto-repeat is a new press, also when the release before it was lost.
 //!
 //! Fourth change: Space may go down before the modifier of its chord. When a modifier goes down
 //! while Space is held, went down at most `SPACE_FIRST_WITHIN_MS` ago and reached the app, and a
@@ -289,7 +290,10 @@ unsafe extern "C-unwind" fn event_tap_callback(
                     as u16;
             let down = event_type == CGEventType::KeyDown;
             if keycode == ESCAPE {
-                crate::observation::note_escape(down);
+                let repeat =
+                    CGEvent::integer_value_field(Some(cg_event), CGEventField(FIELD_AUTOREPEAT))
+                        != 0;
+                crate::observation::note_escape(down, Some(repeat));
             } else if down {
                 crate::observation::note_cancel_interruption();
             }

@@ -153,8 +153,8 @@ notifications are the settings page's 通知 switch. Off keeps completion and re
 conversation: no overlay caption, notice or moved approval card, no app reminder toast, and no OS
 toast. Unread and sidebar status still update. That includes a question said with a conversation's
 composer microphone, whose answer stays in the conversation with the window behind (its switch is read
-like a typed question's). Desktop quick-ask (the global key) is silent too: no greeting, thinking line,
-answer or approval card on the overlay, and the answer waits in its conversation.
+like a typed question's). Desktop quick-ask (the global key) is not covered: it is greeted and answered on
+the overlay whatever the switch.
 Raphael and other members default to off. Selected scenes: details-notify and member-settings-notify.
 Unit coverage checks the delivery gates. Native delivery and WebView2 recovery need Windows acceptance.
 

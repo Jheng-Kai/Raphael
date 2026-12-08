@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 static CANCEL_INPUTS: std::sync::Mutex<std::collections::VecDeque<bool>> =
     std::sync::Mutex::new(std::collections::VecDeque::new());
-static ESCAPE_DOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static ESCAPE: std::sync::Mutex<EscapeKey> = std::sync::Mutex::new(EscapeKey::new());
 type EventWake = std::sync::Arc<dyn Fn() + Send + Sync>;
 static EVENT_WAKE: std::sync::Mutex<Option<EventWake>> = std::sync::Mutex::new(None);
 
@@ -40,9 +40,37 @@ fn cancel_input(reset: bool) {
 pub(crate) fn note_cancel_interruption() {
     cancel_input(true);
 }
-pub(crate) fn note_escape(down: bool) {
-    if !ESCAPE_DOWN.swap(down, Ordering::Relaxed) && down {
+pub(crate) fn note_escape(down: bool, repeat: Option<bool>) {
+    let pressed = ESCAPE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .press(down, repeat, monotonic_ms());
+    if pressed {
         cancel_input(false);
+    }
+}
+
+pub(crate) const ESCAPE_REPEAT_GAP_MS: u64 = 1500;
+
+pub(crate) struct EscapeKey {
+    held_at: Option<u64>,
+}
+
+impl EscapeKey {
+    pub(crate) const fn new() -> Self {
+        Self { held_at: None }
+    }
+
+    pub(crate) fn press(&mut self, down: bool, repeat: Option<bool>, now_ms: u64) -> bool {
+        if !down {
+            self.held_at = None;
+            return false;
+        }
+        let held = self.held_at.replace(now_ms);
+        match repeat {
+            Some(repeat) => !repeat,
+            None => held.is_none_or(|at| now_ms.saturating_sub(at) > ESCAPE_REPEAT_GAP_MS),
+        }
     }
 }
 
@@ -434,6 +462,46 @@ pub(crate) fn ascii_capture_allowed(ime: ImeAnswer) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_escape_held_down_is_one_press_and_every_new_press_counts() {
+        let mut escape = EscapeKey::new();
+        assert!(escape.press(true, Some(false), 0));
+        assert!(!escape.press(true, Some(true), 500));
+        assert!(!escape.press(true, Some(true), 530));
+        assert!(!escape.press(false, None, 560));
+        assert!(escape.press(true, Some(false), 600));
+        assert!(!escape.press(false, None, 650));
+
+        let mut escape = EscapeKey::new();
+        assert!(escape.press(true, None, 0));
+        assert!(!escape.press(true, None, 1000));
+        assert!(!escape.press(true, None, 1033));
+        assert!(!escape.press(false, None, 1100));
+        assert!(escape.press(true, None, 1150));
+    }
+
+    #[test]
+    fn an_escape_whose_release_was_lost_still_lets_the_next_press_cancel() {
+        let mut escape = EscapeKey::new();
+        assert!(escape.press(true, Some(false), 0));
+        assert!(escape.press(true, Some(false), 100));
+        assert!(escape.press(true, Some(false), 5000));
+
+        let mut escape = EscapeKey::new();
+        assert!(escape.press(true, None, 0));
+        assert!(escape.press(true, None, ESCAPE_REPEAT_GAP_MS + 1));
+        assert!(!escape.press(true, None, ESCAPE_REPEAT_GAP_MS + 34));
+    }
+
+    #[test]
+    fn an_auto_repeat_whose_first_press_was_lost_is_no_press() {
+        let mut escape = EscapeKey::new();
+        assert!(!escape.press(true, Some(true), 0));
+        assert!(!escape.press(true, Some(true), 33));
+        assert!(!escape.press(false, None, 60));
+        assert!(escape.press(true, Some(false), 90));
+    }
 
     #[test]
     fn terminal_chords_paste_and_ime_request_text_without_guessing_characters() {
