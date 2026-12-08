@@ -44,7 +44,7 @@
 
 成員可以使用它自己的桌面，只有在你允許時才會啟動。你可以看著它操作，在需要登入時接手，再把控制交還給它。
 
-<img src=".github/readme/computer.webp" alt="接手成員的電腦來登入">
+<img src=".github/readme/computer.webp" alt="成員的電腦畫面，直接顯示在對話裡">
 
 ### 到處都能聽寫
 
@@ -56,7 +56,7 @@
 
 用 ChatGPT 登入、使用 OpenRouter 金鑰，或讓成員用你的 Claude Code、Codex 或 Antigravity 訂閱。成員不會自己換成別的模型。
 
-<img src=".github/readme/models.webp" alt="新增供應商：訂閱帳號和 API 金鑰">
+<img src=".github/readme/models.webp" alt="在對話裡選擇供應商：訂閱帳號和 API 金鑰">
 
 ### 例行任務與訊息平台
 

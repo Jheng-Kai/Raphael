@@ -44,7 +44,7 @@ Put members in a room. Each one reads the conversation and decides whether to sp
 
 A member can use its own desktop, which starts only when you allow it. You can watch it, take over at a sign-in, and hand it back.
 
-<img src=".github/readme/computer.webp" alt="A member's computer, taken over for a sign-in">
+<img src=".github/readme/computer.webp" alt="A member's computer, live in the conversation">
 
 ### Dictation anywhere
 
@@ -56,7 +56,7 @@ Press a key, speak, and clean text appears where your cursor is. Filler words ar
 
 Sign in with ChatGPT, use an OpenRouter key, or run members on your Claude Code, Codex or Antigravity subscription. A member never switches to another model on its own.
 
-<img src=".github/readme/models.webp" alt="Adding a provider: subscriptions and API keys">
+<img src=".github/readme/models.webp" alt="Choosing a provider in a conversation: subscriptions and an API key">
 
 ### Routines and messaging
 
