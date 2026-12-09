@@ -8,8 +8,9 @@
 
 English &nbsp;·&nbsp; [繁體中文](README.zh-TW.md) &nbsp;·&nbsp; [简体中文](README.zh-CN.md)
 
-Every member has its own role, its own model, its own memory and, when you allow it, its own computer.
-Talk to them as you would in a chat app. Watch them work. Decide what matters.
+Each member has its own role, model and memory, and a computer of its own when you allow it.
+You talk to them in a chat, watch them work, and decide what they may do.
+Conversations, memory and settings are stored in local files that you can read and edit.
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%C2%B7%2011-0078D4?logo=windows&logoColor=white)
 ![macOS](https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20silicon-111111?logo=apple&logoColor=white)
@@ -32,14 +33,6 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 
 </div>
 
-## Why Raphael
-
-- **Your own models.** Members run on the Claude Code, Codex or Antigravity CLI you already use, on a ChatGPT
-  sign-in or on an OpenRouter key. A member never switches to another model on its own.
-- **On your computer.** Conversations, memory and settings live in local files you can read and edit.
-- **Members act, you decide.** A member works on a desktop of its own, or on this computer when you allow it,
-  and asks you first as often as you choose.
-
 ## Features
 
 <table>
@@ -48,7 +41,7 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 
 ### 🤝 Members that work
 
-Give each member a role, a model and its own memory. Members take on tasks, hand work to each other and report back, and they keep going for hours while you do something else.
+Give each member a role, a model and a memory of its own. Members take on tasks, hand work to each other and report back, and keep going for hours while you do something else.
 
 <img src=".github/readme/members.webp" alt="A member's conversation beside its panel" width="100%">
 
@@ -57,7 +50,7 @@ Give each member a role, a model and its own memory. Members take on tasks, hand
 
 ### 💬 Group chats
 
-Put members in a room. Each one reads the conversation and decides whether to speak.
+Put members in a room. Each one reads the conversation and decides for itself whether to reply.
 
 <img src=".github/readme/group-chats.webp" alt="Two members replying in a group chat" width="100%">
 
@@ -68,16 +61,16 @@ Put members in a room. Each one reads the conversation and decides whether to sp
 
 ### 🖥️ Computers of their own
 
-A member can use its own desktop, which starts only when you allow it. You can watch it, take over at a sign-in, and hand it back.
+A member can work on a desktop of its own, which starts only when you allow it, and you can also let it work on this computer. Watch it live, take over for a sign-in, and hand control back.
 
 <img src=".github/readme/computer.webp" alt="A member's computer, live in the conversation" width="100%">
 
 </td>
 <td width="50%" valign="top">
 
-### 🧠 Your models
+### 🧠 Bring your own models
 
-Sign in with ChatGPT, use an OpenRouter key, or run members on your Claude Code, Codex or Antigravity subscription. A member never switches to another model on its own.
+Sign in with ChatGPT, add an OpenRouter key, or run members on your Claude Code, Codex or Antigravity subscription. Each member answers with the model you chose for it, never a substitute.
 
 <img src=".github/readme/models.webp" alt="Choosing a provider in a conversation: subscriptions and an API key" width="100%">
 
@@ -88,7 +81,7 @@ Sign in with ChatGPT, use an OpenRouter key, or run members on your Claude Code,
 
 ### 🎙️ Dictation anywhere
 
-Press a key, speak, and clean text appears where your cursor is. Filler words are dropped, and your names and terms keep their spelling.
+Press a key and speak, and clean text appears at your cursor. Filler words are dropped, and your names and terms keep their spelling.
 
 <img src=".github/readme/dictation.webp" alt="The dictation overview with its shortcuts" width="100%">
 
@@ -97,7 +90,7 @@ Press a key, speak, and clean text appears where your cursor is. Filler words ar
 
 ### ⏰ Routines and messaging
 
-Members run tasks on a schedule or when something happens, and you can reach them from Telegram, Slack and Discord.
+Members run tasks on a schedule or when something happens. Reach them from Telegram, Slack and Discord.
 
 <img src=".github/readme/routines.webp" alt="A week of routines in the calendar" width="100%">
 
@@ -105,17 +98,17 @@ Members run tasks on a schedule or when something happens, and you can reach the
 </tr>
 </table>
 
-### 🙋 You choose how often they ask
+### 🙋 You decide when a member asks
 
-**Manual** asks you before every change. **Auto** does ordinary things and asks you when there is a risk. **Plan** shows
-you a plan first and acts once you agree. **Allow all** never stops to ask, except for the safety rules you set to
+**Manual** asks before every change. **Auto** goes ahead with routine work and asks when something is risky. **Plan**
+shows a plan first and acts once you agree. **Allow all** never stops to ask, except for the safety rules you set to
 “Ask me first”.
 
 ## Install
 
 ### Windows
 
-Download `Raphael-<version>-windows-x64-setup.exe` from the [latest release](https://github.com/Jheng-Kai/Raphael/releases/latest) and run it. It installs per user and needs no administrator rights.
+Download `Raphael-<version>-windows-x64-setup.exe` from the [latest release](https://github.com/Jheng-Kai/Raphael/releases/latest) and run it. It installs for the current user and needs no administrator rights.
 
 - Windows 10 or 11, x64.
 - At least one model: a ChatGPT account, an [OpenRouter](https://openrouter.ai) key, or a signed-in Claude Code, Codex or Antigravity CLI.
@@ -128,10 +121,10 @@ The installer is not code-signed, so Windows SmartScreen may warn about an unkno
 Download `Raphael-<version>-macos-arm64.dmg` from the [latest release](https://github.com/Jheng-Kai/Raphael/releases/latest), open it and drag Raphael to Applications.
 
 - macOS 13 or later, Apple silicon.
-- On first use macOS asks for the **Microphone** (dictation), **Accessibility** (the dictation keys and pasting into other apps) and, when a member operates your desktop, **Input Monitoring**. Raphael keeps working without them; the features that need one start as soon as you allow it in System Settings › Privacy & Security.
+- On first use macOS asks for **Microphone** (dictation) and **Accessibility** (the dictation key, and pasting into other apps) access, and for **Input Monitoring** when a member operates your desktop. Raphael works without them, and a feature starts as soon as you allow its permission in System Settings › Privacy & Security.
 - The dictation key is **Right Option** (Right Alt on Windows): hold or tap it, as you choose in Settings.
-- A release built without an Apple Developer ID is not notarized: the first time, open it from System Settings › Privacy & Security › Open Anyway.
-- While Raphael records, it pauses Music, Spotify, TV and VLC. macOS 15.4 and later do not let apps pause other players (a video in a browser keeps playing).
+- Releases built without an Apple Developer ID are not notarized. The first time, open Raphael from System Settings › Privacy & Security › Open Anyway.
+- While Raphael records, it pauses Music, Spotify, TV and VLC. macOS 15.4 and later do not let apps pause other players, so a video in a browser keeps playing.
 
 ## Build from source
 
@@ -152,7 +145,7 @@ To build the macOS app and disk image on a Mac, as the release workflow does:
 
 ```sh
 cd Raphael/core
-uv python install 3.12.14   # with uv 0.12.11, as CI: the notices pin that Python build's libraries
+uv python install 3.12.14   # with uv 0.12.11, as in CI, so the notices match this Python build's libraries
 uv sync --locked --group packaging
 uv run --locked --no-sync python packaging/build.py
 uv run --locked --no-sync python packaging/smoke.py --core dist/raphael-core/raphael-core
@@ -163,10 +156,10 @@ CI=true APPLE_SIGNING_IDENTITY=- node scripts/tauri.mjs build --config src-tauri
   --bundles app,dmg --ci -- --locked
 ```
 
-The app and the `.dmg` are in `app/src-tauri/target/release/bundle/`. `CI=true` skips the Finder
-window layout of the disk image, which needs Automation access to Finder. A build signed ad hoc
-(`-`) is a new app to macOS each time: grant Accessibility again after a rebuild (remove the old
-entry first if the keys do not respond).
+The app and the `.dmg` are in `app/src-tauri/target/release/bundle/`. `CI=true` skips laying out the disk
+image's Finder window, which needs Automation access to Finder. macOS treats every ad hoc–signed build (`-`)
+as a new app, so grant Accessibility again after each rebuild, and remove the old entry first if the keys do not
+respond.
 
 Development builds keep their data in `Raphael Dev` folders, apart from an installed release. Set `RAPHAEL_DATA_DIR` to use another folder.
 
@@ -180,11 +173,11 @@ npm run verify -- --rust   # plus the Rust shell
 
 ### Windows and macOS releases
 
-The manually dispatched release workflow builds and verifies the Windows installer and
-Apple silicon disk image, with dependency notices and checksums. It starts only when a CI
-run has passed every layer on the same commit (run CI manually on that commit when no pull
-request did, or when its run skipped a layer), so the test suites run once, in CI. Publishing requires the explicit
-`publish` input and a main-branch or tag build.
+The release workflow is started by hand. It builds and verifies the Windows installer and the Apple silicon disk
+image, with dependency notices and checksums. It starts only when a CI run has passed every layer on the same
+commit, so the test suites run once, in CI. When no pull request did that for the commit, or its run skipped a
+layer, run CI by hand on the commit first. Publishing requires the explicit `publish` input and a build of `main`
+or a tag.
 
 With both updater keys, the builders sign the Windows installer and Mac `.app.tar.gz`
 with the release version. The Mac job verifies the archive against the public key and

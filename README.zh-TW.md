@@ -4,11 +4,12 @@
 
 # Raphael
 
-**你的 Windows 電腦或 Mac 上的 AI 成員團隊，以及在每個應用程式都能用的聽寫。**
+**在 Windows 電腦或 Mac 上替你做事的 AI 成員團隊，還有任何應用程式都能用的聽寫。**
 
 [English](README.md) &nbsp;·&nbsp; 繁體中文 &nbsp;·&nbsp; [简体中文](README.zh-CN.md)
 
-每位成員都有自己的角色、自己的模型、自己的記憶；你允許的話，還有自己的電腦。像在聊天軟體裡一樣跟它們說話。看著它們工作。重要的事由你決定。
+每位成員有自己的角色、模型和記憶，你允許時還有自己的電腦。你在對話裡交代工作、看著它們做事，並決定它們可以做什麼。
+對話、記憶和設定都以檔案形式存放在你的電腦上，可以直接閱讀和編輯。
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%C2%B7%2011-0078D4?logo=windows&logoColor=white)
 ![macOS](https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20%E6%99%B6%E7%89%87-111111?logo=apple&logoColor=white)
@@ -31,12 +32,6 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 
 </div>
 
-## 為什麼是 Raphael
-
-- **用你自己的模型。** 成員用你已經在用的 Claude Code、Codex 或 Antigravity CLI，或是 ChatGPT 登入、OpenRouter 金鑰。成員不會自己換成別的模型。
-- **在你的電腦上。** 對話、記憶和設定都存在本機的檔案裡，你可以直接閱讀和編輯。
-- **成員動手，你來決定。** 成員在它自己的桌面上工作，你允許時也能用這台電腦；多常先問你，由你選。
-
 ## 功能
 
 <table>
@@ -45,7 +40,7 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 
 ### 🤝 會做事的成員
 
-給每位成員一個角色、一個模型和它自己的記憶。成員會接下任務、把工作交給彼此、做完再回報；你去忙別的事的時候，它們可以連續工作好幾個小時。
+給每位成員一個角色、一個模型和自己的記憶。成員會接下任務、把工作交給彼此、做完回報；你去忙別的事時，它們也能連續工作好幾個小時。
 
 <img src=".github/readme/members.webp" alt="成員的對話和它的面板" width="100%">
 
@@ -54,7 +49,7 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 
 ### 💬 群組對話
 
-把成員放進同一個群組。每位成員都會讀對話，自己決定要不要開口。
+把成員放進同一個群組。每位成員都會讀整段對話，自己決定要不要回覆。
 
 <img src=".github/readme/group-chats.webp" alt="兩位成員在群組裡回覆" width="100%">
 
@@ -63,9 +58,9 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 <tr>
 <td width="50%" valign="top">
 
-### 🖥️ 自己的電腦
+### 🖥️ 成員自己的電腦
 
-成員可以使用它自己的桌面，只有在你允許時才會啟動。你可以看著它操作，在需要登入時接手，再把控制交還給它。
+成員可以在自己的桌面上工作，桌面只有在你允許時才會啟動，你也可以讓它在這台電腦上工作。你能即時看著它操作，需要登入時由你接手，做完再把控制交還給它。
 
 <img src=".github/readme/computer.webp" alt="成員的電腦畫面，直接顯示在對話裡" width="100%">
 
@@ -74,7 +69,7 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 
 ### 🧠 用你自己的模型
 
-用 ChatGPT 登入、使用 OpenRouter 金鑰，或讓成員用你的 Claude Code、Codex 或 Antigravity 訂閱。成員不會自己換成別的模型。
+用 ChatGPT 登入、加入 OpenRouter 金鑰，或讓成員用你的 Claude Code、Codex 或 Antigravity 訂閱。每位成員只用你為它選的模型，不會自行改用別的。
 
 <img src=".github/readme/models.webp" alt="在對話裡選擇供應商：訂閱帳號和 API 金鑰" width="100%">
 
@@ -83,9 +78,9 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 <tr>
 <td width="50%" valign="top">
 
-### 🎙️ 到處都能聽寫
+### 🎙️ 隨處聽寫
 
-按下按鍵、開口說話，整理好的文字就出現在游標所在的位置。贅字會去掉，你的人名和用語維持原本的寫法。
+按下按鍵、開口說話，整理好的文字就出現在游標的位置。贅字會被去掉，你的人名和用語照原樣保留。
 
 <img src=".github/readme/dictation.webp" alt="聽寫總覽和快捷鍵" width="100%">
 
@@ -94,7 +89,7 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 
 ### ⏰ 例行任務與訊息平台
 
-成員會按排程或在事情發生時執行任務，你也能從 Telegram、Slack 和 Discord 找到它們。
+成員可以按排程或在事情發生時執行任務。你也可以從 Telegram、Slack 和 Discord 傳訊息給它們。
 
 <img src=".github/readme/routines.webp" alt="行事曆裡一週的例行任務" width="100%">
 
@@ -102,15 +97,15 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 </tr>
 </table>
 
-### 🙋 多常先問你，由你選
+### 🙋 由你決定何時先問
 
-**手動**：每次變更前都會先問你。**自動**：一般操作直接做，有風險時才問你。**計畫**：動手前先給你看計畫，同意後才做。**全部允許**：除了安全規則設為「先問我」的事，不會停下來問你。
+**手動**：每次變更前都先問你。**自動**：例行的事直接做，有風險時才問你。**計畫**：動手前先給你看計畫，你同意後才做。**全部允許**：不會停下來問你，除非是你設為「先問我」的安全規則。
 
 ## 安裝
 
 ### Windows
 
-從[最新版本](https://github.com/Jheng-Kai/Raphael/releases/latest)下載 `Raphael-<version>-windows-x64-setup.exe` 並執行。它只安裝給目前的使用者，不需要系統管理員權限。
+從[最新版本](https://github.com/Jheng-Kai/Raphael/releases/latest)下載 `Raphael-<version>-windows-x64-setup.exe` 並執行。它只為目前的使用者安裝，不需要系統管理員權限。
 
 - Windows 10 或 11，x64。
 - 至少一個模型：ChatGPT 帳號、[OpenRouter](https://openrouter.ai) 金鑰，或已登入的 Claude Code、Codex 或 Antigravity CLI。
@@ -123,14 +118,14 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 從[最新版本](https://github.com/Jheng-Kai/Raphael/releases/latest)下載 `Raphael-<version>-macos-arm64.dmg`，打開後把 Raphael 拖進「應用程式」。
 
 - macOS 13 或更新版本，Apple 晶片。
-- 第一次使用時，macOS 會詢問**麥克風**（聽寫）和**輔助使用**（聽寫按鍵，以及貼到其他應用程式）的權限；成員操作你的桌面時，還會詢問**輸入監控**。沒有這些權限，Raphael 一樣能用；需要權限的功能，在你到「系統設定 › 隱私權與安全性」允許之後就會開始運作。
-- 聽寫按鍵是**右 Option**（Windows 上是右 Alt）：按住或點一下，在設定裡選擇。
-- 沒有 Apple Developer ID 的版本沒有經過公證：第一次請從「系統設定 › 隱私權與安全性 › 強制打開」開啟。
-- Raphael 錄音時會暫停「音樂」、Spotify、TV 和 VLC。macOS 15.4 與之後的版本不允許應用程式暫停其他播放器（瀏覽器裡的影片會繼續播放）。
+- 第一次使用時，macOS 會詢問**麥克風**（聽寫）和**輔助使用**（聽寫按鍵，以及貼到其他應用程式）的權限；成員操作你的桌面時，還會詢問**輸入監控**。不允許的話，Raphael 其他功能照常運作；到「系統設定 › 隱私權與安全性」允許後，需要該權限的功能就會啟用。
+- 聽寫按鍵是**右 Option**（Windows 上是右 Alt），按住或點一下都行，可在設定裡選擇。
+- 沒有 Apple Developer ID 的版本未經公證，第一次請從「系統設定 › 隱私權與安全性 › 強制打開」開啟。
+- Raphael 錄音時會暫停「音樂」、Spotify、TV 和 VLC。macOS 15.4 與之後的版本不允許應用程式暫停其他播放器，所以瀏覽器裡的影片會繼續播放。
 
 ## 從原始碼建置
 
-需求：[Node.js](https://nodejs.org) 22.12 以上、[Rust](https://rustup.rs) 1.98、[uv](https://docs.astral.sh/uv/)，以及 MSVC C++ 建置工具（Windows）或 Xcode 與其命令列工具（macOS）。
+需要：[Node.js](https://nodejs.org) 22.12 以上、[Rust](https://rustup.rs) 1.98、[uv](https://docs.astral.sh/uv/)，以及 MSVC C++ 建置工具（Windows）或 Xcode 與其命令列工具（macOS）。
 
 ```powershell
 git clone https://github.com/Jheng-Kai/Raphael.git
@@ -163,7 +158,7 @@ core            核心（Python）          成員、記憶、語音、工具
 
 ## 聲明
 
-Raphael 是獨立的同人專案，與啟發其名稱或外觀的任何作品的作者或權利人沒有關聯，也沒有獲得他們的認可或贊助，並且不含任何官方素材。所有名稱與角色皆屬於各自的權利人。
+Raphael 是獨立的同人專案，與任何啟發其名稱或外觀之作品的作者或權利人無關，未經他們認可或贊助，也不含任何官方素材。所有名稱與角色皆屬於各自的權利人。
 
 ## 授權
 
