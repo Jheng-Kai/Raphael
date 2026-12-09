@@ -688,6 +688,8 @@ export function createRoomsSection(active: () => boolean = () => true): HTMLElem
     if (!slot) return;
     if (slot.innerHTML !== html) patchHTML(slot, html);
     slot.onclick = onRoomClick;
+    const section = slot.closest(".mb-sec"), count = section?.querySelector(".mb-gcount");
+    if (count) count.textContent = String(section!.querySelectorAll(".mb-gclip > .mb-item, [data-hidden-rooms] > *").length);
   }
   const load = async (fromEvent=false, readRooms=true): Promise<void> => {
     clearTimeout(timer); timer = undefined;

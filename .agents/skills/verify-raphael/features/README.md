@@ -321,18 +321,19 @@ apply.
 
 ## Sidebar redesign
 
-One sidebar (348px, R-SIDE-01) has no brand. Search and plus stand side by side at the top as two
+One sidebar (280px, R-SIDE-01) has no brand. Search and plus stand side by side at the top as two
 36px soft round buttons; search opens a card in the middle of the dimmed window, across and down (R-MENU-04), with the
 field, every member as face, name and last line, message results once words are typed, and 新增角色
 at its foot (Enter opens the first row). The edge drags the list down to an 88px rail of faces (hover
-names a face; the plus moves above the owner, with no search on the rail), which is also what the list is under 860px. The chief, without a star, is the first ordinary row; any pinned member leaves the
+names a face; the plus moves above the owner, with no search on the rail), which is also what the list is under 900px. The chief, without a star, is the first ordinary row; any pinned member leaves the
 rows for a larger centered face above its name at the top, over one continuous list of member rows and unframed group face grids (up to four faces).
-Only owner-created folders have headings; their chevrons appear on hover. Times
+Each folder heading shows how many members it holds (the hidden section how many it hides), and the
+count gives way to the chevron on hover; once the owner has a folder, members in none get the ungrouped heading. Times
 appear on hover, and current-page selection remains unique. The footer is a list without a
 separator: one row, the owner's face (the account menu, [Navigation](navigation.md)) and the Connections pill. Native `owner-face`
 proves a window that loaded before the core still hears it and shows the saved photo.
 Groups are the owner's own: there is no everyone entry, and an empty former team room is not listed.
-Below 860px the same list is the 88px rail of faces. Team route/canvas are removed. Settings > Connections owns apps;
+Below 900px the same list is the 88px rail of faces. Team route/canvas are removed. Settings > Connections owns apps;
 the account menu's 行事曆 owns calendar navigation. Owner avatar upload reuses the
 existing picker/crop component and presets; footer and owner messages share identity. Every picture taken from this PC
 is placed before it is kept (R-UI-191): Raphael's face, the owner's photo and a custom server's icon go through the
@@ -536,8 +537,8 @@ empty/sparse/full data, including at 720px. This composition uses page-level
 summary containers instead of the generic short-card cap. Short inbox rows remain
 reading-capped; checks reject unequal blocks, overflow and a narrow/reordered lead.
 The 896px thread measure is 28 existing 32px spaces, adding room for conversation
-content while prose keeps 20 spaces. The fixed 348px sidebar holds chief, folders
-and group chats; below 860px the same list is an 88px rail of faces. Settings retains its 1000px modal and uses one
+content while prose keeps 20 spaces. The fixed 280px sidebar holds chief, folders
+and group chats; below 900px the same list is an 88px rail of faces. Settings retains its 1000px modal and uses one
 640px content measure for every pane header, toolbar, row and grid. Charts and
 heatmaps contain several data columns inside their capped containers.
 
@@ -545,13 +546,13 @@ A conversation's column starts and ends where its composer does (measured before
 messages at 20 px and the composer at 32 at 720, and 29 against 43 at 1120). The column is a box: the thread's
 (`.ra-col` in `.ra-scroll`), the search field over it (`.ra-find`) and the members' conversation laid over it
 (`.peer-thread` in `.peer-scroll`) each take the composer's sides, `--pa-dock-x`. The members' conversation keeps the
-conversation's own sides (`.mb-chat`'s, 16 px under 860 px), and a group's side thread holds its composer at the sides
+conversation's own sides (`.mb-chat`'s, 16 px under 900 px), and a group's side thread holds its composer at the sides
 of its messages and header (24 px). Inside the column the owner's messages end at its right edge and a reply begins at its
 left edge. In a group's side thread the faces stand inside that column, the owner's at its right and the member's at its
 left with its words beside it; in the group itself they hang in the gutter outside it, so its words, its
 cards and the owner's bubble begin and end where the composer does (the judge read the face's 32 px slot as
 the messages starting inside the composer, page-room-draft and owner-card-room-page). The group's scroll holds the pane's
-own side padding for this (`--room-pad`), and its faces are 24 px, 20 px under 860 px, so they fit the gutter. A reply's
+own side padding for this (`--room-pad`), and its faces are 24 px, 20 px under 900 px, so they fit the gutter. A reply's
 words run as wide as the column, so a reply that wraps ends at the composer's right edge (its actions stand beside the
 words, inside the message's box), and a date stands across both edges. Only the owner's bubble keeps a 60 ch measure. `checkRendered("thread-edges")` runs on every main-entry scene
 beside `content-width` and measures exactly this within 1 px: each column box, the owner's last mark and the leftmost
@@ -613,11 +614,11 @@ The judge runs locally, never in CI. Its request count is bounded by `max_reques
 
 ## Designed window size acceptance
 
-The designed default is 1280x800 with the 720x480 minimum; every launch opens at it,
+The designed default is 1040x760 with the 512x520 minimum; every launch opens at it,
 centred, and window-state restores nothing. The unspecified look viewport reads the main-window size
 from tauri.conf.json. Plain --width entries still use a 900px height. Candidate
 comparison covers every main page at 1180x780, 1280x800, 1280x840 and 1366x860 in
-both themes. 1280x800 leaves 64 logical pixels for a taskbar on a 1536x864 desktop;
+both themes. 1040x760 leaves room for a taskbar on a 1280x800 desktop; 1280x800 leaves 64 logical pixels on a 1536x864 desktop;
 840/860 heights leave only 24/4px. Long Settings catalogs intentionally scroll.
 
 ```powershell
