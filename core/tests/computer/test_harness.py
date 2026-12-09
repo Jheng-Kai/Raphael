@@ -10,32 +10,36 @@ def quick(operating, **params):
                                         "conversation_id": operating.service.conversations.main(0), **params})
 
 
-async def test_cli_computer_tool_uses_auxiliary_api_model_and_keeps_approval_flow(operating, client, shell, conn, tmp_path):
+PRESS_SEVEN_CALLS = [("computer_apps", {}), ("computer_look", {"window": 7}),
+                     ("computer_act", {"window": 7, "element": 3, "action": "click", "final": False})]
+
+
+async def test_a_cli_quick_brain_drives_the_owner_desktop_itself_and_the_app_question_resumes_it(operating, client, shell, conn, tmp_path):
     from members.test_cli_brains import fake_mcp
     from raphael_core.brain.settings import SettingsStore
 
-    settings = SettingsStore(conn)
-    settings.set("quick_model", "cli:claude")
-    settings.set("assistant_model", "anthropic/claude-haiku-5.5")
-    fake_mcp(operating, tmp_path, [("use_tool", {"name": "computer", "arguments": {"request": "Press seven in Calculator"}})])
-    client.chats = list(PRESS_SEVEN)
+    SettingsStore(conn).set("quick_model", "cli:claude")
+    fake_mcp(operating, tmp_path, PRESS_SEVEN_CALLS)
     asked = await quick(operating, session_id="cli-computer", text="Press seven")
-    assert asked["status"] == "confirm"
+    assert asked["status"] == "confirm" and "Calculator" in asked["confirm"]["text"] and "always" in asked["confirm"]
     done = await operating.confirm(asked["confirm"]["id"])
-    assert done["text"] == "Finished."
-    assert client.chat_calls and all(call["model"] == "anthropic/claude-haiku-5.5" for call in client.chat_calls)
-    assert any(operation == "act" for operation, _ in shell.requests)
+    assert done["status"] == "done" and done["text"] == "Finished."
+    assert not client.chat_calls
+    assert [operation for operation, _ in shell.requests if operation in ("apps", "look", "act")] == ["apps", "look", "act", "look"]
+    run = operating.service._computer.active
+    await asyncio.wait_for(run.task, 5)
+    assert run.final.status == "done"
+    [turn] = await operating.turns()
+    assert turn["status"] == "done"
+    assert [s["tool"] for s in turn["steps"] if s["kind"] == "computer"] == ["apps", "look", "click", "look"]
 
 
-async def test_stopping_a_desktop_question_in_a_cli_turn_ends_the_cli_loop(operating, client, shell, conn, tmp_path):
+async def test_stopping_a_desktop_question_in_a_cli_turn_ends_the_run_and_the_cli_loop(operating, client, shell, conn, tmp_path):
     from members.test_cli_brains import fake_mcp
     from raphael_core.brain.settings import SettingsStore
 
-    settings = SettingsStore(conn)
-    settings.set("quick_model", "cli:claude")
-    settings.set("assistant_model", "anthropic/claude-haiku-5.5")
-    fake_mcp(operating, tmp_path, [("use_tool", {"name": "computer", "arguments": {"request": "Press seven in Calculator"}})])
-    client.chats = list(PRESS_SEVEN)
+    SettingsStore(conn).set("quick_model", "cli:claude")
+    fake_mcp(operating, tmp_path, PRESS_SEVEN_CALLS)
     asked = await quick(operating, session_id="cli-computer", text="Press seven")
     assert asked["status"] == "confirm"
     [loop] = [loop for loop in operating.service._cli_loops if loop.task is not None and not loop.task.done()]
@@ -48,6 +52,30 @@ async def test_stopping_a_desktop_question_in_a_cli_turn_ends_the_cli_loop(opera
     [turn] = await operating.turns()
     assert turn["status"] == "denied"
     assert not any(op == "act" for op, args in shell.requests)
+
+
+def test_the_desktop_tools_reach_a_cli_brain_only_in_a_quick_question():
+    from raphael_core.background.snapshot import take_snapshot
+
+    offered = take_snapshot(None, interactive=True, owner_screen=True, desktop=True).refs
+    assert {"computer_apps", "computer_open", "computer_look", "computer_act", "computer_hand_over"} <= set(offered)
+    assert "computer_apps" not in take_snapshot(None, interactive=True, owner_screen=False, desktop=True).refs
+    assert "computer_apps" not in take_snapshot(None, interactive=True, owner_screen=True).refs
+
+
+async def test_a_cli_quick_brain_is_not_offered_the_computer_tool_and_no_other_model_drives_it(operating, client, shell, conn, tmp_path):
+    from members.test_cli_brains import fake_mcp
+    from raphael_core.brain.settings import SettingsStore
+
+    SettingsStore(conn).set("quick_model", "cli:claude")
+    fake_mcp(operating, tmp_path, [("use_tool", {"name": "computer", "arguments": {"request": "Press seven in Calculator"}})],
+             allowed=False)
+    client.chats = list(PRESS_SEVEN)
+    done = await quick(operating, session_id="cli-computer", text="Press seven")
+    assert done["status"] == "done" and done["text"] == "Finished."
+    assert not client.chat_calls and shell.requests == []
+    [turn] = await operating.turns()
+    assert turn["status"] == "done"
 
 
 async def test_desktop_permission_resumes_the_same_harness_turn(operating, client, shell):

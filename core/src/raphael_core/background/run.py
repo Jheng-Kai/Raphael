@@ -129,12 +129,7 @@ async def summary_reply(client: ModelProvider, model: str, *, system: str, user:
                      ms=_ms(began), prompt=text_parts(system, user))
         return reply
 
-    try:
-        return await ask(memory, memory.model_for(model) if memory is not client else model)
-    except OpenRouterError:
-        if memory is client or memory.model_for(model) == client.model_for(model):
-            raise
-    return await ask(client, client.model_for(model))
+    return await ask(memory, memory.model_for(model) if memory is not client else model)
 
 
 REPEAT_REFUSED_AT = 2

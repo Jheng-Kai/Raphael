@@ -4,6 +4,8 @@ import type { Messages } from "./zh-TW";
 
 export const th = {
   "settings.nextMessagePrediction": "แนะนำข้อความถัดไป",
+  "settings.memoryBackground": "จัดระเบียบความจำเบื้องหลัง",
+  "settings.memoryBackgroundHelp": "เมื่อบทสนทนาเงียบลง สมาชิกจะทบทวนด้วยโมเดลของตัวเองและอัปเดตความจำและทักษะ",
   "speech.output": "เสียงพูด",
   "speech.about": "อ่านคำตอบออกเสียง",
   "speech.voiceId": "รหัสโมเดลเสียง",
@@ -213,8 +215,8 @@ export const th = {
   "services.why.readTavily": "Tavily ดึงสาระสำคัญของหน้า ต้องใช้คีย์",
   "services.why.pdfBuiltin": "อ่าน PDF ข้อความบนคอมพิวเตอร์นี้ฟรี หน้าสแกนจะส่งให้โมเดลอ่านภาพ",
   "services.why.pdfOpenrouter": "การรู้จำข้อความของ OpenRouter อ่านไฟล์สแกนได้ดี คิดค่าบริการต่อหน้า",
-  "services.why.visionSame": "โมเดลตอบจะอ่านภาพ หากอ่านไม่ได้จะใช้โมเดลภาพเริ่มต้น",
-  "services.why.visionModel": "เลือกโมเดลอื่นเพื่ออ่านภาพ เช่น โมเดลที่ถูกกว่าหรือแม่นยำกว่า",
+  "services.why.visionSame": "โมเดลของสมาชิกอ่านภาพเอง หากอ่านไม่ได้ โมเดลตอบจะอ่านแทน หรือเลือกโมเดลอื่นที่นี่",
+  "services.why.visionModel": "โมเดลนี้อ่านภาพเฉพาะให้สมาชิกที่โมเดลของตัวเองอ่านไม่ได้",
   "update.auto": "ตรวจหาการอัปเดตในเบื้องหลัง",
   "update.autoHelp": "ตรวจหาและดาวน์โหลดในเบื้องหลัง กดอัปเดตเพื่อติดตั้ง",
   "update.currentVersion": "เวอร์ชันปัจจุบัน {p0}",

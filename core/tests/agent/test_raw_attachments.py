@@ -60,7 +60,7 @@ async def test_an_api_brain_receives_the_html_with_its_style_and_script(setup, c
     assert_raw(client.chat_calls[0]["messages"][1]["content"])
 
 
-async def test_member_attachment_tool_retries_on_the_members_saved_model(setup, client):
+async def test_member_attachment_tool_reads_on_the_members_saved_model(setup, client):
     from agent.test_narration import chat
     from agent.test_service import found
     from raphael_core.brain.catalog import CatalogEntry, IMAGE_INPUT, LLM, ModelPrice
@@ -74,7 +74,7 @@ async def test_member_attachment_tool_retries_on_the_members_saved_model(setup, 
     rig.service._tools.services = ServiceHub(rig.conn, client, memory_keys(), models=lambda: [entry])
     rig.settings.set("vision_model", "@helper:vision")
     chosen = team.members.store.create_member(name="Reviewer", role="Review images", model=model)
-    client.texts = [OpenRouterError(429, "rate_limit", "Fixture"), found("A dog on a blue rug.")]
+    client.texts = [found("A dog on a blue rug.")]
     client.chats = [chat("", ("read_attachment", {"index": 1})), live_said("A dog on a blue rug.")]
     image = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
     result = await rig.call("agent.ask", {"session_id": "image", "member_id": chosen.id, "source": "app",
@@ -82,7 +82,7 @@ async def test_member_attachment_tool_retries_on_the_members_saved_model(setup, 
                                         "attachments": [{"name": "dog.png", "mime": "image/png",
                                                          "data": base64.b64encode(image).decode()}]})
     assert result["text"] == "A dog on a blue rug."
-    assert [call["model"] for call in client.text_calls] == ["@helper:vision", model]
+    assert [call["model"] for call in client.text_calls] == [model]
     assert [call["model"] for call in client.chat_calls] == [model, model]
     assert "A dog on a blue rug." in str(client.chat_calls[-1]["messages"])
 

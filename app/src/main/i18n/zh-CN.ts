@@ -4,6 +4,8 @@ import type { Messages } from "./zh-TW";
 
 export const zhCN = {
   "settings.nextMessagePrediction": "建议下一条消息",
+  "settings.memoryBackground": "在后台整理记忆",
+  "settings.memoryBackgroundHelp": "对话告一段落后，成员用自己的模型回顾对话，更新记忆和技能。",
   "speech.output": "语音输出",
   "speech.about": "朗读回复",
   "speech.voiceId": "声音模型 ID",
@@ -213,8 +215,8 @@ export const zhCN = {
   "services.why.readTavily": "用 Tavily 截取网页的重点；需要密钥。",
   "services.why.pdfBuiltin": "在这台电脑读文字体的 PDF，免费；扫描的页面交给看图片的模型。",
   "services.why.pdfOpenrouter": "交给 OpenRouter 的文字辨识，扫描档也读得清楚；依页数计费。",
-  "services.why.visionSame": "用回答模型看图片；它看不了图时，改用预设的看图模型。",
-  "services.why.visionModel": "另外指定一个看图片的模型，例如更便宜或更准的那个。",
+  "services.why.visionSame": "成员的模型看得懂图就自己看；看不懂的，由回答模型看，或在这里另选一个模型。",
+  "services.why.visionModel": "成员自己的模型看不懂图时，才由这个模型看。",
   "update.auto": "后台检查更新",
   "update.autoHelp": "在后台检查并下载，点击更新后才会安装。",
   "update.currentVersion": "目前版本 {p0}",

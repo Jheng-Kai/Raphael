@@ -632,12 +632,11 @@ async def test_a_task_hands_out_only_so_many_pieces(make_rig,monkeypatch):
 
 
 @pytest.mark.parametrize('chosen',['@chatgpt:gpt-6-luna?effort=high','@my-service:big-model'])
-async def test_work_goes_to_the_brain_the_owner_chose_and_not_to_the_auxiliary_model(make_rig,chosen):
+async def test_work_goes_to_the_brain_the_owner_chose(make_rig,chosen):
     rig=make_rig()
     rig.client.api_providers=lambda:{'openrouter','my-service'}
     settings=SettingsStore(rig.conn)
     settings.set('agent_model',chosen)
-    settings.set('assistant_model','openai/gpt-6-luna')
     target,source=setup(rig,model=chosen,room=False)
     rig.client.replies.append(report('Done '+'with the report. '*20))
     receipt=rig.service.handoff(RAPHAEL,args(target,stage_id='work',request='Write it',done_when='A written report.'),

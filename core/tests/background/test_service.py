@@ -29,9 +29,8 @@ async def look_twice_then_report(rig):
 
 
 @pytest.mark.parametrize("model", ["@local:text", "@chatgpt:gpt-6.1-terra?effort=high", "@mine:big"])
-async def test_a_background_task_stays_on_the_model_chosen_and_never_on_the_auxiliary_one(make_rig, model):
+async def test_a_background_task_stays_on_the_model_chosen(make_rig, model):
     rig = make_rig()
-    SettingsStore(rig.conn).set("assistant_model", "anthropic/claude-haiku-5.5")
     rig.client.replies = [report("Finished.")]
     rig.submit(model=model)
     await rig.wait_for_reports()

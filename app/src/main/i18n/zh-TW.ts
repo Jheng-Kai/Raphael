@@ -6,6 +6,8 @@ import { reviewZh } from "./review-catalogs";
 import { missingZh } from "./missing-catalogs";
 export const zhTW = {
   "settings.nextMessagePrediction": "建議下一則訊息",
+  "settings.memoryBackground": "在背景整理記憶",
+  "settings.memoryBackgroundHelp": "對話告一段落後，成員用自己的模型回顧對話，更新記憶和技能。",
   "speech.output": "語音輸出",
   "speech.about": "朗讀回覆",
   "speech.voiceId": "聲音模型 ID",
@@ -188,8 +190,8 @@ export const zhTW = {
   "services.why.readTavily": "用 Tavily 擷取網頁的重點；需要金鑰。",
   "services.why.pdfBuiltin": "在這台電腦讀文字型的 PDF，免費；掃描的頁面交給看圖片的模型。",
   "services.why.pdfOpenrouter": "交給 OpenRouter 的文字辨識，掃描檔也讀得清楚；依頁數計費。",
-  "services.why.visionSame": "用回答模型看圖片；它看不了圖時，改用預設的看圖模型。",
-  "services.why.visionModel": "另外指定一個看圖片的模型，例如更便宜或更準的那個。",
+  "services.why.visionSame": "成員的模型看得懂圖就自己看；看不懂的，由回答模型看，或在這裡另選一個模型。",
+  "services.why.visionModel": "成員自己的模型看不懂圖時，才由這個模型看。",
   "update.auto": "背景檢查更新",
   "update.autoHelp": "在背景檢查並下載，按下更新才會安裝。",
   "update.currentVersion": "目前版本 {p0}",

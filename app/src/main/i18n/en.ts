@@ -8,6 +8,8 @@ import type { Messages } from './zh-TW';
 
 export const en = {
   "settings.nextMessagePrediction": "Suggest the next message",
+  "settings.memoryBackground": "Review memory in the background",
+  "settings.memoryBackgroundHelp": "After a conversation winds down, members look back over it with their own model and update their memory and skills.",
   "speech.output": "Speech output",
   "speech.about": "Read replies aloud",
   "speech.voiceId": "Voice model ID",
@@ -190,8 +192,8 @@ export const en = {
   "services.why.readTavily": "Tavily extracts the main points of a page; needs a key.",
   "services.why.pdfBuiltin": "Reads text PDFs on this computer, free; scanned pages go to the model that reads images.",
   "services.why.pdfOpenrouter": "OpenRouter's text recognition reads even scanned files well; billed per page.",
-  "services.why.visionSame": "The answer model reads the images; when it cannot, a default image model does.",
-  "services.why.visionModel": "Choose another model to read images, for example a cheaper or more accurate one.",
+  "services.why.visionSame": "A member's own model reads its images; for one that cannot, the answer model reads them, or choose another here.",
+  "services.why.visionModel": "This model reads images only for a member whose own model cannot.",
   "update.auto": "Check for updates in the background",
   "update.autoHelp": "Checks and downloads in the background. Press Update to install.",
   "update.currentVersion": "Current version {p0}",

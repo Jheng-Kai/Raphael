@@ -10,15 +10,16 @@ import httpx
 
 from ..agent.ledger import Ledger
 from ..brain.catalog import FILE_INPUT, IMAGE_INPUT, LLM, VIDEO_INPUT, CatalogEntry, find
+from ..brain.clis import CLI
 from ..brain.providers.base import ModelProvider
-from ..brain.settings import DEFAULTS, SettingsStore, api_model, hosted_providers
+from ..brain.settings import DEFAULTS, SettingsStore
 from ..protocol import INTERNAL_ERROR, INVALID_PARAMS, RpcError, invalid_params
 from ..router import Router
 from . import pdf, web
 from . import backends
 from .attachments import Attachment
 from .file_reader import read_file, Transcribe
-from .common import HELPER_FAILURES, ServiceError
+from .common import ServiceError
 from .fetch import PageFetcher, Resolver, system_resolver
 from .links import LinkPreviews, THUMBNAIL_BYTES
 from .keys import KEYED_SERVICES, KeyRefused, ServiceKeys
@@ -86,7 +87,6 @@ class ServiceHub:
         self._transcribe = transcribe
         self._speech_output = speech_output
         self._openrouter_ready = openrouter_ready or (lambda: False)
-        self._provider = client
         self._settings = SettingsStore(conn)
         self._keys = keys
         self._models = models
@@ -178,9 +178,7 @@ class ServiceHub:
     def vision_model(self) -> tuple[str, bool | None]:
         chosen = self._text("vision_model")
         answer = self._text("agent_model")
-        model = chosen or answer
-        if not chosen and (not answer or answer.startswith("cli:")):
-            model = api_model(self._settings, api_providers=hosted_providers(self._provider))
+        model = chosen or ("" if answer.startswith("cli:") else answer)
         return model, self._sees(model)
 
     def _text(self, key: str) -> str:
@@ -236,13 +234,12 @@ class ServiceHub:
         start: float | None = None, end: float | None = None, model: str = "", language: str = "en",
     ) -> tuple[str, dict]:
         if is_video(attachment):
-            return await self._read_video(attachment, question, ledger, start, end, language)
+            return await self._read_video(attachment, question, ledger, start, end, language, model)
         if attachment.is_pdf:
             service = self.pdf_service()
             sees = self.enabled("vision")
             api = bool(model and not model.startswith("cli:"))
             file_model = model if api and self._reads(model, FILE_INPUT) is True else ""
-            image_model = model if api and sees and self._sees(model) is True else ""
             found = await pdf.read_pdf(
                 attachment,
                 service=service,
@@ -250,40 +247,52 @@ class ServiceHub:
                 question=question,
                 ledger=ledger,
                 file_model=file_model,
-                image_model=image_model,
+                image_model=self._reader(model) if sees else "",
                 scan_images=sees,
+                pictures=model.startswith("cli:"),
             )
             return "pdf", found
         if attachment.is_image:
             return "image", await self.look([attachment], question, ledger, model=model)
         return await read_file(attachment, self._attachment_transcriber(), language=language)
 
+    def _reader(self, model: str) -> str:
+        return model if model and not model.startswith("cli:") and self._sees(model) is not False else ""
+
     async def _read_video(
-        self, video: Attachment, question: str, ledger: Ledger, start: float | None, end: float | None, language: str
+        self, video: Attachment, question: str, ledger: Ledger, start: float | None, end: float | None, language: str,
+        model: str = "",
     ) -> tuple[str, dict]:
         heard = asyncio.create_task(read_file(video, self._attachment_transcriber(), start=start, end=end, language=language))
         try:
-            found = await self._watch_video(video, question, ledger, start, end)
+            found = await self._watch_video(video, question, ledger, start, end, model)
             _, said = await heard
         finally:
             heard.cancel()
         return "video", {**said, **found}
 
     async def _watch_video(
-        self, video: Attachment, question: str, ledger: Ledger, start: float | None, end: float | None
+        self, video: Attachment, question: str, ledger: Ledger, start: float | None, end: float | None, model: str
     ) -> dict:
-        if not self.enabled("vision"):
+        cli = model.startswith("cli:")
+        if cli and start is None and end is None and CLI[model.split(":")[1]].images:
+            return {"visual": "The video's frames are already in the owner's message.", "visual_source": "message"}
+        if not cli and not self.enabled("vision"):
             return {"visual_limitation": "Reading images is turned off, so the video's pictures were not read."}
-        model, _ = self.vision.model()
+        reader = self._reader(model)
         shown: dict = {}
         try:
-            if start is None and end is None and self.reads_video(model) and (url := native_url(video)) is not None:
-                seen = await self.vision.watch_raw(url, question, ledger)
+            if (not cli and start is None and end is None and self.reads_video(reader or self.vision.model()[0])
+                    and (url := native_url(video)) is not None):
+                seen = await self.vision.watch_raw(url, question, ledger, model=reader)
                 return {"visual": seen["text"], "visual_source": "video"}
             sampled = await asyncio.to_thread(extract_frames, video, start=start, end=end)
             shown = {"duration": round(sampled.duration, 1), "range": {"start": sampled.start, "end": sampled.end},
                      "frame_times": [clock(frame.at) for frame in sampled.frames]}
-            seen = await self.vision.watch(sampled.frames, [frame.label for frame in sampled.frames], question, ledger)
+            if cli:
+                return {**shown, "visual_source": "frames", "pictures": [(frame.label, frame) for frame in sampled.frames]}
+            seen = await self.vision.watch(sampled.frames, [frame.label for frame in sampled.frames], question, ledger,
+                                           model=reader)
         except FileNotFoundError:
             return {"visual_limitation": "The ffmpeg decoding component is missing, so frames could not be taken from the video."}
         except VideoError as error:
@@ -330,13 +339,7 @@ class ServiceHub:
             raise ServiceError("bad_response", service="xai") from None
 
     async def look(self, images: Sequence[Attachment], question: str, ledger: Ledger, *, model: str = "") -> dict:
-        try:
-            return await self.vision.look(images, question, ledger)
-        except ServiceError as error:
-            if (error.kind not in HELPER_FAILURES or not model or model.startswith("cli:")
-                    or self._sees(model) is not True):
-                raise
-        return await self.vision.look(images, question, ledger, model=model)
+        return await self.vision.look(images, question, ledger, model=self._reader(model))
 
     def _options(self, options: Sequence[Option]) -> list[dict[str, Any]]:
         views = []

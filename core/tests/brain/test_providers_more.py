@@ -375,7 +375,7 @@ def test_large_credentials_use_the_real_store_on_the_in_memory_keyring(memory_ke
     assert not memory_keyring.credentials
 
 @pytest.mark.parametrize("purpose", PURPOSES)
-async def test_each_purpose_calls_only_the_model_chosen_for_it(purpose):
+async def test_each_purpose_calls_only_the_model_it_was_given(purpose):
     conn, vault, seen = connect(":memory:"), {}, []
     def handler(request):
         if request.method == "GET":
@@ -386,13 +386,11 @@ async def test_each_purpose_calls_only_the_model_chosen_for_it(purpose):
         registry = ProviderRegistry(conn, OpenRouterClient(lambda: None, http=http), MemoryKeyStore(),
             credential=lambda pid: vault.setdefault(pid, MemoryKeyStore()), http=http)
         pid = (await registry.add({"kind": "openai", "key": "secret"}))["provider"]["id"]
-        if purpose in ("router", "pdf", "memory"):
-            SettingsStore(conn).set(purpose + "_model", f"@{pid}:override")
         client = ProviderRouter(registry, registry.openrouter).for_purpose(purpose)
         assert client.available(f"@{pid}:primary")
         with pytest.raises(OpenRouterError):
             await client.chat_text(model=f"@{pid}:primary", system="s", user="u", timeout_s=1, max_tokens=10)
-        assert seen == ["override" if purpose in ("router", "pdf", "memory") else "primary"]
+        assert seen == ["primary"]
         await registry.aclose()
     conn.close()
 
@@ -484,28 +482,6 @@ async def test_a_fallback_list_handed_to_a_call_never_reaches_openrouter():
         await registry.aclose()
     conn.close()
 
-async def test_router_purpose_configuration_bypasses_jev_with_its_chosen_model():
-    from raphael_core.agent.routing import Router
-    from raphael_core.agent.ledger import Ledger
-    from raphael_core.brain.spend import SpendTracker
-    conn, vault, seen = connect(":memory:"), {}, []
-    def handler(request):
-        if request.method == "GET":
-            return httpx.Response(200, json={"data": []})
-        seen.append(request)
-        assert request.url.host == "api.groq.com" and request.url.path.endswith("/chat/completions")
-        answer = {"route": "chat", "command": "none", "needs_weather": False, "needs_search": False, "needs_time": False, "target": ""}
-        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(answer)}}]})
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        registry = ProviderRegistry(conn, OpenRouterClient(lambda: None, http=http), MemoryKeyStore(),
-            credential=lambda pid: vault.setdefault(pid, MemoryKeyStore()), http=http)
-        pid = (await registry.add({"kind": "groq", "key": "secret"}))["provider"]["id"]
-        SettingsStore(conn).set("router_model", f"@{pid}:chosen")
-        router = Router(ProviderRouter(registry, registry.openrouter))
-        decision = await router.classify("hello", "openai/gpt-6-luna", Ledger(SpendTracker(conn)))
-        assert decision.route == "chat" and len(seen) == 1
-        await registry.aclose()
-    conn.close()
 
 
 async def test_stt_rpc_with_no_usable_speech_model_calls_no_other_model():

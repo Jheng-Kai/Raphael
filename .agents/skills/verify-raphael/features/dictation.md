@@ -462,7 +462,7 @@ CARGO_TARGET_DIR apply.
 Global questions use Raphael's persistent quick conversation. Public progress/thinking
 comes from the same stored turn stream as the conversation, newest line only, in the
 existing 14px caption position. No rotating placeholder status is sent. The API fast
-router remains available; CLI quick questions skip auxiliary routing and native session
+router remains available; CLI quick questions skip API routing, drive the owner's desktop with the desktop tools themselves, and skip native session
 resume, consuming only the recent quick context and that conversation's own summary.
 Native acceptance checks stale-session rejection, overlay continuity while Raphael is in front, and hotkey/transcript timing.
 

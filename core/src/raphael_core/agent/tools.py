@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import logging
 import re
@@ -51,6 +52,7 @@ SEARCH_PLUGINS = [{"id": "web"}]
 READ_TIMEOUT_S = 125.0
 BROWSER_MAY_READ = HELPER_FAILURES | {"bad_response", "redirects", "not_found"}
 HELPER_CANNOT = "Tell the owner in one plain sentence that you could not do this."
+SHOWN = "The pictures themselves are attached to this result."
 READ_CAUSES = {
     "auth": "The site or the reading service refused the read (401 or 403), as sites often do to robots: no sign-in of the "
             "owner's is asked for. " + HELPER_CANNOT,
@@ -168,6 +170,10 @@ RESULT_READER = {
         },
     },
 }
+
+
+def picture(image: Attachment) -> dict:
+    return {"type": "image", "data": base64.b64encode(image.data).decode("ascii"), "mimeType": image.mime}
 
 
 def read_result_attachment(attachment_store, arguments):
@@ -434,6 +440,8 @@ class Tools:
             if service == "none":
                 return self._search_page(question, "not_configured")
             return await self._search_with(service, question)
+        if not model:
+            return self._search_page(question, "unsupported", "openrouter")
         try:
             found = await asyncio.wait_for(
                 self._client.chat_text(
@@ -538,6 +546,9 @@ class Tools:
         kind = "pdf" if attachment.is_pdf else "image" if attachment.is_image else "video" if video else "file"
         if (found := read_lines(attachment, number=number, offset=offset, limit=limit)) is not None:
             return ToolResult("read_attachment", True, {"file": number, "kind": "text", **found}, untrusted=True, detail="text")
+        if attachment.is_image and model.startswith("cli:"):
+            return ToolResult("read_attachment", True, {"file": number, "kind": "image", "shown": SHOWN},
+                              untrusted=True, detail="image", blocks=[picture(attachment)])
         if self.services is None:
             return self._failed("read_attachment", "unavailable", kind)
         if (attachment.is_pdf or attachment.is_image) and not self.services.enabled("pdf" if attachment.is_pdf else "vision"):
@@ -547,7 +558,7 @@ class Tools:
             asked["model"] = model
         if language != "en":
             asked["language"] = language
-        timeout = ATTACHMENT_TIMEOUT_S * (2 if model and (attachment.is_image or attachment.is_pdf) else 1)
+        timeout = ATTACHMENT_TIMEOUT_S * (2 if model and attachment.is_pdf else 1)
         try:
             kind, found = await asyncio.wait_for(
                 self.services.read_attachment(attachment, question, ledger, **asked),
@@ -557,12 +568,14 @@ class Tools:
             return self._failed("read_attachment", "timeout", kind)
         except ServiceError as error:
             return self._failed("read_attachment", error.kind, kind)
-        data = {"file": number, "kind": kind, **found}
+        pictures = found.pop("pictures", [])
+        data = {"file": number, "kind": kind, **found, **({"shown": SHOWN} if pictures else {})}
         detail = found.get("limitation_kind", kind)
         if kind == "audio" and detail != kind:
             return ToolResult("read_attachment", False, data, "unavailable", untrusted=True, detail=detail,
                               instruction=f"{HELPER_CANNOT} {found['limitation']}")
-        return ToolResult("read_attachment", True, data, untrusted=True, detail=detail)
+        blocks = [block for label, image in pictures for block in ({"type": "text", "text": label + ":"}, picture(image))]
+        return ToolResult("read_attachment", True, data, untrusted=True, detail=detail, blocks=blocks or None)
 
     async def look(
         self,
@@ -580,7 +593,7 @@ class Tools:
         try:
             seen = await asyncio.wait_for(
                 self.services.look(images, question, ledger, **({"model": model} if model else {})),
-                ATTACHMENT_TIMEOUT_S * (2 if model else 1),
+                ATTACHMENT_TIMEOUT_S,
             )
         except TimeoutError:
             return self._failed("read_attachment", "timeout", "image")

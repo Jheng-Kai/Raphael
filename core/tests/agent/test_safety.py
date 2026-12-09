@@ -454,7 +454,8 @@ def brain_said(**answers):
 
 async def test_without_openrouter_the_owners_own_brain_judges_the_rules(conn, tmp_path, rules, ledger):
     client = FakeOpenRouter()
-    judge, _ = brain_judge(conn, tmp_path, client, openrouter=False, model="@anthropic:claude-test")
+    judge, memory = brain_judge(conn, tmp_path, client, openrouter=False, model="@anthropic:claude-test")
+    memory._settings.set("quick_model", "@anthropic:claude-quick")
     rules.create("寄信給別人", ASK)
     rules.create("刪除檔案", DENY)
     client.replies.append(brain_said(rule_1=True, rule_2=False))

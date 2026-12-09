@@ -318,7 +318,7 @@ was given the original's path on the owner's PC, which the member's own computer
 model whose OpenRouter list takes video is given the video as it is (`video_url`, a `data:` URL, up to 15 MiB, mp4 mpeg mov
 webm; `ServiceHub._watch_video`, `Vision.watch_raw`); every other brain's reading is frames evenly spaced over the video (one
 every ~5 s, 8 to 32, each labelled `Frame at 0:35`, at most 768 px, JPEG; `extract_frames`) read by the vision model
-(`Vision.watch`) beside the transcript. A Claude or Codex member is handed those frames natively with its message
+(`Vision.watch`) beside the transcript: the member's own model when it takes images, the Images row only for one that does not (R-HELPER-01). Any other CLI brain gets the frames themselves from `read_attachment`, as it gets an attached image and a PDF's scanned pages (MCP image blocks, `Tools.read_attachment`), and a Claude or Codex member is handed those frames natively with its message
 (`CliLoop._native_images`, `drivers.py`: a text line with the time before each image); the original stays in the store and
 the prompt names `attachment_to_computer` to take a copy onto its computer, as for any file (R-COMP-FILE-03). `read_attachment` takes `start` and `end`
 (seconds) to look closer at part of a video. Offline evidence: `core/tests/services/test_video.py` (real ffmpeg on a generated
@@ -3948,8 +3948,9 @@ the first two complete turns; retain the latest 20 messages and a 20% token tail
 plus pending/running turns, pending approvals, unreported tasks, unread corrections and the owner's last four turns.
 Oldest-first bounded passes keep a durable partial-turn offset; no unread text is marked
 covered and no source turn is deleted. Summary budget is 20%, bounded to 2K..10K tokens.
-quick_model is the auxiliary summariser; unavailable/failed auxiliary execution logs its
-reason and retains the member brain, with spend purpose=memory.
+The member's own brain and model write the fold, with spend purpose=memory; quick_model
+answers quick questions alone (R-MEM-14). A failed fold call is not repeated on another
+model in the same pass. The fold runs whether or not background memory is on (R-MEM-17).
 
 Migration 73 adds private redacted turn_tool_events, memory_search_documents and
 memory_entry_metadata. Tool outputs are pruned to placeholders during summarising;

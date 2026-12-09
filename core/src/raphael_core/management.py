@@ -185,7 +185,7 @@ ACTIONS = (
           ("first_bot_profile", obj({key: TEXT for key in ("personality", "instructions")}), "Edit Raphael's personality and instructions."),
           ("raphael_draft_first", BOOL, "Set Raphael's mail draft preference."),
           *((key, TEXT, "Choose this model only when the owner explicitly requests it; never recover a failure by changing it.")
-            for key in ("cleanup_model", "stt_cloud_model", "assistant_model", "router_model", "memory_model", "pdf_model", "vision_model")),
+            for key in ("cleanup_model", "stt_cloud_model", "vision_model")),
           *((key, TEXT, "Choose the service used by this capability.")
             for key in ("web_search_service", "web_read_service", "pdf_service", "searxng_url")),
           *((key, BOOL, "Enable or disable this shared work capability.")
@@ -414,6 +414,7 @@ OWNER_ONLY_SETTINGS = {
     **dict.fromkeys(("project_folders", "member_work_folder"),
                    "Where members may write on the owner's computer is the owner's choice, never a member's (R-PC-05)."),
     "memory_max_unused_days": "Automatic forgetting policy is chosen by the owner.",
+    "memory_background": "Whether members review their memory and skills in the background is the owner's choice.",
     "next_message_prediction": "The owner chooses whether the composer requests predictions.",
     "routine_timezone": "The owner's routine time zone preference is never model-editable.",
     "routine_detected_timezone": "Internal detected device time zone, never model-editable.",

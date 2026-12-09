@@ -4,6 +4,8 @@ import type { Messages } from "./zh-TW";
 
 export const ptBR = {
   "settings.nextMessagePrediction": "Sugerir a próxima mensagem",
+  "settings.memoryBackground": "Organizar a memória em segundo plano",
+  "settings.memoryBackgroundHelp": "Quando uma conversa se acalma, os membros a revisam com o próprio modelo e atualizam a memória e as habilidades.",
   "speech.output": "Saída de voz",
   "speech.about": "Ler respostas em voz alta",
   "speech.voiceId": "ID do modelo de voz",
@@ -213,8 +215,8 @@ export const ptBR = {
   "services.why.readTavily": "O Tavily extrai os pontos principais de uma página; requer chave.",
   "services.why.pdfBuiltin": "Lê PDFs de texto gratuitamente neste computador; páginas digitalizadas vão para o modelo de imagens.",
   "services.why.pdfOpenrouter": "O reconhecimento de texto do OpenRouter também lê bem arquivos digitalizados; cobrança por página.",
-  "services.why.visionSame": "O modelo de resposta lê as imagens; se não puder, o modelo de imagens padrão faz isso.",
-  "services.why.visionModel": "Escolha outro modelo para ler imagens, por exemplo um mais barato ou preciso.",
+  "services.why.visionSame": "O modelo de cada membro lê as próprias imagens; se não puder, o modelo de resposta lê, ou escolha outro aqui.",
+  "services.why.visionModel": "Este modelo lê imagens só para um membro cujo modelo não consegue.",
   "update.auto": "Verificar atualizações em segundo plano",
   "update.autoHelp": "Verifica e baixa em segundo plano. Pressione Atualizar para instalar.",
   "update.currentVersion": "Versão atual {p0}",

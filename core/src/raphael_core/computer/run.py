@@ -141,6 +141,11 @@ class Final:
 
 
 @dataclass(frozen=True)
+class Stepped:
+    content: str
+
+
+@dataclass(frozen=True)
 class _Answer:
     approved: bool
     approval: Approval | None = None
@@ -290,8 +295,11 @@ class ComputerRun:
         handback: bool = False,
         member_id: int = 0,
         conversation_id: int | None = None,
+        driven: bool = False,
     ) -> None:
         self.session_id = session_id
+        self.driven = driven
+        self._calls: asyncio.Queue[tuple[str, Any, str, dict[int, int]] | None] = asyncio.Queue()
         self.member_id = member_id
         self.conversation_id = conversation_id
         self.run_id = uuid.uuid4().hex
@@ -322,7 +330,7 @@ class ComputerRun:
         self._open_app = open_app
         self._clock = clock
         self._now_ms = now_ms
-        self._events: asyncio.Queue[Question | Handback | Final] = asyncio.Queue()
+        self._events: asyncio.Queue[Question | Handback | Final | Stepped] = asyncio.Queue()
         self._handback = handback
         self._lease = HumanLease()
         self.unattended = False
@@ -343,8 +351,14 @@ class ComputerRun:
     def start(self) -> None:
         self.task = asyncio.ensure_future(self._main())
 
-    async def next_event(self) -> Question | Handback | Final:
+    async def next_event(self) -> Question | Handback | Final | Stepped:
         return await self._events.get()
+
+    def drive(self, name: str, arguments: Any, receipt: str) -> None:
+        self._calls.put_nowait((name, arguments, receipt, dict(self._generation)))
+
+    def finish(self) -> None:
+        self._calls.put_nowait(None)
 
     @property
     def owner_has_control(self) -> bool:
@@ -393,7 +407,7 @@ class ComputerRun:
         final: Final
         try:
             self._state("begin", words.step_line(self.language, "start"))
-            final = await self._loop()
+            final = await (self._driven() if self.driven else self._loop())
         except _Finished as finished:
             final = finished.final
         except _Stopped as stopped:
@@ -459,6 +473,18 @@ class ComputerRun:
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
             if keeper.used(messages, definitions) >= keeper.trigger:
                 shorten_old_rounds(messages, KEEP_ROUNDS)
+
+    async def _driven(self) -> Final:
+        while True:
+            try:
+                call = await self._until(self._calls.get(), self._remaining_s())
+            except TimeoutError:
+                raise _Stopped("limit_time") from None
+            if call is None:
+                return self._report("")
+            name, arguments, receipt, self._seen = call
+            content, _ = await self._dispatch(name, arguments, False, receipt, None)
+            self._events.put_nowait(Stepped(content))
 
     def _report(self, content: str) -> Final:
         line, rest = fit_text(content or "", self.language)

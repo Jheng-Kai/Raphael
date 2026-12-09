@@ -425,10 +425,9 @@ async def test_rpc_detection_is_registered_without_exposing_process_details(setu
     assert str(tmp_path) not in json.dumps(result)
 
 
-async def test_raphaels_quick_cli_answer_skips_auxiliary_api_routing(setup, tmp_path, client):
+async def test_raphaels_quick_cli_answer_skips_api_routing(setup, tmp_path, client):
     rig, _ = setup
     rig.settings.set("quick_model", "cli:claude")
-    rig.settings.set("assistant_model", "anthropic/claude-haiku-5.5")
     fake_brain(rig, tmp_path, '''import json, sys
 json.loads(sys.stdin.readline())
 print(json.dumps({"type":"result","subtype":"success","result":"Answer from subscription."}),flush=True)
@@ -689,16 +688,12 @@ async def test_a_private_cli_that_goes_silent_after_reading_is_asked_again(setup
     assert launches.read_text() == "xx" and result["text"] == "Asked again, and finished."
 
 
-async def test_cli_web_search_uses_auxiliary_api_model(setup, tmp_path, client):
-    from agent.test_service import found
-
+async def test_a_cli_web_search_on_openrouter_reads_the_results_page_and_calls_no_other_model(setup, tmp_path, client):
     rig, team = setup
     teacher = member(team, model="cli:claude")
-    rig.settings.set("assistant_model", "anthropic/claude-haiku-5.5")
-    client.texts.append(found("Search results."))
-    fake_mcp(rig, tmp_path, [("web_search", {"query": "Weather news"})])
+    fake_mcp(rig, tmp_path, [("web_search", {"query": "Weather news"})], allowed=False)
     assert (await typed(rig, "Search weather news", teacher.id))["text"] == "Finished."
-    assert client.text_calls[0]["model"] == "anthropic/claude-haiku-5.5"
+    assert not client.text_calls and not client.chat_calls
 
 
 @pytest.mark.parametrize("approved", [True, False, "always"])

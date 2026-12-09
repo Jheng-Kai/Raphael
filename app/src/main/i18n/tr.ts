@@ -4,6 +4,8 @@ import type { Messages } from "./zh-TW";
 
 export const tr = {
   "settings.nextMessagePrediction": "Sonraki mesajı öner",
+  "settings.memoryBackground": "Belleği arka planda düzenle",
+  "settings.memoryBackgroundHelp": "Bir sohbet durulduğunda üyeler onu kendi modelleriyle gözden geçirir, belleklerini ve becerilerini günceller.",
   "speech.output": "Ses çıkışı",
   "speech.about": "Yanıtları sesli oku",
   "speech.voiceId": "Ses modeli kimliği",
@@ -213,8 +215,8 @@ export const tr = {
   "services.why.readTavily": "Tavily sayfanın ana noktalarını çıkarır; anahtar gerekir.",
   "services.why.pdfBuiltin": "Metin PDF’lerini bu bilgisayarda ücretsiz okur; taranmış sayfalar görsel modeline gönderilir.",
   "services.why.pdfOpenrouter": "OpenRouter metin tanıma taramaları da iyi okur; sayfa başına ücretlendirilir.",
-  "services.why.visionSame": "Görselleri yanıt modeli okur; okuyamazsa varsayılan görsel modeli kullanılır.",
-  "services.why.visionModel": "Görselleri okumak için daha ucuz veya daha doğru başka bir model seçin.",
+  "services.why.visionSame": "Her üyenin modeli kendi görsellerini okur; okuyamazsa yanıt modeli okur ya da buradan başka bir model seçin.",
+  "services.why.visionModel": "Bu model görselleri yalnızca kendi modeli okuyamayan bir üye için okur.",
   "update.auto": "Güncellemeleri arka planda kontrol et",
   "update.autoHelp": "Arka planda kontrol eder ve indirir. Kurmak için Güncelle'ye basın.",
   "update.currentVersion": "Geçerli sürüm {p0}",
