@@ -16,7 +16,7 @@ import { connectedApps, toolOn, toolsAfterToggle, type ToolChoices } from "./mem
 import { skillOriginLabel } from "./skill-source";
 import { slimeColorOf } from "./slime";
 import type { AppContext, LibraryRef, Member, MemberCommand, MemberPatch, MemberSkill, MembersList, WireAttachment } from "./types";
-import { type IconName, actionRow, btn, closeMenu, esc, ico, iconBtn, backButton as roundBackButton, iconButton, openMenuOnArrow, openPopover, patchHTML, tg, toaster } from "./ui";
+import { type IconName, actionRow, btn, closeMenu, esc, ico, iconBtn, backButton as roundBackButton, headerCloseButton, iconButton, openMenuOnArrow, openPopover, patchHTML, tg, toaster } from "./ui";
 
 function memberTint(member: Member): string {
   return member.id === RAPHAEL_ID ? "var(--raphael-color)" : slimeColorOf({ id: member.id, avatar: memberSlime(member) });
@@ -78,9 +78,10 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   el.tabIndex = -1;
   el.dataset.memberSettings = "";
   el.innerHTML =
-    `<div class="ms-bar">${roundBackButton(t("chooser.back"), ' data-ms="back" data-k="ms-back"', "ms-back")}</div>` +
+    `<div class="ms-bar">${roundBackButton(t("chooser.back"), ' data-ms="back" data-k="ms-back"', "ms-back")}${headerCloseButton(t("common.close"), ' data-ms="close" data-k="ms-close"', "ms-close")}</div>` +
     `<div class="ms-scroll"><div class="ms-cover"></div><div class="ms-body"><div class="ms-id"></div><div class="ms-main"></div></div></div>`;
   const backButton = el.querySelector<HTMLElement>('[data-ms="back"]')!;
+  const closeButton = el.querySelector<HTMLElement>('[data-ms="close"]')!;
   const scroll = el.querySelector<HTMLElement>(".ms-scroll")!;
   const cover = el.querySelector<HTMLElement>(".ms-cover")!;
   const idSlot = el.querySelector<HTMLElement>(".ms-id")!;
@@ -372,6 +373,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     el.dataset.view = view.kind;
     el.setAttribute("aria-label", t("computer.settings"));
     backButton.title = t("chooser.back"); backButton.setAttribute("aria-label", backButton.title);
+    closeButton.title = t("common.close"); closeButton.setAttribute("aria-label", closeButton.title);
     el.style.setProperty("--ms-tint", memberTint(member));
     cover.dataset.pattern = coverPattern(member);
     patchHTML(cover, coverHTML(member));
@@ -546,7 +548,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     if (!act || (act as HTMLButtonElement).disabled) return;
     const member = host.member();
     switch (act.dataset.ms) {
-      case "back": goBack(); break;
+      case "back": case "close": goBack(); break;
       case "avatar": openMemberAvatarMenu(act, member, host.update); break;
       case "edit": {
         const field = act.dataset.field as Field;

@@ -4159,7 +4159,7 @@ export function checkRendered(name, context = {}) {
     require(pill.matches(':hover'),'the pointer is on the pill');
     const style=getComputedStyle(pill),value=key=>style.getPropertyValue(key).trim();
     const spread=parseFloat(value('--marks-spread')),lift=parseFloat(value('--marks-lift')),scale=parseFloat(value('--marks-scale')),turn=parseFloat(value('--marks-turn'));
-    require(spread===3&&lift===1.5&&scale===1.1&&turn===8&&value('--marks-time-in')==='180ms'&&value('--marks-ease-in')==='ease-out'&&value('--marks-time-out')==='280ms'&&value('--marks-ease-out')==='ease-in-out','the hover\'s values are named custom properties on the pill (3px, 1.5px, 1.1, 8deg, 180ms ease-out in, 280ms ease-in-out out)');
+    require(spread===3&&lift===1&&scale===1&&turn===8&&value('--marks-time-in')==='300ms'&&value('--marks-time-out')==='300ms'&&value('--marks-ease-in').startsWith('linear(')&&value('--marks-ease-out')===value('--marks-ease-in'),'the hover\'s values are named custom properties on the pill (3px, 1px, unscaled, 8deg, 300ms on one spring both ways)');
     const marks=[...pill.querySelectorAll('.sidebar-app-mark:not([hidden])')];
     if(footRail()){require(marks.every(mark=>!visible(mark)),'the rail has no marks to move');return {check:name,rail:true};}
     require(marks.length>=2,'two or more marks show');
@@ -4167,7 +4167,7 @@ export function checkRendered(name, context = {}) {
     marks.forEach((mark,at)=>{
       const place=at-(marks.length-1)/2,shift=place*spread,up=lift*(1-Math.abs(place)),angle=place*turn;
       require(Math.abs(moved[at].x-shift)<0.2&&Math.abs(moved[at].y+up)<0.2&&Math.abs(moved[at].scale-scale)<0.01&&Math.abs(moved[at].turn-angle)<0.3,`mark ${at} moves ${shift}px, lifts ${up}px, turns ${angle}deg and grows to ${scale}: ${JSON.stringify(moved[at])}`);
-      require(getComputedStyle(mark).transitionProperty==='transform'&&getComputedStyle(mark).transitionDuration==='0.18s'&&getComputedStyle(mark).transitionTimingFunction==='ease-out','only the transform moves, in 180ms ease-out');
+      require(getComputedStyle(mark).transitionProperty==='transform'&&getComputedStyle(mark).transitionDuration==='0.3s'&&getComputedStyle(mark).transitionTimingFunction.startsWith('linear('),'only the transform moves, in 300ms on the spring');
     });
     require(marks.length%2===0||Math.abs(moved[(marks.length-1)/2].x)<0.2&&Math.abs(moved[(marks.length-1)/2].turn)<0.3,'the middle mark only lifts');
     const boxes=marks.map(mark=>mark.getBoundingClientRect());
@@ -12093,12 +12093,16 @@ export function checkRendered(name, context = {}) {
     const scroller = pane.querySelector(".ms-scroll"), body = pane.querySelector(".ms-body");
     require(scroller.scrollWidth <= scroller.clientWidth + 1 && pane.scrollWidth <= pane.clientWidth + 1, "nothing overflows sideways");
     require(body.getBoundingClientRect().width <= 20 * 32 + 200 + 1, "the page is a reading page and its column of kinds");
-    const back = pane.querySelector('[data-ms="back"]');
-    require(visible(back) && back.classList.contains("icon") && back.textContent.trim() === "" && back.querySelector("svg.i"), "the way back is an arrow icon with no words");
+    const back = pane.querySelector(view === "main" ? '[data-ms="close"]' : '[data-ms="back"]');
+    require(visible(back) && back.classList.contains("icon") && back.textContent.trim() === "" && back.querySelector("svg.i"), "the way back is an icon with no words");
+    require(!visible(pane.querySelector(view === "main" ? '[data-ms="back"]' : '[data-ms="close"]')), "the page shows one way back");
     const cover = pane.querySelector(".ms-cover"), face = pane.querySelector(".ms-face");
     const arrow = back.getBoundingClientRect(), paneBox = pane.getBoundingClientRect();
     const solid = value => { const parts = value.match(/[\d.]+/g)?.map(Number) ?? []; return /^rgb/.test(value) && parts.length >= 3 && (parts.length === 3 || parts[3] === 1); };
-    require(arrow.left >= paneBox.left + 4 && arrow.left <= paneBox.left + 24 && arrow.top >= paneBox.top && arrow.top <= paneBox.top + 48, `the way back stands at the page's top left (${Math.round(arrow.left - paneBox.left)}, ${Math.round(arrow.top - paneBox.top)})`);
+    if (view === "main") {
+      const end = parseFloat(getComputedStyle(pane.querySelector(".ms-bar")).paddingRight);
+      require(Math.abs(paneBox.right - arrow.right - end) <= 1 && Math.abs(arrow.top - paneBox.top - 12) <= 1, `the page's × stands where the header's last button does (${Math.round(paneBox.right - arrow.right)} from the right, ${Math.round(arrow.top - paneBox.top)} down)`);
+    } else require(arrow.left >= paneBox.left + 4 && arrow.left <= paneBox.left + 24 && arrow.top >= paneBox.top && arrow.top <= paneBox.top + 48, `the way back stands at the page's top left (${Math.round(arrow.left - paneBox.left)}, ${Math.round(arrow.top - paneBox.top)})`);
     require(Math.round(arrow.width) === 36 && Math.round(arrow.height) === 36 && parseFloat(getComputedStyle(back).borderTopLeftRadius) >= 18, `the way back is a round edge button (${Math.round(arrow.width)} x ${Math.round(arrow.height)})`);
     require(solid(getComputedStyle(back).backgroundColor), `the way back has a solid surface (${getComputedStyle(back).backgroundColor})`);
     if (view === "main") {

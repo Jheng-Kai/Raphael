@@ -4,6 +4,8 @@
 
 .ms-bar { position: absolute; z-index: 2; inset: 0 0 auto 0; display: flex; box-sizing: border-box; padding: calc(var(--window-controls-height) + var(--sp-1)) var(--sp-4) var(--sp-1); pointer-events: none; }
 .ms-bar > .btn { pointer-events: auto; }
+.ms-pane[data-view="main"] .ms-bar { align-items: center; justify-content: flex-end; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 var(--sp-4); }
+.ms-pane[data-view="main"] .ms-back, .ms-pane:not([data-view="main"]) .ms-close { display: none; }
 .ms-pane[data-scrolled] .ms-bar { background: var(--content); box-shadow: 0 1px 0 var(--line); }
 
 .ms-scroll { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; }
