@@ -148,6 +148,8 @@ class Vision:
         ledger: Ledger,
         plugins: list[dict] | None = None,
     ) -> dict:
+        if not model:
+            raise ServiceError("not_configured", service="vision")
         try:
             if isinstance(self._client, ProviderRouter) and self._client.purpose == "vision" and not plugins:
                 if not self._client.available(model):

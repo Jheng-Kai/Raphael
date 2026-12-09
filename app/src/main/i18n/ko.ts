@@ -215,7 +215,7 @@ export const ko = {
   "services.why.readTavily": "Tavily가 페이지의 요점을 추출합니다. 키가 필요합니다.",
   "services.why.pdfBuiltin": "이 컴퓨터에서 텍스트 PDF를 무료로 읽습니다. 스캔한 페이지는 이미지 모델로 보냅니다.",
   "services.why.pdfOpenrouter": "OpenRouter의 문자 인식으로 스캔 파일도 잘 읽습니다. 페이지별로 요금이 청구됩니다.",
-  "services.why.visionSame": "답변 모델이 이미지를 읽습니다. 읽을 수 없으면 기본 이미지 모델을 사용합니다.",
+  "services.why.visionSame": "답변 모델이 이미지를 읽습니다. 읽을 수 없으면 여기에서 다른 모델을 선택하세요.",
   "services.why.visionModel": "이미지를 읽을 다른 모델을 선택하세요. 더 저렴하거나 정확한 모델을 고를 수 있습니다.",
   "update.auto": "백그라운드에서 업데이트 확인",
   "update.autoHelp": "백그라운드에서 확인하고 내려받습니다. 업데이트를 눌러 설치하세요.",

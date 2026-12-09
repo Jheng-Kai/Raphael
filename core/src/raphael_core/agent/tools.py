@@ -434,6 +434,8 @@ class Tools:
             if service == "none":
                 return self._search_page(question, "not_configured")
             return await self._search_with(service, question)
+        if not model:
+            return self._search_page(question, "unsupported", "openrouter")
         try:
             found = await asyncio.wait_for(
                 self._client.chat_text(

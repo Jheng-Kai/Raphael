@@ -215,7 +215,7 @@ export const tr = {
   "services.why.readTavily": "Tavily sayfanın ana noktalarını çıkarır; anahtar gerekir.",
   "services.why.pdfBuiltin": "Metin PDF’lerini bu bilgisayarda ücretsiz okur; taranmış sayfalar görsel modeline gönderilir.",
   "services.why.pdfOpenrouter": "OpenRouter metin tanıma taramaları da iyi okur; sayfa başına ücretlendirilir.",
-  "services.why.visionSame": "Görselleri yanıt modeli okur; okuyamazsa varsayılan görsel modeli kullanılır.",
+  "services.why.visionSame": "Görselleri yanıt modeli okur; okuyamazsa buradan başka bir model seçin.",
   "services.why.visionModel": "Görselleri okumak için daha ucuz veya daha doğru başka bir model seçin.",
   "update.auto": "Güncellemeleri arka planda kontrol et",
   "update.autoHelp": "Arka planda kontrol eder ve indirir. Kurmak için Güncelle'ye basın.",

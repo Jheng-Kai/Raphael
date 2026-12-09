@@ -215,7 +215,7 @@ export const fr = {
   "services.why.readTavily": "Tavily extrait les points essentiels d’une page ; clé requise.",
   "services.why.pdfBuiltin": "Lit gratuitement les PDF texte sur cet ordinateur ; les pages numérisées sont envoyées au modèle d’images.",
   "services.why.pdfOpenrouter": "La reconnaissance de texte OpenRouter lit aussi les fichiers numérisés ; facturation à la page.",
-  "services.why.visionSame": "Le modèle de réponse lit les images ; à défaut, le modèle d’images par défaut s’en charge.",
+  "services.why.visionSame": "Le modèle de réponse lit les images ; à défaut, choisissez ici un autre modèle.",
   "services.why.visionModel": "Choisissez un autre modèle pour lire les images, par exemple moins cher ou plus précis.",
   "update.auto": "Rechercher les mises à jour en arrière-plan",
   "update.autoHelp": "Recherche et télécharge en arrière-plan. Appuyez sur Mettre à jour pour installer.",

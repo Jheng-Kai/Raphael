@@ -320,8 +320,9 @@ the reply has no text. Every approved card goes through `_resume_narrated`, whic
 `agent.cancel` ends it and its failure ends the turn through `_failed`; `_resume_computer` keeps the whole resume of a
 desktop yes inside its `try`. `ComputerRun._open` asks `computer_confirm_open` when `gate.mode_asks` says so and hands
 the approval to `AgentService._open_for_run`, which checks it with `check_for`; with no approval it passes the gate's
-`check` as before. `_settle_unheard` cancels a `CliLoop` that was waiting on a stopped desktop question and restarts the
-conversation's drain. `_history_stop` collects the withdrawn queued messages first; the steps after it are best-effort
+`check` as before. A CLI brain is never offered the desktop (`take_snapshot` gets `computer` in `turned_off` when
+`_on_its_service` finds no model the run can call), so no CLI turn waits on a desktop question; `_settle_unheard` still
+cancels a loop that was waiting on a stopped desktop question and restarts the conversation's drain. `_history_stop` collects the withdrawn queued messages first; the steps after it are best-effort
 and logged. `_delete_turn` treats a turn the queue already claimed (inbox state `started`) as running and cancels its
 session, so the drain's `_execute_ask` returns before the model is asked. Offline: `core/tests/agent/test_memory_turns.py`,
 `core/tests/agent/test_plugins.py`, `core/tests/computer/test_run.py`, `core/tests/computer/test_operate.py`,

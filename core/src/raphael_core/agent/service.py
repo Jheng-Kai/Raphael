@@ -2120,7 +2120,7 @@ class AgentService:
                 ask, "operate", "negative", phrase(language, "computer_unavailable"), ledger
             )
         model = self._on_its_service(settings.model)
-        if self._tool_support.supports(model) is False:
+        if not model or self._tool_support.supports(model) is False:
             return self._finish(ask, "operate", "negative", phrase(language, "computer_model"), ledger)
         if self._attachment_store is not None and not ask.turn_id:
             self._record(ask, "operate", "", "", "running", None, ledger)
@@ -2652,6 +2652,7 @@ class AgentService:
                 self._plugins, memory=self._memory is not None, speaker=ask.speaker,
                 team=team_tools_for(self._team, ask.speaker, always=True), max_tier=Tier.T3,
                 interactive=True, owner_management=self._management_chat(ask), owner_screen=self._owner_screen(ask),
+                turned_off=() if self._on_its_service(settings.model) else ("computer",),
                 next_step=(ask.scope == "private" and not ask.quick and not ask.nested and not ask.background_owner
                            and ask.exchange_speakers is None and ask.source in _AT_THIS_COMPUTER),
             )
@@ -2819,7 +2820,7 @@ class AgentService:
                         query = args.get("query")
                         if not isinstance(query, str) or not query.strip():
                             return ToolOutcome(False, "bad_arguments")
-                        search_model = api_model(self._settings, settings.model)
+                        search_model = api_model(settings.model)
                         result = await self._tool(ask, self._tools.web_search(query, search_model, ledger), name)
                         if not result.ok and (url := (result.data or {}).get("search_url")):
                             urls.add(url)
@@ -3486,7 +3487,7 @@ class AgentService:
         if decision.needs_search and uses("web_search"):
             jobs.append(
                 self._tool(
-                    ask, self._tools.web_search(ask.text, api_model(self._settings, settings.model), ledger), "web_search"
+                    ask, self._tools.web_search(ask.text, api_model(settings.model), ledger), "web_search"
                 )
             )
         picking = self._pick_tools(ask, settings, ledger, offer)
@@ -3569,7 +3570,7 @@ class AgentService:
         return list(await asyncio.gather(*jobs)) if jobs else []
 
     def _on_its_service(self, model: str) -> str:
-        return api_model(self._settings, model, api_providers=hosted_providers(self._client))
+        return api_model(model, api_providers=hosted_providers(self._client))
 
     def _step(
         self,

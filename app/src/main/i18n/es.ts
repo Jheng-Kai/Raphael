@@ -215,7 +215,7 @@ export const es = {
   "services.why.readTavily": "Tavily extrae lo esencial de una página; requiere clave.",
   "services.why.pdfBuiltin": "Lee PDF de texto gratis en este ordenador; las páginas escaneadas van al modelo de imágenes.",
   "services.why.pdfOpenrouter": "El reconocimiento de texto de OpenRouter también lee bien los escaneos; se cobra por página.",
-  "services.why.visionSame": "El modelo de respuesta lee las imágenes; si no puede, lo hace el modelo de imágenes predeterminado.",
+  "services.why.visionSame": "El modelo de respuesta lee las imágenes; si no puede, elige aquí otro modelo.",
   "services.why.visionModel": "Elige otro modelo para leer imágenes, por ejemplo uno más barato o preciso.",
   "update.auto": "Buscar actualizaciones en segundo plano",
   "update.autoHelp": "Busca y descarga en segundo plano. Pulsa Actualizar para instalar.",

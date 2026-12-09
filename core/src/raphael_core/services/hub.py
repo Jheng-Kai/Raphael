@@ -11,7 +11,7 @@ import httpx
 from ..agent.ledger import Ledger
 from ..brain.catalog import FILE_INPUT, IMAGE_INPUT, LLM, VIDEO_INPUT, CatalogEntry, find
 from ..brain.providers.base import ModelProvider
-from ..brain.settings import DEFAULTS, SettingsStore, api_model, hosted_providers
+from ..brain.settings import DEFAULTS, SettingsStore
 from ..protocol import INTERNAL_ERROR, INVALID_PARAMS, RpcError, invalid_params
 from ..router import Router
 from . import pdf, web
@@ -86,7 +86,6 @@ class ServiceHub:
         self._transcribe = transcribe
         self._speech_output = speech_output
         self._openrouter_ready = openrouter_ready or (lambda: False)
-        self._provider = client
         self._settings = SettingsStore(conn)
         self._keys = keys
         self._models = models
@@ -178,9 +177,7 @@ class ServiceHub:
     def vision_model(self) -> tuple[str, bool | None]:
         chosen = self._text("vision_model")
         answer = self._text("agent_model")
-        model = chosen or answer
-        if not chosen and (not answer or answer.startswith("cli:")):
-            model = api_model(self._settings, api_providers=hosted_providers(self._provider))
+        model = chosen or ("" if answer.startswith("cli:") else answer)
         return model, self._sees(model)
 
     def _text(self, key: str) -> str:

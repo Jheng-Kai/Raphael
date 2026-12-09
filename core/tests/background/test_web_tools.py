@@ -139,6 +139,7 @@ async def test_a_search_with_the_service_chosen_makes_its_results_readable(web_r
 async def test_the_tasks_own_files_are_read_by_their_number_and_nothing_else(web_rig):
     image = checked("photo.png", "image/png", PNG)
     rig = web_rig([image])
+    rig.settings.set("vision_model", "helper/vision")
     rig.client.search_text = "A photo of a receipt."
     names = [d["function"]["name"] for d in rig.run.snapshot.definitions]
     assert "read_attachment" in names

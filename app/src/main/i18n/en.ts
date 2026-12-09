@@ -192,7 +192,7 @@ export const en = {
   "services.why.readTavily": "Tavily extracts the main points of a page; needs a key.",
   "services.why.pdfBuiltin": "Reads text PDFs on this computer, free; scanned pages go to the model that reads images.",
   "services.why.pdfOpenrouter": "OpenRouter's text recognition reads even scanned files well; billed per page.",
-  "services.why.visionSame": "The answer model reads the images; when it cannot, a default image model does.",
+  "services.why.visionSame": "The answer model reads the images; when it cannot, choose another model here.",
   "services.why.visionModel": "Choose another model to read images, for example a cheaper or more accurate one.",
   "update.auto": "Check for updates in the background",
   "update.autoHelp": "Checks and downloads in the background. Press Update to install.",

@@ -215,7 +215,7 @@ export const vi = {
   "services.why.readTavily": "Tavily trích xuất ý chính của trang; cần khóa.",
   "services.why.pdfBuiltin": "Đọc PDF văn bản miễn phí trên máy này; trang quét được gửi đến mô hình đọc ảnh.",
   "services.why.pdfOpenrouter": "Nhận dạng văn bản của OpenRouter đọc tốt cả tệp quét; tính phí mỗi trang.",
-  "services.why.visionSame": "Mô hình trả lời đọc ảnh; nếu không đọc được, dùng mô hình ảnh mặc định.",
+  "services.why.visionSame": "Mô hình trả lời đọc ảnh; nếu không đọc được, hãy chọn mô hình khác ở đây.",
   "services.why.visionModel": "Chọn mô hình khác để đọc ảnh, chẳng hạn rẻ hơn hoặc chính xác hơn.",
   "update.auto": "Kiểm tra cập nhật trong nền",
   "update.autoHelp": "Kiểm tra và tải xuống trong nền. Nhấn Cập nhật để cài đặt.",

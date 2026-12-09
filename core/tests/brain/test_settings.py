@@ -83,7 +83,6 @@ def test_the_defaults_are_the_documented_ones():
         "agent_model": "",
         "quick_model": "",
         "quick_effort": "low",
-        "assistant_model": "",
         "image_model": "",
         "video_model": "",
         "speech_enabled": True,

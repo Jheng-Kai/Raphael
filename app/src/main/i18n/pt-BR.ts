@@ -215,7 +215,7 @@ export const ptBR = {
   "services.why.readTavily": "O Tavily extrai os pontos principais de uma página; requer chave.",
   "services.why.pdfBuiltin": "Lê PDFs de texto gratuitamente neste computador; páginas digitalizadas vão para o modelo de imagens.",
   "services.why.pdfOpenrouter": "O reconhecimento de texto do OpenRouter também lê bem arquivos digitalizados; cobrança por página.",
-  "services.why.visionSame": "O modelo de resposta lê as imagens; se não puder, o modelo de imagens padrão faz isso.",
+  "services.why.visionSame": "O modelo de resposta lê as imagens; se não puder, escolha outro modelo aqui.",
   "services.why.visionModel": "Escolha outro modelo para ler imagens, por exemplo um mais barato ou preciso.",
   "update.auto": "Verificar atualizações em segundo plano",
   "update.autoHelp": "Verifica e baixa em segundo plano. Pressione Atualizar para instalar.",

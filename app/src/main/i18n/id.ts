@@ -215,7 +215,7 @@ export const id = {
   "services.why.readTavily": "Tavily mengekstrak poin utama halaman; perlu kunci.",
   "services.why.pdfBuiltin": "Membaca PDF teks di komputer ini secara gratis; halaman pindaian dikirim ke model gambar.",
   "services.why.pdfOpenrouter": "Pengenalan teks OpenRouter juga membaca pindaian dengan baik; biaya per halaman.",
-  "services.why.visionSame": "Model jawaban membaca gambar; jika tidak bisa, model gambar bawaan yang melakukannya.",
+  "services.why.visionSame": "Model jawaban membaca gambar; jika tidak bisa, pilih model lain di sini.",
   "services.why.visionModel": "Pilih model lain untuk membaca gambar, misalnya yang lebih murah atau akurat.",
   "update.auto": "Periksa pembaruan di latar belakang",
   "update.autoHelp": "Memeriksa dan mengunduh di latar belakang. Tekan Perbarui untuk memasang.",

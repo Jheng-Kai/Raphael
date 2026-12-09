@@ -73,7 +73,7 @@ async def test_pdf_retry_failure_keeps_locally_readable_pages(conn, ledger):
     kind, result = await hub.read_attachment(document, "Read it", ledger, model=model)
     assert kind == "pdf"
     assert "Text from page one." in result["text"] and "Pages with no text that could be read: 2" in result["text"]
-    assert chat_text.await_count == 2
+    assert [call.kwargs["model"] for call in chat_text.await_args_list] == [model]
 
 
 @pytest.mark.parametrize("provider", ["anthropic", "chatgpt", "bedrock"])

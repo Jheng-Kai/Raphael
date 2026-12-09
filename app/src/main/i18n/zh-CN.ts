@@ -215,7 +215,7 @@ export const zhCN = {
   "services.why.readTavily": "用 Tavily 截取网页的重点；需要密钥。",
   "services.why.pdfBuiltin": "在这台电脑读文字体的 PDF，免费；扫描的页面交给看图片的模型。",
   "services.why.pdfOpenrouter": "交给 OpenRouter 的文字辨识，扫描档也读得清楚；依页数计费。",
-  "services.why.visionSame": "用回答模型看图片；它看不了图时，改用预设的看图模型。",
+  "services.why.visionSame": "用回答模型看图片；它看不了图时，在这里另选一个模型。",
   "services.why.visionModel": "另外指定一个看图片的模型，例如更便宜或更准的那个。",
   "update.auto": "后台检查更新",
   "update.autoHelp": "在后台检查并下载，点击更新后才会安装。",

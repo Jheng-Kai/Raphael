@@ -32,7 +32,6 @@ async def test_cleanup_fallback_does_not_inherit_non_api_brain(setup_registry, b
         pid = (await registry.add({"kind": "ollama"}))["provider"]["id"]
         model = f"@{pid}:local-model"
     SettingsStore(conn).set("agent_model", model)
-    SettingsStore(conn).set("assistant_model", "anthropic/claude-haiku-5.5")
     assert not ProviderRouter(registry, legacy).for_purpose("cleanup").available("")
 
 

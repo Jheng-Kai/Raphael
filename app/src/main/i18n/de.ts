@@ -215,7 +215,7 @@ export const de = {
   "services.why.readTavily": "Tavily extrahiert die Kernaussagen einer Seite; Schlüssel erforderlich.",
   "services.why.pdfBuiltin": "Liest Text-PDFs kostenlos auf diesem Computer; gescannte Seiten gehen an das Bildmodell.",
   "services.why.pdfOpenrouter": "OpenRouters Texterkennung liest auch Scans gut; Abrechnung pro Seite.",
-  "services.why.visionSame": "Das Antwortmodell liest die Bilder; kann es das nicht, übernimmt das Standardbildmodell.",
+  "services.why.visionSame": "Das Antwortmodell liest die Bilder; kann es das nicht, wähle hier ein anderes Modell.",
   "services.why.visionModel": "Wählen Sie ein anderes Modell zum Lesen von Bildern, etwa ein günstigeres oder genaueres.",
   "update.auto": "Im Hintergrund nach Updates suchen",
   "update.autoHelp": "Sucht und lädt im Hintergrund. Zum Installieren auf Aktualisieren klicken.",

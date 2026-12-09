@@ -190,7 +190,7 @@ export const zhTW = {
   "services.why.readTavily": "用 Tavily 擷取網頁的重點；需要金鑰。",
   "services.why.pdfBuiltin": "在這台電腦讀文字型的 PDF，免費；掃描的頁面交給看圖片的模型。",
   "services.why.pdfOpenrouter": "交給 OpenRouter 的文字辨識，掃描檔也讀得清楚；依頁數計費。",
-  "services.why.visionSame": "用回答模型看圖片；它看不了圖時，改用預設的看圖模型。",
+  "services.why.visionSame": "用回答模型看圖片；它看不了圖時，在這裡另選一個模型。",
   "services.why.visionModel": "另外指定一個看圖片的模型，例如更便宜或更準的那個。",
   "update.auto": "背景檢查更新",
   "update.autoHelp": "在背景檢查並下載，按下更新才會安裝。",

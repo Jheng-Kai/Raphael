@@ -192,7 +192,7 @@ export const ja = {
   "services.why.readTavily": "Tavily がページの要点を抜き出します。キーが必要です。",
   "services.why.pdfBuiltin": "テキストの PDF をこのパソコンで無料で読みます。スキャンしたページは画像を読むモデルに任せます。",
   "services.why.pdfOpenrouter": "OpenRouter の文字認識で、スキャンした PDF もはっきり読めます。ページごとに課金されます。",
-  "services.why.visionSame": "回答モデルで画像を見ます。画像を読めないときは既定の画像モデルを使います。",
+  "services.why.visionSame": "回答モデルで画像を見ます。画像を読めないときは、ここで別のモデルを選んでください。",
   "services.why.visionModel": "画像を読むモデルを別に選びます。より安いもの、より正確なものなど。",
   "update.auto": "バックグラウンドで更新を確認",
   "update.autoHelp": "バックグラウンドで確認してダウンロードします。更新ボタンを押すとインストールします。",

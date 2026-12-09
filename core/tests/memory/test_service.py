@@ -163,7 +163,6 @@ def test_search_finds_an_older_turn_behind_the_recent_ones_it_leaves_out(memory,
 async def test_memory_work_keeps_the_selected_brain(memory, history, model, conn, model_id, work):
     settings = SettingsStore(conn)
     settings.set("agent_model", model_id)
-    settings.set("assistant_model", "anthropic/claude-haiku-5.5")
     if work == "fold":
         memory.conversation.context_window = 200
         for number in range(31):

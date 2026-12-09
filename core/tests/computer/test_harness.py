@@ -10,44 +10,19 @@ def quick(operating, **params):
                                         "conversation_id": operating.service.conversations.main(0), **params})
 
 
-async def test_cli_computer_tool_uses_auxiliary_api_model_and_keeps_approval_flow(operating, client, shell, conn, tmp_path):
+async def test_a_cli_quick_brain_is_not_offered_the_desktop_and_no_other_model_drives_it(operating, client, shell, conn, tmp_path):
     from members.test_cli_brains import fake_mcp
     from raphael_core.brain.settings import SettingsStore
 
-    settings = SettingsStore(conn)
-    settings.set("quick_model", "cli:claude")
-    settings.set("assistant_model", "anthropic/claude-haiku-5.5")
-    fake_mcp(operating, tmp_path, [("use_tool", {"name": "computer", "arguments": {"request": "Press seven in Calculator"}})])
+    SettingsStore(conn).set("quick_model", "cli:claude")
+    fake_mcp(operating, tmp_path, [("use_tool", {"name": "computer", "arguments": {"request": "Press seven in Calculator"}})],
+             allowed=False)
     client.chats = list(PRESS_SEVEN)
-    asked = await quick(operating, session_id="cli-computer", text="Press seven")
-    assert asked["status"] == "confirm"
-    done = await operating.confirm(asked["confirm"]["id"])
-    assert done["text"] == "Finished."
-    assert client.chat_calls and all(call["model"] == "anthropic/claude-haiku-5.5" for call in client.chat_calls)
-    assert any(operation == "act" for operation, _ in shell.requests)
-
-
-async def test_stopping_a_desktop_question_in_a_cli_turn_ends_the_cli_loop(operating, client, shell, conn, tmp_path):
-    from members.test_cli_brains import fake_mcp
-    from raphael_core.brain.settings import SettingsStore
-
-    settings = SettingsStore(conn)
-    settings.set("quick_model", "cli:claude")
-    settings.set("assistant_model", "anthropic/claude-haiku-5.5")
-    fake_mcp(operating, tmp_path, [("use_tool", {"name": "computer", "arguments": {"request": "Press seven in Calculator"}})])
-    client.chats = list(PRESS_SEVEN)
-    asked = await quick(operating, session_id="cli-computer", text="Press seven")
-    assert asked["status"] == "confirm"
-    [loop] = [loop for loop in operating.service._cli_loops if loop.task is not None and not loop.task.done()]
-    run = operating.service._computer.for_question(asked["confirm"]["id"])
-    await operating.call("agent.cancel", {"session_id": "cli-computer"})
-    await asyncio.wait_for(run.task, 5)
-    await asyncio.wait({loop.task}, timeout=5)
-    assert loop.task.done()
-    assert not any(lock.locked() for lock in loop.sessions.locks.values())
+    done = await quick(operating, session_id="cli-computer", text="Press seven")
+    assert done["status"] == "done" and done["text"] == "Finished."
+    assert not client.chat_calls and shell.requests == []
     [turn] = await operating.turns()
-    assert turn["status"] == "denied"
-    assert not any(op == "act" for op, args in shell.requests)
+    assert turn["status"] == "done"
 
 
 async def test_desktop_permission_resumes_the_same_harness_turn(operating, client, shell):

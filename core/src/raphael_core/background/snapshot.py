@@ -410,7 +410,7 @@ def take_snapshot(
                 if owner_management:
                     snapshot.management[name] = item
                 continue
-            if not owner_screen and (name == "computer" or name in COMMANDS):
+            if not owner_screen and (name == "computer" or name in COMMANDS) or name in turned_off:
                 continue
             native(name, item)
     elif memory and history:
