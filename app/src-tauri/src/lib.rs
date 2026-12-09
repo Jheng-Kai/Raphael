@@ -488,8 +488,8 @@ fn opening_size(onboarded: bool) -> Option<(f64, f64)> {
 
 fn backdrop(theme: tauri::Theme) -> tauri::window::Color {
     match theme {
-        tauri::Theme::Light => tauri::window::Color(247, 247, 247, 255),
-        _ => tauri::window::Color(0, 0, 0, 255),
+        tauri::Theme::Light => tauri::window::Color(245, 245, 245, 255),
+        _ => tauri::window::Color(14, 14, 14, 255),
     }
 }
 
@@ -700,11 +700,11 @@ mod window_state_tests {
     fn the_window_is_painted_dark_or_light_with_its_theme_never_white_behind_a_page() {
         assert_eq!(
             backdrop(tauri::Theme::Dark),
-            tauri::window::Color(0, 0, 0, 255)
+            tauri::window::Color(14, 14, 14, 255)
         );
         assert_eq!(
             backdrop(tauri::Theme::Light),
-            tauri::window::Color(247, 247, 247, 255)
+            tauri::window::Color(245, 245, 245, 255)
         );
         for theme in [tauri::Theme::Dark, tauri::Theme::Light] {
             assert_ne!(backdrop(theme), tauri::window::Color(255, 255, 255, 255));

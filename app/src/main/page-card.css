@@ -1,5 +1,5 @@
 .pg-ask-words { margin: 0; overflow-wrap: anywhere; color: var(--text); }
-.pg-card { display: grid; grid-template-columns: minmax(0, 1fr); justify-self: start; width: min(calc(560px + 200 * var(--pa-u)), 100%); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--content); }
+.pg-card { display: grid; grid-template-columns: minmax(0, 1fr); justify-self: start; width: min(560px, 100%); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--content); }
 .pg-body { position: relative; height: var(--h-page-peek); overflow: hidden; border-radius: var(--r-sm); background: var(--panel); cursor: pointer; }
 .pg-body[data-state="loading"] { background: var(--surface-2); animation: pg-loading 1.6s ease-in-out infinite; }
 .pg-body:not([data-state="ready"]) { cursor: default; }

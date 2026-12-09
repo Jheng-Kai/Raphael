@@ -10,10 +10,10 @@ const both = agent + "\n" + members + "\n" + strip(read("conversations.css"));
 
 const block = /(\.page-agent, \.side, \.mb-scrim[^{]*)\{([^{}]*)\}/.exec(agent);
 
-function ends(name: string): [number, number] {
-  const m = new RegExp(`--${name}: calc\\(([\\d.]+)px \\+ ([\\d.]+) \\* var\\(--pa-u\\)\\);`).exec(block![2]);
-  if (!m) throw new Error(`--${name} is not a fluid token`);
-  return [Number(m[1]), Number(m[1]) + Number(m[2])];
+function value(name: string): string {
+  const m = new RegExp(`--${name}: ([^;]+);`).exec(block![2]);
+  if (!m) throw new Error(`--${name} is not set`);
+  return m[1];
 }
 
 describe("the page's responsive sizes", () => {
@@ -24,31 +24,34 @@ describe("the page's responsive sizes", () => {
     expect(/(^|[\s,])(:root|html|body|\*)([\s,{]|$)/.test(block![1])).toBe(false);
   });
 
-  test("the sizes grow from 0 at 960 px wide to the full step at 1920 px, and no further", () => {
-    expect(block![2]).toContain("--pa-t: clamp(0px, calc(100vw - 960px), 960px);");
-    expect(block![2]).toContain("--pa-u: calc(var(--pa-t) / 960);");
+  test("the sizes are the same at every window width: no size follows the window", () => {
+    expect(block![2]).not.toMatch(/--pa-[tu]:/);
+    for (const name of ["agent.css", "members.css", "conversations.css", "automations.css", "member-panel.css", "page-card.css", "slime.css"]) {
+      expect(read(name), name).not.toContain("var(--pa-u)");
+    }
   });
 
   test("the global sidebar is fixed and the details retain responsive width", () => {
-    expect(read("styles.css")).toContain("--sidebar-width: min(348px, calc(100vw - 604px));");
-    expect(block![2]).toContain("--pa-det: clamp(300px, 24vw, 460px);");
+    expect(read("styles.css")).toContain("--sidebar-width: 280px;");
+    expect(block![2]).toContain("--pa-det: 320px;");
     expect(members).toContain(".page.page-agent { position: relative; max-width: none; height: 100%; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr);");
     expect(members).toContain('.page.page-agent[data-det="open"]:not(.is-room) { grid-template-columns: minmax(0, 1fr) max(300px, min(var(--panel-live, var(--pa-det)), calc(100% - var(--pa-conv-min)))); }');
-    expect(block![2]).toContain("--pa-conv-min: 386px;");
+    expect(block![2]).toContain("--pa-conv-min: 424px;");
   });
 
-  test("the columns and controls retain their responsive geometry", () => {
-    const wanted: Record<string, [number, number]> = {
-      "pa-tool": [30, 48], "pa-pill-av": [22, 36],
-      "pa-cmp-btn": [36, 44], "pa-cmp-fs": [15.5, 17],
-      "pa-det-av": [64, 96],
+  test("the header, composer and bubbles keep one size at every width", () => {
+    const wanted: Record<string, string> = {
+      "pa-tool": "36px", "pa-pill-av": "24px", "pa-cmp-btn": "28px", "pa-cmp-r": "22px", "pa-cmp-p": "8px", "pa-cmp-py": "4px",
+      "pa-cmp-fs": "var(--fs-sm)", "pa-cmp-lh": "20px", "pa-dock-x": "16px", "pa-dock-bottom": "16px", "pa-chat-pad": "16px",
+      "pa-lh-b": "22px", "pa-bpy": "7px", "pa-bw": "640px", "pa-det-av": "64px",
     };
-    for (const [name, [small, big]] of Object.entries(wanted)) expect(ends(name), name).toEqual([small, big]);
+    for (const [name, size] of Object.entries(wanted)) expect(value(name), name).toBe(size);
+    expect(agent).toContain(".bubble { max-width: min(var(--pa-bw), 88%, 100% - 82px);");
   });
 
   test("the conversation's thread measure stops growing with the window", () => {
     expect(block![2]).toContain("--pa-colw: var(--layout-thread-max);");
-    expect(read("styles.css")).toContain("--layout-thread-max: calc(30 * var(--sp-6));");
+    expect(read("styles.css")).toContain("--layout-thread-max: calc(24 * var(--sp-6));");
     expect(agent).toMatch(/\.ra-col \{ max-width: var\(--pa-colw\)/);
     expect(agent).toMatch(/\.composer \{[^}]*max-width: var\(--layout-thread-max\)/);
   });
@@ -81,7 +84,7 @@ describe("the page's responsive sizes", () => {
     const set = new Set([...block![2].matchAll(/--(pa-[\w-]+):/g)].map((m) => m[1]));
     const used = new Set([...both.matchAll(/var\(--(pa-[\w-]+)\)/g)].map((m) => m[1]));
     expect([...used].filter((name) => !set.has(name))).toEqual([]);
-    expect([...set].filter((name) => !used.has(name) && name !== "pa-t")).toEqual([]);
+    expect([...set].filter((name) => !used.has(name))).toEqual([]);
   });
 
   test("a face follows the sizes by --av, set again with !important over the markup's own, and nothing else is !important", () => {
@@ -93,9 +96,9 @@ describe("the page's responsive sizes", () => {
     }
   });
 
-  test("the panel overlays compact chat and the sidebar becomes an 88 px rail of faces under 860 px", () => {
+  test("the panel overlays compact chat and the sidebar becomes an 88 px rail of faces under 900 px", () => {
     expect(members).toMatch(/@media \(max-width: 1119px\) \{[^@]*\.mb-det \{ position: absolute;[^}]*width: var\(--panel-live, var\(--pa-det\)\)/);
-    expect(read("sidebar.css")).toContain("@media (max-width: 859px) { :root { --sidebar-width: 88px; } }");
+    expect(read("sidebar.css")).toContain("@media (max-width: 899px) { :root { --sidebar-width: 88px; } }");
     expect(read("sidebar.css")).not.toContain("translateX(-100%)");
   });
 
@@ -104,7 +107,7 @@ describe("the page's responsive sizes", () => {
     expect(members).toMatch(/@media \(min-width: 1280px\) \{[^@]*\.mb-tool \.i[^{]*\{ width: 20px; height: 20px; \}/);
   });
 
-  test("the wide-window block is gone: the fluid sizes cover it", () => {
+  test("no wide-window block: the sizes do not change with the window", () => {
     expect(agent).not.toMatch(/@media \(min-width: 1440px\)/);
   });
 

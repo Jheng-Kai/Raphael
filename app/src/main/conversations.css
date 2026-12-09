@@ -108,7 +108,7 @@
 .routine-origin .routine-run-link > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .failure-detail { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-2xs); color: var(--text-3); }
 .search-group-label { padding: var(--sp-3) var(--sp-3) var(--sp-1); color: var(--text-3); font-size: var(--fs-2xs); }
-.nav.message-search-result { display: flex; align-items: center; gap: var(--pa-row-gap); padding: calc(7px + 4 * var(--pa-u)) 8px; width: 100%; text-align: left; border-radius: var(--pa-row-r); }
+.nav.message-search-result { display: flex; align-items: center; gap: var(--pa-row-gap); padding: 7px 8px; width: 100%; text-align: left; border-radius: var(--pa-row-r); }
 .message-search-result > .av { flex-shrink: 0; }
 .message-search-main { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
 .message-search-title { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
