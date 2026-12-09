@@ -1240,7 +1240,8 @@ class AgentService:
                 return again
         ask.draft_text = ask.original_text if ask.original_text is not None else ask.text
         if ask.attachments and not ask.text.strip():
-            ask.text = _LOOK_AT_THIS[self._chat_language(ask)]
+            said = owner_words_language(self._history, member_id=speaker.id, conversation_id=conversation_id)
+            ask.text = _LOOK_AT_THIS[said or ask.language]
         self._last_language = ask.language
         self._yield_reactions((speaker.id, conversation_id))
         if resumption is None and not ask.quick and ask.source in _OWNER_TEXT_SOURCES and self._close_waiting_question(ask):
