@@ -27,7 +27,7 @@
 
 <sub>Windows 10 或 11：x64 安裝程式 &nbsp;·&nbsp; macOS 13 或更新版本：Apple 晶片 .dmg &nbsp;·&nbsp; [所有版本](https://github.com/Jheng-Kai/Raphael/releases)</sub>
 
-<!-- video -->
+https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 
 </div>
 

@@ -28,7 +28,7 @@ Talk to them as you would in a chat app. Watch them work. Decide what matters.
 
 <sub>Windows 10 or 11: x64 installer &nbsp;·&nbsp; macOS 13 or later: Apple silicon .dmg &nbsp;·&nbsp; [all releases](https://github.com/Jheng-Kai/Raphael/releases)</sub>
 
-<!-- video -->
+https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 
 </div>
 
