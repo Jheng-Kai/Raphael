@@ -16,7 +16,7 @@ from ..memory.growth import DEFINITIONS as MEMORY_DEFINITIONS
 from ..agent.owner_questions import BACKGROUND_TOOLS
 from ..agent.harness_tools import NEXT_STEP, ROUTINE_TOOLS
 from ..agent.team_admin import TEAM_READS
-from ..computer.tools import PRESENCE_TOOLS
+from ..computer.tools import PRESENCE_TOOLS, TOOLS as DESKTOP_TOOLS
 from ..services.attachment_store import TRANSFER_NOTE
 from ..agent.toolpick import first_sentence, scored
 
@@ -361,6 +361,7 @@ def take_snapshot(
     owner_screen: bool = False,
     child: bool = False,
     next_step: bool = False,
+    desktop: bool = False,
 ) -> Snapshot:
     snapshot = Snapshot({}, [], max_tier=max_tier, tool_allowed=speaker.uses_plugin, owner_screen=owner_screen)
 
@@ -416,6 +417,8 @@ def take_snapshot(
     elif memory and history:
         for name, item in MEMORY_DEFINITIONS.items():
             own(name, harness_tool(name).tier, item)
+    for spec in DESKTOP_TOOLS if desktop and owner_screen else ():
+        own(spec.name, Tier.T0, {"description": spec.description, "parameters": spec.parameters})
     if background_management:
         from ..management import BACKGROUND_MEMBER_TOOLS, BACKGROUND_READS, DEFINITIONS as management_definitions
         snapshot.management.update({name: item for name, item in management_definitions.items()

@@ -51,7 +51,7 @@ def test_a_background_turn_keeps_the_members_model_whatever_it_is():
     assert "api_model" not in text
 
 
-async def test_image_retry_only_calls_the_members_exact_model_and_provider(conn):
+async def test_an_image_is_read_only_on_the_members_exact_model_and_provider(conn):
     from types import SimpleNamespace
 
     from raphael_core.agent.ledger import Ledger
@@ -89,4 +89,4 @@ async def test_image_retry_only_calls_the_members_exact_model_and_provider(conn)
     image = checked("dog.png", "image/png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 32)
     result = await hub.look([image], "What is it?", Ledger(SpendTracker(conn)), model=model + "?effort=high")
     assert result["text"] == "A dog."
-    assert requested == [("helper", "vision", "none"), ("member", "chosen", "high")]
+    assert requested == [("member", "chosen", "high")]

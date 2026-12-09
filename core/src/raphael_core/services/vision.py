@@ -90,37 +90,41 @@ class Vision:
             return bool(self._client.available(model))
         return True
 
+    def _chosen(self, model: str) -> tuple["Vision", str]:
+        if model:
+            return self.for_purpose("vision"), model
+        model, sees = self.model()
+        if sees is False:
+            raise ServiceError("vision_unsupported", service=model)
+        return self, model
+
     async def look(
         self, images: Sequence[Attachment | str], question: str, ledger: Ledger, *, model: str = ""
     ) -> dict:
-        vision = self.for_purpose("vision") if model else self
-        if not model:
-            model, sees = self.model()
-            if sees is False:
-                raise ServiceError("vision_unsupported", service=model)
+        vision, model = self._chosen(model)
         parts: list[dict] = [{"type": "text", "text": f"The user's question:\n{question}"}]
         for image in images:
             url = image.data_url() if isinstance(image, Attachment) else image
             parts.append({"type": "image_url", "image_url": {"url": url}})
         return await vision._ask(model, _LOOK_SYSTEM, parts, VISION_TIMEOUT_S, VISION_MAX_TOKENS, ledger)
 
-    async def watch(self, frames: Sequence[Attachment], labels: Sequence[str], question: str, ledger: Ledger) -> dict:
-        model, sees = self.model()
-        if sees is False:
-            raise ServiceError("vision_unsupported", service=model)
+    async def watch(
+        self, frames: Sequence[Attachment], labels: Sequence[str], question: str, ledger: Ledger, *, model: str = ""
+    ) -> dict:
+        vision, model = self._chosen(model)
         parts: list[dict] = [{"type": "text", "text": f"The user's question:\n{question}\n\nFrames of one video, in order:"}]
         for frame, label in zip(frames, labels):
             parts.append({"type": "text", "text": label + ":"})
             parts.append({"type": "image_url", "image_url": {"url": frame.data_url()}})
-        return await self._ask(model, _VIDEO_SYSTEM, parts, VIDEO_TIMEOUT_S, VIDEO_MAX_TOKENS, ledger)
+        return await vision._ask(model, _VIDEO_SYSTEM, parts, VIDEO_TIMEOUT_S, VIDEO_MAX_TOKENS, ledger)
 
-    async def watch_raw(self, url: str, question: str, ledger: Ledger) -> dict:
-        model, _ = self.model()
+    async def watch_raw(self, url: str, question: str, ledger: Ledger, *, model: str = "") -> dict:
+        vision, model = (self.for_purpose("vision"), model) if model else (self, self.model()[0])
         parts: list[dict] = [
             {"type": "text", "text": f"The user's question:\n{question}"},
             {"type": "video_url", "video_url": {"url": url}},
         ]
-        return await self._ask(model, _VIDEO_SYSTEM, parts, VIDEO_TIMEOUT_S, VIDEO_MAX_TOKENS, ledger)
+        return await vision._ask(model, _VIDEO_SYSTEM, parts, VIDEO_TIMEOUT_S, VIDEO_MAX_TOKENS, ledger)
 
     async def read_file(self, document: Attachment, question: str, ledger: Ledger, *, model: str = "") -> dict:
         vision = self.for_purpose("vision" if model else "pdf")

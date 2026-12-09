@@ -13,8 +13,7 @@ from .pdfs import FAKE_JPEG, make_pdf
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 
 
-@pytest.mark.parametrize("kind", ["image", "pdf"])
-async def test_a_subscription_brains_attachment_is_read_only_by_the_image_row_model_the_owner_chose(conn, ledger, kind):
+async def test_a_subscription_brains_pdf_is_read_only_by_the_row_model_the_owner_chose(conn, ledger):
     from raphael_core.brain.settings import SettingsStore
     from raphael_core.services.hub import ServiceHub, offline_transport
     from raphael_core.services.keys import memory_keys
@@ -24,14 +23,14 @@ async def test_a_subscription_brains_attachment_is_read_only_by_the_image_row_mo
     settings.set("pdf_service", "openrouter")
     client = Client("The attachment was read.")
     hub = ServiceHub(conn, client, memory_keys(), transport=offline_transport())
-    attachment = checked("image.png", "image/png", PNG) if kind == "image" else checked("report.pdf", "application/pdf", make_pdf(["hello"]))
+    attachment = checked("report.pdf", "application/pdf", make_pdf(["hello"]))
     try:
         with pytest.raises(ServiceError):
             await hub.read_attachment(attachment, "What does it say?", ledger, model="cli:gemini")
         assert client.calls == []
         settings.set("vision_model", "anthropic/claude-haiku-5.5")
         result_kind, result = await hub.read_attachment(attachment, "What does it say?", ledger, model="cli:gemini")
-        assert result_kind == kind and result["text"] == "The attachment was read."
+        assert result_kind == "pdf" and result["text"] == "The attachment was read."
         assert [call["model"] for call in client.calls] == ["anthropic/claude-haiku-5.5"]
     finally:
         await hub.aclose()

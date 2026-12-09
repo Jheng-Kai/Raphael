@@ -49,19 +49,44 @@ def test_pdf_capability_reaches_the_member_catalog(kind, raw):
     assert FILE_INPUT in entry.capabilities
 
 
-async def test_scanned_pdf_retries_its_page_images_on_an_image_only_model(conn, ledger):
-    settings = SettingsStore(conn)
-    settings.set("vision_model", "helper/vision")
+@pytest.mark.parametrize("sees,reader", [(frozenset({IMAGE_INPUT}), "member/vision"), (frozenset(), "helper/vision")],
+                         ids=["member-sees", "member-blind"])
+async def test_scanned_pdf_pages_are_read_by_the_member_when_it_sees_and_by_the_row_otherwise(conn, ledger, sees, reader):
+    SettingsStore(conn).set("vision_model", "helper/vision")
     model = "member/vision"
-    entry = CatalogEntry(model, LLM, "Member", "openrouter", ModelPrice(), False, None, None, frozenset({IMAGE_INPUT}))
-    chat_text = AsyncMock(side_effect=[OpenRouterError(500, "server", "Fixture"),
-                                      TextCompletion("Text from the scan.", model, 0, 2, 2, 1, [])])
+    entry = CatalogEntry(model, LLM, "Member", "openrouter", ModelPrice(), False, None, None, sees)
+    chat_text = AsyncMock(return_value=TextCompletion("Text from the scan.", reader, 0, 2, 2, 1, []))
     hub = ServiceHub(conn, SimpleNamespace(chat_text=chat_text), memory_keys(), models=lambda: [entry])
     document = checked("scan.pdf", "application/pdf", make_pdf([FAKE_JPEG]))
     kind, result = await hub.read_attachment(document, "Read it", ledger, model=model)
     assert kind == "pdf" and "Text from the scan." in result["text"]
-    assert [call.kwargs["model"] for call in chat_text.await_args_list] == ["helper/vision", model]
+    assert [call.kwargs["model"] for call in chat_text.await_args_list] == [reader]
     assert [part["type"] for part in chat_text.await_args.kwargs["user"]] == ["text", "image_url"]
+
+
+async def test_a_failed_member_read_of_a_picture_never_moves_to_the_image_row(conn, ledger):
+    SettingsStore(conn).set("vision_model", "helper/vision")
+    model = "member/vision"
+    entry = CatalogEntry(model, LLM, "Member", "openrouter", ModelPrice(), False, None, None, frozenset({IMAGE_INPUT}))
+    chat_text = AsyncMock(side_effect=OpenRouterError(500, "server", "Fixture"))
+    hub = ServiceHub(conn, SimpleNamespace(chat_text=chat_text), memory_keys(), models=lambda: [entry])
+    with pytest.raises(ServiceError):
+        await hub.look([checked("image.png", "image/png", PNG)], "Read it", ledger, model=model)
+    assert [call.kwargs["model"] for call in chat_text.await_args_list] == [model]
+
+
+async def test_a_cli_brain_gets_the_picture_and_scanned_pages_themselves_with_no_model_call(conn, ledger):
+    chat_text = AsyncMock()
+    hub = ServiceHub(conn, SimpleNamespace(chat_text=chat_text), memory_keys(), models=lambda: [])
+    tools = Tools(object(), services=hub)
+    image = checked("image.png", "image/png", PNG)
+    seen = await tools.read_attachment(image, "Read it", ledger, model="cli:gemini")
+    assert seen.ok and seen.blocks == [{"type": "image", "data": base64.b64encode(PNG).decode("ascii"), "mimeType": "image/png"}]
+    scan = checked("scan.pdf", "application/pdf", make_pdf(["Text from page one.", FAKE_JPEG]))
+    read = await tools.read_attachment(scan, "Read it", ledger, model="cli:cursor")
+    assert read.ok and "Text from page one." in read.data["text"] and "pictures" not in read.data
+    assert [block["type"] for block in read.blocks] == ["text", "image"] and read.blocks[0]["text"] == "Page 2:"
+    assert not chat_text.await_count
 
 
 async def test_pdf_retry_failure_keeps_locally_readable_pages(conn, ledger):
@@ -138,16 +163,16 @@ async def test_pdf_fallback_sends_a_document_to_the_members_provider(conn, ledge
 
 @pytest.mark.parametrize("kind", ["not_configured", "auth", "credits", "timeout", "network", "rate_limit",
                                   "http_error", "vision_unsupported"])
-async def test_failed_image_retry_ends_with_one_plain_sentence_instruction(conn, ledger, kind):
+async def test_a_failed_image_read_ends_with_one_plain_sentence_instruction(conn, ledger, kind):
     model = "member/vision"
     entry = CatalogEntry(model, LLM, "Member", "openrouter", ModelPrice(), False, None, None, frozenset({IMAGE_INPUT}))
     hub = ServiceHub(conn, object(), memory_keys(), models=lambda: [entry])
-    helper = AsyncMock(side_effect=[ServiceError(kind), ServiceError("auth")])
+    helper = AsyncMock(side_effect=[ServiceError(kind)])
     hub.vision.look = helper
     image = checked("image.png", "image/png", PNG)
     result = await Tools(object(), services=hub).look([image], "Read it", ledger, model=model)
-    assert not result.ok and result.error == "auth"
-    assert helper.await_count == 2 and helper.await_args.kwargs == {"model": model}
+    assert not result.ok and result.error == kind
+    assert helper.await_count == 1 and helper.await_args.kwargs == {"model": model}
     assert "one plain sentence" in result.instruction
     assert not result.data
 
