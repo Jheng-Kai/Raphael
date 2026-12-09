@@ -4,7 +4,7 @@
 
 While the guide is up the window is the card itself: guide-window.ts
 sizes it to 1080 x 720 under the control strip (on a screen
-whose free area is smaller it takes that area less a 32 px edge, never below the app's 720 x 480), centres it,
+whose free area is smaller it takes that area less a 32 px edge, never below the app's 512 x 520), centres it,
 turns off resizing and maximizing (no maximize
 button, no resize edges, a double-click on the strip does nothing) and, when the guide ends, gives back only the resizing and
 maximizing: the window keeps the size and place the guide had, so the step into the app is a step into a page and not a new
@@ -272,5 +272,5 @@ npm run look -- no-naming onboarding after-onboarding --theme both --width 1120,
 
 The welcome stands in the middle of the card. Manual initial and
 second launches reveal/focus the main window; only --autostart stays hidden. Every launch opens
-at the designed 1280x800, centred; window-state restores nothing, not even a last maximized
+at the designed 1040x760, centred; window-state restores nothing, not even a last maximized
 window. Rust policy regressions live in first_run.rs and window_state_tests in lib.rs.

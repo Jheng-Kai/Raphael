@@ -291,7 +291,7 @@ export function checkRendered(name, context = {}) {
   if (name === "store-page") {
     const dialog = document.querySelector(".store-dialog"), scrim = dialog.closest(".mb-scrim"), side = document.getElementById("nav").getBoundingClientRect();
     require(document.querySelectorAll(".mb-scrim").length === 1 && scrim.classList.contains("store-scrim"), "one page for the store");
-    require(matchMedia("(max-width: 859px)").matches || scrim.getBoundingClientRect().left >= side.right - 1, "it stands where the conversation stands, the sidebar beside it");
+    require(matchMedia("(max-width: 899px)").matches || scrim.getBoundingClientRect().left >= side.right - 1, "it stands where the conversation stands, the sidebar beside it");
     require(dialog.querySelector(".mb-dlg-head h2").textContent.trim() === "商店" && !dialog.querySelector('.tabs, [role="tab"], #mb-new-name, .cr-dialog'), "its own title, no tabs, no 新增角色");
     const search = dialog.querySelector("[data-store-search]"), templates = dialog.querySelector('.store-bar [data-dlg="templates"]');
     require(visible(search) && visible(templates) && templates.textContent.trim() === "從範本開始", "the search and the template button stand in one bar");
@@ -2307,7 +2307,7 @@ export function checkRendered(name, context = {}) {
       require(tips.length === 1 && tips[0].textContent === `${nameFirst ? member.name + "\n" : ""}Comparing sample sources`, "one open tooltip follows the public action, with the rail name first");
       const box = tips[0].getBoundingClientRect(), chrome = document.querySelector('.window-chrome').getBoundingClientRect();
       require(box.left >= 8 && box.right <= innerWidth - 8 && box.top >= chrome.bottom + 8 && box.bottom <= innerHeight - 8, "the complete tooltip stays inside the viewport and clear of window controls");
-      if (name === "presence-sidebar-hover" && innerWidth < 860) {
+      if (name === "presence-sidebar-hover" && innerWidth < 900) {
         const add = document.querySelector('[data-col="add"]'), control = add.getBoundingClientRect();
         require(control.top >= chrome.bottom && add.contains(document.elementFromPoint(control.x + control.width / 2, control.y + control.height / 2)), "the rail's add button stays below the chrome and receives pointer input");
       }
@@ -4016,7 +4016,7 @@ export function checkRendered(name, context = {}) {
     selection();
     sidebarLightRules();
     const nav = document.getElementById("nav"), column = nav.querySelector(".mb-col"), main = document.getElementById("main");
-    const compact = matchMedia("(max-width: 859px)").matches;
+    const compact = matchMedia("(max-width: 899px)").matches;
     require(document.querySelectorAll(".mb-col").length === 1 && column, "one global conversation list");
     if (!compact && !document.documentElement.hasAttribute('data-sidebar-collapsed')) {
       const corner = document.elementFromPoint(12, 12), gap = document.elementFromPoint(40, 24);
@@ -4038,11 +4038,12 @@ export function checkRendered(name, context = {}) {
     for(const button of nav.querySelectorAll('.btn.icon:not([data-col]), .side-foot .nav:not(.sidebar-account)'))if(visible(button)&&!visible(button.querySelector('.nav-t'))){const box=button.getBoundingClientRect(),corner=parseFloat(getComputedStyle(button).borderRadius);require(corner>0&&corner<Math.min(box.width,box.height)/2,`sidebar buttons are rounded squares, never circles (${button.className})`);}
     require(nav.querySelector('.sidebar-account .owner-face')&&nav.querySelector('.sidebar-account').getAttribute('aria-label'),'account has its own face and accessible name');
     require(!nav.querySelector('.sidebar-account > svg.i')&&visible(nav.querySelector('.sidebar-account .owner-face'))&&!nav.querySelector('.sidebar-account-name')&&nav.querySelector('.sidebar-account').textContent.trim()==='','the account is its face alone, without a gear or a name beside it');
-    require(!nav.querySelector('.au-rooms-section .mb-ghead, [data-room-new], .mb-sec[data-group="none"] .mb-ghead'),'only owner-created sections have headings');
+    require(!nav.querySelector('.au-rooms-section .mb-ghead, [data-room-new]'),'group chats have no heading and no plus of their own');
+    {const loose=nav.querySelector('.mb-sec[data-group="none"]'),folders=[...nav.querySelectorAll('.mb-sec[draggable="true"]')];require(!loose||!!loose.querySelector(':scope > .mb-ghead')===folders.length>0,'members in no folder get a heading only once the owner has a folder');require(folders.every(folder=>folder.querySelector('.mb-gcount')?.textContent===String(folder.querySelectorAll('.mb-gclip > .mb-item').length)),'each folder heading shows how many members it holds');}
     require(getComputedStyle(nav.querySelector('.side-foot')).borderTopWidth==='0px','footer has no separator');
     require(!document.querySelector('.sidebar-toggle, .sidebar-close, .sidebar-scrim, [data-sidebar="open"]'), "there is no menu button, drawer or scrim");
     const dragged = Number(localStorage.getItem('raphael.sidebar.width')) || 0;
-    const listWidth = rail ? 88 : dragged ? Math.min(dragged, Math.max(240, innerWidth - 604)) : Math.min(348, innerWidth - 604);
+    const listWidth = rail ? 88 : dragged ? Math.min(dragged, Math.max(240, innerWidth - 424)) : 280;
     require(Math.abs(nav.getBoundingClientRect().width - listWidth) < 1 && Math.abs(main.getBoundingClientRect().left - listWidth) < 1, `the list keeps its width: ${nav.getBoundingClientRect().width} not ${listWidth}`);
     if (compact) require(rail && !nav.inert && !main.inert, "a narrow window shows the rail of faces, and nothing is inert");
     const chief = column.querySelector('.mb-chief'), top = chief ?? column.querySelector('.mb-row[data-member]');
@@ -4276,7 +4277,7 @@ export function checkRendered(name, context = {}) {
     return { check: name };
   }
   if(name==='sidebar-rail'){
-    const nav=document.getElementById('nav'),compact=matchMedia('(max-width: 859px)').matches;
+    const nav=document.getElementById('nav'),compact=matchMedia('(max-width: 899px)').matches;
     require(document.documentElement.hasAttribute('data-sidebar-collapsed')&&Math.abs(nav.getBoundingClientRect().width-88)<1,'the list is an 88px rail of faces');
     require(!compact||!visible(nav.querySelector('.side-edge')),'a narrow window has no edge to drag');
     require(!visible(nav.querySelector('.sidebar-apps .nav-t'))&&!visible(nav.querySelector('.sidebar-app-marks')),'the rail shows no names, words or marks');
@@ -4289,7 +4290,7 @@ export function checkRendered(name, context = {}) {
     return {check:name,faces:faces.length};
   }
   if(name==='sidebar-air'){
-    const nav=document.getElementById('nav'),scroll=nav.querySelector('.mb-scroll'),narrow=matchMedia('(max-width: 859px)').matches;
+    const nav=document.getElementById('nav'),scroll=nav.querySelector('.mb-scroll'),narrow=matchMedia('(max-width: 899px)').matches;
     const box=el=>el.getBoundingClientRect(),near=(a,b,message)=>require(Math.abs(a-b)<=1,message+`: ${Math.round(a*10)/10} not ${b}`);
     const rows=[...nav.querySelectorAll('.mb-row:not(.mb-tile)')].filter(visible);
     require(rows.length>=4,'the list shows its rows');
@@ -4400,7 +4401,7 @@ export function checkRendered(name, context = {}) {
     require(box.top>=chrome+8-0.5&&box.bottom<=innerHeight-8+0.5&&(Math.abs(box.top+box.height/2-innerHeight/2)<=2||box.top<=chrome+8.5||box.bottom>=innerHeight-8.5),`the card stands in the middle of the window, down, and inside it (${Math.round(box.top)}..${Math.round(box.bottom)} of ${innerHeight})`);
     if(name==='sidebar-search-typed'){
       const before=window.__sidebarSearchBox;
-      require(!before||['left','top','width','height'].every(side=>Math.abs(box[side]-before[side])<=0.5),'typing in the field never moves or resizes the card (a window under 860px has no button to take a first reading from; it is centred again after typing)');
+      require(!before||['left','top','width','height'].every(side=>Math.abs(box[side]-before[side])<=0.5),'typing in the field never moves or resizes the card (a window under 900px has no button to take a first reading from; it is centred again after typing)');
       require(card.querySelectorAll('.side-search-rows > .side-search-row').length>=1&&visible(card.querySelector('.side-search-new')),'the words found a member and 新增角色 stays at the foot');
     }
     return {check:name,box:{x:Math.round(box.x),y:Math.round(box.y),width:Math.round(box.width),height:Math.round(box.height)},viewport:[innerWidth,innerHeight]};
@@ -4803,11 +4804,11 @@ export function checkRendered(name, context = {}) {
     return {check:name,top:dialog.getBoundingClientRect().top};
   }
   if (name === "sidebar-width") {
-    if (matchMedia('(max-width: 859px)').matches) return {check:name,compact:true};
+    if (matchMedia('(max-width: 899px)').matches) return {check:name,compact:true};
     const nav = document.querySelector('#nav'), width = nav.getBoundingClientRect().width, stored = Number(localStorage.getItem('raphael.sidebar.width'));
     require(!document.documentElement.hasAttribute('data-sidebar-collapsed') && width >= 240 && width <= 400, "the list is open, between 240 and 400 px");
     require(Math.abs(width - stored) <= 1 && Math.abs(width - parseFloat(document.querySelector('.wbody').style.getPropertyValue('--side-live'))) <= 1, "the width the edge was let go at is the list's, and is kept");
-    require(width > 348, "the list is wider than its default");
+    require(width > 280, "the list is wider than its default");
     const main = document.querySelector('#main').getBoundingClientRect();
     require(Math.abs(main.left - width) <= 2, "the conversation starts where the list ends");
     require(!document.querySelector('[data-sidebar="collapse"]') && visible(nav.querySelector('.mb-top [data-col="search"]')), "no fold button, and search stands at the top of the wider list");
@@ -4818,9 +4819,9 @@ export function checkRendered(name, context = {}) {
     const pane = document.querySelector('.page-agent .mb-chat').getBoundingClientRect(), composer = document.querySelector('.page-agent .composer')?.getBoundingClientRect();
     const widths = { sidebar: Math.round(nav.width), pane: Math.round(pane.width), composer: composer && Math.round(composer.width), panel: Math.round(panel.width) };
     if (innerWidth >= 1120) {
-      require(pane.width >= 385.5, `the conversation keeps 386px: ${JSON.stringify(widths)}`);
+      require(pane.width >= 423.5, `the conversation keeps 424px: ${JSON.stringify(widths)}`);
       require(panel.width >= 299.5 && panel.width <= 720, `the panel keeps its own range: ${JSON.stringify(widths)}`);
-      require(Math.abs(nav.width - Math.min(348, innerWidth - 604)) < 1, `the list gave way last, not first: ${JSON.stringify(widths)}`);
+      require(Math.abs(nav.width - 280) < 1, `the list gave way last, not first: ${JSON.stringify(widths)}`);
     }
     return { check: name, ...widths };
   }
@@ -4991,7 +4992,7 @@ export function checkRendered(name, context = {}) {
     return { check: name, moved: Math.round(offset - was.offset) };
   }
   if (name === "sidebar-rail-folded") {
-    if (matchMedia('(max-width: 859px)').matches) return {check:name,compact:true};
+    if (matchMedia('(max-width: 899px)').matches) return {check:name,compact:true};
     const folder = document.querySelector('#nav .mb-sec[data-group="1"]');
     require(folder.dataset.open === "false" && folder.querySelector('.mb-gbody').inert, "the folder stays folded in the rail");
     require(folder.querySelectorAll('.mb-row').length > 0 && ![...folder.querySelectorAll('.mb-row')].some(visible), "a folded folder shows no faces in the rail");
@@ -5272,7 +5273,7 @@ export function checkRendered(name, context = {}) {
     return { check: name, on: on.length, off: off.length, colour, knob: on[0] ? knobOf(on[0]) : null };
   }
   if (name === "sidebar-folded") {
-    if (matchMedia('(max-width: 859px)').matches) return {check:name,compact:true};
+    if (matchMedia('(max-width: 899px)').matches) return {check:name,compact:true};
     const folder = document.querySelector('.mb-sec[data-group="1"]');
     require(folder.dataset.open === "false" && folder.querySelector('.mb-gbody').inert, "collapsed folder excludes its rows from focus");
     require(JSON.parse(localStorage.getItem('raphael.sidebar.folders')).includes(1), "folder choice persists");
@@ -7128,7 +7129,7 @@ export function checkRendered(name, context = {}) {
   }
   if(name === "thread-measure") {
     const composer=[...document.querySelectorAll('.page-agent .composer')].find(el=>visible(el)&&!el.closest('[hidden]')), cap=parseFloat(getComputedStyle(composer).maxWidth);
-    require(cap===960,"thread and composer use the shared 30-space 960px measure, the shared column");
+    require(cap===768,"thread and composer use the shared 24-space 768px measure, the shared column");
     require(composer.getBoundingClientRect().width<=cap+1,"composer respects its measure");
     if(innerWidth<1440) require(!document.querySelector('.page-agent[data-det="open"]'),"details start collapsed before they crowd the thread");
     return {check:name,width:composer.getBoundingClientRect().width,cap};
@@ -9681,7 +9682,7 @@ export function checkRendered(name, context = {}) {
       require(file.startsWith(`<!doctype html><html lang="zh-TW"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';`), "the file starts with its policy");
       require(!/<script|<iframe|<img|<button|data-report-tab/.test(file), "nothing in it runs, and its table has no tabs");
       require(file.includes("<title>團隊總覽報告</title>") && (file.match(/class="rp-team-at"/g) ?? []).length === 3, "its title, and the team drawn for each width it may be read at");
-      require(/^[^]*?<style>:root\{[^}]*--content:#ffffff;/.test(file) && /prefers-color-scheme: dark\)\{:root\{[^}]*--content:#0a0a0a;/.test(file), "the light theme's words and the dark theme's");
+      require(/^[^]*?<style>:root\{[^}]*--content:#fcfcfc;/.test(file) && /prefers-color-scheme: dark\)\{:root\{[^}]*--content:#121212;/.test(file), "the light theme's words and the dark theme's");
       require(file.includes('.rp-st[data-tone="ok"]') && !/<style>[^<]*<(?!\/style>)/.test(file), "the page's own rules, with no tag in them");
       const toast = [...document.querySelectorAll(".toast")].at(-1)?.textContent;
       require(toast === undefined, `no toast says where the file went, the folder shows it selected (R-TOAST-01): ${toast}`);
@@ -10840,7 +10841,7 @@ export function checkRendered(name, context = {}) {
     }
     return { check: name, radius: getComputedStyle(modal).borderTopLeftRadius };
   }
-  if (name === "sidebar-hidden-folder-closed" || name === "sidebar-hidden-folder") if (matchMedia('(max-width: 859px)').matches) return {check:name,compact:true};
+  if (name === "sidebar-hidden-folder-closed" || name === "sidebar-hidden-folder") if (matchMedia('(max-width: 899px)').matches) return {check:name,compact:true};
   if (name === "sidebar-hidden-folder-closed") {
     const folder = document.querySelector('.side .mb-hidden');
     require(visible(folder) && folder.dataset.open === 'false', 'the hidden folder starts closed');
@@ -13048,7 +13049,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name.startsWith("press-through-scrim-")) {
     return (async () => {
-      if ((name === "press-through-scrim-settings" || name === "press-through-scrim-connect-apps") && matchMedia("(max-width: 859px)").matches) return { check: name, skipped: "narrow" };
+      if ((name === "press-through-scrim-settings" || name === "press-through-scrim-connect-apps") && matchMedia("(max-width: 899px)").matches) return { check: name, skipped: "narrow" };
       await new Promise(resolve => setTimeout(resolve, 450));
       const behind = document.querySelector('.mb-col [data-member="1"]');
       const current = document.querySelector('.mb-col [data-member][aria-current="true"]')?.dataset.member;
@@ -13139,7 +13140,7 @@ export function checkRendered(name, context = {}) {
       require(watch && pressed, "the scene watched nothing or pressed nothing");
       const open = () => document.querySelector(watch.gone);
       if (!pressed.pressed) {
-        require(innerWidth < 860, `the opener could not be pressed in a wide window: ${pressed.reason}`);
+        require(innerWidth < 900, `the opener could not be pressed in a wide window: ${pressed.reason}`);
         require(open() && watch.opens === 1, "an opener that cannot be reached leaves the thing open once");
         return { check: name, skipped: pressed.reason, width: innerWidth };
       }
