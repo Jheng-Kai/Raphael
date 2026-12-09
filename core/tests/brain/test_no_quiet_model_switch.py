@@ -71,7 +71,6 @@ async def test_image_retry_only_calls_the_members_exact_model_and_provider(conn)
     settings = SettingsStore(conn)
     settings.set("agent_model", "default/model")
     settings.set("vision_model", "@helper:vision")
-    settings.set("pdf_model", "@pdf:other")
     settings.set("assistant_model", "assistant/model")
     requested = []
 

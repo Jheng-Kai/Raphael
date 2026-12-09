@@ -185,7 +185,7 @@ ACTIONS = (
           ("first_bot_profile", obj({key: TEXT for key in ("personality", "instructions")}), "Edit Raphael's personality and instructions."),
           ("raphael_draft_first", BOOL, "Set Raphael's mail draft preference."),
           *((key, TEXT, "Choose this model only when the owner explicitly requests it; never recover a failure by changing it.")
-            for key in ("cleanup_model", "stt_cloud_model", "assistant_model", "router_model", "memory_model", "pdf_model", "vision_model")),
+            for key in ("cleanup_model", "stt_cloud_model", "assistant_model", "vision_model")),
           *((key, TEXT, "Choose the service used by this capability.")
             for key in ("web_search_service", "web_read_service", "pdf_service", "searxng_url")),
           *((key, BOOL, "Enable or disable this shared work capability.")

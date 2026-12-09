@@ -58,9 +58,6 @@ DEFAULTS: dict[str, Any] = {
     "video_model": "",
     "quick_effort": "low",
     "assistant_model": "",
-    "router_model": "",
-    "memory_model": "",
-    "pdf_model": "",
     "agent_city": "",
     "action_mode": "direct",
     "next_message_prediction": True,
@@ -113,7 +110,7 @@ _CHOICES: dict[str, tuple[Any, ...]] = {
     "pdf_service": PDF_SERVICES,
 }
 MODEL_SETTINGS = ("cleanup_model", "stt_cloud_model", "agent_model")
-OPTIONAL_MODEL_SETTINGS = ("vision_model", "router_model", "memory_model", "pdf_model", "assistant_model", "quick_model", "image_model", "video_model")
+OPTIONAL_MODEL_SETTINGS = ("vision_model", "assistant_model", "quick_model", "image_model", "video_model")
 _TRIMMED = (*MODEL_SETTINGS, "agent_city")
 
 

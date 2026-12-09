@@ -12,14 +12,15 @@ from raphael_core.brain.settings import DEFAULTS, SettingsStore
 
 
 @pytest.mark.parametrize("purpose", ["router", "memory", "pdf"])
-async def test_cli_purpose_override_uses_auxiliary_api_model(setup_registry, purpose):
+async def test_a_job_runs_on_the_model_it_was_given_even_with_an_old_hidden_model_saved(setup_registry, purpose):
     conn, keys, _, _, _, legacy, registry, _, _ = setup_registry
     keys.set("test-key")
-    settings = SettingsStore(conn)
-    settings.set("assistant_model", "anthropic/claude-haiku-5.5")
-    settings.set(purpose + "_model", "cli:codex")
-    client = ProviderRouter(registry, legacy).for_purpose(purpose)
-    assert client.model_for("openai/gpt-6-luna") == "anthropic/claude-haiku-5.5"
+    conn.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (purpose + "_model", '"anthropic/claude-haiku-5.5"'))
+    conn.commit()
+    assert ProviderRouter(registry, legacy).for_purpose(purpose).model_for("openai/gpt-6-luna") == "openai/gpt-6-luna"
+    assert purpose + "_model" not in SettingsStore(conn).all()
+    with pytest.raises(KeyError):
+        SettingsStore(conn).set(purpose + "_model", "openai/gpt-6-luna")
 
 
 @pytest.mark.parametrize("brain", ["cli", "local"])

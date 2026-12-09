@@ -639,8 +639,6 @@ class ProviderRouter:
         return ProviderRouter(self.registry, self.openrouter, purpose)
 
     def model_for(self, reference):
-        if self.purpose in ("router", "memory", "pdf"):
-            reference = self.registry.settings.get(self.purpose + "_model") or reference
         if self.purpose in ("cleanup", "vision"):
             return reference
         return api_model(self.registry.settings, reference) if reference.startswith("cli:") else reference

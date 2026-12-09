@@ -81,7 +81,6 @@ async def test_pdf_retry_failure_keeps_locally_readable_pages(conn, ledger):
 async def test_pdf_fallback_sends_a_document_to_the_members_provider(conn, ledger, provider, page):
     settings = SettingsStore(conn)
     settings.set("pdf_service", "openrouter" if isinstance(page, str) else "builtin")
-    settings.set("pdf_model", "@helper:pdf")
     settings.set("vision_model", "@helper:vision")
     attachment = checked("Report.pdf", "application/pdf", make_pdf([page]))
     model = f"@{provider}:chosen"
