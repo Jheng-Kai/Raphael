@@ -38,8 +38,8 @@ def _hold_home_writes(service, monkeypatch, held=None):
 
 async def test_an_existing_home_is_brought_up_to_date_after_start_off_the_loop(rig, monkeypatch):
     member = (await rig.call("members.create", {"name": "Alice", "personality": "Calm."}))["member"]
-    soul = rig.local / "bots" / str(member["id"]) / "SOUL.md"
-    raphael = rig.local / "bots/0/SOUL.md"
+    soul = rig.local / "members" / str(member["id"]) / "SOUL.md"
+    raphael = rig.local / "members/0/SOUL.md"
     current = soul.read_text(encoding="utf-8")
     soul.write_text("# Stale\n", encoding="utf-8")
     raphael.write_text("# Stale\n", encoding="utf-8")
@@ -59,9 +59,9 @@ async def test_an_existing_home_is_brought_up_to_date_after_start_off_the_loop(r
 
 async def test_a_home_with_no_soul_is_made_at_start_up(rig):
     member = (await rig.call("members.create", {"name": "Alice"}))["member"]
-    home, state = rig.local / "bots" / str(member["id"]), rig.local / "bot-state" / str(member["id"])
-    shutil.rmtree(home)
+    home, state = rig.local / "members" / str(member["id"]), rig.local / "members" / str(member["id"]) / "state"
     shutil.rmtree(state)
+    shutil.rmtree(home)
     service, _ = _restarted(rig)
     try:
         assert (home / "SOUL.md").read_text(encoding="utf-8").startswith("# Alice\n")
@@ -72,7 +72,7 @@ async def test_a_home_with_no_soul_is_made_at_start_up(rig):
 
 async def test_a_member_changed_while_its_home_is_written_ends_with_its_current_soul(rig, monkeypatch):
     member = (await rig.call("members.create", {"name": "Alice", "personality": "Calm."}))["member"]
-    soul = rig.local / "bots" / str(member["id"]) / "SOUL.md"
+    soul = rig.local / "members" / str(member["id"]) / "SOUL.md"
     service, router = _restarted(rig)
     seen, entered, release = _hold_home_writes(service, monkeypatch, member["id"])
     try:
@@ -101,7 +101,7 @@ async def test_a_member_deleted_while_its_home_is_written_keeps_no_home(rig, mon
         release.set()
         assert (await asyncio.wait_for(deleting, 5))["deleted"]
         await asyncio.wait_for(service._homes_task, 5)
-        assert not (rig.local / "bots" / str(member["id"])).exists()
+        assert not (rig.local / "members" / str(member["id"])).exists()
         assert seen == [0, member["id"]]
     finally:
         release.set()
@@ -111,7 +111,7 @@ async def test_a_member_deleted_while_its_home_is_written_keeps_no_home(rig, mon
 async def test_closing_waits_for_the_home_being_written_and_writes_no_other(rig, monkeypatch):
     first = (await rig.call("members.create", {"name": "Alice"}))["member"]
     second = (await rig.call("members.create", {"name": "Bob"}))["member"]
-    stale = rig.local / "bots" / str(second["id"]) / "SOUL.md"
+    stale = rig.local / "members" / str(second["id"]) / "SOUL.md"
     stale.write_text("# Stale\n", encoding="utf-8")
     service, _ = _restarted(rig)
     seen, entered, release = _hold_home_writes(service, monkeypatch, first["id"])
@@ -163,14 +163,14 @@ async def test_what_the_owner_keeps_private_is_not_published_by_a_models_choice_
 
 async def test_a_home_is_plain_files_and_soul_says_who_the_member_is(rig):
     member = (await rig.call("members.create", {"name": "Alice", "role": "Reviewer", "personality": "Calm and exact.", "instructions": "Review every release."}))["member"]
-    home = rig.local / "bots" / str(member["id"])
+    home = rig.local / "members" / str(member["id"])
     soul = (home / "SOUL.md").read_text(encoding="utf-8")
     assert soul.startswith("# Alice\n") and "Reviewer" in soul and "Calm and exact." in soul and "Review every release." in soul
     assert (home / "MEMORY.md").exists() and (rig.local / "shared/USER.md").exists()
-    assert not (rig.local / "bot-state" / str(member["id"]) / "SOUL.md").exists()
+    assert not (rig.local / "members" / str(member["id"]) / "state" / "SOUL.md").exists()
     await rig.call("members.update", {"id": member["id"], "personality": "Warm."})
     assert "Warm." in (home / "SOUL.md").read_text(encoding="utf-8")
-    assert "# " in (rig.local / "bots/0/SOUL.md").read_text(encoding="utf-8")
+    assert "# " in (rig.local / "members/0/SOUL.md").read_text(encoding="utf-8")
 
 
 def test_no_member_may_rewrite_who_it_is(tmp_path):
@@ -179,13 +179,13 @@ def test_no_member_may_rewrite_who_it_is(tmp_path):
     homes.soul(1, "# Alice\n")
     with pytest.raises(HomeError):
         homes.write(1, "SOUL.md", "# Mallory\n")
-    assert (tmp_path / "bots/1/SOUL.md").read_text() == "# Alice\n"
+    assert (tmp_path / "members/1/SOUL.md").read_text() == "# Alice\n"
 
 
 async def test_raphael_has_the_same_skill_store_and_home(rig):
     skill = rig.service.capabilities.keep_skill(0, "owner", "---\nname: review\ndescription: Review work\n---\nRead carefully.\n")
     assert rig.service.enabled_skills(0)[0]["id"] == skill["id"]
-    assert rig.service.capabilities._path(0, skill["id"]).is_relative_to(rig.local / "bots" / "0" / "skills")
+    assert rig.service.capabilities._path(0, skill["id"]).is_relative_to(rig.local / "members" / "0" / "skills")
 
 
 async def test_owner_can_explicitly_share_a_team_decision(rig):
@@ -215,13 +215,13 @@ def test_home_paths_hashes_redaction_journal_and_revert(tmp_path):
         homes.write(1, "MEMORY.md", "Stale", expected_hash=first)
     entries = homes.journal(1)
     homes.revert(1, entries[-1]["id"], expected_hash=second)
-    assert (tmp_path / "bots/1/MEMORY.md").read_text() == "Keep a review."
+    assert (tmp_path / "members/1/MEMORY.md").read_text() == "Keep a review."
     homes.write(1, "memory/log/2026-10-29.md", "token sk-abcdefghijklmnopqrstuvwx")
-    assert "sk-abcdefghijklmnopqrstuvwx" not in (tmp_path / "bots/1/memory/log/2026-10-29.md").read_text()
+    assert "sk-abcdefghijklmnopqrstuvwx" not in (tmp_path / "members/1/memory/log/2026-10-29.md").read_text()
     for path in ("../2/MEMORY.md", "SOUL.md", "skills.json", "memory/../../shared/USER.md", "memory/note.md", "skills/review/run.py", "memory/log/no-date.md"):
         with pytest.raises(HomeError):
             homes.write(1, path, "Denied")
-    assert not (tmp_path / "bots/2").exists()
+    assert not (tmp_path / "members/2").exists()
 
 
 def test_migration_of_a_realistic_copy_is_lossless_and_idempotent(tmp_path):
@@ -240,12 +240,12 @@ def test_migration_of_a_realistic_copy_is_lossless_and_idempotent(tmp_path):
     shutil.copytree(source, copied)
     homes = BotHomes(copied)
     homes.migrate()
-    targets = {"memory/user-owner.md": "bots/0/memory/user-owner.md",
-               "memory/reference-project.md": "bots/0/memory/reference-project.md",
+    targets = {"memory/user-owner.md": "members/0/memory/user-owner.md",
+               "memory/reference-project.md": "members/0/memory/reference-project.md",
                "memory/shared/preference-language.md": "shared/memory/preference-language.md",
-               "memory/members/7/ongoing-review.md": "bots/7/memory/ongoing-review.md",
-               "member-skills/7/12.md": "bots/7/skills/12/SKILL.md",
-               "member-skills/7/references/check.md": "bots/7/skills/references/check.md"}
+               "memory/members/7/ongoing-review.md": "members/7/memory/ongoing-review.md",
+               "member-skills/7/12.md": "members/7/skills/12/SKILL.md",
+               "member-skills/7/references/check.md": "members/7/skills/references/check.md"}
     for old, new in targets.items():
         assert (copied / new).read_bytes() == (source / old).read_bytes()
         assert not (copied / old).exists()
@@ -261,12 +261,48 @@ def test_migration_conflict_preserves_every_source(tmp_path):
     source = tmp_path / "memory/reference-project.md"
     source.parent.mkdir()
     source.write_bytes(b"Original\r\n")
-    target = tmp_path / "bots/0/memory/reference-project.md"
+    target = tmp_path / "members/0/memory/reference-project.md"
     target.parent.mkdir(parents=True)
     target.write_bytes(b"Newer")
     with pytest.raises(HomeError):
         BotHomes(tmp_path).migrate()
     assert source.read_bytes() == b"Original\r\n" and target.read_bytes() == b"Newer"
+
+
+def _files(root):
+    return {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8") for path in root.rglob("*") if path.is_file()}
+
+
+def _place(root, files):
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+
+
+def test_a_members_memory_and_its_state_move_into_its_own_folder_once(tmp_path):
+    from raphael_core.bots.homes import BotHomes
+    _place(tmp_path, {"bots/3/MEMORY.md": "notes", "bots/3/skills/review/SKILL.md": "skill", "bot-state/3/journal/a.json": "{}",
+                      "bot-state/3/skills.json": "[]", "bot-state/shared/journal/b.json": "{}", "bot-state/migration.json": "{}",
+                      "members/shared/members/0123456789abcdef/report.md": "work"})
+    homes = BotHomes(tmp_path)
+    homes.migrate()
+    homes.migrate()
+    assert _files(tmp_path) == {"members/3/MEMORY.md": "notes", "members/3/skills/review/SKILL.md": "skill",
+                                "members/3/state/journal/a.json": "{}", "members/3/state/skills.json": "[]",
+                                "bot-state/shared/journal/b.json": "{}", "bot-state/migration.json": "{}",
+                                "members/shared/members/0123456789abcdef/report.md": "work"}
+    assert not (tmp_path / "bots").exists()
+
+
+def test_a_document_already_in_the_members_folder_leaves_the_earlier_one_where_it_was(tmp_path):
+    from raphael_core.bots.homes import BotHomes
+    _place(tmp_path, {"bots/3/MEMORY.md": "earlier", "bots/3/SOUL.md": "# Alice\n", "members/3/MEMORY.md": "later",
+                      "bots/3/memory/log/2026-12-01.md": "earlier day", "members/3/memory/log/2026-12-01.md": "later day",
+                      "bots/3/skills/review/SKILL.md": "review"})
+    BotHomes(tmp_path).gather()
+    assert _files(tmp_path) == {"bots/3/MEMORY.md": "earlier", "members/3/MEMORY.md": "later", "members/3/SOUL.md": "# Alice\n",
+                                "bots/3/memory/log/2026-12-01.md": "earlier day", "members/3/memory/log/2026-12-01.md": "later day",
+                                "members/3/skills/review/SKILL.md": "review"}
 
 
 def test_old_revisions_leave_the_journal_but_each_skills_newest_and_every_recent_one_stay(tmp_path):
@@ -275,7 +311,7 @@ def test_old_revisions_leave_the_journal_but_each_skills_newest_and_every_recent
     now = datetime.now().replace(microsecond=0)
 
     def revision(owner, days, number, **entry):
-        folder = tmp_path / "bot-state" / owner / "journal"
+        folder = tmp_path / ("bot-state/shared" if owner == "shared" else f"members/{owner}/state") / "journal"
         folder.mkdir(parents=True, exist_ok=True)
         name = (now - timedelta(days=days)).strftime("%Y%m%dT%H%M%S%f") + f"-{number:012x}"
         (folder / f"{name}.json").write_text(json.dumps({"id": name, "applied": True, **entry}), encoding="utf-8")
@@ -288,18 +324,21 @@ def test_old_revisions_leave_the_journal_but_each_skills_newest_and_every_recent
     kept = [revision("1", 40, 6, path="skills/review/SKILL.md", before="second"),
             revision("1", 10, 7, path="MEMORY.md", before="recent text"),
             revision("shared", 10, 8, path="USER.md", before="recent profile")]
-    unreadable = tmp_path / "bot-state/1/journal" / ((now - timedelta(days=60)).strftime("%Y%m%dT%H%M%S%f") + "-00000000000f.json")
+    unreadable = tmp_path / "members/1/state/journal" / ((now - timedelta(days=60)).strftime("%Y%m%dT%H%M%S%f") + "-00000000000f.json")
     unreadable.write_bytes(b"\x00 not json")
+    work = tmp_path / "members/shared/state/journal" / unreadable.name
+    work.parent.mkdir(parents=True)
+    work.write_text("{}", encoding="utf-8")
     homes = BotHomes(tmp_path)
 
     assert homes.prune_journals(now.timestamp()) == len(gone)
 
     assert not any(path.exists() for path in gone)
-    assert all(path.exists() for path in kept) and unreadable.exists()
-    before = set((tmp_path / "bot-state/1/journal").glob("*.json"))
+    assert all(path.exists() for path in kept) and unreadable.exists() and work.exists()
+    before = set((tmp_path / "members/1/state/journal").glob("*.json"))
     homes.write(1, "MEMORY.md", "today")
     assert homes.prune_journals(datetime.now().timestamp()) == 0
-    written = set((tmp_path / "bot-state/1/journal").glob("*.json")) - before
+    written = set((tmp_path / "members/1/state/journal").glob("*.json")) - before
     assert [json.loads(path.read_text(encoding="utf-8"))["path"] for path in written] == ["MEMORY.md"]
 
 

@@ -360,7 +360,7 @@ class HostComputerTools:
                 path = self.path(member, arguments["path"])
                 if not self.inside_work(path, member) or self.private_path(path, member) or kept_place(str(path)):
                     return PluginResult(False, "file_unavailable")
-                saved = await attach_local(self.attachments, path)
+                saved = await attach_local(self.attachments, path, {"member": member, "path": str(path)})
             except (OSError, RpcError, ValueError, VmError):
                 return PluginResult(False, "file_unavailable")
             return PluginResult(True, text=json.dumps({"attachment": saved.metadata()}, ensure_ascii=False))

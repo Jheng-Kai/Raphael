@@ -425,13 +425,17 @@ def claude_child(monkeypatch):
         def __init__(self, command, **options):
             commands.append(command)
             environs.append(options.get("environ") or {})
-            self.process = SimpleNamespace(returncode=None, stdout=packets, stdin=SimpleNamespace(close=lambda: None))
+            self.process = SimpleNamespace(returncode=None, stdout=packets, stdin=SimpleNamespace(close=lambda: None, is_closing=lambda: False))
 
         async def start(self):
             pass
 
         async def send(self, message):
-            packet(type="result", subtype="success", result="The outline is ready.", session_id="native")
+            if message.get("type") == "control_request":
+                packet(type="control_response", response={"subtype": "error", "request_id": message["request_id"],
+                                                           "error": "Unsupported control request"})
+            else:
+                packet(type="result", subtype="success", result="The outline is ready.", session_id="native")
 
         async def kill(self):
             killing.set()

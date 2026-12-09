@@ -94,13 +94,14 @@ export function sentFileHTML(file: TurnAttachment, options: { open?: boolean } =
   const source = file.preview && /^data:(image\/(png|jpeg|webp|gif|avif|bmp)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+);base64,[A-Za-z0-9+/=]*$/.test(file.preview) ? file.preview : "";
   const attrs = id ? ` data-attachment="${esc(id)}"${(file.size ?? 0) > 4 * 1024 * 1024 ? ' data-stream-file="true"' : ""}` : "";
   const src = source ? ` src="${esc(source)}"` : "";
+  const original = id && file.original === true ? ' data-original="true"' : "";
   const open = id && options.open !== false ? iconButton("external", t("agent.openFile"), ` data-act="attachment-open" data-id="${esc(id)}"`, "attachment-open") : "";
-  if ((id || source) && kind === "image") return `<div class="me-file attachment-image"><button type="button" class="btn attachment-picture" data-act="attachment-image"${attrs} aria-label="${esc(file.name)}"><img${src} alt="${esc(file.name)}"${attrs}></button></div>`;
+  if ((id || source) && kind === "image") return `<div class="me-file attachment-image"><button type="button" class="btn attachment-picture" data-act="attachment-image"${attrs}${original} aria-label="${esc(file.name)}"><img${src} alt="${esc(file.name)}"${attrs}></button></div>`;
   if ((id || source) && kind === "video") return videoPlayerHTML(`${src}${attrs}`, file.name, open);
   if ((id || source) && kind === "audio") return audioPlayerHTML(`${src}${attrs}`, file.name, open);
   const ext = file.name.includes(".") ? file.name.split(".").pop()!.toUpperCase() : "";
   const details = [fileSize(file.size), ext].filter(Boolean).join(" · ");
-  return `<button type="button" class="btn me-file attachment-file"${id ? ` data-act="attachment-open" data-id="${esc(id)}"` : " disabled"} aria-label="${esc(t("agent.openFile"))}: ${esc(file.name)}">${fileIcon(file)}<span class="attachment-name"><span class="me-file-t">${esc(file.name)}</span><small>${esc(details)}${id ? "" : ` · ${esc(t("missing.attachment"))}`}</small></span></button>`;
+  return `<button type="button" class="btn me-file attachment-file"${id ? ` data-act="attachment-open" data-id="${esc(id)}"${original}` : " disabled"} aria-label="${esc(t("agent.openFile"))}: ${esc(file.name)}">${fileIcon(file)}<span class="attachment-name"><span class="me-file-t">${esc(file.name)}</span><small>${esc(details)}${id ? "" : ` · ${esc(t("missing.attachment"))}`}</small></span></button>`;
 }
 
 export function mountFileDrop(target: HTMLElement, overlay: HTMLElement, add: (files: File[]) => void): () => void {

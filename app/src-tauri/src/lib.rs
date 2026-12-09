@@ -217,6 +217,8 @@ pub fn run() {
             commands::clipboard_text,
             commands::open_attachment,
             commands::copy_attachment,
+            commands::save_attachment,
+            commands::reveal_attachment,
             commands::attachment_source,
             updates::update_control,
             commands::open_team_file,

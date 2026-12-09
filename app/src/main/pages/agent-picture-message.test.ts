@@ -16,6 +16,8 @@ const api = vi.hoisted(() => ({
   core: vi.fn(),
   openAttachment: vi.fn(),
   copyAttachment: vi.fn(),
+  saveAttachment: vi.fn(),
+  revealAttachment: vi.fn(),
 }));
 vi.mock("../api", () => api);
 vi.mock("../ui", async original => ({ ...(await original<typeof import("../ui")>()), toaster: { info: vi.fn() } }));
@@ -23,12 +25,12 @@ vi.mock("../ui", async original => ({ ...(await original<typeof import("../ui")>
 import { Cleared } from "../cleared";
 import { createAgent } from "./agent";
 import { installContextMenus } from "../context-menu";
-import { closeMenu } from "../ui";
+import { closeMenu, toaster } from "../ui";
 
 const FIRST = `${"b".repeat(32)}.png`, SECOND = `${"c".repeat(32)}.jpg`, REPORT = `${"d".repeat(32)}.pdf`;
 const PNG = btoa("synthetic png bytes");
 const flush = async (): Promise<void> => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
-const media = (seq: number, id: string, name: string, mime: string) => ({ seq, kind: "media" as const, at_ms: seq, text: JSON.stringify({ attachment: { id, name, mime, size: 1727 } }) });
+const media = (seq: number, id: string, name: string, mime: string, original?: true) => ({ seq, kind: "media" as const, at_ms: seq, text: JSON.stringify({ attachment: { id, name, mime, size: 1727, original } }) });
 const turn = (): AgentTurn => ({
   id: 7, created_at_ms: Date.parse("2026-11-14T08:00:00+08:00"), question: "畫兩張辦公室的圖", route: "answer", prefix: "", text: "兩張都畫好了。", detail: null, status: "done",
   session_id: "pictures-7", source: "app", member_id: 0, conversation_id: 1, reactions: { "2": ["❤️"] },
@@ -81,7 +83,7 @@ test("a picture the member sent stands as a message with the actions of a reply 
   expect(pictures[0]!.querySelector(".message-reactions")).toBeNull();
   const report = agent.el.querySelector<HTMLElement>('.tn[data-id="7"] .chat-message[data-message="3"]')!;
   expect(report.hasAttribute("data-picture")).toBe(false);
-  expect(report.querySelector(".message-actions")).toBeNull();
+  expect(acts(report)).toEqual(["more-message"]);
   agent.hide();
 });
 
@@ -143,6 +145,36 @@ test("a right click on a picture the member sent offers one 複製圖片, and on
   expect(copy.textContent).toBe("複製檔案");
   copy.click(); await flush();
   expect(api.copyAttachment).toHaveBeenCalledWith(REPORT, "季度報告.pdf");
+  agent.hide(); stop();
+});
+
+test("a file a member attached offers only its file actions on a right click, 另存新檔… and 在檔案總管中顯示 among them, and a file the owner sent no 在檔案總管中顯示", async () => {
+  const stop = installContextMenus(document);
+  api.saveAttachment.mockResolvedValue(true);
+  api.revealAttachment.mockRejectedValue(new Error("file unavailable"));
+  api.agentHistoryList.mockResolvedValue({ turns: [{ ...turn(), attachments: [{ id: FIRST, name: "草稿.png", mime: "image/png", size: 1727 }],
+    messages: [media(3, REPORT, "report.pdf", "application/pdf", true), { seq: 4, kind: "reply", at_ms: 4, text: "報告在這裡。" }] }] });
+  const agent = await open();
+  const menuOn = async (target: Element): Promise<HTMLElement[]> => {
+    closeMenu(); await flush();
+    target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 2, clientX: 50, clientY: 50 }));
+    target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 50, clientY: 50 }));
+    await flush();
+    return [...document.querySelectorAll<HTMLElement>("#app-popover [data-pick]")];
+  };
+  const report = agent.el.querySelector('.chat-message[data-message="3"] .attachment-file[data-id]')!;
+  const picks = (items: HTMLElement[]) => items.filter(item => ["save-attachment", "show-original"].includes(item.dataset.pick!)).map(item => [item.dataset.pick, item.textContent]);
+  const onReport = await menuOn(report);
+  expect(onReport.map(item => item.dataset.pick)).toEqual(["copy-attachment", "save-attachment", "show-original"]);
+  expect(picks(onReport)).toEqual([["save-attachment", "另存新檔…"], ["show-original", "在檔案總管中顯示"]]);
+  expect(document.querySelector("#app-popover .menu-reactions")).toBeNull();
+  (await menuOn(report)).find(item => item.dataset.pick === "save-attachment")!.click(); await flush();
+  expect(api.saveAttachment).toHaveBeenCalledWith(REPORT, "report.pdf");
+  (await menuOn(report)).find(item => item.dataset.pick === "show-original")!.click(); await flush();
+  expect(api.revealAttachment).toHaveBeenCalledWith(REPORT);
+  expect(toaster.info).toHaveBeenCalledWith("無法開啟這個路徑。");
+  const sent = agent.el.querySelector('.chat-message[data-message="question"] .attachment-picture[data-attachment]')!;
+  expect(picks(await menuOn(sent))).toEqual([["save-attachment", "另存新檔…"]]);
   agent.hide(); stop();
 });
 

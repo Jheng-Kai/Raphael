@@ -1008,7 +1008,13 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         if let Some(hook) = &self.after_paste {
             hook.dictation_started();
         }
+        let desktop = destination.is_none();
         match kind {
+            Kind::Agent if desktop => {
+                lock(&self.state).notify_overlay = true;
+                let greeting = notices::GREETING.text(&self.language.get());
+                self.question_on_overlay(|overlay| overlay.greet(greeting));
+            }
             Kind::Agent => lock(&self.state).notify_overlay = false,
             Kind::Dictation => self.overlay.show(Mode::Listening),
         }
@@ -1018,7 +1024,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         let this = self.clone();
         Some(tokio::spawn(async move {
             let overlay = async {
-                if kind == Kind::Agent {
+                if kind == Kind::Agent && !desktop {
                     let notify = this.member_notifies(member).await;
                     this.open_agent_overlay(&id, notify);
                 }
@@ -2131,8 +2137,9 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         if let Some(quote) = quote {
             params["quote"] = quote;
         }
+        let desktop = source.is_none() && conversation_id.is_none();
         let shown = lock(&self.state).on_overlay;
-        if shown && !self.member_notifies(member).await {
+        if shown && !desktop && !self.member_notifies(member).await {
             let hide = {
                 let mut state = lock(&self.state);
                 state.notify_overlay = false;
@@ -2145,7 +2152,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         let mut reply = self.core.call("agent.ask", params).await;
         let mut asked = 0;
         loop {
-            let notify = self.member_notifies(member).await;
+            let notify = desktop || self.member_notifies(member).await;
             lock(&self.state).notify_overlay = notify;
             let may_ask = asked < MAX_QUESTIONS_IN_A_TURN;
             let Some((prompt, answer)) =
@@ -2154,7 +2161,8 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 return;
             };
             asked += 1;
-            let Some(answer) = self.await_answer(id, &prompt, answer, member).await else {
+            let notify_member = (!desktop).then_some(member);
+            let Some(answer) = self.await_answer(id, &prompt, answer, notify_member).await else {
                 return;
             };
             let mut params = json!({ "id": prompt.id, "approved": answer.approved });
@@ -2299,7 +2307,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         id: &str,
         prompt: &AskPrompt,
         mut wait: oneshot::Receiver<Answer>,
-        notify_member: u64,
+        notify_member: Option<u64>,
     ) -> Option<Answer> {
         let before = self.paster.foreground();
         let deadline = tokio::time::sleep(Duration::from_millis(prompt.timeout_ms));
@@ -2309,7 +2317,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             ticks
         });
-        let mut switch = Some({
+        let mut switch = notify_member.map(|_| {
             let mut ticks = tokio::time::interval(NOTIFY_POLL);
             ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             ticks
@@ -2326,7 +2334,9 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 }
                 () = next_tick(&mut front) => self.follow_front(id),
                 () = next_tick(&mut switch), if reading.is_none() => {
-                    reading = Some(Box::pin(self.notify_switch(notify_member)));
+                    if let Some(member) = notify_member {
+                        reading = Some(Box::pin(self.notify_switch(member)));
+                    }
                 }
                 read = async { reading.as_mut().expect("a read in flight").await }, if reading.is_some() => {
                     reading = None;
@@ -3312,7 +3322,7 @@ mod tests {
                     .unwrap()
                     .get(method)
                     .cloned()
-                    .unwrap_or_else(|| Ok(json!({"notify": true})));
+                    .unwrap_or_else(|| Ok(json!({"notify": false})));
             }
             self.calls.lock().unwrap().push((method.to_owned(), params));
             self.order.lock().unwrap().push(method.to_owned());
@@ -6404,6 +6414,11 @@ mod tests {
         controller(agent_core(reply), FakePaster::pasting("chrome.exe"))
     }
 
+    fn opt_in(c: &Ctl) {
+        c.core()
+            .script("members.notification_enabled", Ok(json!({"notify": true})));
+    }
+
     async fn ask_aloud(c: &Ctl) {
         run(c, AgentDown, 0).await;
         run(c, AgentUp, 900).await;
@@ -6821,6 +6836,7 @@ mod tests {
     #[tokio::test]
     async fn a_typed_question_goes_to_the_agent_from_the_app_with_no_recording() {
         let c = agent(answer("答", "會，下午七成。"));
+        opt_in(&c);
         c.language().set("ja");
         c.ask_typed("明天會下雨嗎？").unwrap().await.unwrap();
         assert_eq!(c.core().count("dictation.start"), 0);
@@ -7292,6 +7308,7 @@ mod tests {
                 sink.lock().unwrap().push((phase, agent, member));
             },
         ));
+        opt_in(&c);
         run(
             &c,
             HotkeyEvent::ConversationDown {
@@ -7864,6 +7881,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_typed_confirmation_waits_for_dictation_then_shows_with_remaining_time() {
         let (c, heard) = questioning(question("typed-confirm", 30_000));
+        opt_in(&c);
         run(&c, DictationDown, 0).await;
         let typed = c
             .ask_composed_in(TypedQuestion {
@@ -7913,6 +7931,7 @@ mod tests {
     async fn esc_during_dictation_leaves_the_typed_turn_running() {
         let (core, gate) = agent_core(answer("Answer", "Still running")).gated("agent.ask");
         let c = controller(core, FakePaster::pasting("notepad.exe"));
+        opt_in(&c);
         let typed = c.ask_typed("Think").unwrap();
         settle().await;
         run(&c, DictationDown, 0).await;
@@ -8093,6 +8112,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn voice_preempts_a_typed_question_and_esc_restores_it_without_denial() {
         let (c, _) = questioning(question("waiting", 30_000));
+        opt_in(&c);
         let typed = c.ask_typed("Confirm").unwrap();
         until_stage(&c, AgentStage::Asking).await;
         run(&c, DictationDown, 0).await;
@@ -8126,6 +8146,7 @@ mod tests {
         );
         core.script("agent.confirm", Ok(answer("", "Done")));
         let c = controller(core, FakePaster::pasting("notepad.exe"));
+        opt_in(&c);
         let first = c
             .ask_composed_in(TypedQuestion {
                 intent: None,
@@ -8203,6 +8224,7 @@ mod tests {
     async fn a_typed_failure_waits_until_the_recording_releases_the_overlay() {
         let core = FakeCore::failing("agent.ask", RpcError::new(-32603, "failure"));
         let c = controller(core, FakePaster::pasting("notepad.exe"));
+        opt_in(&c);
         run(&c, DictationDown, 0).await;
         c.ask_typed("Think").unwrap().await.unwrap();
         assert_eq!(c.overlay().events(), ["show:listening"]);
@@ -8261,6 +8283,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_main_window_hears_a_question_open_and_close_and_may_answer_it() {
         let (c, heard) = questioning(question("c-1", 30_000));
+        opt_in(&c);
         let turn = c.ask_typed("幫我複製這句話").unwrap();
         until_stage(&c, AgentStage::Asking).await;
         assert_eq!(
@@ -10870,6 +10893,7 @@ mod tests {
         JoinHandle<()>,
     ) {
         let (c, heard) = questioning(question("c-1", timeout_ms));
+        opt_in(&c);
         let (c, front) = with_front(c, true);
         let turn = c.ask_typed("幫我複製這句話").unwrap();
         until_stage(&c, AgentStage::Asking).await;
@@ -10877,44 +10901,74 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_opted_out_quick_question_puts_nothing_on_the_overlay() {
-        let core = agent_core(answer("了", "好。"));
-        core.script("members.notification_enabled", Ok(json!({"notify": false})));
-        let c = controller(core, FakePaster::pasting("chrome.exe"));
+    async fn a_quick_question_from_the_global_key_is_greeted_and_answered_whatever_the_switch() {
+        for notify in [false, true] {
+            let core = agent_core(answer("了", "好。"));
+            core.script(
+                "members.notification_enabled",
+                Ok(json!({"notify": notify})),
+            );
+            let c = controller(core, FakePaster::pasting("chrome.exe"));
+            run(&c, AgentDown, 0).await;
+            assert_eq!(c.overlay().events(), vec!["greet"], "notify: {notify}");
+            c.on_hotkey(AgentUp, 900)
+                .expect("the turn runs in a task")
+                .await
+                .unwrap();
+            assert_eq!(c.core().count("agent.ask"), 1);
+            let events = c.overlay().events();
+            assert!(
+                events.iter().any(|e| e == "say:了|好。"),
+                "{notify}: {events:?}"
+            );
+            assert!(!events.iter().any(|e| e == "hide"), "{notify}: {events:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_quick_question_from_the_global_key_is_greeted_at_once_while_the_core_is_slow() {
+        let c = agent(answer("答", "好"));
+        c.core()
+            .notify_hangs
+            .store(true, std::sync::atomic::Ordering::SeqCst);
         run(&c, AgentDown, 0).await;
-        assert_eq!(c.overlay().events(), Vec::<String>::new());
+        assert_eq!(c.overlay().events(), vec!["greet"]);
         c.on_hotkey(AgentUp, 900)
             .expect("the turn runs in a task")
             .await
             .unwrap();
-        tokio::time::sleep(FRONT_POLL * 3).await;
-        assert_eq!(c.core().count("agent.ask"), 1);
-        assert_eq!(c.overlay().events(), Vec::<String>::new());
+        let events = c.overlay().events();
+        assert!(events.iter().any(|e| e == "say:答|好"), "{events:?}");
     }
 
     #[tokio::test]
-    async fn an_opted_out_quick_confirmation_waits_in_the_conversation_not_on_the_overlay() {
+    async fn a_quick_confirmation_from_the_global_key_is_asked_on_the_overlay_with_the_switch_off()
+    {
         let core = agent_core(question("c-1", 30_000));
         core.script("members.notification_enabled", Ok(json!({"notify": false})));
         core.script("agent.confirm", Ok(answer("Answer", "Done")));
         let c = controller(core, FakePaster::pasting("chrome.exe"));
         let turn = start_turn(&c).await;
         until_stage(&c, AgentStage::Asking).await;
-        tokio::time::sleep(FRONT_POLL * 3).await;
-        assert_eq!(c.overlay().events(), Vec::<String>::new());
+        tokio::time::sleep(NOTIFY_POLL * 2).await;
+        let events = c.overlay().events();
+        assert!(
+            events.iter().any(|e| e.starts_with("ask:c-1|")),
+            "{events:?}"
+        );
+        assert!(!events.iter().any(|e| e == "hide"), "{events:?}");
         c.on_confirm_in_app("c-1", true);
         turn.await.unwrap();
-        assert_eq!(c.overlay().events(), Vec::<String>::new());
     }
 
     #[tokio::test]
-    async fn an_opted_out_quick_question_that_replaces_a_dictation_clears_the_overlay() {
+    async fn a_quick_question_that_replaces_a_dictation_keeps_the_overlay_with_the_switch_off() {
         let core = agent_core(answer("了", "好。"));
         core.script("members.notification_enabled", Ok(json!({"notify": false})));
         let c = controller(core, FakePaster::pasting("chrome.exe"));
         run(&c, DictationDown, 0).await;
         run(&c, AgentDown, 150).await;
-        assert_eq!(c.overlay().events(), vec!["show:listening", "hide"]);
+        assert_eq!(c.overlay().events(), vec!["show:listening", "greet"]);
     }
 
     #[tokio::test]
@@ -10932,40 +10986,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_opted_in_quick_question_after_an_opted_out_turn_is_shown() {
-        let core = agent_core(answer("了", "好。"));
-        core.script("members.notification_enabled", Ok(json!({"notify": false})));
-        let c = controller(core, FakePaster::pasting("chrome.exe"));
-        ask_aloud(&c).await;
-        assert_eq!(c.overlay().events(), Vec::<String>::new());
-        tokio::time::sleep(Duration::from_millis(agent::say_hold_ms("好。") * 2)).await;
-        c.core()
-            .script("members.notification_enabled", Ok(json!({"notify": true})));
-        run(&c, AgentDown, 10_000).await;
-        run(&c, AgentUp, 10_900).await;
-        let events = c.overlay().events();
-        assert!(events.iter().any(|e| e == "greet"), "{events:?}");
-        assert!(events.iter().any(|e| e == "say:了|好。"), "{events:?}");
-    }
-
-    #[tokio::test]
-    async fn an_opted_in_quick_question_is_greeted_and_answered_on_the_overlay() {
-        let core = agent_core(answer("了", "好。"));
-        core.script("members.notification_enabled", Ok(json!({"notify": true})));
-        let c = controller(core, FakePaster::pasting("chrome.exe"));
-        ask_aloud(&c).await;
-        assert!(
-            c.overlay().events().iter().any(|e| e == "say:了|好。"),
-            "{:?}",
-            c.overlay().events()
-        );
-    }
-
-    #[tokio::test]
     async fn a_notify_read_that_does_not_come_in_time_keeps_the_switch_as_it_was() {
         let core = agent_core(question("c-1", 30_000));
         core.script("agent.confirm", Ok(answer("Answer", "Done")));
         let (c, front) = with_front(controller(core, FakePaster::pasting("chrome.exe")), true);
+        opt_in(&c);
         let task = c.ask_typed("please ask").unwrap();
         until_stage(&c, AgentStage::Asking).await;
         c.core()
@@ -11031,10 +11056,8 @@ mod tests {
 
     #[tokio::test]
     async fn an_opted_in_composer_voice_answer_follows_the_window_to_the_overlay() {
-        for notify in [None, Some(true)] {
-            let events = composer_voice_answered_with_the_window_behind(notify).await;
-            assert!(events.iter().any(|e| e == "say:答|好"), "{events:?}");
-        }
+        let events = composer_voice_answered_with_the_window_behind(Some(true)).await;
+        assert!(events.iter().any(|e| e == "say:答|好"), "{events:?}");
     }
 
     #[tokio::test]
@@ -11103,6 +11126,7 @@ mod tests {
     async fn a_failure_is_still_told_on_the_overlay_with_the_page_in_front() {
         let core = FakeCore::failing("agent.ask", RpcError::new(-32603, "boom"));
         let (c, _front) = with_front(controller(core, FakePaster::pasting("chrome.exe")), true);
+        opt_in(&c);
         c.ask_typed("明天會下雨嗎？").unwrap().await.unwrap();
         assert_eq!(c.overlay().events(), vec![notice(ASK_FAILED.zh)]);
     }
@@ -11111,6 +11135,7 @@ mod tests {
     async fn leaving_the_window_while_raphael_thinks_puts_the_answer_on_the_overlay() {
         let (core, gate) = agent_core(answer("答", "好")).gated("agent.ask");
         let (c, front) = with_front(controller(core, FakePaster::pasting("chrome.exe")), true);
+        opt_in(&c);
         let turn = c.ask_typed("明天會下雨嗎？").unwrap();
         settle().await;
         assert_eq!(c.core().count("agent.ask"), 1);

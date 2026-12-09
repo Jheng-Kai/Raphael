@@ -506,6 +506,7 @@ export interface TurnAttachment {
   id?: string;
   size?: number;
   preview?: string;
+  original?: boolean;
 }
 
 export interface MessageQuote {

@@ -1996,6 +1996,84 @@ pub async fn open_team_file(
 }
 
 #[tauri::command]
+pub async fn reveal_attachment(app: AppHandle, webview: Webview, id: String) -> Result<(), String> {
+    require_main(&webview)?;
+    let core = app
+        .try_state::<Arc<CoreProcess>>()
+        .ok_or(CORE_NOT_RUNNING)?;
+    let original = core
+        .call("attachments.original", json!({"id": id}))
+        .await
+        .map_err(|_| "file unavailable".to_owned())?;
+    let result = core
+        .call(
+            "computer.team_file",
+            json!({"path": original.get("path"), "member_id": original.get("member")}),
+        )
+        .await
+        .map_err(|_| "file unavailable".to_owned())?;
+    let found = result
+        .get("path")
+        .and_then(Value::as_str)
+        .ok_or("file unavailable")?;
+    show_in_folder(found)
+}
+
+#[tauri::command]
+pub async fn save_attachment(
+    app: AppHandle,
+    webview: Webview,
+    id: String,
+    name: Option<String>,
+) -> Result<bool, String> {
+    require_main(&webview)?;
+    let core = app
+        .try_state::<Arc<CoreProcess>>()
+        .ok_or(CORE_NOT_RUNNING)?;
+    let result = core
+        .call("attachments.copy", json!({"id": id, "name": name}))
+        .await
+        .map_err(|_| "attachment unavailable".to_owned())?;
+    let source = PathBuf::from(
+        result
+            .get("path")
+            .and_then(Value::as_str)
+            .ok_or("attachment unavailable")?,
+    );
+    let file_name = source
+        .file_name()
+        .ok_or("attachment unavailable")?
+        .to_string_lossy()
+        .into_owned();
+    let downloads = app.path().download_dir().ok();
+    let window = webview.window();
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_dialog::DialogExt;
+        let mut picker = app
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_file_name(file_name);
+        if let Some(folder) = downloads {
+            picker = picker.set_directory(folder);
+        }
+        let Some(chosen) = picker.blocking_save_file() else {
+            return Ok(false);
+        };
+        let path = chosen
+            .into_path()
+            .map_err(|_| "invalid save location".to_owned())?;
+        std::fs::copy(&source, &path).map_err(|_| "could not save the file".to_owned())?;
+        if let Err(error) = show_in_folder(&path.to_string_lossy()) {
+            log::warn!("the saved file could not be shown in its folder: {error}");
+        }
+        Ok(true)
+    })
+    .await
+    .map_err(|err| format!("a background task failed: {err}"))?
+}
+
+#[tauri::command]
 pub async fn open_library_file(
     app: AppHandle,
     webview: Webview,
@@ -2568,6 +2646,8 @@ mod tests {
                 "pick_import_source",
                 "pick_output_folder",
                 "report_save",
+                "reveal_attachment",
+                "save_attachment",
                 "schedule_keep_awake_get",
                 "schedule_keep_awake_set",
                 "show_template_export",

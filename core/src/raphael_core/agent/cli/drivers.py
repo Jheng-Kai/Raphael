@@ -1,7 +1,6 @@
 # Adapted from NousResearch/hermes-agent (MIT).
 
 import asyncio
-import hashlib
 import json
 import re
 import os
@@ -12,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .process import Child, PrivateFiles, secure_directory
-from .native_diagnostics import capture as native_capture, directory as native_directory, enabled as native_enabled
+from .native_diagnostics import capture as native_capture, enabled as native_enabled
 from ..quota import parse_quota
 from ...brain.meter import antigravity as antigravity_usage, codex as codex_usage, delta as usage_delta
 from ...failures import classify, redact, sign_in_cause
@@ -21,6 +20,8 @@ from ...clock import wall_clock_ms
 logger = logging.getLogger(__name__)
 
 READ_LIMIT_S = 3 * 3600.0
+CONTEXT_WAIT_S = 10.0
+CONTEXT_REQUEST = "raphael_context"
 MCP_TOOL_S = 7200
 CURSOR_DENIED = ["Shell(*)", "Read(**)", "Write(**)", "WebFetch(*)"]
 
@@ -80,6 +81,7 @@ class Launch:
     fresh_context: object
     compact: bool = False
     prompt_suggestions: bool = False
+    compact_at: int | None = None
     command: list = field(default_factory=list)
     environ: dict = field(default_factory=dict)
     cwd: str = ""
@@ -134,6 +136,7 @@ class Driver:
         self._diagnostic_secrets = []
         self._steers = {}
         self._last_tool_error = None
+        self._held_suggestion = None
         self._turn_base = None
         self._turn_live = False
 
@@ -201,12 +204,13 @@ class Driver:
             await self.child.kill()
         self._close_steers()
 
-    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, no_tools=False, fresh_context=None, compact=False, prompt_suggestions=False):
+    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, no_tools=False, fresh_context=None, compact=False, prompt_suggestions=False, compact_at=None):
         files = PrivateFiles()
         launch = Launch(files=files, root=cwd or str(files.path), work=project or None, user=user, system=system,
                         endpoint=endpoint, token=token, session=session, permission=permission, images=images,
                         computer_endpoint=computer_endpoint, structured=structured, no_tools=no_tools, fresh_context=fresh_context,
-                        compact=compact, prompt_suggestions=prompt_suggestions and not compact and not no_tools and structured is None)
+                        compact=compact, prompt_suggestions=prompt_suggestions and not compact and not no_tools and structured is None,
+                        compact_at=compact_at)
         self._diagnostic_secrets = [token]
         try:
             await files.secure()
@@ -281,9 +285,10 @@ class Driver:
                 if self.quota:
                     self.quota(self.name, data)
 
-    async def _claude(self, *, prompt_suggestions=False):
+    async def _claude(self, *, prompt_suggestions=False, context=False):
         partial, text, completed = False, "", 0
         current = {}
+        asked, answered = False, not context
         while True:
             packet = await self._read()
             kind = packet.get("type")
@@ -303,6 +308,8 @@ class Driver:
                     yield _request(message.get("id"), message.get("model"), message.get("usage"), parent)
                 elif event.get("type") == "message_delta" and current.get(parent):
                     yield _request(current[parent], None, event.get("usage"), parent)
+                if delta.get("stop_reason") == "end_turn" and not parent and not answered and not asked:
+                    asked = await self._ask_context()
                 if delta.get("type") == "text_delta":
                     partial = True
                     text += delta.get("text", "")
@@ -358,13 +365,61 @@ class Driver:
                     yield self._event("error", {"error": packet.get("result") or packet.get("errors") or "CLI failed",
                                                 "status": packet.get("api_error_status")})
                 else:
+                    if not answered and (asked or await self._ask_context()) and (measured := await self._claude_context()):
+                        yield Event("context", data=measured)
                     output = packet.get("structured_output")
                     yield self._event("final", json.dumps(output) if output is not None else packet.get("result") or "")
                     if prompt_suggestions:
                         yield Event("prompt_suggestion", await self._claude_suggestion())
+                if context:
+                    self._close_input()
                 return
+            elif kind == "control_response" and (measured := self._context_answer(packet)) is not None:
+                answered = True
+                if measured:
+                    yield Event("context", data=measured)
+
+    async def _ask_context(self):
+        try:
+            await asyncio.wait_for(self.child.send({"type": "control_request", "request_id": CONTEXT_REQUEST,
+                                                    "request": {"subtype": "get_context_usage"}}), CONTEXT_WAIT_S)
+            return True
+        except (OSError, TimeoutError, RuntimeError):
+            return False
+
+    def _context_answer(self, packet):
+        reply = packet.get("response")
+        if not isinstance(reply, dict) or reply.get("request_id") != CONTEXT_REQUEST:
+            return None
+        self._close_input()
+        measured = reply.get("response") if reply.get("subtype") == "success" else None
+        return measured if isinstance(measured, dict) else {}
+
+    def _close_input(self):
+        stdin = self.child.process.stdin
+        if stdin is not None and not stdin.is_closing():
+            stdin.close()
+
+    async def _claude_context(self):
+        async def answer():
+            while True:
+                packet = await self._read()
+                if packet.get("type") == "prompt_suggestion":
+                    self._held_suggestion = packet
+                elif packet.get("type") == "control_response" and (measured := self._context_answer(packet)) is not None:
+                    return measured
+
+        try:
+            return await asyncio.wait_for(answer(), CONTEXT_WAIT_S)
+        except (OSError, TimeoutError, EOFError, ValueError):
+            return None
+        finally:
+            self._close_input()
 
     async def _claude_suggestion(self):
+        held, self._held_suggestion = self._held_suggestion, None
+        if held is not None and held.get("session_id") == self.session:
+            return held.get("suggestion")
         try:
             while True:
                 packet = await self._read()
@@ -576,8 +631,7 @@ class Driver:
 async def codex_home(workspace, environ, *, owner=None):
     owner = Path(owner or environ.get("USERPROFILE") or environ.get("HOME") or Path.home())
     source = Path(environ.get("CODEX_HOME") or owner / ".codex") / "auth.json"
-    identity = hashlib.sha256(os.path.normcase(str(Path(workspace).resolve())).encode()).hexdigest()[:24]
-    home = (native_directory("codex-brains") or owner / ".raphael" / "codex-brains") / identity
+    home = Path(workspace) / "home"
     home.mkdir(parents=True, exist_ok=True)
     await secure_directory(home)
     (home / "auth.json").unlink(missing_ok=True)

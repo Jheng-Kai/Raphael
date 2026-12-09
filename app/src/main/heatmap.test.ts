@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
+import { setLocale } from "./i18n";
 import { buildGrid, heatmapSVG, level, monthLabels, weeksThatFit } from "./heatmap";
 
 function days(n: number, words: (back: number) => number = () => 0) {
@@ -58,18 +59,25 @@ describe("buildGrid", () => {
 });
 
 describe("labels and drawing", () => {
+  afterEach(() => setLocale("zh-TW"));
+
   test("a month is named at the first column it shows up in", () => {
     const labels = monthLabels(buildGrid(days(60, () => 1), 9).weeks);
-    expect(labels.map((l) => l.text)).toEqual(["8 月", "9 月", "10 月"].filter((t) => labels.some((l) => l.text === t)));
-    expect(labels[labels.length - 1].text).toBe("10 月");
+    expect(labels.map((l) => l.text)).toEqual(["8月", "9月", "10月"].filter((t) => labels.some((l) => l.text === t)));
+    expect(labels[labels.length - 1].text).toBe("10月");
+  });
+
+  test("a month is named the way the interface's language names it", () => {
+    setLocale("en");
+    expect(monthLabels(buildGrid(days(60, () => 1), 9).weeks).map((l) => l.text)).toEqual(["Sep", "Oct"]);
   });
 
   test("a month that begins in the last weeks ends at the grid's right edge instead of running past it", () => {
     const november = Array.from({ length: 30 }, (_, k) => ({ date: new Date(Date.UTC(2026, 10, 2, 12) - (29 - k) * 86_400_000).toISOString().slice(0, 10), dictations: 1, words: 10 }));
     const svg = heatmapSVG(buildGrid(november, 5));
     const width = svg.match(/<svg class="heat" width="(\d+)"/)![1];
-    expect(svg).toContain(`<text class="ax" x="${width}" y="164" text-anchor="end">11 月</text>`);
-    expect(svg).toMatch(/<text class="ax" x="\d+" y="164">10 月<\/text>/);
+    expect(svg).toContain(`<text class="ax" x="${width}" y="164" text-anchor="end">11月</text>`);
+    expect(svg).toMatch(/<text class="ax" x="\d+" y="164">10月<\/text>/);
   });
 
   test("weeks that fit a width stay between 6 and 53", () => {

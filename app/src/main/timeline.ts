@@ -31,7 +31,7 @@ import { isBotRename, isSettledDraftTurn, settledDraftHTML } from "./member-draf
 import { fileLinkStamp, linkedText, messageHTML, ownerMessageHTML, replyContentHTML, type KnownFiles } from "./message-content";
 import type { MentionTarget } from "./mention-text";
 import { quoteHTML } from "./message-quote";
-import { mediaPicture, mediaVideo } from "./picture-message";
+import { mediaAttachment, mediaPicture, mediaVideo } from "./picture-message";
 import { answeredTurn, earlierVersion, ownerEditable, ownerEditorHTML, versionPagerHTML, type OwnerEditing } from "./message-edit";
 import { formatUsd } from "./format";
 import { formatPerMtok } from "./pricing";
@@ -723,14 +723,8 @@ function artifactHTML(text: string, seq: number, replied = false, picture?: { ac
     const actions = picture.actions.replace(action("copy", t("chat.copyImage"), "copy-picture"), "").replace(action("copy", t("chat.copy"), "copy-message"), "");
     return `<div class="chat-message" data-message="${seq}" data-video="true">${sentFileHTML(video, { open: false }).replace(/<\/div>$/, `${reactionRowHTML(picture.reactions)}</div>`)}${actions}</div>`;
   }
-  try {
-    const payload = JSON.parse(text);
-    const file = payload?.attachment as TurnAttachment | undefined;
-    if (file && typeof file.id === "string" && /^[a-f0-9]{32}\.[a-z0-9]{1,12}$/.test(file.id) && typeof file.name === "string" && typeof file.mime === "string") {
-      return `<div class="chat-message" data-message="${seq}">${sentFileHTML({ id: file.id, name: file.name, mime: file.mime, size: typeof file.size === "number" && Number.isFinite(file.size) && file.size >= 0 ? file.size : undefined })}</div>`;
-    }
-  } catch { }
-  return "";
+  const file = mediaAttachment(text);
+  return file ? `<div class="chat-message" data-message="${seq}">${sentFileHTML(file)}${picture?.actions.replace(action("copy", t("chat.copy"), "copy-message"), "") ?? ""}</div>` : "";
 }
 
 function missingKey(text: string): string {

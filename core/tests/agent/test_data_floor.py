@@ -270,7 +270,7 @@ _LOCAL = r"C:\Users\Owner\AppData\Local\Raphael"
 
 @pytest.mark.parametrize("path", [
     _LOCAL + r"\shared\skills", _LOCAL + r"\shared\skills\fill-pdf\scripts\fill.py",
-    _LOCAL + r"\bots\3\skills\notes\SKILL.md", r"C:\Users\Owner\AppData\Local\Raphael Dev\shared\skills\deck\build.py",
+    _LOCAL + r"\members\3\skills\notes\SKILL.md", r"C:\Users\Owner\AppData\Local\Raphael Dev\shared\skills\deck\build.py",
 ])
 def test_the_skill_library_is_the_members_own_material(floor, path):
     assert floor.access("local__local_exec", {"command": f'python "{path}"'}) is None
@@ -281,7 +281,7 @@ def test_the_skill_library_is_the_members_own_material(floor, path):
 
 
 @pytest.mark.parametrize("path", [
-    _LOCAL + r"\shared\USER.md", _LOCAL + r"\bots\3\MEMORY.md", _LOCAL + r"\bots\3\skills-old\a.md",
+    _LOCAL + r"\shared\USER.md", _LOCAL + r"\members\3\MEMORY.md", _LOCAL + r"\members\3\skills-old\a.md", _LOCAL + r"\members\3\state\skills.json",
     _LOCAL + r"\shared\skills\..\USER.md", _LOCAL + r"\shared\skills\deck\.raphael-commands\build.md",
     _LOCAL + r"\shared\skills\deck\raphael.db", _LOCAL + r"\browser\Default\Cookies", _LOCAL,
 ])

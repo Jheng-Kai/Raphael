@@ -58,11 +58,11 @@ function contextHTML(r: ContextRequest, o: ContextAnalysisOptions): string {
   const bar = `<div class="cx-track" aria-hidden="true"><div class="cx-bar">` +
     shares.map((share) => `<i data-c="${share.key}" style="width:${width(share.tokens, whole)}%"></i>`).join("") +
     `</div>${over ? `<span class="cx-mark" style="left:${width(r.limit, whole)}%"></span>` : ""}</div>`;
-  const cli = (r.model ?? "").startsWith("cli:");
+  const [kind, brain] = (r.model ?? "").split(":");
   const why = [
     t(r.window_default ? "analysis.windowDefault" : "analysis.window", { p0: tokenShort(r.window) }),
     t("analysis.limitRule", { p0: tokenShort(r.reply_reserve), p1: percent(r.limit_share, 1) }),
-    t(cli ? "analysis.limitCli" : "analysis.limitApi"),
+    t(kind !== "cli" ? "analysis.limitApi" : brain === "claude" || brain === "codex" ? "analysis.limitCliSelf" : "analysis.limitCli"),
     ...(r.conversation_limit ? [t("analysis.summarizeAt", { p0: tokenShort(r.conversation_limit) })] : []),
   ];
   const whyHTML = `<ul class="cx-why">${why.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>`;

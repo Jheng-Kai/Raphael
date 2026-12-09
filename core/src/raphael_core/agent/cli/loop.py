@@ -24,10 +24,10 @@ from ..failure import AgentFailure
 from ..mcp_server import RaphaelMcp
 from ...brain.clis import CLI
 from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, claude_code_rows, less, most, price_weight, spread
-from ...worker.makeup import prompt_parts
+from ...worker.makeup import measured_parts, prompt_parts
 from ...brain.reasoning import split_notes, split_reasoning
 from ...brain.textnorm import public_line
-from ...brain.windows import known_window, remember
+from ...brain.windows import known_window, remember, threshold_tokens
 from ...memory.terms import estimate_tokens
 from ...conversation_language import in_language
 from ...ui_languages import LANGUAGE_NAMES, fixed_language
@@ -329,6 +329,7 @@ class CliLoop:
         self._metered = False
         self._requests: dict[str, dict] = {}
         self._recorded: set[str] = set()
+        self._measured = None
         self._attempt_requests = 0
         self.connected = frozenset
         self._submitted_user = user
@@ -950,9 +951,7 @@ class CliLoop:
         async with lock:
             began = time.perf_counter()
             try:
-                workspace_root = records.workspace_root(self.brains.home)
-                member_root = workspace_root / str(self.member_id)
-                workspace = BRAINS[name].workspace(member_root, self.conversation_id)
+                workspace = BRAINS[name].workspace(records.member_root(self.brains, self.member_id), self.conversation_id)
                 workspace.mkdir(parents=True, exist_ok=True)
                 await secure_directory(workspace)
                 self._project = getattr(self.brains, "work_folder", lambda member: None)(self.member_id)
@@ -1197,6 +1196,9 @@ class CliLoop:
     def _claude_rows(self, usage, main, *, resumed):
         heard = [(key, entry) for key, entry in self._requests.items() if key not in self._recorded]
         self._recorded.update(key for key, _ in heard)
+        measured, self._measured = self._measured, None
+        if last := next((entry for _, entry in reversed(heard) if not entry["sidechain"]), None):
+            last["parts"] = measured_parts(measured, last["usage"].prompt, connected=self.connected()) or last["parts"]
         totals = usage.get("model_usage") if isinstance(usage.get("model_usage"), dict) else {}
         actual = self.actual_model or ""
         primary = (actual if actual in totals else
@@ -1255,9 +1257,9 @@ class CliLoop:
         heard = heard if heard is not None else {"events": Counter(), "text_chars": 0, "message_chars": []}
         self._buffer = self._thought = ""
         self._completed_buffer, self._separated = False, []
-        self._usage = {}
+        self._usage, self._measured = {}, None
         self._attempt_requests = 0
-        self._stalled = self._stalled_in_flight = self._turn_open = False
+        self._stalled =self._stalled_in_flight = self._turn_open = False
         self._open_calls.clear()
         if getattr(self,"speech_only",False) and name == "claude":
             command = [*command,"--max-turns",str(getattr(self,"speech_max_turns",4))]
@@ -1271,6 +1273,7 @@ class CliLoop:
             **({"prompt_suggestions": True} if suggest else {}),
             **({"structured": self.structured} if self.structured is not None else {}),
             **({"no_tools": True} if self.no_tools else {}),
+            **({"compact_at": threshold_tokens(self._context_window)} if self._context_window else {}),
             token=server.token, session=session, permission=self._native_permission,
             **({"computer_endpoint": server.computer_url} if server.computer_url else {}),
             **({"project": self._project} if getattr(self, "_project", None) else {}),
@@ -1359,6 +1362,8 @@ class CliLoop:
                         if self._skill_steer is not None:
                             self._skill_steer.cancel()
                         self._skill_steer = asyncio.create_task(self._steer_skills(send))
+                elif event.kind == "context":
+                    self._measured = event.data
                 elif event.kind == "usage":
                     self._usage = event.data
                     remember(self.model, event.data.get("context_window") if isinstance(event.data, dict) else None)

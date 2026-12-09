@@ -153,8 +153,8 @@ notifications are the settings page's 通知 switch. Off keeps completion and re
 conversation: no overlay caption, notice or moved approval card, no app reminder toast, and no OS
 toast. Unread and sidebar status still update. That includes a question said with a conversation's
 composer microphone, whose answer stays in the conversation with the window behind (its switch is read
-like a typed question's). Desktop quick-ask (the global key) is silent too: no greeting, thinking line,
-answer or approval card on the overlay, and the answer waits in its conversation.
+like a typed question's). Desktop quick-ask (the global key) is not covered: it is greeted and answered on
+the overlay whatever the switch.
 Raphael and other members default to off. Selected scenes: details-notify and member-settings-notify.
 Unit coverage checks the delivery gates. Native delivery and WebView2 recovery need Windows acceptance.
 
@@ -649,7 +649,7 @@ member-text and the shared details scenes cover conversation consumers of the ov
 
 ## Bot homes, phase 1
 
-Every member, including Raphael, owns `bots/<id>/SOUL.md`, `MEMORY.md`, `memory/log/`
+Every member, including Raphael, owns `members/<id>/SOUL.md`, `MEMORY.md`, `memory/log/`
 and `skills/<skill>/SKILL.md`. SOUL.md is written by the core from the member's details;
 the database remains authoritative and no bot can write it. `skills.json` records enabled
 state, provenance and document revision. Atomic, bounded, allowlisted document writes
@@ -685,7 +685,7 @@ Phase 2 adds automatic capture, recall/folding and owner pending review below. L
 ## Memory as living files (supersedes phase 2's notes; not shown anywhere)
 
 Rows of 待確認 notes could repeat each other, so memory is a file that keeps being edited.
-Each member has `bots/<id>/MEMORY.md` (the pane's 「<name> 的記憶」), which no other member
+Each member has `members/<id>/MEMORY.md` (the pane's 「<name> 的記憶」), which no other member
 reads, and all read the one `shared/USER.md` (共同記憶). Both files use a 100,000-character prompt budget with a counted omission notice. Edits can exceed that prompt budget, subject to the home storage bound.
 
 Every API/CLI brain edits them through one tool, `memory_update {target: memory|user, operations: [{action:
@@ -756,7 +756,7 @@ Core-only regression scope: `tests/memory`, `tests/agent`, plus `tests/backgroun
 contracts (R-MEM-06–09, R-CLI-04). Live subscription acceptance remains separate and requires authorization.
 
 At every start `memory/legacy.py` moves what the old store left (note files, the review queue, derived documents)
-into the files, merging exact and near duplicates, after copying everything to `bot-state/<id>/notes-backup/`. What
+into the files, merging exact and near duplicates, after copying everything to `members/<id>/state/notes-backup/`. What
 waited in the queue enters marked; a note past its date keeps it in its words; a file over its limit stays whole.
 
 The app shows none of these files (see [No memory on screen](#no-memory-on-screen) below).

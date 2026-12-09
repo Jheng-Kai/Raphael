@@ -88,6 +88,14 @@ def test_a_cover_whose_image_was_renamed_before_the_process_stopped_still_resolv
     assert shown.reference(7) == {"kind": "image", "file": "7-0123456789ab.png"} and shown.picture(7) == b"png"
 
 
+def test_a_memory_already_in_the_members_folders_follows_the_slime(split):
+    (split.root / "bots").rename(split.root / "members")
+    (split.root / "bot-state" / "0").rename(split.root / "members" / "0" / "state")
+    run(split)
+    assert (split.root / "members" / "7" / "MEMORY.md").read_text(encoding="utf-8") == "notes"
+    assert (split.root / "members" / "7" / "state").is_dir() and not (split.root / "members" / "0").exists()
+
+
 def test_a_second_run_moves_nothing_and_never_takes_what_raphael_has_made_since(split):
     run(split)
     (split.root / "bots" / "0").mkdir()

@@ -19,7 +19,7 @@ class Codex(Brain):
     executable = "codex"
     login = ("login",)
     sandbox = "read-only"
-    purge = ("codex-brains", "*/auth.json")
+    purge = "*/cli/*/codex/home/auth.json"
 
     def credential_files(self, brains):
         return (Path(brains.environ.get("CODEX_HOME", brains.home / ".codex")) / "auth.json",)
@@ -48,7 +48,8 @@ class Codex(Brain):
             events.append(Event("context_reset"))
         launch.session = launch.session.removeprefix(SESSION_PREFIX) if launch.session and launch.session.startswith(SESSION_PREFIX) else None
         overrides = {**CODEX_ISOLATION, "mcp_servers.raphael.url": launch.endpoint,
-                     "mcp_servers.raphael.bearer_token_env_var": "RAPHAEL_MCP_TOKEN"}
+                     "mcp_servers.raphael.bearer_token_env_var": "RAPHAEL_MCP_TOKEN",
+                     **({"model_auto_compact_token_limit": launch.compact_at} if launch.compact_at else {})}
         if launch.computer_endpoint:
             overrides.update({"mcp_servers.computer.url": launch.computer_endpoint,
                 "mcp_servers.computer.bearer_token_env_var": "RAPHAEL_MCP_TOKEN",

@@ -173,6 +173,20 @@ async def test_a_copy_for_the_clipboard_takes_any_type_under_the_name_it_was_sen
 
 
 @pytest.mark.asyncio
+async def test_only_a_file_a_member_attached_knows_where_its_original_is(tmp_path):
+    from raphael_core.services.attachments import Attachment
+    store = AttachmentStore(tmp_path)
+    place = {"member": 2, "path": "/home/cua/workspace/report.pdf"}
+    sent = store.save(Attachment("report.pdf", "application/pdf", b"synthetic attachment"))
+    attached = store.save(Attachment("report.pdf", "application/pdf", b"synthetic attachment", origin=place))
+    forged = store.save(Attachment("report.pdf", "application/pdf", b"synthetic attachment", origin={**place, "member": "2"}))
+    assert await store.original_place({"id": attached.stored_id}) == place
+    for file in (sent, forged):
+        with pytest.raises(RpcError, match="original is unavailable"):
+            await store.original_place({"id": file.stored_id})
+
+
+@pytest.mark.asyncio
 async def test_the_copy_before_stays_until_the_next_and_a_shown_name_is_never_a_path(tmp_path):
     from pathlib import Path
     store = AttachmentStore(tmp_path)

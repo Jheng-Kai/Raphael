@@ -21,6 +21,7 @@ from raphael_core.computer import checkpoints, files_guest
 from raphael_core.computer.vm import BASE, DRIVER, IMAGE, IMAGE_LABELS, LABEL, GUEST, SKILLS, LocalVm, Result, VmError, compatible, exec_args, healthy, mounts_match, run_args
 from raphael_core.computer.vm_bridge import CuaBridge, normalize_schema
 from raphael_core.computer.vm_tools import VmTools, vm_scope
+from raphael_core.services.artifacts import artifact_payload
 from raphael_core.services.attachment_store import AttachmentStore
 from raphael_core.worker.loop import Call, Turn, ToolOutcome, run_task, without_computer_images
 
@@ -1562,6 +1563,9 @@ async def test_attach_copies_bytes_to_existing_store(desktop, tmp_path):
     assert result.ok
     metadata = json.loads(result.text)["attachment"]
     assert hub.attachments.path(metadata["id"]).read_bytes() == b"hello"
+    original = {"member": 0, "path": GUEST + "/hello.txt"}
+    assert await hub.attachments.original_place({"id": metadata["id"]}) == original
+    assert artifact_payload(result.text, hub.attachments)["attachment"]["original"] is True
     guest_script = next(args for args, _ in runtime.calls if "/opt/venv/bin/python" in args)
     assert "O_NOFOLLOW" in guest_script[guest_script.index("-c") + 1]
 

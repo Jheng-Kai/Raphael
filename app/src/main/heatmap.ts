@@ -1,4 +1,4 @@
-import { t } from "./i18n";
+import { getLocale, t } from "./i18n";
 
 import { formatCount, longDate } from "./stats";
 import type { StatsSummary } from "./types";
@@ -67,7 +67,7 @@ export function monthLabels(weeks: Cell[][]): { column: number; text: string }[]
   weeks.forEach((column, k) => {
     const month = Number(column[0].date.slice(5, 7));
     if (month !== last) {
-      if (k > 0 || Number(column[0].date.slice(8, 10)) <= 7) labels.push({ column: k, text: t("heatmap.001", { p0: month }) });
+      if (k > 0 || Number(column[0].date.slice(8, 10)) <= 7) labels.push({ column: k, text: new Intl.DateTimeFormat(getLocale(), { month: "short", timeZone: "UTC" }).format(parse(column[0].date)) });
       last = month;
     }
   });
