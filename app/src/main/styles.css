@@ -5,7 +5,7 @@
   --card-primary: #ffffff; --card-primary-ink: #171717; --card-primary-edge: #d6d6d6;
   --desktop-frame-bg: #171717; --desktop-frame-text: #f0f0f0;
   --sidebar-width: 280px; --window-controls-height: 32px;
-  --wash: color-mix(in srgb, var(--text) 6%, transparent); --surface-2-wash: color-mix(in srgb, var(--text) 6%, var(--surface-2)); --icon-ink: color-mix(in srgb, var(--text) 90%, transparent);
+  --wash: color-mix(in srgb, var(--text) 6%, transparent); --wash-soft: color-mix(in srgb, var(--text) 4%, transparent); --surface-2-wash: color-mix(in srgb, var(--text) 6%, var(--surface-2)); --icon-ink: color-mix(in srgb, var(--text) 90%, transparent);
   --window-controls-width: calc(3 * 46px); --window-controls-gap: 14px;
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
   --layout-word-min: calc(7 * var(--sp-6));
@@ -33,7 +33,7 @@
   --side: #f5f5f5; --content: #fcfcfc; --panel: #f7f7f7; --surface-2: #efefef;
   --edge: #e5e5e5; --line: #ebebeb;
   --line-lit: #c8c8c8; --line-focus: #a8a8a8;
-  --hover: #ededed; --pressed: #e2e2e2; --hover-edge: #8f8f8f; --edge-rim: #e3e3e3; --rail-line: #ececec;
+  --hover: #ededed; --pressed: #e2e2e2; --hover-edge: #8f8f8f; --edge-rim: #e3e3e3;
   --danger-hover: #fdf0f0; --danger-pressed: #fbe5e5;
   --text: #1c1c1c; --text-2: #404040; --text-3: #595959;
   --accent: #0a0a0a; --accent-text: #0a0a0a; --accent-icon: #0a0a0a; --on-accent: #ffffff; --accent-soft: #ededed;
@@ -75,7 +75,7 @@
   --side: #0e0e0e; --content: #121212; --panel: #161616; --surface-2: #1f1f1f;
   --edge: #262626; --line: #262626;
   --line-lit: #474747; --line-focus: #5c5c5c;
-  --hover: #262626; --pressed: #303030; --hover-edge: #3d3d3d; --edge-rim: #2b2b2b; --rail-line: #1c1c1c;
+  --hover: #262626; --pressed: #303030; --hover-edge: #3d3d3d; --edge-rim: #2b2b2b;
   --danger-hover: #322023; --danger-pressed: #3c2429;
   --text: #f5f5f5; --text-2: #a8a8a8; --text-3: #999999;
   --accent: #f5f5f5; --accent-text: #eeeeee; --accent-icon: #eeeeee; --on-accent: #0a0a0a; --accent-soft: #262626;
