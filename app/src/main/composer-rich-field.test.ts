@@ -307,3 +307,21 @@ describe("what is copied out", () => {
     expect(data.getData("text/plain")).toBe("");
   });
 });
+
+describe("typing through an input method", () => {
+  test("a word being composed never makes the field shrink and grow again: it keeps its height until words are deleted or sent", () => {
+    let height = 48;
+    Object.defineProperty(host, "offsetHeight", { configurable: true, get: () => height });
+    host.dispatchEvent(new InputEvent("input", { isComposing: true, bubbles: true }));
+    height = 28;
+    host.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    expect(host.style.minHeight).toBe("48px");
+    press("Backspace");
+    expect(host.style.minHeight).toBe("");
+    host.dispatchEvent(new InputEvent("input", { isComposing: true, bubbles: true }));
+    host.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    expect(host.style.minHeight).toBe("28px");
+    input.value = "";
+    expect(host.style.minHeight).toBe("");
+  });
+});
