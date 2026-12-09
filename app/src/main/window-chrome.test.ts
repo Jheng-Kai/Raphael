@@ -58,13 +58,17 @@ test("member settings keep the shared flat caption buttons over the cover (R-UI-
   }
 });
 
-test("the frame gives the active conversation header room to receive clicks", async () => {
+test("the frame gives the active conversation header, or a member's page laid over it, room to receive clicks", async () => {
   const main = document.createElement("main"), chrome = document.createElement("div");
-  main.innerHTML = '<div class="page-agent"><section class="mb-chat"><header class="mb-head"></header></section><section class="mb-chat au-room-pane" hidden><header class="mb-head"></header></section></div>';
+  main.innerHTML = '<div class="page-agent"><section class="mb-chat"><header class="mb-head"></header></section><section class="mb-chat au-room-pane" hidden><header class="mb-head"></header></section><div class="ms-pane" hidden></div></div>';
   const [member, room] = main.querySelectorAll<HTMLElement>(".mb-chat");
   const stop = followConversationChrome(main, chrome);
   try {
     expect(chrome.hasAttribute("data-conversation-drag")).toBe(true);
+    main.querySelector<HTMLElement>(".ms-pane")!.hidden = false;
+    await settle();
+    expect(chrome.hasAttribute("data-conversation-drag")).toBe(true);
+    main.querySelector<HTMLElement>(".ms-pane")!.hidden = true;
     member!.hidden = true;
     await vi.waitFor(() => expect(chrome.hasAttribute("data-conversation-drag")).toBe(false));
     room!.hidden = false;

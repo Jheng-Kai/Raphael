@@ -29,7 +29,7 @@
   --pa-fs-b: var(--fs-md);
   --pa-lh-b: 22px;
   --pa-fs-a: var(--fs-md);
-  --pa-lh-a: 1.6;
+  --pa-lh-a: 22px;
   --pa-bpy: 7px;
   --pa-bpx: var(--sp-3);
   --pa-br: calc(var(--pa-lh-b) / 2 + var(--pa-bpy));

@@ -127,7 +127,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     add.setAttribute("aria-label", t("members.add")); add.title = t("members.add");
     edge.setAttribute("aria-label", t("nav.sidebarWidth"));
     drawApps();
-    const face = ownerFaceHTML(32);
+    const face = ownerFaceHTML(36);
     if (drawnFace !== face) { account.innerHTML = face; drawnFace = face; }
     if (account.getAttribute("aria-label") !== ownerName()) account.setAttribute("aria-label", ownerName());
   };

@@ -43,7 +43,7 @@ export function followConversationChrome(main: HTMLElement, chrome: HTMLElement)
     const scrims = [...body.querySelectorAll(":scope > .mb-scrim")];
     const search = body.querySelector(":scope > .side-search");
     for (const scrim of scrims) parts.observe(scrim, { attributes: true, attributeFilter: ["class"] });
-    const covered = (settings && !settings.hidden) || scrims.length > 0 || !!search;
+    const covered = scrims.length > 0 || !!search;
     const dialog = scrims.some(scrim => !scrim.classList.contains("store-scrim"));
     chrome.toggleAttribute("data-conversation-caption", conversation);
     chrome.toggleAttribute("data-conversation-details", conversation && page.dataset.det === "open" && !page.classList.contains("is-room"));

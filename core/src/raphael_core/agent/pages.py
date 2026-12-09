@@ -119,7 +119,7 @@ THEME = {
         ("dark", ("#121212", "#161616", "#f5f5f5", "#a8a8a8", "#999999", "#262626", "#f5f5f5", "#0a0a0a", "#4d9bff",
                   "#9fd7b5", "#edc677", "#ff9aa9")))
 }
-FONT = '"Inter","Noto Sans TC","PingFang TC","Microsoft JhengHei UI","Microsoft JhengHei",system-ui,sans-serif'
+FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'
 
 
 _HELPER = "<script>" + FRAME_NAVIGATION + """

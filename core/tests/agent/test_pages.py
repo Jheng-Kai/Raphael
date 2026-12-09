@@ -205,7 +205,7 @@ async def test_host_headers_tokens_host_validation_theme_and_deleted_pages(conn)
         assert "allow-same-origin" not in headers and "unsafe-eval" not in headers
         assert "window.raphael" in body and "ResizeObserver" in body and "--bg:#121212" in body
         assert "--surface:#161616" in body and "--chart-1:#3987e5" in body and "--chart-8:#e66767" in body
-        assert "font-family:var(--font)" in body and '--font:"Inter"' in body
+        assert "font-family:var(--font)" in body and '--font:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif' in body
         assert "window.loaded=1" in body
         assert "post('scroll'" in body and "'scroll-to'" in body and "event.source === parent" in body and "post('escape'" in body
         assert (await fetch(url, host="attacker.example")).startswith("HTTP/1.1 403")

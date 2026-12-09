@@ -436,7 +436,7 @@ describe("pinned binary and ported components", () => {
     const directory = join(scripts, "release-licenses");
     const manifest = JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"));
     expect(manifest.components.map((entry) => `${entry.name} ${entry.version}`)).toEqual([
-      "Handy 9e57a0d", "Microsoft Edge WebView2 SDK loader 1.0.3800.47", "Simple Icons 16.35.0", "Brand logos 1", "Inter 4.1", "Lucide 1.61.0",
+      "Handy 9e57a0d", "Microsoft Edge WebView2 SDK loader 1.0.3800.47", "Simple Icons 16.35.0", "Brand logos 1", "Lucide 1.61.0",
     ]);
     for (const entry of manifest.components) {
       expect(entry.source).toMatch(/^https:\/\//);
@@ -464,13 +464,13 @@ describe("pinned binary and ported components", () => {
       .toContain("Adapted from simple-icons/simple-icons (CC0-1.0).");
   });
 
-  it("ships the full Inter OFL notice even without a linked Rust crate", () => {
+  it("ships the full Lucide notice even without a linked Rust crate", () => {
     const test = fixture();
     const result = collectReleaseNotices({ ...test.options, supplementalDirectory: join(scripts, "release-licenses") });
-    const inter = result.records.find((record) => record.name === "Inter");
-    expect(inter).toMatchObject({ ecosystem: "Component", version: "4.1", spdx: "OFL-1.1" });
-    expect(result.text).toContain("SIL OPEN FONT LICENSE Version 1.1");
-    expect(result.text).toContain(readFileSync(join(scripts, "release-licenses", "inter-4.1-LICENSE.txt"), "utf8").trim());
+    const lucide = result.records.find((record) => record.name === "Lucide");
+    expect(lucide).toMatchObject({ ecosystem: "Component", version: "1.61.0", spdx: "ISC AND MIT" });
+    expect(result.text).toContain("ISC License");
+    expect(result.text).toContain(readFileSync(join(scripts, "release-licenses", "lucide-static-1.61.0-LICENSE.txt"), "utf8").trim());
   });
 });
 
