@@ -221,7 +221,7 @@ The owner's primary contact (P15b-1, the last section) takes the top display slo
 
 ## How to get to it (user POV)
 
-The fixed sidebar is present on every page. Its chief uses the same compact row as colleagues. Folders preserve their collapsed state; drag members between folders or reorder folders. Below 860px the list is not hidden behind a menu button or a drawer: it is the 88px rail of faces (see Rows, width, rail and foot below). No separate Team page remains.
+The fixed sidebar is present on every page. Its chief uses the same compact row as colleagues. Folders preserve their collapsed state; drag members between folders or reorder folders. Below 900px the list is not hidden behind a menu button or a drawer: it is the 88px rail of faces (see Rows, width, rail and foot below). No separate Team page remains.
 
 Both sides are resized by dragging (R-UI-110): there is no fold button and no handle is drawn, only the cursor changes over the edge and a thin line shows while it moves. The list's right edge drags it from 240 to 400 px; narrower than 176 px it folds to the 88 px rail, and the rail dragged out opens it at the width it was let go. Both edges write their width as a property that is not inherited, on the elements that read it (R-PERF-25), and hold the window's cursor with one shield element (R-PERF-26); `sidebar-resize-smooth`, `sidebar-resize-reading`, `panel-resize-smooth` and `panel-resize-reading` drag them with a real pointer over a long conversation (read at its bottom and in its middle) and measure the frames; while an edge is held the conversation takes the width it has, keeps its left edge in its pane and keeps the line read where it stands, so no word is covered by the panes (R-PERF-27). The details panel's left edge drags it from 300 to 720 px; narrower than 240 px it closes, and the header's name opens it again at its kept width. Widths and the fold are kept in the browser's storage. Each edge is a keyboard separator (arrows; Enter folds the list or closes the panel); Ctrl+B still folds the list.
 
@@ -240,8 +240,8 @@ npm run look -- sidebar-resize-smooth sidebar-resize-reading sidebar-resize-busy
 Measured at 1120 x 900: a row is a 54 px highlight with 12 px
 corners, 12 px in from the list's edges and 58 px from the next (before: 48 px, inset 8, 50 px apart), the 40 px face centred on it,
 the name 14 px over a 13 px line (ink 14 and 12 on a Chinese line), a folder's label 13 px with 26 px over it and 18 px
-under it to its first row. The list is 348 px wide from 952 px of window up, `min(348px, 100vw - 604px)` below that, so the conversation never
-gets narrower than at 900 px with the old list; a dragged width (240 to 400 px) keeps winning. Under 860 px the list is the rail of faces,
+under it to its first row. The list is 280 px wide at every window width from 900 px up, and the conversation keeps at least 424 px
+while a side is dragged; a dragged width (240 to 400 px) keeps winning. Under 900 px the list is the rail of faces,
 88 px wide, with no menu button, drawer or scrim: each face 36 px on a 54 px square (lit for the open conversation) 58 px apart, a faint line
 under Raphael's row and between folders, the unread dot on the face's corner, the name as the face's tooltip, a right click opens the row menu,
 and at its foot the plus alone (the plus opens the list's own menu; the rail has no search), the Connections icon

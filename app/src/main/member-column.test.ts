@@ -100,9 +100,13 @@ describe("the column, drawn", () => {
     expect(el.querySelector('[data-member="0"]')).toBeNull();
   });
 
-  test("only owner-created groups have headers, followed by ungrouped rows", () => {
+  test("each folder heading counts its members, and members in no folder get a heading once a folder exists", () => {
     const el = dom(columnHTML(view()));
-    expect([...el.querySelectorAll(".mb-sec:not([data-empty]) .mb-gname")].map((n) => n.textContent)).toEqual(["專案", "學習"]);
+    expect([...el.querySelectorAll(".mb-sec:not([data-empty]) .mb-gname")].map((n) => n.textContent)).toEqual(["專案", "學習", t("members.ungrouped")]);
+    expect([...el.querySelectorAll(".mb-sec[draggable] .mb-gcount")].map((n) => n.textContent)).toEqual(["2", "1"]);
+    expect(el.querySelector('[data-group="none"] .mb-gcount')).toBeNull();
+    const loose = { members: LIST.members.map(m => ({ ...m, group_id: null })), groups: [] };
+    expect(dom(columnHTML(view({ list: loose, folded: new Set([0]) }))).querySelector('[data-group="none"]')!.outerHTML).not.toMatch(/mb-ghead|data-open="false"/);
     const ids = (group: string) => [...el.querySelectorAll(`[data-group="${group}"] .mb-row`)].map((n) => (n as HTMLElement).dataset.member);
     expect(ids("10")).toEqual(["1", "2"]);
     expect(ids("20")).toEqual(["3"]);
@@ -149,6 +153,7 @@ describe("the column, drawn", () => {
     expect(section.dataset.open).toBe("false");
     expect(section.querySelector(".mb-gbody")!.hasAttribute("inert")).toBe(true);
     expect(section.querySelector("[data-group-fold]")!.getAttribute("aria-expanded")).toBe("false");
+    expect(dom(columnHTML(view({ folded: new Set([0]) }))).querySelector<HTMLElement>('[data-group="none"]')!.dataset.open).toBe("false");
   });
 
 });

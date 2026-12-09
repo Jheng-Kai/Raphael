@@ -225,7 +225,7 @@ async def test_images_go_to_the_vision_model_together_and_a_pdf_is_read(services
 
 @pytest.mark.parametrize("language", ["zh-TW", "en", "ja"])
 async def test_files_with_no_words_ask_to_look_at_them(services_rig, client, language):
-    question = "Look at this"
+    question = {"zh-TW": "看這個", "en": "Look at this", "ja": "これを見て"}[language]
     rig = services_rig
     client.decisions.append(decision("unclear"))
     client.texts.append(found("A receipt."))

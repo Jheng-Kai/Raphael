@@ -50,18 +50,22 @@ export function memberRowHTML(member: Member, v: Pick<ColumnView, "current" | "a
   );
 }
 
-function sectionHTML(section: MemberSection, v: ColumnView): string {
+const UNGROUPED_SECTION = 0;
+
+function sectionHTML(section: MemberSection, v: ColumnView, headed: boolean): string {
   const group = section.group;
   const id = group ? String(group.id) : "none";
   const name = group ? group.name : t("members.ungrouped");
-  const open = !(group && v.folded.has(group.id));
+  const key = group ? group.id : UNGROUPED_SECTION;
+  const open = !(headed && v.folded.has(key));
   return (
     `<section class="mb-sec"${group ? ' draggable="true"' : ""} data-group="${id}" data-open="${open}">` +
-    (group ? `<div class="mb-ghead"><span class="mb-gname">${esc(name)}</span>` +
+    (headed ? `<div class="mb-ghead"><span class="mb-gname">${esc(name)}</span>` +
     (group
-      ? iconButton("more", t("members.more", { p0: name }), ` data-group-more="${id}" aria-haspopup="menu" aria-expanded="false" data-k="group-more:${id}"`, "mb-more")
+      ? `<span class="mb-gcount">${section.members.length}</span>` +
+        iconButton("more", t("members.more", { p0: name }), ` data-group-more="${id}" aria-haspopup="menu" aria-expanded="false" data-k="group-more:${id}"`, "mb-more")
       : "") +
-    iconButton("down", t("members.toggleGroup", { p0: name }), ` data-group-fold="${id}" aria-expanded="${open}" data-k="group-fold:${id}"`, "mb-fold") +
+    iconButton("down", t("members.toggleGroup", { p0: name }), ` data-group-fold="${key}" aria-expanded="${open}" data-k="group-fold:${id}"`, "mb-fold") +
     `</div>` : "") +
     `<div class="mb-gbody"${open ? "" : " inert"}><div class="mb-gclip">${section.members.map((member) => memberRowHTML(member, v)).join("")}</div></div>` +
     `</section>`
@@ -73,7 +77,7 @@ export const HIDDEN_SECTION = -1;
 function hiddenSectionHTML(hidden: readonly Member[], v: ColumnView): string {
   const open = v.unfolded?.has(HIDDEN_SECTION) === true, name = t("members.hiddenSection");
   return `<section class="mb-sec mb-hidden" data-group="hidden" data-open="${open}"${hidden.length ? "" : " data-empty"}>` +
-    `<div class="mb-ghead"><span class="mb-gname">${esc(name)}</span>` +
+    `<div class="mb-ghead"><span class="mb-gname">${esc(name)}</span><span class="mb-gcount">${hidden.length}</span>` +
     iconButton("down", t("members.toggleGroup", { p0: name }), ` data-group-fold="${HIDDEN_SECTION}" aria-expanded="${open}" data-k="group-fold:hidden"`, "mb-fold") +
     `</div><div class="mb-gbody"${open ? "" : " inert"}><div class="mb-gclip">${hidden.map((member) => memberRowHTML(member, v)).join("")}` +
     `<div class="mb-hidden-rooms" data-hidden-rooms></div></div></div></section>`;
@@ -85,7 +89,7 @@ export function columnHTML(v: ColumnView): string {
   const sections = memberSections({ members: all.filter(m => !m.pinned), groups: v.list?.groups ?? [] }, "", chiefId);
   const chief = top ? memberRowHTML(top, v).replace('class="nav mb-row"', 'class="nav mb-row mb-chief"') : "";
   const hidden = all.filter(m => m.hidden && m.id !== chiefId);
-  return (pinned.length ? `<div class="mb-pinned" data-count="${Math.min(pinned.length, 3)}">${pinned.map(m => pinnedTileHTML(m, v, m.id === chiefId)).join("")}</div>` : "") + (top?.pinned ? "" : chief) + sections.map((section) => sectionHTML(section, v)).join("") + hiddenSectionHTML(hidden, v);
+  return (pinned.length ? `<div class="mb-pinned">${pinned.map(m => pinnedTileHTML(m, v, m.id === chiefId)).join("")}</div>` : "") + (top?.pinned ? "" : chief) + sections.map((section) => sectionHTML(section, v, section.group !== null || sections.length > 1)).join("") + hiddenSectionHTML(hidden, v);
 }
 
 export interface ColumnHost {
@@ -269,9 +273,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
     const fold = heading?.querySelector<HTMLElement>("[data-group-fold]");
     if (fold) {
       if (suppressFold) { suppressFold = false; if (e.detail !== 0) return; }
-      const value = fold.dataset.groupFold!;
-      if (value === "none") return;
-      const id = Number(value);
+      const id = Number(fold.dataset.groupFold);
       let open: boolean;
       if (id === HIDDEN_SECTION) {
         if (unfolded.has(id)) unfolded.delete(id);

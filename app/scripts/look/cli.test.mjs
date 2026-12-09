@@ -12,8 +12,8 @@ const look = (...args) => spawnSync(process.execPath, ["scripts/look/index.mjs",
 describe("look CLI", () => {
   it("uses the designed native default window for an unspecified viewport", () => {
     const options = parseOptions([], scenes);
-    expect(options.widths).toEqual([1280]);
-    expect(options.heights).toEqual({1280:800});
+    expect(options.widths).toEqual([1040]);
+    expect(options.heights).toEqual({1040:760});
   });
   it("keeps the new member and group chat actions in the permanent sidebar", () => {
     const journey = scenes.find(scene => scene.name === "sidebar-plus");

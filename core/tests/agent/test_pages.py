@@ -203,7 +203,7 @@ async def test_host_headers_tokens_host_validation_theme_and_deleted_pages(conn)
                       "Referrer-Policy: no-referrer", "https://cdn.jsdelivr.net"):
             assert value in headers
         assert "allow-same-origin" not in headers and "unsafe-eval" not in headers
-        assert "window.raphael" in body and "ResizeObserver" in body and "--bg:#0a0a0a" in body
+        assert "window.raphael" in body and "ResizeObserver" in body and "--bg:#121212" in body
         assert "--surface:#161616" in body and "--chart-1:#3987e5" in body and "--chart-8:#e66767" in body
         assert "font-family:var(--font)" in body and '--font:"Inter"' in body
         assert "window.loaded=1" in body
@@ -223,7 +223,7 @@ def test_a_page_the_member_writes_gets_the_apps_base_style_under_its_own_rules(c
     page = stored(conn, html="<style>h1{font-size:20px}</style><h1>Mine</h1>")
     written = document(page, "dark")
     assert BASE in written and written.index(BASE) < written.index("<h1>Mine</h1>")
-    assert written.index("--bg:#0a0a0a") < written.index(BASE) < written.index("<style>h1{font-size:20px}")
+    assert written.index("--bg:#121212") < written.index(BASE) < written.index("<style>h1{font-size:20px}")
     assert BASE not in document({**page, "source": "mcp"}, "dark")
 
 
@@ -848,7 +848,7 @@ def _page_file(**overrides):
 def test_an_html_page_file_is_the_page_without_the_window_helper_under_the_pages_own_policy():
     text = _page_file(html="<h1>Hello</h1><script>document.title = 'x'</script>")
     assert "<h1>Hello</h1><script>document.title = 'x'</script>" in text and "<title>Product</title>" in text
-    assert "--bg:#ffffff" in text and "@media (prefers-color-scheme:dark){:root{--bg:#0a0a0a" in text
+    assert "--bg:#fcfcfc" in text and "@media (prefers-color-scheme:dark){:root{--bg:#121212" in text
     assert "parent.postMessage" not in text and "window.raphael" not in text
     head = text.index("<meta http-equiv=\"Content-Security-Policy\"")
     assert head < text.index("<title>") < text.index("<h1>")

@@ -13,7 +13,7 @@ import { setLive, useLive } from "./live-size";
 import { mountUpdateNotice } from "./update-notice";
 
 const MIN_WIDTH = 240, MAX_WIDTH = 400;
-const CONVERSATION_MIN = 604;
+const CONVERSATION_MIN = 424;
 const RAIL_WIDTH = 88, TO_RAIL = 150, FROM_RAIL = 170;
 const WIDTH_KEY = "raphael.sidebar.width";
 const STARTER_APPS = [{ name: "Gmail", icon: "gmail" }, { name: "Notion", icon: "notion" }, { name: "Google Calendar", icon: "googlecalendar" }] as const;
@@ -66,7 +66,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   const search = column.querySelector<HTMLElement>('[data-col="search"]')!;
   const add = column.querySelector<HTMLElement>('[data-col="add"]')!;
   const foot = nav.querySelector<HTMLElement>(".side-foot")!;
-  const compactWindow = matchMedia("(max-width: 859px)");
+  const compactWindow = matchMedia("(max-width: 899px)");
   let collapsed = false;
   try { collapsed = localStorage.getItem("raphael.sidebar.collapsed") === "true"; } catch { }
   let width: number | null = savedWidth(WIDTH_KEY, MIN_WIDTH, MAX_WIDTH);

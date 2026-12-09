@@ -76,7 +76,7 @@
 .mb-panel-identity > b { font-size: var(--fs-md); font-weight: var(--weight-semibold); }
 .mb-panel-identity > small { color: var(--text-3); font-size: var(--fs-xs); }
 .mb-det .mb-who:has(.mb-panel-identity) { display: block; }
-.mb-det { --mb-card-pad: var(--sp-2); --mb-row-pad: var(--sp-2); --mb-row-h: calc(44px + 12 * var(--pa-u)); --mb-hair: var(--edge); --mb-label-inset: calc(1px + var(--mb-card-pad) + var(--mb-row-pad)); }
+.mb-det { --mb-card-pad: var(--sp-2); --mb-row-pad: var(--sp-2); --mb-row-h: 44px; --mb-hair: var(--edge); --mb-label-inset: calc(1px + var(--mb-card-pad) + var(--mb-row-pad)); }
 .mb-det .mb-tab-body > section, .mb-det .lib-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); min-width: 0; margin: 0; }
 .mb-det .mb-card { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; min-width: 0; padding: var(--mb-card-pad); border: 1px solid var(--edge); border-radius: var(--r-lg); background: var(--surface-2); }
 .mb-det .mb-tab-body :is(section, .lib-group) > .mb-dh { padding-inline: var(--mb-label-inset) 0; }
