@@ -28,7 +28,7 @@ export async function renderDiagram(source: string, colors: Record<string, strin
       relationColor: colors.muted, relationLabelBackground: colors.panel, relationLabelColor: colors.text,
       archEdgeColor: colors.muted, archEdgeArrowColor: colors.muted, archGroupBorderColor: colors.edge,
       archGroupBackground: colors.panel, archServiceBackground: colors.surface, archServiceBorderColor: colors.edge,
-      fontFamily: 'Inter, "Microsoft JhengHei UI", sans-serif' } });
+      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' } });
   const staging = document.createElement("div"); staging.className = "mermaid-staging";
   document.body.append(staging);
   try {

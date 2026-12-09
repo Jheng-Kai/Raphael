@@ -43,10 +43,14 @@ describe("the page's responsive sizes", () => {
     const wanted: Record<string, string> = {
       "pa-tool": "36px", "pa-pill-av": "24px", "pa-cmp-btn": "28px", "pa-cmp-r": "22px", "pa-cmp-p": "8px", "pa-cmp-py": "4px",
       "pa-cmp-fs": "var(--fs-sm)", "pa-cmp-lh": "20px", "pa-dock-x": "16px", "pa-dock-bottom": "16px", "pa-chat-pad": "16px",
-      "pa-lh-b": "22px", "pa-bpy": "7px", "pa-bw": "640px", "pa-det-av": "64px",
+      "pa-lh-a": "22px", "pa-lh-b": "22px", "pa-bpy": "7px", "pa-bw": "640px", "pa-det-av": "64px",
     };
     for (const [name, size] of Object.entries(wanted)) expect(value(name), name).toBe(size);
     expect(agent).toContain(".bubble { max-width: min(var(--pa-bw), 88%, 100% - 82px);");
+  });
+
+  test("the composer's hint is the words' own colour at 38 percent", () => {
+    expect(strip(read("composer-rich.css"))).toMatch(/\.cmp-input \.cmp-empty::before \{[^}]*color: color-mix\(in srgb, var\(--text\) 38%, transparent\);/);
   });
 
   test("the conversation's thread measure stops growing with the window", () => {

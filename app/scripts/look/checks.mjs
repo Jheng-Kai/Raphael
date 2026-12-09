@@ -7905,7 +7905,7 @@ export function checkRendered(name, context = {}) {
     const bounds = line.getBoundingClientRect(), style = getComputedStyle(line);
     require(bounds.height <= 2 * parseFloat(style.lineHeight) + 1, "localized subtitle occupies at most two lines");
     require(bounds.left >= 0 && bounds.right <= innerWidth + 1, "localized subtitle stays within the window");
-    const expected = {ko: "Malgun Gothic", th: "Leelawadee UI", de: "Inter"}[locale];
+    const expected = {ko: "Malgun Gothic", th: "Leelawadee UI", de: "Segoe UI"}[locale];
     require(style.fontFamily.includes(expected), "subtitle uses its installed script font fallback");
     return { check: name, locale, text: line.textContent, font: style.fontFamily };
   }
@@ -12396,7 +12396,7 @@ export function checkRendered(name, context = {}) {
     const itemGap = parseFloat(getComputedStyle(items[1]).marginTop);
     const listIndent = parseFloat(getComputedStyle(items[0].parentElement).paddingInlineStart);
     const readingSize = parseFloat(body.getPropertyValue('--fs-md'));
-    require(parseFloat(body.fontSize) === readingSize && Math.abs(lineHeight - 1.6) <= 0.05, `reply body uses the reading size and 1.6 leading (${body.fontSize}, ${body.lineHeight})`);
+    require(parseFloat(body.fontSize) === readingSize && body.lineHeight === "22px", `reply body uses the reading size on a 22 px line (${body.fontSize}, ${body.lineHeight})`);
     require(parseFloat(heading.fontSize) > readingSize && parseFloat(heading.marginTop) >= 12, "the heading is larger than the body and has space above it");
     require(paragraphGap >= 8 && itemGap > 0 && listIndent >= readingSize, "paragraphs and lists have spacing and indent");
     const cellPadding = parseFloat(getComputedStyle(reply.querySelector('td')).paddingTop);
