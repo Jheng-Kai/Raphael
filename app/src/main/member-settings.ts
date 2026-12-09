@@ -78,7 +78,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   el.tabIndex = -1;
   el.dataset.memberSettings = "";
   el.innerHTML =
-    `<div class="ms-bar">${roundBackButton(t("chooser.back"), ' data-ms="back" data-k="ms-back"', "ms-back")}${headerCloseButton(t("common.close"), ' data-ms="close" data-k="ms-close"', "ms-close")}</div>` +
+    `<div class="ms-bar" data-window-drag>${roundBackButton(t("chooser.back"), ' data-ms="back" data-k="ms-back"', "ms-back")}${headerCloseButton(t("common.close"), ' data-ms="close" data-k="ms-close"', "ms-close")}</div>` +
     `<div class="ms-scroll"><div class="ms-cover"></div><div class="ms-body"><div class="ms-id"></div><div class="ms-main"></div></div></div>`;
   const backButton = el.querySelector<HTMLElement>('[data-ms="back"]')!;
   const closeButton = el.querySelector<HTMLElement>('[data-ms="close"]')!;
