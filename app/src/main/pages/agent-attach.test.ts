@@ -222,6 +222,21 @@ describe("files dropped onto the thread", () => {
 });
 
 describe("what 「＋」 takes", () => {
+  test("a chosen folder's files join the tray as files do, in path order, without hidden or system files", async () => {
+    const { agent, chips } = mount();
+    await flush();
+    const folder = agent.el.querySelector<HTMLInputElement>(".cmp-folder-picker")!;
+    expect(folder.hasAttribute("webkitdirectory")).toBe(true);
+    const inFolder = (path: string, body = "x"): File => { const file = new File([body], path.slice(path.lastIndexOf("/") + 1), { type: "text/plain" }); Object.defineProperty(file, "webkitRelativePath", { value: path }); return file; };
+    Object.defineProperty(folder, "files", { configurable: true, value: [
+      inFolder("notes/b.txt"), inFolder("notes/.git/config"), inFolder("notes/a.txt"), inFolder("notes/.DS_Store"), inFolder("notes/sub/c.txt"), inFolder("notes/Thumbs.db"),
+    ] });
+    folder.dispatchEvent(new Event("change"));
+    await flush();
+    expect(chips()).toEqual(["a.txt", "b.txt", "c.txt"]);
+    agent.hide();
+  });
+
   test("all types, including text, media and unknown binary files", () => {
     expect(PICKER_ACCEPT).toBe("");
 

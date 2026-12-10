@@ -6,6 +6,11 @@ import { audioPlayerHTML, videoPlayerHTML } from "./media-player";
 import { IS_MAC } from "../shared/platform";
 
 export const ATTACH_MAX = 20;
+
+const pathOf = (file: File): string => file.webkitRelativePath || file.name;
+export const folderFiles = (list: readonly File[]): File[] => list
+  .filter(file => !pathOf(file).split("/").some(part => part.startsWith(".") || /^(desktop\.ini|thumbs\.db)$/i.test(part)))
+  .sort((a, b) => pathOf(a).localeCompare(pathOf(b)));
 export const FILE_MAX_BYTES = 250 * 1024 * 1024;
 export const VIDEO_MAX_BYTES = 1024 * 1024 * 1024;
 export const TOTAL_MAX_BYTES = ATTACH_MAX * VIDEO_MAX_BYTES;
