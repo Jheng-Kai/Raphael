@@ -55,7 +55,7 @@ NULL_ID = {"type": ["integer", "null"], "minimum": 1}
 PROFILE = {
     "tools": {"type": ["array", "null"], "items": TEXT},
     **{key: TEXT for key in ("name", "role", "blurb", "personality", "instructions", "group", "avatar_preset", "model")},
-    **{key: BOOL for key in ("notify", "ask_before_members", "draft_first", "pinned", "hidden")},
+    **{key: BOOL for key in ("notify", "draft_first", "pinned", "hidden")},
     "reply_style": {"type": "string", "enum": ["full", "conversational"]},
     "effort": {"type": "string", "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max"]},
     "position": {"type": "integer"}, "group_id": NULL_ID,

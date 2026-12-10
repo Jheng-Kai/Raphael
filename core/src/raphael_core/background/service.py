@@ -2189,7 +2189,6 @@ class BackgroundService:
             attachments=files,
             team=self._team_call(speaker, task, ledger) if team else None,
             can_wait=task.scope != 'room',
-            ask_before_members=speaker.ask_before_members,
             diagnostics=(lambda: self.diagnostics(speaker, task.turn_id or task.source_turn_id)) if self.diagnostics else None,
             cost_cap=self._cost_cap,
             calendar=lambda name, arguments: self._calendar.tool(speaker.id, name, arguments),

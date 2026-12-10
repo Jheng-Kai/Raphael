@@ -133,9 +133,9 @@ off for one frame and back on in the next, which rebuilds its painted layer wher
 the screen moves, a held place stays held and a scroll of the person's own in that frame stands. Windows never repaints. The look
 harness renders in Chromium, so it runs the repaint without proving the WebKit one; that is checked in the Mac app.
 
-The thread meets the composer with no edge between them (R-UI-193): `.ra-scroll` fades out over its own bottom padding (`--ra-foot`)
-with a mask, so a message scrolled under the composer's top dissolves instead of being cut by a straight line, and a thread at its end
-shows its last line whole.
+The thread meets the composer with no band between them (R-UI-193): `.ra-dock` has no top padding, so a message scrolled down runs
+to the composer's top edge, and nothing fades the bottom of `.ra-scroll`. A thread at its end rests its last line `--ra-foot` above
+the composer, the scroll area's own bottom padding.
 
 While an edge of the window is dragged (R-PERF-27) the conversation takes the width and the place it has at every moment: nothing holds a
 column at an old width or an old place, so no word is covered by the list or the panel, and the bubbles move with the edge. `followLines` (`reading-place.ts`) is called by `edge-drag.ts` when the edge is
@@ -2547,6 +2547,10 @@ Raphael's flows use one form of choices for set-up and for everyday work
   words, optional smaller grey line), a skip row lettered after the options, the own-answer row last (a textarea that grows to three lines, its pill hidden until something is typed),
   a several-choice card's checks and one submit. Answered, one row under the title with a check at the right; the typed words on one line with an ellipsis, a press shows them whole.
   Closed with the × is 已取消, closed by the owner writing something else is 未回答; neither has a row.
+- A question of several lines (R-CARD-25): its first line is the title, drawn with inline Markdown (`inlineMarkdownHTML`), and the
+  rest is a `.message-text.question-text` block right under the head (`cardHTML`'s `lead`), drawn as a reply's Markdown is (lists,
+  code, paragraphs) and scrolling inside itself past 40% of the window. The × stays in the head's top corner (`.owner-question > .card-head`
+  aligns to the start). The core keeps the question's line breaks (`owner_questions.py` strips only its ends).
 - A card waiting makes the composer of its conversation say 「輸入你的回答，或聊點別的」 (private `pages/agent.ts` `drawComposer`, rooms `group-chats.ts`), and an ordinary message closes it:
   `AgentService._close_waiting_question` for a typed or chat message, `rooms._send` for a room thread. In a Telegram, Slack or Discord chat the card is written as lettered lines
   (`messaging/words.py` `question_text`) and a reply naming the letters, the words or the skip word answers it (`answer_from_text`).

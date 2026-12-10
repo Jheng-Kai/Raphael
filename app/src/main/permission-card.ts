@@ -3,7 +3,7 @@ import { composioText, isComposioTool } from "./composio-result";
 import { turnQuestionOrder } from "./conversation";
 import { getLocale, t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
-import { linkedText } from "./message-content";
+import { linkedText, messageHTML } from "./message-content";
 import { connectionMarkHTML } from "./secret-card";
 import { serviceIconOf } from "./service-icons";
 import type { AgentTurn, OwnerQuestion, PermissionCard } from "./types";
@@ -145,7 +145,9 @@ export function ownerQuestionHTML(question: OwnerQuestion, stopped = false): str
   const waiting = question.state === "asked", id = esc(question.id);
   const multiple = !!question.multiple && question.options.length > 1;
   const line = questionAnswerText(question);
-  return cardHTML({ title: question.question, linkTitle: true, status: waiting ? "waiting" : question.state === "cancelled" ? "ready" : "done",
+  const [head = "", ...more] = question.question.split("\n"), rest = more.join("\n").trim();
+  return cardHTML({ title: head.trim(), markdownTitle: true, status: waiting ? "waiting" : question.state === "cancelled" ? "ready" : "done",
+    lead: rest ? `<div class="message-text question-text">${messageHTML(rest, "", true)}</div>` : undefined,
     statusText: waiting ? cardPromptText("question") : question.state === "cancelled" ? t("ownerQuestion.cancelled") : t("ownerQuestion.answered"),
     hideStatus: (waiting && cardPromptText("question") === undefined) || (!waiting && line !== null) || (stopped && question.state === "cancelled"),
     body: waiting ? question.subtitle || (multiple ? t("ownerQuestion.many") : undefined) : undefined,

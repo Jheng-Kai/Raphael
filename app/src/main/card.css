@@ -7,6 +7,9 @@
 .conversation-card[hidden] { display: none; }
 .card-head { display: flex; align-items: start; gap: 8px; min-width: 0; }
 .card-head:has(> .close-button) { align-items: center; }
+.owner-question > .card-head { align-items: start; }
+.owner-question > .card-head > .card-heading { min-height: 36px; }
+.owner-question > .question-text { max-height: 40vh; overflow-x: hidden; overflow-y: auto; }
 .card-heading { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .card-heading > .mono { width: 22px; height: 22px; flex: 0 0 22px; }
 .card-title { font-size: var(--fs-sm); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }

@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import * as api from "./api";
 import { ownerQuestionHTML } from "./permission-card";
 import { mountOwnerQuestions, questionWaits } from "./owner-questions";
@@ -33,6 +35,25 @@ describe("the question card's shape", () => {
     expect([...thread.querySelectorAll(".question-note")].map(node => node.textContent)).toEqual(["今天與本週"]);
     expect([...thread.querySelectorAll("[data-choice-letter]")].map(node => node.textContent)).toEqual(["A", "B", "C", "D"]);
     expect(thread.querySelector("[data-owner-skip]")!.textContent).toContain("略過");
+  });
+
+  it("titles a long question with its first line and lays out the rest as Markdown under it, before the grey line, with the close in the head's top corner", () => {
+    const thread = mount({ question: "要先改哪一個？`ask_member` 的設定\n\n- 第一項 `retry`\n- 第二項\n\n最後一段", subtitle: "一次一項" });
+    const card = thread.querySelector<HTMLElement>(".owner-question")!;
+    const title = card.querySelector(".card-title")!;
+    expect(title.textContent).toBe("要先改哪一個？ask_member 的設定");
+    expect(title.querySelector("code")?.textContent).toBe("ask_member");
+    const rest = card.querySelector<HTMLElement>(".card-head + .question-text.message-text")!;
+    expect([...rest.querySelectorAll("li")].map(item => item.textContent)).toEqual(["第一項 retry", "第二項"]);
+    expect(rest.querySelector("li code")?.textContent).toBe("retry");
+    expect(rest.querySelector("p")?.textContent).toBe("最後一段");
+    expect(rest.nextElementSibling?.classList.contains("card-body")).toBe(true);
+    expect(card.querySelector(".card-head > .close-button")).not.toBeNull();
+    expect(mount().querySelector(".question-text")).toBeNull();
+    const css = readFileSync(join(__dirname, "card.css"), "utf8");
+    expect(css).toContain(".owner-question > .card-head { align-items: start; }");
+    expect(css).toContain(".owner-question > .card-head > .card-heading { min-height: 36px; }");
+    expect(css).toContain(".owner-question > .question-text { max-height: 40vh; overflow-x: hidden; overflow-y: auto; }");
   });
 
   it("keeps the own-answer pill away until something is typed", () => {

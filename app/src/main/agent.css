@@ -50,7 +50,6 @@
   --pa-cmp-fs: var(--fs-sm);
   --pa-cmp-lh: 20px;
   --pa-dock-x: 16px;
-  --pa-dock-top: 8px;
   --pa-dock-bottom: 16px;
   --pa-ask-face: 30px;
   --pa-ask-fs: var(--fs-md);
@@ -97,7 +96,7 @@
 .page-agent .ra-find .btn.ra-tool { width: var(--h-ctl); min-height: var(--h-ctl); }
 
 .ra-stage { grid-row: 3; position: relative; display: flex; flex-direction: column; min-height: 0; }
-.ra-scroll { --ra-foot: var(--sp-4); position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; overflow-anchor: none; padding: var(--sp-1) var(--pa-dock-x) var(--ra-foot); mask-image: linear-gradient(to bottom, black calc(100% - var(--ra-foot)), transparent); }
+.ra-scroll { --ra-foot: var(--sp-5); position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; overflow-anchor: none; padding: var(--sp-1) var(--pa-dock-x) var(--ra-foot); }
 .ra-scroll.is-opening { visibility: hidden; }
 .thread-window-sentinel { height: 1px; pointer-events: none; }
 .ra-col { max-width: var(--pa-colw); margin: 0 auto; }
@@ -169,7 +168,7 @@
 .message-text li > :is(ul, ol) { margin-block: 0; }
 .message-text :is(ul, ol) ul { list-style-type: circle; }
 .message-text li { padding-inline-start: 0.15em; }
-.message-text code { font-family: var(--mono); font-size: var(--fs-xs); padding: 0.12em 0.3em; border-radius: var(--r-sm); background: var(--surface-2); }
+.message-text code, .owner-question .card-title code { font-family: var(--mono); font-size: var(--fs-xs); padding: 0.12em 0.3em; border-radius: var(--r-sm); background: var(--surface-2); }
 code[data-message-path][role="link"]:is(:hover, :focus-visible) { cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 :root[data-keys] code[data-message-path][role="link"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
 .message-code { position: relative; margin-block: 0.6em; min-width: 0; }
@@ -407,7 +406,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .think i:nth-child(3) { animation-delay: 0.3s; }
 @keyframes ra-dots { 50% { opacity: 0.3; transform: translateY(-2px); } }
 
-.ra-dock { flex: none; padding: var(--pa-dock-top) var(--pa-dock-x) var(--pa-dock-bottom); }
+.ra-dock { flex: none; padding: 0 var(--pa-dock-x) var(--pa-dock-bottom); }
 .ra-dock > .composer, .ra-dock > .ask-card { max-width: var(--pa-colw); margin: 0 auto; }
 .page-agent .ask-card { width: 100%; max-width: var(--layout-reading-max); margin-inline: auto; }
 .page-agent [data-question-turn] .ask-card { width: min(400px, 100%); margin-inline: 0 auto; }
@@ -628,9 +627,9 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 
 @media (max-height: 860px) {
   .page-agent { --pa-gap: var(--sp-5); --pa-gap-in: var(--sp-3); }
-  .ra-scroll { --ra-foot: var(--sp-2); }
+  .ra-scroll { --ra-foot: var(--sp-3); }
   .ra-body { gap: var(--sp-1); }
-  .ra-dock { padding-top: var(--sp-1); padding-bottom: var(--sp-3); }
+  .ra-dock { padding-bottom: var(--sp-3); }
   .media-card { padding: var(--sp-1) var(--sp-2); gap: var(--sp-1); }
 }
 
