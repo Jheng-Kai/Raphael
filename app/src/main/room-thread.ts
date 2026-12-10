@@ -4,7 +4,7 @@ import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
 import { describeError } from "./format";
 import { getLocale, t } from "./i18n";
-import { messagePlainText, ownerMessageHTML, replyContentHTML } from "./message-content";
+import { messageClipboardHTML, messagePlainText, ownerMessageHTML, replyContentHTML } from "./message-content";
 import { mountRichContent } from "./message-rich";
 import { createAttachmentMedia } from "./attachment-media";
 import { patchThread } from "./thread-diff";
@@ -22,7 +22,7 @@ import { mountPages } from "./page-card";
 import { mountMessageMetadata, reactionControlHTML, withReactions } from "./message-metadata";
 import type { AppContext, MembersList, RoomMessage } from "./types";
 import { roomOrder } from "./room-order";
-import { copyButton, esc, headerCloseButton, toaster } from "./ui";
+import { copyButton, copyRich, esc, headerCloseButton, toaster } from "./ui";
 
 export async function openRoomThread(host: HTMLElement, app: AppContext, roomId: number, messageId: number, people: MembersList, changed: () => void, reopen?: () => void): Promise<() => void> {
   const opener = document.activeElement;
@@ -110,7 +110,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
       if (message) void playReplySpeech(button, messagePlainText(message.text, true, undefined, true));
       return;
     }
-    if (message) void copyButton(button, message.text).catch(error => toaster.info(describeError(error)));
+    if (message) void copyButton(button, message.member_id === null ? message.text : () => copyRich(message.text, messageClipboardHTML(message.text))).catch(error => toaster.info(describeError(error)));
   });
   const stopSpeechChanges = onReplySpeechChanged(drawMessages);
   const unsubscribe = app.onEvent(event => { if (event.type === "WorkerChanged" || (event.type === "RoomsChanged" && event.room_id === roomId) || (event.type === "AgentTurn" && messages.some(message => message.turn_id === event.turn_id))) void refresh().catch(error => toaster.info(describeError(error))); });

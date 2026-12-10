@@ -643,6 +643,23 @@ function plainTextBlock(block: MessageBlock, spoken: boolean): string {
   return read(el).trimEnd();
 }
 
+const CLIPBOARD_ATTRIBUTES = new Set(["href", "colspan", "rowspan", "start"]);
+
+export function messageClipboardHTML(text: string): string {
+  const el = document.createElement("div");
+  el.innerHTML = parseMessageBlocks(composioText(publicEventText(text))).map(block => {
+    if (block.type === "image") return `<p><a href="${esc(block.url)}">${esc(block.alt || block.url)}</a></p>`;
+    const form = block.type === "code" && block.complete ? parseAnswerForm(block.info, block.source) : null;
+    if (form) return `<p>${esc(answerFormText(form)).replace(/\n/g, "<br>")}</p>`;
+    return blockHTML(block, "", new Set());
+  }).join("");
+  el.querySelectorAll(".rich-head, .diagram-view, .rich-note, button").forEach(node => node.remove());
+  el.querySelectorAll("section, div").forEach(box => box.replaceWith(...box.childNodes));
+  for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(math.classList.contains("math-display") ? `$$${math.dataset.math}$$` : `$${math.dataset.math}$`);
+  for (const node of el.querySelectorAll("*")) for (const name of node.getAttributeNames()) if (!CLIPBOARD_ATTRIBUTES.has(name)) node.removeAttribute(name);
+  return el.innerHTML;
+}
+
 export function tablePlainText(source: string): string {
   const block = parseMessageBlocks(source).find(block => block.type === "table");
   if (!block || block.type !== "table") return source;

@@ -33,7 +33,7 @@ import { plainReplies } from "../../shared/anime";
 import * as api from "../api";
 import { createContextReading } from "../context-reading";
 import { createLinkPreviews, type LinkPreview } from "../link-previews";
-import { messagePlainText, replyTextParts } from "../message-content";
+import { messageClipboardHTML, messagePlainText, replyTextParts } from "../message-content";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "../reply-speech";
 import { mountRichContent, preserveRichScroll, richScrollFollows, followRichScroll, releaseRichScroll } from "../message-rich";
 import { mountConversationScroll, passWheelUnder } from "../conversation-scroll";
@@ -103,7 +103,7 @@ import {
 } from "../timeline";
 import type { PageArgument, AgentQuestion, AgentTurn, AppContext, CliBrainId, GroupDraft, MemberDraft, MessageQuote, OwnerQuestion, Page, TurnAttachment, WireAttachment } from "../types";
 import { closeAndPress } from "../dismissals";
-import { btn, closeMenu, copyButton, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
+import { btn, closeMenu, copyButton, copyRich, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
 import { askInChat } from "../chat-ask";
 import { createRoomPane, currentRoomId, openGroupChat, roomExists } from "../group-chats";
 import { bindActionMode, bindComposerPrediction, bindComposerRow, bindPageComposer, composerHTML, drawTaskSlot } from "../chat-composer";
@@ -2063,7 +2063,8 @@ export function createAgent(app: AppContext, places?: {
     const bubble = whole || !source?.markdown ? null : control.closest(".ans-line")?.querySelector(":scope > .ans");
     const part = bubble ? replyTextParts(source!.text)[[...bubble.closest(".chat-message")!.querySelectorAll(".ans")].indexOf(bubble)] : undefined;
     const words = part !== undefined ? messagePlainText(part, true) : source ? messagePlainText(source.text, source.markdown) : pending!.text;
-    try { await copyButton(control, picture ? () => copyStoredPicture(picture.id ?? "", picture.name) : words); }
+    const rich = part ?? (source?.markdown ? source.text : undefined);
+    try { await copyButton(control, picture ? () => copyStoredPicture(picture.id ?? "", picture.name) : rich === undefined ? words : () => copyRich(words, messageClipboardHTML(rich))); }
     catch (err) { toaster.info(describeError(err)); }
   }
 

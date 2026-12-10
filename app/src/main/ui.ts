@@ -1121,6 +1121,17 @@ export async function copyText(text: string): Promise<void> {
   if (!copied) throw new Error(t("ui.002"));
 }
 
+export async function copyRich(text: string, html: string): Promise<void> {
+  if (typeof ClipboardItem === "function" && typeof navigator.clipboard?.write === "function") {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }), "text/html": new Blob([html], { type: "text/html" }) })]);
+      return;
+    } catch {
+    }
+  }
+  await copyText(text);
+}
+
 const copyFeedback = new WeakMap<HTMLElement, { html: string; label: string | null; title: string | null; tooltip: string | null; width: string; timer?: ReturnType<typeof setTimeout> }>();
 const copyPresses = new WeakMap<HTMLElement, number>();
 

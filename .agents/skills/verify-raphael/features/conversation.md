@@ -249,6 +249,17 @@ react, thread and reply beside it, the words keeping their own row. Vitest: `pag
 `group-picture-message.test.ts` (the room), `picture-message.test.ts` (quote, clipboard). Core: `tests/agent/test_emoji_reactions.py`,
 `tests/members/test_reaction_ask.py`. Not covered offline: the native clipboard of WebView2 (that a pasted picture arrives in another program).
 
+## Copying keeps the shape (R-CLIP-01)
+
+A reply's 複製 (the whole reply or one bubble), a member's message in a room (`copy-message`) and in its side thread, and a table's copy
+button put the plain words and the same content as formatted HTML on the clipboard (`copyRich` in `ui.ts`, one `ClipboardItem` with
+`text/plain` and `text/html`). The HTML is the reply's own rendering cleaned for pasting (`messageClipboardHTML` in `message-content.ts`):
+card headers, buttons and diagram views removed, wrappers unwrapped, every attribute but `href`, `colspan`, `rowspan` and `start` dropped,
+math as its source, a code block as `<pre><code>`, a web image as a link. Pasted into a notes app or a document, a table arrives as a
+table and a list as a list; a plain editor gets the words as before (a table as tab-separated rows). The owner's message and a code
+block copy their exact text only. Tests: `copy-button.test.ts`, `message-rich.test.ts` (table), `agent-page.test.ts` (reply). Not
+covered offline: what another program makes of the pasted HTML.
+
 ## Words meant for the model stay out of what the owner reads
 
 - **A page shown is no question (R-PAGE-09).** A task that shows an HTML page (`show_page`) goes on: the page is already a card in

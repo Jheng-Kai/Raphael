@@ -1,9 +1,9 @@
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
-import { messageUrl, tablePlainText, toggleStates } from "./message-content";
+import { messageClipboardHTML, messageUrl, tablePlainText, toggleStates } from "./message-content";
 import { mountMessagePaths } from "./message-paths";
-import { copyButton, esc, iconButton, toaster } from "./ui";
+import { copyButton, copyRich, esc, iconButton, toaster } from "./ui";
 import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
 import { mountShimmers } from './shimmer';
@@ -353,7 +353,7 @@ export function mountRichContent(root: HTMLElement): void {
         break;
       }
       case "copy-source": void copyButton(target, source).catch(error => toaster.info(describeError(error))); break;
-      case "copy-table": void copyButton(target, tablePlainText(source)).catch(error => toaster.info(describeError(error))); break;
+      case "copy-table": void copyButton(target, () => copyRich(tablePlainText(source), messageClipboardHTML(source))).catch(error => toaster.info(describeError(error))); break;
       case "view-source": {
         const show = target.getAttribute("aria-expanded") !== "true";
         if (sourceViews.size >= 64) sourceViews.delete(sourceViews.keys().next().value!);

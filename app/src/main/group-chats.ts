@@ -21,7 +21,7 @@ import { askGroupName, confirmDelete, openDialog } from "./member-dialogs";
 import { openActions } from "./member-column";
 import { lightHTML, lightOf } from "./sidebar-light";
 import { createChatComposer } from "./chat-composer";
-import { messagePlainText, ownerMessageHTML, replyContentHTML } from "./message-content";
+import { messageClipboardHTML, messagePlainText, ownerMessageHTML, replyContentHTML } from "./message-content";
 import { followRichScroll, mountRichContent, preserveRichScroll, richScrollFollows, releaseRichScroll } from "./message-rich";
 import { mountConversationScroll, passWheelUnder } from "./conversation-scroll";
 import { messageExpandHTML, measureMessagePreviews, messagePreviewMeasure } from "./message-preview";
@@ -50,7 +50,7 @@ import { openPeerChat, type PeerChatView } from "./peer-chat";
 import type { WireAttachment, HandoffView } from "./types";
 import { roomArrival, roomOrder } from "./room-order";
 import type { AppContext, MembersList, Room, RoomMessage, RoomExchange, MainEvent } from "./types";
-import { btn, closeMenu, copyButton, esc, ico, iconButton, openMenu, openPopover, patchHTML, sel, toaster } from "./ui";
+import { btn, closeMenu, copyButton, copyRich, esc, ico, iconButton, openMenu, openPopover, patchHTML, sel, toaster } from "./ui";
 import "./automations.css";
 import { raphaelName } from "./raphael";
 
@@ -591,7 +591,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       if (roomWindow.focus(`message:${id}`)) { draw(); thread.querySelector<HTMLElement>(`[data-room-message="${id}"]`)?.scrollIntoView({block:"center"}); }
     })();
     else if(act==="cancel-reply"){replyTo=undefined;draw();composer.input.focus();}
-    else if(act==="copy-message"){const m=messages.find(m=>m.id===Number(target.closest<HTMLElement>('[data-room-message]')?.dataset.roomMessage));if(m)void copyButton(target, messagePlainText(m.member_id===null?m.text:plainReplies(replyMessages(m.text)).join("\n\n"),m.member_id!==null)).catch(error=>toaster.info(describeError(error)));}
+    else if(act==="copy-message"){const m=messages.find(m=>m.id===Number(target.closest<HTMLElement>('[data-room-message]')?.dataset.roomMessage));if(m){const said=m.member_id===null?m.text:plainReplies(replyMessages(m.text)).join("\n\n"),words=messagePlainText(said,m.member_id!==null);void copyButton(target, m.member_id===null?words:()=>copyRich(words,messageClipboardHTML(said))).catch(error=>toaster.info(describeError(error)));}}
     else if (act === "read-aloud") {
       const message = messages.find(item => item.id === Number(target.closest<HTMLElement>("[data-room-message]")?.dataset.roomMessage));
       if (message) {
