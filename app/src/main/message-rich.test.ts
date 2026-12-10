@@ -489,7 +489,7 @@ const tallReply = (asked: number) => {
   return thread;
 };
 
-test("a new reply taller than the view stops with the owner's message that asked for it at the top of the view and stays there while it grows, and a short one keeps the bottom", () => {
+test("a new reply taller than the view stops with the owner's message it answers at the top of the view and stays there while it grows, and a short one keeps the bottom", () => {
   const thread = tallReply(1900);
   expect(thread.view.top).toBe(1900);
   expect(richScrollFollows(thread.root)).toBe(false);

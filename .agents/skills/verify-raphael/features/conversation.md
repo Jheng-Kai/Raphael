@@ -118,7 +118,7 @@ reply that fit and was followed past is not held when a room member's message, a
 owner's own send cleared it through `followRichScroll`, but a turn nobody sent for kept the old turn armed and held the view at the
 reply already read. While the armed reply fits, the stick writes the bottom as
 before; once the start would pass the line the scroller's padding keeps (`scroll-padding-top`, the row lead), the stick puts that start there
-and holds it as a place read (`holdAt`), and the reply grows below it. The start is the owner's message that asked for the reply (`askedAbove`:
+and holds it as a place read (`holdAt`), and the reply grows below it. The start is the owner's message the reply answers (`askedAbove`:
 the nearest `.tn > .me` at or above the reply's line), so what they sent stays in view with the reply's beginning under it; when that message
 stands more than half a view above the reply, or there is none, the start is the reply's own top. The owner's own scroll up, the latest button, a hold and explicit
 navigation disarm it. No other code writes the bottom when the thread grows: the file chips' redraw, an inline connection card and a room's
