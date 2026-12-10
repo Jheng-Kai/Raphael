@@ -13,6 +13,8 @@ export async function followProbe(page, { selector = ".mb-chat:not([hidden]) .ra
       if (seen.anchor?.isConnected) frame.line = +(seen.anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top).toFixed(1);
       const reply = [...scroller.querySelectorAll(".thread > .tn")].reverse().map(turn => turn.querySelector('[data-reply="true"], .au-room-message > .ra')).find(Boolean);
       const lead = scroller.getBoundingClientRect().top + (parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0), asked = [...scroller.querySelectorAll(".thread > .tn > .me")].at(-1);
+      if (reply) frame.reply = +(reply.getBoundingClientRect().top - lead).toFixed(1);
+      if (asked) frame.asked = +(asked.getBoundingClientRect().top - lead).toFixed(1);
       frame.pictures = Object.fromEntries([...scroller.querySelectorAll(".thread img[data-attachment]")].map(image => [image.dataset.attachment, Math.round(image.getBoundingClientRect().height)]));
       seen.frames.push(frame);
     });
