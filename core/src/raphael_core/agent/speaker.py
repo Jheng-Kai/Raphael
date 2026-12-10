@@ -48,7 +48,6 @@ class Speaker:
     personality: str = ""
     blurb: str = ""
     reply_style: str = "full"
-    ask_before_members: bool = False
     draft_first: bool = True
     capabilities: frozenset[str] = frozenset()
 

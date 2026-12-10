@@ -660,7 +660,7 @@ class MembersService:
         activity, activity_label = self.activity.describe(0, waiting, tasks=tasks)
         view: dict[str, Any] = {
             "blurb": "", "reply_style": "full", "raphael": True,
-            "notify": self._settings.get("raphael_notify"), "ask_before_members": False, "pinned": False, "hidden": False, "draft_first": self._settings.get("raphael_draft_first"),
+            "notify": self._settings.get("raphael_notify"), "pinned": False, "hidden": False, "draft_first": self._settings.get("raphael_draft_first"),
             "id": 0,
             "chief": False,
             "name": RAPHAEL_NAMES[language],

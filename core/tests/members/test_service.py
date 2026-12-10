@@ -36,7 +36,7 @@ async def test_raphael_is_first_in_the_list_in_the_language_asked(rig):
     main = rig.conn.execute("SELECT id FROM conversations WHERE member_id=0 AND kind='standard'").fetchone()[0]
     assert raphael == {
         "blurb": "", "reply_style": "full", "raphael": True,
-        "notify": False, "ask_before_members": False, "pinned": False, "hidden": False, "draft_first": True,
+        "notify": False, "pinned": False, "hidden": False, "draft_first": True,
         "id": 0, "name": "Raphael", "role": "", "personality": "", "instructions": "", "avatar": "", "group_id": None,
         "model": "", "tools": None, "position": -1, "created": 0, "unread": False, "unread_from": None,
         "main_conversation_id": main, "unread_threads": [], "waiting_cards": [],

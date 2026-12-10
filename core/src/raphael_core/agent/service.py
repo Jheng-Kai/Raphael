@@ -163,7 +163,6 @@ from .team import (
     attach_skills,
     ANSWER_MAX_CHARS,
     ANSWER_WORK,
-    ASK_MEMBER,
     CONSULTED,
     CREATE_MEMBER,
     REQUEST_MAX_CHARS,
@@ -3865,8 +3864,6 @@ class AgentService:
                 return PASS
             return await self._gate.screen(Proposed(tool.key, tool.description, summarize(call.arguments), narrow_scope(tool.key)), language=ask.language, ledger=ledger)
         if tool.key in TEAM_TOOLS:
-            if tool.key == ASK_MEMBER and ask.speaker.ask_before_members:
-                return Screening(ASK)
             if tool.key != CREATE_MEMBER:
                 return PASS
             proposed = Proposed(CREATE_MEMBER, tool.description, summarize(call.arguments), narrow_scope(CREATE_MEMBER))
