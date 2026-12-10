@@ -126,13 +126,10 @@ function mountWindowChrome(): void {
     console.warn("main: window controls are unavailable outside Tauri", error);
   }
   try {
-    const webview = getCurrentWebview(), frame = getCurrentWindow();
+    const webview = getCurrentWebview();
     installWindowZoom(window, (factor) => {
       if (IS_MAC) document.documentElement.style.setProperty("--frame-zoom", String(factor));
       return webview.setZoom(factor);
-    }, {
-      read: () => frame.scaleFactor(),
-      watch: (listener) => frame.onScaleChanged(({ payload }) => listener(payload.scaleFactor)),
     });
   } catch (error) {
     console.warn("main: window zoom is unavailable outside Tauri", error);
