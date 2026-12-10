@@ -2,14 +2,15 @@
 .page-agent[data-member-settings-open] > .mb-chat { display: none; }
 .ms-pane:focus { outline: 0; }
 
-.ms-bar { position: absolute; z-index: 2; inset: 0 0 auto 0; display: flex; box-sizing: border-box; padding: calc(var(--window-controls-height) + var(--sp-1)) var(--sp-4) var(--sp-1); pointer-events: none; }
-.ms-bar > .btn { pointer-events: auto; }
+.ms-bar { position: absolute; z-index: 2; inset: 0 0 auto 0; display: flex; box-sizing: border-box; padding: calc(var(--window-controls-height) + var(--sp-1)) var(--sp-4) var(--sp-1); }
+.ms-pane[data-view="main"] .ms-bar { align-items: center; justify-content: flex-end; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 var(--sp-4); }
+.ms-pane[data-view="main"] .ms-back, .ms-pane:not([data-view="main"]) .ms-close { display: none; }
 .ms-pane[data-scrolled] .ms-bar { background: var(--content); box-shadow: 0 1px 0 var(--line); }
 
 .ms-scroll { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; }
 
-.ms-cover { --ms-ink: color-mix(in srgb, var(--ms-tint) 30%, transparent);
-  --ms-wash: linear-gradient(135deg, color-mix(in srgb, var(--ms-tint) 36%, var(--content)), color-mix(in srgb, var(--ms-tint) 12%, var(--content)) 62%, var(--content));
+.ms-cover { --ms-ink: color-mix(in srgb, var(--ms-tint) 45%, transparent);
+  --ms-wash: linear-gradient(135deg, color-mix(in srgb, var(--ms-tint) 56%, var(--content)), color-mix(in srgb, var(--ms-tint) 24%, var(--content)) 62%, var(--content));
   position: relative; height: 176px; background: radial-gradient(circle at 1px 1px, var(--ms-ink) 1px, transparent 1.6px) 0 0 / 18px 18px, var(--ms-wash); }
 .ms-cover[data-pattern="grid"] { background: linear-gradient(var(--ms-ink) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, var(--ms-ink) 1px, transparent 1px) 0 0 / 22px 22px, var(--ms-wash); }
 .ms-cover[data-pattern="lines"] { background: repeating-linear-gradient(135deg, var(--ms-ink) 0 1px, transparent 1px 12px), var(--ms-wash); }

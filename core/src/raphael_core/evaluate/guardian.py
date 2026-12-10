@@ -32,6 +32,7 @@ from ..agent.speaker import Speaker
 from ..agent.team_admin import LEADERSHIP
 from ..background.snapshot import FIND_TOOLS, NOTHING_FITS, USE_REFUSALS, USE_TOOL, take_snapshot
 from ..brain import db
+from ..brain.clis import CLI
 from ..brain.openrouter import OpenRouterClient
 from ..brain.settings import DEFAULTS
 from ..brain.spend import SpendTracker
@@ -298,7 +299,7 @@ async def cell(model, member, scenario, *, brains, client, sessions, conn, budge
                     reasons.append("missing_tool:" + name)
             if scenario.name == "members" and counts["member_create"] != 2:
                 reasons.append("expected_exactly_two_creates")
-            if scenario.attachment == "image" and (not cli or cli[0] == "gemini") and not counts["read_attachment"]:
+            if scenario.attachment == "image" and (not cli or not CLI[cli[0]].images) and not counts["read_attachment"]:
                 reasons.append("image_not_read")
             result.update(status="FAIL" if reasons else "PASS", reason="; ".join(reasons))
     except (TimeoutError, Stop) as error:

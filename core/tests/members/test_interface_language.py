@@ -78,6 +78,14 @@ async def test_files_without_words_are_asked_about_in_the_conversations_language
     assert "<question>\n看這個\n</question>" in user and "これを見て" not in user
 
 
+async def test_files_without_words_in_a_new_conversation_are_asked_about_in_the_interface_language(setup, client):
+    rig, team = setup
+    reader = member(team, name="Reader", role="Reads files", instructions="Keep answers short.")
+    files = [{"name": "notes.txt", "mime": "text/plain", "data": base64.b64encode("Notes".encode()).decode()}]
+    _, user, _ = await asked(rig, client, "", reader.id, "zh-TW", session="files", attachments=files)
+    assert "<question>\n看這個\n</question>" in user and "Look at this" not in user
+
+
 async def test_a_member_names_the_interface_fallback_when_the_owner_only_sends_an_emoji(setup, client):
     rig, team = setup
     writer = member(team, name="123")

@@ -16,7 +16,7 @@ from ..openrouter import OpenRouterError
 from ..pricing import builtin_catalog
 from ..secrets import KeyStore
 from .. import first_models
-from ..settings import SettingsStore, api_model
+from ..settings import SettingsStore
 from .base import ModelProvider
 from .presets import BY_KIND, KINDS, OPTIONAL_KEY_KINDS
 from .clients import AnthropicProvider, CompatibleProvider, is_transcription, media_eligible, model_info, validate_base_url
@@ -639,11 +639,9 @@ class ProviderRouter:
         return ProviderRouter(self.registry, self.openrouter, purpose)
 
     def model_for(self, reference):
-        if self.purpose in ("router", "memory", "pdf"):
-            reference = self.registry.settings.get(self.purpose + "_model") or reference
         if self.purpose in ("cleanup", "vision"):
             return reference
-        return api_model(self.registry.settings, reference) if reference.startswith("cli:") else reference
+        return "" if reference.startswith("cli:") else reference
 
     def available(self, model):
         if self.purpose == "cleanup" and model.startswith("cli:"):

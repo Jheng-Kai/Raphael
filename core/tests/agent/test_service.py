@@ -716,7 +716,6 @@ async def test_a_site_nobody_listed_is_found_by_the_model_opened_and_learned(rig
 async def test_quick_api_open_uses_quick_model_when_formal_brain_is_cli(rig, client, actions):
     rig.settings.set("agent_model", "cli:codex")
     rig.settings.set("quick_model", "openai/gpt-6-luna")
-    rig.settings.set("assistant_model", "anthropic/claude-haiku-5.5")
     client.decisions.append(decision("command", "open"))
     client.replies.append(site("https://www.reddit.com/", "Reddit"))
     await rig.ask("open reddit", language="en")

@@ -269,6 +269,24 @@ async def test_the_read_attachment_tool_takes_a_range_of_seconds_and_needs_no_ap
         await made.hub.aclose()
 
 
+@needs_ffmpeg
+async def test_a_cli_brain_gets_a_videos_frames_themselves_once_and_no_model_reads_them(conn, clip):
+    made = Rig(conn, listed(("vision/model", ["image"])))
+    try:
+        tools = Tools(object(), services=made.hub)
+        frames = await tools.read_attachment(attached(clip), "What happens?", made.ledger, model="cli:gemini")
+        assert frames.ok and frames.data["text"] == "Spoken part" and "shown" in frames.data
+        assert [block["type"] for block in frames.blocks[:2]] == ["text", "image"]
+        assert frames.blocks[0]["text"] == "Frame at " + frames.data["frame_times"][0] + ":"
+        native = await tools.read_attachment(attached(clip), "What happens?", made.ledger, model="cli:claude")
+        assert native.ok and native.data["visual_source"] == "message" and native.blocks is None
+        closer = await tools.read_attachment(attached(clip), "Look closer", made.ledger, model="cli:claude", start=6.0, end=9.0)
+        assert closer.data["frame_times"][0] == "0:06" and closer.blocks[1]["type"] == "image"
+        assert made.client.calls == []
+    finally:
+        await made.hub.aclose()
+
+
 def test_the_range_of_a_call_is_checked():
     assert read_window({"index": 1, "start": 5, "end": 9.5}) == {"start": 5.0, "end": 9.5}
     assert read_window({"index": 1, "start": 0}) == {"start": 0.0}

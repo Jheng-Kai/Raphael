@@ -439,26 +439,11 @@ class MemoryService(Growth):
         from .brain import MemoryBrain
         return MemoryBrain(self, member_id)
 
-    def summary_model(self, member_model):
-        quick = self._settings.get("quick_model")
-        reason = "not_configured"
-        if quick:
-            from ..agent.cli.discovery import brain_ref
-            try:
-                ref = brain_ref(quick)
-                usable = (self._cli_brains is not None and self._cli_brains.available(ref[0])) if ref else (
-                    self._base_client.available(quick) if isinstance(self._base_client, ProviderRouter) else self._keys.filled())
-                if usable:
-                    return quick
-                reason = "unavailable"
-            except Exception as error:
-                reason = type(error).__name__
-        logger.info("Memory summariser retains member brain: quick_model %s", reason)
-        return member_model
-
     def configure_conversation(self, conversation):
         conversation.threshold_cap = self._settings.get("memory_threshold_tokens_cap")
-        conversation.summary_model = self.summary_model
+
+    def background_on(self) -> bool:
+        return self._settings.get("memory_background")
 
     def may_spend(self, member_id: int = 0) -> bool:
         try:
@@ -480,11 +465,13 @@ class MemoryService(Growth):
         return ledger
 
     def after_turn(self, member_id: int = 0) -> None:
-        if self.may_spend(member_id) or self.summary_model(self._model(member_id)) != self._model(member_id):
+        if self.may_spend(member_id):
             conversation = self.conversation_for(member_id)
             self.configure_conversation(conversation)
             conversation._client = self._brain(member_id)
             conversation.schedule_fold(self._model(member_id), self.ledger)
+        if not self.background_on():
+            return
         skill_due = self.skill_review is not None and self.skill_review.due()
         if skill_due or self._waiting(limit=REFLECT_AFTER_TURNS, member_id=member_id) >= REFLECT_AFTER_TURNS:
             self._spawn()
@@ -536,7 +523,9 @@ class MemoryService(Growth):
             self._arm(delay)
 
     def _next_due_s(self) -> float | None:
-        delays = [delay for member_id in self._agents() if (delay := self._reflection_delay_s(member_id)) is not None]
+        if not self.background_on():
+            return None
+        delays =[delay for member_id in self._agents() if (delay := self._reflection_delay_s(member_id)) is not None]
         if self.skill_review is not None:
             if self.skill_review.due():
                 delays.append(0.0)
@@ -614,6 +603,8 @@ class MemoryService(Growth):
         self._running = loop.create_task(self.run_due())
 
     async def run_due(self) -> None:
+        if not self.background_on():
+            return
         agents = self._agents()
         if not any(self.may_spend(member_id) for member_id in agents) and self._consolidation_delay_s() != 0.0:
             delay = self._next_due_s()
@@ -740,7 +731,7 @@ class MemoryService(Growth):
     async def summarize_room(self, system: str, user: str, schema: dict) -> dict:
         if not self.may_spend(0):
             raise LookupError("no model to write the summary")
-        model = self.summary_model(self._model(0))
+        model = self._model(0)
         completion = await self._brain(0).complete_json(
             model=model, fallbacks=[], system=system, user=user, schema=schema, schema_name="raphael_room_summary",
             timeout_s=REFLECT_TIMEOUT_S, max_tokens=10_200, reasoning_effort="none")

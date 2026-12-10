@@ -367,7 +367,7 @@ describe("the rules for every tab, in every language", () => {
   });
 
   test("a line under a row's name only where the setting would otherwise be set wrong", () => {
-    expect(described(tab("general"))).toEqual(["時區"]);
+    expect(described(tab("general"))).toEqual(["時區", "在背景整理記憶"]);
     expect(described(tab("dictation"))).toEqual(["聽寫", "自動加入字典"]);
     expect(described(tab("models"))).toEqual(["拉斐爾的快速提問", "整理文字", "語音轉文字", "畫圖", "做影片"]);
     expect(described(tab("usage"))).toEqual([]);
@@ -383,6 +383,12 @@ describe("一般", () => {
     const switchPattern = (value: boolean) => new RegExp(`<button(?=[^>]*role="switch")(?=[^>]*aria-checked="${value}")(?=[^>]*data-k="next-message-prediction")`);
     expect(tab("general")).toMatch(switchPattern(true));
     expect(tab("general", { brain: { ...brain, next_message_prediction: false } })).toMatch(switchPattern(false));
+  });
+  test("General shows the background memory switch on by default, says whose model it spends and respects a saved off value", () => {
+    const switchPattern = (value: boolean) => new RegExp(`<button(?=[^>]*role="switch")(?=[^>]*aria-checked="${value}")(?=[^>]*data-k="memory-background")`);
+    expect(tab("general")).toMatch(switchPattern(true));
+    expect(tab("general")).toContain(t("settings.memoryBackgroundHelp"));
+    expect(tab("general", { brain: { ...brain, memory_background: false } })).toMatch(switchPattern(false));
   });
   test("General groups its sections: you, appearance and Raphael, the bots live elsewhere, and no way back into the guide", () => {
     const html = tab("general");

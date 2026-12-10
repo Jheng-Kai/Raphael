@@ -1,17 +1,11 @@
 :root[lang="zh-CN"] {
-  --ui: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
-  --voice: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
 }
 :root[lang="ko"] {
-  --ui: "Inter", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
-  --voice: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
 }
 :root[lang="th"] {
-  --ui: "Inter", "Noto Sans Thai", "Leelawadee UI", Thonburi, Tahoma, system-ui, sans-serif;
-  --voice: "Noto Sans Thai", "Leelawadee UI", Thonburi, Tahoma, sans-serif;
-}
-:root:is([lang="es"], [lang="fr"], [lang="de"], [lang="pt-BR"], [lang="it"], [lang="ru"], [lang="vi"], [lang="id"], [lang="tr"]) {
-  --voice: var(--ui);
+  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", "Leelawadee UI", Thonburi, Tahoma, system-ui, sans-serif;
 }
 .progress:is(:lang(zh-CN), :lang(ko), :lang(es), :lang(fr), :lang(de), :lang(pt-BR), :lang(it), :lang(ru), :lang(vi), :lang(th), :lang(id), :lang(tr)),
 .sub-line:is(:lang(zh-CN), :lang(ko), :lang(es), :lang(fr), :lang(de), :lang(pt-BR), :lang(it), :lang(ru), :lang(vi), :lang(th), :lang(id), :lang(tr)) {

@@ -55,7 +55,7 @@ npm run look -- slime-states slime-gallery slime-liquid-sheet slime-liquid-still
 ```
 
 Pane drags and toggles: `npm run look -- sidebar-resize-smooth sidebar-resize-reading sidebar-resize-busy sidebar-toggle-smooth panel-resize-smooth panel-resize-reading panel-resize-busy panel-toggle-smooth --theme both --width 1120,720,1920x1080`.
-The list's scenes skip below 860 px, where it is the rail with no edge. Each scene's report carries the frames and the work behind them.
+The list's scenes skip below 900 px, where it is the rail with no edge. Each scene's report carries the frames and the work behind them.
 
 Run judge against that same selected run. The implementation brief delegates look
 and judge to the integrator; unit tests do not establish rendered acceptance.

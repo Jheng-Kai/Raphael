@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from ..brain.providers.registry import ProviderRouter, for_purpose
+from ..brain.providers.registry import for_purpose
 from ..brain.openrouter import Completion, OpenRouterClient, OpenRouterError
 from ..system_words import for_this_system
 from ..worker.makeup import text_parts
@@ -316,8 +316,6 @@ class Router:
     async def classify(
         self, text: str, model: str, ledger: Ledger, background: str | None = None, *, context: str = ""
     ) -> RouteDecision:
-        if isinstance(self._client, ProviderRouter) and self._client.registry.settings.get("router_model"):
-            return await self.ask_luna(text, model, ledger, background, context=context)
         if model.startswith("@"):
             return await self.ask_luna(text, model, ledger, background, context=context)
         outcome = await self.ask_jev(text, ledger, background, context=context)

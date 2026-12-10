@@ -128,6 +128,12 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
     if ([transaction, ...appendedTransactions].some(tr => tr.docChanged) && !transaction.getMeta(SILENT)) { const type = inputType || "insertText"; inputType = ""; emit(type); }
   });
   const schema = editor.schema;
+  let composedHeight = 0;
+  const release = (): void => { host.style.minHeight = ""; };
+  host.addEventListener("input", event => { if ((event as InputEvent).isComposing) composedHeight = Math.max(composedHeight, host.offsetHeight); });
+  host.addEventListener("compositionend", () => { if (composedHeight) host.style.minHeight = `${composedHeight}px`; composedHeight = 0; });
+  host.addEventListener("keydown", event => { if (!event.isComposing && (event.key === "Backspace" || event.key === "Delete")) release(); });
+  host.addEventListener("beforeinput", event => { if ((event as InputEvent).inputType.startsWith("delete")) release(); });
   host.addEventListener("input", event => {
     if (!event.isTrusted) return;
     inputType = (event as InputEvent).inputType || inputType;
@@ -137,6 +143,7 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
 
   const reset = (markdown: string): void => {
     settle();
+    release();
     const previous = view.state, parsed = documentOf(markdown, schema);
     const doc = previous.doc.eq(parsed) ? previous.doc : parsed;
     inputType = "";

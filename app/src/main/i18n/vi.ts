@@ -4,6 +4,8 @@ import type { Messages } from "./zh-TW";
 
 export const vi = {
   "settings.nextMessagePrediction": "Gợi ý tin nhắn tiếp theo",
+  "settings.memoryBackground": "Sắp xếp ghi nhớ trong nền",
+  "settings.memoryBackgroundHelp": "Khi cuộc trò chuyện lắng xuống, thành viên xem lại bằng mô hình của mình và cập nhật ghi nhớ cùng kỹ năng.",
   "speech.output": "Đầu ra giọng nói",
   "speech.about": "Đọc to câu trả lời",
   "speech.voiceId": "ID mô hình giọng đọc",
@@ -213,8 +215,8 @@ export const vi = {
   "services.why.readTavily": "Tavily trích xuất ý chính của trang; cần khóa.",
   "services.why.pdfBuiltin": "Đọc PDF văn bản miễn phí trên máy này; trang quét được gửi đến mô hình đọc ảnh.",
   "services.why.pdfOpenrouter": "Nhận dạng văn bản của OpenRouter đọc tốt cả tệp quét; tính phí mỗi trang.",
-  "services.why.visionSame": "Mô hình trả lời đọc ảnh; nếu không đọc được, dùng mô hình ảnh mặc định.",
-  "services.why.visionModel": "Chọn mô hình khác để đọc ảnh, chẳng hạn rẻ hơn hoặc chính xác hơn.",
+  "services.why.visionSame": "Mô hình của mỗi thành viên tự đọc ảnh; nếu không đọc được, mô hình trả lời sẽ đọc, hoặc chọn mô hình khác ở đây.",
+  "services.why.visionModel": "Mô hình này chỉ đọc ảnh cho thành viên mà mô hình của họ không đọc được.",
   "update.auto": "Kiểm tra cập nhật trong nền",
   "update.autoHelp": "Kiểm tra và tải xuống trong nền. Nhấn Cập nhật để cài đặt.",
   "update.currentVersion": "Phiên bản hiện tại {p0}",

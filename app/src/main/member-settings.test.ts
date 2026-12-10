@@ -611,9 +611,16 @@ describe("tools and notifications", () => {
 });
 
 describe("going back", () => {
-  test("the arrow and Escape go back to the conversation, in a view they step out to the page first", async () => {
+  test("the round × at the header's top right and Escape go back to the conversation, in a view the arrow and Escape step out to the page first", async () => {
     await open();
-    await press('[data-ms="back"]');
+    const close = $('.ms-bar > .close-button[data-ms="close"]');
+    expect(close.getAttribute("aria-label")).toBe(t("common.close"));
+    expect(close.parentElement!.hasAttribute("data-window-drag")).toBe(true);
+    const css = readFileSync(join(__dirname, "member-settings.css"), "utf8");
+    expect(css).toContain('.ms-pane[data-view="main"] .ms-bar { align-items: center; justify-content: flex-end; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 var(--sp-4); }');
+    expect(css).toContain('.ms-pane[data-view="main"] .ms-back, .ms-pane:not([data-view="main"]) .ms-close { display: none; }');
+    expect(css).not.toMatch(/.ms-bar {[^}]*pointer-events: none/);
+    await press('[data-ms="close"]');
     expect(host.back).toHaveBeenCalledTimes(1);
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(host.back).toHaveBeenCalledTimes(2);

@@ -163,7 +163,6 @@ def test_search_finds_an_older_turn_behind_the_recent_ones_it_leaves_out(memory,
 async def test_memory_work_keeps_the_selected_brain(memory, history, model, conn, model_id, work):
     settings = SettingsStore(conn)
     settings.set("agent_model", model_id)
-    settings.set("assistant_model", "anthropic/claude-haiku-5.5")
     if work == "fold":
         memory.conversation.context_window = 200
         for number in range(31):
@@ -183,6 +182,15 @@ async def test_memory_work_keeps_the_selected_brain(memory, history, model, conn
         await memory.consolidate()
     assert model.calls
     assert all(call["model"] == model_id for call in model.calls)
+
+
+async def test_a_room_summary_is_written_on_raphaels_own_model_whatever_the_quick_question_uses(memory, model, conn):
+    settings = SettingsStore(conn)
+    settings.set("agent_model", "openai/gpt-6-luna")
+    settings.set("quick_model", "openai/quick-question")
+    model.replies.append({"summary": "Decisions:\n- Ship on Friday"})
+    assert await memory.summarize_room("system", "user", {"type": "object"}) == {"summary": "Decisions:\n- Ship on Friday"}
+    assert [call["model"] for call in model.calls] == ["openai/gpt-6-luna"]
 
 
 async def test_the_pass_runs_after_ten_turns_and_moves_its_watermark(memory, history, model, conn):
@@ -221,6 +229,42 @@ async def test_the_pass_runs_once_the_conversation_is_quiet(memory, history, mod
             break
     await memory.wait_idle()
     assert SECRET_WORDS in memory.own(0).read()
+
+
+async def test_with_background_memory_off_no_pass_runs_and_the_conversation_is_still_summarised(memory, history, model, conn, clock):
+    class Review:
+        ran = 0
+
+        def due(self):
+            return True
+
+        def retry_delay_s(self):
+            return None
+
+        async def run_due(self):
+            Review.ran += 1
+
+    settings = SettingsStore(conn)
+    assert settings.get("memory_background") is True
+    settings.set("memory_background", False)
+    memory.skill_review = Review()
+    memory.conversation.context_window = 200
+    for number in range(31):
+        add_turn(history, f"Question {number}")
+    model.replies.append({"summary": "Context:\n- Earlier questions"})
+    memory.after_turn()
+    clock.advance(seconds=1)
+    await memory.run_due()
+    await memory.wait_idle()
+    assert memory.conversation.summary().text
+    assert [call["schema_name"] for call in model.calls] == ["raphael_summary"]
+    assert armed_in(memory) is None and memory._next_due_s() is None
+    assert memory.reflected_through() == 0 and Review.ran == 0
+    settings.set("memory_background", True)
+    model.replies.append(PLAN)
+    memory.after_turn()
+    await memory.wait_idle()
+    assert SECRET_WORDS in memory.own(0).read() and Review.ran == 1
 
 
 async def test_a_pass_that_failed_leaves_the_turns_for_later(memory, history, model, clock):

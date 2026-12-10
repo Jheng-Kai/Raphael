@@ -8,6 +8,8 @@ import type { Messages } from './zh-TW';
 
 export const ja = {
   "settings.nextMessagePrediction": "次のメッセージを提案",
+  "settings.memoryBackground": "バックグラウンドで記憶を整理",
+  "settings.memoryBackgroundHelp": "会話が一段落すると、メンバーが自分のモデルで会話を振り返り、記憶とスキルを更新します。",
   "speech.output": "音声出力",
   "speech.about": "返信を読み上げる",
   "speech.voiceId": "音声モデル ID",
@@ -190,8 +192,8 @@ export const ja = {
   "services.why.readTavily": "Tavily がページの要点を抜き出します。キーが必要です。",
   "services.why.pdfBuiltin": "テキストの PDF をこのパソコンで無料で読みます。スキャンしたページは画像を読むモデルに任せます。",
   "services.why.pdfOpenrouter": "OpenRouter の文字認識で、スキャンした PDF もはっきり読めます。ページごとに課金されます。",
-  "services.why.visionSame": "回答モデルで画像を見ます。画像を読めないときは既定の画像モデルを使います。",
-  "services.why.visionModel": "画像を読むモデルを別に選びます。より安いもの、より正確なものなど。",
+  "services.why.visionSame": "メンバーのモデルが画像を読めるなら自分で読みます。読めないときは回答モデルが読むか、ここで別のモデルを選べます。",
+  "services.why.visionModel": "メンバー自身のモデルが画像を読めないときだけ、このモデルが読みます。",
   "update.auto": "バックグラウンドで更新を確認",
   "update.autoHelp": "バックグラウンドで確認してダウンロードします。更新ボタンを押すとインストールします。",
   "update.currentVersion": "現在のバージョン {p0}",

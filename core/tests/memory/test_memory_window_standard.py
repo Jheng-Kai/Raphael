@@ -147,7 +147,6 @@ async def test_synthetic_cap_cost_comparison(conn, history, clock):
             conversation = Conversation(conn, model, now_ms=clock.ms)
             conversation.context_window, conversation.threshold_cap = window, cap
             conversation.clear_summary()
-            conversation.summary_model = lambda member: 'auxiliary-synthetic'
             inputs, outputs = [], []
             def summarize(**kwargs):
                 text = 'Context:\nSynthetic records retained.'
@@ -274,47 +273,33 @@ async def test_new_similar_entry_does_not_inherit_an_unchanged_entry_expiry(memo
     assert row[0] is None
 
 
-async def test_summary_uses_quick_model_or_records_why_it_retains_member(memory, caplog):
-    import logging
-    caplog.set_level(logging.INFO)
-    assert memory.summary_model('member-model') == 'member-model'
-    assert 'not_configured' in caplog.text
-    memory._settings.set('quick_model', 'auxiliary-model')
-    assert memory.summary_model('member-model') == 'auxiliary-model'
-    memory._keys.clear()
-    assert memory.summary_model('member-model') == 'member-model'
-    assert 'unavailable' in caplog.text
-
-
-async def test_auxiliary_failure_falls_back_once_and_keeps_memory_spend(conn, history, clock, caplog):
-    from raphael_core.brain.openrouter import OpenRouterError
-    model = FakeModel()
+async def test_a_fold_is_written_on_the_members_own_model_whatever_the_quick_question_uses(memory, conn, history, clock):
+    memory._settings.set('quick_model', 'quick-question-model')
+    model = FakeModel({'summary': 'Names and numbers:\nAlice 2026-12-04'})
     conversation = Conversation(conn, model, now_ms=clock.ms)
+    memory.configure_conversation(conversation)
     conversation.context_window = 200
-    conversation.summary_model = lambda member: 'auxiliary-model'
     for n in range(35):
         add_turn(history, f'A synthetic fact {n}')
-    model.replies.extend([OpenRouterError(503, 'server', 'Synthetic outage'), {'summary':'Names and numbers:\nAlice 2026-12-04'}])
     assert await conversation.fold('member-model', Ledger(SpendTracker(conn, clock.ms), 'memory'))
-    assert [call['model'] for call in model.calls] == ['auxiliary-model', 'member-model']
-    assert all(call['fallbacks'] == [] for call in model.calls)
-    assert 'retaining member brain' in caplog.text
-    assert 'server' in caplog.text
+    assert [call['model'] for call in model.calls] == ['member-model']
+    assert model.calls[0]['fallbacks'] == []
     assert conn.execute('SELECT purpose FROM spend').fetchone()[0] == 'memory'
 
 
-async def test_a_timed_out_auxiliary_summariser_is_not_paid_for_again_on_the_member_brain(conn, history, clock, caplog):
+async def test_a_failed_fold_is_not_asked_again_on_another_model_in_the_same_pass(conn, history, clock, caplog):
+    from raphael_core.brain.openrouter import OpenRouterError
     from raphael_core.memory.brain import MemoryBrainError
-    for failure in (TimeoutError(), MemoryBrainError(0, 'timeout', 'Memory brain timed out')):
+    for n in range(35):
+        add_turn(history, f'A synthetic fact {n}')
+    for failure in (OpenRouterError(503, 'server', 'Synthetic outage'), TimeoutError(),
+                    MemoryBrainError(0, 'timeout', 'Memory brain timed out')):
         model = FakeModel()
         conversation = Conversation(conn, model, now_ms=clock.ms)
         conversation.context_window = 200
-        conversation.summary_model = lambda member: 'auxiliary-model'
-        for n in range(35):
-            add_turn(history, f'A synthetic fact {n}')
         model.replies.append(failure)
         assert not await conversation.fold('member-model', Ledger(SpendTracker(conn, clock.ms), 'memory'))
-        assert [call['model'] for call in model.calls] == ['auxiliary-model']
+        assert [call['model'] for call in model.calls] == ['member-model']
     assert 'after' in caplog.text and 'tokens' in caplog.text
 
 

@@ -32,6 +32,7 @@ DEFAULTS: dict[str, Any] = {
     "monthly_limit_usd": None,
     "memory_threshold_tokens_cap": 24000,
     "memory_max_unused_days": 90,
+    "memory_background": True,
     "cleanup_model": "",
     "languages": list(DEFAULT_LANGUAGES),
     "history_retention_days": 30,
@@ -56,10 +57,6 @@ DEFAULTS: dict[str, Any] = {
     "image_model": "",
     "video_model": "",
     "quick_effort": "low",
-    "assistant_model": "",
-    "router_model": "",
-    "memory_model": "",
-    "pdf_model": "",
     "agent_city": "",
     "action_mode": "direct",
     "next_message_prediction": True,
@@ -112,7 +109,7 @@ _CHOICES: dict[str, tuple[Any, ...]] = {
     "pdf_service": PDF_SERVICES,
 }
 MODEL_SETTINGS = ("cleanup_model", "stt_cloud_model", "agent_model")
-OPTIONAL_MODEL_SETTINGS = ("vision_model", "router_model", "memory_model", "pdf_model", "assistant_model", "quick_model", "image_model", "video_model")
+OPTIONAL_MODEL_SETTINGS = ("vision_model", "quick_model", "image_model", "video_model")
 _TRIMMED = (*MODEL_SETTINGS, "agent_city")
 
 
@@ -301,12 +298,8 @@ def hosted_providers(client) -> set[str]:
     return {"chatgpt", *getattr(client, "api_providers", lambda: ())()}
 
 
-def api_model(settings, *candidates: object, api_providers=()) -> str:
-    try:
-        assistant = settings.get("assistant_model")
-    except (KeyError, sqlite3.Error):
-        assistant = ""
-    for value in (*candidates, assistant):
+def api_model(*candidates: object, api_providers=()) -> str:
+    for value in candidates:
         if isinstance(value, str) and (model := value.strip()) and not model.startswith("cli:"):
             if not model.startswith("@") or model[1:].partition(":")[0] in api_providers:
                 return model

@@ -8,9 +8,8 @@ from raphael_core.brain.settings import api_model, hosted_providers
 
 SOURCE = Path(raphael_core.__file__).parent
 MAY_LEAVE = {
-    ("agent/service.py", "search_model = api_model(self._settings, settings.model)"): "the search service the owner picked is OpenRouter's",
-    ("agent/service.py", "ask, self._tools.web_search(ask.text, api_model(self._settings, settings.model), ledger)"): "the same search",
-    ("brain/providers/registry.py", 'api_model(self.registry.settings, reference) if reference.startswith("cli:")'): "a CLI brain takes no API call",
+    ("agent/service.py", "search_model = api_model(settings.model)"): "OpenRouter's search takes only an OpenRouter model",
+    ("agent/service.py", "ask, self._tools.web_search(ask.text, api_model(settings.model), ledger)"): "the same search",
 }
 
 
@@ -23,15 +22,7 @@ def test_every_call_that_picks_a_model_for_api_work_names_the_services_it_may_re
                 continue
             if not any(rel == where and text in line for where, text in MAY_LEAVE):
                 found.append(f"{rel}: {line.strip()}")
-    assert found == [], "a model reference would quietly become the auxiliary model"
-
-
-class Settings:
-    def __init__(self, **values):
-        self.values = values
-
-    def get(self, key):
-        return self.values.get(key, "")
+    assert found == [], "a model reference would quietly leave the services it may reach"
 
 
 class Router:
@@ -41,8 +32,13 @@ class Router:
 
 @pytest.mark.parametrize("chosen", ["@chatgpt:gpt-6.1-terra?effort=high", "@mine:big", "openai/gpt-6-sol"])
 def test_a_model_on_a_service_stays_on_it(chosen):
-    settings = Settings(assistant_model="openai/gpt-6-luna")
-    assert api_model(settings, chosen, api_providers=hosted_providers(Router())) == chosen
+    assert api_model(chosen, api_providers=hosted_providers(Router())) == chosen
+
+
+@pytest.mark.parametrize("chosen", ["cli:claude", "@local:small", ""])
+def test_a_brain_that_takes_no_api_call_gets_no_other_model(chosen):
+    assert api_model(chosen, api_providers=hosted_providers(Router())) == ""
+    assert not [path for path in SOURCE.rglob("*.py") if "assistant_model" in path.read_text(encoding="utf-8")]
 
 
 def test_chatgpt_counts_before_the_router_knows_it_signed_in():
@@ -55,7 +51,7 @@ def test_a_background_turn_keeps_the_members_model_whatever_it_is():
     assert "api_model" not in text
 
 
-async def test_image_retry_only_calls_the_members_exact_model_and_provider(conn):
+async def test_an_image_is_read_only_on_the_members_exact_model_and_provider(conn):
     from types import SimpleNamespace
 
     from raphael_core.agent.ledger import Ledger
@@ -71,8 +67,6 @@ async def test_image_retry_only_calls_the_members_exact_model_and_provider(conn)
     settings = SettingsStore(conn)
     settings.set("agent_model", "default/model")
     settings.set("vision_model", "@helper:vision")
-    settings.set("pdf_model", "@pdf:other")
-    settings.set("assistant_model", "assistant/model")
     requested = []
 
     def client(provider):
@@ -95,4 +89,4 @@ async def test_image_retry_only_calls_the_members_exact_model_and_provider(conn)
     image = checked("dog.png", "image/png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 32)
     result = await hub.look([image], "What is it?", Ledger(SpendTracker(conn)), model=model + "?effort=high")
     assert result["text"] == "A dog."
-    assert requested == [("helper", "vision", "none"), ("member", "chosen", "high")]
+    assert requested == [("member", "chosen", "high")]

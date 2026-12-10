@@ -225,7 +225,7 @@ async def test_images_go_to_the_vision_model_together_and_a_pdf_is_read(services
 
 @pytest.mark.parametrize("language", ["zh-TW", "en", "ja"])
 async def test_files_with_no_words_ask_to_look_at_them(services_rig, client, language):
-    question = "Look at this"
+    question = {"zh-TW": "看這個", "en": "Look at this", "ja": "これを見て"}[language]
     rig = services_rig
     client.decisions.append(decision("unclear"))
     client.texts.append(found("A receipt."))
@@ -360,7 +360,7 @@ async def test_member_can_read_the_search_page_after_the_helper_fails(services_r
     assert "missing" not in step
 
 
-async def test_image_helper_retries_once_and_its_answer_reaches_the_member(services_rig, client):
+async def test_a_member_that_sees_reads_its_image_itself_and_the_answer_reaches_it(services_rig, client):
     from dataclasses import replace
     from raphael_core.brain.catalog import IMAGE_INPUT
     from raphael_core.brain.openrouter import OpenRouterError
@@ -372,9 +372,9 @@ async def test_image_helper_retries_once_and_its_answer_reaches_the_member(servi
     rig.settings.set("vision_model", "@helper:vision")
     rig.settings.set("quick_model", model)
     client.decisions.append(decision("chat"))
-    client.texts.extend([OpenRouterError(429, "rate_limit", "Fixture"), found("A dog on a blue rug.")])
+    client.texts.append(found("A dog on a blue rug."))
     client.replies.append(spoken("", "A dog on a blue rug."))
     result = await ask(rig, "Describe this image", [wire("dog.png", "image/png", PNG)], "en")
     assert result["text"] == "A dog on a blue rug."
-    assert [call["model"] for call in client.text_calls] == ["@helper:vision", model]
+    assert [call["model"] for call in client.text_calls] == [model]
     assert "A dog on a blue rug." in client.json_calls[0]["user"]

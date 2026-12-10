@@ -307,6 +307,8 @@ function generalHTML(v: SettingsView): string {
       row(t("zone.title"), t("zone.help"), sel([{value:v.brain?.routine_timezone ?? "",label:v.brain?.routine_timezone ? zoneLabel(v.brain.routine_timezone) : `${t("zone.auto")} · ${zoneLabel(detectedTimezone())}`}], v.brain?.routine_timezone ?? "", t("zone.title"), ' data-k="routine-timezone"' + (v.brain === null ? ' disabled' : ''))),
       row(t("settings.nextMessagePrediction"), "", tg(v.brain?.next_message_prediction !== false, t("settings.nextMessagePrediction"),
         ' data-k="next-message-prediction"' + (v.brain === null ? " disabled" : ""))),
+      row(t("settings.memoryBackground"), t("settings.memoryBackgroundHelp"), tg(v.brain?.memory_background !== false, t("settings.memoryBackground"),
+        ' data-k="memory-background"' + (v.brain === null ? " disabled" : ""))),
     ])
   );
 }

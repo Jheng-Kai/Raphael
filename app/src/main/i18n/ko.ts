@@ -4,6 +4,8 @@ import type { Messages } from "./zh-TW";
 
 export const ko = {
   "settings.nextMessagePrediction": "다음 메시지 추천",
+  "settings.memoryBackground": "백그라운드에서 기억 정리",
+  "settings.memoryBackgroundHelp": "대화가 일단락되면 멤버가 자신의 모델로 대화를 돌아보고 기억과 스킬을 업데이트합니다.",
   "speech.output": "음성 출력",
   "speech.about": "답변을 소리 내어 읽기",
   "speech.voiceId": "음성 모델 ID",
@@ -213,8 +215,8 @@ export const ko = {
   "services.why.readTavily": "Tavily가 페이지의 요점을 추출합니다. 키가 필요합니다.",
   "services.why.pdfBuiltin": "이 컴퓨터에서 텍스트 PDF를 무료로 읽습니다. 스캔한 페이지는 이미지 모델로 보냅니다.",
   "services.why.pdfOpenrouter": "OpenRouter의 문자 인식으로 스캔 파일도 잘 읽습니다. 페이지별로 요금이 청구됩니다.",
-  "services.why.visionSame": "답변 모델이 이미지를 읽습니다. 읽을 수 없으면 기본 이미지 모델을 사용합니다.",
-  "services.why.visionModel": "이미지를 읽을 다른 모델을 선택하세요. 더 저렴하거나 정확한 모델을 고를 수 있습니다.",
+  "services.why.visionSame": "멤버의 모델이 이미지를 읽을 수 있으면 직접 읽습니다. 읽을 수 없으면 답변 모델이 읽거나, 여기에서 다른 모델을 선택하세요.",
+  "services.why.visionModel": "멤버 자신의 모델이 이미지를 읽을 수 없을 때만 이 모델이 읽습니다.",
   "update.auto": "백그라운드에서 업데이트 확인",
   "update.autoHelp": "백그라운드에서 확인하고 내려받습니다. 업데이트를 눌러 설치하세요.",
   "update.currentVersion": "현재 버전 {p0}",

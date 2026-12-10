@@ -6,13 +6,11 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from ..agent.failure import AgentFailure
 from ..agent.attribution import labelled_lines, turn_speakers, unfinished_note
 from ..agent.history import COMPACT_ROUTE, AgentHistory, Turn, is_readable, is_unfinished
 from ..agent.conversations import Conversations
 from ..agent.ledger import Ledger
 from ..agent.steps import Step
-from ..brain.openrouter import OpenRouterError
 from ..brain.providers.base import ModelProvider
 from ..brain.providers.registry import for_purpose
 from ..brain.settings import DEFAULTS
@@ -249,7 +247,6 @@ class Conversation:
         self._clears = 0
         self.context_window: int | None = None
         self.threshold_cap = THRESHOLD_CAP
-        self.summary_model: Callable[[str], str] = lambda model: model
         self.summary_window: Callable[[str], int] = effective_window
         self.changes: Callable[[Step], bool] | None = None
 
@@ -505,8 +502,7 @@ class Conversation:
             self._save(summary.text, through, source_from=source_from)
             return True
         moment = time.strftime("%Y-%m-%d (%A)", time.localtime(self._now_ms() / 1000))
-        selected_model = self.summary_model(model)
-        window = max(1, self.summary_window(selected_model))
+        window = max(1, self.summary_window(model))
         start = self._worked([turn for turn in self._read() if is_readable(turn)][:KEEP_START_TURNS])
         opening = '\n'.join(token_prefix(f'[{turn_time(turn.created_at_ms)}]\n{turn_text(turn, detail=True)}', 2000) for turn in start)
         available = window - estimate_tokens(summary.text) - estimate_tokens(opening) - 1400
@@ -543,15 +539,7 @@ class Conversation:
                 )
             began = time.monotonic()
             try:
-                try:
-                    completion = await request(selected_model)
-                except (OpenRouterError, TimeoutError, AgentFailure) as first:
-                    if selected_model == model or is_context_overflow(first) or _timed_out(first):
-                        raise
-                    from .brain import failure_summary
-                    kind, _ = failure_summary(first)
-                    logger.warning("Memory auxiliary summariser failed; retaining member brain: %s", kind)
-                    completion = await request(model)
+                completion = await request(model)
                 break
             except Exception as caught:
                 error = caught
@@ -599,7 +587,3 @@ class Conversation:
         else:
             logger.warning("The conversation could not be folded: %s after %.1f s (input about %d tokens, failure %d in a row)",
                            why, seconds, tokens or 0, self._failures)
-
-
-def _timed_out(error: BaseException) -> bool:
-    return isinstance(error, TimeoutError) or getattr(error, "kind", None) == "timeout"
