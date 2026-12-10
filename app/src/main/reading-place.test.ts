@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { followLines, keepReadingPlace, SETTLE_MS } from "./reading-place";
 
@@ -367,13 +367,21 @@ test("the stylesheet gives the column, the composer and the draft no place of th
   expect(css).toMatch(/\.page-agent \.ra-col, \.page-agent \.ra-dock > \.composer, [^{]*\{ margin-inline: var\(--col-lead\) 0; \}/);
 });
 
-test("the thread fades out over its bottom padding above the composer instead of ending at a hard edge, so a thread at its end shows its last line whole", () => {
-  const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+test("the thread runs to the composer's top edge with no band or fade between them in every conversation, and a thread at its end rests its foot above the composer", () => {
+  const sheets = readdirSync(__dirname).filter(name => name.endsWith(".css")).map(name => ({ name, css: readFileSync(join(__dirname, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "") }));
+  const css = sheets.find(sheet => sheet.name === "agent.css")!.css;
   const scroll = css.match(/\n\.ra-scroll \{([^}]*)\}/)![1];
-  expect(scroll).toContain("--ra-foot: var(--sp-4)");
+  expect(scroll).toContain("--ra-foot: var(--sp-5)");
   expect(scroll).toContain("padding: var(--sp-1) var(--pa-dock-x) var(--ra-foot)");
-  expect(scroll).toContain("mask-image: linear-gradient(to bottom, black calc(100% - var(--ra-foot)), transparent)");
+  expect(css).toContain("\n.ra-dock { flex: none; padding: 0 var(--pa-dock-x) var(--pa-dock-bottom); }");
   const short = css.match(/@media \(max-height: 860px\) \{([\s\S]*?)\n\}/)![1];
-  expect(short).toContain(".ra-scroll { --ra-foot: var(--sp-2); }");
-  expect(short).not.toMatch(/\.ra-scroll \{[^}]*padding/);
+  expect(short).toContain(".ra-scroll { --ra-foot: var(--sp-3); }");
+  expect(short).toContain(".ra-dock { padding-bottom: var(--sp-3); }");
+  for (const { name, css: sheet } of sheets) {
+    for (const [, selector, body] of sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const where = `${name}: ${selector.trim()}`;
+      if (/\.ra-dock\s*$/.test(selector)) expect(body, where).not.toMatch(/padding-top:(?!\s*0[;\s])|padding:(?!\s*0\s)/);
+      if (/\.ra-scroll\s*$/.test(selector)) expect(body, where).not.toMatch(/mask-image:[^;]*transparent\s*\)/);
+    }
+  }
 });
