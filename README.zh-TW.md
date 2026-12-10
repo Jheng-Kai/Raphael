@@ -4,7 +4,7 @@
 
 # Raphael
 
-**在 Windows 電腦或 Mac 上替你做事的 AI 成員團隊，還有任何應用程式都能用的聽寫。**
+**你自己的史萊姆團隊**
 
 [English](README.md) &nbsp;·&nbsp; 繁體中文 &nbsp;·&nbsp; [简体中文](README.zh-CN.md)
 
@@ -140,7 +140,7 @@ npm run tauri -- dev
 
 開發版把資料放在 `Raphael Dev` 資料夾，和安裝版分開。設定 `RAPHAEL_DATA_DIR` 可以改用別的資料夾。
 
-打包 macOS 應用程式、執行檢查和發佈流程的說明，在[英文版 README](README.md#build-from-source)。
+執行檢查的說明在[英文版 README](README.md#build-from-source)，打包安裝檔和發佈新版本的流程在 [docs/releasing.md](docs/releasing.md)（英文）。
 
 ## 專案結構
 

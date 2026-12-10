@@ -19,7 +19,7 @@ Every routine setting is made through an agent, and the owner can read all of it
 a routine opens to read (`routine-view.ts`: its name, when it runs, who runs it, its instructions, no field and no
 footer) from the member panel, a conversation's receipt, the calendar and its popover. A routine is made, changed,
 tested, paused for good or deleted by asking its member in the conversation (the routine tools; the member explains
-webhooks, tunnels and event filters there). The calendar's 例行任務 at a time, and a member dropped on a slot, open that
+webhooks, tunnels and event filters there). The calendar's routine control for a time, and a member dropped on a slot, open that
 member's conversation with the typed words for it in the composer (`auto.askRoutine`); nothing is created by the
 window. The member panel has no plus; a routine row keeps its own switch, inside the row's one lit surface.
 
@@ -57,7 +57,7 @@ npm run look -- routine-view-failed routine-running routine-sentence details-rou
 
 ## Calm conversations
 
-See [Conversation](conversation.md#calm-conversations) for R-UI-101/R-CLI-07 and the selected matrix. Routine origins now name the routine inside its reply, with the existing editor target. Failures appear once; rerun shares reply/copy actions. Public work receipts collapse into reply detail; calendars and owner cards retain their behavior. This supersedes older transcript trigger-chip and between-message receipt descriptions.
+See [Conversation](conversation.md#calm-conversations) for R-UI-101/R-CLI-07 and the selected matrix. Routine origins name the routine inside its reply, with the editor as the target. Failures appear once; rerun shares reply/copy actions. Public work receipts collapse into reply detail; calendars and owner cards retain their behavior. This supersedes older transcript trigger-chip and between-message receipt descriptions.
 
 
 ## Routine guard reasons
@@ -90,7 +90,7 @@ reason codes for skipped slots. The calendar renders reasons in the interface la
 timed detail and in the rhythm time's tooltip and accessible label. An unknown code shows the
 generic skipped status.
 A past run's chip opens the same detail popover as every calendar item (the routine's title, how the run went,
-打開例行任務) and never the member's conversation (R-CAL-11). The rhythm detail's run times are marks
+an Open routine button) and never the member's conversation (R-CAL-11). The rhythm detail's run times are marks
 (`span.au-rhythm-run`, `role="img"`), not buttons; nothing on the calendar opens a run's turn.
 The saved timezone sets the first weekly slot, and a failed run leaves the following slot scheduled.
 Core coverage is in `core/tests/members/test_routine_recovery.py`, `test_routine_guards.py`,
@@ -100,7 +100,7 @@ fallback on the calendar detail surfaces.
 
 ## Calendar navigation review
 
-The account menu's 行事曆 resumes its in-memory date and view. Explicit date/event links still jump. View choice persists in guarded browser storage across reload; the date starts on today in a fresh launch. Week uses all seven columns at content widths of at least 520px, otherwise a short range with an explicit date title. All-day and rhythm bars align with the hour columns. Previous/Today/next share a quiet borderless group; Today dims in its current range without moving.
+The account menu's `overview.calendar` ("Calendar") resumes its in-memory date and view. Explicit date/event links still jump. View choice persists in guarded browser storage across reload; the date starts on today in a fresh launch. Week uses all seven columns at content widths of at least 520px, otherwise a short range with an explicit date title. All-day and rhythm bars align with the hour columns. Previous/Today/next share a quiet borderless group; Today dims in its current range without moving.
 
 Selected scenes: calendar-remember, calendar-view-reload, calendar-week-fit, calendar-today-controls. Run both themes at 1120,900,720,1920x1080,480. Check return through the account menu and a conversation, true page reload, seven columns at 1120/720, narrow fallback dates, bar edges, hover surface and stable button geometry. At 480, month overflow counts fit their buttons and the rhythm shows only face and title.
 
@@ -147,7 +147,7 @@ ask the owner for a sender/channel when the request is too broad. The first poll
 records old items without running them. Checks use the production tool gate with
 no model, every three minutes, exponential failure backoff up to one hour, and at
 most five new tasks per successful poll. Pending matches survive restart even if
-the next tool result no longer contains them. A missing/revoked connection or read
+the next tool result does not contain them. A missing/revoked connection or read
 permission stops the routine and names Settings > Connections in its conversation
 and row. The shared editor offers the existing connection repair entry.
 
@@ -188,22 +188,22 @@ destination/end conditions are what the member sets when the owner asks; the win
 
 ## How to get to it (user POV)
 
-Press the owner's face at the sidebar's foot, then 行事曆. No sidebar row stands selected; there is no separate Automations entry.
+Press the owner's face at the sidebar's foot, then `overview.calendar` ("Calendar"). No sidebar row stands selected; there is no separate Automations entry.
 
-- **Top bar:** 今天, the arrows, the title, and on the right the view dropdown (日 週 月) in the shared menu.
-- **Left rail:** 建立, the month with its own arrows and today marked, then what the calendar shows with a check for each: 行程, each member's routines, Google when connected. A check hides that source and is remembered. A member's row still drags onto a slot to start a routine. Keep awake stands at its foot, and the line about Google above it.
+- **Top bar:** `auto.today` ("Today"), the arrows, the title, and on the right the view dropdown (`auto.day`, `auto.week`, `auto.month`: "Day", "Week", "Month") in the shared menu.
+- **Left rail:** `auto.create` ("Create"), the month with its own arrows and today marked, then what the calendar shows with a check for each: `cal.own` ("Events"), each member's routines, Google when connected. A check hides that source and is remembered. A member's row still drags onto a slot to start a routine. Keep awake stands at its foot, and the line about Google above it.
 - **Week and day:** weekday over a big date with today filled, an all-day row, an hour gutter, thin lines, a red line and dot at the time now. It opens scrolled near now. Date numbers open that day.
-- **Chips:** time and title, sized by duration, side by side when overlapping (R-UI-65). Own events, drafts and drag previews use a neutral tint and a 3px left bar. Past own events use a softer tint, bar and title. A routine uses its member's slime colour with the member's 20px face. A Google event uses an outline and Google's mark. Side by side a chip gives up its face to its words. A routine's occurrence has no length and is drawn an hour long. A failed or waiting run's mark stands in a corner (beside the time, or the foot corner under a face), so the title keeps its lines; titles balance their two lines. The event whose panel is open, or that Home opened, lifts with a shadow; a ring stays keyboard focus's (R-UI-31).
+- **Chips:** time and title, sized by duration, side by side when overlapping (R-UI-65). Own events, drafts and drag previews use a neutral tint and a 3px left bar. Past own events use a softer tint, bar and title. A routine uses its member's slime colour with the member's 20px face. A Google event uses an outline and Google's mark. Side by side a chip gives up its face to its words. A routine's occurrence has no length and is drawn an hour long. A failed or waiting run's mark stands in a corner (beside the time, or the foot corner under a face), so the title keeps its lines; titles balance their two lines. The event whose panel is open lifts with a shadow; a ring stays keyboard focus's (R-UI-31).
 - **Panels:** the form or detail stands beside its slot or event, on the right, else on the left while that stays on the calendar; a slot too wide for either side (the day view) has it centred over it, never over the rail or the sidebar. The notes grow with their words up to six lines, with no drag grip.
-- **Make:** click a slot for the small form beside it, drag over a range to set the time, or 建立 for the same form. It holds the title, start, end, all-day and notes, and 改成例行任務 for what repeats. Enter or 儲存 saves and draws it. A press outside closes a form with nothing typed; one that holds words stays until 取消 or Escape.
+- **Make:** click a slot for the small form beside it, drag over a range to set the time, or `auto.create` for the same form. It holds the title, start, end, all-day and notes, and `cal.asRoutine` ("Make it a routine") for what repeats. Enter or `members.save` ("Save") saves and draws it. A press outside closes a form with nothing typed; one that holds words stays until `common.cancel` ("Cancel") or Escape.
 - **Read and change:** click an event for its time, notes and who added it, the pencil and the ⋯ that holds delete, which asks in the red dialog. Right click reaches the same menu. Drag moves an own event, its bottom edge resizes it; an all-day bar moves by days and its right edge stretches it; in a month a chip moves to another day. Routine and Google entries are read and say where they come from; a routine opens to read, and its member changes it in the conversation.
 - **Links in notes:** an address in an event's notes is a link to the owner's browser, ending before the punctuation or Chinese words after it; the editor's notes field stays text (R-LINK-01, `urls-calendar-detail`, described with the other linked surfaces in [conversation](conversation.md)).
-- **Month:** six weeks of chips, 還有 N 個 for what does not fit, which opens that day. A click on an empty part of a day makes an all-day event there.
+- **Month:** six weeks of chips, `overview.moreEvents` ("{p0} more") for what does not fit, which opens that day. A click on an empty part of a day makes an all-day event there.
 - **Narrow windows:** at 760px of content width and below, a calendar icon in the toolbar opens the rail as a drawer from the left, + makes an event, and a week still shows all seven days whenever its actual calendar content is at least 520px. Below that it shows one to three days from the date in view and names those dates in the title. Tight chips retain readable times. Picking a date or starting a member drag closes the drawer.
 
 Mini month weekdays use narrow names (one Chinese character each); event titles truncate with full tooltips and times remain complete. Advanced routine fields are under More. Member details also exposes routines; aggregate usage and CSV are in Settings > Models > Usage.
 
-The rail says what Google is, in one quiet line with the place to go (R-UI-66): not connected is offered until its × closes it for good, after which the rail keeps the bare words; could not be read names 設定 › 連接 until it reads again; connected through Composio is drawn from the same cached reading as direct Google sign-in. An empty period stays calm with one line and 建立.
+The rail says what Google is, in one quiet line with the place to go (R-UI-66): not connected is offered until its × closes it for good, after which the rail keeps the bare words; could not be read points to the place to connect apps (`cal.googleCheck`, "Connect apps") until it reads again; connected through Composio is drawn from the same cached reading as direct Google sign-in. An empty period stays calm with one line and `auto.create`.
 
 ## Driving it with look
 
@@ -221,7 +221,7 @@ and vertical calendar scroll. `calendar-shell` asserts no horizontal grid overfl
 keeps a long event's time beside its start. The save scene waits for the editor to close
 and the new title to appear before checking the persisted fixture event, so an existing chip cannot satisfy its wait.
 
-`npm run native -- calendar` drives the real core and SQLite: the owner makes, moves and resizes an event, a member told 加到今天的行程 adds one through the real tool on a scripted provider choice, the Calendar page draws them, and the ⋯ deletes one.
+`npm run native -- calendar` drives the real core and SQLite: the owner makes, moves and resizes an event, a member told "加到今天的行程" (add to today's schedule) adds one through the real tool on a scripted provider choice, the Calendar page draws them, and the ⋯ deletes one.
 For scheduling work extend scenes through save/reopen and assert fixture records.
 In an authorized isolated native run, schedule a harmless task, observe its actual
 due-time execution and persisted accounting, disable/delete it and verify it does not run again.
@@ -263,9 +263,9 @@ automations-calendar/automations-day/automations-tools/automations-tools-awake r
 
 ## Routine chips on the calendar
 
-A routine's chip keeps a fixed visible 20px avatar at the top right, except side by side. Titles use up to two lines across the full event width below the time/avatar row, with the complete title in the existing accessible name and tooltip. Viewport-derived compact hours replace the old 62px event/64px hour and corresponding time/title spacing; narrow-day horizontal padding lets the time and avatar fit at their existing sizes. calendar-chips still asserts the two-line clamp, title bounds, complete time, fixed face and non-overlap. Cover week/day/tools/hover/primary-calendar-members at 1120,720,1920x1080,1280x800.
+A routine's chip keeps a fixed visible 20px avatar at the top right, except side by side. Titles use up to two lines across the full event width below the time/avatar row, with the complete title in the existing accessible name and tooltip. Compact hours derive from the viewport, with the matching time/title spacing; narrow-day horizontal padding lets the time and avatar fit at their sizes. calendar-chips asserts the two-line clamp, title bounds, complete time, fixed face and non-overlap. Cover week/day/tools/hover/primary-calendar-members at 1120,720,1920x1080,1280x800.
 
-A chip's marks never cover its title or its time, and a marked chip lays out its text as an unmarked one does (R-CAL-10). The icon (a failed or waiting run) and the dot (any run) stand together, icon first. A chip that draws its time, has no face and is wide enough (the time, a gap and the marks) has them at the right end of the time row, centred on the time, with the 16px time row it has without them; a tight chip, a chip with a face and a chip with an icon that is too narrow for the time row have them in a foot row at the bottom right, and the title has the chip's whole width and the whole lines above the row (a chip with a face keeps one line, so `calendar-chips` reads a clamp of 1 for a marked chip). A chip too short for one line and the row has them beside its single line. calendar-chip-marks measures every chip with a mark in the shown view: the title's visible box and its letters, and the time's letters, never meet a mark; marks never meet each other or leave the chip; the title is as wide as the chip's content; where the time has room for the marks they stand centred on it. calendar-chip-marks-twin compares a marked chip with an unmarked chip of the same routine and size (the week of automations-calendar has them): the time row, the first line's offset and the title's width are the same. calendar-chip-marks-cut needs a title longer than its chip; calendar-chip-marks-dot needs a chip with a dot and no icon. calendar-marks-week and calendar-marks-month run the rhythm data with a title longer than any chip; calendar-rhythm-week, calendar-rhythm-day, calendar-rhythm-month run the check on their own chips and automations-calendar the dot and twin checks. A month that folds its marked chips into 「還有 N 個」 at a small window passes by the fold. The all-day band's bars carry no marks (a rhythm bar has none), so the band needs no scene. Run a short window as well (`--width 720x560,1120x520`) to see the marks beside the single line.
+A chip's marks never cover its title or its time, and a marked chip lays out its text as an unmarked one does (R-CAL-10). The icon (a failed or waiting run) and the dot (any run) stand together, icon first. A chip that draws its time, has no face and is wide enough (the time, a gap and the marks) has them at the right end of the time row, centred on the time, with the 16px time row it has without them; a tight chip, a chip with a face and a chip with an icon that is too narrow for the time row have them in a foot row at the bottom right, and the title has the chip's whole width and the whole lines above the row (a chip with a face keeps one line, so `calendar-chips` reads a clamp of 1 for a marked chip). A chip too short for one line and the row has them beside its single line. calendar-chip-marks measures every chip with a mark in the shown view: the title's visible box and its letters, and the time's letters, never meet a mark; marks never meet each other or leave the chip; the title is as wide as the chip's content; where the time has room for the marks they stand centred on it. calendar-chip-marks-twin compares a marked chip with an unmarked chip of the same routine and size (the week of automations-calendar has them): the time row, the first line's offset and the title's width are the same. calendar-chip-marks-cut needs a title longer than its chip; calendar-chip-marks-dot needs a chip with a dot and no icon. calendar-marks-week and calendar-marks-month run the rhythm data with a title longer than any chip; calendar-rhythm-week, calendar-rhythm-day, calendar-rhythm-month run the check on their own chips and automations-calendar the dot and twin checks. A month that folds its marked chips into `overview.moreEvents` ("{p0} more") at a small window passes by the fold. The all-day band's bars carry no marks (a rhythm bar has none), so the band needs no scene. Run a short window as well (`--width 720x560,1120x520`) to see the marks beside the single line.
 
 ```powershell
 npm run look -- calendar-marks-week calendar-marks-month calendar-rhythm-week calendar-rhythm-day calendar-rhythm-month automations-calendar --theme both --width 1120,720,1920x1080
@@ -336,7 +336,7 @@ npm run look -- routine-sentence routine-sentence-event routine-sentence-webhook
 
 ## Review fixes
 
-The event-pick scene now selects, reads, creates once, and reopens the saved condition; it no longer pins an empty catalogue. event-undetectable retries without saving. Repository/channel scenes exercise the shared plain-input row. webhook-address-changed explains the working replacement port. The existing no-connected, manual filter, masked/revealed secret and transcript scenes remain representative consumers.
+The event-pick scene selects, reads, creates once, and reopens the saved condition, and does not pin an empty catalogue. event-undetectable retries without saving. Repository/channel scenes exercise the shared plain-input row. webhook-address-changed explains the working replacement port. The existing no-connected, manual filter, masked/revealed secret and transcript scenes remain representative consumers.
 
 ```powershell
 npm run look -- routine-sentence-event --theme both --width 1120,720,1920x1080

@@ -2,7 +2,7 @@
 
 ## Shared computer seats, stages B2 and C
 
-R-COMP-SEAT-01 supersedes the old single-screen shared rotation model. The default
+R-COMP-SEAT-01 defines the shared computer by seats, not by a single-screen shared rotation. The default
 remains per-bot. Target.key is key_for(host, member) for both kinds. Target.container
 is shared for the common computer and empty for a per-bot computer. Target.unit is
 container or key. Shared unit state uses the host as well as the unit, and physical
@@ -138,7 +138,7 @@ model loop or settings registry is added (A-01/03/04/06/08).
 
 ## Member panel and host preflight projection
 
-The member panel has a clear Details / Library / Computer hierarchy and explains the actual unavailable-computer reason. This section supersedes earlier landing-panel and first-build-caption guidance for this panel.
+The member panel has a clear Details / Library / Computer hierarchy and explains the actual unavailable-computer reason.
 
 member-details.ts reuses ui.tabs and keeps the existing settings/resource pages behind the gear. member-panel-work.ts projects existing worker rows, pages and artifacts; members.list accepts panel_member_id/panel_limit through the existing owner-window allowlist. members/panel.py caps task/page/artifact queries, filesystem entries, depth and visible files; remote volumes are not treated as local folders. No database, migration, model loop or RPC is introduced (A-01/A-03/A-04/A-06/A-08/A-10/A-11).
 
@@ -274,7 +274,7 @@ newest; migration 87's `agent_turn_versions` keeps each earlier one (words, file
 event lines it was answered with) under the turn's id, written in the same transaction as the edit's row
 (`AgentHistory.add(versions=...)`) and deleted with the turn by trigger. `agent.ask` with `replace_turn_id`
 snapshots the old turn after its work is stopped and before the retraction removes it, when the member had
-answered it; an unanswered one is only replaced, as before. `agent.history.list` adds `version`/`versions` to an
+answered it; an unanswered one is only replaced. `agent.history.list` adds `version`/`versions` to an
 edited turn, and `agent.history.version` (owner-only in management.py) returns one version in the turn's shape.
 Context, summaries, CLI resume sessions, search and memory reads use `agent_turns` alone, so a model never reads an
 earlier version; which version the owner reads is window state per conversation.
@@ -340,7 +340,7 @@ TaskStore, never a caller-supplied filesystem path. The recorded workspace, cont
 file size and current digest are checked before returning the native path. Readable
 extensions open; executables retain the existing show-in-folder policy.
 
-This section supersedes older descriptions of sequential speech and room-scope tool work.
+Speech and room-scope tool work are not sequential.
 
 
 ## A new member's set-up by cards
@@ -394,7 +394,7 @@ owns quiet bars and status icons. The calendar's bounded projection emits one rh
 local date. routines.runs and the calendar projection share the SQL projection of unfinished turn status and actual pending owner_questions/worker_questions in live background tasks. Owner questions are confirm; waiting for delegated children alone remains running. No new RPC, Rust allowlist entry, setting or brain
 loop is introduced.
 
-Calendar page instances retain their current date/view until the app closes. The account menu's 行事曆 resumes that instance without a date argument; explicit date/event links keep their navigation semantics. Only view choice is persisted as raphael.calendar.view, guarded and validated with a week default. Grid width determines seven-day layout (fallback below 520px); all-day and timed grids share column templates. The Today navigation group has a scoped R-UI-18 audit exception, without changing other text actions.
+Calendar page instances retain their current date/view until the app closes. The account menu's `overview.calendar` ("Calendar") entry resumes that instance without a date argument; explicit date/event links keep their navigation semantics. Only view choice is persisted as raphael.calendar.view, guarded and validated with a week default. Grid width determines seven-day layout (fallback below 520px); all-day and timed grids share column templates. The Today navigation group has a scoped R-UI-18 audit exception, without changing other text actions.
 ## Member media and datasets
 
 GenerationTools wraps the existing hub for API, authenticated RaphaelMcp and background
@@ -710,7 +710,7 @@ the current roster without duplicating members or a conversation loop.
 Owner identity uses existing `owner_name`/`owner_photo` settings, the shared avatar
 picker/cropper and bounded image conversion. Sidebar footer and outgoing messages
 consume `owner-avatar.ts`. Settings > Connections is the sole connected-app entry.
-The account menu's 行事曆 is the full calendar entry. Migration 44 adds room pin,
+The account menu's `overview.calendar` ("Calendar") entry is the full calendar entry. Migration 44 adds room pin,
 hide and read-message position to the existing rooms table; `rooms.list` resolves
 previews/unread from the same visible messages, while `rooms.update` saves actions.
 The mock IPC boundary projects those same summary fields from fixture messages.
@@ -756,7 +756,7 @@ joined 3 and 4 as a shape `known_previous` recognises (one screen that says its 
 3 GiB), so every released computer rebuilds on its next start and keeps its workspace.
 The desktop's picture has one starter: `LocalVm._wallpaper`, at the end of a start that
 found the computer ready, ends any `wallpaper.py --watch` and starts its own, with the
-owner's JPEG when there is one; the session's `prepare-desktop` no longer starts a
+owner's JPEG when there is one; the session's `prepare-desktop` does not start a
 watcher, and the image carries `librsvg2-common` so the town's SVG is drawn (its build
 checks for the loader). What was started is remembered per computer together with the
 picture's time and size, and forgotten when the computer stops or is restarted.
@@ -875,7 +875,7 @@ find_app uses the same catalog service and T0 gate as interactive discovery, ope
 question and grants no connection. connect_app still waits for the owner to sign in,
 even in full-permission mode. The same task resumes with freshly offered app tools.
 Shared worker persona rules guide Raphael and named members through that discovery
-and owner-card path; they no longer prohibit all owner questions.
+and owner-card path; they do not prohibit all owner questions.
 The native allowlist exposes owner_questions.answer; it grants no execution approval.
 API and CLI/MCP conversation questions transfer the same turn to this worker rather
 than retaining a CLI process. All question states reuse the conversation card component.
@@ -953,7 +953,7 @@ Migration 52 installs login cards and computer_logins before migration 53 instal
 
 ## Moving routine triggers
 
-Schedule JSON extends the existing registry with monthly day and every minutes, without rewriting routines. The Calendar retains R-CAL-03 rhythm projection; the bounded month projection now covers the five-minute minimum. Migration 104 keeps a unique slot for each scheduled occurrence admitted by the timed scheduler. It advances the cursor and claims the slot in one transaction. A second transaction links the run, turn and queued task together. The scheduler recovers pending slots, and background recovery owns committed tasks. A skipped slot leaves the run count available for later slots. The slot stores a reason code. Run history returns the stored code, and the Calendar renders it in the interface language.
+Schedule JSON extends the existing registry with monthly day and every minutes, without rewriting routines. The Calendar retains R-CAL-03 rhythm projection; the bounded month projection covers the five-minute minimum. Migration 104 keeps a unique slot for each scheduled occurrence admitted by the timed scheduler. It advances the cursor and claims the slot in one transaction. A second transaction links the run, turn and queued task together. The scheduler recovers pending slots, and background recovery owns committed tasks. A skipped slot leaves the run count available for later slots. The slot stores a reason code. Run history returns the stored code, and the Calendar renders it in the interface language.
 
 The internal routine_webhook_port setting reuses SettingsStore, with no UI switch or migration. The listener rebinds that port across restarts; only address-in-use permits a random replacement and address_changed notice. members/webhooks.py owns the lazy loopback asyncio listener, exact-body HMAC, bounded requests, rate admission and vault-only per-routine secrets. App passes its existing OS vault. The existing when_json stores only {webhook:true}; polling ignores it. Shutdown cancels only its own clients and closes its own listener. POST feeds wrap_untrusted into the existing member/background engine. No relay, tunnel, public listener or provider is introduced. routines.webhook is an owner-window RPC on the Rust allowlist; model tools never expose its secret.
 
@@ -1267,7 +1267,7 @@ telling the window with `providers.changed`. Members carry pictures by revision:
 `avatar_url` and `cover.url` into every members answer, so pages read the same fields as before. The shell's
 `members.picture` is in the main window's method list (commands.rs).
 
-A member's computer needs no grant (R-COMP-ACCESS-01). `computer/grants.py`, `request_computer`, the grant card, the panel's take-back button and `computer.revoke` are gone;
-`VmTools.offered_for` offers every member its computer's tools whenever computer tools are on and a catalog exists for its target, and `LocalVm.full_permission()` (the 全部允許 mode) is all
-that is left of the old check, for the checkpoint restore's confirmation. The table `computer_grants` (migration 45) stays in the schema, unread and unwritten, with its member-delete trigger.
+A member's computer needs no grant (R-COMP-ACCESS-01). there is no `computer/grants.py`, `request_computer`, grant card, take-back button in the panel or `computer.revoke`;
+`VmTools.offered_for` offers every member its computer's tools whenever computer tools are on and a catalog exists for its target, and `LocalVm.full_permission()` (the `chat.modeBypass` ("Allow all") mode) is all
+of the permission check there is, for the checkpoint restore's confirmation. The table `computer_grants` (migration 45) stays in the schema, unread and unwritten, with its member-delete trigger.
 The computer lives in the member panel's third tab only (R-PANEL-06): the Details tab has no computer row, so the viewer publishes nothing to it and streams only for the Computer tab, the larger view and a conversation card.

@@ -22,18 +22,18 @@ app with first-run state saved. There are no practice lessons, no microphone ste
 the window, with no progress bar and no side: every
 step is one calm centred column, a title (three of the team's slimes float by it, aria-hidden,
 others on every step and in other places; gone below 640px wide), the choice, and under it two round buttons
-together in the middle of the card: the way back at the left and the way on at the right, the shared 36 px round back button and a 48 px forward circle holding a filled right-pointing triangle, 12 px apart. Neither has words: each is named for assistive tech and in its tooltip, 上一步 and 下一步 (開始使用, or 完成
-on a rerun, on the last step, whose way on holds a check instead of a triangle). The way on is a circle of the
+together in the middle of the card: the way back at the left and the way on at the right, the shared 36 px round back button and a 48 px forward circle holding a filled right-pointing triangle, 12 px apart. Neither has words: each is named for assistive tech and in its tooltip, `onboarding.back` ("Back") and `onboarding.next` ("Next"; `onboarding.finish`, "Start using Raphael",
+on the last step, whose way on holds a check instead of a triangle). The way on is a circle of the
 solid accent; the way back is on a quiet grey, one step lighter under the pointer, takes the app's focus ring
 from the keyboard and comes before the primary in the tab order; neither has an edge. The guide's primary action is
 the one exception to the shared button height. The pair is neither two stacked pills (the stack takes room the AI tools
 and services steps need), nor a round arrow beside one wide pill, nor a worded pill at each end of the row: it is two
 round buttons together in the middle, without words. The pair stands in the same place on
-every step and never stacks, and the height a second pill used belongs to the step's content. The welcome keeps
+every step and never stacks, and the height a second pill would take belongs to the step's content. The welcome keeps
 its one wide pill (360 px) in the middle and nothing else; a status in a tile
-wraps inside it in every language. There is no back arrow at the top: the welcome has the pill alone, with nothing but 開始 on the first page; a close mark shows only for someone who has been
+wraps inside it in every language. There is no back arrow at the top: the welcome has the pill alone, with nothing but `onboarding.start` ("Start") on the first page; a close mark shows only for someone who has been
 through the guide before, never on a first run. The guide is the first run's only:
-Settings has no 導覽 entry any more;
+Settings has no tour entry;
 `settings-owner` checks that General has no way back into it.
 
 0. **Welcome** (`onboarding`, check `onboarding-welcome`): Raphael's emblem (the voice screen's
@@ -43,11 +43,11 @@ Settings has no 導覽 entry any more;
    instead of a slogan: an ask appears a letter at a time with a caret, Raphael's
    answer in its manner (告。/解。/否。) fades in under it, then the ask is deleted and the next typed (six
    pairs, `onboarding.demo*`); with reduced motion the first pair stands; a reader hears one sentence
-   (`onboarding.demoSummary`). Then one pill, 開始.
+   (`onboarding.demoSummary`). Then one pill, `onboarding.start` ("Start").
 1. **The first slime** (`onboarding-slime`, checks `onboarding-slime-waits` and `onboarding-slime`, R-CHIEF-01, R-RAPHAEL-UI-06): the owner's
    first slime, their chief of staff from then on, is a slime of their own, not Raphael. Its slime stands large in the middle (112 px,
    wearing the chief's crown), under it its name in the guide's own pill field (at most 16 characters, centred), and under
-   that the members' own slime picker (slime-tabs.ts, the one 新增角色 and the member settings open) without the popover's
+   that the members' own slime picker (slime-tabs.ts, the one `members.newMember` ("New teammate") and the member settings open) without the popover's
    chrome; its look starts as the first blue slime and a press dresses it at once. The name is the one thing the guide asks
    of everyone: the built-in name is never put in the field, and the way on (and Enter in the field) waits for a name. The
    way on makes the slime (`members.create {name, avatar}`: a real member, which the core makes the chief of staff) and writes nothing as Raphael's; a refusal is said and the step stays
@@ -56,7 +56,7 @@ Settings has no 導覽 entry any more;
    slimes on this step: the slime being made is the picture.
 2. **AI tools** (`onboarding-tools`): a store (every
    tool equal, never ordered by what one owner set up). A search box (typos forgiven, R-FIND-01),
-   then 熱門, the same for everyone (`POPULAR_TOOLS`: ChatGPT, Claude Code, Codex, OpenAI,
+   then `onboarding.popular` ("Popular"), the same for everyone (`POPULAR_TOOLS`: ChatGPT, Claude Code, Codex, OpenAI,
    Anthropic, Google Gemini), then every other tool under its kind (subscription accounts, official,
    gateways and clouds, this computer), each kind by name. OpenRouter is a gateway among the others. The two store steps use a 900 px column.
    Every tile is one row, as a store's app is (a tile is never tall, an email never
@@ -64,27 +64,27 @@ Settings has no 導覽 entry any more;
    square, the name over one quiet line that ends in … instead of wrapping (ChatGPT signed in shows
    only its account), and on the right its one button, then the check of a ready tile (black edge in
    light, lifted fill in dark; the check carries the word a reader hears). Three tiles to a row where
-   each gets at least 256 px, two in a 720 px window. Every provider, OpenRouter included, has 連接,
-   which opens the same editor as Settings › 模型 › 新增供應商 (`onboarding-provider-editor`: Connect tests the setup form, saves on success and shows the models, R-PROV-TEST-01); the guide has no key tile of its own
+   each gets at least 256 px, two in a 720 px window. Every provider, OpenRouter included, has `providers.connect` ("Connect"),
+   which opens the same editor as Settings › `providers.title` ("Models") › `providers.add` ("Add a provider") (`onboarding-provider-editor`: Connect tests the setup form, saves on success and shows the models, R-PROV-TEST-01); the guide has no key tile of its own
    (R-COPY-02). ChatGPT and the command-line tools are driven by the same account controller as
    Settings > Models (`createCliBrains`).
 3. **Services** (`onboarding-services`, `onboarding-service-waiting`, `onboarding-services-composio`,
    `onboarding-composio-key`, `onboarding-composio-saved`, `onboarding-services-n8n`): a search box,
    then, when Composio has no key, Composio's card across the step (Composio is connected first, and only
-   without it are the connectors that need no Composio shown): 連接 opens its
-   masked key field with 取消 and 貼上 in the card, and its line says where the project key is; a
+   without it are the connectors that need no Composio shown): `providers.connect` opens its
+   masked key field with `common.cancel` ("Cancel") and `common.paste` ("Paste") in the card, and its line says where the project key is; a
    refused key is told beside it in the store's own words, a saved one reads the store again with
-   Composio's apps and the card goes. Under it 「不用 Composio 也能連接」 (熱門 once Composio is set up)
+   Composio's apps and the card goes. Under it `onboarding.connBuiltin` ("Works without Composio"; `onboarding.popular` once Composio is set up)
    and up to eighteen popular apps that ask only a sign-in, from the built-in catalog plus the
    Composio-managed apps once it has a key. A search looks through every app the guide knows,
    whatever it asks (typed letters first, near spellings only when nothing matches, at most thirty):
-   an app that wants its own key or developer app has 加入, which opens the store's own form
+   an app that wants its own key or developer app has `conn.join` ("Add"), which opens the store's own form
    (connection-setup.ts); n8n, which runs on the owner's own server (connections.ts `ownServerApps`),
-   has 加入, which opens its address and access token across its tile with 取消 and 連接, and Enter
+   has `conn.join`, which opens its address and access token across its tile with `common.cancel` and `providers.connect`, and Enter
    adds it through `integrations.add` with the store's header.
-   A tile that only signs in is one whole button with 登入 on its right; a connected one has the check.
-   A waiting tile keeps its words inside it in every language and its 取消 stops the wait at once, even
-   when the login never answers; lists the core does not answer within 15 s turn into 重試 (a cancelled
+   A tile that only signs in is one whole button with `onboarding.connLogin` ("Sign in") on its right; a connected one has the check.
+   A waiting tile keeps its words inside it in every language and its `common.cancel` stops the wait at once, even
+   when the login never answers; lists the core does not answer within 15 s turn into `onboarding.retry` ("Try again") (a cancelled
    sign-in never leaves the step spinning).
 4. **Abilities** (`onboarding-abilities`, `onboarding-abilities-choice`): the shared abilities
    of Settings > Tools (web search, reading web pages, images, PDFs and speech output) in the guide's
@@ -100,12 +100,12 @@ welcome on, so the services step opens on its tiles and never on a lone spinner 
 Composio's key field is on this step already (`onboarding-services-composio`, `onboarding-composio-key`,
 `onboarding-composio-saved`); a saved key reads the store again behind the tiles already shown.
 
-R-GUIDE-03: an ability's dialog opens and closes over a page that does not move. The guide drew the abilities step again whole
-at each change, so its rows played their entrance again under the dimmed page and after it (a flash); only what the abilities
-hold is drawn again now (`swapHTML`, as Settings does), and the title, the floating slimes, the column and the foot stay the same
-elements. Scene `onboarding-abilities-still` (motion on) opens 看圖片, closes it with × and again with Esc, and checks that every
+R-GUIDE-03: an ability's dialog opens and closes over a page that does not move. At each change only what the abilities
+hold is drawn again (`swapHTML`, as Settings does), so the rows play no entrance again under the dimmed page and after it (no flash),
+and the title, the floating slimes, the column and the foot stay the same
+elements. Scene `onboarding-abilities-still` (motion on) opens `services.vision` ("Images"), closes it with × and again with Esc, and checks that every
 part is the same element at the same place, the page is not scrolled, and no row, title or slime is coming in (checks
-`onboarding-abilities-still-before`, `-open` and `-closed`; it fails on the old drawing).
+`onboarding-abilities-still-before`, `-open` and `-closed`; it fails if the step is drawn again whole).
 
 Every choice can be gone past without choosing; the first slime asks only for its name. The last step's primary button finishes; a first
 run then saves the device setting `onboarded`, a rerun from Settings does not.
@@ -124,7 +124,7 @@ npm run look -- onboarding onboarding-slime onboarding-tools onboarding-provider
 
 Keep the welcome and each step's PNGs, the contact sheet and the report. Each scene presses the
 real Next button from the welcome and names the first slime 小藍 in the red horned slime on the way (`after-onboarding`
-checks `first-slime-named`: one `members.create` kept both in a new member, the chief of staff, Raphael is as it was, and the sidebar's first row wears them); `onboarding-services` signs in to Gmail through the managed
+checks `first-slime-named`: one `members.create` kept both in a new member, the chief of staff, Raphael is unchanged, and the sidebar's first row wears them); `onboarding-services` signs in to Gmail through the managed
 connector and `onboarding-abilities` switches reading web pages off, so the rendered checks see a
 changed state. The Composio scenes start without a key: `onboarding-composio-key` types a consumer
 key (refused beside its field), `onboarding-composio-saved` a project key (the card goes and
@@ -158,28 +158,28 @@ lines, progress labels and confirmation copy come from fifteen `tour.*` catalogu
   Cancel, Escape or a press beside it returns focus to Skip. Confirming saves the answer
   and dismisses the offer in `tour-offer-skip`.
 - **The walk**: every step is one framed action. When the app reacts, a step that opened something
-  worth a look lights it inside a resting frame with one plain line and waits for 好的, for as long
+  worth a look lights it inside a resting frame with one plain line and waits for `tour.gotIt` ("OK"), for as long
   as the owner reads. `tour-step-N` captures the instruction; `tour-step-N-seen` captures what
   the action opened, lit and explained. A new slime comes first, then what sets the app apart; the composer and the permission
   chip are not steps. What is lit can be used while it is explained, and closing it by that use moves on.
 
   | Look scenes | Action | What is lit and explained |
   | --- | --- | --- |
-  | `tour-step-1`, `tour-step-1-seen` | Press the sidebar plus | The member maker: a slime can really be made; 好的 cancels it |
+  | `tour-step-1`, `tour-step-1-seen` | Press the sidebar plus | The member maker: a slime can really be made; `tour.gotIt` cancels it |
   | `tour-step-2`, `tour-step-2-seen` | Press the slime's name at the top (an already open panel is closed first) | Its panel, with routines and messaging apps |
-  | `tour-step-3`, `tour-step-3-seen` | Press 電腦 in the lit panel | The computer it works on |
+  | `tour-step-3`, `tour-step-3-seen` | Press `members.panelTab.computer` ("Computer") in the lit panel | The computer it works on |
   | `tour-step-4`, `tour-step-4-seen` | Press the panel's gear | Its settings: tools, skills, personality, notifications |
   | `tour-step-5`, `tour-step-5-seen` | Press Connect apps | The dialog |
   | `tour-step-6` | Press the model chip | (its menu opens and the tour moves on into it) |
   | `tour-step-7`, `tour-step-7-seen` | Press the model name inside the lit menu | The model list |
   | `tour-step-8` | Press the account avatar | (its menu opens and the tour moves on into it) |
-  | `tour-step-9`, `tour-step-9-seen` | Press 聽寫 in the lit account menu | The dictation page, beside the dimmed sidebar |
-  | `tour-step-10`, `tour-step-10-seen` | Press 行事曆 in the account menu the tour opened again | The calendar page |
+  | `tour-step-9`, `tour-step-9-seen` | Press `nav.dictation` ("Dictation") in the lit account menu | The dictation page, beside the dimmed sidebar |
+  | `tour-step-10`, `tour-step-10-seen` | Press `overview.calendar` ("Calendar") in the account menu the tour opened again | The calendar page |
   | `tour-step-11`, `tour-step-11-seen` | Press Raphael's row | Raphael's own conversation, which stays open to the end |
   | `tour-step-12` | Hold the quick-ask keys together (practised: they start nothing) | Each large 3D key sinks and lights while held; all down makes the real quick-ask corner say Raphael's introduction as a notice and vanish (nothing recorded), and Finish shows |
 
   A missing action is skipped at entry. Nothing moves on by the clock: a press the app does not react to leaves the step
-  as it was. 好的 closes what the step opened through the window's own path; after the dictation and calendar pages it
+  as it was. `tour.gotIt` closes what the step opened through the window's own path; after the dictation and calendar pages it
   brings the conversation back and opens the account menu again for the next row, and a resize that closed a menu opens
   it again. No line of the tour ends with a full stop. The keys are practised while the last step shows (`hotkeys_practice`), and the practice ends however the tour ends.
 - **Ending early** (`tour-end-ask`, `tour-close`): every step has the shared round End tour
@@ -242,11 +242,11 @@ R-UI-35: the choice is tiles in a grid of three (rows for the abilities) with ea
 inside it and clear of its name; the card keeps its designed size and sits in the middle. The
 rendered checks enforce this on `.ob-tile`: one row of at most 64 px (a wrapping status excepted),
 the 36 px mark square, the line on one line and the control on the right of the name, centred (the
-older `.ob-item` hook of audit.mjs matches no element of the guide any more).
+`.ob-item` hook of audit.mjs matches no element of the guide).
 R-UI-37: a headline of at least 28px per screen (`.ob-col > h2`; the dialogs of the abilities keep
 their own size) and a primary action that fills what the back arrow leaves of the action row (`.ob-actions`, 360px
 wide with the arrow, a circle as tall as the pill, at its left; R-UI-16 lets this one icon button keep the
-grey surface of the pill it replaced).
+grey surface of the shared pill).
 `onboarding`, `onboarding-tools`, `onboarding-services` and `onboarding-abilities` carry the
 rendered check of the same name (`onboarding-welcome` for the welcome): the expected tiles in three
 columns, the control inside its tile, whole names, a headline, the floating slimes clear of the
@@ -262,9 +262,9 @@ guardian hand-off gate.
 ## No conversation setup
 
 Raphael is usable immediately, including fresh installs and cleared conversations. The frontend
-no longer uses profile_ready to hide the ordinary empty thread/composer. The naming/personality/
-work wizard, its styles and its strings are removed. The ordinary editable member proposal
-remains available from Create from description.
+does not use profile_ready to hide the ordinary empty thread/composer. There is no naming/personality/
+work wizard. The ordinary editable member proposal
+is available from Create from description.
 
 ```powershell
 npm run look -- no-naming onboarding after-onboarding --theme both --width 1120,720,1920x1080

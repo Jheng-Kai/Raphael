@@ -43,7 +43,7 @@ and capture the actual next-turn prompt with a fake model. In the window every w
 
 ## A card's sign-in starts like Connect apps, and says when its page cannot open
 
-R-CONNECT-07. A connection card's 連接 calls the same `connectors.connect` Connect apps does and shows 等你在瀏覽器登入 only while the core is setting the page up or waiting in the browser; a page not opened within `START_S` ends the card as `no_answer` (retry), a browser that cannot be opened as `browser`. Core checks only (fake Composio, fake browser), no scene draws a stalled start: the card's words for both causes are those of `connector-card.ts`, drawn by the scenes above.
+R-CONNECT-07. A connection card's `card.connect` ("Connect") calls the same `connectors.connect` Connect apps does and shows `card.authorizing` ("Waiting for you to sign in in the browser") only while the core is setting the page up or waiting in the browser; a page not opened within `START_S` ends the card as `no_answer` (retry), a browser that cannot be opened as `browser`. Core checks only (fake Composio, fake browser), no scene draws a stalled start: the card's words for both causes are those of `connector-card.ts`, drawn by the scenes above.
 
 ## A connector's argument shape, and a failure repeated
 
@@ -83,13 +83,13 @@ A connected tool whose service answered that the account's plan does not include
 again for a day, or until the owner refreshes or signs in to that app again; one whose allowance is used up
 (`allowance_spent`) is held only until the time the service named, and not at all when it named none (R-TOOL-05;
 `tests/integrations/test_held_tools.py`). The member is told, whole, what the service said, until when, and the app's other
-tools not refused so; the step reads 「你在這項服務的方案不包含這個工具…」 or 「這項服務的這個工具額度暫時用完…」. A router
+tools not refused so; the step reads `agent.reason.plan_excluded` ("Not included in your plan with this service…") or `agent.reason.allowance_spent` ("This service's allowance for this tool is used up for now…"). A router
 that reaches many apps (`managed_by`) is never held. To check on a live install: after such a refusal the next call of the
 same tool has no `HTTP Request` line of its service in the log and a step with that reason.
 
 A plain-text answer cut to its limit keeps its head and tail, and the mark between them gives the exact count of characters
 left out and how to read them again (R-TOOL-06; `tests/worker/test_guards.py::test_a_cut_result_says_how_much_was_left_out_and_how_to_ask_for_the_rest`).
-That cut is now only for a call with no conversation. In a member's turn, a room thread, a task or the computer loop, a
+That cut applies only to a call with no conversation. In a member's turn, a room thread, a task or the computer loop, a
 successful answer over its limit is saved whole as a text file of the conversation after the same redaction
 (`worker/loop.py` `preserve_result` decides; the core hands it `services/attachment_store.py` `keep_tool_result` through
 `keep_results_with`, so the isolated worker process never imports the store or the database;
@@ -112,21 +112,21 @@ choice of room_id or member_ids is checked by `rooms.meeting`, not by its schema
 
 ## Connect apps, one view: read this first
 
-This section supersedes every later paragraph that speaks of the 已連結 and 商店 tabs, the tab counts, the pager of 18-card pages,
+This section supersedes every later paragraph that speaks of the `conn.tab.installed` ("Connected") and Store tabs, the tab counts, the pager of 18-card pages,
 the chip row that scrolls sideways (`plugins-store-wheel`), the store that lists only the apps not added yet, the need words on a
-row, the 推薦 section under a list of the connected, and the dialog of a connected service (`.cs-dialog` over the list). The connected and the
-recommended apps are in one place, not split into 已連結 and a store: the connected ones on top, recommendations under them, then the
-categories (全部, 溝通, 生產力, 開發 and so on), with no count of what the catalogue holds (R-APPS-01, R-APPS-02, R-FLOAT-01).
+row, the recommendations section under a list of the connected, and the dialog of a connected service (`.cs-dialog` over the list). The connected and the
+recommended apps are in one place, not split into `conn.tab.installed` and a store: the connected ones on top, recommendations under them, then the
+categories (`conn.all` "All", `store.group.communication` "Communication", `store.group.productivity` "Productivity", `store.group.development` "Development" and so on), with no count of what the catalogue holds (R-APPS-01, R-APPS-02, R-FLOAT-01).
 
 - The dialog is one view: the title at the left and, before the round close, a quiet chip with the marks of up to four connected apps and
-  「N 個已連結」 (N is the core's count; with nothing connected the chip is not there; with no number to give it says only 「已連結」);
-  a search 「搜尋應用程式」 over the whole catalog with 新增 beside it; one row of chips (全部, the first five categories, 更多 with the
-  rest; a chip that does not fit moves into 更多, the row never wraps or scrolls); then, under 全部, 為你推薦 and a section of six apps for each
-  category, each with 查看全部 (which chooses that chip). A chosen chip lists all its apps, drawn 24 at a time as the list scrolls; a
+  `conn.have` ("N connected", N is the core's count; with nothing connected the chip is not there; with no number to give it says only `conn.haveSome` ("Connected"));
+  a search `conn.searchApps` ("Search apps") over the whole catalog with `conn.addMenu` ("Add") beside it; one row of chips (`conn.all`, the first five categories, `conn.moreCategories` ("More") with the
+  rest; a chip that does not fit moves into `conn.moreCategories`, the row never wraps or scrolls); then, under `conn.all`, `conn.recommendedFor` ("Recommended for you") and a section of six apps for each
+  category, each with `common.showAll` ("See all") (which chooses that chip). A chosen chip lists all its apps, drawn 24 at a time as the list scrolls; a
   search replaces the sections and ignores the chip; no count of the catalogue is anywhere.
-- A row is the app's mark on a white 40 px tile, its name, and 「連結」 (a round button filled `--float-ctl`) or 「✓ 已連結」. The row opens
-  the app's page; 「連結」 runs the existing flow (sign-in, key form, the conversation for n8n, own Google and developer apps).
-- The chip opens the list of the connected apps in the same dialog (rows with tile, name, line and switch; 應用程式 and 尚未連結
+- A row is the app's mark on a white 40 px tile, its name, and `conn.connect` ("Connect") (a round button filled `--float-ctl`) or a check mark with `conn.tab.installed`. The row opens
+  the app's page; `conn.connect` runs the existing flow (sign-in, key form, the conversation for n8n, own Google and developer apps).
+- The chip opens the list of the connected apps in the same dialog (rows with tile, name, line and switch; `conn.apps` and `conn.notConnected`
   headings as before), behind a back chevron. Mouse Back and Esc step back from an app's page, then from that list, then close the dialog at its root.
 - A connected row is pressable: the mark, the name, the line and the gap open the app's page (the page the main view's row opens),
   the switch only turns the app on or off; a row under the pointer has the pointer and `--float-hover` clear of its words, in the main view's rows too (scene `connect-apps-row-hover`). The back chevron (the
@@ -138,12 +138,12 @@ categories (全部, 溝通, 生產力, 開發 and so on), with no count of what 
   of all seven (real `page.mouse` presses, each must open that app's own page), `-loaded` after every app's tools were read and after a `ConnectionsChanged`, `-late` and
   `-failed` with the tools slow or failing (`toolsLate`, `toolsFail`), `-straddled` with the core's event arriving between the button going down and coming up
   (`pressThrough`). A page that draws itself again from under a press loses it, so `load()` draws only when the reading changes what the dialog drew (`drawn`).
-- 「✓ 已連結」 of a main-view row is pressable (the row opens the app's page from anywhere but 連結): `connected-owner-state-press`, check `app-state-press`.
+- The check mark with `conn.tab.installed` of a main-view row is pressable (the row opens the app's page from anywhere but `conn.connect`): `connected-owner-state-press`, check `app-state-press`.
   On an app's own page it stays words: its destination would be the page itself.
 - An app's page replaces the view. The shared round back and close buttons stand alone on the header's centre line. On the row under it are the mark on a 56 px white tile, the name and,
-  ending the row on the same centre line, 「連結」 (white, round) or, when connected, 「✓ 已連結」 with its ⋯ before its rightmost switch; a paragraph; accounts; for a connected app
-  a 工具 card (kind switches, the folded tool list); a 資訊 card (提供者, 類別, 登入方式, 伺服器, 工具) of 38 px rows; the latest actions and
-  the 試用, sign-in and refresh buttons. After a sign-in from a page the page stays and shows the connected state.
+  ending the row on the same centre line, `conn.connect` (white, round) or, when connected, a check mark with `conn.tab.installed` and its ⋯ before its rightmost switch; a paragraph; accounts; for a connected app
+  a `conn.toolsHeading` ("Tools") card (kind switches, the folded tool list); a `conn.info` ("Information") card (`conn.info.provider`, `conn.info.category`, `conn.info.signIn`, `conn.server`, `conn.toolsHeading`) of 38 px rows; the latest actions and
+  the `conn.tryIt` ("Try it"), sign-in and refresh buttons. After a sign-in from a page the page stays and shows the connected state.
 - The colour rule for everything that floats (R-FLOAT-01, with the dialog layer `--dialog` of R-FLOAT-03): `--float`, `--float-edge`, `--float-ctl`, `--float-hover`, `--float-sel`,
   `--float-on-sel` in styles.css, one scope (`:where(.menu, .modal, .mb-dialog, ...)`) that points the ordinary tokens at them, and the
   `float-surface` check appended to the scenes of its consumers: delete question (`member-delete-ask`), a context menu
@@ -162,8 +162,8 @@ Marks and inner cards:
 - Marks keep their owners' colours on the tile and in the chip (R-ICON-01): `connect-icons` shows a row for every mark of `SERVICE_ICONS` (fixture
   variant `iconMarks`) and `icon-colours` compares the computed colour of each with its brand hex (Simple Icons) in the real browser;
   `service-icons.test.ts` pins the table and the rule that wins on the tile.
-- Every app, tool server and service wears a mark of its own at one size wherever it is listed (R-UI-164): the 工具 tab of a member's
-  settings, the @ menu, 連結應用程式's list, connected list and app pages, the Connections pill and the cards all draw from
+- Every app, tool server and service wears a mark of its own at one size wherever it is listed (R-UI-164): the Tools tab of a member's
+  settings, the @ menu, `nav.apps` ("Connect apps")'s list, connected list and app pages, the Connections pill and the cards all draw from
   `service-mark.ts`. The owner's Google account wears Google's G; an app with no mark of ours wears the catalogue's picture; a server
   nobody drew wears the one generic app mark (`genericMark`), never the plug. A mark is a square as tall as its `.mono` box, so the
   catalogue's 128 px picture (Outlook's) is no larger than the marks beside it. The fixture variant `appMarks` adds Outlook with that
@@ -181,7 +181,7 @@ Three layers in every dialog (R-FLOAT-03): the outermost, outside the dialog, is
 
 - The window under the scrim is the darkest, the dialog and its nav (`--dialog`: dark #121212, light #f5f5f5) the middle, and the cards
   and groups on it (`--float`: dark #1f1f1f with a #2b2b2b hairline, light white with #e5e5e5) the lightest, in the same order of lightness in both themes.
-  Menus and popovers stand on `--float`. Settings' groups (`.slist`) and an app's 資訊 and 工具 boxes (`.cs-box`) are the cards; the 連結 buttons and
+  Menus and popovers stand on `--float`. Settings' groups (`.slist`) and an app's `conn.info` and `conn.toolsHeading` boxes (`.cs-box`) are the cards; the `conn.connect` buttons and
   chips of the list are `--float-ctl` on the dialog itself.
 - The `dialog-layers` check (`DIALOG_LAYER_SCENES` in `scenes/index.mjs`: `profile`, `appearance`, `models`, `usage`, `safety`, `connect-apps`,
   `connect-apps-connected`, `connect-app-oauth`, `connect-app-connected`) reads the computed colours of the scrim over the page, the dialog, its nav and a
@@ -197,9 +197,9 @@ npm run look -- profile appearance models dictation tools safety about usage mod
 
 Scene changes of the same round: the scenes of the connected list start with `[data-conn="connected"]` (`plugins-installed`,
 `plugins-detail`, `connections-hover`, `connected-apps-only`, `connections-app-switch`, `connector-*`); the scenes of the apps start
-on the view (`plugins-store*`, `store-n8n`, `plugins-setup-*`); `plugins-store-wheel` and `missing-store-repair` are gone (nothing scrolls
-sideways, and the notice that sent the owner to a store tab is gone with the tab). `plugins-store-needs` now proves a row says
-nothing of what an app asks for; `plugins-store-needs-page` proves its page asks nothing either, its info row saying how it signs in, and `plugins-setup-key` that 連結 hands it to Raphael.
+on the view (`plugins-store*`, `store-n8n`, `plugins-setup-*`); there are no `plugins-store-wheel` or `missing-store-repair` scenes (nothing scrolls
+sideways, and no notice sends the owner to a store tab). `plugins-store-needs` proves a row says
+nothing of what an app asks for; `plugins-store-needs-page` proves its page asks nothing either, its info row saying how it signs in, and `plugins-setup-key` that `conn.connect` hands it to Raphael.
 
 Settings > Connections is the only connected-app entry.
 The sidebar has no app entry or badge. The installed tab retains the shared inventory
@@ -209,10 +209,10 @@ count and its unknown/loading state; connection and permission behavior is uncha
 
 A sign-in cancelled half way can be removed, so no useless accounts pile up, and most people can connect.
 
-- An app's accounts card (a Composio app): each row is a person, a name, a status and a quiet ⋯ (no 帳號名稱 button). The ⋯ opens 重新命名
-  and then 移除. A row that is not connected (等待登入, 已過期, 已撤銷, 失敗, 未啟用) is removed at once; a connected one asks the app's
-  delete question first (「移除「name」？」, one sentence, 取消 and a red primary 移除); the last connected account is the app, so its 移除 is the app's own
-  disconnect (the red dialog asks 「中斷連線 Gmail？」 with 取消 and a red primary 中斷連線; no menu changes its words). 加入另一個帳號 is unchanged.
+- An app's accounts card (a Composio app): each row is a person, a name, a status and a quiet ⋯ (no `account.label` ("Account label") button). The ⋯ opens `members.rename` ("Rename")
+  and then `account.remove` ("Remove"). A row that is not connected (`conn.acct.waiting`, `conn.acct.expired`, `conn.acct.revoked`, `conn.acct.failed`, or not enabled) is removed at once; a connected one asks the app's
+  delete question first (`account.removeConfirm`, "Remove <name>?", one sentence, `conn.cancel` and a red primary `account.remove`); the last connected account is the app, so its `account.remove` is the app's own
+  disconnect (the red dialog asks `confirm.disconnectTitle` ("Disconnect Gmail?") with `conn.cancel` and a red primary `conn.disconnect` ("Disconnect"); no menu changes its words). `account.add` ("Add another account") stays as it is.
 - For R-ACCT-05, sign in to two Gmail accounts, open the Gmail page from Connect apps and check that each account row
   shows Gmail and its provider address. Use the first row's menu to remove it and check that the second remains connected.
   In a member turn, `connections_list` and the Composio execution tool identify both active accounts by their IDs and
@@ -221,17 +221,17 @@ A sign-in cancelled half way can be removed, so no useless accounts pile up, and
   `core/tests/test_connectors.py` and `app/src/main/connections.test.ts`. The existing `accounts-card` and
   `accounts-remove-yes` scenes cover the account row and removal controls with fixture responses.
 
-- Accounts with no address and no name (an app added with a key) say when each was made, and with several the newest says so: `帳號 N · 月/日 時:分`
-  and `· 最新` on the newest (`accounts-dated`; the core marks it, `core/tests/test_connector_accounts.py` proves the marking and the reads). The page also
+- Accounts with no address and no name (an app added with a key) say when each was made, and with several the newest says so: `conn.accountN` ("Account N") followed by ` · month/day hour:minute`
+  and ` · ` plus `picker.sortNewest` ("Newest") on the newest (`accounts-dated`; the core marks it, `core/tests/test_connector_accounts.py` proves the marking and the reads). The page also
   reads Composio's accounts once after it draws (`connectors.status` with `accounts`, at most twice a minute) and draws again only if one changed, so an
   account removed elsewhere is gone from the list; the mock core of `look` has nothing to read, so only the row words are checked there.
 - A sign-in that was given up leaves no account: the core gives back (Composio and the list) the account of a flow that was cancelled, closed,
   failed or ran out, and any waiting one older than ten minutes when the list is read. `look` cannot prove that (the core is a mock there):
   `core/tests/test_connector_accounts.py` does, and the scene `accounts-card` shows the list after the core gave the old one back.
-- A waiting sign-in holds nothing back: the waiting row says 請在瀏覽器登入… with an enabled 取消 (a Composio one too), every other 連結
+- A waiting sign-in holds nothing back: the waiting row says `conn.loggingIn` ("Sign in in your browser…") with an enabled `conn.cancel` (a Composio one too), every other `conn.connect`
   stays pressable, and pressing another one ends the waiting one at the core first (`integrations.connect_cancel`).
-- 移除 of a waiting row works while its sign-in waits (R-ACCT-03): the core ends that sign-in and removes the row at once, and another account's 移除 does not queue behind a waiting sign-in. The mock core of `look` cannot prove it (it holds no connector lock); `core/tests/test_connector_accounts.py::test_removing_the_account_whose_sign_in_is_waiting_ends_that_sign_in_and_removes_it_at_once` does. The window needed no change: its 移除 on a not-connected row was already a plain call that waits for the core's answer. Nothing else the window sends queues behind a waiting sign-in either (disconnecting another app, 重新命名, a switch, reading tools): the sign-in holds the connector lock only to set up and to finish, and disconnecting the app it waits for ends it (`test_nothing_else_of_the_connections_waits_behind_a_sign_in_that_waits`). The built-in Google sign-in takes the lock the same way (to set up and to finish, never for its two minutes in the browser): a second one asked for meanwhile is told it is busy, and a cancel, a timeout, the core closing, changing the Google settings and disconnecting Google each end it with nothing half written (`test_cancelling_a_google_sign_in_ends_it_and_leaves_nothing_half_written`, `test_closing_the_core_ends_a_sign_in_that_waits_and_leaves_nothing_half_written`).
-- Driving it: open Connect Apps (`#nav .sidebar-apps`), the chip 已連結, the app's row; the ⋯ is `[data-conn="account-menu"][data-account]`.
+- `account.remove` of a waiting row works while its sign-in waits (R-ACCT-03): the core ends that sign-in and removes the row at once, and another account's `account.remove` does not queue behind a waiting sign-in. The mock core of `look` cannot prove it (it holds no connector lock); `core/tests/test_connector_accounts.py::test_removing_the_account_whose_sign_in_is_waiting_ends_that_sign_in_and_removes_it_at_once` does. The window's `account.remove` on a not-connected row is a plain call that waits for the core's answer. Nothing else the window sends queues behind a waiting sign-in either (disconnecting another app, `members.rename`, a switch, reading tools): the sign-in holds the connector lock only to set up and to finish, and disconnecting the app it waits for ends it (`test_nothing_else_of_the_connections_waits_behind_a_sign_in_that_waits`). The built-in Google sign-in takes the lock the same way (to set up and to finish, never for its two minutes in the browser): a second one asked for meanwhile is told it is busy, and a cancel, a timeout, the core closing, changing the Google settings and disconnecting Google each end it with nothing half written (`test_cancelling_a_google_sign_in_ends_it_and_leaves_nothing_half_written`, `test_closing_the_core_ends_a_sign_in_that_waits_and_leaves_nothing_half_written`).
+- Driving it: open Connect Apps (`#nav .sidebar-apps`), the chip `conn.have`, the app's row; the ⋯ is `[data-conn="account-menu"][data-account]`.
   Gotchas: the menu's items are `account-label` and `account-remove`; a stale account is a fixture row with `stale: true` that the mock
   drops on `connectors.status`; a waiting sign-in is the fixture flag `pluginsConnecting` (the mock holds the connect call until
   `integrations.connect_cancel`).
@@ -241,23 +241,23 @@ npm run look -- accounts-card accounts-dated accounts-menu accounts-relogin-menu
 ```
 
 A connection that drops (R-ACCT-04): the core reads the accounts a minute after start and every twenty minutes (`watch_once`; on a Mac only once the key
-was read in that run) and tells `connectors.lost` once; the window shows it on the app's row, as Claude does, with no toast: an open 連結 page reads the
-list again on `ConnectionLost`, so the row says 需要重新登入 and its 重新登入 signs in again (`again: true`). Which accounts the new one replaces is the core's choice from what it holds, never the window's list, which may be older
+was read in that run) and tells `connectors.lost` once; the window shows it on the app's row, as Claude does, with no toast: an open Connect apps page reads the
+list again on `ConnectionLost`, so the row says `conn.status.relogin` ("Sign-in needed") and its `conn.relogin` ("Sign in again") signs in again (`again: true`). Which accounts the new one replaces is the core's choice from what it holds, never the window's list, which may be older
 than the last read: every account that stopped, and the app's only other account even while Composio still reads it connected; no name is asked. A dead
-row's menu has 重新登入 first (`accounts-relogin-menu`) and names that row; 加入另一個帳號 replaces nothing and asks a name. The replacement itself is the core's (`test_connector_accounts.py`), not the mock's.
+row's menu has `conn.relogin` first (`accounts-relogin-menu`) and names that row; `account.add` replaces nothing and asks a name. The replacement itself is the core's (`test_connector_accounts.py`), not the mock's.
 
 ## The code of a device sign-in (GitHub): R-APPS-DEVICE-01
 
 GitHub signs in with a code typed at github.com (the device flow), not with a browser login. The code has one place: the window's
-own dialog (`device-login.ts`, the shared compact dialog) over whatever is open, with 「連結 GitHub」, 「在開啟的頁面貼上這組代碼」, the code
-in keycaps, 取消 and the one button 「複製代碼並開啟 GitHub」 (it has the focus; it copies the code and opens the page, and the code stays
-while the sign-in waits). It comes up wherever the sign-in began: GitHub's page in the store (where it once only said 請在瀏覽器登入…
-with no code and never opened the site), the connected list's 重新登入, a chat's connector card, the guide and a template.
+own dialog (`device-login.ts`, the shared compact dialog) over whatever is open, with `cards.connect` ("Connect GitHub"), `conn.device.hint` ("Paste this code on the page that opens"), the code
+in keycaps, `conn.cancel` and the one button `conn.device.open` ("Copy code and open GitHub") (it has the focus; it copies the code and opens the page, and the code stays
+while the sign-in waits). It comes up wherever the sign-in began: GitHub's page in the store,
+the connected list's `conn.relogin`, a chat's connector card, the guide and a template.
 The core sends `integrations.device_code {catalog_id, name, user_code, verification_uri, expires_in}` and, however the sign-in ended,
 `integrations.device_done {catalog_id}`; the shell turns them into `DeviceCode` and `DeviceDone`. The dialog goes on `DeviceDone` (or a
-core that started again) and cancels nothing; 取消, Escape or a press beside it end the sign-in (`integrations.connect_cancel`).
+core that started again) and cancels nothing; `conn.cancel`, Escape or a press beside it end the sign-in (`integrations.connect_cancel`).
 
-- Driving it: Connect Apps, search 「github」, GitHub's row, 連結 on its page with the fixture flag `pluginsConnecting`, then the
+- Driving it: Connect Apps, search 「github」, GitHub's row, `conn.connect` on its page with the fixture flag `pluginsConnecting`, then the
   synthetic main event `DeviceCode`. A real code needs a person at github.com: the device flow, the token and the GitHub MCP server
   are covered by `core/tests/integrations/test_device.py`, not by look.
 
@@ -268,9 +268,9 @@ npm run look -- device-code device-code-done device-code-cancelled device-code-c
 ## Setup in the conversation
 
 Every setup that is not one click, Composio or otherwise, is done with Raphael in the conversation (R-CONNECT-CHAT-02). In
-the store a direct sign-in is still one click; 連結 on anything else (an app that asks for a key, a developer app of the
-owner's own, a server of theirs such as n8n, the private Google), and its 重新登入 or 新增帳號 once connected, close
-Settings, open Raphael's conversation and send 「幫我連接 <name>」 (`store.setUpInChat`) with the intent
+the store a direct sign-in is still one click; `conn.connect` on anything else (an app that asks for a key, a developer app of the
+owner's own, a server of theirs such as n8n, the private Google), and its `conn.relogin` or adding an account once connected, close
+Settings, open Raphael's conversation and send `store.setUpInChat` ("Help me connect <name>") with the intent
 `connect-app:<slug>` (`chat-ask.ts`, `connections.ts` `askConnect`); its page asks nothing it would have to explain. The member answers with a connect card (`connect_app`): a server
 card has `needs: "own_server"` and carries its own `fields` (n8n: `url`, `token`), which the card's inline form shows
 with no catalog read; `integrations.card_connect {id, fields}` takes them, the token field is emptied on submit, and
@@ -288,11 +288,11 @@ npm run look -- store-n8n plugins-setup-own-app plugins-store-needs --theme both
 ```
 ## The store is only what is not added yet; n8n is a preset
 
-The store is one list, 「全部」 (or the chosen chip's name), of the apps not added yet: no 已連結 and no 常用
+The store is one list, `conn.all` (or the chosen chip's name), of the apps not added yet: no Connected tab and no Popular section
 sections. Popular apps still lead it while browsing, in bounded 18-card pages. n8n is offered as the owner's
 own server (`PRESET_FORMS` in `connections.ts`): it runs at each owner's own address and has no Composio
-toolkit, so the built-in catalogue (fixed official addresses only) cannot carry it. Its row says 「需要自己的
-伺服器」; 加入 opens the server form with type http, name n8n and `Authorization=Bearer ` filled in and the
+toolkit, so the built-in catalogue (fixed official addresses only) cannot carry it. Its row says `store.needsOwnServer`
+("Needs your own server"); `conn.join` ("Add") opens the server form with type http, name n8n and `Authorization=Bearer ` filled in and the
 address field focused (placeholder `https://n8n.example.com/mcp-server/http`). A connection whose name or host
 is n8n takes it out of the store.
 
@@ -300,7 +300,7 @@ is n8n takes it out of the store.
 npm run look -- store-n8n plugins-store plugins-store-key plugins-store-all --theme both --width 1120,720,1920x1080
 ```
 
-`plugins-store` requires the single section and no 已安裝 state; `store-n8n` and `store-n8n-form` check the mark,
+`plugins-store` requires the single section and no Installed state; `store-n8n` and `store-n8n-form` check the mark,
 the need words, the filled form and the focus.
 
 
@@ -317,7 +317,7 @@ contained slugs use the same read/write classifier as Connections: all enabled
 reads are T1 and run without a permission card; any write is T2 and requires one.
 Production agent/gate/MCP flow is exercised with a fake MCP and synthetic email.
 
-A member's apps (its 工具 tab and the composer's 應用程式 switches, one setting) name a Composio app `composio:<toolkit>`
+A member's apps (its Tools tab and the composer's Apps switches, one setting) name a Composio app `composio:<toolkit>`
 and the owner's own Google `google` (R-CONNECT-06). A member given any Composio app keeps the router in conversations,
 tasks and routines. An execution runs only the tools of its own apps: switching Google Sheets off takes Sheets alone away,
 and a Gmail call of a member without Gmail is refused with the app named. A member whose list is null keeps every app.
@@ -327,9 +327,9 @@ core\.venv\Scripts\python.exe -m pytest core/tests/test_connectors.py -k "given_
 ```
 
 Conversation and routing fallback controls are absent from the UI. Only the chosen
-model is called; the legacy fallback-model settings are gone, and a failing helper retries once on the member's own model and provider (R-HELPER-01).
-Implicit CLEANUP_FALLBACKS are removed from agent, tool-selection, computer and
-memory consumer defaults. Dictation cleanup retains its separate documented retry
+model is called; there are no fallback-model settings, and a failing helper retries once on the member's own model and provider (R-HELPER-01).
+Agent, tool-selection, computer and
+memory consumer defaults have no implicit CLEANUP_FALLBACKS. Dictation cleanup retains its separate documented retry
 contract and saved fallback behavior. Each provider attempt receives the complete
 caller timeout. A failed answer names the selected model, a localized failure and
 an actionable next step; successful history records the actual answering model.
@@ -387,7 +387,7 @@ call answers 401, and is not part of the offline checks.
 
 ## Sub-features
 
-Settings > Connections contains one connected view (the tab 已連結) for Composio
+Settings > Connections contains one connected view (the tab `conn.tab.installed`) for Composio
 toolkits, private Google and custom MCP servers: connectors only.
 A member's skills, their sharing and their import are managed in that member's own
 panel, never here; the dialog has no skills section, no import button and no skill
@@ -397,15 +397,15 @@ servers are not duplicate rows. Tool switches are grouped by write/read in the
 detail. Disconnect (a custom server: delete) lives in the detail overflow and asks in the red dialog (`connections-delete`, `connector-uninstalled`).
 Custom MCP add/edit/test, command/HTTP, JSON paste and local discovery stay reachable.
 
-The rows sit under two headings: 應用程式 (their tools can be called now) and 尚未連結
+The rows sit under two headings: `conn.apps` ("Apps") (their tools can be called now) and `conn.notConnected` ("Not connected")
 (waiting for sign-in, failed, a duplicate of another connection, all tools off or
 unreadable, each with its reason). An app is connected only when its tools
 can be called now, and the core defines that once (`integrations/inventory.py`); the
 Settings > Connections tab's number and its installed rows
 all show that one count. An unreadable inventory shows 「—」 instead of a number (the
 entry's accessible name says it cannot be read), and an app whose state cannot be read
-says 「無法讀取」 on its row.
-An app's detail shows its account(s) by status, `已開啟 N/M 個工具` with a switch per
+says `conn.state.unknown` ("Cannot be read") on its row.
+An app's detail shows its account(s) by status, `conn.tools.enabled` ("N/M tools on") with a switch per
 tool, signing in again and, in the overflow, disconnect. Sharing an app is not offered
 until members can share across users (P13).
 
@@ -440,14 +440,14 @@ and does not prove remote image availability.
 
 ## How to get to it (user POV)
 
-Open Settings > Connections from the account footer. Use 已連結 to open a service
+Open Settings > Connections from the account footer. Use `conn.tab.installed` to open a service
 detail, change its switch or open an overflow. Add offers custom command/URL, pasted JSON and import.
 Use Store to search and Add a built-in service without configuring Composio;
-complete its existing login, then return to 已連結. Optionally use the setup row at
+complete its existing login, then return to `conn.tab.installed`. Optionally use the setup row at
 the end to save a Composio project key and add its extra apps.
 
-Under the 已連結 list a 推薦 section (so the page never looks empty) shows up to six popular store apps not
-added yet as the store's own cards with 加入 in place; an app already there is never recommended, however it was added
+Under the `conn.tab.installed` list a recommendations section (so the page never looks empty) shows up to six popular store apps not
+added yet as the store's own cards with `conn.join` in place; an app already there is never recommended, however it was added
 (matched by id, name, description and its store entry: Notion directly, Gmail through the Google connection). It hides
 while searching; the store tab keeps the whole catalogue. Scene: connections-recommended.
 
@@ -475,17 +475,17 @@ grid styling. Unit tests compare the sources in all four service states.
 checks built-ins plus the optional setup row without issuing connectors.catalog.
 Both error scenes open the small password dialog. `plugins-connecting` joins the
 built-in GitHub entry without a Composio key and checks integrations.connect.
-While no Composio key is set the view ends with one row (Composio's own logo from `service-logos`, 「還沒有 Composio 金鑰…」 and its button); `composio-foot` runs in `plugins-store-key`,
+While no Composio key is set the view ends with one row (Composio's own logo from `service-logos`, `plugins.moreApps` ("No Composio key yet…") and its button); `composio-foot` runs in `plugins-store-key`,
 `plugins-store-key-openrouter`, `plugins-store-key-consumer` and `plugins-connecting` (R-CONNECT-04) and measures that the whole row and every line of its
 sentence are inside the dialog's visible part without scrolling, and that the list's last app is above it at the end of the list. At 720 wide the sentence is
 two lines; inspect it there and in `--locale fr` (the longest sentence) and `--locale id`.
 
-A saved Composio key is kept and replaced in Settings › 安全 › 保管箱, not in Connect apps (R-CONNECT-05).
+A saved Composio key is kept and replaced in Settings › `settings.paneSafety` › `vault.title`, not in Connect apps (R-CONNECT-05).
 A new key keeps every app whose connection it reads (`set_key` reads the accounts with it at once; settings, account
 names and tools stay) and lets the others go; any read of the accounts takes back an app the list lacks that has a
 working connection (`_read_accounts` adopts it with its toolkit name, logo, own auth config and tools).
 Connect apps keeps only its row that adds a first key. The vault lists the key first as 「Composio」 of the whole
-team (`vault-composio-key`); its 編輯 is the key alone in an empty password field that says the Composio apps must be
+team (`vault-composio-key`); its `vault.edit` ("Edit") is the key alone in an empty password field that says the Composio apps must be
 connected again (`vault-composio-edit`). A conversation's card that failed with `key_refused` opens that form
 (`card-key-refused-repair`; `composioKeyRefused` makes the mock answer `connectors.catalog` with `auth`). A key saved or
 removed there makes Connect apps read its connections and catalog again (`keyReplaced`, unit tests only).
@@ -512,8 +512,8 @@ through Settings > Connections; `apps-count` compares the tab's
 number, the rows and the roster, `apps-unreadable` checks that an unreadable
 inventory shows no count, and `connectors-only` (scene `connected-apps-only`, whose fixture
 gives the members skills) requires no skills section, import button, skill row, plugin set or word of skills (connections.test.ts pins that the dialog never reads a member's skills; the open member panel behind it may).
-The scenes `connected-apps-skills`, `skill-private-detail` and the `skills-*` import, grant, source and plugin scenes were
-retired with the dialog's skills section; the member panel's skills are covered by `details-skills` and the members map.
+The dialog has no skills section, so the scenes `connected-apps-skills`, `skill-private-detail` and the `skills-*` import, grant, source and plugin scenes do not exist;
+the member panel's skills are covered by `details-skills` and the members map.
 
 All switches in Connections are binary. The app switch reflects
 only its enabled flag; turning it off or on preserves every tool exclusion. A
@@ -534,7 +534,7 @@ npm run look -- connections-app-switch connector-many-tools connector-account-to
 
 `connections-binary` rejects any mixed/middle state in the connection list or its
 dialogs and runs throughout all three journeys. Its regression test rejects a mixed
-switch. `app-switch-all` now checks disable/enable without changing the 18 excluded
+switch. `app-switch-all` checks disable/enable without changing the 18 excluded
 GitHub tools. `connector-folded` exercises bulk Write/Read updates for 46 tools,
 checks independent states/counts and keeps the individual list folded. The managed
 `connector-tools` journey switches both kinds off/on, validates disabled_tools-only
@@ -557,7 +557,7 @@ API/CLI MCP definitions for Raphael and members without a restart.
 The core verifies TLS against the operating system's certificate store (R-NET-TLS-01, `__main__.trust_the_system_certificates`,
 truststore). On a PC whose security software inspects HTTPS (Kaspersky Endpoint Security re-signs every site with
 `Kaspersky Endpoint Security Personal Certification Authority`), certifi's own bundle refused every connection to Composio
-and the models while the browser opened them: 「連不上 Composio，請稍後再試。」 with a key that works elsewhere. To tell it
+and the models while the browser opened them: `plugins.keyUnreachable` ("Could not reach Composio. Try again later.") with a key that works elsewhere. To tell it
 apart on such a PC, the issuer PowerShell reads for `backend.composio.dev` is the security software's, not `Google Trust Services`.
 
 Composio opens the login in the core and polls there; no frontend OAuth URL or token
@@ -586,9 +586,9 @@ The count is the core's, never the page's: `integrations.inventory` returns it w
 app's state, `connections()` carries the same states, and a change of either notifies
 `integrations.changed` (a failure that appears or recovers, a connection added or
 removed, a switch). A tool switched off or an app disconnected leaves the offered tools of both
-brains at once and the gate refuses it too, also after 一律允許 was chosen (the
+brains at once and the gate refuses it too, also after `perm.always` ("Always allow") was chosen (the
 narrow rule `tool:<key>` never revives it; the rule itself stays listed in Settings).
-The account is shown by status only (「帳號 N」, 「你的 Google 帳號」, 「已登入」) because the core
+The account is shown by status only (`conn.accountN`, `conn.googleAccount`, `conn.signedIn`: "Account N", "Your Google account", "Signed in") because the core
 keeps no name or address for one. A skill's trigger is its description plus its switch;
 deleting it, or turning it off, removes it from the prompt and from `skill_read`.
 The prompt lists each enabled skill by its name and its description with `when_to_use` (at most
@@ -633,24 +633,24 @@ Count the connected apps by hand against Settings: connect one, let a sign-in ex
 the same service twice and uninstall one, and watch the number follow each time; ask a CLI
 and an API brain how many apps are connected. Switch a tool off, start a new turn and a
 running one, and confirm neither brain offers or runs it; do the same after uninstalling,
-once with 一律允許 chosen earlier. Edit a skill in the member's own panel (not here), ask for what its
+once with `perm.always` chosen earlier. Edit a skill in the member's own panel (not here), ask for what its
 description names and see it used; delete it and see that it is not.
 
 ## UI audit regression coverage
 
 The custom MCP form is the server's name (with its icon beside it when editing), the transport in the shared dropdown
-(`data-k="conn-type"`: 執行指令 or 連到網址), then the command and arguments or the address, and the environment or
+(`data-k="conn-type"`: `mcp.commandTab` "Run a command" or `mcp.urlTab` "Connect to a URL"), then the command and arguments or the address, and the environment or
 header lines; it has no result size field, and a save keeps the size the server has. HTTP journeys choose the `http`
 menu item. Custom server deletion asks to delete; managed connector disconnection asks to disconnect. Security and
 secret-storage notices remain.
 
 ## A custom server's icon
 
-Each custom server can have an icon of its own, so several servers are told apart. In 編輯伺服器 the icon beside the
-name opens a menu: 上傳圖片 (a PNG, JPEG, WebP or GIF up to 10 MB, framed in the same dialog as a face and sent as
-the framed square by `integrations.set_icon`, R-UI-191), 請拉斐爾換
-(goes to Raphael's conversation with 「幫我換 <name> 的圖示」; Raphael finds the brand's logo or makes one and sets it
-with its own tool) and 恢復預設 (shown only when an icon is set). The icon shows wherever the server shows: the list, its
+Each custom server can have an icon of its own, so several servers are told apart. In `mcp.edit` ("Edit server") the icon beside the
+name opens a menu: `mcp.iconUpload` ("Upload an image") (a PNG, JPEG, WebP or GIF up to 10 MB, framed in the same dialog as a face and sent as
+the framed square by `integrations.set_icon`, R-UI-191), `mcp.iconAsk` ("Ask Raphael")
+(goes to Raphael's conversation with `mcp.iconRequest` ("Change the icon of <name>"); Raphael finds the brand's logo or makes one and sets it
+with its own tool) and `mcp.iconReset` ("Use the default") (shown only when an icon is set). The icon shows wherever the server shows: the list, its
 page, the form, the member's tool list and the @ menu. Check by hand: give two servers different icons, restart the
 app and see both; ask Raphael to change one; restore the default on the other.
 
@@ -666,8 +666,8 @@ npm run look -- connections-edit connections-icon-menu connections-command conne
 
 ## Right click on a connection (R-UI-44)
 
-A custom server's ⋯ sits in the header of its dialog; a right click anywhere on the header opens that menu at the pointer (測試, 編輯伺服器, 刪除), the
-one the ⋯ opens. A subscription account's card in Settings › 模型 has no ⋯: its one action is the unplugged plug, which asks in the red dialog before it
+A custom server's ⋯ sits in the header of its dialog; a right click anywhere on the header opens that menu at the pointer (`mcp.test`, `mcp.edit`, `mcp.delete`: "Test", "Edit server", "Delete"), the
+one the ⋯ opens. A subscription account's card in Settings › `providers.title` has no ⋯: its one action is the unplugged plug, which asks in the red dialog before it
 disconnects, and Settings has no right click. See [Members](members.md) for the rule and its table.
 
 ```powershell
@@ -778,7 +778,7 @@ helper line (R-UI-02). Reconnect errors, authorization status and tool counts re
 essential states. Authorizing copy has no literal ellipsis, uses the available text
 width and stays fully visible before Cancel. The turn remains paused while the
 card owns cancellation; composer Stop, sidebar selection and details-panel placement
-are unchanged by this fix.
+are not affected.
 
 ```powershell
 npm run look -- plugins-store plugins-store-all plugins-store-category plugins-store-search plugins-store-empty plugins-store-key connections-command connections-url connections-test connector-slack connector-slack-authorizing chat-connect-gmail connector-authorizing connector-reconnected --theme both --width 1120,720,1920x1080,1180x780
@@ -789,7 +789,7 @@ npm run look -- plugins-store plugins-store-all plugins-store-category plugins-s
 The Store tab counts apps the owner can add under the current search/category,
 excluding already connected entries. The pager uses that same filtered snapshot
 and total. Popular apps lead that available list and share its 18-card pages;
-they are no longer a separate uncounted block outside pagination. Connected apps
+they are not a separate uncounted block outside pagination. Connected apps
 remain a separate context section. The regression test in connections.test.ts
 walks every page, checking identical tab/pager totals, page sizes and exactly-once
 coverage of all addable apps, including popular apps.
@@ -847,7 +847,7 @@ Store scenes enforce the unchanged 250ms paint and 50ms long-task budgets.
 ## Acceptance fixes
 
 Connect apps categories uses the existing single scrolling row of broad group
-buttons, replacing the retired provider dropdown journey. The scene focuses every
+buttons, with no provider dropdown journey. The scene focuses every
 chip with Tab, checks that each full chip is visible and hit-testable, selects the
 last group with Enter, then clicks Productivity and checks filtered rows. Selection
 also reveals a chip when pointer activation did not first focus it.
@@ -931,7 +931,7 @@ is not proof of an external page. No CLI brain or OpenRouter is used.
 
 No app in the store may be impossible to add. Measured on the real catalog (1,714 toolkits): about 9% have a
 shared sign-in; 1,407 take only an API key or token, 88 are OAuth-only without Composio's shared login (X/Twitter
-among them) and need a developer app of the owner's own. Nothing in the store is a dead end now.
+among them) and need a developer app of the owner's own. Nothing in the store is a dead end.
 
 - Core: `connectors/toolkits.py` reads each toolkit's `auth_config_details` into one plan (`sign_in`, `key` or
   `own_app`; the fields, the guide, the service's page, the redirect address) and the catalog list carries `needs`
@@ -941,13 +941,13 @@ among them) and need a developer app of the owner's own. Nothing in the store is
   normal browser sign-in with the auth config in the session (`auth_configs`). Missing or wrong fields are
   `needs_key`, `needs_own_app`, `key_rejected`; a Composio key that is missing or refused is `missing_key`. Giving the app
   back deletes the account and the auth config and starts the session again (a session update only adds auth configs).
-- Window: `connection-setup.ts` is the one form (store 加入 and the chat card's 填入金鑰 / 設定開發者 app): masked
+- Window: `connection-setup.ts` is the one form (store `conn.join` and the chat card's `card.enterKey` / `card.setupApp`: "Enter key" / "Set up app"): masked
   fields for what the service asks, the catalog's guide link when it has one, the redirect address with a copy button
-  for a developer app, and one line that Composio keeps it. It writes no steps of its own: the chat card's 到哪裡取得
+  for a developer app, and one line that Composio keeps it. It writes no steps of its own: the chat card's `setup.where` ("Where to get it")
   adds only the steps its member passed to `connect_app` as `guide` (1 to 8 lines, with an https source seen in the
   conversation, else `source_not_seen` / `bad_guide`), stored on the card (`connect_cards.guide`, `data-guide` on the
-  slot), with a link named by the source's host (R-CONNECT-CHAT-05). With neither, the card has no 到哪裡取得. A row of the
-  store says 需要 API key / 需要自己的開發者 app in words; no 加入 is disabled for want of anything. Without a Composio key
+  slot), with a link named by the source's host (R-CONNECT-CHAT-05). With neither, the card has no `setup.where`. A row of the
+  store says `setup.needsKey` / `setup.needsOwnApp` ("Needs an API key" / "Needs your own developer app") in words; no `conn.join` is disabled for want of anything. Without a Composio key
   the store row says so and its button adds the key.
 - Chat (R-CONNECT-CHAT-01): `connect-app:<slug>` tells Raphael to call `connect_app` and explain the returned setup
   guide in the owner's language. When Composio needs a key, `request_secret` with `connection: "composio"` opens a
@@ -963,13 +963,13 @@ among them) and need a developer app of the owner's own. Nothing in the store is
 npm run look -- plugins-store-needs plugins-store-needs-page plugins-setup-key plugins-setup-own-app connector-key connector-app connector-key-form connector-key-sent connector-key-rejected connector-failed-continued --theme both --width 1120,720,1920x1080
 ```
 
-`plugins-store-needs` requires the words on each row and no disabled 加入; the `setup-*` checks require masked
+`plugins-store-needs` requires the words on each row and no disabled `conn.join`; the `setup-*` checks require masked
 fields, the catalog's guide link and no made-up steps, the redirect address for a developer app, a key that is in no page text and no call
 but the one that adds the app, and an emptied masked field after a refusal; `card-*` checks require the same for the chat.
 
 An app on the owner's own server (n8n) is set up in the conversation (setup happens in the chat
-unless it ends at a sign-in or a key). Its card (`needs: "own_server"`) says 需要自己的伺服器 and carries the fields
-the core declared: the address plain, the token masked, one 安全儲存, no modal and no catalog guide (only
+unless it ends at a sign-in or a key). Its card (`needs: "own_server"`) says `store.needsOwnServer` and carries the fields
+the core declared: the address plain, the token masked, one `card.keySave` ("Save securely"), no modal and no catalog guide (only
 steps its member confirmed, as on any card). Both values leave
 in the card's one `integrations.card_connect` call and in no page text.
 
@@ -985,12 +985,12 @@ Connecting Composio and the owner's own Google authorization. Two behaviours, on
   refused, invalid_request, not_found, bad_response, address, not_allowed, key_refused, needs_*, client_rejected, denied, timeout,
   state, scope, signin_failed, signin_expired, no_refresh, api_disabled, mcp_unavailable, interrupted, unknown). The view carries
   `error` (the cause), `retry`, `fix` (`settings` or `form`) and `detail` (the service's short words for `refused`, the technical
-  reason for `unknown`). The member gets `cause <name>: ...` as the failure's reason. The attempt that used to be bare is `busy`:
+  reason for `unknown`). The member gets `cause <name>: ...` as the failure's reason. The attempt with no cause is `busy`:
   `connectors.connect` answers `busy` before it sends anything while another sign-in or `connectors.*` work holds its lock.
-- The owner's own Google is the app `google` (`apps.OWN_GOOGLE`): `connect_app google`, or 加入 on 「Google（私人連接）」 in the store,
-  which hands it to Raphael with 「幫我連接我自己的 Google 帳號」 and the intent `connect-app:google`. Its card (`needs: "own_google"`) walks five steps (open), gives
+- The owner's own Google is the app `google` (`apps.OWN_GOOGLE`): `connect_app google`, or `conn.join` on `plugins.privateGoogle` ("Google (private)") in the store,
+  which hands it to Raphael with `store.googleSetUp` ("Help me connect my own Google account") and the intent `connect-app:google`. Its card (`needs: "own_google"`) walks five steps (open), gives
   the scopes and the return address as text to copy, asks for the Client ID (plain) and the Client secret (masked) and signs in with
-  one 連接 Google. The two values leave in `integrations.card_connect` and reach the vault through `connectors.google.configure`.
+  one `card.googleConnect` ("Connect Google"). The two values leave in `integrations.card_connect` and reach the vault through `connectors.google.configure`.
   With a Client ID kept the card has no fields: one button signs in. Connected, it says the account (Gmail's profile) and the tool count.
 - A card of an older core (no `retry`, `fix`, `detail`) keeps the actions it had.
 
@@ -999,10 +999,10 @@ npm run look -- connector-cause-busy connector-cause-refused connector-cause-unk
 npm run look -- connector-invalid-request connector-failed-continued connector-server connector-key-form plugins-store --theme both --width 1120,720,1920x1080
 ```
 
-`connector-cause-*` require the cause's own sentence (never 沒有連上), one 再試一次 only where it can help, the × to put the card away,
-no technical reason on the card's face and, for `unknown`, the reason folded under 詳細資料. `connector-google-*` require five open
-steps, the two texts to copy, a plain Client ID and a masked Client secret, one primary 連接 Google, a secret that is in no page text
-and in no call but the card's own, the sign-in waiting with only 取消, and the account on the connected card. What only a real Google
+`connector-cause-*` require the cause's own sentence (never `card.error`, "Could not connect"), one `card.retry` ("Try again") only where it can help, the × to put the card away,
+no technical reason on the card's face and, for `unknown`, the reason folded under `card.details` ("Details"). `connector-google-*` require five open
+steps, the two texts to copy, a plain Client ID and a masked Client secret, one primary `card.googleConnect`, a secret that is in no page text
+and in no call but the card's own, the sign-in waiting with only `conn.cancel`, and the account on the connected card. What only a real Google
 client proves: that Google accepts a Desktop client with no registered return address, the real consent screens (including the
 unverified-app warning), the 7-day expiry of a project left in Testing, and that `access_type=offline` returns a refresh token.
 
@@ -1067,12 +1067,12 @@ look, judge, native providers and live models are outside this offline repair.
 
 ## One button per row, one way back, one mark, a search that finds the name (R-UI-154, R-UI-155, R-APPS-SEARCH-01, R-APPS-MARK-01)
 
-A row of Connect Apps is one button with 連結, 「✓ 已連結」 or its switch on its fill, whose round corners the list never cuts; the connected
+A row of Connect Apps is one button with `conn.connect`, a check mark with `conn.tab.installed` or its switch on its fill, whose round corners the list never cuts; the connected
 list's chevron and title are one back button; a search orders apps by how well their names answer it; the @ menu draws the logo the list draws.
 A publisher is never a name in that order: every managed app has Composio as its publisher, so a search for 「composio」 ranked two
 thousand apps level with one another; it counts only with the ids and other names that hold the query (`storeNameRank`). A search
-that Composio's name starts with (three letters or more) puts Composio itself first (`composioRowHTML`): 「✓ 已連結」 when its key is
-there, 加入 Composio 金鑰 when not, and its row opens the key's dialog either way.
+that Composio's name starts with (three letters or more) puts Composio itself first (`composioRowHTML`): a check mark with `conn.tab.installed` when its key is
+there, `plugins.configure` ("Add Composio key") when not, and its row opens the key's dialog either way.
 
 ```powershell
 npm run look -- connect-apps-connect-hover connect-apps-back-title connect-apps-back-title-press connect-apps-row-hover connect-apps-connected-hover connect-apps-connected-rows --theme both --width 1120,720,1920x1080

@@ -8,89 +8,89 @@ One-shot requests carry no markers. The meter keeps reads, five-minute writes
 and one-hour writes in distinct token counts. `test_prompt_cache.py` captures the
 native Messages request and checks the reported usage without a live model call.
 
-用量 is a Settings tab of its own, right after 模型 (R-USE-01). It has two small tabs (ui.ts `tabs()`): 概覽
-and 分析 (R-USE-04).
-模型 shows the models in use, the subscription accounts and the providers directly, with no tabs inside.
+`models.usage` ("Usage") is a Settings tab of its own, right after `providers.title` ("Models") (R-USE-01). It has two small tabs (ui.ts `tabs()`): `usage.overview` ("Overview")
+and `usage.analysis` ("Analysis") (R-USE-04).
+`providers.title` shows the models in use, the subscription accounts and the providers directly, with no tabs inside.
 
-**概覽** (R-UI-109) is plain. It leads with a card and nothing above it: 本月花費 with 不包括訂閱花費 in small type beside it
+**`usage.overview`** (R-UI-109) is plain. It leads with a card and nothing above it: `usage.spent` ("Spent this month") with `usage.spentAside` ("Excludes subscriptions") in small type beside it
 (`usage.spentAside`), the amount, one quiet line with where the month ends
-at this pace and the limit (未設上限, or 上限 US$ X，已用 N% with a bar in Raphael's blue), and a gear (每月上限) at its top
-right. The gear opens the monthly limit (R-USE-02, `usage-cap.ts`): a small popover of the app's own, 不設上限 or 設上限 as
-a dropdown and, when set, a US$ field; a change is stored at once (不設上限 stores null; an amount when it is typed, with
+at this pace and the limit (`usage.noLimit` ("No limit"), or `usage.limitUsed` ("Limit US$ X, N% used") with a bar in Raphael's blue), and a gear (`common.monthlyLimit`, "Monthly limit") at its top
+right. The gear opens the monthly limit (R-USE-02, `usage-cap.ts`): a small popover of the app's own, `usage.noCap` or `usage.setCap` ("No limit" or "Set a limit") as
+a dropdown and, when set, a US$ field; a change is stored at once (`usage.noCap` stores null; an amount when it is typed, with
 Enter, leaving the field or closing the popover; what is not a number is said under the field). `monthly_limit_usd` is
 null by default (no hidden cap for a new install), and null never stops anything.
 
-方案額度 follows (`usage-analytics.ts`): each signed-in subscription brain (Claude, Codex, Antigravity) has one card, its
-name with the maker's mark and, at its right, 訂閱; every window it reports (5 小時額度, 每週額度) has its name, how long until
+`runs.allowance` ("Plan usage") follows (`usage-analytics.ts`): each signed-in subscription brain (Claude, Codex, Antigravity) has one card, its
+name with the maker's mark and, at its right, `brains.subscription` ("Subscription"); every window it reports (`usage.fiveHour`, `usage.weekly`: "5-hour limit", "Weekly limit") has its name, how long until
 it resets and what is left on one line, and a bar of what is left; a number from the last run says when it was updated, and
 an honest line says when the percentage is unknown or the allowance ran out. A window whose reported reset has passed says
-已重置, with no number or bar. ChatGPT has its card, named by its account, with 管理用量, which opens its own usage page, and
+`account.reset` ("Reset"), with no number or bar. ChatGPT has its card, named by its account, with `brains.manageUsage` ("Manage usage"), which opens its own usage page, and
 OpenRouter has its card with its key's limit as OpenRouter itself reports it (this month's use, the limit, what is left and
-its bar). With nothing signed in or keyed the cards stand aside. The account menu's 用量 submenu lists the same providers,
-one block each (its tightest window and its number, with no reset time; 已重置; OpenRouter's spend; or 無法讀取 for one that
+its bar). With nothing signed in or keyed the cards stand aside. The account menu's `models.usage` submenu lists the same providers,
+one block each (its tightest window and its number, with no reset time; `account.reset`; OpenRouter's spend; or `account.unreadable` ("Can't be read") for one that
 cannot be read), from the same readings, decided once in `usage-blocks.ts`.
 
-**分析** (R-USE-03, `usage-analysis.ts`) reads the core's `usage.analytics` (read-only; the shell allows it, and the
+**`usage.analysis`** (R-USE-03, `usage-analysis.ts`) reads the core's `usage.analytics` (read-only; the shell allows it, and the
 `usage.context` and `usage.by_tool` reads of R-SPEND-06, and still refuses `usage.runs`, `usage.export` and `usage.clear`:
 commands.rs `usage_is_a_named_read_of_the_main_window_only`) for 7 or 30
-days, and `usage.by_tool` for the same period. Five sections: 花費紀錄 (the period's total, a stacked bar a day with its scale and two lines, the dates of a few days,
-and a legend with each line's share; by purpose, model, provider or billing (依計費方式: API 金鑰 or 訂閱方案) in a dropdown;
-no 依成員, since no member is kept a day; under the total a quiet line `data-ua-split` with API 實付 and 訂閱等值 when a
+days, and `usage.by_tool` for the same period. Five sections: `usage.costTitle` ("Spending") (the period's total, a stacked bar a day with its scale and two lines, the dates of a few days,
+and a legend with each line's share; by purpose, model, provider or billing (`usage.byBilling` ("By billing"): `usage.billingApi` or `usage.billingPlan`, "API key" or "Subscription") in a dropdown;
+no by-member grouping, since no member is kept a day; under the total a quiet line `data-ua-split` with `usage.splitNote` ("API paid …, subscription equivalent …") when a
 subscription used any, and one `data-ua-unpriced` counting the requests whose model has no price, R-SPEND-07),
-誰花最多 (each one's face, API, 訂閱 and most used model, the widest column, ordered by the two together, five rows then 顯示更多, one button that then says 顯示較少 and
-folds the table back to five, the focus staying on it, `aria-expanded` true or false), 工具使用 (a line a day per kind of tool,
-with counts), 訊息 (a line a day per model or source, a segmented choice) and 花費去向 (`usage.by_tool`, a ring: each part of
-the prompts in words, 系統提示, 內建工具定義, 連接的工具定義, 技能, 記憶, 對話內容, 工具結果：<tool>, CLI 自帶內容, then 輸出 and
-未細分, a slice each by its tokens, the largest first from the top clockwise, seven slices in `--chart-1` to `--chart-7`
-and then 其他 in `--text-3`, the period's tokens in the middle and the names alone beside it; the tokens, cost and share
-are in the tip). 花費去向 counts only from the first request recorded part by part (`since_ms`; older rows were whole
-turns with no make-up and would only fill 未細分), and a period that began earlier says from when in one quiet line over
+`usage.whoTitle` ("Who spent most") (each one's face, API, `usage.colPlan` ("Subscription") and most used model, the widest column, ordered by the two together, five rows then `usage.more` ("Show more"), one button that then says `usage.less` ("Show less") and
+folds the table back to five, the focus staying on it, `aria-expanded` true or false), `usage.toolsTitle` ("Tool use") (a line a day per kind of tool,
+with counts), `usage.messagesTitle` ("Messages") (a line a day per model or source, a segmented choice) and `analysis.partsTitle` ("Where the spend went") (`usage.by_tool`, a ring: each part of
+the prompts in words (`analysis.system` "System prompt", `analysis.toolsBuiltin` "Built-in tool definitions", `analysis.toolsConnected` "Connected tool definitions", `analysis.skills` "Skills", `usage.memory` "Memory", `analysis.messages` "Conversation", `analysis.toolResult` "Tool result: <tool>", `analysis.harness` "Sent by the CLI itself"), then `analysis.output` ("Output") and
+`analysis.unknown` ("Not broken down"), a slice each by its tokens, the largest first from the top clockwise, seven slices in `--chart-1` to `--chart-7`
+and then `usage.other` ("Other") in `--text-3`, the period's tokens in the middle and the names alone beside it; the tokens, cost and share
+are in the tip). `analysis.partsTitle` counts only from the first request recorded part by part (`since_ms`; older rows are whole
+turns with no make-up and would only fill `analysis.unknown`), and a period that began earlier says from when in one quiet line over
 the ring. A section with nothing in the period says so in
-one line; `__other__` reads 其他, a model as the app names models (model-picker.ts `modelDisplayName`: a subscription
+one line; `__other__` reads `usage.other`, a model as the app names models (model-picker.ts `modelDisplayName`: a subscription
 program's own list first, so `cli:claude:claude-opus-5-5` and its alias `cli:claude:opus` read Claude Opus 5.5, then the
 catalogue; an id with no name keeps its version's dot, and a dashed name such as ChatGPT's GPT-6-Luna reads GPT-6 Luna as
 OpenRouter's does), purposes, tools and sources in words.
 
 Each section's name stands on its card's left edge, as every Settings section's does (styles.css `.modal-body .sgroup >
-h2`, no inset), and its controls (7 天 / 30 天, 分類方式, 依模型 / 依來源) start on that edge 8 px under the name. Every chart
-answers the pointer (`bindUsageReadings`): over 花費紀錄 the day's column lights (the other bars step back to 40%) and a tip of
+h2`, no inset), and its controls (`usage.days7` / `usage.days30` ("7 days" / "30 days"), `usage.groupBy` ("Group by"), `usage.byModel` / `usage.bySource` ("By model" / "By source")) start on that edge 8 px under the name. Every chart
+answers the pointer (`bindUsageReadings`): over `usage.costTitle` the day's column lights (the other bars step back to 40%) and a tip of
 the app's own (`.message-tooltip.ua-tip`) beside the bar says the date, the day's total and each colour's cost that day in
-the legend's order; over 工具使用 or 訊息 a guide and a dot on each line mark the nearest day and the tip says each line's count;
-over 花費去向 the slice under the pointer (found by its angle from the ring's centre, `sliceAt`, so the gaps between slices
+the legend's order; over `usage.toolsTitle` or `usage.messagesTitle` a guide and a dot on each line mark the nearest day and the tip says each line's count;
+over `analysis.partsTitle` the slice under the pointer (found by its angle from the ring's centre, `sliceAt`, so the gaps between slices
 count too) or under its name grows and lights, the others step back to 35%, and the tip beside it says the name and
 share, then its tokens and cost; the hole in the middle says nothing. A chart reached with Tab reads its last day (the
 ring its largest slice) and the arrows, Home and End move it (the tip is said aloud then); leaving the chart, a scroll or a
 redraw puts the tip away. Nothing animates but the marks' opacity and the slice's width (0.16 s). Each bound root has its
 own tip (`ua-reading-<n>`), so Settings and the member panel never share one id.
 
-**詳細分析** (R-USE-04). 分析 is in every build and starts with the 詳細分析 switch, the device setting `detailed_analysis`
-(off by default; `device_settings.rs`). Turned on, the member panel adds 分析 at once (`main.ts` sends `raphael:device` on
-every device change and `member-details.ts` redraws), and a panel open on 分析 goes back to 詳細 when it is turned off. Nothing
+**`analysis.detailed`** ("Detailed analysis", R-USE-04). `usage.analysis` is in every build and starts with the `analysis.detailed` switch, the device setting `detailed_analysis`
+(off by default; `device_settings.rs`). Turned on, the member panel adds `analysis.tab` ("Analysis") at once (`main.ts` sends `raphael:device` on
+every device change and `member-details.ts` redraws), and a panel open on `analysis.tab` goes back to the Details tab when it is turned off. Nothing
 is drawn above the composer: the agent page only reads the open conversation's context (`context-reading.ts`, from
 `usage.context`), again when the conversation or its turns change, and hands it to the member panel
-(`ContextReading.current()`; `changed` redraws the panel), whose fourth tab, 分析 (`context-analysis.ts`, wired in
+(`ContextReading.current()`; `changed` redraws the panel), whose fourth tab, `analysis.tab` (`context-analysis.ts`, wired in
 `member-details.ts`), draws it. Every share is of the app's own limit, not the model's window, so the owner sees where
 the harness folds: `limit` is `threshold_tokens(window)` (worker/context.py: the window less `reply_reserve`, times 0.75,
 or 0.5 from a 512K window) for every brain, a CLI that summarizes its own conversation included (R-CONTEXT-08), the
 window being the one the request recorded, else `known_window` (a CLI brain that reports no window, such as Gemini's, reads its model's window in
 the live catalog, 1M for Gemini 4 Neon and a limit of about 520K, then its model family's window), else `DEFAULT_WINDOW`
-(256K, said so as `window_default`). 上下文 has the share in large
-type (past 100% when a request went over, as a CLI turn can, since `should_compact` runs only at a turn's start) and 已用
-used, 上限 limit, the model and the time, one bar on the limit coloured part by part (`--chart-1` to `--chart-8`,
-未細分 in `--text-3`, the free space the track) with a dark mark at the limit when over, then a row per part with its
-tokens and share of the limit, 工具結果 as one part, 剩餘空間 last while under. 對話內容 includes the last reply, so the
+(256K, said so as `window_default`). `analysis.contextTitle` ("Context") has the share in large
+type (past 100% when a request went over, as a CLI turn can, since `should_compact` runs only at a turn's start) and the `analysis.usedOfLimit` line
+("{p0} used of the {p1}-token limit"), the model and the time, one bar on the limit coloured part by part (`--chart-1` to `--chart-8`,
+`analysis.unknown` in `--text-3`, the free space the track) with a dark mark at the limit when over, then a row per part with its
+tokens and share of the limit, `analysis.toolResults` ("Tool results") as one part, `analysis.free` ("Free space") last while under. `analysis.messages` includes the last reply, so the
 parts add up to used. Under them, where the limit comes from: the window (or the default, said so), the reserve and the
 share, what happens at the limit for the app's own loop (`ContextKeeper.fit` folds the turn's earlier steps and
 shortens old tool results) or a CLI brain (`analysis.limitCli`: at the next turn a CLI that can summarizes itself and keeps its session, any other
 starts a new one), and for the app's own loop where the
-conversation is summarized (`conversation_limit`, under `memory_threshold_tokens_cap`). 上下文走勢 follows (`history`,
+conversation is summarized (`conversation_limit`, under `memory_threshold_tokens_cap`). `analysis.trendTitle` ("Context over time") follows (`history`,
 the last 200 requests): each request's context in `--chart-1`, its cache read in `--chart-3` and the limit dashed, read
 with the same tip as Settings' charts (the context with its share of the limit, the cache read with its share of that
 request). A fold shows as a drop in the context line; a first request after a change of model or effort shows as a
 cache read at 0. Each summary a CLI made itself (`compactions`: the times of this conversation's `context_compacted`
 events since its oldest request in `history`) is a dotted line halfway between the requests around it
-(`.cx-compacted`), counted in one quiet line under the legend (`analysis.compacted`, 整理成摘要 N 次), never a legend
-item, so the tip has no row for it. 這次請求 follows: the cache hit, to a tenth like each row's share, a bar of the prompt by
+(`.cx-compacted`), counted in one quiet line under the legend (`analysis.compacted`, "Summaries: N"), never a legend
+item, so the tip has no row for it. `analysis.requestTitle` ("This request") follows: the cache hit, to a tenth like each row's share, a bar of the prompt by
 cache (read, write, one-hour write, uncached input) and each count, all as recorded from the provider's usage. A Claude
 Code message is heard several times (its start, its deltas, the assistant message); a delta reports the cache write
 without the five-minute and one-hour split, so the readings merge to the largest write, with the one-hour part the split
@@ -98,8 +98,8 @@ reported and only the rest as the five-minute write, never the same write in bot
 The reading counts a routine's and other background work's requests in the conversation too (`job` of the member's own
 loop: `chat`, `task`, `work`, `consult`, `room`), so a member that only runs routines still has a context. After a
 summary newer than the last request (a /compact, R-SLASH-APP-02, or a CLI's own), `after` holds its time and no size:
-上下文 draws the model, 整理後, that time, `analysis.afterNote` and where the limit comes from, with no share, bar or
-rows, until the next request; 上下文走勢 and 這次請求 still read the last request. The uncached input is the prompt
+`analysis.contextTitle` draws the model, `analysis.compactedAt` ("After the summary"), that time, `analysis.afterNote` and where the limit comes from, with no share, bar or
+rows, until the next request; `analysis.trendTitle` and `analysis.requestTitle` still read the last request. The uncached input is the prompt
 less the cache read and writes of the same row: Anthropic's `input_tokens` counts only what follows the last cache
 breakpoint, so a CLI that caches up to the end shows a few tokens there and the new content as cache write.
 
@@ -119,63 +119,63 @@ and no model, member or setting moves.
 
 ## How to get to it (user POV)
 
-Open Settings > 用量 (or the account menu's 用量 › 管理用量); it opens at 概覽. The page has no refresh button: each
-opening of Settings, on whatever tab, reads 模型 and 用量 again at once and unseen
+Open Settings > `models.usage` (or the account menu's `models.usage` › `brains.manageUsage`); it opens at `usage.overview`. The page has no refresh button: each
+opening of Settings, on whatever tab, reads `providers.title` and `models.usage` again at once and unseen
 (`refreshInBackground` in settings.ts: the catalogue, the speech models, `usage.allowances` and
 `chatgpt.status`), so the numbers are current by the time the tab is reached. The page shows what it last
 knew immediately; a new value replaces the old in place, a reading that finds the same numbers
 touches nothing, one that fails leaves what is shown, an opening while a reading is under way
-joins it. Every opening asks again, however soon after the last; only the catalogue and the speech models are reused for 30 seconds. 分析 reads its period each time it is opened or the period changes, showing what it last read for that period until the answer comes. In the core, readings that overlap (Settings opened twice, Settings and another reader) share one read and one `codex app-server`; a live reading replaces the stored windows, drops a window the provider no longer reports, and tells the other readers (`quota.changed`) only when something really changed; a reading that fails or finds no window keeps the last known numbers and says nothing. A told warning is told again when its window is later read with 20% or more left and falls to the last tenth again. Activity while the page is open
-(a turn, a provider change) refreshes the allowances quietly as before.
+joins it. Every opening asks again, however soon after the last; only the catalogue and the speech models are reused for 30 seconds. `usage.analysis` reads its period each time it is opened or the period changes, showing what it last read for that period until the answer comes. In the core, readings that overlap (Settings opened twice, Settings and another reader) share one read and one `codex app-server`; a live reading replaces the stored windows, drops a window the provider no longer reports, and tells the other readers (`quota.changed`) only when something really changed; a reading that fails or finds no window keeps the last known numbers and says nothing. A told warning is told again when its window is later read with 20% or more left and falls to the last tenth again. Activity while the page is open
+(a turn, a provider change) refreshes the allowances quietly.
 
 What a reading really asks for, per subscription (no model turn is ever spent):
 
 | Source | What `usage.allowances` does |
 | --- | --- |
 | Codex | Starts `codex app-server` and asks `account/rateLimits/read` (8 s limit): the live 5-hour and weekly windows and credits. |
-| Claude | Nothing live (no CLI command or file gives its windows without a model turn; `claude auth status` only says whether it is signed in). Its card can therefore keep an old 「接近額度上限」 until a Claude turn names that window again. The windows are what earlier turns reported in their `rate_limit_event` packets, each naming one window (`rateLimitType`), with the time it was updated. A window that no recent event named keeps its last row for good (the table is keyed by subscription and window) and shows 「更新於 …」, then 「此回報的重設時間已過」 once its reset time has passed. Which window the CLI names is the CLI's choice; Raphael cannot ask for one, so a 5-hour row can stay eleven days old while the weekly row is current. |
+| Claude | Nothing live (no CLI command or file gives its windows without a model turn; `claude auth status` only says whether it is signed in). Its card can therefore keep an old `runs.allowanceWarning` ("Approaching limit") until a Claude turn names that window again. The windows are what earlier turns reported in their `rate_limit_event` packets, each naming one window (`rateLimitType`), with the time it was updated. A window that no recent event named keeps its last row for good (the table is keyed by subscription and window) and shows `runs.allowanceUpdated` ("Updated …"), then `runs.allowanceExpired` ("Reported reset has passed; awaiting the next run") once its reset time has passed. Which window the CLI names is the CLI's choice; Raphael cannot ask for one, so a 5-hour row can stay eleven days old while the weekly row is current. |
 | Antigravity (Gemini) | Nothing live; only what its turns reported. |
 | Cursor | Nothing: its CLI reports no allowance window, so it has no card here and no quota warning. |
 | GitHub Copilot | Nothing: its ACP stream reports no allowance window, so it has no card here and no quota warning. |
-| ChatGPT sign-in | No windows are recorded; the card has 管理用量 for ChatGPT's own page. |
-| OpenRouter | Not part of this reading: its card and the menu's block read `status.get` (`openrouter.usage`, the key's own monthly use and remaining limit); the spend row is the app's ledger. No key, or the key not yet asked: no card. A key OpenRouter refuses, or with no usage: 「無法讀取」. |
+| ChatGPT sign-in | No windows are recorded; the card has `brains.manageUsage` for ChatGPT's own page. |
+| OpenRouter | Not part of this reading: its card and the menu's block read `status.get` (`openrouter.usage`, the key's own monthly use and remaining limit); the spend row is the app's ledger. No key, or the key not yet asked: no card. A key OpenRouter refuses, or with no usage: `account.unreadable` ("Can't be read"). |
 
 The quota warning has no page of its own: it comes over whatever the window shows when a
 subscription's window reaches nine-tenths used.
 
 ## Driving it with look
 
-A spent window with credits to draw (R-QUOTA-02): `usage-credits` is Codex's card with its five-hour window at 0% saying 改用點數 and 點數餘額 20,636 under its windows, never 額度已用完; `foot-usage-credits` is the account menu's block for it, the window with 改用點數 and the balance under it. The core keeps the credits in every reading (`test_quota.py`) and records no exhaustion, so Codex runs on them.
+A spent window with credits to draw (R-QUOTA-02): `usage-credits` is Codex's card with its five-hour window at 0% saying `usage.onCredits` ("Using credits") and `usage.creditsLeft` ("20,636 credits left") under its windows, never `runs.exhausted` ("Allowance exhausted"); `foot-usage-credits` is the account menu's block for it, the window with `usage.onCredits` and the balance under it. The core keeps the credits in every reading (`test_quota.py`) and records no exhaustion, so Codex runs on them.
 
 ```powershell
 npm run look -- settings-usage-overview settings-usage-cap settings-usage-analytics settings-usage-analytics-top settings-usage-bar-hover settings-usage-line-hover settings-usage-people-less settings-usage-analytics-empty usage usage-owner usage-credits usage-allowances-chatgpt usage-empty usage-opens-quietly --theme both --width 1120,720,1920x1080
 ```
 
-`settings-usage-overview` checks `usage-overview`: nothing stands above the card and 本月花費 has its small 不包括訂閱花費, the gear stands at the card's top right with
+`settings-usage-overview` checks `usage-overview`: nothing stands above the card and `usage.spent` has its small `usage.spentAside`, the gear stands at the card's top right with
 no words under it, every window has its name over when it resets (left) and what is left (right), and no card is wider than
-the tab. `settings-usage-cap` opens the gear (`usage-cap-open`: the fixture's limit of US$20 opens as 設上限 with 20),
-chooses 不設上限 (`usage-cap-none`: `settings.set` with null, the card says 未設上限 with no bar) and then 設上限 with 30 and
+the tab. `settings-usage-cap` opens the gear (`usage-cap-open`: the fixture's limit of US$20 opens as `usage.setCap` with 20),
+chooses `usage.noCap` (`usage-cap-none`: `settings.set` with null, the card says `usage.noLimit` with no bar) and then `usage.setCap` with 30 and
 Enter (`usage-cap-set`: stored at once, the card's line and bar follow, the popover stays open). `settings-usage-analytics`
 checks the week (`usage-analytics`: `usage.analytics` asked for 7d, seven bars and three dates, the purposes in words with
-其他, five people then 顯示更多, six lines) and, after 顯示更多, 依來源 and 30 天, the month (`usage-analytics-month`: thirty
+`usage.other`, five people then `usage.more`, six lines) and, after `usage.more`, `usage.bySource` and `usage.days30`, the month (`usage-analytics-month`: thirty
 bars and five dates, six people, the sources in words). `settings-usage-analytics-empty` is a period with nothing in it:
 one line a section and no chart frame. The mock's `usage.analytics` (mock-ipc.js) makes its numbers from fixed waves;
 its `usage.by_tool` gives eleven fixed parts and its `usage.context` one request at 31% of a 200K window with a 90% cache
 hit and an estimated makeup that adds up to the prompt (none of either with `usageEmpty`).
 `settings-usage-bar-hover` points at the middle of the bars (`usage-reading-bar`: one bar lit, the others under 0.6, the tip
 names that day and its total, each legend line in its own colour with a number, beside the bar and inside the window);
-`settings-usage-line-hover` points at 工具使用 (`usage-reading-line`: the guide, a dot per line, the tip names the day under
-the guide); `settings-usage-people-less` presses 顯示更多 (`usage-people-all`: six rows, 顯示較少, `aria-expanded` true, the
-focus on it) and again (`usage-people-less`: five rows, 顯示更多). The standing `content-width` check of every Settings scene
+`settings-usage-line-hover` points at `usage.toolsTitle` (`usage-reading-line`: the guide, a dot per line, the tip names the day under
+the guide); `settings-usage-people-less` presses `usage.more` (`usage-people-all`: six rows, `usage.less`, `aria-expanded` true, the
+focus on it) and again (`usage-people-less`: five rows, `usage.more`). The standing `content-width` check of every Settings scene
 also requires each section's title on its card's left edge and a section's controls on that edge with 6 to 16 px of air.
 
 `usage-owner` is the owner's own mix (Codex live, Claude whose window has reset, the ChatGPT sign-in, OpenRouter) and checks `usage-owner-cards`: four cards in that order, Claude with no number or bar.
-`usage-plain` asserts this month's card leads 概覽 and the allowance cards follow it, the bars keep their height, no chart
-of 分析 is on 概覽 and no refresh button or icon stands beside the tab's name or anywhere on it. `usage-empty` has no
+`usage-plain` asserts this month's card leads `usage.overview` and the allowance cards follow it, the bars keep their height, no chart
+of `usage.analysis` is on `usage.overview` and no refresh button or icon stands beside the tab's name or anywhere on it. `usage-empty` has no
 subscription and no spend.
 
 `usage-opens-quietly` first asserts the app read `usage.allowances` once after it started, before
-Settings was ever opened (`usage-open-launch`); it then opens Settings on 一般 and
+Settings was ever opened (`usage-open-launch`); it then opens Settings on `settings.paneGeneral` ("General") and
 asserts the mock IPC saw exactly one more at the opening; on the usage tab the cards are already there and nothing more
 was asked. It closes Settings, moves the fixture clock 31 s and reopens (`usage-open-same`: one more
 reading, and a MutationObserver on the allowances saw no change at all because the numbers were equal),

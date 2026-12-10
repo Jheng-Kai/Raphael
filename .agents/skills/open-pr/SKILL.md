@@ -37,7 +37,7 @@ own documents on removing sensitive data, edit history and push protection.
   data copied from someone's machine or account.
 - **Evidence without identity.** Commands, exits and counts, and the platform ("Windows 11"), never a user name, a
   home folder or a drive layout.
-- Anything private that was published anyway: edit it out at once and tell the maintainer which revisions now sit in
+- Anything private that was published anyway: edit it out at once and tell a maintainer which revisions now sit in
   the edit history and which commits hold it.
 
 ## Commit messages
