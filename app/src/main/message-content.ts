@@ -548,6 +548,8 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
 export const messageHTML = (text: string, query = "", markdown = false, mentions: readonly MentionTarget[] = [], files?: KnownFiles): string => markdown
   ? parseMessageBlocks(composioText(text)).map(block => blockHTML(block, query, new Set(), false, files)).join("") : inline(text, query, false, new Set(), 0, mentions);
 
+export const inlineMarkdownHTML = (text: string): string => inline(text, "", true, new Set());
+
 export function ownerMessageHTML(text: string, query: string, mentions: readonly MentionTarget[], skills?: ReadonlyMap<string, number>): string {
   return parseMessageBlocks(text).map(block => blockHTML(block, query, new Set(), false, undefined, 0, { mentions, skills })).join("");
 }
