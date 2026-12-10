@@ -698,17 +698,20 @@ test("the details panel has no fold button: its left edge drags it, narrower tha
   agent.hide();
 });
 
-test("the settings page folds the details panel away at any width, and leaving it puts the panel back as it was", async () => {
+test("the settings page lays itself over the conversation and the details panel at once, and leaving it shows both as they were, with nothing folding or sliding", async () => {
   const agent = mount(); await flush(); await pick(3);
   await openDetails();
-  const panel = document.querySelector<HTMLElement>(".mb-det")!;
+  const panel = document.querySelector<HTMLElement>(".mb-det")!, page = panel.closest<HTMLElement>(".page-agent")!;
+  const settings = document.querySelector<HTMLElement>("[data-member-settings]")!;
   expect(panel.hidden).toBe(false);
   agent.show("member-settings:3"); await flush();
-  await vi.waitFor(() => expect(panel.hidden).toBe(true));
-  expect(document.querySelector<HTMLElement>("[data-member-settings]")!.hidden).toBe(false);
+  expect(settings.hidden).toBe(false);
+  expect(page.hasAttribute("data-member-settings-open")).toBe(true);
+  expect([panel.hidden, panel.classList.contains("leaving"), page.dataset.det]).toEqual([false, false, "open"]);
   expect($('.ms-nav [data-cat="computer"]').getAttribute("aria-current")).toBe("page");
   agent.show(); await flush();
-  await vi.waitFor(() => expect(panel.hidden).toBe(false));
+  expect(settings.hidden).toBe(true);
+  expect([panel.hidden, panel.classList.contains("leaving"), page.dataset.det]).toEqual([false, false, "open"]);
   $('[data-det="close"]').click(); await flush();
   await vi.waitFor(() => expect(panel.hidden).toBe(true));
   agent.show("member-settings:3"); await flush();

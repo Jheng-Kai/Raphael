@@ -4099,7 +4099,8 @@ message-content.ts), never inside quotes, code or a link's label. `.mention-at::
 hidden under the face when a mention is selected.
 
 Only fields and message content can be selected: the body is `user-select: none`, and the selectable
-surfaces are the list in ui-rules.test.ts. Pages, a member's page and Settings panes have no arrival motion,
+surfaces are the list in ui-rules.test.ts. A member's page covers the conversation and the details panel
+(`grid-column: 1 / -1`, the panel `visibility: hidden` under it) and leaves the panel as it was. Pages, a member's page and Settings panes have no arrival motion,
 so the round × stays still and no scrollbar flashes. Every web view shares `WEBVIEW_ARGS` (lib.rs) with
 `--disable-lcd-text`, so text is drawn with greyscale smoothing.
 

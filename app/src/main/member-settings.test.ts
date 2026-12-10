@@ -620,6 +620,8 @@ describe("going back", () => {
     expect(css).toContain('.ms-pane[data-view="main"] .ms-bar { align-items: center; justify-content: flex-end; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 var(--sp-4); }');
     expect(css).toContain('.ms-pane[data-view="main"] .ms-back, .ms-pane:not([data-view="main"]) .ms-close { display: none; }');
     expect(css).not.toMatch(/.ms-bar {[^}]*pointer-events: none/);
+    expect(css).toMatch(/\.page-agent > \.ms-pane \{ grid-column: 1 \/ -1; grid-row: 1;/);
+    expect(css).toContain(".page-agent[data-member-settings-open] > :is(.mb-det, .mb-det-scrim) { visibility: hidden; }");
     await press('[data-ms="close"]');
     expect(host.back).toHaveBeenCalledTimes(1);
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
