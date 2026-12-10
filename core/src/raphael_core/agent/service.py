@@ -6655,7 +6655,9 @@ class AgentService:
     async def _history_sent(self, params: dict) -> dict:
         limit = _opt_int(params, "limit")
         limit = HISTORY_SENT_DEFAULT_LIMIT if limit is None else min(max(limit, 1), HISTORY_SENT_MAX_LIMIT)
-        return {"texts": self._history.sent(limit)}
+        room_id = _opt_int(params, "room_id")
+        member_id = self._member_param(params) if "member_id" in params else None
+        return {"texts": self._history.sent(limit, member_id=member_id, room_id=room_id)}
 
     def _turn_views(self, turns: list[Turn]) -> list[dict]:
         ids = [turn.id for turn in turns if turn.id is not None]

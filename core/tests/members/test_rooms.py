@@ -242,6 +242,10 @@ async def test_what_the_owner_typed_in_a_room_joins_what_they_typed_for_the_arro
     rig.conn.commit()
     assert history.sent(50) == ["typed in the room", "typed in a private chat"]
     assert history.sent(1) == ["typed in the room"]
+    other = await create(rig, room["member_ids"])
+    await rig.call("rooms.send", {"room_id": other["id"], "text": "typed in another room", "request_id": "arrow-keys-2"})
+    assert history.sent(50, room_id=room["id"]) == ["typed in the room"]
+    assert history.sent(50, room_id=other["id"]) == ["typed in another room"]
 
 
 async def test_hidden_passes_do_not_truncate_visible_history_pages(rig, rooms):

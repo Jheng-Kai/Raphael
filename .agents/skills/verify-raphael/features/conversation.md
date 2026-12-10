@@ -2344,9 +2344,10 @@ check. The consumers of the shared composer are covered by `composer-learn`, `sl
 
 In a composer (a private chat's and a room's) the up arrow brings back what the owner typed, newest first, and the down arrow
 walks forward and ends on the draft that was in the field before the first up arrow, so nothing typed is lost. The history
-is what the core keeps (`agent.history.sent`: the typed turns, source `app`, of every private conversation and of every
-room's owner messages, repeats in a row once), across conversations, so a conversation just made still has the last thing
-typed, and it survives a restart. It is read when the first up arrow is pressed, never when a conversation opens, and it is
+is what the core keeps (`agent.history.sent`: the typed turns, source `app`, repeats in a row once), scoped to where the
+field is: a member's composer passes `member_id` and gets what was typed to that member across its conversations, so a
+conversation just made still has the last thing typed to that member; a room's composer and its side thread pass
+`room_id` and get the owner's messages in that room. It survives a restart. It is read when the first up arrow is pressed, never when a conversation opens, and it is
 not a setting. The arrows are the field's own where they would move the caret (the up arrow acts only on the first line of
 the words, the down arrow only on the last, and only while a walk is under way), they belong to a mention or slash menu that
 is open, and they do nothing while an input method composes or with a modifier or a selection. A recalled line is edited and

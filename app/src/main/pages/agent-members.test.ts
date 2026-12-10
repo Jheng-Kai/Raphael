@@ -4,6 +4,7 @@ import type { AgentTurn, AppContext, MainEvent, Member, MembersList, Routine } f
 
 const api = vi.hoisted(() => ({ statusGet: vi.fn(async () => ({ openrouter: { state: "ok" }, spend: { month_usd: 0, limit_usd: 10 } })),
   agentHistoryList: vi.fn(),
+  agentSent: vi.fn(async () => ["typed to this member"]),
   agentHistoryClear: vi.fn(),
   agentHistorySearch: vi.fn(),
   agentAskText: vi.fn(),
@@ -477,6 +478,19 @@ test("member drafts follow the composer owner through switching and page return"
   agent.hide(); agent.show(); await flush();
   expect(input.value).toBe('Member unfinished');
   expect(input.selectionStart).toBe(input.value.length);
+  agent.hide();
+});
+
+test("the up arrow in a member's composer asks only for what was typed to that member", async () => {
+  api.membersList.mockResolvedValue({ ...LIST, members: [...LIST.members, member(5)] });
+  api.agentHistoryList.mockResolvedValue({ turns: [] });
+  const agent = mount(); await flush();
+  await pick(4);
+  const input = agent.el.querySelector<HTMLTextAreaElement>(".composer .cmp-input")!;
+  input.value = ""; input.setSelectionRange(0, 0);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); await flush();
+  expect(api.agentSent).toHaveBeenLastCalledWith({ member_id: 4 });
+  expect(input.value).toBe("typed to this member");
   agent.hide();
 });
 

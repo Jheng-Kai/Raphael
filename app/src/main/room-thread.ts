@@ -68,6 +68,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     await questions.load();
   };
   const composer = createChatComposer({
+    history: () => api.agentSent({ room_id: roomId }),
     placeholder: () => t("rooms.threadReply"),
     send: async (text, files) => {
       if (!text.trim() && !files.length) return;
