@@ -4,8 +4,17 @@ pub fn opens_at_start(args: &[String]) -> bool {
     !args.iter().any(|arg| arg == "--autostart")
 }
 
-pub fn start(app: &AppHandle) {
-    if !opens_at_start(&std::env::args().collect::<Vec<_>>()) {
+pub fn shows_at_start(args: &[String], update_receipt: &str, version: &str) -> bool {
+    opens_at_start(args) || update_receipt == version
+}
+
+pub fn start(app: &AppHandle, update_receipt: &str) {
+    let version = app.package_info().version.to_string();
+    if !shows_at_start(
+        &std::env::args().collect::<Vec<_>>(),
+        update_receipt,
+        &version,
+    ) {
         return;
     }
     let app = app.clone();
@@ -35,6 +44,15 @@ mod tests {
             "--autostart".into()
         ]));
         assert!(!opens_at_start(&["--autostart".into()]));
+    }
+
+    #[test]
+    fn the_start_after_an_installed_update_shows_the_window_even_from_a_hidden_sign_in_start() {
+        let at_sign_in = ["Raphael.exe".to_string(), "--autostart".into()];
+        assert!(shows_at_start(&at_sign_in, "2.26.0", "2.26.0"));
+        assert!(!shows_at_start(&at_sign_in, "", "2.26.0"));
+        assert!(!shows_at_start(&at_sign_in, "2.26.0", "2.25.0"));
+        assert!(shows_at_start(&["Raphael.exe".into()], "", "2.26.0"));
     }
 
     #[test]
