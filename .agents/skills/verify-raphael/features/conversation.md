@@ -126,20 +126,23 @@ frame held with the newest reply's top at that line as standing right.
 A width change of the thread (the details panel dragged, the window resized) keeps the reading place (`keepReadingPlace` in
 `reading-place.ts`). Only the browser's clamp to a shorter thread's end counts as the width change's move; any other move since the place
 was last read is the app's own (an opening at the newest message or the new-messages line, the latest button), and it stays, even when
-its scroll is reported after the width changed (R-FOLLOW-02). On a Mac it then scrolls the view two px up and back, in two frames, once the width has stayed the same for
-150 ms: WebKit could leave part of a thread whose place was set while its width changed unpainted, a hard cut over the background
-that only a scroll cleared, seen with the panel dragged wide over its Computer tab. Two px are a whole device pixel at the smallest
-zoom. The scroll is programmatic, not a wheel, so it never lets go of the bottom; it goes up, which never ends a held place, and down
-only from the very top; a view one to four px short of the bottom is left alone, since any scroll there would hand a held place back
-to following; a scroll of the person's own in that frame is kept. Windows never nudges. The look harness renders in Chromium, so it
-runs the nudge without proving the WebKit repaint; that is checked in the Mac app.
+its scroll is reported after the width changed (R-FOLLOW-02). On a Mac it then repaints the view once the width has stayed the same
+for 150 ms (R-FOLLOW-03): WebKit can leave part of a thread whose place was set while its width changed unpainted, a hard cut over the
+background that only a scroll cleared, seen with the panel dragged wide over its Computer tab. `repaintView` turns the view's scrolling
+off for one frame and back on in the next, which rebuilds its painted layer where it stands; it writes no scroll position, so nothing on
+the screen moves, a held place stays held and a scroll of the person's own in that frame stands. Windows never repaints. The look
+harness renders in Chromium, so it runs the repaint without proving the WebKit one; that is checked in the Mac app.
 
-While an edge of the window is dragged (R-PERF-27) the conversation takes the width it has at every moment: nothing holds a column at an
-old width, so no word is covered by the list or the panel. `followLines` (`reading-place.ts`) is called by `edge-drag.ts` when the edge is
+The thread meets the composer with no edge between them (R-UI-193): `.ra-scroll` fades out over its own bottom padding (`--ra-foot`)
+with a mask, so a message scrolled under the composer's top dissolves instead of being cut by a straight line, and a thread at its end
+shows its last line whole.
+
+While an edge of the window is dragged (R-PERF-27) the conversation takes the width and the place it has at every moment: nothing holds a
+column at an old width or an old place, so no word is covered by the list or the panel, and the bubbles move with the edge. `followLines` (`reading-place.ts`) is called by `edge-drag.ts` when the edge is
 taken: each conversation finds the line its owner reads (`readLine`: the first line whole in view, by its text position, or the bottom for a
 thread at its bottom) and makes one ResizeObserver, told after the page's own, that puts that line back where it stood in the frame of each
 change. A thread read in the middle is told to hold its place (`conversation-hold`); the page's message folds are measured in the same frame
-(`conversation-measure`), so a fold never lags the width by a frame. The column keeps its left edge where it stood in its pane while the edge is held: `followLines` measures its lead once at the press and writes it as `--drag-lead` with `data-dragging` on the conversation's pane, and one rule in `agent.css` gives the column, the composer and the draft that lead and the width `min(column measure, max(pane - lead, 360px))`, so nothing is centred again at each move, the width follows the pane at every pixel and the paragraphs wrap again in place; the line read does not move. While the edge is held each turn keeps the height it had at the press and is not laid out again when out of view (`content-visibility: auto` on `.thread > li` under `data-dragging`; `followLines` writes each `contain-intrinsic-size`), which keeps a frame's own work within 16 ms although the lines wrap again at every pixel; letting go lays the turns out once, with the line read put back. Letting go centres the column by its own rule again, easing the lead over 0.2 s (`data-settling`). Letting go measures once more and gives the page its own anchor back.
+(`conversation-measure`), so a fold never lags the width by a frame. The column, the composer and the draft stay centred in their pane by their own rule while the edge is held (`--col-lead`, on whole pixels), so they move half a pixel for each pixel of the pane's change and wrap again once the pane is narrower than the column's measure; the line read does not move, and letting go moves nothing. While the edge is held (`data-dragging` on the conversation's pane) each turn keeps the height it had at the press and is not laid out again when out of view (`content-visibility: auto` on `.thread > li` under `data-dragging`; `followLines` writes each `contain-intrinsic-size`), which keeps a frame's own work within 16 ms although the lines wrap again at every pixel; letting go lays the turns out once, with the line read put back. Letting go measures once more and gives the page its own anchor back.
 
 ```powershell
 npm run look -- follow-reply-bottom follow-reply-reading follow-reply-near follow-open-pictures chat send-prompt busy-team-follow busy-team-anchor generated-image picture-message picture-message-menu picture-message-reply page-composer-grows member-settings-back-bottom member-settings-back-kept conversation-member-up conversation-member-bottom conversation-room-up conversation-room-bottom owner-question-brought owner-question-pending-page owner-question-pending-room --theme both --width 1120,720,1920x1080
