@@ -2,7 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { followLines, keepReadingPlace, NUDGE_PX, SETTLE_MS, SETTLING_MS } from "./reading-place";
+import { followLines, keepReadingPlace, SETTLE_MS } from "./reading-place";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -256,72 +256,51 @@ function widen(at: ReturnType<typeof scrollerAt>, width = 700): void {
   at.view.width = width; at.notify(); frame(at.frames); at.tops.length = 0;
 }
 
-test("on a Mac, once a width change has settled, the view scrolls up and back in two frames, which WebKit paints afresh", () => {
+test("on a Mac, once a width change has settled, the view is painted afresh in two frames and moves by no pixel", () => {
   vi.useFakeTimers();
-  const at = scrollerAt(3400);
-  keepReadingPlace(at.scroller, ".item", 4, true);
-  for (const width of [760, 700]) { at.view.width = width; at.notify(); }
-  widen(at, 640);
-  vi.advanceTimersByTime(SETTLE_MS - 1);
-  frame(at.frames);
-  expect(at.tops).toEqual([]);
-  vi.advanceTimersByTime(1);
-  frame(at.frames);
-  expect(at.tops).toEqual([3400 - NUDGE_PX]);
-  frame(at.frames);
-  expect(at.tops).toEqual([3400 - NUDGE_PX, 3400]);
-});
-
-test("a view at the very top steps down instead, and a thread with nothing to scroll is left alone", () => {
-  vi.useFakeTimers();
-  const top = scrollerAt(0);
-  keepReadingPlace(top.scroller, ".item", 4, true);
-  widen(top);
-  vi.advanceTimersByTime(SETTLE_MS);
-  frame(top.frames); frame(top.frames);
-  expect(top.tops).toEqual([NUDGE_PX, 0]);
-  const short = scrollerAt(0);
-  short.view.height = 600;
-  keepReadingPlace(short.scroller, ".item", 4, true);
-  widen(short);
-  vi.advanceTimersByTime(SETTLE_MS);
-  frame(short.frames); frame(short.frames);
-  expect(short.tops).toEqual([]);
-});
-
-test("a view a few px short of the bottom, where its reader may have stopped on purpose, is not scrolled", () => {
-  vi.useFakeTimers();
-  for (const gap of [1, 2, 4]) {
-    const at = scrollerAt(3400 - gap);
+  for (const place of [3400, 0, 3398]) {
+    const at = scrollerAt(place);
     keepReadingPlace(at.scroller, ".item", 4, true);
-    widen(at);
-    at.view.top = 3400 - gap;
-    vi.advanceTimersByTime(SETTLE_MS);
-    frame(at.frames); frame(at.frames);
-    expect(at.tops, `${gap}`).toEqual([]);
+    for (const width of [760, 700]) { at.view.width = width; at.notify(); }
+    widen(at, 640);
+    vi.advanceTimersByTime(SETTLE_MS - 1);
+    frame(at.frames);
+    expect(at.scroller.style.overflowY, `${place}`).toBe("");
+    vi.advanceTimersByTime(1);
+    frame(at.frames);
+    expect(at.scroller.style.overflowY, `${place}`).toBe("hidden");
+    frame(at.frames);
+    expect(at.scroller.style.overflowY, `${place}`).toBe("");
+    expect(at.tops, `${place}`).toEqual([]);
   }
 });
 
-test("on Windows a width change never nudges the view", () => {
+test("on Windows a width change never repaints the view", () => {
   vi.useFakeTimers();
   const at = scrollerAt(3400);
   keepReadingPlace(at.scroller, ".item", 4, false);
   widen(at);
   vi.advanceTimersByTime(SETTLE_MS * 4);
-  frame(at.frames); frame(at.frames);
+  expect(at.frames).toEqual([]);
   expect(at.tops).toEqual([]);
 });
 
-test("a scroll of the person's own in the nudge's frame is not taken back", () => {
+test("a scroll of the person's own in the repaint's frame stands, and a keeper let go mid-repaint gives the view its scroll back", () => {
   vi.useFakeTimers();
   const at = scrollerAt(3400);
-  keepReadingPlace(at.scroller, ".item", 4, true);
+  const stop = keepReadingPlace(at.scroller, ".item", 4, true);
   widen(at);
   vi.advanceTimersByTime(SETTLE_MS);
   frame(at.frames);
   at.scroller.scrollTop = 2000;
   frame(at.frames);
   expect(at.scroller.scrollTop).toBe(2000);
+  widen(at, 640);
+  vi.advanceTimersByTime(SETTLE_MS);
+  frame(at.frames);
+  expect(at.scroller.style.overflowY).toBe("hidden");
+  stop();
+  expect(at.scroller.style.overflowY).toBe("");
 });
 
 function paneOf(scroller: HTMLElement): HTMLElement {
@@ -331,7 +310,7 @@ function paneOf(scroller: HTMLElement): HTMLElement {
   return pane;
 }
 
-test("a dragged edge keeps the column's left edge where it stood in its pane, and gives it back at the release with an ease", () => {
+test("a dragged edge holds no place for the column: it stays centred by its own rule at every frame, and letting go moves nothing", () => {
   vi.useFakeTimers();
   vi.stubGlobal("requestAnimationFrame", () => 1);
   const scroller = document.createElement("div");
@@ -343,16 +322,14 @@ test("a dragged edge keeps the column's left edge where it stood in its pane, an
   expect(pane.dataset.dragging).toBeUndefined();
   const letGo = followLines();
   expect(pane.dataset.dragging).toBe("");
-  expect(pane.style.getPropertyValue("--drag-lead")).toBe("143px");
-  at.model.col = 500; at.fire();
-  at.model.col = 517; at.fire();
-  expect(pane.style.getPropertyValue("--drag-lead")).toBe("143px");
+  at.model.col = 500; at.model.colLeft = 90; at.fire();
+  at.model.col = 517; at.model.colLeft = 81; at.fire();
+  expect(pane.getAttribute("style")).toBeNull();
   letGo();
+  vi.runAllTimers();
   expect(pane.dataset.dragging).toBeUndefined();
-  expect(pane.style.getPropertyValue("--drag-lead")).toBe("");
-  expect(pane.dataset.settling).toBe("");
-  vi.advanceTimersByTime(SETTLING_MS);
-  expect(pane.dataset.settling).toBeUndefined();
+  expect(pane.getAttribute("style")).toBeNull();
+  expect(Object.keys(pane.dataset)).toEqual([]);
   expect(at.column.getAttribute("style")).toBeNull();
   pane.remove();
 });
@@ -382,36 +359,21 @@ test("the stylesheet skips the layout of turns out of view only while an edge is
   expect(css.match(/[^{}]*\.thread > li[^{}]*\{[^}]*content-visibility[^}]*\}/g)?.length).toBe(1);
 });
 
-test("a second press before the ease has ended keeps the ease from taking the new drag's lead away", () => {
-  vi.useFakeTimers();
-  vi.stubGlobal("requestAnimationFrame", () => 1);
-  const scroller = document.createElement("div");
-  scroller.className = "ra-scroll";
-  const at = textIn(scroller);
-  const pane = paneOf(scroller);
-  at.model.top = 160; at.model.colLeft = 20;
-  keepReadingPlace(scroller, ".item", 4, false);
-  followLines()();
-  vi.advanceTimersByTime(SETTLING_MS / 2);
-  const letGo = followLines();
-  expect(pane.dataset.settling).toBeUndefined();
-  vi.advanceTimersByTime(SETTLING_MS);
-  expect(pane.dataset.dragging).toBe("");
-  expect(pane.style.getPropertyValue("--drag-lead")).toBe("20px");
-  letGo();
-  pane.remove();
+test("the stylesheet gives the column, the composer and the draft no place of their own while an edge is dragged: they keep their centring rule and ease nowhere", () => {
+  const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const held = css.match(/[^{}]*\[data-dragging\][^{}]*\{[^}]*\}/g) ?? [];
+  expect(held.map(rule => rule.trim())).toEqual(["[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }"]);
+  expect(css).not.toMatch(/--drag-lead|--drag-w|\[data-settling\] > \.ra-stage|data-stepping|--step-r/);
+  expect(css).toMatch(/\.page-agent \.ra-col, \.page-agent \.ra-dock > \.composer, [^{]*\{ margin-inline: var\(--col-lead\) 0; \}/);
 });
 
-test("the stylesheet keeps the column's left edge and takes the pane's width at every pixel while an edge is dragged: no grid, no centring", () => {
+test("the thread fades out over its bottom padding above the composer instead of ending at a hard edge, so a thread at its end shows its last line whole", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const rule = css.match(/\[data-dragging\] > \.ra-stage > \.ra-scroll > \.ra-col,([^{]*)\{([^}]*)\}/);
-  expect(rule, "a rule for the column while an edge is held").not.toBeNull();
-  const selector = rule![1], body = rule![2];
-  expect(selector).toContain("> .ra-dock > :is(.composer, .draft-panel)");
-  expect(body).toContain("width: var(--drag-w)");
-  expect(body).toContain("--drag-w: min(var(--pa-colw), max(calc(100% - var(--drag-lead, 0px)), min(100%, 360px)))");
-  expect(body).toMatch(/margin-inline: min\(var\(--drag-lead, 0px\), max\(0px, calc\(100% - var\(--drag-w\)\)\)\) 0;/);
-  expect(body).not.toMatch(/round\(|auto|\/ 2/);
-  expect(css).not.toMatch(/data-stepping|--step-r/);
-  expect(css).toMatch(/\[data-settling\] > \.ra-stage > \.ra-scroll > \.ra-col,[^{]*\{ transition: margin-inline-start 0\.2s ease-out; \}/);
+  const scroll = css.match(/\n\.ra-scroll \{([^}]*)\}/)![1];
+  expect(scroll).toContain("--ra-foot: var(--sp-4)");
+  expect(scroll).toContain("padding: var(--sp-1) var(--pa-dock-x) var(--ra-foot)");
+  expect(scroll).toContain("mask-image: linear-gradient(to bottom, black calc(100% - var(--ra-foot)), transparent)");
+  const short = css.match(/@media \(max-height: 860px\) \{([\s\S]*?)\n\}/)![1];
+  expect(short).toContain(".ra-scroll { --ra-foot: var(--sp-2); }");
+  expect(short).not.toMatch(/\.ra-scroll \{[^}]*padding/);
 });

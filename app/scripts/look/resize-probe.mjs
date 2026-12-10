@@ -127,7 +127,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
             const out = Math.max(now.left - box.left, box.right - now.right);
             if (out > over) { over = out; who = seen.stageNames[at]; }
           });
-          row.over = over; row.overWho = who; row.hscroll = scroller.scrollWidth - scroller.clientWidth; row.line = lineTop(); row.scrollTop = scroller.scrollTop; row.gap = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop; row.col = column?.getBoundingClientRect().width; row.lead = column ? column.getBoundingClientRect().left - (scroller.getBoundingClientRect().left + scroller.clientLeft + (parseFloat(getComputedStyle(scroller).paddingLeft) || 0)) : null; row.pane = scroller.clientWidth;
+          row.over = over; row.overWho = who; row.hscroll = scroller.scrollWidth - scroller.clientWidth; row.line = lineTop(); row.scrollTop = scroller.scrollTop; row.gap = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop; row.col = column?.getBoundingClientRect().width; row.lead = column ? column.getBoundingClientRect().left - (scroller.getBoundingClientRect().left + scroller.clientLeft + (parseFloat(getComputedStyle(scroller).paddingLeft) || 0)) : null; row.pane = scroller.clientWidth; row.room = scroller.clientWidth - (parseFloat(getComputedStyle(scroller).paddingLeft) || 0) - (parseFloat(getComputedStyle(scroller).paddingRight) || 0);
         }
         for (const entry of watch) {
           const node = document.querySelector(entry.selector);
@@ -313,9 +313,9 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
         hscrollMax: Math.max(0, ...rows.map(row => row.hscroll ?? 0)),
       });
       const held = rows.filter(row => row.pressed && row.col != null);
-      let colSteps = 0, colJump = 0, leadDrift = 0;
+      let colSteps = 0, colJump = 0, leadOff = 0;
       held.forEach((row, at) => {
-        if (row.lead != null) leadDrift = Math.max(leadDrift, Math.abs(row.lead - held[0].lead));
+        if (row.lead != null) leadOff = Math.max(leadOff, Math.abs(row.lead - Math.max(0, Math.floor((row.room - row.col) / 2))));
         if (!at) return;
         const change = Math.abs(row.col - held[at - 1].col);
         if (change < 0.01) return;
@@ -323,7 +323,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
         colJump = Math.max(colJump, change - Math.abs(row.pane - held[at - 1].pane));
       });
       Object.assign(result, {
-        colSteps, colJump: round(colJump, 2), leadDrift: round(leadDrift, 2), colWidths: [...new Set(held.map(row => Math.round(row.col * 10) / 10))].length,
+        colSteps, colJump: round(colJump, 2), leadOff: round(leadOff, 2), colWidths: [...new Set(held.map(row => Math.round(row.col * 10) / 10))].length,
         ...(process.env.LOOK_SERIES ? { anchorSeries: rows.filter(row => row.pressed).map(row => [Math.round((row.line ?? -1) * 10) / 10, Math.round(row.scrollTop * 10) / 10, Math.round(row.nav)]) } : {}),
       });
     }

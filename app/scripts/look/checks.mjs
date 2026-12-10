@@ -4943,9 +4943,9 @@ export function checkRendered(name, context = {}) {
   if (name === "drag-column-edge") {
     const samples = window.__dragSamples ?? [];
     require(samples.length >= 3, `the press was sampled (${samples.length} frames)`);
-    const first = samples[0];
     samples.forEach((now, at) => {
-      require(Math.abs(now.lead - first.lead) <= 1, `the column's left edge stays where it stood in its pane (frame ${at}: ${Math.round(now.lead)} against ${Math.round(first.lead)})`);
+      const centred = Math.max(0, Math.floor((now.room - now.col) / 2));
+      require(Math.abs(now.lead - centred) <= 1, `the column stays centred in its pane while the edge moves (frame ${at}: ${Math.round(now.lead)} against ${centred})`);
       require(Math.abs(now.left) <= 1 && Math.abs(now.right) <= 1, `the composer stands between the column's edges (frame ${at}: ${Math.round(now.left)}, ${Math.round(now.right)})`);
       if (at) require(Math.abs(now.col - samples[at - 1].col) - Math.abs(now.pane - samples[at - 1].pane) <= 2, `the column's width follows the pane at every pixel, it does not jump (frame ${at}: ${Math.round(samples[at - 1].col)} to ${Math.round(now.col)})`);
     });

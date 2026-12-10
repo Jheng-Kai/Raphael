@@ -60,7 +60,7 @@ export default [
       { selector: ".page-agent .thread > li:nth-child(8) .me .message-text", ref: ".page-agent .ra-col", refEdge: "right", lines: true }];
     const detailsWords = [...words, { selector: ".mb-det .mb-det-head", ref: ".mb-det" }];
     const ready = [member(1), wait('.page-agent .thread > li:nth-child(8)')];
-    const probe = step => ({ action: "resize-probe", limits: step.edge ? { recalcElementsPerWrite: 300, framesOver50: 8, wholeSteps: 0, ...(step.anchor ? { overflowMax: 1.5, hscrollMax: 0, anchorDrift: 1, flicker: 2, colJump: 2, leadDrift: 1, workMsP95: 16 } : {}) } : {}, ...step });
+    const probe = step => ({ action: "resize-probe", limits: step.edge ? { recalcElementsPerWrite: 300, framesOver50: 8, wholeSteps: 0, ...(step.anchor ? { overflowMax: 1.5, hscrollMax: 0, anchorDrift: 1, flicker: 2, colJump: 2, leadOff: 1, workMsP95: 16 } : {}) } : {}, ...step });
     const middle = [{ action: "scroll", selector: ".page-agent .thread > li:nth-child(5)", block: "start" }, { action: "wait", selector: ".page-agent .thread > li:nth-child(5)" }];
     return [
       scene("sidebar-resize-smooth", "Dragging the list's edge draws every frame and moves no word under the panes: the conversation takes the width it has at every moment and the line read, here the last one of a conversation at its bottom, stays where it stands", [...ready, wide(probe({ edge: ".side-edge", dx: -100, moves: 100, watch: words, anchor: true, shots: 3 }))], { dragThread: true }),

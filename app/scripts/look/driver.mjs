@@ -970,7 +970,7 @@ export async function perform(page, step, evidenceDirectory) {
           const composer = [...document.querySelectorAll(".page-agent .ra-dock > .composer")].find(node => node.checkVisibility());
           if (column && composer && document.querySelector(".edge-shield")) {
             const box = column.getBoundingClientRect(), dock = composer.getBoundingClientRect(), view = scroller.getBoundingClientRect();
-            samples.push({ lead: box.left - (view.left + scroller.clientLeft + (parseFloat(getComputedStyle(scroller).paddingLeft) || 0)), col: box.width, pane: scroller.clientWidth, left: box.left - dock.left, right: box.right - dock.right });
+            samples.push({ lead: box.left - (view.left + scroller.clientLeft + (parseFloat(getComputedStyle(scroller).paddingLeft) || 0)), col: box.width, pane: scroller.clientWidth, room: scroller.clientWidth - (parseFloat(getComputedStyle(scroller).paddingLeft) || 0) - (parseFloat(getComputedStyle(scroller).paddingRight) || 0), left: box.left - dock.left, right: box.right - dock.right });
           }
           window.__dragLoop = requestAnimationFrame(tick);
         };
