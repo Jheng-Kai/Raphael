@@ -601,7 +601,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     }
     else if(act==="copy-picture"){const id=pictureIdAt(target);if(id)void copyButton(target, () => copyPicture(() => api.core<{mime:string;data:string}>("attachments.get", {id}))).catch(error=>toaster.info(describeError(error)));}
     else if(act==="copy-code")void copyButton(target, target.closest('.message-code')?.querySelector('code')?.textContent??"").catch(error=>toaster.info(describeError(error)));
-    else if(act==="attachment-image"){const src=attachmentMedia.source(target);if(src)openMediaLightbox(target,src);}
+    else if(act==="attachment-image")attachmentMedia.show(target,src=>openMediaLightbox(target,src));
     else if(act==="attachment-open")void api.openAttachment(target.dataset.id??"").catch(()=>toaster.info(t("agent.fileUnavailable")));
     else if(act==="artifact-open")void api.openTeamFile(`task-artifact:${target.dataset.task}:${target.dataset.evidence}`).catch(()=>toaster.info(t("agent.fileUnavailable")));
     else if(act==="team-file-open")void api.openTeamFile(target.dataset.path??"").catch(()=>toaster.info(t("agent.fileUnavailable")));

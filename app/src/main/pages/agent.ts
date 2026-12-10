@@ -2719,8 +2719,7 @@ export function createAgent(app: AppContext, places?: {
         break;
       }
       case "attachment-image": {
-        const src = attachmentMedia.source(act);
-        if (src) openLightbox(act, src);
+        attachmentMedia.show(act, src => openLightbox(act, src));
         break;
       }
       case "attachment-open":
