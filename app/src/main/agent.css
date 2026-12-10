@@ -97,7 +97,7 @@
 .page-agent .ra-find .btn.ra-tool { width: var(--h-ctl); min-height: var(--h-ctl); }
 
 .ra-stage { grid-row: 3; position: relative; display: flex; flex-direction: column; min-height: 0; }
-.ra-scroll { position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; overflow-anchor: none; padding: var(--sp-1) var(--pa-dock-x) var(--sp-4); }
+.ra-scroll { --ra-foot: var(--sp-4); position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; overflow-anchor: none; padding: var(--sp-1) var(--pa-dock-x) var(--ra-foot); mask-image: linear-gradient(to bottom, black calc(100% - var(--ra-foot)), transparent); }
 .ra-scroll.is-opening { visibility: hidden; }
 .thread-window-sentinel { height: 1px; pointer-events: none; }
 .ra-col { max-width: var(--pa-colw); margin: 0 auto; }
@@ -628,7 +628,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 
 @media (max-height: 860px) {
   .page-agent { --pa-gap: var(--sp-5); --pa-gap-in: var(--sp-3); }
-  .ra-scroll { padding: var(--sp-1) var(--pa-dock-x) var(--sp-2); }
+  .ra-scroll { --ra-foot: var(--sp-2); }
   .ra-body { gap: var(--sp-1); }
   .ra-dock { padding-top: var(--sp-1); padding-bottom: var(--sp-3); }
   .media-card { padding: var(--sp-1) var(--sp-2); gap: var(--sp-1); }
@@ -759,19 +759,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .room-thread-dock { padding: var(--sp-3) var(--sp-5); }
 .room-side-thread .chat-message { max-width: 100%; }
 @media (min-width: 1100px) { .au-room-pane.has-side-thread > .ra-stage, .au-room-pane.has-side-thread > .page-head { margin-right: 440px; } }
-[data-dragging] > .ra-stage > .ra-scroll > .ra-col,
-[data-dragging] > .ra-stage > .ra-dock > :is(.composer, .draft-panel),
-[data-dragging] .peer-thread {
-  --drag-w: min(var(--pa-colw), max(calc(100% - var(--drag-lead, 0px)), min(100%, 360px)));
-  width: var(--drag-w);
-  margin-inline: min(var(--drag-lead, 0px), max(0px, calc(100% - var(--drag-w)))) 0;
-}
 [data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }
-@media (prefers-reduced-motion: no-preference) {
-  [data-settling] > .ra-stage > .ra-scroll > .ra-col,
-  [data-settling] > .ra-stage > .ra-dock > :is(.composer, .draft-panel),
-  [data-settling] .peer-thread { transition: margin-inline-start 0.2s ease-out; }
-}
 @supports (margin-left: round(down, 1px, 1px)) {
   .page-agent { --col-lead: max(0px, round(down, calc((100% - var(--pa-colw)) / 2), 1px)); }
   .page-agent .ra-col, .page-agent .ra-dock > .composer, .page-agent .ra-dock > .ask-card, .page-agent .ra-dock > .draft-panel, .page-agent .peer-thread { margin-inline: var(--col-lead) 0; }

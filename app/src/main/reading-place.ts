@@ -1,19 +1,13 @@
 import { IS_MAC } from "../shared/platform";
 
 export const SETTLE_MS = 150;
-export const NUDGE_PX = 2;
 
-export function repaintView(scroller: HTMLElement, slack = 4): () => void {
-  let nudge = requestAnimationFrame(() => {
-    const was = scroller.scrollTop, gap = scroller.scrollHeight - scroller.clientHeight - was;
-    if (gap > 0.5 && gap <= slack) return;
-    const to = was >= NUDGE_PX ? was - NUDGE_PX : gap > NUDGE_PX + slack ? was + NUDGE_PX : null;
-    if (to === null) return;
-    scroller.scrollTop = to;
-    const nudged = scroller.scrollTop;
-    nudge = requestAnimationFrame(() => { if (scroller.scrollTop === nudged) scroller.scrollTop = was; });
+export function repaintView(scroller: HTMLElement): () => void {
+  let frame = requestAnimationFrame(() => {
+    scroller.style.overflowY = "hidden";
+    frame = requestAnimationFrame(() => scroller.style.removeProperty("overflow-y"));
   });
-  return () => cancelAnimationFrame(nudge);
+  return () => { cancelAnimationFrame(frame); scroller.style.removeProperty("overflow-y"); };
 }
 
 export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4, repaint = IS_MAC): () => void {
@@ -33,7 +27,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     }
   };
   let frame = 0, settle = 0, cancelNudge = (): void => {};
-  const paint = (): void => { cancelNudge(); cancelNudge = repaintView(scroller, slack); };
+  const paint = (): void => { cancelNudge(); cancelNudge = repaintView(scroller); };
   let drag: { line: Line | null; want: number; observer: ResizeObserver | null; lines: number } | null = null;
   const moved = (): boolean => {
     const top = scroller.scrollTop;
@@ -81,13 +75,10 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     const pane = column !== scroller ? scroller.closest(".ra-stage")?.parentElement ?? null : null;
     let held: HTMLElement[] = [];
     if (pane) {
-      pane.style.setProperty("--drag-lead", `${Math.max(0, Math.round(column.getBoundingClientRect().left - contentLeft(scroller)))}px`);
       const turns = [...column.querySelectorAll<HTMLElement>(".thread > li")], heights = turns.map(turn => turn.getBoundingClientRect().height);
       turns.forEach((turn, at) => { if (heights[at] > 0) turn.style.setProperty("contain-intrinsic-size", `auto ${Math.round(heights[at])}px`); });
       held = turns;
       pane.dataset.dragging = "";
-      delete pane.dataset.settling;
-      clearTimeout(settling.get(pane));
     }
     if (line) scroller.dispatchEvent(new CustomEvent("conversation-hold"));
     const keep = (): void => {
@@ -111,9 +102,6 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       if (pane) {
         delete pane.dataset.dragging;
         for (const turn of held) turn.style.removeProperty("contain-intrinsic-size");
-        pane.style.removeProperty("--drag-lead");
-        pane.dataset.settling = "";
-        settling.set(pane, window.setTimeout(() => { delete pane.dataset.settling; settling.delete(pane); }, SETTLING_MS));
       }
       own.lines = -1;
       keep();
@@ -131,12 +119,6 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
 interface Keeper { press(): (() => void) | null }
 const keepers = new Set<Keeper>();
 const LINE_SLACK_PX = 0.5;
-export const SETTLING_MS = 200;
-const settling = new WeakMap<HTMLElement, number>();
-
-function contentLeft(scroller: HTMLElement): number {
-  return scroller.getBoundingClientRect().left + scroller.clientLeft + (parseFloat(getComputedStyle(scroller).paddingLeft) || 0);
-}
 
 export interface Line { text: Text; offset: number }
 

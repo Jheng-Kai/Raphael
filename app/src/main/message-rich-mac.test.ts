@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 vi.mock("../shared/platform", async original => ({ ...(await original<typeof import("../shared/platform")>()), IS_MAC: true, PLATFORM: "macos" }));
 const { REPAINT_MAX_MS, richScrollFollows } = await import("./message-rich");
-const { NUDGE_PX, SETTLE_MS } = await import("./reading-place");
+const { SETTLE_MS } = await import("./reading-place");
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); document.body.innerHTML = ""; });
 
@@ -30,15 +30,19 @@ test("a long reply that lands in a following thread is painted afresh on a Mac o
   Object.assign(view, { height: 9000 }); resized();
   expect(view.top).toBe(8400);
   writes.length = 0;
-  vi.advanceTimersByTime(SETTLE_MS); run(); run();
-  expect(writes).toEqual([8400 - NUDGE_PX, 8400]);
-  writes.length = 0;
-  let grown = 0;
+  vi.advanceTimersByTime(SETTLE_MS); run();
+  expect(root.style.overflowY).toBe("hidden");
+  run();
+  expect(root.style.overflowY).toBe("");
+  expect(writes).toEqual([]);
+  let grown = 0, repaints = 0;
   for (let elapsed = 0; elapsed < REPAINT_MAX_MS; elapsed += 100) {
     Object.assign(view, { height: view.height + 200 }); resized(); grown++;
-    vi.advanceTimersByTime(100); run(); run();
+    vi.advanceTimersByTime(100); run();
+    if (root.style.overflowY === "hidden") repaints++;
+    run();
   }
-  const nudges = writes.filter((top, index) => index > 0 && top === writes[index - 1]! - NUDGE_PX);
   expect(grown).toBe(REPAINT_MAX_MS / 100);
-  expect(nudges.length).toBeGreaterThan(0);
+  expect(repaints).toBeGreaterThan(0);
+  expect(writes.every((top, index) => !index || top >= writes[index - 1]!)).toBe(true);
 });
