@@ -636,8 +636,8 @@ npm run look -- member-delete --theme both --width 1120,720,1920x1080
 While recording, the composer's one button shows the send glyph (not Stop, see
 [Conversation](conversation.md#the-composers-one-button-send-while-speaking-stop-once-sent)); clicking it releases recording through the
 native question-key path, transcribes and sends. It never calls cancelSession.
-Only Escape uses the two-press cancellation gesture. The recording flyer/is-voice
-state survives task redraws; pending/member/background tasks still use Stop.
+Only Escape uses the two-press cancellation gesture. The recording state survives
+task redraws; pending/member/background tasks still use Stop.
 Pointer regression tests cover Raphael and another member in agent-members.test.ts.
 Native voice-conversation proves local WAV transcription and persisted turns with
 a fake brain; it does not prove a physical microphone or live-provider behavior.

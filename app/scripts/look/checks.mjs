@@ -4221,23 +4221,6 @@ export function checkRendered(name, context = {}) {
     require(tpl&&tpl.querySelector('[data-act="template-view"]')&&tpl.querySelector('.pri[data-act="template-save"]')&&tpl.textContent.includes('Gmail'),"the template card says what it brings and offers Save file as primary and View contents");
     return {check:name};
   }
-  if(name==='voice-flyer-emblem'){
-    const flyer=document.querySelector('.ra-flyer'),canvas=flyer?.querySelector('canvas.ra-flyer-emblem');
-    require(visible(flyer)&&canvas&&!flyer.querySelector('img'),"the voice flyer draws the emblem live on a canvas, not a picture of it");
-    const a=flyer.getBoundingClientRect(),b=canvas.getBoundingClientRect();
-    require(Math.abs((a.left+a.right)/2-(b.left+b.right)/2)<=1&&Math.abs((a.top+a.bottom)/2-(b.top+b.bottom)/2)<=1,"the emblem is centred in the flyer");
-    const ratio=devicePixelRatio,device=v=>Math.round(v*ratio*100)/100,off=v=>Math.abs(v*ratio-Math.round(v*ratio));
-    require(off(b.left)<0.02&&off(b.top)<0.02&&Math.abs(b.width*ratio-canvas.width)<0.02,`the emblem's canvas lies on whole screen pixels at its own size, so its letters are never resampled (at ${device(b.left)}, ${device(b.top)}, ${device(b.width)} device px for a ${canvas.width} px bitmap)`);
-    return {check:name,canvas:Math.round(b.width),at:[device(b.left),device(b.top)]};
-  }
-  if(name==='voice-flyer-above-composer'){
-    const flyer=document.querySelector('.ra-flyer'),composer=document.querySelector('.ra-dock .composer'),stage=flyer?.closest('.ra-stage');
-    require(visible(flyer)&&visible(composer)&&stage,'the flyer and the docked composer are shown');
-    const a=flyer.getBoundingClientRect(),b=composer.getBoundingClientRect(),s=stage.getBoundingClientRect();
-    require(a.bottom<=b.top+1&&b.top-a.bottom<=24,`the flyer stands just above the composer (${Math.round(b.top-a.bottom)}px)`);
-    require(Math.abs((a.left+a.right)/2-(s.left+s.right)/2)<=2,'centred across the stage');
-    return {check:name};
-  }
   if (name === "messaging-paired-aligned") {
     const card = document.querySelector('.member-msg section[data-msg-kind="telegram"]');
     const rows = [...(card?.querySelectorAll(":scope > .slist > .row") ?? [])];
@@ -4896,34 +4879,6 @@ export function checkRendered(name, context = {}) {
     }
     return { check: name, rows, widestWords: words };
   })();
-  if (name === "emblem-sharp") {
-    const ratio = devicePixelRatio, faces = [...document.querySelectorAll('.composer .cmp-voice .av > img')].filter(visible);
-    require(faces.length > 0, "the composer shows its idle emblem");
-    const whole = value => Math.abs(value - Math.round(value)) < 0.02;
-    const measured = faces.map(img => {
-      const rect = img.getBoundingClientRect(), w = rect.width * ratio, h = rect.height * ratio;
-      const resampling = [];
-      for (let element = img; element && element !== document.documentElement; element = element.parentElement) {
-        const style = getComputedStyle(element), at = element.className || element.tagName;
-        const move = /^matrix\(1, 0, 0, 1, ([-\d.e]+), ([-\d.e]+)\)$/.exec(style.transform);
-        if (style.transform !== 'none' && !(move && whole(Number(move[1]) * ratio) && whole(Number(move[2]) * ratio))) resampling.push(`${at}: transform ${style.transform}`);
-        if (style.translate !== 'none' && !style.translate.split(' ').every(part => whole(parseFloat(part) * ratio))) resampling.push(`${at}: translate ${style.translate}`);
-        if (style.scale !== 'none' || style.rotate !== 'none') resampling.push(`${at}: scale ${style.scale} rotate ${style.rotate}`);
-        if (style.filter !== 'none') resampling.push(`${at}: filter ${style.filter}`);
-        if (style.backdropFilter && style.backdropFilter !== 'none') resampling.push(`${at}: backdrop-filter ${style.backdropFilter}`);
-      }
-      return { ratio, source: img.currentSrc.startsWith('data:') ? 'drawn' : img.currentSrc.replace(/^.*\/brand\//, 'brand/'), bitmap: [img.naturalWidth, img.naturalHeight],
-        box: [rect.width, rect.height], device: [rect.left * ratio, rect.top * ratio, w, h].map(value => Math.round(value * 1000) / 1000), rendering: getComputedStyle(img).imageRendering, resampling };
-    });
-    for (const face of measured) {
-      const [, , w, h] = face.device;
-      require(face.source === 'drawn', `the emblem is drawn, not a stand-in picture: ${JSON.stringify(face)}`);
-      require(face.bitmap[0] === Math.round(w) && face.bitmap[1] === Math.round(h) && whole(w) && whole(h), `the emblem's bitmap is its box times the pixel ratio: ${JSON.stringify(face)}`);
-      require(face.bitmap.every(side => side % 2 === 0), `the emblem's centre is a corner of the pixel grid, not the middle of a pixel: ${JSON.stringify(face)}`);
-      require(face.resampling.length === 0, `nothing scales, turns, filters or moves the emblem by a fraction of a pixel: ${JSON.stringify(face)}`);
-    }
-    return { check: name, faces: measured };
-  }
   if (name === "panel-width" || name === "panel-closed") {
     const page = document.querySelector('.page-agent'), panel = page.querySelector('.mb-det');
     if (name === "panel-closed") {
@@ -7530,9 +7485,9 @@ export function checkRendered(name, context = {}) {
     if (name === "composer-stop-slot") {
       require(["ack", "running", "waiting"].includes(form.dataset.taskState), "this thread has a cancellable reply");
       require(button.getAttribute("aria-label") === "停止" && visible(button.querySelector('svg')) && !button.querySelector('.av'), "Stop is drawn, never an emblem with a Stop label");
-      require(!visible(form.querySelector('.cmp-send')) && !button.classList.contains('vm-away'), "Stop alone occupies the slot and voice animation cannot hide it");
+      require(!visible(form.querySelector('.cmp-send')), "Stop alone occupies the slot");
     } else {
-      require(form.dataset.taskState === "idle" && visible(button.querySelector('.av')), "the stopped reply releases the slot");
+      require(form.dataset.taskState === "idle" && visible(button.querySelector('svg.i')), "the stopped reply releases the slot");
       const calls = window.__look.calls;
       require(!calls.some(call => call.command === "window_hotkey" && ["agent_down", "agent_up"].includes(call.kind)), "Stop starts no voice recording");
       if (name === "composer-stop-pending-result") {
@@ -8464,7 +8419,7 @@ export function checkRendered(name, context = {}) {
     const form = [...document.querySelectorAll('.composer')].find(visible), button = form.querySelector('.cmp-voice'), send = form.querySelector('.cmp-send');
     const box = button.getBoundingClientRect(), rect = { x: box.x, y: box.y, width: box.width, height: box.height };
     if (name === "composer-voice-idle") {
-      require(form.dataset.taskState === "idle" && visible(button.querySelector('.av')), "at rest the button is the voice emblem");
+      require(form.dataset.taskState === "idle" && visible(button.querySelector('svg.i')), "at rest the button is the microphone");
       window.__voiceRect = rect;
       return { check: name, rect };
     }
@@ -9251,50 +9206,6 @@ export function checkRendered(name, context = {}) {
     const open = pane.querySelector(".mb-head .pgv-pill") ?? (pane.classList.contains("au-room-pane") ? pane.querySelector(".mb-head .au-room-heading") : null);
     require(open && visible(open), "the header still names the page or the room");
     return { check: name, samples: watch.samples };
-  }
-  if (name === "voice-over-page-listening" || name === "voice-over-page-hearing" || name === "voice-over-page-gone") {
-    const pane = [...document.querySelectorAll(".page-agent .mb-chat")].find(visible), stage = pane.querySelector(":scope > .ra-stage");
-    const view = stage.querySelector(":scope > .pgv"), dock = stage.querySelector(":scope > .ra-dock"), composer = dock.querySelector(".composer"), flyer = stage.querySelector(":scope > .ra-flyer");
-    require(stage.classList.contains("is-page") && visible(view), "a page stands in the thread's place");
-    const frame = view.querySelector("iframe"), frameBox = view.querySelector(".pgv-frame-box");
-    require(visible(frame), "the page's own frame is drawn");
-    if (name === "voice-over-page-gone") {
-      require(!flyer && !stage.classList.contains("is-voice") && !composer.querySelector(".vm-away"), "when it ends the flyer is gone and the button is its own again");
-      require(composer.dataset.taskState === "idle", `the composer is at rest: ${composer.dataset.taskState}`);
-      return { check: name };
-    }
-    if (name === "voice-over-page-hearing") {
-      require(!flyer && !stage.classList.contains("is-voice") && !composer.querySelector(".vm-away"), "once the recording ends the flyer is back in the composer");
-      require(composer.dataset.taskState === "ack", `the words are on their way: ${composer.dataset.taskState}`);
-      return { check: name };
-    }
-    require(visible(flyer), "the flyer is drawn in front of the page");
-    const canvas = flyer.querySelector("canvas.ra-flyer-emblem");
-    require(canvas && visible(canvas) && !flyer.querySelector("img"), "it is the live emblem, the one the voice mode always draws");
-    const box = flyer.getBoundingClientRect(), page = frameBox.getBoundingClientRect(), field = composer.getBoundingClientRect(), main = stage.getBoundingClientRect();
-    require(Math.round(box.width) === 132 && Math.round(box.height) === 132, `at its own size: ${box.width} x ${box.height}`);
-    require(box.left >= main.left - 1 && box.right <= main.right + 1 && box.top >= page.top - 1, "inside the stage and over the page");
-    require(box.bottom <= field.top + 1, `it does not cover the composer: ${Math.round(box.bottom)} against ${Math.round(field.top)}`);
-    require(Math.abs((box.left + box.right) / 2 - (main.left + main.right) / 2) <= 2, "in the middle of the stage");
-    const was = flyer.style.pointerEvents;
-    flyer.style.pointerEvents = "auto";
-    const cx = (box.left + box.right) / 2, cy = (box.top + box.bottom) / 2, reach = 44;
-    const hits = [[0, 0], [reach, 0], [-reach, 0], [0, reach], [0, -reach]].map(([dx, dy]) => document.elementFromPoint(cx + dx, cy + dy));
-    flyer.style.pointerEvents = was;
-    require(hits.every(hit => hit && (hit === flyer || flyer.contains(hit))), `the top layer at its centre and ring is the flyer: ${hits.map(hit => hit?.className || hit?.tagName)}`);
-    require(getComputedStyle(flyer).pointerEvents === "none", "it takes no pointer over the page");
-    require(document.elementFromPoint(cx, cy) !== flyer && !flyer.contains(document.elementFromPoint(cx, cy)), "a pointer over it reaches what is under it");
-    const scroll = stage.querySelector(":scope > .ra-scroll");
-    require(getComputedStyle(scroll).visibility === "hidden", "the thread, and the hearing line in it, is hidden under the page: this is the only sign");
-    if (name === "voice-over-page-listening") {
-      require(composer.dataset.taskState === "recording", `the composer is recording: ${composer.dataset.taskState}`);
-      return { check: name, flyer: [Math.round(box.left), Math.round(box.top)] };
-    }
-    require(composer.dataset.taskState === "ack", `the words are being heard: ${composer.dataset.taskState}`);
-    const line = scroll.querySelector('[data-key="hearing"]');
-    require(line && getComputedStyle(line).visibility === "hidden", "the thread's own hearing line is there and cannot be seen");
-    require(!composer.querySelector(".vm-away"), "the button is the slot's again, with the hand to stop");
-    return { check: name, flyer: [Math.round(box.left), Math.round(box.top)] };
   }
   if (name === "page-inplace-working" || name === "page-inplace-answered") {
     const pane = [...document.querySelectorAll(".page-agent .mb-chat")].find(visible), stage = pane.querySelector(":scope > .ra-stage");
@@ -12478,8 +12389,8 @@ export function checkRendered(name, context = {}) {
     const hasDraft = !!form.querySelector(".cmp-input").value.trim();
     const shown = hasDraft ? send : voice, gone = hasDraft ? voice : send, a = shown.getBoundingClientRect();
     require(a.width === 32 && a.height === 32, "the one right-hand control is 32px");
-    require(gone.getBoundingClientRect().width === 0, "send and the emblem share one slot: only one shows");
-    require(!!voice.querySelector('img[src*="app-emblem"], .av') && !voice.querySelector('.av-custom'), "the voice button is the gold emblem, never a picture");
+    require(gone.getBoundingClientRect().width === 0, "send and the microphone share one slot: only one shows");
+    require(!!voice.querySelector('svg.i') && !voice.querySelector('.av'), "the voice button is the microphone icon, never a picture");
     require(getComputedStyle(shown).backgroundColor === "rgba(0, 0, 0, 0)", "the slot is a bare icon with no background");
     require(send.disabled === !hasDraft, "send state follows draft text");
     return { check: name, shown: a.width, hasDraft, color: getComputedStyle(send).color };

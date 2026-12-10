@@ -666,50 +666,6 @@ export async function perform(page, step, evidenceDirectory) {
       return await slimeSharp(page, undefined, evidenceDirectory && `${evidenceDirectory}/sharp-${revision ?? "current"}-${await page.evaluate(() => document.documentElement.dataset.theme)}-${page.viewport().width}`, revision);
     }
     case "slime-pointer": return await slimePointer(page, step.selector);
-    case "emblem-picture": {
-      const MARGIN = 2;
-      const place = await page.evaluate(margin => {
-        const img = [...document.querySelectorAll('.composer .cmp-voice .av > img')].find(element => element.checkVisibility()), rect = img.getBoundingClientRect(), ratio = devicePixelRatio;
-        const covered = !img.closest('.cmp-voice').contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
-        return { covered, device: [rect.left * ratio, rect.top * ratio], from: [Math.round(rect.left * ratio) - margin, Math.round(rect.top * ratio) - margin], ground: getComputedStyle(img.closest('.composer')).backgroundColor };
-      }, MARGIN);
-      if (place.covered) return { check: "emblem-picture", covered: true };
-      const shot = Buffer.from(await page.screenshot({ type: "png", captureBeyondViewport: false })).toString("base64");
-      const comparison = await page.evaluate(async (shot, ground, margin, from) => {
-        const img = [...document.querySelectorAll('.composer .cmp-voice .av > img')].find(element => element.checkVisibility());
-        const read = async source => { const image = new Image(); image.src = source; await image.decode(); return image; };
-        const [screen, bitmap] = await Promise.all([read(`data:image/png;base64,${shot}`), read(img.currentSrc)]);
-        const pixels = (draw, width, height) => { const canvas = new OffscreenCanvas(width, height), context = canvas.getContext("2d", { willReadFrequently: true }); draw(context); return context.getImageData(0, 0, width, height).data; };
-        const width = bitmap.naturalWidth, height = bitmap.naturalHeight, outer = width + 2 * margin;
-        const seen = pixels(context => context.drawImage(screen, -from[0], -from[1]), outer, height + 2 * margin);
-        const own = pixels(context => { context.fillStyle = ground; context.fillRect(0, 0, width, height); context.drawImage(bitmap, 0, 0); }, width, height);
-        let best = null;
-        for (let dy = 0; dy <= 2 * margin; dy++) for (let dx = 0; dx <= 2 * margin; dx++) {
-          let worst = 0, off = 0, total = 0;
-          for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-            const i = (y * width + x) * 4, j = ((y + dy) * outer + x + dx) * 4;
-            const gap = Math.max(Math.abs(seen[j] - own[i]), Math.abs(seen[j + 1] - own[i + 1]), Math.abs(seen[j + 2] - own[i + 2]));
-            worst = Math.max(worst, gap); total += gap; if (gap > 16) off++;
-          }
-          if (!best || total < best.total) best = { offset: [dx - margin, dy - margin], worst, total, off };
-        }
-        return { bitmap: [width, height], offset: best.offset, worst: best.worst, mean: Math.round(best.total / (width * height) * 100) / 100, off: best.off };
-      }, shot, place.ground, MARGIN, place.from);
-      const { width } = page.viewport(), { theme, ratio } = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, ratio: devicePixelRatio }));
-      const file = `emblem-${theme}-${width}-x${ratio}.png`;
-      if (evidenceDirectory) {
-        const crop = await page.evaluate(async (shot, offset, margin, size, from) => {
-          const image = new Image(); image.src = `data:image/png;base64,${shot}`; await image.decode();
-          const canvas = document.createElement("canvas"); canvas.width = size[0]; canvas.height = size[1];
-          canvas.getContext("2d").drawImage(image, -(from[0] + offset[0] + margin), -(from[1] + offset[1] + margin));
-          return canvas.toDataURL("image/png").split(",")[1];
-        }, shot, comparison.offset, MARGIN, comparison.bitmap, place.from);
-        await writeFile(`${evidenceDirectory}/${file}`, Buffer.from(crop, "base64"));
-      }
-      const result = { check: "emblem-picture", file, ratio, device: place.device.map(value => Math.round(value * 1000) / 1000), ...comparison };
-      if (comparison.mean > 1 || comparison.off > comparison.bitmap[0] * comparison.bitmap[1] / 100) throw Object.assign(new Error(`The emblem on the screen is not its own bitmap: something resampled it (R-UI-161): ${JSON.stringify(result)}`), { assertion: result });
-      return result;
-    }
     case "idle-cost": return await idleCost(page, step.seconds, step.revision);
     case "motion-cost": return await motionCost(page,step.revision);
     case "motion-details": return await motionDetails(page);

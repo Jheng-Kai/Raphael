@@ -1,6 +1,5 @@
 .ra-stage.is-page { --pgv-under: calc(var(--pgv-dock, 0px) + var(--sp-1) + var(--pgv-say, 0px) + var(--sp-2)); display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
-.ra-stage.is-page > :not(.ra-scroll, .pgv, .ra-dock, .ra-flyer) { display: none; }
-.ra-stage.is-page > .ra-flyer { pointer-events: none; cursor: default; }
+.ra-stage.is-page > :not(.ra-scroll, .pgv, .ra-dock) { display: none; }
 .ra-stage.is-page > .ra-scroll { grid-area: 1 / 1; visibility: hidden; }
 .ra-stage.is-page > .ra-scroll .live-presence { display: none; }
 .ra-stage.is-page > .pgv { grid-area: 1 / 1 / 3 / 2; }

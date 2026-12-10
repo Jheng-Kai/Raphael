@@ -1533,7 +1533,7 @@ describe("a member's thread", () => {
     vi.useFakeTimers();
     const agent = mount(); await flush(); await pick(3);
     const button = $(".cmp-voice");
-    const emblem = button.innerHTML;
+    const mic = button.innerHTML;
     button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(api.agentVoice).toHaveBeenLastCalledWith("down", 3);
     send({ type: "Dictation", phase: "listening", agent: true, member_id: 3 });
@@ -1543,7 +1543,7 @@ describe("a member's thread", () => {
     send({ type: "Dictation", phase: "processing", agent: true, member_id: 3 });
     expect(document.querySelector('[data-key="hearing"]')).toBeNull();
     await pick(0);
-    expect($(".cmp-voice").innerHTML).toBe(emblem);
+    expect($(".cmp-voice").innerHTML).toBe(mic);
     expect(document.querySelector('[data-key="hearing"]')).toBeNull();
     await pick(3);
     expect(document.querySelector('[data-key="hearing"]')).not.toBeNull();
@@ -1570,7 +1570,7 @@ describe("a member's thread", () => {
     const click=()=>{button.dispatchEvent(new MouseEvent("pointerdown",{button:0,bubbles:true}));button.dispatchEvent(new MouseEvent("pointerup",{button:0,bubbles:true}));};
     click();
     send({type:"Dictation",phase:"listening",agent:true,member_id:id});
-    expect(document.querySelector('.is-voice')).not.toBeNull();
+    expect($(".composer").dataset.taskState).toBe("recording");
     api.agentVoice.mockClear();
     click();
     await flush();
@@ -1596,8 +1596,7 @@ describe("a member's thread", () => {
     const agent=mount(mode);await flush();await pick(3);
     const button=$(".cmp-voice");
     send({type:"Dictation",phase:"listening",agent:true,member_id:3});
-    expect(button.classList.contains("vm-away")).toBe(false);
-    expect(button.getAttribute("aria-label")).toBe("送出");expect(button.querySelector(".cmp-plane")).not.toBeNull();expect(button.querySelector(".av")).toBeNull();expect($(".composer").dataset.taskState).toBe("recording");
+    expect(button.getAttribute("aria-label")).toBe("送出");expect(button.querySelector(".cmp-plane")).not.toBeNull();expect(button.querySelector("svg.i")).toBeNull();expect($(".composer").dataset.taskState).toBe("recording");
     expect(button.tagName).toBe("BUTTON");expect((button as HTMLButtonElement).disabled).toBe(false);
     send({type:"Hotkey",kind:"cancel_key"});
     expect(button.dataset.cancelArmed).toBeUndefined();

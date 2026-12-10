@@ -392,7 +392,7 @@ export async function drive(name, context) {
     const conversation = await newConversation(context);
     const before = new Set((await snapshot()).agent_turns.map(row => row.id));
     await click(page, ".composer .cmp-voice");
-    await page.waitForSelector(".is-voice", { timeout: 15000 });
+    await page.waitForSelector('.composer[data-task-state="recording"]', { timeout: 15000 });
     await pause(context.audioMs + 700);
     await click(page, ".composer .cmp-voice");
     await page.waitForSelector('[data-key="hearing"] .shimmer', { timeout: 15000 });
@@ -1824,7 +1824,7 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     result.expectedConversation = conversation;
     await capture("voice-destination");
     await click(page, ".composer .cmp-voice");
-    await page.waitForSelector(".is-voice", { timeout: 15000 });
+    await page.waitForSelector('.composer[data-task-state="recording"]', { timeout: 15000 });
     await capture("voice-listening");
     await pause(context.audioMs + 700);
     await click(page, ".composer .cmp-voice");
@@ -1843,9 +1843,9 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await page.waitForFunction(ids => ids.some(id => document.querySelector(`.tn[data-id="${id}"]`)), {}, spoken.map(row => row.id));
     const beforeCancel = (await snapshot()).agent_turns.length;
     await click(page,".composer .cmp-voice");
-    await page.waitForSelector(".is-voice",{timeout:15000});
+    await page.waitForSelector('.composer[data-task-state="recording"]',{timeout:15000});
     await page.keyboard.press("Escape");
-    await page.waitForFunction(() => !document.querySelector(".is-voice"),{timeout:15000});
+    await page.waitForFunction(() => !document.querySelector('.composer[data-task-state="recording"]'),{timeout:15000});
     await pause(700);
     result.recordingEscape = await snapshot();
     if (result.recordingEscape.agent_turns.length !== beforeCancel) throw new Error("One Escape created a voice answer instead of cancelling capture");
