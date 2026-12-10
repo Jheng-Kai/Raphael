@@ -6651,7 +6651,7 @@ export function checkRendered(name, context = {}) {
     require(form && input && !input.value, "the composer is empty");
     if (name === "composer-line-calm") {
       require(document.activeElement === input, "the caret is in the composer");
-      require(!form.hasAttribute('data-engaged') && line === tone('--edge'), `a focus the app gave lights nothing, the line is the quiet edge: ${line} (${tone('--edge')})`);
+      require(!form.hasAttribute('data-engaged') && line === tone('--line-lit'), `a focus the app gave lights nothing, the line is the resting hairline: ${line} (${tone('--line-lit')})`);
     } else {
       require(form.hasAttribute('data-engaged') && line === tone('--line-focus'), `pressed into, the composer's line is the bright one: ${line}`);
     }

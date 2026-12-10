@@ -110,7 +110,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
       }
     }
     const floatingLatest =element.matches(".page-agent .ra-stage > button.conversation-latest, .peer-chat > button.conversation-latest");
-    const sidebarAction = element.matches(".side .btn.icon, .page-agent .mb-det-head .btn.icon, .page-agent .mb-head :is(.ra-tools, .mb-head-l, .room-picker) .btn.icon, :is(.mb-dlg-head, .cs-dlg-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock) .btn.icon, .btn.icon.close-button, .ob-foot .ob-pair > .btn.icon, .ms-cover > .btn.icon.ms-cover-btn, .ms-bar > .btn.icon.ms-back");
+    const sidebarAction = element.matches(".side .btn.icon, .page-agent .mb-det-head .btn.icon, .page-agent .mb-head :is(.ra-tools, .mb-head-l, .room-picker) .btn.icon, :is(.mb-dlg-head, .cs-dlg-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock) .btn.icon, .btn.icon.close-button, .ob-foot .ob-pair > .btn.icon, .ms-cover > .btn.icon.ms-cover-btn, .ms-bar > .btn.icon.ms-back, .composer .cmp-pair .btn.cmp-send, .composer[data-task-state]:not([data-task-state='idle']) .cmp-pair .cmp-voice");
     const violation = (rule, reason) => productRules.push({ ...description, rule, reason });
     if (element.matches('button') && !/auto|scroll|hidden|clip/.test(style.overflowY) && element.parentElement && /auto|scroll/.test(win.getComputedStyle(element.parentElement).overflowY)) {
       const parts = [...element.children].filter(child => visible(child) && !['absolute', 'fixed'].includes(win.getComputedStyle(child).position)).map(child => child.getBoundingClientRect());

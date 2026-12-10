@@ -639,7 +639,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .lang-btn.btn:hover:not(:disabled), .lang-btn.btn[aria-expanded="true"] { background: var(--hover); color: var(--text); }
 .lang-btn .i { width: 16px; height: 16px; }
 .lang-menu { min-width: 220px; max-height: min(420px, 70vh); overflow-y: auto; }
-.lang-search { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-1) var(--sp-1) var(--sp-2); padding: 0 var(--sp-2); height: var(--h-ctl-sm); border-radius: var(--r-sm); background: var(--surface-2); color: var(--text-3); }
+.lang-search { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-1) var(--sp-1) var(--sp-2); padding: 0 var(--sp-2); height: var(--h-ctl-sm); border-radius: var(--r-sm); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--key-edge); color: var(--text-3); }
 .lang-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: var(--fs-sm); color: var(--text); }
 .lang-search .i { width: 16px; height: 16px; }
 :where(:root[data-keys]) .lang-search:focus-within { box-shadow: inset 0 0 0 2px var(--focus); }
@@ -690,7 +690,7 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
 .ob-composio > .ob-tile { min-height: 68px; }
 .ob-composio > .ob-alert { margin-top: var(--sp-2); }
 .ob-find { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; margin-bottom: var(--sp-4); }
-.ob-find .field { width: min(100%, 340px); height: 40px; padding: 0 var(--sp-4); gap: var(--sp-2); border-color: transparent; border-radius: 999px; background: var(--hover); font-size: var(--fs-md); }
+.ob-find .field { width: min(100%, 340px); height: 40px; padding: 0 var(--sp-4); gap: var(--sp-2); border-color: var(--key-edge); border-radius: 999px; background: var(--hover); font-size: var(--fs-md); }
 .ob-find .field input { font-size: var(--fs-md); }
 :root[data-keys] .ob-find .field:focus-within { border-color: var(--btn-edge); }
 .ob-alert { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); font-size: var(--fs-sm); }
@@ -790,7 +790,7 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
 :is(.btn.icon, .cmp-attach, .cmp-voice, .mp-star, .chip-x):active:not(:disabled) { background: transparent; color: color-mix(in srgb, var(--text) 85%, transparent); }
 :is([data-member-more], [data-group-more], [data-conversation-more], [data-room-more], [data-room-menu], [data-panel-task-menu], [data-det="routine-menu"], [data-dlg="routine-menu"], [data-res="skill-menu"], [data-res="command-menu"], [data-act="key-menu"], [data-vault="menu"], [data-act="word-menu"], [data-act="history-menu"], [data-act="computer-menu"], [data-au="event-more"], [data-msg="user-menu"], [data-act="more-message"])[data-overflow]:not(.modal-scrim [data-overflow]) { display: none; }
 :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon, .page-agent .cmp-bar .btn.cmp-attach { flex: none; width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; border-color: transparent; border-radius: var(--r-pill); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--edge-rim); color: var(--icon-ink); }
-.page-agent .cmp-bar .btn.cmp-attach { width: 32px; min-width: 32px; height: 32px; min-height: 32px; box-shadow: none; }
+.page-agent .cmp-bar .btn.cmp-attach { width: 32px; min-width: 32px; height: 32px; min-height: 32px; background: var(--float-ctl); box-shadow: inset 0 0 0 1px var(--key-edge); }
 :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon:is(:hover, [aria-expanded="true"]):not(:disabled), .page-agent .cmp-bar .btn.cmp-attach:is(:hover, [aria-expanded="true"]):not(:disabled) { border-color: transparent; background: var(--surface-2-wash); color: var(--icon-ink); }
 :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon:active:not(:disabled), .page-agent .cmp-bar .btn.cmp-attach:active:not(:disabled) { background: var(--pressed); color: var(--text); }
 :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon .i, .page-agent .cmp-bar .btn.cmp-attach .i { width: 18px; height: 18px; }

@@ -16,6 +16,7 @@ export function mountConversationScroll(scroller: HTMLElement): void {
   const stage = scroller.parentElement!;
   stage.insertAdjacentHTML("beforeend", iconButton("arrowDown", t("chat.latest"), ' hidden', "conversation-latest"));
   const button = stage.lastElementChild as HTMLButtonElement;
+  const dock = stage.querySelector<HTMLElement>(":scope > .ra-dock");
   scroller.tabIndex = 0;
   let nearBottom = true;
   const observed = typeof IntersectionObserver === 'function';
@@ -25,12 +26,14 @@ export function mountConversationScroll(scroller: HTMLElement): void {
     if (announce) scroller.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: nearBottom && !Number(scroller.dataset.windowLater) }));
   };
   const position = (): void => {
-    button.style.bottom = `${Math.max(12, stage.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom + 12)}px`;
+    const under = dock?.offsetHeight ?? 0;
+    stage.style.setProperty("--ra-dock", `${under}px`);
+    button.style.bottom = `${Math.max(12, stage.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom + under + 12)}px`;
   };
   if (observed) {
     const end = document.createElement('span');
     end.className = 'conversation-end'; end.setAttribute('aria-hidden', 'true');
-    end.style.cssText = 'display:block;height:1px;pointer-events:none';
+    end.style.cssText = 'display:block;height:1px;pointer-events:none;position:relative;top:var(--ra-dock,0px)';
     scroller.append(end);
     new IntersectionObserver(entries => {
       nearBottom = entries[0]?.isIntersecting ?? true; sync();
@@ -51,6 +54,7 @@ export function mountConversationScroll(scroller: HTMLElement): void {
   if (typeof ResizeObserver === "function") {
     const resize = new ResizeObserver(position);
     resize.observe(scroller); resize.observe(stage);
+    if (dock) resize.observe(dock);
   }
   position();
   onLocaleChange(() => { button.setAttribute("aria-label", t("chat.latest")); button.title = t("chat.latest"); });

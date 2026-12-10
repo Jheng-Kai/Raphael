@@ -133,9 +133,12 @@ off for one frame and back on in the next, which rebuilds its painted layer wher
 the screen moves, a held place stays held and a scroll of the person's own in that frame stands. Windows never repaints. The look
 harness renders in Chromium, so it runs the repaint without proving the WebKit one; that is checked in the Mac app.
 
-The thread meets the composer with no band between them (R-UI-193): `.ra-dock` has no top padding, so a message scrolled down runs
-to the composer's top edge, and nothing fades the bottom of `.ra-scroll`. A thread at its end rests its last line `--ra-foot` above
-the composer, the scroll area's own bottom padding.
+The composer floats over the thread (R-UI-193): `.ra-dock` lies `--pa-dock-bottom` above the foot of `.ra-stage`, transparent and passing
+presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot, and clips its last `--pa-cmp-r`,
+so a message scrolled down shows beside the composer's upper corners and in its gutters while its lower corners and the strip under it hide
+the message. The composer itself, its attach and send
+rounds and its mode, folder and model pills each stand on a hairline at rest (R-UI-118, R-UI-16). `mountConversationScroll` writes the dock's height to `--ra-dock` on the stage, and the scroll area pads its end
+with it plus `--ra-foot`, so a thread at its end rests its last line above the composer and Jump to latest stands above it.
 
 While an edge of the window is dragged (R-PERF-27) the conversation takes the width and the place it has at every moment: nothing holds a
 column at an old width or an old place, so no word is covered by the list or the panel, and the bubbles move with the edge. `followLines` (`reading-place.ts`) is called by `edge-drag.ts` when the edge is
