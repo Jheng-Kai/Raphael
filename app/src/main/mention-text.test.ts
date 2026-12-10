@@ -62,7 +62,7 @@ test("a chip reads as the words it replaces, with its mark where the @ is, and n
   expect(chip.querySelector(".mention-at .mention-ico i")).not.toBeNull();
 });
 
-test("a reply that names a colleague writes the name in that member's colour, as an @mention is, and leaves the rest as it was", () => {
+test("a reply that names a colleague puts that member's face before the name and writes it in their colour, and leaves the rest as it was", () => {
   const purple = "light-dark(#6b3fd6, #b69cff)";
   const team = [{ ...target("小晴"), accent: purple }, { ...target("Ops"), accent: "#0a0" }, target("Notion", "app"), target("森")];
   const host = document.createElement("div");
@@ -71,6 +71,9 @@ test("a reply that names a colleague writes the name in that member's colour, as
   const name = host.querySelector<HTMLElement>(".mention-name")!;
   expect([...host.querySelectorAll(".mention-name")].map(part => part.textContent)).toEqual(["小晴"]);
   expect(name.style.getPropertyValue("--mention-accent")).toBe(purple);
+  expect(name.firstElementChild?.className).toBe("mention-ico");
+  expect(name.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+  expect(name.firstElementChild?.innerHTML).toBe('<i data-size="14"></i>');
   const chip = host.querySelector<HTMLElement>(".mention-chip")!;
   expect(chip.textContent).toBe("@Ops");
   expect(chip.style.getPropertyValue("--mention-accent")).toBe("#0a0");

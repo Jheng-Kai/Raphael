@@ -4095,7 +4095,8 @@ the new-messages line (`.thread-new`, coloured by `--member-accent`), the names 
 members (`EventPerson.accent`, `--person-accent`), and a teammate's name in a member's reply, written bare
 (`.mention-name`) or as an @mention (`.mention-chip`), both coloured by `--mention-accent` from
 `MentionTarget.accent`. Bare names are matched only in member replies (`mentionsHTML(..., names)` from
-message-content.ts), never inside quotes, code or a link's label. `.mention-at::selection` keeps the typed @
+message-content.ts), never inside quotes, code or a link's label. A bare name carries the teammate's face before it
+(`.mention-name > .mention-ico`, the target's `mark`), in line with the words. `.mention-at::selection` keeps the typed @
 hidden under the face when a mention is selected.
 
 Only fields and message content can be selected: the body is `user-select: none`, and the selectable

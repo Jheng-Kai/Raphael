@@ -51,7 +51,8 @@ const accentStyle = (target: MentionTarget): string => target.accent ? ` style="
 export const mentionChipHTML = (typed: string, target: MentionTarget, size = 14): string =>
   `<span class="mention-chip" data-mention="${target.kind}"${accentStyle(target)}><span class="mention-at">${esc(typed.slice(0, 1))}<span class="mention-ico" aria-hidden="true">${target.mark(size)}</span></span>${esc(typed.slice(1))}</span>`;
 
-export const mentionNameHTML = (typed: string, target: MentionTarget): string => `<span class="mention-name"${accentStyle(target)}>${esc(typed)}</span>`;
+export const mentionNameHTML = (typed: string, target: MentionTarget, size = 14): string =>
+  `<span class="mention-name"${accentStyle(target)}><span class="mention-ico" aria-hidden="true">${target.mark(size)}</span>${esc(typed)}</span>`;
 
 export function mentionsHTML(text: string, targets: readonly MentionTarget[], plain: (words: string) => string, names = false): string {
   let out = "", at = 0;
