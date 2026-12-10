@@ -4100,7 +4100,9 @@ hidden under the face when a mention is selected.
 
 Only fields and message content can be selected: the body is `user-select: none`, and the selectable
 surfaces are the list in ui-rules.test.ts. A member's page covers the conversation and the details panel
-(`grid-column: 1 / -1`, the panel `visibility: hidden` under it) and leaves the panel as it was. Pages, a member's page and Settings panes have no arrival motion,
+(`position: absolute; inset: 0`, out of the page's grid, so the hidden panel keeps its own cell instead of
+falling into a second row that squeezed the page; the panel is `visibility: hidden` under it) and leaves the panel as it
+was. The page fades in over 100 ms (`ms-fade`, opacity only). Pages, a member's page and Settings panes have no arrival motion,
 so the round × stays still and no scrollbar flashes. Every web view shares `WEBVIEW_ARGS` (lib.rs) with
 `--disable-lcd-text`, so text is drawn with greyscale smoothing.
 

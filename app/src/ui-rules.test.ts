@@ -570,8 +570,16 @@ describe("selection and arrival", () => {
 
   test("a page, a member's page and a Settings pane appear at once, with no motion that could push a scrollbar into view", () => {
     const page = /(?:\.main\s*>\s*\[data-page\]|\.page-agent\s*>\s*\S+|\.ms-pane|\.modal-body)(?:[.:[][^\s>+~]*)?$/;
-    const moving = rules.filter(({ selectors, body }) => /animation\s*:/.test(body) && selectors.split(",").some((one) => page.test(one.trim())));
-    expect(moving.map(({ file, selectors }) => `${file}: ${selectors}`)).toEqual([]);
+    const frames = new Map(sheets.flatMap((file) =>
+      [...read(file).matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].map(([, name, steps]) => [name!, steps!] as const)));
+    const fadeOnly = (body: string): boolean => {
+      const name = /animation\s*:\s*([\w-]+)/.exec(body)?.[1];
+      const steps = name ? frames.get(name) : undefined;
+      return !!steps && [...steps.matchAll(/([\w-]+)\s*:/g)].every(([, property]) => property === "opacity");
+    };
+    const entering = rules.filter(({ selectors, body }) => /animation\s*:/.test(body) && selectors.split(",").some((one) => page.test(one.trim())));
+    expect(entering.filter(({ body }) => !fadeOnly(body)).map(({ file, selectors }) => `${file}: ${selectors}`)).toEqual([]);
+    expect(entering.map(({ file, selectors }) => `${file}: ${selectors}`)).toEqual(["member-settings.css: .ms-pane:not([hidden])"]);
   });
 
   test("the new-messages line and the names a member says are written in that member's colour", () => {
