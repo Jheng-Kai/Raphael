@@ -553,11 +553,11 @@ describe("selection and arrival", () => {
   const rules = sheets.flatMap((file) =>
     [...read(file).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({ file: rel(file), selectors: selectors!.trim(), body: body! })));
   const SELECTABLE = new Set([
-    ':is(input, textarea, [contenteditable]:not([contenteditable="false"]), .message-text)', ".bubble", ".ans", ".tn-detail", ".exchange-message", ".delegate-child",
+    ':is(input, textarea, [contenteditable]:not([contenteditable="false"]), .message-text)', ".thread", ".bubble", ".ans", ".tn-detail", ".exchange-message", ".delegate-child",
     ".template-path", ".dl-code", ".hdetail .raw", ".ask-details",
   ]);
 
-  test("the window's own words cannot be selected: only a field, a message and the few things kept to copy can", () => {
+  test("the window's own words cannot be selected: only a field, everything inside a conversation and the few things kept to copy can", () => {
     expect(rules.find(({ file, selectors }) => file === "styles.css" && selectors === "body")?.body).toMatch(/user-select:\s*none/);
     const selectable = rules.filter(({ body }) => /user-select:\s*text/.test(body)).map(({ file, selectors }) => `${file}: ${selectors}`);
     expect(selectable.filter((rule) => !SELECTABLE.has(rule.slice(rule.indexOf(": ") + 2)))).toEqual([]);

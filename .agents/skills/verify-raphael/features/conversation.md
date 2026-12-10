@@ -4099,7 +4099,7 @@ message-content.ts), never inside quotes, code or a link's label. A bare name ca
 (`.mention-name > .mention-ico`, the target's `mark`), in line with the words. `.mention-at::selection` keeps the typed @
 hidden under the face when a mention is selected.
 
-Only fields and message content can be selected: the body is `user-select: none`, and the selectable
+Only fields and what is inside a conversation (`.thread`: messages, cards, event lines) can be selected: the body is `user-select: none`, and the selectable
 surfaces are the list in ui-rules.test.ts. A member's page covers the conversation and the details panel
 (`position: absolute; inset: 0`, out of the page's grid, so the hidden panel keeps its own cell instead of
 falling into a second row that squeezed the page; the panel is `visibility: hidden` under it) and leaves the panel as it
