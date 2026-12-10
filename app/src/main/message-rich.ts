@@ -50,6 +50,15 @@ function holdAt(root: HTMLElement, state: ReadingAnchor, node: HTMLElement): voi
   state.turnId = owner?.dataset.id; state.roomId = owner?.dataset.roomMessage;
   state.content = state.node.dataset.source ?? state.node.textContent;
 }
+function askedAbove(reply: HTMLElement, reach: number): HTMLElement | undefined {
+  const top = reply.getBoundingClientRect().top;
+  for (let turn = reply.closest<HTMLElement>(".tn"); turn; turn = turn.previousElementSibling as HTMLElement | null) {
+    const asked = turn.querySelector<HTMLElement>(":scope > .me");
+    if (asked) return top - asked.getBoundingClientRect().top <= reach ? asked : undefined;
+    if (top - turn.getBoundingClientRect().top > reach) return undefined;
+  }
+  return undefined;
+}
 function toLatest(root: HTMLElement, state: ReadingAnchor): void {
   const reply = state.reply;
   const node = reply && [...root.querySelectorAll<HTMLElement>(REPLY)].find(item => {
@@ -58,7 +67,8 @@ function toLatest(root: HTMLElement, state: ReadingAnchor): void {
   });
   if (!node) { state.reply = undefined; root.scrollTop = 1e9; return; }
   const lead = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
-  const line = root.scrollTop + node.getBoundingClientRect().top - root.getBoundingClientRect().top - lead;
+  const start = askedAbove(node, root.clientHeight / 2) ?? node;
+  const line = root.scrollTop + start.getBoundingClientRect().top - root.getBoundingClientRect().top - lead;
   if (line >= root.scrollHeight - root.clientHeight) { root.scrollTop = 1e9; return; }
   root.scrollTop = line;
   holdAt(root, state, node);

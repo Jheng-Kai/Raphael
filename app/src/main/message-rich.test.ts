@@ -475,22 +475,34 @@ function arrive(thread: ReturnType<typeof stickThread>, html: string, at: number
 const TURN = '<li class="tn" data-id="7"><div class="me"><div class="chat-message owner-message" data-message="question">Hi</div></div></li>';
 const REPLY = (seq: number, words = "Start") => `<div data-seq="${seq}"><div class="chat-message" data-message="${seq}" data-reply="true"><div class="message-text">${words}</div></div></div>`;
 
-test("a new reply taller than the view stops with its top at the top of the view and stays there while it grows, and a short one keeps the bottom", () => {
+const tallReply = (asked: number) => {
   const thread = stickThread();
   thread.root.querySelector(".thread")!.innerHTML = TURN;
   const list = thread.root.querySelector(".thread")!;
+  vi.spyOn(list.querySelector<HTMLElement>(".me")!, "getBoundingClientRect").mockImplementation(() => ({ top: asked - thread.view.top } as DOMRect));
   preserveRichScroll(thread.root, () => list.querySelector(".tn")!.insertAdjacentHTML("beforeend", REPLY(3)));
   vi.spyOn(list.querySelector<HTMLElement>('[data-reply="true"]')!, "getBoundingClientRect").mockImplementation(() => ({ top: 1950 - thread.view.top } as DOMRect));
   thread.change({ height: 2300 });
   expect(thread.gap()).toBe(0);
   expect(richScrollFollows(thread.root)).toBe(true);
   thread.change({ height: 2700 });
-  expect(thread.view.top).toBe(1950);
+  return thread;
+};
+
+test("a new reply taller than the view stops with the owner's message that asked for it at the top of the view and stays there while it grows, and a short one keeps the bottom", () => {
+  const thread = tallReply(1900);
+  expect(thread.view.top).toBe(1900);
   expect(richScrollFollows(thread.root)).toBe(false);
   for (const next of [{ height: 3400 }, { client: 520 }, { height: 3600 }]) {
     thread.change(next);
-    expect(thread.view.top).toBe(1950);
+    expect(thread.view.top).toBe(1900);
   }
+});
+
+test("a new reply whose question stands more than half a view above it stops with its own top at the top of the view", () => {
+  const thread = tallReply(1500);
+  expect(thread.view.top).toBe(1950);
+  expect(richScrollFollows(thread.root)).toBe(false);
 });
 
 test("a reply that streams as one text and ends as paced bubbles is still the new reply, held at its first bubble's top", () => {
@@ -498,6 +510,7 @@ test("a reply that streams as one text and ends as paced bubbles is still the ne
   const list = thread.root.querySelector(".thread")!;
   list.innerHTML = TURN;
   const turn = list.querySelector(".tn")!;
+  vi.spyOn(turn.querySelector<HTMLElement>(".me")!, "getBoundingClientRect").mockImplementation(() => ({ top: 1500 - thread.view.top } as DOMRect));
   preserveRichScroll(thread.root, () => turn.insertAdjacentHTML("beforeend", '<div class="chat-message" data-message="reply" data-reply="true"><div class="message-text">Start</div></div>'));
   vi.spyOn(turn.querySelector<HTMLElement>('[data-message="reply"]')!, "getBoundingClientRect").mockImplementation(() => ({ top: 1950 - thread.view.top } as DOMRect));
   thread.change({ height: 2300 });
