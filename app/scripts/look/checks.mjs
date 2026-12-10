@@ -1185,7 +1185,7 @@ export function checkRendered(name, context = {}) {
     require(visible(panel.querySelector('.mb-panel-identity')), 'member face, name and role stay above the tabs');
     const face = panel.querySelector('.mb-panel-identity .av').getBoundingClientRect(), named = panel.querySelector('.mb-panel-identity > b').getBoundingClientRect();
     require(face.width >= 56 && face.bottom <= named.top + 1 && Math.abs(face.left + face.width / 2 - (named.left + named.width / 2)) <= 1, 'a large face stands centred above the name');
-    for (const button of [...panel.querySelectorAll('.mb-det-head .btn.icon'), ...document.querySelectorAll('.page-agent .mb-head .btn.icon, .page-agent .cmp-bar .cmp-attach')].filter(visible)) {
+    for (const button of [...panel.querySelectorAll('.mb-det-head .btn.icon'), ...document.querySelectorAll('.page-agent .mb-head .btn.icon, .page-agent .cmp-bar .cmp-attach, .page-agent .composer[data-task-state="idle"] .cmp-bar .cmp-voice')].filter(visible)) {
       const style = getComputedStyle(button), box = button.getBoundingClientRect();
       require(parseFloat(style.borderRadius) >= box.width / 2 - 0.5 && Math.abs(box.width - box.height) < 1 && style.backgroundColor !== 'rgba(0, 0, 0, 0)', `the buttons on the window's edges are soft round buttons (${button.getAttribute('aria-label') ?? button.dataset.act})`);
     }
@@ -12391,7 +12391,7 @@ export function checkRendered(name, context = {}) {
     require(a.width === 32 && a.height === 32, "the one right-hand control is 32px");
     require(gone.getBoundingClientRect().width === 0, "send and the microphone share one slot: only one shows");
     require(!!voice.querySelector('svg.i') && !voice.querySelector('.av'), "the voice button is the microphone icon, never a picture");
-    require(getComputedStyle(shown).backgroundColor === "rgba(0, 0, 0, 0)", "the slot is a bare icon with no background");
+    if (hasDraft) require(getComputedStyle(shown).backgroundColor === "rgba(0, 0, 0, 0)", "the send is a bare icon with no background");
     require(send.disabled === !hasDraft, "send state follows draft text");
     return { check: name, shown: a.width, hasDraft, color: getComputedStyle(send).color };
   }

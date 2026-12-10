@@ -698,7 +698,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 }
 
 .composer[data-task-state="recording"] .cmp-pair .cmp-send, .composer .cmp-pair:has([data-cancel-armed="true"]) .cmp-send { display: none; }
-.composer[data-task-state]:not([data-task-state="idle"]) .cmp-pair .cmp-voice { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--r-pill); }
+.composer[data-task-state]:not([data-task-state="idle"]) .cmp-pair .cmp-voice { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--r-pill); box-shadow: none; }
 .composer[data-task-state]:not([data-task-state="idle"], [data-task-state="recording"]) .cmp-pair:has(.cmp-send:not(:disabled)):not(:has([data-cancel-armed="true"])) .cmp-voice { display: none; }
 .composer[data-task-state]:not([data-task-state="idle"]) .cmp-pair .cmp-voice:disabled { opacity: .6; }
 .composer[data-task-state]:not([data-task-state="idle"]) .cmp-voice .i { width: 20px; height: 20px; fill: currentColor; stroke: none; }

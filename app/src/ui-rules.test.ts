@@ -51,7 +51,7 @@ test("conversation renderers use shared arrival ordering", () => {
 const i18nFiles = mainFiles.filter((f) => f.includes(`${sep}i18n${sep}`));
 
 test("every button and every menu row takes its height from the shared controls, never a number of its own", () => {
-  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|au-day-num|cal-more|gr|cs-open|cs-main|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-panel-row|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|ra-tool|au-members|au-month-grid|ob-foot|room-row)\b|::(?:before|after)/;
+  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|au-day-num|cal-more|gr|cs-open|cs-main|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-panel-row|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|cmp-voice|ra-tool|au-members|au-month-grid|ob-foot|room-row)\b|::(?:before|after)/;
   const bad: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
     for (const [, selector, body] of read(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -364,6 +364,7 @@ describe("buttons", () => {
       ...[':is(:hover, [aria-expanded="true"]):not(:disabled)', ":active:not(:disabled)"].flatMap(state => [
         `styles.css: :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon${state}`,
         `styles.css: .page-agent .cmp-bar .btn.cmp-attach${state}`,
+        `styles.css: .page-agent .cmp-bar .btn.cmp-voice${state}`,
       ]),
       "automations.css: .au-all-day-row > .btn.icon.au-band-toggle:hover:not(:disabled)",
       "automations.css: .au-all-day-row > .btn.icon.au-band-toggle:active:not(:disabled)",
