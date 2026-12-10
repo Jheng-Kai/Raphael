@@ -134,8 +134,9 @@ the screen moves, a held place stays held and a scroll of the person's own in th
 harness renders in Chromium, so it runs the repaint without proving the WebKit one; that is checked in the Mac app.
 
 The composer floats over the thread (R-UI-193): `.ra-dock` lies `--pa-dock-bottom` above the foot of `.ra-stage`, transparent and passing
-presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot, so a message scrolled down shows
-beside the composer's corners and in its gutters while the strip under the composer hides it. The composer itself, its attach and send
+presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot, and clips its last `--pa-cmp-r`,
+so a message scrolled down shows beside the composer's upper corners and in its gutters while its lower corners and the strip under it hide
+the message. The composer itself, its attach and send
 rounds and its mode, folder and model pills each stand on a hairline at rest (R-UI-118, R-UI-16). `mountConversationScroll` writes the dock's height to `--ra-dock` on the stage, and the scroll area pads its end
 with it plus `--ra-foot`, so a thread at its end rests its last line above the composer and Jump to latest stands above it.
 

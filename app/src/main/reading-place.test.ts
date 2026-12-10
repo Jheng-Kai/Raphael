@@ -367,14 +367,14 @@ test("the stylesheet gives the column, the composer and the draft no place of th
   expect(css).toMatch(/\.page-agent \.ra-col, \.page-agent \.ra-dock > \.composer, [^{]*\{ margin-inline: var\(--col-lead\) 0; \}/);
 });
 
-test("the composer floats over the thread in every conversation: the thread runs under it to the composer's foot, nothing but the composer's own box covers it beside it, the strip under it hides the thread, and a thread at its end rests its foot above the composer (R-UI-193)", () => {
+test("the composer floats over the thread in every conversation: the thread runs under it to where its rounded foot begins, nothing but the composer's own box covers it beside it, its lower corners and the strip under it hide the thread, and a thread at its end rests its foot above the composer (R-UI-193)", () => {
   const sheets = readdirSync(__dirname).filter(name => name.endsWith(".css")).map(name => ({ name, css: readFileSync(join(__dirname, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "") }));
   const css = sheets.find(sheet => sheet.name === "agent.css")!.css;
   expect(css).toMatch(/\n\.ra-stage \{[^}]*position: relative;/);
   const scroll = css.match(/\n\.ra-scroll \{([^}]*)\}/)![1];
   expect(scroll).toContain("--ra-foot: var(--sp-5)");
   expect(scroll).toContain("margin-bottom: var(--pa-dock-bottom); padding: var(--sp-1) var(--pa-dock-x) calc(var(--ra-dock, 0px) + var(--ra-foot))");
-  expect(scroll).toContain("scroll-padding-bottom: var(--ra-dock, 0px)");
+  expect(scroll).toContain("scroll-padding-bottom: var(--ra-dock, 0px); clip-path: inset(0 0 var(--pa-cmp-r) 0)");
   expect(css).toContain("\n.ra-dock { position: absolute; inset-inline: 0; bottom: var(--pa-dock-bottom); z-index: 2; padding: 0 var(--pa-dock-x); pointer-events: none; }");
   expect(css).toContain("\n.ra-dock > * { pointer-events: auto; }");
   const short = css.match(/@media \(max-height: 860px\) \{([\s\S]*?)\n\}/)![1];
