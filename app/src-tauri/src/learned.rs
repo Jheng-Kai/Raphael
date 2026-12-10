@@ -183,6 +183,7 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
         .resizable(false)
         .inner_size(500.0, 64.0)
         .data_directory(crate::webview_data_dir(app)?)
+        .additional_browser_args(crate::WEBVIEW_ARGS)
         .build()?;
     window.set_ignore_cursor_events(true)?;
     crate::webview_power::low_memory(&window, true);

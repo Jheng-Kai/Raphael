@@ -3,7 +3,7 @@ import type { EditorView } from "prosemirror-view";
 
 export interface RichChip {
   start: number; end: number; kind: "url" | "skill" | "mention";
-  mention?: string; icon?: string;
+  mention?: string; icon?: string; accent?: string;
 }
 
 export interface RichField {

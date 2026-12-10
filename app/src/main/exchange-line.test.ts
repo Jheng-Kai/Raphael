@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, test } from "vitest";
 import { exchangeView, receivedLineHTML } from "./exchange-line";
 import { setLocale } from "./i18n";
@@ -33,6 +34,14 @@ describe("what a colleague said to a member, in that member's own chat", () => {
     expect(visible(chat)).toContain("PM ⇄ 行銷".replace(" ⇄ ", " "));
     expect(chat.indexOf("把新品頁做出來")).toBeLessThan(chat.indexOf("做好了"));
     expect(chat).toContain('data-peer="latest"');
+  });
+
+  test("the colleague's name on the line is written in that member's colour", () => {
+    const host = document.createElement("div");
+    host.innerHTML = receivedLineHTML(HANDED, { ...LOOK, memberAccent: (id) => id === 4 ? "light-dark(#6b3fd6, #b69cff)" : "" });
+    const name = host.querySelector<HTMLElement>(".event-person > b")!;
+    expect(name.textContent).toBe("PM");
+    expect(name.style.getPropertyValue("--person-accent")).toBe("light-dark(#6b3fd6, #b69cff)");
   });
 
   test("an unfinished answer shows its state on the line", () => {

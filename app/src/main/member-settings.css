@@ -97,10 +97,6 @@
   .ms-body { padding-inline: var(--sp-4); }
   .ms-cover { height: 136px; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .ms-pane:not([hidden]) { animation: ms-in 0.16s ease-out backwards; }
-}
-@keyframes ms-in { from { opacity: 0; transform: translateY(4px); } }
 
 .ms-lib-count { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-3); }
 

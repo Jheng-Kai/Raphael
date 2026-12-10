@@ -2,7 +2,7 @@ import { esc } from "./ui";
 
 export const NAME = "\u0000";
 
-export interface EventPerson { name: string; face: string }
+export interface EventPerson { name: string; face: string; accent?: string }
 
 export const COUNT = "\u0000c\u0000";
 
@@ -15,7 +15,7 @@ export function eventPeopleHTML(words: string, people: readonly EventPerson[], s
     if (!slot) return esc(part);
     const person = people[Number(slot[1])];
     const gap = /[\p{Script=Latin}\d]$/u.test(person.name) && /^\p{Script=Han}/u.test(parts[index + 1] ?? "");
-    return `<span class="event-person${gap ? " is-word-gap" : ""}">${person.face}<b>${esc(person.name)}</b></span>`;
+    return `<span class="event-person${gap ? " is-word-gap" : ""}">${person.face}<b${person.accent ? ` style="--person-accent:${esc(person.accent)}"` : ""}>${esc(person.name)}</b></span>`;
   }).join("");
   return `<span class="sys event-line event-people"><span>${parts}</span>${state ? `<span class="event-state">${esc(state)}</span>` : ""}</span>`;
 }

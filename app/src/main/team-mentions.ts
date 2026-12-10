@@ -4,6 +4,7 @@ import { RECALL } from "./composer-history";
 import { AT_TRIGGER } from "./completion-trigger";
 import { catalogs, getLocale, t } from "./i18n";
 import { chiefFirst, faceHTML, primaryIdOf, raphaelOf, RAPHAEL_ID } from "./members";
+import { nameAccent } from "./owner-bubble";
 import { bindMentionField, type MentionField } from "./mention-field";
 import type { MentionTarget } from "./mention-text";
 import { serviceIconOf } from "./service-icons";
@@ -29,6 +30,7 @@ export function mentionTargets(list: MembersList, allowed?: number[]): TargetRos
   const targets: TargetRoster = [
     { name: t("team.everyone"), kind: "everyone", aliases: EVERYONE, mark: team },
     ...people.filter(m => !allowed || allowed.includes(m.id)).map(m => ({ id: m.id, name: m.name, kind: "member" as const, aliases: m.id === RAPHAEL_ID ? RAPHAEL : [],
+      accent: nameAccent(list.members.find(other => other.id === m.id) ?? m),
       mark: (size: number) => faceHTML(list.members.find(other => other.id === m.id) ?? m, size) })),
     ...(!allowed ? list.groups.map(g => ({ name: g.mention ?? g.name, kind: "group" as const, mark: team })) : []),
     ...[...(list.team_context?.apps ?? [])].sort((a, b) => Number(b.state === "ready") - Number(a.state === "ready") || (b.last_used_at ?? 0) - (a.last_used_at ?? 0)).map(app => ({ name: app.name, kind: "app" as const, aliases: app.aliases, source: app.plugin, state: app.state, mark: () => entryIcon({ name: app.name, logo: markLogo(app), icon: app.id === "google" ? "google" : serviceIconOf({ name: app.name }) }, "md"),

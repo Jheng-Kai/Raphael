@@ -62,6 +62,22 @@ test("a chip reads as the words it replaces, with its mark where the @ is, and n
   expect(chip.querySelector(".mention-at .mention-ico i")).not.toBeNull();
 });
 
+test("a reply that names a colleague writes the name in that member's colour, as an @mention is, and leaves the rest as it was", () => {
+  const purple = "light-dark(#6b3fd6, #b69cff)";
+  const team = [{ ...target("小晴"), accent: purple }, { ...target("Ops"), accent: "#0a0" }, target("Notion", "app"), target("森")];
+  const host = document.createElement("div");
+  host.innerHTML = mentionsHTML("我問了小晴，@Ops 也看過。Opsgenie 與「小晴」不算，Notion 與森也不算", team, words => words, true);
+  expect(host.textContent).toBe("我問了小晴，@Ops 也看過。Opsgenie 與「小晴」不算，Notion 與森也不算");
+  const name = host.querySelector<HTMLElement>(".mention-name")!;
+  expect([...host.querySelectorAll(".mention-name")].map(part => part.textContent)).toEqual(["小晴"]);
+  expect(name.style.getPropertyValue("--mention-accent")).toBe(purple);
+  const chip = host.querySelector<HTMLElement>(".mention-chip")!;
+  expect(chip.textContent).toBe("@Ops");
+  expect(chip.style.getPropertyValue("--mention-accent")).toBe("#0a0");
+  host.innerHTML = mentionsHTML("我問了小晴", team, words => words);
+  expect(host.querySelector(".mention-name")).toBeNull();
+});
+
 test("a sentence is its words and its chips in order, the words drawn as the caller draws them", () => {
   const host = document.createElement("div");
   host.innerHTML = mentionsHTML("請 @小森 & @Notion。", TEAM, words => `<u>${words.replace("&", "&amp;")}</u>`);

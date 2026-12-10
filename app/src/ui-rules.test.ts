@@ -548,6 +548,40 @@ describe("icons", () => {
   });
 });
 
+describe("selection and arrival", () => {
+  const sheets = [...mainFiles.filter((f) => f.endsWith(".css")), ...overlaySheets];
+  const rules = sheets.flatMap((file) =>
+    [...read(file).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({ file: rel(file), selectors: selectors!.trim(), body: body! })));
+  const SELECTABLE = new Set([
+    ':is(input, textarea, [contenteditable]:not([contenteditable="false"]), .message-text)', ".bubble", ".ans", ".tn-detail", ".exchange-message", ".delegate-child",
+    ".template-path", ".dl-code", ".hdetail .raw", ".ask-details",
+  ]);
+
+  test("the window's own words cannot be selected: only a field, a message and the few things kept to copy can", () => {
+    expect(rules.find(({ file, selectors }) => file === "styles.css" && selectors === "body")?.body).toMatch(/user-select:\s*none/);
+    const selectable = rules.filter(({ body }) => /user-select:\s*text/.test(body)).map(({ file, selectors }) => `${file}: ${selectors}`);
+    expect(selectable.filter((rule) => !SELECTABLE.has(rule.slice(rule.indexOf(": ") + 2)))).toEqual([]);
+    expect(selectable).toHaveLength(SELECTABLE.size);
+  });
+
+  test("a selected @mention keeps its face where the @ is and never shows the typed @", () => {
+    expect(rules.find(({ selectors }) => selectors === ".mention-at::selection")?.body).toMatch(/-webkit-text-fill-color:\s*transparent/);
+  });
+
+  test("a page, a member's page and a Settings pane appear at once, with no motion that could push a scrollbar into view", () => {
+    const page = /(?:\.main\s*>\s*\[data-page\]|\.page-agent\s*>\s*\S+|\.ms-pane|\.modal-body)(?:[.:[][^\s>+~]*)?$/;
+    const moving = rules.filter(({ selectors, body }) => /animation\s*:/.test(body) && selectors.split(",").some((one) => page.test(one.trim())));
+    expect(moving.map(({ file, selectors }) => `${file}: ${selectors}`)).toEqual([]);
+  });
+
+  test("the new-messages line and the names a member says are written in that member's colour", () => {
+    expect(rules.find(({ selectors }) => selectors === ".thread > .thread-new")?.body).toMatch(/color:\s*var\(--member-accent,/);
+    expect(rules.find(({ selectors }) => selectors === ".thread-new::before, .thread-new::after")?.body).toMatch(/background:\s*currentColor/);
+    expect(rules.find(({ selectors }) => selectors === ":is(.mention-chip, .mention-name)[style]")?.body).toMatch(/color:\s*var\(--mention-accent\)/);
+    expect(rules.find(({ selectors }) => selectors === ".sys .event-person > b[style]")?.body).toMatch(/color:\s*var\(--person-accent\)/);
+  });
+});
+
 test("a Settings section's title stands on its card's left edge: no stylesheet insets it like the card's content", () => {
   const TITLES = /\.sgroup\s*>\s*(?:h2|\.data-heading\s*>\s*h2)|\.run-allowance\s*>\s*header\s+h2|\.set-messaging\s*>\s*h2/;
   const inset: string[] = [];

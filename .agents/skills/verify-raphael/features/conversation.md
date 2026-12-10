@@ -4088,3 +4088,21 @@ npm run look -- tools tools-speech-providers tools-speech-openai tools-speech-op
 Offline coverage lives in reply-speech.test.ts, speech-settings.test.ts, group-chats.test.ts and
 core/tests/services/test_speech_output.py. Verify provider connectivity, the Fish Audio default
 and desktop playback with authorized keys and native app access.
+## Member colours, selection and still pages (R-UI-194 to R-UI-197)
+
+A member's accent (`nameAccent` in owner-bubble.ts) marks the member wherever the conversation names them:
+the new-messages line (`.thread-new`, coloured by `--member-accent`), the names on a line of messages between
+members (`EventPerson.accent`, `--person-accent`), and a teammate's name in a member's reply, written bare
+(`.mention-name`) or as an @mention (`.mention-chip`), both coloured by `--mention-accent` from
+`MentionTarget.accent`. Bare names are matched only in member replies (`mentionsHTML(..., names)` from
+message-content.ts), never inside quotes, code or a link's label. `.mention-at::selection` keeps the typed @
+hidden under the face when a mention is selected.
+
+Only fields and message content can be selected: the body is `user-select: none`, and the selectable
+surfaces are the list in ui-rules.test.ts. Pages, a member's page and Settings panes have no arrival motion,
+so the round × stays still and no scrollbar flashes. Every web view shares `WEBVIEW_ARGS` (lib.rs) with
+`--disable-lcd-text`, so text is drawn with greyscale smoothing.
+
+Offline coverage: mention-text.test.ts, exchange-line.test.ts, ui-rules.test.ts (selection and arrival) and
+`webview_args_tests` in lib.rs. The look of the colours, the selection and the text smoothing is checked by
+the maintainer on a test build.

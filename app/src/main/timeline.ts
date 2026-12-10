@@ -528,6 +528,7 @@ export interface TurnLook {
   skills?: ReadonlyMap<string, number>;
   memberName?: (id: number) => string;
   memberFace?: (id: number, size?: number) => string;
+  memberAccent?: (id: number) => string;
   answerable?: (cardId: string) => boolean;
   mentions?: readonly MentionTarget[];
   part?: TurnPart;
@@ -927,7 +928,7 @@ function computerWokeEvent(text: string): string | null {
 }
 
 function turnEventsHTML(turn: AgentTurn, look: TurnLook): string {
-  return handoffGroupHTML((turn.handoffs ?? []).map(task => ({ task, face: look.memberFace?.(task.member_id) ?? "",
+  return handoffGroupHTML((turn.handoffs ?? []).map(task => ({ task, face: look.memberFace?.(task.member_id) ?? "", accent: look.memberAccent?.(task.member_id),
     name: look.memberName?.(task.member_id) || task.member_name }))) +
     delegateGroupHTML(turn.delegates ?? []);
 }
