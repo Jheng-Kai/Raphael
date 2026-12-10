@@ -27,11 +27,11 @@ test("in both themes a pill's or a round button's rim is a shade off its fill, n
   for (const body of [light, dark]) expect(token(body, "ans-edge")).not.toBe(token(body, "panel"));
 });
 
-test("the Connections pill wears the rim in the list and none on the rail, and the composer's plus wears none", () => {
+test("the Connections pill wears the rim in the list and none on the rail, and the composer's plus is a lighter round with its own rim", () => {
   const sidebar = read("sidebar.css");
   expect(rule(sidebar, ".side .side-foot .sidebar-apps")).toContain("box-shadow: inset 0 0 0 1px var(--edge-rim)");
   expect(rule(sidebar, ':root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps)')).toContain("box-shadow: none");
-  expect(rule(styles, ".page-agent .cmp-bar .btn.cmp-attach")).toContain("box-shadow: none");
+  expect(rule(styles, ".page-agent .cmp-bar .btn.cmp-attach")).toContain("background: var(--float-ctl); box-shadow: inset 0 0 0 1px var(--key-edge)");
 });
 
 test("under the pointer the sidebar's rows, tiles, folder headings and round buttons take a 6 percent wash of the words' colour, the owner's face 4 percent, and a heading's arrow is no button of its own", () => {

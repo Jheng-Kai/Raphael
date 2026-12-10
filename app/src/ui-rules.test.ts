@@ -336,7 +336,7 @@ describe("buttons", () => {
     expect(styles).toMatch(/\.btn\.icon:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--focus\)/);
     const classes = new Set(["icon", "cmp-attach", "cmp-send", "cmp-voice", "mp-star", "chip-x", "window-button", "window-close"]);
     const composer = strip(read(join(MAIN, "agent.css")));
-    expect(composer).toMatch(/\.composer \.cmp-pair \.btn\.cmp-send[^{}]*\{[^}]*background: transparent; color: var\(--accent-icon\)/);
+    expect(composer).toMatch(/\.composer \.cmp-pair \.btn\.cmp-send[^{}]*\{[^}]*border-radius: var\(--r-pill\); background: var\(--float-ctl\); box-shadow: inset 0 0 0 1px var\(--key-edge\); color: var\(--accent-icon\)/);
     for (const file of sources) {
       const source = read(file);
       for (const call of source.matchAll(/\bicon(?:Button|Btn)\(/g)) {
@@ -375,6 +375,8 @@ describe("buttons", () => {
       "styles.css: .ob-foot .ob-pair .btn.icon.ob-go:hover:not(:disabled)", "styles.css: .ob-foot .ob-pair .btn.icon.ob-go:active:not(:disabled)",
       "styles.css: .btn.icon:is(.back-button, .close-button):hover:not(:disabled)", "styles.css: .btn.icon:is(.back-button, .close-button):active:not(:disabled)",
       "agent.css: .page-agent .btn.conversation-latest:hover:not(:disabled)",
+      "agent.css: .composer .cmp-pair .btn.cmp-send:hover:not(:disabled)", "agent.css: .composer .cmp-pair .btn.cmp-send:active:not(:disabled)",
+      'agent.css: .composer[data-task-state]:not([data-task-state="idle"]) .cmp-pair .cmp-voice:is(:hover, :active):not(:disabled)',
       "conversations.css: .peer-chat > .btn.peer-latest:hover:not(:disabled)",
     ];
     const violations = (css: string): string[] => [...strip(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selectors, body]) => {

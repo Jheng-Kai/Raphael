@@ -7,7 +7,7 @@
 .mb-chat:not(.au-room-pane) > .ra-stage.is-page { margin-inline: calc(-1 * var(--row-edge)); }
 .mb-chat:not(.au-room-pane) > .ra-stage.is-page > :is(.ra-dock, .ra-scroll) { padding-inline: calc(var(--row-edge) + var(--pa-dock-x)); }
 .mb-chat:not(.au-room-pane) > .ra-stage.is-page > .pgv :is(.pgv-status, .rp-scroll) { padding-inline: calc(var(--row-edge) + var(--pa-dock-x)); }
-.ra-stage.is-page > .ra-dock { grid-area: 2 / 1; position: relative; z-index: 2; background: none; pointer-events: none; padding-top: 0; padding-bottom: var(--pgv-pill-gap); }
+.ra-stage.is-page > .ra-dock { grid-area: 2 / 1; position: relative; bottom: auto; z-index: 2; background: none; pointer-events: none; padding-top: 0; padding-bottom: var(--pgv-pill-gap); }
 .ra-stage.is-page > .ra-dock > * { pointer-events: auto; }
 .ra-stage.is-page > .ra-dock > :is(.composer, .ask-card, .draft-panel) { width: 100%; max-width: var(--pgv-pill-max); margin-inline: auto; }
 .ra-stage.is-page > .ra-dock > .composer { padding: 0; border-width: 0; background: none; box-shadow: none; pointer-events: none; }
