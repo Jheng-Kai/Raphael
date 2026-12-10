@@ -61,6 +61,16 @@ async def test_top_five_other_and_historical_provider_identity(conn):
     assert result["cost_by"]["model"]["series"][0]["key"] == "@deleted:model:0"
 
 
+async def test_a_subscription_programs_use_is_counted_under_that_program_not_openrouter(conn):
+    spend(conn, NOW, 3, model="cli:claude:opus?effort=high")
+    spend(conn, NOW, 2, model="cli:codex:gpt-5.5")
+    spend(conn, NOW, 1, model="cli:gemini:gemini-3-pro")
+    result = await router_for(conn).call("usage.analytics", {"range": "7d"})
+    providers = result["cost_by"]["provider"]["series"]
+    assert [(s["key"], s["label"]) for s in providers] == [
+        ("cli:claude", "Claude Code"), ("cli:codex", "Codex CLI"), ("cli:gemini", "Antigravity")]
+
+
 async def test_timezone_uses_dst_calendar_days_and_explicit_end_day(conn):
     for hour in (5, 6):
         spend(conn, int(datetime(2026, 11, 1, hour, 30, tzinfo=UTC).timestamp() * 1000), 1)
