@@ -4106,7 +4106,8 @@ Only fields and what is inside a conversation (`.thread`: messages, cards, event
 surfaces are the list in ui-rules.test.ts. A member's page covers the conversation and the details panel
 (`position: absolute; inset: 0`, out of the page's grid, so the hidden panel keeps its own cell instead of
 falling into a second row that squeezed the page; the panel is `visibility: hidden` under it) and leaves the panel as it
-was. The page fades in over 100 ms (`ms-fade`, opacity only). Pages, a member's page and Settings panes have no arrival motion,
+was. A computer that starts working while the page is open does not open the panel (the viewer's `openPanel` in agent.ts
+checks `members.settings.isOpen()`). The page fades in over 100 ms (`ms-fade`, opacity only). Pages, a member's page and Settings panes have no arrival motion,
 so the round × stays still and no scrollbar flashes. Every web view shares `WEBVIEW_ARGS` (lib.rs) with
 `--disable-lcd-text`, so text is drawn with greyscale smoothing.
 

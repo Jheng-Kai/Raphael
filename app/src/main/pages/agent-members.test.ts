@@ -712,6 +712,23 @@ test("the details panel has no fold button: its left edge drags it, narrower tha
   agent.hide();
 });
 
+test("a member's computer that starts working while their settings page is open does not open the details panel", async () => {
+  vi.useFakeTimers();
+  const idle = { state: "running", ready: true, control: "member", works: [] };
+  api.desktopStatus.mockResolvedValue(idle);
+  const agent = mount(); await flush(); await pick(3);
+  const trigger = $(".conversation-trigger");
+  if (trigger.getAttribute("aria-expanded") === "true") trigger.click();
+  agent.show("member-settings:3"); await flush();
+  await vi.advanceTimersByTimeAsync(2500); await flush();
+  api.desktopStatus.mockResolvedValue({ ...idle, works: [{ id: "work", state: "running" }] });
+  await vi.advanceTimersByTimeAsync(12000); await flush();
+  expect(api.desktopStatus.mock.calls.length).toBeGreaterThan(1);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  agent.hide();
+  vi.useRealTimers();
+});
+
 test("the settings page lays itself over the conversation and the details panel at once, and leaving it shows both as they were, with nothing folding or sliding", async () => {
   const agent = mount(); await flush(); await pick(3);
   await openDetails();
