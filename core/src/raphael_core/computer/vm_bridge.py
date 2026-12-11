@@ -16,9 +16,7 @@ class OwnerHoldReply(dict):
         super().__init__(content=[{"type": "text", "text": note}], isError=True)
 
 
-async def call_driver_tool(client, name, arguments, *, before_dispatch=None, **options):
-    if before_dispatch is not None:
-        options["before_dispatch"] = before_dispatch
+async def call_driver_tool(client, name, arguments, **options):
     reply = await client.request("tools/call", {"name": name, "arguments": arguments}, **options)
     if isinstance(reply, OwnerHoldReply):
         raise VmError("owner_holds_control")
@@ -109,7 +107,7 @@ class CuaBridge:
         self.process.stdin.write(json.dumps(packet).encode() + b"\n")
         await self.process.stdin.drain()
 
-    async def request(self, method, params=None, *, owner_observation=False, owner_hands=False, before_dispatch=None):
+    async def request(self, method, params=None, *, owner_observation=False, owner_hands=False):
         if method == "ping":
             return {}
         owners = owner_hands and method == "tools/call" and (params or {}).get("name") in OWNER_HANDS
@@ -139,8 +137,6 @@ class CuaBridge:
                 async with self.lock:
                     if self.vm is not None and method == "tools/call" and self.target.key in self.vm.held and not (observing or owners):
                         return OwnerHoldReply(self.vm.owner_note(self.target))
-                    if before_dispatch is not None:
-                        before_dispatch()
                     await self._write({"jsonrpc": "2.0", "id": identifier, "method": method, "params": params or {}})
                 if self.reader is None or self.reader.done():
                     self.reader = asyncio.create_task(self._read())

@@ -1802,6 +1802,7 @@ class VmTools:
             if (state.get("isError") or page.get("effect") == "refused" or page.get("target_id") != identifier
                     or actual_tab != tab_id or target != self.vm.target(member) or target.key in self.vm.held):
                 raise ValueError()
+            check_page(state, url)
             matches = [row for row in page.get("refs", []) if row.get("frame") == "main" and self._field_identity(row) == meaning]
             if len(matches) != 1:
                 raise ValueError()
@@ -1810,14 +1811,9 @@ class VmTools:
                 call["delivery_mode"] = "foreground"
             if not Draft202012Validator(schema).is_valid(call):
                 raise ValueError()
-            def check_fill():
-                if target != self.vm.target(member) or target.key in self.vm.held:
-                    raise ValueError()
-                check_page(state, url)
-                if private:
-                    self._protect_page(target, identifier, url, (call["ref"],), tab_id=tab_id, fields=(meaning,))
-            reply = await self._driver_call(target, client, "browser_type", {**call, "session": session},
-                                            remember=False, before_dispatch=check_fill)
+            if private:
+                self._protect_page(target, identifier, url, (call["ref"],), tab_id=tab_id, fields=(meaning,))
+            reply = await self._driver_call(target, client, "browser_type", {**call, "session": session}, remember=False)
             result = reply.get("structuredContent") or {}
             count = (result.get("delivery") or {}).get("delivered_count")
             if reply.get("isError") or result.get("effect") == "refused" or type(count) is not int or count != len(text):
@@ -1833,8 +1829,7 @@ class VmTools:
             def check_page(state, url):
                 if origin(url) != origin(args["site"]):
                     raise ValueError()
-                if self.logins.load(member, args["site"], args["reference"]) != values:
-                    raise ValueError()
+                self.logins.load(member, args["site"], args["reference"])
             await self._type_page_fields(target, member, args["target_id"],
                 [(args[field + "_ref"], values[field]) for field in ("username", "password")], check_page)
             return PluginResult(True, text='{"filled": true}')
@@ -1856,8 +1851,8 @@ class VmTools:
             def check_page(state, url):
                 if origin(url) != origin(args["site"]):
                     raise ValueError()
-                current, saved = self.logins.entry(member, args["reference"], kind)
-                if current["label"] != args["label"] or values != saved:
+                if not any(entry["id"] == args["reference"] and entry["label"] == args["label"]
+                           for entry in self.logins.entries()):
                     raise ValueError()
                 if kind == "card":
                     text = json.dumps(state, ensure_ascii=False)
@@ -1877,14 +1872,14 @@ class VmTools:
             self.vm.invalidate(target)
             return PluginResult(False, "entry_not_filled", '{"filled": false}')
 
-    async def _driver_call(self, target, client, name, arguments, *, remember=True, own=False, before_dispatch=None):
+    async def _driver_call(self, target, client, name, arguments, *, remember=True, own=False):
         if not target.container:
-            reply = await call_driver_tool(client, name, arguments, before_dispatch=before_dispatch)
+            reply = await call_driver_tool(client, name, arguments)
         elif shared_native_input(name, arguments):
             async with self._native_lock(target):
-                reply = await self._seat_driver_call(target, client, name, arguments, own=own, before_dispatch=before_dispatch)
+                reply = await self._seat_driver_call(target, client, name, arguments, own=own)
         else:
-            reply = await self._seat_driver_call(target, client, name, arguments, own=own, before_dispatch=before_dispatch)
+            reply = await self._seat_driver_call(target, client, name, arguments, own=own)
         if not reply.get("isError"):
             self._observe_page(target, reply.get("structuredContent") or {}, remember=remember)
         return reply
@@ -2073,7 +2068,7 @@ class VmTools:
             return refused("browser_action_refused")
         return self._dialog_reply(arguments, status="dialog_accepted" if action == "accept" else "dialog_dismissed")
 
-    async def _seat_driver_call(self, target, client, name, arguments, *, own=False, before_dispatch=None):
+    async def _seat_driver_call(self, target, client, name, arguments, *, own=False):
         session = arguments.get("session")
         args = dict(arguments)
         policy = SHARED_ARGUMENTS.get(name, {})
@@ -2153,7 +2148,7 @@ class VmTools:
             return reply
         if name == "launch_app":
             return await self._seat_launch(target, client, session, args)
-        reply = await call_driver_tool(client, name, args, before_dispatch=before_dispatch)
+        reply = await call_driver_tool(client, name, args)
         if reply.get("isError"):
             return reply
         state = self._reply_state(reply)

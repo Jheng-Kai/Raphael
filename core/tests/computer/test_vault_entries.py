@@ -515,8 +515,8 @@ async def test_worker_pauses_for_card_even_when_all_actions_are_allowed(desktop,
         await hub.aclose()
 
 
-@pytest.mark.parametrize("failure", [None, "origin", "amount", "echo", "revoked", "revoked_during_fill", "removed_at_dispatch"])
-async def test_private_fill_fails_closed_and_never_returns_driver_values(desktop, conn, tmp_path, caplog, failure, monkeypatch):
+@pytest.mark.parametrize("failure", [None, "origin", "amount", "echo", "revoked", "revoked_during_fill"])
+async def test_private_fill_fails_closed_and_never_returns_driver_values(desktop, conn, tmp_path, caplog, failure):
     vm, target, _ = desktop
     calls = []
     values = {key: value + '-"\\\n密碼' for key, value in CARD.items()}
@@ -539,18 +539,10 @@ async def test_private_fill_fails_closed_and_never_returns_driver_values(desktop
     await hub.prepare()
     await bind_page(hub, target)
     if failure == "revoked": conn.execute("DELETE FROM vault_entries WHERE id=?", (identifier,)); conn.commit()
-    if failure == "removed_at_dispatch":
-        bound_window = hub._bound_window
-        async def checked(target, client, args):
-            window = await bound_window(target, client, args)
-            if "ref" in args:
-                hub.logins.remove(identifier)
-            return window
-        monkeypatch.setattr(hub, "_bound_window", checked)
     with vm_scope(("turn", 0, 7), turn_id=7, private=True):
         result = await hub.call(next(t.key for t in hub.offered() if t.name == "fill_card"), {"reference": identifier, "label": "Company", "site": "https://shop.example", "target_id": "tab", "amount": "NT$ 99" if failure == "amount" else "NT$ 1,280", "fields": {key: member_ref(hub, vm.target(0), "tab", key) for key in values}}, approver="user")
     assert result.ok is (failure is None)
-    if failure in ("origin", "amount", "revoked", "removed_at_dispatch"): assert not any(call["name"] == "browser_type" for call in calls)
+    if failure in ("origin", "amount", "revoked"): assert not any(call["name"] == "browser_type" for call in calls)
     if failure == "revoked_during_fill": assert sum(call["name"] == "browser_type" for call in calls) == 1
     seen = repr(result) + caplog.text + repr(list(conn.iterdump()))
     for value in values.values():

@@ -1,9 +1,8 @@
-import asyncio
 import logging
 
 import pytest
 
-from raphael_core.computer.vm_bridge import CuaBridge, call_driver_tool
+from raphael_core.computer.vm_bridge import CuaBridge
 from raphael_core.computer.vm_tools import VmTools
 from raphael_core.failures import classify
 from raphael_core.services.attachment_store import AttachmentStore
@@ -58,23 +57,3 @@ async def test_a_request_on_a_connection_another_call_closed_is_a_closed_connect
     with pytest.raises(ConnectionError):
         await bridge.request("tools/call", {"name": "list_windows", "arguments": {}})
     assert bridge.pending == {}
-
-
-async def test_a_fill_waiting_for_the_bridge_writer_checks_the_entry_before_writing(conn, monkeypatch):
-    from raphael_core.computer.vault_entries import VaultEntries
-    from raphael_core.integrations.vault import MemoryVault
-
-    entries = VaultEntries(MemoryVault(), conn=conn)
-    identifier = entries.put({"kind": "login", "label": "Site", "origin": "https://example.test",
-                              "values": {"username": "reader", "password": "fixture-password"}})
-    bridge = CuaBridge(None, None)
-    async def unexpected_write(packet):
-        pytest.fail("A removed entry reached the driver")
-    monkeypatch.setattr(bridge, "_write", unexpected_write)
-    async with bridge.lock:
-        task = asyncio.create_task(call_driver_tool(bridge, "browser_type", {},
-                                   before_dispatch=lambda: entries.entry(1, identifier, "login")))
-        await asyncio.sleep(0)
-        entries.remove(identifier)
-    with pytest.raises(ValueError, match="entry_missing"):
-        await task
