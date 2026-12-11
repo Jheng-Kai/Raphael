@@ -3797,7 +3797,8 @@ class AgentService:
                     continue
                 if self._held(ask, call, screening):
                     outcome = self._stage(ask, call, screening)
-                    results.append(ToolResult(call.tool.key, True, {"pending_approval": True, "note": outcome.content}))
+                    proposal = {"pending_approval": True, "note": outcome.content} if outcome.ok else None
+                    results.append(ToolResult(call.tool.key, outcome.ok, proposal, outcome.kind))
                     continue
             if (call.tool.key in BATCH_TOOLS and self._management_chat(ask)
                     and not self._gate.firm_confirmation(call.tool.key, call.arguments)

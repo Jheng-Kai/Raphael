@@ -145,6 +145,22 @@ def test_removing_a_key_by_name_takes_every_copy_of_it_and_leaves_other_names(co
     assert {row["id"] for row in entries.entries()} == {other[0]} and vault.has(other[1])
 
 
+@pytest.mark.parametrize("action", ["remove", "rename"])
+async def test_changing_the_current_key_in_safety_cannot_reactivate_a_pending_duplicate(conn, action):
+    entries = VaultEntries(Vault(), conn=conn)
+    name = "PROGRAM_KEY"
+    _, stale = legacy_key(entries, name, make_key())
+    current, credential = legacy_key(entries, name, make_key())
+    router = Router()
+    entries.register(router)
+    if action == "remove":
+        await router.call("vault.remove", {"id": current})
+    else:
+        await router.call("vault.update", {"id": current, "label": "NEW_NAME", "hint": ""})
+    assert entries.key_values(0, [name]) == ({}, [name])
+    assert not entries.vault.has(stale) and entries.vault.has(credential) is (action == "rename")
+
+
 @pytest.mark.parametrize("name", ["PATH", "home", "LD_PRELOAD", "BASH_ENV", "RAPHAEL_X", "VNC_PW", "bad name", "A=B", "1KEY", "", "x" * 65, None, 5])
 def test_a_key_is_never_given_under_a_name_the_shell_or_the_computer_reads(conn, name):
     assert not key_name_ok(name)
@@ -218,6 +234,31 @@ async def test_short_secret_absent_from_mock_tool_result(conn, tmp_path):
     echoed = "pin k3y9Q, not k3y9Qx; reader-name signed in with pw-42xyz"
     result = await hub.call(f"mcp:{server_id}/note", {"text": echoed}, approver="auto")
     assert result.ok and result.text == "noted pin [private], not k3y9Qx; reader-name signed in with [private]"
+
+
+async def test_connected_tool_redacts_a_saved_login_before_any_computer_is_used(conn, tmp_path):
+    from types import SimpleNamespace
+    from raphael_core.agent.plugins import PluginResult
+
+    vault = Vault()
+    entries = VaultEntries(vault, conn=conn)
+    entries.put({"kind": "login", "label": "Site", "origin": "https://example.test",
+                 "values": {"username": "operator", "password": "fixture-password"}})
+
+    class Connected(EmptyHub):
+        async def call(self, *args, **kwargs):
+            return PluginResult(True, text="operator fixture-password",
+                                mcp_result={"content": [{"type": "text", "text": "fixture-password"}]},
+                                page={"html": "<p>fixture-password</p>"})
+
+    hub = VmTools(Connected(), SimpleNamespace(enabled=False), attachments=AttachmentStore(tmp_path))
+    for registry in (entries, VaultEntries(vault, conn=conn)):
+        hub.logins = registry
+        await hub.prepare()
+        result = await hub.call("mcp:fixture/read", {}, approver="auto")
+        assert result.text == "operator [private]"
+        assert result.mcp_result["content"][0]["text"] == "[private]"
+        assert result.page["html"] == "<p>[private]</p>"
 
 
 def test_a_value_marked_as_no_secret_may_be_short_and_is_not_withheld_from_output(conn):
@@ -406,6 +447,32 @@ async def test_vm_exec_gives_a_saved_key_to_that_one_command_only(desktop, tmp_p
     for call in runtime.calls:
         assert value not in repr(call[0])
     assert value not in result.text and value not in everything(conn, result.text)
+
+
+async def test_vm_exec_checks_the_shared_key_after_the_checkpoint(desktop, tmp_path, conn, monkeypatch):
+    _, runtime, entries, hub, tool = await hub_with(desktop, tmp_path, conn)
+    identifier = entries.put_key(2, "PROGRAM_KEY", "program", make_key())
+
+    async def checkpoint(*args):
+        entries.remove(identifier)
+
+    monkeypatch.setattr(hub, "_checkpoint", checkpoint)
+    with vm_scope(("turn", 0, 7), turn_id=7):
+        result = await hub.call(tool.key, {"command": "run program", "keys": ["PROGRAM_KEY"]}, approver="auto")
+    assert not result.ok and result.kind == "key_not_saved"
+    assert not runs_of(runtime, "run program")
+
+
+async def test_renaming_a_key_cannot_destroy_another_on_restart(conn):
+    entries = VaultEntries(Vault(), conn=conn)
+    first = entries.put_key(1, "FIRST_KEY", "first", make_key())
+    second = entries.put_key(2, "SECOND_KEY", "second", make_key())
+    router = Router()
+    entries.register(router)
+    with pytest.raises(RpcError):
+        await router.call("vault.update", {"id": first, "label": "SECOND_KEY", "hint": ""})
+    restarted = VaultEntries(entries.vault, conn=conn)
+    assert [restarted.key_entry(name)["id"] for name in ("FIRST_KEY", "SECOND_KEY")] == [first, second]
 
 
 async def test_vm_exec_injects_only_the_newest_key_of_its_name(desktop, tmp_path, conn):

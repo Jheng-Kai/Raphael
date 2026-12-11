@@ -56,7 +56,7 @@ function pageHTML(v: VaultView, close: string): string {
     `<h1 class="vault-page-name" id="set-title" tabindex="-1" data-title-back>${esc(title)}</h1></span><span class="sp"></span>${remove}${close}</header>`;
   const save = actionRow({ cls: "vault-actions", primary: { label: esc(word("save")), kind: "sm", attrs: ' data-vault="save" data-k="vault-save"' } });
   const status = (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "");
-  if (editing && v.values === null) return `<section class="vault vault-page" aria-labelledby="set-title">${head}${status}<p class="dim">${esc(word("busy"))}</p></section>`;
+  if (editing && v.values === null) return `<section class="vault vault-page" aria-labelledby="set-title">${head}${status}${v.error ? "" : `<p class="dim">${esc(word("busy"))}</p>`}</section>`;
   const body = composio
     ? `<p class="dim">${esc(t("missing.composioGuide"))}</p>` +
       (v.composioApps ? `<p class="dim" data-k="vault-composio-note">${esc(t("conn.keyReplaceNote"))}</p>` : "") +
@@ -91,18 +91,21 @@ export function vaultHTML(v: VaultView, close = ""): string {
 export function createVault(root: HTMLElement, redraw: () => void, onComposioChanged: () => void = () => {}) {
   const state = emptyVaultView();
   let epoch = 0;
+  let revealRequest = 0;
   const load = async (): Promise<void> => {
     const request = ++epoch;
     try {
       const [result, composio] = await Promise.all([core<{ entries: VaultEntry[] }>("vault.list"), connectorsStatus().catch(() => null)]);
       if (request !== epoch) return;
       state.entries = composio?.composio_configured ? [composioEntry(), ...result.entries] : result.entries;
+      if (state.filter === "key" && !state.entries.some(entry => entry.kind === "key")) state.filter = "all";
       state.composioApps = !!composio?.connectors.some(c => c.kind === "composio");
       state.loaded = true;
     } catch { if (request === epoch) state.error = word("error"); }
     if (request === epoch) redraw();
   };
   const close = (): void => {
+    revealRequest++;
     root.querySelectorAll<HTMLInputElement>("[id^='vault-value-']").forEach(input => { input.value = ""; });
     if (state.preview) void core("vault.cancel", { token: state.preview.token }).catch(() => {});
     state.preview = null; state.kind = null; state.editing = null; state.error = "";
@@ -135,13 +138,18 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     const entry = state.entries.find(e => e.id === id);
     if (!entry) return;
     state.editing = entry; state.kind = entry.kind; state.values = null;
+    const request = revealRequest;
     redraw();
     try {
-      state.values = entry.system === "composio"
+      const values = entry.system === "composio"
         ? { value: (await core<{ key: string }>("connectors.reveal_key")).key ?? "" }
         : (await core<{ values: Record<string, string> }>("vault.reveal", { id })).values;
-    } catch { state.values = {}; state.error = word("error"); }
-    if (state.editing !== entry) return;
+      if (request !== revealRequest) return;
+      state.values = values;
+    } catch {
+      if (request !== revealRequest) return;
+      state.error = word("error");
+    }
     redraw();
     root.querySelector<HTMLElement>(entry.system ? "#vault-value-value" : "#vault-label")?.focus();
   };

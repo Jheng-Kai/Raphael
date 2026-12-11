@@ -2602,9 +2602,18 @@ def _forget_saved_cli_windows(conn):
 _MIGRATIONS[122] = _forget_saved_cli_windows
 
 
-_MIGRATIONS[123] = """
+_NEON_WINDOW = """
+UPDATE spend SET context_window=1048576
+WHERE context_window IS NOT 1048576 AND model LIKE 'cli:gemini:gemini-4-neon%'
+  AND substr(model, 1, instr(model || '?', '?') - 1) IN (
+    'cli:gemini:gemini-4-neon', 'cli:gemini:gemini-4-neon-none', 'cli:gemini:gemini-4-neon-minimal',
+    'cli:gemini:gemini-4-neon-low', 'cli:gemini:gemini-4-neon-medium', 'cli:gemini:gemini-4-neon-high',
+    'cli:gemini:gemini-4-neon-xhigh', 'cli:gemini:gemini-4-neon-max');
+"""
+
+_MIGRATIONS[123] = f"""
 BEGIN;
-UPDATE spend SET context_window=1048576 WHERE model LIKE 'cli:gemini:gemini-4-neon-%';
+{_NEON_WINDOW}
 PRAGMA user_version = 123;
 COMMIT;
 """
@@ -2612,7 +2621,7 @@ COMMIT;
 _MIGRATIONS[124] = _MIGRATIONS[123].replace("user_version = 123", "user_version = 124")
 
 
-_MIGRATIONS[125] = """
+_MIGRATIONS[125] = f"""
 BEGIN;
 ALTER TABLE vault_entries RENAME TO vault_entries_previous;
 CREATE TABLE vault_entries (
@@ -2623,8 +2632,10 @@ CREATE TABLE vault_entries (
     origin TEXT NOT NULL DEFAULT '',
     credential TEXT NOT NULL
 );
-INSERT INTO vault_entries(id,kind,label,hint,origin,credential) SELECT id,kind,label,hint,origin,credential FROM vault_entries_previous;
+INSERT INTO vault_entries(rowid,id,kind,label,hint,origin,credential)
+SELECT rowid,id,kind,label,hint,origin,credential FROM vault_entries_previous;
 DROP TABLE vault_entries_previous;
+{_NEON_WINDOW}
 PRAGMA user_version = 125;
 COMMIT;
 """

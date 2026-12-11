@@ -83,6 +83,40 @@ it("sends private fields only on save and removes them from the DOM and view onc
   expect(root.querySelector("#vault-value-address")).toBeNull();
 });
 
+it("discards a reveal that completes after its entry was closed", async () => {
+  const { root, controller } = await setup();
+  let finish!: (value: unknown) => void;
+  const pending = new Promise(resolve => { finish = resolve; });
+  api.core.mockReturnValueOnce(pending);
+  click(root, '[data-vault="edit"][data-id="login"]');
+  click(root, '[data-vault="cancel"]');
+  await openPage(root, "card");
+  finish({ values: saved.login });
+  await pending;
+  expect(controller.view().values).toEqual(saved.card);
+});
+
+it("keeps the saved fields out of the editor if the secure read fails", async () => {
+  const { root } = await setup();
+  api.core.mockRejectedValueOnce(new Error("unavailable"));
+  click(root, '[data-vault="edit"][data-id="contact"]');
+  await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).not.toBeNull());
+  expect(root.querySelector(".vault-form, [data-vault=save]")).toBeNull();
+  click(root, '[data-vault="cancel"]');
+  await openPage(root, "contact");
+  expect(root.querySelector<HTMLInputElement>("#vault-value-phone")!.value).toBe(saved.contact.phone);
+});
+
+it("returns to all entries when the last key disappears from its filter", async () => {
+  const { root, controller } = await setup();
+  api.connectorsStatus.mockResolvedValueOnce({ connectors: [], composio_configured: true });
+  await controller.load();
+  click(root, '[data-vault="filter"][data-kind="key"]');
+  await controller.load();
+  expect(root.querySelector('[data-kind="all"]')?.getAttribute("aria-selected")).toBe("true");
+  expect(root.querySelectorAll(".vault-row")).toHaveLength(entries.length);
+});
+
 it("a new entry and its page offer no member choice, and what is saved names no members", async () => {
   const { root } = await setup();
   click(root, '[data-vault="new"]'); click(document, '.menu [data-value="contact"]');

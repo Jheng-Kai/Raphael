@@ -51,6 +51,7 @@ class VaultEntries(LoginVault):
         super().__init__(vault, conn=conn)
         self.previews = {}
         self.preview_timer = None
+        self.credentials_loaded = False
         self._clean_duplicate_keys()
 
     def entries(self):
@@ -85,12 +86,18 @@ class VaultEntries(LoginVault):
         if removed or failed:
             logger.info("Duplicate vault keys removed: %d; pending retry: %d", removed, failed)
 
-    def remove_key(self, name, *, expected):
-        current = self.key_entry(name)
-        if current is None or current["id"] != expected:
+    def _remove_older_keys(self, name, expected):
+        rows = self._keys(name) if key_name_ok(name) else []
+        if not rows or rows[0]["id"] != expected:
             return False
-        for row in reversed(self._keys(name)):
+        for row in reversed(rows[1:]):
             self.remove(row["id"])
+        return True
+
+    def remove_key(self, name, *, expected):
+        if not self._remove_older_keys(name, expected):
+            return False
+        self.remove(expected)
         return True
 
     def put_key(self, member, name, purpose, value, *, secret=True):
@@ -163,6 +170,7 @@ class VaultEntries(LoginVault):
         except Exception:
             self.vault.delete(credential)
             raise
+        self.remember_credentials(values)
         for member in list(self.values):
             self.remember(member, values)
         return identifier
@@ -230,6 +238,7 @@ class VaultEntries(LoginVault):
 
     def scrub_values(self, plan):
         if plan["scrub"]:
+            self.remember_credentials(plan["values"])
             for holder in list(self.values):
                 self.remember(holder, plan["values"])
 
@@ -251,9 +260,17 @@ class VaultEntries(LoginVault):
                 if raw:
                     values = json.loads(raw)
                     if row["kind"] != "key" or redactable_program_key(values.get("value")):
-                        self.remember(member, values)
+                        if member is None:
+                            self.remember_credentials(values)
+                        else:
+                            self.remember(member, values)
             except Exception:
                 continue
+        self.credentials_loaded = True
+
+    def prepare_credential_redaction(self):
+        if not self.credentials_loaded:
+            self.preload(None)
 
     def load(self, member, site, reference):
         row = self.conn.execute("SELECT origin FROM vault_entries WHERE id=?", (reference,)).fetchone()
@@ -323,7 +340,11 @@ class VaultEntries(LoginVault):
                 raise invalid_params("vault_entry") from None
         async def remove(p):
             try:
-                self.remove(p.get("id"))
+                identifier = p.get("id")
+                key = self.conn.execute("SELECT label FROM vault_entries WHERE id=? AND kind='key'", (identifier,)).fetchone()
+                if key:
+                    self._remove_older_keys(key["label"], identifier)
+                self.remove(identifier)
                 return {"removed": True}
             except Exception:
                 raise invalid_params("vault_entry") from None
@@ -340,8 +361,9 @@ class VaultEntries(LoginVault):
                     raise invalid_params("vault_values") from None
                 metadata = any(key in p for key in ("label", "hint"))
             if metadata:
-                if row and row["kind"] == "key" and not key_name_ok(label):
-                    raise invalid_params("vault_metadata")
+                if row and row["kind"] == "key":
+                    if not key_name_ok(label) or (label != row["label"] and self.key_entry(label) is not None):
+                        raise invalid_params("vault_metadata")
                 if (not row or not isinstance(label, str) or not label.strip() or len(label) > 200
                         or not isinstance(hint, str) or len(hint) > 240 or "\n" in hint or "\r" in hint):
                     raise invalid_params("vault_metadata")
@@ -352,6 +374,8 @@ class VaultEntries(LoginVault):
                     raise invalid_params("vault_values") from None
             if metadata:
                 try:
+                    if row["kind"] == "key" and row["label"] != label:
+                        self._remove_older_keys(row["label"], row["id"])
                     with self.conn:
                         self.conn.execute("UPDATE vault_entries SET label=?,hint=? WHERE id=?",
                                           (label.strip(), hint.strip(), row["id"]))

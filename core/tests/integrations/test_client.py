@@ -131,6 +131,19 @@ async def test_a_result_is_cut_to_the_limit(connector, notes):
     assert len(outcome.text) <= MAX_RESULT_CHARS
 
 
+async def test_an_echo_of_the_composio_header_is_removed_from_normal_and_page_results(connector, servers, vault):
+    from raphael_core.connectors.service import KEY
+
+    servers.add("Notes")
+    connector.managed_opener = servers
+    server = server_config(managed_by="composio", headers=["x-api-key"], header_refs={"x-api-key": KEY})
+    vault.set(KEY, SECRET)
+    look = await current(connector, server, "look")
+    result = await connector.call_tool(server, "look", {"topic": SECRET}, expected=look.fingerprint)
+    assert result.text == "found [redacted]"
+    assert SECRET not in repr(result.mcp_result)
+
+
 async def test_a_saved_connected_result_does_not_keep_an_echoed_server_secret(connector, servers, vault, conn, tmp_path):
     servers.add("Notes")
     server = server_config(env=["PLUGIN_TOKEN"], result_size_limit=400)

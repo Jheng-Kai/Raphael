@@ -37,8 +37,8 @@ async def test_saved_field_selection_and_replacement(desktop, tmp_path, shared, 
                 return {"structuredContent": {"delivery": {"delivered_count": 0}}}
             return {"content": []}
     original = Browser.request
-    async def request(self, method, params=None):
-        reply = await original(self, method, params)
+    async def request(self, method, params=None, **options):
+        reply = await original(self, method, params, **options)
         if method == "tools/call" and params["name"] == "get_browser_state":
             rows = reply["structuredContent"]["refs"]
             name = next(row for row in rows if row["name"] == "Name")
@@ -353,8 +353,8 @@ async def test_saved_fill_matches_fresh_semantics_and_requires_exact_delivery(de
     target = vm.target()
     await bind_page(hub, target)
     original = Browser.request
-    async def change(self, method, params=None):
-        reply = await original(self, method, params)
+    async def change(self, method, params=None, **options):
+        reply = await original(self, method, params, **options)
         if method == 'tools/call' and params['name'] == 'get_browser_state':
             rows = reply['structuredContent']['refs']
             if outcome == 'duplicate':

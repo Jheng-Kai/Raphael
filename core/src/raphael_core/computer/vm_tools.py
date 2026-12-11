@@ -902,9 +902,14 @@ class VmTools:
     async def call(self, key, arguments, *, approver, task_id=None, pool=None):
         host_key = self.host_computer is not None and key in self.host_computer.routes
         if not host_key and key != COMPUTER_STATUS_KEY and not self.is_computer_tool(key):
+            if hasattr(self.logins, "prepare_credential_redaction"):
+                self.logins.prepare_credential_redaction()
             result = await self.delegate.call(key, arguments, approver=approver, task_id=task_id, pool=pool)
             if self.logins:
                 result.text = self.logins.redact_credentials(result.text)
+                result.mcp_result = self.logins.redact_credentials(result.mcp_result)
+                result.page = self.logins.redact_credentials(result.page)
+                result.blocks = self.logins.redact_credentials(result.blocks)
             return result
         scope = _SCOPE.get()
         member = scope[1] if scope and scope[0] == "turn" else 0
@@ -1183,13 +1188,6 @@ class VmTools:
             if tool.name == "vault_entries":
                 choices = self.logins.choices() if self.logins and hasattr(self.logins, "choices") else []
                 return PluginResult(True, text=json.dumps({"entries": choices}, ensure_ascii=False))
-            keys = {}
-            if tool.name == "vm_exec" and arguments.get("keys"):
-                keys, missing = self.logins.key_values(member, arguments["keys"]) if self.logins and hasattr(self.logins, "key_values") else ({}, arguments["keys"])
-                if missing:
-                    result = PluginResult(False, "key_not_saved", f"No saved key named {', '.join(missing)}. Call request_secret with key and purpose, "
-                                          "end the turn, and run the command again with keys once the owner has saved it.")
-                    return result
             if target.key in self.payment_holds and tool.name not in READS | FILE_READS | {"request_takeover"}:
                 return PluginResult(False, "owner_payment_required", "The owner must finish payment through request_takeover. No further member action is allowed on this computer.")
             owner = _SCOPE.get() or ("async", asyncio.current_task())
@@ -1275,7 +1273,14 @@ class VmTools:
                         return PluginResult(False, "computer_changed")
                     if target.key in self.vm.held:
                         raise VmError("owner_holds_control")
-                    carried = {"keys": keys} if keys else {}
+                    carried = {}
+                    if names := arguments.get("keys"):
+                        keys, missing = self.logins.key_values(member, names) if self.logins and hasattr(self.logins, "key_values") else ({}, names)
+                        if missing:
+                            result = PluginResult(False, "key_not_saved", f"No saved key named {', '.join(missing)}. Call request_secret with key and purpose, "
+                                                  "end the turn, and run the command again with keys once the owner has saved it.")
+                            return result
+                        carried["keys"] = keys
                     member_workspace = self.host_computer is not None and target.container == "shared"
                     if member_workspace:
                         carried["member_workspace"] = True
@@ -1797,7 +1802,6 @@ class VmTools:
             if (state.get("isError") or page.get("effect") == "refused" or page.get("target_id") != identifier
                     or actual_tab != tab_id or target != self.vm.target(member) or target.key in self.vm.held):
                 raise ValueError()
-            check_page(state, url)
             matches = [row for row in page.get("refs", []) if row.get("frame") == "main" and self._field_identity(row) == meaning]
             if len(matches) != 1:
                 raise ValueError()
@@ -1806,9 +1810,14 @@ class VmTools:
                 call["delivery_mode"] = "foreground"
             if not Draft202012Validator(schema).is_valid(call):
                 raise ValueError()
-            if private:
-                self._protect_page(target, identifier, url, (call["ref"],), tab_id=tab_id, fields=(meaning,))
-            reply = await self._driver_call(target, client, "browser_type", {**call, "session": session}, remember=False)
+            def check_fill():
+                if target != self.vm.target(member) or target.key in self.vm.held:
+                    raise ValueError()
+                check_page(state, url)
+                if private:
+                    self._protect_page(target, identifier, url, (call["ref"],), tab_id=tab_id, fields=(meaning,))
+            reply = await self._driver_call(target, client, "browser_type", {**call, "session": session},
+                                            remember=False, before_dispatch=check_fill)
             result = reply.get("structuredContent") or {}
             count = (result.get("delivery") or {}).get("delivered_count")
             if reply.get("isError") or result.get("effect") == "refused" or type(count) is not int or count != len(text):
@@ -1824,7 +1833,8 @@ class VmTools:
             def check_page(state, url):
                 if origin(url) != origin(args["site"]):
                     raise ValueError()
-                self.logins.load(member, args["site"], args["reference"])
+                if self.logins.load(member, args["site"], args["reference"]) != values:
+                    raise ValueError()
             await self._type_page_fields(target, member, args["target_id"],
                 [(args[field + "_ref"], values[field]) for field in ("username", "password")], check_page)
             return PluginResult(True, text='{"filled": true}')
@@ -1846,8 +1856,8 @@ class VmTools:
             def check_page(state, url):
                 if origin(url) != origin(args["site"]):
                     raise ValueError()
-                if not any(entry["id"] == args["reference"] and entry["label"] == args["label"]
-                           for entry in self.logins.entries()):
+                current, saved = self.logins.entry(member, args["reference"], kind)
+                if current["label"] != args["label"] or values != saved:
                     raise ValueError()
                 if kind == "card":
                     text = json.dumps(state, ensure_ascii=False)
@@ -1867,14 +1877,14 @@ class VmTools:
             self.vm.invalidate(target)
             return PluginResult(False, "entry_not_filled", '{"filled": false}')
 
-    async def _driver_call(self, target, client, name, arguments, *, remember=True, own=False):
+    async def _driver_call(self, target, client, name, arguments, *, remember=True, own=False, before_dispatch=None):
         if not target.container:
-            reply = await call_driver_tool(client, name, arguments)
+            reply = await call_driver_tool(client, name, arguments, before_dispatch=before_dispatch)
         elif shared_native_input(name, arguments):
             async with self._native_lock(target):
-                reply = await self._seat_driver_call(target, client, name, arguments, own=own)
+                reply = await self._seat_driver_call(target, client, name, arguments, own=own, before_dispatch=before_dispatch)
         else:
-            reply = await self._seat_driver_call(target, client, name, arguments, own=own)
+            reply = await self._seat_driver_call(target, client, name, arguments, own=own, before_dispatch=before_dispatch)
         if not reply.get("isError"):
             self._observe_page(target, reply.get("structuredContent") or {}, remember=remember)
         return reply
@@ -2063,7 +2073,7 @@ class VmTools:
             return refused("browser_action_refused")
         return self._dialog_reply(arguments, status="dialog_accepted" if action == "accept" else "dialog_dismissed")
 
-    async def _seat_driver_call(self, target, client, name, arguments, *, own=False):
+    async def _seat_driver_call(self, target, client, name, arguments, *, own=False, before_dispatch=None):
         session = arguments.get("session")
         args = dict(arguments)
         policy = SHARED_ARGUMENTS.get(name, {})
@@ -2143,7 +2153,7 @@ class VmTools:
             return reply
         if name == "launch_app":
             return await self._seat_launch(target, client, session, args)
-        reply = await call_driver_tool(client, name, args)
+        reply = await call_driver_tool(client, name, args, before_dispatch=before_dispatch)
         if reply.get("isError"):
             return reply
         state = self._reply_state(reply)

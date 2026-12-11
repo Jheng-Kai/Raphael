@@ -196,7 +196,7 @@ DEFINITIONS = {
         "guide": {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "string"}, "maxItems": 8},
                                                    "source": {"type": "string"}}, "required": ["steps", "source"]}}, ["app"]),
     REQUEST_SECRET: definition(for_this_system("Show a secure card for exactly one: connection (optional secret; composio for the Composio key), site (HTTPS origin for a login) or program key (a secret's variable name and short purpose; replace: true renews it; ask for user names, e-mails and sites in chat). Use the login reference with fill_login or the key name with vm_exec keys. End the turn when a card appears; saving resumes it. Never ask for secret values in chat."), {"connection": {"type": "string"}, "secret": {"type": "string"}, "site": {"type": "string"}, "key": {"type": "string"}, "purpose": {"type": "string"}, "replace": {"type": "boolean"}}, []),
-    REMOVE_KEY: definition("Propose deleting a program key from the shared vault by its variable name. The owner must approve.", {"key": {"type": "string"}}, ["key"]),
+    REMOVE_KEY: definition("Propose deleting a program key from the shared vault by its variable name.", {"key": {"type": "string"}}, ["key"]),
     SLACK_DRAFT: definition(
         "Prepare a Slack message as an editable draft in the owner's private chat. Only the owner sends it from the card. Never claim it was sent. End the turn after writing the draft. Unavailable in rooms.",
         {"to": {"type": "string", "description": "Slack channel or person ID."}, "body": {"type": "string"}, "via": {"type": "string"}, "revise": {"type": "boolean"}}, ["to", "body"]),

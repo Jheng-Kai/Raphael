@@ -12,6 +12,8 @@ def measured(fields=("username", "password")):
     def decorate(request):
         @wraps(request)
         async def wrapped(self, method, params=None, *args, **kwargs):
+            if guard := kwargs.pop("before_dispatch", None):
+                guard()
             if method != "tools/call":
                 return await request(self, method, params, *args, **kwargs)
             name, sent = params["name"], params["arguments"]

@@ -756,6 +756,62 @@ def test_v125_every_vault_entry_becomes_the_whole_teams_with_its_saved_value_and
     upgraded.close()
 
 
+@pytest.mark.parametrize("version", range(120, 125))
+def test_v125_keeps_vault_key_order_and_spend_on_disk(monkeypatch, tmp_path, version, memory_keyring):
+    from raphael_core.computer.vault_entries import VaultEntries
+    from raphael_core.integrations.vault import CredentialVault
+
+    path = tmp_path / "team.db"
+    vault = CredentialVault()
+    rows = [("z", "key", "TEAM_KEY"), ("a", "key", "TEAM_KEY"), ("b", "key", "OTHER_KEY"),
+            ("c", "login", "TEAM_KEY"), ("d", "contact", "TEAM_KEY"), ("e", "card", "TEAM_KEY")]
+    values = {"z": {"value": "prior"}, "a": {"value": "latest"}, "b": {"value": "other"},
+              "c": {"username": "operator", "password": "fixture-password"},
+              "d": {"name": "Office", "address": "1 Road", "phone": "", "email": ""},
+              "e": {"name": "Travel", "number": "fixture-number", "expiry": "", "cvc": ""}}
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", version)
+        with closing(db.connect(path)) as conn, conn:
+            for index, (identifier, kind, label) in enumerate(rows):
+                vault.set(identifier, json.dumps(values[identifier]))
+                conn.execute("INSERT INTO vault_entries(id,kind,label,members,credential) VALUES (?,?,?,?,?)",
+                             (identifier, kind, label, json.dumps([index]), identifier))
+            if version >= 121:
+                conn.execute("UPDATE vault_entries SET enabled=0 WHERE id='a'")
+            conn.executemany("INSERT INTO spend(created_at_ms,purpose,model,cost_usd,context_window,prompt_tokens,completion_tokens) VALUES (1,'agent',?,0.5,?,12,3)",
+                             [("cli:gemini:gemini-4-neon-medium", 1_048_576 if version == 124 else 524_288),
+                              ("cli:claude:opus", 200_000)])
+    with closing(sqlite3.connect(path)) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA reverse_unordered_selects=ON")
+        db.migrate(conn)
+        assert [(r["id"], r["credential"]) for r in conn.execute("SELECT * FROM vault_entries ORDER BY rowid")] == [
+            (identifier, identifier) for identifier, _, _ in rows]
+    for _ in range(2):
+        with closing(db.connect(path)) as conn:
+            entries = VaultEntries(vault, conn=conn)
+            assert entries.key_entry("TEAM_KEY")["id"] == "a"
+            assert {row["id"] for row in entries.entries()} == set("abcde")
+            assert not vault.has("z") and len(memory_keyring.credentials) == 5
+            assert all(entries.reveal(key) == values[key] for key in "abcde")
+            assert conn.execute("PRAGMA user_version").fetchone()[0] == 125
+            assert list(map(tuple, conn.execute("SELECT cost_usd,context_window FROM spend ORDER BY id"))) == [
+                (0.5, 1_048_576), (0.5, 200_000)]
+
+
+@pytest.mark.parametrize("version", [122, 123, 124])
+def test_saved_neon_window_matches_the_model_as_well_as_its_effort(monkeypatch, tmp_path, version):
+    path = tmp_path / "neon.db"
+    models = ["cli:gemini:gemini-4-neon", "cli:gemini:gemini-4-neon?effort=low", "cli:gemini:gemini-4-neon-pro"]
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", version)
+        with closing(db.connect(path)) as conn, conn:
+            conn.executemany("INSERT INTO spend(created_at_ms,purpose,model,cost_usd,context_window,prompt_tokens,completion_tokens) VALUES (1,'agent',?,0,?,12,3)",
+                             zip(models, (524_288, 524_288, 2_000_000)))
+    with closing(db.connect(path)) as conn:
+        assert dict(conn.execute("SELECT model,context_window FROM spend")) == dict(zip(models, (1_048_576, 1_048_576, 2_000_000)))
+
+
 def test_v59_existing_tasks_default_to_no_artifact_and_keep_their_reports(monkeypatch, tmp_path):
     from raphael_core.background.tasks import TaskStore
     path = tmp_path / "before-artifact-flag.db"

@@ -229,6 +229,16 @@ def redact_literals(text: str, secrets) -> str:
     return text
 
 
+def redact_text_fields(value, redact_text):
+    if isinstance(value, str):
+        return redact_text(value)
+    if isinstance(value, dict):
+        return {redact_text_fields(k, redact_text): redact_text_fields(v, redact_text) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact_text_fields(item, redact_text) for item in value]
+    return value
+
+
 def redact(value: object, *, secrets=(), limit=240) -> str:
     text = scrub(redact_literals(str(value), secrets))
     text = re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", "[email]", text)
