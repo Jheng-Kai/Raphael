@@ -124,6 +124,8 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "member-actions.ts: confirmDelete(m.name)",
     'member-column.ts: confirmDelete("")',
     "members-shell.ts: confirmDelete(group.name)",
+    "member-settings.ts: confirmDelete(command.name)",
+    "member-settings.ts: confirmDelete(name)",
     "messaging.ts: confirmDelete(title(kind))",
     "providers.ts: confirmDelete(name)",
     "safety-rules.ts: confirmDelete(rule.action)",
