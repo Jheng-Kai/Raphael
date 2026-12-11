@@ -511,7 +511,7 @@ describe("only the most used actions stand beside a message; the rest wait in it
     expect(css).toContain(".chat-message:is([data-picture], [data-video]) > .message-actions { align-self: center; }");
   });
 
-  test("each bubble of a reply has its own Copy on its line that copies only that bubble, and the menu's 複製 copies the whole reply", async () => {
+  test("each bubble of a reply has its own Copy on its line that copies only that bubble, the menu's 複製 copies the selected words or the bubble or table under the pointer, and 複製整則回覆 the whole reply", async () => {
     const stop = installContextMenus(document);
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -528,8 +528,22 @@ describe("only the most used actions stand beside a message; the rest wait in it
       copies[1].click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith("第二段");
       const picks = await rightClick(bubbles[1].querySelector(".message-text")!);
+      expect(picks.map(item => item.dataset.pick)).toEqual(["reply", "copy", "copy-whole", "regenerate"]);
       picks.find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("第二段");
+      (await rightClick(reply.querySelector(".message-table td")!)).find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("欄\n格");
+      (await rightClick(bubbles[0].querySelector(".message-text")!)).find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith(expect.stringMatching(/^第一段[\s\S]*格[\s\S]*第二段$/u));
+      reply.querySelector<HTMLElement>('[data-act="more-message"]')!.click(); await flush();
+      document.querySelector<HTMLElement>('#app-popover [data-pick="copy"]')!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("第一段");
+      const words = bubbles[1].querySelector(".message-text")!.firstChild!.firstChild!, range = document.createRange();
+      range.setStart(words, 1); range.setEnd(words, 3);
+      getSelection()!.removeAllRanges(); getSelection()!.addRange(range);
+      (await rightClick(bubbles[0].querySelector(".message-text")!)).find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("二段");
+      getSelection()!.removeAllRanges();
     } finally { agent.hide(); stop(); }
   });
 

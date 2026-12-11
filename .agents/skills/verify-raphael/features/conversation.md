@@ -249,7 +249,7 @@ react, thread and reply beside it, the words keeping their own row. Vitest: `pag
 `group-picture-message.test.ts` (the room), `picture-message.test.ts` (quote, clipboard). Core: `tests/agent/test_emoji_reactions.py`,
 `tests/members/test_reaction_ask.py`. Not covered offline: the native clipboard of WebView2 (that a pasted picture arrives in another program).
 
-## Copying keeps the shape (R-CLIP-01)
+## Copying keeps the shape (R-CLIP-01), and takes only what it stands beside (R-CLIP-02)
 
 A reply's 複製 (the whole reply or one bubble), a member's message in a room (`copy-message`) and in its side thread, and a table's copy
 button put the plain words and the same content as formatted HTML on the clipboard (`copyRich` in `ui.ts`, one `ClipboardItem` with
@@ -1391,7 +1391,7 @@ a video nothing, the owner's message Copy and, on their last one, 編輯. A repl
 draws each bubble of words on its own `.ans-line` with its actions right beside it, against its last line (a text bubble's
 actions sit at its bottom edge, so a narrower window that rewraps the words leaves them in place; a picture's stay centred): the first holds the reply's
 row, each later one a `.part-actions` Copy (`replyContentHTML`'s `firstActions` and `partActions`), and Copy cuts
-that bubble from the reply's words (`replyTextParts`); the menu's 複製 copies the whole reply. No react, reply or ⋯ is drawn:
+that bubble from the reply's words (`pressedPart`, counting the bubbles `replyTextParts` keeps exactly as `replyContentHTML` draws them); the menu's 複製 copies the selected words, else the bubble, table or code it was opened on (the ⋯'s own bubble), and 複製整則回覆 the whole reply (R-CLIP-02). Rooms and side threads give every bubble its own Copy the same way and keep none in the message's row. No react, reply or ⋯ is drawn:
 the ⋯ (`[data-act="more-message"][data-overflow]`) stays in the page, hidden by the overflow list in
 styles.css, for a right click anywhere on the message, Shift+F10 and the Menu key, which open one menu:
 the reactions above 回覆 and 複製 on every sent message (the owner's too, kept as `owner`), 重新產生 on the

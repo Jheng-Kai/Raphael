@@ -1252,6 +1252,7 @@ export const th = {
   "history.sentTo": "ถึง {p0}",
   "history.003": "คัดลอก",
   "chat.copy": "คัดลอก",
+  "chat.copyWhole": "คัดลอกคำตอบทั้งหมด",
   "chat.copyImage": "คัดลอกรูปภาพ",
   "chat.copyFile": "คัดลอกไฟล์",
   "chat.saveFileAs": "บันทึกเป็น…",

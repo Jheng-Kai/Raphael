@@ -1252,6 +1252,7 @@ export const id = {
   "history.sentTo": "Ke {p0}",
   "history.003": "Salin",
   "chat.copy": "Salin",
+  "chat.copyWhole": "Salin seluruh balasan",
   "chat.copyImage": "Salin gambar",
   "chat.copyFile": "Salin file",
   "chat.saveFileAs": "Simpan sebagai…",

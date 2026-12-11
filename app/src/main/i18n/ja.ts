@@ -1136,6 +1136,7 @@ export const ja = {
   "agent.stopping": "停止しています…",
   "agent.rerun": "もう一度実行",
   "chat.copy": "コピー",
+  "chat.copyWhole": "返信全体をコピー",
   "chat.copyImage": "画像をコピー",
   "chat.copyFile": "ファイルをコピー",
   "chat.saveFileAs": "名前を付けて保存…",

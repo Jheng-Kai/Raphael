@@ -1252,6 +1252,7 @@ export const es = {
   "history.sentTo": "Para {p0}",
   "history.003": "Copiar",
   "chat.copy": "Copiar",
+  "chat.copyWhole": "Copiar toda la respuesta",
   "chat.copyImage": "Copiar imagen",
   "chat.copyFile": "Copiar archivo",
   "chat.saveFileAs": "Guardar como…",

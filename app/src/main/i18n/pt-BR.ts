@@ -1252,6 +1252,7 @@ export const ptBR = {
   "history.sentTo": "Para {p0}",
   "history.003": "Copiar",
   "chat.copy": "Copiar",
+  "chat.copyWhole": "Copiar a resposta inteira",
   "chat.copyImage": "Copiar imagem",
   "chat.copyFile": "Copiar arquivo",
   "chat.saveFileAs": "Salvar como…",

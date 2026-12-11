@@ -1252,6 +1252,7 @@ export const vi = {
   "history.sentTo": "Đến {p0}",
   "history.003": "Sao chép",
   "chat.copy": "Sao chép",
+  "chat.copyWhole": "Sao chép toàn bộ câu trả lời",
   "chat.copyImage": "Sao chép hình ảnh",
   "chat.copyFile": "Sao chép tệp",
   "chat.saveFileAs": "Lưu thành…",

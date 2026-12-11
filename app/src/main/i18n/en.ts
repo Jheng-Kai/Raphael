@@ -1136,6 +1136,7 @@ export const en = {
   "agent.stopping": "Stopping…",
   "agent.rerun": "Run again",
   "chat.copy": "Copy",
+  "chat.copyWhole": "Copy whole reply",
   "chat.copyImage": "Copy image",
   "chat.copyFile": "Copy file",
   "chat.saveFileAs": "Save as…",

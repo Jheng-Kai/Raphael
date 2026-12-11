@@ -436,13 +436,13 @@ test("messages copy plain text, a reply copies as formatted text too, code copie
   document.querySelector<HTMLButtonElement>('.tn[data-id="1"] .ra [data-act="more-message"]')!.click();
   await flush(); expect(document.querySelector('[data-pick="regenerate"]')).toBeNull();
   document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
-  const copyFrom = async (scope: string): Promise<void> => {
+  const copyFrom = async (scope: string, pick = "copy"): Promise<void> => {
     latest.querySelector<HTMLButtonElement>(`${scope} [data-act="more-message"]`)!.click(); await flush();
-    document.querySelector<HTMLButtonElement>('#app-popover [data-pick="copy"]')!.click(); await flush();
+    document.querySelector<HTMLButtonElement>(`#app-popover [data-pick="${pick}"]`)!.click(); await flush();
   };
   await copyFrom('.owner-message'); expect(copy).toHaveBeenLastCalledWith(expect.any(HTMLElement), "問題 2");
   const rich = vi.spyOn(ui, "copyRich").mockResolvedValue(undefined);
-  await copyFrom('.ra'); await (copy.mock.lastCall?.[1] as () => Promise<void>)();
+  await copyFrom('.ra', 'copy-whole'); await (copy.mock.lastCall?.[1] as () => Promise<void>)();
   const [plain, html] = rich.mock.lastCall!;
   expect(plain).toContain("bold\na < b\n");
   expect(plain).not.toContain("**");

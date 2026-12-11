@@ -1134,6 +1134,7 @@ export const zhTW = {
   "agent.stopping": "正在停止…",
   "agent.rerun": "重新執行",
   "chat.copy": "複製",
+  "chat.copyWhole": "複製整則回覆",
   "chat.copyImage": "複製圖片",
   "chat.copyFile": "複製檔案",
   "chat.saveFileAs": "另存新檔…",

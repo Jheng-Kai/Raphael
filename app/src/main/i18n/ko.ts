@@ -1252,6 +1252,7 @@ export const ko = {
   "history.sentTo": "{p0}에게",
   "history.003": "복사",
   "chat.copy": "복사",
+  "chat.copyWhole": "답장 전체 복사",
   "chat.copyImage": "이미지 복사",
   "chat.copyFile": "파일 복사",
   "chat.saveFileAs": "다른 이름으로 저장…",

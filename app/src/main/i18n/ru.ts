@@ -1252,6 +1252,7 @@ export const ru = {
   "history.sentTo": "Кому: {p0}",
   "history.003": "Копировать",
   "chat.copy": "Копировать",
+  "chat.copyWhole": "Копировать весь ответ",
   "chat.copyImage": "Копировать изображение",
   "chat.copyFile": "Копировать файл",
   "chat.saveFileAs": "Сохранить как…",

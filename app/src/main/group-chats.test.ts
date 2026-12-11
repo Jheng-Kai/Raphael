@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { AppContext, HandoffView, Member } from "./types";
 import * as chatComposer from "./chat-composer";
 import * as richScroll from "./message-rich";
+import * as ui from "./ui";
 const api=vi.hoisted(()=>({membersList:vi.fn(),roomsCreate:vi.fn(),roomsList:vi.fn(),roomMessages:vi.fn(),roomSend:vi.fn(),roomsDelete:vi.fn(),roomsUpdate:vi.fn(),roomStop:vi.fn(),core:vi.fn(),pagesOpen:vi.fn(),pagesViewing:vi.fn(async()=>({viewing:null})),ownerQuestionBring:vi.fn(),openTeamFile:vi.fn().mockResolvedValue(undefined),agentSent:vi.fn(async()=>["typed in this room"])}));
 vi.mock("./api",()=>api);
 import { configureRooms, openNewGroupChat, openGroupChat, openRoomsMenu, createRoomsSection, createRoomPane, clearRoomSelection } from "./group-chats";
@@ -225,6 +226,35 @@ test("mouse Back keeps the side thread's draft and Forward reopens a clean side 
     window.dispatchEvent(new MouseEvent("mousedown", { button: 4, cancelable: true }));
     await vi.waitFor(() => expect(view.el.querySelector(".room-side-thread")).not.toBeNull());
   } finally { stop(); view.close(); }
+});
+
+test("a member's message in a room and in its side thread has a Copy beside each bubble that copies that bubble alone", async () => {
+  const said = "第一段\n\n```js\nx\n```\n\n第二段";
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
+    ? { parent: { id: 12, member_id: 1, text: said, created: 1, status: "done" }, messages: [{ id: 13, member_id: 1, text: said, created: 2, status: "done" }] }
+    : { messages: [{ id: 12, member_id: 1, text: said, created: 1, status: "done" }] });
+  const rich = vi.spyOn(ui, "copyRich").mockResolvedValue(undefined);
+  const view = await pane(); await flush();
+  try {
+    const message = view.el.querySelector<HTMLElement>('[data-room-message="12"] .chat-message[data-room-part]')!;
+    const copies = [...message.querySelectorAll<HTMLElement>(':scope > .ans-line > .part-actions [data-act="copy-message"]')];
+    expect(copies).toHaveLength(2);
+    expect(message.querySelector(':scope > .message-actions [data-act="copy-message"]')).toBeNull();
+    copies[1]!.click(); await flush();
+    expect(rich.mock.lastCall![0]).toBe("第二段");
+    expect(rich.mock.lastCall![1]).not.toContain("第一段");
+    copies[0]!.click(); await flush();
+    expect(rich.mock.lastCall![0]).toBe("第一段");
+    api.core.mockResolvedValueOnce({ thread_id: 4 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    await vi.waitFor(() => expect(view.el.querySelector('.room-side-thread [data-side-message="13"]')).not.toBeNull());
+    const side = view.el.querySelector<HTMLElement>('.room-side-thread [data-side-message="13"] .chat-message')!;
+    const sideCopies = [...side.querySelectorAll<HTMLElement>(':scope > .ans-line > .part-actions [data-act="copy-message"]')];
+    expect(sideCopies).toHaveLength(2);
+    expect(side.querySelector(':scope > .message-actions [data-act="copy-message"]')).toBeNull();
+    sideCopies[1]!.click(); await flush();
+    expect(rich.mock.lastCall![0]).toBe("第二段");
+  } finally { rich.mockRestore(); api.roomMessages.mockReset(); view.close(); }
 });
 
 test("a page in a room's side thread opens instead of staying in its loading state", async () => {

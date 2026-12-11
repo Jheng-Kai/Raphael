@@ -579,6 +579,9 @@ function action(icon: Parameters<typeof iconBtn>[0], label: string, act: string)
   return iconBtn(icon, label, ` data-act="${act}"`).replace(" title=", " data-tooltip=");
 }
 
+export const copyActionHTML = (): string => action("copy", t("chat.copy"), "copy-message");
+export const partActionsHTML = (): string => `<div class="message-actions part-actions">${copyActionHTML()}</div>`;
+
 export const readAloudActionHTML = (): string =>
   replySpeechEnabled() ? action("volume2", t("speech.read"), "read-aloud") : "";
 
@@ -592,10 +595,10 @@ function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: numb
   const expanded = state.expandedMessages.has(`${turn.id}:${key}`);
   const earlier = earlierVersion(turn);
   const retry = reply && last && !earlier && !turn.unfinished_cause ? rerunActionHTML(turn, state, regenerate) : "";
-  const copy = action("copy", t("chat.copy"), "copy-message");
+  const copy = copyActionHTML();
   const actions = messageActionsHTML(time, regenerate, undefined, reply && !earlier,
     reply ? (text.trim() && turn.status !== "running" ? readAloudActionHTML() : "") + retry : "");
-  const content = reply ? replyContentHTML(text, query, turn.status === "running", undefined, state.files, `<div class="message-actions part-actions">${copy}</div>`, actions) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
+  const content = reply ? replyContentHTML(text, query, turn.status === "running", undefined, state.files, partActionsHTML(), actions) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
   return `<div class="chat-message${expanded ? " is-expanded" : ""}" data-message="${esc(key)}"${reply ? ` data-reply="true"${turn.status === "running" ? "" : ` data-path-member="${turn.member_id ?? 0}"`}` : ""}>` +
     (reply && origin && sourceOf(turn) === "routine" ? routineLineHTML(turn) : "") +
     withReactions(content, turn.reactions?.[key]) +

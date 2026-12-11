@@ -4,11 +4,11 @@ import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
 import { describeError } from "./format";
 import { getLocale, t } from "./i18n";
-import { messageClipboardHTML, messagePlainText, ownerMessageHTML, replyContentHTML } from "./message-content";
+import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, replyContentHTML } from "./message-content";
 import { mountRichContent } from "./message-rich";
 import { createAttachmentMedia } from "./attachment-media";
 import { patchThread } from "./thread-diff";
-import { conversationCardsHTML, messageActionsHTML, filesHTML, pictureActionsHTML, readAloudActionHTML } from "./timeline";
+import { conversationCardsHTML, copyActionHTML, messageActionsHTML, filesHTML, partActionsHTML, pictureActionsHTML, readAloudActionHTML } from "./timeline";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "./reply-speech";
 import { copyPicture, pictureIdAt } from "./picture-message";
 import { mountConversationCardActions } from "./conversation-card-actions";
@@ -41,9 +41,10 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   const render = (message: RoomMessage): string => {
     const member = people.members.find(person => person.id === message.member_id);
     const actions = messageActionsHTML(message.created, false, undefined, false, reactionControlHTML());
+    const drawn = message.member_id !== null && !!message.text.trim(), copies = drawn ? partActionsHTML() : "", rowActions = drawn ? actions.replace(copyActionHTML(), "") : actions;
     const body = message.member_id === null
       ? `<div class="me"><div class="chat-message owner-message">${withReactions(`${filesHTML(message.attachments)}<div class="bubble"><div class="message-text">${ownerMessageHTML(message.text, "", [])}</div></div>`, message.reactions)}${actions}</div></div>`
-      : `<div class="ra"><span class="ra-face"${member ? ` data-tooltip="${esc(member.name)}"` : ""}>${member ? faceHTML(member, 28) : ""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name ?? t("rooms.owner"))}</b><div class="chat-message"${message.status === "running" ? "" : ` data-path-member="${message.member_id}"`}>${withReactions(`${filesHTML(message.attachments)}${replyContentHTML(message.text, "", message.status === "running")}`, message.reactions)}${message.text.trim() && message.status !== "running" ? actions.replace("</div>", readAloudActionHTML() + "</div>") : actions}</div>${message.turn ? conversationCardsHTML(message.turn, member?.name, pictureActionsHTML(actions)) : ""}</div></div>`;
+      : `<div class="ra"><span class="ra-face"${member ? ` data-tooltip="${esc(member.name)}"` : ""}>${member ? faceHTML(member, 28) : ""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name ?? t("rooms.owner"))}</b><div class="chat-message"${message.status === "running" ? "" : ` data-path-member="${message.member_id}"`}>${withReactions(`${filesHTML(message.attachments)}${replyContentHTML(message.text, "", message.status === "running", undefined, undefined, copies, copies)}`, message.reactions)}${drawn && message.status !== "running" ? rowActions.replace("</div>", readAloudActionHTML() + "</div>") : rowActions}</div>${message.turn ? conversationCardsHTML(message.turn, member?.name, pictureActionsHTML(actions)) : ""}</div></div>`;
     return `<li class="tn" data-side-message="${message.id}">${body}</li>`;
   };
   let parent: RoomMessage | undefined;
@@ -110,7 +111,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
       if (message) void playReplySpeech(button, messagePlainText(message.text, true, undefined, true));
       return;
     }
-    if (message) void copyButton(button, message.member_id === null ? message.text : () => copyRich(message.text, messageClipboardHTML(message.text))).catch(error => toaster.info(describeError(error)));
+    const said = message && message.member_id !== null ? pressedPart(button, message.text) ?? message.text : message?.text;
+    if (message && said !== undefined) void copyButton(button, message.member_id === null ? said : () => copyRich(messagePlainText(said, true), messageClipboardHTML(said))).catch(error => toaster.info(describeError(error)));
   });
   const stopSpeechChanges = onReplySpeechChanged(drawMessages);
   const unsubscribe = app.onEvent(event => { if (event.type === "WorkerChanged" || (event.type === "RoomsChanged" && event.room_id === roomId) || (event.type === "AgentTurn" && messages.some(message => message.turn_id === event.turn_id))) void refresh().catch(error => toaster.info(describeError(error))); });

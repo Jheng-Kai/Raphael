@@ -1252,6 +1252,7 @@ export const zhCN = {
   "history.sentTo": "传给 {p0}",
   "history.003": "拷贝",
   "chat.copy": "拷贝",
+  "chat.copyWhole": "复制整条回复",
   "chat.copyImage": "拷贝图片",
   "chat.copyFile": "复制文件",
   "chat.saveFileAs": "另存为…",

@@ -1252,6 +1252,7 @@ export const tr = {
   "history.sentTo": "{p0} alıcısına",
   "history.003": "Kopyala",
   "chat.copy": "Kopyala",
+  "chat.copyWhole": "Yanıtın tamamını kopyala",
   "chat.copyImage": "Görseli kopyala",
   "chat.copyFile": "Dosyayı kopyala",
   "chat.saveFileAs": "Farklı kaydet…",

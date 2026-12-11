@@ -586,13 +586,17 @@ export function replyContentHTML(text: string, query = "", streaming = false, re
 }
 export function replyTextParts(text: string): string[] {
   const parts: string[] = [];
-  let words: string[] = [];
-  const flush = (): void => { if (words.join("").trim()) parts.push(words.join("\n")); words = []; };
+  let words: string[] = [], drawn = "";
+  const flush = (): void => { if (drawn) parts.push(words.join("\n")); words = []; drawn = ""; };
   for (const block of parseMessageBlocks(composioText(text))) {
-    if (block.type === "text" || block.type === "html") words.push(block.source);
+    if (block.type === "text" || block.type === "html") { words.push(block.source); drawn += blockHTML(block, "", new Set()); }
     else flush();
   }
   flush(); return parts;
+}
+export function pressedPart(control: Element, text: string): string | undefined {
+  const bubble = control.closest(".ans-line")?.querySelector(":scope > .ans"), box = bubble?.closest(".chat-message");
+  return bubble && box ? replyTextParts(text)[[...box.querySelectorAll(".ans")].indexOf(bubble)] : undefined;
 }
 export function messageUrls(text: string): string[] {
   const urls = new Set<string>(); parseMessageBlocks(text).forEach(block => { if (block.type === "text" || block.type === "html" || block.type === "table") blockHTML(block, "", urls); }); return [...urls];
