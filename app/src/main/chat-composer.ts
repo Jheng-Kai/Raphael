@@ -213,10 +213,10 @@ export function wavBytes(channels: readonly Float32Array[], rate: number): Uint8
   return bytes;
 }
 
-export function createChatComposer(options: { placeholder(): string; transcriptTarget?(): (text: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; answerPage?(pageId: string, text: string): boolean; stopTask?(): Promise<void> }) {
+export function createChatComposer(options: { placeholder(): string; history?(): Promise<readonly string[]>; transcriptTarget?(): (text: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; answerPage?(pageId: string, text: string): boolean; stopTask?(): Promise<void> }) {
   const el=document.createElement("form");el.className="composer";el.noValidate=true;el.innerHTML=composerHTML();
   const input=mountRichField(el.querySelector<HTMLElement>(".cmp-input")!),send=el.querySelector<HTMLButtonElement>(".cmp-send")!,voice=el.querySelector<HTMLButtonElement>(".cmp-voice")!,picker=el.querySelector<HTMLInputElement>(".cmp-picker")!;
-  const learning=bindComposerLearning(input);bindComposerHistory(input,()=>api.agentSent());
+  const learning=bindComposerLearning(input);bindComposerHistory(input,()=>options.history?.()??Promise.resolve([]));
   const pageDraft = bindPageComposer(input);
   let taskRun=0, discardVoice=false, transcribing=false;
   let revision=0, taskState: ComposerTaskState = "idle", stoppingTask = false;

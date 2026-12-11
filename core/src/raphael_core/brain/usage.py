@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from ..protocol import invalid_params
 from ..worker.context import (DEFAULT_WINDOW, LARGE_WINDOW, SHARE_OF_LARGE_WINDOW, SHARE_OF_WINDOW, reply_reserve,
                               threshold_tokens)
+from .clis import CLI
 from .meter import PRICE_WEIGHTS, billing_of
 from .settings import DEFAULTS
 
@@ -236,6 +237,10 @@ class UsageAnalytics:
         def provider(model):
             if not model:
                 return "unknown"
+            if model.startswith("cli:"):
+                program = model[4:].partition(":")[0]
+                provider_labels[f"cli:{program}"] = CLI[program].name if program in CLI else program
+                return f"cli:{program}"
             pid = model[1:].partition(":")[0] if model.startswith("@") else "openrouter"
             if self.providers:
                 try:

@@ -30,7 +30,7 @@
 .conversation-card :is(.card-actions, .question-submit) .btn:not(.icon) { min-height: var(--h-field); padding-block: 0; line-height: calc(var(--h-field) - 2px); }
 .conversation-card .card-actions > .card-quiet { background: transparent; border-color: transparent; color: var(--text-2); }
 .conversation-card.next-step p { margin: 0; overflow-wrap: anywhere; }
-.conversation-card.next-step .card-actions { flex-flow: row nowrap; }
+.conversation-card.next-step .card-actions { flex-wrap: nowrap; }
 .conversation-card.next-step .card-actions .btn { min-width: 0; max-width: 100%; height: auto; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
 .card-disclosure-toggle.btn { display: flex; align-items: center; gap: 6px; padding: 1px 8px; margin-inline: -8px; border: 0; background: transparent; color: var(--text-2); font-size: var(--fs-xs); min-height: var(--h-ctl-sm); }
 .card-disclosure-toggle > svg { width: 16px; height: 16px; }

@@ -556,13 +556,17 @@ class AgentHistory:
         )
         return [_to_turn(row) for row in rows]
 
-    def sent(self, limit: int) -> list[str]:
-        rows = self._conn.execute(
-            "SELECT text FROM ("
-            " SELECT created_at_ms AS at, question AS text FROM agent_turns"
-            "  WHERE scope = 'private' AND source = 'app' AND status != 'withdrawn' AND route <> 'draft' AND trim(question) <> ''"
-            " UNION ALL SELECT created AS at, text FROM room_messages WHERE member_id IS NULL AND trim(text) <> ''"
-            ") ORDER BY at DESC LIMIT ?", (limit * 4,)).fetchall()
+    def sent(self, limit: int, *, member_id: int | None = None, room_id: int | None = None) -> list[str]:
+        typed = ("SELECT created_at_ms AS at, question AS text FROM agent_turns WHERE scope = 'private' AND source = 'app'"
+                 " AND status != 'withdrawn' AND route <> 'draft' AND trim(question) <> ''")
+        said = "SELECT created AS at, text FROM room_messages WHERE member_id IS NULL AND trim(text) <> ''"
+        if room_id is not None:
+            union, params = f"{said} AND room_id = ?", [room_id]
+        elif member_id is not None:
+            union, params = f"{typed} AND member_id = ?", [member_id]
+        else:
+            union, params = f"{typed} UNION ALL {said}", []
+        rows = self._conn.execute(f"SELECT text FROM ({union}) ORDER BY at DESC LIMIT ?", (*params, limit * 4)).fetchall()
         texts: list[str] = []
         for (text,) in rows:
             if not texts or texts[-1] != text:

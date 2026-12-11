@@ -200,7 +200,7 @@ export interface AgentHistoryQuery {
 }
 
 export const agentHistoryList = (q: AgentHistoryQuery = {}): Promise<{ turns: AgentTurn[]; pending_questions?: OwnerQuestion[]; delta?: boolean; removed_ids?: number[]; has_more?: boolean; next_after_id?: number; trimmed?: boolean }> => core("agent.history.list", q);
-export const agentSent = async (limit = 50): Promise<string[]> => (await core<{ texts: string[] }>("agent.history.sent", { limit })).texts;
+export const agentSent = async (scope: { member_id: number } | { room_id: number }, limit = 50): Promise<string[]> => (await core<{ texts: string[] }>("agent.history.sent", { ...scope, limit })).texts;
 export const agentHistoryClear = (): Promise<{ deleted: number }> => core("agent.history.clear", { member_id: 0 });
 export const workerCancel = (taskId: number): Promise<{ cancelled: boolean }> => core("worker.cancel", { task_id: taskId });
 export const workerRerun = (taskId: number): Promise<{ task_id: number }> => core("worker.rerun", { task_id: taskId });

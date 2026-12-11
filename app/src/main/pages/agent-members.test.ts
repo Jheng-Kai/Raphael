@@ -4,6 +4,7 @@ import type { AgentTurn, AppContext, MainEvent, Member, MembersList, Routine } f
 
 const api = vi.hoisted(() => ({ statusGet: vi.fn(async () => ({ openrouter: { state: "ok" }, spend: { month_usd: 0, limit_usd: 10 } })),
   agentHistoryList: vi.fn(),
+  agentSent: vi.fn(async () => ["typed to this member"]),
   agentHistoryClear: vi.fn(),
   agentHistorySearch: vi.fn(),
   agentAskText: vi.fn(),
@@ -480,6 +481,19 @@ test("member drafts follow the composer owner through switching and page return"
   agent.hide();
 });
 
+test("the up arrow in a member's composer asks only for what was typed to that member", async () => {
+  api.membersList.mockResolvedValue({ ...LIST, members: [...LIST.members, member(5)] });
+  api.agentHistoryList.mockResolvedValue({ turns: [] });
+  const agent = mount(); await flush();
+  await pick(4);
+  const input = agent.el.querySelector<HTMLTextAreaElement>(".composer .cmp-input")!;
+  input.value = ""; input.setSelectionRange(0, 0);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); await flush();
+  expect(api.agentSent).toHaveBeenLastCalledWith({ member_id: 4 });
+  expect(input.value).toBe("typed to this member");
+  agent.hide();
+});
+
 test("switching slime drafts leaves one caret at the end of the active draft", async () => {
   api.membersList.mockResolvedValue({ ...LIST, members: [...LIST.members, member(5)] });
   api.agentHistoryList.mockResolvedValue({ turns: [] });
@@ -696,6 +710,23 @@ test("the details panel has no fold button: its left edge drags it, narrower tha
   expect(page.style.getPropertyValue("--panel-live")).toBe("520px");
   localStorage.removeItem("raphael.panel.width");
   agent.hide();
+});
+
+test("a member's computer that starts working while their settings page is open does not open the details panel", async () => {
+  vi.useFakeTimers();
+  const idle = { state: "running", ready: true, control: "member", works: [] };
+  api.desktopStatus.mockResolvedValue(idle);
+  const agent = mount(); await flush(); await pick(3);
+  const trigger = $(".conversation-trigger");
+  if (trigger.getAttribute("aria-expanded") === "true") trigger.click();
+  agent.show("member-settings:3"); await flush();
+  await vi.advanceTimersByTimeAsync(2500); await flush();
+  api.desktopStatus.mockResolvedValue({ ...idle, works: [{ id: "work", state: "running" }] });
+  await vi.advanceTimersByTimeAsync(12000); await flush();
+  expect(api.desktopStatus.mock.calls.length).toBeGreaterThan(1);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  agent.hide();
+  vi.useRealTimers();
 });
 
 test("the settings page lays itself over the conversation and the details panel at once, and leaving it shows both as they were, with nothing folding or sliding", async () => {

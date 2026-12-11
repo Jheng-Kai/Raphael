@@ -1,9 +1,9 @@
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
-import { messageUrl, tablePlainText, toggleStates } from "./message-content";
+import { messageClipboardHTML, messageUrl, tablePlainText, toggleStates } from "./message-content";
 import { mountMessagePaths } from "./message-paths";
-import { copyButton, esc, iconButton, toaster } from "./ui";
+import { copyButton, copyRich, esc, iconButton, toaster } from "./ui";
 import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
 import { mountShimmers } from './shimmer';
@@ -50,6 +50,15 @@ function holdAt(root: HTMLElement, state: ReadingAnchor, node: HTMLElement): voi
   state.turnId = owner?.dataset.id; state.roomId = owner?.dataset.roomMessage;
   state.content = state.node.dataset.source ?? state.node.textContent;
 }
+function askedAbove(reply: HTMLElement, reach: number): HTMLElement | undefined {
+  const top = reply.getBoundingClientRect().top;
+  for (let turn = reply.closest<HTMLElement>(".tn"); turn; turn = turn.previousElementSibling as HTMLElement | null) {
+    const asked = turn.querySelector<HTMLElement>(":scope > .me");
+    if (asked) return top - asked.getBoundingClientRect().top <= reach ? asked : undefined;
+    if (top - turn.getBoundingClientRect().top > reach) return undefined;
+  }
+  return undefined;
+}
 function toLatest(root: HTMLElement, state: ReadingAnchor): void {
   const reply = state.reply;
   const node = reply && [...root.querySelectorAll<HTMLElement>(REPLY)].find(item => {
@@ -58,7 +67,8 @@ function toLatest(root: HTMLElement, state: ReadingAnchor): void {
   });
   if (!node) { state.reply = undefined; root.scrollTop = 1e9; return; }
   const lead = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
-  const line = root.scrollTop + node.getBoundingClientRect().top - root.getBoundingClientRect().top - lead;
+  const start = askedAbove(node, root.clientHeight / 2) ?? node;
+  const line = root.scrollTop + start.getBoundingClientRect().top - root.getBoundingClientRect().top - lead;
   if (line >= root.scrollHeight - root.clientHeight) { root.scrollTop = 1e9; return; }
   root.scrollTop = line;
   holdAt(root, state, node);
@@ -343,7 +353,7 @@ export function mountRichContent(root: HTMLElement): void {
         break;
       }
       case "copy-source": void copyButton(target, source).catch(error => toaster.info(describeError(error))); break;
-      case "copy-table": void copyButton(target, tablePlainText(source)).catch(error => toaster.info(describeError(error))); break;
+      case "copy-table": void copyButton(target, () => copyRich(tablePlainText(source), messageClipboardHTML(source))).catch(error => toaster.info(describeError(error))); break;
       case "view-source": {
         const show = target.getAttribute("aria-expanded") !== "true";
         if (sourceViews.size >= 64) sourceViews.delete(sourceViews.keys().next().value!);

@@ -288,6 +288,15 @@ describe("action rows", () => {
     expect(css).toMatch(/\.action-row\.is-sticky\s*\{[^}]*position:\s*sticky[^}]*bottom:\s*0[^}]*background:\s*var\(--panel\)/);
   });
 
+  test("a card's buttons stand at its right with the primary rightmost, and no sheet turns a card's row back to the left", () => {
+    const turned = mainFiles.filter((f) => f.endsWith(".css")).flatMap((file) =>
+      [...read(file).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]*\.card-actions(?![\w-])[^{}]*)\{([^{}]*)\}/g)]
+        .filter(([, , body]) => /flex-(?:direction|flow)\s*:\s*(?:row|column)(?![\w-])|justify-content\s*:\s*(?:flex-end|end|right|left|space-between)/.test(body!))
+        .map(([, selector]) => `${rel(file)} ${selector!.trim()}`));
+    expect(turned).toEqual([]);
+    expect(read(join(MAIN, "card.css"))).toMatch(/\.conversation-card \.card-actions \{[^}]*flex-direction: row-reverse;[^}]*justify-content: flex-start;/);
+  });
+
   test("form footers use the shared row instead of hand-written button containers", () => {
     const rows = /<(?:div|span) class="(?:mb-dlg-act|mb-ract|av-crop-act|cs-acts|add-acts|svc-acts|addword-actions|rules-acts)"/;
     expect(sources.filter((f) => !["providers.ts", "model-picker.ts"].includes(rel(f)) && rows.test(read(f))).map(rel)).toEqual([]);

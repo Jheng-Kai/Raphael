@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
-import { copyButton, iconButton, toaster } from "./ui";
+import { copyButton, copyRich, iconButton, toaster } from "./ui";
 import { t } from "./i18n";
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); document.body.replaceChildren(); });
@@ -35,4 +35,19 @@ test("a failed copy gives the existing failure toast and no success tick", async
   expect(await copyButton(button, 'Sample')).toBe(false);
   expect(button.textContent).toBe('Copy'); expect(button.querySelector('svg')).toBeNull();
   expect(toast).toHaveBeenCalledOnce();
+});
+
+test("a formatted copy puts the words and the formatted page on the clipboard, and the words alone where that is refused", async () => {
+  const write = vi.fn(async (_items: ClipboardItem[]) => {});
+  Object.defineProperty(navigator.clipboard, "write", { configurable: true, value: write });
+  const words = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  await copyRich("Name\tValue", "<table><tr><td>Name</td></tr></table>");
+  const [item] = write.mock.calls[0]![0];
+  expect(item!.types).toEqual(["text/plain", "text/html"]);
+  expect(await (await item!.getType("text/html")).text()).toBe("<table><tr><td>Name</td></tr></table>");
+  expect(await (await item!.getType("text/plain")).text()).toBe("Name\tValue");
+  expect(words).not.toHaveBeenCalled();
+  write.mockRejectedValueOnce(new Error("refused"));
+  await copyRich("Name\tValue", "<table></table>");
+  expect(words).toHaveBeenCalledExactlyOnceWith("Name\tValue");
 });

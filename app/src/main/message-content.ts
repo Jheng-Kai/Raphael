@@ -586,13 +586,17 @@ export function replyContentHTML(text: string, query = "", streaming = false, re
 }
 export function replyTextParts(text: string): string[] {
   const parts: string[] = [];
-  let words: string[] = [];
-  const flush = (): void => { if (words.join("").trim()) parts.push(words.join("\n")); words = []; };
+  let words: string[] = [], drawn = "";
+  const flush = (): void => { if (drawn) parts.push(words.join("\n")); words = []; drawn = ""; };
   for (const block of parseMessageBlocks(composioText(text))) {
-    if (block.type === "text" || block.type === "html") words.push(block.source);
+    if (block.type === "text" || block.type === "html") { words.push(block.source); drawn += blockHTML(block, "", new Set()); }
     else flush();
   }
   flush(); return parts;
+}
+export function pressedPart(control: Element, text: string): string | undefined {
+  const bubble = control.closest(".ans-line")?.querySelector(":scope > .ans"), box = bubble?.closest(".chat-message");
+  return bubble && box ? replyTextParts(text)[[...box.querySelectorAll(".ans")].indexOf(bubble)] : undefined;
 }
 export function messageUrls(text: string): string[] {
   const urls = new Set<string>(); parseMessageBlocks(text).forEach(block => { if (block.type === "text" || block.type === "html" || block.type === "table") blockHTML(block, "", urls); }); return [...urls];
@@ -641,6 +645,23 @@ function plainTextBlock(block: MessageBlock, spoken: boolean): string {
     return /^(P|LI|PRE|H[1-6]|BLOCKQUOTE)$/.test(node.tagName) ? content + "\n" : content;
   };
   return read(el).trimEnd();
+}
+
+const CLIPBOARD_ATTRIBUTES = new Set(["href", "colspan", "rowspan", "start"]);
+
+export function messageClipboardHTML(text: string): string {
+  const el = document.createElement("div");
+  el.innerHTML = parseMessageBlocks(composioText(publicEventText(text))).map(block => {
+    if (block.type === "image") return `<p><a href="${esc(block.url)}">${esc(block.alt || block.url)}</a></p>`;
+    const form = block.type === "code" && block.complete ? parseAnswerForm(block.info, block.source) : null;
+    if (form) return `<p>${esc(answerFormText(form)).replace(/\n/g, "<br>")}</p>`;
+    return blockHTML(block, "", new Set());
+  }).join("");
+  el.querySelectorAll(".rich-head, .diagram-view, .rich-note, button").forEach(node => node.remove());
+  el.querySelectorAll("section, div").forEach(box => box.replaceWith(...box.childNodes));
+  for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(math.classList.contains("math-display") ? `$$${math.dataset.math}$$` : `$${math.dataset.math}$`);
+  for (const node of el.querySelectorAll("*")) for (const name of node.getAttributeNames()) if (!CLIPBOARD_ATTRIBUTES.has(name)) node.removeAttribute(name);
+  return el.innerHTML;
 }
 
 export function tablePlainText(source: string): string {

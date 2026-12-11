@@ -2,7 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { replyContentHTML } from "./message-content";
 import { firstBelow, followRichScroll, mountRichContent, preserveRichScroll, releaseRichScroll, richScrollFollows } from "./message-rich";
-import { copyButton } from "./ui";
+import { copyButton, copyRich } from "./ui";
 import { renderDiagram } from "./message-diagram";
 import { openDialog } from "./member-dialogs";
 import { t } from "./i18n";
@@ -14,7 +14,7 @@ vi.mock("./member-dialogs", () => ({ openDialog: vi.fn((options: { body: string;
 }) }));
 vi.mock("./message-highlight", () => ({ highlight: () => '<span>Highlighted code</span>' }));
 vi.mock("./message-diagram", () => ({ renderDiagram: vi.fn(async () => '<svg><path d="M0 0L1 1" /></svg>') }));
-vi.mock("./ui", async importOriginal => ({ ...await importOriginal<typeof import("./ui")>(), copyButton: vi.fn(async () => {}) }));
+vi.mock("./ui", async importOriginal => ({ ...await importOriginal<typeof import("./ui")>(), copyButton: vi.fn(async () => {}), copyRich: vi.fn(async () => {}) }));
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 test("completed code highlighting needs no layout on ordinary reply mutations", async () => {
@@ -292,12 +292,13 @@ test("a quote or search jump invalidates a queued latest correction", async () =
   expect(root.scrollTop).toBe(120);
 });
 
-test("card copy actions copy TSV and exact code source without invoking a tool", () => {
+test("card copy actions copy a table as TSV and as a formatted table, and exact code source, without invoking a tool", async () => {
   const root = document.createElement("div"); document.body.append(root);
   root.innerHTML = replyContentHTML('| Name | Value |\n| --- | --- |\n| **Alpha** | `a|b` |\n\n```bash\necho "hello"\n```');
   mountRichContent(root);
   root.querySelector<HTMLButtonElement>('[data-rich-act="copy-table"]')!.click();
-  expect(copyButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), "Name\tValue\nAlpha\ta|b");
+  await (vi.mocked(copyButton).mock.lastCall![1] as () => Promise<void>)();
+  expect(copyRich).toHaveBeenLastCalledWith("Name\tValue\nAlpha\ta|b", "<table><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td><strong>Alpha</strong></td><td><code>a|b</code></td></tr></tbody></table>");
   root.querySelector<HTMLButtonElement>('[data-rich-act="copy-source"]')!.click();
   expect(copyButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), 'echo "hello"');
 });
@@ -475,22 +476,34 @@ function arrive(thread: ReturnType<typeof stickThread>, html: string, at: number
 const TURN = '<li class="tn" data-id="7"><div class="me"><div class="chat-message owner-message" data-message="question">Hi</div></div></li>';
 const REPLY = (seq: number, words = "Start") => `<div data-seq="${seq}"><div class="chat-message" data-message="${seq}" data-reply="true"><div class="message-text">${words}</div></div></div>`;
 
-test("a new reply taller than the view stops with its top at the top of the view and stays there while it grows, and a short one keeps the bottom", () => {
+const tallReply = (asked: number) => {
   const thread = stickThread();
   thread.root.querySelector(".thread")!.innerHTML = TURN;
   const list = thread.root.querySelector(".thread")!;
+  vi.spyOn(list.querySelector<HTMLElement>(".me")!, "getBoundingClientRect").mockImplementation(() => ({ top: asked - thread.view.top } as DOMRect));
   preserveRichScroll(thread.root, () => list.querySelector(".tn")!.insertAdjacentHTML("beforeend", REPLY(3)));
   vi.spyOn(list.querySelector<HTMLElement>('[data-reply="true"]')!, "getBoundingClientRect").mockImplementation(() => ({ top: 1950 - thread.view.top } as DOMRect));
   thread.change({ height: 2300 });
   expect(thread.gap()).toBe(0);
   expect(richScrollFollows(thread.root)).toBe(true);
   thread.change({ height: 2700 });
-  expect(thread.view.top).toBe(1950);
+  return thread;
+};
+
+test("a new reply taller than the view stops with the owner's message it answers at the top of the view and stays there while it grows, and a short one keeps the bottom", () => {
+  const thread = tallReply(1900);
+  expect(thread.view.top).toBe(1900);
   expect(richScrollFollows(thread.root)).toBe(false);
   for (const next of [{ height: 3400 }, { client: 520 }, { height: 3600 }]) {
     thread.change(next);
-    expect(thread.view.top).toBe(1950);
+    expect(thread.view.top).toBe(1900);
   }
+});
+
+test("a new reply whose question stands more than half a view above it stops with its own top at the top of the view", () => {
+  const thread = tallReply(1500);
+  expect(thread.view.top).toBe(1950);
+  expect(richScrollFollows(thread.root)).toBe(false);
 });
 
 test("a reply that streams as one text and ends as paced bubbles is still the new reply, held at its first bubble's top", () => {
@@ -498,6 +511,7 @@ test("a reply that streams as one text and ends as paced bubbles is still the ne
   const list = thread.root.querySelector(".thread")!;
   list.innerHTML = TURN;
   const turn = list.querySelector(".tn")!;
+  vi.spyOn(turn.querySelector<HTMLElement>(".me")!, "getBoundingClientRect").mockImplementation(() => ({ top: 1500 - thread.view.top } as DOMRect));
   preserveRichScroll(thread.root, () => turn.insertAdjacentHTML("beforeend", '<div class="chat-message" data-message="reply" data-reply="true"><div class="message-text">Start</div></div>'));
   vi.spyOn(turn.querySelector<HTMLElement>('[data-message="reply"]')!, "getBoundingClientRect").mockImplementation(() => ({ top: 1950 - thread.view.top } as DOMRect));
   thread.change({ height: 2300 });

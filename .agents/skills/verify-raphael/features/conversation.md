@@ -4,7 +4,8 @@
 
 When the latest owner turn in a private app conversation finishes with a saved `next_step`,
 a card beneath the reply shows the member's question and one or two buttons. The recommendation
-comes first in the primary style. Clicking either button sends its words as the owner through
+comes first in the markup in the primary style and stands rightmost, the other to its left, at the card's right
+as every card's buttons do (`card.css` keeps the shared reversed row; a rule test in `ui-rules.test.ts` refuses a sheet that turns it back). Clicking either button sends its words as the owner through
 the normal send path and removes the card. Reloading reads the saved card on a still-current turn.
 A running turn or a newer owner message takes the card out of view. The call itself is hidden from
 the timeline. The conversation page tests cover the position, replacement, history and send behavior.
@@ -117,11 +118,13 @@ as one text and ends as paced bubbles is still found, at its first bubble. A rep
 reply that fit and was followed past is not held when a room member's message, a greeting or a report brings a taller one: the
 owner's own send cleared it through `followRichScroll`, but a turn nobody sent for kept the old turn armed and held the view at the
 reply already read. While the armed reply fits, the stick writes the bottom as
-before; once its top would pass the line the scroller's padding keeps (`scroll-padding-top`, the row lead), the stick puts that top there
-and holds it as a place read (`holdAt`), and the reply grows below it. The owner's own scroll up, the latest button, a hold and explicit
+before; once the start would pass the line the scroller's padding keeps (`scroll-padding-top`, the row lead), the stick puts that start there
+and holds it as a place read (`holdAt`), and the reply grows below it. The start is the owner's message the reply answers (`askedAbove`:
+the nearest `.tn > .me` at or above the reply's line), so what they sent stays in view with the reply's beginning under it; when that message
+stands more than half a view above the reply, or there is none, the start is the reply's own top. The owner's own scroll up, the latest button, a hold and explicit
 navigation disarm it. No other code writes the bottom when the thread grows: the file chips' redraw, an inline connection card and a room's
 waiting question used to write `scrollTop = scrollHeight` with their own 80 px band and now leave it to the stick. `follow-probe` counts a
-frame held with the newest reply's top at that line as standing right.
+frame held with the newest reply's top, or the owner's message above it, at that line as standing right.
 
 A width change of the thread (the details panel dragged, the window resized) keeps the reading place (`keepReadingPlace` in
 `reading-place.ts`). Only the browser's clamp to a shorter thread's end counts as the width change's move; any other move since the place
@@ -166,7 +169,7 @@ picture) shorter for a frame; `follow-reply-near` moved the read line 108 to 431
 drawn again), `scripts/look/follow-probe.test.mjs` (the reading of the frames). Not covered offline: WebView2 at the owner's display scale
 and a real touchpad's momentum.
 
-## Our own media players, and media that load once (R-MEDIA-01, R-MEDIA-02, R-MEDIA-03)
+## Our own media players, and media that load once (R-MEDIA-01, R-MEDIA-02, R-MEDIA-03, R-MEDIA-05, R-MEDIA-06)
 
 No media plays in the system's default player (it carries a download control), and whatever can be cached is cached. Every video and sound plays in our own player (`media-player.ts`: `videoPlayerHTML`, `audioPlayerHTML`, bound by
 `attachment-media.ts` `sync()` through `bindPlayers`), never the browser's (`controls` is never drawn; `controlslist`,
@@ -180,7 +183,7 @@ What a member or the owner can put in a conversation, and how it is shown:
 | Kind | Where | Before | Now | Left, and why |
 | --- | --- | --- | --- | --- |
 | Picture (png, jpeg, webp, gif, avif, bmp) | Thread (owner's message, member's picture message), room threads, the Library's 20 px marks, a quote's thumbnail | base64 over IPC (`attachments.get`) on every open, a Blob revoked when the thread was left | by id from `raphael-media`, its URL kept for the session, the last 120 drawn kept decoded: a conversation opened again sets them in the same frame and asks nothing | the composer's draft thumbnail is its own bytes or the same URL (another session's area, untouched) |
-| Picture | Lightbox | the Blob URL | the same URL, unchanged view | — |
+| Picture | Lightbox | the Blob URL, a still picture the size of the window at most; a press on a picture whose URL the cache had let go opened nothing | the same URL; it zooms with the wheel, a double press or + - 0 and pans when dragged inside its frame (`zoomPicture`, R-MEDIA-06); that press asks for the URL by its id and opens the lightbox when it arrives (`attachment-media.ts` `show`, R-MEDIA-05) | — |
 | Picture in a reply's markdown, older URL image card | Thread | an `https` image after consent, its own enlarged dialog | unchanged | it is the web's, not a stored copy |
 | Video (mp4, webm, mov, mkv) | Thread: owner's file, member's media message, room threads | the browser's `<video controls>` (its download, picture-in-picture and menu) through Tauri's asset protocol, no cache headers | our player (first frame, play mark and length at rest; play, scrubber with played and loaded, time, mute and volume, speed, full screen); a member's video is a message with react, reply and ⋯ (R-MEDIA-02) | — |
 | Video | Full screen | the browser's own | the lightbox with our player, where the video was | the Windows full screen itself (the window's) is not used: the lightbox fills the window under the caption strip |
@@ -246,6 +249,17 @@ never the link or the file name, and the composer has the focus. `room-picture-m
 react, thread and reply beside it, the words keeping their own row. Vitest: `pages/agent-picture-message.test.ts` (the page),
 `group-picture-message.test.ts` (the room), `picture-message.test.ts` (quote, clipboard). Core: `tests/agent/test_emoji_reactions.py`,
 `tests/members/test_reaction_ask.py`. Not covered offline: the native clipboard of WebView2 (that a pasted picture arrives in another program).
+
+## Copying keeps the shape (R-CLIP-01), and takes only what it stands beside (R-CLIP-02)
+
+A reply's 複製 (the whole reply or one bubble), a member's message in a room (`copy-message`) and in its side thread, and a table's copy
+button put the plain words and the same content as formatted HTML on the clipboard (`copyRich` in `ui.ts`, one `ClipboardItem` with
+`text/plain` and `text/html`). The HTML is the reply's own rendering cleaned for pasting (`messageClipboardHTML` in `message-content.ts`):
+card headers, buttons and diagram views removed, wrappers unwrapped, every attribute but `href`, `colspan`, `rowspan` and `start` dropped,
+math as its source, a code block as `<pre><code>`, a web image as a link. Pasted into a notes app or a document, a table arrives as a
+table and a list as a list; a plain editor gets the words as before (a table as tab-separated rows). The owner's message and a code
+block copy their exact text only. Tests: `copy-button.test.ts`, `message-rich.test.ts` (table), `agent-page.test.ts` (reply). Not
+covered offline: what another program makes of the pasted HTML.
 
 ## Words meant for the model stay out of what the owner reads
 
@@ -1378,7 +1392,7 @@ a video nothing, the owner's message Copy and, on their last one, 編輯. A repl
 draws each bubble of words on its own `.ans-line` with its actions right beside it, against its last line (a text bubble's
 actions sit at its bottom edge, so a narrower window that rewraps the words leaves them in place; a picture's stay centred): the first holds the reply's
 row, each later one a `.part-actions` Copy (`replyContentHTML`'s `firstActions` and `partActions`), and Copy cuts
-that bubble from the reply's words (`replyTextParts`); the menu's 複製 copies the whole reply. No react, reply or ⋯ is drawn:
+that bubble from the reply's words (`pressedPart`, counting the bubbles `replyTextParts` keeps exactly as `replyContentHTML` draws them); the menu's 複製 copies the selected words, else the bubble, table or code it was opened on (the ⋯'s own bubble), and 複製整則回覆 the whole reply (R-CLIP-02). Rooms and side threads give every bubble its own Copy the same way and keep none in the message's row. No react, reply or ⋯ is drawn:
 the ⋯ (`[data-act="more-message"][data-overflow]`) stays in the page, hidden by the overflow list in
 styles.css, for a right click anywhere on the message, Shift+F10 and the Menu key, which open one menu:
 the reactions above 回覆 and 複製 on every sent message (the owner's too, kept as `owner`), 重新產生 on the
@@ -2344,9 +2358,10 @@ check. The consumers of the shared composer are covered by `composer-learn`, `sl
 
 In a composer (a private chat's and a room's) the up arrow brings back what the owner typed, newest first, and the down arrow
 walks forward and ends on the draft that was in the field before the first up arrow, so nothing typed is lost. The history
-is what the core keeps (`agent.history.sent`: the typed turns, source `app`, of every private conversation and of every
-room's owner messages, repeats in a row once), across conversations, so a conversation just made still has the last thing
-typed, and it survives a restart. It is read when the first up arrow is pressed, never when a conversation opens, and it is
+is what the core keeps (`agent.history.sent`: the typed turns, source `app`, repeats in a row once), scoped to where the
+field is: a member's composer passes `member_id` and gets what was typed to that member across its conversations, so a
+conversation just made still has the last thing typed to that member; a room's composer and its side thread pass
+`room_id` and get the owner's messages in that room. It survives a restart. It is read when the first up arrow is pressed, never when a conversation opens, and it is
 not a setting. The arrows are the field's own where they would move the caret (the up arrow acts only on the first line of
 the words, the down arrow only on the last, and only while a walk is under way), they belong to a mention or slash menu that
 is open, and they do nothing while an input method composes or with a modifier or a selection. A recalled line is edited and
@@ -4103,7 +4118,8 @@ Only fields and what is inside a conversation (`.thread`: messages, cards, event
 surfaces are the list in ui-rules.test.ts. A member's page covers the conversation and the details panel
 (`position: absolute; inset: 0`, out of the page's grid, so the hidden panel keeps its own cell instead of
 falling into a second row that squeezed the page; the panel is `visibility: hidden` under it) and leaves the panel as it
-was. The page fades in over 100 ms (`ms-fade`, opacity only). Pages, a member's page and Settings panes have no arrival motion,
+was. A computer that starts working while the page is open does not open the panel (the viewer's `openPanel` in agent.ts
+checks `members.settings.isOpen()`). The page fades in over 100 ms (`ms-fade`, opacity only). Pages, a member's page and Settings panes have no arrival motion,
 so the round × stays still and no scrollbar flashes. Every web view shares `WEBVIEW_ARGS` (lib.rs) with
 `--disable-lcd-text`, so text is drawn with greyscale smoothing.
 
