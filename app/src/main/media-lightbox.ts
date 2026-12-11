@@ -2,6 +2,9 @@ import { isTopLayer, registerDismissal } from "./dismissals";
 import { t } from "./i18n";
 import { copyButton, esc, headerCloseButton, iconButton } from "./ui";
 import { copyStoredPicture } from "./picture-message";
+import { ARROW_PX, ZOOM_IN_MOST, ZOOM_STEP, wheelFactor } from "./diagram-zoom";
+
+const DOUBLE_PRESS_ZOOM = 2.5;
 
 let closing: (() => void) | null = null;
 export const closeMediaLightbox = (): void => { closing?.(); };
@@ -49,9 +52,63 @@ export function openMediaLightbox(button: HTMLElement, src: string): void {
   const title = button.dataset.title ?? "";
   const id = button.dataset.attachment ?? button.querySelector<HTMLElement>("[data-attachment]")?.dataset.attachment ?? "";
   const copy = id ? iconButton("copy", t("chat.copyImage"), ' data-lb="copy"', "lb-copy") : "";
-  const card = openLightbox(button, title, `<img class="lb-img" src="${esc(src)}" alt="${esc(title)}">${copy}`);
+  const card = openLightbox(button, title, `<img class="lb-img" src="${esc(src)}" alt="${esc(title)}">${copy}`, { reopen: () => openMediaLightbox(button, src) });
+  zoomPicture(card, card.querySelector<HTMLImageElement>(".lb-img")!);
   card.querySelector<HTMLElement>('[data-lb="copy"]')?.addEventListener("click", event => {
     const name = button.querySelector("img")?.getAttribute("alt") || title || undefined;
     void copyButton(event.currentTarget as HTMLElement, () => copyStoredPicture(id, name));
+  });
+}
+
+export function zoomPicture(card: HTMLElement, img: HTMLImageElement): void {
+  let scale = 1, x = 0, y = 0, held: { id: number; x: number; y: number } | null = null;
+  const set = (next: number, nx: number, ny: number): void => {
+    scale = Math.min(ZOOM_IN_MOST, Math.max(1, next));
+    const width = card.clientWidth, height = card.clientHeight;
+    x = Math.min(0, Math.max(width - width * scale, nx));
+    y = Math.min(0, Math.max(height - height * scale, ny));
+    img.style.transform = scale > 1 ? `translate(${x}px, ${y}px) scale(${scale})` : "";
+    card.toggleAttribute("data-zoomed", scale > 1);
+  };
+  const zoomAt = (factor: number, px: number, py: number): void => {
+    const next = Math.min(ZOOM_IN_MOST, Math.max(1, scale * factor)), ratio = next / scale;
+    set(next, px - (px - x) * ratio, py - (py - y) * ratio);
+  };
+  const at = (event: MouseEvent): [number, number] => {
+    const box = card.getBoundingClientRect();
+    return [event.clientX - box.left, event.clientY - box.top];
+  };
+  const middle = (): [number, number] => [card.clientWidth / 2, card.clientHeight / 2];
+  img.addEventListener("wheel", event => { event.preventDefault(); zoomAt(wheelFactor(event, card.clientHeight), ...at(event)); }, { passive: false });
+  img.addEventListener("dblclick", event => { event.preventDefault(); if (scale > 1) set(1, 0, 0); else zoomAt(DOUBLE_PRESS_ZOOM, ...at(event)); });
+  img.addEventListener("dragstart", event => { if (scale > 1) event.preventDefault(); });
+  img.addEventListener("pointerdown", event => {
+    if (scale === 1 || event.button !== 0 || held) return;
+    event.preventDefault();
+    try { img.setPointerCapture(event.pointerId); } catch { }
+    held = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    card.dataset.dragging = "";
+  });
+  img.addEventListener("pointermove", event => {
+    if (!held || event.pointerId !== held.id) return;
+    const dx = event.clientX - held.x, dy = event.clientY - held.y;
+    held = { ...held, x: event.clientX, y: event.clientY };
+    set(scale, x + dx, y + dy);
+  });
+  const drop = (event: PointerEvent): void => {
+    if (!held || event.pointerId !== held.id) return;
+    held = null;
+    delete card.dataset.dragging;
+  };
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture"] as const) img.addEventListener(name, drop);
+  card.addEventListener("keydown", event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const moves: Record<string, [number, number]> = { ArrowLeft: [-ARROW_PX, 0], ArrowRight: [ARROW_PX, 0], ArrowUp: [0, -ARROW_PX], ArrowDown: [0, ARROW_PX] };
+    if (event.key === "+" || event.key === "=") zoomAt(ZOOM_STEP, ...middle());
+    else if (event.key === "-" || event.key === "_") zoomAt(1 / ZOOM_STEP, ...middle());
+    else if (event.key === "0") set(1, 0, 0);
+    else if (moves[event.key] && scale > 1) set(scale, x + moves[event.key]![0], y + moves[event.key]![1]);
+    else return;
+    event.preventDefault();
   });
 }

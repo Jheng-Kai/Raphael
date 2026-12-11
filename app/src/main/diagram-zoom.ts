@@ -5,7 +5,7 @@ const FIT_MOST = 2;
 const FIT_PAD = 24;
 const KEEP_PX = 48;
 export const ZOOM_STEP = 1.25;
-const ARROW_PX = 40;
+export const ARROW_PX = 40;
 
 export interface ZoomView { scale: number; x: number; y: number }
 export interface ZoomBox { width: number; height: number; stageWidth: number; stageHeight: number }

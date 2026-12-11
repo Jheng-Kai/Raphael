@@ -168,7 +168,7 @@ picture) shorter for a frame; `follow-reply-near` moved the read line 108 to 431
 drawn again), `scripts/look/follow-probe.test.mjs` (the reading of the frames). Not covered offline: WebView2 at the owner's display scale
 and a real touchpad's momentum.
 
-## Our own media players, and media that load once (R-MEDIA-01, R-MEDIA-02, R-MEDIA-03, R-MEDIA-05)
+## Our own media players, and media that load once (R-MEDIA-01, R-MEDIA-02, R-MEDIA-03, R-MEDIA-05, R-MEDIA-06)
 
 No media plays in the system's default player (it carries a download control), and whatever can be cached is cached. Every video and sound plays in our own player (`media-player.ts`: `videoPlayerHTML`, `audioPlayerHTML`, bound by
 `attachment-media.ts` `sync()` through `bindPlayers`), never the browser's (`controls` is never drawn; `controlslist`,
@@ -182,7 +182,7 @@ What a member or the owner can put in a conversation, and how it is shown:
 | Kind | Where | Before | Now | Left, and why |
 | --- | --- | --- | --- | --- |
 | Picture (png, jpeg, webp, gif, avif, bmp) | Thread (owner's message, member's picture message), room threads, the Library's 20 px marks, a quote's thumbnail | base64 over IPC (`attachments.get`) on every open, a Blob revoked when the thread was left | by id from `raphael-media`, its URL kept for the session, the last 120 drawn kept decoded: a conversation opened again sets them in the same frame and asks nothing | the composer's draft thumbnail is its own bytes or the same URL (another session's area, untouched) |
-| Picture | Lightbox | the Blob URL; a press on a picture whose URL the cache had let go opened nothing | the same URL, unchanged view; that press asks for the URL by its id and opens the lightbox when it arrives (`attachment-media.ts` `show`, R-MEDIA-05) | — |
+| Picture | Lightbox | the Blob URL, a still picture the size of the window at most; a press on a picture whose URL the cache had let go opened nothing | the same URL; it zooms with the wheel, a double press or + - 0 and pans when dragged inside its frame (`zoomPicture`, R-MEDIA-06); that press asks for the URL by its id and opens the lightbox when it arrives (`attachment-media.ts` `show`, R-MEDIA-05) | — |
 | Picture in a reply's markdown, older URL image card | Thread | an `https` image after consent, its own enlarged dialog | unchanged | it is the web's, not a stored copy |
 | Video (mp4, webm, mov, mkv) | Thread: owner's file, member's media message, room threads | the browser's `<video controls>` (its download, picture-in-picture and menu) through Tauri's asset protocol, no cache headers | our player (first frame, play mark and length at rest; play, scrubber with played and loaded, time, mute and volume, speed, full screen); a member's video is a message with react, reply and ⋯ (R-MEDIA-02) | — |
 | Video | Full screen | the browser's own | the lightbox with our player, where the video was | the Windows full screen itself (the window's) is not used: the lightbox fills the window under the caption strip |
