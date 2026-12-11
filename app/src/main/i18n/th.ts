@@ -2032,7 +2032,6 @@ export const th = {
   "vault.hint": "คำใบ้ (เช่น บัตรบริษัทสำหรับเดินทาง)",
   "vault.site": "เว็บไซต์ (HTTPS)",
   "vault.everyone": "ทั้งทีม",
-  "vault.chosen": "ที่เลือกไว้",
   "vault.access": "ผู้ที่ใช้ได้",
   "vault.username": "ชื่อบัญชี",
   "vault.password": "รหัสผ่านบัญชี",

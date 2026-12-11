@@ -7,12 +7,6 @@ from pathlib import Path
 STATUSES = {"INITIALIZING", "INITIATED", "ACTIVE", "FAILED", "EXPIRED", "INACTIVE", "REVOKED"}
 
 
-def is_access(access) -> bool:
-    members = access.get("members") if isinstance(access, dict) else None
-    return (isinstance(access, dict) and set(access) == {"members", "enabled"} and type(access["enabled"]) is bool
-            and (members == "all" or (isinstance(members, list) and all(type(m) is int and m >= 0 for m in members))))
-
-
 @dataclass
 class Connector:
     id: str
@@ -40,7 +34,6 @@ class ConnectorStore:
         self.session_id = ""
         self.config_version: int | None = None
         self.connectors: dict[str, Connector] = {}
-        self.composio_access = {"members": "all", "enabled": True}
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
             if not isinstance(raw, dict) or raw.get("version") != 1:
@@ -50,10 +43,6 @@ class ConnectorStore:
                 raise ValueError("Invalid connector identity")
             self.session_id = raw.get("session_id", "")
             self.config_version = raw.get("config_version")
-            access = raw.get("composio_access", self.composio_access)
-            if not is_access(access):
-                raise ValueError("Invalid Composio access")
-            self.composio_access = access
             for item in raw.get("connectors", []):
                 connector = Connector(**item)
                 if connector.kind not in ("composio", "google") or connector.status not in STATUSES:
@@ -67,7 +56,7 @@ class ConnectorStore:
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         raw = {"version": 1, "user_id": self.user_id, "session_id": self.session_id,
-               "config_version": self.config_version, "composio_access": self.composio_access,
+               "config_version": self.config_version,
                "connectors": [asdict(c) for c in self.connectors.values()]}
         temporary = self.path.with_suffix(".json.tmp")
         temporary.write_text(json.dumps(raw, indent=2), encoding="utf-8")

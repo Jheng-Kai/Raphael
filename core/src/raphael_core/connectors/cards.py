@@ -338,10 +338,6 @@ class ConnectorCards:
             return SERVER_APPS[ident]
         return next((app for app, _ in await catalog_apps(self._connectors) if app.id == ident), None)
 
-    def may_connect(self, app: App, member_id) -> bool:
-        provider = self._provider(app)
-        return provider is None or provider[0] != "connectors.connect" or self._connectors.composio_for(member_id)
-
     def needs_composio_key(self, app: App | None) -> bool:
         if app is None:
             return not self._connectors.vault.filled(KEY)

@@ -2032,7 +2032,6 @@ export const es = {
   "vault.hint": "Pista (por ejemplo: tarjeta de empresa para viajes)",
   "vault.site": "Sitio web (HTTPS)",
   "vault.everyone": "Todo el equipo",
-  "vault.chosen": "Seleccionados",
   "vault.access": "Quién puede usarlo",
   "vault.username": "Usuario",
   "vault.password": "Clave de acceso",

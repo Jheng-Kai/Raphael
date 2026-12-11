@@ -2032,7 +2032,6 @@ export const vi = {
   "vault.hint": "Gợi ý (ví dụ: thẻ công ty để đi công tác)",
   "vault.site": "Trang web (HTTPS)",
   "vault.everyone": "Cả nhóm",
-  "vault.chosen": "Đã chọn",
   "vault.access": "Ai được sử dụng",
   "vault.username": "Tên đăng nhập",
   "vault.password": "Mật khẩu đăng nhập",

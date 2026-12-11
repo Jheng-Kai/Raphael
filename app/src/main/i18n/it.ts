@@ -2032,7 +2032,6 @@ export const it = {
   "vault.hint": "Suggerimento (es. carta aziendale per viaggi)",
   "vault.site": "Sito web (HTTPS)",
   "vault.everyone": "Tutto il team",
-  "vault.chosen": "Selezionati",
   "vault.access": "Chi può usarlo",
   "vault.username": "Utente",
   "vault.password": "Password di accesso",

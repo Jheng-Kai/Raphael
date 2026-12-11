@@ -621,7 +621,7 @@ class VmTools:
         self.refreshes[target.key] = asyncio.create_task(refresh())
 
     def offered_for(self, member_id):
-        offered = [*getattr(self.delegate, "offered_for", lambda _: self.delegate.offered())(member_id), COMPUTER_STATUS]
+        offered = [*self.delegate.offered(), COMPUTER_STATUS]
         if self.host_computer is not None:
             offered.extend(self.host_computer.offered(member_id))
         if self.vm.enabled:
@@ -1181,7 +1181,7 @@ class VmTools:
             if outside_write and approver != "user":
                 return PluginResult(False, "approval_required", OUTSIDE_GUEST)
             if tool.name == "vault_entries":
-                choices = self.logins.choices(member) if self.logins and hasattr(self.logins, "choices") else []
+                choices = self.logins.choices() if self.logins and hasattr(self.logins, "choices") else []
                 return PluginResult(True, text=json.dumps({"entries": choices}, ensure_ascii=False))
             keys = {}
             if tool.name == "vm_exec" and arguments.get("keys"):
@@ -1847,7 +1847,7 @@ class VmTools:
                 if origin(url) != origin(args["site"]):
                     raise ValueError()
                 if not any(entry["id"] == args["reference"] and entry["label"] == args["label"]
-                           for entry in self.logins.entries(member)):
+                           for entry in self.logins.entries()):
                     raise ValueError()
                 if kind == "card":
                     text = json.dumps(state, ensure_ascii=False)

@@ -2611,6 +2611,24 @@ COMMIT;
 
 _MIGRATIONS[124] = _MIGRATIONS[123].replace("user_version = 123", "user_version = 124")
 
+
+_MIGRATIONS[125] = """
+BEGIN;
+ALTER TABLE vault_entries RENAME TO vault_entries_previous;
+CREATE TABLE vault_entries (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK(kind IN ('login','contact','card','key')),
+    label TEXT NOT NULL,
+    hint TEXT NOT NULL DEFAULT '',
+    origin TEXT NOT NULL DEFAULT '',
+    credential TEXT NOT NULL
+);
+INSERT INTO vault_entries(id,kind,label,hint,origin,credential) SELECT id,kind,label,hint,origin,credential FROM vault_entries_previous;
+DROP TABLE vault_entries_previous;
+PRAGMA user_version = 125;
+COMMIT;
+"""
+
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 

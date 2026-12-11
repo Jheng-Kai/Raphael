@@ -1859,7 +1859,6 @@ export const ja = {
   "vault.hint": "使用のヒント（例：出張用の会社カード）",
   "vault.site": "ウェブサイト（HTTPS）",
   "vault.everyone": "チーム全員",
-  "vault.chosen": "選んだ相手",
   "vault.access": "使用できるメンバー",
   "vault.username": "ユーザー名",
   "vault.password": "パスワード",

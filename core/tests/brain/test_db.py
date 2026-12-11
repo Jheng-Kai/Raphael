@@ -678,7 +678,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 124
+LATEST = 125
 
 
 def test_v122_forgets_every_saved_cli_window_and_keeps_the_rest_of_each_saved_context(monkeypatch, tmp_path):
@@ -732,6 +732,27 @@ def test_v124_brings_neon_requests_an_earlier_123_set_to_512k_back_to_1m_and_no_
         "cli:gemini:gemini-4-neon-xhigh": 1_048_576, "cli:gemini:gemini-4-neon-high": 1_048_576,
         "api:google:gemini-4-neon": 1_048_576, "cli:gemini:gemini-4-carbon-medium": 1_048_576, "cli:codex:gpt-6-sol": 1_050_000}
     assert upgraded.execute("PRAGMA user_version").fetchone()[0] == LATEST
+    upgraded.close()
+
+
+def test_v125_every_vault_entry_becomes_the_whole_teams_with_its_saved_value_and_no_switch(monkeypatch, tmp_path):
+    path = tmp_path / "per-member-vault.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 124)
+        conn = db.connect(path)
+    conn.executemany("INSERT INTO vault_entries(id,kind,label,hint,origin,members,credential,enabled) VALUES (?,?,?,?,?,?,?,?)", [
+        ("raphael-key", "key", "N8N_API_KEY", "Workflows", "", "[0]", "computer-entry:raphael-key", 1),
+        ("off-login", "login", "Shop", "Buying", "https://shop.example", '"all"', "computer-entry:off-login", 0),
+        ("chosen-card", "card", "Company", "", "", "[3, 5]", "computer-entry:chosen-card", 1)])
+    conn.commit()
+    conn.close()
+    upgraded = db.connect(path)
+    assert upgraded.execute("PRAGMA user_version").fetchone()[0] == LATEST
+    assert describe_columns(upgraded, "vault_entries") == SCHEMA_V125["vault_entries"]
+    assert [tuple(row) for row in upgraded.execute("SELECT id,kind,label,hint,origin,credential FROM vault_entries ORDER BY id")] == [
+        ("chosen-card", "card", "Company", "", "", "computer-entry:chosen-card"),
+        ("off-login", "login", "Shop", "Buying", "https://shop.example", "computer-entry:off-login"),
+        ("raphael-key", "key", "N8N_API_KEY", "Workflows", "", "computer-entry:raphael-key")]
     upgraded.close()
 
 
@@ -1125,8 +1146,10 @@ SCHEMA_V119 = {**SCHEMA_V118, "member_skills": [*SCHEMA_V118["member_skills"],
 SCHEMA_V120 = {**SCHEMA_V119, "permission_cards": [*SCHEMA_V119["permission_cards"], "explain TEXT NOT NULL DEFAULT ''"]}
 
 SCHEMA_V121 = {**SCHEMA_V120, "vault_entries": [*SCHEMA_V120["vault_entries"], "enabled INTEGER NOT NULL DEFAULT 1"]}
+SCHEMA_V125 = {**SCHEMA_V121, "vault_entries": ["id TEXT PK", "kind TEXT NOT NULL", "label TEXT NOT NULL", "hint TEXT NOT NULL DEFAULT ''",
+                                                 "origin TEXT NOT NULL DEFAULT ''", "credential TEXT NOT NULL"]}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124)
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125)
 
 
 def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):
@@ -1260,12 +1283,12 @@ def test_latest_upgrade_runs_only_pending_migrations_and_preserves_vault_entries
         ("clear_conversation_summary_progress",),
     ).fetchone()[0] == 1
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V121.items():
+    for table, columns in SCHEMA_V125.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
-    entry =conn.execute("SELECT kind,label,hint,origin,members,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
+    entry = conn.execute("SELECT kind,label,hint,origin,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
     assert tuple(entry) == ("login", "Owner label" if start_version >= 63 else "https://login.example.invalid",
-                            "Owner hint" if start_version >= 63 else "", "https://login.example.invalid", "[7]", "computer-login:legacy-login")
+                            "Owner hint" if start_version >= 63 else "", "https://login.example.invalid", "computer-login:legacy-login")
     assert conn.execute("SELECT COUNT(*) FROM computer_payment_holds").fetchone()[0] == (start_version >= 63)
     db.migrate(conn)
     assert steps == expected_steps
@@ -1428,7 +1451,7 @@ def describe_columns(conn, table):
 
 
 def test_connect_creates_the_latest_schema(conn):
-    assert schema_names(conn, "table") == set(SCHEMA_V121) | FTS_SHADOWS | SEQUENCE
+    assert schema_names(conn, "table") == set(SCHEMA_V125) | FTS_SHADOWS | SEQUENCE
     assert {
         "history_created",
         "agent_turns_created",
@@ -1456,7 +1479,7 @@ def test_connect_creates_the_latest_schema(conn):
         "attachment_owners_scope",
     } <= schema_names(conn, "index")
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V121.items():
+    for table, columns in SCHEMA_V125.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     assert [c["name"] for c in conn.execute("PRAGMA table_info(agent_turns_fts)")] == [

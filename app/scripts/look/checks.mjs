@@ -1042,7 +1042,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name.startsWith('vault-')) {
     const vault = document.querySelector('.vault');
-    const vaultPicks = (list, faces) => {
+    const vaultPicks = (list) => {
       const rows = [...vault.querySelectorAll(`${list} > .btn.room-row[aria-pressed]`)];
       require(rows.length >= 2 && !vault.querySelector('input[type="checkbox"]'), `${list}: rows to press and no box to tick (${rows.length})`);
       const probe = document.createElement('i'); probe.style.backgroundColor = 'var(--selected)'; vault.append(probe);
@@ -1051,12 +1051,8 @@ export function checkRendered(name, context = {}) {
         const box = row.getBoundingClientRect(), label = row.textContent.trim();
         const words = row.querySelector(':scope > .room-row-name').getBoundingClientRect(), mark = row.querySelector(':scope > .room-row-mark').getBoundingClientRect();
         require(words.width > 0 && words.right <= mark.left + 1 && box.right - mark.right <= 12, `${label}: the words, then the check at the right edge (${Math.round(box.right - mark.right)})`);
-        const lines = faces ? [row.querySelector('.room-row-name')] : [...row.querySelectorAll('.room-row-name > *')];
+        const lines = [...row.querySelectorAll('.room-row-name > *')];
         require(lines.every(line => line.scrollWidth <= line.clientWidth + 1), `${label}: its words are whole, not cut`);
-        if (faces) {
-          const face = row.querySelector(':scope > .av')?.getBoundingClientRect();
-          require(face && Math.abs(face.width - 28) <= 0.5 && face.left - box.left <= 16 && face.right <= words.left + 1 && Math.abs((face.top + face.bottom) / 2 - (box.top + box.bottom) / 2) <= 1, `${label}: a 28 px face at the left, in the middle of its row`);
-        }
         const on = row.getAttribute('aria-pressed') === 'true', fill = getComputedStyle(row).backgroundColor;
         require(on ? fill === selected && visible(row.querySelector('.room-row-mark svg')) : /rgba\(0, 0, 0, 0\)|transparent/.test(fill) && !row.querySelector('.room-row-mark svg'),
           `${label}: ${on ? 'chosen, filled the whole way and checked' : 'not chosen, on the pane with no check'} (${fill} against ${selected})`);
@@ -1070,7 +1066,7 @@ export function checkRendered(name, context = {}) {
       require(!card.querySelector('[data-act="perm-always"]'), 'no standing payment approval is offered');
     } else if (name === 'vault-preview') {
       require(vault.querySelectorAll('[data-vault-import]').length === 2 && vault.querySelectorAll('[data-vault-import][aria-pressed="true"]').length === 1, 'preview supports individual selection');
-      vaultPicks('.vault-preview', false);
+      vaultPicks('.vault-preview');
       require(!window.__look.calls.some(call => ['vault.add','vault.import'].includes(call.method)), 'preview writes no credentials');
     } else if (name.startsWith('vault-new-')) {
       const fields = { login:2, contact:4, card:4 }[name.slice(10)];
@@ -1109,14 +1105,14 @@ export function checkRendered(name, context = {}) {
     else if (name === 'vault-filter') require(vault.querySelectorAll('.vault-row').length === 1 && vault.textContent.includes('公司差旅卡'), 'card filter selects only cards');
     else if (name === 'vault-composio-key') {
       const rows = [...vault.querySelectorAll('.vault-row')];
-      require(rows[0]?.dataset.vaultRow === 'composio' && rows[0].textContent.includes('Composio') && rows[0].textContent.includes('整個團隊'), 'the Composio key is the first row, the whole team\'s');
-      require(visible(rows[0].querySelector('[data-vault="edit"]')) && !rows[0].querySelector('[data-vault="access"], [role="switch"]') && !vault.querySelector('[data-overflow]'), 'the row opens it to change or remove it, with no menu or switch of its own, and no row has a ⋯');
-      require(rows.slice(1).every(row => visible(row.querySelector('[data-vault="access"]')) && visible(row.querySelector('[role="switch"]'))), 'every other row has who may use it and its switch at its right, as Team skills');
+      require(rows[0]?.dataset.vaultRow === 'composio' && rows[0].textContent.includes('Composio'), 'the Composio key is the first row');
+      require(visible(rows[0].querySelector('[data-vault="edit"]')) && !vault.querySelector('[data-overflow]'), 'the row opens it to change or remove it, and no row has a ⋯');
+      require(rows.every(row => !row.querySelector('[data-vault="access"], [role="switch"], .ctl')), 'no row has a member menu or a switch: the vault is the whole team\'s');
     } else if (name === 'vault-composio-edit') {
       const form = vault.closest('[data-vault-system="composio"]') ?? vault.querySelector('[data-vault-system="composio"]'), field = form?.querySelector('#vault-value-value');
       require(visible(form) && visible(field) && field.type === 'password' && field.value.length > 0, "the Composio key's page shows the saved key, masked");
       require(visible(form.querySelector('[data-vault="reveal"]')) && visible(form.querySelector('.vault-page-head [data-vault="remove"]')), 'with its eye and its trash');
-      require(!form.querySelector('#vault-label, #vault-hint, [data-k="vault-access"]'), 'it has no name, hint or access to change');
+      require(!form.querySelector('#vault-label, #vault-hint'), 'it has no name or hint to change');
       require(visible(form.querySelector('[data-k="vault-composio-note"]')), 'it says first that the apps connected through Composio must be connected again');
       require(document.activeElement === field, 'the field has the focus');
     } else if (name === 'vault-edit-values') {
@@ -1124,11 +1120,6 @@ export function checkRendered(name, context = {}) {
       require(user?.type === 'password' && user.value.length > 0 && password?.type === 'text' && password.value.length > 0, 'the eye shows the value it stands beside, and only that one');
       require(vault.querySelector('[data-vault="reveal"][data-field="password"]').getAttribute('aria-pressed') === 'true', 'its eye is pressed');
       require(visible(vault.querySelector('#vault-label')) && vault.querySelector('#vault-label').value.length > 0, 'the name is there to change, filled in');
-    }
-    else if (name === 'vault-sharing') {
-      require(vault.querySelectorAll('[data-vault-member]').length >= 2 && vault.querySelector('#vault-label').value === '出差聯絡資料', 'sharing preserves form input');
-      const chosen = vaultPicks('.vault-members', true);
-      require(chosen.length === 1 && chosen[0].dataset.vaultMember === '1', `the member pressed is the one chosen (${chosen.map(row => row.dataset.vaultMember).join(',')})`);
     }
     else {
       const rows = vault.querySelectorAll('.vault-row').length, composio = window.__look.data.composioConfigured ? 1 : 0;

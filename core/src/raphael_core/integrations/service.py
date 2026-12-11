@@ -863,16 +863,10 @@ class IntegrationsService:
             return None
         return server, tool
 
-    def offered_for(self, member_id) -> list[PluginTool]:
-        return self.offered(member_id)
-
-    def offered(self, member_id=None) -> list[PluginTool]:
+    def offered(self) -> list[PluginTool]:
         tools = []
         for server in self._config.servers():
             if not server.enabled:
-                continue
-            if (member_id is not None and server.managed_by == "composio" and self.managed is not None
-                    and not self.managed.composio_for(member_id)):
                 continue
             for tool in server.tools:
                 if "model" not in tool.ui.get("visibility", ["model", "app"]):

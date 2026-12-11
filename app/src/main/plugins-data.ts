@@ -17,7 +17,6 @@ export interface ManagedConnector {
 export interface ConnectorStatus {
   connectors: ManagedConnector[];
   composio_configured: boolean;
-  composio_access?: { members: "all" | number[]; enabled: boolean };
   google_configured: boolean;
 }
 

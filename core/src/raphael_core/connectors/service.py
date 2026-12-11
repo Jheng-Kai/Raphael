@@ -23,7 +23,7 @@ from .google import PREFIX, READ_TOOLS, TOOLS, GoogleClient, permitted, scopes_f
 from .http import ConnectorFailure
 from .mcp import GoogleTools, ManagedMcp
 from .router_tools import COMPOSIO_NAME, META, META_EXECUTE, META_READ, SHIPPED, as_shipped, is_shipped, offered_words
-from .store import STATUSES, Connector, ConnectorStore, is_access
+from .store import STATUSES, Connector, ConnectorStore
 from .toolkits import KEY as NEEDS_KEY, OWN_APP, SIGN_IN, check_values, credentials_of, needs_of_row, plan_of, view_of
 
 MULTI_ACCOUNT = {"enable": True, "max_accounts_per_toolkit": 5, "require_explicit_selection": True}
@@ -159,7 +159,7 @@ class ConnectorsService:
         methods = {"catalog": self.catalog, "categories": self.categories, "toolkit": self.toolkit, "connect": self.connect,
                    "status": self.status, "disconnect": self.disconnect, "tools": self.tools,
                    "set_tools": self.set_tools, "set_key": self.set_key, "reveal_key": self.reveal_key, "label": self.label,
-                   "remove_account": self.remove_account, "access": self.access,
+                   "remove_account": self.remove_account,
                    "google.configure": self.google_configure, "google.connect": self.google_connect}
         for name, handler in methods.items():
             router.register("connectors." + name, self._handler(handler, name))
@@ -491,20 +491,6 @@ class ConnectorsService:
 
     async def categories(self, params):
         return await self.composio.page("/toolkits/categories", cache=True)
-
-    def composio_for(self, member_id) -> bool:
-        access = self.store.composio_access
-        return access["enabled"] and (access["members"] == "all" or member_id in access["members"])
-
-    async def access(self, params):
-        access = {"members": params.get("members", self.store.composio_access["members"]),
-                  "enabled": params.get("enabled", self.store.composio_access["enabled"])}
-        if not is_access(access) or not set(params) <= {"members", "enabled"}:
-            raise invalid_params("members must be all or member ids, enabled a boolean")
-        self.store.composio_access = {"members": sorted(set(access["members"])) if access["members"] != "all" else "all",
-                                      "enabled": access["enabled"]}
-        self._save()
-        return {"composio_access": self.store.composio_access}
 
     async def reveal_key(self, params):
         return {"key": self.vault.get(KEY) or ""}
@@ -975,7 +961,6 @@ class ConnectorsService:
             asyncio.to_thread(self.vault.filled, KEY), asyncio.to_thread(self.vault.filled, PREFIX + "client_id"))
         return {"connectors": self.views(),
                 "composio_configured": composio_configured,
-                "composio_access": self.store.composio_access,
                 "google_configured": google_configured,
                 "duplicate_google_paths": "google" in self.store.connectors and any(
                     c.id in ("composio:gmail", "composio:googlecalendar") and c.status == "ACTIVE"

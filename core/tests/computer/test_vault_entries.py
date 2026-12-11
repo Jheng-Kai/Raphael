@@ -33,7 +33,7 @@ def test_private_fill_guidance_survives_the_shared_model_description_limit():
     assert "request_takeover" in FILL_CARD["description"][:DESCRIPTION_CHARS]
 
 
-def test_entry_sharing_revocation_and_legacy_migration_do_not_store_values(conn):
+def test_every_entry_reaches_every_member_and_a_legacy_login_moves_in_without_storing_values(conn):
     from raphael_core.brain import db
     from raphael_core.computer.logins import LoginVault
     vault = Vault()
@@ -45,15 +45,16 @@ def test_entry_sharing_revocation_and_legacy_migration_do_not_store_values(conn)
     conn.commit()
     conn.executescript(db._MIGRATIONS[63])
     conn.executescript(db._MIGRATIONS[121])
+    conn.executescript(db._MIGRATIONS[125])
     entries = VaultEntries(vault, conn=conn)
     assert entries.load(0, "https://example.com", reference)["password"] == "old-password"
-    assert entries.entries()[0]["members"] == [0]
+    assert entries.load(200, "https://example.com", reference)["password"] == "old-password"
+    assert set(entries.entries()[0]) == {"id", "kind", "label", "hint", "origin"}
     identifier = entries.put({"kind": "contact", "label": "Travel", "hint": "Use for travel", "values": CONTACT})
     assert entries.entry(200, identifier, "contact")[1] == CONTACT
-    with conn:
-        conn.execute("UPDATE vault_entries SET members='[0]' WHERE id=?", (identifier,))
+    assert {row["id"] for row in entries.choices()} == {reference, identifier}
+    entries.remove(identifier)
     with pytest.raises(ValueError): entries.entry(200, identifier, "contact")
-    assert entries.choices(200) == []
     for private in (*CONTACT.values(), "old-password", "old-user"):
         assert private not in repr(list(conn.iterdump()))
 
@@ -71,7 +72,7 @@ async def test_csv_preview_selection_cancel_expiry_and_single_use_never_write_so
     assert not entries.vault.values and not entries.entries()
     assert preview["rejected"] == 1 and len(preview["entries"]) == 2
     assert "private-user" not in json.dumps(preview) and "private-password" not in json.dumps(preview)
-    result = await handlers["vault.import"]({"token": preview["token"], "ids": [0], "members": [0]})
+    result = await handlers["vault.import"]({"token": preview["token"], "ids": [0]})
     assert result == {"saved": 1, "remaining": 0} and len(entries.entries()) == 1
     with pytest.raises(RpcError): await handlers["vault.import"]({"token": preview["token"], "ids": [0]})
     preview = entries.preview(text)
@@ -107,31 +108,24 @@ async def test_metadata_edit_does_not_read_or_replace_credentials(conn):
     entries.register(Router())
     before = dict(entries.vault.values)
     entries.vault.get = lambda *_: pytest.fail("Metadata edit read a private value")
-    await handlers["vault.update"]({"id": identifier, "label": "Company", "hint": "Travel only", "members": [0]})
+    await handlers["vault.update"]({"id": identifier, "label": "Company", "hint": "Travel only"})
     assert entries.entries()[0]["hint"] == "Travel only" and entries.vault.values == before
-    assert not entries.choices(9)
+    assert [row["label"] for row in entries.choices()] == ["Company"]
 
 
-async def test_a_switched_off_entry_reaches_no_member_until_the_owner_turns_it_on_again(conn):
+async def test_an_entry_has_no_switch_or_member_list_and_every_member_reaches_it(conn):
     entries = VaultEntries(Vault(), conn=conn)
     contact = entries.put({"kind": "contact", "label": "Travel", "values": CONTACT})
     key = entries.put_key(0, "JIRA_PASSWORD", "Jira", "private-jira-token")
     update = owner_router(entries)
-    await update({"id": key, "label": "JIRA_PASSWORD", "hint": "Jira", "members": "all"})
-    assert entries.key_values(7, ["JIRA_PASSWORD"]) == ({"JIRA_PASSWORD": "private-jira-token"}, [])
-    for identifier in (contact, key):
-        await update({"id": identifier, "enabled": False})
-    assert {row["id"]: row["enabled"] for row in entries.entries()} == {contact: False, key: False}
-    assert entries.choices(7) == [] and entries.entries(0) == []
-    assert entries.key_values(7, ["JIRA_PASSWORD"]) == ({}, ["JIRA_PASSWORD"]) and not entries.has_key(0, "JIRA_PASSWORD")
-    with pytest.raises(ValueError): entries.entry(7, contact, "contact")
-    await update({"id": contact, "enabled": True})
-    assert entries.entry(7, contact, "contact")[1] == CONTACT
-    await update({"id": contact, "label": "Travel", "hint": "", "members": []})
-    travel = next(row for row in entries.entries() if row["id"] == contact)
-    assert entries.choices(7) == [] and travel["members"] == [] and travel["enabled"] is True
-    for refused in ({"id": contact, "enabled": "no"}, {"id": "missing", "enabled": True}):
+    for member in (0, 3, 7):
+        assert entries.key_values(member, ["JIRA_PASSWORD"]) == ({"JIRA_PASSWORD": "private-jira-token"}, [])
+        assert entries.key_entry("JIRA_PASSWORD")["id"] == key and entries.entry(member, contact, "contact")[1] == CONTACT
+    for refused in ({"id": contact, "enabled": False}, {"id": contact, "members": [3]}):
         with pytest.raises(Exception): await update(refused)
+    assert entries.entry(7, contact, "contact")[1] == CONTACT
+    assert {row["id"] for row in entries.choices()} == {contact, key}
+    assert all(set(row) == {"id", "kind", "label", "hint", "origin"} for row in entries.entries())
 
 
 def owner_router(entries):
@@ -148,21 +142,21 @@ def stored(entries, identifier):
 
 
 def row_of(entries, identifier):
-    return tuple(entries.conn.execute("SELECT id,kind,label,hint,origin,members,credential FROM vault_entries WHERE id=?", (identifier,)).fetchone())
+    return tuple(entries.conn.execute("SELECT id,kind,label,hint,origin,credential FROM vault_entries WHERE id=?", (identifier,)).fetchone())
 
 
 async def test_replacing_a_login_password_keeps_the_username_and_the_entry(conn):
     entries = VaultEntries(Vault(), conn=conn)
-    identifier = entries.put({"kind": "login", "label": "Shop", "hint": "Buying", "origin": "https://shop.example", "members": [0],
+    identifier = entries.put({"kind": "login", "label": "Shop", "hint": "Buying", "origin": "https://shop.example",
                               "values": {"username": "private-user", "password": "old-password"}})
     update, before = owner_router(entries), row_of(entries, identifier)
     assert await update({"id": identifier, "values": {"password": "new-password", "username": ""}}) == {"updated": True}
     assert stored(entries, identifier) == {"username": "private-user", "password": "new-password"}
     assert row_of(entries, identifier) == before and len(entries.vault.values) == 1
     assert entries.entry(0, identifier, "login")[1]["password"] == "new-password"
-    await update({"id": identifier, "label": "Shop 2", "hint": "Other", "members": "all", "values": {"username": "other-user"}})
+    await update({"id": identifier, "label": "Shop 2", "hint": "Other", "values": {"username": "other-user"}})
     assert stored(entries, identifier) == {"username": "other-user", "password": "new-password"}
-    assert [(r["label"], r["hint"], r["members"]) for r in entries.entries()] == [("Shop 2", "Other", "all")]
+    assert [(r["label"], r["hint"]) for r in entries.entries()] == [("Shop 2", "Other")]
 
 
 async def test_replacing_one_card_field_keeps_the_others(conn):
@@ -187,7 +181,7 @@ async def test_a_login_saved_from_a_sign_in_card_can_have_its_password_replaced(
     await owner_router(entries)({"id": reference, "values": {"password": "changed-password"}})
     assert json.loads(entries.vault.values["computer-login:" + reference]) == {"username": "card-user", "password": "changed-password"}
     assert entries.load(4, "https://example.com", reference)["password"] == "changed-password"
-    assert [r["members"] for r in entries.entries()] == [[4]]
+    assert entries.load(9, "https://example.com", reference)["password"] == "changed-password"
 
 
 async def test_a_key_value_is_replaced_under_the_same_entry_and_plain_mark(conn):
@@ -210,7 +204,7 @@ async def test_empty_values_keep_what_is_saved_and_never_read_it_for_a_metadata_
     entries.vault.get = lambda *_: pytest.fail("A change that names no new value read a private value")
     for values in ({}, {"username": "", "password": ""}, {"password": ""}):
         await update({"id": login, "values": values})
-    await update({"id": key, "label": "API_KEY", "hint": "now", "members": [0], "values": {"value": ""}})
+    await update({"id": key, "label": "API_KEY", "hint": "now", "values": {"value": ""}})
     assert entries.vault.values == before and {r["hint"] for r in entries.entries()} == {"", "now"}
 
 
@@ -223,7 +217,7 @@ async def test_a_refused_value_change_changes_nothing_and_names_no_value(conn, v
     identifier = entries.put({"kind": "login", "label": "Shop", "hint": "keep", "origin": "https://shop.example", "values": {"username": "u", "password": "p"}})
     update, before, rows = owner_router(entries), dict(entries.vault.values), row_of(entries, identifier)
     with pytest.raises(RpcError) as raised:
-        await update({"id": identifier, "label": "Changed", "hint": "changed", "members": [0], "values": values})
+        await update({"id": identifier, "label": "Changed", "hint": "changed", "values": values})
     assert "vault_values" in repr(raised.value) and "xxxxx" not in repr(raised.value)
     assert entries.vault.values == before and row_of(entries, identifier) == rows
 
@@ -257,7 +251,7 @@ async def test_values_and_metadata_change_together_or_not_at_all(conn):
     entries = VaultEntries(Vault(), conn=conn)
     identifier = entries.put({"kind": "contact", "label": "Travel", "hint": "one", "values": CONTACT})
     update, before = owner_router(entries), dict(entries.vault.values)
-    change = {"id": identifier, "label": "Other", "hint": "two", "members": "all", "values": {"phone": "new-phone"}}
+    change = {"id": identifier, "label": "Other", "hint": "two", "values": {"phone": "new-phone"}}
     with pytest.raises(RpcError):
         await update(change | {"label": ""})
     assert entries.vault.values == before and entries.entries()[0]["hint"] == "one"
@@ -303,7 +297,7 @@ def owner_handlers(entries):
 
 async def test_reveal_gives_the_owner_every_kinds_current_values_and_registers_nothing(conn):
     entries = VaultEntries(Vault(), conn=conn)
-    login = entries.put({"kind": "login", "label": "Shop", "origin": "https://shop.example", "members": [0],
+    login = entries.put({"kind": "login", "label": "Shop", "origin": "https://shop.example",
                          "values": {"username": "private-user", "password": "old-password"}})
     contact = entries.put({"kind": "contact", "label": "Travel", "values": CONTACT | {"phone": ""}})
     card = entries.put({"kind": "card", "label": "Company", "values": CARD})
@@ -354,7 +348,7 @@ async def test_an_exact_update_replaces_the_whole_set_and_an_emptied_field_is_cl
     entries = VaultEntries(Vault(), conn=conn)
     contact = entries.put({"kind": "contact", "label": "Travel", "values": CONTACT})
     card = entries.put({"kind": "card", "label": "Company", "values": CARD})
-    login = entries.put({"kind": "login", "label": "Shop", "hint": "Buying", "origin": "https://shop.example", "members": [0],
+    login = entries.put({"kind": "login", "label": "Shop", "hint": "Buying", "origin": "https://shop.example",
                          "values": {"username": "private-user", "password": "old-password"}})
     secret = entries.put_key(3, "API_KEY", "the API", "old-key-value-1")
     plain = entries.put_key(3, "JIRA_SITE", "the site", "old", secret=False)
@@ -373,7 +367,7 @@ async def test_an_exact_update_replaces_the_whole_set_and_an_emptied_field_is_cl
     assert entries.key_values(3, ["API_KEY", "JIRA_SITE"]) == ({"API_KEY": "new-key-value-2", "JIRA_SITE": "new"}, [])
     assert {i: row_of(entries, i) for i in (login, secret, plain)} == rows and rows[plain][4] == "plain"
     assert entries.redact(7, "a new-password b new-key-value-2 c") == "a [private] b [private] c"
-    await update({"id": contact, "label": "Other", "hint": "two", "members": "all", "values": CONTACT, "exact": True})
+    await update({"id": contact, "label": "Other", "hint": "two", "values": CONTACT, "exact": True})
     assert stored(entries, contact) == CONTACT and {r["id"]: r["label"] for r in entries.entries()}[contact] == "Other"
 
 
@@ -396,7 +390,7 @@ async def test_an_exact_update_is_checked_as_a_new_entry_and_changes_nothing_whe
                            (key, {"value": "k" * 1100}), (key, {"value": "k", "other": "x"}), (key, {"value": 5}), ("missing", {"value": "x"}),
                            (contact, "text"), (contact, ["phone"])):
         with pytest.raises(RpcError) as raised:
-            await update({"id": target, "label": "Changed", "hint": "changed", "members": [0], "values": values, "exact": True})
+            await update({"id": target, "label": "Changed", "hint": "changed", "values": values, "exact": True})
         assert "vault_values" in repr(raised.value) and "private-new" not in repr(raised.value)
     for exact in ("yes", 1, []):
         with pytest.raises(RpcError):
@@ -432,7 +426,7 @@ async def test_shared_login_revocation_between_fields_stops_before_the_password(
             if params["name"] == "browser_type":
                 filled.append(params["arguments"]["text"])
                 with conn:
-                    conn.execute("UPDATE vault_entries SET members='[]' WHERE id=?", (identifier,))
+                    conn.execute("DELETE FROM vault_entries WHERE id=?", (identifier,))
             return {"structuredContent": {"target_id": "tab", "tab_id": "tab-1", "page": {"url": "https://shop.example/login"}}}
     hub = VmTools(EmptyHub(), vm, conn=conn, attachments=AttachmentStore(tmp_path), bridge=Browser)
     hub.logins = VaultEntries(Vault(), conn=conn)
@@ -537,14 +531,14 @@ async def test_private_fill_fails_closed_and_never_returns_driver_values(desktop
             if params["name"] == "browser_type" and failure == "echo": raise ValueError(json.dumps(values))
             if params["name"] == "browser_type" and failure == "revoked_during_fill":
                 with conn:
-                    conn.execute("UPDATE vault_entries SET members='[]' WHERE id=?", (identifier,))
+                    conn.execute("DELETE FROM vault_entries WHERE id=?", (identifier,))
             return {"structuredContent": {"target_id": "tab", "tabs": [{"tab_id": "tab-1", "active": True, "url": "https://evil.example" if failure == "origin" else "https://shop.example/checkout"}], "total": "NT$ 1,280"}}
     hub = VmTools(EmptyHub(), vm, conn=conn, attachments=AttachmentStore(tmp_path), bridge=Browser)
     hub.logins = VaultEntries(Vault(), conn=conn)
-    identifier = hub.logins.put({"kind": "card", "label": "Company", "values": values, "members": [0]})
+    identifier = hub.logins.put({"kind": "card", "label": "Company", "values": values})
     await hub.prepare()
     await bind_page(hub, target)
-    if failure == "revoked": conn.execute("UPDATE vault_entries SET members='[]' WHERE id=?", (identifier,)); conn.commit()
+    if failure == "revoked": conn.execute("DELETE FROM vault_entries WHERE id=?", (identifier,)); conn.commit()
     with vm_scope(("turn", 0, 7), turn_id=7, private=True):
         result = await hub.call(next(t.key for t in hub.offered() if t.name == "fill_card"), {"reference": identifier, "label": "Company", "site": "https://shop.example", "target_id": "tab", "amount": "NT$ 99" if failure == "amount" else "NT$ 1,280", "fields": {key: member_ref(hub, vm.target(0), "tab", key) for key in values}}, approver="user")
     assert result.ok is (failure is None)

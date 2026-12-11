@@ -578,8 +578,6 @@ _HARNESS_NOTES = {
         "private chat with the owner."
     ),
     "own_calendar": OWN_CALENDAR_NOTE,
-    "composio_off": ("The owner has not given you the apps connected through Composio. Do not try again; say in one short "
-                     "sentence that the owner can give them to you in Safety, on the Composio row."),
     "bad_guide": ("guide takes steps, 1 to 8 short lines in the owner's language, and source, the https page you read them on "
                   "in this conversation. Leave guide out when you have not confirmed the steps on such a page."),
 }
@@ -3334,7 +3332,7 @@ class AgentService:
         if call.tool.key == REMOVE_KEY:
             from ..computer.vault_entries import key_name_ok
             if call.arguments.keys() != {"key"} or not key_name_ok(call.arguments["key"]):
-                return "Give the variable name of the private key to delete."
+                return "Give the variable name of the key to delete."
         if call.tool.key not in MANAGEMENT_TOOLS or call.tool.key in BATCH_TOOLS:
             return None
         try:
@@ -3372,9 +3370,9 @@ class AgentService:
             vault = self._secret_cards.logins if self._secret_cards else None
             if vault is None:
                 return ToolOutcome(False, "unavailable")
-            entry = vault.private_key_entry(ask.speaker.id, call.arguments["key"])
+            entry = vault.key_entry(call.arguments["key"])
             if entry is None:
-                return ToolOutcome(False, "key_not_private_or_missing")
+                return ToolOutcome(False, "key_missing")
             call = PlannedCall(call.tool, {**call.arguments, "entry": entry["id"]})
         digest = action_digest(call.tool.key, call.arguments)
         if all(action_digest(held.tool.key, held.arguments) != digest for held in ask.management_pending):
@@ -4163,13 +4161,13 @@ class AgentService:
                 try:
                     expected = args.get("entry")
                     if expected is None:
-                        current = self._secret_cards.logins.private_key_entry(ask.speaker.id, args.get("key"))
+                        current = self._secret_cards.logins.key_entry(args.get("key"))
                         expected = current["id"] if current else None
-                    removed = self._secret_cards.logins.remove_member_key(ask.speaker.id, args.get("key"), expected=expected)
+                    removed = self._secret_cards.logins.remove_key(args.get("key"), expected=expected)
                 except Exception:
                     raise HarnessToolError("unavailable") from None
                 if not removed:
-                    raise HarnessToolError("key_not_private_or_missing")
+                    raise HarnessToolError("key_missing")
                 data = {"removed": True}
             elif name in (EMAIL_DRAFT, SLACK_DRAFT):
                 data = self._show_draft(ask, args, kind="slack" if name == SLACK_DRAFT else "email")
@@ -4530,8 +4528,6 @@ class AgentService:
             raise HarnessToolError("own_calendar")
         if (app is not None or (ident is not None and app_slug(ask.intent) == ident)) and self._cards.needs_composio_key(app):
             raise HarnessToolError("needs_composio_key")
-        if app is not None and not self._cards.may_connect(app, ask.speaker.id):
-            raise HarnessToolError("composio_off")
         if app is None:
             raise ValueError("unknown app")
         if args.get("reconnect") is not True:

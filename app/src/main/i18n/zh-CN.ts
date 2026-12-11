@@ -2032,7 +2032,6 @@ export const zhCN = {
   "vault.hint": "使用提示（例如：出差用公司卡）",
   "vault.site": "网站（HTTPS）",
   "vault.everyone": "整个团队",
-  "vault.chosen": "指定对象",
   "vault.access": "谁可以使用",
   "vault.username": "用户名",
   "vault.password": "密码",

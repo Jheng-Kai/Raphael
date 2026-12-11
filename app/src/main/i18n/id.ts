@@ -2032,7 +2032,6 @@ export const id = {
   "vault.hint": "Petunjuk (misalnya: kartu perusahaan untuk perjalanan)",
   "vault.site": "Situs web (HTTPS)",
   "vault.everyone": "Seluruh tim",
-  "vault.chosen": "Yang dipilih",
   "vault.access": "Siapa yang boleh memakai",
   "vault.username": "Nama akun",
   "vault.password": "Sandi",

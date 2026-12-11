@@ -1859,7 +1859,6 @@ export const en = {
   "vault.hint": "Hint (for example: company card for travel)",
   "vault.site": "Website (HTTPS)",
   "vault.everyone": "Everyone",
-  "vault.chosen": "Chosen ones",
   "vault.access": "Who may use it",
   "vault.username": "Username",
   "vault.password": "Password",

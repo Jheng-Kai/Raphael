@@ -39,11 +39,6 @@ def key_name_ok(name):
     return upper not in KEY_REFUSED and not upper.startswith(KEY_REFUSED_PREFIXES)
 
 
-def _scope(row):
-    members = json.loads(row["members"])
-    return "all" if members == "all" else frozenset(members)
-
-
 def payment_question(arguments, language):
     label, site, amount = (str(arguments.get(key, "")) for key in ("label", "site", "amount"))
     return with_ui_words({"zh-TW": f"允許使用「{label}」在 {site} 填入付款資料？金額：{amount or '頁面未顯示'}。最後付款由你完成。",
@@ -58,13 +53,9 @@ class VaultEntries(LoginVault):
         self.preview_timer = None
         self._clean_duplicate_keys()
 
-    def entries(self, member=None):
-        rows = []
-        for row in self.conn.execute("SELECT * FROM vault_entries ORDER BY label,id"):
-            members = json.loads(row["members"])
-            if member is None or row["enabled"] and (members == "all" or member in members):
-                rows.append({key: row[key] for key in ("id", "kind", "label", "hint", "origin")} | {"members": members, "enabled": bool(row["enabled"])})
-        return rows
+    def entries(self):
+        return [{key: row[key] for key in ("id", "kind", "label", "hint", "origin")}
+                for row in self.conn.execute("SELECT * FROM vault_entries ORDER BY label,id")]
 
     def _keys(self, name=None):
         query = "SELECT * FROM vault_entries WHERE kind='key'"
@@ -72,20 +63,19 @@ class VaultEntries(LoginVault):
             return self.conn.execute(query + " ORDER BY rowid DESC").fetchall()
         return self.conn.execute(query + " AND label=? ORDER BY rowid DESC", (name,)).fetchall()
 
-    def key_entry(self, member, name):
-        return next((row for row in self._keys(name) if row["enabled"] and ((scope := _scope(row)) == "all" or member in scope)), None)
+    def key_entry(self, name):
+        return next(iter(self._keys(name)), None) if key_name_ok(name) else None
 
-    def has_key(self, member, name):
-        row = self.key_entry(member, name)
+    def has_key(self, name):
+        row = self.key_entry(name)
         return row is not None and self.vault.has(row["credential"])
 
     def _clean_duplicate_keys(self):
         seen = set()
         removed = failed = 0
         for row in self._keys():
-            group = row["label"], _scope(row)
-            if group not in seen:
-                seen.add(group)
+            if row["label"] not in seen:
+                seen.add(row["label"])
                 continue
             try:
                 self.remove(row["id"])
@@ -95,19 +85,12 @@ class VaultEntries(LoginVault):
         if removed or failed:
             logger.info("Duplicate vault keys removed: %d; pending retry: %d", removed, failed)
 
-    def private_key_entry(self, member, name):
-        if not key_name_ok(name):
-            raise ValueError("invalid_key")
-        current = self.key_entry(member, name)
-        return current if current is not None and _scope(current) == {member} else None
-
-    def remove_member_key(self, member, name, *, expected):
-        current = self.private_key_entry(member, name)
+    def remove_key(self, name, *, expected):
+        current = self.key_entry(name)
         if current is None or current["id"] != expected:
             return False
         for row in reversed(self._keys(name)):
-            if _scope(row) == {member}:
-                self.remove(row["id"])
+            self.remove(row["id"])
         return True
 
     def put_key(self, member, name, purpose, value, *, secret=True):
@@ -121,15 +104,12 @@ class VaultEntries(LoginVault):
         encoded = json.dumps(values, ensure_ascii=False)
         if len(encoded.encode("utf-16-le")) > 2000:
             raise SecretTooLong("The key is longer than the Credential Manager can hold")
-        current = self.key_entry(member, name)
-        members = current["members"] if current is not None else json.dumps([member])
-        scope = _scope(current) if current is not None else {member}
-        old = [row["id"] for row in self._keys(name) if _scope(row) == scope]
+        old = [row["id"] for row in self._keys(name)]
         self.vault.set(credential, encoded)
         try:
             with self.conn:
-                self.conn.execute("INSERT INTO vault_entries(id,kind,label,hint,origin,members,credential) VALUES (?,?,?,?,?,?,?)",
-                                  (identifier, "key", name, purpose.strip(), "" if secret else PLAIN, members, credential))
+                self.conn.execute("INSERT INTO vault_entries(id,kind,label,hint,origin,credential) VALUES (?,?,?,?,?,?)",
+                                  (identifier, "key", name, purpose.strip(), "" if secret else PLAIN, credential))
         except Exception:
             self.vault.delete(credential)
             raise
@@ -143,7 +123,7 @@ class VaultEntries(LoginVault):
     def key_values(self, member, names):
         found, missing = {}, []
         for name in dict.fromkeys(names):
-            row = self.key_entry(member, name) if key_name_ok(name) else None
+            row = self.key_entry(name)
             try:
                 values = json.loads(self.vault.get(row["credential"]) or "null") if row else None
             except (TypeError, ValueError):
@@ -156,19 +136,15 @@ class VaultEntries(LoginVault):
             found[name] = values["value"]
         return found, missing
 
-    def choices(self, member):
-        return [{key: row[key] for key in ("id", "kind", "label", "hint")} for row in self.entries(member)]
+    def choices(self):
+        return [{key: row[key] for key in ("id", "kind", "label", "hint")} for row in self.entries()]
 
     def put(self, params):
         kind, label, hint = params.get("kind"), params.get("label"), params.get("hint", "")
-        members, values = params.get("members", "all"), params.get("values")
+        values = params.get("values")
         if (kind not in FIELDS or not isinstance(label, str) or not label.strip() or len(label) > 200
-                or not isinstance(hint, str) or len(hint) > 240 or "\n" in hint or "\r" in hint
-                or not (members == "all" or isinstance(members, list) and members
-                        and all(type(m) is int and m >= 0 for m in members))):
+                or not isinstance(hint, str) or len(hint) > 240 or "\n" in hint or "\r" in hint):
             raise ValueError("invalid_entry")
-        if members != "all" and any(m != 0 and not self.conn.execute("SELECT 1 FROM members WHERE id=?", (m,)).fetchone() for m in members):
-            raise ValueError("invalid_members")
         if not isinstance(values, dict) or set(values) != set(FIELDS[kind]) or any(not isinstance(v, str) or len(v) > 400 for v in values.values()):
             raise ValueError("invalid_values")
         if kind == "login" and not all(values.values()) or kind != "login" and not any(values.values()):
@@ -182,8 +158,8 @@ class VaultEntries(LoginVault):
         self.vault.set(credential, encoded)
         try:
             with self.conn:
-                self.conn.execute("INSERT INTO vault_entries(id,kind,label,hint,origin,members,credential) VALUES (?,?,?,?,?,?,?)",
-                                  (identifier, kind, label.strip(), hint.strip(), site, json.dumps(members), credential))
+                self.conn.execute("INSERT INTO vault_entries(id,kind,label,hint,origin,credential) VALUES (?,?,?,?,?,?)",
+                                  (identifier, kind, label.strip(), hint.strip(), site, credential))
         except Exception:
             self.vault.delete(credential)
             raise
@@ -261,9 +237,6 @@ class VaultEntries(LoginVault):
         row = self.conn.execute("SELECT * FROM vault_entries WHERE id=? AND kind=?", (reference, kind)).fetchone()
         if row is None:
             raise ValueError("entry_missing")
-        members = json.loads(row["members"])
-        if not row["enabled"] or members != "all" and member not in members:
-            raise ValueError("entry_denied")
         raw = self.vault.get(row["credential"])
         values = json.loads(raw) if raw else None
         if not isinstance(values, dict) or set(values) != set(FIELDS[kind]) or any(not isinstance(v, str) for v in values.values()):
@@ -295,8 +268,8 @@ class VaultEntries(LoginVault):
         super().save(reference, value, member=member, site=site)
         if member is not None:
             with self.conn:
-                self.conn.execute("INSERT OR IGNORE INTO vault_entries(id,kind,label,hint,origin,members,credential) VALUES (?,?,?,?,?,?,?)",
-                                  (reference, "login", origin(site), "", origin(site), json.dumps([member]), "computer-login:" + reference))
+                self.conn.execute("INSERT OR IGNORE INTO vault_entries(id,kind,label,hint,origin,credential) VALUES (?,?,?,?,?,?)",
+                                  (reference, "login", origin(site), "", origin(site), "computer-login:" + reference))
 
     def remove(self, identifier):
         row = self.conn.execute("SELECT credential FROM vault_entries WHERE id=?", (identifier,)).fetchone()
@@ -356,12 +329,8 @@ class VaultEntries(LoginVault):
                 raise invalid_params("vault_entry") from None
         async def update(p):
             row = next((r for r in self.entries() if r["id"] == p.get("id")), None)
-            label, hint, members = p.get("label"), p.get("hint", ""), p.get("members")
-            plan, metadata, enabled = None, True, p.get("enabled")
-            if "enabled" in p and (not row or not isinstance(enabled, bool)):
-                raise invalid_params("vault_metadata")
-            if "enabled" in p:
-                metadata = any(key in p for key in ("label", "hint", "members"))
+            label, hint = p.get("label"), p.get("hint", "")
+            plan, metadata = None, True
             if p.get("values") is not None:
                 try:
                     if not isinstance(p.get("exact", False), bool):
@@ -369,14 +338,12 @@ class VaultEntries(LoginVault):
                     plan = self.plan_values(p.get("id"), p["values"], exact=p.get("exact", False))
                 except Exception:
                     raise invalid_params("vault_values") from None
-                metadata = any(key in p for key in ("label", "hint", "members"))
+                metadata = any(key in p for key in ("label", "hint"))
             if metadata:
                 if row and row["kind"] == "key" and not key_name_ok(label):
                     raise invalid_params("vault_metadata")
                 if (not row or not isinstance(label, str) or not label.strip() or len(label) > 200
-                        or not isinstance(hint, str) or len(hint) > 240 or "\n" in hint or "\r" in hint
-                        or not (members == "all" or isinstance(members, list)
-                                and all(type(m) is int and m >= 0 and (m == 0 or self.conn.execute("SELECT 1 FROM members WHERE id=?", (m,)).fetchone()) for m in members))):
+                        or not isinstance(hint, str) or len(hint) > 240 or "\n" in hint or "\r" in hint):
                     raise invalid_params("vault_metadata")
             if plan:
                 try:
@@ -386,15 +353,12 @@ class VaultEntries(LoginVault):
             if metadata:
                 try:
                     with self.conn:
-                        self.conn.execute("UPDATE vault_entries SET label=?,hint=?,members=? WHERE id=?",
-                                          (label.strip(), hint.strip(), json.dumps(members), row["id"]))
+                        self.conn.execute("UPDATE vault_entries SET label=?,hint=? WHERE id=?",
+                                          (label.strip(), hint.strip(), row["id"]))
                 except Exception:
                     if plan:
                         self.revert_values(plan)
                     raise invalid_params("vault_metadata") from None
-            if "enabled" in p:
-                with self.conn:
-                    self.conn.execute("UPDATE vault_entries SET enabled=? WHERE id=?", (int(enabled), row["id"]))
             if plan:
                 self.scrub_values(plan)
             return {"updated": True}
@@ -419,7 +383,7 @@ class VaultEntries(LoginVault):
             saved = 0
             for index in dict.fromkeys(selected):
                 try:
-                    self.put(preview[1][index] | {"members": p.get("members", "all")})
+                    self.put(preview[1][index])
                     saved += 1
                 except Exception:
                     break

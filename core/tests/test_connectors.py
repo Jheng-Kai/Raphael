@@ -441,30 +441,6 @@ async def test_connect_poll_enable_managed_mcp_and_local_enforcement(tmp_path, c
     assert any(r.method == "DELETE" and r.url.params.get("revoke_on_delete") == "true" for r in fake.requests)
 
 
-async def test_composio_apps_reach_only_the_members_the_owner_chose_and_nobody_while_switched_off(tmp_path, conn):
-    from raphael_core.connectors.apps import App
-    from raphael_core.connectors.cards import ConnectorCards
-    router, service, hub, vault, fake = await connected(tmp_path, conn)
-    cards, notion = ConnectorCards(conn, router, service), App("notion", "Notion", "", "notion")
-    composio = {tool.key for tool in hub.offered() if tool.pinned}
-
-    def apps(member):
-        return {tool.key for tool in hub.offered_for(member)} & composio
-
-    assert composio and apps(0) == apps(5) == composio and cards.may_connect(notion, 5)
-    await router.call("connectors.access", {"members": [5]})
-    assert apps(5) == composio and not apps(0) and not apps(7)
-    assert cards.may_connect(notion, 5) and not cards.may_connect(notion, 7)
-    await router.call("connectors.access", {"enabled": False})
-    assert not apps(5) and not cards.may_connect(notion, 5)
-    assert ConnectorStore(tmp_path).composio_access == {"members": [5], "enabled": False}
-    assert (await router.call("connectors.status", {"refresh": False}))["composio_access"] == {"members": [5], "enabled": False}
-    with pytest.raises(RpcError):
-        await router.call("connectors.access", {"members": ["everyone"]})
-    await router.call("connectors.access", {"members": "all", "enabled": True})
-    assert apps(7) == composio
-
-
 @pytest.mark.parametrize("terminal", ["FAILED", "EXPIRED", "INACTIVE", "REVOKED"])
 async def test_terminal_connect_never_enables(tmp_path, conn, terminal):
     fake = Platform([terminal])
