@@ -1077,12 +1077,13 @@ export function checkRendered(name, context = {}) {
       require(vault.querySelectorAll('[id^="vault-value-"][type="password"]').length === fields, 'all private fields are masked');
       if (name === 'vault-new-card') require(vault.textContent.includes('最後的付款或送出由你完成'), 'card entry explains the final owner step');
     } else if (name === 'vault-page') {
-      const head = vault.querySelector('.vault-page-head'), parts = head && [head.querySelector('.back-title'), head.querySelector('[data-vault="remove"]'), head.querySelector('[data-vault="save"]'), head.querySelector('.close-button')];
-      require(parts && parts.every(visible) && !document.querySelector('.vault-list, .rules-row, #app-popover'), 'the page stands alone: way back, title, trash, 儲存 and close');
+      const head = vault.querySelector('.vault-page-head'), parts = head && [head.querySelector('.back-title'), head.querySelector('[data-vault="remove"]'), head.querySelector('.close-button')];
+      require(parts && parts.every(visible) && !document.querySelector('.vault-list, .rules-row, #app-popover'), 'the page stands alone: way back, title, trash and close');
       const centre = el => { const box = el.getBoundingClientRect(); return (box.top + box.bottom) / 2; };
-      require(parts.every(part => Math.abs(centre(part) - centre(parts[0])) <= 2), 'the way back, the trash, 儲存 and the close share one row');
-      require(parts[2].textContent.trim() === '儲存' && parts[1].getBoundingClientRect().right <= parts[2].getBoundingClientRect().left && parts[2].getBoundingClientRect().right <= parts[3].getBoundingClientRect().left, '儲存 stands between the trash and the close');
-      require(getComputedStyle(head).position === 'sticky' && !vault.querySelector('.vault-form .vault-actions, .vault-form [data-vault="save"]'), 'the header stays at the top, and nothing waits under the fields');
+      require(parts.every(part => Math.abs(centre(part) - centre(parts[0])) <= 2), 'the way back, the trash and the close share one row');
+      const form = vault.querySelector('.vault-form'), save = form?.lastElementChild?.querySelector('[data-vault="save"]');
+      require(getComputedStyle(head).position === 'sticky' && !head.querySelector('[data-vault="save"]'), 'the header stays at the top and holds no save');
+      require(visible(save) && save.textContent.trim() === '儲存' && Math.abs(save.getBoundingClientRect().right - form.getBoundingClientRect().right) <= 1, '儲存 is the last thing under the fields, at their right edge (R-UI-198)');
       const fields = [...vault.querySelectorAll('[id^="vault-value-"]')];
       require(fields.length === 2 && fields.every(input => input.type === 'password' && input.value.length > 0) && !vault.textContent.includes('不變更'), 'the values are there as saved, masked');
       require(fields.every(input => visible(input.closest('.field').querySelector('[data-vault="reveal"]'))), 'each value has its eye');
@@ -1094,10 +1095,10 @@ export function checkRendered(name, context = {}) {
       require(!vault.querySelector('[data-asking]') && visible(vault.querySelector('.vault-page-head [data-vault="remove"] svg')), 'the trash asks nothing in its own place');
       require(!window.__look.calls.some(call => call.method === 'vault.remove'), 'nothing is removed before the red button');
     } else if (name === 'vault-save-in-sight') {
-      const head = vault.querySelector('.vault-page-head'), save = head?.querySelector('[data-vault="save"]'), body = head?.closest('.modal-body');
-      const box = save?.getBoundingClientRect(), frame = body?.getBoundingClientRect();
-      require(visible(save) && box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1, '儲存 is in sight at the top of the scrolled page');
-      require(visible(vault.querySelector('.vault-members > :last-child')), 'the page was scrolled to its last member');
+      const head = vault.querySelector('.vault-page-head'), save = vault.querySelector('.vault-form > .vault-actions:last-child [data-vault="save"]'), body = head?.closest('.modal-body');
+      const box = save?.getBoundingClientRect(), frame = body?.getBoundingClientRect(), top = head?.getBoundingClientRect();
+      require(visible(save) && box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1, '儲存 is in sight at the bottom right of the scrolled page');
+      require(top && top.top >= frame.top - 1 && visible(head.querySelector('[data-vault="remove"]')), 'the header with its trash stays at the top');
     } else if (name === 'vault-unsaved') {
       const dialog = document.querySelector('.mb-dialog.vault-unsaved');
       require(visible(dialog) && dialog.querySelector('h2').textContent === '要儲存變更嗎？', 'the dialog asks whether to save');
@@ -1109,7 +1110,8 @@ export function checkRendered(name, context = {}) {
     else if (name === 'vault-composio-key') {
       const rows = [...vault.querySelectorAll('.vault-row')];
       require(rows[0]?.dataset.vaultRow === 'composio' && rows[0].textContent.includes('Composio') && rows[0].textContent.includes('整個團隊'), 'the Composio key is the first row, the whole team\'s');
-      require(visible(rows[0].querySelector('[data-vault="edit"]')) && !vault.querySelector('[data-overflow]'), 'its pencil is there to change or remove it, and no row has a ⋯');
+      require(visible(rows[0].querySelector('[data-vault="edit"]')) && !rows[0].querySelector('[data-vault="access"], [role="switch"]') && !vault.querySelector('[data-overflow]'), 'the row opens it to change or remove it, with no menu or switch of its own, and no row has a ⋯');
+      require(rows.slice(1).every(row => visible(row.querySelector('[data-vault="access"]')) && visible(row.querySelector('[role="switch"]'))), 'every other row has who may use it and its switch at its right, as Team skills');
     } else if (name === 'vault-composio-edit') {
       const form = vault.closest('[data-vault-system="composio"]') ?? vault.querySelector('[data-vault-system="composio"]'), field = form?.querySelector('#vault-value-value');
       require(visible(form) && visible(field) && field.type === 'password' && field.value.length > 0, "the Composio key's page shows the saved key, masked");
@@ -12253,7 +12255,7 @@ export function checkRendered(name, context = {}) {
     if (name === "member-settings-skill") {
       const text = pane.querySelector("#ms-skill-text");
       require(view === "skill" && visible(text) && text.value.length > 10, "the skill's text is in its own view");
-      require(visible(pane.querySelector('[data-ms="skill-save"]')) && visible(pane.querySelector('[data-ms="skill-more"]')), "save is the one text button; deleting waits in the menu");
+      require(visible(pane.querySelector('[data-ms="skill-save"]')) && visible(pane.querySelector('[data-ms="skill-delete"]')) && !pane.querySelector('[data-ms$="-more"]'), "save is the one text button; delete is its own button, with no menu that holds only it");
     }
     if (name === "member-settings-command") {
       require(view === "command" && ["#ms-command-name", "#ms-command-description", "#ms-command-template"].every(selector => visible(pane.querySelector(selector))), "the command's three fields");

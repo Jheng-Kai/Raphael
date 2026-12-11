@@ -46,7 +46,7 @@ def legacy_key(entries, name, scope, value):
     credential = "computer-entry:" + identifier
     entries.vault.set(credential, json.dumps({"value": value}))
     with entries.conn:
-        entries.conn.execute("INSERT INTO vault_entries VALUES (?,?,?,?,?,?,?)",
+        entries.conn.execute("INSERT INTO vault_entries(id,kind,label,hint,origin,members,credential) VALUES (?,?,?,?,?,?,?)",
                              (identifier, "key", name, "program", "", json.dumps(scope), credential))
     return identifier, credential
 

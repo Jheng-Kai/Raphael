@@ -62,8 +62,8 @@ class VaultEntries(LoginVault):
         rows = []
         for row in self.conn.execute("SELECT * FROM vault_entries ORDER BY label,id"):
             members = json.loads(row["members"])
-            if member is None or members == "all" or member in members:
-                rows.append({key: row[key] for key in ("id", "kind", "label", "hint", "origin")} | {"members": members})
+            if member is None or row["enabled"] and (members == "all" or member in members):
+                rows.append({key: row[key] for key in ("id", "kind", "label", "hint", "origin")} | {"members": members, "enabled": bool(row["enabled"])})
         return rows
 
     def _keys(self, name=None):
@@ -73,7 +73,7 @@ class VaultEntries(LoginVault):
         return self.conn.execute(query + " AND label=? ORDER BY rowid DESC", (name,)).fetchall()
 
     def key_entry(self, member, name):
-        return next((row for row in self._keys(name) if (scope := _scope(row)) == "all" or member in scope), None)
+        return next((row for row in self._keys(name) if row["enabled"] and ((scope := _scope(row)) == "all" or member in scope)), None)
 
     def has_key(self, member, name):
         row = self.key_entry(member, name)
@@ -128,7 +128,7 @@ class VaultEntries(LoginVault):
         self.vault.set(credential, encoded)
         try:
             with self.conn:
-                self.conn.execute("INSERT INTO vault_entries VALUES (?,?,?,?,?,?,?)",
+                self.conn.execute("INSERT INTO vault_entries(id,kind,label,hint,origin,members,credential) VALUES (?,?,?,?,?,?,?)",
                                   (identifier, "key", name, purpose.strip(), "" if secret else PLAIN, members, credential))
         except Exception:
             self.vault.delete(credential)
@@ -182,7 +182,7 @@ class VaultEntries(LoginVault):
         self.vault.set(credential, encoded)
         try:
             with self.conn:
-                self.conn.execute("INSERT INTO vault_entries VALUES (?,?,?,?,?,?,?)",
+                self.conn.execute("INSERT INTO vault_entries(id,kind,label,hint,origin,members,credential) VALUES (?,?,?,?,?,?,?)",
                                   (identifier, kind, label.strip(), hint.strip(), site, json.dumps(members), credential))
         except Exception:
             self.vault.delete(credential)
@@ -262,7 +262,7 @@ class VaultEntries(LoginVault):
         if row is None:
             raise ValueError("entry_missing")
         members = json.loads(row["members"])
-        if members != "all" and member not in members:
+        if not row["enabled"] or members != "all" and member not in members:
             raise ValueError("entry_denied")
         raw = self.vault.get(row["credential"])
         values = json.loads(raw) if raw else None
@@ -295,7 +295,7 @@ class VaultEntries(LoginVault):
         super().save(reference, value, member=member, site=site)
         if member is not None:
             with self.conn:
-                self.conn.execute("INSERT OR IGNORE INTO vault_entries VALUES (?,?,?,?,?,?,?)",
+                self.conn.execute("INSERT OR IGNORE INTO vault_entries(id,kind,label,hint,origin,members,credential) VALUES (?,?,?,?,?,?,?)",
                                   (reference, "login", origin(site), "", origin(site), json.dumps([member]), "computer-login:" + reference))
 
     def remove(self, identifier):
@@ -357,7 +357,11 @@ class VaultEntries(LoginVault):
         async def update(p):
             row = next((r for r in self.entries() if r["id"] == p.get("id")), None)
             label, hint, members = p.get("label"), p.get("hint", ""), p.get("members")
-            plan, metadata = None, True
+            plan, metadata, enabled = None, True, p.get("enabled")
+            if "enabled" in p and (not row or not isinstance(enabled, bool)):
+                raise invalid_params("vault_metadata")
+            if "enabled" in p:
+                metadata = any(key in p for key in ("label", "hint", "members"))
             if p.get("values") is not None:
                 try:
                     if not isinstance(p.get("exact", False), bool):
@@ -371,7 +375,7 @@ class VaultEntries(LoginVault):
                     raise invalid_params("vault_metadata")
                 if (not row or not isinstance(label, str) or not label.strip() or len(label) > 200
                         or not isinstance(hint, str) or len(hint) > 240 or "\n" in hint or "\r" in hint
-                        or not (members == "all" or isinstance(members, list) and members
+                        or not (members == "all" or isinstance(members, list)
                                 and all(type(m) is int and m >= 0 and (m == 0 or self.conn.execute("SELECT 1 FROM members WHERE id=?", (m,)).fetchone()) for m in members))):
                     raise invalid_params("vault_metadata")
             if plan:
@@ -388,6 +392,9 @@ class VaultEntries(LoginVault):
                     if plan:
                         self.revert_values(plan)
                     raise invalid_params("vault_metadata") from None
+            if "enabled" in p:
+                with self.conn:
+                    self.conn.execute("UPDATE vault_entries SET enabled=? WHERE id=?", (int(enabled), row["id"]))
             if plan:
                 self.scrub_values(plan)
             return {"updated": True}

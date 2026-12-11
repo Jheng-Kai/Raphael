@@ -38,11 +38,43 @@ const openPage = async (root: HTMLElement, id: string): Promise<void> => {
 };
 const click = (root: ParentNode, selector: string) => root.querySelector<HTMLElement>(selector)!.click();
 
-it("renders vault entries as flat rows", async () => {
+it("draws every entry as Team skills draws a package: its name opens it, and who may use it and its switch stand at its right", async () => {
   const { root } = await setup();
   const list = root.querySelector(".vault-list")!;
-  expect(list.className).toBe("vault-list");
-  expect([...list.children].map(row => row.className)).toEqual(entries.map(() => "vault-row"));
+  expect(list.classList.contains("slist")).toBe(true);
+  expect([...list.children].map(row => row.matches(".row.row-open.skl-entry.vault-row"))).toEqual(entries.map(() => true));
+  const work = root.querySelector('[data-vault-row="contact"]')!;
+  expect(work.querySelector('.skl-open[data-vault="edit"] .skl-name')?.textContent).toBe("Work");
+  expect(work.querySelector(".skl-description")?.textContent).toBe("Work deliveries");
+  expect([...work.querySelectorAll(".ctl > *")].map(control => control.getAttribute("data-vault"))).toEqual(["access", "toggle"]);
+  expect(work.querySelector('[data-vault="access"] span')?.textContent).toBe("Member");
+  expect(root.querySelector('[data-vault-row="login"] [data-vault="access"] span')?.textContent).toBe("整個團隊");
+  expect(work.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
+  expect(root.querySelector('.vault-row [data-vault="edit"].icon, .vault-copy')).toBeNull();
+});
+
+it("a switch turns an entry off for every member and back on, and a refused change puts it back", async () => {
+  const { root } = await setup();
+  const switchOf = () => root.querySelector<HTMLElement>('[data-vault-row="contact"] [data-vault="toggle"]')!;
+  switchOf().click();
+  expect(switchOf().getAttribute("aria-checked")).toBe("false");
+  expect(api.core).toHaveBeenCalledWith("vault.update", { id: "contact", enabled: false });
+  api.core.mockImplementation(async (method: string, params?: { id?: string }) => method === "vault.update" ? Promise.reject(new Error("refused")) : reply(method, params));
+  switchOf().click();
+  await vi.waitFor(() => expect(switchOf().getAttribute("aria-checked")).toBe("false"));
+  expect(root.querySelector('[role="alert"]')).not.toBeNull();
+  entries[1].enabled = undefined;
+});
+
+it("who may use an entry is chosen in Team skills' own menu, each change saved with the entry's name and hint", async () => {
+  const { root } = await setup();
+  click(root, '[data-vault-row="contact"] [data-vault="access"]');
+  const menu = document.querySelector(".skl-access-menu")!;
+  expect([...menu.querySelectorAll<HTMLElement>("[data-member]")].map(item => [item.dataset.member, item.getAttribute("aria-checked")])).toEqual([["0", "false"], ["1", "true"]]);
+  menu.querySelector<HTMLElement>('[data-member="0"]')!.click();
+  expect(api.core).toHaveBeenLastCalledWith("vault.update", { id: "contact", label: "Work", hint: "Work deliveries", members: "all" });
+  expect(root.querySelector('[data-vault-row="contact"] [data-vault="access"] span')?.textContent).toBe("整個團隊");
+  entries[1].members = [1];
 });
 
 it("escapes labels and hints while preserving filter counts", async () => {
@@ -179,8 +211,7 @@ it("shows no Keys tab until a member has asked for a key", async () => {
 
 it("opens an entry's page with its values as saved, masked behind an eye, and saves them exactly as they then stand", async () => {
   const { root } = await setup();
-  const pencil = root.querySelector<HTMLElement>('.vault-row [data-vault="edit"][data-id="login"]')!;
-  expect(pencil.getAttribute("aria-label")).toBe("編輯");
+  expect(root.querySelector<HTMLElement>('.vault-row [data-vault="edit"][data-id="login"]')!.textContent).toContain("<Travel>");
   await openPage(root, "login");
   expect(api.core).toHaveBeenCalledWith("vault.reveal", { id: "login" });
   expect(root.querySelector(".vault-page-head .back-title h1")!.textContent).toBe("<Travel>");
@@ -249,6 +280,7 @@ it("lists the Composio key as a key of the whole team, shows it masked, replaces
   const row = root.querySelector('[data-vault-row="composio"]')!;
   expect(row.textContent).toContain("Composio");
   expect(row.textContent).toContain("整個團隊");
+  expect(row.querySelector('[data-vault="access"], [role="switch"]')).toBeNull();
   click(root, '[data-vault="filter"][data-kind="key"]');
   expect([...root.querySelectorAll(".vault-row")].map(item => item.getAttribute("data-vault-row"))).toEqual(["composio"]);
   await openPage(root, "composio");
@@ -292,12 +324,13 @@ it("opens the Composio key's page when a card leads here, and nothing without a 
   expect(root.querySelector('[data-k="vault-composio-note"]')).toBeNull();
 });
 
-it("keeps 儲存 in the page's header, never under the fields, and asks before a change that is not saved is left", async () => {
+it("puts 儲存 at the bottom right of the page's fields, not in its header, and asks before a change that is not saved is left", async () => {
   const { root, controller } = await setup();
   await openPage(root, "login");
   const head = root.querySelector<HTMLElement>(".vault-page > .set-head")!;
-  expect([...head.querySelectorAll<HTMLElement>("[data-vault]")].map(el => el.dataset.vault)).toEqual(["cancel", "remove", "save"]);
-  expect(root.querySelector(".vault-form .vault-actions, .vault-form [data-vault='save']")).toBeNull();
+  expect([...head.querySelectorAll<HTMLElement>("[data-vault]")].map(el => el.dataset.vault)).toEqual(["cancel", "remove"]);
+  const actions = root.querySelector<HTMLElement>(".vault-form > .action-row.vault-actions:last-child")!;
+  expect([...actions.children].map(el => [el.getAttribute("data-vault"), el.textContent])).toEqual([["save", "儲存"]]);
   click(root, '.vault-page-head [data-k="vault-back"]');
   expect(root.querySelector(".vault-page")).toBeNull();
   expect(document.querySelector(".vault-unsaved")).toBeNull();

@@ -7,8 +7,7 @@ import { describeError } from "./format";
 import { onLocaleChange, getLocale, t } from "./i18n";
 import { openMemberAvatarMenu } from "./member-avatar-menu";
 import type { MessageKey } from "./i18n/zh-TW";
-import { openConfirmMenu } from "./member-column";
-import { pickPicture, readPicture } from "./member-dialogs";
+import { confirmAsk, pickPicture, readPicture } from "./member-dialogs";
 import { PERSONALITY_MAX, RAPHAEL_ID, ROLE_MAX, cleanName, faceHTML, isMemberNameTaken, memberSlime, stableMember } from "./members";
 import { entryIcon } from "./service-mark";
 import { rememberAppLogos } from "./app-logos";
@@ -339,7 +338,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     const { skill, text } = skillText;
     const shared = !!skill.shared;
     const meta = [skill.description, skillOriginLabel(skill)].filter(Boolean).join(" · ");
-    return subHead(skill.name, shared ? "" : iconBtn("more", t("members.more", { p0: skill.name }), ' data-ms="skill-more" aria-haspopup="menu" aria-expanded="false"')) +
+    return subHead(skill.name, shared ? "" : iconBtn("trash", t("members.profile.delete"), ' data-ms="skill-delete"', "", { danger: true })) +
       `<p class="ms-meta">${esc(meta)}</p>` +
       `<textarea id="ms-skill-text" class="mb-fin mb-ta ms-text" rows="14" spellcheck="false" aria-label="${esc(t("skills.instructions"))}"${shared || skillBusy ? " disabled" : ""}>${esc(text)}</textarea>` +
       (shared ? "" : actionRow({ cls: "ms-actions", primary: { label: esc(t("skills.save")), kind: "sm", attrs: ` data-ms="skill-save" data-k="ms-skill-save"${skillBusy ? " disabled" : ""}` } }));
@@ -348,7 +347,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   function commandHTML(): string {
     const field = (id: string, value: string, label: string, max: number): string => `<input id="${id}" class="mb-fin" maxlength="${max}" value="${esc(value)}" placeholder="${esc(label)}" aria-label="${esc(label)}" autocomplete="off">`;
     return subHead(command.id === null ? t("memberSettings.add", { p0: t("members.panelCommands") }) : `/${command.name}`,
-      command.id === null ? "" : iconBtn("more", t("members.more", { p0: command.name }), ' data-ms="command-more" aria-haspopup="menu" aria-expanded="false"')) +
+      command.id === null ? "" : iconBtn("trash", t("members.profile.delete"), ' data-ms="command-delete"', "", { danger: true })) +
       `<div class="ms-fields">${field("ms-command-name", command.name, t("members.profile.commandName"), 32)}${field("ms-command-description", command.description, t("members.profile.commandDescription"), 200)}` +
       `<textarea id="ms-command-template" class="mb-fin mb-ta" rows="6" maxlength="8000" placeholder="${esc(t("members.profile.commandTemplate", { input: "{input}" }))}" aria-label="${esc(t("members.profile.commandTemplate", { input: "{input}" }))}">${esc(command.template)}</textarea></div>` +
       actionRow({ cls: "ms-actions", primary: { label: esc(t("members.profile.saveCommand")), kind: "sm", attrs: ' data-ms="command-save" data-k="ms-command-save"' } });
@@ -565,10 +564,10 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       case "skill-toggle": void toggleSkill(Number(act.dataset.id)); break;
       case "open-library": host.app.go("settings", "skills"); break;
       case "skill-save": void saveSkill(); break;
-      case "skill-more": {
+      case "skill-delete": {
         const id = view.kind === "skill" ? view.id : -1;
         const name = (skillText !== "loading" && skillText !== null ? skillText.skill.name : Array.isArray(skills) ? skills.find(item => item.id === id)?.name : "") ?? "";
-        openConfirmMenu(act, { label: t("members.profile.delete"), ask: { title: t("confirm.deleteTitle", { p0: name }), hint: t("members.deleteHint"), action: t("members.profile.delete") }, run: () => void api.membersSkillsDelete(member.id, id).then(() => { back(); return reloadSkills(); }).catch(error => toaster.info(describeError(error))) });
+        void confirmAsk({ title: t("confirm.deleteTitle", { p0: name }), hint: t("members.deleteHint"), action: t("members.profile.delete") }).then(yes => { if (yes) void api.membersSkillsDelete(member.id, id).then(() => { back(); return reloadSkills(); }).catch(error => toaster.info(describeError(error))); });
         break;
       }
       case "command-add": command = { id: null, name: "", description: "", template: "" }; view = { kind: "command", id: null }; draw(); scroll.scrollTop = 0; break;
@@ -580,10 +579,10 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
         break;
       }
       case "command-save": void saveCommand(); break;
-      case "command-more": {
+      case "command-delete": {
         const id = command.id;
         if (id === null) break;
-        openConfirmMenu(act, { label: t("members.profile.delete"), ask: { title: t("confirm.deleteTitle", { p0: command.name }), hint: t("members.deleteHint"), action: t("members.profile.delete") }, run: () => void api.membersCommandsDelete(member.id, id).then(() => { back(); return reloadCommands(); }).catch(error => toaster.info(describeError(error))) });
+        void confirmAsk({ title: t("confirm.deleteTitle", { p0: command.name }), hint: t("members.deleteHint"), action: t("members.profile.delete") }).then(yes => { if (yes) void api.membersCommandsDelete(member.id, id).then(() => { back(); return reloadCommands(); }).catch(error => toaster.info(describeError(error))); });
         break;
       }
       case "cat": {

@@ -89,7 +89,7 @@ function packageHTML(p: LibraryPackage, v: SkillLibraryView): string {
   return libraryRowHTML("skl-pack", `data-skl-pack="${esc(p.key)}"`, name, controlsHTML(p, v));
 }
 
-function libraryLabelHTML(name: string, description: string, count = ""): string {
+export function libraryLabelHTML(name: string, description: string, count = ""): string {
   return `<span class="lbl skl-label"><span class="t skl-title"><span class="skl-name">${esc(name)}</span>${count}</span>` +
     (description ? `<span class="d skl-description">${esc(description)}</span>` : "") + "</span>";
 }
@@ -361,6 +361,70 @@ async function droppedFiles(data: DataTransfer): Promise<Picked[]> {
   return found;
 }
 
+export function openAccessMenu(anchor: HTMLElement, members: Face[], current: () => Access, set: (access: Access) => void): void {
+    const team = (): string => groupFacesHTML(members.filter(m => m.id !== RAPHAEL_ID), 20);
+    const parts = (lead: string, name: string, on: boolean): string =>
+      `<span class="mlead" aria-hidden="true">${lead}</span><span class="mt">${esc(name)}</span><span class="ck">${on ? ico("check") : ""}</span>`;
+    const searchable = members.length > ACCESS_SEARCH_FROM;
+    let query = "";
+    const top = (access: Access): string =>
+      `<button type="button" role="menuitemradio" tabindex="-1" data-access="all" aria-checked="${access === "all"}">${parts(team(), t("vault.everyone"), access === "all")}</button>`;
+    const rows = (access: Access): string => {
+      const shown = members.filter(m => !query.trim() || findsName([m.name], query.trim()));
+      return shown.length ? shown.map(m => {
+        const on = access === "all" || access.includes(m.id);
+        return `<button type="button" role="menuitemcheckbox" tabindex="-1" data-member="${m.id}" aria-checked="${on}">${parts(faceHTML(m, 20), m.name, on)}</button>`;
+      }).join("") : `<p class="lang-none">${esc(t("skillLib.accessNone"))}</p>`;
+    };
+    const none = (access: Access): string =>
+      `<button type="button" role="menuitem" tabindex="-1" data-access="none" aria-disabled="${Array.isArray(access) && access.length === 0}">` +
+      `<span class="mt">${esc(t("skillLib.accessClear"))}</span></button>`;
+    const find = searchable
+      ? `<label class="lang-search skl-access-search">${ico("search")}<input type="search" data-skl-search autocomplete="off" spellcheck="false" placeholder="${esc(t("skillLib.accessSearch"))}" aria-label="${esc(t("skillLib.accessSearch"))}"></label>`
+      : "";
+    const access0 = current();
+    const menu = openPopover(anchor,
+      `<div class="skl-access-top">${top(access0)}</div><div class="menu-sep" role="separator"></div>${find}` +
+      `<div class="skl-access-list" role="group" aria-label="${esc(t("vault.access"))}">${rows(access0)}</div>` +
+      `<div class="menu-sep" role="separator"></div><div class="skl-access-foot">${none(access0)}</div>`,
+      { className: "menu skl-access-menu", role: "menu", label: t("vault.access") });
+    const paint = (access: Access): void => {
+      menu.querySelector(".skl-access-top")!.innerHTML = top(access);
+      menu.querySelector(".skl-access-list")!.innerHTML = rows(access);
+      menu.querySelector(".skl-access-foot")!.innerHTML = none(access);
+    };
+    const search = menu.querySelector<HTMLInputElement>("[data-skl-search]");
+    search?.addEventListener("input", () => { query = search.value; paint(current()); });
+    search?.addEventListener("keydown", event => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      const first = menu.querySelector<HTMLElement>("[data-member]");
+      if (first) { event.preventDefault(); first.click(); }
+    });
+    menu.addEventListener("click", event => {
+      const pick = (event.target as Element).closest<HTMLElement>("[data-access], [data-member]");
+      if (!pick) return;
+      let access: Access;
+      if (pick.dataset.access === "all") access = "all";
+      else if (pick.dataset.access === "none") {
+        if (pick.getAttribute("aria-disabled") === "true") return;
+        access = [];
+      } else {
+        const id = Number(pick.dataset.member);
+        const was = current(), now = was === "all" ? members.map(m => m.id) : was;
+        access = now.includes(id) ? now.filter(other => other !== id) : [...now, id];
+        if (members.length && access.length === members.length) access = "all";
+      }
+      set(access);
+      paint(access);
+      const again = pick.dataset.access ? `[data-access="${pick.dataset.access}"]` : `[data-member="${pick.dataset.member}"]`;
+      menu.querySelector<HTMLElement>(again)?.focus();
+      const label = anchor.querySelector("span");
+      if (label) label.textContent = accessText(access, members);
+      if (access === "all") { closeMenu(); anchor.focus({ preventScroll: true }); }
+    });
+    (search ?? menu.querySelector<HTMLElement>('[aria-checked="true"]') ?? menu).focus({ preventScroll: true });
+}
+
 export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scroller: () => HTMLElement | null = () => root,
   handOff: (words: string, attachments: WireAttachment[]) => boolean = () => false) {
   const state = emptySkillLibraryView();
@@ -565,70 +629,8 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     await bring({ file: { name: file.name, data: base64(await file.arrayBuffer()) } }, { file });
   };
   const chooseAccess = (anchor: HTMLElement, key: string): void => {
-    const face = (m: LibraryMember): Face => faces.get(m.id) ?? m;
-    const team = (): string => groupFacesHTML(state.members.filter(m => m.id !== RAPHAEL_ID).map(face), 20);
-    const parts = (lead: string, name: string, on: boolean): string =>
-      `<span class="mlead" aria-hidden="true">${lead}</span><span class="mt">${esc(name)}</span><span class="ck">${on ? ico("check") : ""}</span>`;
-    const searchable = state.members.length > ACCESS_SEARCH_FROM;
-    let query = "";
-    const top = (access: Access): string =>
-      `<button type="button" role="menuitemradio" tabindex="-1" data-access="all" aria-checked="${access === "all"}">${parts(team(), t("vault.everyone"), access === "all")}</button>`;
-    const rows = (access: Access): string => {
-      const shown = state.members.filter(m => !query.trim() || findsName([m.name], query.trim()));
-      return shown.length ? shown.map(m => {
-        const on = access === "all" || access.includes(m.id);
-        return `<button type="button" role="menuitemcheckbox" tabindex="-1" data-member="${m.id}" aria-checked="${on}">${parts(faceHTML(face(m), 20), m.name, on)}</button>`;
-      }).join("") : `<p class="lang-none">${esc(t("skillLib.accessNone"))}</p>`;
-    };
-    const none = (access: Access): string =>
-      `<button type="button" role="menuitem" tabindex="-1" data-access="none" aria-disabled="${Array.isArray(access) && access.length === 0}">` +
-      `<span class="mt">${esc(t("skillLib.accessClear"))}</span></button>`;
-    const find = searchable
-      ? `<label class="lang-search skl-access-search">${ico("search")}<input type="search" data-skl-search autocomplete="off" spellcheck="false" placeholder="${esc(t("skillLib.accessSearch"))}" aria-label="${esc(t("skillLib.accessSearch"))}"></label>`
-      : "";
-    const access0 = byKey(key)?.access ?? "all";
-    const menu = openPopover(anchor,
-      `<div class="skl-access-top">${top(access0)}</div><div class="menu-sep" role="separator"></div>${find}` +
-      `<div class="skl-access-list" role="group" aria-label="${esc(t("vault.access"))}">${rows(access0)}</div>` +
-      `<div class="menu-sep" role="separator"></div><div class="skl-access-foot">${none(access0)}</div>`,
-      { className: "menu skl-access-menu", role: "menu", label: t("vault.access") });
-    const paint = (access: Access): void => {
-      menu.querySelector(".skl-access-top")!.innerHTML = top(access);
-      menu.querySelector(".skl-access-list")!.innerHTML = rows(access);
-      menu.querySelector(".skl-access-foot")!.innerHTML = none(access);
-    };
-    const search = menu.querySelector<HTMLInputElement>("[data-skl-search]");
-    search?.addEventListener("input", () => { query = search.value; paint(byKey(key)?.access ?? "all"); });
-    search?.addEventListener("keydown", event => {
-      if (event.key !== "Enter" || event.isComposing) return;
-      const first = menu.querySelector<HTMLElement>("[data-member]");
-      if (first) { event.preventDefault(); first.click(); }
-    });
-    menu.addEventListener("click", event => {
-      const pick = (event.target as Element).closest<HTMLElement>("[data-access], [data-member]");
-      const p = byKey(key);
-      if (!pick || !p) return;
-      let access: Access;
-      if (pick.dataset.access === "all") access = "all";
-      else if (pick.dataset.access === "none") {
-        if (pick.getAttribute("aria-disabled") === "true") return;
-        access = [];
-      } else {
-        const id = Number(pick.dataset.member);
-        const now = p.access === "all" ? state.members.map(m => m.id) : p.access;
-        access = now.includes(id) ? now.filter(other => other !== id) : [...now, id];
-        if (state.members.length && access.length === state.members.length) access = "all";
-      }
-      p.access = access;
-      paint(access);
-      const again = pick.dataset.access ? `[data-access="${pick.dataset.access}"]` : `[data-member="${pick.dataset.member}"]`;
-      menu.querySelector<HTMLElement>(again)?.focus();
-      const label = anchor.querySelector("span");
-      if (label) label.textContent = accessText(access, state.members);
-      void change({ key, access });
-      if (access === "all") { closeMenu(); anchor.focus({ preventScroll: true }); }
-    });
-    (search ?? menu.querySelector<HTMLElement>('[aria-checked="true"]') ?? menu).focus({ preventScroll: true });
+    const p = byKey(key);
+    if (p) openAccessMenu(anchor, state.members.map(m => ({ ...faces.get(m.id), ...m })), () => byKey(key)?.access ?? "all", access => { p.access = access; void change({ key, access }); });
   };
   const removePackage = async (key: string): Promise<void> => {
     const p = byKey(key);

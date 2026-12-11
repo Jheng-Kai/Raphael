@@ -66,7 +66,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     return layer && !layer.contains(element) ? null : top;
   };
   const destroyWords = /^(?:確定)?(?:全部)?(?:清除|刪除|移除)|^(?:clear|delete|remove)\b|消去|削除/i;
-  const destroyMayStand = '[role="menu"], .menu, .cs-dialog, .mb-dialog, .vault-page, .skl-page, .svc-page .svc-card > .row > .ctl > .svc-remove, .modal-scrim:not([data-standalone]) .rules-row, .composer, .cmp-fmt, .draft-panel, .mp-star';
+  const destroyMayStand = '[role="menu"], .menu, .cs-dialog, .mb-dialog, .vault-page, .skl-page, .ms-subhead, .svc-page .svc-card > .row > .ctl > .svc-remove, .modal-scrim:not([data-standalone]) .rules-row, .composer, .cmp-fmt, .draft-panel, .mp-star';
   const destroysInTheOpen = button => {
     const name = (button.getAttribute('aria-label') || button.textContent).trim();
     const dataHeading = button.matches('.modal-body .data-section > .data-heading > button[data-act="data-clear"]:is([data-what="dictation"], [data-what="conversation"])');

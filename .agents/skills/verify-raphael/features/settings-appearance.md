@@ -486,13 +486,15 @@ stand in two columns, one below 800 px so that a long name is read whole. The
 rows of an imported file's preview are the same, an entry's label over its site, all chosen
 at first. A press chooses where it stands and keeps the private fields typed above it.
 `vault-sharing` presses a member and `vault-import-preview` leaves one entry out, each with
-the pointer moved away, so the pictures show a chosen row as it stays. Each row has a pencil and no ⋯, and
-Settings has no right click (`settings-no-right-click`). The pencil opens the entry's own page in Safety's place
+the pointer moved away, so the pictures show a chosen row as it stays. Each entry is a row of Team skills' kind
+(R-VAULT-08): its name over its site and hint, then at the right who may use it in Team skills' own menu and a switch
+that turns it off for every member; the Composio key reads 整個團隊 alone. No row has a ⋯, and Settings has no right
+click (`settings-no-right-click`). Pressing the row opens the entry's own page in Safety's place
 (`vault-entry-page`): the way back and its title, its trash and the dialog's close on one row; every value as saved,
 masked, with an eye that shows it and hides it again (`vault-edit-values`); the owner deletes a value, types the new
 one and saves, and the whole set is sent exactly. The trash asks in the red confirmation dialog of a member's deletion
-(「移除「name」？」, 取消 and a red 移除) and only its red button removes (`vault-entry-remove-dialog`). 儲存 stands in the page's header between the trash and the close, which stays at the top
-as a long page scrolls (`vault-save-in-sight`); leaving the page with a change not saved, by its way back, a step back,
+(「移除「name」？」, 取消 and a red 移除) and only its red button removes (`vault-entry-remove-dialog`). 儲存 stands at the bottom right of the page's fields (R-UI-198), and the header with its way
+back, trash and close stays at the top as a long page scrolls (`vault-save-in-sight`); leaving the page with a change not saved, by its way back, a step back,
 Escape, the close or another pane, asks 「要儲存變更嗎？」 with 不儲存 and 儲存 (`vault-unsaved-dialog`).
 
 Every entry's private values can be changed on its page (R-VAULT-07). A saved Composio key is the vault's first key,

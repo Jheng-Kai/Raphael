@@ -2,16 +2,18 @@ import { connectorsSetKey, connectorsStatus, core, membersList } from "./api";
 import { composioKeyProblem } from "./connections";
 import { t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
-import { backButton, btn, esc, fieldHTML, ico, iconBtn, iconButton, openMenu, sel, tabs } from "./ui";
+import { actionRow, backButton, btn, esc, fieldHTML, ico, iconButton, openMenu, sel, tabs, tg } from "./ui";
+import { accessText, libraryLabelHTML, openAccessMenu } from "./skill-library";
 import { faceHTML } from "./members";
 import { raphaelName } from "./raphael";
 import { confirmDelete, openDialog } from "./member-dialogs";
 import { bindNavLayer } from "./nav-layers";
 import "./automations.css";
+import "./skill-library.css";
 import "./vault.css";
 
 export type EntryKind = "login" | "contact" | "card" | "key";
-export interface VaultEntry { id: string; kind: EntryKind; label: string; hint: string; origin: string; members: "all" | number[]; system?: "composio" }
+export interface VaultEntry { id: string; kind: EntryKind; label: string; hint: string; origin: string; members: "all" | number[]; enabled?: boolean; system?: "composio" }
 interface Preview { token: string; entries: { id: number; label: string; origin: string }[]; rejected: number }
 export interface VaultView {
   entries: VaultEntry[]; filter: string; loaded: boolean; error: string; busy: boolean;
@@ -56,8 +58,8 @@ function pageHTML(v: VaultView, close: string): string {
   const title = composio ? "Composio" : editing ? editing.label : `${word("new")} · ${word(kind)}`;
   const remove = editing ? iconButton("trash", word("remove"), ' data-vault="remove"', "", { danger: true }) : "";
   const head = `<header class="set-head vault-page-head"><span class="back-title">${backButton(word("back"), ' data-vault="cancel" data-k="vault-back"', "back-link")}` +
-    `<h1 class="vault-page-name" id="set-title" tabindex="-1" data-title-back>${esc(title)}</h1></span><span class="sp"></span>${remove}` +
-    btn(esc(word("save")), "sm pri vault-save", ' data-vault="save" data-k="vault-save"') + `${close}</header>`;
+    `<h1 class="vault-page-name" id="set-title" tabindex="-1" data-title-back>${esc(title)}</h1></span><span class="sp"></span>${remove}${close}</header>`;
+  const save = actionRow({ cls: "vault-actions", primary: { label: esc(word("save")), kind: "sm", attrs: ' data-vault="save" data-k="vault-save"' } });
   const access = (): string => `<div class="vault-access"><span>${esc(word("access"))}</span>${sel([{ value: "all", label: word("everyone") }, { value: "chosen", label: word("chosen") }], v.access, word("access"), ' data-k="vault-access"')}</div>` +
     (v.access === "chosen" ? membersHTML(v.members, id => editing?.members !== "all" && !!editing?.members.includes(id)) : "");
   const status = (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "");
@@ -71,11 +73,20 @@ function pageHTML(v: VaultView, close: string): string {
         : labelledHTML(word("site"), draft?.origin ?? "", "vault-origin")) : "") +
       (editing || kind !== "key" ? privateFields[kind].map(field => secretHTML(field, word(field), values[field] ?? "", shown.has(field))).join("") : "") +
       access() + (kind === "card" ? `<p class="dim">${esc(word("cardNotice"))}</p>` : "");
-  return `<section class="vault vault-page" aria-labelledby="set-title"${composio ? ' data-vault-system="composio"' : ""}>${head}${status}<div class="vault-form" data-trap>${body}</div></section>`;
+  return `<section class="vault vault-page" aria-labelledby="set-title"${composio ? ' data-vault-system="composio"' : ""}>${head}${status}<div class="vault-form" data-trap>${body}${save}</div></section>`;
 }
+
+const rowHTML = (e: VaultEntry, v: VaultView): string =>
+  `<div class="row row-open skl-entry skl-pack vault-row" data-vault-row="${esc(e.id)}">` +
+  `<button type="button" class="btn skl-open" data-vault="edit" data-id="${esc(e.id)}">${libraryLabelHTML(e.label, [e.origin, e.hint].filter(Boolean).join(" · "))}</button><div class="ctl">` +
+  (e.system ? `<span class="d">${esc(word("everyone"))}</span>` :
+    `<button type="button" class="sel skl-access" data-vault="access" data-id="${esc(e.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(word("access"))}">` +
+    `<span>${esc(accessText(e.members, v.members))}</span>${ico("down")}</button>` +
+    tg(e.enabled !== false, `${t("members.profile.enable")} ${e.label}`, ` data-vault="toggle" data-id="${esc(e.id)}"`)) + `</div></div>`;
 
 export function vaultHTML(v: VaultView, close = ""): string {
   if (v.kind) return pageHTML(v, close);
+  const rows = v.entries.filter(e => v.filter === "all" || e.kind === v.filter).map(e => rowHTML(e, v)).join("");
   const filters: ("all" | EntryKind)[] = ["all", ...kinds, ...(v.entries.some(e => e.kind === "key") ? ["key" as const] : [])];
   const preview = v.preview ? `<div class="vault-editor" data-trap><h3>${esc(word("preview"))}</h3><p class="dim">${esc(word("previewAbout"))}</p>` +
     `<p>${esc(t("vault.rejected", { count: v.preview.rejected }))}</p><div class="vault-preview" role="group" aria-label="${esc(word("preview"))}">` + v.preview.entries.map(row =>
@@ -87,9 +98,7 @@ export function vaultHTML(v: VaultView, close = ""): string {
     `<p class="dim">${esc(word("about"))}</p><input type="file" id="vault-file" accept=".csv,text/csv" hidden>` +
     (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "") + preview +
     tabs(filters.map(id => ({ id, label: word(id), count: v.entries.filter(e => id === "all" || e.kind === id).length, attrs: ` data-vault="filter" data-kind="${id}"` })), v.filter, { kind: "nav", label: word("title"), plain: true }) +
-    `<div class="vault-list">${v.entries.filter(e => v.filter === "all" || e.kind === v.filter).map(e => `<div class="vault-row" data-vault-row="${esc(e.id)}"><div class="vault-copy"><strong>${esc(e.label)}</strong>` +
-      (e.origin ? `<small>${esc(e.origin)}</small>` : "") + `<small>${esc(e.members === "all" ? word("everyone") : e.members.map(id => v.members.find(m => m.id === id)?.name ?? String(id)).join("、"))}</small>` +
-      (e.hint ? `<p>${esc(e.hint)}</p>` : "") + `</div>${iconBtn("pencil", word("edit"), ` data-vault="edit" data-id="${esc(e.id)}"`)}</div>`).join("") || `<p class="dim">${esc(v.loaded ? word("empty") : word("busy"))}</p>`}</div></section>`;
+    `<div class="vault-list${rows ? " slist skl" : ""}">${rows || `<p class="dim">${esc(v.loaded ? word("empty") : word("busy"))}</p>`}</div></section>`;
 }
 
 export function createVault(root: HTMLElement, redraw: () => void, onComposioChanged: () => void = () => {}) {
@@ -236,6 +245,22 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     });
     else if (name === "cancel") leave();
     else if (name === "edit") void open(target.dataset.id!);
+    else if (name === "toggle" || name === "access") {
+      const entry = state.entries.find(e => e.id === target.dataset.id && !e.system);
+      if (!entry) return;
+      const change = (fields: Partial<VaultEntry>, undo: () => void): void => {
+        void core("vault.update", { id: entry.id, ...fields }).catch(() => { undo(); state.error = word("error"); redraw(); });
+      };
+      if (name === "toggle") {
+        entry.enabled = entry.enabled === false;
+        redraw();
+        change({ enabled: entry.enabled }, () => { entry.enabled = !entry.enabled; });
+      } else openAccessMenu(target, state.members, () => entry.members, members => {
+        const was = entry.members;
+        entry.members = members;
+        change({ label: entry.label, hint: entry.hint, members }, () => { entry.members = was; });
+      });
+    }
     else if (name === "remove") remove();
     else if (name === "import") root.querySelector<HTMLInputElement>("#vault-file")?.click();
     else if (name === "save") void save();

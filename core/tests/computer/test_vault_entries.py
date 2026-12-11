@@ -44,6 +44,7 @@ def test_entry_sharing_revocation_and_legacy_migration_do_not_store_values(conn)
     conn.execute("DROP TABLE computer_payment_holds")
     conn.commit()
     conn.executescript(db._MIGRATIONS[63])
+    conn.executescript(db._MIGRATIONS[121])
     entries = VaultEntries(vault, conn=conn)
     assert entries.load(0, "https://example.com", reference)["password"] == "old-password"
     assert entries.entries()[0]["members"] == [0]
@@ -109,6 +110,28 @@ async def test_metadata_edit_does_not_read_or_replace_credentials(conn):
     await handlers["vault.update"]({"id": identifier, "label": "Company", "hint": "Travel only", "members": [0]})
     assert entries.entries()[0]["hint"] == "Travel only" and entries.vault.values == before
     assert not entries.choices(9)
+
+
+async def test_a_switched_off_entry_reaches_no_member_until_the_owner_turns_it_on_again(conn):
+    entries = VaultEntries(Vault(), conn=conn)
+    contact = entries.put({"kind": "contact", "label": "Travel", "values": CONTACT})
+    key = entries.put_key(0, "JIRA_PASSWORD", "Jira", "private-jira-token")
+    update = owner_router(entries)
+    await update({"id": key, "label": "JIRA_PASSWORD", "hint": "Jira", "members": "all"})
+    assert entries.key_values(7, ["JIRA_PASSWORD"]) == ({"JIRA_PASSWORD": "private-jira-token"}, [])
+    for identifier in (contact, key):
+        await update({"id": identifier, "enabled": False})
+    assert {row["id"]: row["enabled"] for row in entries.entries()} == {contact: False, key: False}
+    assert entries.choices(7) == [] and entries.entries(0) == []
+    assert entries.key_values(7, ["JIRA_PASSWORD"]) == ({}, ["JIRA_PASSWORD"]) and not entries.has_key(0, "JIRA_PASSWORD")
+    with pytest.raises(ValueError): entries.entry(7, contact, "contact")
+    await update({"id": contact, "enabled": True})
+    assert entries.entry(7, contact, "contact")[1] == CONTACT
+    await update({"id": contact, "label": "Travel", "hint": "", "members": []})
+    travel = next(row for row in entries.entries() if row["id"] == contact)
+    assert entries.choices(7) == [] and travel["members"] == [] and travel["enabled"] is True
+    for refused in ({"id": contact, "enabled": "no"}, {"id": "missing", "enabled": True}):
+        with pytest.raises(Exception): await update(refused)
 
 
 def owner_router(entries):
