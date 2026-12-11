@@ -5,7 +5,7 @@ from raphael_core.brain.model_ref import compacts_itself
 from raphael_core.brain.windows import (DEFAULT_WINDOW, effective_window, known_window, remember,
                                         threshold_tokens, use_catalog)
 from raphael_core.memory.conversation import _turn_tokens, plan_fold
-from raphael_core.worker.context import ContextKeeper, reply_reserve
+from raphael_core.worker.context import ContextKeeper
 
 
 def listed(model, window):
@@ -65,7 +65,7 @@ def test_a_cli_that_summarizes_its_own_conversation_is_compacted_at_the_one_thre
         at = threshold_tokens(window)
         assert not should_compact({"tokens": at - 1}, "", "", window=window)
         assert should_compact({"tokens": at}, "", "", window=window)
-    assert threshold_tokens(1_000_000) < 500_000
+    assert threshold_tokens(1_000_000) == 500_000
     assert compacts_itself("cli:claude:opus?effort=high") and compacts_itself("cli:codex:gpt-6.1-sol")
     assert not any(compacts_itself(model) for model in (
         "cli:gemini:gemini-4-neon", "cli:cursor:auto", "cli:copilot:gpt-5", "@chatgpt:gpt-5.5", "vendor/model", None))
@@ -76,8 +76,8 @@ def test_the_fold_the_in_turn_compaction_and_the_cli_reset_start_at_one_share_of
     use_catalog(lambda: [listed(model, 200_000)])
     window = effective_window(model)
     at = threshold_tokens(window)
-    assert at == int((200_000 - reply_reserve(200_000)) * .75)
-    assert threshold_tokens(1_000_000) == int((1_000_000 - reply_reserve(1_000_000)) * .50)
+    assert at == int(200_000 * .75)
+    assert threshold_tokens(1_000_000) == int(1_000_000 * .50)
 
     assert ContextKeeper(window=known_window(model)).trigger == at
 

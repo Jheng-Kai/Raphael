@@ -621,7 +621,7 @@ class VmTools:
         self.refreshes[target.key] = asyncio.create_task(refresh())
 
     def offered_for(self, member_id):
-        offered = [*self.delegate.offered(), COMPUTER_STATUS]
+        offered = [*getattr(self.delegate, "offered_for", lambda _: self.delegate.offered())(member_id), COMPUTER_STATUS]
         if self.host_computer is not None:
             offered.extend(self.host_computer.offered(member_id))
         if self.vm.enabled:

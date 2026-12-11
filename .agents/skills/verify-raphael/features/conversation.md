@@ -3965,7 +3965,7 @@ Window: conversation.ts visibleTurn shows a turn that only carries pairings or t
 ## Memory standard (core)
 
 R-MEM-01..04 / R-OWNER-02: compression folds at the one threshold of R-CONTEXT-07, 75% of the
-window less the reply reserve below 512K and 50% otherwise. Owner-only settings:
+window below 512K and 50% otherwise, with no reply reserve taken off first. Owner-only settings:
 memory_threshold_tokens_cap=24000 (0 disables the cap), memory_max_unused_days=90
 (0 disables unused-entry expiry). The first three messages are protected by retaining
 the first two complete turns; retain the latest 20 messages and a 20% token tail,

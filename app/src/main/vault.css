@@ -3,6 +3,7 @@
 .vault-heading { justify-content: space-between; flex-wrap: wrap; }
 .vault-heading h2 { margin: 0; }
 .vault > .dim { margin-block: 8px 16px; }
+.vault-list { margin-top: var(--sp-5); }
 .vault-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; margin-block: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); }
 .vault-editor h3, .vault-editor p { margin: 0; }
 .vault-editor .field { width: 100%; }

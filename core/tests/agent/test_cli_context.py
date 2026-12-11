@@ -67,7 +67,7 @@ def test_fresh_context_never_silently_truncates_a_large_owner_request():
         fresh_user("x" * 4 * threshold_tokens(window), (), (), RECOVER, "records", window=window)
     assert "x" * 500_000 in fresh_user("x" * 500_000, (), (), RECOVER, "records", window=window)
     with pytest.raises(ValueError, match="context_overflow"):
-        fresh_user("x" * 500_000, (), (), RECOVER, "records", window=window, reserve=20_000)
+        fresh_user("x" * 540_000, (), (), RECOVER, "records", window=window, reserve=20_000)
 
 
 def test_every_cli_model_starts_from_the_one_default_window_before_it_reports_its_own():
@@ -298,7 +298,7 @@ async def test_a_cli_is_told_the_apps_limit_so_it_compacts_there_within_a_turn(m
             thinking=lambda _: None, event=lambda _: None, execute=None)
         assert (await loop.run()).final == "Complete."
     assert "compact_at" not in calls[0]
-    assert calls[1]["compact_at"] == threshold_tokens(1_000_000) == 495_904
+    assert calls[1]["compact_at"] == threshold_tokens(1_000_000) == 500_000
 
 
 def near_limit_rig(monkeypatch, tmp_path, brain, tokens, native, **options):
@@ -442,7 +442,7 @@ for line in sys.stdin:
 
 
 def test_the_cli_reset_counts_tokens_not_bytes():
-    at = int((200_000 - 8_192) * .75)
+    at = int(200_000 * .75)
     assert not should_compact({"window": 200_000}, "", "界" * (at - 1))
     assert should_compact({"window": 200_000}, "", "界" * at)
     assert not should_compact({"window": 200_000}, "", "word " * ((at - 1) * 4 // 5))

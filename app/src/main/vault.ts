@@ -28,7 +28,7 @@ export const emptyVaultView = (): VaultView => ({ entries: [], members: [], filt
 const kinds = ["login", "contact", "card"] as const;
 const privateFields = { login: ["username", "password"], contact: ["name", "address", "phone", "email"], card: ["name", "number", "expiry", "cvc"], key: ["value"] } as const;
 const COMPOSIO = "composio";
-const composioEntry = (): VaultEntry => ({ id: COMPOSIO, kind: "key", label: "Composio", hint: t("vault.composioHint"), origin: "", members: "all", system: "composio" });
+const composioEntry = (access = { members: "all" as VaultEntry["members"], enabled: true }): VaultEntry => ({ id: COMPOSIO, kind: "key", label: "Composio", hint: t("vault.composioHint"), origin: "", members: access.members, enabled: access.enabled, system: "composio" });
 const words = {
   title: "vault.title", about: "vault.about", all: "vault.all", login: "vault.login", contact: "vault.contact", card: "vault.card", key: "vault.key",
   new: "vault.new", empty: "vault.empty", label: "vault.label", hint: "vault.hint", site: "vault.site",
@@ -79,10 +79,9 @@ function pageHTML(v: VaultView, close: string): string {
 const rowHTML = (e: VaultEntry, v: VaultView): string =>
   `<div class="row row-open skl-entry skl-pack vault-row" data-vault-row="${esc(e.id)}">` +
   `<button type="button" class="btn skl-open" data-vault="edit" data-id="${esc(e.id)}">${libraryLabelHTML(e.label, [e.origin, e.hint].filter(Boolean).join(" · "))}</button><div class="ctl">` +
-  (e.system ? `<span class="d">${esc(word("everyone"))}</span>` :
-    `<button type="button" class="sel skl-access" data-vault="access" data-id="${esc(e.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(word("access"))}">` +
+  `<button type="button" class="sel skl-access" data-vault="access" data-id="${esc(e.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(word("access"))}">` +
     `<span>${esc(accessText(e.members, v.members))}</span>${ico("down")}</button>` +
-    tg(e.enabled !== false, `${t("members.profile.enable")} ${e.label}`, ` data-vault="toggle" data-id="${esc(e.id)}"`)) + `</div></div>`;
+    tg(e.enabled !== false, `${t("members.profile.enable")} ${e.label}`, ` data-vault="toggle" data-id="${esc(e.id)}"`) + `</div></div>`;
 
 export function vaultHTML(v: VaultView, close = ""): string {
   if (v.kind) return pageHTML(v, close);
@@ -109,7 +108,7 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     try {
       const [result, team, composio] = await Promise.all([core<{ entries: VaultEntry[] }>("vault.list"), membersList(), connectorsStatus().catch(() => null)]);
       if (request !== epoch) return;
-      state.entries = composio?.composio_configured ? [composioEntry(), ...result.entries] : result.entries;
+      state.entries = composio?.composio_configured ? [composioEntry(composio.composio_access), ...result.entries] : result.entries;
       state.composioApps = !!composio?.connectors.some(c => c.kind === "composio");
       state.members = [{ id: 0, name: raphaelName() }, ...team.members.filter(m => m.id !== 0)];
       state.loaded = true;
@@ -246,10 +245,12 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     else if (name === "cancel") leave();
     else if (name === "edit") void open(target.dataset.id!);
     else if (name === "toggle" || name === "access") {
-      const entry = state.entries.find(e => e.id === target.dataset.id && !e.system);
+      const entry = state.entries.find(e => e.id === target.dataset.id);
       if (!entry) return;
       const change = (fields: Partial<VaultEntry>, undo: () => void): void => {
-        void core("vault.update", { id: entry.id, ...fields }).catch(() => { undo(); state.error = word("error"); redraw(); });
+        const { members, enabled } = fields;
+        void (entry.system ? core("connectors.access", members === undefined ? { enabled } : { members }) : core("vault.update", { id: entry.id, ...fields }))
+          .catch(() => { undo(); state.error = word("error"); redraw(); });
       };
       if (name === "toggle") {
         entry.enabled = entry.enabled === false;

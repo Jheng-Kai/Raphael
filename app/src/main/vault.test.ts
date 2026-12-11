@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 const api = vi.hoisted(() => ({ core: vi.fn(), membersList: vi.fn(), connectorsStatus: vi.fn(), connectorsSetKey: vi.fn() }));
 vi.mock("./api", () => api);
 import { createVault, vaultHTML, type VaultEntry } from "./vault";
@@ -51,6 +52,11 @@ it("draws every entry as Team skills draws a package: its name opens it, and who
   expect(root.querySelector('[data-vault-row="login"] [data-vault="access"] span')?.textContent).toBe("整個團隊");
   expect(work.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
   expect(root.querySelector('.vault-row [data-vault="edit"].icon, .vault-copy')).toBeNull();
+});
+
+it("the list stands as far below its filter pills as Settings' usage cards stand below theirs", () => {
+  const gap = (file: string, rule: RegExp) => readFileSync(file, "utf8").match(rule)?.[1];
+  expect(gap("src/main/vault.css", /\.vault-list \{ margin-top: (var\(--sp-\d\)); \}/)).toBe(gap("src/main/usage-analysis.css", /\.usage-page \{[^}]*gap: (var\(--sp-\d\));/));
 });
 
 it("a switch turns an entry off for every member and back on, and a refused change puts it back", async () => {
@@ -268,7 +274,7 @@ it("edits a key's value as its other fields, and never offers to type a new key 
   await vi.waitFor(() => expect(api.core).toHaveBeenCalledWith("vault.update", expect.objectContaining({ id: "key", label: "OPENROUTER_API_KEY", exact: true, values: { value: "sk-new" } })));
 });
 
-it("lists the Composio key as a key of the whole team, shows it masked, replaces it through Composio's own check, and removes it with a question that says what goes", async () => {
+it("lists the Composio key with who may use it and a switch like every entry, shows it masked, replaces it through Composio's own check, and removes it with a question that says what goes", async () => {
   const gmail = { id: "composio:gmail", kind: "composio", name: "Gmail", description: "", logo: "", status: "ACTIVE", enabled: true, accounts: [], enabled_tools: [], disabled_tools: [] };
   api.membersList.mockResolvedValue({ members: [{ id: 1, name: "Member" }] });
   api.connectorsStatus.mockResolvedValue({ connectors: [gmail], composio_configured: true, google_configured: false });
@@ -279,8 +285,13 @@ it("lists the Composio key as a key of the whole team, shows it masked, replaces
   await controller.load();
   const row = root.querySelector('[data-vault-row="composio"]')!;
   expect(row.textContent).toContain("Composio");
-  expect(row.textContent).toContain("整個團隊");
-  expect(row.querySelector('[data-vault="access"], [role="switch"]')).toBeNull();
+  expect(row.querySelector('[data-vault="access"] span')?.textContent).toBe("整個團隊");
+  row.querySelector<HTMLElement>('[data-vault="toggle"]')!.click();
+  expect(api.core).toHaveBeenLastCalledWith("connectors.access", { enabled: false });
+  expect(root.querySelector('[data-vault-row="composio"] [data-vault="toggle"]')!.getAttribute("aria-checked")).toBe("false");
+  click(root, '[data-vault-row="composio"] [data-vault="access"]');
+  document.querySelector<HTMLElement>('.skl-access-menu [data-member="1"]')!.click();
+  expect(api.core).toHaveBeenLastCalledWith("connectors.access", { members: [0] });
   click(root, '[data-vault="filter"][data-kind="key"]');
   expect([...root.querySelectorAll(".vault-row")].map(item => item.getAttribute("data-vault-row"))).toEqual(["composio"]);
   await openPage(root, "composio");

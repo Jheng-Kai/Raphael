@@ -14,7 +14,7 @@ CURRENT_EFFECT_KEY = ContextVar("current_effect_key", default=None)
 _NOT_SENT = loop.NOT_MADE | frozenset({
     "bad_arguments", "changed", "gone", "tool_disabled", "tool_not_visible", "unavailable",
     "unknown_tool", "waiting_for_connection", "draft_required", "shows_on_screen",
-    "missing_secret", "needs_composio_key", "own_calendar", "unknown_member", "url_not_seen",
+    "missing_secret", "needs_composio_key", "composio_off", "own_calendar", "unknown_member", "url_not_seen",
 })
 _REFUSED = loop.REFUSED | frozenset({"blocked", "protected_data", "approval_required", "forbidden"})
 UNCERTAIN_KINDS = frozenset({"timeout", "network", "cancelled", "outcome_unknown"})

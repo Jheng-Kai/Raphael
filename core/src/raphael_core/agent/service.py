@@ -578,6 +578,8 @@ _HARNESS_NOTES = {
         "private chat with the owner."
     ),
     "own_calendar": OWN_CALENDAR_NOTE,
+    "composio_off": ("The owner has not given you the apps connected through Composio. Do not try again; say in one short "
+                     "sentence that the owner can give them to you in Safety, on the Composio row."),
     "bad_guide": ("guide takes steps, 1 to 8 short lines in the owner's language, and source, the https page you read them on "
                   "in this conversation. Leave guide out when you have not confirmed the steps on such a page."),
 }
@@ -4528,6 +4530,8 @@ class AgentService:
             raise HarnessToolError("own_calendar")
         if (app is not None or (ident is not None and app_slug(ask.intent) == ident)) and self._cards.needs_composio_key(app):
             raise HarnessToolError("needs_composio_key")
+        if app is not None and not self._cards.may_connect(app, ask.speaker.id):
+            raise HarnessToolError("composio_off")
         if app is None:
             raise ValueError("unknown app")
         if args.get("reconnect") is not True:

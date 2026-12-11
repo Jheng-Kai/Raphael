@@ -488,7 +488,7 @@ at first. A press chooses where it stands and keeps the private fields typed abo
 `vault-sharing` presses a member and `vault-import-preview` leaves one entry out, each with
 the pointer moved away, so the pictures show a chosen row as it stays. Each entry is a row of Team skills' kind
 (R-VAULT-08): its name over its site and hint, then at the right who may use it in Team skills' own menu and a switch
-that turns it off for every member; the Composio key reads 整個團隊 alone. No row has a ⋯, and Settings has no right
+that turns it off for every member; the Composio key has both too (`connectors.access`), and a member it does not reach gets no Composio app's tools. No row has a ⋯, and Settings has no right
 click (`settings-no-right-click`). Pressing the row opens the entry's own page in Safety's place
 (`vault-entry-page`): the way back and its title, its trash and the dialog's close on one row; every value as saved,
 masked, with an eye that shows it and hides it again (`vault-edit-values`); the owner deletes a value, types the new
