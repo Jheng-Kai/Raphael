@@ -505,6 +505,7 @@ describe("skills and commands", () => {
     expect(document.getElementById("app-popover")).toBeNull();
     expect(document.querySelector(".mb-delete h2")?.textContent).toBe(`刪除「${SKILLS[0].name}」？`);
     expect(document.querySelector('.mb-delete [data-dlg="delete"]')?.textContent).toBe("刪除");
+    expect(document.querySelector('.mb-confirm.mb-delete:not(.mb-ask) [data-dlg="delete"]'), "the red delete of Team skills, rules and saved entries").not.toBeNull();
     expect(api.membersSkillsDelete).not.toHaveBeenCalled();
     document.querySelector<HTMLElement>('.mb-delete [data-dlg="cancel"]')!.click(); await flush();
     expect(api.membersSkillsDelete).not.toHaveBeenCalled();
@@ -543,6 +544,10 @@ describe("skills and commands", () => {
     await press('[data-ms="command-open"]');
     expect(page.el.dataset.view).toBe("command");
     expect($<HTMLInputElement>("#ms-command-name").value).toBe("weekly");
+    await press('[data-ms="command-delete"]');
+    expect(document.querySelector('.mb-confirm.mb-delete:not(.mb-ask) [data-dlg="delete"]'), "the red delete of Team skills, rules and saved entries").not.toBeNull();
+    document.querySelector<HTMLElement>('.mb-delete [data-dlg="cancel"]')!.click(); await flush();
+    expect(api.membersCommandsDelete).not.toHaveBeenCalled();
     await press('[data-ms="back"]');
     await press('[data-ms="command-add"]');
     const field = (id: string, value: string): void => { const el = $<HTMLInputElement>(id); el.value = value; el.dispatchEvent(new Event("input", { bubbles: true })); };
