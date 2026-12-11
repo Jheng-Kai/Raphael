@@ -5,6 +5,9 @@ vi.mock("./api",()=>api);
 import { createChatComposer, drawTaskSlot, permissionWordFits, wavBytes } from "./chat-composer";
 import { watchChipRows } from "./chip-scroll";
 import { setLocale } from "./i18n";
+import { ico } from "./ui";
+
+const isMic = (button: Element): boolean => { const icon = document.createElement("template"); icon.innerHTML = ico("mic"); return button.childElementCount === 1 && button.firstElementChild!.isEqualNode(icon.content.firstElementChild); };
 const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
 beforeEach(()=>{document.body.innerHTML="";vi.clearAllMocks();setLocale("en");api.core.mockImplementation(async method => method === "settings.get" ? { settings: { action_mode: "ask" } } : {});});
 function mount(send=vi.fn().mockResolvedValue(undefined)) {const view=createChatComposer({placeholder:()=>"Room message",send});document.body.append(view.el);return {view,send};}
@@ -244,9 +247,10 @@ test("task Stop owns the slot through ack, running and waiting, independently of
 test("the slot's one button is the send glyph while recording and Stop only once something is sent, never a second control",()=>{
  const view=createChatComposer({placeholder:()=>"Message",send:vi.fn().mockResolvedValue(undefined)});document.body.append(view.el);
  const button=view.el.querySelector<HTMLButtonElement>(".cmp-voice")!,sendLabel=view.el.querySelector(".cmp-send")!.getAttribute("aria-label");
+ expect(isMic(button)).toBe(true);
  drawTaskSlot(view.el,"recording");
  expect(view.el.dataset.taskState).toBe("recording");expect(view.el.querySelector(".cmp-voice")).toBe(button);
- expect(button.querySelector(".cmp-plane")).not.toBeNull();expect(button.querySelector(".av")).toBeNull();
+ expect(button.querySelector(".cmp-plane")).not.toBeNull();expect(button.querySelector("svg.i")).toBeNull();
  expect(button.getAttribute("aria-label")).toBe(sendLabel);expect(button.dataset.tooltip).toBe(sendLabel);expect(button.hasAttribute("title")).toBe(false);
  expect(button.type).toBe("button");expect(button.disabled).toBe(false);expect(button.classList.contains("task-action")).toBe(true);
  drawTaskSlot(view.el,"recording",true);expect(button.disabled).toBe(false);

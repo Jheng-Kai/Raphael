@@ -65,10 +65,14 @@ test("the frame gives the active conversation header, or a member's page laid ov
   const stop = followConversationChrome(main, chrome);
   try {
     expect(chrome.hasAttribute("data-conversation-drag")).toBe(true);
+    main.querySelector<HTMLElement>(".page-agent")!.dataset.det = "open";
+    await vi.waitFor(() => expect(chrome.hasAttribute("data-conversation-details")).toBe(true));
     main.querySelector<HTMLElement>(".ms-pane")!.hidden = false;
     await settle();
     expect(chrome.hasAttribute("data-conversation-drag")).toBe(true);
+    expect(chrome.hasAttribute("data-conversation-details")).toBe(false);
     main.querySelector<HTMLElement>(".ms-pane")!.hidden = true;
+    await vi.waitFor(() => expect(chrome.hasAttribute("data-conversation-details")).toBe(true));
     member!.hidden = true;
     await vi.waitFor(() => expect(chrome.hasAttribute("data-conversation-drag")).toBe(false));
     room!.hidden = false;

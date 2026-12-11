@@ -218,29 +218,22 @@ No scene changes: the menu's words are the same. Not proved here: a real headset
 test); check that automatic shows and stays on 麥克風 (… HyperX …) with the headset on, and moves to 麥克風排列 only
 when it is unplugged.
 
-## Raphael stays in front of an open page while the owner is heard
+## The composer's voice is heard by the corner emblem, over a page too
 
-With an HTML page such as 每日總覽 open in Raphael's conversation, pressing the app's own voice button must show that the
-app is listening, so the indicator is never behind the page. The indicator is the voice
-mode's flyer (`voice-mode.ts`, `.ra-flyer`), a child of the conversation's stage; `page-view.css` sets every stage child but
-the thread, the page and the composer to `display: none` while a page stands (`.ra-stage.is-page`), so the flyer must be
-exempt, because the thread's own "hearing" line is hidden with the thread. R-VC-04: the flyer is the child that stays, in front of the
-page and above the composer, takes no pointer over a page while the owner speaks, and flies back into the composer when the
-recording ends, over a page as anywhere (it does not stay held over the page until the words come back, nor after the
-send). `voice-over-page-answered` speaks over a page, sends, and has the words come back as a voice turn.
+Pressing the app's own voice button shows the same corner emblem as Alt dictation, at the screen's bottom-right: listening,
+the transcription's progress, 100 %, then gone (R-VC-04). It is the overlay window, over every window, so a page open in
+the conversation's place (such as 每日總覽) cannot hide it, and the conversation draws no second indicator. The words go to
+the conversation as a voice turn; the answer stays there unless the member's notifications are on (R-NOTIFY-01).
 
 ```powershell
-npm run look -- voice-over-page-listening voice-over-page-hearing voice-over-page-gone voice-over-page-answered voice-flyer-emblem page-inplace --theme both --width 1120,720,1920x1080
+cargo test --lib dictation::
 ```
 
-The three `voice-over-page-*` scenes open the news page in a member's conversation (`ownerVoice: "pending"`: the mock core
-says listening, then processing, and no turn comes) and check, at the listening and the hearing step, that the flyer is
-drawn at 132 px, centred in the stage, inside it and over the page, clear of the composer, that with the flyer made
-hit-testable for a moment `document.elementFromPoint` at its centre and four points of its ring is the flyer, that it takes
-no pointer (the page's frame is what a pointer over it reaches), that the thread and its hearing line are hidden under the
-page, and that the composer says recording, then ack; the last scene ends the dictation and requires the flyer gone, the
-button its own again and the page still open. The page's own scrolling is `page-collapsed-press` and `page-inplace`'s.
-Not proved here: the real microphone, the real recognizer and the owner's page.
+Run from `app/src-tauri`: `composer_voice_shows_its_transcription_on_the_corner_emblem_as_dictation_does` checks the
+emblem's listening, thinking, its own session's progress (another session's is not shown) and the completion;
+`a_focused_quick_composer_hears_on_the_corner_emblem_and_answers_inside_the_conversation` and
+`an_opted_out_composer_voice_answer_stays_in_the_conversation_with_the_window_behind` that the answer stays in the
+conversation. Not proved here: the real microphone, the real recognizer and the overlay on a real screen.
 
 ## The dictionary on every dictation, and learning that fires
 

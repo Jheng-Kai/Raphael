@@ -1679,17 +1679,16 @@ its button just above the docked composer with no greeting and no greet call. Co
 No start screen exists: a conversation with nothing in it, Raphael's or a slime's, is the empty thread with the composer docked at the bottom, as
 every conversation has it (agent.ts `render`: the thread and the dock are shown, the thread empty; the one dock holds the composer, the card, the
 quota lines and, for Raphael with no model, `.model-chips`). A thread that could not be read says so in the thread's one quiet line (`.ra-none`).
-While a greeting is coming the page is this same layout; the greeting is the first line that arrives in it. The voice flyer lands just above the
-composer (no emblem to land on). Deleting messages until none is left leaves this layout and asks for the greeting again, as does emptying the
+While a greeting is coming the page is this same layout; the greeting is the first line that arrives in it. Deleting messages until none is left leaves this layout and asks for the greeting again, as does emptying the
 conversation in Settings; the tour or the greeting is asked once for each time the conversation became empty after it had words.
 
 ```powershell
-npm run look -- empty member-empty raphael-no-model voice-flyer-empty empty-conversation-recording empty-conversation-hearing no-naming start-conversation no-slimes no-chief --theme both --width 1120,720,1920x1080
+npm run look -- empty member-empty raphael-no-model empty-conversation-recording empty-conversation-hearing no-naming start-conversation no-slimes no-chief --theme both --width 1120,720,1920x1080
 ```
 
 `empty` (Raphael, no turns) and `member-empty` (a slime whose greeting did not come, `greetRefused`) run `conversation-empty`: no `.ra-empty`, `.ra-hero`,
 `.ra-hi`, `.ra-slot` or `.ra-notice`, an empty thread, and the composer in the lower half of the stage, on its column, with its bottom at the stage's
-bottom; `raphael-no-model` adds the one line just above it; `voice-flyer-empty` (`voice-flyer-above-composer`) that the voice flyer lands centred just above the docked composer. Unit evidence: pages/raphael-conversation.test.ts and agent-members.test.ts (the layout, the
+bottom; `raphael-no-model` adds the one line just above it. Unit evidence: pages/raphael-conversation.test.ts and agent-members.test.ts (the layout, the
 no-model line, the read failure, the tour, the removed ⋯, the greeting asked again after deletions).
 
 ## Connecting an app from the chat (P08a)
@@ -2907,7 +2906,7 @@ npm run look -- slime-states sidebar-unread usage usage-allowances-chatgpt --the
 
 Animation clocks are not content identity: retained slimes keep their phase, delight and handover transition; new room messages retain older slime lines. ui-patch.test.ts::a changed row preserves its slime clock and active transition and group-chats.test.ts::a new room message retains older slime lines across animation clocks pin this. slime-states now updates a row preview during WorkerChanged traffic and asserts the actual CSS animation objects, start times and delays remain unchanged before checking the real member states.
 
-The prompt and active voice flyer also patch their unchanged faces during roster updates. Evidence: pages/agent-members.test.ts::a changed roster preview retains the prompt face and voice-mode.test.ts::an unchanged voice redraw retains the listening picture. Voice consumers:
+The prompt also patches its unchanged face during roster updates. Evidence: pages/agent-members.test.ts::a changed roster preview retains the prompt face. Voice consumers:
 ```powershell
 npm run look -- composer-voice-recording empty-conversation-recording --theme both --width 1120,720,1920x1080
 ```
@@ -3563,11 +3562,10 @@ R-PAGE-17 (the window's buttons, the fade, the column that reaches the foot): `p
 
 `page-covered` (driver action `pageCovered("top" | "end" | "stuck")`, page-band.mjs, checks.mjs `checkFrame("page-covered")`) measures the composer, the answer line, the header's buttons and the window's own in the frame's coordinates and asks the page which of its pressable parts (links, buttons, fields, `[role=button]`...) stand under them: a part fixed or sticky to the window (itself or an ancestor) is judged against all of them whatever the end, a part of the normal flow only against the header at the page's top and the composer at its end. On main's helper `page-rail` fails it at every size (the rail's buttons stand under the composer: `button#copy` 203 x 43 px under the composer at 720); the helper now moves a fixed or sticky part that reaches into the head or the foot clear (a part as tall as the window as its own padding, a smaller one by its edge), and `checkFrame` `page-rail` asserts that the buttons stand above the room the composer keeps and the rail's first words below the header's buttons, once the rail has stuck. `page-end` reads the base page (which paints nothing of its own, so it is judged against the area's own colour behind it) the same way. The news and product pages of the other scenes are raw fixtures without the core's helper, so they are told nothing of the composer's room and have no `page-band`.
 
-npm run look -- page-inplace page-inplace-room page-inplace-working page-inplace-reply page-inplace-reply-end page-end page-room-end page-base page-base-table page-base-end page-window-sized page-rail page-rail-end page-light page-light-end page-report page-report-end page-library-open page-library-scrolled page-library-report page-dashboard page-document voice-over-page-listening --theme both --width 1120,720,1920x1080
+npm run look -- page-inplace page-inplace-room page-inplace-working page-inplace-reply page-inplace-reply-end page-end page-room-end page-base page-base-table page-base-end page-window-sized page-rail page-rail-end page-light page-light-end page-report page-report-end page-library-open page-library-scrolled page-library-report page-dashboard page-document --theme both --width 1120,720,1920x1080
 ```
 
-The voice flyer is the one stage child a page does not put away (R-VC-04; `voice-over-page-listening`, `-hearing`, `-gone`, see
-[Dictation](dictation.md)): Raphael stays in front of the page, above the composer, while the owner is heard.
+Voice over an open page is heard by the corner emblem, its own window over the page (R-VC-04, see [Dictation](dictation.md)).
 
 A page in the conversation is a card of one fixed height, not the page shown whole (R-PAGE-02). Before: the whole page (a
 daily-news page, about 470 px wide and more than 700 px tall) stood inside the card with its own scrollbar and working buttons, so one
@@ -3869,18 +3867,19 @@ test_failure.py and test_failure_kinds.py consumers. native_diagnostics shares
 failures.scrub, retaining bounded readable causes without copying private fragments.
 This core-only change does not alter calm-thread presentation or require look/judge.
 
-## Voice flyer is the corner emblem
+## Composer voice is the corner emblem
 
-When the owner speaks to Raphael from the composer and it has no picture of the owner's own, the flyer above the
-composer is the overlay's own `Emblem` renderer on a canvas (voice-mode.ts `live`), set to listening and fed the
-same `VoiceLevel` the corner gets, so it looks and moves exactly like the emblem over the desktop when Alt is held.
-Landed, its canvas lies on whole device pixels at its own size, as sharp as the corner's (R-UI-171): the look check
-measures it. Run the scene again with `--scale 1.25` to judge its sharpness.
-A picture of the owner's own keeps the ringed circle. The sidebar drag between rows shows one insertion line, no box.
+When the owner speaks from the composer, the corner emblem over the desktop hears it as when Alt is held: listening, the
+transcription's progress, 100 % when the words are in, then gone (R-VC-04; `dictation.rs`: `start_in` shows it, `stop_agent`
+turns it to thinking, `on_progress` feeds it for the composer's own session, `hand_over` completes it). The conversation draws
+no indicator of its own; the composer's button is a microphone at rest and the send glyph while recording. The sidebar drag
+between rows shows one insertion line, no box.
 
 ```powershell
-npm run look -- voice-flyer-emblem --theme both --width 1120,720,1920x1080
+cargo test --lib dictation::
 ```
+
+Run from `app/src-tauri`. Not proved here: the real microphone and the overlay window on a real screen.
 
 ## Setup and sharing cards in the conversation
 
@@ -4025,10 +4024,10 @@ come from the member (R-COMP-HANDOFF-01, R-CARD-15).
 npm run look -- message-text-colour chat card-computer-handback chat-handback desktop-host-handback desktop-host-skip-idle card-sheet --theme both --width 1120,720,1920x1080
 ```
 
-## The composer's row gives way, and its emblem stays sharp (R-UI-160, R-UI-161)
+## The composer's row gives way (R-UI-160)
 
 Under the field stand `+`, the permission (a shield and its word), the model (its name, its depth and a chevron) and, at the
-right end, the one round button (`.cmp-voice`, the emblem while idle). However narrow the composer is, the row stays one row
+right end, the one button (`.cmp-voice`, the microphone while idle). However narrow the composer is, the row stays one row
 inside it. Short of room the model's name shortens first (CSS: the model stands at the right and shrinks, its depth and chevron
 keep their width); once the name would go under six letters the permission's word hides and its shield stays, the button still
 named with the word, and the room goes back to the name (`fitComposerRow` in `chat-composer.ts` measures the row when it, the
@@ -4044,24 +4043,8 @@ the `panel-*` scenes, `room`, and the composer's own: `composer-row-narrow` (the
 and the longest name of a model that answers in the recorded OpenRouter list, with its depth), `composer-row-owner` (a 1288 by
 798 window, the list open, a 520 px panel) and `composer-row-language` (the narrow case in Vietnamese).
 
-The idle emblem is a still drawn once per size and pixel ratio (`emblemStill` in `avatar.ts`): a bitmap of its CSS box times
-the ratio, rounded (`stillSide`: a ratio reported as 1.5000000596 made a 48 px box a 49 px bitmap when it was rounded up), drawn again when the ratio changes (a window moved to a screen of another scale, a zoom: the ratio's media query,
-or the resize the move brings). At 32 px the 416 px rune texture sampled at the default quality broke into scattered dots,
-which is what looked muddy, so a small still averages it down (`imageSmoothingQuality: "high"`), stops its rays at the white
-ring, leaves out the faint circle at the letters' feet and draws a whole-pixel white ring with a one-pixel warm edge (`small`
-in `drawEmblem`; larger emblems keep the anime's numbers). Where its layout box starts does not matter: at a real pixel ratio
-the browser starts a picture on a whole device pixel (measured at 100 %, 125 % and 150 % with `--force-device-scale-factor`);
-an emulated ratio places it on whole CSS pixels and resamples it in between, so `--scale` starts the browser at its own ratio.
-`emblem-sharp` fails when the bitmap is not the box times the ratio, when its sides are odd (its centre in the middle of a
-pixel), or when a scale, turn, filter or fractional move lies between it and the screen; the step `emblem-picture` reads the
-whole viewport (a clip is rounded to whole CSS pixels, which at 125 % resamples the capture itself), saves the emblem as the
-screen shows it (`emblem-<theme>-<width>-x<ratio>.png` in the run) and fails when those pixels are not the bitmap laid on the
-composer's ground at any whole-pixel offset (it skips an emblem under the panel's scrim, under 1120 px).
-`composer-emblem-ratio` moves the window to a 150 % screen mid-scene (emulated, so only the bitmap is checked after it).
-Run the emblem at other ratios with `--scale 1.25` and `--scale 1.5`.
-
 ```powershell
-npm run look -- composer-row-narrow composer-row-owner composer-row-language composer-emblem-ratio panel-widest panel-dragged-wider panel-drag-keeps-place panel-close-keeps-place panel-drag-closes room composer-model-small polish-effort-composer --theme both --width 1120,720,1920x1080
+npm run look -- composer-row-narrow composer-row-owner composer-row-language panel-widest panel-dragged-wider panel-drag-keeps-place panel-close-keeps-place panel-drag-closes room composer-model-small polish-effort-composer --theme both --width 1120,720,1920x1080
 ```
 
 ## Speech output
@@ -4105,3 +4088,25 @@ npm run look -- tools tools-speech-providers tools-speech-openai tools-speech-op
 Offline coverage lives in reply-speech.test.ts, speech-settings.test.ts, group-chats.test.ts and
 core/tests/services/test_speech_output.py. Verify provider connectivity, the Fish Audio default
 and desktop playback with authorized keys and native app access.
+## Member colours, selection and still pages (R-UI-194 to R-UI-197)
+
+A member's accent (`nameAccent` in owner-bubble.ts) marks the member wherever the conversation names them:
+the new-messages line (`.thread-new`, coloured by `--member-accent`), the names on a line of messages between
+members (`EventPerson.accent`, `--person-accent`), and a teammate's name in a member's reply, written bare
+(`.mention-name`) or as an @mention (`.mention-chip`), both coloured by `--mention-accent` from
+`MentionTarget.accent`. Bare names are matched only in member replies (`mentionsHTML(..., names)` from
+message-content.ts), never inside quotes, code or a link's label. A bare name carries the teammate's face before it
+(`.mention-name > .mention-ico`, the target's `mark`), in line with the words. `.mention-at::selection` keeps the typed @
+hidden under the face when a mention is selected.
+
+Only fields and what is inside a conversation (`.thread`: messages, cards, event lines) can be selected: the body is `user-select: none`, and the selectable
+surfaces are the list in ui-rules.test.ts. A member's page covers the conversation and the details panel
+(`position: absolute; inset: 0`, out of the page's grid, so the hidden panel keeps its own cell instead of
+falling into a second row that squeezed the page; the panel is `visibility: hidden` under it) and leaves the panel as it
+was. The page fades in over 100 ms (`ms-fade`, opacity only). Pages, a member's page and Settings panes have no arrival motion,
+so the round × stays still and no scrollbar flashes. Every web view shares `WEBVIEW_ARGS` (lib.rs) with
+`--disable-lcd-text`, so text is drawn with greyscale smoothing.
+
+Offline coverage: mention-text.test.ts, exchange-line.test.ts, ui-rules.test.ts (selection and arrival) and
+`webview_args_tests` in lib.rs. The look of the colours, the selection and the text smoothing is checked by
+the maintainer on a test build.

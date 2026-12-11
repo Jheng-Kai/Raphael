@@ -11,6 +11,9 @@ const api = vi.hoisted(() => Object.fromEntries([
 vi.mock("../api", () => api);
 import { Cleared } from "../cleared";
 import { createAgent } from "./agent";
+import { ico } from "../ui";
+
+const isMic = (button: Element): boolean => { const icon = document.createElement("template"); icon.innerHTML = ico("mic"); return button.childElementCount === 1 && button.firstElementChild!.isEqualNode(icon.content.firstElementChild); };
 
 const conversations = [
   { id: 1, member_id: 0, is_default: 1, kind: "main", title: "", created_at_ms: 1, updated_at_ms: 1 },
@@ -129,7 +132,7 @@ test.each(["off", "queued", "stopped", "failed", "history"])("the composer does 
 const expectStop = (state = "running") => {
   expect($(".composer").dataset.taskState).toBe(state);
   expect($(".cmp-voice").getAttribute("aria-label")).toBe("停止");
-  expect($(".cmp-voice").querySelector(".av")).toBeNull();
+  expect(isMic($(".cmp-voice"))).toBe(false);
 };
 const press = () => {
   $(".cmp-voice").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
@@ -603,7 +606,7 @@ test("while the owner speaks the one button sends, and Stop appears only once it
   mount(); await flush(); await choose(0, 1);
   const button = $<HTMLButtonElement>(".cmp-voice");
   expect($(".composer").dataset.taskState).toBe("idle");
-  expect(button.querySelector(".av")).not.toBeNull();
+  expect(isMic(button)).toBe(true);
   press(); await flush();
   emit({ type: "Dictation", phase: "listening", agent: true, member_id: 0 });
   expect($(".composer").dataset.taskState).toBe("recording");
@@ -611,7 +614,7 @@ test("while the owner speaks the one button sends, and Stop appears only once it
   expect(button.tagName).toBe("BUTTON"); expect(button.type).toBe("button"); expect(button.disabled).toBe(false);
   expect(button.getAttribute("aria-label")).toBe("送出");
   expect(button.dataset.tooltip).toBe("送出"); expect(button.hasAttribute("title")).toBe(false);
-  expect(button.querySelector(".cmp-plane")).not.toBeNull(); expect(button.querySelector(".av")).toBeNull();
+  expect(button.querySelector(".cmp-plane")).not.toBeNull(); expect(isMic(button)).toBe(false);
   expect(button.querySelector('[d*="M6 6"], .i')).toBeNull();
   api.agentVoice.mockClear(); press(); await flush();
   expect(api.agentVoice.mock.calls.map(call => call[0])).toEqual(["down", "up"]);
@@ -757,7 +760,7 @@ test.each(["failed", "cancelled", "pasted"] as const)("voice %s releases its pre
   emit({ type: "Dictation", phase: "processing", agent: true, member_id: 0 }); expectStop("ack");
   emit({ type: "Dictation", phase, agent: true, member_id: 0 });
   expect($(".composer").dataset.taskState).toBe("idle");
-  expect($(".cmp-voice").querySelector('.av')).not.toBeNull();
+  expect(isMic($(".cmp-voice"))).toBe(true);
 });
 
 test("Stop follows the running worker in its conversation before a newer submission", async () => {
@@ -914,7 +917,7 @@ test.each([
   turns = [live(after as Partial<AgentTurn>)];
   await refresh({ type: "CoreReady" });
   expect($(".composer").dataset.taskState).toBe("idle");
-  expect($(".cmp-voice").querySelector(".av")).not.toBeNull();
+  expect(isMic($(".cmp-voice"))).toBe(true);
 });
 
 test("a core that became ready reads the open conversation's newest page whole, so turns drawn from the last start's snapshot are replaced", async () => {
@@ -975,7 +978,7 @@ test.each(TURN_STATUSES.flatMap(status => TASK_STATES.map(state => [status, stat
   else {
     expect($(".composer").dataset.taskState).toBe("idle");
     expect($(".cmp-voice").getAttribute("aria-label")).not.toBe("停止");
-    expect($(".cmp-voice").querySelector(".av")).not.toBeNull();
+    expect(isMic($(".cmp-voice"))).toBe(true);
   }
 });
 
@@ -1004,7 +1007,7 @@ test.each(BEFORE_RESTART.flatMap(([from, before]) => AFTER_RESTART.map(([to, aft
   turns = [live(after as Partial<AgentTurn>)];
   await refresh({ type: "CoreReady" });
   expect($(".composer").dataset.taskState).toBe("idle");
-  expect($(".cmp-voice").querySelector(".av")).not.toBeNull();
+  expect(isMic($(".cmp-voice"))).toBe(true);
 });
 
 test.each(BEFORE_RESTART)("%s ended while the window was hidden: shown again, the button is not Stop", async (_name, before) => {
@@ -1037,5 +1040,5 @@ test("the recording ended without being sent: the button is the voice emblem, no
   emit({ type: "Dictation", phase: "cancelled", agent: true, member_id: 0 });
   await flush();
   expect($(".composer").dataset.taskState).toBe("idle");
-  expect($(".cmp-voice").querySelector(".av")).not.toBeNull();
+  expect(isMic($(".cmp-voice"))).toBe(true);
 });

@@ -44,7 +44,7 @@ import { quoteHTML, selectionQuote } from "../message-quote";
 import { copyStoredPicture, mediaAttachment, mediaPicture, mediaVideo, pictureQuote } from "../picture-message";
 import { contextMenuTarget } from "../context-menu";
 import { ReplyPacing } from "../reply-pacing";
-import { avatarHTML, currentAvatar, onAvatarChange } from "../avatar";
+import { onAvatarChange } from "../avatar";
 import "../background-questions.css";
 import type { BackgroundQuestions } from "../background-questions";
 import { RAPHAEL_ID, faceHTML, memberPlaceholder, unreadFromIn } from "../members";
@@ -114,7 +114,6 @@ import { mountComposerPlus } from "../composer-plus";
 import { bindComposerHistory } from "../composer-history";
 import { bindComposerLearning, learnComposerCorrections } from "../composer-learning";
 import type { DictationBaseline } from "../composer-learning";
-import { VoiceMode } from "../voice-mode";
 import { mountDesktopViewer } from "../desktop-viewer";
 import "../agent.css";
 import "../members.css";
@@ -127,7 +126,6 @@ const STOP_RECHECK_MS = 15_000;
 const T3_ARMS_AFTER_MS = 600;
 export const TYPED_MAX_CHARS = 100_000;
 const HEARING_MAX_MS = 120_000;
-const LISTEN_WAIT_MS = 1500;
 
 export function openQuestion(q: AgentQuestion): AgentQuestion {
   const always = typeof q.always === "string" && q.always !== "" ? q.always : undefined;
@@ -751,7 +749,7 @@ export function createAgent(app: AppContext, places?: {
     const busy = pacing.active || regenerating.size > 0 || outgoing.some(belongs) || own().some(turn => turn.status === "running" || isLive(turn.task));
     const last = turns.reduce<AgentTurn | undefined>((tail, turn) => !tail || turn.id > tail.id ? turn : tail, undefined);
     const unfinishedTurnId = last?.unfinished_cause && !regenerating.has(last.id) && !outgoing.some(belongs) ? last.id : undefined;
-    const shared = { unfinishedTurnId, unfinishedError: unfinishedError && unfinishedError.id === unfinishedTurnId ? unfinishedError.text : undefined, regenerateTurnId: busy ? undefined : latest, revealing: (id: number) => pacing.waiting(id), waitingForOwner: desktop.waitingForOwner, memberName: members.nameOf, memberFace: (id: number, size = 18) => members.faceOf(id, size), mentions: members.mentionTargets(),
+    const shared = { unfinishedTurnId, unfinishedError: unfinishedError && unfinishedError.id === unfinishedTurnId ? unfinishedError.text : undefined, regenerateTurnId: busy ? undefined : latest, revealing: (id: number) => pacing.waiting(id), waitingForOwner: desktop.waitingForOwner, memberName: members.nameOf, memberFace: (id: number, size = 18) => members.faceOf(id, size), memberAccent: members.accentOf, mentions: members.mentionTargets(),
       skills: new Map(slashMenu.skills().filter(skill => skill.enabled).map(skill => [(skill.slash_name ?? skill.name).toLowerCase(), skill.id])),
       answerable: (cardId: string) => question?.id === cardId && !answering };
     if (inRaphael()) return { ...shared, face: moving => faceHTML(members.member(), 26, { moving }), liveFace: () => faceHTML(members.member(), 28, { moving: true }), activityLabel: members.member().activity_label };
@@ -772,15 +770,6 @@ export function createAgent(app: AppContext, places?: {
     questionOwner = selected?.owner ?? RAPHAEL_ID;
   }
 
-  const voice = new VoiceMode({
-    stage,
-    button: () => (voiceButton.isConnected && !composer.hidden && !voiceButton.hidden ? voiceButton : null),
-    composer: () => (composer.isConnected && !composer.hidden ? composer : null),
-    face: () => avatarHTML({ size: 132, loop: true }),
-    live: () => currentAvatar() === null,
-    onClick: () => void endVoice(),
-  });
-
   function drawFaces(): void {
     cardFloat.sync();
     drawComposerTask();
@@ -794,7 +783,6 @@ export function createAgent(app: AppContext, places?: {
       if (place.dataset.memberSwitch === undefined) place.dataset.memberSwitch = "";
       for (const [name, value] of Object.entries(tint)) if (place.style.getPropertyValue(name) !== value) place.style.setProperty(name, value);
     }
-    voice.redraw();
   }
 
   function waitingSetup(): string | null {
@@ -914,7 +902,6 @@ export function createAgent(app: AppContext, places?: {
     const inline = asking && waitingTurn ? thread.querySelector<HTMLElement>(`[data-question-turn="${waitingTurn.id}"]`) : null;
     const cardHome = inline ?? home;
     if (asking && hasDrafts(question)) {
-      if (voice.isUp) voice.drop();
       askCard.hidden = true;
       delete askCard.dataset.id;
       composer.hidden = false;
@@ -927,7 +914,6 @@ export function createAgent(app: AppContext, places?: {
       askCard.hidden = true;
       delete askCard.dataset.id;
       composer.hidden = false;
-      if (voice.isUp) voice.drop();
       return;
     }
     if (cardHome === home) {
@@ -943,7 +929,6 @@ export function createAgent(app: AppContext, places?: {
       delete askCard.dataset.id;
       return;
     }
-    if (voice.isUp) voice.drop();
     const q = question!;
     if (askCard.dataset.id !== q.id) askCard.querySelector<HTMLButtonElement>("[data-card-dismiss]")?.click();
     askCard.dataset.id = q.id;
@@ -1692,7 +1677,6 @@ export function createAgent(app: AppContext, places?: {
     drawFile();
   }
 
-  let listenTimer: ReturnType<typeof setTimeout> | undefined;
   let listening = false, listeningRun = 0;
   let voiceMember = RAPHAEL_ID;
   let voiceConversation: number | undefined;
@@ -1760,18 +1744,10 @@ export function createAgent(app: AppContext, places?: {
       rememberVoiceBoundary(pressedMember, conversation);
       voiceRequested = true;
     }
-    if (here && voiceMember === memberId()) voice.up();
-    if (starting) {
-      listening = false;
-      clearTimeout(listenTimer);
-      listenTimer = setTimeout(() => {
-        if (!listening) voice.down();
-      }, LISTEN_WAIT_MS);
-    }
+    if (starting) listening = false;
     if (!starting && app.device().dictation_mode !== "hold") handOverComposer(pressedMember);
     void sendVoice("down", pressedMember).catch((err) => {
       voiceRequested = false;
-      voice.down();
       toaster.info(describeError(err));
     });
   }
@@ -1955,7 +1931,6 @@ export function createAgent(app: AppContext, places?: {
     if (searching) closeSearch(false);
     thread.replaceChildren();
     reportSlot.replaceChildren();
-    if (voice.isUp) voice.drop();
     input.value = "";
     correctionLearning.clear();
     files = [];
@@ -2392,10 +2367,9 @@ export function createAgent(app: AppContext, places?: {
 
   function drawComposerTask(): void {
     const task = composerTask();
-    if (!task) patchHTML(voiceButton, avatarHTML({ size: 32, avatar: null }));
+    if (!task) patchHTML(voiceButton, ico("mic"));
     voiceButton.setAttribute("aria-label", t("agent.voice"));
     voiceButton.disabled = !task && conversationId() === undefined;
-    if (task) { if (!listening || voiceMember !== memberId()) voice.drop(); voiceButton.classList.remove("vm-away"); }
     drawTaskSlot(composer, task ? question ? "waiting" : task.state : "idle", task !== null && stoppingComposerTasks.has(task.key));
     watchStop();
   }
@@ -3032,8 +3006,6 @@ export function createAgent(app: AppContext, places?: {
       drawDock();
       redrawCards();
       members.changed();
-    } else if (event.type === "VoiceLevel") {
-      voice.level(event.value);
     } else if (event.type === "Dictation" && event.agent) {
       if (event.phase === "listening" || event.phase === "processing") prediction.clear();
       if (event.phase === "listening") {
@@ -3042,7 +3014,6 @@ export function createAgent(app: AppContext, places?: {
         voiceMember = member;
         if(!listening)listeningRun++;
         listening = true;
-        clearTimeout(listenTimer);
         if (visible && !question && voiceMember === memberId()) drawComposerTask();
       } else {
         if (event.phase === "processing") {
@@ -3052,7 +3023,6 @@ export function createAgent(app: AppContext, places?: {
         }
         listening = false;
         voiceRequested = false;
-        voice.down();
         if (event.phase === "cancelled" || event.phase === "failed") takeBackVoiceDraft();
         drawComposerTask();
         if (event.phase === "processing") {
@@ -3231,13 +3201,11 @@ export function createAgent(app: AppContext, places?: {
       dropResize?.disconnect();
       members.hide();
       input.dispatchEvent(new Event("blur"));
-      clearTimeout(listenTimer);
       clearTimeout(holdTimer);
       scroller.classList.remove("is-opening");
       loads++;
       loadingEarlier = false;
       stopTicker();
-      voice.drop();
       if (refreshTimer !== null) clearTimeout(refreshTimer);
       refreshTimer = null;
       clearTimeout(stopRecheck);

@@ -794,8 +794,6 @@ describe("rendered look checks", () => {
       voice.innerHTML = '<svg></svg>';
       voice.querySelector('svg').getBoundingClientRect = () => ({ width: 20, height: 20 });
       expect(checkRendered('composer-stop-slot').state).toBe('running');
-      voice.classList.add('vm-away');
-      expect(() => checkRendered('composer-stop-slot')).toThrow(/animation/);
     } finally { vi.unstubAllGlobals(); }
   });
   it("rejects known English interface labels while preserving user content and brands", () => {

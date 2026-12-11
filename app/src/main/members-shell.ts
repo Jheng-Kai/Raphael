@@ -111,8 +111,6 @@ export function createMembers(host: MembersHost): MembersShell {
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let panelOwned = false;
   let open = typeof innerWidth === "number" ? innerWidth >= DETAILS_COLUMN_MIN_PX : true;
-  let panelBeforeSettings: boolean | null = null;
-  let panelOwnedBeforeSettings = false;
   let panelBeforePage: { open: boolean; owned: boolean; tab: DetailsTab } | null = null;
   let stopLeaving: (() => void) | null = null;
   let panelRead = false;
@@ -346,7 +344,6 @@ export function createMembers(host: MembersHost): MembersShell {
 
   function select(id: number, keepDetailsTab = false): void {
     chosen = true;
-    panelBeforeSettings = null;
     settings.close();
     if (id === current && !host.visible()) host.app.go("agent");
     if (id === current) {
@@ -579,7 +576,7 @@ export function createMembers(host: MembersHost): MembersShell {
     void previewTemplateFile(String((event as CustomEvent<string>).detail ?? ""), createMember, null, () => {});
   });
   onLocaleChange(() => { drawAll(); });
-  window.addEventListener("raphael:open-room", () => { chosen = true; panelBeforeSettings = null; settings.close(); });
+  window.addEventListener("raphael:open-room", () => { chosen = true; settings.close(); });
   details.el.hidden = !open;
   if (open) bindPanelNavigation();
   column.draw();
@@ -592,15 +589,10 @@ export function createMembers(host: MembersHost): MembersShell {
     update,
     openSettings() {
       chosen = true;
-      if (!settings.isOpen()) { panelBeforeSettings = open; panelOwnedBeforeSettings = panelOwned; }
-      setDetails(false);
       settings.open();
     },
     closeSettings() {
-      const wasOpen = settings.isOpen(), restore = panelBeforeSettings;
-      panelBeforeSettings = null;
       settings.close();
-      if (wasOpen && restore) setDetails(true, false, panelOwnedBeforeSettings);
     },
     foldForPage() {
       panelBeforePage ??= { open, owned: panelOwned, tab: (details.el.dataset.detailsTab as DetailsTab | undefined) ?? 'details' };

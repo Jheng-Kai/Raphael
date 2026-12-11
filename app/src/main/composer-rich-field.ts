@@ -76,7 +76,7 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
         if (to <= from) continue;
         if (chip.kind === "mention") {
           found.push(Decoration.inline(from, Math.min(to, from + 1), { class: "mention-at" }, { inclusiveStart: false, inclusiveEnd: false }));
-          if (to > from + 1) found.push(Decoration.inline(from + 1, to, { class: "mention-chip", "data-mention": chip.mention ?? "" }, { inclusiveStart: false, inclusiveEnd: false }));
+          if (to > from + 1) found.push(Decoration.inline(from + 1, to, { class: "mention-chip", "data-mention": chip.mention ?? "", ...(chip.accent ? { style: `--mention-accent:${chip.accent}` } : {}) }, { inclusiveStart: false, inclusiveEnd: false }));
           if (chip.icon) {
             const icon = chip.icon;
             found.push(Decoration.widget(from, () => {

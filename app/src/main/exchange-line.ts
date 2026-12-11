@@ -22,7 +22,7 @@ export function exchangeView(turn: AgentTurn): HandoffView {
 
 export function receivedLineHTML(turn: AgentTurn, look: TurnLook): string {
   const views = [...(look.exchangeTogether ?? []), turn].map(exchangeView), view = views[views.length - 1]!, peer = view.from_member_id;
-  const person = { name: look.memberName?.(peer) ?? "", face: look.memberFace?.(peer) ?? "" };
+  const person = { name: look.memberName?.(peer) ?? "", face: look.memberFace?.(peer) ?? "", accent: look.memberAccent?.(peer) };
   const count = peerCount(views);
   const state = view.state === "done" ? "" : peerStateWords(view);
   const keys = [...new Set(views.map(peerKey))].join(" ");

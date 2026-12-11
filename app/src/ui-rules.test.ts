@@ -51,7 +51,7 @@ test("conversation renderers use shared arrival ordering", () => {
 const i18nFiles = mainFiles.filter((f) => f.includes(`${sep}i18n${sep}`));
 
 test("every button and every menu row takes its height from the shared controls, never a number of its own", () => {
-  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|au-day-num|cal-more|gr|cs-open|cs-main|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-panel-row|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|ra-tool|au-members|au-month-grid|ob-foot|room-row)\b|::(?:before|after)/;
+  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|au-day-num|cal-more|gr|cs-open|cs-main|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-panel-row|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|cmp-voice|ra-tool|au-members|au-month-grid|ob-foot|room-row)\b|::(?:before|after)/;
   const bad: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
     for (const [, selector, body] of read(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -336,7 +336,7 @@ describe("buttons", () => {
     expect(styles).toMatch(/\.btn\.icon:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--focus\)/);
     const classes = new Set(["icon", "cmp-attach", "cmp-send", "cmp-voice", "mp-star", "chip-x", "window-button", "window-close"]);
     const composer = strip(read(join(MAIN, "agent.css")));
-    expect(composer).toMatch(/\.composer \.cmp-pair \.btn\.cmp-send[^{}]*\{[^}]*border-radius: var\(--r-pill\); background: var\(--float-ctl\); box-shadow: inset 0 0 0 1px var\(--key-edge\); color: var\(--accent-icon\)/);
+    expect(composer).toMatch(/\.composer \.cmp-pair \.btn\.cmp-send[^{}]*\{[^}]*background: transparent; color: var\(--accent-icon\)/);
     for (const file of sources) {
       const source = read(file);
       for (const call of source.matchAll(/\bicon(?:Button|Btn)\(/g)) {
@@ -364,6 +364,7 @@ describe("buttons", () => {
       ...[':is(:hover, [aria-expanded="true"]):not(:disabled)', ":active:not(:disabled)"].flatMap(state => [
         `styles.css: :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon${state}`,
         `styles.css: .page-agent .cmp-bar .btn.cmp-attach${state}`,
+        `styles.css: .page-agent .cmp-bar .btn.cmp-voice${state}`,
       ]),
       "automations.css: .au-all-day-row > .btn.icon.au-band-toggle:hover:not(:disabled)",
       "automations.css: .au-all-day-row > .btn.icon.au-band-toggle:active:not(:disabled)",
@@ -375,8 +376,6 @@ describe("buttons", () => {
       "styles.css: .ob-foot .ob-pair .btn.icon.ob-go:hover:not(:disabled)", "styles.css: .ob-foot .ob-pair .btn.icon.ob-go:active:not(:disabled)",
       "styles.css: .btn.icon:is(.back-button, .close-button):hover:not(:disabled)", "styles.css: .btn.icon:is(.back-button, .close-button):active:not(:disabled)",
       "agent.css: .page-agent .btn.conversation-latest:hover:not(:disabled)",
-      "agent.css: .composer .cmp-pair .btn.cmp-send:hover:not(:disabled)", "agent.css: .composer .cmp-pair .btn.cmp-send:active:not(:disabled)",
-      'agent.css: .composer[data-task-state]:not([data-task-state="idle"]) .cmp-pair .cmp-voice:is(:hover, :active):not(:disabled)',
       "conversations.css: .peer-chat > .btn.peer-latest:hover:not(:disabled)",
     ];
     const violations = (css: string): string[] => [...strip(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selectors, body]) => {
@@ -547,6 +546,49 @@ describe("icons", () => {
       return text.includes('viewBox="0 0 16 16"') || drawings.some((d) => text.includes(d));
     }).map(rel);
     expect(copies).toEqual([]);
+  });
+});
+
+describe("selection and arrival", () => {
+  const sheets = [...mainFiles.filter((f) => f.endsWith(".css")), ...overlaySheets];
+  const rules = sheets.flatMap((file) =>
+    [...read(file).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({ file: rel(file), selectors: selectors!.trim(), body: body! })));
+  const SELECTABLE = new Set([
+    ':is(input, textarea, [contenteditable]:not([contenteditable="false"]), .message-text)', ".thread", ".bubble", ".ans", ".tn-detail", ".exchange-message", ".delegate-child",
+    ".template-path", ".dl-code", ".hdetail .raw", ".ask-details",
+  ]);
+
+  test("the window's own words cannot be selected: only a field, everything inside a conversation and the few things kept to copy can", () => {
+    expect(rules.find(({ file, selectors }) => file === "styles.css" && selectors === "body")?.body).toMatch(/user-select:\s*none/);
+    const selectable = rules.filter(({ body }) => /user-select:\s*text/.test(body)).map(({ file, selectors }) => `${file}: ${selectors}`);
+    expect(selectable.filter((rule) => !SELECTABLE.has(rule.slice(rule.indexOf(": ") + 2)))).toEqual([]);
+    expect(selectable).toHaveLength(SELECTABLE.size);
+  });
+
+  test("a selected @mention keeps its face where the @ is and never shows the typed @", () => {
+    expect(rules.find(({ selectors }) => selectors === ".mention-at::selection")?.body).toMatch(/-webkit-text-fill-color:\s*transparent/);
+  });
+
+  test("a page, a member's page and a Settings pane appear at once, with no motion that could push a scrollbar into view", () => {
+    const page = /(?:\.main\s*>\s*\[data-page\]|\.page-agent\s*>\s*\S+|\.ms-pane|\.modal-body)(?:[.:[][^\s>+~]*)?$/;
+    const frames = new Map(sheets.flatMap((file) =>
+      [...read(file).matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].map(([, name, steps]) => [name!, steps!] as const)));
+    const fadeOnly = (body: string): boolean => {
+      const name = /animation\s*:\s*([\w-]+)/.exec(body)?.[1];
+      const steps = name ? frames.get(name) : undefined;
+      return !!steps && [...steps.matchAll(/([\w-]+)\s*:/g)].every(([, property]) => property === "opacity");
+    };
+    const entering = rules.filter(({ selectors, body }) => /animation\s*:/.test(body) && selectors.split(",").some((one) => page.test(one.trim())));
+    expect(entering.filter(({ body }) => !fadeOnly(body)).map(({ file, selectors }) => `${file}: ${selectors}`)).toEqual([]);
+    expect(entering.map(({ file, selectors }) => `${file}: ${selectors}`)).toEqual(["member-settings.css: .ms-pane:not([hidden])"]);
+  });
+
+  test("the new-messages line and the names a member says are written in that member's colour", () => {
+    expect(rules.find(({ selectors }) => selectors === ".thread > .thread-new")?.body).toMatch(/color:\s*var\(--member-accent,/);
+    expect(rules.find(({ selectors }) => selectors === ".thread-new::before, .thread-new::after")?.body).toMatch(/background:\s*currentColor/);
+    expect(rules.find(({ selectors }) => selectors === ":is(.mention-chip, .mention-name)[style]")?.body).toMatch(/color:\s*var\(--mention-accent\)/);
+    expect(rules.find(({ selectors }) => selectors === ".mention-name > .mention-ico")?.body).toMatch(/position:\s*static;.*display:\s*inline-grid;.*margin-inline-end:\s*4px/);
+    expect(rules.find(({ selectors }) => selectors === ".sys .event-person > b[style]")?.body).toMatch(/color:\s*var\(--person-accent\)/);
   });
 });
 

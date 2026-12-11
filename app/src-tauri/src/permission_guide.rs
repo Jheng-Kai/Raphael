@@ -290,6 +290,7 @@ fn build(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     .resizable(false)
     .inner_size(420.0, 120.0)
     .data_directory(crate::webview_data_dir(app)?)
+    .additional_browser_args(crate::WEBVIEW_ARGS)
     .build()?;
     crate::webview_power::low_memory(&window, true);
     crate::overlay::apply_passive_style(&window);

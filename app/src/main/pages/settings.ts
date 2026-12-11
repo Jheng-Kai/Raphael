@@ -64,7 +64,6 @@ import {
   openMenuOnArrow,
   openPopover,
   placeMenu,
-  replay,
   selText,
   setMeter,
   swapHTML,
@@ -498,7 +497,6 @@ export function createSettings(app: AppContext): SettingsPage {
     render();
     body.scrollTop = 0;
     paintNav();
-    replay(body, "pane-in");
   }
 
   function switchUsageTab(next: UsageTab): void {
