@@ -27,6 +27,7 @@ FAMILY_WINDOWS = {
     "kimi-k3": _GEMINI, "kimi": 262_144,
 }
 _FAMILIES = sorted(FAMILY_WINDOWS, key=len, reverse=True)
+ANTIGRAVITY_WINDOWS = {"gemini-4-neon": 524_288}
 
 
 def use_catalog(entries):
@@ -52,6 +53,16 @@ def reported_window(model):
     return _reported.get(_model_id(model))
 
 
+def antigravity_window(model):
+    from .catalog import model_name
+    from .model_ref import EFFORTS
+    if not (isinstance(model, str) and model.startswith("cli:gemini:")):
+        return None
+    name = model_name(model)
+    family, _, effort = name.rpartition("-")
+    return ANTIGRAVITY_WINDOWS.get(family if effort in EFFORTS else name)
+
+
 def family_window(model):
     from .catalog import model_name
     if not isinstance(model, str):
@@ -62,7 +73,7 @@ def family_window(model):
 
 def known_window(model):
     from .catalog import context_window
-    return reported_window(model) or context_window(catalog(), model) or family_window(model)
+    return reported_window(model) or antigravity_window(model) or context_window(catalog(), model) or family_window(model)
 
 
 def effective_window(model):

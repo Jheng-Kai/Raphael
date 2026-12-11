@@ -2591,6 +2591,16 @@ PRAGMA user_version = 121;
 COMMIT;
 """
 
+
+def _forget_saved_cli_windows(conn):
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    clear = "".join(f"UPDATE {table} SET state=json_remove(state, '$.window') WHERE json_valid(state);\n"
+                    for table in ("agent_conversation_cli_contexts", "room_cli_sessions") if table in tables)
+    conn.executescript(f"BEGIN;\n{clear}PRAGMA user_version = 122;\nCOMMIT;\n")
+
+
+_MIGRATIONS[122] = _forget_saved_cli_windows
+
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 

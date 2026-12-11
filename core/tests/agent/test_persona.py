@@ -165,6 +165,7 @@ _LINES = [
     for field in dataclasses.fields(persona.Phrases)
     if field.name not in ("sources", "yes", "no", "speech_missing")
 ]
+_STATUS_LINES = ("compacting",)
 _QUESTIONS = (
     "copy_last",
     "copy_quote",
@@ -192,6 +193,8 @@ def test_only_a_question_asks_and_every_other_line_states(language):
         text = phrase(language, name)
         if name in _QUESTIONS:
             assert text.endswith(("？", "?")), name
+        elif name in _STATUS_LINES:
+            assert not text.endswith(("。", ".")) and "？" not in text and "?" not in text, name
         else:
             assert language == "th" or text.endswith(("。", ".")), name
             assert "？" not in text and "?" not in text, name

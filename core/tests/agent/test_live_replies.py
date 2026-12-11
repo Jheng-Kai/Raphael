@@ -215,6 +215,30 @@ async def test_only_a_short_opening_reaches_the_owner_while_the_cli_works(make_r
     assert any("first source" in line for line in progress) and any("agree" in line for line in progress)
 
 
+@pytest.mark.parametrize(("brain", "card"), [("claude", "mcp__raphael__next_step"), ("codex", "next_step")])
+async def test_the_answer_written_before_a_next_step_card_is_the_whole_reply_never_a_clipped_work_line(make_rig, monkeypatch, brain, card):
+    rig = make_rig()
+    rig.settings.set("agent_model", f"cli:{brain}:fake")
+    monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
+    monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
+    answer = "My advice is to fix main first, then pick each fix into the release. " + "Every fix lands in main before the release. " * 12
+
+    async def run(driver, **kwargs):
+        yield Event("message", "I will read the notes first.", data={"id": "opening"})
+        yield Event("tool_start", data={"id": "read", "name": "local_time"})
+        yield Event("tool_end", data={"id": "read", "ok": True})
+        yield Event("message", answer, data={"id": "answer"})
+        yield Event("tool_start", data={"id": "card", "name": card})
+        yield Event("tool_end", data={"id": "card", "ok": True})
+        yield Event("message", "Settle it with a button.", data={"id": "last", "final": True})
+        yield Event("final", "Settle it with a button.")
+    monkeypatch.setattr(cli.Driver, "run", run)
+    await typed(rig)
+    assert len(answer) > 400 and answer.strip() in bodies(rig)
+    progress = [row[0] for row in rig.conn.execute("SELECT text FROM agent_messages WHERE kind='progress' ORDER BY seq")]
+    assert not any("My advice" in line for line in progress)
+
+
 @pytest.mark.parametrize("brain", ["codex", "claude", "gemini"])
 async def test_explicit_cli_separator_splits_the_answer_and_a_literal_code_marker_stays_whole(make_rig, monkeypatch, brain):
     rig = make_rig()

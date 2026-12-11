@@ -678,7 +678,25 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 121
+LATEST = 122
+
+
+def test_v122_forgets_every_saved_cli_window_and_keeps_the_rest_of_each_saved_context(monkeypatch, tmp_path):
+    path = tmp_path / "guessed-windows.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 121)
+        conn = db.connect(path)
+    conn.execute("CREATE TABLE agent_conversation_cli_contexts (conversation_id INTEGER, brain TEXT, session_id TEXT, state TEXT)")
+    conn.executemany("INSERT INTO agent_conversation_cli_contexts VALUES (?, ?, ?, ?)", [
+        (1, "cli:gemini:gemini-4-neon-medium", "old", json.dumps({"turn": 9, "tokens": 70_000, "window": 64_000})),
+        (2, "cli:claude:opus", "kept", json.dumps({"turn": 3, "tokens": 1_000}))])
+    conn.commit()
+    conn.close()
+    upgraded = db.connect(path)
+    states = {row[0]: json.loads(row[1]) for row in upgraded.execute("SELECT session_id, state FROM agent_conversation_cli_contexts")}
+    assert states == {"old": {"turn": 9, "tokens": 70_000}, "kept": {"turn": 3, "tokens": 1_000}}
+    assert upgraded.execute("PRAGMA user_version").fetchone()[0] == LATEST
+    upgraded.close()
 
 
 def test_v59_existing_tasks_default_to_no_artifact_and_keep_their_reports(monkeypatch, tmp_path):
@@ -1072,7 +1090,7 @@ SCHEMA_V120 = {**SCHEMA_V119, "permission_cards": [*SCHEMA_V119["permission_card
 
 SCHEMA_V121 = {**SCHEMA_V120, "vault_entries": [*SCHEMA_V120["vault_entries"], "enabled INTEGER NOT NULL DEFAULT 1"]}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121)
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122)
 
 
 def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):

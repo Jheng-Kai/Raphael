@@ -32,11 +32,21 @@ def test_an_api_model_reads_the_live_catalog_and_a_reported_window_comes_first()
 def test_a_cli_model_reads_the_live_catalog_by_its_own_model_name_without_the_effort():
     use_catalog(lambda: [listed("google/gemini-4-neon", 1_048_576), listed("anthropic/claude-opus-5.5", 1_000_000),
                          listed("vendor/gemini-4-neon-pro", 2_000_000)])
-    assert effective_window("cli:gemini:gemini-4-neon-xhigh") == effective_window("cli:gemini:gemini-4-neon?effort=low") == 1_048_576
+    assert effective_window("cli:cursor:gemini-4-neon-xhigh") == effective_window("cli:cursor:gemini-4-neon?effort=low") == 1_048_576
     assert effective_window("cli:cursor:claude-opus-5-5") == 1_000_000
     assert effective_window("cli:gemini:gemini-4-neon-pro") == 2_000_000
     assert known_window("cli:cursor:mystery-high") is None
     assert effective_window("cli:cursor:mystery-high") == DEFAULT_WINDOW
+
+
+def test_gemini_4_neon_in_antigravity_has_the_512k_window_antigravity_gives_it_and_the_api_keeps_its_own():
+    use_catalog(lambda: [listed("google/gemini-4-neon", 1_048_576), listed("vendor/gemini-4-neon-pro", 2_000_000)])
+    assert {effective_window(f"cli:gemini:gemini-4-neon-{effort}") for effort in ("low", "medium", "high", "xhigh")} == {524_288}
+    assert effective_window("cli:gemini:gemini-4-neon?effort=low") == 524_288
+    assert effective_window("google/gemini-4-neon") == effective_window("cli:cursor:gemini-4-neon-high") == 1_048_576
+    assert effective_window("cli:gemini:gemini-4-neon-pro") == 2_000_000
+    remember("cli:gemini:gemini-4-neon-high", 300_000)
+    assert effective_window("cli:gemini:gemini-4-neon-high") == 300_000
 
 
 def test_a_model_no_list_knows_reads_its_family_window_and_an_unknown_one_the_256k_default():

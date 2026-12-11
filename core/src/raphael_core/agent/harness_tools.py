@@ -217,7 +217,8 @@ DEFINITIONS = {
 }
 NEXT_STEP = "next_step"
 DEFINITIONS[NEXT_STEP] = definition(
-    "Call last only if the owner has a decision or step, never to ask if they need anything else. Recommend the first option.",
+    "Call last only if the owner has a decision or step, never to ask if they need anything else. Recommend the first option. "
+    "The card shows under your reply: give the whole answer before the call and nothing after it that points at the card.",
     {"question": {"type": "string", "minLength": 1, "maxLength": 100},
      "options": {"type": "array", "minItems": 1, "maxItems": 2,
                  "items": {"type": "string", "minLength": 1, "maxLength": 24}}},

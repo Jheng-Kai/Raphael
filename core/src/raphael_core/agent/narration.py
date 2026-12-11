@@ -20,6 +20,7 @@ from ..worker.owner_input import harness_message
 from ..worker.tool_guardrails import ToolGuardrails
 from .answers import MESSAGE_RULES, Reply, loose_reply, parse_reply, public_reply
 from .failure import AgentFailure, failure_kind
+from .harness_tools import NEXT_STEP
 from .ledger import Ledger
 from .persona import phrase
 from .progress_updates import IN_MESSAGES, ProgressUpdates
@@ -266,7 +267,8 @@ class NarratedLoop:
                     text = public_line(_public_text(public.get(kind), limit, sentences=2 if kind == "thinking" else None), "auto")
                     if text and self._fits(text):
                         emit(text)
-            authored = public_reply(answer.content, self.language, plain=self.plain, explicit=True) if answer.calls else None
+            card = any(call.name == NEXT_STEP for call in answer.calls)
+            authored = public_reply(answer.content, self.language, plain=self.plain, explicit=not card) if answer.calls else None
             if authored is not None:
                 lines = [line for line in (authored.messages or [authored.text]) if self._fits(line)]
                 authored = dataclasses.replace(authored, messages=lines, text="\n\n".join(lines)) if lines else None
@@ -274,7 +276,7 @@ class NarratedLoop:
                 self.publish_reply(authored)
                 if self.updates is not None:
                     self.updates.shown()
-            if answer.calls and not objects and prose:
+            if answer.calls and not objects and prose and not card:
                 text = public_line(_public_text(prose, 60), "auto")
                 if text and self._fits(text):
                     self.progress(text)

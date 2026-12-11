@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from raphael_core.agent.cli import compact as compacting
+from raphael_core.agent.cli import loop as cli_loop
 from raphael_core.agent.cli.context import (OWNER_WORDS_TOKENS, context_tokens, fresh_user, line_hashes, resumed_user,
                                             section_delta, should_compact)
 from raphael_core.agent.public_events import COMPACTED_EVENT
@@ -333,10 +334,28 @@ async def test_measured_near_limit_compacts_before_starting_provider(monkeypatch
     rig, sessions, sent = near_limit_rig(monkeypatch, tmp_path, brain, tokens, [], refold=refold)
     await rig.loop.run()
     assert sent == [] and len(rig.calls) == 1 and rig.calls[0]["session"] is None and rig.events == [COMPACTED_EVENT]
-    assert folded == [[]] and rig.lines[0] == "Compacting the conversation."
+    assert folded == [[]] and rig.lines[0] == "Compacting the conversation"
     assert "Keep this request." in rig.calls[0]["user"] and "Most recent task." in rig.calls[0]["user"]
     assert "Everything before the recent task." in rig.calls[0]["user"]
     assert sessions.get_context(5, rig.loop.model, "new-session", 7)["window"] == 10000
+
+
+@pytest.mark.parametrize(("reported", "saved"), [({}, None), ({"context_window": 200_000}, 200_000)])
+async def test_a_conversation_keeps_only_a_window_its_cli_reported_never_one_it_was_given(monkeypatch, tmp_path, reported, saved):
+    monkeypatch.setattr(cli_loop, "known_window", lambda model: 64_000)
+
+    async def play(loop, attempt):
+        yield Event("session", "kept-session")
+        yield Event("usage", data={"input_tokens": 1200, **reported})
+        yield Event("final", "Done.")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, brain="gemini", owner_text="Keep this request.",
+        resume_user="<question>Keep this request.</question>", context_turns=[(4, "Most recent task.")], turn_id=5)
+    rig.loop.sessions.put(5, rig.loop.model, "kept-session", 7)
+    rig.loop.sessions.put_context(5, rig.loop.model, "kept-session", {"turn": 4, "tokens": 100}, 7)
+    await rig.loop.run()
+    assert rig.loop._context_window == 64_000
+    assert rig.loop.sessions.get_context(5, rig.loop.model, "kept-session", 7).get("window") == saved
 
 
 @pytest.mark.parametrize("brain", ["claude", "codex"])

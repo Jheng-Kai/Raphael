@@ -113,9 +113,9 @@ async def test_accounting_the_context_says_the_apps_own_limit_and_the_window_it_
     assert (await read(7))["conversation_limit"] == 6000
     unknown = await read(8)
     assert (unknown["window"], unknown["window_default"], unknown["limit"]) == (DEFAULT_WINDOW, True, threshold_tokens(DEFAULT_WINDOW))
-    family = await read(9)
-    assert (family["window"], family["window_default"], family["limit"], family["conversation_limit"]) == (
-        1_048_576, False, threshold_tokens(1_048_576), None)
+    antigravity = await read(9)
+    assert (antigravity["window"], antigravity["window_default"], antigravity["limit"], antigravity["conversation_limit"]) == (
+        524_288, False, threshold_tokens(524_288), None)
     cli = await read(11)
     assert (cli["window"], cli["window_default"], cli["limit"]) == (DEFAULT_WINDOW, True, threshold_tokens(DEFAULT_WINDOW))
     large = await read(10)
