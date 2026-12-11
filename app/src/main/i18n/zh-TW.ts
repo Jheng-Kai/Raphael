@@ -1003,7 +1003,6 @@ export const zhTW = {
   "settings.079": "開源授權",
   "settings.080": "這個專案使用的授權",
   "settings.081": "查看",
-  "settings.082": "<p class=\"foot\">粉絲自製，跟《關於我轉生變成史萊姆這檔事》的原作與動畫製作方無關；聲音模型和從動畫取樣的素材只限個人使用。</p>",
   "settings.084": "<span class=\"rec-hint\">按下新的按鍵（Esc 取消）</span>",
   "settings.085": "拉斐爾的程式碼以 MIT 授權釋出。",
   "nav.agent": "拉斐爾",

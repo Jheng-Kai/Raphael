@@ -1384,7 +1384,7 @@ export function checkRendered(name, context = {}) {
   }  if (name.startsWith("app-update-")) {
     const section = document.querySelector("[data-updates]");
     require(visible(section) && section.textContent.includes("1.1.0"), "new version is visible");
-    require(section.textContent.includes("改善更新安裝"), "release notes remain readable");
+    require(!section.textContent.includes("改善更新安裝"), "About lists no release notes");
     require(visible(section.querySelector('[data-act="update-install"]')), "a framed install action is visible");
     if (name === "app-update-ready") require(section.textContent.includes("更新已驗證"), "verified state is explicit");
     require(section.querySelector('[data-k="auto-update"]').getAttribute("aria-checked") === (name === "app-update-auto" ? "true" : "false"), "the switch reflects whether background checks are enabled");
@@ -1407,11 +1407,11 @@ export function checkRendered(name, context = {}) {
     const transparent = color("transparent"), buttonStyle = getComputedStyle(button);
     probe.remove();
     const hasBorder = color => ["Top", "Right", "Bottom", "Left"].every(side =>
-      buttonStyle[`border${side}Width`] === "1px" && buttonStyle[`border${side}Style`] === "solid" &&
+      ["1px", "0.5px"].includes(buttonStyle[`border${side}Width`]) && buttonStyle[`border${side}Style`] === "solid" &&
       buttonStyle[`border${side}Color`] === color);
     if (collapsed) require(hasBorder(transparent), "the rail button has a transparent border");
-    else if (ordinary) require(hasBorder(line), "the waiting or error row has the ordinary 1px border");
-    else require(hasBorder(blue), "the update pill has a 1px Raphael-blue border");
+    else if (ordinary) require(hasBorder(line), "the waiting or error row has the ordinary hairline border");
+    else require(hasBorder(blue), "the update pill has a Raphael-blue hairline border");
     if (ordinary) return {check:name};
 
     const action = updating ? "更新中" : "重新啟動以更新";

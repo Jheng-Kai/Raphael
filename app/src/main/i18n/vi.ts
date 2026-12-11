@@ -1309,7 +1309,6 @@ export const vi = {
   "settings.078": "Phiên bản",
   "settings.079": "Giấy phép mã nguồn mở",
   "settings.080": "Giấy phép dự án sử dụng",
-  "settings.082": "<p class=\"foot\">Do người hâm mộ tạo, không liên kết với tác giả hay nhà sản xuất anime That Time I Got Reincarnated as a Slime. Mô hình giọng nói và tài nguyên trích từ anime chỉ dùng cá nhân.</p>",
   "settings.084": "<span class=\"rec-hint\">Nhấn phím mới (Esc để hủy)</span>",
   "settings.085": "Mã Raphael được phát hành theo giấy phép MIT.",
   "agent.search": "Tìm trong cuộc trò chuyện",

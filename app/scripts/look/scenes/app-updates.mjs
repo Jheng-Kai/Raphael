@@ -6,7 +6,7 @@ export default [
     ...about, wait('[data-act="update-releases"]'), check("about-no-updater-key"),
     click('[data-act="update-releases"]'), check("about-release-page-opened"),
   ], {appUpdate:"not_configured"}),
-  scene("update-found", "A signed release is named with readable notes and an install action", [...about, wait('[data-act="update-install"]'), check("app-update-found")], {appUpdate:"found"}),
+  scene("update-found", "A signed release is named with an install action and no release notes", [...about, wait('[data-act="update-install"]'), check("app-update-found")], {appUpdate:"found"}),
   scene("update-ready", "A verified downloaded release waits for restart", [...about, check("app-update-ready")], {appUpdate:"ready"}),
   scene("sidebar-update", "The sidebar shows only the blue download icon and the restart action, with the icon alone on the collapsed rail", [wait(".side .sidebar-update-btn"), check("sidebar-update")], {appUpdate:"ready"}),
   scene("update-auto", "Background update checks can be enabled through the shared switch", [...about, click('[data-k="auto-update"]'), wait('[data-k="auto-update"][aria-checked="true"]'), check("app-update-auto")], {appUpdate:"found"}),

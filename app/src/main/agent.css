@@ -414,7 +414,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .page-agent .ask-card { width: 100%; max-width: var(--layout-reading-max); margin-inline: auto; }
 .page-agent [data-question-turn] .ask-card { width: min(400px, 100%); margin-inline: 0 auto; }
 .composer { width: 100%; max-width: var(--layout-thread-max); margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); background: var(--surface-2); border: 1px solid var(--line-lit); border-radius: var(--pa-cmp-r); padding: var(--pa-cmp-p) calc(var(--pa-cmp-p) + 1px) var(--pa-cmp-p) calc(var(--pa-cmp-p) + 2px); box-shadow: var(--composer-shadow); transition: border-color 0.16s ease; }
-.composer[data-engaged], .composer:has(.cmp-input:not(:placeholder-shown, [data-empty])) { border-color: var(--line-focus); }
+.composer:hover, .composer[data-engaged], .composer:has(.cmp-input:not(:placeholder-shown, [data-empty])) { border-color: var(--line-focus); }
+@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .composer { border-width: 0.5px; } }
 .cmp-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .composer .cmp-page-note { display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmp-bar { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }

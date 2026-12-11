@@ -1309,7 +1309,6 @@ export const id = {
   "settings.078": "Versi",
   "settings.079": "Lisensi sumber terbuka",
   "settings.080": "Lisensi yang dipakai proyek ini",
-  "settings.082": "<p class=\"foot\">Buatan penggemar, tidak berafiliasi dengan pencipta atau produser anime That Time I Got Reincarnated as a Slime. Model suara dan aset dari anime hanya untuk penggunaan pribadi.</p>",
   "settings.084": "<span class=\"rec-hint\">Tekan tombol baru (Esc untuk batal)</span>",
   "settings.085": "Kode Raphael dirilis dengan lisensi MIT.",
   "agent.search": "Cari dalam percakapan",

@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { setLocale, t } from "./i18n";
 import { ico } from "./ui";
@@ -43,6 +45,16 @@ test("the restart action reads in every language, and there is no row when there
 
 test.each(["idle", "checking", "downloading"] as const)("a background %s state with a version has no row", (state) => {
   expect(updateNoticeHTML({ state, version: "1.3.0", notes: "", error: "", installed: "" })).toBe("");
+});
+
+test("the row is one compact line of small words, cut with … and whole in its tooltip, on a hairline on a dense screen", () => {
+  const css = readFileSync(join(__dirname, "sidebar.css"), "utf8");
+  expect(css).toContain(":root:not([data-sidebar-collapsed]) .side .side-foot .sidebar-update-btn { gap: 6px; min-height: 0; height: var(--h-field); padding-block: 0; font-size: var(--fs-xs); line-height: 1.2; }");
+  expect(css).toContain(".side .side-foot .sidebar-update-btn .nav-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }");
+  expect(css).toContain("@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .side .side-foot .sidebar-update-btn { border-width: 0.5px; } }");
+  expect(css).not.toMatch(/sidebar-update-btn[^{}]*\{[^}]*(?:font-size: var\(--fs-(?:sm|md)\)|white-space: normal)/);
+  document.body.innerHTML = updateNoticeHTML({ state: "error", version: "1.1.0", notes: "", error: "feed", installed: "" });
+  expect(document.querySelector("[data-update-now]")!.getAttribute("title")).toBe(t("update.feedError"));
 });
 
 test("an update error shows only its full message and names the version to screen readers", () => {

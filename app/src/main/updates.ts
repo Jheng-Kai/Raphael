@@ -1,6 +1,5 @@
 import * as api from "./api";
 import { t } from "./i18n";
-import { linkedText } from "./message-content";
 import { btn, esc, row, tg } from "./ui";
 
 export const UPDATE_STATUS_MS = 2000;
@@ -29,5 +28,5 @@ export function updateHTML(view: api.UpdateView | null, automatic: boolean, curr
     row(available ? t("update.found", {p0:view!.version}) : t("update.title"),
       description, btn(label, "", ` data-act="update-${action}"${busy ? " disabled" : ""}`)) +
     row(t("update.auto"), t("update.autoHelp"), tg(automatic, t("update.auto"), ' data-k="auto-update"')) + `</div>` +
-    (view?.notes ? `<p class="note update-notes">${linkedText(view.notes)}</p>` : "") + `</section>`;
+    `</section>`;
 }

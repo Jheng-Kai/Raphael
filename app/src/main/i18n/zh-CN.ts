@@ -1309,7 +1309,6 @@ export const zhCN = {
   "settings.078": "版本",
   "settings.079": "开源授权",
   "settings.080": "这个项目使用的授权",
-  "settings.082": "<p class=\"foot\">粉丝自制，跟《关于我转生变成史莱姆这档事》的原作与动画制作方无关；声音模型和从动画采样的素材只限个人使用。</p>",
   "settings.084": "<span class=\"rec-hint\">按下新的按键（Esc 取消）</span>",
   "settings.085": "拉斐尔的代码以 MIT 授权发布。",
   "agent.search": "搜索对话",

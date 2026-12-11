@@ -1309,7 +1309,6 @@ export const ko = {
   "settings.078": "버전",
   "settings.079": "오픈 소스 라이선스",
   "settings.080": "이 프로젝트에 사용된 라이선스",
-  "settings.082": "<p class=\"foot\">팬 제작물이며 전생했더니 슬라임이었던 건에 대하여의 원작자 및 애니메이션 제작사와 관련이 없습니다. 애니메이션에서 추출한 음성 모델과 자산은 개인 용도로만 사용해야 합니다.</p>",
   "settings.084": "<span class=\"rec-hint\">새 키를 누르세요 (Esc로 취소)</span>",
   "settings.085": "Raphael 코드는 MIT 라이선스로 공개됩니다.",
   "agent.search": "대화 검색",

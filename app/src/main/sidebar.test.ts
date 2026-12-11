@@ -342,7 +342,7 @@ test.each(["light", "dark"])("the update row centres its content and outlines re
       probe.style.color = `var(--${token})`;
       return getComputedStyle(probe).color;
     };
-    const blue = color("raphael-icon"), text = color("text"), line = color("line");
+    const blue = color("raphael-icon"), text = color("text"), quiet = color("text-2"), line = color("line");
     probe.remove();
     const cases = [
       { label: "ready", state: "ready", busy: false, collapsed: false, border: blue },
@@ -365,11 +365,12 @@ test.each(["light", "dark"])("the update row centres its content and outlines re
       if (collapsed) {
         expect.soft(getComputedStyle(words).display, `${label} words`).toBe("none");
       } else {
-        expect.soft(getComputedStyle(words).color, `${label} words`).toBe(text);
+        expect.soft(getComputedStyle(words).color, `${label} words`).toBe(state === "error" ? quiet : text);
+        expect.soft(buttonStyle.fontSize, `${label} font size`).toBe(getComputedStyle(root).getPropertyValue("--fs-xs"));
+        expect.soft(getComputedStyle(words).whiteSpace, `${label} one line`).toBe("nowrap");
       }
       if (state === "ready") {
         expect.soft(getComputedStyle(button.querySelector(".i")!).color, `${label} icon`).toBe(blue);
-        expect.soft(buttonStyle.fontSize, `${label} font size`).toBe(getComputedStyle(root).getPropertyValue("--fs-sm"));
         expect.soft(buttonStyle.fontWeight, `${label} font weight`).toBe(getComputedStyle(root).getPropertyValue("--weight-medium"));
       }
     }

@@ -18,9 +18,9 @@ it("has no toast for an update that finished installing (R-TOAST-01)", async () 
   expect(toaster.info).not.toHaveBeenCalled();
 });
 
-it("renders escaped release notes and a disabled background check without making requests", () => {
-  const html = updateHTML({state:"found", version:"1.1.0", notes:"<script>untrusted</script>", error:""}, false);
-  expect(html).toContain("&lt;script&gt;untrusted&lt;/script&gt;");
+it("About lists no release notes, and a disabled background check makes no requests", () => {
+  const html = updateHTML({state:"found", version:"1.1.0", notes:"What changed in 1.1.0", error:""}, false);
+  expect(html).not.toContain("What changed");
   expect(html).toContain('aria-checked="false"');
   expect(api.updateControl).not.toHaveBeenCalled();
 });

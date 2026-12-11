@@ -18,7 +18,6 @@ import { routineViewHTML } from "./routine-view";
 import { reviewPageHTML } from "./template-review";
 import { stepHTML } from "./timeline";
 import type { AgentStep, MailDraftCard, OwnerQuestion, PermissionCard, Routine } from "./types";
-import { updateHTML } from "./updates";
 
 const opened = vi.mocked(api.openExternalUrl);
 const links = (html: string): HTMLAnchorElement[] => {
@@ -239,13 +238,12 @@ describe("every surface that reads words whole", () => {
     pressedOnce(routineViewHTML(routine, []));
   });
 
-  test("a template's words, a connected step's result and the release notes link the address", () => {
+  test("a template's words and a connected step's result link the address", () => {
     const template = { format: "raphael-member", version: 1, name: "Planner", role: "Planner", personality: "", instructions: URL_IN_WORDS, reply_style: "full", skills: [], routines: [], connections: [], description: "" } as never;
     pressedOnce(reviewPageHTML(template, { kind: "context" }).body);
     pressedOnce(templateContents(template));
     const step = { tool: "GMAIL_FETCH_EMAILS", server: "composio", outcome: "ok", ms: 10, detail: URL_IN_WORDS, args: {} } as unknown as AgentStep;
     pressedOnce(stepHTML(step, false));
-    pressedOnce(updateHTML({ state: "found", version: "1.5.0", notes: URL_IN_WORDS, error: "" }, false));
   });
 
   test("text that is edited stays text: the calendar's form keeps the address in its field", async () => {

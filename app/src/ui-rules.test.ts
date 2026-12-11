@@ -497,7 +497,7 @@ describe("translations", () => {
     "languages.007", "languages.008", "main.004", "main.005", "common.or",
     "dictionary.004", "dictionary.005", "dictionary.008", "dictionary.009", "dictionary.018", "dictionary.019",
     "history.005", "history.006", "history.010", "history.011", "history.013",
-    "home.017", "home.025", "home.026", "settings.082", "settings.084", "history.dayEmpty",
+    "home.017", "home.025", "home.026", "settings.084", "history.dayEmpty",
   ]);
 
   test.each([

@@ -1309,7 +1309,6 @@ export const it = {
   "settings.078": "Versione",
   "settings.079": "Licenza open source",
   "settings.080": "La licenza usata da questo progetto",
-  "settings.082": "<p class=\"foot\">Creato dai fan e non affiliato ad autori o produttori dell’anime That Time I Got Reincarnated as a Slime. Modelli vocali e risorse estratti dall’anime sono solo per uso personale.</p>",
   "settings.084": "<span class=\"rec-hint\">Premi i nuovi tasti (Esc per annullare)</span>",
   "settings.085": "Il codice di Raphael è distribuito con licenza MIT.",
   "agent.search": "Cerca nella conversazione",

@@ -1005,7 +1005,6 @@ export const en = {
   "settings.079": "Open-source license",
   "settings.080": "The license used by this project",
   "settings.081": "View",
-  "settings.082": "<p class=\"foot\">Fan-made and unaffiliated with the creators or anime producers of That Time I Got Reincarnated as a Slime. Voice models and assets sampled from the anime are for personal use only.</p>",
   "settings.084": "<span class=\"rec-hint\">Press new keys (Esc to cancel)</span>",
   "settings.085": "Raphael's code is released under the MIT License.",
   "nav.agent": "Raphael",

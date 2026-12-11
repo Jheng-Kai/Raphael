@@ -1309,7 +1309,6 @@ export const de = {
   "settings.078": "Version",
   "settings.079": "Open-Source-Lizenz",
   "settings.080": "Die Lizenz dieses Projekts",
-  "settings.082": "<p class=\"foot\">Fanprojekt ohne Verbindung zu den Urhebern oder Anime-Produzenten von That Time I Got Reincarnated as a Slime. Aus dem Anime gewonnene Sprachmodelle und Inhalte sind nur für den persönlichen Gebrauch.</p>",
   "settings.084": "<span class=\"rec-hint\">Neue Tasten drücken (Esc zum Abbrechen)</span>",
   "settings.085": "Raphaels Code steht unter der MIT-Lizenz.",
   "agent.search": "Gespräch durchsuchen",

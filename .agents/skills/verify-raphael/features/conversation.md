@@ -416,7 +416,7 @@ through `open_external_url`, taken before the row, card or panel around it hears
 handler of its own; a message's link chip opens the same way). Linked: the calendar's detail card notes, a conversation card's
 words (`cardHTML` body) and a question card's title, a permission card's message and step, a sent mail, a connection's technical
 reason, a room's decisions, a routine's instructions (the view opened from the member panel), a template's words, a connected step's
-result, the release notes and a connected app's description. Plain on purpose: fields being edited (the calendar form's notes, mail
+result and a connected app's description. Plain on purpose: fields being edited (the calendar form's notes, mail
 drafts), one-line previews cut short (sidebar rows, chips, quotes, search snippets, card titles other than a question's), words
 inside a button (a routine row, a question's options, member settings' personality and instructions), code and file contents, and
 the page card's "open this?" dialog, whose address must not open without its Yes.

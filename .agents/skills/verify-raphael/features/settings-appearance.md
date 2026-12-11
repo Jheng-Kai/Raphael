@@ -116,8 +116,10 @@ Time zone keeps its owner row. Under it General has the next-message switch and 
 member's own model. Updates are available in About and the sidebar.
 The sidebar's release row stays hidden during background checks and downloads. When a release can be installed, it centres
 the download icon and `update.restart`. Pressing shows the same icon and `update.updating` in a disabled pill.
-Both states use Raphael's blue for the 1px outline and icon, and the normal text colour for the words.
-Waiting and error rows have the ordinary border. An error centres the message and gives its full text in the tooltip.
+Both states use Raphael's blue for the outline and icon, and the normal text colour for the words.
+Waiting and error rows have the ordinary border. The row is one 30 px line of 13 px words on a hairline (half a pixel on a
+dense screen); a longer line ends in …, and an error, in the quieter text colour, gives its full text in the tooltip.
+About lists no release notes. A download keeps going while bytes arrive and fails after 60 s with none (`download_while_moving`).
 Waiting for members keeps the cancel control in place.
 Screen readers also hear the version. The collapsed sidebar shows the blue download icon alone.
 A newer database starts the update by itself on its startup screen (R-START-08).

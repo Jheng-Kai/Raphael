@@ -11,6 +11,7 @@ use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 use tokio::sync::Mutex;
 
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(120);
+const DOWNLOAD_STALL: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Serialize)]
 pub struct View {
@@ -128,7 +129,7 @@ async fn prepare_update(
         },
     };
     let mut pending = state.pending.lock().await;
-    let mut update = match candidate {
+    let update = match candidate {
         Ok(Some(update)) => update,
         _ if ready => return Ok(true),
         Ok(None) => {
@@ -156,11 +157,10 @@ async fn prepare_update(
     }
     drop(pending);
 
-    update.timeout = Some(UPDATE_TIMEOUT);
-    let bytes = match update.download(|_, _| {}, || {}).await {
+    let bytes = match download_while_moving(&update, DOWNLOAD_STALL).await {
         Ok(bytes) => bytes,
         Err(_) if ready => return Ok(true),
-        Err(error) => return Err(error_kind(&error).into()),
+        Err(error) => return Err(error.into()),
     };
     *state.pending.lock().await = Pending {
         view: View::for_update(&update, "ready"),
@@ -168,6 +168,25 @@ async fn prepare_update(
         bytes: Some(bytes),
     };
     Ok(true)
+}
+
+async fn download_while_moving(update: &Update, stall: Duration) -> Result<Vec<u8>, &'static str> {
+    let mut update = update.clone();
+    update.timeout = None;
+    let moved = Arc::new(tokio::sync::Notify::new());
+    let progress = Arc::clone(&moved);
+    let download = update.download(move |_, _| progress.notify_one(), || {});
+    tokio::pin!(download);
+    loop {
+        tokio::select! {
+            result = &mut download => return result.map_err(|error| error_kind(&error)),
+            moving = tokio::time::timeout(stall, moved.notified()) => {
+                if moving.is_err() {
+                    return Err("feed");
+                }
+            }
+        }
+    }
 }
 
 fn members_idle(value: &Value) -> bool {
@@ -661,6 +680,74 @@ mod tests {
         assert!(ready);
         assert_update(&state, "ready", "2.0.2", NEW_BYTES).await;
         feed.assert_requests(&["/latest.json", "/windows-x86_64"]);
+    }
+
+    fn trickle(body: &'static [u8], pause: Duration, stop_at: Option<usize>) -> SocketAddr {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(socket.try_clone().unwrap());
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap() != 0 && line != "\r\n" {
+                line.clear();
+            }
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            )
+            .unwrap();
+            for (index, piece) in body.chunks(4).enumerate() {
+                if stop_at == Some(index) {
+                    thread::sleep(FEED_TIMEOUT);
+                    return;
+                }
+                socket.write_all(piece).unwrap();
+                socket.flush().unwrap();
+                thread::sleep(pause);
+            }
+        });
+        address
+    }
+
+    #[tokio::test]
+    async fn a_download_runs_as_long_as_its_bytes_keep_coming_and_fails_once_they_stop() {
+        let artifacts = SignedArtifacts::new();
+        let feed = FakeFeed::serve("2.0.1", &artifacts.sign("2.0.1", READY_BYTES), |_| {
+            READY_BYTES
+        });
+        let mut update = artifacts
+            .updater(feed.address, "windows-x86_64")
+            .check()
+            .await
+            .unwrap()
+            .unwrap();
+        update.timeout = Some(Duration::from_millis(400));
+        let stall = Duration::from_secs(1);
+
+        update.download_url = format!(
+            "http://{}/slow",
+            trickle(READY_BYTES, Duration::from_millis(150), None)
+        )
+        .parse()
+        .unwrap();
+        let started = std::time::Instant::now();
+        assert_eq!(
+            download_while_moving(&update, stall).await.unwrap(),
+            READY_BYTES
+        );
+        assert!(started.elapsed() > Duration::from_secs(1));
+
+        update.download_url = format!(
+            "http://{}/stalled",
+            trickle(READY_BYTES, Duration::ZERO, Some(4))
+        )
+        .parse()
+        .unwrap();
+        let started = std::time::Instant::now();
+        assert_eq!(download_while_moving(&update, stall).await, Err("feed"));
+        assert!(started.elapsed() < FEED_TIMEOUT / 2);
     }
 
     #[tokio::test]

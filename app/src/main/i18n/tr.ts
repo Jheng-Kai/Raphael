@@ -1309,7 +1309,6 @@ export const tr = {
   "settings.078": "Sürüm",
   "settings.079": "Açık kaynak lisansı",
   "settings.080": "Bu projenin kullandığı lisans",
-  "settings.082": "<p class=\"foot\">Hayran yapımıdır; That Time I Got Reincarnated as a Slime yaratıcıları veya anime yapımcılarıyla bağlantısı yoktur. Animeden alınan ses modelleri ve varlıklar yalnızca kişisel kullanım içindir.</p>",
   "settings.084": "<span class=\"rec-hint\">Yeni tuşlara basın (iptal için Esc)</span>",
   "settings.085": "Raphael kodu MIT Lisansı altında yayımlanır.",
   "agent.search": "Görüşmede ara",

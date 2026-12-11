@@ -1309,7 +1309,6 @@ export const th = {
   "settings.078": "เวอร์ชัน",
   "settings.079": "ใบอนุญาตโอเพนซอร์ส",
   "settings.080": "ใบอนุญาตที่โครงการนี้ใช้",
-  "settings.082": "<p class=\"foot\">สร้างโดยแฟน ไม่เกี่ยวข้องกับผู้สร้างหรือผู้ผลิตอนิเมะ That Time I Got Reincarnated as a Slime โมเดลเสียงและทรัพยากรจากอนิเมะใช้ส่วนตัวเท่านั้น</p>",
   "settings.084": "<span class=\"rec-hint\">กดปุ่มใหม่ (Esc เพื่อยกเลิก)</span>",
   "settings.085": "โค้ด Raphael เผยแพร่ภายใต้ใบอนุญาต MIT",
   "agent.search": "ค้นหาการสนทนา",
