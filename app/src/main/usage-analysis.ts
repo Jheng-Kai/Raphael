@@ -9,7 +9,7 @@ import type { SpendByPart, UsageAnalytics, UsageBreakdown, UsageRange, UsageSeri
 import { raphaelName } from "./raphael";
 import { partLabel, tokenCount, tokenShort } from "./spend-parts";
 
-export type CostGroup = "purpose" | "model" | "provider" | "billing";
+export type CostGroup = "purpose" | "model" | "provider";
 export type MessageGroup = "model" | "source";
 export type Face = { id: number; name: string; avatar?: string | null; avatar_url?: string | null };
 
@@ -48,7 +48,6 @@ export function seriesLabel(kind: CostGroup | MessageGroup | "tool", series: Pic
   if (kind === "purpose") return PURPOSES[key] ? tr(PURPOSES[key]) : t("usage.other");
   if (kind === "model") return names.model(key) || t("usage.unknown");
   if (kind === "provider") return series.label || key;
-  if (kind === "billing") return key === "subscription" ? t("usage.billingPlan") : t("usage.billingApi");
   if (kind === "tool") return key.startsWith("connection:") ? series.label || key.slice("connection:".length) : TOOLS[key] ? tr(TOOLS[key]) : t("usage.other");
   return BRANDS[key] ?? (SOURCES[key] ? tr(SOURCES[key]) : t("usage.other"));
 }
@@ -191,7 +190,6 @@ export const COST_GROUPS = (): Choice[] => [
   { value: "purpose", label: t("usage.byPurpose") },
   { value: "model", label: t("usage.byModel") },
   { value: "provider", label: t("usage.byProvider") },
-  { value: "billing", label: t("usage.byBilling") },
 ];
 
 export function usageAnalysisHTML(v: UsageAnalysisView, names: UsageAnalysisNames): string {

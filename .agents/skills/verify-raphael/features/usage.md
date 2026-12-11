@@ -34,7 +34,7 @@ cannot be read), from the same readings, decided once in `usage-blocks.ts`.
 `usage.context` and `usage.by_tool` reads of R-SPEND-06, and still refuses `usage.runs`, `usage.export` and `usage.clear`:
 commands.rs `usage_is_a_named_read_of_the_main_window_only`) for 7 or 30
 days, and `usage.by_tool` for the same period. Five sections: 花費紀錄 (the period's total, a stacked bar a day with its scale and two lines, the dates of a few days,
-and a legend with each line's share; by purpose, model, provider or billing (依計費方式: API 金鑰 or 訂閱方案) in a dropdown;
+and a legend with each line's share; by purpose, model or provider in a dropdown;
 a subscription program's use stands under the program's own name among the providers, never under OpenRouter (R-SPEND-08);
 no 依成員, since no member is kept a day; under the total a quiet line `data-ua-split` with API 實付 and 訂閱等值 when a
 subscription used any, and one `data-ua-unpriced` counting the requests whose model has no price, R-SPEND-07),
