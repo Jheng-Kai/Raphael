@@ -29,11 +29,11 @@ test("a picture opened large zooms about the pointer with the wheel, a double pr
   expect(card.hasAttribute("data-zoomed")).toBe(true);
 
   pointer(img, "pointerdown", 200, 150);
-  expect(card.dataset.dragging).toBe("");
+  expect(card.dataset.panning).toBe("");
   pointer(img, "pointermove", 180, 140);
   pointer(img, "pointerup", 180, 140);
   near(view(img), [-40, -20, 1.2]);
-  expect(card.dataset.dragging).toBeUndefined();
+  expect(card.dataset.panning).toBeUndefined();
   pointer(img, "pointerdown", 0, 0); pointer(img, "pointermove", 900, 900); pointer(img, "pointerup", 900, 900);
   near(view(img), [0, 0, 1.2]);
 
@@ -43,7 +43,7 @@ test("a picture opened large zooms about the pointer with the wheel, a double pr
   img.dispatchEvent(at(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 100 }), 100, 50));
   expect(img.style.transform).toBe("");
   pointer(img, "pointerdown", 200, 150);
-  expect(card.dataset.dragging).toBeUndefined();
+  expect(card.dataset.panning).toBeUndefined();
 
   img.dispatchEvent(at(new MouseEvent("dblclick", { bubbles: true, cancelable: true }), 40, 30));
   near(view(img), [-60, -45, 2.5]);

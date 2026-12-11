@@ -87,7 +87,7 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): void {
     event.preventDefault();
     try { img.setPointerCapture(event.pointerId); } catch { }
     held = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    card.dataset.dragging = "";
+    card.dataset.panning = "";
   });
   img.addEventListener("pointermove", event => {
     if (!held || event.pointerId !== held.id) return;
@@ -98,7 +98,7 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): void {
   const drop = (event: PointerEvent): void => {
     if (!held || event.pointerId !== held.id) return;
     held = null;
-    delete card.dataset.dragging;
+    delete card.dataset.panning;
   };
   for (const name of ["pointerup", "pointercancel", "lostpointercapture"] as const) img.addEventListener(name, drop);
   card.addEventListener("keydown", event => {
