@@ -251,7 +251,6 @@ export const ptBR = {
   "composerFolder.recent": "Recentes", "composerFolder.open": "Abrir pasta…",
   "composerPlus.label": "Adicionar arquivos, aplicativos e mais",
   "composerPlus.files": "Adicionar arquivos ou fotos",
-  "composerPlus.folder": "Adicionar os arquivos de uma pasta",
   "composerPlus.slash": "Comandos com barra",
   "composerPlus.browseApps": "Explorar aplicativos",
   "composerPlus.manageApps": "Gerenciar aplicativos",

@@ -251,7 +251,6 @@ export const tr = {
   "composerFolder.recent": "Son kullanılanlar", "composerFolder.open": "Klasör aç…",
   "composerPlus.label": "Dosya, uygulama ve daha fazlasını ekle",
   "composerPlus.files": "Dosya veya fotoğraf ekle",
-  "composerPlus.folder": "Bir klasördeki dosyaları ekle",
   "composerPlus.slash": "Eğik çizgi komutları",
   "composerPlus.browseApps": "Uygulamalara göz at",
   "composerPlus.manageApps": "Uygulamaları yönet",

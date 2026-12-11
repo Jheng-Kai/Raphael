@@ -227,7 +227,6 @@ export const en = {
   "composerFolder.recent": "Recent", "composerFolder.open": "Open folder…",
   "composerPlus.label": "Add files, apps and more",
   "composerPlus.files": "Add files or photos",
-  "composerPlus.folder": "Add a folder's files",
   "composerPlus.slash": "Slash commands",
   "composerPlus.browseApps": "Browse apps",
   "composerPlus.manageApps": "Manage apps",

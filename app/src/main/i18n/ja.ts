@@ -227,7 +227,6 @@ export const ja = {
   "composerFolder.recent": "最近使ったフォルダー", "composerFolder.open": "フォルダーを開く…",
   "composerPlus.label": "ファイルやアプリなどを追加",
   "composerPlus.files": "ファイルまたは写真を追加",
-  "composerPlus.folder": "フォルダ内のファイルを追加",
   "composerPlus.slash": "スラッシュコマンド",
   "composerPlus.browseApps": "アプリを探す",
   "composerPlus.manageApps": "アプリを管理",

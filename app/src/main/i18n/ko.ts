@@ -251,7 +251,6 @@ export const ko = {
   "composerFolder.recent": "최근", "composerFolder.open": "폴더 열기…",
   "composerPlus.label": "파일, 앱 등 추가",
   "composerPlus.files": "파일 또는 사진 추가",
-  "composerPlus.folder": "폴더의 파일 추가",
   "composerPlus.slash": "슬래시 명령",
   "composerPlus.browseApps": "앱 둘러보기",
   "composerPlus.manageApps": "앱 관리",

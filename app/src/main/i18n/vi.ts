@@ -251,7 +251,6 @@ export const vi = {
   "composerFolder.recent": "Gần đây", "composerFolder.open": "Mở thư mục…",
   "composerPlus.label": "Thêm tệp, ứng dụng và hơn thế",
   "composerPlus.files": "Thêm tệp hoặc ảnh",
-  "composerPlus.folder": "Thêm các tệp trong thư mục",
   "composerPlus.slash": "Lệnh gạch chéo",
   "composerPlus.browseApps": "Duyệt ứng dụng",
   "composerPlus.manageApps": "Quản lý ứng dụng",

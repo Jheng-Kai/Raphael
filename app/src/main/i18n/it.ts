@@ -251,7 +251,6 @@ export const it = {
   "composerFolder.recent": "Recenti", "composerFolder.open": "Apri cartella…",
   "composerPlus.label": "Aggiungi file, app e altro",
   "composerPlus.files": "Aggiungi file o foto",
-  "composerPlus.folder": "Aggiungi i file di una cartella",
   "composerPlus.slash": "Comandi con barra",
   "composerPlus.browseApps": "Sfoglia le app",
   "composerPlus.manageApps": "Gestisci le app",

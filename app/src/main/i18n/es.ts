@@ -251,7 +251,6 @@ export const es = {
   "composerFolder.recent": "Recientes", "composerFolder.open": "Abrir carpeta…",
   "composerPlus.label": "Añadir archivos, aplicaciones y más",
   "composerPlus.files": "Añadir archivos o fotos",
-  "composerPlus.folder": "Añadir los archivos de una carpeta",
   "composerPlus.slash": "Comandos con barra",
   "composerPlus.browseApps": "Explorar aplicaciones",
   "composerPlus.manageApps": "Administrar aplicaciones",

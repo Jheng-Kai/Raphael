@@ -251,7 +251,6 @@ export const ru = {
   "composerFolder.recent": "Недавние", "composerFolder.open": "Открыть папку…",
   "composerPlus.label": "Добавить файлы, приложения и другое",
   "composerPlus.files": "Добавить файлы или фото",
-  "composerPlus.folder": "Добавить файлы из папки",
   "composerPlus.slash": "Слэш-команды",
   "composerPlus.browseApps": "Обзор приложений",
   "composerPlus.manageApps": "Управление приложениями",

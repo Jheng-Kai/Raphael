@@ -251,7 +251,6 @@ export const id = {
   "composerFolder.recent": "Terbaru", "composerFolder.open": "Buka folder…",
   "composerPlus.label": "Tambah berkas, aplikasi, dan lainnya",
   "composerPlus.files": "Tambah berkas atau foto",
-  "composerPlus.folder": "Tambah berkas dari folder",
   "composerPlus.slash": "Perintah garis miring",
   "composerPlus.browseApps": "Jelajahi aplikasi",
   "composerPlus.manageApps": "Kelola aplikasi",

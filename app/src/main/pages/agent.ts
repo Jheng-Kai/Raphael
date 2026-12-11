@@ -20,7 +20,7 @@ import { mountCardFloat } from "../card-float";
 import { openRoutineView } from "../routine-view";
 import { createAttachmentMedia } from "../attachment-media";
 import { adoptPicture } from "../media-cache";
-import { ATTACH_MAX, FILE_MAX_BYTES, TOTAL_MAX_BYTES, attachmentLimit, folderFiles, readComposerFile, attachRefusal, base64Of, bindFilePaste, draftFileHTML, fileMime, fileKind, mountStageDrop } from "../attachments";
+import { ATTACH_MAX, FILE_MAX_BYTES, TOTAL_MAX_BYTES, attachmentLimit, readComposerFile, attachRefusal, base64Of, bindFilePaste, draftFileHTML, fileMime, fileKind, mountStageDrop } from "../attachments";
 import { closeMediaLightbox, openMediaLightbox } from "../media-lightbox";
 import { keepReadingPlace } from "../reading-place";
 import { wholeLinks } from "../composer-links";
@@ -562,11 +562,9 @@ export function createAgent(app: AppContext, places?: {
   const sendButton = composer.querySelector<HTMLButtonElement>(".cmp-send")!;
   const fileChip = composer.querySelector<HTMLElement>(".cmp-file")!;
   const picker = composer.querySelector<HTMLInputElement>(".cmp-picker")!;
-  const folderPicker = composer.querySelector<HTMLInputElement>(".cmp-folder-picker")!;
   mountComposerPlus(attachButton, {
     input, member: () => members.member(), update: (id, patch) => members.update(id, patch),
     pickFiles: () => { picker.value = ""; picker.click(); },
-    pickFolder: () => { folderPicker.value = ""; folderPicker.click(); },
     browseApps: () => app.go("settings", "connections"),
     manage: tab => { app.go("agent", `member-settings:${memberId()}`); members.settings.showNavView(tab); },
     skillsChanged: () => slashMenu.invalidate(),
@@ -2847,10 +2845,6 @@ export function createAgent(app: AppContext, places?: {
   bindComposerHistory(input, () => api.agentSent({ member_id: memberId() }));
   picker.addEventListener("change", () => {
     const chosen = Array.from(picker.files ?? []);
-    if (chosen.length > 0) void attachAll(chosen);
-  });
-  folderPicker.addEventListener("change", () => {
-    const chosen = folderFiles(Array.from(folderPicker.files ?? []));
     if (chosen.length > 0) void attachAll(chosen);
   });
   bindFilePaste(input, pasted => { void attachAll(pasted); }, fit, () => files.map(file => file.name));

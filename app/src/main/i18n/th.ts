@@ -251,7 +251,6 @@ export const th = {
   "composerFolder.recent": "ล่าสุด", "composerFolder.open": "เปิดโฟลเดอร์…",
   "composerPlus.label": "เพิ่มไฟล์ แอป และอื่น ๆ",
   "composerPlus.files": "เพิ่มไฟล์หรือรูปภาพ",
-  "composerPlus.folder": "เพิ่มไฟล์ในโฟลเดอร์",
   "composerPlus.slash": "คำสั่งสแลช",
   "composerPlus.browseApps": "เรียกดูแอป",
   "composerPlus.manageApps": "จัดการแอป",

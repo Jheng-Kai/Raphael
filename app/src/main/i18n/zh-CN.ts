@@ -251,7 +251,6 @@ export const zhCN = {
   "composerFolder.recent": "最近", "composerFolder.open": "打开文件夹…",
   "composerPlus.label": "添加文件、应用程序等",
   "composerPlus.files": "添加文件或图片",
-  "composerPlus.folder": "添加文件夹内的文件",
   "composerPlus.slash": "斜杠命令",
   "composerPlus.browseApps": "浏览应用程序",
   "composerPlus.manageApps": "管理应用程序",

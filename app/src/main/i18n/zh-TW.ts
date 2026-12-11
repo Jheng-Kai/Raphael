@@ -225,7 +225,6 @@ export const zhTW = {
   "composerFolder.recent": "最近", "composerFolder.open": "開啟資料夾…",
   "composerPlus.label": "加入檔案、應用程式與更多",
   "composerPlus.files": "加入檔案或圖片",
-  "composerPlus.folder": "加入資料夾內的檔案",
   "composerPlus.slash": "斜線指令",
   "composerPlus.browseApps": "瀏覽應用程式",
   "composerPlus.manageApps": "管理應用程式",
