@@ -654,10 +654,12 @@ mod tests {
     fn loading_settings_from_before_automatic_updates_preserves_owner_choices() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("device.json");
-        let mut original = DeviceSettings::default();
-        original.autostart = false;
-        original.ui_language = "ja".into();
-        original.onboarded = true;
+        let original = DeviceSettings {
+            autostart: false,
+            ui_language: "ja".into(),
+            onboarded: true,
+            ..Default::default()
+        };
         let mut old = serde_json::to_value(&original).unwrap();
         old["auto_update"] = json!(false);
         fs::write(&path, old.to_string()).unwrap();
