@@ -12,6 +12,7 @@ use tokio::sync::Mutex;
 
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(120);
 const DOWNLOAD_STALL: Duration = Duration::from_secs(60);
+const CHECK_EVERY: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Serialize)]
 pub struct View {
@@ -70,13 +71,6 @@ fn error_kind(error: &tauri_plugin_updater::Error) -> &'static str {
     }
 }
 
-async fn auto(app: &AppHandle) -> bool {
-    match app.try_state::<DeviceStore>() {
-        Some(store) => store.get().await.auto_update,
-        None => false,
-    }
-}
-
 fn build_updater(app: &AppHandle) -> Result<Updater, &'static str> {
     let key = option_env!("RAPHAEL_UPDATER_PUBLIC_KEY")
         .filter(|key| !key.trim().is_empty())
@@ -89,7 +83,7 @@ fn build_updater(app: &AppHandle) -> Result<Updater, &'static str> {
 }
 
 enum Prepare {
-    Check { download: bool },
+    Check,
     Install,
 }
 
@@ -138,22 +132,17 @@ async fn prepare_update(
         }
         Err(error) => return Err(error.into()),
     };
-    let download = !matches!(action, Prepare::Check { download: false });
     if ready {
-        if !download
-            || !pending
-                .update
-                .as_ref()
-                .is_some_and(|current| newer_version(&update.version, &current.version))
+        if !pending
+            .update
+            .as_ref()
+            .is_some_and(|current| newer_version(&update.version, &current.version))
         {
             return Ok(true);
         }
     } else {
-        pending.view = View::for_update(&update, if download { "downloading" } else { "found" });
+        pending.view = View::for_update(&update, "downloading");
         pending.update = Some(update.clone());
-        if !download {
-            return Ok(false);
-        }
     }
     drop(pending);
 
@@ -327,8 +316,9 @@ async fn operate(app: &AppHandle, action: &str) -> View {
     let result = async {
         match action {
             "check" => {
-                let download = auto(app).await;
-                prepare_update(&state, Prepare::Check { download }, || build_updater(app)).await?;
+                if prepare_update(&state, Prepare::Check, || build_updater(app)).await? {
+                    consider_install(app, &state, true).await?;
+                }
             }
             "install" => {
                 if prepare_update(&state, Prepare::Install, || build_updater(app)).await? {
@@ -370,13 +360,7 @@ pub fn start(app: &AppHandle) {
         let mut last_check = None;
         loop {
             tokio::time::sleep(Duration::from_secs(60)).await;
-            if !auto(&background).await {
-                last_check = None;
-                continue;
-            }
-            if last_check
-                .is_none_or(|time: std::time::Instant| time.elapsed() >= Duration::from_secs(3600))
-            {
+            if last_check.is_none_or(|time: std::time::Instant| time.elapsed() >= CHECK_EVERY) {
                 operate(&background, "check").await;
                 last_check = Some(std::time::Instant::now());
             }
@@ -616,7 +600,7 @@ mod tests {
         }
     }
 
-    const AUTOMATIC_CHECK: Prepare = Prepare::Check { download: true };
+    const AUTOMATIC_CHECK: Prepare = Prepare::Check;
 
     async fn prepare_from(
         state: &Updates,
@@ -839,7 +823,7 @@ mod tests {
     }
 
     #[test]
-    fn download_and_idle_members_are_not_consent() {
+    fn a_ready_download_alone_is_not_an_install_request() {
         assert_eq!(
             install_decision(false, false, true, true),
             InstallDecision::None

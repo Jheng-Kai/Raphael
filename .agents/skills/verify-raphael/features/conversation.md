@@ -430,7 +430,7 @@ exactly one `open_external_url` with that address was made while nothing around 
 native shell opening the browser.
 
 ```powershell
-npm run look -- urls-calendar-detail urls-card urls-member-routine automations-detail-own automations-detail-member automations-edit-own card-permission-waiting card-question-waiting card-message-waiting card-connect-failed card-sheet details-routine-view routine-view-failed room-status-board template-review-pages update-found link-chips --theme both --width 1120,720,1920x1080
+npm run look -- urls-calendar-detail urls-card urls-member-routine automations-detail-own automations-detail-member automations-edit-own card-permission-waiting card-question-waiting card-message-waiting card-connect-failed card-sheet details-routine-view routine-view-failed room-status-board template-review-pages link-chips --theme both --width 1120,720,1920x1080
 ```
 
 ## A model's link to a file it delivered is that file's chip (R-MSG-LINK-01)

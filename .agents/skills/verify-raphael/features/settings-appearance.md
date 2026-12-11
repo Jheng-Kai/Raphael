@@ -125,10 +125,13 @@ Screen readers also hear the version. The collapsed sidebar shows the blue downl
 A newer database starts the update by itself on its startup screen (R-START-08).
 
 ```powershell
-npm run look -- about-no-updater-key update-found update-ready sidebar-update update-auto settings-owner about --theme both --width 1120,720,1920x1080
+npm run look -- sidebar-update settings-owner about --theme both --width 1120,720,1920x1080
 ```
 
-With a compiled public key, About checks https://github.com/Jheng-Kai/Raphael/releases/latest/download/latest.json on opening.
+Raphael updates itself with no setting and no confirmation. A minute after it starts and every five minutes after that the shell checks
+https://github.com/Jheng-Kai/Raphael/releases/latest/download/latest.json, downloads a newer signed version and installs it as soon as
+every member is idle, opening again. A desktop app gets no push from the release feed, so the five-minute check is how a release reaches it.
+About names the version once, at its top, with no update section, switch or releases-page action.
 The release-assets test rejects the former owner in updater configurations and publication.
 Release verification also covers both owner updater keys, neither key and either key alone.
 With both keys the Windows builder signs the installer and the Apple silicon builder verifies the signed .app.tar.gz
@@ -138,35 +141,20 @@ the verified installer, notices, BUILD-INFO and checksums, with no .sig or feed.
 mode uses a small config override and records its reason in BUILD-INFO. Publication reads the
 checked version job output in both modes. Signed mode refuses missing or malformed signatures
 and a mismatched trusted-comment version. These offline contracts do not prove a CI build or
-GitHub publication. Without a compiled public key, the existing native not_configured result
-maps to a quiet About row with the current app version, localized release-page guidance and
-one shared button. It opens https://github.com/Jheng-Kai/Raphael/releases through the existing
-open_external_url boundary. No unavailable check/install/automatic controls or error notice
-appear. The native check returns before contacting the feed; the release-page action makes
-no update request. about-no-updater-key checks the real settings entry, native opener boundary and
-absence of another update check.
-A newer version shows escaped notes and an install action. Background checking is on by default and
-checks and downloads hourly, even when a download is ready. The ready version and its notes stay visible
-until a newer signed download passes verification and replaces it. A press with a ready download checks
-for a newer version first and uses the ready download if checking or downloading fails. The selected
-download is verified again before installation. An owner's press authorizes installation with an idle
-roster. Active or waiting members defer the request until idle, keeping the selected download, and a
-second press cancels. An unknown roster defers installation. A core that refused a newer database
+GitHub publication. Without a compiled public key the native check returns before contacting the feed, and only the
+newer-data startup screen offers the releases page.
+Checks go on even when a download is ready; a newer signed download replaces it only after it passes verification.
+A check or press with a ready download looks for a newer version first and uses the ready download if checking or
+downloading fails. The selected download is verified again before installation. Active or waiting members defer
+the installation until idle, keeping the selected download; the sidebar row's cancel keeps the current version
+until the next check. An unknown roster defers installation. A core that refused a newer database
 starts no members, so that startup screen installs at once, with a hopping slime and one line, and reports
 a current version, an unavailable updater or a failed check in one line with one action. On a Mac the updater replaces the app bundle and
 the shell requests a restart. The signed artifact must include the manifest's version. One startup receipt
 reports the installed version when the main page is visible; hidden startup retains the receipt.
 
-Selected look for the release-page fallback: about, about-no-updater-key, update-found,
-update-ready and update-auto; zh-TW, both themes, 1120,720,1920x1080. Inspect every contact
-sheet and the fallback at light 720 and dark 1120. Compare its button and row with About
-Help/License at the same theme and width. This fixture does not prove the default OS browser
-or installed-app behavior. No Rust changed for this mapping.
-
-Selected look for the original updater work: update-found, update-ready, update-auto,
-profile, chat, attachment-limits and attachment-too-large;
-zh-TW, both themes, 1120,720,1920x1080. Compare About's update actions and switch with
-General's existing controls.
+Selected look for the updater: sidebar-update, start-newer-data, about, profile, chat, attachment-limits and
+attachment-too-large; zh-TW, both themes, 1120,720,1920x1080.
 Judge must use this same run and external references. Fake fixtures do not prove real
 GitHub releases, native asset ranges, upgrade restart or one-shot persistence.
 

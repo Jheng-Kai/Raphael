@@ -700,7 +700,6 @@ export interface DeviceSettings {
   appearance: "system" | "light" | "dark";
   ui_language: UiLocale;
   autostart: boolean;
-  auto_update?: boolean;
   auto_learn?: boolean;
   detailed_analysis?: boolean;
   onboarded: boolean;

@@ -101,7 +101,6 @@ pub struct DeviceSettings {
     pub appearance: Appearance,
     pub ui_language: String,
     pub autostart: bool,
-    pub auto_update: bool,
     pub auto_learn: bool,
     pub detailed_analysis: bool,
     pub update_receipt: String,
@@ -126,7 +125,6 @@ impl Default for DeviceSettings {
             appearance: Appearance::default(),
             ui_language: "zh-TW".to_owned(),
             autostart: true,
-            auto_update: true,
             auto_learn: false,
             detailed_analysis: false,
             update_receipt: String::new(),
@@ -184,7 +182,6 @@ impl DeviceSettings {
                 "appearance" => next.appearance = parse_value(name, value)?,
                 "ui_language" => next.ui_language = parse_value(name, value)?,
                 "autostart" => next.autostart = parse_value(name, value)?,
-                "auto_update" => next.auto_update = parse_value(name, value)?,
                 "auto_learn" => next.auto_learn = parse_value(name, value)?,
                 "detailed_analysis" => next.detailed_analysis = parse_value(name, value)?,
                 "onboarded" => next.onboarded = parse_value(name, value)?,
@@ -641,16 +638,14 @@ mod tests {
     }
 
     #[test]
-    fn automatic_updates_are_on_by_default_and_receipts_cannot_be_forged_by_a_page() {
+    fn receipts_cannot_be_forged_by_a_page_and_updates_have_no_setting_to_turn_off() {
         let mut settings = DeviceSettings::default();
-        assert!(settings.auto_update);
         assert!(settings.update_receipt.is_empty());
-        settings
-            .apply_patch(&json!({"auto_update": false}))
-            .unwrap();
-        assert!(!settings.auto_update);
-        settings.apply_patch(&json!({"auto_update": true})).unwrap();
-        assert!(settings.auto_update);
+        assert!(
+            settings
+                .apply_patch(&json!({"auto_update": false}))
+                .is_err()
+        );
         assert!(
             settings
                 .apply_patch(&json!({"update_receipt": "9.9.9"}))
@@ -779,7 +774,6 @@ mod tests {
                 "appearance": "light",
                 "ui_language": "zh-TW",
                 "autostart": true,
-                "auto_update": true,
                 "auto_learn": false,
                 "detailed_analysis": false,
                 "update_receipt": "",
@@ -1140,7 +1134,6 @@ mod tests {
             ("emblem_size", json!("large")),
             ("emblem_size", json!(-1)),
             ("autostart", json!("yes")),
-            ("auto_update", json!("yes")),
             ("auto_learn", json!("yes")),
             ("detailed_analysis", json!(1)),
             ("update_receipt", json!(7)),
@@ -1168,7 +1161,6 @@ mod tests {
                 "appearance": "dark",
                 "ui_language": "ja",
                 "autostart": false,
-                "auto_update": true,
                 "auto_learn": true,
                 "detailed_analysis": true,
                 "update_receipt": "2.0.0",

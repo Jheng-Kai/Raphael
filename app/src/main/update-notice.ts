@@ -5,7 +5,7 @@ import { updateErrorText, UPDATE_STATUS_MS } from "./updates";
 
 export function updateNoticeHTML(view: api.UpdateView | null, busy = false): string {
   if (!view?.version || view.state === "installing") return "";
-  if (!busy && !["found", "ready", "waiting", "error"].includes(view.state)) return "";
+  if (!busy && !["ready", "waiting", "error"].includes(view.state)) return "";
 
   const waiting = view.state === "waiting";
   const failed = view.state === "error" && !busy;

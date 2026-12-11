@@ -17,9 +17,9 @@ const icon = (name: "download" | "x"): string => {
 };
 afterEach(() => { setLocale("zh-TW"); document.body.innerHTML = ""; api.updateControl.mockReset(); });
 
-test("a found or ready update shows only the restart action and names the version to screen readers", () => {
+test("a ready update shows only the restart action and names the version to screen readers", () => {
   setLocale("zh-TW");
-  for (const state of ["found", "ready"] as const) {
+  for (const state of ["ready"] as const) {
     document.body.innerHTML = updateNoticeHTML({ state, version: "1.1.0", notes: "", error: "", installed: "" });
     const button = document.querySelector<HTMLButtonElement>("[data-update-now]")!;
     expect(button.innerHTML).toBe(`${icon("download")}<span class="nav-t">重新啟動以更新</span>`);
