@@ -276,7 +276,7 @@ beforeEach(() => {
   closeSettings.mockImplementation(() => { page.hide(); page.el.hidden = true; });
   go.mockImplementation((id, pane) => { if (id === "settings") { page.el.hidden = false; void page.show(pane); } });
   api.integrationsCatalog.mockRejectedValue(new Error("offline"));
-  api.core.mockImplementation(async method => method === "memory.get" ? {text:"",revision:0} : method === "safety.rules.list" ? {rules:[]} : {});
+  api.core.mockImplementation(async method => method === "memory.get" ? {text:"",revision:0} : method === "safety.rules.list" ? {rules:[]} : method === "vault.list" ? {entries:[]} : {});
   api.settingsGet.mockResolvedValue({ settings: { stt_engine: "cloud" } });
   api.secretsStatus.mockResolvedValue({ has_key: true });
   api.statusGet.mockResolvedValue({ openrouter: null, spend: null });
