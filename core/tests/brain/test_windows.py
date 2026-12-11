@@ -39,10 +39,10 @@ def test_a_cli_model_reads_the_live_catalog_by_its_own_model_name_without_the_ef
     assert effective_window("cli:cursor:mystery-high") == DEFAULT_WINDOW
 
 
-def test_gemini_4_neon_in_antigravity_has_the_512k_window_antigravity_gives_it_and_the_api_keeps_its_own():
+def test_gemini_4_neon_in_antigravity_reads_the_1m_window_its_context_command_shows_as_the_api_does():
     use_catalog(lambda: [listed("google/gemini-4-neon", 1_048_576), listed("vendor/gemini-4-neon-pro", 2_000_000)])
-    assert {effective_window(f"cli:gemini:gemini-4-neon-{effort}") for effort in ("low", "medium", "high", "xhigh")} == {524_288}
-    assert effective_window("cli:gemini:gemini-4-neon?effort=low") == 524_288
+    assert {effective_window(f"cli:gemini:gemini-4-neon-{effort}") for effort in ("low", "medium", "high", "xhigh")} == {1_048_576}
+    assert effective_window("cli:gemini:gemini-4-neon?effort=low") == 1_048_576
     assert effective_window("google/gemini-4-neon") == effective_window("cli:cursor:gemini-4-neon-high") == 1_048_576
     assert effective_window("cli:gemini:gemini-4-neon-pro") == 2_000_000
     remember("cli:gemini:gemini-4-neon-high", 300_000)

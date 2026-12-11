@@ -678,7 +678,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 123
+LATEST = 124
 
 
 def test_v122_forgets_every_saved_cli_window_and_keeps_the_rest_of_each_saved_context(monkeypatch, tmp_path):
@@ -699,7 +699,7 @@ def test_v122_forgets_every_saved_cli_window_and_keeps_the_rest_of_each_saved_co
     upgraded.close()
 
 
-def test_v123_every_neon_request_through_antigravity_reads_its_512k_window_and_no_other_request_changes(monkeypatch, tmp_path):
+def test_v123_every_neon_request_through_antigravity_reads_the_1m_window_and_no_other_request_changes(monkeypatch, tmp_path):
     path = tmp_path / "api-window.db"
     with monkeypatch.context() as old:
         old.setattr(db, "LATEST_VERSION", 122)
@@ -711,8 +711,26 @@ def test_v123_every_neon_request_through_antigravity_reads_its_512k_window_and_n
     conn.close()
     upgraded = db.connect(path)
     assert dict(upgraded.execute("SELECT model, context_window FROM spend").fetchall()) == {
-        "cli:gemini:gemini-4-neon-xhigh": 524_288, "cli:gemini:gemini-4-neon-medium": 524_288, "cli:gemini:gemini-4-neon-high": 524_288,
+        "cli:gemini:gemini-4-neon-xhigh": 1_048_576, "cli:gemini:gemini-4-neon-medium": 1_048_576, "cli:gemini:gemini-4-neon-high": 1_048_576,
         "api:google:gemini-4-neon": 1_048_576, "cli:gemini:gemini-4-carbon-high": 1_048_576, "cli:claude:opus": 1_000_000}
+    assert upgraded.execute("PRAGMA user_version").fetchone()[0] == LATEST
+    upgraded.close()
+
+
+def test_v124_brings_neon_requests_an_earlier_123_set_to_512k_back_to_1m_and_no_other_request_changes(monkeypatch, tmp_path):
+    path = tmp_path / "earlier-123.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 123)
+        conn = db.connect(path)
+    conn.executemany("INSERT INTO spend (created_at_ms, purpose, model, cost_usd, prompt_tokens, completion_tokens, context_window) VALUES (1, 'agent', ?, 0, 10, 1, ?)", [
+        ("cli:gemini:gemini-4-neon-xhigh", 524_288), ("cli:gemini:gemini-4-neon-high", 524_288),
+        ("api:google:gemini-4-neon", 1_048_576), ("cli:gemini:gemini-4-carbon-medium", 1_048_576), ("cli:codex:gpt-6-sol", 1_050_000)])
+    conn.commit()
+    conn.close()
+    upgraded = db.connect(path)
+    assert dict(upgraded.execute("SELECT model, context_window FROM spend").fetchall()) == {
+        "cli:gemini:gemini-4-neon-xhigh": 1_048_576, "cli:gemini:gemini-4-neon-high": 1_048_576,
+        "api:google:gemini-4-neon": 1_048_576, "cli:gemini:gemini-4-carbon-medium": 1_048_576, "cli:codex:gpt-6-sol": 1_050_000}
     assert upgraded.execute("PRAGMA user_version").fetchone()[0] == LATEST
     upgraded.close()
 
@@ -1108,7 +1126,7 @@ SCHEMA_V120 = {**SCHEMA_V119, "permission_cards": [*SCHEMA_V119["permission_card
 
 SCHEMA_V121 = {**SCHEMA_V120, "vault_entries": [*SCHEMA_V120["vault_entries"], "enabled INTEGER NOT NULL DEFAULT 1"]}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123)
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124)
 
 
 def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):

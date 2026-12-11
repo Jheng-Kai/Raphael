@@ -2602,12 +2602,14 @@ def _forget_saved_cli_windows(conn):
 _MIGRATIONS[122] = _forget_saved_cli_windows
 
 
-def _neon_requests_take_antigravity_window(conn):
-    conn.executescript("BEGIN;\nUPDATE spend SET context_window=524288 WHERE model LIKE 'cli:gemini:gemini-4-neon-%';\n"
-                       "PRAGMA user_version = 123;\nCOMMIT;\n")
+_MIGRATIONS[123] = """
+BEGIN;
+UPDATE spend SET context_window=1048576 WHERE model LIKE 'cli:gemini:gemini-4-neon-%';
+PRAGMA user_version = 123;
+COMMIT;
+"""
 
-
-_MIGRATIONS[123] = _neon_requests_take_antigravity_window
+_MIGRATIONS[124] = _MIGRATIONS[123].replace("user_version = 123", "user_version = 124")
 
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
