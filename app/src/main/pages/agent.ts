@@ -103,7 +103,7 @@ import {
 } from "../timeline";
 import type { PageArgument, AgentQuestion, AgentTurn, AppContext, CliBrainId, GroupDraft, MemberDraft, MessageQuote, OwnerQuestion, Page, TurnAttachment, WireAttachment } from "../types";
 import { closeAndPress } from "../dismissals";
-import { btn, closeMenu, copyButton, copyRich, copyText, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
+import { btn, closeMenu, copyButton, copyRich, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
 import { askInChat } from "../chat-ask";
 import { createRoomPane, currentRoomId, openGroupChat, roomExists } from "../group-chats";
 import { bindActionMode, bindComposerPrediction, bindComposerRow, bindPageComposer, composerHTML, drawTaskSlot } from "../chat-composer";
@@ -2116,7 +2116,7 @@ export function createAgent(app: AppContext, places?: {
       else if (pick === "reply") replyMessage(control);
       else if (pick === "edit") void editMessage(control);
       else if (pick === "cancel") void cancelMessage(control);
-      else if (pick === "copy" && selected) void copyText(selected).catch(error => toaster.info(describeError(error)));
+      else if (pick === "copy" && selected) void copyButton(whole, selected);
       else if (pick === "copy" && piece) piece.click();
       else void copyMessage(whole, true);
     }, reactions && source ? { html: menuReactionsHTML(reactions), onPick: lead => {
