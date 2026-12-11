@@ -4,6 +4,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import wraps
 
+from ..protocol import BUSY, RpcError
+
 
 TOOL_STATES = (
     ("computer", ("computer__", "mcp:computer-", "mcp__computer__"), ("computer",)),
@@ -34,6 +36,8 @@ class Activity:
     def __init__(self, notify=None):
         self.notify = notify
         self.running = {}
+        self.turns_allowed = asyncio.Event()
+        self.turns_allowed.set()
         self.last_finish = {}
         self.published = {}
         self.task_states = {}
@@ -99,6 +103,8 @@ class Activity:
 
     @contextmanager
     def turn(self, member_id):
+        if not self.turns_allowed.is_set():
+            raise RpcError(BUSY, "Raphael is restarting to install an update")
         run = Running(self, member_id)
         self.last_finish.pop(member_id, None)
         self.running.setdefault(member_id, set()).add(run)
@@ -204,10 +210,13 @@ def tool_step(name, *, scope=None):
     return decorate
 
 
-def member_turn(member, *, status=None, waiting=None):
+def member_turn(member, *, status=None, waiting=None, background=False):
     def decorate(function):
         @wraps(function)
         async def observed(self, *args, **kwargs):
+            if background:
+                while not self.activity.turns_allowed.is_set():
+                    await self.activity.turns_allowed.wait()
             with self.activity.turn(member(self, *args, **kwargs)) as run:
                 result = await function(self, *args, **kwargs)
                 if status:

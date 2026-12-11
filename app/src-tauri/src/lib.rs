@@ -362,7 +362,6 @@ pub fn run() {
                 computer::spawn(app.handle());
             }
 
-            let update_receipt = device.update_receipt.clone();
             commands::start(app.handle(), device);
             updates::start(app.handle());
 
@@ -373,7 +372,7 @@ pub fn run() {
             if native_journey() && !startup_journey() {
                 show_main_window(app.handle());
             } else {
-                first_run::start(app.handle(), &update_receipt);
+                first_run::start(app.handle());
             }
 
             Ok(())

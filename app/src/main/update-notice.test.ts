@@ -32,7 +32,6 @@ test("a ready update shows only the restart action and names the version to scre
 test("the restart action reads in every language, and there is no row when there is no version", () => {
   expect(updateNoticeHTML(null)).toBe("");
   expect(updateNoticeHTML({ state: "idle", version: "", notes: "", error: "", installed: "" })).toBe("");
-  expect(updateNoticeHTML({ state: "installing", version: "1.3.0", notes: "", error: "", installed: "" })).toBe("");
   for (const locale of ["en", "ja", "de", "zh-CN"] as const) {
     setLocale(locale);
     document.body.innerHTML = updateNoticeHTML({ state: "ready", version: "1.3.0", notes: "", error: "", installed: "" });
@@ -105,7 +104,8 @@ test("the row reads the updater, and a press installs now", async () => {
     expect(button.getAttribute("aria-label")).toContain("1.3.0");
     await flush();
     expect(api.updateControl).toHaveBeenLastCalledWith("install");
-    expect(slot.hidden).toBe(true);
+    expect(slot.hidden).toBe(false);
+    expect(slot.querySelector<HTMLButtonElement>("[data-update-updating]")?.disabled).toBe(true);
   } finally { stop(); }
 });
 
@@ -125,4 +125,33 @@ test("the mounted row stays hidden through a background download and appears whe
     expect(slot.textContent).toBe(t("update.restart"));
     expect(api.updateControl.mock.calls).toEqual([["status"], ["status"]]);
   } finally { stop(); }
+});
+
+test("an automatic installation shows its progress and cannot be requested again", async () => {
+  api.updateControl.mockResolvedValue({ state: "installing", version: "1.3.0", notes: "", error: "" });
+  const slot = document.body.appendChild(document.createElement("div"));
+  const stop = mountUpdateNotice(slot);
+  try {
+    await flush();
+    const button = slot.querySelector<HTMLButtonElement>("[data-update-updating]");
+    expect(button?.disabled).toBe(true);
+    expect(button?.textContent).toBe(t("update.updating"));
+    button!.click();
+    expect(api.updateControl.mock.calls).toEqual([["status"]]);
+  } finally { stop(); }
+});
+
+test("a status reply slower than two polls still reaches the sidebar", async () => {
+  vi.useFakeTimers();
+  let finish!: (view: { state: string; version: string; notes: string; error: string }) => void;
+  api.updateControl.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const slot = document.body.appendChild(document.createElement("div"));
+  const stop = mountUpdateNotice(slot);
+  try {
+    await vi.advanceTimersByTimeAsync(4500);
+    expect(api.updateControl.mock.calls).toEqual([["status"]]);
+    finish({ state: "ready", version: "1.3.0", notes: "", error: "" });
+    await flush();
+    expect(slot.textContent).toBe(t("update.restart"));
+  } finally { stop(); vi.useRealTimers(); }
 });

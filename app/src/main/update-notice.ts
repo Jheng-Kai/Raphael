@@ -4,7 +4,8 @@ import { esc, ico, patchHTML } from "./ui";
 import { updateErrorText, UPDATE_STATUS_MS } from "./updates";
 
 export function updateNoticeHTML(view: api.UpdateView | null, busy = false): string {
-  if (!view?.version || view.state === "installing") return "";
+  if (!view?.version) return "";
+  busy ||= view.state === "installing";
   if (!busy && !["ready", "waiting", "error"].includes(view.state)) return "";
 
   const waiting = view.state === "waiting";
@@ -27,18 +28,21 @@ export function mountUpdateNotice(slot: HTMLElement): () => void {
     patchHTML(slot, html);
   };
   let revision = 0;
+  let reading = false;
   const read = async (): Promise<void> => {
-    if (busy) return;
-    const mine = ++revision;
+    if (busy || reading) return;
+    reading = true;
+    const mine = revision;
     try {
       const next = await api.updateControl("status");
       if (mine !== revision) return;
       view = next;
       draw();
-    } catch { }
+    } catch { } finally { reading = false; }
   };
   slot.addEventListener("click", (event) => {
-    if (busy || !(event.target as Element).closest("[data-update-now]")) return;
+    const button = (event.target as Element).closest<HTMLButtonElement>("[data-update-now]");
+    if (busy || !button || button.disabled) return;
     const action = view?.state === "waiting" ? "cancel" : "install";
     revision++;
     busy = true; draw();

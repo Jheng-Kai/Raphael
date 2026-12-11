@@ -357,6 +357,7 @@ struct Shared {
     job: Job,
     child: Mutex<Option<Child>>,
     stopping: AtomicBool,
+    restart: tokio::sync::Mutex<()>,
     exit_hooks: Mutex<Vec<ExitHook>>,
 }
 
@@ -677,6 +678,7 @@ fn supervise(
             }
             unready_restarts += 1;
             thread::sleep(shared.policy.delay);
+            let _restart = shared.restart.blocking_lock();
             if shared.is_stopping() {
                 return;
             }
@@ -712,6 +714,7 @@ impl CoreProcess {
             job: Job::new()?,
             child: Mutex::new(None),
             stopping: AtomicBool::new(false),
+            restart: tokio::sync::Mutex::new(()),
             exit_hooks: Mutex::new(Vec::new()),
         });
         let (exits_tx, exits_rx) = mpsc::channel();
@@ -781,6 +784,14 @@ impl CoreProcess {
 
     pub fn on_exit(&self, hook: impl Fn() + Send + Sync + 'static) {
         lock(&self.shared.exit_hooks).push(Box::new(hook));
+    }
+
+    pub(crate) async fn hold_restart(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.shared.restart.lock().await
+    }
+
+    pub(crate) fn stop_after_update(&self) {
+        self.shared.shut_down();
     }
 }
 
@@ -1394,6 +1405,25 @@ mod tests {
             "fake"
         );
         assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
+    }
+
+    #[tokio::test]
+    async fn a_core_cannot_restart_and_accept_work_during_an_update_handoff() {
+        let core = CoreProcess::start_with(fake_core_command("serve"), quick_restarts(20)).unwrap();
+        let mut events = core.subscribe_page();
+        wait_for(&mut events, CORE_READY, Duration::from_secs(3)).await;
+        let held = core.hold_restart().await;
+        core.kill_child_for_test();
+        wait_for(&mut events, CORE_GONE, Duration::from_secs(3)).await;
+        let restarted = wait_for(&mut events, CORE_RESTARTED, Duration::from_secs(4));
+        tokio::pin!(restarted);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(500), &mut restarted)
+                .await
+                .is_err()
+        );
+        drop(held);
+        restarted.await;
     }
 
     #[tokio::test]

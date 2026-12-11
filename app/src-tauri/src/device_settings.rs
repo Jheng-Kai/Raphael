@@ -556,6 +556,19 @@ impl DeviceStore {
         self.current.lock().await.clone()
     }
 
+    pub async fn take_update_receipt(&self, version: &str) -> Option<String> {
+        let mut settings = self.lock().await;
+        if settings.update_receipt != version {
+            return None;
+        }
+        let receipt = std::mem::take(&mut settings.update_receipt);
+        if settings.save(self.path()).is_ok() {
+            return Some(receipt);
+        }
+        settings.update_receipt = receipt;
+        None
+    }
+
     pub fn try_get(&self) -> Option<DeviceSettings> {
         self.current
             .try_lock()
@@ -635,6 +648,24 @@ mod tests {
             settings.detailed_analysis,
             "a refused patch changes nothing"
         );
+    }
+
+    #[test]
+    fn loading_settings_from_before_automatic_updates_preserves_owner_choices() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("device.json");
+        let mut original = DeviceSettings::default();
+        original.autostart = false;
+        original.ui_language = "ja".into();
+        original.onboarded = true;
+        let mut old = serde_json::to_value(&original).unwrap();
+        old["auto_update"] = json!(false);
+        fs::write(&path, old.to_string()).unwrap();
+        let loaded = DeviceSettings::load(&path);
+        assert_eq!(loaded, original);
+        loaded.save(&path).unwrap();
+        let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved, serde_json::to_value(original).unwrap());
     }
 
     #[test]

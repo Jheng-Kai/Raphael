@@ -13,6 +13,8 @@ use tokio::sync::Mutex;
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(120);
 const DOWNLOAD_STALL: Duration = Duration::from_secs(60);
 const CHECK_EVERY: Duration = Duration::from_secs(300);
+const FIRST_CHECK: Duration = Duration::from_secs(60);
+const IDLE_POLL: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Serialize)]
 pub struct View {
@@ -47,7 +49,7 @@ impl View {
 struct Pending {
     view: View,
     update: Option<Update>,
-    bytes: Option<Vec<u8>>,
+    bytes: Option<Arc<Vec<u8>>>,
 }
 impl Pending {
     fn cancel(&mut self) {
@@ -60,6 +62,23 @@ impl Pending {
 pub(crate) struct Updates {
     pending: Mutex<Pending>,
     operation: Mutex<()>,
+}
+
+enum Prepare {
+    Check,
+    Install,
+}
+
+impl Updates {
+    async fn begin(&self, action: Prepare) -> Option<tokio::sync::MutexGuard<'_, ()>> {
+        if let Ok(operation) = self.operation.try_lock() {
+            return Some(operation);
+        }
+        if matches!(action, Prepare::Install) {
+            drop(self.operation.lock().await);
+        }
+        None
+    }
 }
 
 fn error_kind(error: &tauri_plugin_updater::Error) -> &'static str {
@@ -82,11 +101,6 @@ fn build_updater(app: &AppHandle) -> Result<Updater, &'static str> {
         .map_err(|_| "not_configured")
 }
 
-enum Prepare {
-    Check,
-    Install,
-}
-
 fn newer_version(found: &str, ready: &str) -> bool {
     match (Version::parse(found), Version::parse(ready)) {
         (Ok(found), Ok(ready)) => found.cmp_precedence(&ready).is_gt(),
@@ -96,31 +110,25 @@ fn newer_version(found: &str, ready: &str) -> bool {
 
 async fn prepare_update(
     state: &Updates,
-    action: Prepare,
     build: impl FnOnce() -> Result<Updater, &'static str>,
 ) -> Result<bool, String> {
-    let (ready, found) = {
+    let ready = {
         let mut pending = state.pending.lock().await;
         if matches!(pending.view.state, "waiting" | "installing") {
             return Ok(false);
         }
         let ready = pending.bytes.is_some();
-        let found = if !ready && matches!(action, Prepare::Install) {
-            pending.update.clone()
-        } else {
-            None
-        };
-        if !ready && found.is_none() {
-            pending.view.state = "checking";
+        if !ready {
+            pending.view = View {
+                state: "checking",
+                ..Default::default()
+            };
         }
-        (ready, found)
+        ready
     };
-    let candidate = match found {
-        Some(update) => Ok(Some(update)),
-        None => match build() {
-            Ok(updater) => updater.check().await.map_err(|error| error_kind(&error)),
-            Err(error) => Err(error),
-        },
+    let candidate = match build() {
+        Ok(updater) => updater.check().await.map_err(|error| error_kind(&error)),
+        Err(error) => Err(error),
     };
     let mut pending = state.pending.lock().await;
     let update = match candidate {
@@ -142,7 +150,6 @@ async fn prepare_update(
         }
     } else {
         pending.view = View::for_update(&update, "downloading");
-        pending.update = Some(update.clone());
     }
     drop(pending);
 
@@ -154,7 +161,7 @@ async fn prepare_update(
     *state.pending.lock().await = Pending {
         view: View::for_update(&update, "ready"),
         update: Some(update),
-        bytes: Some(bytes),
+        bytes: Some(Arc::new(bytes)),
     };
     Ok(true)
 }
@@ -195,12 +202,23 @@ fn members_idle(value: &Value) -> bool {
 
 pub(crate) async fn safe_to_install(core: &CoreProcess) -> bool {
     match core
-        .call_within("members.list", json!({}), Duration::from_secs(2))
+        .call_within("members.reserve_update", json!({}), Duration::from_secs(2))
         .await
     {
-        Ok(value) => members_idle(&value),
-        Err(error) => startup_database_refusal(&error),
+        Ok(value) if value["reserved"] == false => false,
+        Ok(value) if value["reserved"] == true && members_idle(&value) => true,
+        Err(error) if startup_database_refusal(&error) => true,
+        _ => {
+            release_members(core).await;
+            false
+        }
     }
+}
+
+async fn release_members(core: &CoreProcess) {
+    let _ = core
+        .call("members.reserve_update", json!({"release": true}))
+        .await;
 }
 
 #[derive(Debug, PartialEq)]
@@ -218,29 +236,46 @@ fn install_decision(waiting: bool, pressed: bool, ready: bool, idle: bool) -> In
     }
 }
 
-async fn install(app: &AppHandle, state: &Updates) -> Result<(), String> {
-    let mut pending = state.pending.lock().await;
-    let Some(update) = pending.update.as_ref() else {
-        return Err("unavailable".into());
+async fn apply_ready(
+    state: &Updates,
+    store: &DeviceStore,
+    apply: impl FnOnce(&Update, &[u8]) -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
+    let (update, bytes) = {
+        let pending = state.pending.lock().await;
+        (
+            pending.update.clone().ok_or("unavailable")?,
+            pending.bytes.clone().ok_or("unavailable")?,
+        )
     };
-    let Some(bytes) = pending.bytes.as_ref() else {
-        return Err("unavailable".into());
+    update.verify(&bytes).map_err(|error| error_kind(&error))?;
+    let previous = {
+        let mut settings = store.lock().await;
+        let previous = std::mem::replace(&mut settings.update_receipt, update.version.clone());
+        if settings.save(store.path()).is_err() {
+            settings.update_receipt = previous;
+            return Err("storage".into());
+        }
+        previous
     };
-    update.verify(bytes).map_err(|error| error_kind(&error))?;
-    let store = app.state::<DeviceStore>();
-    let mut settings = store.lock().await;
-    settings.update_receipt = update.version.clone();
-    settings.save(store.path()).map_err(|_| "storage")?;
-    if let Err(error) = update.install(bytes) {
-        settings.update_receipt.clear();
+    let result = tokio::task::spawn_blocking(move || apply(&update, &bytes))
+        .await
+        .unwrap_or_else(|_| Err("install".into()));
+    if result.is_err() {
+        let mut settings = store.lock().await;
+        settings.update_receipt = previous;
         let _ = settings.save(store.path());
-        return Err(error_kind(&error).into());
     }
-    pending.view.state = "installing";
-    drop(settings);
-    drop(pending);
-    app.request_restart();
-    Ok(())
+    result
+}
+
+async fn install(app: &AppHandle, state: &Updates) -> Result<(), String> {
+    apply_ready(state, &app.state::<DeviceStore>(), |update, bytes| {
+        update
+            .install(bytes)
+            .map_err(|error| error_kind(&error).into())
+    })
+    .await
 }
 
 async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Result<(), String> {
@@ -254,18 +289,19 @@ async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Re
         }
         (pending.view.state == "waiting", pending.bytes.is_some())
     };
-    let idle = if (waiting || pressed) && ready {
-        match app.try_state::<Arc<CoreProcess>>() {
-            Some(core) => safe_to_install(&core).await,
-            None => false,
-        }
-    } else {
-        false
+    let core = app.try_state::<Arc<CoreProcess>>();
+    let restart = match &core {
+        Some(core) if (waiting || pressed) && ready => Some(core.hold_restart().await),
+        _ => None,
+    };
+    let idle = match (&core, &restart) {
+        (Some(core), Some(_)) => safe_to_install(core).await,
+        _ => false,
     };
     let mut pending = state.pending.lock().await;
     let waiting = pending.view.state == "waiting";
     let decision = install_decision(waiting, pressed, ready, idle);
-    match decision {
+    let result = match decision {
         InstallDecision::Install => {
             pending.view.state = "installing";
             drop(pending);
@@ -273,10 +309,22 @@ async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Re
         }
         InstallDecision::Wait => {
             pending.view.state = "waiting";
+            return Ok(());
+        }
+        InstallDecision::None => {
+            drop(pending);
             Ok(())
         }
-        InstallDecision::None => Ok(()),
+    };
+    if idle && let Some(core) = &core {
+        if decision == InstallDecision::Install && result.is_ok() {
+            core.stop_after_update();
+            app.request_restart();
+        } else {
+            release_members(core).await;
+        }
     }
+    result
 }
 
 async fn record_error(state: &Updates, result: Result<(), String>) {
@@ -299,33 +347,26 @@ async fn operate(app: &AppHandle, action: &str) -> View {
     }
     if action == "receipt" {
         let mut view = state.pending.lock().await.view.clone();
-        if let Some(store) = app.try_state::<DeviceStore>() {
-            let mut settings = store.lock().await;
-            if settings.update_receipt == app.package_info().version.to_string() {
-                let version = std::mem::take(&mut settings.update_receipt);
-                if settings.save(store.path()).is_ok() {
-                    view.installed = version;
-                } else {
-                    settings.update_receipt = version;
-                }
-            }
+        if let Some(store) = app.try_state::<DeviceStore>()
+            && let Some(version) = store
+                .take_update_receipt(&app.package_info().version.to_string())
+                .await
+        {
+            view.installed = version;
         }
         return view;
     }
-    let _operation = state.operation.lock().await;
+    let action = if action == "check" {
+        Prepare::Check
+    } else {
+        Prepare::Install
+    };
+    let Some(_operation) = state.begin(action).await else {
+        return state.pending.lock().await.view.clone();
+    };
     let result = async {
-        match action {
-            "check" => {
-                if prepare_update(&state, Prepare::Check, || build_updater(app)).await? {
-                    consider_install(app, &state, true).await?;
-                }
-            }
-            "install" => {
-                if prepare_update(&state, Prepare::Install, || build_updater(app)).await? {
-                    consider_install(app, &state, true).await?;
-                }
-            }
-            _ => unreachable!("validated update action"),
+        if prepare_update(&state, || build_updater(app)).await? {
+            consider_install(app, &state, true).await?;
         }
         Ok(())
     }
@@ -351,35 +392,49 @@ pub async fn update_control(
     Ok(operate(&app, &action).await)
 }
 
+async fn scheduled_checks<F: Future<Output = ()>>(
+    first: Duration,
+    every: Duration,
+    mut check: impl FnMut() -> F,
+) {
+    let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + first, every);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        ticks.tick().await;
+        let running = check();
+        tokio::pin!(running);
+        loop {
+            tokio::select! {
+                biased;
+                () = &mut running => break,
+                _ = ticks.tick() => {}
+            }
+        }
+    }
+}
+
 pub fn start(app: &AppHandle) {
     if crate::native_journey() {
         return;
     }
     let background = app.clone();
     tauri::async_runtime::spawn(async move {
-        let mut last_check = None;
-        loop {
-            tokio::time::sleep(Duration::from_secs(60)).await;
-            if last_check.is_none_or(|time: std::time::Instant| time.elapsed() >= CHECK_EVERY) {
-                operate(&background, "check").await;
-                last_check = Some(std::time::Instant::now());
-            }
-        }
+        scheduled_checks(FIRST_CHECK, CHECK_EVERY, || async {
+            operate(&background, "check").await;
+        })
+        .await;
     });
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        loop {
-            tokio::time::sleep(Duration::from_secs(2)).await;
+        scheduled_checks(IDLE_POLL, IDLE_POLL, || async {
             let state = app.state::<Updates>();
-            if let Ok(_operation) = state.operation.try_lock() {
-                let waiting = state.pending.lock().await.view.state == "waiting";
-                if !waiting {
-                    continue;
-                }
+            let waiting = state.pending.lock().await.view.state == "waiting";
+            if waiting && let Ok(_operation) = state.operation.try_lock() {
                 let result = consider_install(&app, &state, false).await;
                 record_error(&state, result).await;
             }
-        }
+        })
+        .await;
     });
 }
 
@@ -602,18 +657,96 @@ mod tests {
 
     const AUTOMATIC_CHECK: Prepare = Prepare::Check;
 
+    #[tokio::test(start_paused = true)]
+    async fn concurrent_install_requests_share_the_operation_already_running() {
+        let state = Updates::default();
+        let running = state.begin(Prepare::Install).await.unwrap();
+        let second = state.begin(Prepare::Install);
+        tokio::pin!(second);
+        assert!(tokio::time::timeout(IDLE_POLL, &mut second).await.is_err());
+        drop(running);
+        assert!(second.await.is_none());
+        assert!(state.begin(Prepare::Install).await.is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_scheduled_check_skips_an_operation_in_progress() {
+        let state = Updates::default();
+        let _install = state.begin(Prepare::Install).await.unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_secs(1), state.begin(Prepare::Check))
+                .await
+                .expect("a check must not queue behind an installation")
+                .is_none()
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn checks_follow_the_startup_clock_and_skip_ticks_spent_downloading() {
+        let start = tokio::time::Instant::now();
+        let (send, mut receive) = tokio::sync::mpsc::unbounded_channel();
+        let timer = tokio::spawn(async move {
+            let mut durations = [80, 650, 0].into_iter();
+            scheduled_checks(FIRST_CHECK, CHECK_EVERY, || {
+                send.send(start.elapsed().as_secs()).unwrap();
+                tokio::time::sleep(Duration::from_secs(durations.next().unwrap()))
+            })
+            .await;
+        });
+        for due in [60, 360, 1260] {
+            assert_eq!(receive.recv().await, Some(due));
+        }
+        timer.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn waiting_polls_every_two_seconds_including_time_spent_reading_activity() {
+        let start = tokio::time::Instant::now();
+        let (send, mut receive) = tokio::sync::mpsc::unbounded_channel();
+        let timer = tokio::spawn(async move {
+            scheduled_checks(IDLE_POLL, IDLE_POLL, || {
+                send.send(start.elapsed()).unwrap();
+                tokio::time::sleep(Duration::from_millis(800))
+            })
+            .await;
+        });
+        for due in [2, 4, 6] {
+            assert_eq!(receive.recv().await, Some(Duration::from_secs(due)));
+        }
+        timer.abort();
+    }
+
+    #[tokio::test]
+    async fn retry_after_a_failed_download_reads_the_corrected_feed() {
+        let state = Updates::default();
+        let artifacts = SignedArtifacts::new();
+        let bad = FakeFeed::serve("2.0.1", &artifacts.sign("2.0.1", READY_BYTES), |_| {
+            NEW_BYTES
+        });
+        let failure = prepare_update(&state, || {
+            Ok(artifacts.updater(bad.address, "windows-x86_64"))
+        })
+        .await;
+        assert_eq!(failure, Err("verification".into()));
+        record_error(&state, failure.map(|_| ())).await;
+        let fixed = FakeFeed::serve("2.0.2", &artifacts.sign("2.0.2", NEW_BYTES), |_| NEW_BYTES);
+        assert!(prepare_from(&state, Prepare::Install, &artifacts, fixed.address).await);
+        assert_update(&state, "ready", "2.0.2", NEW_BYTES).await;
+        bad.assert_requests(&["/latest.json", "/windows-x86_64"]);
+    }
+
     async fn prepare_from(
         state: &Updates,
         action: Prepare,
         artifacts: &SignedArtifacts,
         address: SocketAddr,
     ) -> bool {
-        let _operation = state.operation.lock().await;
-        prepare_update(state, action, || {
-            Ok(artifacts.updater(address, "windows-x86_64"))
-        })
-        .await
-        .unwrap()
+        let Some(_operation) = state.begin(action).await else {
+            return false;
+        };
+        prepare_update(state, || Ok(artifacts.updater(address, "windows-x86_64")))
+            .await
+            .unwrap()
     }
 
     async fn ready_download() -> (Updates, SignedArtifacts, FakeFeed) {
@@ -627,6 +760,39 @@ mod tests {
         (state, artifacts, feed)
     }
 
+    #[tokio::test]
+    async fn installer_keeps_status_and_device_settings_available_and_rolls_back_on_failure() {
+        let (state, artifacts, _feed) = ready_download().await;
+        state.pending.lock().await.view.state = "installing";
+        let state = Arc::new(state);
+        let store = Arc::new(DeviceStore::new(
+            artifacts.directory.path().join("device.json"),
+            Default::default(),
+        ));
+        let (during, settings) = (Arc::clone(&state), Arc::clone(&store));
+        let result = apply_ready(&state, &store, move |_, _| {
+            assert_eq!(during.pending.try_lock().unwrap().view.state, "installing");
+            assert_eq!(settings.try_get().unwrap().update_receipt, "2.0.1");
+            Err("failed".into())
+        })
+        .await;
+        assert_eq!(result, Err("failed".into()));
+        assert!(store.get().await.update_receipt.is_empty());
+        assert_eq!(
+            &state.pending.lock().await.bytes.as_ref().unwrap()[..],
+            READY_BYTES
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_receipt_write_never_publishes_an_install_to_other_settings_writers() {
+        let (state, artifacts, _feed) = ready_download().await;
+        let store = DeviceStore::new(artifacts.directory.path().to_owned(), Default::default());
+        let result = apply_ready(&state, &store, |_, _| panic!("receipt write failed")).await;
+        assert_eq!(result, Err("storage".into()));
+        assert!(store.get().await.update_receipt.is_empty());
+    }
+
     async fn assert_update(state: &Updates, status: &str, version: &str, bytes: &[u8]) {
         let pending = state.pending.lock().await;
         assert_eq!(pending.view.state, status);
@@ -635,7 +801,7 @@ mod tests {
         assert!(pending.view.error.is_empty());
         let update = pending.update.as_ref().unwrap();
         assert_eq!(update.version, version);
-        assert_eq!(pending.bytes.as_deref(), Some(bytes));
+        assert_eq!(pending.bytes.as_deref().map(Vec::as_slice), Some(bytes));
         update.verify(pending.bytes.as_deref().unwrap()).unwrap();
     }
 
@@ -666,7 +832,12 @@ mod tests {
         feed.assert_requests(&["/latest.json", "/windows-x86_64"]);
     }
 
-    fn trickle(body: &'static [u8], pause: Duration, stop_at: Option<usize>) -> SocketAddr {
+    fn trickle(
+        status: &'static str,
+        body: &'static [u8],
+        pause: Duration,
+        stop_at: Option<usize>,
+    ) -> SocketAddr {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         thread::spawn(move || {
@@ -678,7 +849,7 @@ mod tests {
             }
             write!(
                 socket,
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
             )
             .unwrap();
@@ -693,6 +864,34 @@ mod tests {
             }
         });
         address
+    }
+
+    #[tokio::test]
+    async fn a_missing_manifest_or_package_never_replaces_verified_bytes() {
+        let (state, artifacts, feed) = ready_download().await;
+        let missing = || trickle("404 Not Found", b"", Duration::ZERO, None);
+        let absent = Updates::default();
+        assert_eq!(
+            prepare_update(&absent, || Ok(
+                artifacts.updater(missing(), "windows-x86_64")
+            ))
+            .await,
+            Err("feed".into())
+        );
+        assert!(absent.pending.lock().await.bytes.is_none());
+        assert!(prepare_from(&state, AUTOMATIC_CHECK, &artifacts, missing()).await);
+        let mut update = artifacts
+            .updater(feed.address, "windows-x86_64")
+            .check()
+            .await
+            .unwrap()
+            .unwrap();
+        update.download_url = format!("http://{}/missing", missing()).parse().unwrap();
+        assert_eq!(
+            download_while_moving(&update, DOWNLOAD_STALL).await,
+            Err("feed")
+        );
+        assert_update(&state, "ready", "2.0.1", READY_BYTES).await;
     }
 
     #[tokio::test]
@@ -712,7 +911,7 @@ mod tests {
 
         update.download_url = format!(
             "http://{}/slow",
-            trickle(READY_BYTES, Duration::from_millis(150), None)
+            trickle("200 OK", READY_BYTES, Duration::from_millis(150), None)
         )
         .parse()
         .unwrap();
@@ -725,7 +924,7 @@ mod tests {
 
         update.download_url = format!(
             "http://{}/stalled",
-            trickle(READY_BYTES, Duration::ZERO, Some(4))
+            trickle("200 OK", READY_BYTES, Duration::ZERO, Some(4))
         )
         .parse()
         .unwrap();

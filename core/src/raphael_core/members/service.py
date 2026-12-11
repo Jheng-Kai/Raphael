@@ -364,6 +364,7 @@ class MembersService:
             "members.template": self._member_template,
             "members.mark_all_read": self._mark_all_read,
             "members.list": self._list,
+            "members.reserve_update": self._reserve_update,
             "members.notification_enabled": self._notification_enabled,
             "members.create": self._create,
             "members.greet": self._greet,
@@ -556,7 +557,7 @@ class MembersService:
     def waiting_members(self) -> set[int]:
         return set(self._waiting_cards())
 
-    def _waiting_cards(self) -> dict[int, list[dict]]:
+    def _waiting_cards(self, *, strict=False) -> dict[int, list[dict]]:
         waiting: dict[int, list[dict]] = {}
         for member, turn, conversation, card in self._conn.execute(
             "SELECT t.member_id, t.id, t.conversation_id, p.id FROM agent_turns t"
@@ -574,6 +575,8 @@ class MembersService:
                         member, card, conversation = entry
                         waiting.setdefault(member, []).append({"id": card, "conversation_id": conversation})
             except Exception as exc:
+                if strict:
+                    raise
                 logger.warning("A source of waiting questions failed: %s", type(exc).__name__)
         return waiting
 
@@ -1273,6 +1276,22 @@ class MembersService:
     def _copy_skill_documents(self, inputs):
         return [(skill["source"], {"SKILL.md": self.capabilities.homes.safe(path).read_bytes()})
                 for _, skill, path, _ in inputs]
+
+    async def _reserve_update(self, params: dict) -> dict:
+        activity = self.activity
+        if params.get("release") is True:
+            activity.turns_allowed.set()
+            return {"reserved": False}
+        waiting = self._waiting_cards(strict=True)
+        roster = {0, *(member.id for member in self.store.members()), *activity.running, *waiting}
+        tasks = (activity.task_batch_source(roster) if activity.task_batch_source
+                 else {member: activity.task_list(member) for member in roster})
+        members = [{"activity": "working" if activity.running.get(member) or tasks.get(member) else "idle",
+                    "waiting": member in waiting} for member in roster]
+        reserved = all(row["activity"] == "idle" and not row["waiting"] for row in members)
+        if reserved:
+            activity.turns_allowed.clear()
+        return {"reserved": reserved, "members": members}
 
     async def _list(self, params: dict) -> dict:
         if "panel_member_id" in params:

@@ -63,6 +63,31 @@ it.each(LOCALES.map(locale => locale.id))("an older Raphael opening newer data u
   } finally { stop(); }
 });
 
+it("the newer-data startup screen offers a retry if a waiting installation fails", async () => {
+  vi.useFakeTimers();
+  const panel = document.createElement("main");
+  vi.mocked(api.updateControl).mockResolvedValueOnce(state("waiting", "1.2.0"))
+    .mockResolvedValueOnce(state("error", "1.2.0", "feed"));
+  const stop = mountNewerDataUpdate(panel);
+  try {
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(panel.querySelector(".startup-update-result")?.textContent).toBe(t("update.feedError"));
+    expect(panel.querySelector("[data-startup-update]")?.textContent).toBe(t("update.now"));
+    expect(api.updateControl).toHaveBeenCalledTimes(2);
+  } finally { stop(); }
+});
+
+it("the newer-data startup screen can install a verified download after cancellation", async () => {
+  vi.mocked(api.updateControl).mockResolvedValueOnce(state("ready", "1.2.3"));
+  const panel = document.createElement("main");
+  const stop = mountNewerDataUpdate(panel);
+  try {
+    await vi.waitFor(() => expect(panel.querySelector("[data-startup-update]")?.textContent).toBe(t("update.now")));
+    expect(panel.textContent).toContain("1.2.3");
+    expect(panel.querySelector("[data-startup-releases]")).toBeNull();
+  } finally { stop(); }
+});
+
 it.each([
   ["idle", "", "update.current", "releases"],
   ["error", "not_configured", "update.unavailable", "releases"],

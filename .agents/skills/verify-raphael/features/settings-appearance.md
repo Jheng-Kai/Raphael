@@ -113,7 +113,7 @@ npm run look -- profile appearance dictation tools safety models about settings-
 
 Time zone keeps its owner row. Under it General has the next-message switch and the
 在背景整理記憶 switch (`memory_background`, R-MEM-17), whose help says the work runs on each
-member's own model. Updates are available in About and the sidebar.
+member's own model. Updates show in the sidebar only; About shows the version and no update control.
 The sidebar's release row stays hidden during background checks and downloads. When a release can be installed, it centres
 the download icon and `update.restart`. Pressing shows the same icon and `update.updating` in a disabled pill.
 Both states use Raphael's blue for the outline and icon, and the normal text colour for the words.
