@@ -944,8 +944,9 @@ with a recording Slack connector: editable card, discard without sending, old
 digest refusal and one version-bound send. It maps slack_draft in the tool registry;
 offline API/CLI fakes prove the driver, separately from authorized live acceptance.
 
-Voice memos, manual read-aloud and every other voice output are gone (No voice,
-above): no reply carries a Play/Pause control or transcript, and nothing speaks.
+Voice memos and the other features under Retired voice features, above, stay gone. A finished
+reply speaks only when the owner presses `speech.read` ("Read aloud") beside it: its visible words are
+read sentence by sentence, a second press stops, and nothing is written into the conversation (R-TTS-01).
 
 ```powershell
 npm run look -- message-hugs-bubble reaction-picker reaction-row reaction-owner reaction-signin reaction-replaced reaction-taken-back reaction-thinking reaction-silent reaction-ask reaction-changed reaction-not-approval room-thread-open room-thread-chip slack-draft calm-thread --theme both --width 1120,720,1920x1080
