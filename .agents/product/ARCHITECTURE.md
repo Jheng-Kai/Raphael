@@ -99,13 +99,23 @@ without the helper script that talks to the window, the dark theme's words under
 runs the same secret scan on it and writes it by the same `save_file`. A plugin's page is not
 saved: it works only through its host.
 
-## No voice output
+## Speech output
 
-The app speaks nothing: no text-to-speech service, spoken Alt+Space answer, generated
-audio file or voice call, in the core, the shell or the window. Dictation (speech to
-text) is unchanged. Migrations 22, 64 and 67 keep their voice columns and voice_calls
-tables, and saved tts_* settings rows and a stored Fish Audio key stay where they are,
-unread (core/tests/test_no_voice.py).
+Speech output is one service in the core (`services/speech_output.py` `SpeechOutput`,
+`services/tts_providers.py` `PROVIDERS`) with five providers: Edge TTS, free and keyless
+and the default, and OpenAI, ElevenLabs, Fish Audio and Google Gemini with stored keys
+(R-TTS-01). The window reaches it through `speech.say`, `speech.voices`, `speech.models`
+and `speech.test`. With `speech_enabled` on (the default), a finished reply offers Read
+aloud, and members get the `text_to_speech` tool, which makes an MP3 or WAV file of the
+conversation; turning it off hides the one and withdraws the other. The text goes to the
+chosen provider, and audio is reused by provider, model, voice and text from the
+`speech-cache` folder beside the attachments. Dictation (speech to text) is separate.
+
+There is no voice chat: no spoken Alt+Space answer, voice call, per-member voice or
+`generate_audio` tool, in the core, the shell or the window (R-BATCH-03). Migrations 22,
+64 and 67 keep their voice columns and voice_calls tables, and the old tts_* settings
+rows and the key stored for the old Fish Audio voice service stay where they are, unread
+(core/tests/test_no_voice.py).
 
 ## Conversation metadata boundary
 
