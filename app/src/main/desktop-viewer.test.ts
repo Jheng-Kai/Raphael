@@ -1504,6 +1504,9 @@ test('switching members keeps the live session away and brings the view back sma
   expect(document.documentElement.hasAttribute('data-desktop-expanded')).toBe(false);
   expect(panel().dataset.interactive).not.toBe('true');
   expect(api.desktopControl.mock.calls).toEqual([['first', true], ['first', false]]);
+  api.desktopRenew.mockClear();
+  await vi.advanceTimersByTimeAsync(16_000);
+  expect(api.desktopRenew, 'the returned view keeps renewing its lease').toHaveBeenCalled();
 
   mounted.hide(); mounted.show(); await flush();
   expect(panel().hasAttribute('data-expanded')).toBe(false);

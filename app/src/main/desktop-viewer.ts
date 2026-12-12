@@ -735,7 +735,8 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   let stateProblem: string | undefined;
   const pollGate = visibilityGate(() => { clearTimeout(timer); void poll(); }, () => host.isConnected && (visible || !!session));
   async function poll(): Promise<void> {
-    if ((!visible && !session) || loading || (changing && session) || !windowVisible()) return;
+    if ((!visible && !session) || loading || !windowVisible()) return;
+    if (changing && session) { clearTimeout(timer); timer = setTimeout(pollGate.run, pollDelay); return; }
     if (foreign()) { refreshPanel(); return; }
     loading = true;
     let current = generation;
