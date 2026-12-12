@@ -850,7 +850,7 @@ describe("a turn", () => {
     expect(turnHTML(asked, emptyTimelineState(), false, LOOK)).not.toContain("mention-chip");
   });
 
-  test("a member a reply names, in quotes or in a bold line, has its face and colour; code keeps the name plain", () => {
+  test("a member a reply names, in quotes or in a bold line, has its face and colour, and code keeps the name plain", () => {
     const mentions: MentionTarget[] = [{ name: "Notion管理員", kind: "member", accent: "#3a7", mark: () => "<i></i>" }, { name: "Notion", kind: "app", mark: () => "<svg></svg>" }];
     const said = turn(5, { question: "整理好了嗎", text: "**2. Notion 兩篇會議紀錄已由「Notion管理員」清理完成**\n\n- 問過 Notion管理員\n\n`Notion管理員`" });
     const host = document.createElement("div");

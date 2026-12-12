@@ -350,6 +350,10 @@ export function createAgent(app: AppContext, places?: {
   const modelHost = document.createElement("div"); modelHost.className = "model-chips";
   let quotas: { provider: string; reset_at_ms: number | null }[] = [];
   let lows: (QuotaWarning & { until?: number })[] = [];
+  const quotaClosed = new Set<string>();
+  const quotaKey = (q: { provider: string; reset_at_ms: number | null }): string => `quota:${q.provider}:${q.reset_at_ms ?? ""}`;
+  const lowKey = (w: QuotaWarning): string => `low:${w.provider}:${w.period}:${w.resets_at ?? ""}`;
+  const quotaClose = (key: string): string => iconButton("x", t("common.close"), ` data-act="quota-close" data-quota="${esc(key)}"`, "quota-close");
   let quotaTimer: ReturnType<typeof setTimeout> | undefined;
   let signinLost: { cli: CliBrainId; name: string; cause: "expired" | "signed_out" }[] = [];
   const SIGNIN_KEYS = Object.fromEntries(CLIS.map((cli, index) => [cli.id, -1 - index])) as Record<CliBrainId, number>;
@@ -457,18 +461,19 @@ export function createAgent(app: AppContext, places?: {
     clearTimeout(quotaTimer);
     const now = Date.now(); quotas = quotas.filter(q => q.reset_at_ms === null || q.reset_at_ms > now);
     lows = lows.filter(w => (!w.resets_at || w.resets_at * 1000 > now) && (w.until === undefined || w.until > now));
-    const low = lows.filter(w => !quotas.some(q => q.provider === w.provider));
+    const low = lows.filter(w => !quotas.some(q => q.provider === w.provider) && !quotaClosed.has(lowKey(w)));
+    const full = quotas.filter(q => !quotaClosed.has(quotaKey(q)));
     if (visible && document.hasFocus()) for (const w of low) w.until ??= now + infoMs(quotaWarningText(w, now));
     const time =(ms: number): string => new Intl.DateTimeFormat(getLocale(), { hour: "numeric", minute: "2-digit" })
       .formatToParts(new Date(ms)).map(part => part.type === "dayPeriod" ? `${part.value} ` : part.value).join("").trim();
     const newest = turns.find(turn => turn.id === latestAnsweredId()), mended = newest ? signinOf(newest)?.cli : undefined;
     const lost = signinLost.filter(item => item.cli !== mended);
-    patchHTML(quotaHost, quotas.map(q => `<span class="quota-chip" role="status">${ico("clock")}<span>${esc(t("chat.quota", { p0: subscriptionName(q.provider) }))}${q.reset_at_ms ? esc(t("chat.quotaReset", { p0: time(q.reset_at_ms) })) : ""}</span></span>`).join("") +
-      low.map(w => `<span class="quota-chip quota-warning" role="status">${ico("clock")}<span>${esc(quotaWarningText(w, now))}</span></span>`).join("") +
+    patchHTML(quotaHost, full.map(q => `<span class="quota-chip" role="status">${ico("clock")}<span>${esc(t("chat.quota", { p0: subscriptionName(q.provider) }))}${q.reset_at_ms ? esc(t("chat.quotaReset", { p0: time(q.reset_at_ms) })) : ""}</span>${quotaClose(quotaKey(q))}</span>`).join("") +
+      low.map(w => `<span class="quota-chip quota-warning" role="status">${ico("clock")}<span>${esc(quotaWarningText(w, now))}</span>${quotaClose(lowKey(w))}</span>`).join("") +
       lost.map(signinChipHTML).join(""));
-    quotaHost.hidden = quotas.length === 0 && low.length === 0 && lost.length === 0;
+    quotaHost.hidden = full.length === 0 && low.length === 0 && lost.length === 0;
     if (quotaHost.hidden) quotaHost.remove();
-    else if (quotaHost.nextElementSibling !== composer) composer.before(quotaHost);
+    else if (composer.firstElementChild !== quotaHost) composer.prepend(quotaHost);
     const next = Math.min(...quotas.map(q => q.reset_at_ms ?? Infinity), ...low.map(w => Math.min(w.until ?? Infinity, w.resets_at ? w.resets_at * 1000 : Infinity)));
     if (Number.isFinite(next)) quotaTimer = setTimeout(drawQuotas, Math.min(2_147_483_647, Math.max(1, next - now)));
   }
@@ -489,6 +494,7 @@ export function createAgent(app: AppContext, places?: {
   }
   quotaHost.addEventListener("click", event => {
     const act = (event.target as Element).closest<HTMLElement>("[data-act]"), cli = act?.dataset.cli as CliBrainId | undefined;
+    if (act?.dataset.act === "quota-close") { quotaClosed.add(act.dataset.quota ?? ""); drawQuotas(); composer.querySelector<HTMLElement>(".cmp-input")?.focus(); return; }
     if (!act || !cli || !(cli in SIGNIN_KEYS)) return;
     if (act.dataset.act === "notice-signin") void signin.start(SIGNIN_KEYS[cli], cli);
     else if (act.dataset.act === "notice-signin-cancel") void signin.cancel(SIGNIN_KEYS[cli], cli);
@@ -895,7 +901,7 @@ export function createAgent(app: AppContext, places?: {
     const home = dock;
     if (backgroundSlot.parentElement !== home) home.prepend(backgroundSlot);
     if (composer.parentElement !== home) home.append(composer);
-    if (!quotaHost.hidden && quotaHost.nextElementSibling !== composer) home.insertBefore(quotaHost, composer);
+    if (!quotaHost.hidden && composer.firstElementChild !== quotaHost) composer.prepend(quotaHost);
     const asking = question !== null;
     const waitingTurn = newestMatch(turns, turn => turn.status === "confirm");
     const inline = asking && waitingTurn ? thread.querySelector<HTMLElement>(`[data-question-turn="${waitingTurn.id}"]`) : null;

@@ -6533,7 +6533,8 @@ export function checkRendered(name, context = {}) {
     const note = notes[0], strip = note.closest(".quota-chips"), box = note.getBoundingClientRect();
     require(note.textContent === "Codex（5 小時）額度只剩 8%，13:15 重設", `which subscription, what is left and when it resets: ${note.textContent}`);
     require(note.getAttribute("role") === "status", "it is read out as a status");
-    require(strip.nextElementSibling?.matches(".composer") && box.bottom <= strip.nextElementSibling.getBoundingClientRect().top + 1, "it stands above the conversation's composer");
+    require(strip.parentElement?.matches(".composer") && strip.parentElement.firstElementChild === strip, "it is the top row of the conversation's composer");
+    require(visible(note.querySelector('[data-act="quota-close"]')), "a × at its right closes it");
     require(![...document.querySelectorAll(".toast")].some(visible), "nothing floats over the window");
     const moved = window.__look.calls.slice(window.__quotaCallsBefore ?? 0)
       .filter(call => !["models.catalog", "models.local"].includes(call.method) && (["members.update", "settings.set"].includes(call.method) || /model/i.test(`${call.method ?? ""} ${call.command ?? ""}`)));
