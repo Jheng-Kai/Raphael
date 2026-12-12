@@ -1548,8 +1548,9 @@ class AgentService:
             return None
         if any(self._inflight_scopes.get(session) == scope and not task.done() for session, task in self._inflight.items()):
             return None
-        row = self._claim(scope)
-        if row is None:
+        allowed = self.activity.turns_allowed.is_set()
+        row = self._claim(scope) if allowed else None
+        if allowed and row is None:
             return None
         waiter = asyncio.get_running_loop().create_future()
         task = asyncio.create_task(self._drain(scope, row, waiter))
@@ -1560,7 +1561,7 @@ class AgentService:
             if self._drains.get(scope) is done:
                 self._drains.pop(scope, None)
         task.add_done_callback(finished)
-        return row['turn_id'], waiter
+        return (row['turn_id'], waiter) if row is not None else None
 
     async def _restore_queued_ask(self, row):
         cached = self._queued_asks.pop(row['turn_id'], None)
@@ -1588,9 +1589,15 @@ class AgentService:
                     quote=payload.get('quote'), attachments=files)
 
     async def _drain(self, scope, row, waiter):
-        first = True
+        first = row is not None
         try:
-            while row is not None and not self._closing:
+            while not self._closing:
+                if row is None:
+                    while not self.activity.turns_allowed.is_set():
+                        await self.activity.turns_allowed.wait()
+                    row = self._claim(scope)
+                    if row is None:
+                        break
                 turn_id = row['turn_id']
                 try:
                     ask = await self._restore_queued_ask(row)
@@ -1636,7 +1643,7 @@ class AgentService:
                     if first and not waiter.done():
                         waiter.set_exception(error)
                 first = False
-                row = self._claim(scope)
+                row = None
         finally:
             self._drains.pop(scope, None)
 

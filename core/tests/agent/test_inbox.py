@@ -52,6 +52,42 @@ async def blocked_cli(make_rig, monkeypatch, tmp_path, brain="codex"):
     return rig, first, release, calls
 
 
+@pytest.mark.parametrize("reserved_first", [False, True])
+async def test_update_waits_for_accepted_messages_and_leaves_new_ones_queued(make_rig, client, conn, tmp_path, monkeypatch, reserved_first):
+    from raphael_core.members.service import MembersService
+
+    members = MembersService(conn, tmp_path, background=SimpleNamespace())
+    rig = make_rig(team=members)
+    members.register(rig.rpc)
+    client.chats = [chat("Finished.")]
+    restore = rig.service._restore_queued_ask
+    reservations = []
+
+    async def restore_during_update(row):
+        assert row["state"] == "started" and not members.activity.running
+        reservations.append((await rig.call("members.reserve_update"))["reserved"])
+        return await restore(row)
+
+    monkeypatch.setattr(rig.service, "_restore_queued_ask", restore_during_update)
+    try:
+        if reserved_first:
+            assert (await rig.call("members.reserve_update"))["reserved"]
+        answer = await typed(rig)
+        turn_id = answer["turn_id"]
+        if reserved_first:
+            assert answer["status"] == rig.service._inbox.get(turn_id)["state"] == "queued"
+            await rig.call("members.reserve_update", {"release": True})
+            assert not (await rig.call("members.reserve_update"))["reserved"]
+        await until(lambda: not rig.service._drains)
+        assert reservations == [False]
+        assert rig.service._inbox.get(turn_id)["outcome"] == "completed"
+        assert rig.service.turn(turn_id).text == "Finished."
+        assert (await rig.call("members.reserve_update"))["reserved"]
+    finally:
+        await rig.call("members.reserve_update", {"release": True})
+        await members.aclose()
+
+
 async def test_cli_busy_input_is_admitted_immediately_and_starts_the_next_turn_together_in_order(make_rig, monkeypatch, tmp_path):
     rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
     try:

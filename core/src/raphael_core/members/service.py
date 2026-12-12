@@ -1283,10 +1283,11 @@ class MembersService:
             activity.turns_allowed.set()
             return {"reserved": False}
         waiting = self._waiting_cards(strict=True)
-        roster = {0, *(member.id for member in self.store.members()), *activity.running, *waiting}
+        pending = {row[0] for row in self._conn.execute("SELECT DISTINCT member_id FROM agent_inbox WHERE state!='terminal'")}
+        roster = {0, *(member.id for member in self.store.members()), *activity.running, *waiting, *pending}
         tasks = (activity.task_batch_source(roster) if activity.task_batch_source
                  else {member: activity.task_list(member) for member in roster})
-        members = [{"activity": "working" if activity.running.get(member) or tasks.get(member) else "idle",
+        members = [{"activity": "working" if member in pending or activity.running.get(member) or tasks.get(member) else "idle",
                     "waiting": member in waiting} for member in roster]
         reserved = all(row["activity"] == "idle" and not row["waiting"] for row in members)
         if reserved:
