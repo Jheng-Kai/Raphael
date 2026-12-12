@@ -1491,7 +1491,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === 'routine-zone' || name === 'routine-zone-search') {
     require(visible(document.querySelector('[data-k="routine-timezone"]')), 'General contains a shared time-zone dropdown');
-    if (name.endsWith('search')) require(document.querySelectorAll('[data-zone]').length === 1 && document.querySelector('[data-zone="Asia/Taipei"]'), 'city search narrows to the saved IANA zone');
+    if (name.endsWith('search')) require(document.querySelectorAll('[data-choice]').length === 1 && document.querySelector('[data-choice="Asia/Taipei"]'), 'city search narrows to the saved IANA zone');
     return {check:name};
   }
   if (name === 'routine-zone-saved' || name === 'routine-zone-reset') {

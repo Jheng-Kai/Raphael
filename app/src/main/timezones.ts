@@ -1,6 +1,5 @@
 import { getLocale, t } from "./i18n";
-import { closeMenu, esc, openPopover } from "./ui";
-import { findsName } from "./find-match";
+import { openLanguagePicker } from "./language-picker";
 
 export const detectedTimezone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 export function zonedParts(at: number, zone?: string): { date: string; time: string } {
@@ -27,21 +26,6 @@ export function zoneLabel(zone: string): string {
 }
 export function openTimezoneMenu(anchor: HTMLElement, current: string, pick: (value: string) => void): void {
   const zones = [...new Set(["UTC", detectedTimezone(), current, ...Intl.supportedValuesOf("timeZone")])].filter(Boolean);
-  const panel = openPopover(anchor, `<div class="conversation-tools"><input type="search" aria-label="${esc(t("zone.search"))}" placeholder="${esc(t("zone.search"))}"></div><div class="conversation-rows" data-timezones></div>`, {
-    className: "menu conversation-search", role: "dialog", label: t("zone.title"),
-    onKey: event => { if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return false; panel.querySelector<HTMLButtonElement>("[data-zone]")?.click(); return true; },
-  });
-  const input = panel.querySelector<HTMLInputElement>("input")!;
-  const draw = (): void => {
-    const choices = [{ value: "", label: t("zone.auto") }, ...zones.map(value => ({ value, label: zoneLabel(value) === value ? value : `${zoneLabel(value)} · ${value}` }))];
-    const query = input.value.trim().toLocaleLowerCase();
-    const found = choices.filter(choice => `${choice.label} ${choice.value}`.toLocaleLowerCase().includes(query) || findsName([choice.label, choice.value.replace(/[/_]/g, " ")], query));
-    panel.querySelector("[data-timezones]")!.innerHTML = found.map(choice => `<button type="button" class="menu-action" data-zone="${esc(choice.value)}" aria-current="${current === choice.value}"><span class="mt">${esc(choice.label)}</span></button>`).join("") || `<p class="note">${esc(t("zone.empty"))}</p>`;
-  };
-  input.addEventListener("input", draw);
-  panel.addEventListener("click", event => {
-    const button = (event.target as Element).closest<HTMLElement>("[data-zone]");
-    if (button) { closeMenu(); anchor.focus(); pick(button.dataset.zone!); }
-  });
-  draw(); input.focus();
+  openLanguagePicker(anchor, [{ value: "", label: t("zone.auto") }, ...zones.map(value => ({ value, label: zoneLabel(value), english: value }))], current, pick,
+    { label: t("zone.title"), search: t("zone.search"), none: t("zone.empty") });
 }
