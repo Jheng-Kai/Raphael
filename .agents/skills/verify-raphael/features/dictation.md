@@ -399,11 +399,13 @@ Run targeted tests without the waiter. Full verify/core suites belong to the int
 at merge under the resource override. No UI boundary changed, so no look/native matrix.
 No new real model, provider, microphone/paste or release acceptance is claimed.
 
-## No voice output
+## Speech output
 
-Dictation is unchanged, but nothing speaks: no voice calls, no spoken Alt+Space answer and no voice service (see
-[Conversation](conversation.md#no-voice)). The composer's voice button records a voice message
-on a click, a hold or a key (R-UI-106).
+Dictation is unchanged. Raphael speaks only when asked: `speech.read` ("Read aloud") beside a finished reply and a
+member's `text_to_speech` file use the provider chosen under `speech.output` ("Speech output"), and turning
+speech output off hides the one and withdraws the other (R-TTS-01). There are no voice calls and no spoken
+Alt+Space answer (see [Conversation](conversation.md#retired-voice-features)). The composer's voice button
+records a voice message on a click, a hold or a key (R-UI-106).
 
 
 ## Message previews and reply bubbles
