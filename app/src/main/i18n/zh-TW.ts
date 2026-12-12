@@ -1847,7 +1847,6 @@ export const zhTW = {
   "vault.hint": "使用提示（例如：出差用公司卡）",
   "vault.site": "網站（HTTPS）",
   "vault.everyone": "整個團隊",
-  "vault.chosen": "指定對象",
   "vault.access": "誰可以使用",
   "vault.username": "使用者名稱",
   "vault.password": "密碼",

@@ -163,7 +163,7 @@ ACTIONS = (
     row("dictionary_delete", "dictionary.delete", "Delete a speech dictionary entry.", {"id": ID}, ("id",), destructive=True),
     row("dictation_delete", "history.delete", "Delete a dictation record.", {"id": ID}, ("id",), destructive=True),
     row("dictation_clear", "history.clear", "Delete all dictation records.", destructive=True),
-    row("memory_document_update", "memory.update", "Edit a memory document exposed in Settings using the revision from memory.get.", {"text": TEXT, "revision": TEXT, "space": {"type": "string", "enum": ["own", "shared"]}, "member_id": MEMBER_ID}, ("text", "revision")),
+    row("memory_document_update", "memory.update", "Edit the member's own or the shared memory document using the revision from memory.get.", {"text": TEXT, "revision": TEXT, "space": {"type": "string", "enum": ["own", "shared"]}, "member_id": MEMBER_ID}, ("text", "revision")),
     row("memory_clear", "memory.clear", "Clear the first Bot's memory documents.", destructive=True),
     row("memory_summary_clear", "memory.summary_clear", "Clear the first Bot's conversation summaries.", destructive=True),
     row("manage_connection", "integrations.set_enabled", "Manage a connection; disconnect always asks. Sign-in still uses the owner's card.",

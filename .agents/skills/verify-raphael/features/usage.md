@@ -71,8 +71,8 @@ is drawn above the composer: the agent page only reads the open conversation's c
 `usage.context`), again when the conversation or its turns change, and hands it to the member panel
 (`ContextReading.current()`; `changed` redraws the panel), whose fourth tab, 分析 (`context-analysis.ts`, wired in
 `member-details.ts`), draws it. Every share is of the app's own limit, not the model's window, so the owner sees where
-the harness folds: `limit` is `threshold_tokens(window)` (worker/context.py: the window less `reply_reserve`, times 0.75,
-or 0.5 from a 512K window) for every brain, a CLI that summarizes its own conversation included (R-CONTEXT-08), the
+the harness folds: `limit` is `threshold_tokens(window)` (worker/context.py: the window times 0.75,
+or 0.5 from a 512K window, no reserve taken off) for every brain, a CLI that summarizes its own conversation included (R-CONTEXT-08), the
 window being the one the request recorded, else `known_window` (a CLI brain that reports no window, such as Gemini's, reads its model's window in
 the live catalog, 1M for Gemini 4 Neon and a limit of about 520K, then its model family's window), else `DEFAULT_WINDOW`
 (256K, said so as `window_default`). 上下文 has the share in large
@@ -80,7 +80,7 @@ type (past 100% when a request went over, as a CLI turn can, since `should_compa
 used, 上限 limit, the model and the time, one bar on the limit coloured part by part (`--chart-1` to `--chart-8`,
 未細分 in `--text-3`, the free space the track) with a dark mark at the limit when over, then a row per part with its
 tokens and share of the limit, 工具結果 as one part, 剩餘空間 last while under. 對話內容 includes the last reply, so the
-parts add up to used. Under them, where the limit comes from: the window (or the default, said so), the reserve and the
+parts add up to used. Under them, where the limit comes from: the window (or the default, said so) and the
 share, what happens at the limit for the app's own loop (`ContextKeeper.fit` folds the turn's earlier steps and
 shortens old tool results) or a CLI brain (`analysis.limitCli`: at the next turn a CLI that can summarizes itself and keeps its session, any other
 starts a new one), and for the app's own loop where the

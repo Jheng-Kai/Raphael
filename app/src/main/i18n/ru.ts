@@ -2022,7 +2022,6 @@ export const ru = {
   "vault.hint": "Подсказка (например, корпоративная карта для поездок)",
   "vault.site": "Сайт (HTTPS)",
   "vault.everyone": "Вся команда",
-  "vault.chosen": "Выбранные",
   "vault.access": "Кто может использовать",
   "vault.username": "Логин",
   "vault.password": "Пароль доступа",

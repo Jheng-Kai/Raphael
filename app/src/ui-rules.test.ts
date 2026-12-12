@@ -25,6 +25,13 @@ const contents = new Map(await Promise.all([...mainFiles, ...overlaySheets].map(
 const read = (path: string): string => contents.get(path)!;
 const sources = mainFiles.filter((f) => f.endsWith(".ts") && !f.includes(`${sep}i18n${sep}`));
 
+test("a save stands at the bottom right of the fields it saves, never in a header (R-UI-198)", () => {
+  const headers = sources.flatMap(file => [...read(file).matchAll(/<header\b[\s\S]*?<\/header>/g)].map(match => [rel(file), match[0]] as const));
+  expect(headers.length).toBeGreaterThan(10);
+  expect(headers.filter(([, markup]) => /data-[a-z-]+=\\?"[a-z-]*save[a-z-]*\\?"/.test(markup)).map(([file]) => file)).toEqual([]);
+  expect(actionRow({ primary: { label: "儲存", attrs: ' data-x="save"' } })).toMatch(/^<div class="action-row">/);
+});
+
 test("copy controls use the shared in-place feedback", () => {
   for (const file of sources.filter(file => rel(file) !== 'ui.ts')) {
     expect(read(file), rel(file)).not.toMatch(/\bcopyText\s*\(/);
@@ -117,6 +124,8 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "member-actions.ts: confirmDelete(m.name)",
     'member-column.ts: confirmDelete("")',
     "members-shell.ts: confirmDelete(group.name)",
+    "member-settings.ts: confirmDelete(command.name)",
+    "member-settings.ts: confirmDelete(name)",
     "messaging.ts: confirmDelete(title(kind))",
     "providers.ts: confirmDelete(name)",
     "safety-rules.ts: confirmDelete(rule.action)",
@@ -133,6 +142,8 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "member-column.ts: danger for o.label = true",
     'member-profile-resources.ts: danger for t("members.profile.delete") = true',
     'member-profile-resources.ts: danger for t("members.profile.delete") = true',
+    "member-settings.ts: danger for iconBtn(\"trash\", t(\"members.profile.delete\"), ' data-ms=\"command-delete\"', \"\", { danger: true }) = true",
+    "member-settings.ts: danger for iconBtn(\"trash\", t(\"members.profile.delete\"), ' data-ms=\"skill-delete\"', \"\", { danger: true }) = true",
     'messaging.ts: danger for t("msg.tg.removeUser", { p0: name }) = true',
     'messaging.ts: danger for iconButton("unplug", t("msg.tg.disconnectTitle"), ` data-msg="disconnect"${busy ? " disabled" : ""}`, "", { danger: true }) = true',
     'model-picker.ts: danger for t("local.deleteLabel", { p0: target.dataset.title ?? name }) = true',

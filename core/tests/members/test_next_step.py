@@ -37,6 +37,17 @@ async def test_next_step_is_offered_and_saved_with_the_finished_owner_turn(setup
     assert all("shown" in item["redacted_result"].lower() for item in receipts)
 
 
+async def test_an_answer_said_with_the_next_step_call_is_the_whole_reply_never_a_short_work_line(setup, client):
+    rig, _ = setup
+    answer = "My advice is to fix main first, then pick each fix into the release. " + "Every fix lands in main before the release. " * 3
+    client.chats = [chat(answer.strip(), ("next_step", FIRST)), live_said("Settle it with a button.")]
+    await typed(rig, "How should a release be fixed?", 0, language="en")
+    [turn] = await rig.turns()
+    assert any(answer.strip() in message["text"] for message in turn["messages"] if message["kind"] == "reply")
+    assert not any("My advice" in message["text"] for message in turn["messages"] if message["kind"] == "progress")
+    assert next_steps(turn) == [{"type": "next_step", **FIRST}]
+
+
 @pytest.mark.parametrize("arguments", [
     {}, {**FIRST, "extra": True}, {**FIRST, "question": 2},
     {**FIRST, "question": " "}, {**FIRST, "question": "x" * 101},

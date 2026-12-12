@@ -2022,7 +2022,6 @@ export const fr = {
   "vault.hint": "Indication (ex. : carte professionnelle pour les voyages)",
   "vault.site": "Site web (HTTPS)",
   "vault.everyone": "Toute l'équipe",
-  "vault.chosen": "Sélectionnés",
   "vault.access": "Qui peut l’utiliser",
   "vault.username": "Identifiant",
   "vault.password": "Mot de passe",

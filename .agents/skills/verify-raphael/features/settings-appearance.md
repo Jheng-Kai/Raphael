@@ -67,7 +67,8 @@ on the left, and the switch and the chevron button on the right. While the servi
 second line describes the capability. A row at rest has the card's fill, and keyboard focus uses the
 shared control ring. The chevron or the row opens the capability, and the switch operates independently.
 `tools` checks the header, card, aligned rows and neutral state at rest. After hovering a middle row,
-it checks the shared `::after` fill reaches both edges. Every capability puts its providers under
+it checks the shared `::after` fill reaches both edges. A capability's page header has the back button,
+its name with no icon before it, the switch and the close. Every capability puts its providers under
 the Installed heading in one card, with a mark, name and muted status, then the selected check
 and chevron. Each provider is a keyboard-focusable button and the capability switch stays in the
 header. `tools-speech-providers` and `onboarding-abilities-choice` verify the shared card and alignment.
@@ -84,7 +85,7 @@ verdicts and right-aligned controls in three columns. The `vault-list` and `safe
 cover those layouts.
 About puts the version, Help and license on one rounded card with no hairlines between rows.
 Only the Help and license icon buttons have a hover fill.
-The vault shares its selection rows with group dialogs for member access and import previews.
+The vault shares its selection rows with group dialogs for import previews.
 The first-run ability overview retains its connection rows.
 
 ## 團隊技能 (R-SKILL-17)
@@ -466,23 +467,23 @@ at 1120,720,1920x1080.
 ## Shared owner vault
 
 R-VAULT-01..05: Settings > Safety contains Vault. Entries have login, contact or
-card kinds, counted list filters, a label, one-line owner hint and all/chosen-member
-access. The counted filters browse records; they are not setting-value controls.
-Use the shared fieldHTML, sel/openMenu and row action menu. Nothing in Safety is a box to
-tick (R-UI-174): once 指定對象 is chosen, each member is a row of the group dialog's kind
-(`.room-row`, one button with `aria-pressed`), its 28 px face and name at the left and the
-round check at the right edge; a chosen row is filled the whole way with `--selected`. They
-stand in two columns, one below 800 px so that a long name is read whole. The
-rows of an imported file's preview are the same, an entry's label over its site, all chosen
-at first. A press chooses where it stands and keeps the private fields typed above it.
-`vault-sharing` presses a member and `vault-import-preview` leaves one entry out, each with
-the pointer moved away, so the pictures show a chosen row as it stays. Each row has a pencil and no ⋯, and
-Settings has no right click (`settings-no-right-click`). The pencil opens the entry's own page in Safety's place
+card kinds, counted list filters, a label and a one-line owner hint. The vault is the whole
+team's (R-VAULT-08): every entry, program key and the Composio key reaches every member, with
+no member choice and no switch, on a new entry's page, an entry's page, an import or a row.
+The counted filters browse records; they are not setting-value controls.
+Use the shared fieldHTML and openMenu. Nothing in Safety is a box to tick (R-UI-174): the
+rows of an imported file's preview are the group dialog's kind (`.room-row`, one button with
+`aria-pressed`), an entry's label over its site and the round check at the right edge, all
+chosen at first; a chosen row is filled the whole way with `--selected`. `vault-import-preview`
+leaves one entry out with the pointer moved away, so the picture shows a chosen row as it stays.
+Each entry is a row of Team skills' kind: its name over its site and hint, with nothing at its
+right. No row has a ⋯, and Settings has no right
+click (`settings-no-right-click`). Pressing the row opens the entry's own page in Safety's place
 (`vault-entry-page`): the way back and its title, its trash and the dialog's close on one row; every value as saved,
 masked, with an eye that shows it and hides it again (`vault-edit-values`); the owner deletes a value, types the new
 one and saves, and the whole set is sent exactly. The trash asks in the red confirmation dialog of a member's deletion
-(「移除「name」？」, 取消 and a red 移除) and only its red button removes (`vault-entry-remove-dialog`). 儲存 stands in the page's header between the trash and the close, which stays at the top
-as a long page scrolls (`vault-save-in-sight`); leaving the page with a change not saved, by its way back, a step back,
+(「移除「name」？」, 取消 and a red 移除) and only its red button removes (`vault-entry-remove-dialog`). 儲存 stands at the bottom right of the page's fields (R-UI-198), and the header with its way
+back, trash and close stays at the top as a long page scrolls (`vault-save-in-sight`); leaving the page with a change not saved, by its way back, a step back,
 Escape, the close or another pane, asks 「要儲存變更嗎？」 with 不儲存 and 儲存 (`vault-unsaved-dialog`).
 
 Every entry's private values can be changed on its page (R-VAULT-07). A saved Composio key is the vault's first key,
@@ -490,11 +491,11 @@ the whole team's, and its page is the key alone, as saved and masked (`vault-com
 R-CONNECT-05).
 
 ```powershell
-npm run look -- vault-list vault-filter vault-entry-page vault-entry-remove-dialog vault-save-in-sight vault-unsaved-dialog settings-no-right-click vault-new-login vault-new-contact vault-new-card vault-sharing vault-import-preview vault-card-permission vault-edit-values vault-composio-key vault-composio-edit calm-thread --theme both --width 1120,720,1920x1080
+npm run look -- vault-list vault-filter vault-entry-page vault-entry-remove-dialog vault-save-in-sight vault-unsaved-dialog settings-no-right-click vault-new-login vault-new-contact vault-new-card vault-import-preview vault-card-permission vault-edit-values vault-composio-key vault-composio-edit calm-thread --theme both --width 1120,720,1920x1080
 ```
 
 Selected scenes: vault-list, vault-filter, vault-entry-page, vault-entry-remove-dialog, vault-save-in-sight, vault-unsaved-dialog, settings-no-right-click, vault-new-login, vault-new-contact,
-vault-new-card, vault-sharing, vault-import-preview, vault-card-permission,
+vault-new-card, vault-import-preview, vault-card-permission,
 calm-thread on the merged thread layout. Run both themes at
 1120,720,1920x1080. Inspect all contact sheets and each new scene at light 720
 and dark 1120. Compare fields, dropdowns, list filters, row menus and permission

@@ -32,9 +32,18 @@ export function measureMessagePreviews(root: HTMLElement, { all = false } = {}):
 
 export function messagePreviewMeasure(root: HTMLElement): () => void {
   let queued = false;
-  return () => {
+  const measure = (): void => {
     if (queued) return;
     queued = true;
     requestAnimationFrame(() => { queued = false; if (root.isConnected) measureMessagePreviews(root, { all: true }); });
   };
+  root.addEventListener("load", event => { if (event.target instanceof HTMLImageElement && event.target.closest("[data-expandable]")) measure(); }, true);
+  root.addEventListener("toggle", event => {
+    const details = event.target, message = details instanceof HTMLDetailsElement ? details.closest<HTMLElement>("[data-expandable]") : null;
+    if (!message) return;
+    measureMessagePreviews(root, { all: true });
+    if (details instanceof HTMLDetailsElement && details.open && message.classList.contains("is-clipped"))
+      message.querySelector<HTMLElement>('[data-act="expand-message"]')?.click();
+  }, true);
+  return measure;
 }

@@ -2022,7 +2022,6 @@ export const ko = {
   "vault.hint": "힌트(예: 출장용 회사 카드)",
   "vault.site": "웹사이트(HTTPS)",
   "vault.everyone": "팀 전체",
-  "vault.chosen": "지정한 대상",
   "vault.access": "사용 가능한 멤버",
   "vault.username": "사용자명",
   "vault.password": "비밀번호",

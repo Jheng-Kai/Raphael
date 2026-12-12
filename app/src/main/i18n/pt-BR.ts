@@ -2022,7 +2022,6 @@ export const ptBR = {
   "vault.hint": "Dica (por exemplo: cartão corporativo para viagens)",
   "vault.site": "Site (HTTPS)",
   "vault.everyone": "Toda a equipe",
-  "vault.chosen": "Selecionados",
   "vault.access": "Quem pode usar",
   "vault.username": "Usuário",
   "vault.password": "Senha de acesso",

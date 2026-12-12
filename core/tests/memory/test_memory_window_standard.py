@@ -24,7 +24,7 @@ async def memory(conn, tmp_path, clock):
     await service.aclose()
 
 
-@pytest.mark.parametrize('window,uncapped', [(200000,143856),(1000000,495904),(64000,41856),(1000,558),(None,185856)])
+@pytest.mark.parametrize('window,uncapped', [(200000,150000),(1000000,500000),(64000,48000),(1000,750),(None,192000)])
 def test_the_fold_threshold_is_one_share_of_the_window_under_the_owners_cap(window, uncapped):
     assert threshold_tokens(window) == uncapped
     assert threshold_tokens(window, 24000) == min(24000, uncapped)

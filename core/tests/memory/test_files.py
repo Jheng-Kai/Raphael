@@ -383,6 +383,23 @@ def test_an_outside_claim_stays_with_the_member_that_read_it(memory, members, tm
     assert shared.ok and "（待確認）新品上市日是十一月" in shared_file(tmp_path)
 
 
+def test_a_member_removes_and_corrects_the_shared_entries_the_owner_asks_for_after_reading_outside_content(memory, members, tmp_path):
+    assert edit(memory, A, add("使用者喜歡簡短的回覆"), target="user").ok
+    assert edit(memory, A, add("Mermaid 圖不要用換行標籤"), target="user").ok
+    removed = edit(memory, A, {"action": "remove", "old_text": "Mermaid"}, target="user", untrusted=True,
+                   owner_text="把共用記憶裡 Mermaid 那條刪掉")
+    assert removed.ok and removed.data["target"] == "user"
+    assert "Mermaid" not in shared_file(tmp_path) and "簡短" in shared_file(tmp_path)
+    fixed = edit(memory, B, {"action": "replace", "old_text": "簡短", "content": "詳細"}, target="user", untrusted=True,
+                 owner_text="我其實喜歡詳細的回覆，不是簡短")
+    assert fixed.ok and "詳細" in shared_file(tmp_path) and "簡短" not in shared_file(tmp_path)
+    unasked = edit(memory, A, {"action": "remove", "old_text": "詳細"}, target="user", untrusted=True)
+    assert not unasked.ok and unasked.error == "unconfirmed_only" and "詳細" in shared_file(tmp_path)
+    mixed = edit(memory, A, add("使用者的生日是五月"), {"action": "remove", "old_text": "詳細"}, target="user", untrusted=True,
+                 owner_text="刪掉詳細那條")
+    assert not mixed.ok and mixed.error == "mixed_targets" and "詳細" in shared_file(tmp_path)
+
+
 def test_an_outside_claim_cannot_dress_itself_as_confirmed_or_hide_its_mark(memory, tmp_path):
     from raphael_core.memory.store import is_unconfirmed
 

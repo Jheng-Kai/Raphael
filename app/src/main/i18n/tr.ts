@@ -2022,7 +2022,6 @@ export const tr = {
   "vault.hint": "İpucu (örneğin: seyahat için şirket kartı)",
   "vault.site": "Web sitesi (HTTPS)",
   "vault.everyone": "Tüm ekip",
-  "vault.chosen": "Seçilenler",
   "vault.access": "Kim kullanabilir",
   "vault.username": "Kullanıcı ismi",
   "vault.password": "Giriş parolası",

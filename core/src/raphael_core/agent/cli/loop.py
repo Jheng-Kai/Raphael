@@ -1,4 +1,4 @@
-from raphael_core.ui_words import ui_word, with_ui_words
+from raphael_core.ui_words import with_ui_words
 import asyncio
 import json
 import sqlite3
@@ -34,6 +34,7 @@ from ...ui_languages import LANGUAGE_NAMES, fixed_language
 from ..narration import CLI_PROGRESS_RULES
 from .. import prediction
 from ..owner_questions import OWNER_CARDS
+from ..harness_tools import NEXT_STEP
 from ..persona import phrase
 from ..policy import CONFIRM_TIMEOUT_S, EXPIRED_NOTE
 from ..public_events import COMPACTED_EVENT
@@ -50,6 +51,16 @@ from ...failures import Failure, KINDS, TRANSIENT, RETRY_WAITS, PATIENT_WAITS, c
 from ...retry_utils import MODEL_SILENCE_S, Outage
 
 logger = logging.getLogger(__name__)
+
+
+def _is_card(name):
+    return str(name or "").rsplit("/", 1)[-1].rsplit("__", 1)[-1] == NEXT_STEP
+
+
+RESUMED_TOO_LONG = with_ui_words({
+    'zh-TW': '續接的對話內容過長，正在以簡短工作紀錄啟動新的工作階段',
+    'ja': '再開する履歴が長すぎるため、短い作業記録で新しいセッションを開始します',
+    'en': 'The resumed history is too long; starting a fresh session with a short work record'})
 
 RATE_LIMIT_WAITS_S = RETRY_WAITS
 ROOM_RATE_LIMIT_WAITS_S = (30.0, 60.0, 120.0, 240.0)
@@ -325,6 +336,7 @@ class CliLoop:
         self.context_owner_words = context_owner_words
         self._context_state = {}
         self._context_window = None
+        self._saved_window = None
         self._usage_marks: dict[str, dict] = {}
         self._metered = False
         self._requests: dict[str, dict] = {}
@@ -461,11 +473,11 @@ class CliLoop:
     def _fits(self, text) -> bool:
         return in_language(text, self.owner_language)
 
-    def _progress(self):
+    def _progress(self, card=False):
         said = self._buffer.strip()
         if said:
             self.last_speech = said
-        if not (said and self._fits(said) and self._update_due() and self._shown_as_update(said)):
+        if not (said and self._fits(said) and (card or self._update_due()) and self._shown_as_update(said)):
             if (line := public_line(self._buffer, "auto")) and self._fits(line):
                 self.progress(line[:400])
         self._buffer = ""
@@ -497,7 +509,7 @@ class CliLoop:
             if self._handoff_pending and name != "handoff":
                 return ToolOutcome(False, 'waiting_for_handoff')
             self._calls += 1
-            self._progress()
+            self._progress(card=_is_card(name))
             receipt = {"attempt": self._attempts, "name": name, "arguments": args, "status": "unknown"}
             self._receipts.append(receipt)
             if name == "approve":
@@ -882,7 +894,7 @@ class CliLoop:
                  "sections": {name: line_hashes(text) for name, text in getattr(self, "_fresh_sections", self.context_sections).items()},
                  "tokens": context_tokens(self._usage),
                  "estimated_tokens": self._context_state.get("estimated_tokens", 0) + estimate_tokens(self._submitted_user),
-                 "window": self._usage.get("context_window") or self._context_state.get("window") or self._context_window}
+                 "window": self._usage.get("context_window") or self._context_state.get("window") or self._saved_window}
         if self._skills_pending:
             state["restore_skills"] = True
         if marks := self._usage_marks.get(self._session) or self._context_state.get("model_usage"):
@@ -964,7 +976,7 @@ class CliLoop:
                     if self._session and self.resume_user is not None:
                         self._context_state = self.sessions.get_context(self.member_id, self.model, self._session, self.conversation_id) or {}
                         self._skills_pending = self._context_state.get("restore_skills", False)
-                        self._context_window = self._context_state.get("window")
+                        self._context_window = self._saved_window = self._context_state.get("window")
                         if self.interrupted_turn and (self._context_state.get("turn") == self.interrupted_turn
                                                       or self.interrupted_history):
                             self.user = RESUME_NOTE
@@ -1032,10 +1044,7 @@ class CliLoop:
                             fresh_context = self._fresh_context = True
                             recovering = True
                             if resumed:
-                                self.progress(with_ui_words({
-                                    'zh-TW': '續接的對話內容過長，正在以簡短工作紀錄啟動新的工作階段。',
-                                    'ja': '再開する履歴が長すぎるため、短い作業記録で新しいセッションを開始します。',
-                                    "en": 'The resumed history is too long; starting a fresh session with a short work record.'}, lambda _ui_language: ui_word('The resumed history is too long; starting a fresh session with a short work record.', _ui_language)).get(self.language, 'The resumed history is too long; starting a fresh session with a short work record.'))
+                                self.progress(RESUMED_TOO_LONG.get(self.language, RESUMED_TOO_LONG["en"]))
                             continue
                         if failure in ("tools_changed", "owner_input"):
                             self.catalog_changed = False
@@ -1332,7 +1341,8 @@ class CliLoop:
                 elif event.kind == "thinking":
                     self._thought = (self._thought + event.text)[-240:]
                 elif event.kind in ("tool_start", "permission"):
-                    self._release_held(answer=False)
+                    card = event.kind == "tool_start" and _is_card(event.data.get("name"))
+                    self._release_held(answer=card)
                     if not self._worked and self.turn_id:
                         self._save_context()
                     self._worked = True
@@ -1347,7 +1357,7 @@ class CliLoop:
                             record = {"attempt": self._attempts, "name": tool_name, "status": "unknown"}
                             stream_records[key] = record
                             self._stream_records.append(record)
-                    self._progress()
+                    self._progress(card=card)
                     if (line := public_line(self._thought, "auto")) and self._fits(line):
                         self.thinking(line[:240])
                     self._thought = ""

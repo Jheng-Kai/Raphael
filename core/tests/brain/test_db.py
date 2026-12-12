@@ -678,7 +678,138 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 120
+LATEST = 125
+
+
+def test_v122_forgets_every_saved_cli_window_and_keeps_the_rest_of_each_saved_context(monkeypatch, tmp_path):
+    path = tmp_path / "guessed-windows.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 121)
+        conn = db.connect(path)
+    conn.execute("CREATE TABLE agent_conversation_cli_contexts (conversation_id INTEGER, brain TEXT, session_id TEXT, state TEXT)")
+    conn.executemany("INSERT INTO agent_conversation_cli_contexts VALUES (?, ?, ?, ?)", [
+        (1, "cli:gemini:gemini-4-neon-medium", "old", json.dumps({"turn": 9, "tokens": 70_000, "window": 64_000})),
+        (2, "cli:claude:opus", "kept", json.dumps({"turn": 3, "tokens": 1_000}))])
+    conn.commit()
+    conn.close()
+    upgraded = db.connect(path)
+    states = {row[0]: json.loads(row[1]) for row in upgraded.execute("SELECT session_id, state FROM agent_conversation_cli_contexts")}
+    assert states == {"old": {"turn": 9, "tokens": 70_000}, "kept": {"turn": 3, "tokens": 1_000}}
+    assert upgraded.execute("PRAGMA user_version").fetchone()[0] == LATEST
+    upgraded.close()
+
+
+def test_v123_every_neon_request_through_antigravity_reads_the_1m_window_and_no_other_request_changes(monkeypatch, tmp_path):
+    path = tmp_path / "api-window.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 122)
+        conn = db.connect(path)
+    conn.executemany("INSERT INTO spend (created_at_ms, purpose, model, cost_usd, prompt_tokens, completion_tokens, context_window) VALUES (1, 'agent', ?, 0, 10, 1, ?)", [
+        ("cli:gemini:gemini-4-neon-xhigh", 1_048_576), ("cli:gemini:gemini-4-neon-medium", 64_000), ("cli:gemini:gemini-4-neon-high", None),
+        ("api:google:gemini-4-neon", 1_048_576), ("cli:gemini:gemini-4-carbon-high", 1_048_576), ("cli:claude:opus", 1_000_000)])
+    conn.commit()
+    conn.close()
+    upgraded = db.connect(path)
+    assert dict(upgraded.execute("SELECT model, context_window FROM spend").fetchall()) == {
+        "cli:gemini:gemini-4-neon-xhigh": 1_048_576, "cli:gemini:gemini-4-neon-medium": 1_048_576, "cli:gemini:gemini-4-neon-high": 1_048_576,
+        "api:google:gemini-4-neon": 1_048_576, "cli:gemini:gemini-4-carbon-high": 1_048_576, "cli:claude:opus": 1_000_000}
+    assert upgraded.execute("PRAGMA user_version").fetchone()[0] == LATEST
+    upgraded.close()
+
+
+def test_v124_brings_neon_requests_an_earlier_123_set_to_512k_back_to_1m_and_no_other_request_changes(monkeypatch, tmp_path):
+    path = tmp_path / "earlier-123.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 123)
+        conn = db.connect(path)
+    conn.executemany("INSERT INTO spend (created_at_ms, purpose, model, cost_usd, prompt_tokens, completion_tokens, context_window) VALUES (1, 'agent', ?, 0, 10, 1, ?)", [
+        ("cli:gemini:gemini-4-neon-xhigh", 524_288), ("cli:gemini:gemini-4-neon-high", 524_288),
+        ("api:google:gemini-4-neon", 1_048_576), ("cli:gemini:gemini-4-carbon-medium", 1_048_576), ("cli:codex:gpt-6-sol", 1_050_000)])
+    conn.commit()
+    conn.close()
+    upgraded = db.connect(path)
+    assert dict(upgraded.execute("SELECT model, context_window FROM spend").fetchall()) == {
+        "cli:gemini:gemini-4-neon-xhigh": 1_048_576, "cli:gemini:gemini-4-neon-high": 1_048_576,
+        "api:google:gemini-4-neon": 1_048_576, "cli:gemini:gemini-4-carbon-medium": 1_048_576, "cli:codex:gpt-6-sol": 1_050_000}
+    assert upgraded.execute("PRAGMA user_version").fetchone()[0] == LATEST
+    upgraded.close()
+
+
+def test_v125_every_vault_entry_becomes_the_whole_teams_with_its_saved_value_and_no_switch(monkeypatch, tmp_path):
+    path = tmp_path / "per-member-vault.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 124)
+        conn = db.connect(path)
+    conn.executemany("INSERT INTO vault_entries(id,kind,label,hint,origin,members,credential,enabled) VALUES (?,?,?,?,?,?,?,?)", [
+        ("raphael-key", "key", "N8N_API_KEY", "Workflows", "", "[0]", "computer-entry:raphael-key", 1),
+        ("off-login", "login", "Shop", "Buying", "https://shop.example", '"all"', "computer-entry:off-login", 0),
+        ("chosen-card", "card", "Company", "", "", "[3, 5]", "computer-entry:chosen-card", 1)])
+    conn.commit()
+    conn.close()
+    upgraded = db.connect(path)
+    assert upgraded.execute("PRAGMA user_version").fetchone()[0] == LATEST
+    assert describe_columns(upgraded, "vault_entries") == SCHEMA_V125["vault_entries"]
+    assert [tuple(row) for row in upgraded.execute("SELECT id,kind,label,hint,origin,credential FROM vault_entries ORDER BY id")] == [
+        ("chosen-card", "card", "Company", "", "", "computer-entry:chosen-card"),
+        ("off-login", "login", "Shop", "Buying", "https://shop.example", "computer-entry:off-login"),
+        ("raphael-key", "key", "N8N_API_KEY", "Workflows", "", "computer-entry:raphael-key")]
+    upgraded.close()
+
+
+@pytest.mark.parametrize("version", range(120, 125))
+def test_v125_keeps_vault_key_order_and_spend_on_disk(monkeypatch, tmp_path, version, memory_keyring):
+    from raphael_core.computer.vault_entries import VaultEntries
+    from raphael_core.integrations.vault import CredentialVault
+
+    path = tmp_path / "team.db"
+    vault = CredentialVault()
+    rows = [("z", "key", "TEAM_KEY"), ("a", "key", "TEAM_KEY"), ("b", "key", "OTHER_KEY"),
+            ("c", "login", "TEAM_KEY"), ("d", "contact", "TEAM_KEY"), ("e", "card", "TEAM_KEY")]
+    values = {"z": {"value": "prior"}, "a": {"value": "latest"}, "b": {"value": "other"},
+              "c": {"username": "operator", "password": "fixture-password"},
+              "d": {"name": "Office", "address": "1 Road", "phone": "", "email": ""},
+              "e": {"name": "Travel", "number": "fixture-number", "expiry": "", "cvc": ""}}
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", version)
+        with closing(db.connect(path)) as conn, conn:
+            for index, (identifier, kind, label) in enumerate(rows):
+                vault.set(identifier, json.dumps(values[identifier]))
+                conn.execute("INSERT INTO vault_entries(id,kind,label,members,credential) VALUES (?,?,?,?,?)",
+                             (identifier, kind, label, json.dumps([index]), identifier))
+            if version >= 121:
+                conn.execute("UPDATE vault_entries SET enabled=0 WHERE id='a'")
+            conn.executemany("INSERT INTO spend(created_at_ms,purpose,model,cost_usd,context_window,prompt_tokens,completion_tokens) VALUES (1,'agent',?,0.5,?,12,3)",
+                             [("cli:gemini:gemini-4-neon-medium", 1_048_576 if version == 124 else 524_288),
+                              ("cli:claude:opus", 200_000)])
+    with closing(sqlite3.connect(path)) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA reverse_unordered_selects=ON")
+        db.migrate(conn)
+        assert [(r["id"], r["credential"]) for r in conn.execute("SELECT * FROM vault_entries ORDER BY rowid")] == [
+            (identifier, identifier) for identifier, _, _ in rows]
+    for _ in range(2):
+        with closing(db.connect(path)) as conn:
+            entries = VaultEntries(vault, conn=conn)
+            assert entries.key_entry("TEAM_KEY")["id"] == "a"
+            assert {row["id"] for row in entries.entries()} == set("abcde")
+            assert not vault.has("z") and len(memory_keyring.credentials) == 5
+            assert all(entries.reveal(key) == values[key] for key in "abcde")
+            assert conn.execute("PRAGMA user_version").fetchone()[0] == 125
+            assert list(map(tuple, conn.execute("SELECT cost_usd,context_window FROM spend ORDER BY id"))) == [
+                (0.5, 1_048_576), (0.5, 200_000)]
+
+
+@pytest.mark.parametrize("version", [122, 123, 124])
+def test_saved_neon_window_matches_the_model_as_well_as_its_effort(monkeypatch, tmp_path, version):
+    path = tmp_path / "neon.db"
+    models = ["cli:gemini:gemini-4-neon", "cli:gemini:gemini-4-neon?effort=low", "cli:gemini:gemini-4-neon-pro"]
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", version)
+        with closing(db.connect(path)) as conn, conn:
+            conn.executemany("INSERT INTO spend(created_at_ms,purpose,model,cost_usd,context_window,prompt_tokens,completion_tokens) VALUES (1,'agent',?,0,?,12,3)",
+                             zip(models, (524_288, 524_288, 2_000_000)))
+    with closing(db.connect(path)) as conn:
+        assert dict(conn.execute("SELECT model,context_window FROM spend")) == dict(zip(models, (1_048_576, 1_048_576, 2_000_000)))
 
 
 def test_v59_existing_tasks_default_to_no_artifact_and_keep_their_reports(monkeypatch, tmp_path):
@@ -1070,7 +1201,11 @@ SCHEMA_V119 = {**SCHEMA_V118, "member_skills": [*SCHEMA_V118["member_skills"],
 
 SCHEMA_V120 = {**SCHEMA_V119, "permission_cards": [*SCHEMA_V119["permission_cards"], "explain TEXT NOT NULL DEFAULT ''"]}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120)
+SCHEMA_V121 = {**SCHEMA_V120, "vault_entries": [*SCHEMA_V120["vault_entries"], "enabled INTEGER NOT NULL DEFAULT 1"]}
+SCHEMA_V125 = {**SCHEMA_V121, "vault_entries": ["id TEXT PK", "kind TEXT NOT NULL", "label TEXT NOT NULL", "hint TEXT NOT NULL DEFAULT ''",
+                                                 "origin TEXT NOT NULL DEFAULT ''", "credential TEXT NOT NULL"]}
+
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125)
 
 
 def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):
@@ -1204,12 +1339,12 @@ def test_latest_upgrade_runs_only_pending_migrations_and_preserves_vault_entries
         ("clear_conversation_summary_progress",),
     ).fetchone()[0] == 1
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V120.items():
+    for table, columns in SCHEMA_V125.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
-    entry =conn.execute("SELECT kind,label,hint,origin,members,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
+    entry = conn.execute("SELECT kind,label,hint,origin,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
     assert tuple(entry) == ("login", "Owner label" if start_version >= 63 else "https://login.example.invalid",
-                            "Owner hint" if start_version >= 63 else "", "https://login.example.invalid", "[7]", "computer-login:legacy-login")
+                            "Owner hint" if start_version >= 63 else "", "https://login.example.invalid", "computer-login:legacy-login")
     assert conn.execute("SELECT COUNT(*) FROM computer_payment_holds").fetchone()[0] == (start_version >= 63)
     db.migrate(conn)
     assert steps == expected_steps
@@ -1372,7 +1507,7 @@ def describe_columns(conn, table):
 
 
 def test_connect_creates_the_latest_schema(conn):
-    assert schema_names(conn, "table") == set(SCHEMA_V120) | FTS_SHADOWS | SEQUENCE
+    assert schema_names(conn, "table") == set(SCHEMA_V125) | FTS_SHADOWS | SEQUENCE
     assert {
         "history_created",
         "agent_turns_created",
@@ -1400,7 +1535,7 @@ def test_connect_creates_the_latest_schema(conn):
         "attachment_owners_scope",
     } <= schema_names(conn, "index")
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V120.items():
+    for table, columns in SCHEMA_V125.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     assert [c["name"] for c in conn.execute("PRAGMA table_info(agent_turns_fts)")] == [

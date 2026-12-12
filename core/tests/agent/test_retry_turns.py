@@ -142,7 +142,7 @@ async def test_a_cli_turn_waits_as_long_as_the_provider_said_and_says_so_once(mo
     await loop._work()
     assert loop.failure is None and loop._queue.get_nowait().final == "Finished."
     assert [round(wait) for wait in sleeps] == [45, 45]
-    assert lines == ["Codex CLI is rate-limited; retrying in 45 s."]
+    assert lines == ["Codex CLI is rate-limited; retrying in 45 s"]
 
 
 async def test_a_colleagues_question_is_answered_while_the_member_is_at_work(monkeypatch, tmp_path, sleeps):

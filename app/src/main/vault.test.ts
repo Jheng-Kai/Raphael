@@ -1,19 +1,20 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
-const api = vi.hoisted(() => ({ core: vi.fn(), membersList: vi.fn(), connectorsStatus: vi.fn(), connectorsSetKey: vi.fn() }));
+import { readFileSync } from "node:fs";
+const api = vi.hoisted(() => ({ core: vi.fn(), connectorsStatus: vi.fn(), connectorsSetKey: vi.fn() }));
 vi.mock("./api", () => api);
 import { createVault, vaultHTML, type VaultEntry } from "./vault";
 import { closeMenu } from "./ui";
 import { stepOpenLayer } from "./dismissals";
 
 const entries: VaultEntry[] = [
-  { id: "login", kind: "login", label: "<Travel>", hint: "Travel only", origin: "https://travel.example", members: "all" },
-  { id: "contact", kind: "contact", label: "Work", hint: "Work deliveries", origin: "", members: [1] },
-  { id: "card", kind: "card", label: "Company card", hint: "Business travel", origin: "", members: [1] },
+  { id: "login", kind: "login", label: "<Travel>", hint: "Travel only", origin: "https://travel.example" },
+  { id: "contact", kind: "contact", label: "Work", hint: "Work deliveries", origin: "" },
+  { id: "card", kind: "card", label: "Company card", hint: "Business travel", origin: "" },
 ];
 afterEach(() => { closeMenu(); document.body.replaceChildren(); vi.resetAllMocks(); });
 const setup = async () => {
-  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false, google_configured: false }); api.membersList.mockResolvedValue({ members: [{ id: 1, name: "Member" }] });
+  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false, google_configured: false });
   api.core.mockImplementation(reply);
   const root = document.createElement("div"); document.body.append(root);
   const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
@@ -38,11 +39,21 @@ const openPage = async (root: HTMLElement, id: string): Promise<void> => {
 };
 const click = (root: ParentNode, selector: string) => root.querySelector<HTMLElement>(selector)!.click();
 
-it("renders vault entries as flat rows", async () => {
+it("draws every entry as Team skills draws a package and its name opens it, with no member menu or switch: the vault is the whole team's", async () => {
   const { root } = await setup();
   const list = root.querySelector(".vault-list")!;
-  expect(list.className).toBe("vault-list");
-  expect([...list.children].map(row => row.className)).toEqual(entries.map(() => "vault-row"));
+  expect(list.classList.contains("slist")).toBe(true);
+  expect([...list.children].map(row => row.matches(".row.row-open.skl-entry.vault-row"))).toEqual(entries.map(() => true));
+  const work = root.querySelector('[data-vault-row="contact"]')!;
+  expect(work.querySelector('.skl-open[data-vault="edit"] .skl-name')?.textContent).toBe("Work");
+  expect(work.querySelector(".skl-description")?.textContent).toBe("Work deliveries");
+  expect(root.querySelector('.vault-row .ctl, .vault-row [data-vault="access"], .vault-row [role="switch"], .vault-row [data-vault="toggle"]')).toBeNull();
+  expect(root.querySelector('.vault-row [data-vault="edit"].icon, .vault-copy')).toBeNull();
+});
+
+it("the list stands as far below its filter pills as Settings' usage cards stand below theirs", () => {
+  const gap = (file: string, rule: RegExp) => readFileSync(file, "utf8").match(rule)?.[1];
+  expect(gap("src/main/vault.css", /\.vault-list \{ margin-top: (var\(--sp-\d\)); \}/)).toBe(gap("src/main/usage-analysis.css", /\.usage-page \{[^}]*gap: (var\(--sp-\d\));/));
 });
 
 it("escapes labels and hints while preserving filter counts", async () => {
@@ -72,46 +83,52 @@ it("sends private fields only on save and removes them from the DOM and view onc
   expect(root.querySelector("#vault-value-address")).toBeNull();
 });
 
-it("keeps typed private values when selecting member access and saves chosen IDs", async () => {
+it("discards a reveal that completes after its entry was closed", async () => {
+  const { root, controller } = await setup();
+  let finish!: (value: unknown) => void;
+  const pending = new Promise(resolve => { finish = resolve; });
+  api.core.mockReturnValueOnce(pending);
+  click(root, '[data-vault="edit"][data-id="login"]');
+  click(root, '[data-vault="cancel"]');
+  await openPage(root, "card");
+  finish({ values: saved.login });
+  await pending;
+  expect(controller.view().values).toEqual(saved.card);
+});
+
+it("keeps the saved fields out of the editor if the secure read fails", async () => {
+  const { root } = await setup();
+  api.core.mockRejectedValueOnce(new Error("unavailable"));
+  click(root, '[data-vault="edit"][data-id="contact"]');
+  await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).not.toBeNull());
+  expect(root.querySelector(".vault-form, [data-vault=save]")).toBeNull();
+  click(root, '[data-vault="cancel"]');
+  await openPage(root, "contact");
+  expect(root.querySelector<HTMLInputElement>("#vault-value-phone")!.value).toBe(saved.contact.phone);
+});
+
+it("returns to all entries when the last key disappears from its filter", async () => {
+  const { root, controller } = await setup();
+  api.connectorsStatus.mockResolvedValueOnce({ connectors: [], composio_configured: true });
+  await controller.load();
+  click(root, '[data-vault="filter"][data-kind="key"]');
+  await controller.load();
+  expect(root.querySelector('[data-kind="all"]')?.getAttribute("aria-selected")).toBe("true");
+  expect(root.querySelectorAll(".vault-row")).toHaveLength(entries.length);
+});
+
+it("a new entry and its page offer no member choice, and what is saved names no members", async () => {
   const { root } = await setup();
   click(root, '[data-vault="new"]'); click(document, '.menu [data-value="contact"]');
   root.querySelector<HTMLInputElement>("#vault-label")!.value = "Work";
   root.querySelector<HTMLInputElement>("#vault-value-address")!.value = "private-address";
-  click(root, '[data-k="vault-access"]'); click(document, '.menu [data-value="chosen"]');
-  expect(root.querySelector<HTMLInputElement>("#vault-value-address")!.value).toBe("private-address");
-  click(root, '[data-vault-member="1"]'); click(root, '[data-vault="save"]');
-  await vi.waitFor(() => expect(api.core).toHaveBeenCalledWith("vault.add", expect.objectContaining({ members: [1], values: expect.objectContaining({ address: "private-address" }) })));
-});
-
-it("lists the members to choose as rows with no box: the face on the left, pressed and checked at the right when chosen", async () => {
-  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false, google_configured: false }); api.membersList.mockResolvedValue({ members: [{ id: 1, name: "Member", avatar: "file:1.png", avatar_url: "data:image/png;base64,AAAA" }] });
-  api.core.mockImplementation(async method => method === "vault.list" ? { entries } : {});
-  const root = document.createElement("div"); document.body.append(root);
-  const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
-  await controller.load();
-  click(root, '[data-vault="new"]'); click(document, '.menu [data-value="contact"]');
-  root.querySelector<HTMLInputElement>("#vault-value-address")!.value = "private-address";
-  click(root, '[data-k="vault-access"]'); click(document, '.menu [data-value="chosen"]');
-  const rows = [...root.querySelectorAll<HTMLElement>(".vault-members [data-vault-member]")];
-  expect(root.querySelector('.vault input[type="checkbox"]')).toBeNull();
-  expect(rows.map(row => [row.tagName, row.dataset.vaultMember, row.getAttribute("aria-pressed")])).toEqual([["BUTTON", "0", "false"], ["BUTTON", "1", "false"]]);
-  expect(rows.map(row => [...row.children].map(part => part.classList[0]))).toEqual(rows.map(() => ["av", "room-row-name", "room-row-mark"]));
-  expect(rows[1].querySelector(".mb-av-pic img")?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
-  expect(rows.map(row => row.querySelector(".room-row-name")?.textContent)).toEqual(["拉斐爾", "Member"]);
-  rows[1].click();
-  expect([rows[1].getAttribute("aria-pressed"), !!rows[1].querySelector(".room-row-mark svg")]).toEqual(["true", true]);
-  rows[0].click(); rows[0].click();
-  expect([rows[0].getAttribute("aria-pressed"), !!rows[0].querySelector(".room-row-mark svg")]).toEqual(["false", false]);
-  expect(root.querySelector<HTMLInputElement>("#vault-value-address")!.value).toBe("private-address");
+  expect(root.querySelector('[data-k="vault-access"], .vault-access, .vault-members, [data-vault-member]')).toBeNull();
   click(root, '[data-vault="save"]');
-  await vi.waitFor(() => expect(api.core).toHaveBeenCalledWith("vault.add", expect.objectContaining({ members: [1] })));
-});
-
-it("draws an edited entry's chosen members as chosen rows", async () => {
-  const { root } = await setup();
+  await vi.waitFor(() => expect(api.core).toHaveBeenCalledWith("vault.add", expect.objectContaining({ label: "Work", values: expect.objectContaining({ address: "private-address" }) })));
+  expect(api.core.mock.calls.some(([, params]) => params && "members" in params)).toBe(false);
+  await vi.waitFor(() => expect(root.querySelector('[data-vault="edit"][data-id="contact"]')).not.toBeNull());
   await openPage(root, "contact");
-  expect([...root.querySelectorAll<HTMLElement>("[data-vault-member]")].map(row => [row.dataset.vaultMember, row.getAttribute("aria-pressed"), !!row.querySelector(".room-row-mark svg")]))
-    .toEqual([["0", "false", false], ["1", "true", true]]);
+  expect(root.querySelector('[data-k="vault-access"], .vault-access, .vault-members, [data-vault-member]')).toBeNull();
 });
 
 it("confirms only checked preview entries and cancels transient previews on close", async () => {
@@ -126,15 +143,15 @@ it("confirms only checked preview entries and cancels transient previews on clos
   click(root, '[data-vault-import="1"]');
   expect([rows[1].getAttribute("aria-pressed"), !!rows[1].querySelector(".room-row-mark svg")]).toEqual(["false", false]);
   click(root, '[data-vault="confirm"]');
-  await vi.waitFor(() => expect(api.core).toHaveBeenCalledWith("vault.import", { token: "preview", members: "all", ids: [0] }));
+  await vi.waitFor(() => expect(api.core).toHaveBeenCalledWith("vault.import", { token: "preview", ids: [0] }));
   controller.view().preview = { token: "close-preview", entries: [], rejected: 0 };
   controller.reset();
   expect(api.core).toHaveBeenCalledWith("vault.cancel", { token: "close-preview" });
 });
 
 it("lists a key a member asked for, filters it like the other entries, and offers no way to type one in here", async () => {
-  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false, google_configured: false }); api.membersList.mockResolvedValue({ members: [{ id: 1, name: "Member" }] });
-  const withKey: VaultEntry[] = [...entries, { id: "key", kind: "key", label: "OPENROUTER_API_KEY", hint: "Price script", origin: "", members: [1] }];
+  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false, google_configured: false });
+  const withKey: VaultEntry[] = [...entries, { id: "key", kind: "key", label: "OPENROUTER_API_KEY", hint: "Price script", origin: "" }];
   api.core.mockImplementation(async (method: string, params?: { id?: string }) => method === "vault.list" ? { entries: withKey } : reply(method, params));
   const root = document.createElement("div"); document.body.append(root);
   const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
@@ -179,8 +196,7 @@ it("shows no Keys tab until a member has asked for a key", async () => {
 
 it("opens an entry's page with its values as saved, masked behind an eye, and saves them exactly as they then stand", async () => {
   const { root } = await setup();
-  const pencil = root.querySelector<HTMLElement>('.vault-row [data-vault="edit"][data-id="login"]')!;
-  expect(pencil.getAttribute("aria-label")).toBe("編輯");
+  expect(root.querySelector<HTMLElement>('.vault-row [data-vault="edit"][data-id="login"]')!.textContent).toContain("<Travel>");
   await openPage(root, "login");
   expect(api.core).toHaveBeenCalledWith("vault.reveal", { id: "login" });
   expect(root.querySelector(".vault-page-head .back-title h1")!.textContent).toBe("<Travel>");
@@ -223,8 +239,8 @@ it("goes back to the list from its arrow, and forgets what the page held", async
 });
 
 it("edits a key's value as its other fields, and never offers to type a new key in here", async () => {
-  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false, google_configured: false }); api.membersList.mockResolvedValue({ members: [{ id: 1, name: "Member" }] });
-  const withKey: VaultEntry[] = [...entries, { id: "key", kind: "key", label: "OPENROUTER_API_KEY", hint: "Price script", origin: "", members: [1] }];
+  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false, google_configured: false });
+  const withKey: VaultEntry[] = [...entries, { id: "key", kind: "key", label: "OPENROUTER_API_KEY", hint: "Price script", origin: "" }];
   api.core.mockImplementation(async (method: string, params?: { id?: string }) => method === "vault.list" ? { entries: withKey } : reply(method, params));
   const root = document.createElement("div"); document.body.append(root);
   const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
@@ -237,9 +253,8 @@ it("edits a key's value as its other fields, and never offers to type a new key 
   await vi.waitFor(() => expect(api.core).toHaveBeenCalledWith("vault.update", expect.objectContaining({ id: "key", label: "OPENROUTER_API_KEY", exact: true, values: { value: "sk-new" } })));
 });
 
-it("lists the Composio key as a key of the whole team, shows it masked, replaces it through Composio's own check, and removes it with a question that says what goes", async () => {
+it("lists the Composio key as every entry, with no member menu or switch, shows it masked, replaces it through Composio's own check, and removes it with a question that says what goes", async () => {
   const gmail = { id: "composio:gmail", kind: "composio", name: "Gmail", description: "", logo: "", status: "ACTIVE", enabled: true, accounts: [], enabled_tools: [], disabled_tools: [] };
-  api.membersList.mockResolvedValue({ members: [{ id: 1, name: "Member" }] });
   api.connectorsStatus.mockResolvedValue({ connectors: [gmail], composio_configured: true, google_configured: false });
   api.core.mockImplementation(reply);
   const root = document.createElement("div"); document.body.append(root);
@@ -248,13 +263,13 @@ it("lists the Composio key as a key of the whole team, shows it masked, replaces
   await controller.load();
   const row = root.querySelector('[data-vault-row="composio"]')!;
   expect(row.textContent).toContain("Composio");
-  expect(row.textContent).toContain("整個團隊");
+  expect(row.querySelector('.ctl, [data-vault="access"], [role="switch"]')).toBeNull();
   click(root, '[data-vault="filter"][data-kind="key"]');
   expect([...root.querySelectorAll(".vault-row")].map(item => item.getAttribute("data-vault-row"))).toEqual(["composio"]);
   await openPage(root, "composio");
   expect(api.core).toHaveBeenCalledWith("connectors.reveal_key");
   const page = root.querySelector('[data-vault-system="composio"]')!;
-  expect(page.querySelector("#vault-label, #vault-hint, [data-k='vault-access']")).toBeNull();
+  expect(page.querySelector("#vault-label, #vault-hint")).toBeNull();
   expect(page.querySelector('[data-k="vault-composio-note"]')).not.toBeNull();
   const field = page.querySelector<HTMLInputElement>("#vault-value-value")!;
   expect([field.type, field.value]).toEqual(["password", "comp_saved"]);
@@ -292,12 +307,13 @@ it("opens the Composio key's page when a card leads here, and nothing without a 
   expect(root.querySelector('[data-k="vault-composio-note"]')).toBeNull();
 });
 
-it("keeps 儲存 in the page's header, never under the fields, and asks before a change that is not saved is left", async () => {
+it("puts 儲存 at the bottom right of the page's fields, not in its header, and asks before a change that is not saved is left", async () => {
   const { root, controller } = await setup();
   await openPage(root, "login");
   const head = root.querySelector<HTMLElement>(".vault-page > .set-head")!;
-  expect([...head.querySelectorAll<HTMLElement>("[data-vault]")].map(el => el.dataset.vault)).toEqual(["cancel", "remove", "save"]);
-  expect(root.querySelector(".vault-form .vault-actions, .vault-form [data-vault='save']")).toBeNull();
+  expect([...head.querySelectorAll<HTMLElement>("[data-vault]")].map(el => el.dataset.vault)).toEqual(["cancel", "remove"]);
+  const actions = root.querySelector<HTMLElement>(".vault-form > .action-row.vault-actions:last-child")!;
+  expect([...actions.children].map(el => [el.getAttribute("data-vault"), el.textContent])).toEqual([["save", "儲存"]]);
   click(root, '.vault-page-head [data-k="vault-back"]');
   expect(root.querySelector(".vault-page")).toBeNull();
   expect(document.querySelector(".vault-unsaved")).toBeNull();
