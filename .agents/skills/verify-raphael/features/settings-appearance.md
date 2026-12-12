@@ -67,7 +67,8 @@ on the left, and the switch and the chevron button on the right. While the servi
 second line describes the capability. A row at rest has the card's fill, and keyboard focus uses the
 shared control ring. The chevron or the row opens the capability, and the switch operates independently.
 `tools` checks the header, card, aligned rows and neutral state at rest. After hovering a middle row,
-it checks the shared `::after` fill reaches both edges. Every capability puts its providers under
+it checks the shared `::after` fill reaches both edges. A capability's page header has the back button,
+its name with no icon before it, the switch and the close. Every capability puts its providers under
 the Installed heading in one card, with a mark, name and muted status, then the selected check
 and chevron. Each provider is a keyboard-focusable button and the capability switch stays in the
 header. `tools-speech-providers` and `onboarding-abilities-choice` verify the shared card and alignment.

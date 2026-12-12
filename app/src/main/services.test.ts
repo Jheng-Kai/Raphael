@@ -313,11 +313,12 @@ describe("the page of a capability", () => {
     expect(servicesPageOpen(view({ open: { kind: "search", service: "brave" } }))).toBe(true);
   });
 
-  test("has a back button, the icon and name, a switch, and the settings' close that the tab hands it", () => {
+  test("has a back button, the name with no icon before it, a switch, and the settings' close that the tab hands it", () => {
     const close = '<button type="button" data-act="close" data-k="settings-close">x</button>';
     const d = servicesHTML(view({ open: { kind: "search", service: null } }), PICKER, BRAIN, undefined, close);
     expect(d).toMatch(/<div class="svc-view"><div class="cs-dlg-head svc-head"><button type="button" class="btn icon back-button" aria-label="返回" title="返回"[^>]*data-svc="close"[^>]*data-k="svc-close"[^>]*data-page-back>/);
-    expect(d).toContain('<span class="ic svc-ic md" aria-hidden="true"><svg');
+    expect(d).toMatch(/data-page-back>[\s\S]*?<\/button><h2 class="cs-dlg-name" id="svc-dlg-title">搜尋網路<\/h2>/);
+    expect(d).not.toContain("svc-ic");
     expect(d).toMatch(/role="switch" aria-checked="true" aria-label="開啟 搜尋網路" data-svc="toggle" data-id="search" data-k="svc-dlg-toggle"/);
     const at = (needle: string): number => d.indexOf(needle);
     expect(at('data-k="svc-close"')).toBeLessThan(at(`id="svc-dlg-title"`));
