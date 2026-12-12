@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { sentFileHTML } from "./attachments";
 import { stepHTML } from "./timeline";
 import { setLocale, t } from "./i18n";
 import { describeError } from "./format";
+import { mountDatabaseRecovery, mountNewerDataUpdate } from "./missing";
+import { toaster } from "./ui";
+
+vi.mock("./api", async original => ({ ...await original<typeof import("./api")>(), updateControl: vi.fn(() => new Promise(() => {})) }));
 
 test("an expired attachment tells the owner to attach the original next to the disabled control", () => {
   setLocale("zh-TW");
@@ -28,4 +32,23 @@ test("unknown RPC errors never leak credentials or invent a missing key, while m
   setLocale("zh-TW");
   expect(describeError(new Error("unknown synthetic-token-value"))).toBe(t("missing.unknown"));
   expect(describeError(new DOMException("Permission denied", "NotAllowedError"))).toBe(t("missing.microphone"));
+});
+
+test.each([
+  ["updates itself to open newer data", (panel: HTMLElement) => mountNewerDataUpdate(panel)],
+  ["offers to recover its data", (panel: HTMLElement) => mountDatabaseRecovery(panel, { database: null, backup: null })],
+] as const)("while Raphael %s, the pages behind that screen say no failure, and a failure said before it goes", (_, mount) => {
+  setLocale("zh-TW");
+  toaster.info(describeError(new Error("[1007] newer_database")));
+  expect(document.querySelectorAll(".toast")).toHaveLength(1);
+  const panel = document.createElement("main");
+  document.body.append(panel);
+  const stop = mount(panel);
+  expect(document.querySelectorAll(".toast")).toHaveLength(0);
+  toaster.info(describeError(new Error("[1007] newer_database")));
+  expect(document.querySelectorAll(".toast")).toHaveLength(0);
+  stop();
+  toaster.info("after");
+  expect(document.querySelector(".toast")?.textContent).toContain("after");
+  document.body.replaceChildren();
 });

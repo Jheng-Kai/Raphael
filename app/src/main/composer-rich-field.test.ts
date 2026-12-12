@@ -287,6 +287,51 @@ describe("Tab, Shift+Tab and Backspace", () => {
     expect(input.value).toBe("> quoted\n\nafter");
     expect(view().state.selection.$from.parent.textContent).toBe("quoted");
   });
+  test.each([
+    ["1. 這個 Casanova 會改\n2. \n\n512 不用拆掉", "512", "1. 這個 Casanova 會改\n2. 512 不用拆掉"],
+    ["1. a\n2. bb\n\ncc", "cc", "1. a\n2. bbcc"],
+    ["- a\n  - bb\n\ncc", "cc", "- a\n  - bbcc"],
+    ["- [ ] a\n- [ ] bb\n\ncc", "cc", "- [ ] a\n- [ ] bbcc"],
+    ["> qq\n\ncc", "cc", "> qqcc"],
+  ])("Backspace at the start of a line under %j puts its words at the end of the line above, never a new item", (markdown, from, joined) => {
+    input.value = markdown;
+    input.setSelectionRange(input.value.indexOf(from), input.value.indexOf(from));
+    press("Backspace");
+    expect(input.value).toBe(joined);
+    expect(input.selectionStart).toBe(joined.indexOf(from));
+  });
+  test.each([
+    ["<details>\n<summary>t</summary>\n\nbody\n\n</details>\n\ncc", "<details>\n<summary>tcc</summary>\n\nbody\n\n</details>", "tcc"],
+    ["<details open>\n<summary>t</summary>\n\nbody\n\n</details>\n\ncc", "<details open>\n<summary>t</summary>\n\nbodycc\n\n</details>", "bodycc"],
+  ])("Backspace under a toggle puts the words on the line that shows, the title of a closed one or the last line of an open one: %j", (markdown, joined, line) => {
+    input.value = markdown;
+    const at = input.value.lastIndexOf("cc");
+    input.setSelectionRange(at, at);
+    press("Backspace");
+    expect(input.value).toBe(joined);
+    expect(view().state.selection.$from.parent.textContent).toBe(line);
+    expect(view().state.selection.$from.parentOffset).toBe(line.length - 2);
+  });
+  test.each([
+    ["1. a\n2. bb\n\ncc", "bb", "1. a\n2. bbcc"],
+    ["1. a\n2. bb\n3. cc", "bb", "1. a\n2. bbcc"],
+    ["pp\n\n- a\n- b", "pp", "ppa\n\n- b"],
+    ["> qq\n\ncc", "qq", "> qqcc"],
+  ])("Delete at the end of a line in %j pulls up the words of the line under it", (markdown, to, joined) => {
+    input.value = markdown;
+    const end = input.value.indexOf(to) + to.length;
+    input.setSelectionRange(end, end);
+    press("Delete");
+    expect(input.value).toBe(joined);
+    expect(input.selectionStart).toBe(joined.indexOf(to) + to.length);
+  });
+  test("Backspace at the start of a middle item makes it a line between two lists, and the items under it count from 1 again", () => {
+    input.value = "1. a\n2. bb\n3. cc";
+    input.setSelectionRange(input.value.indexOf("bb"), input.value.indexOf("bb"));
+    press("Backspace");
+    expect(input.value).toBe("1. a\n\nbb\n\n1. cc");
+    expect(view().state.selection.$from.parent.textContent).toBe("bb");
+  });
   test("Backspace joins a paragraph to the one before it as it always did", () => {
     input.value = "one\ntwo";
     input.setSelectionRange(4, 4);
