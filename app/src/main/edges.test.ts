@@ -66,3 +66,15 @@ test("the list stands apart by a hairline of the words' colour at 6 percent, and
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .side-foot")).toContain("gap: 6px; padding: 0");
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .side-foot .sidebar-account")).toContain("width: var(--side-row); min-height: 0; height: var(--side-row)");
 });
+
+test("the microphone of a member's composer wears the member's colour while it waits, its icon in the words of that member's bubble", () => {
+  const agent = read("agent.css");
+  const idle = ".mb-chat[data-member-bubble] .cmp-bar .btn.cmp-voice:not(.task-action)";
+  const body = new RegExp(`${idle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, [^{]*\\{([^}]*)\\}`).exec(agent)?.[1] ?? "";
+  expect(body).toContain("background: var(--member-bubble)");
+  expect(body).toContain("color: var(--mic-ink)");
+  expect(agent).toContain(".mb-chat[data-member-bubble] .cmp-bar { --mic-ink: var(--on-tint-light); }");
+  expect(agent).toContain('.mb-chat[data-member-bubble="dark"] .cmp-bar { --mic-ink: var(--on-tint-dark); }');
+  expect(agent).toMatch(/\.cmp-voice:not\(\.task-action\):is\(:hover, \[aria-expanded="true"\]\):not\(:disabled\) \{ background: color-mix\(in srgb, var\(--member-bubble\)/);
+  expect(agent).not.toMatch(/\.mb-chat\[data-member-bubble\][^{,]*\.cmp-voice(?!:not\(\.task-action\))[^{,]*\{[^}]*--member-bubble/);
+});
