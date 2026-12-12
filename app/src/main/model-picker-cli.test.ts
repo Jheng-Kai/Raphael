@@ -186,14 +186,14 @@ test("local speech selection waits for confirmation, including downloads; delete
   picker.open(); click('[data-act="use"][data-name="qwen3-asr"]');
   expect(use).not.toHaveBeenCalled(); expect(document.querySelector('[data-act="download"]')).toBeNull();
   click('[data-dlg="use"]'); expect(use).toHaveBeenCalledWith("qwen3-asr");
-  click('[data-act="local-menu"][data-name="sensevoice"]'); expect(document.querySelector('#app-popover [data-pick="delete"]')?.textContent).toContain("SenseVoice");
   const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve));
-  click('#app-popover [data-pick="delete"]'); expect(document.getElementById("app-popover")).toBeNull();
+  expect(document.querySelector('[data-act="local-delete"][data-name="sensevoice"]')?.classList.contains("danger")).toBe(true);
+  click('[data-act="local-delete"][data-name="sensevoice"]'); expect(document.getElementById("app-popover")).toBeNull();
   expect(document.querySelector(".mb-dialog.mb-delete h2")?.textContent).toContain("SenseVoice");
   expect(document.querySelector(".lm-confirm")).toBeNull();
   click('.mb-delete [data-dlg="cancel"]'); await settle();
   expect(remove).not.toHaveBeenCalled(); expect(document.querySelector(".mb-delete")).toBeNull();
-  click('[data-act="local-menu"][data-name="sensevoice"]'); click('#app-popover [data-pick="delete"]');
+  click('[data-act="local-delete"][data-name="sensevoice"]');
   click('.mb-delete [data-dlg="delete"]'); await settle();
   expect(remove).toHaveBeenCalledWith("sensevoice");
 });

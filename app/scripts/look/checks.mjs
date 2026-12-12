@@ -5830,11 +5830,10 @@ export function checkRendered(name, context = {}) {
     require(!pane.querySelector('[data-ms="skill-undo"]') && !/復原|undo/i.test(pane.textContent), "the list has no way to bring the skill back");
     return { check: name };
   }
-  if (name === "local-model-menu") {
-    require(document.querySelector('#app-popover [data-pick="delete"]').textContent.includes("SenseVoice"), "the item names the model");
-    require(!document.querySelector('.lm-row [data-act="delete"], .lm-del'), "no delete stands in the row");
-    const mores = [...document.querySelectorAll('.lm-row [data-act="local-menu"]')];
-    require(mores.length >= 1 && mores.every(visible), "every downloaded model shows its ⋯, with no right click needed");
+  if (name === "local-model-trash") {
+    require(!document.querySelector('.lm-row [aria-haspopup="menu"], .lm-del'), "no row has a menu");
+    const trashes = [...document.querySelectorAll('.lm-row [data-act="local-delete"]')];
+    require(trashes.length >= 1 && trashes.every(trash => visible(trash) && trash.classList.contains("danger")), "every downloaded model shows its red trash, with no right click needed");
     return { check: name };
   }
   if (name === "local-model-asks") {
@@ -8608,8 +8607,10 @@ export function checkRendered(name, context = {}) {
     require(box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight, "it fits the window");
     require(visible(panel.querySelector('.au-pop-time')) && visible(panel.querySelector('.au-pop-from')), "it says when and where it comes from");
     const own = name === "calendar-detail-own";
-    require(Boolean(visible(panel.querySelector('[data-pop="edit"]'))) === own && Boolean(visible(panel.querySelector('[data-pop="more"]'))) === own, "only an own event can be changed here");
-    require(![...panel.querySelectorAll('button')].some(button => /刪除/.test(button.getAttribute('aria-label') ?? button.textContent)), "what destroys waits in the ⋯");
+    const trash = panel.querySelector('[data-pop="delete"]');
+    require(Boolean(visible(panel.querySelector('[data-pop="edit"]'))) === own && Boolean(visible(trash)) === own, "only an own event can be changed here");
+    require(!trash || trash.classList.contains("danger"), "the delete is a red trash");
+    require(!panel.querySelector('[aria-haspopup="menu"]'), "the detail has no menu");
     return { check: name };
   }
   if (name === "calendar-deleted") {

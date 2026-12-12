@@ -1133,6 +1133,17 @@ describe("rendered look checks", () => {
     expect(rules(`<div class="row"><div class="ctl">${remove}</div></div>`)).toEqual(['R-UI-11', 'R-UI-56']);
     expect(rules(page('<button class="btn icon danger row" aria-label="Remove Brave"></button>'))).toEqual(['R-UI-11', 'R-UI-56']);
   });
+  it("permits the red trash of a row or detail whose only action is its delete, and not a plain one (R-UI-11, R-UI-56)", () => {
+    const rules = html => productAudit(html).audit().productRules.filter(item => item.rule === 'R-UI-11' || item.rule === 'R-UI-56').map(item => item.rule);
+    const word = '<div class="wrow"><div class="word">x</div><span class="acts"><button class="btn icon danger" data-act="word-delete" aria-label="刪除「x」"></button></span></div>';
+    const history = '<div class="hrow"><button class="btn icon danger" data-act="history-delete" aria-label="刪除"></button></div>';
+    const model = '<div class="lm-row"><button class="lm-main">A</button><button class="btn icon danger" data-act="local-delete" aria-label="刪除 A"></button></div>';
+    const person = '<div class="row msg-sub msg-person"><div class="ctl"><button class="btn icon danger" data-msg="user-remove" aria-label="移除 Ann"></button></div></div>';
+    const event = '<div class="au-pop-detail"><button class="btn icon danger" data-pop="delete" aria-label="刪除"></button></div>';
+    for (const html of [word, history, model, person, event]) expect(rules(html)).toEqual([]);
+    expect(rules('<div class="wrow"><button class="btn icon" data-act="word-delete" aria-label="刪除「x」"></button></div>')).toEqual(['R-UI-56']);
+    expect(rules('<div class="wrow"><button class="btn icon danger" data-act="word-edit" aria-label="刪除「x」"></button></div>')).toEqual(['R-UI-11', 'R-UI-56']);
+  });
   it("permits only the counted Settings Data heading actions requested by R-MP-02", () => {
     const rule = html => productAudit(html).audit().productRules.filter(item => item.rule === 'R-UI-56');
     const heading = what => `<section class="data-section"><div class="data-heading"><h2>Records</h2><button class="btn" data-act="data-clear" data-what="${what}">Delete all</button></div></section>`;

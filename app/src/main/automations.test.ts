@@ -516,14 +516,15 @@ describe("the calendar's own events",()=>{
   expect(document.querySelector('.au-pop-editor')).toBeNull();
   page.hide();
  });
- test("an own event shows its time, notes and who added it, with edit, and delete only in its ⋯, asking in the red dialog",async()=>{
+ test("an own event shows its time, notes and who added it, with edit, and a red trash that asks in the red dialog",async()=>{
   const page=await open([own(4,"Dentist",at(14),at(15),{notes:"Bring card",added_by:2,name:"Bob",member_id:2})],"calendar-week:2026-10-24");
   click('[data-entry="own:4"][data-au="entry"]');
   const panel=document.querySelector('.au-pop-detail')!;
   expect(panel.textContent).toContain("14:00 – 15:00");expect(panel.textContent).toContain("Bring card");expect(panel.textContent).toContain("Added by Bob");
   expect([...panel.querySelectorAll('button')].filter(button=>/delete/i.test(button.textContent??""))).toEqual([]);
-  click('.au-pop-detail [data-pop="more"]');
-  click('#app-popover [data-pick]');
+  expect(panel.querySelector('[data-pop="more"], [aria-haspopup=menu]')).toBeNull();
+  expect(panel.querySelector('[data-pop="delete"]')?.classList.contains("danger")).toBe(true);
+  click('.au-pop-detail [data-pop="delete"]');
   expect(document.getElementById("app-popover")).toBeNull();
   expect(document.querySelector('.mb-delete h2')?.textContent).toBe("Delete Dentist?");
   expect(document.querySelector('.mb-delete [data-dlg="delete"]')?.textContent).toBe("Delete");
@@ -531,7 +532,7 @@ describe("the calendar's own events",()=>{
   click('.mb-delete [data-dlg="cancel"]');await flush();
   expect(document.querySelector('.mb-delete')).toBeNull();expect(api.calendarDelete).not.toHaveBeenCalled();
   expect(page.el.querySelector('[data-entry="own:4"]')).not.toBeNull();
-  click('.au-pop-detail [data-pop="more"]');click('#app-popover [data-pick]');
+  click('.au-pop-detail [data-pop="delete"]');
   click('.mb-delete [data-dlg="delete"]');await flush();
   expect(api.calendarDelete).toHaveBeenCalledWith(4);
   expect(document.querySelector('.au-pop-detail')).toBeNull();

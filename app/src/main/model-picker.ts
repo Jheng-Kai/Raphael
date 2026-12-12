@@ -15,8 +15,7 @@ import { CLIS, cliModels } from "./cli-brains";
 import { knownClis } from "./brain-lists";
 import type { CatalogModel, ChatGptStatus, CliBrain, CliBrainId, ModelCatalog, ModelRole, ModelProvider } from "./types";
 import { CHECK, btn, esc, ico, openMenu, sel } from "./ui";
-import { openActions } from "./member-column";
-import { openDialog, type Dialog } from "./member-dialogs";
+import { confirmDelete, openDialog, type Dialog } from "./member-dialogs";
 
 export type PickerSort = "price" | "name" | "newest";
 
@@ -902,9 +901,9 @@ class MountedPicker implements ModelPicker {
     const act = target.dataset.act, name = target.dataset.name;
     if (act === "use" && name) { this.localDraft = name; this.paintRows(); }
     if (act === "cancel") this.o.onCancelLocal?.();
-    if (act === "local-menu" && name) {
+    if (act === "local-delete" && name) {
       const local = this.o.local, model = Array.isArray(local?.models) ? local.models.find(item => item.name === name) : undefined;
-      if (local && model) openActions(target, [{ id: "delete", label: t("local.deleteLabel", { p0: target.dataset.title ?? name }), icon: "trash", ask: deleteWords(model, local), danger: true }], () => this.o.onDeleteLocal?.(name));
+      if (local && model) void confirmDelete(model.title, { words: deleteWords(model, local) }).then(yes => { if (yes) this.o.onDeleteLocal?.(name); });
     }
   }
   private use(): void {
