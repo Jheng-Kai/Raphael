@@ -144,7 +144,7 @@ Download `Raphael-<version>-macos-arm64.dmg` from the [latest release](https://g
 ## Privacy and security
 
 - **Local first.** Raphael has no account, no server and no telemetry. Its data lives in `%APPDATA%\Raphael` on Windows and `~/Library/Application Support/Raphael` on macOS, or in `RAPHAEL_DATA_DIR` when you set it.
-- **What leaves your computer** is what a member sends to the model provider you chose and to the apps and messaging bots you connect, and dictation audio only when you pick a cloud speech engine instead of a local one. Updates come from this repository's releases and must carry Raphael's signature.
+- **What leaves your computer** is what a member sends to the model provider you chose and to the apps and messaging bots you connect, text turned into speech (a reply read aloud, or an audio file a member makes), which goes to the speech output provider you chose (Edge TTS by default, also an online service), and dictation audio only when you pick a cloud speech engine instead of a local one. Updates come from this repository's releases and must carry Raphael's signature.
 - **Secrets** such as API keys and saved sign-ins stay in Windows Credential Manager or the macOS Keychain. Members refer to them by name and never see their values.
 - **Member computers** are Docker containers on your machine. Project folders you choose are mounted read-only, and a change to your files goes through Raphael's permission checks.
 
