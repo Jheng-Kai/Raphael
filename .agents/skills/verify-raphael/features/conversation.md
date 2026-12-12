@@ -4109,10 +4109,16 @@ and desktop playback with authorized keys and native app access.
 
 A member's accent (`nameAccent` in owner-bubble.ts) marks the member wherever the conversation names them:
 the new-messages line (`.thread-new`, coloured by `--member-accent`), the names on a line of messages between
-members (`EventPerson.accent`, `--person-accent`), and a teammate a member's reply names with an @mention
-(`.mention-chip`, coloured by `--mention-accent` from `MentionTarget.accent`, the face where the @ is). Only an
-@mention is marked: a teammate's name written without the @ stays plain words (`mentionsHTML` in mention-text.ts
-matches the @ and a roster name, never a bare word), and an @mention inside quotes or code stays plain.
+members (`EventPerson.accent`, `--person-accent`), and a teammate a member's reply marks, both coloured by
+`--mention-accent` from `MentionTarget.accent`: a member link `[name](member:id)` (`teammateOf` and
+`.mention-name`, the face before the name, `.mention-name > .mention-ico`) or an @mention (`.mention-chip`, the face
+where the @ is). The roster prompt (`roster_prompt` in team.py) asks every speaker for the member link, which calls
+nobody. A link whose id is no member on the roster shows its words only. Outside the timeline the link is its name:
+`plainMemberLinks` (app/src/shared/member-links.ts) for search results, delegate results, room reports and
+decisions and the overlay's progress line, `Switchboard.tell` for every messaging channel, and the existing
+Markdown-to-plain paths (`plainLine`, `messagePlainText`, `captionText`) for previews, copies and read-aloud. A teammate's name written without either
+mark stays plain words (`mentionsHTML` matches the @ and a roster name, never a bare word), and an @mention inside
+quotes or code stays plain.
 `.mention-at::selection` keeps the typed @ hidden under the face when a mention is selected.
 
 Only fields and what is inside a conversation (`.thread`: messages, cards, event lines) can be selected: the body is `user-select: none`, and the selectable

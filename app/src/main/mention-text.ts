@@ -1,6 +1,7 @@
 import { esc } from "./ui";
 
 export interface MentionTarget {
+  id?: number;
   name: string;
   kind: "everyone" | "member" | "group" | "app";
   aliases?: readonly string[];
@@ -45,6 +46,14 @@ const accentStyle = (target: MentionTarget): string => target.accent ? ` style="
 
 export const mentionChipHTML = (typed: string, target: MentionTarget, size = 14): string =>
   `<span class="mention-chip" data-mention="${target.kind}"${accentStyle(target)}><span class="mention-at">${esc(typed.slice(0, 1))}<span class="mention-ico" aria-hidden="true">${target.mark(size)}</span></span>${esc(typed.slice(1))}</span>`;
+
+export const mentionNameHTML = (label: string, target: MentionTarget, size = 14): string =>
+  `<span class="mention-name"${accentStyle(target)}><span class="mention-ico" aria-hidden="true">${target.mark(size)}</span>${esc(label)}</span>`;
+
+export const teammateOf = (destination: string, targets: readonly MentionTarget[]): MentionTarget | null | undefined => {
+  const id = /^member:(\d+)$/i.exec(destination)?.[1];
+  return id === undefined ? undefined : targets.find(target => target.kind === "member" && target.id === Number(id)) ?? null;
+};
 
 export function mentionsHTML(text: string, targets: readonly MentionTarget[], plain: (words: string) => string): string {
   let out = "", at = 0;

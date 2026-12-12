@@ -464,11 +464,12 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .cmp-mirror .url-chip { color: var(--link); }
 .mention-at { position: relative; -webkit-text-fill-color: transparent; }
 .mention-at::selection { color: transparent; -webkit-text-fill-color: transparent; }
-.mention-chip[style] { color: var(--mention-accent); }
+:is(.mention-chip, .mention-name)[style] { color: var(--mention-accent); }
 .mb-chat[data-member-bubble] .owner-message .bubble .mention-chip { color: inherit; }
 .mention-ico { position: absolute; inset-block: 0; inset-inline-start: 0; width: 16px; display: grid; place-items: center; translate: -3px 0; -webkit-text-fill-color: currentColor; }
 .mention-ico .i, .mention-ico .mono { width: 16px; height: 16px; margin: 0; }
 .mention-at > .mention-ico { inset-inline-start: auto; inset-inline-end: 2px; translate: none; }
+.mention-name > .mention-ico { position: static; display: inline-grid; width: 16px; vertical-align: middle; margin-inline-end: 4px; translate: none; }
 .composer .cmp-pair:has(.cmp-send:disabled) .cmp-send, .composer .cmp-pair:has(.cmp-send:not(:disabled)) .cmp-voice { display: none; }
 .composer .cmp-pair .btn.cmp-send, .composer[data-task-state]:not([data-task-state="idle"]) .cmp-pair .cmp-voice { background: transparent; color: var(--accent-icon); animation: cmp-turn 140ms ease-out; }
 .composer .cmp-pair .btn.cmp-send:hover:not(:disabled), .composer .cmp-pair .btn.cmp-send:active:not(:disabled), .composer[data-task-state]:not([data-task-state="idle"]) .cmp-pair .cmp-voice:is(:hover, :active):not(:disabled) { background: transparent; color: var(--accent-text); }

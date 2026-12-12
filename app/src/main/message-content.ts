@@ -1,7 +1,7 @@
 import { highlightHTML } from "./conversation";
 import { IS_MAC } from "../shared/platform";
 import { getLocale, t } from "./i18n";
-import { mentionsHTML, type MentionTarget } from "./mention-text";
+import { mentionNameHTML, mentionsHTML, teammateOf, type MentionTarget } from "./mention-text";
 import { esc, ico, iconBtn } from "./ui";
 import { answerFormHTML } from "./message-forms";
 import { answerFormText, isAnswerFormKind, parseAnswerForm } from "../shared/answer-forms";
@@ -205,6 +205,10 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
           const file = fileUrlPath(destination);
           const target = file?.path ?? destination;
           const label = text.slice(at + 1, middle);
+          const teammate = teammateOf(destination, mentions);
+          if (teammate !== undefined) {
+            flush(); out += teammate ? mentionNameHTML(decodeEntities(label), teammate) : inline(label, query, true, urls, depth + 1, mentions, files, owner, true); at = end; continue;
+          }
           if (!file && /^file:\/\//i.test(destination)) {
             flush(); out += inline(label, query, true, urls, depth + 1, mentions, files, owner, true); at = end; continue;
           }

@@ -864,6 +864,23 @@ describe("a turn", () => {
     expect(host.querySelector(".mention-chip")).toBeNull();
   });
 
+  test("a teammate the reply marks with its member link has its face and colour in a bold line and a list, and a name without the link or with an unknown id stays plain words", () => {
+    const mentions: MentionTarget[] = [{ id: 12, name: "工程師", kind: "member", accent: "#3a7", mark: () => "<i></i>" }, { id: 4, name: "Notion", kind: "app", mark: () => "<svg></svg>" }];
+    const said = turn(5, { question: "誰要查證", text: "**要等 [工程師](member:12) 查證**\n\n- 研究員／工程師 那句\n- [蒼影](member:99) 不在名單上\n- [Notion](member:4)" });
+    const host = document.createElement("div");
+    host.innerHTML = turnHTML(said, emptyTimelineState(), false, { ...LOOK, mentions });
+    const reply = host.querySelector(".ra")!;
+    expect([...reply.querySelectorAll<HTMLElement>(".mention-name")].map(name => [name.closest("strong, li")?.tagName ?? "", name.textContent, name.style.getPropertyValue("--mention-accent")])).toEqual([["STRONG", "工程師", "#3a7"]]);
+    expect(reply.querySelector(".mention-name > .mention-ico i")).not.toBeNull();
+    expect(reply.querySelector("a")).toBeNull();
+    expect(reply.textContent).toContain("研究員／工程師 那句");
+    expect(reply.textContent).toContain("蒼影 不在名單上");
+    expect(reply.textContent).not.toContain("member:");
+    host.innerHTML = turnHTML(said, emptyTimelineState(), false, LOOK);
+    expect(host.querySelector(".mention-name")).toBeNull();
+    expect(host.querySelector(".ra")!.textContent).toContain("要等 工程師 查證");
+  });
+
   test("while its task runs Raphael's face moves; a turn not asked aloud has no bubble", () => {
     expect(turnHTML(turn(5, { task: running() }), emptyTimelineState(), false, LOOK)).toContain('<i class="face loop">');
     expect(turnHTML(turn(5, { question: " " }), emptyTimelineState(), false, LOOK)).not.toContain("bubble");
