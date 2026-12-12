@@ -4,16 +4,14 @@
 
 # Raphael
 
-**Your own Slime team**
+**A desktop team of AI agents, each with its own model, memory and computer.**
 
 English &nbsp;·&nbsp; [繁體中文](README.zh-TW.md) &nbsp;·&nbsp; [简体中文](README.zh-CN.md)
 
-Each member has its own role, model and memory, and a computer of its own when you allow it.
-You talk to them in a chat, watch them work, and decide what they may do.
-Conversations, memory and settings are stored in local files that you can read and edit.
+Hand your members work in a chat, watch them use a real desktop, and decide what they may do.<br>
+No account and no server: conversations, memory and settings are files on your computer.
 
-![Windows](https://img.shields.io/badge/Windows-10%20%C2%B7%2011-0078D4?logo=windows&logoColor=white)
-![macOS](https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20silicon-111111?logo=apple&logoColor=white)
+[![CI](https://github.com/Jheng-Kai/Raphael/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Jheng-Kai/Raphael/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Jheng-Kai/Raphael?label=release&color=3b82f6&cacheSeconds=300)](https://github.com/Jheng-Kai/Raphael/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-22a06b)](LICENSE)
 
@@ -33,6 +31,12 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 
 </div>
 
+## Why Raphael
+
+- **A team, not a single chatbot.** Each member has a role and a memory of its own. Members hand work to each other, talk in group chats and keep going while you do something else.
+- **Real computers, with you in charge.** A member can work on a desktop of its own or on this computer. You watch it live, take over when a sign-in is needed, and choose how often it asks first.
+- **Your models, your files.** Use a ChatGPT, Claude Code, Codex or Antigravity subscription, or an API key. There is no Raphael account, server or telemetry, and everything Raphael keeps is a file you can read.
+
 ## Features
 
 <table>
@@ -41,18 +45,18 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 
 ### 🤝 Members that work
 
-Give each member a role, a model and a memory of its own. Members take on tasks, hand work to each other and report back, and keep going for hours while you do something else.
+<img src=".github/readme/members.webp" alt="The member list beside a conversation" width="100%">
 
-<img src=".github/readme/members.webp" alt="A member's conversation beside its panel" width="100%">
+Give each member a role, a model and a memory of its own. Members take on tasks, hand work to each other and report back, and keep going for hours while you do something else.
 
 </td>
 <td width="50%" valign="top">
 
 ### 💬 Group chats
 
-Put members in a room. Each one reads the conversation and decides for itself whether to reply.
+<img src=".github/readme/group-chats.webp" alt="Two members answering in a group chat, one with a finished review" width="100%">
 
-<img src=".github/readme/group-chats.webp" alt="Two members replying in a group chat" width="100%">
+Put members in a room. Each one reads the conversation and decides for itself whether to reply, and work it takes on comes back as a card with its result.
 
 </td>
 </tr>
@@ -61,18 +65,18 @@ Put members in a room. Each one reads the conversation and decides for itself wh
 
 ### 🖥️ Computers of their own
 
-A member can work on a desktop of its own, which starts only when you allow it, and you can also let it work on this computer. Watch it live, take over for a sign-in, and hand control back.
+<img src=".github/readme/computer.webp" alt="A member's desktop, live in the conversation, with Take over" width="100%">
 
-<img src=".github/readme/computer.webp" alt="A member's computer, live in the conversation" width="100%">
+A member can work on a desktop of its own, which starts only when you allow it, or on this computer. Watch it live in the conversation, take over for a sign-in, and hand control back.
 
 </td>
 <td width="50%" valign="top">
 
 ### 🧠 Bring your own models
 
-Sign in with ChatGPT, add an OpenRouter key, or run members on your Claude Code, Codex or Antigravity subscription. Each member answers with the model you chose for it, never a substitute.
-
 <img src=".github/readme/models.webp" alt="Choosing a provider in a conversation: subscriptions and an API key" width="100%">
+
+Sign in with ChatGPT, add an OpenRouter key, or run members on your Claude Code, Codex or Antigravity subscription. Each member answers with the model you chose for it, never a substitute.
 
 </td>
 </tr>
@@ -81,18 +85,18 @@ Sign in with ChatGPT, add an OpenRouter key, or run members on your Claude Code,
 
 ### 🎙️ Dictation anywhere
 
-Press a key and speak, and clean text appears at your cursor. Filler words are dropped, and your names and terms keep their spelling.
+<img src=".github/readme/dictation.webp" alt="The dictation overview with its shortcuts and activity" width="100%">
 
-<img src=".github/readme/dictation.webp" alt="The dictation overview with its shortcuts" width="100%">
+Press a key and speak, and clean text appears at your cursor in any app. Filler words are dropped, and your names and terms keep their spelling.
 
 </td>
 <td width="50%" valign="top">
 
 ### ⏰ Routines and messaging
 
-Members run tasks on a schedule or when something happens. Reach them from Telegram, Slack and Discord.
-
 <img src=".github/readme/routines.webp" alt="A week of routines in the calendar" width="100%">
+
+Members run tasks on a schedule or when something happens, and every routine shows in one calendar. Reach them from Telegram, Slack and Discord.
 
 </td>
 </tr>
@@ -100,11 +104,16 @@ Members run tasks on a schedule or when something happens. Reach them from Teleg
 
 ### 🙋 You decide when a member asks
 
-**Manual** asks before every change. **Auto** goes ahead with routine work and asks when something is risky. **Plan**
-shows a plan first and acts once you agree. **Allow all** never stops to ask, except for the safety rules you set to
-“Ask me first”.
+| Mode | What it does |
+| --- | --- |
+| **Manual** | Asks before every change. |
+| **Plan** | Shows a plan first and acts once you agree. |
+| **Auto** | Goes ahead with routine work and asks when something is risky. |
+| **Allow all** | Never stops to ask, except for the safety rules you set to “Ask me first”. |
 
 ## Install
+
+Raphael runs on Windows and on macOS with Apple silicon. There is no Linux build.
 
 ### Windows
 
@@ -114,7 +123,7 @@ Download `Raphael-<version>-windows-x64-setup.exe` from the [latest release](htt
 - At least one model: a ChatGPT account, an [OpenRouter](https://openrouter.ai) key, or a signed-in Claude Code, Codex or Antigravity CLI.
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/), only if members should use computers of their own.
 
-The installer is not code-signed, so Windows SmartScreen may warn about an unknown publisher.
+The installer is not code-signed, so Windows SmartScreen may warn about an unknown publisher. Choose **More info › Run anyway**.
 
 ### macOS
 
@@ -125,6 +134,21 @@ Download `Raphael-<version>-macos-arm64.dmg` from the [latest release](https://g
 - The dictation key is **Right Option** (Right Alt on Windows): hold or tap it, as you choose in Settings.
 - Releases built without an Apple Developer ID are not notarized. The first time, open Raphael from System Settings › Privacy & Security › Open Anyway.
 - While Raphael records, it pauses Music, Spotify, TV and VLC. macOS 15.4 and later do not let apps pause other players, so a video in a browser keeps playing.
+
+### First steps
+
+1. Connect a model: sign in with ChatGPT, add an API key, or pick a Claude Code, Codex or Antigravity CLI you are signed in to.
+2. Create a member with the **+** at the top of the sidebar. Give it a name, and it opens its conversation and asks what it is for.
+3. Give it work in the chat. Choose a project folder under the message box when it should work on your files, and turn on its computer from its panel when it should use a desktop.
+
+## Privacy and security
+
+- **Local first.** Raphael has no account, no server and no telemetry. Its data lives in `%APPDATA%\Raphael` on Windows and `~/Library/Application Support/Raphael` on macOS, or in `RAPHAEL_DATA_DIR` when you set it.
+- **What leaves your computer** is what a member sends to the model provider you chose and to the apps and messaging bots you connect, and dictation audio only when you pick a cloud speech engine instead of a local one. Updates come from this repository's releases and must carry Raphael's signature.
+- **Secrets** such as API keys and saved sign-ins stay in Windows Credential Manager or the macOS Keychain. Members refer to them by name and never see their values.
+- **Member computers** are Docker containers on your machine. Project folders you choose are mounted read-only, and a change to your files goes through Raphael's permission checks.
+
+Please report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## Build from source
 
@@ -146,22 +170,36 @@ Development builds keep their data in `Raphael Dev` folders, apart from an insta
 Run the checks from `app/`:
 
 ```powershell
-npm run verify             # TypeScript, unit tests, contrast, Rust formatting
-npm run verify -- --contract   # plus the core's scenario and prompt-budget tests (CI runs the whole core suite when a change reaches the core)
-npm run verify -- --rust   # plus the Rust shell
+npm run verify               # TypeScript, unit tests, contrast, Rust formatting
+npm run verify -- --contract # plus the core's scenario and prompt-budget tests
+npm run verify -- --rust     # plus the Rust shell
 ```
 
-Building the installers and publishing a release are described in [docs/releasing.md](docs/releasing.md).
+CI runs the whole core suite when a change reaches the core. Building the installers and publishing a release are described in [docs/releasing.md](docs/releasing.md).
 
-## Project layout
+## Architecture
+
+```mermaid
+flowchart LR
+  UI["UI<br>TypeScript"] -- "Tauri commands" --> Shell["Shell<br>Rust, Tauri 2"]
+  Shell -- "JSON-RPC over stdio" --> Core["Core<br>Python"]
+  Core --> Models["Model providers<br>API keys and CLI subscriptions"]
+  Core --> Computers["Member computers<br>Docker desktops, this computer"]
+  Core --> Apps["Connected apps<br>MCP servers, messaging bots"]
+  Core --> Files[("Local files<br>SQLite, Markdown memory")]
+```
+
+- The **shell** owns what needs the operating system: global hotkeys, pasting into other apps, the tray, the windows and the dictation overlay. It starts the core as a child process.
+- The **core** owns members, memory, tools, speech and the agent loop. A member on an API model runs in Raphael's own loop; a member on Claude Code, Codex or Antigravity runs that CLI, which reaches Raphael's tools over MCP.
+- **Memory** is one shared `USER.md` about you and a `MEMORY.md` per member, plain Markdown you can open and edit.
+
+### Project layout
 
 ```text
 app/src         UI (TypeScript)        windows, settings, overlay
 app/src-tauri   Shell (Rust, Tauri 2)  hotkeys, paste, tray, windows (src/macos: the macOS side)
 core            Core (Python)          members, memory, speech, tools
 ```
-
-The UI talks to the shell through Tauri commands, and the shell talks to the core through JSON-RPC over stdio.
 
 ## Contributing
 
