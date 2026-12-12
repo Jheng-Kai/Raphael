@@ -66,10 +66,10 @@ test("a reply that names a colleague puts that member's face before the name and
   const purple = "light-dark(#6b3fd6, #b69cff)";
   const team = [{ ...target("小晴"), accent: purple }, { ...target("Ops"), accent: "#0a0" }, target("Notion", "app"), target("森")];
   const host = document.createElement("div");
-  host.innerHTML = mentionsHTML("我問了小晴，@Ops 也看過。Opsgenie 與「小晴」不算，Notion 與森也不算", team, words => words, true);
-  expect(host.textContent).toBe("我問了小晴，@Ops 也看過。Opsgenie 與「小晴」不算，Notion 與森也不算");
+  host.innerHTML = mentionsHTML("我問了小晴，@Ops 也看過，「小晴」也算。Opsgenie、`小晴`、Notion 與森不算", team, words => words, true);
+  expect(host.textContent).toBe("我問了小晴，@Ops 也看過，「小晴」也算。Opsgenie、`小晴`、Notion 與森不算");
   const name = host.querySelector<HTMLElement>(".mention-name")!;
-  expect([...host.querySelectorAll(".mention-name")].map(part => part.textContent)).toEqual(["小晴"]);
+  expect([...host.querySelectorAll(".mention-name")].map(part => part.textContent)).toEqual(["小晴", "小晴"]);
   expect(name.style.getPropertyValue("--mention-accent")).toBe(purple);
   expect(name.firstElementChild?.className).toBe("mention-ico");
   expect(name.firstElementChild?.getAttribute("aria-hidden")).toBe("true");

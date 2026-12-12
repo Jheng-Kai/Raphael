@@ -13,6 +13,7 @@ export interface MentionRange { start: number; end: number; target: MentionTarge
 const WORD = String.raw`[\p{L}\p{N}_]`;
 const LATIN = String.raw`[\p{Script=Latin}\p{N}_]`;
 const LATIN_START = new RegExp(`^${LATIN}`, "u"), LATIN_END = new RegExp(`${LATIN}$`, "u");
+const CODE = /```[\s\S]*?```|`[^`\n]*`/gmu;
 const QUOTED = /```[\s\S]*?```|`[^`\n]*`|^\s*>.*$|[“「][^”」]*[”」]|"[^"\n]*"/gmu;
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 type Pattern = { target: MentionTarget; pattern: RegExp; bare?: true };
@@ -32,7 +33,7 @@ export function mentionRanges(text: string, targets: readonly MentionTarget[], n
   const key = names ? `\u0001${text}` : text;
   const known = roster.texts.get(key);
   if (known) return known;
-  const open = text.replace(QUOTED, quoted => " ".repeat(quoted.length));
+  const open = text.replace(names ? CODE : QUOTED, quoted => " ".repeat(quoted.length));
   const hits: MentionRange[] = [];
   for (const { target, pattern, bare } of names ? [...roster.patterns, ...roster.names] : roster.patterns) for (const match of open.matchAll(pattern)) hits.push({ start: match.index, end: match.index + match[0].length, target, ...(bare ? { bare } : {}) });
   hits.sort((a, b) => a.start - b.start || b.end - a.end);

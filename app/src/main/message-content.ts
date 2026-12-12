@@ -441,7 +441,7 @@ export function parseMessageBlocks(text: string, streaming = false): MessageBloc
   flush(); return blocks;
 }
 
-function textHTML(text: string, query: string, urls: Set<string>, depth = 0, files?: KnownFiles, owner?: OwnerWords): string {
+function textHTML(text: string, query: string, urls: Set<string>, depth = 0, files?: KnownFiles, owner?: OwnerWords, mentions: readonly MentionTarget[] = []): string {
   const lines = text.split("\n");
   let out = "", paragraph: string[] = [];
   const lists: { tag: string; indent: number }[] = [];
@@ -456,9 +456,9 @@ function textHTML(text: string, query: string, urls: Set<string>, depth = 0, fil
       if (!lists.length || lists[lists.length - 1].indent < indent) { lists.push({ tag, indent }); out += `<${tag}${item[3] ? ` start="${Number(item[3])}"` : ""}>`; }
       else out += "</li>";
       const task = /^\[([ xX])\]\s+(.*)$/.exec(item[4]);
-      out += `<li${task ? ' class="message-task"' : ""}>${task ? `<input type="checkbox" disabled${task[1] !== " " ? " checked" : ""} aria-label="${esc(task[2])}">` : ""}${inline(task ? task[2] : item[4], query, true, urls, 0, [], files, owner)}`;
+      out += `<li${task ? ' class="message-task"' : ""}>${task ? `<input type="checkbox" disabled${task[1] !== " " ? " checked" : ""} aria-label="${esc(task[2])}">` : ""}${inline(task ? task[2] : item[4], query, true, urls, 0, mentions, files, owner)}`;
     } else if (lists.length && /^ {2,}\S/.test(line)) {
-      out += "<br>" + inline(line.trim(), query, true, urls, 0, [], files, owner);
+      out += "<br>" + inline(line.trim(), query, true, urls, 0, mentions, files, owner);
     } else {
       closeList();
       const heading = /^\s{0,3}(#{1,6})\s+(.+?)(?:\s+#+)?$/.exec(line);
@@ -473,15 +473,15 @@ function textHTML(text: string, query: string, urls: Set<string>, depth = 0, fil
         }
         out += `<div class="math-display" data-math="${esc(latex.trim())}">${mathHTML(latex.trim(), true)}</div>`;
       }
-      else if (heading) { flush(); out += `<h${heading[1].length}>${inline(heading[2], query, true, urls, 0, [], files, owner)}</h${heading[1].length}>`; }
+      else if (heading) { flush(); out += `<h${heading[1].length}>${inline(heading[2], query, true, urls, 0, mentions, files, owner)}</h${heading[1].length}>`; }
       else if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line) || /^\s*<hr\s*\/?>\s*$/i.test(line)) { flush(); out += "<hr>"; }
       else if (depth < 8 && /^\s*>/.test(line)) {
         flush(); const quote: string[] = [line.replace(/^\s*> ?/, "")];
         while (i + 1 < lines.length && /^\s*>/.test(lines[i + 1])) quote.push(lines[++i].replace(/^\s*> ?/, ""));
-        out += `<blockquote>${textHTML(quote.join("\n"), query, urls, depth + 1, files, owner)}</blockquote>`;
+        out += `<blockquote>${textHTML(quote.join("\n"), query, urls, depth + 1, files, owner, mentions)}</blockquote>`;
       }
       else if (!line.trim()) flush();
-      else paragraph.push(inline(line, query, true, urls, 0, [], files, owner));
+      else paragraph.push(inline(line, query, true, urls, 0, mentions, files, owner));
     }
   }
   flush(); closeList(); return out;
@@ -492,13 +492,13 @@ const shownWords = (cell: string): string => cell.replace(/!?\[([^\]]*)\]\([^)]*
 
 export const toggleStates = new Map<string, boolean>();
 
-function blockHTML(block: MessageBlock, query: string, urls: Set<string>, streaming = false, files?: KnownFiles, depth = 0, owner?: OwnerWords): string {
-  const draw = (inner: MessageBlock): string => blockHTML(inner, query, urls, streaming, files, depth + 1, owner);
-  if (block.type === "text") return textHTML(block.source, query, urls, 0, files, owner);
+function blockHTML(block: MessageBlock, query: string, urls: Set<string>, streaming = false, files?: KnownFiles, depth = 0, owner?: OwnerWords, mentions: readonly MentionTarget[] = []): string {
+  const draw = (inner: MessageBlock): string => blockHTML(inner, query, urls, streaming, files, depth + 1, owner, mentions);
+  if (block.type === "text") return textHTML(block.source, query, urls, 0, files, owner, mentions);
   if (block.type === "html") {
     const { name, inner } = block.element;
     if (name === "hr") return "<hr>";
-    if (inlineHtmlName(name)) return `<p>${inline(block.source, query, true, urls, 0, [], files, owner)}</p>`;
+    if (inlineHtmlName(name)) return `<p>${inline(block.source, query, true, urls, 0, mentions, files, owner)}</p>`;
     if (depth >= 24 || name === "table") return `<p>${highlightHTML(block.source, query)}</p>`;
     if (name === "ul" || name === "ol") {
       const items = htmlChildren(inner, ["li"]);
@@ -507,7 +507,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
     }
     const children = parseMessageBlocks(inner, streaming);
     if (name === "p" || /^h[1-6]$/.test(name)) {
-      const words = (text: string): string => `<${name}>${inline(text.trim().replace(/\s*\n\s*/g, " "), query, true, urls, 0, [], files, owner)}</${name}>`;
+      const words = (text: string): string => `<${name}>${inline(text.trim().replace(/\s*\n\s*/g, " "), query, true, urls, 0, mentions, files, owner)}</${name}>`;
       if (!children.length) return words(inner);
       return children.map(child => child.type === "text" ? words(child.source) : draw(child)).join("");
     }
@@ -516,7 +516,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
   if (block.type === "table") {
     const short = block.align.map((_, i) => [block.headers, ...block.rows].every(row => [...shownWords(row[i] ?? "")].length <= SHORT_CELL));
     const cell = (source: string, tag: "th" | "td", i: number): string => {
-      const words = (text: string): string => inline(text, query, true, urls, 0, [], files, owner);
+      const words = (text: string): string => inline(text, query, true, urls, 0, mentions, files, owner);
       const content = block.htmlRows && depth < 24
         ? parseMessageBlocks(source, streaming).map(inner => inner.type === "text" ? words(inner.source) : draw(inner)).join("")
         : words(source);
@@ -532,7 +532,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
     const found = !!query && block.source.toLocaleLowerCase().includes(query.toLocaleLowerCase());
     const body = parseMessageBlocks(block.body, streaming).map(inner => inner.type === "text" || inner.type === "html"
       ? `<div class="message-text">${draw(inner)}</div>` : draw(inner)).join("");
-    return `<details class="rich-block message-details" data-source="${esc(block.source)}"${(toggleStates.get(block.source) ?? (block.open || !block.complete || found)) ? " open" : ""}><summary>${inline(block.summary, query, true, urls, 0, [], files, owner)}</summary><div class="details-body">${body}</div></details>`;
+    return `<details class="rich-block message-details" data-source="${esc(block.source)}"${(toggleStates.get(block.source) ?? (block.open || !block.complete || found)) ? " open" : ""}><summary>${inline(block.summary, query, true, urls, 0, mentions, files, owner)}</summary><div class="details-body">${body}</div></details>`;
   }
   if (block.type === "image") return `<section class="rich-block message-image" data-image-url="${esc(block.url)}"><header class="rich-head"><span>${esc(block.alt || t("chat.image"))}</span><span>${esc(new URL(block.url).host)}</span></header><div class="rich-image-body"><button type="button" class="btn sm" data-rich-act="load-image">${esc(t("chat.loadImage"))}</button></div></section>`;
   const diagram = block.type === "diagram";
@@ -564,7 +564,15 @@ function remembered(key: string, make: () => string): string {
   return made;
 }
 
-export function replyContentHTML(text: string, query = "", streaming = false, renderText?: (source: string) => string, files?: KnownFiles, partActions = "", firstActions = ""): string {
+const rosterIds = new WeakMap<readonly MentionTarget[], number>();
+let rosters = 0;
+const rosterId = (roster: readonly MentionTarget[]): number => {
+  if (!roster.length) return 0;
+  if (!rosterIds.has(roster)) rosterIds.set(roster, ++rosters);
+  return rosterIds.get(roster)!;
+};
+
+export function replyContentHTML(text: string, query = "", streaming = false, renderText?: (source: string) => string, files?: KnownFiles, partActions = "", firstActions = "", mentions: readonly MentionTarget[] = []): string {
   const draw = (): string => {
     let html = "", words = "";
     const flush = (): void => {
@@ -574,15 +582,15 @@ export function replyContentHTML(text: string, query = "", streaming = false, re
     };
     for (const block of parseMessageBlocks(composioText(text), streaming)) {
       if (block.type === "text" || block.type === "html") {
-        words += block.type === "text" && renderText ? renderText(block.source) : blockHTML(block, query, new Set(), streaming, files);
+        words += block.type === "text" && renderText ? renderText(block.source) : blockHTML(block, query, new Set(), streaming, files, 0, undefined, mentions);
       } else {
         flush();
-        html += blockHTML(block, query, new Set(), streaming, files);
+        html += blockHTML(block, query, new Set(), streaming, files, 0, undefined, mentions);
       }
     }
     flush(); return html;
   };
-  return streaming || renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
+  return streaming || renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
 }
 export function replyTextParts(text: string): string[] {
   const parts: string[] = [];
