@@ -613,8 +613,7 @@ describe("selection and arrival", () => {
   test("the new-messages line and the names a member says are written in that member's colour", () => {
     expect(rules.find(({ selectors }) => selectors === ".thread > .thread-new")?.body).toMatch(/color:\s*var\(--member-accent,/);
     expect(rules.find(({ selectors }) => selectors === ".thread-new::before, .thread-new::after")?.body).toMatch(/background:\s*currentColor/);
-    expect(rules.find(({ selectors }) => selectors === ":is(.mention-chip, .mention-name)[style]")?.body).toMatch(/color:\s*var\(--mention-accent\)/);
-    expect(rules.find(({ selectors }) => selectors === ".mention-name > .mention-ico")?.body).toMatch(/position:\s*static;.*display:\s*inline-grid;.*margin-inline-end:\s*4px/);
+    expect(rules.find(({ selectors }) => selectors === ".mention-chip[style]")?.body).toMatch(/color:\s*var\(--mention-accent\)/);
     expect(rules.find(({ selectors }) => selectors === ".sys .event-person > b[style]")?.body).toMatch(/color:\s*var\(--person-accent\)/);
   });
 });

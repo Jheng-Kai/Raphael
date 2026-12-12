@@ -850,17 +850,18 @@ describe("a turn", () => {
     expect(turnHTML(asked, emptyTimelineState(), false, LOOK)).not.toContain("mention-chip");
   });
 
-  test("a member a reply names, in quotes or in a bold line, has its face and colour, and code keeps the name plain", () => {
+  test("a member a reply writes with @ has its face and colour in a bold line and a list, and the same name written without @ stays plain words", () => {
     const mentions: MentionTarget[] = [{ name: "Notion管理員", kind: "member", accent: "#3a7", mark: () => "<i></i>" }, { name: "Notion", kind: "app", mark: () => "<svg></svg>" }];
-    const said = turn(5, { question: "整理好了嗎", text: "**2. Notion 兩篇會議紀錄已由「Notion管理員」清理完成**\n\n- 問過 Notion管理員\n\n`Notion管理員`" });
+    const said = turn(5, { question: "整理好了嗎", text: "**2. 會議紀錄已由 @Notion管理員 清理完成**\n\n- 問過 @Notion管理員\n- 研究員／Notion管理員 那句\n\n`@Notion管理員`" });
     const host = document.createElement("div");
     host.innerHTML = turnHTML(said, emptyTimelineState(), false, { ...LOOK, mentions });
     const reply = host.querySelector(".ra")!;
-    expect([...reply.querySelectorAll(".mention-name")].map(name => [name.closest("strong, li") ? name.closest("strong, li")!.tagName : "", name.textContent])).toEqual([["STRONG", "Notion管理員"], ["LI", "Notion管理員"]]);
-    expect(reply.querySelector<HTMLElement>(".mention-name")!.style.getPropertyValue("--mention-accent")).toBe("#3a7");
-    expect(reply.querySelector("code .mention-name")).toBeNull();
+    expect([...reply.querySelectorAll(".mention-chip")].map(chip => [chip.closest("strong, li")?.tagName ?? "", chip.textContent])).toEqual([["STRONG", "@Notion管理員"], ["LI", "@Notion管理員"]]);
+    expect(reply.querySelector<HTMLElement>(".mention-chip")!.style.getPropertyValue("--mention-accent")).toBe("#3a7");
+    expect(reply.querySelector(".mention-name")).toBeNull();
+    expect(reply.textContent).toContain("研究員／Notion管理員 那句");
     host.innerHTML = turnHTML(said, emptyTimelineState(), false, LOOK);
-    expect(host.querySelector(".mention-name")).toBeNull();
+    expect(host.querySelector(".mention-chip")).toBeNull();
   });
 
   test("while its task runs Raphael's face moves; a turn not asked aloud has no bubble", () => {

@@ -4107,12 +4107,11 @@ and desktop playback with authorized keys and native app access.
 
 A member's accent (`nameAccent` in owner-bubble.ts) marks the member wherever the conversation names them:
 the new-messages line (`.thread-new`, coloured by `--member-accent`), the names on a line of messages between
-members (`EventPerson.accent`, `--person-accent`), and a teammate's name in a member's reply, written bare
-(`.mention-name`) or as an @mention (`.mention-chip`), both coloured by `--mention-accent` from
-`MentionTarget.accent`. Bare names are matched only in member replies (`mentionsHTML(..., names)` from
-message-content.ts), never inside quotes, code or a link's label. A bare name carries the teammate's face before it
-(`.mention-name > .mention-ico`, the target's `mark`), in line with the words. `.mention-at::selection` keeps the typed @
-hidden under the face when a mention is selected.
+members (`EventPerson.accent`, `--person-accent`), and a teammate a member's reply names with an @mention
+(`.mention-chip`, coloured by `--mention-accent` from `MentionTarget.accent`, the face where the @ is). Only an
+@mention is marked: a teammate's name written without the @ stays plain words (`mentionsHTML` in mention-text.ts
+matches the @ and a roster name, never a bare word), and an @mention inside quotes or code stays plain.
+`.mention-at::selection` keeps the typed @ hidden under the face when a mention is selected.
 
 Only fields and what is inside a conversation (`.thread`: messages, cards, event lines) can be selected: the body is `user-select: none`, and the selectable
 surfaces are the list in ui-rules.test.ts. A member's page covers the conversation and the details panel

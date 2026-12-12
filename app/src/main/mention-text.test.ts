@@ -62,22 +62,16 @@ test("a chip reads as the words it replaces, with its mark where the @ is, and n
   expect(chip.querySelector(".mention-at .mention-ico i")).not.toBeNull();
 });
 
-test("a reply that names a colleague puts that member's face before the name and writes it in their colour, and leaves the rest as it was", () => {
+test("a teammate is marked only where the words write @ and the name, in that member's colour, and the bare name stays plain words", () => {
   const purple = "light-dark(#6b3fd6, #b69cff)";
-  const team = [{ ...target("小晴"), accent: purple }, { ...target("Ops"), accent: "#0a0" }, target("Notion", "app"), target("森")];
+  const team = [{ ...target("小晴"), accent: purple }, { ...target("Ops"), accent: "#0a0" }, target("Notion", "app")];
   const host = document.createElement("div");
-  host.innerHTML = mentionsHTML("我問了小晴，@Ops 也看過，「小晴」也算。Opsgenie、`小晴`、Notion 與森不算", team, words => words, true);
-  expect(host.textContent).toBe("我問了小晴，@Ops 也看過，「小晴」也算。Opsgenie、`小晴`、Notion 與森不算");
-  const name = host.querySelector<HTMLElement>(".mention-name")!;
-  expect([...host.querySelectorAll(".mention-name")].map(part => part.textContent)).toEqual(["小晴", "小晴"]);
-  expect(name.style.getPropertyValue("--mention-accent")).toBe(purple);
-  expect(name.firstElementChild?.className).toBe("mention-ico");
-  expect(name.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
-  expect(name.firstElementChild?.innerHTML).toBe('<i data-size="14"></i>');
+  host.innerHTML = mentionsHTML("我問了 @小晴，研究員／小晴那句不算，「@Ops」與 `@小晴` 也不算", team, words => words);
+  expect(host.textContent).toBe("我問了 @小晴，研究員／小晴那句不算，「@Ops」與 `@小晴` 也不算");
+  expect([...host.querySelectorAll(".mention-chip")].map(chip => chip.textContent)).toEqual(["@小晴"]);
   const chip = host.querySelector<HTMLElement>(".mention-chip")!;
-  expect(chip.textContent).toBe("@Ops");
-  expect(chip.style.getPropertyValue("--mention-accent")).toBe("#0a0");
-  host.innerHTML = mentionsHTML("我問了小晴", team, words => words);
+  expect(chip.style.getPropertyValue("--mention-accent")).toBe(purple);
+  expect(chip.querySelector(".mention-at .mention-ico")?.innerHTML).toBe('<i data-size="14"></i>');
   expect(host.querySelector(".mention-name")).toBeNull();
 });
 
