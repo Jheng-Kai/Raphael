@@ -978,6 +978,7 @@ class Toaster implements Notifier {
   private undoToast: HTMLElement | null = null;
   private messages = new Map<HTMLElement, () => string>();
   private places = new Map<HTMLElement, string>();
+  private quiet = false;
 
   constructor() {
     onLocaleChange(() => {
@@ -1051,7 +1052,15 @@ class Toaster implements Notifier {
     this.frame = requestAnimationFrame(tick);
   }
 
+  hush(): () => void {
+    this.quiet = true;
+    for (const toast of this.places.keys()) toast.remove();
+    this.places.clear(); this.messages.clear(); this.undoToast = null;
+    return () => { this.quiet = false; };
+  }
+
   show(message: string, undo?: () => void): void {
+    if (this.quiet) return;
     for (const shown of [...this.messages.keys()]) {
       if (shown !== this.undoToast && shown.querySelector("span")?.textContent === message) { shown.remove(); this.messages.delete(shown); }
     }
@@ -1086,6 +1095,7 @@ class Toaster implements Notifier {
   }
 
   notice(render: () => string, cls = ""): void {
+    if (this.quiet) return;
     const toast = document.createElement("div");
     toast.className = cls ? `toast ${cls}` : "toast";
     toast.innerHTML = render();
