@@ -1,6 +1,8 @@
 # Working in Raphael
 
-- Use English for code and everything published; talk to the maintainer in Traditional Chinese (繁體中文).
+- Use English for code and everything published.
+  The app's interface strings and the translated READMEs (`README.zh-TW.md`, `README.zh-CN.md`) are in their own
+  language, and a change to `README.md` changes both translations in the same pull request.
 - Code carries no comments and no docstrings, only tool directives and license notices: names, tests and the
   product rules say what it does.
   `app/scripts/strip-comments.mjs --write` removes them, and its rule test keeps them out (R-REPO-01).
@@ -13,9 +15,9 @@
 - Test what changed (below): the same rule for everyone, every change. Do not run suites by habit.
 - Agents do not run `npm run look` (any scene, `--all` included) or `npm run judge`: rendering
   and reading scenes costs far more than it finds. A UI change is checked by its unit, rule and
-  look-check unit tests, and by the maintainer on a test build of the change. Browser checks are
-  Bombadil properties (`app/scripts/bombadil/`, property-based UI testing), which the maintainer runs by hand; the look
-  scripts stay for the maintainer to run by hand too.
+  look-check unit tests, and by a maintainer on a test build of the change. Browser checks are
+  Bombadil properties (`app/scripts/bombadil/`, property-based UI testing), which a maintainer runs by hand; the look
+  scripts stay for a maintainer to run by hand too.
 - A passing build or test suite alone never proves user-facing behavior.
 - Put deterministic steps in scripts. Extend the existing `verify` and `look`
   workflow instead of creating another feature-specific harness.
@@ -59,9 +61,9 @@ Add to it only what the change itself calls for:
 
 | The change touches | Also run |
 | --- | --- |
-| UI (markup, CSS, words on screen) | the unit tests of the look checks it changes, and a test build for the maintainer to check; no look run |
+| UI (markup, CSS, words on screen) | the unit tests of the look checks it changes, and a test build for a maintainer to check; no look run |
 | The core loop, a prompt, the tool list or `core/tests/evaluate` | `--contract` (the scenario drivers, the default prompt's size budget and every tool's risk class) |
-| Rust that no owner build or CI run will compile before hand-off | `--rust` |
+| Rust that no test build or CI run will compile before hand-off | `--rust` |
 | A path offline tests cannot reach (a container, a native call, a provider) | one real run of that path, or record it as unverified |
 | The brain/tool path | `npm run verify -- --live` in an authorized live environment |
 | ChatGPT plan harness acceptance | `npm run verify -- --harness-live` locally with an isolated ChatGPT plan sign-in |
@@ -70,7 +72,7 @@ Add to it only what the change itself calls for:
 Not run locally unless the table above asks for it: the whole `npm run verify`, `--core`, `--contract` and
 `--rust`. Never run by agents: look and judge. Documentation-only changes need diff/link review only.
 
-Report in the pull request which checks ran with their exits, the test build the maintainer checked, and what
+Report in the pull request which checks ran with their exits, the test build a maintainer checked, and what
 was not run and why. A check that could not run is reported as not run, never as passed.
 
 ## Definition of done

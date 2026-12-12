@@ -20,19 +20,18 @@ src/main/chat-composer.test.ts`.
 R-ROOM-02.
 
 - Nothing asks a member beforehand whether it will speak: `members/exchanges.py` has no `listen`, and
-  `Router.room_listener` and the CLI listener are gone. An @ or a reply to a member's message goes to
+  there is no `Router.room_listener` or CLI listener. An @ or a reply to a member's message goes to
   whoever it names. A message that names no one goes to the room's default responder first (the chief,
   a saved member, or everyone at once), and every other member then reads that answer in a speech turn
-  of its own and speaks or replies exactly `(pass)`. Each member costs one model call per message;
-  before, every member was asked first and the speakers then spoke.
+  of its own and speaks or replies exactly `(pass)`. Each member costs one model call per message.
 - A member the owner names may not pass: its turn says so, and a pass that started no work is the
-  blocked reason `no_reply` (「小晴 未能回覆：沒有給出回答」). A colleague's @ may still be passed.
+  blocked reason `no_reply` (`rooms.intentBlocked` with `rooms.blockedNoReply`: "<name> couldn't reply: Gave no answer"). A colleague's @ may still be passed.
 - A pass in any usual form (`(pass)`, `（pass）`, `Pass.`, bold, code) leaves nothing: no bubble,
   preview, side-thread count or line in a colleague's transcript. Words before a trailing pass stay.
 - A reply has no total clock. `ROOM_STALL_S` (180 s, `background/service.py`) is its no-progress window:
   every CLI event, model reply or tool result starts it again, each model attempt has all of it, and a
   chosen wait before the next attempt is no stall. An attempt that hears nothing for the whole window
-  ends the reply (`limit_time`, shown as `stalled`, 「太久沒有進展」) with no retry and no wrap-up call. A
+  ends the reply (`limit_time`, shown as `stalled`, `rooms.blockedStalled`: "No progress for too long") with no retry and no wrap-up call. A
   room reply rides no outage out (no patient waits), and the worker keeps only its default net for it.
 - A reply that does not finish is its status line (the blocked intent) and nothing else:
   `rooms.messages` lists no bubble for a failed, cut-off or incomplete reply, and an exchange a failure
@@ -131,7 +130,7 @@ $env:RAPHAEL_NATIVE_BINARY = "<a --debug build of this commit>"; npm run native 
 ```
 
 A room with Raphael and a new member, both addressed, must finish both turns `done` with their words in the room
-and no 「暫時沒有回應」. Both answer within seconds, and the member's words are stored as text, never as the
+and no "is not responding for now" failure line. Both answer within seconds, and the member's words are stored as text, never as the
 raw `{"text","detail"}` envelope.
 
 There is no Team page, route or spatial canvas.
@@ -152,17 +151,17 @@ the face beside it says who spoke, its name in the face's tooltip and for a scre
 stays in the markup, visually hidden); a message with nothing else in its meta line has no meta line.
 The face stands beside the message, never above it, small (24 px) at its lower left, by its last
 bubble. Whom a message answers is quoted at the top of its bubble
-(a bare 「回覆 小晴」 above it would not show who answered whom): the shared conversation quote, the
+(a bare `rooms.reply` ("Reply") label with a name above it would not show who answered whom): the shared conversation quote, the
 source's name over its first words (two lines at most, Markdown marks dropped), a press jumps to it; a source that
 is gone says so without a name. The side thread lays its replies out the same way. Checks: `room-discussion`,
 `room-replies`, `room-reply-owner`, `room-reply-peer`, `room-reply-source-missing`.
 That hidden name is placed absolutely, so the thread (`.ra-scroll`) is its box: were it not the box, it would take the
 stage instead, escape the clip at its depth in a long room and stretch the main area, and the wheel past
 the last message would scroll the whole room away. Scene: `room-long-reply-wheel`; R-UI-62.
-The room's right-click dialogs 參與者 and 房內角色 (and the new room dialog) are one list of rows
+The room's right-click dialogs `rooms.members` ("Participants") and `rooms.roles` ("Room roles") (and the new room dialog) are one list of rows
 (`.room-list`): each member's face and name, a check on the right of a chosen member,
 a pressed state for a reader and the selected fill on a chosen row, as Safety's member rows have it
-(R-UI-174); in 房內角色 each row carries its role as a bare dropdown on the right.
+(R-UI-174); in `rooms.roles` each row carries its role as a bare dropdown on the right.
 No separate list of picked names. Scenes: `primary-room-members`, `room-role-assignment`, `new-room`,
 `plus-create-room`, `room-replies`.
 
@@ -228,7 +227,7 @@ npm run look -- room-required-chief room-generated-name room-private-isolation r
 npm run look -- room-stop room-stop-after-reply room-row-menu room-rename room-members room-delete room-hover esc-room-armed room-long-reply-wheel --theme both --width 1120,720,1920x1080
 ```
 
-`room-stop-after-reply` (R-CHAT-STOP-02) is `room-stop` after a member had already replied: `room-stop-before` records the thread's messages, then Escape twice; `room-stop-quiet` asserts one `rooms.stop`, no `.au-room-wrapup` and no `.room-intent-blocked` line, no 已停止, 已取消 or 未能回覆 word in the thread, every message that stood still as it was, and no toast. The look mock settles `rooms.stop` as the core does: with a member message shown there is no wrap-up and the replies that never began leave no mark; with none shown it still writes the wrap-up (`room-stop`'s old behavior).
+`room-stop-after-reply` (R-CHAT-STOP-02) is `room-stop` after a member had already replied: `room-stop-before` records the thread's messages, then Escape twice; `room-stop-quiet` asserts one `rooms.stop`, no `.au-room-wrapup` and no `.room-intent-blocked` line, no `rooms.blockedOwner` ("Stopped"), "Cancelled" or `rooms.intentBlocked` ("couldn't reply") word in the thread, every message that stood still as it was, and no toast. The look mock settles `rooms.stop` as the core does: with a member message shown there is no wrap-up and the replies that never began leave no mark; with none shown it still writes the wrap-up, as `room-stop` does.
 
 The following retained room and sidebar journeys cover their shared consumers:
 
@@ -264,7 +263,7 @@ members pass. The agenda author also receives a review turn. Owner corrections r
 that ordered queue; an explicitly addressed follow-up schedules only its recipients.
 Serial meeting rounds use the existing turn budget, including follow-up mentions,
 so the smaller parallel-round cap cannot truncate a normal meeting. Ordinary room chats
-no longer have listeners (see "No listener" above). Persistent turns
+have no listeners (see "No listener" above). Persistent turns
 sharing a member and conversation serialize through the existing session lock. An early CLI exit retains
 bounded, scrubbed stderr in private failure details; normal logs retain only the kind.
 A missing resume session gets one fresh attempt

@@ -74,7 +74,7 @@ tool snapshots and the single CLI driver.
   does, delivered at the next start. Checks: `core/tests/agent/test_restart_turns.py`, `test_room_exchanges.py`,
   `test_rerun_and_interrupts.py`.
 - Stop can end what it shows (R-PUMP-02): `worker.cancel` of a task that is `queued` ends it `cancelled` (turn closed,
-  waiting parent woken) even when it is in no queue and has no carrier; `_withdraw` no longer answers false for it.
+  waiting parent woken) even when it is in no queue and has no carrier; `_withdraw` answers true for it.
   A task being started (`running`, carried, no run yet) ends too: its run keeps the generation it was taken up at and
   `_stopped_while_starting` ends it before the worker is asked anything.
   Checks: `test_stop_ends_a_queued_task_that_nothing_carries_and_its_parent_hears`, `core/tests/background/test_stop_states.py`.
@@ -134,7 +134,7 @@ core/tests/members/test_cli_brains.py::test_cli_turn_delivers_only_current_image
 Local codex --help documents -i/--image. No signed-in model request is needed or
 performed. This does not establish real model vision quality or provider availability.
 
-The existing Guardian manifest now maps room_list and room_post to
+The Guardian manifest maps room_list and room_post to
 S21.meetings.list and S21.meetings.post. Those live cells remain unimplemented;
 the mapping guard is offline coverage metadata, never a live acceptance claim.
 
@@ -144,14 +144,13 @@ A member that teaches a language, asked for daily reading pages from real news f
 deliver only a headline, close every reply with a disclaimer, or fail to open a blocked page in its own computer when told to.
 A core-only unit: prompt words and one card line, no page, RPC or schema change; every check is offline.
 
-- Prompt causes, found in `agent/persona.py`: no word of copyright anywhere (the refusals were the model's own, with nothing saying this
-  is the owner's own app); a report "with checks and anything unfinished" (task, CLI task, routine) and a part-answer that must "name the
-  gap" (the closing disclaimers); a closed page to be replaced by "another source … rewritten simply for a learner" (the thin pages and
-  the browser not opened). Not changed: `READ_NEEDS_BROWSER` and the wake policy (R-COMP-WAKE-01), the secret check of pages
+- Prompt words in `agent/persona.py` that decide this: the app is stated to be the owner's own (so a refusal on copyright has nothing to rest on); a report "with checks and anything unfinished" (task, CLI task, routine) and a part-answer that must "name the
+  gap" (one closing disclaimer, not repeated ones); a closed page to be replaced by "another source … rewritten simply for a learner" (so a thin page or an
+  unopened browser is not the delivery). Separate from these: `READ_NEEDS_BROWSER` and the wake policy (R-COMP-WAKE-01), the secret check of pages
   (R-PAGE-05), the report page's "recorded facts" line (R-PAGE-01).
 - `_OWNER_WORK` ("Doing the owner's work") is in every member's reply prompt (API, narrated, CLI conversation), every member task and
   routine prompt and the chief's task prompt. The chief's conversation prompt carries only the shortened gap rule: the default prompt is
-  held to a size budget (`core/tests/members/test_management_discovery.py`, before 15902 / 15166 tokens, after 15909 / 15174, limits 16048 / 15212).
+  held to a size budget (`core/tests/members/test_management_discovery.py`, 15909 / 15174 tokens, limits 16048 / 15212).
 - A page the member wrote is a card line in the turns its later turns read (`agent/card_context.py`): title, page_id, revision, when made
   (and changed), and the first 360 characters of its visible text ("It begins: ..."); a plugin's page keeps title and ids only. There is
   still no tool that reads a page back whole; `update_page` with the id replaces it.
@@ -238,7 +237,7 @@ Open-Meteo answers a second try when it hangs; the log line names the request, t
   place that names an approver itself. There are two: `ToolGate.call_plugin` after `_door`, and
   `ConnectorsService.call_calendar` behind `allow_call` and its read-only execution check. They find each branch on
   `cli_permission`: `_cli_permission` (the data floor, project refusal, screening, the owner's Always or a card), a task's
-  CLI loop (a read of Raphael's own data asks; anything else is refused unless 全部允許) and `TaskRun._lookup` (`check_for`
+  CLI loop (a read of Raphael's own data asks; anything else is refused unless `chat.modeBypass` ("Allow all")) and `TaskRun._lookup` (`check_for`
   after a yes). Every `run_command` comes after a
   gate check, and every desktop shell request comes after `_pass_gate`; the look snapshot is reached only from gated
   steps. There is one `RaphaelMcp` server, in the CLI loop, and it answers only its token and offered tools. The MCP app
@@ -276,7 +275,7 @@ the negative prefix, as a CLI task with no answer already did. Offline: `core/te
 
 R-LOOP-06: `worker/loop.py::with_screenshots` builds the one screenshot message from `(call id, tool, pictures)` for
 each call of a batch that returned pictures, after dropping every earlier one (`is_computer_image`), and
-`NarratedLoop.continue_with` uses it for the call answered after a pause, so a resumed turn no longer keeps two.
+`NarratedLoop.continue_with` uses it for the call answered after a pause, so a resumed turn keeps only one.
 Providers that refuse pictures inside a tool result still get them, as data in the app's own message. Offline:
 `core/tests/worker/test_loop.py`, `core/tests/agent/test_narration.py`.
 
@@ -304,23 +303,23 @@ state for any other. `background/run.py::TaskRun._answered_call` keeps the diges
 (`_denied`), and `_builtin` answers a later call with that digest with `OWNER_SAID_NO_BEFORE` before anything is asked;
 connected tools keep the per-tool `_declined` refusal, and a conversation turn ends at a no or declines every later asking
 call (`AgentService._carry_out`). `_builtin` asks the gate's `mode_asks` whether the mode wants a yes, so one of
-Raphael's own T1 tools (`memory_update`, `routine_create`) pauses in 手動 and 計畫 as a connected T1 tool does. The
-unattended matrix runs a `TaskRun` for each mode, tier and can-wait cell: a 自動 T2
-call with nobody to ask is refused at the hub's door (audit approver `none`, effect receipt `refused`), the other refusals
-inside the run; T3 tools stay out of the snapshot outside 全部允許 (`SNAPSHOT_MAX_TIER`). Offline:
+Raphael's own T1 tools (`memory_update`, `routine_create`) pauses in `chat.modeAsk` ("Manual") and `chat.modePlan` ("Plan") as a connected T1 tool does. The
+unattended matrix runs a `TaskRun` for each mode, tier and can-wait cell: a T2
+call in `chat.modeDirect` ("Auto") with nobody to ask is refused at the hub's door (audit approver `none`, effect receipt `refused`), the other refusals
+inside the run; T3 tools stay out of the snapshot outside `chat.modeBypass` ("Allow all") (`SNAPSHOT_MAX_TIER`). Offline:
 `core/tests/agent/test_permission_cards.py`, `core/tests/background/test_questions.py`,
 `core/tests/background/test_unattended_matrix.py`. Not covered: the denied digests are not written to a task's
 continuation, so a task resumed after the core restarts can ask about a refused call again.
 
 ## A yes, a no, a Stop and a delete end the turn they were meant for (R-ASK-MEMORY-01, R-ASK-OPEN-01, R-STOP-CLI-01, R-YES-RUN-01, R-STOP-RETURN-01, R-DELETE-QUEUED-01)
 
-`AgentService._reply_without_memory` finishes a 手動 reply whose memory card got a no, ran out, or got a yes after it ran
+`AgentService._reply_without_memory` finishes a `chat.modeAsk` ("Manual") reply whose memory card got a no, ran out, or got a yes after it ran
 out, with the reply's memory edits dropped; `_resolve` and `_expire` fall back to the denied or expired phrase only when
 the reply has no text. Every approved card goes through `_resume_narrated`, which registers the work in `_inflight`, so
 `agent.cancel` ends it and its failure ends the turn through `_failed`; `_resume_computer` keeps the whole resume of a
 desktop yes inside its `try`. `ComputerRun._open` asks `computer_confirm_open` when `gate.mode_asks` says so and hands
 the approval to `AgentService._open_for_run`, which checks it with `check_for`; with no approval it passes the gate's
-`check` as before. A CLI brain drives the desktop itself: in a quick question `take_snapshot(desktop=True)` offers it
+`check`. A CLI brain drives the desktop itself: in a quick question `take_snapshot(desktop=True)` offers it
 the presence tools, and `AgentService._drive` feeds each call into one `ComputerRun(driven=True)` per turn (`drive`,
 `_driven`), which runs the same gate, app question, safety judge and owner rules as a run with its own model and hands each
 result back (`Stepped`). A desktop question parks the CLI turn (`Stop(WAITING)`), `_resume_computer` carries the answer

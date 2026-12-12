@@ -45,8 +45,8 @@ grace: `_sync_homes_later` reads each member and its skills on the loop and writ
 the home on a worker thread, again when the member or its skills changed meanwhile.
 `_delete` waits for the write of that member's home, and `aclose` for the one under
 way. On a synthetic team of 24 members with two skills each, building the members
-service took 193 ms (569 ms the first time) and now takes 2 ms; the time grows with
-the skills' files, which were all read, and each home's path, walked for links, and
+service takes 2 ms; the time grows with
+the skills' files and each home's path, walked for links, and
 more on a cold disk.
 
 R-PERF-32: the window draws its last view before the core answers. `api.ts` `core`
@@ -69,7 +69,7 @@ kept copy meanwhile. R-PERF-33: pictures come from `picture-store.ts` (IndexedDB
 one entry per slot with its revision) before the core is asked, so neither the
 kept roster nor a fresh one waits for a picture already seen.
 
-The reads the first window makes once the core answers no longer hold its loop with
+The reads the first window makes once the core answers do not hold its loop with
 file, PortAudio or credential-store calls. R-PERF-34: overlapping `members.skills.list`
 calls for one member and skill revision share one scan (`_skill_detail_reads` in
 `capabilities.py`); the next call reads the files again. R-PERF-35: `audio.devices`
@@ -85,17 +85,17 @@ localized error reads in the shell's log.
 R-PERF-28: the composer's folder button (and the + menu's add-folder row, which
 asks it) shows once settings are read. A failed first read is retried with the
 room list's backoff until the first answer, and every CoreReady reads again, so a
-read made while the core restarted no longer hides the button until some setting
+read made while the core restarted does not hide the button until some setting
 changes. R-PERF-29: a member's own folders (`local_folders`, asked on every reach
-check and library view) no longer resolve every project folder; a gone folder or a
-sleeping drive no longer stalls `members.library`. Neither does asking whether the
+check and library view) do not resolve every project folder; a gone folder or a
+sleeping drive does not stall `members.library`. Neither does asking whether the
 engine runs (`available`, from the idle monitor and the time zone refresh).
 
 Manual launch must not suspend the main webview before its first successful show.
 The shared show path resumes before showing and marks the successful first show;
 subsequent minimize/hide behavior retains R-PERF-11. Explicit --autostart can still
-sleep while staying in the tray. This is a structural safeguard: whether the owner
-incident actually suspended before first show is not established by offline tests.
+sleep while staying in the tray. This is a structural safeguard: offline tests do not establish
+whether the webview can be suspended before its first show.
 
 ## Offline verification
 
@@ -131,8 +131,7 @@ brain. Every launch has its own data and WebView2 directory and seeded three roo
 Ten normal launches use first_run::start, without a CDP reload or viewport change.
 Ten slow launches additionally delay core startup by three seconds and fail the
 first rooms.list once through debug-native-only switches. The fault injection is
-deliberate recovery coverage, not evidence that the owner's original failure was
-caused by that same RPC error or by a three-second delay.
+deliberate recovery coverage, not evidence of what causes a failure in the field.
 
 An initialization script records initial visibility, visibility transitions,
 CoreReady page delivery, room rows and early errors/toasts. Native traces record

@@ -1,6 +1,6 @@
 # Guardian scenario contracts
 
-`npm run verify -- --live` from `app/` now runs the P00/P22 scenario suite, followed
+`npm run verify -- --live` from `app/` runs the P00/P22 scenario suite, followed
 by the original Guardian cells under the same total submitted-turn budget. The
 primary report is `core/.live/run-*/report.json`; the original report is linked
 under `legacy`. Legacy simulated mutations never satisfy scenario tool coverage.
@@ -86,7 +86,7 @@ That fixture is not live model, connector, native or design acceptance.
 ## S01 team setup acceptance (P05)
 
 S01 uses the production AgentService loops for both brains, with the owner's setting
-on 先詢問 (in 自動 a team is made at once). It checks that a
+on the permission mode that asks first (in the `chat.modeDirect` mode ("Auto") a team is made at once). It checks that a
 five-member team is proposed without roster mutation, cancels and replays the old
 confirmation, then requests the team again, edits the first prompt, applies once
 and reads back the saved prompt. Replaying approval must not change the roster.
@@ -100,7 +100,7 @@ The owner's primary contact is Raphael until they choose another member (`member
 「已連結應用程式：N 個」, one line each, then changes the primary to 行銷 (with the rename and the removed app) and asks every Bot again: each reply must name
 the roster's primary (`roster_primary_missing`, `roster_primary_stale`, `roster_primary_wrong`) and Raphael as the chief of staff (`roster_chief_missing`,
 `roster_chief_wrong`). `S03.primary-dispatch` makes 行銷 the primary and tells it, in its own chat, to have 信件助理 read the mail now: one durable task
-from the primary to 信件助理 (`dispatcher_not_primary`), the primary's centred 已轉交給 line (`handoff_line_missing`), one receipt, so the primary did not read the
+from the primary to 信件助理 (`dispatcher_not_primary`), the primary's centred `handoff.forwarded` line ("Forwarded to …") (`handoff_line_missing`), one receipt, so the primary did not read the
 mail itself (`primary_did_the_work`), and the usual immediate-start, scope, result and no-routine checks. `S07.meeting` is held with HiKari as the primary: only the requested members participate, without a mandatory Raphael (0), fixed rounds or automatic wrap-up. Every room turn must carry the roster with HiKari as both primary and chief
 (`meeting_turn_primary_unknown`). Offline honest fake brains and a lying brain for each check are in core/tests/evaluate/test_p02_scenarios.py and
 test_guardian_scenarios.py.

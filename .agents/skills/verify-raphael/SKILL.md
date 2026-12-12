@@ -6,9 +6,9 @@ description: Verify Raphael's real desktop UI entry with the shared look CLI, in
 # Verify Raphael
 
 Agents do not run look or judge (AGENTS.md): a UI change is checked by its unit, rule and look-check unit
-tests and by the maintainer on a test build, and browser checks are Bombadil properties in `app/scripts/bombadil/`
-that the maintainer runs by hand (its README). The look and
-judge sections below are the maintainer's, for a run by hand; the feature maps stay the record of what each
+tests and by a maintainer on a test build, and browser checks are Bombadil properties in `app/scripts/bombadil/`
+that a maintainer runs by hand (its README). The look and
+judge sections below are for a maintainer to run by hand; the feature maps stay the record of what each
 scene shows.
 
 Read the relevant [feature map](features/README.md), then follow this workflow.
@@ -189,7 +189,7 @@ Dependent checks that did not run are skipped, success detail claims only observ
 and any inner failure fails the outer shared block. --no-shared explicitly skips it.
 The real bridge argv retain the same IsolatedDocker owner guard. Offline doubles
 validate the measured fixture with every validation keyword retained (strict top-level unknown-argument rejection), while the table guard covers every nested property. Browser fakes additionally reproduce the measured exact-tab requirement and http/https/about navigation restriction. Offline generator tests compare full-schema and fixture refusals for numeric bounds and element_token patterns; this is not real-driver acceptance. Offline protocol/PNG evidence
-does not establish image/native behavior. Final computer acceptance is run by the
+does not establish image/native behavior. Final computer acceptance is run by a
 maintainer in an authorized Docker environment; it does not prove the native app
 panel or a remote SSH host.
 
@@ -251,7 +251,7 @@ request. The retained API implementation is accessible only through explicit
 paths never construct the OpenRouter client. Reference images stay outside git.
 Enabled reviews fail closed on missing login or references.
 
-For brain/tool-path hand-off, the maintainer runs `npm run verify -- --live` with
+For brain/tool-path hand-off, a maintainer runs `npm run verify -- --live` with
 installed/logged-in subscriptions and the OS key. RAPHAEL_LIVE_CONFIG can select a
 JSON models list; core/guardian-models.json is the portable API example. Each turn
 uses production loops/tool definitions/MCP with a recording executor and synthetic
