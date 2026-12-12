@@ -159,8 +159,6 @@
 .mb-chat[data-member-bubble] .cmp-bar { --mic-ink: var(--on-tint-light); }
 .mb-chat[data-member-bubble="dark"] .cmp-bar { --mic-ink: var(--on-tint-dark); }
 .mb-chat[data-member-bubble] .cmp-bar .btn.cmp-voice:not(.task-action), .mb-chat[data-member-bubble] .cmp-bar .btn.cmp-voice:not(.task-action):is(:hover, :active, [aria-expanded="true"]):not(:disabled) { background: var(--member-bubble); box-shadow: none; color: var(--mic-ink); }
-.mb-chat[data-member-bubble] .cmp-bar .btn.cmp-voice:not(.task-action):is(:hover, [aria-expanded="true"]):not(:disabled) { background: color-mix(in srgb, var(--member-bubble) 88%, var(--on-tint-light)); }
-.mb-chat[data-member-bubble] .cmp-bar .btn.cmp-voice:not(.task-action):active:not(:disabled) { background: color-mix(in srgb, var(--member-bubble) 84%, var(--on-tint-dark)); }
 .chat-message > .ans, .ans-line > .ans { padding: var(--pa-bpy) var(--pa-bpx); border: 0; border-radius: var(--pa-br); background: var(--reply-surface); box-shadow: inset 0 0 0 1px var(--ans-edge); }
 .message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ans .message-text { white-space: normal; }

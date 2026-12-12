@@ -71,7 +71,7 @@ test("an empty place for a computer card under a reply takes no room, so a start
   expect(read("agent.css")).toContain(".ra-body > [data-desktop-slot]:empty { display: none; }");
 });
 
-test("the microphone of a member's composer wears the member's colour while it waits, its icon in the words of that member's bubble", () => {
+test("the microphone of a member's composer wears the member's colour while it waits, the same colour when pointed at or pressed, its icon in the words of that member's bubble", () => {
   const agent = read("agent.css");
   const idle = ".mb-chat[data-member-bubble] .cmp-bar .btn.cmp-voice:not(.task-action)";
   const body = new RegExp(`${idle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, [^{]*\\{([^}]*)\\}`).exec(agent)?.[1] ?? "";
@@ -79,6 +79,7 @@ test("the microphone of a member's composer wears the member's colour while it w
   expect(body).toContain("color: var(--mic-ink)");
   expect(agent).toContain(".mb-chat[data-member-bubble] .cmp-bar { --mic-ink: var(--on-tint-light); }");
   expect(agent).toContain('.mb-chat[data-member-bubble="dark"] .cmp-bar { --mic-ink: var(--on-tint-dark); }');
-  expect(agent).toMatch(/\.cmp-voice:not\(\.task-action\):is\(:hover, \[aria-expanded="true"\]\):not\(:disabled\) \{ background: color-mix\(in srgb, var\(--member-bubble\)/);
+  expect(agent).toContain(`${idle}:is(:hover, :active, [aria-expanded="true"]):not(:disabled) {`);
+  expect(agent).not.toMatch(/\.cmp-voice:not\(\.task-action\)[^{]*\{[^}]*color-mix/);
   expect(agent).not.toMatch(/\.mb-chat\[data-member-bubble\][^{,]*\.cmp-voice(?!:not\(\.task-action\))[^{,]*\{[^}]*--member-bubble/);
 });
