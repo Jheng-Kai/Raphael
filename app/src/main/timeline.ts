@@ -257,6 +257,7 @@ export interface TimelineState {
   workStartedAt: Map<number, number>;
   seen: Set<string>;
   stopping: Set<number>;
+  sendingNow: Set<number>;
   rerunning: Set<number>;
   signin: Map<number, SigninPhase>;
   live: Set<number>;
@@ -273,6 +274,7 @@ export const emptyTimelineState = (): TimelineState => ({
   workStartedAt: new Map(),
   seen: new Set(),
   stopping: new Set(),
+  sendingNow: new Set(),
   rerunning: new Set(),
   signin: new Map(),
   live: new Set(),
@@ -1046,7 +1048,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     ? "" : messageBlockHTML(turn, "reply", turn.text, turn.created_at_ms, query, state, true, regenerate, true, true, turn.id === look.signinTurnId, look.mentions);
   const name = turn.member_id ? look.memberName?.(turn.member_id) : raphaelName();
   const part = look.part, first = part?.from === undefined && part?.owner !== "answer", ends = part?.until === undefined;
-  const queued = (turn.status === "queued" || !!turn.steering) && !earlierVersion(turn);
+  const queued = (turn.status === "queued" || !!turn.steering) && !earlierVersion(turn) && !state.sendingNow.has(turn.id);
   const cancellable = live || turn.status === "confirm" || turn.task?.state === "waiting";
   const takesBack = cancellable && !answeredTurn(turn);
   const secretCancel = asked && !queued && !earlierVersion(turn) && !!turn.session_id &&
