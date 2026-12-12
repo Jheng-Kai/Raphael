@@ -48,3 +48,12 @@ test.each(["routine", "calendar", "meeting", "skill_learned"])("%s search snippe
   expect(host.querySelector('.message-search-snippet')?.textContent).toBe("已建立 · Sample orchard");
   expect(host.textContent).not.toContain('987654321');
 });
+
+test("a found reply that marks a teammate with a member link shows the teammate's name, never the link", async () => {
+  vi.mocked(api.core).mockResolvedValue({ turns: [{ id: 9, member_id: 3, conversation_id: 7, question: "", text: "Ask [工程師](member:12) about cobalt", created_at_ms: 1000 }] });
+  const host = document.createElement("div");
+  createMessageSearch(host, { face: () => "", name: () => "Researcher", open: vi.fn() }).draw("cobalt", "");
+  await vi.waitFor(() => expect(host.querySelector("mark")?.textContent).toBe("cobalt"));
+  expect(host.textContent).toContain("Ask 工程師 about cobalt");
+  expect(host.textContent).not.toContain("member:");
+});

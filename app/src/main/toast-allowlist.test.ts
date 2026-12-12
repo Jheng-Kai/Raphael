@@ -37,7 +37,7 @@ const removedKeys = [
 ];
 
 const actionKeys = [
-  "agent.title", "conn.relogin", "dictionary.023", "history.020", "ui.001",
+  "agent.title", "conn.relogin", "ui.001",
 ];
 const lookupKeys = [
   "card.needsComposioKey", "card.notConfigured", "conn.emptyInstalled",

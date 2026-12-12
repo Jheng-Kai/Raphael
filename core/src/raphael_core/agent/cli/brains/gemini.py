@@ -49,7 +49,7 @@ class Gemini(Brain):
     async def stream(self, driver, launch):
         await driver.child.send({"event": "user", "message": {"role": "user", "content": launch.user}})
         driver.child.process.stdin.close()
-        async for event in driver._antigravity():
+        async for event in driver._antigravity(drivers.antigravity_gemini_dir(launch.root), launch.session):
             yield event
 
     def forget(self, driver, launch):

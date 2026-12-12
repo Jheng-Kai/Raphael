@@ -55,8 +55,11 @@ def owner_stated(content: str, owner_text: str) -> bool:
 
 
 def owner_asks_removal(owner_text: str) -> bool:
+    text = re.sub(r"(?:不[要用](?!記)|(?<![分特個个])[別别]|不必|不准|不能|勿|\b(?:don['’]t|not|never)\b)[^,，.!?;。！？；\n]*|"
+                  r"削除しない|消さない|忘れない",
+                  " ", owner_text or "", flags=re.I)
     return bool(re.search(r"刪|删|移除|拿掉|去掉|忘掉|忘記|忘记|不要記|不用記|\b(?:remove|delete|forget|drop|erase)\b|削除|消して|忘れて",
-                          owner_text or "", re.I))
+                          text, re.I))
 
 
 def owner_replaced(old_text: str, content: str, owner_text: str) -> bool:

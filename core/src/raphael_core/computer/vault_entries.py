@@ -254,19 +254,21 @@ class VaultEntries(LoginVault):
         return row, values
 
     def preload(self, member):
+        loaded = True
         for row in self.conn.execute("SELECT kind,credential FROM vault_entries WHERE origin IS NOT ?", (PLAIN,)):
             try:
                 raw = self.vault.get(row["credential"])
-                if raw:
-                    values = json.loads(raw)
-                    if row["kind"] != "key" or redactable_program_key(values.get("value")):
-                        if member is None:
-                            self.remember_credentials(values)
-                        else:
-                            self.remember(member, values)
+                if not raw:
+                    continue
+                values = json.loads(raw)
+                if row["kind"] != "key" or redactable_program_key(values.get("value")):
+                    if member is None:
+                        self.remember_credentials(values)
+                    else:
+                        self.remember(member, values)
             except Exception:
-                continue
-        self.credentials_loaded = True
+                loaded = False
+        self.credentials_loaded = loaded
 
     def prepare_credential_redaction(self):
         if not self.credentials_loaded:

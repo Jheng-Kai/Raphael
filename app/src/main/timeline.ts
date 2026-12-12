@@ -589,7 +589,7 @@ export function pictureActionsHTML(actions: string): string {
   return actions.replace(action("copy", t("chat.copy"), "copy-message"), action("copy", t("chat.copyImage"), "copy-picture"));
 }
 
-function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: number, query: string, state: TimelineState, reply: boolean, regenerate = false, origin = true, last = true, latestFailure = false): string {
+function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: number, query: string, state: TimelineState, reply: boolean, regenerate = false, origin = true, last = true, latestFailure = false, mentions: readonly MentionTarget[] = []): string {
   if (reply) text = plainReplies([text])[0];
   text = composioText(text, composioAction(turn));
   const expanded = state.expandedMessages.has(`${turn.id}:${key}`);
@@ -598,7 +598,7 @@ function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: numb
   const copy = copyActionHTML();
   const actions = messageActionsHTML(time, regenerate, undefined, reply && !earlier,
     reply ? (text.trim() && turn.status !== "running" ? readAloudActionHTML() : "") + retry : "");
-  const content = reply ? replyContentHTML(text, query, turn.status === "running", undefined, state.files, partActionsHTML(), actions) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
+  const content = reply ? replyContentHTML(text, query, turn.status === "running", undefined, state.files, partActionsHTML(), actions, mentions) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
   return `<div class="chat-message${expanded ? " is-expanded" : ""}" data-message="${esc(key)}"${reply ? ` data-reply="true"${turn.status === "running" ? "" : ` data-path-member="${turn.member_id ?? 0}"`}` : ""}>` +
     (reply && origin && sourceOf(turn) === "routine" ? routineLineHTML(turn) : "") +
     withReactions(content, turn.reactions?.[key]) +
@@ -880,7 +880,7 @@ function cardAsks(turn: AgentTurn, text: string): boolean {
     (question.kind === "ask_owner" || question.kind === "show_page") && !settledByMessage(question) && plainLine(question.question).trim() === line);
 }
 
-function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, regenerate: boolean, revealing: boolean, fallback = "", waitingForOwner = false, latestFailure = false, part?: TurnPart): string {
+function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, regenerate: boolean, revealing: boolean, fallback = "", waitingForOwner = false, latestFailure = false, part?: TurnPart, mentions: readonly MentionTarget[] = []): string {
   const ordered = turnMessageOrder(turn).filter(message => message.kind !== "reply" || !cardAsks(turn, message.text));
   const replies = ordered.filter(m => m.kind === "reply");
   const said = new Map(plainReplies(replies.map(m => m.text)).map((text, index) => [replies[index].seq, text.trim()]));
@@ -906,7 +906,7 @@ function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, 
       const media = parseMediaPayload(text);
       return cards + (media ? `<div class="chat-message" data-message="${message.seq}">${mediaCardHTML(media, query, message.seq)}</div>` : "");
     }
-    return cards + `<div data-seq="${message.seq}">${messageBlockHTML(turn, String(message.seq), text, message.at_ms, query, state, true, regenerate && message.seq === lastReply, message.seq === replies.find(reply => said.get(reply.seq))?.seq, message.seq === lastReply, latestFailure)}</div>`;
+    return cards + `<div data-seq="${message.seq}">${messageBlockHTML(turn, String(message.seq), text, message.at_ms, query, state, true, regenerate && message.seq === lastReply, message.seq === replies.find(reply => said.get(reply.seq))?.seq, message.seq === lastReply, latestFailure, mentions)}</div>`;
   }).join("") + asked(Infinity) + (ends && !replies.length ? fallback : "") + work;
 }
 
@@ -1043,7 +1043,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     ? cardHTML({ title: t(UNFINISHED_CAUSES[turn.unfinished_cause]), status: "failed", hideStatus: true, close: "", body: look.unfinishedError,
         actions: btn(esc(t("cards.retry")), "sm pri", ' data-act="continue-turn"') }) : "";
   const textAnswer = turn.unfinished_cause || turn.status === "confirm" || settledDraft || turn.route === "draft" || !turn.text.trim() || cardAsks(turn, turn.text)
-    ? "" : messageBlockHTML(turn, "reply", turn.text, turn.created_at_ms, query, state, true, regenerate, true, true, turn.id === look.signinTurnId);
+    ? "" : messageBlockHTML(turn, "reply", turn.text, turn.created_at_ms, query, state, true, regenerate, true, true, turn.id === look.signinTurnId, look.mentions);
   const name = turn.member_id ? look.memberName?.(turn.member_id) : raphaelName();
   const part = look.part, first = part?.from === undefined && part?.owner !== "answer", ends = part?.until === undefined;
   const queued = turn.status === "queued" && !earlierVersion(turn);
@@ -1070,7 +1070,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     turnEventsHTML(turn, look) + mailHandedLinesHTML(turn, look);
   if (part?.owner === "question") return head ? line(" is-owner-only", head) : "";
   if (!ends) {
-    const stretch = hasMsgs ? turnMessagesHTML(turn, state, query, regenerate, revealing, "", waitingForOwner, turn.id === look.signinTurnId, part) : "";
+    const stretch = hasMsgs ? turnMessagesHTML(turn, state, query, regenerate, revealing, "", waitingForOwner, turn.id === look.signinTurnId, part, look.mentions) : "";
     if (!stretch && !head) return "";
     return line(stretch ? "" : " is-owner-only", head + (stretch ? `<div class="ra"><div class="ra-body">${stretch}</div></div>` : ""));
   }
@@ -1079,7 +1079,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     (turn.route === "owner_input" || turn.status === "queued" ? "" : `<div class="ra${isBotRename(turn) ? " is-system-result" : ""}">` +
     `<div class="ra-body">` +
     (hasMsgs
-      ? turnMessagesHTML(turn, state, query, regenerate, revealing, textAnswer, waitingForOwner, turn.id === look.signinTurnId, part)
+      ? turnMessagesHTML(turn, state, query, regenerate, revealing, textAnswer, waitingForOwner, turn.id === look.signinTurnId, part, look.mentions)
       : ownerQuestionsHTML(turn, true) + textAnswer + workSectionHTML(turn, state, query, revealing, waitingForOwner)) +
     (turn.id === look.nextStepTurnId && turn.status === "done" && !revealing ? nextStepHTML(turn) : "") +
     (settledDraft ? settledDraftHTML(turn, detailOpen, query) : "") +

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
-import { messagePreviewMeasure } from "./message-preview";
+import { measureMessagePreviews, messagePreviewMeasure } from "./message-preview";
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
 
 test("repeated resize and font notifications measure every preview at most once per frame", () => {
@@ -49,6 +49,16 @@ test("a picture that loads inside a bubble measures it again, so a bubble it mad
   tall = 400;
   root.querySelector("img")!.dispatchEvent(new Event("load"));
   frames.shift()!(0);
+  expect(root.firstElementChild!.classList.contains("is-clipped")).toBe(true);
+  expect(root.querySelector("button")!.hidden).toBe(false);
+});
+
+test("a picture under a short line is measured too, so a tall picture still offers to show all", () => {
+  const root = document.createElement("ol"); document.body.append(root);
+  root.innerHTML = `<li data-expandable><div class="message-text">Chart<img alt=""></div><button data-act="expand-message" hidden></button></li>`;
+  const text = root.querySelector<HTMLElement>(".message-text")!;
+  Object.defineProperties(text, {clientHeight: {value: 100}, scrollHeight: {value: 400}});
+  measureMessagePreviews(root);
   expect(root.firstElementChild!.classList.contains("is-clipped")).toBe(true);
   expect(root.querySelector("button")!.hidden).toBe(false);
 });

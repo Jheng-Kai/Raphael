@@ -471,8 +471,14 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     const at = state.packages.findIndex(other => other.key === p.key);
     if (at >= 0) state.packages[at] = p; else state.packages.push(p);
   };
+  const saving = new Map<unknown, number>();
   const change = async (params: Record<string, unknown>): Promise<void> => {
-    try { replace((await core<{ package: LibraryPackage }>("skills.library.update", params)).package); }
+    const turn = (saving.get(params.key) ?? 0) + 1;
+    saving.set(params.key, turn);
+    try {
+      const { package: saved } = await core<{ package: LibraryPackage }>("skills.library.update", params);
+      if (saving.get(params.key) === turn) replace(saved);
+    }
     catch (error) { toaster.info(failureText(error)); await load(); return; }
     redraw();
   };
@@ -629,8 +635,11 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     await bring({ file: { name: file.name, data: base64(await file.arrayBuffer()) } }, { file });
   };
   const chooseAccess = (anchor: HTMLElement, key: string): void => {
-    const p = byKey(key);
-    if (p) openAccessMenu(anchor, state.members.map(m => ({ ...faces.get(m.id), ...m })), () => byKey(key)?.access ?? "all", access => { p.access = access; void change({ key, access }); });
+    if (byKey(key)) openAccessMenu(anchor, state.members.map(m => ({ ...faces.get(m.id), ...m })), () => byKey(key)?.access ?? "all", access => {
+      const p = byKey(key);
+      if (p) p.access = access;
+      void change({ key, access });
+    });
   };
   const removePackage = async (key: string): Promise<void> => {
     const p = byKey(key);

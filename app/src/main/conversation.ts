@@ -52,6 +52,12 @@ const bareExchange = (turn: AgentTurn): boolean => exchangeTurn(turn) && turn.st
 export const exchangeTurn = (turn: AgentTurn): boolean =>
   turn.scope === "exchange" || turn.route === "exchange" || sourceOf(turn) === "member";
 
+export function startedTurns(turns: readonly AgentTurn[]): readonly AgentTurn[] {
+  let first: AgentTurn | undefined;
+  for (const turn of turns) if ((turn.status === "queued" || working(turn)) && !exchangeTurn(turn) && (!first || turn.id < first.id)) first = turn;
+  return first?.status === "queued" ? turns.map(turn => turn === first ? { ...turn, status: "running" } : turn) : turns;
+}
+
 export const delegatedTurn = (turn: AgentTurn): boolean =>
   (turn.route === "worker" || turn.route === "delegate") && turn.peer_id != null && turn.peer_id !== turn.member_id;
 

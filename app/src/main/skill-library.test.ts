@@ -246,6 +246,21 @@ test("the access menu ticks characters one by one and turns into the whole team 
   expect(accessOf(root, "set:1")).toBe("整個團隊");
 });
 
+test("quick changes in the access menu build on the newest choice, whatever order the saves come back in", async () => {
+  const held: Array<() => void> = [];
+  const { root } = await setup((method, params) => method === "skills.library.update"
+    ? new Promise(done => held.push(() => done({ package: { ...packages()[0], ...params } }))) : {});
+  press(root, '[data-skl="access"][data-key="set:1"]');
+  const tick = (id: number): void => (document.querySelector(`.skl-access-menu [data-member="${id}"]`) as HTMLElement).click();
+  tick(1); held.shift()!(); await settle();
+  tick(2); tick(1);
+  expect(api.core).toHaveBeenLastCalledWith("skills.library.update", { key: "set:1", access: [2] });
+  held.shift()!(); await settle();
+  tick(3);
+  expect(api.core).toHaveBeenLastCalledWith("skills.library.update", { key: "set:1", access: [2, 3] });
+  while (held.length) { held.shift()!(); await settle(); }
+});
+
 test("each row of the access menu leads with who it names, a face or the team's own picture, and its check stands at the right", async () => {
   const { root } = await setup();
   press(root, '[data-skl="access"][data-key="pack:2"]');

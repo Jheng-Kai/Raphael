@@ -664,11 +664,12 @@ test("the owner's Stop after a member spoke leaves no line for the members that 
 test("a named member that passed, a stalled reply and an API brain's limits each say so, not that something went wrong",async()=>{
  const intent=(id:number,reason:string)=>({id,origin_message_id:1,source_message_id:1,recipient_id:1,recipient_name:'Alice',state:'blocked',reason});
  api.roomMessages.mockResolvedValue({messages:[{id:1,member_id:null,text:'@Alice check',created:1,status:'done'}],exchange:{state:'stopped',stop_requested:0,
-   reply_intents:[intent(7,'no_reply'),intent(8,'stalled'),intent(9,'usage_limit'),intent(10,'rate_limit'),intent(11,'cli_context_overflow')]}});
+   reply_intents:[intent(7,'no_reply'),intent(8,'stalled'),intent(9,'usage_limit'),intent(10,'rate_limit'),intent(11,'cli_context_overflow'),intent(12,'cli_safety_filter')]}});
  await pane();
  expect([...document.querySelectorAll('.room-intent-blocked')].map(row=>row.textContent)).toEqual(["Alice couldn't reply: Gave no answer",
    "Alice couldn't reply: No progress for too long","Alice couldn't reply: Subscription quota used up",
-   "Alice couldn't reply: Rate limited for too many requests","Alice couldn't reply: Too much text to read at once"]);
+   "Alice couldn't reply: Rate limited for too many requests","Alice couldn't reply: Too much text to read at once",
+   "Alice couldn't reply: Blocked by Google's safety filter"]);
 });
 
 test("a hand-off line names its assignee and opens their conversation with the request, result and files, never its number",async()=>{

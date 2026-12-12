@@ -63,7 +63,7 @@ Settings has these tabs, in this order: General (account, appearance, interface 
 the next-message switch and the background switch for memory work); Models (providers, subscriptions and model choices);
 Usage (spending and usage); Tools (work capabilities and their services); Team skills (skills shared with the members);
 Dictation & shortcuts (transcription, microphone, hotkeys and retention); Safety (saved keys and permission rules);
-About (version and updates). No page shows or edits a memory: the owner changes one by telling a member, who edits it
+About (version). No page shows or edits a memory: the owner changes one by telling a member, who edits it
 with memory_update.
 Connected apps have their own entry. Telegram, Slack and Discord belong to each member's panel; setup,
 pairing, approval and rejection happen through cards in that member's conversation, not a settings page. self_check names the log path supplied by this native app.

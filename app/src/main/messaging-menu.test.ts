@@ -32,9 +32,12 @@ test("right-clicking the Telegram bot, person or unplug opens no menu", () => {
   }
 });
 
-test.each(["slack", "discord"] as const)("the paired person in %s keeps the existing overflow", kind => {
+test.each(["slack", "discord"] as const)("the paired person in %s is removed by a red trash, with no menu", kind => {
   document.body.innerHTML = messagingHTML({ ...emptyMessagingView(), kind, status, expanded: true });
-  const button = document.querySelector('[data-msg="user-menu"]')!;
-  expect(overflowAt(document.querySelector(".msg-who"))?.button).toBe(button);
+  const button = document.querySelector('[data-msg="user-remove"]')!;
+  expect(button.classList.contains("danger")).toBe(true);
+  expect(button.getAttribute("aria-label")).toBe("移除 Ann");
+  expect(document.querySelector("[data-overflow], [aria-haspopup=menu]")).toBeNull();
+  expect(overflowAt(document.querySelector(".msg-who"))).toBeNull();
   expect(uncoveredOverflows()).toEqual([]);
 });

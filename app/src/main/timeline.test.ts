@@ -838,16 +838,47 @@ describe("a turn", () => {
     expect(sourceName("app")).toBe("Typed");
   });
 
-  test("an address in the owner's words is a chip with its mark, in the sent and the pending bubble, and not in Raphael's reply", () => {
+  test("an address in the owner's words is a chip with its mark, in the sent and the pending bubble, and in the reply that names it", () => {
     const mentions: MentionTarget[] = [{ name: "Notion", kind: "app", mark: () => "<svg></svg>" }, { name: "小森", kind: "member", mark: () => "<i></i>" }];
     const look: TurnLook = { ...LOOK, mentions };
     const asked = turn(5, { question: "請 @Notion 整理，再問 @小森。 @Nobody 不算", text: "好的 @Notion 已整理" });
     const html = turnHTML(asked, emptyTimelineState(), false, look), bubble = html.slice(html.indexOf('<div class="bubble">'), html.indexOf('class="ra"'));
     expect(bubble.match(/class="mention-chip" data-mention="(app|member)"/g)).toEqual(['class="mention-chip" data-mention="app"', 'class="mention-chip" data-mention="member"']);
     expect(bubble.replace(/<[^>]+>/g, "")).toContain("請 @Notion 整理，再問 @小森。 @Nobody 不算");
-    expect(html.slice(html.indexOf('class="ra"'))).not.toContain("mention-chip");
+    expect(html.slice(html.indexOf('class="ra"')).match(/class="mention-chip" data-mention="app"/g)).toHaveLength(1);
     expect(pendingTurnHTML("問 @小森", "app", look).match(/class="mention-chip"/g)).toHaveLength(1);
     expect(turnHTML(asked, emptyTimelineState(), false, LOOK)).not.toContain("mention-chip");
+  });
+
+  test("a member a reply writes with @ has its face and colour in a bold line and a list, and the same name written without @ stays plain words", () => {
+    const mentions: MentionTarget[] = [{ name: "Notion管理員", kind: "member", accent: "#3a7", mark: () => "<i></i>" }, { name: "Notion", kind: "app", mark: () => "<svg></svg>" }];
+    const said = turn(5, { question: "整理好了嗎", text: "**2. 會議紀錄已由 @Notion管理員 清理完成**\n\n- 問過 @Notion管理員\n- 研究員／Notion管理員 那句\n\n`@Notion管理員`" });
+    const host = document.createElement("div");
+    host.innerHTML = turnHTML(said, emptyTimelineState(), false, { ...LOOK, mentions });
+    const reply = host.querySelector(".ra")!;
+    expect([...reply.querySelectorAll(".mention-chip")].map(chip => [chip.closest("strong, li")?.tagName ?? "", chip.textContent])).toEqual([["STRONG", "@Notion管理員"], ["LI", "@Notion管理員"]]);
+    expect(reply.querySelector<HTMLElement>(".mention-chip")!.style.getPropertyValue("--mention-accent")).toBe("#3a7");
+    expect(reply.querySelector(".mention-name")).toBeNull();
+    expect(reply.textContent).toContain("研究員／Notion管理員 那句");
+    host.innerHTML = turnHTML(said, emptyTimelineState(), false, LOOK);
+    expect(host.querySelector(".mention-chip")).toBeNull();
+  });
+
+  test("a teammate the reply marks with its member link has its face and colour in a bold line and a list, and a name without the link or with an unknown id stays plain words", () => {
+    const mentions: MentionTarget[] = [{ id: 12, name: "工程師", kind: "member", accent: "#3a7", mark: () => "<i></i>" }, { id: 4, name: "Notion", kind: "app", mark: () => "<svg></svg>" }];
+    const said = turn(5, { question: "誰要查證", text: "**要等 [工程師](member:12) 查證**\n\n- 研究員／工程師 那句\n- [蒼影](member:99) 不在名單上\n- [Notion](member:4)" });
+    const host = document.createElement("div");
+    host.innerHTML = turnHTML(said, emptyTimelineState(), false, { ...LOOK, mentions });
+    const reply = host.querySelector(".ra")!;
+    expect([...reply.querySelectorAll<HTMLElement>(".mention-name")].map(name => [name.closest("strong, li")?.tagName ?? "", name.textContent, name.style.getPropertyValue("--mention-accent")])).toEqual([["STRONG", "工程師", "#3a7"]]);
+    expect(reply.querySelector(".mention-name > .mention-ico i")).not.toBeNull();
+    expect(reply.querySelector("a")).toBeNull();
+    expect(reply.textContent).toContain("研究員／工程師 那句");
+    expect(reply.textContent).toContain("蒼影 不在名單上");
+    expect(reply.textContent).not.toContain("member:");
+    host.innerHTML = turnHTML(said, emptyTimelineState(), false, LOOK);
+    expect(host.querySelector(".mention-name")).toBeNull();
+    expect(host.querySelector(".ra")!.textContent).toContain("要等 工程師 查證");
   });
 
   test("while its task runs Raphael's face moves; a turn not asked aloud has no bubble", () => {

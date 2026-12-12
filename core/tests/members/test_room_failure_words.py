@@ -20,6 +20,7 @@ from raphael_core.ui_languages import LANGUAGES
     ("cli_overloaded", "unavailable"), ("cli_server", "unavailable"), ("cli_network", "unavailable"),
     ("cli_cli_stopped", "unavailable"), ("cli_timeout", "unavailable"), ("stalled", "unavailable"), ("no_reply", "unavailable"),
     ("refused", "refused"), ("content_policy", "refused"), ("cli_refused", "refused"),
+    ("safety_filter", "safety_filter"), ("cli_safety_filter", "safety_filter"),
     ("context_overflow", "context_overflow"), ("cli_context_overflow", "context_overflow"),
     ("cost", "budget"), ("reply_budget", "reply_cap"), ("revoked", "removed"), ("restart", "restart"),
     ("worker", "error"), ("cli_error", "error"), ("cli_tool_broken", "error"), ("unknown", "error"), ("", "error"), (None, "error"),

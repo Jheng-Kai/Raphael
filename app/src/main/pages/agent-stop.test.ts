@@ -362,6 +362,35 @@ test("Stop targets the running turn and appends every queued draft after current
  expect(api.core).toHaveBeenCalledWith("attachments.get", {id:"stored-example"});
 });
 
+test("a message the core has just taken in keeps its look when its turn starts: no Cancel or Send now row, the thinking line and Stop stay", async () => {
+ turns=[live({id:12,session_id:"fresh-12",status:"queued",question:"Hello there",messages:[]})];
+ mount();await flush();
+ const line=()=>$('.tn[data-id="12"]');
+ const bubble=()=>line().querySelector(".owner-message .bubble")!.outerHTML;
+ const before=bubble();
+ expect(line().querySelector(".queued-actions")).toBeNull();
+ expect(line().querySelector(".live-presence")).not.toBeNull();
+ expect($(".composer").dataset.taskState).not.toBe("idle");
+ turns=[live({id:12,session_id:"fresh-12",status:"running",question:"Hello there",messages:[]})];
+ await refresh({type:"AgentTurn",turn_id:12,member_id:0});
+ expect(bubble()).toBe(before);
+ expect(line().querySelector(".live-presence")).not.toBeNull();
+ expect($(".composer").dataset.taskState).not.toBe("idle");
+});
+
+test("a turn that ends tells the thread there is news, and a turn still working says nothing", async () => {
+ turns=[live({id:12,session_id:"fresh-12",status:"running",question:"Hello there",messages:[]})];
+ mount();await flush();
+ const news=vi.fn();
+ $(".ra-scroll").addEventListener("conversation-news",news);
+ turns=[live({id:12,session_id:"fresh-12",status:"running",question:"Hello there",text:"Working on it",messages:[]})];
+ await refresh({type:"AgentTurn",turn_id:12,member_id:0});
+ expect(news).not.toHaveBeenCalled();
+ turns=[{...live({id:12,session_id:"fresh-12",question:"Hello there",messages:[]}),status:"done",text:"Done."}];
+ await refresh({type:"AgentTurn",turn_id:12,member_id:0});
+ expect(news).toHaveBeenCalledTimes(1);
+});
+
 test("a queued message shows its own actions and sends immediately by turn", async () => {
  turns=[live({question:"Original request"}),live({id:12,session_id:"queued-b",status:"queued",question:"Second",text:"",messages:[]})];
  api.agentSendNow.mockImplementation(async (session: string) => {
@@ -968,7 +997,7 @@ test.each(STATUSES.flatMap(status => STATES.map(state => [status, state] as cons
 
 const TURN_STATUSES = ["queued", "running", "confirm", "done", "denied", "expired", "error", "cancelled"] as const;
 const TASK_STATES = [null, "queued", "running", "waiting", "done", "failed", "limit", "cancelled", "interrupted"] as const;
-const inProgress = (status: string, state: string | null): boolean => status === "running" || status === "confirm" || state === "queued" || state === "running" || state === "waiting";
+const inProgress = (status: string, state: string | null): boolean => status === "queued" || status === "running" || status === "confirm" || state === "queued" || state === "running" || state === "waiting";
 const taskOf = (state: string | null): AgentTurn["task"] => state === null ? null : task(7, { state, ...(["done", "failed", "limit", "cancelled", "interrupted"].includes(state) ? { finished_at_ms: 2 } : {}) });
 
 test.each(TURN_STATUSES.flatMap(status => TASK_STATES.map(state => [status, state] as const)))("a %s turn with task %s: Stop only while work is in progress", async (status, state) => {

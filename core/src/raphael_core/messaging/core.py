@@ -2,6 +2,7 @@ from raphael_core.ui_words import ui_word, with_ui_words
 import asyncio
 import hashlib
 import logging
+import re
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -28,6 +29,7 @@ ALBUM_WAIT_SECONDS = 1.5
 MAX_ALBUM_ITEMS = 10
 MAX_ALBUM_FILES = 4
 _MB = 1024 * 1024
+_MEMBER_LINK = re.compile(r"\[([^\]\n]+)\]\(member:\d+\)", re.I)
 
 
 class Ask(Protocol):
@@ -435,7 +437,7 @@ class Switchboard:
         if turn:
             self._telling.add(turn)
         try:
-            messages = [text] if isinstance(text, str) else list(text)
+            messages = [_MEMBER_LINK.sub(r"\1", message) for message in ([text] if isinstance(text, str) else text)]
             find = None if self._find is None else (lambda kind, target: self._find(member, kind, target))
             token = DELIVERY_TURN.set(file_turn or turn)
             try:

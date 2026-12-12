@@ -136,6 +136,29 @@ test("waiting cards keep their dot until their conversation opens and a new card
   expect(button.dataset.dot).toBeUndefined();
 });
 
+test("a conversation left at a reply a close cut off lists its member under 等你 with the dot until it opens, and picking it opens that conversation", async () => {
+  let roster = people().map(member => member.id === 2 ? { ...member, main_conversation_id: 20, unfinished: [{ turn_id: 7, conversation_id: 21 }] } : member);
+  const { button, light, open } = mount(() => roster);
+  setSlimeState(1, "working");
+  await flush();
+  expect(button.dataset.level).toBe("needs");
+  expect(button.dataset.dot).toBe("needs");
+  expect(button.getAttribute("aria-label")).toBe("m2在等你");
+  button.click();
+  const rows = [...document.querySelectorAll<HTMLElement>(".menu-choice")];
+  expect(rows.map(row => row.dataset.value)).toEqual(["2:21", "1"]);
+  expect([...document.querySelectorAll(".menu-head")].map(head => head.textContent)).toEqual(["等你", "工作中"]);
+  rows[0]!.click();
+  expect(open).toHaveBeenCalledWith(2, 21);
+  light.opened(2, 21);
+  await flush();
+  expect(button.dataset.dot).toBeUndefined();
+  expect(button.dataset.level).toBe("needs");
+  roster = roster.map(member => ({ ...member, unfinished: [] }));
+  light.draw(); await flush();
+  expect(button.dataset.level).toBe("busy");
+});
+
 test("work under way never lights the status icon", async () => {
   let roster = people();
   const { button, light } = mount(() => roster);

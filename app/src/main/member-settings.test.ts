@@ -537,6 +537,21 @@ describe("skills and commands", () => {
     expect(api.membersSkillsImport).toHaveBeenCalledWith(3, "https://github.com/example/skills");
   });
 
+  test("deleting a command names the saved command, not an unsaved new name in its field", async () => {
+    await open();
+    await cat("skills");
+    await press('[data-ms="command-open"]');
+    const name = $<HTMLInputElement>("#ms-command-name");
+    name.value = "daily";
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+    await press('[data-ms="command-delete"]');
+    const dialog = document.querySelector<HTMLElement>(".mb-confirm.mb-delete")!;
+    expect(dialog.textContent).toContain("weekly");
+    expect(dialog.textContent).not.toContain("daily");
+    dialog.querySelector<HTMLElement>('[data-dlg="delete"]')!.click(); await flush();
+    expect(api.membersCommandsDelete).toHaveBeenCalledWith(3, 5);
+  });
+
   test("a command opens its own view; a new one needs a name and {input}", async () => {
     await open();
     await cat("skills");

@@ -14,7 +14,7 @@ from ..protocol import RpcError
 from ..memory.terms import QueryWord, fts_quote, index_terms, query_words
 from .steps import Step, reason_of, work_summary
 from .failure import public_failure
-from .interruption import CLOSED, CONTINUATION
+from .interruption import CLOSED, CONTINUATION, cause as unfinished_cause
 from .quotes import quote_from_wire
 from .conversations import Conversations
 from .public_events import event_text
@@ -650,6 +650,15 @@ class AgentHistory:
             " (SELECT MAX(id) FROM agent_turns WHERE scope = 'private' GROUP BY member_id)"
         ).fetchall()
         return {turn.member_id: turn for turn in map(_to_turn, rows)}
+
+    def unfinished(self) -> list[Turn]:
+        rows = self._conn.execute(
+            f"SELECT {_COLUMNS} FROM agent_turns WHERE id IN"
+            " (SELECT MAX(id) FROM agent_turns WHERE scope != 'room' GROUP BY member_id, conversation_id)"
+            " AND status IN ('expired', 'interrupted', 'error')"
+            " AND NOT EXISTS (SELECT 1 FROM worker_tasks w WHERE w.turn_id = agent_turns.id)"
+        ).fetchall()
+        return [turn for turn in map(_to_turn, rows) if unfinished_cause(turn)]
 
     def search(
         self,

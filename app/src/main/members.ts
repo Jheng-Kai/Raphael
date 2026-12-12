@@ -9,8 +9,8 @@ import type { Member, MemberGroup, MemberSource, MembersList, Routine, RoutineSc
 import { findsName } from "./find-match";
 import { BLOCK_HTML } from "./markdown-text";
 
-export function stableMember<T extends Partial<Member>>(member: T): Omit<T, "preview" | "last_at" | "unread" | "unread_from" | "unread_kind" | "waiting" | "activity" | "activity_label" | "unread_threads" | "waiting_cards" | "main_conversation_id"> {
-  const { preview: _preview, last_at: _lastAt, unread: _unread, unread_from: _unreadFrom, unread_kind: _unreadKind, waiting: _waiting, activity: _activity, activity_label: _label, unread_threads: _unreadThreads, waiting_cards: _waitingCards, main_conversation_id: _mainConversation, ...rest } = member;
+export function stableMember<T extends Partial<Member>>(member: T): Omit<T, "preview" | "last_at" | "unread" | "unread_from" | "unread_kind" | "waiting" | "activity" | "activity_label" | "unread_threads" | "waiting_cards" | "unfinished" | "main_conversation_id"> {
+  const { preview: _preview, last_at: _lastAt, unread: _unread, unread_from: _unreadFrom, unread_kind: _unreadKind, waiting: _waiting, activity: _activity, activity_label: _label, unread_threads: _unreadThreads, waiting_cards: _waitingCards, unfinished: _unfinished, main_conversation_id: _mainConversation, ...rest } = member;
   return rest;
 }
 

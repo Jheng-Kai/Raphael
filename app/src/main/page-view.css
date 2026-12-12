@@ -11,7 +11,7 @@
 .ra-stage.is-page > .ra-dock > :is(.composer, .ask-card, .draft-panel) { width: 100%; max-width: var(--pgv-pill-max); margin-inline: auto; }
 .ra-stage.is-page > .ra-dock > .composer { padding: 0; border-width: 0; background: none; box-shadow: none; pointer-events: none; }
 .ra-stage.is-page > .ra-dock > .composer > * { pointer-events: auto; }
-.ra-stage.is-page > .ra-dock .composer > :is(.cmp-files, .cmp-quote, .cmp-page-note) { padding: var(--sp-1) var(--sp-2); border-radius: var(--r-md); background: var(--panel); }
+.ra-stage.is-page > .ra-dock .composer > :is(.cmp-files, .cmp-quote, .cmp-page-note, .quota-chips) { padding: var(--sp-1) var(--sp-2); border-radius: var(--r-md); background: var(--panel); }
 .ra-stage.is-page > .ra-dock .composer > .cmp-page-note { order: -1; }
 .ra-stage.is-page > .ra-dock .composer .cmp-attach, .ra-stage.is-page > .ra-dock .composer .cmp-pair .btn { box-sizing: border-box; width: 32px; height: 32px; min-height: 32px; border-radius: var(--r-pill); }
 .ra-stage.is-page > .ra-dock .composer :is(.cmp-attach, .cmp-pair) :is(.i, .cmp-plane) { width: 20px; height: 20px; }

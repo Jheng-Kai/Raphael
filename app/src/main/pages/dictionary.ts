@@ -6,7 +6,7 @@ import { ImportError, countKnown, decodeWordFile, parseWordFile } from "../dicti
 import { describeError } from "../format";
 import { LearnHints, editorName } from "../learn-hint";
 import { loadingHTML } from "../loading";
-import { openActions } from "../member-column";
+import { confirmDelete } from "../member-dialogs";
 import type { AppContext, DictionaryEntry, Page } from "../types";
 import { Deletions } from "../undo";
 import { actionRow, btn, esc, fieldHTML, ico, iconBtn, st, tabs, toaster } from "../ui";
@@ -35,7 +35,7 @@ const wordChip = (entry: DictionaryEntry): string =>
   (isAuto(entry) ? t("dictionary.004", { p0: ico("sparkle") }) : "") +
   `<div class="wtext"><span class="word">${esc(entry.word)}</span>` +
   (heardAs(entry).length > 0 ? t("dictionary.005", { p0: esc(heardAs(entry).join("、")) }) : "") +
-  `</div><span class="acts">${iconBtn("more", t("members.more", { p0: entry.word }), ' data-act="word-menu" aria-haspopup="menu" aria-expanded="false"')}</span></div>`;
+  `</div><span class="acts">${iconBtn("trash", t("dictionary.006", { p0: entry.word }), ' data-act="word-delete"', "", { danger: true })}</span></div>`;
 
 export interface DictionaryPage extends Page {
   addWord(): void;
@@ -90,7 +90,6 @@ export function createDictionary(app: AppContext): DictionaryPage {
   let entries: DictionaryEntry[] = [];
   let filter: Filter = "all";
   let query = "";
-  const deleting = new Set<number>();
   const deletions = new Deletions();
   let loads = 0;
   let pending = false;
@@ -104,15 +103,14 @@ export function createDictionary(app: AppContext): DictionaryPage {
       empty.hidden = true;
       return;
     }
-    const kept = entries.filter((entry) => !deleting.has(entry.id));
-    const shown = kept.filter((entry) => matches(entry, filter, query));
+    const shown = entries.filter((entry) => matches(entry, filter, query));
     const list = `${filter}|${query}`;
     grid.classList.toggle("again", grid.dataset.stagger === list);
     grid.dataset.stagger = list;
     grid.innerHTML = shown.map(wordChip).join("");
     empty.hidden = shown.length > 0;
     empty.innerHTML =
-      kept.length === 0
+      entries.length === 0
         ? t("dictionary.018")
         : t("dictionary.019");
   }
@@ -214,23 +212,15 @@ export function createDictionary(app: AppContext): DictionaryPage {
     }
   }
 
-  function remove(id: number): void {
-    deleting.add(id);
-    render();
-    app.undo.begin({
-      message: t("dictionary.023"),
-      commit: async () => {
-        await api.dictionaryDelete(id);
-        deletions.confirm(id);
-        entries = entries.filter((entry) => entry.id !== id);
-        deleting.delete(id);
-      },
-      restore: () => {
-        deleting.delete(id);
-        render();
-      },
-      failure: (err) => t("dictionary.024", { p0: () => describeError(err) }),
-    });
+  async function remove(id: number): Promise<void> {
+    try {
+      await api.dictionaryDelete(id);
+      deletions.confirm(id);
+      entries = entries.filter((entry) => entry.id !== id);
+      render();
+    } catch (err) {
+      toaster.info(t("dictionary.024", { p0: describeError(err) }));
+    }
   }
 
   el.addEventListener("click", (e) => {
@@ -254,10 +244,10 @@ export function createDictionary(app: AppContext): DictionaryPage {
       renderImport();
     }
     else if (act.dataset.act === "hint-dismiss") hints.dismiss(act.dataset.editor ?? "");
-    else if (act.dataset.act === "word-menu") {
+    else if (act.dataset.act === "word-delete") {
       const id = Number(act.closest<HTMLElement>(".wrow")?.dataset.id);
       const entry = entries.find(entry => entry.id === id);
-      if (entry) openActions(act, [{ id: "delete", label: t("dictionary.006", { p0: entry.word }), icon: "trash", danger: true }], () => remove(id));
+      if (entry) void confirmDelete(entry.word, { words: { title: t("confirm.deleteTitle", { p0: entry.word }), hint: t("members.deleteHint"), action: t("members.delete") } }).then(yes => { if (yes) void remove(id); });
     }
   });
   el.addEventListener("keydown", (e) => {

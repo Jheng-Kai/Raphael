@@ -318,3 +318,11 @@ async def test_the_app_finds_a_members_file_a_stored_file_and_a_page_and_names_t
         app._worker_notice("worker.report", {"task_id": task})
         await asyncio.sleep(0)
     assert reports == [{"member": member.id}, {}]
+
+
+async def test_a_teammate_marked_with_a_member_link_reaches_a_channel_as_the_plain_name():
+    channel = FakeChannel()
+    board = Switchboard(channel, ask=None, stop=None, is_allowed=lambda user: True, chat_allowed=lambda chat: True,
+                        language=lambda: "en")
+    await board.tell("D1", ["Ask [工程師](member:12) first", "Then **[Ops lead](member:3)** checks"])
+    assert channel.sent == [("D1", "Ask 工程師 first"), ("D1", "Then **Ops lead** checks")]

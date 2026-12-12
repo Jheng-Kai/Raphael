@@ -163,8 +163,9 @@ export function mountMemberResources(container: HTMLElement, host: ResourceHost)
     const action = target.dataset.res;
     const id = Number(target.dataset.id);
 
-    if (action === "skill-menu") openActions(target, [{ id: "skill-edit", label: t("members.profile.editResource"), icon: "pencil" }, { id: "skill-delete", label: t("members.profile.delete"), icon: "trash", danger: true }], choice => choose(choice, id));
-    else if (action === "command-menu") openActions(target, [{ id: "command-edit", label: t("members.profile.editResource"), icon: "pencil" }, { id: "command-delete", label: t("members.profile.delete"), icon: "trash", danger: true }], choice => choose(choice, id));
+    const ask = (name: string) => ({ title: t("confirm.deleteTitle", { p0: name }), hint: t("members.deleteHint"), action: t("members.profile.delete") });
+    if (action === "skill-menu") openActions(target, [{ id: "skill-edit", label: t("members.profile.editResource"), icon: "pencil" }, { id: "skill-delete", label: t("members.profile.delete"), icon: "trash", ask: ask(skills.find(s => s.id === id)?.name ?? ""), danger: true }], choice => choose(choice, id));
+    else if (action === "command-menu") openActions(target, [{ id: "command-edit", label: t("members.profile.editResource"), icon: "pencil" }, { id: "command-delete", label: t("members.profile.delete"), icon: "trash", ask: ask(commands.find(c => c.id === id)?.name ?? ""), danger: true }], choice => choose(choice, id));
     else choose(action, id);
   };
   container.addEventListener("click", click);

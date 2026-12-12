@@ -4,7 +4,6 @@ import * as api from "./api";
 import { describeError } from "./format";
 import { t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
-import { openActions } from "./member-column";
 import { confirmDelete } from "./member-dialogs";
 import { monogram, serviceIconSVG } from "./service-icons";
 import { iconHTML } from "./service-mark";
@@ -106,7 +105,7 @@ function detailRows(v: MessagingView, s: TelegramStatus, kind: MessagingKind): s
       "",
       kind === "telegram"
         ? (index === s.allowed.length - 1 ? telegramDisconnect(v.busy) : "")
-        : iconButton("more", t("members.more", { p0: name }), ` data-msg="user-menu" data-user="${u.user_id}" aria-haspopup="menu" aria-expanded="false"${off}`),
+        : iconButton("trash", t("msg.tg.removeUser", { p0: name }), ` data-msg="user-remove" data-user="${u.user_id}"${off}`, "", { danger: true }),
       { cls: "msg-sub msg-person" },
     );
   });
@@ -362,10 +361,10 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
       case "reject":
         void act(() => ops.reject(button.dataset.code ?? ""));
         return true;
-      case "user-menu": {
+      case "user-remove": {
         const user = button.dataset.user ?? "";
         const name = (typeof status === "object" ? status.allowed.find((u) => String(u.user_id) === user)?.name : "") || user;
-        openActions(button, [{ id: "remove", label: t("msg.tg.removeUser", { p0: name }), icon: "trash", danger: true }], () => void act(() => ops.removeUser(user)));
+        void confirmDelete(name, { words: { title: t("confirm.removeTitle", { p0: name }), hint: t("members.deleteHint"), action: t("account.remove") } }).then(yes => { if (yes) void act(() => ops.removeUser(user)); });
         return true;
       }
       case "disconnect":
