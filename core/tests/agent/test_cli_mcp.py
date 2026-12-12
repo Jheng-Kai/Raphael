@@ -173,3 +173,37 @@ async def test_closing_never_waits_on_a_call_whose_cli_was_killed_mid_call(monke
         await asyncio.wait_for(server.__aexit__(None, None, None), 2)
         await asyncio.gather(call, return_exceptions=True)
     assert server.closed
+
+
+async def test_a_call_its_cli_gave_up_on_is_known_as_given_up_and_a_call_it_still_waits_for_is_not():
+    running, release = asyncio.Event(), asyncio.Event()
+
+    async def execute(identifier, name, args):
+        running.set()
+        await release.wait()
+        return ToolOutcome(True, content="ok")
+
+    tools = [{"type": "function", "function": {"name": "hello", "description": "Hello", "parameters": {"type": "object"}}}]
+    async with RaphaelMcp(lambda: tools, execute) as server:
+        headers = {"Authorization": "Bearer " + server.token}
+        call = lambda number: {"jsonrpc": "2.0", "id": number, "method": "tools/call", "params": {"name": "hello", "arguments": {}}}
+        async with httpx.AsyncClient(headers=headers, timeout=30) as http:
+            closed = asyncio.ensure_future(http.post(server.url, json=call(1)))
+            await asyncio.wait_for(running.wait(), 5)
+            closed.cancel()
+            await asyncio.gather(closed, return_exceptions=True)
+            await asyncio.sleep(0.2)
+            assert server.abandoned == {f"raphael-{server._calls}-1"}
+            running.clear()
+            cancelled = asyncio.ensure_future(http.post(server.url, json=call(2)))
+            await asyncio.wait_for(running.wait(), 5)
+            note = {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 2, "reason": "idle"}}
+            assert (await http.post(server.url, json=note)).status_code == 202
+            assert f"raphael-{server._calls}-2" in server.abandoned
+            running.clear()
+            kept = asyncio.ensure_future(http.post(server.url, json=call(3)))
+            await asyncio.wait_for(running.wait(), 5)
+            release.set()
+            assert (await kept).json()["result"]["content"][0]["text"] == "ok"
+            await asyncio.gather(cancelled, return_exceptions=True)
+    assert server.abandoned == {f"raphael-{server._calls}-1", f"raphael-{server._calls}-2"}

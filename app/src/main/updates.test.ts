@@ -7,7 +7,7 @@ import { toaster } from "./ui";
 import { LOCALES, setLocale, t } from "./i18n";
 
 vi.mock("./api", () => ({ updateControl: vi.fn(), openExternalUrl: vi.fn(() => Promise.resolve()) }));
-vi.mock("./ui", async original => ({ ...await original<typeof import("./ui")>(), toaster: { info: vi.fn() } }));
+vi.mock("./ui", async original => ({ ...await original<typeof import("./ui")>(), toaster: { info: vi.fn(), hush: vi.fn(() => () => {}) } }));
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); vi.clearAllMocks(); vi.restoreAllMocks(); setLocale("zh-TW"); });
 
 it("has no toast for an update that finished installing (R-TOAST-01)", async () => {

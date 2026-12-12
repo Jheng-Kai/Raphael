@@ -928,8 +928,9 @@ with a recording Slack connector: editable card, discard without sending, old
 digest refusal and one version-bound send. It maps slack_draft in the tool registry;
 offline API/CLI fakes prove the driver, separately from authorized live acceptance.
 
-There are no voice memos, manual read-aloud or any other voice output (No voice,
-above): no reply carries a Play/Pause control or transcript, and nothing speaks.
+Voice memos and the other features under Retired voice features, above, stay gone. A finished
+reply speaks only when the owner presses `speech.read` ("Read aloud") beside it: its visible words are
+read sentence by sentence, a second press stops, and nothing is written into the conversation (R-TTS-01).
 
 ```powershell
 npm run look -- message-hugs-bubble reaction-picker reaction-row reaction-owner reaction-signin reaction-replaced reaction-taken-back reaction-thinking reaction-silent reaction-ask reaction-changed reaction-not-approval room-thread-open room-thread-chip slack-draft calm-thread --theme both --width 1120,720,1920x1080
@@ -2581,7 +2582,10 @@ npm run look -- owner-sendnow-order owner-addition owner-addition-answered owner
 
 An owner message in an active private conversation is an ordinary owner bubble and
 enters the same loop as a user-role message at its next step, after the complete
-tool batch, as Claude Code takes a message typed mid-turn. Stop cancels the work. `chat.sendNow` ("Send now") lets a queued turn take over. The inbox seals
+tool batch, as Claude Code takes a message typed mid-turn. Until the model reads it (`agent_inbox.state = 'steering'`, the turn view's
+`steering`), its bubble keeps `common.cancel` ("Cancel") and `chat.sendNow` ("Send now") like a queued one, whatever the brain. A Claude Code or Antigravity call the CLI
+gave up on (`RaphaelMcp.abandoned`: the request closed or `notifications/cancelled`) carries no words. Stop cancels the work.
+`chat.sendNow` ("Send now") lets a queued turn take over. The inbox seals
 atomically at the final reply; a later message starts a new turn that reads that reply. A message
 said while the turn is still starting (`AgentService._narrated` registers the loop before it runs,
 `_take_queued`) is part of its first request. An API brain whose final reply came back with words

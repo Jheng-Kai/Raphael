@@ -145,7 +145,8 @@ switch on the fill; the details panel's routine rows too. The look audit fails a
 
 ## No member voices
 
-Members have no voice and there are no voice calls: see [Conversation](conversation.md#no-voice).
+Members have no voice settings and there are no voice calls: see [Conversation](conversation.md#retired-voice-features).
+A member is heard only through Speech output: Read aloud and its `text_to_speech` tool ([Speech output](conversation.md#speech-output)).
 Members have no voice-memo or read-aloud switches, no reply Play/Pause control and no transcript; a member's
 notifications are the settings page's `memberSettings.notify` switch. Off keeps completion and reply requests in the
 conversation: no overlay caption, notice or moved approval card, no app reminder toast, and no OS

@@ -300,3 +300,46 @@ async def test_a_new_members_first_options_are_read_from_its_own_name_before_the
     assert 'built only from the known context' not in instruction
     assert 'You are 語音小助手. \n<personality>\n(unspecified)\n</personality>\n<instructions>\n(none)\n</instructions>' in instruction
     assert 'Gmail' in instruction and 'Notion' in instruction
+
+async def test_a_member_deleted_while_it_greets_is_stopped_before_its_conversation_goes(setup, client):
+    rig, team = setup
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def answer(**kwargs):
+        entered.set()
+        await release.wait()
+        return live_said('Hello, I am Mia.')
+
+    client.chats = [answer]
+    new = (await rig.call('members.create', {'name': 'Mia', 'role': 'Researcher', 'greet': True}))['member']
+    await asyncio.wait_for(entered.wait(), 5)
+    assert await rig.call('members.delete', {'id': new['id']}) == {'deleted': True}
+    assert not rig.service._greeting_tasks
+    release.set()
+    await asyncio.sleep(0)
+    assert not rig.conn.execute('SELECT 1 FROM agent_turns WHERE member_id=?', (new['id'],)).fetchone()
+
+@pytest.mark.parametrize('how', ['stop', 'clear'])
+async def test_a_greeting_stops_when_its_conversation_is_stopped_or_cleared(setup, client, how):
+    rig, team = setup
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def answer(**kwargs):
+        entered.set()
+        await release.wait()
+        return live_said('Hello, I am Mia.')
+
+    client.chats = [answer]
+    new = (await rig.call('members.create', {'name': 'Mia', 'role': 'Researcher', 'greet': True}))['member']
+    await asyncio.wait_for(entered.wait(), 5)
+    [turn] = await rig.turns(member_id=new['id'])
+    if how == 'stop':
+        await rig.call('agent.cancel', {'session_id': turn['session_id']})
+        await until(lambda: not rig.service._greeting_tasks)
+    else:
+        await rig.call('conversations.clear', {'id': turn['conversation_id']})
+        assert not rig.service._greeting_tasks
+    release.set()
+    await asyncio.sleep(0)
+    rows = rig.conn.execute('SELECT status FROM agent_turns WHERE member_id=?', (new['id'],)).fetchall()
+    assert [row[0] for row in rows] == (['cancelled'] if how == 'stop' else [])

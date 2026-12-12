@@ -76,6 +76,28 @@ def working_cli(make_rig, monkeypatch, tmp_path, way="answered", rig=None):
     return rig, state
 
 
+async def listed(rig, turn_id):
+    return next(turn for turn in (await rig.call("agent.history.list"))["turns"] if turn["id"] == turn_id)
+
+
+async def test_the_app_marks_words_handed_to_running_work_until_its_model_reads_them(make_rig, monkeypatch, tmp_path):
+    rig, state = working_cli(make_rig, monkeypatch, tmp_path)
+    first = asyncio.create_task(typed(rig, "Request A"))
+    try:
+        await asyncio.wait_for(state.started.wait(), 2)
+        said = await asyncio.wait_for(typed(rig, "Request B"), .5)
+        assert said["steered"] is True
+        turns = (await rig.call("agent.history.list"))["turns"]
+        assert [(turn["question"], turn.get("steering", False)) for turn in turns] == [("Request B", True), ("Request A", False)]
+        state.release.set()
+        await first
+        await until(lambda: len(state.calls) == 2 and not rig.service._drains)
+        assert "steering" not in await listed(rig, said["turn_id"])
+    finally:
+        state.release.set()
+        await asyncio.gather(first, return_exceptions=True)
+
+
 @pytest.mark.parametrize("way", ["answered", "handed off", "cancelled", "failed"])
 async def test_unread_words_become_their_own_turn_however_the_work_ends(make_rig, monkeypatch, tmp_path, way):
     rig, state = working_cli(make_rig, monkeypatch, tmp_path, way)
@@ -249,6 +271,7 @@ async def test_read_words_are_settled_as_they_are_read_and_a_restart_runs_only_t
         state.read.set()
         await asyncio.wait_for(state.was_read.wait(), 2)
         assert "Request R" in state.results[0].content
+        assert "steering" not in await listed(rig, read["turn_id"])
         assert (rig.service._inbox.get(read["turn_id"])["state"], rig.service._inbox.get(read["turn_id"])["outcome"]) == ("terminal", "steered")
         unread = await asyncio.wait_for(typed(rig, "Request U"), .5)
         assert unread["steered"] is True

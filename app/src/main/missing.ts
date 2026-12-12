@@ -2,7 +2,7 @@ import { getLocale, onLocaleChange, t } from "./i18n";
 import * as api from "./api";
 import type { MessageKey } from "./i18n/zh-TW";
 import type { PageArgument, PageId } from "./types";
-import { btn, esc, patchHTML } from "./ui";
+import { btn, esc, patchHTML, toaster } from "./ui";
 import { IS_MAC } from "../shared/platform";
 import { updateErrorText, UPDATE_STATUS_MS } from "./updates";
 import { parseSlime, slimeSVG } from "./slime";
@@ -10,6 +10,7 @@ import { RAPHAEL_SLIME } from "./raphael";
 import "./missing.css";
 
 function mountStartupUpdate(panel: HTMLElement, instructions: () => string): () => void {
+  const speak = toaster.hush();
   let view: api.UpdateView | null = null;
   let busy = false;
   let disposed = false;
@@ -59,6 +60,7 @@ function mountStartupUpdate(panel: HTMLElement, instructions: () => string): () 
     clearInterval(timer);
     stopLocale();
     panel.removeEventListener("click", click);
+    speak();
   };
 }
 
@@ -66,6 +68,7 @@ const RELEASES_URL = "https://github.com/Jheng-Kai/Raphael/releases";
 const UPDATING = new Set<api.UpdateView["state"]>(["checking", "downloading", "waiting", "installing"]);
 
 export function mountNewerDataUpdate(panel: HTMLElement): () => void {
+  const speak = toaster.hush();
   let view: api.UpdateView | null = null;
   let disposed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -104,6 +107,7 @@ export function mountNewerDataUpdate(panel: HTMLElement): () => void {
     clearTimeout(timer);
     stopLocale();
     panel.removeEventListener("click", click);
+    speak();
   };
 }
 
