@@ -853,7 +853,9 @@ and the conversation's actual opening path. The menu leaves the header dot on wh
 has unopened finished news or an unseen waiting card. It uses the most urgent unseen colour, with no dot
 for work under way. The sidebar, status list and other conversation entry points acknowledge only the
 conversation opened. Waiting cards retain their row until answered and a different card lights the icon
-again. Finished news uses the existing member_unread table, now keyed by member and conversation, so
+again. A conversation whose newest turn is an unfinished reply (the retry card, `interruption.cause`) counts as a
+waiting card: `members.list` gives each member `unfinished` (`AgentHistory.unfinished`, the newest non-room turn of
+each conversation with no worker task), and the row stays under 等你 until a newer turn replaces that reply. Finished news uses the existing member_unread table, now keyed by member and conversation, so
 opening a conversation reads only its own news (a database made before schema 102 may still hold two for Raphael). The status-light-seen scene
 opens the menu with two finished conversations, then opens one through the menu and the other through
 the sidebar. It checks the row and header dots at each step.
