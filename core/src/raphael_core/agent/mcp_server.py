@@ -17,6 +17,7 @@ class RaphaelMcp:
         self.url = ""
         self.computer_url = ""
         self.closed = False
+        self.abandoned = set()
         self._tasks = set()
 
     def new_run(self):
@@ -87,10 +88,24 @@ class RaphaelMcp:
             if "id" in packet and (type(packet["id"]) not in (int, str) or not isinstance(packet.get("method"), str)):
                 await self._respond(writer, 400, {})
                 return
+            computer = path == "/computer"
             if "id" not in packet:
+                cancelled = packet.get("params") if packet.get("method") == "notifications/cancelled" else None
+                if isinstance(cancelled, dict) and type(cancelled.get("requestId")) in (int, str):
+                    self.abandoned.add(self._call(cancelled["requestId"], computer))
                 await self._respond(writer, 202, None)
                 return
-            result = await self._dispatch(packet, computer=path == "/computer")
+            call = self._call(packet["id"], computer)
+            work = asyncio.ensure_future(self._dispatch(packet, call, computer=computer))
+            gone = asyncio.ensure_future(reader.read(1))
+            try:
+                await asyncio.wait({work, gone}, return_when=asyncio.FIRST_COMPLETED)
+                if gone.done() and not gone.result():
+                    self.abandoned.add(call)
+                result = await work
+            finally:
+                gone.cancel()
+                work.cancel()
             await self._respond(writer, 200, {"jsonrpc": "2.0", "id": packet["id"], **result})
         except (ValueError, UnicodeError, asyncio.IncompleteReadError, OSError, TimeoutError):
             pass
@@ -103,7 +118,10 @@ class RaphaelMcp:
             finally:
                 self._tasks.discard(task)
 
-    async def _dispatch(self, packet, *, computer=False):
+    def _call(self, request, computer):
+        return f"{'computer' if computer else 'raphael'}-{self._calls}-{request}"
+
+    async def _dispatch(self, packet, call=None, *, computer=False):
         method = packet.get("method")
         params = packet.get("params", {})
         if not isinstance(params, dict):
@@ -125,7 +143,7 @@ class RaphaelMcp:
             if not isinstance(args, dict):
                 return {"error": {"code": -32602, "message": "Invalid arguments"}}
             try:
-                result = await self.execute(f"{'computer' if computer else 'raphael'}-{self._calls}-{packet['id']}", params["name"], args)
+                result = await self.execute(call or self._call(packet['id'], computer), params["name"], args)
             except Exception as exc:
                 from ..failures import classify
                 failure = classify(exc)

@@ -6716,6 +6716,7 @@ class AgentService:
                     "id": turn.id,
                     "created_at_ms": turn.created_at_ms,
                     **({"admitted": True} if turn.admitted else {}),
+                    **({"steering": True} if turn.steering else {}),
                     **self._exchange_order(turn, works=works, messages=messages.get(turn.id, [])),
                     "session_id": turn.session_id,
                     "source": turn.source,

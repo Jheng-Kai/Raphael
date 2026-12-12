@@ -234,3 +234,30 @@ async def test_a_turn_with_no_tools_takes_no_owner_words_and_a_finished_one_take
     await rig.loop.run()
     assert not await rig.loop.steer("Said after it ended", ticket="b")
     assert rig.loop.owner_input.leftover() == ["a"]
+
+
+@pytest.mark.parametrize("more_calls", [True, False])
+async def test_words_never_ride_on_a_call_the_cli_gave_up_on(monkeypatch, tmp_path, more_calls):
+    from .test_cli_recovery import recovery_rig
+
+    results = []
+
+    async def play(loop, attempt):
+        yield Event("turn", "turn-1")
+        assert await loop.steer("Answer my question too", ticket="one")
+        loop._abandoned.add("a")
+        results.append(await loop._tool("a", "save_draft", {}))
+        assert not loop.owner_input.consumed("one")
+        if more_calls:
+            results.append(await loop._tool("b", "save_draft", {}))
+        yield Event("final", "Done")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, brain="claude")
+    assert (await rig.loop.run()).final == "Done"
+    assert cli.OWNER_NOW not in results[0].content
+    if more_calls:
+        assert results[1].content.endswith(f"{cli.OWNER_NOW}\nAnswer my question too")
+        assert rig.loop.owner_input.consumed("one")
+    else:
+        assert not rig.loop.owner_input.consumed("one")
+        assert rig.loop.owner_input.leftover() == ["one"]

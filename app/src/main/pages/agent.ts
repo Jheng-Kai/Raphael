@@ -2461,7 +2461,7 @@ export function createAgent(app: AppContext, places?: {
 
   async function sendNow(control: HTMLElement): Promise<void> {
     const turn = messageSource(control)?.turn;
-    if (!turn?.session_id || turn.status !== "queued" || sendingNow.has(turn.id)) return;
+    if (!turn?.session_id || (turn.status !== "queued" && !turn.steering) || sendingNow.has(turn.id)) return;
     const member = memberId(), asked = question;
     sendingNow.add(turn.id);
     try {

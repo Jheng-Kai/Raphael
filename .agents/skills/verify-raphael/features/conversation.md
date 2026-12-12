@@ -2599,7 +2599,10 @@ npm run look -- owner-sendnow-order owner-addition owner-addition-answered owner
 
 An owner message in an active private conversation is an ordinary owner bubble and
 enters the same loop as a user-role message at its next step, after the complete
-tool batch, as Claude Code takes a message typed mid-turn. Stop cancels the work. 「立即送出」 lets a queued turn take over. The inbox seals
+tool batch, as Claude Code takes a message typed mid-turn. Until the model reads it (`agent_inbox.state = 'steering'`, the turn view's
+`steering`), its bubble keeps 取消 and 「立即送出」 like a queued one, whatever the brain. A Claude Code or Antigravity call the CLI
+gave up on (`RaphaelMcp.abandoned`: the request closed or `notifications/cancelled`) carries no words. Stop cancels the work.
+「立即送出」 lets a queued turn take over. The inbox seals
 atomically at the final reply; a later message starts a new turn that reads that reply. A message
 said while the turn is still starting (`AgentService._narrated` registers the loop before it runs,
 `_take_queued`) is part of its first request. An API brain whose final reply came back with words

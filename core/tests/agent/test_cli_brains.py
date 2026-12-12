@@ -466,6 +466,7 @@ assert all(key not in os.environ for key in ("ANTHROPIC_API_KEY", "OPENAI_API_KE
 if name == "claude":
     assert sys.argv[sys.argv.index("--setting-sources") + 1] == ""
     assert os.environ["MCP_TOOL_TIMEOUT"] == "7200000"
+    assert os.environ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"] == "7200000"
     assert "--disable-slash-commands" in sys.argv
     assert "--resume" in sys.argv and "previous" in sys.argv
     assert sys.argv[sys.argv.index("--model")+1] == "chosen-model"

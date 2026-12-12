@@ -57,6 +57,7 @@ class Turn:
     failure: dict | None = None
     colleague_answers: list[Turn] = field(default_factory=list, repr=False)
     admitted: bool = False
+    steering: bool = False
     added: list[str] = field(default_factory=list)
     joined: int | None = None
     skills: list[tuple[str, str]] = field(default_factory=list)
@@ -105,7 +106,8 @@ _VERSION_COLUMNS = (
 )
 _VERSION_KINDS = ("reply", "media", "event")
 _STOPPED_BY_EDIT = ("running", "confirm", "queued")
-_ADMITTED_COLUMN = "EXISTS (SELECT 1 FROM agent_inbox WHERE turn_id = {}.id) AS admitted"
+_ADMITTED_COLUMN = ("EXISTS (SELECT 1 FROM agent_inbox WHERE turn_id = {0}.id) AS admitted,"
+                    " EXISTS (SELECT 1 FROM agent_inbox WHERE turn_id = {0}.id AND state = 'steering') AS steering")
 _TURN_COLUMNS = ", ".join(f"t.{name.strip()}" for name in _COLUMNS.split(",")) + ", " + _ADMITTED_COLUMN.format("t")
 _COLUMNS += ", " + _ADMITTED_COLUMN.format("agent_turns")
 SEARCH_MAX = 10
@@ -139,8 +141,9 @@ def _failure_json(value, status):
 
 def _to_turn(row: sqlite3.Row) -> Turn:
     data = dict(row)
-    if "admitted" in data:
-        data["admitted"] = bool(data["admitted"])
+    for flag in ("admitted", "steering"):
+        if flag in data:
+            data[flag] = bool(data[flag])
     data["closed"] = data["status"] == "expired" and data.get("failure") == CLOSED
     data["attachments"] = _attachments(data.get("attachments"))
     try:

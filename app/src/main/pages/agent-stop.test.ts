@@ -416,6 +416,14 @@ test("a queued message shows its own actions and sends immediately by turn", asy
  expect(document.querySelector('.tn[data-id="11"] [data-act="send-now"]')).toBeNull();
 });
 
+test("send now on a message the running work has not read yet takes it back and sends it on its own", async () => {
+ turns=[live({question:"Original request"}),{...live({id:12,session_id:"handed-b",question:"Second",text:"",messages:[]}),route:"owner_input",status:"done",steering:true}];
+ api.agentSendNow.mockResolvedValue({sent:true,stopped:true});
+ mount();await flush();
+ $('.tn[data-id="12"] .bubble + .queued-actions [data-act="send-now"]').click();await flush();
+ expect(api.agentSendNow).toHaveBeenCalledWith("handed-b",0,12);
+});
+
 test.each(["Stop", "Send now"] as const)("%s on a turn that waits for the owner's yes closes that question in the shell, as a no", async way => {
  turns=[live({status:"confirm"}),...(way==="Send now"?[live({id:12,session_id:"queued-b",status:"queued",question:"Second",text:"",messages:[]})]:[])];
  api.agentSendNow.mockResolvedValue({sent:true,stopped:true});api.agentQuestionAnswer.mockResolvedValue(undefined);

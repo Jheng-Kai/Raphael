@@ -297,6 +297,7 @@ class CliLoop:
         self._skills_pending = False
         self._skill_steer = None
         self._fresh_skills = ()
+        self._abandoned = set()
         self.rate_limit_waits = rate_limit_waits
         self.ledger, self.language, self.plain = ledger, language, plain
         mcp_names = "Raphael and computer" if any(item["function"]["name"].startswith("computer__") for item in tools) else "Raphael"
@@ -516,7 +517,7 @@ class CliLoop:
                 decision = await self._permission(args)
                 if decision in ("deny", "expired"):
                     message = EXPIRED_NOTE if decision == "expired" else self._permission_denial
-                    if said := self.owner_input.drain():
+                    if identifier not in self._abandoned and (said := self.owner_input.drain()):
                         self.tool_messages.extend(said)
                         message += "\n\n" + OWNER_NOW + "\n" + "\n\n".join(item["content"] for item in said)
                     answer = {"behavior": "deny", "message": message}
@@ -561,7 +562,7 @@ class CliLoop:
                 self.owner_input.closed = True
                 self._queue.put_nowait(tool_escalation(tool, tool_calls=self._calls))
                 return ToolOutcome(False, "stopped", shown)
-            said = self.owner_input.drain()
+            said = self.owner_input.drain() if identifier not in self._abandoned else []
             if said:
                 self.tool_messages.extend(said)
                 note = (note + "\n\n" if note else "") + OWNER_NOW + "\n" + "\n\n".join(message["content"] for message in said)
@@ -968,6 +969,7 @@ class CliLoop:
                 await secure_directory(workspace)
                 self._project = getattr(self.brains, "work_folder", lambda member: None)(self.member_id)
                 async with RaphaelMcp(self._mcp_tools, self._tool) as server:
+                    server.abandoned = self._abandoned
                     self._session = self.sessions.get(self.member_id, self.model, self.conversation_id) if self.resume_session and self._session_current() else None
                     if self.interrupted_model and self.interrupted_model != self.model:
                         self._session = None
