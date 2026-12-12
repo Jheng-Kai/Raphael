@@ -32,6 +32,7 @@ LOCAL_PREFIX = "mcp:local/"
 BACKGROUND_WAIT_S = UNATTENDED_WAIT_S
 DEFAULT_TIMEOUT_S = 600
 MAX_TIMEOUT_S = 3600
+FOREGROUND_S = 120
 _CONTEXT = ContextVar("local_command_context", default=(None, True, False, "", False, 0))
 ON_SCREEN = ("Nothing was run: this command would show something on the owner's screen, and only a quick question shows "
              "anything there. Open pages, programs and files on your own computer with its tools. To run a program and "
@@ -69,7 +70,7 @@ EXEC_DESCRIPTION = (
     ("Run hidden zsh on the owner's Mac" if sys.platform == "darwin" else "Run a hidden command on the owner's Windows PC")
     + " first for CPU, memory, disks, processes, network, files, apps and logs. For Raphael use self_check first. "
     "Approval is required. If off, the owner can ask to enable commands. No interactive apps or visible launches outside quick questions. "
-    "600 s default, 3600 max. Long claude -p or codex exec: use background; bills the owner's plan."
+    "600 s default, 3600 max; at 120 s it moves to background (local_job). claude -p/codex exec bill the owner's plan."
 )
 EXEC_SCHEMA = {"type": "object", "properties": {
     "command": {"type": "string", "minLength": 1, "maxLength": 16000},
@@ -359,27 +360,36 @@ class LocalTools:
                 return result
             timeout = min(arguments.get("timeout_seconds", DEFAULT_TIMEOUT_S), MAX_TIMEOUT_S)
             params = {"cwd": arguments.get("cwd") or command_folder(self.settings, member, self.owner_files.member_folders), "timeout_seconds": timeout}
-            if arguments.get("background"):
-                if len(self.jobs) >= 64:
-                    for old, job in list(self.jobs.items()):
-                        if job["task"].done():
-                            del self.jobs[old]
-                if len(self.jobs) >= 64:
-                    return PluginResult(False, "job_limit")
-                job_id, output, errors = uuid.uuid4().hex, Output(), Output()
-                audit_id = self.audit.add(server="local", tool="local_exec", tier="T2", approver=approver, outcome="ok", task_id=task_id)
-                task = asyncio.create_task(self._execute(arguments["command"], output=output, errors=errors, audit=audit_id, **params))
-                self.jobs[job_id] = {"task": task, "owner": owner, "session": session, "output": output, "errors": errors}
-                background = True
-                result = PluginResult(True, text=json.dumps({"job_id": job_id, "state": "running"}))
-            else:
-                data = await self._execute(arguments["command"], **params)
-                outcome = "timeout" if data.get("timed_out") else "error" if data.get("error") else "ok"
-                if data.get("timed_out"):
-                    data["error"] = "timeout"
-                    data["message"] = "The command timed out and was stopped. Output may be partial. Use background:true for long commands."
-                result = PluginResult(outcome == "ok", kind=data.get("error"), text=json.dumps(data), truncated=data.get("truncated", False))
-            return result
+            if len(self.jobs) >= 64:
+                for old, job in list(self.jobs.items()):
+                    if job["task"].done():
+                        del self.jobs[old]
+            if arguments.get("background") and len(self.jobs) >= 64:
+                return PluginResult(False, "job_limit")
+            job_id, output, errors = uuid.uuid4().hex, Output(), Output()
+            audit_id = self.audit.add(server="local", tool="local_exec", tier="T2", approver=approver, outcome="ok", task_id=task_id)
+            background = True
+            task = asyncio.create_task(self._execute(arguments["command"], output=output, errors=errors, audit=audit_id, **params))
+            running = {"job_id": job_id, "state": "running"}
+            if not arguments.get("background"):
+                try:
+                    await asyncio.wait({task}, timeout=FOREGROUND_S)
+                except asyncio.CancelledError:
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+                    raise
+                if task.done():
+                    data = task.result()
+                    outcome = "timeout" if data.get("timed_out") else "error" if data.get("error") else "ok"
+                    if data.get("timed_out"):
+                        data["error"] = "timeout"
+                        data["message"] = "The command timed out and was stopped. Output may be partial. Use background:true for long commands."
+                    return PluginResult(outcome == "ok", kind=data.get("error"), text=json.dumps(data), truncated=data.get("truncated", False))
+                running |= {"stdout": output.text(), "stderr": errors.text(), "message": (
+                    f"Still running after {FOREGROUND_S} s, so it moved to the background and keeps running. "
+                    "Do not run it again: read its output or stop it with local_job.")}
+            self.jobs[job_id] = {"task": task, "owner": owner, "session": session, "output": output, "errors": errors}
+            return PluginResult(True, text=json.dumps(running))
         except asyncio.CancelledError:
             outcome = "denied"
             raise

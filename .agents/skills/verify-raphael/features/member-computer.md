@@ -1975,7 +1975,9 @@ On Windows and macOS, a local command finishes when its shell exits (R-PC-07). I
 stdout and stderr buffers drain for up to one second, even if a descendant still holds a pipe open. The command
 returns the shell's exit code and leaves surviving descendants running. A timeout or stop terminates the process
 tree. A timed-out command has a null exit code and retains partial output. A background job follows the same
-rules because it uses the same host executor. The real-shell cases in `core/tests/computer/test_local_commands.py`
+rules because it uses the same host executor. A foreground command still running after `FOREGROUND_S` (120 s,
+Claude Code's own move point) becomes such a job and keeps running: the call returns its job ID and the output so far,
+so no call waits longer than a CLI brain will (R-WORK-08). The real-shell cases in `core/tests/computer/test_local_commands.py`
 exercise both paths with a descendant that inherits the output handles.
 
 The safety net (R-PC-06): outside a quick question a command whose purpose is to show something on the owner's screen

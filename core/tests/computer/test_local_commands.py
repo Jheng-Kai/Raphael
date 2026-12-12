@@ -348,6 +348,58 @@ async def test_background_timeout_keeps_null_exit_code_and_timeout_audit(local):
         await hub.aclose()
 
 
+async def test_a_command_still_running_after_the_foreground_wait_moves_to_the_background_and_keeps_running(local, monkeypatch):
+    from raphael_core.computer import local_tools
+    hub, host, gate = local
+    monkeypatch.setattr(local_tools, "FOREGROUND_S", 0.05)
+    release, stopped = asyncio.Event(), asyncio.Event()
+
+    async def execute(command, **kwargs):
+        kwargs["output"].add(b"so far\n")
+        try:
+            await release.wait()
+        except asyncio.CancelledError:
+            stopped.set()
+            raise
+        return {"exit_code": 0, "stdout": "so far\ndone\n", "stderr": "", "truncated": False}
+
+    host.execute.side_effect = execute
+    hub.settings.set("local_commands_mode", "always")
+    result = await gate.call_plugin("mcp:local/local_exec", {"command": "Get-Process"})
+    data = json.loads(result.text)
+    try:
+        assert result.ok and data["state"] == "running" and "so far" in data["stdout"] and "local_job" in data["message"], data
+        assert not stopped.is_set()
+        release.set()
+        await hub.jobs[data["job_id"]]["task"]
+        done = json.loads((await gate.call_plugin("mcp:local/local_job", {"job_id": data["job_id"]})).text)
+        assert done["state"] == "done" and done["exit_code"] == 0 and "done" in done["stdout"], done
+        assert [row.outcome for row in hub.audit.recent() if row.tool == "local_exec"] == ["ok"]
+    finally:
+        await hub.aclose()
+
+
+async def test_a_foreground_command_stopped_while_it_waits_stops_its_process(local, monkeypatch):
+    hub, host, gate = local
+    started, stopped = asyncio.Event(), asyncio.Event()
+
+    async def execute(command, **kwargs):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    host.execute.side_effect = execute
+    hub.settings.set("local_commands_mode", "always")
+    call = asyncio.ensure_future(gate.call_plugin("mcp:local/local_exec", {"command": "Get-Process"}))
+    await asyncio.wait_for(started.wait(), 1)
+    call.cancel()
+    await asyncio.gather(call, return_exceptions=True)
+    assert stopped.is_set() and not hub.jobs
+    assert [row.outcome for row in hub.audit.recent() if row.tool == "local_exec"] == ["denied"]
+
+
 def test_output_retains_head_and_tail_with_bounded_memory():
     output = Output(limit=100)
     output.add(b"first" + b"x" * 1_000_000 + b"last")
