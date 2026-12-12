@@ -899,8 +899,12 @@ class BackgroundService:
         return ToolResult(name, True, {"task_id": wanted, "status": result["status"]})
 
     def recover_owner_waits(self):
-        for row in self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE state='waiting' AND continuation IS NOT NULL").fetchall():
-            self._owner_answered(row[0])
+        for task_id, turn_id, continuation in self._metrics_conn.execute(
+                "SELECT id, turn_id, continuation FROM worker_tasks WHERE state='waiting' AND continuation IS NOT NULL").fetchall():
+            if (not turn_id or self._history.get(turn_id) is None) and json.loads(continuation).get("owner_wait"):
+                self._store.delete(task_id)
+                continue
+            self._owner_answered(task_id)
 
     def _show_owner_wait(self, task, *, request_id=None):
         if task.scope != "room" or not task.room_id or not task.thread_id:
@@ -915,6 +919,8 @@ class BackgroundService:
 
     def park_owner_turn(self, ask, model, loop, call_id, arguments, seen_urls=()):
         from ..agent.owner_questions import question_input
+        if self._history.get(ask.turn_id) is None:
+            return None
         payload = question_input(arguments)
         task_id = self.submit(session_id=ask.session_id, text=ask.text, language=ask.language,
                               model=model, member_id=ask.speaker.id, attachments=ask.attachments)
