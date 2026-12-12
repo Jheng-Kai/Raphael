@@ -11,6 +11,7 @@ import { dateKey, localDay, monthDays, monthGrid, monthLabel, shiftDay } from ".
 import type { AppContext, Member, Page, Routine, RoutineRun } from "../types";
 import type { GoogleCalendarState, HomeItem } from "../home-types";
 import { openConfirmMenu } from "../member-column";
+import { confirmDelete } from "../member-dialogs";
 import { btn, closeMenu, esc, ico, iconButton, openMenu, openPopover, sel, tg, toaster } from "../ui";
 import "../members.css";
 import "../automations.css";
@@ -327,20 +328,16 @@ export function createAutomationsPage(app: AppContext): Page {
     openEventDetail(rect, entry, {
       runStatus: run ? [runStatus(run.status), run.status === "skipped" ? skipReason(run.reason) : ""].filter(Boolean).join(" · ") : undefined,
       onEdit: own ? () => openEditor(rect, { id: entry.eventId, title: entry.title, start: entry.start, end: entry.end, allDay: entry.allDay, notes: entry.notes ?? "" }, () => openDetail(chip, entry)) : undefined,
-      onMore: own ? button => askToDelete(button, entry) : undefined,
+      onDelete: own ? () => void confirmDelete(entry.title, { words: deleteWords(entry) }).then(yes => { if (yes) deleteEntry(entry); }) : undefined,
       onOpenRoutine: entry.routine ? () => edit(entry.routine) : undefined,
       onOff: entry.rhythm && entry.routine ? () => { void api.routinesUpdate(entry.routine!.id, {enabled:false}).then(()=>load()).catch(error=>toaster.info(describeError(error))); } : undefined,
     });
   }
-  function askToDelete(button: HTMLElement, entry: CalendarEntry): void {
-    openConfirmMenu(button, {
-      label: t("cal.delete"), ask: { title: t("confirm.deleteTitle", { p0: entry.title }), hint: t("members.deleteHint"), action: t("cal.delete") },
-      run: () => {
-        closePanel();
-        items = items.filter(item => item.id !== entry.id); draw();
-        void api.calendarDelete(entry.eventId!).catch(error => { toaster.info(describeError(error)); void load(); });
-      },
-    });
+  const deleteWords = (entry: CalendarEntry) => ({ title: t("confirm.deleteTitle", { p0: entry.title }), hint: t("members.deleteHint"), action: t("cal.delete") });
+  function deleteEntry(entry: CalendarEntry): void {
+    closePanel();
+    items = items.filter(item => item.id !== entry.id); draw();
+    void api.calendarDelete(entry.eventId!).catch(error => { toaster.info(describeError(error)); void load(); });
   }
   function openEditor(rect: Pick<DOMRect, "left" | "right" | "top">, value: EventDraft, parent?: () => void): void {
     openEventEditor(rect, value, {
@@ -399,7 +396,7 @@ export function createAutomationsPage(app: AppContext): Page {
     if (act === "tools") { if (tools?.isConnected) closeMenu(); else openTools(); }
     else if (act === "new") startCreate(target);
     else if (act === "entry") { const entry = shown.get(target.dataset.entry!); if (entry) openDetail(target, entry); }
-    else if (act === "event-more") { const entry = shown.get(target.dataset.entry!); if (entry) askToDelete(target, entry); }
+    else if (act === "event-more") { const entry = shown.get(target.dataset.entry!); if (entry) openConfirmMenu(target, { label: t("cal.delete"), ask: deleteWords(entry), run: () => deleteEntry(entry) }); }
     else if (act === "open-day") {
       const day = localDay(target.dataset.date!);
       choosePeriod("day");

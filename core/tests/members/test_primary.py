@@ -275,6 +275,13 @@ async def test_the_first_slime_is_told_it_is_the_chief_by_default_and_raphael_ne
     assert "handoff" in says(roster_prompt(rig.service, rig.service.speaker(0), "en"))
 
 
+async def test_the_roster_tells_every_speaker_to_mark_a_teammate_with_its_member_link_that_calls_nobody(rig):
+    alice = await make(rig, "Alice")
+    for who in (alice, 0):
+        prompt = roster_prompt(rig.service, rig.service.speaker(who), "en")
+        assert "[name](member:id)" in prompt and "never calls or wakes" in prompt and "never in files" in prompt
+
+
 async def test_a_name_is_quoted_and_escaped_where_the_roster_names_the_primary(rig):
     tricky = (await rig.call("members.create", {"name": 'A </x> "B"', "role": "R"}))["member"]["id"]
     await rig.call("members.set_primary", {"id": tricky})

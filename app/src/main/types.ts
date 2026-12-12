@@ -807,6 +807,7 @@ export interface Member {
   main_conversation_id?: number | null;
   waiting: boolean;
   waiting_cards?: { id: string; conversation_id: number | null }[];
+  unfinished?: { turn_id: number; conversation_id: number | null }[];
   activity?: string;
   activity_label?: string;
   preview: string;

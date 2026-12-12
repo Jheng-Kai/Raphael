@@ -853,7 +853,9 @@ and the conversation's actual opening path. The menu leaves the header dot on wh
 has unopened finished news or an unseen waiting card. It uses the most urgent unseen colour, with no dot
 for work under way. The sidebar, status list and other conversation entry points acknowledge only the
 conversation opened. Waiting cards retain their row until answered and a different card lights the icon
-again. Finished news uses the existing member_unread table, now keyed by member and conversation, so
+again. A conversation whose newest turn is an unfinished reply (the retry card, `interruption.cause`) counts as a
+waiting card: `members.list` gives each member `unfinished` (`AgentHistory.unfinished`, the newest non-room turn of
+each conversation with no worker task), and the row stays under 等你 until a newer turn replaces that reply. Finished news uses the existing member_unread table, now keyed by member and conversation, so
 opening a conversation reads only its own news (a database made before schema 102 may still hold two for Raphael). The status-light-seen scene
 opens the menu with two finished conversations, then opens one through the menu and the other through
 the sidebar. It checks the row and header dots at each step.
@@ -1403,7 +1405,10 @@ the last is not drawn again. A group room's row is unchanged.
 the answer before stays as its version (‹ ›), and its pictures go as their stored copies, drawn at
 once. A picture the owner sends is drawn from its own bytes until its stored copy takes its place,
 never an empty square with its name between them (R-ATTACH-06).
-The jump-to-latest button sits centred just above the composer (R-UI-105). There are no voice
+The jump-to-latest button sits centred just above the composer (R-UI-105) and hides once the end is
+in view, read from the newest observer report (R-UI-50). A turn that ends while the owner reads further
+up sends `conversation-news` to the thread, and the button then wears the member's colour until the end
+is back in view (`data-news`). There are no voice
 calls (R-UI-106): the voice button records voice messages only.
 
 Reactions (R-UI-108): the reaction row of the menu, and the pill a message's react
@@ -4107,12 +4112,17 @@ and desktop playback with authorized keys and native app access.
 
 A member's accent (`nameAccent` in owner-bubble.ts) marks the member wherever the conversation names them:
 the new-messages line (`.thread-new`, coloured by `--member-accent`), the names on a line of messages between
-members (`EventPerson.accent`, `--person-accent`), and a teammate's name in a member's reply, written bare
-(`.mention-name`) or as an @mention (`.mention-chip`), both coloured by `--mention-accent` from
-`MentionTarget.accent`. Bare names are matched only in member replies (`mentionsHTML(..., names)` from
-message-content.ts), never inside quotes, code or a link's label. A bare name carries the teammate's face before it
-(`.mention-name > .mention-ico`, the target's `mark`), in line with the words. `.mention-at::selection` keeps the typed @
-hidden under the face when a mention is selected.
+members (`EventPerson.accent`, `--person-accent`), and a teammate a member's reply marks, both coloured by
+`--mention-accent` from `MentionTarget.accent`: a member link `[name](member:id)` (`teammateOf` and
+`.mention-name`, the face before the name, `.mention-name > .mention-ico`) or an @mention (`.mention-chip`, the face
+where the @ is). The roster prompt (`roster_prompt` in team.py) asks every speaker for the member link, which calls
+nobody. A link whose id is no member on the roster shows its words only. Outside the timeline the link is its name:
+`plainMemberLinks` (app/src/shared/member-links.ts) for search results, delegate results, room reports and
+decisions and the overlay's progress line, `Switchboard.tell` for every messaging channel, and the existing
+Markdown-to-plain paths (`plainLine`, `messagePlainText`, `captionText`) for previews, copies and read-aloud. A teammate's name written without either
+mark stays plain words (`mentionsHTML` matches the @ and a roster name, never a bare word), and an @mention inside
+quotes or code stays plain.
+`.mention-at::selection` keeps the typed @ hidden under the face when a mention is selected.
 
 Only fields and what is inside a conversation (`.thread`: messages, cards, event lines) can be selected: the body is `user-select: none`, and the selectable
 surfaces are the list in ui-rules.test.ts. A member's page covers the conversation and the details panel

@@ -2,7 +2,7 @@ import { onLocaleChange, t } from "../i18n";
 
 import * as api from "../api";
 import { historyEmptyHint } from "../dictation";
-import { openActions } from "../member-column";
+import { confirmDelete } from "../member-dialogs";
 import { loadingHTML } from "../loading";
 import { dayBounds, dayLabel, describeError, formatClock } from "../format";
 import { bindingLabels } from "../keys";
@@ -53,7 +53,7 @@ export function itemHTML(item: HistoryItem, expanded: boolean): string {
     `<div class="row hrow" data-id="${item.id}" tabindex="0" aria-expanded="${expanded}">` +
     `<div class="time num">${esc(formatClock(item.created_at_ms))}</div>` +
     `<div class="lbl"><div class="txt">${esc(item.text)}</div>${meta ? `<div class="meta">${meta}</div>` : ""}</div>` +
-    `<div class="ctl acts">${iconBtn("copy", t("history.003"), ' data-act="copy"')}${iconBtn("more", t("members.more", { p0: formatClock(item.created_at_ms) }), ' data-act="history-menu" aria-haspopup="menu" aria-expanded="false"')}</div></div>` +
+    `<div class="ctl acts">${iconBtn("copy", t("history.003"), ' data-act="copy"')}${iconBtn("trash", t("history.004"), ' data-act="history-delete"', "", { danger: true })}</div></div>` +
     t("history.005", { p0: expanded ? "" : " hidden", p1: esc(item.raw_text) })
   );
 }
@@ -88,7 +88,6 @@ export function createHistory(app: AppContext): HistoryPage {
   nextPage?.observe(more);
 
   let items: HistoryItem[] = [];
-  const deleting = new Set<number>();
   const deletions = new Deletions();
   const expanded = new Set<number>();
   let query = "";
@@ -117,7 +116,7 @@ export function createHistory(app: AppContext): HistoryPage {
       return;
     }
     const shown = items.filter(
-      (item) => !deleting.has(item.id) && (filter === "all" || (filter === "cleaned") === item.cleaned),
+      (item) => filter === "all" || (filter === "cleaned") === item.cleaned,
     );
     const now = Date.now();
     const groups: { label: string; items: HistoryItem[] }[] = [];
@@ -191,23 +190,15 @@ export function createHistory(app: AppContext): HistoryPage {
     render();
   });
 
-  function remove(id: number): void {
-    deleting.add(id);
-    render();
-    app.undo.begin({
-      message: t("history.020"),
-      commit: async () => {
-        await api.historyDelete(id);
-        deletions.confirm(id);
-        items = items.filter((item) => item.id !== id);
-        deleting.delete(id);
-      },
-      restore: () => {
-        deleting.delete(id);
-        render();
-      },
-      failure: (err) => t("dictionary.024", { p0: () => describeError(err) }),
-    });
+  async function remove(id: number): Promise<void> {
+    try {
+      await api.historyDelete(id);
+      deletions.confirm(id);
+      items = items.filter((item) => item.id !== id);
+      render();
+    } catch (err) {
+      toaster.info(t("dictionary.024", { p0: describeError(err) }));
+    }
   }
 
   async function copy(id: number, control: HTMLElement): Promise<void> {
@@ -269,7 +260,10 @@ export function createHistory(app: AppContext): HistoryPage {
     } else if (act && row) {
       const id = Number(row.dataset.id);
       if (act.dataset.act === "copy") void copy(id, act);
-      else if (act.dataset.act === "history-menu") openActions(act, [{ id: "delete", label: t("history.004"), icon: "trash", danger: true }], () => remove(id));
+      else if (act.dataset.act === "history-delete") {
+        const clock = formatClock(items.find(item => item.id === id)?.created_at_ms ?? 0);
+        void confirmDelete(clock, { words: { title: t("confirm.deleteTitle", { p0: clock }), hint: t("members.deleteHint"), action: t("members.delete") } }).then(yes => { if (yes) void remove(id); });
+      }
     } else if (row) {
       toggle(row);
     }

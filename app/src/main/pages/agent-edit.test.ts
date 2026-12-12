@@ -151,7 +151,7 @@ test("the key card's × retracts its own turn and restores the draft", async () 
 });
 
 test("Cancel below a queued bubble withdraws that message", async () => {
-  const agent = mount([turn(8, { status: "queued", text: "", question: "Queued draft" })]);
+  const agent = mount([turn(7, { status: "running", text: "", question: "Working" }), turn(8, { status: "queued", text: "", question: "Queued draft" })]);
   await flush(); await pickMember(3);
   api.agentRetract.mockImplementation(async (session: string) => { rows = rows.filter(item => item.session_id !== session); });
   $('.tn[data-id="8"] .queued-actions [data-act="cancel-message"]').click(); await flush();

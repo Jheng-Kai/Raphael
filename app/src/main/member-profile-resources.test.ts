@@ -89,6 +89,26 @@ test("resource editor updates existing skills and edits command fields without r
   editor.destroy();
 });
 
+test("deleting a member's skill or command asks in the red dialog first, and Cancel keeps it", async () => {
+  vi.mocked(api.membersSkillsList).mockResolvedValue({ skills: [{ id: 4, name: 'Research', description: 'Sources', enabled: true, source: 'owner/repo' }] });
+  vi.mocked(api.membersCommandsList).mockResolvedValue({ commands: [{ id: 6, name: 'review', description: 'Review code', template: 'Review {input}' }] });
+  vi.mocked(api.membersSkillsDelete).mockClear(); vi.mocked(api.membersCommandsDelete).mockClear();
+  const container = document.createElement('div'); document.body.append(container);
+  const editor = mountMemberResources(container, { memberId: 7, tab: 'skills' }); await flush();
+  click(container, '[data-res="skill-menu"]');
+  click(document, '#app-popover [data-pick="skill-delete"]'); await flush();
+  expect(document.querySelector('.mb-delete h2')?.textContent).toContain('Research');
+  expect(api.membersSkillsDelete).not.toHaveBeenCalled();
+  click(document, '.mb-delete [data-dlg="cancel"]'); await flush();
+  expect(api.membersSkillsDelete).not.toHaveBeenCalled();
+  click(container, '[data-res="command-menu"]');
+  click(document, '#app-popover [data-pick="command-delete"]'); await flush();
+  expect(document.querySelector('.mb-delete h2')?.textContent).toContain('review');
+  click(document, '.mb-delete [data-dlg="delete"]'); await flush();
+  expect(api.membersCommandsDelete).toHaveBeenCalledWith(7, 6);
+  editor.destroy(); container.remove();
+});
+
 test("resource refresh ignores late responses after destroy", async () => {
   let finish!: (answer: { commands: [] }) => void;
   vi.mocked(api.membersCommandsList).mockReturnValue(new Promise(resolve => { finish = resolve; }));

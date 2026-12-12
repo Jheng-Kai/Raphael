@@ -9,6 +9,7 @@ import {
   oldestId,
   refreshTurns,
   sourceOf,
+  startedTurns,
   threadItems,
   threadOrder,
   turnMatches,
@@ -305,6 +306,21 @@ describe("one thread", () => {
     expect(sourceOf(old)).toBe(VOICE);
     expect(sourceOf(turn(2, "2026-10-20T09:00:00+08:00", { source: "app" }))).toBe(TYPED);
   });
+});
+
+test("a message the core has just taken in, with nothing working or waiting ahead of it, is drawn as started, and one behind other work still waits", () => {
+  const done = turn(1, "2026-10-20T09:00:00+08:00");
+  const fresh = turn(2, "2026-10-20T09:01:00+08:00", { status: "queued", text: "" });
+  const status = (turns: AgentTurn[]): string[] => startedTurns(turns).map(item => item.status);
+  expect(status([done, fresh])).toEqual(["done", "running"]);
+  expect(status([turn(3, "2026-10-20T09:02:00+08:00", { status: "queued", text: "" }), fresh, done])).toEqual(["queued", "running", "done"]);
+  expect(status([{ ...done, status: "running" }, fresh])).toEqual(["running", "queued"]);
+  expect(status([{ ...done, status: "confirm" }, fresh])).toEqual(["confirm", "queued"]);
+  expect(status([{ ...done, task: { id: 4, state: "waiting" } as AgentTurn["task"] }, fresh])).toEqual(["done", "queued"]);
+  expect(status([{ ...done, status: "running", scope: "exchange" }, fresh])).toEqual(["running", "running"]);
+  const kept = [done, { ...fresh, status: "running" }];
+  expect(startedTurns(kept)).toBe(kept);
+  expect(fresh.status).toBe("queued");
 });
 
 describe("the search", () => {

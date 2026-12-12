@@ -290,7 +290,26 @@ test("/skill-doctor shows the skill report under the conversation, sends nothing
   agent.hide();
 });
 
-test("a subscription window nine-tenths used is said above the composer for as long as a notice reads, counted once the owner looks, then goes", async () => {
+test("a quota line in the composer closes with its ×, stays closed when read again and comes back for another reset", async () => {
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)] });
+  let reset = Date.now() + 3_600_000;
+  api.core.mockImplementation(async (method: string) => method === "quota.list" ? { quotas: [{ provider: "antigravity", reset_at_ms: reset }] } : null);
+  const agent = mount(); await flush();
+  send({ type: "QuotaChanged" }); await flush();
+  const composer = agent.el.querySelector("form.composer")!;
+  expect(composer.firstElementChild?.matches(".quota-chips")).toBe(true);
+  expect(composer.querySelector(".quota-chip")!.textContent).toMatch(/額度已滿/);
+  composer.querySelector<HTMLElement>('.quota-chip [data-act="quota-close"]')!.click();
+  expect(agent.el.querySelector(".quota-chip")).toBeNull();
+  send({ type: "QuotaChanged" }); await flush();
+  expect(agent.el.querySelector(".quota-chip")).toBeNull();
+  reset += 3_600_000;
+  send({ type: "QuotaChanged" }); await flush();
+  expect(composer.querySelector(".quota-chip")!.textContent).toMatch(/額度已滿/);
+  agent.hide();
+});
+
+test("a subscription window nine-tenths used is said in the composer's top row for as long as a notice reads, counted once the owner looks, then goes", async () => {
   vi.useFakeTimers();
   api.agentHistoryList.mockResolvedValue({ turns: [turn(1)] });
   const looking = vi.spyOn(document, "hasFocus").mockReturnValue(false);
@@ -300,7 +319,7 @@ test("a subscription window nine-tenths used is said above the composer for as l
   send({ type: "QuotaWarning", provider: "codex", period: "fiveHour", remaining_percent: 8, resets_at });
   expect(warnings()).toEqual([expect.stringMatching(/^Codex（5 小時）額度只剩 8%，.+ 重設$/)]);
   expect(agent.el.querySelector(".quota-warning")!.getAttribute("role")).toBe("status");
-  expect(agent.el.querySelector(".quota-chips")!.nextElementSibling).toBe(agent.el.querySelector("form.composer"));
+  expect(agent.el.querySelector("form.composer")!.firstElementChild).toBe(agent.el.querySelector(".quota-chips"));
   expect(document.querySelector(".toast")).toBeNull();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(warnings()).toHaveLength(1);

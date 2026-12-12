@@ -82,7 +82,7 @@ _COLON = with_ui_words({"zh-TW": "：", "en": ": ", "ja": "："})
 _ASCII_WORD = re.compile(r"[A-Za-z0-9 ._-]+")
 
 ROSTER_ACTIVITY_FIELDS = (
-    "waiting", "waiting_cards", "unread", "unread_from", "unread_kind", "unread_threads",
+    "waiting", "waiting_cards", "unfinished", "unread", "unread_from", "unread_kind", "unread_threads",
     "preview", "last_at", "activity", "activity_label",
 )
 
@@ -1283,10 +1283,11 @@ class MembersService:
             activity.turns_allowed.set()
             return {"reserved": False}
         waiting = self._waiting_cards(strict=True)
-        roster = {0, *(member.id for member in self.store.members()), *activity.running, *waiting}
+        pending = {row[0] for row in self._conn.execute("SELECT DISTINCT member_id FROM agent_inbox WHERE state!='terminal'")}
+        roster = {0, *(member.id for member in self.store.members()), *activity.running, *waiting, *pending}
         tasks = (activity.task_batch_source(roster) if activity.task_batch_source
                  else {member: activity.task_list(member) for member in roster})
-        members = [{"activity": "working" if activity.running.get(member) or tasks.get(member) else "idle",
+        members = [{"activity": "working" if member in pending or activity.running.get(member) or tasks.get(member) else "idle",
                     "waiting": member in waiting} for member in roster]
         reserved = all(row["activity"] == "idle" and not row["waiting"] for row in members)
         if reserved:
@@ -1312,11 +1313,15 @@ class MembersService:
         for member, conversation, first in self.store.unread_threads():
             kind = self.unread_kinds({member: first}, conversation)[member]
             threads.setdefault(member, []).append({"conversation_id": conversation or None, "from": first, "kind": kind})
+        unfinished: dict[int, list[dict]] = {}
+        for turn in self._history.unfinished():
+            unfinished.setdefault(turn.member_id or 0, []).append({"turn_id": turn.id, "conversation_id": turn.conversation_id or None})
         main = dict(self._conn.execute("SELECT member_id, id FROM conversations WHERE kind='standard'"))
         for member in members:
             member["main_conversation_id"] = main.get(member["id"])
             member["unread_threads"] = threads.get(member["id"], [])
             member["waiting_cards"] = cards.get(member["id"], [])
+            member["unfinished"] = unfinished.get(member["id"], [])
         return {"members": members, "groups": [group_view(g) for g in self.store.groups()],
                 "team_context": self.team_context(0, language)}
 

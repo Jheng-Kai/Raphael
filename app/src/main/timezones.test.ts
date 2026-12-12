@@ -7,18 +7,23 @@ import { closeMenu } from "./ui";
 import type { Routine } from "./types";
 
 afterEach(() => { closeMenu(); document.body.innerHTML = ""; });
-test("a searchable zone choice and auto-detect use the shared popover", () => {
+test("the zone menu is the searchable picker the language menu uses: its search field, the chosen zone ticked, a city with its zone beside it", () => {
   setLocale("zh-TW");
   const anchor = document.createElement("button"); document.body.append(anchor);
   const pick = vi.fn();
   openTimezoneMenu(anchor, "", pick);
+  expect(document.querySelector(".menu.lang-menu .lang-search input[type=\"search\"]")).not.toBeNull();
+  expect(document.querySelector('[data-choice=""]')!.getAttribute("aria-checked")).toBe("true");
+  expect(document.querySelectorAll('[aria-checked="true"]')).toHaveLength(1);
   const input = document.querySelector<HTMLInputElement>('input[type="search"]')!;
   input.value = "台北"; input.dispatchEvent(new Event("input"));
-  expect(document.querySelectorAll("[data-zone]")).toHaveLength(1);
-  document.querySelector<HTMLButtonElement>('[data-zone="Asia/Taipei"]')!.click();
+  expect(document.querySelectorAll("[data-choice]")).toHaveLength(1);
+  const taipei = document.querySelector<HTMLButtonElement>('[data-choice="Asia/Taipei"]')!;
+  expect([taipei.querySelector(".mt")!.textContent, taipei.querySelector(".msource")!.textContent]).toEqual(["台北", "Asia/Taipei"]);
+  taipei.click();
   expect(pick).toHaveBeenCalledWith("Asia/Taipei");
   openTimezoneMenu(anchor, "Asia/Taipei", pick);
-  document.querySelector<HTMLButtonElement>('[data-zone=""]')!.click();
+  document.querySelector<HTMLButtonElement>('[data-choice=""]')!.click();
   expect(pick).toHaveBeenLastCalledWith("");
 });
 test("calendar matches the saved eight AM zone across spring and autumn DST", () => {

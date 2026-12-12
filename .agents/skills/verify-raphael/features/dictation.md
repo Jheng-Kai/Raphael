@@ -580,9 +580,9 @@ localized notice clear of the composer, and the unchanged single gold-emblem / b
 Only dictation seeds learning; ordinary typing and clipboard paste do not. Native microphone,
 external-editor correction tracking and persistence still require isolated native acceptance.
 
-History and dictionary rows put deletion in the overflow menu (R-UI-11). The dictionary
-scene opens that menu and dismisses it before capture; the real-entry DOM test also
-deletes a word through it and restores it with Undo.
+History and dictionary rows show a red trash, their only action, which asks in the red
+dialog before anything is deleted (R-UI-56); there is no Undo toast after it. The real-entry
+DOM test deletes a word only after the confirmation.
 
 ## Gotchas
 

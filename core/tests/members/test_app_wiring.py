@@ -54,3 +54,24 @@ async def test_the_background_names_the_members_and_tells_which_threads_wait(mak
     main = listed[member_id]["main_conversation_id"]
     assert main is not None
     assert listed[member_id]["waiting_cards"] == [{"id": "progress-question", "conversation_id": main}]
+
+async def test_a_conversation_left_at_a_reply_cut_off_by_a_close_lists_its_member_until_a_newer_turn(make_app):  # noqa: F811
+    from raphael_core.agent.interruption import CLOSED
+
+    app = make_app()
+    member_id = (await app.call("members.create", {"name": "檔案管家", "role": "管檔案"}))["member"]["id"]
+    ask = {"session_id": "s1", "text": "整理檔案", "ui_language": "zh-TW", "source": "app", "member_id": member_id}
+    await app.call("agent.ask", ask)
+    (turn,) = (await app.call("agent.history.list", {"member_id": member_id}))["turns"]
+
+    async def listed():
+        return {m["id"]: m for m in (await app.call("members.list", {}))["members"]}
+
+    assert (await listed())[member_id]["unfinished"] == []
+    with app._conn:
+        app._conn.execute("UPDATE agent_turns SET status='expired', failure=? WHERE id=?", (CLOSED, turn["id"]))
+    now = await listed()
+    assert now[member_id]["unfinished"] == [{"turn_id": turn["id"], "conversation_id": now[member_id]["main_conversation_id"]}]
+    assert now[0]["unfinished"] == []
+    await app.call("agent.ask", {**ask, "text": "再整理一次"})
+    assert (await listed())[member_id]["unfinished"] == []

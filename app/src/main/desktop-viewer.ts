@@ -485,8 +485,12 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     timeline.update(state);
     document.documentElement.toggleAttribute('data-desktop-watch', watching);
     frameExpanded = undefined;
-    expand(view.expanded, false);
-    if (view.expanded && connected && state.control === 'owner' && !watching && !changing) send(true);
+    const held = changing || state.control === 'owner' && !watching;
+    expand(false, false);
+    if (held) {
+      watching = true; interactive = false;
+      if (changing) releaseAfterControl = session; else void releaseFolded(session);
+    }
     if (state.transport === "host") frame.contentWindow?.postMessage({ type: "raphael-desktop-browser-refresh" }, new URL(session.url).origin);
     queueMicrotask(() => { if (visible && session === view.session && !options.panelVisible()) options.openPanel(); });
     return true;
@@ -731,7 +735,8 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   let stateProblem: string | undefined;
   const pollGate = visibilityGate(() => { clearTimeout(timer); void poll(); }, () => host.isConnected && (visible || !!session));
   async function poll(): Promise<void> {
-    if ((!visible && !session) || loading || (changing && session) || !windowVisible()) return;
+    if ((!visible && !session) || loading || !windowVisible()) return;
+    if (changing && session) { clearTimeout(timer); timer = setTimeout(pollGate.run, pollDelay); return; }
     if (foreign()) { refreshPanel(); return; }
     loading = true;
     let current = generation;

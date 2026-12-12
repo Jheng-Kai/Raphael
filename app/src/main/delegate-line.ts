@@ -1,3 +1,4 @@
+import { plainMemberLinks } from "../shared/member-links";
 import { eventLineHTML, NAME } from "./event-line";
 import { t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
@@ -24,7 +25,7 @@ function childHTML(task: DelegateView): string {
   const meta = [task.model_name, task.tool_calls ? steps : "", stateWords(task)].filter(Boolean).map(esc).join(" · ");
   return `<div class="delegate-child timeline-event" data-timeline-event="delegate:${task.task_id}" data-state="${esc(task.state)}">` +
     `<span class="delegate-goal">${esc(task.title || task.goal)}</span><span class="delegate-meta">${meta}</span>` +
-    (task.result ? `<p class="delegate-result">${esc(task.result)}</p>` : "") + `</div>`;
+    (task.result ? `<p class="delegate-result">${esc(plainMemberLinks(task.result))}</p>` : "") + `</div>`;
 }
 
 export function delegateGroupHTML(tasks: readonly DelegateView[]): string {

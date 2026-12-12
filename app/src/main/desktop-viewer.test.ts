@@ -1475,7 +1475,7 @@ test("every frame of a computer's screen keeps the light scheme of its page and 
   expect(readFileSync(resolve(__dirname, "main.ts"), "utf8")).toContain('if (IS_MAC) document.documentElement.style.setProperty("--frame-zoom", String(factor));');
 });
 
-test('switching members keeps the same live session and owner control on return', async () => {
+test('switching members keeps the live session away and brings the view back small, handing control back', async () => {
   const first = {...running, transport:'host', target:'first-tab'} as const;
   const held = {...first, control:'owner'} as const;
   const second = {...running, transport:'host', target:'second-tab'} as const;
@@ -1498,19 +1498,18 @@ test('switching members keeps the same live session and owner control on return'
   expect(api.desktopRenew).toHaveBeenCalledWith('first');
   expect(api.desktopClose).not.toHaveBeenCalledWith('first');
 
+  api.desktopControl.mockResolvedValue(first);
   member = 1; mounted.refresh(); await flush();
-  expect(panel().querySelector('iframe:not([hidden])')).toBe(original);
-  expect(panel().dataset.interactive).toBe('true');
-  expect(panel().hasAttribute('data-expanded')).toBe(true);
-  expect(api.desktopControl).toHaveBeenCalledExactlyOnceWith('first',true);
-  expect(api.desktopOpen.mock.calls.filter(([id]) => id === 1)).toHaveLength(1);
-
-  mounted.hide();
+  expect(panel().hasAttribute('data-expanded')).toBe(false);
+  expect(document.documentElement.hasAttribute('data-desktop-expanded')).toBe(false);
+  expect(panel().dataset.interactive).not.toBe('true');
+  expect(api.desktopControl.mock.calls).toEqual([['first', true], ['first', false]]);
+  api.desktopRenew.mockClear();
   await vi.advanceTimersByTimeAsync(16_000);
-  expect(api.desktopClose).not.toHaveBeenCalledWith('first');
-  mounted.show(); await flush();
-  expect(panel().querySelector('iframe:not([hidden])')).toBe(original);
-  expect(panel().dataset.interactive).toBe('true');
+  expect(api.desktopRenew, 'the returned view keeps renewing its lease').toHaveBeenCalled();
+
+  mounted.hide(); mounted.show(); await flush();
+  expect(panel().hasAttribute('data-expanded')).toBe(false);
 });
 
 test.each(['host', 'docker'] as const)('a visible %s panel reconnects after its viewer lease has closed', async transport => {

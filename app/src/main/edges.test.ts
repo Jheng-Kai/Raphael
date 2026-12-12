@@ -66,3 +66,31 @@ test("the list stands apart by a hairline of the words' colour at 6 percent, and
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .side-foot")).toContain("gap: 6px; padding: 0");
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .side-foot .sidebar-account")).toContain("width: var(--side-row); min-height: 0; height: var(--side-row)");
 });
+
+test("an empty place for a computer card under a reply takes no room, so a starting turn is as tall as the message being sent", () => {
+  expect(read("agent.css")).toContain(".ra-body > [data-desktop-slot]:empty { display: none; }");
+});
+
+test("the microphone of a member's composer wears the member's colour while it waits, the same colour when pointed at or pressed, its icon in the words of that member's bubble", () => {
+  const agent = read("agent.css");
+  const idle = ".mb-chat[data-member-bubble] .cmp-bar .btn.cmp-voice:not(.task-action)";
+  const body = new RegExp(`${idle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, [^{]*\\{([^}]*)\\}`).exec(agent)?.[1] ?? "";
+  expect(body).toContain("background: var(--member-bubble)");
+  expect(body).toContain("color: var(--mic-ink)");
+  expect(agent).toContain(".mb-chat[data-member-bubble] .cmp-bar { --mic-ink: var(--on-tint-light); }");
+  expect(agent).toContain('.mb-chat[data-member-bubble="dark"] .cmp-bar { --mic-ink: var(--on-tint-dark); }');
+  expect(agent).toContain(`${idle}:is(:hover, :active, [aria-expanded="true"]):not(:disabled) {`);
+  expect(agent).not.toMatch(/\.cmp-voice:not\(\.task-action\)[^{]*\{[^}]*color-mix/);
+  expect(agent).not.toMatch(/\.mb-chat\[data-member-bubble\][^{,]*\.cmp-voice(?!:not\(\.task-action\))[^{,]*\{[^}]*--member-bubble/);
+});
+
+test("latest wears the member's colour and its arrow the words of that member's bubble once news came while the owner read further up", () => {
+  const agent = read("agent.css");
+  const marked = ".mb-chat[data-member-bubble] .btn.conversation-latest[data-news]";
+  const body = (selector: string): string => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, [^{]*\\{([^}]*)\\}`).exec(agent)?.[1] ?? "";
+  expect(body(marked)).toContain("background: var(--member-bubble)");
+  expect(body(marked)).toContain("color: var(--on-tint-light)");
+  expect(body('.mb-chat[data-member-bubble="dark"] .btn.conversation-latest[data-news]')).toContain("color: var(--on-tint-dark)");
+  expect(agent).toContain(`${marked}:is(:hover, :active):not(:disabled) {`);
+  expect(agent).not.toMatch(/conversation-latest\[data-news\][^{]*\{[^}]*color-mix/);
+});

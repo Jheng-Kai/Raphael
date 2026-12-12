@@ -156,3 +156,40 @@ test("a wheel turned over the header moves neither the hidden thread nor an HTML
   head.dispatchEvent(wheel);
   expect([thread.scrollTop, area.scrollTop, wheel.defaultPrevented]).toEqual([500, 500, false]);
 });
+
+test("latest follows the newest of several observer reports, so a thread back at its end after a quick change hides it", () => {
+  document.body.innerHTML = '<div><div class="ra-scroll"><ol></ol></div></div>';
+  const scroller = document.querySelector<HTMLElement>(".ra-scroll")!;
+  let update!: IntersectionObserverCallback;
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(callback: IntersectionObserverCallback) { update = callback; }
+    observe = vi.fn();
+  });
+  mountConversationScroll(scroller);
+  const latest = document.querySelector<HTMLButtonElement>(".conversation-latest")!;
+  update([{ isIntersecting: false }, { isIntersecting: true }] as IntersectionObserverEntry[], {} as IntersectionObserver);
+  expect(latest.hidden).toBe(true);
+  update([{ isIntersecting: true }, { isIntersecting: false }] as IntersectionObserverEntry[], {} as IntersectionObserver);
+  expect(latest.hidden).toBe(false);
+});
+
+test("news that comes while the owner reads further up marks latest until the thread is back at its end, and news at the end marks nothing", () => {
+  document.body.innerHTML = '<div><div class="ra-scroll"><ol></ol></div></div>';
+  const scroller = document.querySelector<HTMLElement>(".ra-scroll")!;
+  let update!: IntersectionObserverCallback;
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(callback: IntersectionObserverCallback) { update = callback; }
+    observe = vi.fn();
+  });
+  mountConversationScroll(scroller);
+  const latest = document.querySelector<HTMLButtonElement>(".conversation-latest")!;
+  scroller.dispatchEvent(new CustomEvent("conversation-news"));
+  expect(latest.dataset.news).toBeUndefined();
+  update([{ isIntersecting: false }] as IntersectionObserverEntry[], {} as IntersectionObserver);
+  expect(latest.dataset.news).toBeUndefined();
+  scroller.dispatchEvent(new CustomEvent("conversation-news"));
+  expect(latest.dataset.news).toBe("");
+  update([{ isIntersecting: true }] as IntersectionObserverEntry[], {} as IntersectionObserver);
+  expect(latest.hidden).toBe(true);
+  expect(latest.dataset.news).toBeUndefined();
+});

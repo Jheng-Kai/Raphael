@@ -371,6 +371,7 @@ export function createSettings(app: AppContext): SettingsPage {
     const focused = active?.dataset?.k;
     const focusedId = active?.id;
     const ownerFocus = active?.dataset?.owner;
+    const caret = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? [active.selectionStart, active.selectionEnd] : [null, null];
     const ownerDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-owner]:not(:disabled)')).filter(input => input === active).map(input => [input.dataset.owner!, input.value] as const);
     const capOpen = cap.open();
     const serviceDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.svc-card input, .pv-field input:not([type="file"]), .pv-field textarea')).filter(input => !input.disabled && input.value !== input.defaultValue).map((input) => [input.id, input.value] as const);
@@ -406,6 +407,8 @@ export function createSettings(app: AppContext): SettingsPage {
 
     if (focused) el.querySelector<HTMLElement>(`[data-k="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     else if (focusedId) el.querySelector<HTMLElement>(`#${CSS.escape(focusedId)}`)?.focus({ preventScroll: true });
+    const back = document.activeElement;
+    if (back !== active && (back instanceof HTMLInputElement || back instanceof HTMLTextAreaElement) && caret[0] !== null && caret[1] !== null && back.selectionStart !== null) back.setSelectionRange(Math.min(caret[0], back.value.length), Math.min(caret[1], back.value.length));
     if (openK) {
       const anchor = el.querySelector<HTMLElement>(`.sel[data-k="${openK}"]`);
       const menu = menuFor(openK);

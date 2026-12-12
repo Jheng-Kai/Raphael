@@ -190,7 +190,7 @@ export function openEventEditor(rect: Pick<DOMRect, "left" | "right" | "top">, d
 
 export interface DetailOptions {
   onEdit?(): void;
-  onMore?(button: HTMLElement): void;
+  onDelete?(): void;
   onOpenRoutine?(): void;
   onClose?(): void;
   runStatus?: string;
@@ -221,7 +221,7 @@ export function openEventDetail(rect: Pick<DOMRect, "left" | "right" | "top">, e
   panel.el.innerHTML =
     `<header class="au-pop-tools"><h2>${esc(entry.title)}</h2>` +
     (o.onEdit ? iconButton("pencil", t("cal.edit"), ' data-pop="edit"') : "") +
-    (o.onMore ? iconButton("more", t("members.more", { p0: entry.title }), ' data-pop="more" aria-haspopup="menu" aria-expanded="false"') : "") +
+    (o.onDelete ? iconButton("trash", t("cal.delete"), ' data-pop="delete"', "", { danger: true }) : "") +
     headerCloseButton(t("common.close"), ' data-pop="close"') + `</header>` +
     `${entry.rhythm && entry.routine ? "" : `<p class="au-pop-time">${esc(when)}</p>`}` +
     (entry.notes ? `<p class="au-pop-notes">${linkedText(entry.notes)}</p>` : "") +
@@ -236,7 +236,7 @@ export function openEventDetail(rect: Pick<DOMRect, "left" | "right" | "top">, e
     const act = target.dataset.pop;
     if (act === "close") panel.close();
     else if (act === "edit") o.onEdit?.();
-    else if (act === "more") o.onMore?.(target);
+    else if (act === "delete") o.onDelete?.();
     else if (act === "open-routine") { panel.close(); o.onOpenRoutine?.(); }
     else if (act === "off") { panel.close(); o.onOff?.(); }
   });

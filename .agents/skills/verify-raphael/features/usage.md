@@ -108,8 +108,8 @@ A window with 10% or less left is said once (R-QUOTA-01).
 Whoever reads it (a CLI turn, a background task or this page), the core tells each provider,
 window and reset time once, `quota.warning` → `MainEvent::QuotaWarning`, and keeps what it told
 in the `quota_warned` setting: a restart says nothing again, the next window after a reset is
-told again. The open conversation says it above its composer, in the line where a spent window
-shows (`quota-chips`, words from `quota-warning.ts`), with no toast: the subscription, the window,
+told again. The open conversation says it in its composer's top row, where a spent window shows
+(`quota-chips`, words from `quota-warning.ts`, a × at the right closes it), with no toast: the subscription, the window,
 what is left and when it resets, as a time within a day and with its date beyond. It is said once
 and goes after a notice's reading time (`infoMs` in `ui.ts`, at most 8 s), counted from the first
 moment the conversation is in front and the window has focus (a word that came while the owner was

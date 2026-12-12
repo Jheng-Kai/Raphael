@@ -23,6 +23,7 @@ export function mountConversationScroll(scroller: HTMLElement): void {
   const sync = (announce = observed): void => {
     if (!observed) nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 80;
     button.hidden = scroller.hidden || (!Number(scroller.dataset.windowLater) && nearBottom);
+    if (button.hidden) delete button.dataset.news;
     if (announce) scroller.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: nearBottom && !Number(scroller.dataset.windowLater) }));
   };
   const position = (): void => {
@@ -36,9 +37,10 @@ export function mountConversationScroll(scroller: HTMLElement): void {
     end.style.cssText = 'display:block;height:1px;pointer-events:none;position:relative;top:var(--ra-dock,0px)';
     scroller.append(end);
     new IntersectionObserver(entries => {
-      nearBottom = entries[0]?.isIntersecting ?? true; sync();
+      nearBottom = entries[entries.length - 1]?.isIntersecting ?? true; sync();
     }, { root: scroller, rootMargin: '0px 0px 80px 0px' }).observe(end);
   }
+  scroller.addEventListener("conversation-news", () => { if (!button.hidden) button.dataset.news = ""; });
   button.addEventListener("click", () => {
     scroller.dispatchEvent(new CustomEvent("conversation-latest"));
     scroller.scrollTo({ top: scroller.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });

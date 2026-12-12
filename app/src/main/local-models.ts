@@ -113,7 +113,7 @@ function rowHTML(model: LocalModel, view: LocalView, selectionOnly: boolean): st
   } else if (!model.ready && !busy && !selectionOnly) {
     action = btn(esc(t("local.download")), "sm", ` data-act="download" data-name="${esc(model.name)}" aria-label="${esc(t("local.downloadLabel", { p0: model.title, p1: size }))}"`);
   } else if (model.ready && state.kind !== "active" && !busy) {
-    action = iconButton("more", t("members.more", { p0: model.title }), ` data-act="local-menu" data-name="${esc(model.name)}" data-title="${esc(model.title)}" aria-haspopup="menu" aria-expanded="false"`);
+    action = iconButton("trash", t("local.deleteLabel", { p0: model.title }), ` data-act="local-delete" data-name="${esc(model.name)}"`, "", { danger: true });
   }
   return `${open}${main}${action}</div>`;
 }

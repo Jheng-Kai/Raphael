@@ -66,8 +66,10 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     return layer && !layer.contains(element) ? null : top;
   };
   const destroyWords = /^(?:確定)?(?:全部)?(?:清除|刪除|移除)|^(?:clear|delete|remove)\b|消去|削除/i;
+  const soleDelete = '.wrow button.danger[data-act="word-delete"], .hrow button.danger[data-act="history-delete"], .lm-row > button.danger[data-act="local-delete"], .msg-person button.danger[data-msg="user-remove"], .au-pop-detail button.danger[data-pop="delete"]';
   const destroyMayStand = '[role="menu"], .menu, .cs-dialog, .mb-dialog, .vault-page, .skl-page, .ms-subhead, .svc-page .svc-card > .row > .ctl > .svc-remove, .modal-scrim:not([data-standalone]) .rules-row, .composer, .cmp-fmt, .draft-panel, .mp-star';
   const destroysInTheOpen = button => {
+    if (button.matches(soleDelete)) return false;
     const name = (button.getAttribute('aria-label') || button.textContent).trim();
     const dataHeading = button.matches('.modal-body .data-section > .data-heading > button[data-act="data-clear"]:is([data-what="dictation"], [data-what="conversation"])');
     return name.length <= 24 && destroyWords.test(name) && !button.closest(destroyMayStand) && !dataHeading;
@@ -242,6 +244,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     }
     if (element.matches('button.danger, button[data-row-action="delete"], button[data-row-action="rename"]') &&
         !element.matches('.member-msg > .msg[data-msg-kind="telegram"] > .slist > :is(.msg-head, .msg-person) > .ctl > button.btn.icon[data-msg="disconnect"]') &&
+        !element.matches(soleDelete) &&
         !element.closest('[role="menu"], .menu, .action-row, .set-head, .svc-page .svc-card > .row > .ctl > .svc-remove, .modal-scrim:not([data-standalone]) .rules-row') &&
         element.closest('.mp-resource, .mb-routine, .mb-tool-row, .au-room-row, .mem-row, .rule-row, .rules-row, .word-row, .wrow, .history-row, .hrow, .mb-rt, .row, [role="listitem"]')) {
       violation('R-UI-11', 'Visible list-row delete or rename action');

@@ -13,15 +13,10 @@ export const OVERFLOW_ROWS: readonly OverflowRow[] = [
   { more: '[data-desktop="menu"]', row: ".desktop-dock" },
   { more: '[data-res="skill-menu"]', row: ".mp-resource" },
   { more: '[data-res="command-menu"]', row: ".mp-resource" },
-  { more: '[data-msg="user-menu"]', row: ':is([data-msg-kind="slack"], [data-msg-kind="discord"]) .msg-sub' },
-  { more: '[data-act="local-menu"]', row: ".lm-row" },
-  { more: '[data-act="word-menu"]', row: ".wrow" },
-  { more: '[data-act="history-menu"]', row: ".hrow" },
   { more: '[data-conn="server-menu"]', row: ".cs-page .cs-summary" },
   { more: '[data-conn="account-menu"]', row: ".cs-acct" },
   { more: '[data-act="more-message"]', row: ".chat-message" },
   { more: '[data-au="event-more"]', row: ".au-event" },
-  { more: '[data-pop="more"]', row: ".au-pop-detail" },
 ];
 
 export function overflowAt(target: EventTarget | null): { button: HTMLButtonElement; row: Element } | null {

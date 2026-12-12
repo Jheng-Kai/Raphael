@@ -48,7 +48,7 @@ def _role_part(role):
 
 _OWNER_STOPS = ('owner', 'interjection')
 _UNFINISHED = {'no_model':'no_model', 'rate_limit':'rate_limit', 'rate_limited':'rate_limit', 'usage_limit':'quota', 'quota':'quota', 'credits':'credits',
-               'context_overflow':'context_overflow', 'cost':'budget', 'reply_budget':'reply_cap', 'revoked':'removed', 'restart':'restart',
+               'context_overflow':'context_overflow', 'safety_filter':'safety_filter', 'cost':'budget', 'reply_budget':'reply_cap', 'revoked':'removed', 'restart':'restart',
                **dict.fromkeys(('stalled', 'no_reply', 'overloaded', 'server', 'network', 'timeout', 'cli_stopped',
                                 'chatgpt_unavailable'), 'unavailable'),
                **dict.fromkeys(('auth_expired', 'chatgpt_scope', 'chatgpt_plan_unavailable'), 'sign_in'),
@@ -553,6 +553,8 @@ class RoomsService:
                                   "AND state='blocked' ORDER BY id", (origin,))
         def sentence(row):
             kind = unfinished_kind(row['reason'])
+            if kind == 'safety_filter':
+                return Failure(kind, kind).sentence('Antigravity', language)
             if kind == 'context_overflow':
                 task = self._conn.execute("SELECT model_ref FROM worker_tasks WHERE turn_id=? ORDER BY id DESC LIMIT 1", (row['turn_id'],)).fetchone()
                 speaker = self._members.speaker(row['recipient_id'])

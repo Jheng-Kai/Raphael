@@ -188,6 +188,37 @@ def test_a_one_character_secret_key_can_be_saved_and_is_given_whole_but_never_bl
     assert restarted.redact(1, "extra text") == "extra text"
 
 
+def test_credential_redaction_retries_a_failed_read(conn, monkeypatch):
+    entries = VaultEntries(Vault(), conn=conn)
+    first, second = make_key(), make_key()
+    legacy_key(entries, "FIRST_KEY", first)
+    _, credential = legacy_key(entries, "SECOND_KEY", second)
+    read = entries.vault.get
+
+    def locked(name):
+        if name == credential:
+            raise PermissionError()
+        return read(name)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(entries.vault, "get", locked)
+        entries.prepare_credential_redaction()
+        assert entries.credential_values == {first}
+    entries.prepare_credential_redaction()
+    assert entries.redact_credentials(f"{first} {second}") == "[private] [private]"
+    assert entries.credentials_loaded
+
+
+def test_credential_redaction_counts_a_key_with_no_saved_value_as_loaded(conn, monkeypatch):
+    entries = VaultEntries(Vault(), conn=conn)
+    kept = make_key()
+    legacy_key(entries, "KEPT_KEY", kept)
+    _, credential = legacy_key(entries, "GONE_KEY", make_key())
+    entries.vault.delete(credential)
+    entries.prepare_credential_redaction()
+    assert entries.credentials_loaded and entries.credential_values == {kept}
+
+
 def test_a_secret_key_of_six_characters_or_more_is_withheld_from_output(conn):
     vault = Vault()
     entries = VaultEntries(vault, conn=conn)
@@ -447,6 +478,22 @@ async def test_vm_exec_gives_a_saved_key_to_that_one_command_only(desktop, tmp_p
     for call in runtime.calls:
         assert value not in repr(call[0])
     assert value not in result.text and value not in everything(conn, result.text)
+
+
+async def test_vm_exec_refuses_missing_keys_before_starting_the_computer(desktop, tmp_path, conn, monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    vm, runtime, entries, hub, tool = await hub_with(desktop, tmp_path, conn)
+    entries.put_key(0, "SAVED_KEY", "program", make_key())
+    runtime.raw["State"]["Running"] = False
+    monkeypatch.setattr(vm, "start", AsyncMock(wraps=vm.start))
+    monkeypatch.setattr(entries.vault, "get", Mock(wraps=entries.vault.get))
+    with vm_scope(("turn", 0, 7), turn_id=7):
+        result = await hub.call(tool.key, {"command": "run program", "keys": ["SAVED_KEY", "MISSING_KEY"]}, approver="auto")
+    assert not result.ok and result.kind == "key_not_saved"
+    assert "MISSING_KEY" in result.text and "SAVED_KEY" not in result.text
+    vm.start.assert_not_called()
+    entries.vault.get.assert_not_called()
 
 
 async def test_vm_exec_checks_the_shared_key_after_the_checkpoint(desktop, tmp_path, conn, monkeypatch):

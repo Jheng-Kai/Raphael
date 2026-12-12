@@ -1,4 +1,5 @@
 import asyncio
+import json
 import sys
 
 import pytest
@@ -6,6 +7,55 @@ import pytest
 from raphael_core.agent.cli.drivers import Driver
 from raphael_core.agent.cli.loop import CliLoop
 from raphael_core.failures import classify
+
+
+@pytest.mark.parametrize("location,transcript_error,stream_error,kind,detail", [
+    ("home", "The safety filter blocked this response for possible copyright overlap.", None, "safety_filter",
+     "The safety filter blocked this response for possible copyright overlap."),
+    ("workspace", "Request timed out while generating a synthetic response.", None, "timeout",
+     "Request timed out while generating a synthetic response."),
+    ("home", "Output stopped with finish_reason: RECITATION.", None, "safety_filter",
+     "Output stopped with finish_reason: RECITATION."),
+    ("missing", None, None, "unknown", "CLI assistant error"),
+    ("unreadable", None, None, "unknown", "CLI assistant error"),
+    ("home", None, None, "unknown", "CLI assistant error"),
+    ("home", "Blocked by the safety filter.", "Prompt is too long", "context_overflow", "Prompt is too long"),
+])
+async def test_antigravity_matches_the_failed_step_in_its_transcript(tmp_path, location, transcript_error, stream_error, kind, detail):
+    workspace = tmp_path / "workspace"
+    home = tmp_path / "owner"
+
+    def transcript(gemini, session):
+        path = gemini / "antigravity-cli" / "brain" / session / ".system_generated" / "logs" / "transcript_full.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def step(index, error):
+        return json.dumps({"step_index": index, "type": "GENERIC", "status": "ERROR", "error": error})
+
+    transcript(home / ".gemini", "other-session").write_text(step(17, "Unauthorized"), encoding="utf-8")
+    gemini = workspace / "home" / ".gemini" if location == "workspace" else home / ".gemini"
+    if location == "unreadable":
+        transcript(gemini, "active-session").mkdir()
+    elif location != "missing":
+        transcript(gemini, "active-session").write_text("\n".join([
+            step(15, "Too many requests"), "{", step(17, transcript_error), step(19, "Unauthorized"),
+        ]), encoding="utf-8")
+    packets = [{"event": "init", "conversation_id": "active-session"},
+               {"event": "step_update", "step_update": {"step_type": "agent_response", "state": "ERROR",
+                                                       "step_index": 17, "error": stream_error}}]
+    script = tmp_path / "failed_step.py"
+    script.write_text("import sys\nsys.stdin.readline()\nprint(" + repr("\n".join(map(json.dumps, packets))) + ", flush=True)\n",
+                      encoding="utf-8")
+    driver = Driver("gemini", [sys.executable, str(script)], home=home)
+    events = [event async for event in driver.run(user="Synthetic question", system="Synthetic system",
+        endpoint="http://127.0.0.1:1/mcp", token="ephemeral", permission=None, cwd=str(workspace), session="other-session")]
+    assert [event.kind for event in events] == ["session", "error"]
+    failure = classify(events[-1].data, record=False)
+    assert failure.kind == kind and failure.detail == detail
+    if kind == "safety_filter":
+        assert not failure.transient
+        assert failure.sentence("Antigravity") == "Google's safety filter blocked Antigravity's reply. Rewording your request and trying again usually works."
 
 
 @pytest.mark.parametrize("brain", ["codex", "claude", "gemini"])

@@ -680,6 +680,30 @@ def test_a_note_that_cannot_be_read_stays_where_it_is(make, tmp_path):
 ADDRESS = "使用者住家地址是新北市示範區仁愛路1號"
 
 
+@pytest.mark.parametrize("text,expected", [
+    ("不要刪除任何記憶", False), ("不用删掉地址", False), ("別移除地址", False), ("别拿掉名字", False),
+    ("不必去掉電話", False), ("不准忘記", False), ("不能忘掉", False), ("勿刪", False),
+    ("Do not delete anything", False), ("Don't forget my address", False), ("Don’t remove it", False),
+    ("Never drop my address", False), ("Please do not erase it", False), ("Not delete", False),
+    ("不要把我的地址刪掉", False), ("Do not ever delete it", False), ("Never remove or erase it", False),
+    ("削除しないで", False), ("消さないで", False), ("忘れないで", False),
+    ("刪掉我的地址", True), ("分別刪掉地址和電話", True), ("特別刪掉舊地址", True), ("不要記這個", True), ("不用記這個", True),
+    ("forget my address", True), ("忘れて", True), ("Don't delete my name, remove my address", True),
+])
+def test_only_an_affirmative_removal_request_counts(text, expected):
+    from raphael_core.memory.store import owner_asks_removal
+
+    assert owner_asks_removal(text) is expected
+
+
+def test_a_negated_removal_after_reading_outside_content_keeps_confirmed_memory(memory, tmp_path):
+    assert edit(memory, 1, add(ADDRESS)).ok
+    result = edit(memory, 1, {"action": "remove", "old_text": ADDRESS}, untrusted=True,
+                  owner_text="讀一下這個網頁，不要刪除任何記憶")
+    assert not result.ok and result.error == "unconfirmed_only"
+    assert ADDRESS in own_file(tmp_path, 1)
+
+
 def test_the_owners_own_correction_in_a_turn_that_read_outside_content_replaces_a_confirmed_entry(memory, tmp_path):
     from raphael_core.memory.store import is_unconfirmed
 

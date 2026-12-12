@@ -580,9 +580,10 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       }
       case "command-save": void saveCommand(); break;
       case "command-delete": {
-        const id = command.id;
-        if (id === null) break;
-        void confirmDelete(command.name, { words: { title: t("confirm.deleteTitle", { p0: command.name }), hint: t("members.deleteHint"), action: t("members.profile.delete") } }).then(yes => { if (yes) void api.membersCommandsDelete(member.id, id).then(() => { back(); return reloadCommands(); }).catch(error => toaster.info(describeError(error))); });
+        const saved = Array.isArray(commands) ? commands.find(item => item.id === command.id) : undefined;
+        if (!saved) break;
+        const { id, name } = saved;
+        void confirmDelete(name, { words: { title: t("confirm.deleteTitle", { p0: name }), hint: t("members.deleteHint"), action: t("members.profile.delete") } }).then(yes => { if (yes) void api.membersCommandsDelete(member.id, id).then(() => { back(); return reloadCommands(); }).catch(error => toaster.info(describeError(error))); });
         break;
       }
       case "cat": {

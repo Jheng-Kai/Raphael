@@ -32,7 +32,8 @@ export function mountStatusLight(button: HTMLElement, o: {
     for (const member of o.roster()) {
       const main = member.main_conversation_id ?? null, state = states.get(member.id);
       const waiting = new Map<number | null, string[]>();
-      for (const card of member.waiting_cards ?? []) {
+      const stopped = (member.unfinished ?? []).map(turn => ({ id: `unfinished:${turn.turn_id}`, conversation_id: turn.conversation_id }));
+      for (const card of [...(member.waiting_cards ?? []), ...stopped]) {
         const conversation = card.conversation_id ?? main;
         const cards = waiting.get(conversation) ?? [];
         cards.push(card.id);

@@ -43,7 +43,7 @@ test("the stacked member and conversation title toggles details with one state, 
   page.hide();
 });
 
-test("quota notices stay immediately above the composer and disappear at reset", async () => {
+test("quota notices stand in the composer's top row and disappear at reset", async () => {
   vi.useFakeTimers(); setLocale("zh-TW");
   vi.setSystemTime(new Date("2026-10-24T14:06:00+08:00"));
   api.agentQuestionOpen.mockResolvedValue(null);
@@ -54,7 +54,7 @@ test("quota notices stay immediately above the composer and disappear at reset",
   const page = createAgent({ go() {}, device: () => ({}), onEvent: () => () => {}, undo: { begin() {} }, cleared: new Cleared() } as unknown as AppContext);
   document.body.append(page.el); page.show(); await flush();
   const notice = page.el.querySelector<HTMLElement>(".quota-chips")!;
-  expect(notice.nextElementSibling).toBe(page.el.querySelector(".composer"));
+  expect(page.el.querySelector(".composer")!.firstElementChild).toBe(notice);
   expect(notice.textContent).toBe("Codex 額度已滿，下午 2:06 重設");
   expect(notice.hidden).toBe(false);
   await vi.advanceTimersByTimeAsync(1000);

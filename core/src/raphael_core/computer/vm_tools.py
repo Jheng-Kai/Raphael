@@ -1190,6 +1190,15 @@ class VmTools:
                 return PluginResult(True, text=json.dumps({"entries": choices}, ensure_ascii=False))
             if target.key in self.payment_holds and tool.name not in READS | FILE_READS | {"request_takeover"}:
                 return PluginResult(False, "owner_payment_required", "The owner must finish payment through request_takeover. No further member action is allowed on this computer.")
+            names = arguments.get("keys") if tool.name == "vm_exec" else None
+            if names:
+                missing_key_text = ("No saved key named {}. Call request_secret with key and purpose, "
+                                    "end the turn, and run the command again with keys once the owner has saved it.")
+                missing = [name for name in dict.fromkeys(names)
+                           if not hasattr(self.logins, "key_entry") or self.logins.key_entry(name) is None]
+                if missing:
+                    result = PluginResult(False, "key_not_saved", missing_key_text.format(", ".join(missing)))
+                    return result
             owner = _SCOPE.get() or ("async", asyncio.current_task())
             turn = _TURN.get()
             if task_id and self.conn is not None:
@@ -1274,11 +1283,10 @@ class VmTools:
                     if target.key in self.vm.held:
                         raise VmError("owner_holds_control")
                     carried = {}
-                    if names := arguments.get("keys"):
+                    if names:
                         keys, missing = self.logins.key_values(member, names) if self.logins and hasattr(self.logins, "key_values") else ({}, names)
                         if missing:
-                            result = PluginResult(False, "key_not_saved", f"No saved key named {', '.join(missing)}. Call request_secret with key and purpose, "
-                                                  "end the turn, and run the command again with keys once the owner has saved it.")
+                            result = PluginResult(False, "key_not_saved", missing_key_text.format(", ".join(missing)))
                             return result
                         carried["keys"] = keys
                     member_workspace = self.host_computer is not None and target.container == "shared"

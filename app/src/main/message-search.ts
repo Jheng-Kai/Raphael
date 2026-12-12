@@ -1,3 +1,4 @@
+import { plainMemberLinks } from "../shared/member-links";
 import * as api from "./api";
 import { t } from "./i18n";
 import { relativeTime } from "./conversation-list";
@@ -11,7 +12,7 @@ interface Hit {
 }
 
 function snippet(hit: Hit, query: string): string {
-  const text = [hit.question, hit.text, ...(hit.messages ?? []).filter(message => message.kind === "reply" || message.kind === "event").map(message => publicEventText(message.text))].find(text => text.toLocaleLowerCase().includes(query.toLocaleLowerCase())) ?? hit.question;
+  const text = [hit.question, hit.text, ...(hit.messages ?? []).filter(message => message.kind === "reply" || message.kind === "event").map(message => publicEventText(message.text))].map(plainMemberLinks).find(text => text.toLocaleLowerCase().includes(query.toLocaleLowerCase())) ?? hit.question;
   const index = text.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
   const start = Math.max(0, index - 24), end = Math.min(text.length, Math.max(index, start) + query.length + 65);
   if (index < 0) return esc(text.slice(0, 100));

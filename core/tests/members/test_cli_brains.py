@@ -903,7 +903,8 @@ async def test_disconnect_stops_an_active_member_turn_and_releases_its_reply(set
     fake_brain(rig, tmp_path, '''import json, os, sys, time
 from pathlib import Path
 json.loads(sys.stdin.readline())
-Path(MARKER).write_text(json.dumps({"pid": os.getpid(), "config": sys.argv[sys.argv.index("--mcp-config")+1]}))
+Path(MARKER + ".part").write_text(json.dumps({"pid": os.getpid(), "config": sys.argv[sys.argv.index("--mcp-config")+1]}))
+os.replace(MARKER + ".part", MARKER)
 time.sleep(30)
 '''.replace("MARKER", repr(str(marker))))
     task = asyncio.create_task(typed(rig, "Wait for me", teacher.id, language="en"))

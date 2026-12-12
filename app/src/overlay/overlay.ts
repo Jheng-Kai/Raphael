@@ -1,3 +1,4 @@
+import { plainMemberLinks } from "../shared/member-links";
 import { reportMouseRegions } from "./mouse-regions";
 export { reportMouseRegions } from "./mouse-regions";
 import { Channel, invoke } from "@tauri-apps/api/core";
@@ -163,7 +164,7 @@ export class OverlayController {
         this.stopProgress();
         this.stopWaiting();
         this.operating = true;
-        this.view.showWaiting(event.text, isLanguage(event.language) ? event.language : this.language);
+        this.view.showWaiting(plainMemberLinks(event.text), isLanguage(event.language) ? event.language : this.language);
         break;
       case "progress":
         this.updateProgress({

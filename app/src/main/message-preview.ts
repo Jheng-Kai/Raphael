@@ -16,7 +16,7 @@ export function measureMessagePreviews(root: HTMLElement, { all = false } = {}):
     const toggle = message.querySelector<HTMLButtonElement>('[data-act="expand-message"]');
     if (!text || !toggle) continue;
     const words = text.textContent ?? "";
-    if (words.length <= SHORT_MESSAGE && !words.includes("\n")) {
+    if (words.length <= SHORT_MESSAGE && !words.includes("\n") && !text.querySelector("img, svg, details, table, pre, .rich-block")) {
       measured.add(message);
       if (!toggle.hidden) toggle.hidden = true;
       continue;
