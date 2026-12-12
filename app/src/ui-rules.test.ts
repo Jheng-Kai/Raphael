@@ -25,6 +25,13 @@ const contents = new Map(await Promise.all([...mainFiles, ...overlaySheets].map(
 const read = (path: string): string => contents.get(path)!;
 const sources = mainFiles.filter((f) => f.endsWith(".ts") && !f.includes(`${sep}i18n${sep}`));
 
+test("a save stands at the bottom right of the fields it saves, never in a header (R-UI-198)", () => {
+  const headers = sources.flatMap(file => [...read(file).matchAll(/<header\b[\s\S]*?<\/header>/g)].map(match => [rel(file), match[0]] as const));
+  expect(headers.length).toBeGreaterThan(10);
+  expect(headers.filter(([, markup]) => /data-[a-z-]+=\\?"[a-z-]*save[a-z-]*\\?"/.test(markup)).map(([file]) => file)).toEqual([]);
+  expect(actionRow({ primary: { label: "儲存", attrs: ' data-x="save"' } })).toMatch(/^<div class="action-row">/);
+});
+
 test("copy controls use the shared in-place feedback", () => {
   for (const file of sources.filter(file => rel(file) !== 'ui.ts')) {
     expect(read(file), rel(file)).not.toMatch(/\bcopyText\s*\(/);
@@ -51,7 +58,7 @@ test("conversation renderers use shared arrival ordering", () => {
 const i18nFiles = mainFiles.filter((f) => f.includes(`${sep}i18n${sep}`));
 
 test("every button and every menu row takes its height from the shared controls, never a number of its own", () => {
-  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|au-day-num|cal-more|gr|cs-open|cs-main|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-panel-row|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|ra-tool|au-members|au-month-grid|ob-foot|room-row)\b|::(?:before|after)/;
+  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|au-day-num|cal-more|gr|cs-open|cs-main|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-panel-row|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|cmp-voice|ra-tool|au-members|au-month-grid|ob-foot|room-row)\b|::(?:before|after)/;
   const bad: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
     for (const [, selector, body] of read(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -117,6 +124,8 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "member-actions.ts: confirmDelete(m.name)",
     'member-column.ts: confirmDelete("")',
     "members-shell.ts: confirmDelete(group.name)",
+    "member-settings.ts: confirmDelete(command.name)",
+    "member-settings.ts: confirmDelete(name)",
     "messaging.ts: confirmDelete(title(kind))",
     "providers.ts: confirmDelete(name)",
     "safety-rules.ts: confirmDelete(rule.action)",
@@ -133,6 +142,8 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "member-column.ts: danger for o.label = true",
     'member-profile-resources.ts: danger for t("members.profile.delete") = true',
     'member-profile-resources.ts: danger for t("members.profile.delete") = true',
+    "member-settings.ts: danger for iconBtn(\"trash\", t(\"members.profile.delete\"), ' data-ms=\"command-delete\"', \"\", { danger: true }) = true",
+    "member-settings.ts: danger for iconBtn(\"trash\", t(\"members.profile.delete\"), ' data-ms=\"skill-delete\"', \"\", { danger: true }) = true",
     'messaging.ts: danger for t("msg.tg.removeUser", { p0: name }) = true',
     'messaging.ts: danger for iconButton("unplug", t("msg.tg.disconnectTitle"), ` data-msg="disconnect"${busy ? " disabled" : ""}`, "", { danger: true }) = true',
     'model-picker.ts: danger for t("local.deleteLabel", { p0: target.dataset.title ?? name }) = true',
@@ -288,6 +299,15 @@ describe("action rows", () => {
     expect(css).toMatch(/\.action-row\.is-sticky\s*\{[^}]*position:\s*sticky[^}]*bottom:\s*0[^}]*background:\s*var\(--panel\)/);
   });
 
+  test("a card's buttons stand at its right with the primary rightmost, and no sheet turns a card's row back to the left", () => {
+    const turned = mainFiles.filter((f) => f.endsWith(".css")).flatMap((file) =>
+      [...read(file).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]*\.card-actions(?![\w-])[^{}]*)\{([^{}]*)\}/g)]
+        .filter(([, , body]) => /flex-(?:direction|flow)\s*:\s*(?:row|column)(?![\w-])|justify-content\s*:\s*(?:flex-end|end|right|left|space-between)/.test(body!))
+        .map(([, selector]) => `${rel(file)} ${selector!.trim()}`));
+    expect(turned).toEqual([]);
+    expect(read(join(MAIN, "card.css"))).toMatch(/\.conversation-card \.card-actions \{[^}]*flex-direction: row-reverse;[^}]*justify-content: flex-start;/);
+  });
+
   test("form footers use the shared row instead of hand-written button containers", () => {
     const rows = /<(?:div|span) class="(?:mb-dlg-act|mb-ract|av-crop-act|cs-acts|add-acts|svc-acts|addword-actions|rules-acts)"/;
     expect(sources.filter((f) => !["providers.ts", "model-picker.ts"].includes(rel(f)) && rows.test(read(f))).map(rel)).toEqual([]);
@@ -364,6 +384,7 @@ describe("buttons", () => {
       ...[':is(:hover, [aria-expanded="true"]):not(:disabled)', ":active:not(:disabled)"].flatMap(state => [
         `styles.css: :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon${state}`,
         `styles.css: .page-agent .cmp-bar .btn.cmp-attach${state}`,
+        `styles.css: .page-agent .cmp-bar .btn.cmp-voice${state}`,
       ]),
       "automations.css: .au-all-day-row > .btn.icon.au-band-toggle:hover:not(:disabled)",
       "automations.css: .au-all-day-row > .btn.icon.au-band-toggle:active:not(:disabled)",
@@ -487,7 +508,7 @@ describe("translations", () => {
     "languages.007", "languages.008", "main.004", "main.005", "common.or",
     "dictionary.004", "dictionary.005", "dictionary.008", "dictionary.009", "dictionary.018", "dictionary.019",
     "history.005", "history.006", "history.010", "history.011", "history.013",
-    "home.017", "home.025", "home.026", "settings.082", "settings.084", "history.dayEmpty",
+    "home.017", "home.025", "home.026", "settings.084", "history.dayEmpty",
   ]);
 
   test.each([
@@ -545,6 +566,49 @@ describe("icons", () => {
       return text.includes('viewBox="0 0 16 16"') || drawings.some((d) => text.includes(d));
     }).map(rel);
     expect(copies).toEqual([]);
+  });
+});
+
+describe("selection and arrival", () => {
+  const sheets = [...mainFiles.filter((f) => f.endsWith(".css")), ...overlaySheets];
+  const rules = sheets.flatMap((file) =>
+    [...read(file).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({ file: rel(file), selectors: selectors!.trim(), body: body! })));
+  const SELECTABLE = new Set([
+    ':is(input, textarea, [contenteditable]:not([contenteditable="false"]), .message-text)', ".thread", ".bubble", ".ans", ".tn-detail", ".exchange-message", ".delegate-child",
+    ".template-path", ".dl-code", ".hdetail .raw", ".ask-details",
+  ]);
+
+  test("the window's own words cannot be selected: only a field, everything inside a conversation and the few things kept to copy can", () => {
+    expect(rules.find(({ file, selectors }) => file === "styles.css" && selectors === "body")?.body).toMatch(/user-select:\s*none/);
+    const selectable = rules.filter(({ body }) => /user-select:\s*text/.test(body)).map(({ file, selectors }) => `${file}: ${selectors}`);
+    expect(selectable.filter((rule) => !SELECTABLE.has(rule.slice(rule.indexOf(": ") + 2)))).toEqual([]);
+    expect(selectable).toHaveLength(SELECTABLE.size);
+  });
+
+  test("a selected @mention keeps its face where the @ is and never shows the typed @", () => {
+    expect(rules.find(({ selectors }) => selectors === ".mention-at::selection")?.body).toMatch(/-webkit-text-fill-color:\s*transparent/);
+  });
+
+  test("a page, a member's page and a Settings pane appear at once, with no motion that could push a scrollbar into view", () => {
+    const page = /(?:\.main\s*>\s*\[data-page\]|\.page-agent\s*>\s*\S+|\.ms-pane|\.modal-body)(?:[.:[][^\s>+~]*)?$/;
+    const frames = new Map(sheets.flatMap((file) =>
+      [...read(file).matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].map(([, name, steps]) => [name!, steps!] as const)));
+    const fadeOnly = (body: string): boolean => {
+      const name = /animation\s*:\s*([\w-]+)/.exec(body)?.[1];
+      const steps = name ? frames.get(name) : undefined;
+      return !!steps && [...steps.matchAll(/([\w-]+)\s*:/g)].every(([, property]) => property === "opacity");
+    };
+    const entering = rules.filter(({ selectors, body }) => /animation\s*:/.test(body) && selectors.split(",").some((one) => page.test(one.trim())));
+    expect(entering.filter(({ body }) => !fadeOnly(body)).map(({ file, selectors }) => `${file}: ${selectors}`)).toEqual([]);
+    expect(entering.map(({ file, selectors }) => `${file}: ${selectors}`)).toEqual(["member-settings.css: .ms-pane:not([hidden])"]);
+  });
+
+  test("the new-messages line and the names a member says are written in that member's colour", () => {
+    expect(rules.find(({ selectors }) => selectors === ".thread > .thread-new")?.body).toMatch(/color:\s*var\(--member-accent,/);
+    expect(rules.find(({ selectors }) => selectors === ".thread-new::before, .thread-new::after")?.body).toMatch(/background:\s*currentColor/);
+    expect(rules.find(({ selectors }) => selectors === ":is(.mention-chip, .mention-name)[style]")?.body).toMatch(/color:\s*var\(--mention-accent\)/);
+    expect(rules.find(({ selectors }) => selectors === ".mention-name > .mention-ico")?.body).toMatch(/position:\s*static;.*display:\s*inline-grid;.*margin-inline-end:\s*4px/);
+    expect(rules.find(({ selectors }) => selectors === ".sys .event-person > b[style]")?.body).toMatch(/color:\s*var\(--person-accent\)/);
   });
 });
 

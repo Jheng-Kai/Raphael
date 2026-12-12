@@ -223,7 +223,6 @@ class TaskRun:
         attachments: Sequence[Attachment] = (),
         team: "TeamCall | None" = None,
         can_wait: bool = False,
-        ask_before_members: bool = False,
         diagnostics: Callable[[], dict] | None = None,
         cost_cap: Callable[[], float] | None = None,
         calendar: "Callable[[str, dict], Awaitable[dict]] | None" = None,
@@ -253,7 +252,6 @@ class TaskRun:
         self.handoff_receipts = []
         self.model_failure: Failure | None = None
         self.can_wait = can_wait
-        self.ask_before_members = ask_before_members
         self.waiting: Waiting | None = None
         self._declined: set[str] = set()
         self._unanswered: set[str] = set()
@@ -975,8 +973,6 @@ class TaskRun:
     async def _screen(self, ref: ToolRef, arguments: dict) -> Screening:
         if self._gate.is_vm_tool(ref.key) or is_local(ref.key):
             return PASS
-        if ref.name == ASK_MEMBER and self.ask_before_members:
-            return Screening(ASK)
         descriptor = None
         if ref.kind == BUILTIN:
             if ref.name in CALENDAR_WRITES or ref.name == "manage_connection":
@@ -1274,7 +1270,7 @@ class TaskRun:
         except (UnknownTool, NotApproved):
             gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
             return _refused(), "blocked", None if tier is None else tier.name, None, None
-        if (judged or (ref.name == ASK_MEMBER and self.ask_before_members)) and tier is not None:
+        if judged and tier is not None:
             screening = await self._screen(ref, arguments)
             if screening.verdict == DENY:
                 gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)

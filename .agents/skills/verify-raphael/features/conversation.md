@@ -4,7 +4,8 @@
 
 When the latest owner turn in a private app conversation finishes with a saved `next_step`,
 a card beneath the reply shows the member's question and one or two buttons. The recommendation
-comes first in the primary style. Clicking either button sends its words as the owner through
+comes first in the markup in the primary style and stands rightmost, the other to its left, at the card's right
+as every card's buttons do (`card.css` keeps the shared reversed row; a rule test in `ui-rules.test.ts` refuses a sheet that turns it back). Clicking either button sends its words as the owner through
 the normal send path and removes the card. Reloading reads the saved card on a still-current turn.
 A running turn or a newer owner message takes the card out of view. The call itself is hidden from
 the timeline. The conversation page tests cover the position, replacement, history and send behavior.
@@ -116,11 +117,13 @@ as one text and ends as paced bubbles is still found, at its first bubble. A rep
 reply that fit and was followed past is not held when a room member's message, a greeting or a report brings a taller one: the
 owner's own send clears it through `followRichScroll`, and a turn nobody sent for takes the arming over instead of holding the view at the
 reply already read. While the armed reply fits, the stick writes the bottom as
-before; once its top would pass the line the scroller's padding keeps (`scroll-padding-top`, the row lead), the stick puts that top there
-and holds it as a place read (`holdAt`), and the reply grows below it. The owner's own scroll up, the latest button, a hold and explicit
+before; once the start would pass the line the scroller's padding keeps (`scroll-padding-top`, the row lead), the stick puts that start there
+and holds it as a place read (`holdAt`), and the reply grows below it. The start is the owner's message the reply answers (`askedAbove`:
+the nearest `.tn > .me` at or above the reply's line), so what they sent stays in view with the reply's beginning under it; when that message
+stands more than half a view above the reply, or there is none, the start is the reply's own top. The owner's own scroll up, the latest button, a hold and explicit
 navigation disarm it. No other code writes the bottom when the thread grows: the file chips' redraw, an inline connection card and a room's
 waiting question leave it to the stick and write no `scrollTop = scrollHeight` with a band of their own. `follow-probe` counts a
-frame held with the newest reply's top at that line as standing right.
+frame held with the newest reply's top, or the owner's message above it, at that line as standing right.
 
 A width change of the thread (the details panel dragged, the window resized) keeps the reading place (`keepReadingPlace` in
 `reading-place.ts`). Only the browser's clamp to a shorter thread's end counts as the width change's move; any other move since the place
@@ -132,9 +135,12 @@ off for one frame and back on in the next, which rebuilds its painted layer wher
 the screen moves, a held place stays held and a scroll of the person's own in that frame stands. Windows never repaints. The look
 harness renders in Chromium, so it runs the repaint without proving the WebKit one; that is checked in the Mac app.
 
-The thread meets the composer with no edge between them (R-UI-193): `.ra-scroll` fades out over its own bottom padding (`--ra-foot`)
-with a mask, so a message scrolled under the composer's top dissolves instead of being cut by a straight line, and a thread at its end
-shows its last line whole.
+The composer floats over the thread (R-UI-193): `.ra-dock` lies `--pa-dock-bottom` above the foot of `.ra-stage`, transparent and passing
+presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot, and clips its last `--pa-cmp-r`,
+so a message scrolled down shows beside the composer's upper corners and in its gutters while its lower corners and the strip under it hide
+the message. The composer itself, its attach and send
+rounds and its mode, folder and model pills each stand on a hairline at rest (R-UI-118, R-UI-16). `mountConversationScroll` writes the dock's height to `--ra-dock` on the stage, and the scroll area pads its end
+with it plus `--ra-foot`, so a thread at its end rests its last line above the composer and Jump to latest stands above it.
 
 While an edge of the window is dragged (R-PERF-27) the conversation takes the width and the place it has at every moment: nothing holds a
 column at an old width or an old place, so no word is covered by the list or the panel, and the bubbles move with the edge. `followLines` (`reading-place.ts`) is called by `edge-drag.ts` when the edge is
@@ -159,7 +165,7 @@ with two large pictures on their way and watches the opening. Each fails if the 
 drawn again), `scripts/look/follow-probe.test.mjs` (the reading of the frames). Not covered offline: WebView2 at the owner's display scale
 and a real touchpad's momentum.
 
-## Our own media players, and media that load once (R-MEDIA-01, R-MEDIA-02, R-MEDIA-03)
+## Our own media players, and media that load once (R-MEDIA-01, R-MEDIA-02, R-MEDIA-03, R-MEDIA-05, R-MEDIA-06)
 
 No media plays in the system's default player (it carries a download control), and whatever can be cached is cached. Every video and sound plays in our own player (`media-player.ts`: `videoPlayerHTML`, `audioPlayerHTML`, bound by
 `attachment-media.ts` `sync()` through `bindPlayers`), never the browser's (`controls` is never drawn; `controlslist`,
@@ -173,7 +179,7 @@ What a member or the owner can put in a conversation, and how it is shown:
 | Kind | Where | Shown as | Left, and why |
 | --- | --- | --- | --- |
 | Picture (png, jpeg, webp, gif, avif, bmp) | Thread (owner's message, member's picture message), room threads, the Library's 20 px marks, a quote's thumbnail | by id from `raphael-media`, its URL kept for the session, the last 120 drawn kept decoded: a conversation opened again sets them in the same frame and asks nothing | the composer's draft thumbnail is its own bytes or the same URL |
-| Picture | Lightbox | the thread's URL, the same view | — |
+| Picture | Lightbox | the thread's URL; it zooms with the wheel, a double press or + - 0 and pans when dragged inside its frame (`zoomPicture`, R-MEDIA-06); a press on a picture whose URL the cache has let go asks for the URL by its id and opens the lightbox when it arrives (`attachment-media.ts` `show`, R-MEDIA-05) | — |
 | Picture in a reply's markdown, older URL image card | Thread | an `https` image after consent, its own enlarged dialog | it is the web's, not a stored copy |
 | Video (mp4, webm, mov, mkv) | Thread: owner's file, member's media message, room threads | our player (first frame, play mark and length at rest; play, scrubber with played and loaded, time, mute and volume, speed, full screen); a member's video is a message with react, reply and ⋯ (R-MEDIA-02) | — |
 | Video | Full screen | the lightbox with our player, where the video was | the Windows full screen itself (the window's) is not used: the lightbox fills the window under the caption strip |
@@ -239,6 +245,17 @@ never the link or the file name, and the composer has the focus. `room-picture-m
 react, thread and reply beside it, the words keeping their own row. Vitest: `pages/agent-picture-message.test.ts` (the page),
 `group-picture-message.test.ts` (the room), `picture-message.test.ts` (quote, clipboard). Core: `tests/agent/test_emoji_reactions.py`,
 `tests/members/test_reaction_ask.py`. Not covered offline: the native clipboard of WebView2 (that a pasted picture arrives in another program).
+
+## Copying keeps the shape (R-CLIP-01), and takes only what it stands beside (R-CLIP-02)
+
+A reply's 複製 (the whole reply or one bubble), a member's message in a room (`copy-message`) and in its side thread, and a table's copy
+button put the plain words and the same content as formatted HTML on the clipboard (`copyRich` in `ui.ts`, one `ClipboardItem` with
+`text/plain` and `text/html`). The HTML is the reply's own rendering cleaned for pasting (`messageClipboardHTML` in `message-content.ts`):
+card headers, buttons and diagram views removed, wrappers unwrapped, every attribute but `href`, `colspan`, `rowspan` and `start` dropped,
+math as its source, a code block as `<pre><code>`, a web image as a link. Pasted into a notes app or a document, a table arrives as a
+table and a list as a list; a plain editor gets the words as before (a table as tab-separated rows). The owner's message and a code
+block copy their exact text only. Tests: `copy-button.test.ts`, `message-rich.test.ts` (table), `agent-page.test.ts` (reply). Not
+covered offline: what another program makes of the pasted HTML.
 
 ## Words meant for the model stay out of what the owner reads
 
@@ -391,7 +408,7 @@ through `open_external_url`, taken before the row, card or panel around it hears
 handler of its own; a message's link chip opens the same way). Linked: the calendar's detail card notes, a conversation card's
 words (`cardHTML` body) and a question card's title, a permission card's message and step, a sent mail, a connection's technical
 reason, a room's decisions, a routine's instructions (the view opened from the member panel), a template's words, a connected step's
-result, the release notes and a connected app's description. Plain on purpose: fields being edited (the calendar form's notes, mail
+result and a connected app's description. Plain on purpose: fields being edited (the calendar form's notes, mail
 drafts), one-line previews cut short (sidebar rows, chips, quotes, search snippets, card titles other than a question's), words
 inside a button (a routine row, a question's options, member settings' personality and instructions), code and file contents, and
 the page card's "open this?" dialog, whose address must not open without its Yes.
@@ -405,7 +422,7 @@ exactly one `open_external_url` with that address was made while nothing around 
 native shell opening the browser.
 
 ```powershell
-npm run look -- urls-calendar-detail urls-card urls-member-routine automations-detail-own automations-detail-member automations-edit-own card-permission-waiting card-question-waiting card-message-waiting card-connect-failed card-sheet details-routine-view routine-view-failed room-status-board template-review-pages update-found link-chips --theme both --width 1120,720,1920x1080
+npm run look -- urls-calendar-detail urls-card urls-member-routine automations-detail-own automations-detail-member automations-edit-own card-permission-waiting card-question-waiting card-message-waiting card-connect-failed card-sheet details-routine-view routine-view-failed room-status-board template-review-pages link-chips --theme both --width 1120,720,1920x1080
 ```
 
 ## A model's link to a file it delivered is that file's chip (R-MSG-LINK-01)
@@ -1357,7 +1374,7 @@ a video nothing, the owner's message Copy and, on their last one, `chat.edit`. A
 draws each bubble of words on its own `.ans-line` with its actions right beside it, against its last line (a text bubble's
 actions sit at its bottom edge, so a narrower window that rewraps the words leaves them in place; a picture's stay centred): the first holds the reply's
 row, each later one a `.part-actions` Copy (`replyContentHTML`'s `firstActions` and `partActions`), and Copy cuts
-that bubble from the reply's words (`replyTextParts`); the menu's `chat.copy` copies the whole reply. No react, reply or ⋯ is drawn:
+that bubble from the reply's words (`pressedPart`, counting the bubbles `replyTextParts` keeps exactly as `replyContentHTML` draws them); the menu's `chat.copy` ("Copy") copies the selected words, else the bubble, table or code it was opened on (the ⋯'s own bubble), and `chat.copyWhole` ("Copy whole reply") the whole reply (R-CLIP-02). Rooms and side threads give every bubble its own Copy the same way and keep none in the message's row. No react, reply or ⋯ is drawn:
 the ⋯ (`[data-act="more-message"][data-overflow]`) stays in the page, hidden by the overflow list in
 styles.css, for a right click anywhere on the message, Shift+F10 and the Menu key, which open one menu:
 the reactions above `chat.reply` and `chat.copy` on every sent message (the owner's too, kept as `owner`), `chat.regenerate` on the
@@ -1658,17 +1675,16 @@ its button just above the docked composer with no greeting and no greet call. Co
 No start screen exists: a conversation with nothing in it, Raphael's or a slime's, is the empty thread with the composer docked at the bottom, as
 every conversation has it (agent.ts `render`: the thread and the dock are shown, the thread empty; the one dock holds the composer, the card, the
 quota lines and, for Raphael with no model, `.model-chips`). A thread that could not be read says so in the thread's one quiet line (`.ra-none`).
-While a greeting is coming the page is this same layout; the greeting is the first line that arrives in it. The voice flyer lands just above the
-composer (no emblem to land on). Deleting messages until none is left leaves this layout and asks for the greeting again, as does emptying the
+While a greeting is coming the page is this same layout; the greeting is the first line that arrives in it. Deleting messages until none is left leaves this layout and asks for the greeting again, as does emptying the
 conversation in Settings; the tour or the greeting is asked once for each time the conversation became empty after it had words.
 
 ```powershell
-npm run look -- empty member-empty raphael-no-model voice-flyer-empty empty-conversation-recording empty-conversation-hearing no-naming start-conversation no-slimes no-chief --theme both --width 1120,720,1920x1080
+npm run look -- empty member-empty raphael-no-model empty-conversation-recording empty-conversation-hearing no-naming start-conversation no-slimes no-chief --theme both --width 1120,720,1920x1080
 ```
 
 `empty` (Raphael, no turns) and `member-empty` (a slime whose greeting did not come, `greetRefused`) run `conversation-empty`: no `.ra-empty`, `.ra-hero`,
 `.ra-hi`, `.ra-slot` or `.ra-notice`, an empty thread, and the composer in the lower half of the stage, on its column, with its bottom at the stage's
-bottom; `raphael-no-model` adds the one line just above it; `voice-flyer-empty` (`voice-flyer-above-composer`) that the voice flyer lands centred just above the docked composer. Unit evidence: pages/raphael-conversation.test.ts and agent-members.test.ts (the layout, the
+bottom; `raphael-no-model` adds the one line just above it. Unit evidence: pages/raphael-conversation.test.ts and agent-members.test.ts (the layout, the
 no-model line, the read failure, the tour, the removed ⋯, the greeting asked again after deletions).
 
 ## Connecting an app from the chat (P08a)
@@ -2324,9 +2340,10 @@ check. The consumers of the shared composer are covered by `composer-learn`, `sl
 
 In a composer (a private chat's and a room's) the up arrow brings back what the owner typed, newest first, and the down arrow
 walks forward and ends on the draft that was in the field before the first up arrow, so nothing typed is lost. The history
-is what the core keeps (`agent.history.sent`: the typed turns, source `app`, of every private conversation and of every
-room's owner messages, repeats in a row once), across conversations, so a conversation just made still has the last thing
-typed, and it survives a restart. It is read when the first up arrow is pressed, never when a conversation opens, and it is
+is what the core keeps (`agent.history.sent`: the typed turns, source `app`, repeats in a row once), scoped to where the
+field is: a member's composer passes `member_id` and gets what was typed to that member across its conversations, so a
+conversation just made still has the last thing typed to that member; a room's composer and its side thread pass
+`room_id` and get the owner's messages in that room. It survives a restart. It is read when the first up arrow is pressed, never when a conversation opens, and it is
 not a setting. The arrows are the field's own where they would move the caret (the up arrow acts only on the first line of
 the words, the down arrow only on the last, and only while a walk is under way), they belong to a mention or slash menu that
 is open, and they do nothing while an input method composes or with a modifier or a selection. A recalled line is edited and
@@ -2529,6 +2546,10 @@ Raphael's flows use one form of choices for set-up and for everyday work
   words, optional smaller grey line), a skip row lettered after the options, the own-answer row last (a textarea that grows to three lines, its pill hidden until something is typed),
   a several-choice card's checks and one submit. Answered, one row under the title with a check at the right; the typed words on one line with an ellipsis, a press shows them whole.
   Closed with the × is `ownerQuestion.cancelled` ("Cancelled"), closed by the owner writing something else is `ownerQuestion.left` ("Left unanswered"); neither has a row.
+- A question of several lines (R-CARD-25): its first line is the title, drawn with inline Markdown (`inlineMarkdownHTML`), and the
+  rest is a `.message-text.question-text` block right under the head (`cardHTML`'s `lead`), drawn as a reply's Markdown is (lists,
+  code, paragraphs) and scrolling inside itself past 40% of the window. The × stays in the head's top corner (`.owner-question > .card-head`
+  aligns to the start). The core keeps the question's line breaks (`owner_questions.py` strips only its ends).
 - A card waiting makes the composer of its conversation say `ownerQuestion.type` ("Type your answer, or talk about something else") (private `pages/agent.ts` `drawComposer`, rooms `group-chats.ts`), and an ordinary message closes it:
   `AgentService._close_waiting_question` for a typed or chat message, `rooms._send` for a room thread. In a Telegram, Slack or Discord chat the card is written as lettered lines
   (`messaging/words.py` `question_text`) and a reply naming the letters, the words or the skip word answers it (`answer_from_text`).
@@ -2882,7 +2903,7 @@ npm run look -- slime-states sidebar-unread usage usage-allowances-chatgpt --the
 
 Animation clocks are not content identity: retained slimes keep their phase, delight and handover transition; new room messages retain older slime lines. ui-patch.test.ts::a changed row preserves its slime clock and active transition and group-chats.test.ts::a new room message retains older slime lines across animation clocks pin this. slime-states now updates a row preview during WorkerChanged traffic and asserts the actual CSS animation objects, start times and delays remain unchanged before checking the real member states.
 
-The prompt and active voice flyer also patch their unchanged faces during roster updates. Evidence: pages/agent-members.test.ts::a changed roster preview retains the prompt face and voice-mode.test.ts::an unchanged voice redraw retains the listening picture. Voice consumers:
+The prompt also patches its unchanged face during roster updates. Evidence: pages/agent-members.test.ts::a changed roster preview retains the prompt face. Voice consumers:
 ```powershell
 npm run look -- composer-voice-recording empty-conversation-recording --theme both --width 1120,720,1920x1080
 ```
@@ -3536,11 +3557,10 @@ R-PAGE-17 (the window's buttons, the fade, the column that reaches the foot): `p
 
 `page-covered` (driver action `pageCovered("top" | "end" | "stuck")`, page-band.mjs, checks.mjs `checkFrame("page-covered")`) measures the composer, the answer line, the header's buttons and the window's own in the frame's coordinates and asks the page which of its pressable parts (links, buttons, fields, `[role=button]`...) stand under them: a part fixed or sticky to the window (itself or an ancestor) is judged against all of them whatever the end, a part of the normal flow only against the header at the page's top and the composer at its end. On main's helper `page-rail` fails it at every size (the rail's buttons stand under the composer: `button#copy` 203 x 43 px under the composer at 720); the helper now moves a fixed or sticky part that reaches into the head or the foot clear (a part as tall as the window as its own padding, a smaller one by its edge), and `checkFrame` `page-rail` asserts that the buttons stand above the room the composer keeps and the rail's first words below the header's buttons, once the rail has stuck. `page-end` reads the base page (which paints nothing of its own, so it is judged against the area's own colour behind it) the same way. The news and product pages of the other scenes are raw fixtures without the core's helper, so they are told nothing of the composer's room and have no `page-band`.
 
-npm run look -- page-inplace page-inplace-room page-inplace-working page-inplace-reply page-inplace-reply-end page-end page-room-end page-base page-base-table page-base-end page-window-sized page-rail page-rail-end page-light page-light-end page-report page-report-end page-library-open page-library-scrolled page-library-report page-dashboard page-document voice-over-page-listening --theme both --width 1120,720,1920x1080
+npm run look -- page-inplace page-inplace-room page-inplace-working page-inplace-reply page-inplace-reply-end page-end page-room-end page-base page-base-table page-base-end page-window-sized page-rail page-rail-end page-light page-light-end page-report page-report-end page-library-open page-library-scrolled page-library-report page-dashboard page-document --theme both --width 1120,720,1920x1080
 ```
 
-The voice flyer is the one stage child a page does not put away (R-VC-04; `voice-over-page-listening`, `-hearing`, `-gone`, see
-[Dictation](dictation.md)): Raphael stays in front of the page, above the composer, while the owner is heard.
+Voice over an open page is heard by the corner emblem, its own window over the page (R-VC-04, see [Dictation](dictation.md)).
 
 A page in the conversation is a card of one fixed height, not the page shown whole (R-PAGE-02): a whole page (a
 daily-news page, about 470 px wide and more than 700 px tall) with its own scrollbar and working buttons would fill the window with one
@@ -3840,18 +3860,19 @@ test_failure.py and test_failure_kinds.py consumers. native_diagnostics shares
 failures.scrub, retaining bounded readable causes without copying private fragments.
 This core-only change does not alter calm-thread presentation or require look/judge.
 
-## Voice flyer is the corner emblem
+## Composer voice is the corner emblem
 
-When the owner speaks to Raphael from the composer and it has no picture of the owner's own, the flyer above the
-composer is the overlay's own `Emblem` renderer on a canvas (voice-mode.ts `live`), set to listening and fed the
-same `VoiceLevel` the corner gets, so it looks and moves exactly like the emblem over the desktop when Alt is held.
-Landed, its canvas lies on whole device pixels at its own size, as sharp as the corner's (R-UI-171): the look check
-measures it. Run the scene again with `--scale 1.25` to judge its sharpness.
-A picture of the owner's own keeps the ringed circle. The sidebar drag between rows shows one insertion line, no box.
+When the owner speaks from the composer, the corner emblem over the desktop hears it as when Alt is held: listening, the
+transcription's progress, 100 % when the words are in, then gone (R-VC-04; `dictation.rs`: `start_in` shows it, `stop_agent`
+turns it to thinking, `on_progress` feeds it for the composer's own session, `hand_over` completes it). The conversation draws
+no indicator of its own; the composer's button is a microphone at rest and the send glyph while recording. The sidebar drag
+between rows shows one insertion line, no box.
 
 ```powershell
-npm run look -- voice-flyer-emblem --theme both --width 1120,720,1920x1080
+cargo test --lib dictation::
 ```
+
+Run from `app/src-tauri`. Not proved here: the real microphone and the overlay window on a real screen.
 
 ## Setup and sharing cards in the conversation
 
@@ -3922,7 +3943,7 @@ Window: conversation.ts visibleTurn shows a turn that only carries pairings or t
 ## Memory standard (core)
 
 R-MEM-01..04 / R-OWNER-02: compression folds at the one threshold of R-CONTEXT-07, 75% of the
-window less the reply reserve below 512K and 50% otherwise. Owner-only settings:
+window below 512K and 50% otherwise, with no reply reserve taken off first. Owner-only settings:
 memory_threshold_tokens_cap=24000 (0 disables the cap), memory_max_unused_days=90
 (0 disables unused-entry expiry). The first three messages are protected by retaining
 the first two complete turns; retain the latest 20 messages and a 20% token tail,
@@ -3996,10 +4017,10 @@ come from the member (R-COMP-HANDOFF-01, R-CARD-15).
 npm run look -- message-text-colour chat card-computer-handback chat-handback desktop-host-handback desktop-host-skip-idle card-sheet --theme both --width 1120,720,1920x1080
 ```
 
-## The composer's row gives way, and its emblem stays sharp (R-UI-160, R-UI-161)
+## The composer's row gives way (R-UI-160)
 
 Under the field stand `+`, the permission (a shield and its word), the model (its name, its depth and a chevron) and, at the
-right end, the one round button (`.cmp-voice`, the emblem while idle). However narrow the composer is, the row stays one row
+right end, the one button (`.cmp-voice`, the microphone while idle). However narrow the composer is, the row stays one row
 inside it. Short of room the model's name shortens first (CSS: the model stands at the right and shrinks, its depth and chevron
 keep their width); once the name would go under six letters the permission's word hides and its shield stays, the button still
 named with the word, and the room goes back to the name (`fitComposerRow` in `chat-composer.ts` measures the row when it, the
@@ -4015,24 +4036,8 @@ the `panel-*` scenes, `room`, and the composer's own: `composer-row-narrow` (the
 and the longest name of a model that answers in the recorded OpenRouter list, with its depth), `composer-row-owner` (a 1288 by
 798 window, the list open, a 520 px panel) and `composer-row-language` (the narrow case in Vietnamese).
 
-The idle emblem is a still drawn once per size and pixel ratio (`emblemStill` in `avatar.ts`): a bitmap of its CSS box times
-the ratio, rounded (`stillSide`: a ratio reported as 1.5000000596 made a 48 px box a 49 px bitmap when it was rounded up), drawn again when the ratio changes (a window moved to a screen of another scale, a zoom: the ratio's media query,
-or the resize the move brings). At 32 px the 416 px rune texture sampled at the default quality broke into scattered dots,
-which is what looked muddy, so a small still averages it down (`imageSmoothingQuality: "high"`), stops its rays at the white
-ring, leaves out the faint circle at the letters' feet and draws a whole-pixel white ring with a one-pixel warm edge (`small`
-in `drawEmblem`; larger emblems keep the anime's numbers). Where its layout box starts does not matter: at a real pixel ratio
-the browser starts a picture on a whole device pixel (measured at 100 %, 125 % and 150 % with `--force-device-scale-factor`);
-an emulated ratio places it on whole CSS pixels and resamples it in between, so `--scale` starts the browser at its own ratio.
-`emblem-sharp` fails when the bitmap is not the box times the ratio, when its sides are odd (its centre in the middle of a
-pixel), or when a scale, turn, filter or fractional move lies between it and the screen; the step `emblem-picture` reads the
-whole viewport (a clip is rounded to whole CSS pixels, which at 125 % resamples the capture itself), saves the emblem as the
-screen shows it (`emblem-<theme>-<width>-x<ratio>.png` in the run) and fails when those pixels are not the bitmap laid on the
-composer's ground at any whole-pixel offset (it skips an emblem under the panel's scrim, under 1120 px).
-`composer-emblem-ratio` moves the window to a 150 % screen mid-scene (emulated, so only the bitmap is checked after it).
-Run the emblem at other ratios with `--scale 1.25` and `--scale 1.5`.
-
 ```powershell
-npm run look -- composer-row-narrow composer-row-owner composer-row-language composer-emblem-ratio panel-widest panel-dragged-wider panel-drag-keeps-place panel-close-keeps-place panel-drag-closes room composer-model-small polish-effort-composer --theme both --width 1120,720,1920x1080
+npm run look -- composer-row-narrow composer-row-owner composer-row-language panel-widest panel-dragged-wider panel-drag-keeps-place panel-close-keeps-place panel-drag-closes room composer-model-small polish-effort-composer --theme both --width 1120,720,1920x1080
 ```
 
 ## Speech output
@@ -4076,3 +4081,26 @@ npm run look -- tools tools-speech-providers tools-speech-openai tools-speech-op
 Offline coverage lives in reply-speech.test.ts, speech-settings.test.ts, group-chats.test.ts and
 core/tests/services/test_speech_output.py. Verify provider connectivity, the Fish Audio default
 and desktop playback with authorized keys and native app access.
+## Member colours, selection and still pages (R-UI-194 to R-UI-197)
+
+A member's accent (`nameAccent` in owner-bubble.ts) marks the member wherever the conversation names them:
+the new-messages line (`.thread-new`, coloured by `--member-accent`), the names on a line of messages between
+members (`EventPerson.accent`, `--person-accent`), and a teammate's name in a member's reply, written bare
+(`.mention-name`) or as an @mention (`.mention-chip`), both coloured by `--mention-accent` from
+`MentionTarget.accent`. Bare names are matched only in member replies (`mentionsHTML(..., names)` from
+message-content.ts), never inside quotes, code or a link's label. A bare name carries the teammate's face before it
+(`.mention-name > .mention-ico`, the target's `mark`), in line with the words. `.mention-at::selection` keeps the typed @
+hidden under the face when a mention is selected.
+
+Only fields and what is inside a conversation (`.thread`: messages, cards, event lines) can be selected: the body is `user-select: none`, and the selectable
+surfaces are the list in ui-rules.test.ts. A member's page covers the conversation and the details panel
+(`position: absolute; inset: 0`, out of the page's grid, so the hidden panel keeps its own cell instead of
+falling into a second row that squeezed the page; the panel is `visibility: hidden` under it) and leaves the panel as it
+was. A computer that starts working while the page is open does not open the panel (the viewer's `openPanel` in agent.ts
+checks `members.settings.isOpen()`). The page fades in over 100 ms (`ms-fade`, opacity only). Pages, a member's page and Settings panes have no arrival motion,
+so the round × stays still and no scrollbar flashes. Every web view shares `WEBVIEW_ARGS` (lib.rs) with
+`--disable-lcd-text`, so text is drawn with greyscale smoothing.
+
+Offline coverage: mention-text.test.ts, exchange-line.test.ts, ui-rules.test.ts (selection and arrival) and
+`webview_args_tests` in lib.rs. The look of the colours, the selection and the text smoothing is checked by
+the maintainer on a test build.

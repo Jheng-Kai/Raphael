@@ -45,7 +45,7 @@ export function bindMentionField(input: HTMLTextAreaElement, targets: () => read
     }
     if (rich) {
       rich.setChips(ranges.map((range): RichChip => range.target
-        ? { start: range.start, end: range.end, kind: "mention", mention: range.target.kind, icon: range.target.mark(14) }
+        ? { start: range.start, end: range.end, kind: "mention", mention: range.target.kind, icon: range.target.mark(14), accent: range.target.accent }
         : { start: range.start, end: range.end, kind: range.url ? "url" : "skill" }));
       return;
     }

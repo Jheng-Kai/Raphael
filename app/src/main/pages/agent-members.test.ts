@@ -4,6 +4,7 @@ import type { AgentTurn, AppContext, MainEvent, Member, MembersList, Routine } f
 
 const api = vi.hoisted(() => ({ statusGet: vi.fn(async () => ({ openrouter: { state: "ok" }, spend: { month_usd: 0, limit_usd: 10 } })),
   agentHistoryList: vi.fn(),
+  agentSent: vi.fn(async () => ["typed to this member"]),
   agentHistoryClear: vi.fn(),
   agentHistorySearch: vi.fn(),
   agentAskText: vi.fn(),
@@ -480,6 +481,19 @@ test("member drafts follow the composer owner through switching and page return"
   agent.hide();
 });
 
+test("the up arrow in a member's composer asks only for what was typed to that member", async () => {
+  api.membersList.mockResolvedValue({ ...LIST, members: [...LIST.members, member(5)] });
+  api.agentHistoryList.mockResolvedValue({ turns: [] });
+  const agent = mount(); await flush();
+  await pick(4);
+  const input = agent.el.querySelector<HTMLTextAreaElement>(".composer .cmp-input")!;
+  input.value = ""; input.setSelectionRange(0, 0);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); await flush();
+  expect(api.agentSent).toHaveBeenLastCalledWith({ member_id: 4 });
+  expect(input.value).toBe("typed to this member");
+  agent.hide();
+});
+
 test("switching slime drafts leaves one caret at the end of the active draft", async () => {
   api.membersList.mockResolvedValue({ ...LIST, members: [...LIST.members, member(5)] });
   api.agentHistoryList.mockResolvedValue({ turns: [] });
@@ -698,17 +712,37 @@ test("the details panel has no fold button: its left edge drags it, narrower tha
   agent.hide();
 });
 
-test("the settings page folds the details panel away at any width, and leaving it puts the panel back as it was", async () => {
+test("a member's computer that starts working while their settings page is open does not open the details panel", async () => {
+  vi.useFakeTimers();
+  const idle = { state: "running", ready: true, control: "member", works: [] };
+  api.desktopStatus.mockResolvedValue(idle);
+  const agent = mount(); await flush(); await pick(3);
+  const trigger = $(".conversation-trigger");
+  if (trigger.getAttribute("aria-expanded") === "true") trigger.click();
+  agent.show("member-settings:3"); await flush();
+  await vi.advanceTimersByTimeAsync(2500); await flush();
+  api.desktopStatus.mockResolvedValue({ ...idle, works: [{ id: "work", state: "running" }] });
+  await vi.advanceTimersByTimeAsync(12000); await flush();
+  expect(api.desktopStatus.mock.calls.length).toBeGreaterThan(1);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  agent.hide();
+  vi.useRealTimers();
+});
+
+test("the settings page lays itself over the conversation and the details panel at once, and leaving it shows both as they were, with nothing folding or sliding", async () => {
   const agent = mount(); await flush(); await pick(3);
   await openDetails();
-  const panel = document.querySelector<HTMLElement>(".mb-det")!;
+  const panel = document.querySelector<HTMLElement>(".mb-det")!, page = panel.closest<HTMLElement>(".page-agent")!;
+  const settings = document.querySelector<HTMLElement>("[data-member-settings]")!;
   expect(panel.hidden).toBe(false);
   agent.show("member-settings:3"); await flush();
-  await vi.waitFor(() => expect(panel.hidden).toBe(true));
-  expect(document.querySelector<HTMLElement>("[data-member-settings]")!.hidden).toBe(false);
+  expect(settings.hidden).toBe(false);
+  expect(page.hasAttribute("data-member-settings-open")).toBe(true);
+  expect([panel.hidden, panel.classList.contains("leaving"), page.dataset.det]).toEqual([false, false, "open"]);
   expect($('.ms-nav [data-cat="computer"]').getAttribute("aria-current")).toBe("page");
   agent.show(); await flush();
-  await vi.waitFor(() => expect(panel.hidden).toBe(false));
+  expect(settings.hidden).toBe(true);
+  expect([panel.hidden, panel.classList.contains("leaving"), page.dataset.det]).toEqual([false, false, "open"]);
   $('[data-det="close"]').click(); await flush();
   await vi.waitFor(() => expect(panel.hidden).toBe(true));
   agent.show("member-settings:3"); await flush();
@@ -1533,7 +1567,7 @@ describe("a member's thread", () => {
     vi.useFakeTimers();
     const agent = mount(); await flush(); await pick(3);
     const button = $(".cmp-voice");
-    const emblem = button.innerHTML;
+    const mic = button.innerHTML;
     button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(api.agentVoice).toHaveBeenLastCalledWith("down", 3);
     send({ type: "Dictation", phase: "listening", agent: true, member_id: 3 });
@@ -1543,7 +1577,7 @@ describe("a member's thread", () => {
     send({ type: "Dictation", phase: "processing", agent: true, member_id: 3 });
     expect(document.querySelector('[data-key="hearing"]')).toBeNull();
     await pick(0);
-    expect($(".cmp-voice").innerHTML).toBe(emblem);
+    expect($(".cmp-voice").innerHTML).toBe(mic);
     expect(document.querySelector('[data-key="hearing"]')).toBeNull();
     await pick(3);
     expect(document.querySelector('[data-key="hearing"]')).not.toBeNull();
@@ -1570,7 +1604,7 @@ describe("a member's thread", () => {
     const click=()=>{button.dispatchEvent(new MouseEvent("pointerdown",{button:0,bubbles:true}));button.dispatchEvent(new MouseEvent("pointerup",{button:0,bubbles:true}));};
     click();
     send({type:"Dictation",phase:"listening",agent:true,member_id:id});
-    expect(document.querySelector('.is-voice')).not.toBeNull();
+    expect($(".composer").dataset.taskState).toBe("recording");
     api.agentVoice.mockClear();
     click();
     await flush();
@@ -1596,8 +1630,7 @@ describe("a member's thread", () => {
     const agent=mount(mode);await flush();await pick(3);
     const button=$(".cmp-voice");
     send({type:"Dictation",phase:"listening",agent:true,member_id:3});
-    expect(button.classList.contains("vm-away")).toBe(false);
-    expect(button.getAttribute("aria-label")).toBe("送出");expect(button.querySelector(".cmp-plane")).not.toBeNull();expect(button.querySelector(".av")).toBeNull();expect($(".composer").dataset.taskState).toBe("recording");
+    expect(button.getAttribute("aria-label")).toBe("送出");expect(button.querySelector(".cmp-plane")).not.toBeNull();expect(button.querySelector("svg.i")).toBeNull();expect($(".composer").dataset.taskState).toBe("recording");
     expect(button.tagName).toBe("BUTTON");expect((button as HTMLButtonElement).disabled).toBe(false);
     send({type:"Hotkey",kind:"cancel_key"});
     expect(button.dataset.cancelArmed).toBeUndefined();

@@ -4,8 +4,9 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..protocol import invalid_params
-from ..worker.context import (DEFAULT_WINDOW, LARGE_WINDOW, SHARE_OF_LARGE_WINDOW, SHARE_OF_WINDOW, reply_reserve,
+from ..worker.context import (DEFAULT_WINDOW, LARGE_WINDOW, SHARE_OF_LARGE_WINDOW, SHARE_OF_WINDOW,
                               threshold_tokens)
+from .clis import CLI
 from .meter import PRICE_WEIGHTS, billing_of
 from .settings import DEFAULTS
 
@@ -127,7 +128,7 @@ class UsageAnalytics:
         parts = _makeup(makeup)
         return {"conversation_id": conversation, "request": {
             "at_ms": at, "model": model, "turn_id": turn, "prompt": prompt, "used": prompt + output,
-            "window": size, "window_default": not known, "reply_reserve": reply_reserve(size),
+            "window": size, "window_default": not known,
             "limit_share": SHARE_OF_LARGE_WINDOW if size >= LARGE_WINDOW else SHARE_OF_WINDOW, "limit": limit,
             "conversation_limit": conversation_limit if conversation_limit < limit and cap else None,
             "compactions": compactions,
@@ -236,6 +237,10 @@ class UsageAnalytics:
         def provider(model):
             if not model:
                 return "unknown"
+            if model.startswith("cli:"):
+                program = model[4:].partition(":")[0]
+                provider_labels[f"cli:{program}"] = CLI[program].name if program in CLI else program
+                return f"cli:{program}"
             pid = model[1:].partition(":")[0] if model.startswith("@") else "openrouter"
             if self.providers:
                 try:

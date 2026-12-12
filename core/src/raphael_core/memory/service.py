@@ -333,7 +333,12 @@ class MemoryService(Growth):
         if private_request or keeps_private(owner_text):
             return own.apply(operations, mark=mark, unattended=unattended, owner_text=owner_text,
                              shared_sources=self.shared.entries())
-        if target != "user" or (untrusted and not share):
+        guarded = untrusted and not share
+        if target == "user" and guarded and any(added(op) for op in operations) and not all(added(op) for op in operations):
+            return {"success": False, "kind": "mixed_targets",
+                    "error": ("After outside content, new entries stay in your own MEMORY.md while changes to USER.md "
+                              "apply there. Submit the additions and the changes as separate batches.")}
+        if target != "user" or (guarded and all(added(op) for op in operations)):
             said = self.shared.entries()
             fresh = [op for op in operations if not (added(op) and any(relation(content(op), entry) in ("same", "inside") for entry in said))]
             if operations and not fresh:

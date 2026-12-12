@@ -67,7 +67,8 @@ on the left, and the switch and the chevron button on the right. While the servi
 second line describes the capability. A row at rest has the card's fill, and keyboard focus uses the
 shared control ring. The chevron or the row opens the capability, and the switch operates independently.
 `tools` checks the header, card, aligned rows and neutral state at rest. After hovering a middle row,
-it checks the shared `::after` fill reaches both edges. Every capability puts its providers under
+it checks the shared `::after` fill reaches both edges. A capability's page header has the back button,
+its name with no icon before it, the switch and the close. Every capability puts its providers under
 the Installed heading in one card, with a mark, name and muted status, then the selected check
 and chevron. Each provider is a keyboard-focusable button and the capability switch stays in the
 header. `tools-speech-providers` and `onboarding-abilities-choice` verify the shared card and alignment.
@@ -84,7 +85,7 @@ verdicts and right-aligned controls in three columns. The `vault-list` and `safe
 cover those layouts.
 About puts the version, Help and license on one rounded card with no hairlines between rows.
 Only the Help and license icon buttons have a hover fill.
-The vault shares its selection rows with group dialogs for member access and import previews.
+The vault shares its selection rows with group dialogs for import previews.
 The first-run ability overview retains its connection rows.
 
 ## Team skills (R-SKILL-17)
@@ -113,20 +114,25 @@ npm run look -- profile appearance dictation tools safety models about settings-
 
 Time zone keeps its owner row. Under it General has the next-message switch and the
 `settings.memoryBackground` ("Review memory in the background") switch (`memory_background`, R-MEM-17), whose help says the work runs on each
-member's own model. Updates are available in About and the sidebar.
+member's own model. Updates show in the sidebar only; About shows the version and no update control.
 The sidebar's release row stays hidden during background checks and downloads. When a release can be installed, it centres
 the download icon and `update.restart`. Pressing shows the same icon and `update.updating` in a disabled pill.
-Both states use Raphael's blue for the 1px outline and icon, and the normal text colour for the words.
-Waiting and error rows have the ordinary border. An error centres the message and gives its full text in the tooltip.
+Both states use Raphael's blue for the outline and icon, and the normal text colour for the words.
+Waiting and error rows have the ordinary border. The row is one 30 px line of 13 px words on a hairline (half a pixel on a
+dense screen); a longer line ends in …, and an error, in the quieter text colour, gives its full text in the tooltip.
+About lists no release notes. A download keeps going while bytes arrive and fails after 60 s with none (`download_while_moving`).
 Waiting for members keeps the cancel control in place.
 Screen readers also hear the version. The collapsed sidebar shows the blue download icon alone.
 A newer database starts the update by itself on its startup screen (R-START-08).
 
 ```powershell
-npm run look -- about-no-updater-key update-found update-ready sidebar-update update-auto settings-owner about --theme both --width 1120,720,1920x1080
+npm run look -- sidebar-update settings-owner about --theme both --width 1120,720,1920x1080
 ```
 
-With a compiled public key, About checks https://github.com/Jheng-Kai/Raphael/releases/latest/download/latest.json on opening.
+Raphael updates itself with no setting and no confirmation. A minute after it starts and every five minutes after that the shell checks
+https://github.com/Jheng-Kai/Raphael/releases/latest/download/latest.json, downloads a newer signed version and installs it as soon as
+every member is idle, opening again. A desktop app gets no push from the release feed, so the five-minute check is how a release reaches it.
+About names the version once, at its top, with no update section, switch or releases-page action.
 The release-assets test rejects the former owner in updater configurations and publication.
 Release verification also covers both owner updater keys, neither key and either key alone.
 With both keys the Windows builder signs the installer and the Apple silicon builder verifies the signed .app.tar.gz
@@ -136,35 +142,20 @@ the verified installer, notices, BUILD-INFO and checksums, with no .sig or feed.
 mode uses a small config override and records its reason in BUILD-INFO. Publication reads the
 checked version job output in both modes. Signed mode refuses missing or malformed signatures
 and a mismatched trusted-comment version. These offline contracts do not prove a CI build or
-GitHub publication. Without a compiled public key, the existing native not_configured result
-maps to a quiet About row with the current app version, localized release-page guidance and
-one shared button. It opens https://github.com/Jheng-Kai/Raphael/releases through the existing
-open_external_url boundary. No unavailable check/install/automatic controls or error notice
-appear. The native check returns before contacting the feed; the release-page action makes
-no update request. about-no-updater-key checks the real settings entry, native opener boundary and
-absence of another update check.
-A newer version shows escaped notes and an install action. Background checking is on by default and
-checks and downloads hourly, even when a download is ready. The ready version and its notes stay visible
-until a newer signed download passes verification and replaces it. A press with a ready download checks
-for a newer version first and uses the ready download if checking or downloading fails. The selected
-download is verified again before installation. An owner's press authorizes installation with an idle
-roster. Active or waiting members defer the request until idle, keeping the selected download, and a
-second press cancels. An unknown roster defers installation. A core that refused a newer database
+GitHub publication. Without a compiled public key the native check returns before contacting the feed, and only the
+newer-data startup screen offers the releases page.
+Checks go on even when a download is ready; a newer signed download replaces it only after it passes verification.
+A check or press with a ready download looks for a newer version first and uses the ready download if checking or
+downloading fails. The selected download is verified again before installation. Active or waiting members defer
+the installation until idle, keeping the selected download; the sidebar row's cancel keeps the current version
+until the next check. An unknown roster defers installation. A core that refused a newer database
 starts no members, so that startup screen installs at once, with a hopping slime and one line, and reports
 a current version, an unavailable updater or a failed check in one line with one action. On a Mac the updater replaces the app bundle and
 the shell requests a restart. The signed artifact must include the manifest's version. One startup receipt
 reports the installed version when the main page is visible; hidden startup retains the receipt.
 
-Selected look for the release-page fallback: about, about-no-updater-key, update-found,
-update-ready and update-auto; zh-TW, both themes, 1120,720,1920x1080. Inspect every contact
-sheet and the fallback at light 720 and dark 1120. Compare its button and row with About
-Help/License at the same theme and width. This fixture does not prove the default OS browser
-or installed-app behavior. No Rust changed for this mapping.
-
-Selected look for the original updater work: update-found, update-ready, update-auto,
-profile, chat, attachment-limits and attachment-too-large;
-zh-TW, both themes, 1120,720,1920x1080. Compare About's update actions and switch with
-General's existing controls.
+Selected look for the updater: sidebar-update, start-newer-data, about, profile, chat, attachment-limits and
+attachment-too-large; zh-TW, both themes, 1120,720,1920x1080.
 Judge must use this same run and external references. Fake fixtures do not prove real
 GitHub releases, native asset ranges, upgrade restart or one-shot persistence.
 
@@ -476,23 +467,23 @@ at 1120,720,1920x1080.
 ## Shared owner vault
 
 R-VAULT-01..05: Settings > Safety contains Vault. Entries have login, contact or
-card kinds, counted list filters, a label, one-line owner hint and all/chosen-member
-access. The counted filters browse records; they are not setting-value controls.
-Use the shared fieldHTML, sel/openMenu and row action menu. Nothing in Safety is a box to
-tick (R-UI-174): once `vault.chosen` ("Chosen ones") is chosen, each member is a row of the group dialog's kind
-(`.room-row`, one button with `aria-pressed`), its 28 px face and name at the left and the
-round check at the right edge; a chosen row is filled the whole way with `--selected`. They
-stand in two columns, one below 800 px so that a long name is read whole. The
-rows of an imported file's preview are the same, an entry's label over its site, all chosen
-at first. A press chooses where it stands and keeps the private fields typed above it.
-`vault-sharing` presses a member and `vault-import-preview` leaves one entry out, each with
-the pointer moved away, so the pictures show a chosen row as it stays. Each row has a pencil and no ⋯, and
-Settings has no right click (`settings-no-right-click`). The pencil opens the entry's own page in Safety's place
+card kinds, counted list filters, a label and a one-line owner hint. The vault is the whole
+team's (R-VAULT-08): every entry, program key and the Composio key reaches every member, with
+no member choice and no switch, on a new entry's page, an entry's page, an import or a row.
+The counted filters browse records; they are not setting-value controls.
+Use the shared fieldHTML and openMenu. Nothing in Safety is a box to tick (R-UI-174): the
+rows of an imported file's preview are the group dialog's kind (`.room-row`, one button with
+`aria-pressed`), an entry's label over its site and the round check at the right edge, all
+chosen at first; a chosen row is filled the whole way with `--selected`. `vault-import-preview`
+leaves one entry out with the pointer moved away, so the picture shows a chosen row as it stays.
+Each entry is a row of Team skills' kind: its name over its site and hint, with nothing at its
+right. No row has a ⋯, and Settings has no right
+click (`settings-no-right-click`). Pressing the row opens the entry's own page in Safety's place
 (`vault-entry-page`): the way back and its title, its trash and the dialog's close on one row; every value as saved,
 masked, with an eye that shows it and hides it again (`vault-edit-values`); the owner deletes a value, types the new
 one and saves, and the whole set is sent exactly. The trash asks in the red confirmation dialog of a member's deletion
-(`vault.removeTitle`, "Remove <name>?", `common.cancel` and a red Remove button) and only its red button removes (`vault-entry-remove-dialog`). `vault.save` ("Save") stands in the page's header between the trash and the close, which stays at the top
-as a long page scrolls (`vault-save-in-sight`); leaving the page with a change not saved, by its way back, a step back,
+(`vault.removeTitle`, "Remove <name>?", `common.cancel` and a red Remove button) and only its red button removes (`vault-entry-remove-dialog`). `vault.save` ("Save") stands at the bottom right of the page's fields (R-UI-198), and the header with its way
+back, trash and close stays at the top as a long page scrolls (`vault-save-in-sight`); leaving the page with a change not saved, by its way back, a step back,
 Escape, the close or another pane, asks `vault.unsavedTitle` ("Save your changes?") with `vault.discard` ("Don't save") and `vault.save` (`vault-unsaved-dialog`).
 
 Every entry's private values can be changed on its page (R-VAULT-07). A saved Composio key is the vault's first key,
@@ -500,11 +491,11 @@ the whole team's, and its page is the key alone, as saved and masked (`vault-com
 R-CONNECT-05).
 
 ```powershell
-npm run look -- vault-list vault-filter vault-entry-page vault-entry-remove-dialog vault-save-in-sight vault-unsaved-dialog settings-no-right-click vault-new-login vault-new-contact vault-new-card vault-sharing vault-import-preview vault-card-permission vault-edit-values vault-composio-key vault-composio-edit calm-thread --theme both --width 1120,720,1920x1080
+npm run look -- vault-list vault-filter vault-entry-page vault-entry-remove-dialog vault-save-in-sight vault-unsaved-dialog settings-no-right-click vault-new-login vault-new-contact vault-new-card vault-import-preview vault-card-permission vault-edit-values vault-composio-key vault-composio-edit calm-thread --theme both --width 1120,720,1920x1080
 ```
 
 Selected scenes: vault-list, vault-filter, vault-entry-page, vault-entry-remove-dialog, vault-save-in-sight, vault-unsaved-dialog, settings-no-right-click, vault-new-login, vault-new-contact,
-vault-new-card, vault-sharing, vault-import-preview, vault-card-permission,
+vault-new-card, vault-import-preview, vault-card-permission,
 calm-thread on the merged thread layout. Run both themes at
 1120,720,1920x1080. Inspect all contact sheets and each new scene at light 720
 and dark 1120. Compare fields, dropdowns, list filters, row menus and permission

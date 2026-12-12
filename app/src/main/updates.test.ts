@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 import * as api from "./api";
-import { updateHTML } from "./updates";
 import { mountUpdateNotice } from "./update-notice";
 import { databaseRecovery, mountDatabaseRecovery, mountNewerDataUpdate } from "./missing";
 import { toaster } from "./ui";
@@ -16,36 +15,6 @@ it("has no toast for an update that finished installing (R-TOAST-01)", async () 
   expect(Object.keys(updates)).not.toContain("installedUpdateNotice");
   expect(api.updateControl).not.toHaveBeenCalled();
   expect(toaster.info).not.toHaveBeenCalled();
-});
-
-it("renders escaped release notes and a disabled background check without making requests", () => {
-  const html = updateHTML({state:"found", version:"1.1.0", notes:"<script>untrusted</script>", error:""}, false);
-  expect(html).toContain("&lt;script&gt;untrusted&lt;/script&gt;");
-  expect(html).toContain('aria-checked="false"');
-  expect(api.updateControl).not.toHaveBeenCalled();
-});
-
-it.each(["zh-TW", "en", "ja"] as const)("offers the release page without update controls when no key is configured in %s", locale => {
-  setLocale(locale);
-  const html = updateHTML({ state: "error", version: "", notes: "", error: "not_configured" }, false, "0.2.0");
-  const root = document.createElement("div");
-  root.innerHTML = html;
-  expect(root.textContent).toContain(t("update.currentVersion", { p0: "0.2.0" }));
-  expect(root.textContent).toContain(t("update.releasePageHint"));
-  expect(root.querySelector('button[data-act="update-releases"]')?.textContent).toBe(t("update.openReleases"));
-  expect(root.querySelectorAll("button")).toHaveLength(1);
-  expect(root.querySelector('[data-act="update-check"], [data-act="update-install"], [data-k="auto-update"], [role="alert"], .error')).toBeNull();
-  expect(api.updateControl).not.toHaveBeenCalled();
-});
-
-it.each(["idle", "found", "ready", "error"] as const)("preserves the configured-key %s controls", state => {
-  const available = state === "found" || state === "ready";
-  const html = updateHTML({ state, version: available ? "1.1.0" : "", notes: "", error: state === "error" ? "feed" : "" }, false, "0.2.0");
-  expect(html).toContain(`data-act="${available ? "update-install" : "update-check"}"`);
-  expect(html).toContain('data-k="auto-update"');
-  expect(html).not.toContain('data-act="update-releases"');
-  if (state === "error") expect(html).toContain(t("update.feedError"));
-  expect(api.updateControl).not.toHaveBeenCalled();
 });
 
 const state = (value: api.UpdateView["state"], version = "", error = ""): api.UpdateView =>
@@ -71,13 +40,6 @@ it("offers an update in the sidebar and cancels the owner's queued request", asy
   } finally { stop(); }
 });
 
-it("offers cancellation in About while members finish", () => {
-  const html = updateHTML(state("waiting", "1.2.0"), false);
-  expect(html).toContain(t("update.waiting"));
-  expect(html).toContain('data-act="update-cancel"');
-  expect(html).toContain(t("update.cancel"));
-});
-
 it.each(LOCALES.map(locale => locale.id))("an older Raphael opening newer data updates itself at once in %s: a hopping slime and one line, no notice and no button", async locale => {
   setLocale(locale);
   const panel = document.createElement("main");
@@ -98,6 +60,31 @@ it.each(LOCALES.map(locale => locale.id))("an older Raphael opening newer data u
     expect(panel.querySelector('.startup-slime .slime[data-state="done"]')).not.toBeNull();
     expect(panel.querySelector("button")).toBeNull();
     expect(toaster.info).not.toHaveBeenCalled();
+  } finally { stop(); }
+});
+
+it("the newer-data startup screen offers a retry if a waiting installation fails", async () => {
+  vi.useFakeTimers();
+  const panel = document.createElement("main");
+  vi.mocked(api.updateControl).mockResolvedValueOnce(state("waiting", "1.2.0"))
+    .mockResolvedValueOnce(state("error", "1.2.0", "feed"));
+  const stop = mountNewerDataUpdate(panel);
+  try {
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(panel.querySelector(".startup-update-result")?.textContent).toBe(t("update.feedError"));
+    expect(panel.querySelector("[data-startup-update]")?.textContent).toBe(t("update.now"));
+    expect(api.updateControl).toHaveBeenCalledTimes(2);
+  } finally { stop(); }
+});
+
+it("the newer-data startup screen can install a verified download after cancellation", async () => {
+  vi.mocked(api.updateControl).mockResolvedValueOnce(state("ready", "1.2.3"));
+  const panel = document.createElement("main");
+  const stop = mountNewerDataUpdate(panel);
+  try {
+    await vi.waitFor(() => expect(panel.querySelector("[data-startup-update]")?.textContent).toBe(t("update.now")));
+    expect(panel.textContent).toContain("1.2.3");
+    expect(panel.querySelector("[data-startup-releases]")).toBeNull();
   } finally { stop(); }
 });
 

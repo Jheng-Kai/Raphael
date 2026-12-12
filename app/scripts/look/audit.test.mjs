@@ -794,8 +794,6 @@ describe("rendered look checks", () => {
       voice.innerHTML = '<svg></svg>';
       voice.querySelector('svg').getBoundingClientRect = () => ({ width: 20, height: 20 });
       expect(checkRendered('composer-stop-slot').state).toBe('running');
-      voice.classList.add('vm-away');
-      expect(() => checkRendered('composer-stop-slot')).toThrow(/animation/);
     } finally { vi.unstubAllGlobals(); }
   });
   it("rejects known English interface labels while preserving user content and brands", () => {
@@ -1120,6 +1118,7 @@ describe("rendered look checks", () => {
       '<div class="cs-dialog" role="dialog"><button class="btn danger">移除</button></div>',
       '<div class="composer"><button class="chip-x" aria-label="移除檔案"></button></div>',
       '<section class="draft-panel"><button class="btn icon" aria-label="移除 小葵"></button></section>',
+      '<div class="ms-subhead"><h2 class="ms-title">Weekly report</h2><button class="btn icon danger" aria-label="刪除"></button></div>',
       '<button class="mp-star" aria-label="Remove from favourites: Luna"></button>',
       '<div class="row"><button class="btn">從最愛移除</button></div>',
       '<div class="row"><button class="btn">Clearly a longer label</button></div>',

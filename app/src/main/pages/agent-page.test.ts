@@ -426,7 +426,7 @@ test("a reply offers no way to view its work: no control and no 查看過程 in 
   agent.hide();
 });
 
-test("messages copy plain text, code copies exactly, only the latest reply regenerates, and long replies stay full", async () => {
+test("messages copy plain text, a reply copies as formatted text too, code copies exactly, only the latest reply regenerates, and long replies stay full", async () => {
   const body = "**bold**\n\n```js\na < b\n```\n" + Array.from({ length: 35 }, (_, i) => `line ${i}`).join("\n");
   api.agentHistoryList.mockResolvedValue({ turns: [turn(2, { text: body }), turn(1)] });
   api.agentAskText.mockResolvedValue(undefined);
@@ -436,13 +436,20 @@ test("messages copy plain text, code copies exactly, only the latest reply regen
   document.querySelector<HTMLButtonElement>('.tn[data-id="1"] .ra [data-act="more-message"]')!.click();
   await flush(); expect(document.querySelector('[data-pick="regenerate"]')).toBeNull();
   document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
-  const copyFrom = async (scope: string): Promise<void> => {
+  const copyFrom = async (scope: string, pick = "copy"): Promise<void> => {
     latest.querySelector<HTMLButtonElement>(`${scope} [data-act="more-message"]`)!.click(); await flush();
-    document.querySelector<HTMLButtonElement>('#app-popover [data-pick="copy"]')!.click(); await flush();
+    document.querySelector<HTMLButtonElement>(`#app-popover [data-pick="${pick}"]`)!.click(); await flush();
   };
   await copyFrom('.owner-message'); expect(copy).toHaveBeenLastCalledWith(expect.any(HTMLElement), "問題 2");
-  await copyFrom('.ra'); expect(copy.mock.lastCall?.[1]).toContain("bold\na < b\n");
-  expect(copy.mock.lastCall?.[1]).not.toContain("**");
+  const rich = vi.spyOn(ui, "copyRich").mockResolvedValue(undefined);
+  await copyFrom('.ra', 'copy-whole'); await (copy.mock.lastCall?.[1] as () => Promise<void>)();
+  const [plain, html] = rich.mock.lastCall!;
+  expect(plain).toContain("bold\na < b\n");
+  expect(plain).not.toContain("**");
+  expect(html).toContain("<strong>bold</strong>");
+  expect(html).toContain("<pre><code>a &lt; b</code></pre>");
+  expect(html).not.toMatch(/<button|class=|data-/);
+  rich.mockRestore();
   latest.querySelector<HTMLButtonElement>('[data-act="copy-code"]')!.click();
   await flush(); expect(copy).toHaveBeenLastCalledWith(expect.any(HTMLElement), "a < b");
   expect(latest.querySelector('.ra [data-act="expand-message"]')).toBeNull();

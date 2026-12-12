@@ -4,7 +4,7 @@ import { ownWork, peerCount, peerKey, peerStateWords } from "./peer-chat";
 import type { HandoffView } from "./types";
 import { esc } from "./ui";
 
-export interface HandoffLine { task: HandoffView; face: string; name?: string }
+export interface HandoffLine { task: HandoffView; face: string; name?: string; accent?: string }
 
 function linesState(tasks: readonly HandoffView[]): string {
   if (tasks.length === 1) return tasks[0]!.state === "done" && !tasks[0]!.waiting_owner ? "" : peerStateWords(tasks[0]!);
@@ -25,7 +25,7 @@ export function handoffGroupHTML(all: readonly HandoffLine[]): string {
   const lines = all.filter(line => !ownWork(line.task));
   if (!lines.length) return "";
   const unique = [...new Map(lines.map(line => [line.task.member_id, line])).values()];
-  const people = unique.slice(0, 3).map(line => ({ name: line.name || line.task.member_name, face: line.face }));
+  const people = unique.slice(0, 3).map(line => ({ name: line.name || line.task.member_name, face: line.face, accent: line.accent }));
   const slots = people.map((_, i) => `\u0000${i}\u0000`);
   if (unique.length > 3) slots.push(t("handoff.groupOthers", { p0: unique.length - 3 }));
   const names = new Intl.ListFormat(getLocale(), { style: "long", type: "conjunction" }).format(slots);

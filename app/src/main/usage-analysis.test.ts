@@ -66,7 +66,7 @@ describe("花費紀錄", () => {
     expect(host.innerHTML).not.toContain("__other__");
   });
 
-  test("the period, a choice of 7 or 30 days, and the grouping, a dropdown by purpose, model, provider or billing: there is no 依成員", () => {
+  test("the period, a choice of 7 or 30 days, and the grouping, a dropdown by purpose, model or provider: there is no 依成員", () => {
     const host = draw({ range: "30d" });
     const period = host.querySelector('[data-ua-section="cost"] .tabs.seg')!;
     expect(period.getAttribute("aria-label")).toBe("期間");
@@ -76,13 +76,12 @@ describe("花費紀錄", () => {
     expect(group.getAttribute("aria-label")).toBe("分類方式");
     expect(group.textContent).toBe("依用途");
     const controller = createUsageAnalysis({ api: { usageAnalytics: vi.fn() }, redraw: vi.fn() });
-    expect(controller.menuFor("ua-group")!.choices.map((c) => c.label)).toEqual(["依用途", "依模型", "依供應商", "依計費方式"]);
+    expect(controller.menuFor("ua-group")!.choices.map((c) => c.label)).toEqual(["依用途", "依模型", "依供應商"]);
     expect(host.innerHTML).not.toContain("依成員");
   });
 
   test("API paid and the subscription equivalent are told apart, and requests with no price are counted, never shown as free", () => {
-    const card = draw({ group: "billing" }).querySelector('[data-ua-card="cost"]')!;
-    expect(texts(card, ".ua-lname")).toEqual(["API 金鑰", "訂閱方案"]);
+    const card = draw().querySelector('[data-ua-card="cost"]')!;
     expect(card.querySelector("[data-ua-split]")!.textContent).toBe("API 實付 US$8.20，訂閱等值 US$1.00：訂閱的部分是用量乘上目前的 API 價格，不會另外收費");
     expect(card.querySelector("[data-ua-unpriced]")!.textContent).toBe("2 次請求的模型查不到價格，沒有算進去");
     const paid = draw({ data: { ...WEEK, spend: { api_usd: 9.2, plan_usd: 0, unpriced: 0 } } });

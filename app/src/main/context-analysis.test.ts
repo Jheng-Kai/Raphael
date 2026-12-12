@@ -10,7 +10,7 @@ afterEach(() => { document.body.replaceChildren(); setLocale("zh-TW"); });
 const AT = Date.UTC(2026, 11, 3, 4, 5);
 const REQUEST: ContextRequest = {
   at_ms: AT, model: "cli:claude:claude-opus-5-5", turn_id: 4, prompt: 60000, used: 62000,
-  window: 200000, window_default: false, reply_reserve: 8192, limit_share: 0.75, limit: 143856, conversation_limit: null, compactions: [],
+  window: 200000, window_default: false, limit_share: 0.75, limit: 143856, conversation_limit: null, compactions: [],
   input: 5000, cache_read: 54000, cache_write: 1000, cache_write_long: 0, output: 2000, reasoning: 300,
   makeup: { estimated: true, system: 9000, tools: { builtin: 12000, connected: 3000 }, skills: 0, memory: 800, messages: 30000,
     tool_results: { other: 1200, web_search: 4000, vm_exec: 0 }, harness: 0 },
@@ -55,7 +55,7 @@ describe("what a conversation's context holds", () => {
       ["內建工具定義", "12,000", "8.3%"], ["連接的工具定義", "3,000", "2.1%"], ["記憶", "800", "0.6%"], ["剩餘空間", "81,856", "56.9%"],
     ]);
     expect(lines(view, "[data-k=cx-context] .cx-why > li")).toEqual([
-      "模型視窗 20萬", "上限是視窗扣掉回覆保留 8192 後的 75%",
+      "模型視窗 20萬", "上限是視窗的 75%",
       "到了上限，CLI 會在同一輪裡自己把較早的對話整理成摘要再繼續；下一輪開始時也會先檢查一次",
     ]);
     expect(view.querySelector("[data-k=cx-context] .cx-card > .cx-note:last-child")!.textContent).toBe("各部分是估計值，加起來等於這次請求的提示");
@@ -68,7 +68,7 @@ describe("what a conversation's context holds", () => {
     expect(view.querySelector("[data-k=cx-context] .cx-note")!.textContent).toBe("上限 9萬 tokens");
     expect(view.querySelector('[data-c="free"]')).toBeNull();
     expect(lines(view, "[data-k=cx-context] .cx-why > li")).toEqual([
-      "模型視窗 12.8萬（預設值：這個模型沒有回報視窗）", "上限是視窗扣掉回覆保留 8192 後的 75%",
+      "模型視窗 12.8萬（預設值：這個模型沒有回報視窗）", "上限是視窗的 75%",
       "到了上限，這一輪會把較早的步驟整理成摘要，並縮短舊的工具結果", "對話紀錄超過 2.4萬 tokens 時，較早的對話會整理成摘要",
     ]);
     expect(view.querySelector("[data-k=cx-trend]")).toBeNull();
@@ -91,7 +91,7 @@ describe("what a conversation's context holds", () => {
 
   test("every brain reads the one limit rule, and the trend marks each summary between the requests around it", () => {
     const view = draw({ ...REQUEST, compactions: [AT - 90000, AT + 1] });
-    const rule = "上限是視窗扣掉回覆保留 8192 後的 75%";
+    const rule = "上限是視窗的 75%";
     expect(lines(view, "[data-k=cx-context] .cx-why > li")).toEqual([
       "模型視窗 20萬", rule,
       "到了上限，CLI 會在同一輪裡自己把較早的對話整理成摘要再繼續；下一輪開始時也會先檢查一次",

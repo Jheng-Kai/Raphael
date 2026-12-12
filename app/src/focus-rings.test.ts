@@ -107,4 +107,22 @@ describe("focus rings follow the keyboard only", () => {
     const target = rules.filter((rule) => rule.selectors.some((one) => one.includes("is-search-target")));
     expect(target.map((rule) => `${rule.file}: ${rule.selectors.join(", ")} { ${rule.body.trim()} }`)).toEqual([]);
   });
+
+  test("the composer and the controls inside it stand on a hairline at rest, half a pixel on a dense screen: the line brightens under the pointer and while the owner is in it, the attach and the mic are rimmed rounds, the mode, folder and model words rimmed pills, and the send and the stop bare icons (R-UI-118, R-UI-16)", () => {
+    const body = (file: string, selector: string): string => rules.filter((rule) => rule.file === file && rule.selectors.includes(selector)).map((rule) => rule.body).join(";");
+    expect(body("main/agent.css", ".composer")).toMatch(/border: 1px solid var\(--line-lit\)/);
+    expect(body("main/agent.css", ".composer:hover")).toMatch(/border-color: var\(--line-focus\)/);
+    expect(readFileSync(join(SRC, "main", "agent.css"), "utf8")).toContain("@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .composer { border-width: 0.5px; } }");
+    expect(body("main/agent.css", ".composer[data-engaged]")).toMatch(/border-color: var\(--line-focus\)/);
+    for (const selector of [".composer .btn.cmp-work", ".composer .btn.cmp-mode", ".cmp-model .sel.mp-trigger"]) expect(body("main/agent.css", selector), selector).toMatch(/border-color: var\(--key-edge\); border-radius: var\(--r-pill\)/);
+    for (const round of [".page-agent .cmp-bar .btn.cmp-attach", ".page-agent .cmp-bar .btn.cmp-voice"]) {
+      expect(rules.find((rule) => rule.file === "main/styles.css" && rule.selectors.includes(round) && /float-ctl/.test(rule.body))?.body, round).toMatch(/background: var\(--float-ctl\); box-shadow: inset 0 0 0 1px var\(--key-edge\)/);
+    }
+    expect(body("main/agent.css", '.composer[data-task-state]:not([data-task-state="idle"]) .cmp-pair .cmp-voice')).toMatch(/box-shadow: none/);
+    for (const selector of [".composer .cmp-pair .btn.cmp-send", ".composer .cmp-pair .cmp-voice"]) {
+      expect(body("main/agent.css", selector), selector).not.toMatch(/box-shadow|border:|var\(--float-ctl/);
+    }
+    expect(body("main/agent.css", ".composer .cmp-pair .btn.cmp-send")).toMatch(/background: transparent/);
+    expect(body("main/agent.css", ".composer .cmp-pair .cmp-voice")).toMatch(/color: var\(--text-2\)/);
+  });
 });

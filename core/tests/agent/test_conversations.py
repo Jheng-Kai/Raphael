@@ -73,6 +73,26 @@ async def test_the_words_typed_are_listed_newest_first_across_conversations_and_
         await rig.call("agent.history.sent", {"limit": "many"})
 
 
+async def test_a_members_composer_recalls_only_what_was_typed_to_that_member(make_rig):
+    from raphael_core.members.store import MemberStore
+    rig = make_rig()
+    member = MemberStore(rig.conn).create_member(name="Researcher")
+
+    def say(question, member_id):
+        rig.wall.now += 1000
+        rig.history.add(session_id=f"s{rig.wall.now}", member_id=member_id, question=question, route="answer", prefix="",
+                        text="the answer", status="done", source="app")
+
+    say("to Raphael", 0)
+    say("to the researcher", member.id)
+    say("to Raphael again", 0)
+    assert rig.history.sent(50, member_id=member.id) == ["to the researcher"]
+    assert (await rig.call("agent.history.sent", {"member_id": 0}))["texts"] == ["to Raphael again", "to Raphael"]
+    assert (await rig.call("agent.history.sent", {}))["texts"] == ["to Raphael again", "to the researcher", "to Raphael"]
+    with pytest.raises(RpcError):
+        await rig.call("agent.history.sent", {"member_id": -1})
+
+
 async def test_data_counts_only_conversations_with_records_and_clears_only_raphael(make_rig):
     rig = make_rig()
     rig.history.add(session_id="chief", question="Synthetic chief", route="answer", prefix="", text="Answer", status="done")

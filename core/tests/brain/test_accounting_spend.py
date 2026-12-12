@@ -86,7 +86,7 @@ async def test_accounting_the_current_context_is_the_latest_chat_request_of_the_
     result = await router_for(conn).call("usage.context", {"conversation_id": 7})
     assert result == {"conversation_id": 7, "request": {
         "at_ms": NOW - 5000, "model": "vendor/model", "turn_id": 11, "prompt": 1500, "used": 1540,
-        "window": 200_000, "window_default": False, "reply_reserve": 8192, "limit_share": 0.75, "limit": 143_856,
+        "window": 200_000, "window_default": False, "limit_share": 0.75, "limit": 150_000,
         "conversation_limit": 24_000, "compactions": [],
         "input": 900, "cache_read": 500, "cache_write": 100, "cache_write_long": 0, "output": 40, "reasoning": 10,
         "makeup": makeup, "after": None, "history": [{"at_ms": NOW - 6000, "turn_id": 10, "used": 305, "cache_read": 0},
@@ -113,8 +113,8 @@ async def test_accounting_the_context_says_the_apps_own_limit_and_the_window_it_
     assert (await read(7))["conversation_limit"] == 6000
     unknown = await read(8)
     assert (unknown["window"], unknown["window_default"], unknown["limit"]) == (DEFAULT_WINDOW, True, threshold_tokens(DEFAULT_WINDOW))
-    family = await read(9)
-    assert (family["window"], family["window_default"], family["limit"], family["conversation_limit"]) == (
+    antigravity = await read(9)
+    assert (antigravity["window"], antigravity["window_default"], antigravity["limit"], antigravity["conversation_limit"]) == (
         1_048_576, False, threshold_tokens(1_048_576), None)
     cli = await read(11)
     assert (cli["window"], cli["window_default"], cli["limit"]) == (DEFAULT_WINDOW, True, threshold_tokens(DEFAULT_WINDOW))

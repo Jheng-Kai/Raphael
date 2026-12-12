@@ -9,7 +9,8 @@ from raphael_core.agent.public_events import event_record
 from raphael_core.agent.speaker import RAPHAEL_NAMES
 from raphael_core.agent.team_admin import confirmation
 from raphael_core.computer.words import answers, step_line, target
-from raphael_core.failures import classify
+from raphael_core.agent.cli.loop import RESUMED_TOO_LONG
+from raphael_core.failures import Failure, classify, is_retry_notice, short_rate_wait
 from raphael_core.messaging.words import compose, plain_replies, words
 from raphael_core.ui_languages import LANGUAGES, fixed_language, normalize_language
 from raphael_core.ui_words import NEW_LANGUAGES, WORDS, ui_word
@@ -127,3 +128,18 @@ def test_the_stop_on_a_repeated_step_is_worded_in_every_language_for_the_owner_a
     for text in (owner, asker):
         assert "local time" in text and "{" not in text
         assert language == "en" or text != persona.phrase("en", "tool_loop" if text is owner else "tool_loop_asker", step="local time")
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_status_line_the_app_writes_ends_without_a_full_stop_in_every_language(language):
+    lines = [persona.phrase(language, "compacting"), short_rate_wait("Gemini", language, 30), RESUMED_TOO_LONG[language],
+             *(Failure(kind, kind).waiting("Gemini", language, 30) for kind in ("rate_limit", "overloaded", "timeout"))]
+    assert [line for line in lines if line.endswith((".", "。"))] == []
+
+
+def test_a_retry_notice_from_before_or_after_the_stops_went_stays_out_of_a_replayed_turn():
+    for language in ("zh-TW", "en", "ja", "ko"):
+        line = Failure("rate_limit", "rate_limit").waiting("Gemini", language, 30)
+        assert is_retry_notice(line) and is_retry_notice(line + ("。" if language in ("zh-TW", "ja") else "."))
+    assert is_retry_notice("Gemini 暫時限制了請求。工作沒有中斷，下午 9:10再試。")
+    assert not is_retry_notice("我先檢查系統的麥克風")

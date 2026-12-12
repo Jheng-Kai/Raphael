@@ -6,7 +6,7 @@ import { cardDisclosureHTML, cardFailure, cardHTML, cardPromptText } from "../ca
 import { patchThread, threadLineIdentity } from "../thread-diff";
 import { sameWire, ThreadRenderCache } from "../thread-render";
 import { mountTranscriptWindow, TranscriptWindow } from "../transcript-window";
-import { composioAction } from "../composio-result";
+import { composioAction, composioText } from "../composio-result";
 
 import { conversationChange, newestConversation, type ConversationInfo } from "../conversation-list";
 import { eventRead } from '../event-read';
@@ -33,7 +33,7 @@ import { plainReplies } from "../../shared/anime";
 import * as api from "../api";
 import { createContextReading } from "../context-reading";
 import { createLinkPreviews, type LinkPreview } from "../link-previews";
-import { messagePlainText, replyTextParts } from "../message-content";
+import { messageClipboardHTML, messagePlainText, pressedPart } from "../message-content";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "../reply-speech";
 import { mountRichContent, preserveRichScroll, richScrollFollows, followRichScroll, releaseRichScroll } from "../message-rich";
 import { mountConversationScroll, passWheelUnder } from "../conversation-scroll";
@@ -44,7 +44,7 @@ import { quoteHTML, selectionQuote } from "../message-quote";
 import { copyStoredPicture, mediaAttachment, mediaPicture, mediaVideo, pictureQuote } from "../picture-message";
 import { contextMenuTarget } from "../context-menu";
 import { ReplyPacing } from "../reply-pacing";
-import { avatarHTML, currentAvatar, onAvatarChange } from "../avatar";
+import { onAvatarChange } from "../avatar";
 import "../background-questions.css";
 import type { BackgroundQuestions } from "../background-questions";
 import { RAPHAEL_ID, faceHTML, memberPlaceholder, unreadFromIn } from "../members";
@@ -103,7 +103,7 @@ import {
 } from "../timeline";
 import type { PageArgument, AgentQuestion, AgentTurn, AppContext, CliBrainId, GroupDraft, MemberDraft, MessageQuote, OwnerQuestion, Page, TurnAttachment, WireAttachment } from "../types";
 import { closeAndPress } from "../dismissals";
-import { btn, closeMenu, copyButton, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
+import { btn, closeMenu, copyButton, copyRich, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
 import { askInChat } from "../chat-ask";
 import { createRoomPane, currentRoomId, openGroupChat, roomExists } from "../group-chats";
 import { bindActionMode, bindComposerPrediction, bindComposerRow, bindPageComposer, composerHTML, drawTaskSlot } from "../chat-composer";
@@ -114,7 +114,6 @@ import { mountComposerPlus } from "../composer-plus";
 import { bindComposerHistory } from "../composer-history";
 import { bindComposerLearning, learnComposerCorrections } from "../composer-learning";
 import type { DictationBaseline } from "../composer-learning";
-import { VoiceMode } from "../voice-mode";
 import { mountDesktopViewer } from "../desktop-viewer";
 import "../agent.css";
 import "../members.css";
@@ -127,7 +126,6 @@ const STOP_RECHECK_MS = 15_000;
 const T3_ARMS_AFTER_MS = 600;
 export const TYPED_MAX_CHARS = 100_000;
 const HEARING_MAX_MS = 120_000;
-const LISTEN_WAIT_MS = 1500;
 
 export function openQuestion(q: AgentQuestion): AgentQuestion {
   const always = typeof q.always === "string" && q.always !== "" ? q.always : undefined;
@@ -305,7 +303,7 @@ export function createAgent(app: AppContext, places?: {
     name: () => members.nameOf(members.current()),
     face: () => members.faceOf(members.current(), 22),
     closePanel: () => members.setDetails(false),
-    openPanel: () => members.computer(), panelVisible: () => members.detailsOpen() && members.details.dataset.detailsTab === 'computer',
+    openPanel: () => { if (!members.settings.isOpen()) members.computer(); }, panelVisible: () => members.detailsOpen() && members.details.dataset.detailsTab === 'computer',
     detailsOpen: () => members.detailsOpen(),
     changed: () => { if (visible && !scroller.hidden) drawThread(); },
     trySkill: text => sendFromPage(text),
@@ -567,7 +565,6 @@ export function createAgent(app: AppContext, places?: {
   mountComposerPlus(attachButton, {
     input, member: () => members.member(), update: (id, patch) => members.update(id, patch),
     pickFiles: () => { picker.value = ""; picker.click(); },
-    folder: { shown: () => composerFolder?.shown() ?? false, add: () => composerFolder?.add() },
     browseApps: () => app.go("settings", "connections"),
     manage: tab => { app.go("agent", `member-settings:${memberId()}`); members.settings.showNavView(tab); },
     skillsChanged: () => slashMenu.invalidate(),
@@ -751,7 +748,7 @@ export function createAgent(app: AppContext, places?: {
     const busy = pacing.active || regenerating.size > 0 || outgoing.some(belongs) || own().some(turn => turn.status === "running" || isLive(turn.task));
     const last = turns.reduce<AgentTurn | undefined>((tail, turn) => !tail || turn.id > tail.id ? turn : tail, undefined);
     const unfinishedTurnId = last?.unfinished_cause && !regenerating.has(last.id) && !outgoing.some(belongs) ? last.id : undefined;
-    const shared = { unfinishedTurnId, unfinishedError: unfinishedError && unfinishedError.id === unfinishedTurnId ? unfinishedError.text : undefined, regenerateTurnId: busy ? undefined : latest, revealing: (id: number) => pacing.waiting(id), waitingForOwner: desktop.waitingForOwner, memberName: members.nameOf, memberFace: (id: number, size = 18) => members.faceOf(id, size), mentions: members.mentionTargets(),
+    const shared = { unfinishedTurnId, unfinishedError: unfinishedError && unfinishedError.id === unfinishedTurnId ? unfinishedError.text : undefined, regenerateTurnId: busy ? undefined : latest, revealing: (id: number) => pacing.waiting(id), waitingForOwner: desktop.waitingForOwner, memberName: members.nameOf, memberFace: (id: number, size = 18) => members.faceOf(id, size), memberAccent: members.accentOf, mentions: members.mentionTargets(),
       skills: new Map(slashMenu.skills().filter(skill => skill.enabled).map(skill => [(skill.slash_name ?? skill.name).toLowerCase(), skill.id])),
       answerable: (cardId: string) => question?.id === cardId && !answering };
     if (inRaphael()) return { ...shared, face: moving => faceHTML(members.member(), 26, { moving }), liveFace: () => faceHTML(members.member(), 28, { moving: true }), activityLabel: members.member().activity_label };
@@ -772,15 +769,6 @@ export function createAgent(app: AppContext, places?: {
     questionOwner = selected?.owner ?? RAPHAEL_ID;
   }
 
-  const voice = new VoiceMode({
-    stage,
-    button: () => (voiceButton.isConnected && !composer.hidden && !voiceButton.hidden ? voiceButton : null),
-    composer: () => (composer.isConnected && !composer.hidden ? composer : null),
-    face: () => avatarHTML({ size: 132, loop: true }),
-    live: () => currentAvatar() === null,
-    onClick: () => void endVoice(),
-  });
-
   function drawFaces(): void {
     cardFloat.sync();
     drawComposerTask();
@@ -794,7 +782,6 @@ export function createAgent(app: AppContext, places?: {
       if (place.dataset.memberSwitch === undefined) place.dataset.memberSwitch = "";
       for (const [name, value] of Object.entries(tint)) if (place.style.getPropertyValue(name) !== value) place.style.setProperty(name, value);
     }
-    voice.redraw();
   }
 
   function waitingSetup(): string | null {
@@ -914,7 +901,6 @@ export function createAgent(app: AppContext, places?: {
     const inline = asking && waitingTurn ? thread.querySelector<HTMLElement>(`[data-question-turn="${waitingTurn.id}"]`) : null;
     const cardHome = inline ?? home;
     if (asking && hasDrafts(question)) {
-      if (voice.isUp) voice.drop();
       askCard.hidden = true;
       delete askCard.dataset.id;
       composer.hidden = false;
@@ -927,7 +913,6 @@ export function createAgent(app: AppContext, places?: {
       askCard.hidden = true;
       delete askCard.dataset.id;
       composer.hidden = false;
-      if (voice.isUp) voice.drop();
       return;
     }
     if (cardHome === home) {
@@ -943,7 +928,6 @@ export function createAgent(app: AppContext, places?: {
       delete askCard.dataset.id;
       return;
     }
-    if (voice.isUp) voice.drop();
     const q = question!;
     if (askCard.dataset.id !== q.id) askCard.querySelector<HTMLButtonElement>("[data-card-dismiss]")?.click();
     askCard.dataset.id = q.id;
@@ -1692,7 +1676,6 @@ export function createAgent(app: AppContext, places?: {
     drawFile();
   }
 
-  let listenTimer: ReturnType<typeof setTimeout> | undefined;
   let listening = false, listeningRun = 0;
   let voiceMember = RAPHAEL_ID;
   let voiceConversation: number | undefined;
@@ -1760,18 +1743,10 @@ export function createAgent(app: AppContext, places?: {
       rememberVoiceBoundary(pressedMember, conversation);
       voiceRequested = true;
     }
-    if (here && voiceMember === memberId()) voice.up();
-    if (starting) {
-      listening = false;
-      clearTimeout(listenTimer);
-      listenTimer = setTimeout(() => {
-        if (!listening) voice.down();
-      }, LISTEN_WAIT_MS);
-    }
+    if (starting) listening = false;
     if (!starting && app.device().dictation_mode !== "hold") handOverComposer(pressedMember);
     void sendVoice("down", pressedMember).catch((err) => {
       voiceRequested = false;
-      voice.down();
       toaster.info(describeError(err));
     });
   }
@@ -1955,7 +1930,6 @@ export function createAgent(app: AppContext, places?: {
     if (searching) closeSearch(false);
     thread.replaceChildren();
     reportSlot.replaceChildren();
-    if (voice.isUp) voice.drop();
     input.value = "";
     correctionLearning.clear();
     files = [];
@@ -2085,10 +2059,10 @@ export function createAgent(app: AppContext, places?: {
     const pending = outgoing.find(item => item.requestId === control.closest<HTMLElement>("[data-session]")?.dataset.session);
     if (!source && !pending) return;
     const picture = source?.picture;
-    const bubble = whole || !source?.markdown ? null : control.closest(".ans-line")?.querySelector(":scope > .ans");
-    const part = bubble ? replyTextParts(source!.text)[[...bubble.closest(".chat-message")!.querySelectorAll(".ans")].indexOf(bubble)] : undefined;
+    const part = whole || !source?.markdown ? undefined : pressedPart(control, composioText(source.text, composioAction(source.turn)));
     const words = part !== undefined ? messagePlainText(part, true) : source ? messagePlainText(source.text, source.markdown) : pending!.text;
-    try { await copyButton(control, picture ? () => copyStoredPicture(picture.id ?? "", picture.name) : words); }
+    const rich = part ?? (source?.markdown ? source.text : undefined);
+    try { await copyButton(control, picture ? () => copyStoredPicture(picture.id ?? "", picture.name) : rich === undefined ? words : () => copyRich(words, messageClipboardHTML(rich))); }
     catch (err) { toaster.info(describeError(err)); }
   }
 
@@ -2108,6 +2082,13 @@ export function createAgent(app: AppContext, places?: {
     const owner = !source || source.key === "question";
     const message = control.closest<HTMLElement>(".chat-message");
     const items: Parameters<typeof openActions>[1][number][] = [];
+    const pointed = contextMenuTarget(), inside = !!pointed && !!message?.contains(pointed), selection = getSelection();
+    const selected = message && selection && !selection.isCollapsed && selection.rangeCount && selection.getRangeAt(0).intersectsNode(message) ? selection.toString() : "";
+    const near = inside ? pointed! : control;
+    const piece = near.closest(".rich-block")?.querySelector<HTMLElement>(':scope > .rich-head [data-rich-act="copy-table"], :scope > .rich-head [data-rich-act="copy-source"]')
+      ?? near.closest(".ans-line")?.querySelector<HTMLElement>(':scope > .message-actions [data-act="copy-message"]') ?? null;
+    const pieces = message?.querySelectorAll('.ans-line > .message-actions [data-act="copy-message"], .rich-head [data-rich-act="copy-table"], .rich-head [data-rich-act="copy-source"]').length ?? 0;
+    const whole = message?.querySelector<HTMLElement>(':scope > .message-actions:not(.part-actions) [data-act="copy-message"]') ?? control;
     const pointedFile = contextMenuTarget()?.closest<HTMLElement>(".attachment-picture[data-attachment], .attachment-file[data-act=\"attachment-open\"][data-id]");
     const pointedId = pointedFile && message?.contains(pointedFile) ? (pointedFile.dataset.attachment ?? pointedFile.dataset.id ?? "") : "";
     const pointedPicture = !!pointedId && pointedFile!.classList.contains("attachment-picture");
@@ -2117,6 +2098,7 @@ export function createAgent(app: AppContext, places?: {
     if (pointedId && pointedFile!.dataset.original === "true") items.push({ id: "show-original", label: t("chat.showInExplorer"), icon: "folder" });
     if (source && !source.file) items.push({ id: "reply", label: t("chat.reply"), icon: "reply" });
     if (!source?.video && !source?.file) items.push({ id: "copy", label: t(source?.picture ? "chat.copyImage" : "chat.copy"), icon: "copy" });
+    if (!source?.picture && (selected || piece) && pieces > 1) items.push({ id: "copy-whole", label: t("chat.copyWhole"), icon: "copy" });
     if (source && !owner && control.dataset.regenerate === "true" && look().regenerateTurnId === source.turn.id && source.turn.route !== "greeting") items.push({ id: "regenerate", label: t("chat.regenerate"), icon: "refresh" });
     const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
     if (source && ownerAct && owner && editable(source.turn)) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
@@ -2134,7 +2116,9 @@ export function createAgent(app: AppContext, places?: {
       else if (pick === "reply") replyMessage(control);
       else if (pick === "edit") void editMessage(control);
       else if (pick === "cancel") void cancelMessage(control);
-      else void copyMessage(message?.querySelector<HTMLElement>(':scope > .message-actions:not(.part-actions) [data-act="copy-message"]') ?? control, true);
+      else if (pick === "copy" && selected) void copyButton(whole, selected);
+      else if (pick === "copy" && piece) piece.click();
+      else void copyMessage(whole, true);
     }, reactions && source ? { html: menuReactionsHTML(reactions), onPick: lead => {
       const react = (emoji: string): void => {
         const scope = { member_id: source.turn.member_id ?? 0, conversation_id: source.turn.conversation_id, turn_id: source.turn.id };
@@ -2392,10 +2376,9 @@ export function createAgent(app: AppContext, places?: {
 
   function drawComposerTask(): void {
     const task = composerTask();
-    if (!task) patchHTML(voiceButton, avatarHTML({ size: 32, avatar: null }));
+    if (!task) patchHTML(voiceButton, ico("mic"));
     voiceButton.setAttribute("aria-label", t("agent.voice"));
     voiceButton.disabled = !task && conversationId() === undefined;
-    if (task) { if (!listening || voiceMember !== memberId()) voice.drop(); voiceButton.classList.remove("vm-away"); }
     drawTaskSlot(composer, task ? question ? "waiting" : task.state : "idle", task !== null && stoppingComposerTasks.has(task.key));
     watchStop();
   }
@@ -2745,8 +2728,7 @@ export function createAgent(app: AppContext, places?: {
         break;
       }
       case "attachment-image": {
-        const src = attachmentMedia.source(act);
-        if (src) openLightbox(act, src);
+        attachmentMedia.show(act, src => openLightbox(act, src));
         break;
       }
       case "attachment-open":
@@ -2869,7 +2851,7 @@ export function createAgent(app: AppContext, places?: {
   cancelGesture().register(() => bubbleEditTarget(true));
   input.addEventListener("input", () => { fit(); clearTimeout(draftTimer); draftTimer = setTimeout(() => { if (el.isConnected) saveComposerDraft(); }, 300); });
   members.bindMentions(input);
-  bindComposerHistory(input, () => api.agentSent());
+  bindComposerHistory(input, () => api.agentSent({ member_id: memberId() }));
   picker.addEventListener("change", () => {
     const chosen = Array.from(picker.files ?? []);
     if (chosen.length > 0) void attachAll(chosen);
@@ -3032,8 +3014,6 @@ export function createAgent(app: AppContext, places?: {
       drawDock();
       redrawCards();
       members.changed();
-    } else if (event.type === "VoiceLevel") {
-      voice.level(event.value);
     } else if (event.type === "Dictation" && event.agent) {
       if (event.phase === "listening" || event.phase === "processing") prediction.clear();
       if (event.phase === "listening") {
@@ -3042,7 +3022,6 @@ export function createAgent(app: AppContext, places?: {
         voiceMember = member;
         if(!listening)listeningRun++;
         listening = true;
-        clearTimeout(listenTimer);
         if (visible && !question && voiceMember === memberId()) drawComposerTask();
       } else {
         if (event.phase === "processing") {
@@ -3052,7 +3031,6 @@ export function createAgent(app: AppContext, places?: {
         }
         listening = false;
         voiceRequested = false;
-        voice.down();
         if (event.phase === "cancelled" || event.phase === "failed") takeBackVoiceDraft();
         drawComposerTask();
         if (event.phase === "processing") {
@@ -3231,13 +3209,11 @@ export function createAgent(app: AppContext, places?: {
       dropResize?.disconnect();
       members.hide();
       input.dispatchEvent(new Event("blur"));
-      clearTimeout(listenTimer);
       clearTimeout(holdTimer);
       scroller.classList.remove("is-opening");
       loads++;
       loadingEarlier = false;
       stopTicker();
-      voice.drop();
       if (refreshTimer !== null) clearTimeout(refreshTimer);
       refreshTimer = null;
       clearTimeout(stopRecheck);

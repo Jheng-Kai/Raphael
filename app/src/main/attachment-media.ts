@@ -17,6 +17,13 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
     if (image.complete && image.naturalWidth) keep();
     else image.addEventListener("load", keep);
   };
+  const source = (button: HTMLElement): string | undefined => {
+    const id = button.dataset.attachment;
+    if (id) return knownMediaUrl(id);
+    const src = button.querySelector("img")?.getAttribute("src");
+    if (src && button.classList.contains("cmp-pic")) return src;
+    return src && /^data:image\/(png|jpeg|webp|gif|avif|bmp);base64,/.test(src) ? src : undefined;
+  };
   const decoded = (id: string, url: string): Promise<void> => {
     const image = new Image();
     image.src = url;
@@ -56,12 +63,11 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
         else load(node);
       }
     },
-    source(button: HTMLElement): string | undefined {
-      const id = button.dataset.attachment;
-      if (id) return knownMediaUrl(id);
-      const src = button.querySelector("img")?.getAttribute("src");
-      if (src && button.classList.contains("cmp-pic")) return src;
-      return src && /^data:image\/(png|jpeg|webp|gif|avif|bmp);base64,/.test(src) ? src : undefined;
+    source,
+    show(button: HTMLElement, open: (src: string) => void): void {
+      const src = source(button), id = button.dataset.attachment;
+      if (src) open(src);
+      else if (id && STORED_ID.test(id)) void mediaUrl(id, read).then(url => { if (button.isConnected) open(url); }, () => {});
     },
     reset(): void {
       epoch++;

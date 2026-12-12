@@ -59,9 +59,12 @@ review, saving or publishing; private credential findings block export and publi
 grants consent, or saves the value. Successful cards resume the original request in its own thread
 once, preserving receipts so completed actions are not repeated. A failed card returns a classified
 reason to the same member, who diagnoses it and explains the owner-only step without making a new card.
-General holds account, appearance, interface language, time zone and project folders.
-Dictation holds transcription, microphone, hotkeys and retention; Tools holds work capabilities; Safety holds
-permissions; Models holds providers, subscriptions, choices and usage; About holds version information.
+Settings has these tabs, in this order: General (account, appearance, interface language, time zone, project folders,
+the next-message switch and the background switch for memory work); Models (providers, subscriptions and model choices);
+Usage (spending and usage); Tools (work capabilities and their services); Team skills (skills shared with the members);
+Dictation & shortcuts (transcription, microphone, hotkeys and retention); Safety (saved keys and permission rules);
+About (version and updates). No page shows or edits a memory: the owner changes one by telling a member, who edits it
+with memory_update.
 Connected apps have their own entry. Telegram, Slack and Discord belong to each member's panel; setup,
 pairing, approval and rejection happen through cards in that member's conversation, not a settings page. self_check names the log path supplied by this native app.
 self_check reads existing state only: it does not sign in, refresh credentials, probe a provider,

@@ -21,7 +21,7 @@ import { askGroupName, confirmDelete, openDialog } from "./member-dialogs";
 import { openActions } from "./member-column";
 import { lightHTML, lightOf } from "./sidebar-light";
 import { createChatComposer } from "./chat-composer";
-import { messagePlainText, ownerMessageHTML, replyContentHTML } from "./message-content";
+import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, replyContentHTML } from "./message-content";
 import { followRichScroll, mountRichContent, preserveRichScroll, richScrollFollows, releaseRichScroll } from "./message-rich";
 import { mountConversationScroll, passWheelUnder } from "./conversation-scroll";
 import { messageExpandHTML, measureMessagePreviews, messagePreviewMeasure } from "./message-preview";
@@ -32,7 +32,7 @@ import { mountStageDrop } from "./attachments";
 import { openMediaLightbox } from "./media-lightbox";
 import { keepReadingPlace } from "./reading-place";
 import { createBackgroundQuestions } from "./background-questions";
-import { conversationCardsHTML, filesHTML, latestProgress, livePresenceHTML, messageActionsHTML, pictureActionsHTML, readAloudActionHTML, updateLiveTimes, waitsAtCard } from "./timeline";
+import { conversationCardsHTML, copyActionHTML, filesHTML, latestProgress, livePresenceHTML, messageActionsHTML, partActionsHTML, pictureActionsHTML, readAloudActionHTML, updateLiveTimes, waitsAtCard } from "./timeline";
 import { onReplySpeechChanged, playReplySpeech, replySpeechEnabled, stopReplySpeech } from "./reply-speech";
 import { copyPicture, pictureIdAt } from "./picture-message";
 import { mountConversationCardActions } from "./conversation-card-actions";
@@ -50,7 +50,7 @@ import { openPeerChat, type PeerChatView } from "./peer-chat";
 import type { WireAttachment, HandoffView } from "./types";
 import { roomArrival, roomOrder } from "./room-order";
 import type { AppContext, MembersList, Room, RoomMessage, RoomExchange, MainEvent } from "./types";
-import { btn, closeMenu, copyButton, esc, ico, iconButton, openMenu, openPopover, patchHTML, sel, toaster } from "./ui";
+import { btn, closeMenu, copyButton, copyRich, esc, ico, iconButton, openMenu, openPopover, patchHTML, sel, toaster } from "./ui";
 import "./automations.css";
 import { raphaelName } from "./raphael";
 
@@ -360,7 +360,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     scroll.scrollTop=top+scroll.scrollHeight-height;
   }});
   const sendingRooms=new Set<number>(),pendingStops=new Set<number>();
-  const composer=createChatComposer({stopTask:stopRoom,placeholder:()=>questionWaits([], pendingQuestions && pendingQuestions.room===roomId ? pendingQuestions.questions : []) ? t("ownerQuestion.type") : t("rooms.message"),answerPage:(id,text)=>!replyTo && answerOwnerPage(thread,id,text,()=>{void refresh();}),transcriptTarget(){const id=roomId;return text=>{if(roomId===id){composer.input.value+=(composer.input.value?" ":"")+text;composer.seedDictation(text);}else if(id){const draft=drafts.get(id)??{text:"",files:[]};draft.text+=(draft.text?" ":"")+text;drafts.set(id,draft);writeDraftWords(`room:${id}`,{text:draft.text,quote:draft.quote,pageId:draft.pageId});}};},async send(text,files){
+  const composer=createChatComposer({history:()=>roomId===undefined?Promise.resolve([]):api.agentSent({room_id:roomId}),stopTask:stopRoom,placeholder:()=>questionWaits([], pendingQuestions && pendingQuestions.room===roomId ? pendingQuestions.questions : []) ? t("ownerQuestion.type") : t("rooms.message"),answerPage:(id,text)=>!replyTo && answerOwnerPage(thread,id,text,()=>{void refresh();}),transcriptTarget(){const id=roomId;return text=>{if(roomId===id){composer.input.value+=(composer.input.value?" ":"")+text;composer.seedDictation(text);}else if(id){const draft=drafts.get(id)??{text:"",files:[]};draft.text+=(draft.text?" ":"")+text;drafts.set(id,draft);writeDraftWords(`room:${id}`,{text:draft.text,quote:draft.quote,pageId:draft.pageId});}};},async send(text,files){
     if (!roomId) return;
     void pagesHost.sent();
     const id = roomId, sentQuote = replyTo?.id, key = JSON.stringify([id,text,files,sentQuote]);
@@ -456,8 +456,8 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
         `<span class="quote-author">${esc(author)}</span>${words ? `<span class="quote-text">${esc(words)}</span>` : ""}</button>`;
     };
     const quoted = (html: string, quote: string): string => {
-      const opening = '<div class="ans"><div class="message-text">';
-      return !quote ? html : html.startsWith(opening) ? `<div class="ans">${quote}<div class="message-text">${html.slice(opening.length)}` : quote + html;
+      const lead = html.startsWith('<div class="ans-line">') ? '<div class="ans-line">' : "", opening = `${lead}<div class="ans"><div class="message-text">`;
+      return !quote ? html : html.startsWith(opening) ? `${lead}<div class="ans">${quote}<div class="message-text">${html.slice(opening.length)}` : quote + html;
     };
     const presentation = JSON.stringify([getLocale(), list.members.map(member => [member.id, member.name, member.avatar])]);
     const entryKey = (entry: typeof entries[number]): string => "message" in entry ? `message:${entry.message.id}` : "task" in entry ? `task:${entry.task.task_id ?? entry.task.work_turn_id}` : `intent:${entry.intent.id}`;
@@ -484,7 +484,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
         return `<li class="tn room-intent-blocked" role="status">${eventLineHTML(t("rooms.intentBlocked",{p0:NAME,p1:t(BLOCKED[intent.reason as keyof typeof BLOCKED]??"rooms.blockedWorker")}),faceOf(intent.recipient_id,name),name)}</li>`;
       }
       if("task" in entry){
-        return `<li class="tn handoff-row">${roomHandoffHTML(tasks, (id, fallback) => { const member = person(id) ?? { id, name: id === 0 ? raphaelName() : fallback }; return { name: member.name || fallback, face: faceHTML(member, 20) }; })}</li>`;
+        return `<li class="tn handoff-row">${roomHandoffHTML(tasks, (id, fallback) => { const member = person(id) ?? { id, name: id === 0 ? raphaelName() : fallback }; return { name: member.name || fallback, face: faceHTML(member, 20), accent: nameAccent(member) }; })}</li>`;
       }
       const m=entry.message;
       if (m.kind === "report" && m.report) return `<li class="tn" data-room-message="${m.id}">${roomReportHTML(m)}</li>`;
@@ -496,9 +496,10 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       const source=m.reply_reference;
       const reply=replyQuoteHTML(source);
       const actions= messageActionsHTML(m.created, false, undefined, false).replace('</div>',reactionControlHTML() + iconButton("chat", t("rooms.thread"), ` data-room-act="thread" data-message="${m.id}"`).replace(" title=", " data-tooltip=") + (!owner?iconButton("reply",t("rooms.reply"),` data-room-act="reply" data-message="${m.id}"`).replace(" title="," data-tooltip="):"")+"</div>");
+      const drawn=!owner&&parts.some(part=>part.trim()),copies=drawn?partActionsHTML():"",rowActions=drawn?actions.replace(copyActionHTML(),""):actions;
       const metadata = (m.reply_count ? `<button type="button" class="btn sm room-thread-chip" data-room-act="thread" data-message="${m.id}">${esc(t("rooms.threadCount", { p0: m.reply_count }))}</button>` : "");
       const preview = ` data-expandable="true"`, expanded = expandedMessages.has(m.id) ? " is-expanded" : "";
-      return `<li class="tn au-room-message${m.kind==="wrapup"?" au-room-wrapup":""}" data-room-message="${m.id}">${owner?`<div class="me">${ownerFaceHTML()}<div class="chat-message owner-message${expanded}"${preview}>${withReactions(`${words?"":reply}${filesHTML(m.attachments)}${words?`<div class="bubble">${reply}<div class="message-text">${ownerMessageHTML(words, "", addressable)}</div>${messageExpandHTML(words, expandedMessages.has(m.id))}</div>`:""}`, m.reactions)}${actions}${metadata}</div></div>`:`<div class="ra"><span class="ra-face"${member?` data-tooltip="${esc(member.name)}"`:""}>${member?faceHTML(member,30):""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${(parts.some(part=>part.trim())?parts:[words]).map((part,index)=>`<div class="chat-message" data-room-part="${index}"${m.status!=="running"&&m.member_id!==null?` data-path-member="${m.member_id}"`:""}>${index===0?withReactions(quoted(replyContentHTML(part,"",m.status==="running"),reply),m.reactions):replyContentHTML(part,"",m.status==="running")}${index===parts.length-1?(m.status!=="running"&&parts.some(part=>part.trim())?actions.replace("</div>",readAloudActionHTML()+"</div>"):actions)+metadata:""}</div>`).join("")}${m.turn ? conversationCardsHTML(m.turn, m.member_id ? member?.name : t("agent.title"), pictureActionsHTML(actions)) : ""}</div></div>`}</li>`;
+      return `<li class="tn au-room-message${m.kind==="wrapup"?" au-room-wrapup":""}" data-room-message="${m.id}">${owner?`<div class="me">${ownerFaceHTML()}<div class="chat-message owner-message${expanded}"${preview}>${withReactions(`${words?"":reply}${filesHTML(m.attachments)}${words?`<div class="bubble">${reply}<div class="message-text">${ownerMessageHTML(words, "", addressable)}</div>${messageExpandHTML(words, expandedMessages.has(m.id))}</div>`:""}`, m.reactions)}${actions}${metadata}</div></div>`:`<div class="ra"><span class="ra-face"${member?` data-tooltip="${esc(member.name)}"`:""}>${member?faceHTML(member,30):""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${(drawn?parts:[words]).map((part,index)=>`<div class="chat-message" data-room-part="${index}"${m.status!=="running"&&m.member_id!==null?` data-path-member="${m.member_id}"`:""}>${index===0?withReactions(quoted(replyContentHTML(part,"",m.status==="running",undefined,undefined,copies,copies),reply),m.reactions):replyContentHTML(part,"",m.status==="running",undefined,undefined,copies,copies)}${index===parts.length-1?(m.status!=="running"&&drawn?rowActions.replace("</div>",readAloudActionHTML()+"</div>"):rowActions)+metadata:""}</div>`).join("")}${m.turn ? conversationCardsHTML(m.turn, m.member_id ? member?.name : t("agent.title"), pictureActionsHTML(actions)) : ""}</div></div>`}</li>`;
     }), })).filter(line => line.html) : [{ key: "empty", html: `<li class="au-empty">${esc(t("rooms.empty"))}</li>`, turnId: undefined }];
     renderedMessages.retain(new Set(grouped.map(({entry}) => entryKey(entry))));
     const changed = patchThread(thread, wanted, drawn, {
@@ -591,7 +592,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       if (roomWindow.focus(`message:${id}`)) { draw(); thread.querySelector<HTMLElement>(`[data-room-message="${id}"]`)?.scrollIntoView({block:"center"}); }
     })();
     else if(act==="cancel-reply"){replyTo=undefined;draw();composer.input.focus();}
-    else if(act==="copy-message"){const m=messages.find(m=>m.id===Number(target.closest<HTMLElement>('[data-room-message]')?.dataset.roomMessage));if(m)void copyButton(target, messagePlainText(m.member_id===null?m.text:plainReplies(replyMessages(m.text)).join("\n\n"),m.member_id!==null)).catch(error=>toaster.info(describeError(error)));}
+    else if(act==="copy-message"){const m=messages.find(m=>m.id===Number(target.closest<HTMLElement>('[data-room-message]')?.dataset.roomMessage));if(m){const parts=m.member_id===null?[]:plainReplies(replyMessages(m.text)).map(text=>composioText(text,composioAction(m.turn))),part=parts[Number(target.closest<HTMLElement>('[data-room-part]')?.dataset.roomPart)],said=m.member_id===null?m.text:(part===undefined?undefined:pressedPart(target,part))??parts.join("\n\n"),words=messagePlainText(said,m.member_id!==null);void copyButton(target, m.member_id===null?words:()=>copyRich(words,messageClipboardHTML(said))).catch(error=>toaster.info(describeError(error)));}}
     else if (act === "read-aloud") {
       const message = messages.find(item => item.id === Number(target.closest<HTMLElement>("[data-room-message]")?.dataset.roomMessage));
       if (message) {
@@ -601,7 +602,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     }
     else if(act==="copy-picture"){const id=pictureIdAt(target);if(id)void copyButton(target, () => copyPicture(() => api.core<{mime:string;data:string}>("attachments.get", {id}))).catch(error=>toaster.info(describeError(error)));}
     else if(act==="copy-code")void copyButton(target, target.closest('.message-code')?.querySelector('code')?.textContent??"").catch(error=>toaster.info(describeError(error)));
-    else if(act==="attachment-image"){const src=attachmentMedia.source(target);if(src)openMediaLightbox(target,src);}
+    else if(act==="attachment-image")attachmentMedia.show(target,src=>openMediaLightbox(target,src));
     else if(act==="attachment-open")void api.openAttachment(target.dataset.id??"").catch(()=>toaster.info(t("agent.fileUnavailable")));
     else if(act==="artifact-open")void api.openTeamFile(`task-artifact:${target.dataset.task}:${target.dataset.evidence}`).catch(()=>toaster.info(t("agent.fileUnavailable")));
     else if(act==="team-file-open")void api.openTeamFile(target.dataset.path??"").catch(()=>toaster.info(t("agent.fileUnavailable")));

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .. import __version__
-from ..failures import redact_literals
+from ..failures import redact_literals, redact_text_fields
 from .config import ServerConfig, ToolRecord, tool_record
 from ..worker.fit import fit
 from .vault import SecretVault, secret_name, server_secret_name
@@ -510,10 +510,17 @@ class McpConnector:
             from ..services.attachment_store import result_store
             context_limit = (server.result_size_limit
                              if not app_call and not getattr(result, "is_error", False) and result_store() else None)
-            text, truncated = render_result(result, None if context_limit is not None else server.result_size_limit)
-            if context_limit is not None:
-                text = redact_literals(text, (*secrets.env.values(), *secrets.headers.values()))
+            text, _ = render_result(result, None)
             payload = result_payload(result)
+            credentials = (*secrets.env.values(), *secrets.headers.values())
+            if credentials:
+                def scrub(text):
+                    return redact_literals(text, credentials)
+                text = scrub(text)
+                payload = redact_text_fields(payload, scrub)
+                page = redact_text_fields(page, scrub)
+            limit = None if context_limit is not None else server.result_size_limit
+            text, truncated = (text, False) if limit is None else fit(text, limit)
         except Exception as exc:
             failure = _failure("tool result", exc)
             failure.dispatched = True

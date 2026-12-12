@@ -34,7 +34,7 @@ it.each(["light", "dark"])("checks the sidebar release row's colour and alignmen
       const check = () => checkRendered(name);
       expect.soft(check()).toEqual({ check: name });
       button.style.borderColor = "var(--line)";
-      expect.soft(check).toThrow("the update pill has a 1px Raphael-blue border");
+      expect.soft(check).toThrow("the update pill has a Raphael-blue hairline border");
       button.style.removeProperty("border-color");
       words.style.color = "var(--raphael-icon)";
       expect.soft(check).toThrow("the update action uses the normal text colour");
@@ -49,7 +49,7 @@ it.each(["light", "dark"])("checks the sidebar release row's colour and alignmen
     expect.soft(waiting).not.toThrow();
     expect.soft(ready).toThrow("the ready update row is visible");
     button.style.borderColor = "var(--raphael-icon)";
-    expect.soft(waiting).toThrow("the waiting or error row has the ordinary 1px border");
+    expect.soft(waiting).toThrow("the waiting or error row has the ordinary hairline border");
     button.style.removeProperty("border-color");
 
     words.removeAttribute("data-update-waiting");
@@ -57,7 +57,7 @@ it.each(["light", "dark"])("checks the sidebar release row's colour and alignmen
     const error = () => checkRendered("sidebar-update:error");
     expect.soft(error).not.toThrow();
     button.style.borderColor = "var(--raphael-icon)";
-    expect.soft(error).toThrow("the waiting or error row has the ordinary 1px border");
+    expect.soft(error).toThrow("the waiting or error row has the ordinary hairline border");
     button.removeAttribute("data-update-error");
     words.textContent = "Restart to update";
     button.removeAttribute("title");

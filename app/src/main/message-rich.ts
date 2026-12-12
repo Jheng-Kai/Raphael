@@ -1,9 +1,9 @@
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
-import { messageUrl, tablePlainText, toggleStates } from "./message-content";
+import { messageClipboardHTML, messageUrl, tablePlainText, toggleStates } from "./message-content";
 import { mountMessagePaths } from "./message-paths";
-import { copyButton, esc, iconButton, toaster } from "./ui";
+import { copyButton, copyRich, esc, iconButton, toaster } from "./ui";
 import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
 import { mountShimmers } from './shimmer';
@@ -50,6 +50,15 @@ function holdAt(root: HTMLElement, state: ReadingAnchor, node: HTMLElement): voi
   state.turnId = owner?.dataset.id; state.roomId = owner?.dataset.roomMessage;
   state.content = state.node.dataset.source ?? state.node.textContent;
 }
+function askedAbove(reply: HTMLElement, reach: number): HTMLElement | undefined {
+  const top = reply.getBoundingClientRect().top;
+  for (let turn = reply.closest<HTMLElement>(".tn"); turn; turn = turn.previousElementSibling as HTMLElement | null) {
+    const asked = turn.querySelector<HTMLElement>(":scope > .me");
+    if (asked) return top - asked.getBoundingClientRect().top <= reach ? asked : undefined;
+    if (top - turn.getBoundingClientRect().top > reach) return undefined;
+  }
+  return undefined;
+}
 function toLatest(root: HTMLElement, state: ReadingAnchor): void {
   const reply = state.reply;
   const node = reply && [...root.querySelectorAll<HTMLElement>(REPLY)].find(item => {
@@ -58,7 +67,8 @@ function toLatest(root: HTMLElement, state: ReadingAnchor): void {
   });
   if (!node) { state.reply = undefined; root.scrollTop = 1e9; return; }
   const lead = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
-  const line = root.scrollTop + node.getBoundingClientRect().top - root.getBoundingClientRect().top - lead;
+  const start = askedAbove(node, root.clientHeight / 2) ?? node;
+  const line = root.scrollTop + start.getBoundingClientRect().top - root.getBoundingClientRect().top - lead;
   if (line >= root.scrollHeight - root.clientHeight) { root.scrollTop = 1e9; return; }
   root.scrollTop = line;
   holdAt(root, state, node);
@@ -239,6 +249,10 @@ export function mountRichContent(root: HTMLElement): void {
     toggleStates.set(toggle.dataset.source, toggle.open);
   }, true);
   const checkPaths = mountMessagePaths(root);
+  const redrawn = (change: () => void, now = false): void => {
+    preserveRichScroll(root, change, now);
+    root.dispatchEvent(new CustomEvent("conversation-measure", { bubbles: true }));
+  };
   const states = new WeakMap<HTMLElement, string>();
   const themes = new WeakMap<HTMLElement, number>();
   let themeVersion = 0;
@@ -278,7 +292,7 @@ export function mountRichContent(root: HTMLElement): void {
             }
             if (!block.isConnected || states.get(block) !== key) return;
             const svg = diagrams.get(key), view = block.querySelector<HTMLElement>(".diagram-view")!;
-            preserveRichScroll(root, () => {
+            redrawn(() => {
               if (svg) {
                 view.innerHTML = uniqueSVG(svg); view.hidden = false;
                 block.querySelector("pre")!.hidden = block.querySelector('[data-rich-act="view-source"]')?.getAttribute("aria-expanded") === "true" ? false : true;
@@ -296,7 +310,7 @@ export function mountRichContent(root: HTMLElement): void {
           states.set(block, source);
           void import("./message-highlight").then(({ highlight }) => {
             const html = highlight(source, language);
-            if (block.isConnected && html) preserveRichScroll(root, () => { block.querySelector("code")!.innerHTML = html; }, true);
+            if (block.isConnected && html) redrawn(() => { block.querySelector("code")!.innerHTML = html; }, true);
             block.dataset.highlighted = "true";
           }).catch(() => { });
         }
@@ -311,10 +325,10 @@ export function mountRichContent(root: HTMLElement): void {
     const body = card.querySelector<HTMLElement>(".rich-image-body")!;
     const button = document.createElement("button"); button.type = "button"; button.className = "rich-image-open"; button.dataset.richAct = "expand-image";
     button.setAttribute("aria-label", t("chat.expandBlock")); button.append(image);
-    const settle = (): void => { if (card.isConnected) preserveRichScroll(root, () => { image.style.height = ""; }, true); };
+    const settle = (): void => { if (card.isConnected) redrawn(() => { image.style.height = ""; }, true); };
     image.style.height = "220px"; image.onload = settle;
-    image.onerror = () => { images.delete(card.dataset.imageUrl ?? ""); if (card.isConnected) preserveRichScroll(root, () => { body.textContent = t("chat.imageFailed"); }, true); };
-    preserveRichScroll(root, () => body.replaceChildren(button));
+    image.onerror = () => { images.delete(card.dataset.imageUrl ?? ""); if (card.isConnected) redrawn(() => { body.textContent = t("chat.imageFailed"); }, true); };
+    redrawn(() => body.replaceChildren(button));
     if (image.complete && image.naturalWidth) settle();
   }
   let pressed: { x: number; y: number } | null = null;
@@ -343,13 +357,13 @@ export function mountRichContent(root: HTMLElement): void {
         break;
       }
       case "copy-source": void copyButton(target, source).catch(error => toaster.info(describeError(error))); break;
-      case "copy-table": void copyButton(target, tablePlainText(source)).catch(error => toaster.info(describeError(error))); break;
+      case "copy-table": void copyButton(target, () => copyRich(tablePlainText(source), messageClipboardHTML(source))).catch(error => toaster.info(describeError(error))); break;
       case "view-source": {
         const show = target.getAttribute("aria-expanded") !== "true";
         if (sourceViews.size >= 64) sourceViews.delete(sourceViews.keys().next().value!);
         sourceViews.set(source, show);
         target.setAttribute("aria-expanded", String(show));
-        if (block.dataset.diagramState === "rendered") preserveRichScroll(root, () => { block.querySelector("pre")!.hidden = !show; }, true);
+        if (block.dataset.diagramState === "rendered") redrawn(() => { block.querySelector("pre")!.hidden = !show; }, true);
         break;
       }
       case "load-image": {

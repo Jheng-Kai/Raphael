@@ -26,7 +26,6 @@ import { createRules } from "../safety-rules";
 import { createVault } from "../vault";
 import { createSkillLibrary } from "../skill-library";
 import { createConnections } from "../connections";
-import { UPDATE_STATUS_MS } from "../updates";
 import { askInChat, askPending } from "../chat-ask";
 import { RAPHAEL_ID } from "../members";
 import { DICTATION_MODES, isDictationMode } from "../dictation";
@@ -64,7 +63,6 @@ import {
   openMenuOnArrow,
   openPopover,
   placeMenu,
-  replay,
   selText,
   setMeter,
   swapHTML,
@@ -173,41 +171,6 @@ export function createSettings(app: AppContext): SettingsPage {
   let usageAgain = false;
 
   let brain: BrainSettings | null = null;
-  let update: api.UpdateView | null = null;
-  let checkingUpdate = false;
-  let updateTimer: ReturnType<typeof setTimeout> | undefined;
-  const aboutVisible = (): boolean => visible && pane === "about";
-  function watchWaitingUpdate(): void {
-    clearTimeout(updateTimer);
-    if (!aboutVisible() || update?.state !== "waiting") return;
-    const waiting = update;
-    updateTimer = setTimeout(async () => {
-      if (!aboutVisible() || update !== waiting || checkingUpdate) return;
-      try {
-        const status = await api.updateControl("status");
-        if (!aboutVisible() || update !== waiting || checkingUpdate) return;
-        if (status.state !== "waiting") {
-          update = status;
-          render();
-        }
-      } catch { }
-      watchWaitingUpdate();
-    }, UPDATE_STATUS_MS);
-  }
-  async function checkUpdate(action: "check" | "install" | "cancel" = "check"): Promise<void> {
-    if (checkingUpdate) return;
-    clearTimeout(updateTimer);
-    checkingUpdate = true;
-    if (action !== "cancel") update = {state: action === "check" ? "checking" : "downloading", version: update?.version ?? "", notes: update?.notes ?? "", error: ""};
-    if (visible) render();
-    try { update = await api.updateControl(action); }
-    catch { update = {state:"error", version:"", notes:"", error:"feed"}; }
-    finally {
-      checkingUpdate = false;
-      if (visible) render();
-      watchWaitingUpdate();
-    }
-  }
   const ownerControls = createOwnerControls(settings => { brain = settings; if (visible) render(); });
   let hasKey = false;
   let openrouter: Status["openrouter"] | null = null;
@@ -274,7 +237,6 @@ export function createSettings(app: AppContext): SettingsPage {
   });
 
   const view = (): SettingsView => ({
-    update,
     pane, usageTab, analysis: analysis.view(), device: app.device(), brain, hasKey, openrouter, spend, catalog: typeof catalog === "object" ? catalog : knownCatalog() ?? catalog, devices, altgr, microphone, accessibility, keychainRefused, version,
     languageGroups, now: Date.now(),
     connections: connections.view(), rules: rules.view(), vault: vault.view(), skillLibrary: skillLibrary.view(), services: services.view(), providers: providers.view(), cliBrains: cliBrains.view(), localModels, localDownload,
@@ -481,7 +443,6 @@ export function createSettings(app: AppContext): SettingsPage {
     if (tab) usageTab = tab;
     else if (canonicalPane(next) === "usage" && canonicalPane(next) !== pane) usageTab = "overview";
     pane = canonicalPane(next);
-    if (pane === "about") void checkUpdate();
     if (pane === "connections") void connections.load();
     else connections.reset();
     if (pane === "safety") { void rules.load(); void vault.load(); }
@@ -498,7 +459,6 @@ export function createSettings(app: AppContext): SettingsPage {
     render();
     body.scrollTop = 0;
     paintNav();
-    replay(body, "pane-in");
   }
 
   function switchUsageTab(next: UsageTab): void {
@@ -916,10 +876,6 @@ export function createSettings(app: AppContext): SettingsPage {
       void changeDevice({ detailed_analysis: !app.device().detailed_analysis });
       return;
     }
-    if (target.closest('.tg[data-k="auto-update"]')) {
-      void changeDevice({ auto_update: !app.device().auto_update }).then(() => { if (app.device().auto_update) void checkUpdate(); });
-      return;
-    }
     const usageView = target.closest<HTMLElement>("[data-usage-tab]");
     if (usageView) { switchUsageTab(usageView.dataset.usageTab === "analysis" ? "analysis" : "overview"); return; }
     const paneButton = target.closest<HTMLElement>("[data-pane]");
@@ -967,12 +923,6 @@ export function createSettings(app: AppContext): SettingsPage {
         if (gear && !gear.disabled) cap.toggle(gear);
         break;
       }
-      case "update-check": void checkUpdate(); break;
-      case "update-install": void checkUpdate("install"); break;
-      case "update-cancel": void checkUpdate("cancel"); break;
-      case "update-releases":
-        void api.openExternalUrl("https://github.com/Jheng-Kai/Raphael/releases").catch(error => toaster.info(describeError(error)));
-        break;
       case 'copy-code':
         void copyButton(target.closest<HTMLElement>('[data-act="copy-code"]')!, target.closest('.message-code')?.querySelector('code')?.textContent ?? '').catch(error => toaster.info(describeError(error)));
         break;
@@ -1195,7 +1145,6 @@ export function createSettings(app: AppContext): SettingsPage {
       skillLibrary.reset();
       services.reset();
       providers.reset();
-      if (pane === "about") void checkUpdate();
       if (pane === "connections") void connections.load();
       if (pane === "safety") { void rules.load(); void vault.load(); }
       if (pane === "skills") void skillLibrary.load(skillId);
@@ -1267,7 +1216,6 @@ export function createSettings(app: AppContext): SettingsPage {
     },
     hide() {
       visible = false;
-      clearTimeout(updateTimer);
      stopOutside();
       for (const picker of pickers.values()) picker.close();
       cliBrains.stop();

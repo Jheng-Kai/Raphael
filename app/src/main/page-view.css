@@ -1,13 +1,12 @@
 .ra-stage.is-page { --pgv-under: calc(var(--pgv-dock, 0px) + var(--sp-1) + var(--pgv-say, 0px) + var(--sp-2)); display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
-.ra-stage.is-page > :not(.ra-scroll, .pgv, .ra-dock, .ra-flyer) { display: none; }
-.ra-stage.is-page > .ra-flyer { pointer-events: none; cursor: default; }
+.ra-stage.is-page > :not(.ra-scroll, .pgv, .ra-dock) { display: none; }
 .ra-stage.is-page > .ra-scroll { grid-area: 1 / 1; visibility: hidden; }
 .ra-stage.is-page > .ra-scroll .live-presence { display: none; }
 .ra-stage.is-page > .pgv { grid-area: 1 / 1 / 3 / 2; }
 .mb-chat:not(.au-room-pane) > .ra-stage.is-page { margin-inline: calc(-1 * var(--row-edge)); }
 .mb-chat:not(.au-room-pane) > .ra-stage.is-page > :is(.ra-dock, .ra-scroll) { padding-inline: calc(var(--row-edge) + var(--pa-dock-x)); }
 .mb-chat:not(.au-room-pane) > .ra-stage.is-page > .pgv :is(.pgv-status, .rp-scroll) { padding-inline: calc(var(--row-edge) + var(--pa-dock-x)); }
-.ra-stage.is-page > .ra-dock { grid-area: 2 / 1; position: relative; z-index: 2; background: none; pointer-events: none; padding-top: 0; padding-bottom: var(--pgv-pill-gap); }
+.ra-stage.is-page > .ra-dock { grid-area: 2 / 1; position: relative; bottom: auto; z-index: 2; background: none; pointer-events: none; padding-top: 0; padding-bottom: var(--pgv-pill-gap); }
 .ra-stage.is-page > .ra-dock > * { pointer-events: auto; }
 .ra-stage.is-page > .ra-dock > :is(.composer, .ask-card, .draft-panel) { width: 100%; max-width: var(--pgv-pill-max); margin-inline: auto; }
 .ra-stage.is-page > .ra-dock > .composer { padding: 0; border-width: 0; background: none; box-shadow: none; pointer-events: none; }

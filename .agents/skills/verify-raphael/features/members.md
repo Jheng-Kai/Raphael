@@ -210,8 +210,9 @@ restores only its active member or room. Away from the conversation no row is se
 ## Sub-features
 
 Persistent folder collapse, the shared chief conversation row, identity/personality, profile editing, avatar selection, memory, routines, skills,
-commands and voice settings, and the Permissions tab's two switches: ask before contacting colleagues, and write mail as a draft for the owner to send
-(`draft_first`, on by default; see the P08c section of [Conversation](conversation.md)). Members have independent conversations.
+commands and voice settings, and the switch at the top of the settings page's Tools: write mail as a draft for the owner to send
+(`draft_first`, on by default; see the P08c section of [Conversation](conversation.md)). A member asks another member with no
+question to the owner, and no setting adds one (R-DELEGATE-09). Members have independent conversations.
 The owner's primary contact (P15b-1, the last section) takes the top display slot, with the chief role. Details and pickers remain badge-free. `memberRole` uses the single three-language `rooms.chief` key for the current chief in the sidebar, pickers, participant tooltips and member usage; ordinary profiles retain their role text. This does not write profile data; the unique primary contact also holds the chief capability and coordinates rooms.
 
 ## How to get to it (user POV)
@@ -630,8 +631,8 @@ npm run look -- member-delete --theme both --width 1120,720,1920x1080
 While recording, the composer's one button shows the send glyph (not Stop, see
 [Conversation](conversation.md#the-composers-one-button-send-while-speaking-stop-once-sent)); clicking it releases recording through the
 native question-key path, transcribes and sends. It never calls cancelSession.
-Only Escape uses the two-press cancellation gesture. The recording flyer/is-voice
-state survives task redraws; pending/member/background tasks still use Stop.
+Only Escape uses the two-press cancellation gesture. The recording state survives
+task redraws; pending/member/background tasks still use Stop.
 Pointer regression tests cover Raphael and another member in agent-members.test.ts.
 Native voice-conversation proves local WAV transcription and persisted turns with
 a fake brain; it does not prove a physical microphone or live-provider behavior.

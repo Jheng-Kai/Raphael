@@ -3,7 +3,7 @@ import { core } from "./api";
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { btn, esc, headerCloseButton, ico, toaster } from "./ui";
-import { linkedText } from "./message-content";
+import { inlineMarkdownHTML, linkedText } from "./message-content";
 import type { AgentTurn, OwnerQuestion } from "./types";
 
 export const stoppedTurn = (turn: AgentTurn): boolean => turn.status === "cancelled" || turn.task?.state === "cancelled";
@@ -13,11 +13,12 @@ const CARD_PROMPTS = { key: "cards.inputWaiting", question: null, handover: "car
 export const cardPromptText = (kind: keyof typeof CARD_PROMPTS): string | undefined => CARD_PROMPTS[kind] ? t(CARD_PROMPTS[kind]) : undefined;
 export interface CardOptions {
   title: string;
-  linkTitle?: boolean;
+  markdownTitle?: boolean;
   status: CardStatus;
   statusText?: string;
   hideStatus?: boolean;
   mark?: string;
+  lead?: string;
   body?: string;
   content?: string;
   actions?: string;
@@ -45,8 +46,8 @@ export function cardHTML(card: CardOptions): string {
   const close = card.close ?? (card.status === "failed" ? failedClose() : "");
   const status = card.hideStatus ? "" : cardStatusHTML(card.status, card.statusText);
   return `<section class="conversation-card connector-card ${card.cls ?? ""}"${card.attrs ?? ""} role="group" aria-label="${esc(card.title)}">` +
-    `<header class="card-head"><div class="card-heading">${card.mark ?? ""}<b class="card-title cc-name">${card.linkTitle ? linkedText(card.title) : esc(card.title)}</b>${card.statusInHeading ? status : ""}</div>` +
-    (card.statusInHeading ? "" : status) + close + `</header>` +
+    `<header class="card-head"><div class="card-heading">${card.mark ?? ""}<b class="card-title cc-name">${card.markdownTitle ? inlineMarkdownHTML(card.title) : esc(card.title)}</b>${card.statusInHeading ? status : ""}</div>` +
+    (card.statusInHeading ? "" : status) + close + `</header>` + (card.lead ?? "") +
     (card.body ? `<p class="card-body cc-state">${linkedText(card.body)}</p>` : "") +
     (card.content ?? "") + (actions ? `<footer class="card-actions cc-actions">${actions}</footer>` : "") + `</section>`;
 }

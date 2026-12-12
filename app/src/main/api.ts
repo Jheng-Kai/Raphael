@@ -200,7 +200,7 @@ export interface AgentHistoryQuery {
 }
 
 export const agentHistoryList = (q: AgentHistoryQuery = {}): Promise<{ turns: AgentTurn[]; pending_questions?: OwnerQuestion[]; delta?: boolean; removed_ids?: number[]; has_more?: boolean; next_after_id?: number; trimmed?: boolean }> => core("agent.history.list", q);
-export const agentSent = async (limit = 50): Promise<string[]> => (await core<{ texts: string[] }>("agent.history.sent", { limit })).texts;
+export const agentSent = async (scope: { member_id: number } | { room_id: number }, limit = 50): Promise<string[]> => (await core<{ texts: string[] }>("agent.history.sent", { ...scope, limit })).texts;
 export const agentHistoryClear = (): Promise<{ deleted: number }> => core("agent.history.clear", { member_id: 0 });
 export const workerCancel = (taskId: number): Promise<{ cancelled: boolean }> => core("worker.cancel", { task_id: taskId });
 export const workerRerun = (taskId: number): Promise<{ task_id: number }> => core("worker.rerun", { task_id: taskId });
@@ -502,7 +502,7 @@ export const attachmentSource = async (id: string): Promise<string> => convertFi
 export const speechSay = (text: string, language: string): Promise<{ id?: string; error?: string }> =>
   core("speech.say", { text, language });
 
-export interface UpdateView { state: "idle" | "checking" | "found" | "downloading" | "ready" | "waiting" | "installing" | "error"; version: string; notes: string; error: string; installed?: string; }
+export interface UpdateView { state: "idle" | "checking" | "downloading" | "ready" | "waiting" | "installing" | "error"; version: string; notes: string; error: string; installed?: string; }
 export const updateControl = (action: "status" | "receipt" | "check" | "install" | "cancel"): Promise<UpdateView> => invoke("update_control", { action });
 export const openTeamFile = (path: string): Promise<void> => invoke("open_team_file", { path });
 export const checkMessagePaths = (member_id: number, paths: string[]): Promise<{ allowed: string[] }> =>

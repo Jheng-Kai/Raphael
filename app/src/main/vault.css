@@ -1,23 +1,19 @@
 .vault { margin-block: 28px; }
-.vault-heading, .vault-actions, .vault-access { display: flex; align-items: center; gap: 8px; }
+.vault-heading, .vault-actions { display: flex; align-items: center; gap: 8px; }
 .vault-heading { justify-content: space-between; flex-wrap: wrap; }
 .vault-heading h2 { margin: 0; }
 .vault > .dim { margin-block: 8px 16px; }
+.vault-list { margin-top: var(--sp-5); }
 .vault-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; margin-block: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); }
 .vault-editor h3, .vault-editor p { margin: 0; }
 .vault-editor .field { width: 100%; }
 .vault-editor .vault-actions { justify-content: flex-end; }
-.vault-members, .vault-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
-.vault-members { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vault-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .vault-preview { max-height: 260px; overflow-x: hidden; overflow-y: auto; }
 .vault-preview .room-row { padding-block: var(--sp-1); }
-.vault-preview .room-row-name, .vault-copy { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.vault-preview .room-row-name { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .vault-preview .room-row-name > * { overflow: hidden; text-overflow: ellipsis; }
 .vault-preview .room-row-name small { font-size: var(--fs-xs); color: var(--text-3); }
-.vault-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 16px; border-bottom: 1px solid var(--line); }
-.vault-copy strong, .vault-copy small, .vault-copy p { overflow-wrap: anywhere; margin: 0; }
-.vault-copy small { color: var(--text-3); }
-.vault-copy p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vault.vault-page { margin-block: 0; }
 .vault-page-head .sp { flex: 1; }
 .modal-body .vault-page-head .back-title > h1 { min-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -31,4 +27,4 @@
 .vault-secret-field .vault-eye { flex: none; width: 28px; height: 28px; min-height: 28px; }
 .vault-site { margin: 0; font-size: var(--fs-sm); color: var(--text-3); overflow-wrap: anywhere; }
 .vault-form .vault-actions { justify-content: flex-end; }
-@media (max-width: 800px) { .vault-actions { flex-wrap: wrap; } .vault-members { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 800px) { .vault-actions { flex-wrap: wrap; } }

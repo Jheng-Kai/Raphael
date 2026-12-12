@@ -34,7 +34,8 @@ cannot be read), from the same readings, decided once in `usage-blocks.ts`.
 `usage.context` and `usage.by_tool` reads of R-SPEND-06, and still refuses `usage.runs`, `usage.export` and `usage.clear`:
 commands.rs `usage_is_a_named_read_of_the_main_window_only`) for 7 or 30
 days, and `usage.by_tool` for the same period. Five sections: `usage.costTitle` ("Spending") (the period's total, a stacked bar a day with its scale and two lines, the dates of a few days,
-and a legend with each line's share; by purpose, model, provider or billing (`usage.byBilling` ("By billing"): `usage.billingApi` or `usage.billingPlan`, "API key" or "Subscription") in a dropdown;
+and a legend with each line's share; by purpose, model or provider in a dropdown;
+a subscription program's use stands under the program's own name among the providers, never under OpenRouter (R-SPEND-08);
 no by-member grouping, since no member is kept a day; under the total a quiet line `data-ua-split` with `usage.splitNote` ("API paid …, subscription equivalent …") when a
 subscription used any, and one `data-ua-unpriced` counting the requests whose model has no price, R-SPEND-07),
 `usage.whoTitle` ("Who spent most") (each one's face, API, `usage.colPlan` ("Subscription") and most used model, the widest column, ordered by the two together, five rows then `usage.more` ("Show more"), one button that then says `usage.less` ("Show less") and
@@ -70,8 +71,8 @@ is drawn above the composer: the agent page only reads the open conversation's c
 `usage.context`), again when the conversation or its turns change, and hands it to the member panel
 (`ContextReading.current()`; `changed` redraws the panel), whose fourth tab, `analysis.tab` (`context-analysis.ts`, wired in
 `member-details.ts`), draws it. Every share is of the app's own limit, not the model's window, so the owner sees where
-the harness folds: `limit` is `threshold_tokens(window)` (worker/context.py: the window less `reply_reserve`, times 0.75,
-or 0.5 from a 512K window) for every brain, a CLI that summarizes its own conversation included (R-CONTEXT-08), the
+the harness folds: `limit` is `threshold_tokens(window)` (worker/context.py: the window times 0.75,
+or 0.5 from a 512K window, no reserve taken off) for every brain, a CLI that summarizes its own conversation included (R-CONTEXT-08), the
 window being the one the request recorded, else `known_window` (a CLI brain that reports no window, such as Gemini's, reads its model's window in
 the live catalog, 1M for Gemini 4 Neon and a limit of about 520K, then its model family's window), else `DEFAULT_WINDOW`
 (256K, said so as `window_default`). `analysis.contextTitle` ("Context") has the share in large
@@ -79,7 +80,7 @@ type (past 100% when a request went over, as a CLI turn can, since `should_compa
 ("{p0} used of the {p1}-token limit"), the model and the time, one bar on the limit coloured part by part (`--chart-1` to `--chart-8`,
 `analysis.unknown` in `--text-3`, the free space the track) with a dark mark at the limit when over, then a row per part with its
 tokens and share of the limit, `analysis.toolResults` ("Tool results") as one part, `analysis.free` ("Free space") last while under. `analysis.messages` includes the last reply, so the
-parts add up to used. Under them, where the limit comes from: the window (or the default, said so), the reserve and the
+parts add up to used. Under them, where the limit comes from: the window (or the default, said so) and the
 share, what happens at the limit for the app's own loop (`ContextKeeper.fit` folds the turn's earlier steps and
 shortens old tool results) or a CLI brain (`analysis.limitCli`: at the next turn a CLI that can summarizes itself and keeps its session, any other
 starts a new one), and for the app's own loop where the

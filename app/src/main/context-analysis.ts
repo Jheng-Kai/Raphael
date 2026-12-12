@@ -61,7 +61,7 @@ function contextHTML(r: ContextRequest, o: ContextAnalysisOptions): string {
   const [kind, brain] = (r.model ?? "").split(":");
   const why = [
     t(r.window_default ? "analysis.windowDefault" : "analysis.window", { p0: tokenShort(r.window) }),
-    t("analysis.limitRule", { p0: tokenShort(r.reply_reserve), p1: percent(r.limit_share, 1) }),
+    t("analysis.limitRule", { p0: percent(r.limit_share, 1) }),
     t(kind !== "cli" ? "analysis.limitApi" : brain === "claude" || brain === "codex" ? "analysis.limitCliSelf" : "analysis.limitCli"),
     ...(r.conversation_limit ? [t("analysis.summarizeAt", { p0: tokenShort(r.conversation_limit) })] : []),
   ];

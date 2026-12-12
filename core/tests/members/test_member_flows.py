@@ -5,6 +5,7 @@ import pytest
 from agent.test_narration import chat
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.team import roster_prompt, team_tools_for
+from raphael_core.brain.settings import SettingsStore
 
 from .test_answering import client, setup, member, typed, live_said  # noqa: F401
 
@@ -20,21 +21,20 @@ async def test_slash_expands_model_input_but_preserves_original_owner_bubble(set
     assert AgentHistory(rig.conn).list(member_id=one.id)[0].question == "/lesson verbs"
 
 
-@pytest.mark.parametrize("approved", [True, False])
-async def test_member_contact_preference_uses_inline_yes_before_contact(setup, client, approved):
+@pytest.mark.parametrize("mode", ["ask", "direct", "plan", "bypass"])
+async def test_a_member_asks_another_member_at_once_in_every_mode_whatever_an_earlier_version_stored(setup, client, mode):
     rig, team = setup
-    one = member(team, ask_before_members=True)
-    member(team, name="Researcher")
+    SettingsStore(rig.conn).set("action_mode", mode)
+    one = member(team)
+    rig.conn.execute("UPDATE members SET ask_before_members = 1 WHERE id = ?", (one.id,))
+    researcher = member(team, name="Researcher")
     client.chats = [chat("Ask Researcher.", ("ask_member", {"member": "Researcher", "request": "Find it"})),
                     live_said("Research answer."), live_said("Final reply.")]
     asked = await typed(rig, "Ask Researcher", one.id, language="en")
-    assert asked["status"] == "confirm"
-    assert AgentHistory(rig.conn).list(member_id=team.members.store.by_name("Researcher").id) == []
-    await rig.confirm(asked["confirm"]["id"], approved=approved)
-    research = rig.conn.execute("SELECT id FROM agent_turns WHERE member_id=? AND scope='exchange'",
-                               (team.members.store.by_name("Researcher").id,)).fetchall()
-    assert bool(research) is approved
-    assert AgentHistory(rig.conn).list(member_id=team.members.store.by_name("Researcher").id) == []
+    assert asked["status"] != "confirm" and "confirm" not in asked
+    research = rig.conn.execute("SELECT id FROM agent_turns WHERE member_id=? AND scope='exchange'", (researcher.id,)).fetchall()
+    assert len(research) == 1
+    assert AgentHistory(rig.conn).list(member_id=researcher.id) == []
 
 
 async def test_skills_are_scoped_enabled_metadata_and_lazy_untrusted_document(setup, client):

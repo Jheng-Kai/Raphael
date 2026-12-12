@@ -54,6 +54,11 @@ def owner_stated(content: str, owner_text: str) -> bool:
     return bool(note and owner_text and any(note == clause(part) for part in re.split(r"[.!?;。！？；\n]+", owner_text)))
 
 
+def owner_asks_removal(owner_text: str) -> bool:
+    return bool(re.search(r"刪|删|移除|拿掉|去掉|忘掉|忘記|忘记|不要記|不用記|\b(?:remove|delete|forget|drop|erase)\b|削除|消して|忘れて",
+                          owner_text or "", re.I))
+
+
 def owner_replaced(old_text: str, content: str, owner_text: str) -> bool:
     said = " ".join(owner_text.casefold().split())
     if not said or not old_text.strip() or not content.strip():
@@ -374,7 +379,8 @@ class MemoryFile:
                         working.append(shared_sources[source])
                 patched = working[index].replace(old_text, content, 1) if index is not None and not ambiguous else ""
                 confirmed = action == "replace" and owner_stated(patched, owner_text)
-                owner_edit = action == "replace" and not confirmed and bool(patched) and owner_replaced(working[index], patched, owner_text)
+                owner_edit = (action == "remove" and owner_asks_removal(owner_text)) or (
+                    action == "replace" and not confirmed and bool(patched) and owner_replaced(working[index], patched, owner_text))
                 self._edit(working, action, old_text, content, where, mark="" if confirmed else mark,
                            told=told, alone=len(ops) == 1, confirmed=confirmed, owner_edit=owner_edit)
                 if copied and index < len(working):
@@ -426,7 +432,7 @@ class MemoryFile:
             raise Refused("unconfirmed_only", (
                 f"{where}: this turn read outside content, so it may add entries and edit the ones marked as "
                 "unconfirmed, and never changes what the owner has confirmed, unless the owner's own message in this "
-                "private conversation says the change (then retry with old_text and content as the owner put it). Nothing "
+                "private conversation says the change or asks to remove it (then retry with old_text and content as the owner put it). Nothing "
                 "was changed; add it as a new entry if it is worth keeping, and the owner can confirm it."))
         if action == "remove":
             del working[index]

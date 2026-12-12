@@ -362,7 +362,6 @@ pub fn run() {
                 computer::spawn(app.handle());
             }
 
-            let update_receipt = device.update_receipt.clone();
             commands::start(app.handle(), device);
             updates::start(app.handle());
 
@@ -373,7 +372,7 @@ pub fn run() {
             if native_journey() && !startup_journey() {
                 show_main_window(app.handle());
             } else {
-                first_run::start(app.handle(), &update_receipt);
+                first_run::start(app.handle());
             }
 
             Ok(())
@@ -481,6 +480,9 @@ pub(crate) fn webview_data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
         .join(data_layout::WEBVIEW_DIR))
 }
 
+pub(crate) const WEBVIEW_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-lcd-text";
+
 const GUIDE_WINDOW: (f64, f64) = (1080.0, 720.0 + 32.0);
 
 fn opening_size(onboarded: bool) -> Option<(f64, f64)> {
@@ -521,6 +523,7 @@ fn create_main_window(
     };
     let mut builder = tauri::WebviewWindowBuilder::from_config(app, config)?
         .data_directory(webview_data_dir(app)?)
+        .additional_browser_args(WEBVIEW_ARGS)
         .background_color(backdrop(first_paint));
     if let Some((width, height)) = opening_size(device.onboarded) {
         builder = builder.inner_size(width, height).center();
@@ -672,6 +675,45 @@ mod panic_report_tests {
         let reports = reports.lock().unwrap();
         assert!(reports.iter().any(|report| report.starts_with(&mine)));
         assert!(reports.iter().all(|report| !report.contains(secret)));
+    }
+}
+
+#[cfg(test)]
+mod webview_args_tests {
+    use super::WEBVIEW_ARGS;
+
+    #[test]
+    fn every_window_shares_one_set_of_browser_arguments_and_draws_greyscale_text() {
+        for (name, source) in [
+            ("lib.rs", include_str!("lib.rs")),
+            ("overlay.rs", include_str!("overlay.rs")),
+            ("learned.rs", include_str!("learned.rs")),
+            ("permission_guide.rs", include_str!("permission_guide.rs")),
+        ] {
+            let production = source.split("#[cfg(test)]").next().unwrap();
+            let builders = production.matches(".data_directory(").count();
+            assert!(builders > 0, "{name} builds a window");
+            assert_eq!(
+                production.matches(".additional_browser_args(").count(),
+                builders,
+                "{name}: every window on the shared data folder passes the same arguments"
+            );
+            assert_eq!(
+                production
+                    .matches("additional_browser_args(crate::WEBVIEW_ARGS)")
+                    .count()
+                    + production
+                        .matches("additional_browser_args(WEBVIEW_ARGS)")
+                        .count(),
+                builders,
+                "{name}"
+            );
+        }
+        assert!(WEBVIEW_ARGS.contains("--disable-lcd-text"));
+        assert!(
+            WEBVIEW_ARGS
+                .starts_with("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection")
+        );
     }
 }
 

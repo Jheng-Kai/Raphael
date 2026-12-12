@@ -329,7 +329,7 @@ def reply_reserve(window: int) -> int:
 def threshold_tokens(window: int | None, cap: int = 0) -> int:
     window = window if type(window) is int and window > 0 else DEFAULT_WINDOW
     share = SHARE_OF_LARGE_WINDOW if window >= LARGE_WINDOW else SHARE_OF_WINDOW
-    trigger = max(1, int((window - reply_reserve(window)) * share))
+    trigger = max(1, int(window * share))
     return min(trigger, cap) if type(cap) is int and cap > 0 else trigger
 
 

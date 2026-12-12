@@ -31,6 +31,22 @@ test("a stored picture comes by its id from the media protocol, once a session, 
   expect(attachmentSource).toHaveBeenCalledTimes(1);
 });
 
+test("a picture on screen whose address the cache let go still opens large, from its id", async () => {
+  const id = "b".repeat(32) + ".png", url = `http://raphael-media.localhost/${id}`;
+  const root = document.createElement("div");
+  root.innerHTML = `<button data-attachment="${id}"><img data-attachment="${id}"></button>`;
+  document.body.append(root);
+  const media = createAttachmentMedia(root, vi.fn()), button = root.querySelector("button")!, open = vi.fn();
+  media.sync(); await settle();
+  resetMediaCache();
+  expect(media.source(button)).toBeUndefined();
+  media.show(button, open); await settle();
+  expect(open).toHaveBeenCalledExactlyOnceWith(url);
+  open.mockClear();
+  media.show(button, open);
+  expect(open).toHaveBeenCalledExactlyOnceWith(url);
+});
+
 test("two threads that ask for the same picture at the same time ask the shell once", async () => {
   const id = "e".repeat(32) + ".png";
   let answer!: (url: string) => void;

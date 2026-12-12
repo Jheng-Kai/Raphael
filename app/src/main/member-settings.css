@@ -1,5 +1,6 @@
-.page-agent > .ms-pane { grid-column: 1; grid-row: 1; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--content); container: ms-pane / inline-size; }
+.page-agent > .ms-pane { position: absolute; inset: 0; z-index: 21; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--content); container: ms-pane / inline-size; }
 .page-agent[data-member-settings-open] > .mb-chat { display: none; }
+.page-agent[data-member-settings-open] > :is(.mb-det, .mb-det-scrim) { visibility: hidden; }
 .ms-pane:focus { outline: 0; }
 
 .ms-bar { position: absolute; z-index: 2; inset: 0 0 auto 0; display: flex; box-sizing: border-box; padding: calc(var(--window-controls-height) + var(--sp-1)) var(--sp-4) var(--sp-1); }
@@ -97,10 +98,6 @@
   .ms-body { padding-inline: var(--sp-4); }
   .ms-cover { height: 136px; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .ms-pane:not([hidden]) { animation: ms-in 0.16s ease-out backwards; }
-}
-@keyframes ms-in { from { opacity: 0; transform: translateY(4px); } }
 
 .ms-lib-count { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-3); }
 
@@ -110,3 +107,7 @@
 .ms-computer-settings .ms-row > :is(.sel, .btn) { flex: none; }
 .ms-computer-state, .ms-computer-note { color: var(--text-2); font-size: var(--fs-sm); }
 .ms-computer-note, .ms-computer-settings .desktop-docker-setup { margin: 0; padding: var(--sp-2) var(--sp-3); }
+@media (prefers-reduced-motion: no-preference) {
+  .ms-pane:not([hidden]) { animation: ms-fade 0.1s ease-out; }
+}
+@keyframes ms-fade { from { opacity: 0; } }

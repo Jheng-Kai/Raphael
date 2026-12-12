@@ -34,8 +34,7 @@ const key = (target: Element, name: string, init: KeyboardEventInit = {}): Keybo
 
 let member: Member, button: HTMLButtonElement, input: HTMLTextAreaElement, form: HTMLFormElement, host: ComposerPlusHost;
 type Spy = Mock<(...args: any[]) => void>; // eslint-disable-line @typescript-eslint/no-explicit-any
-let pickFiles: Spy, update: Spy, add: Spy, browseApps: Spy, manage: Spy, skillsChanged: Spy;
-let folderShown = true;
+let pickFiles: Spy, update: Spy, browseApps: Spy, manage: Spy, skillsChanged: Spy;
 let handlers: ((event: { type: string }) => void)[];
 
 function mount(): void {
@@ -47,7 +46,7 @@ function mount(): void {
   host = {
     input, member: () => member,
     update: async (id: number, patch: MemberPatch) => { update(id, patch); Object.assign(member, patch); return true; },
-    pickFiles, folder: { shown: () => folderShown, add }, browseApps, manage, skillsChanged,
+    pickFiles, browseApps, manage, skillsChanged,
     onEvent: handler => { handlers.push(handler as (event: { type: string }) => void); },
   };
   mountComposerPlus(button, host);
@@ -71,37 +70,26 @@ beforeEach(() => {
     { id: 11, name: "研究整理", description: "", enabled: true, source: "local" },
     { id: 12, name: "週報", description: "", enabled: false, source: "local" },
   ];
-  folderShown = true;
-  pickFiles = vi.fn(); update = vi.fn(); add = vi.fn(); browseApps = vi.fn(); manage = vi.fn(); skillsChanged = vi.fn();
+  pickFiles = vi.fn(); update = vi.fn(); browseApps = vi.fn(); manage = vi.fn(); skillsChanged = vi.fn();
   mount();
 });
 afterEach(() => { closeMenu(); document.body.innerHTML = ""; });
 
-test("the + opens one menu of files, the folder, slash commands, then apps and skills as submenus, each row with its own icon, and pressing it again closes it", async () => {
+test("the + opens one menu of files, slash commands, then apps and skills as submenus, each row with its own icon, and pressing it again closes it", async () => {
   const panel = await open();
   expect(panel.getAttribute("role")).toBe("menu");
   expect(button.getAttribute("aria-expanded")).toBe("true");
-  expect(rows(panel)).toEqual([t("composerPlus.files"), t("writeFolders.add"), t("composerPlus.slash"), t("conn.apps"), t("members.panelSkills")]);
+  expect(rows(panel)).toEqual([t("composerPlus.files"), t("composerPlus.slash"), t("conn.apps"), t("members.panelSkills")]);
   expect(panel.querySelector('[data-plus="files"] .mtrail')!.textContent).toBe(filesShortcut());
   const icons = [...panel.querySelectorAll("button > .ck svg")].map(icon => icon.innerHTML);
-  expect(icons).toHaveLength(5);
-  expect(new Set(icons).size).toBe(5);
-  expect([...panel.querySelectorAll("button")].map(item => item.getAttribute("aria-haspopup"))).toEqual([null, null, null, "menu", "menu"]);
+  expect(icons).toHaveLength(4);
+  expect(new Set(icons).size).toBe(4);
+  expect([...panel.querySelectorAll("button")].map(item => item.getAttribute("aria-haspopup"))).toEqual([null, null, "menu", "menu"]);
   expect(panel.querySelectorAll(".menu-sep")).toHaveLength(1);
   press(button);
   expect(root()).toBeNull();
   expect(button.getAttribute("aria-expanded")).toBe("false");
   await flush();
-  expect(root()).toBeNull();
-});
-
-test("the folder row is offered while the composer's folder button is, and is that button's action", async () => {
-  folderShown = false;
-  expect(rows(await open())).not.toContain(t("writeFolders.add"));
-  closeMenu(); folderShown = true;
-  const panel = await open();
-  press(panel.querySelector('[data-plus="folder"]')!);
-  expect(add).toHaveBeenCalledOnce();
   expect(root()).toBeNull();
 });
 

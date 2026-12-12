@@ -2033,7 +2033,7 @@ class BackgroundService:
             except Exception as again:
                 logger.warning("Could not end a background task that failed: %s", type(again).__name__)
 
-    @member_turn(lambda self, task, files=(): task.member_id,
+    @member_turn(lambda self, task, files=(): task.member_id, background=True,
                  status=lambda self, result, task, files=(): getattr(self._store.get(task.id), "state", "cancelled"))
     async def _execute(self, task: Task, files: Sequence[Attachment] = ()) -> None:
         from ..computer.vm_tools import vm_scope
@@ -2189,7 +2189,6 @@ class BackgroundService:
             attachments=files,
             team=self._team_call(speaker, task, ledger) if team else None,
             can_wait=task.scope != 'room',
-            ask_before_members=speaker.ask_before_members,
             diagnostics=(lambda: self.diagnostics(speaker, task.turn_id or task.source_turn_id)) if self.diagnostics else None,
             cost_cap=self._cost_cap,
             calendar=lambda name, arguments: self._calendar.tool(speaker.id, name, arguments),

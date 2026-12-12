@@ -471,6 +471,7 @@ impl Overlay {
         .resizable(false)
         .no_redirection_bitmap(true)
         .data_directory(crate::webview_data_dir(app)?)
+        .additional_browser_args(crate::WEBVIEW_ARGS)
         .build()?;
 
         if let Err(err) = window.set_ignore_cursor_events(true) {

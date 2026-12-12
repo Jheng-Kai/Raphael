@@ -902,9 +902,14 @@ class VmTools:
     async def call(self, key, arguments, *, approver, task_id=None, pool=None):
         host_key = self.host_computer is not None and key in self.host_computer.routes
         if not host_key and key != COMPUTER_STATUS_KEY and not self.is_computer_tool(key):
+            if hasattr(self.logins, "prepare_credential_redaction"):
+                self.logins.prepare_credential_redaction()
             result = await self.delegate.call(key, arguments, approver=approver, task_id=task_id, pool=pool)
             if self.logins:
                 result.text = self.logins.redact_credentials(result.text)
+                result.mcp_result = self.logins.redact_credentials(result.mcp_result)
+                result.page = self.logins.redact_credentials(result.page)
+                result.blocks = self.logins.redact_credentials(result.blocks)
             return result
         scope = _SCOPE.get()
         member = scope[1] if scope and scope[0] == "turn" else 0
@@ -1181,15 +1186,8 @@ class VmTools:
             if outside_write and approver != "user":
                 return PluginResult(False, "approval_required", OUTSIDE_GUEST)
             if tool.name == "vault_entries":
-                choices = self.logins.choices(member) if self.logins and hasattr(self.logins, "choices") else []
+                choices = self.logins.choices() if self.logins and hasattr(self.logins, "choices") else []
                 return PluginResult(True, text=json.dumps({"entries": choices}, ensure_ascii=False))
-            keys = {}
-            if tool.name == "vm_exec" and arguments.get("keys"):
-                keys, missing = self.logins.key_values(member, arguments["keys"]) if self.logins and hasattr(self.logins, "key_values") else ({}, arguments["keys"])
-                if missing:
-                    result = PluginResult(False, "key_not_saved", f"No saved key named {', '.join(missing)}. Call request_secret with key and purpose, "
-                                          "end the turn, and run the command again with keys once the owner has saved it.")
-                    return result
             if target.key in self.payment_holds and tool.name not in READS | FILE_READS | {"request_takeover"}:
                 return PluginResult(False, "owner_payment_required", "The owner must finish payment through request_takeover. No further member action is allowed on this computer.")
             owner = _SCOPE.get() or ("async", asyncio.current_task())
@@ -1275,7 +1273,14 @@ class VmTools:
                         return PluginResult(False, "computer_changed")
                     if target.key in self.vm.held:
                         raise VmError("owner_holds_control")
-                    carried = {"keys": keys} if keys else {}
+                    carried = {}
+                    if names := arguments.get("keys"):
+                        keys, missing = self.logins.key_values(member, names) if self.logins and hasattr(self.logins, "key_values") else ({}, names)
+                        if missing:
+                            result = PluginResult(False, "key_not_saved", f"No saved key named {', '.join(missing)}. Call request_secret with key and purpose, "
+                                                  "end the turn, and run the command again with keys once the owner has saved it.")
+                            return result
+                        carried["keys"] = keys
                     member_workspace = self.host_computer is not None and target.container == "shared"
                     if member_workspace:
                         carried["member_workspace"] = True
@@ -1847,7 +1852,7 @@ class VmTools:
                 if origin(url) != origin(args["site"]):
                     raise ValueError()
                 if not any(entry["id"] == args["reference"] and entry["label"] == args["label"]
-                           for entry in self.logins.entries(member)):
+                           for entry in self.logins.entries()):
                     raise ValueError()
                 if kind == "card":
                     text = json.dumps(state, ensure_ascii=False)

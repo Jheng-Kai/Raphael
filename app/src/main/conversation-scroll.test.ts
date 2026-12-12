@@ -40,6 +40,23 @@ test("scrolling up exposes latest, incoming messages preserve position, and late
 });
 
 
+test("the composer floats over the thread: the stage hands the thread the dock's height as room at its end, and the latest button stands above the composer as the composer grows (R-UI-193)", () => {
+  document.body.innerHTML = '<div class="ra-stage"><div class="ra-scroll"><ol></ol></div><div class="ra-dock"><form class="composer"></form></div></div>';
+  const stage = document.querySelector<HTMLElement>(".ra-stage")!, scroller = document.querySelector<HTMLElement>(".ra-scroll")!, dock = document.querySelector<HTMLElement>(".ra-dock")!;
+  let tall = 120, resize!: ResizeObserverCallback;
+  const observe = vi.fn();
+  Object.defineProperty(dock, "offsetHeight", { get: () => tall });
+  vi.stubGlobal("IntersectionObserver", undefined);
+  vi.stubGlobal("ResizeObserver", class { constructor(callback: ResizeObserverCallback) { resize = callback; } observe = observe; });
+  mountConversationScroll(scroller);
+  const latest = document.querySelector<HTMLButtonElement>(".conversation-latest")!;
+  expect(observe).toHaveBeenCalledWith(dock);
+  expect([stage.style.getPropertyValue("--ra-dock"), latest.style.bottom]).toEqual(["120px", "132px"]);
+  tall = 184;
+  resize([], {} as ResizeObserver);
+  expect([stage.style.getPropertyValue("--ra-dock"), latest.style.bottom]).toEqual(["184px", "196px"]);
+});
+
 test("observer-driven latest visibility never measures container heights on content mutations", async () => {
   document.body.innerHTML = '<div><div class="ra-scroll"><ol></ol></div></div>';
   const scroller = document.querySelector<HTMLElement>('.ra-scroll')!;

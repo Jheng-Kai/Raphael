@@ -16,7 +16,6 @@ export interface ComposerPlusHost {
   member(): Member;
   update(id: number, patch: MemberPatch): Promise<boolean>;
   pickFiles(): void;
-  folder?: { shown(): boolean; add(): void };
   browseApps(): void;
   manage(tab: "tools" | "skills"): void;
   skillsChanged?(): void;
@@ -72,7 +71,6 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
 
   const rootHTML = (): string =>
     row("files", "attach", t("composerPlus.files"), { trail: filesShortcut() }) +
-    (host.folder?.shown() ? row("folder", "folder", t("writeFolders.add")) : "") +
     row("slash", "slash", t("composerPlus.slash")) +
     `<div class="menu-sep" role="separator"></div>` +
     row("apps", "plug", t("conn.apps"), { popup: true }) +
@@ -180,7 +178,6 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
       if (!item) return;
       switch (item.dataset.plus) {
         case "files": leave(() => host.pickFiles()); break;
-        case "folder": leave(() => { button.focus({ preventScroll: true }); host.folder?.add(); }); break;
         case "slash": leave(() => insertSlash(host.input)); break;
         case "apps": openSub(item, "apps"); break;
         case "skills": openSub(item, "skills"); break;

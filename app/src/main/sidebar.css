@@ -97,12 +97,16 @@
 .side .side-foot .sidebar-update[hidden] { display: none; }
 .side .side-foot .sidebar-update-btn { justify-content: center; text-align: center; width: 100%; min-height: 40px; height: auto; border: 1px solid var(--line); border-radius: var(--r-pill); padding-inline: 12px; background: transparent; color: var(--text); }
 .side .side-foot .sidebar-update-btn:is(:hover, :active):not(:disabled) { background: var(--hover); }
-.side .side-foot .sidebar-update-btn:is([data-update-ready], [data-update-updating]) { border-color: var(--raphael-icon); font-size: var(--fs-sm); font-weight: var(--weight-medium); }
+.side .side-foot .sidebar-update-btn:is([data-update-ready], [data-update-updating]) { border-color: var(--raphael-icon); font-weight: var(--weight-medium); }
 .side .side-foot .sidebar-update-btn:is([data-update-ready], [data-update-updating]) > .i,
 :root[data-sidebar-collapsed] .side .side-foot .sidebar-update-btn[data-update-error] > .i { color: var(--raphael-icon); }
-.side .side-foot .sidebar-update-btn .nav-t { overflow-wrap: anywhere; }
+:root:not([data-sidebar-collapsed]) .side .side-foot .sidebar-update-btn { gap: 6px; min-height: 0; height: var(--h-field); padding-block: 0; font-size: var(--fs-xs); line-height: 1.2; }
+:root:not([data-sidebar-collapsed]) .side .side-foot .sidebar-update-btn > .i { width: 16px; height: 16px; }
+.side .side-foot .sidebar-update-btn .nav-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side .side-foot .sidebar-update-btn[data-update-error] { color: var(--text-2); }
+@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .side .side-foot .sidebar-update-btn { border-width: 0.5px; } }
 :root:not([data-sidebar-collapsed]) .side .side-foot .sidebar-update-btn[data-update-error] > .i { display: none; }
-.side .side-foot .sidebar-update-btn [data-update-waiting] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: normal; text-align: start; overflow-wrap: normal; }
+.side .side-foot .sidebar-update-btn [data-update-waiting] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; overflow-wrap: normal; }
 .side .side-foot .sidebar-update-act { flex: none; font-size: var(--fs-xs); font-weight: var(--weight-semibold); color: var(--accent-text); }
 .side .side-foot .sidebar-apps { --marks-spread: 3px; --marks-lift: 1px; --marks-scale: 1; --marks-turn: 8deg; --marks-time-in: 300ms; --marks-ease-in: var(--marks-spring); --marks-time-out: 300ms; --marks-ease-out: var(--marks-spring);
   --marks-spring: linear(0, 0.0159 2%, 0.0562 4%, 0.112 6%, 0.1768 8%, 0.2458 10%, 0.3156 12%, 0.3839 14%, 0.4491 16%, 0.5103 18%, 0.5668 20%, 0.6185 22%, 0.6653 24%, 0.7074 26%, 0.745 28%, 0.7784 30%, 0.8079 32%, 0.8338 34%, 0.8566 36%, 0.8765 38%, 0.8938 40%, 0.9218 44%, 0.9428 48%, 0.9584 52%, 0.9698 56%, 0.9782 60%, 0.9844 64%, 0.9888 68%, 0.992 72%, 0.9959 80%, 0.9983 90%, 1);

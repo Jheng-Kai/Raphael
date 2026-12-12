@@ -6,11 +6,9 @@ from raphael_core.members.store import MemberError, MemberStore
 def test_member_profile_preferences_round_trip_and_validate(conn):
     store = MemberStore(conn)
     member = store.create_member(name="Ada", blurb="Research partner", reply_style="conversational",
-                                 notify=True,
-                                 ask_before_members=True, pinned=True, hidden=True)
+                                 notify=True, pinned=True, hidden=True)
     assert member == store.member(member.id)
     assert member.speaker().reply_style == "conversational"
-    assert member.speaker().ask_before_members
     with pytest.raises(MemberError):
         store.update_member(member.id, reply_style="unknown")
     with pytest.raises(MemberError):

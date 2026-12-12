@@ -700,7 +700,6 @@ export interface DeviceSettings {
   appearance: "system" | "light" | "dark";
   ui_language: UiLocale;
   autostart: boolean;
-  auto_update?: boolean;
   auto_learn?: boolean;
   detailed_analysis?: boolean;
   onboarded: boolean;
@@ -788,7 +787,6 @@ export interface Member {
   blurb?: string;
   reply_style?: "full" | "conversational";
   notify?: boolean;
-  ask_before_members?: boolean;
   draft_first?: boolean;
   pinned?: boolean;
   hidden?: boolean;
@@ -864,11 +862,10 @@ export interface NewMember {
   blurb?: string;
   reply_style?: "full" | "conversational";
   notify?: boolean;
-  ask_before_members?: boolean;
   draft_first?: boolean;
 }
 
-export type MemberPatch = Partial<Pick<Member, "name" | "role" | "personality" | "instructions" | "group_id" | "model" | "tools" | "avatar" | "position" | "blurb" | "reply_style" | "notify" | "ask_before_members" | "draft_first" | "pinned" | "hidden">> & {
+export type MemberPatch = Partial<Pick<Member, "name" | "role" | "personality" | "instructions" | "group_id" | "model" | "tools" | "avatar" | "position" | "blurb" | "reply_style" | "notify" | "draft_first" | "pinned" | "hidden">> & {
   cover?: string | null;
   cover_position?: number;
 };
