@@ -67,6 +67,10 @@ test("the list stands apart by a hairline of the words' colour at 6 percent, and
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .side-foot .sidebar-account")).toContain("width: var(--side-row); min-height: 0; height: var(--side-row)");
 });
 
+test("an empty place for a computer card under a reply takes no room, so a starting turn is as tall as the message being sent", () => {
+  expect(read("agent.css")).toContain(".ra-body > [data-desktop-slot]:empty { display: none; }");
+});
+
 test("the microphone of a member's composer wears the member's colour while it waits, its icon in the words of that member's bubble", () => {
   const agent = read("agent.css");
   const idle = ".mb-chat[data-member-bubble] .cmp-bar .btn.cmp-voice:not(.task-action)";

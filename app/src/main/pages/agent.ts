@@ -51,7 +51,7 @@ import { RAPHAEL_ID, faceHTML, memberPlaceholder, unreadFromIn } from "../member
 import { createMembers } from "../members-shell";
 import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
-import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, threadItems, threadOrder, turnMessageOrder, visibleTurn } from "../conversation";
+import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, startedTurns, threadItems, threadOrder, turnMessageOrder, visibleTurn } from "../conversation";
 import { carryTyped } from "../secret-card";
 import { carryEditor, lastOwnerTurnId, ownerEditable } from "../message-edit";
 import { chatCardAction } from "../chat-cards";
@@ -735,7 +735,7 @@ export function createAgent(app: AppContext, places?: {
   let newestDrawn = 0;
   let drewOnce = false;
 
-  const own = (): AgentTurn[] => turns.filter((turn) => !exchangeTurn(turn));
+  const own = (): AgentTurn[] => startedTurns(turns).filter((turn) => !exchangeTurn(turn));
   mountConversationScroll(scroller);
   passWheelUnder(el.querySelector<HTMLElement>(":scope > .mb-chat > .mb-head")!, scroller.parentElement!);
   const turnWindow = new TranscriptWindow();
@@ -983,12 +983,13 @@ export function createAgent(app: AppContext, places?: {
   const answeredNextSteps = new Map<string, number>();
   function lines(): { key: string; html: string; turnId?: number }[] {
     const shape = look();
-    const active = newestMatch(turns, turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
+    const shown = startedTurns(turns);
+    const active = newestMatch(shown, turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
     const placed = new Map(outgoing.filter(sent => belongs(sent) && sent.replaces).map(sent => [sent.replaces!.id, sent]));
     const sentHere = outgoing.filter(sent => belongs(sent) && !placed.has(sent.replaces?.id ?? -1));
-    const additions = sentHere.length > 1 || active && (sentHere.length > 0 || turns.some(turn => turn.id > active.id && (turn.route === "owner_input" || turn.status === "queued")));
+    const additions = sentHere.length > 1 || active && (sentHere.length > 0 || shown.some(turn => turn.id > active.id && (turn.route === "owner_input" || turn.status === "queued")));
     const held = [...placed.values()].map(sent => sent.replaces!).filter(old => !turns.some(turn => turn.id === old.id));
-    const chronological = threadOrder([...turns, ...held]);
+    const chronological = threadOrder([...shown, ...held]);
     state.files = knownFiles(chronological);
     const hearingHere = hearingBelongs();
     const latestTurnId = chronological[chronological.length - 1]?.id;
