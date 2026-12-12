@@ -703,7 +703,6 @@ export function createAgent(app: AppContext, places?: {
   }
   window.addEventListener("pagehide", saveComposerDraft);
   const retracting = new Set<string>();
-  const sendingNow = new Set<number>();
   let bubbleEdit: { key: string; draft: ComposerDraft } | null = null;
   const shownVersions = new Map<string, { version: number; versions: number }>();
   const versionTurns = new Map<string, AgentTurn>();
@@ -1029,7 +1028,7 @@ export function createAgent(app: AppContext, places?: {
           const expanded = [...state.expandedMessages].filter(key => key.startsWith(`${turn.id}:`)).join("\0");
           const live = turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting" || pacing.waiting(turn.id);
           return renderedTurns.line(item.key, shown === turn ? historyRevisions.get(turn) ?? turn : shown, [presentationVersion, getLocale(), shape.mentions, turnLook.query ?? "", details.has(turn.id),
-            state.open.get(turn.id), state.thinkingOpen.get(turn.id), expanded, task !== undefined && state.stopping.has(task), task !== undefined && state.rerunning.has(task),
+            state.open.get(turn.id), state.thinkingOpen.get(turn.id), expanded, task !== undefined && state.stopping.has(task), state.sendingNow.has(turn.id), task !== undefined && state.rerunning.has(task),
             state.workStartedAt.get(turn.id), state.signin.get(turn.id), view.messages?.length, pacing.waiting(turn.id), desktop.waitingForOwner(turn.id),
             turnLook.presenceTurnId === turn.id, fileLinks(turn, state.files), live ? shape.activityLabel : "", live ? members.member().activity ?? "" : "", turn.permissions?.some(card => shape.answerable?.(card.id)), turn.id === latestFailedTurnId, turn.id === signinTurnId, turn.id === shape.unfinishedTurnId, turn.id === shape.unfinishedTurnId && shape.unfinishedError,
             item.together?.map(earlier => `${earlier.id}:${earlier.status}:${earlier.messages?.length ?? 0}`).join(",") ?? "",
@@ -1121,7 +1120,7 @@ export function createAgent(app: AppContext, places?: {
   }
   let renderedPage = "";
   const pageStamp = (): string => JSON.stringify([new Date(Date.now()).toDateString(), memberId(), conversationId(), unreadFrom, pending, historyStamp(turns), outgoing, hearing, question, failure !== null, canLoadEarlier, loadingEarlier,
-    [...state.stopping], [...state.rerunning], answering, searching]);
+    [...state.stopping], [...state.sendingNow], [...state.rerunning], answering, searching]);
   function render(follow = false): void {
     renderedPage = pageStamp();
     if (state.bubbleEditing) {
@@ -1368,6 +1367,7 @@ export function createAgent(app: AppContext, places?: {
     if (!earlier) adoptSentPictures(got);
     if (!earlier && turns.some(turn => working.has(turn.id) && turn.status !== "running" && turn.status !== "queued" && !isLive(turn.task))) scroller.dispatchEvent(new CustomEvent("conversation-news"));
     for (const turn of turns) if (turn.task && !isLive(turn.task)) state.stopping.delete(turn.task.id);
+    for (const id of state.sendingNow) if (!turns.some(turn => turn.id === id && (turn.status === "queued" || turn.steering))) state.sendingNow.delete(id);
     forgetReruns(state, turns);
     settlePending();
     if (predictionReads) {
@@ -1862,6 +1862,7 @@ export function createAgent(app: AppContext, places?: {
     pacing.flush();
     turns = [];
     state.stopping.clear();
+    state.sendingNow.clear();
     forgetReruns(state, turns);
     canLoadEarlier = false;
     newestDrawn = 0;
@@ -2461,14 +2462,19 @@ export function createAgent(app: AppContext, places?: {
 
   async function sendNow(control: HTMLElement): Promise<void> {
     const turn = messageSource(control)?.turn;
-    if (!turn?.session_id || (turn.status !== "queued" && !turn.steering) || sendingNow.has(turn.id)) return;
+    if (!turn?.session_id || (turn.status !== "queued" && !turn.steering) || state.sendingNow.has(turn.id)) return;
     const member = memberId(), asked = question;
-    sendingNow.add(turn.id);
+    state.sendingNow.add(turn.id);
+    render();
     try {
       if ((await api.agentSendNow(turn.session_id, member, turn.id))?.sent) declineLeftQuestion(asked);
+      else state.sendingNow.delete(turn.id);
       if (visible && memberId() === member) await load(false); else members.changed();
-    } catch (err) { toaster.info(describeError(err)); }
-    finally { sendingNow.delete(turn.id); }
+    } catch (err) {
+      state.sendingNow.delete(turn.id);
+      render();
+      toaster.info(describeError(err));
+    }
   }
 
   async function cardAction(act: HTMLElement): Promise<void> {
