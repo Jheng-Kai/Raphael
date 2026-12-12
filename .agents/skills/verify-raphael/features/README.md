@@ -745,8 +745,8 @@ for ask_owner, background card completion and the selected question-card matrix.
 ## Owner input and Telegram files
 
 See [Conversation](conversation.md#owner-input) for the selected owner input, exchange and Send Now scenes,
-including owner-sendnow-order. Members make no audio
-files ([No voice](conversation.md#no-voice)).
+including owner-sendnow-order. A member makes an audio file only with `text_to_speech` while Speech
+output is on ([Speech output](conversation.md#speech-output)).
 
 
 ## CLI failure recovery
