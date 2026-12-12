@@ -1152,18 +1152,6 @@ export function checkRendered(name, context = {}) {
     }
     return { check: name, passed: true };
   }
-  if (name === "about-no-updater-key" || name === "about-release-page-opened") {
-    const section = document.querySelector("[data-updates]");
-    require(visible(section) && section.textContent.includes("0.2.0"), "the current app version is visible");
-    require(section.textContent.includes("新版本請到發布頁查看"), "release-page guidance is quiet and explicit");
-    require(visible(section.querySelector('[data-act="update-releases"]')), "the shared release-page button is visible");
-    require(!section.querySelector('[data-act="update-check"], [data-act="update-install"], [data-k="auto-update"], [role="alert"], .error'), "unavailable update controls and error tone are absent");
-    if (name === "about-release-page-opened") {
-      require(window.__look.urls.filter(url => url === "https://github.com/Jheng-Kai/Raphael/releases").length === 1, "one click opens the release page through the native opener boundary");
-      require(window.__look.calls.filter(call => call.command === "update_control" && call.action === "check").length === 1, "opening the release page does not check for updates again");
-    }
-    return {check:name};
-  }
   if (name === 'member-panel-remote-location' || name === 'member-panel-location-hover') {
     const settings = document.querySelector('.ms-pane:not([hidden])'), choice = settings?.querySelector('[data-computer-choice]');
     require(visible(choice), 'the computer menu is in the member settings');
@@ -1381,16 +1369,7 @@ export function checkRendered(name, context = {}) {
     }
     require(Math.abs(bounds.height - bounds.width * 900 / 1280) <= 2, 'the bare screen keeps the running screen proportions');
     return {check:name};
-  }  if (name.startsWith("app-update-")) {
-    const section = document.querySelector("[data-updates]");
-    require(visible(section) && section.textContent.includes("1.1.0"), "new version is visible");
-    require(section.textContent.includes("改善更新安裝"), "release notes remain readable");
-    require(visible(section.querySelector('[data-act="update-install"]')), "a framed install action is visible");
-    if (name === "app-update-ready") require(section.textContent.includes("更新已驗證"), "verified state is explicit");
-    require(section.querySelector('[data-k="auto-update"]').getAttribute("aria-checked") === (name === "app-update-auto" ? "true" : "false"), "the switch reflects whether background checks are enabled");
-    return {check:name};
-  }
-  if (name === "sidebar-update" || name.startsWith("sidebar-update:")) {
+  }  if (name === "sidebar-update" || name.startsWith("sidebar-update:")) {
     const button = document.querySelector(".side .sidebar-update-btn"), act = button?.querySelector(".nav-t"), icon = button?.querySelector("svg.i");
     const root = document.documentElement, zh = root.lang === "zh-TW", collapsed = root.hasAttribute("data-sidebar-collapsed");
     const [, state = "ready"] = name.split(":");
@@ -1407,11 +1386,11 @@ export function checkRendered(name, context = {}) {
     const transparent = color("transparent"), buttonStyle = getComputedStyle(button);
     probe.remove();
     const hasBorder = color => ["Top", "Right", "Bottom", "Left"].every(side =>
-      buttonStyle[`border${side}Width`] === "1px" && buttonStyle[`border${side}Style`] === "solid" &&
+      ["1px", "0.5px"].includes(buttonStyle[`border${side}Width`]) && buttonStyle[`border${side}Style`] === "solid" &&
       buttonStyle[`border${side}Color`] === color);
     if (collapsed) require(hasBorder(transparent), "the rail button has a transparent border");
-    else if (ordinary) require(hasBorder(line), "the waiting or error row has the ordinary 1px border");
-    else require(hasBorder(blue), "the update pill has a 1px Raphael-blue border");
+    else if (ordinary) require(hasBorder(line), "the waiting or error row has the ordinary hairline border");
+    else require(hasBorder(blue), "the update pill has a Raphael-blue hairline border");
     if (ordinary) return {check:name};
 
     const action = updating ? "更新中" : "重新啟動以更新";

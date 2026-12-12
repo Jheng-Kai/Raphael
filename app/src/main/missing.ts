@@ -68,33 +68,40 @@ const UPDATING = new Set<api.UpdateView["state"]>(["checking", "downloading", "w
 export function mountNewerDataUpdate(panel: HTMLElement): () => void {
   let view: api.UpdateView | null = null;
   let disposed = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const draw = (): void => {
     const updating = !view || UPDATING.has(view.state);
-    const line = updating ? t("update.toLatest") : view!.state === "error" ? updateErrorText(view!.error) : t("update.current");
-    const retry = view?.state === "error" && view.error !== "not_configured";
+    const line = updating ? t("update.toLatest") : view?.state === "ready" ? t("update.found", { p0: view.version })
+      : view?.state === "error" ? updateErrorText(view.error) : t("update.current");
+    const retry = view?.state === "ready" || (view?.state === "error" && view.error !== "not_configured");
     const way = updating ? "" : retry ? btn(esc(t("update.now")), "pri", " data-startup-update")
       : btn(esc(t("update.openReleases")), "", " data-startup-releases");
     const slime = slimeSVG(parseSlime(RAPHAEL_SLIME)!, updating ? { state: "done", moving: true } : {});
     patchHTML(panel, `<div class="startup-update is-latest"><span class="startup-slime">${slime}</span>` +
       `<p class="startup-update-result" role="status">${esc(line)}</p>${way}</div>`);
   };
-  const install = async (): Promise<void> => {
-    view = null;
-    draw();
-    try { view = await api.updateControl("install"); }
+  const update = async (action: "install" | "status"): Promise<void> => {
+    if (action === "install") {
+      view = null;
+      draw();
+    }
+    try { view = await api.updateControl(action); }
     catch { view = { state: "error", version: "", notes: "", error: "feed" }; }
-    if (!disposed) draw();
+    if (disposed) return;
+    draw();
+    if (UPDATING.has(view.state)) timer = setTimeout(() => void update("status"), UPDATE_STATUS_MS);
   };
   const click = (event: MouseEvent): void => {
     const target = event.target as Element;
-    if (target.closest("[data-startup-update]")) void install();
+    if (target.closest("[data-startup-update]")) void update("install");
     else if (target.closest("[data-startup-releases]")) void api.openExternalUrl(RELEASES_URL).catch(() => {});
   };
   panel.addEventListener("click", click);
   const stopLocale = onLocaleChange(draw);
-  void install();
+  void update("install");
   return () => {
     disposed = true;
+    clearTimeout(timer);
     stopLocale();
     panel.removeEventListener("click", click);
   };

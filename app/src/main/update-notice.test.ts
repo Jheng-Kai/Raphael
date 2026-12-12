@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { setLocale, t } from "./i18n";
 import { ico } from "./ui";
@@ -15,9 +17,9 @@ const icon = (name: "download" | "x"): string => {
 };
 afterEach(() => { setLocale("zh-TW"); document.body.innerHTML = ""; api.updateControl.mockReset(); });
 
-test("a found or ready update shows only the restart action and names the version to screen readers", () => {
+test("a ready update shows only the restart action and names the version to screen readers", () => {
   setLocale("zh-TW");
-  for (const state of ["found", "ready"] as const) {
+  for (const state of ["ready"] as const) {
     document.body.innerHTML = updateNoticeHTML({ state, version: "1.1.0", notes: "", error: "", installed: "" });
     const button = document.querySelector<HTMLButtonElement>("[data-update-now]")!;
     expect(button.innerHTML).toBe(`${icon("download")}<span class="nav-t">重新啟動以更新</span>`);
@@ -30,7 +32,6 @@ test("a found or ready update shows only the restart action and names the versio
 test("the restart action reads in every language, and there is no row when there is no version", () => {
   expect(updateNoticeHTML(null)).toBe("");
   expect(updateNoticeHTML({ state: "idle", version: "", notes: "", error: "", installed: "" })).toBe("");
-  expect(updateNoticeHTML({ state: "installing", version: "1.3.0", notes: "", error: "", installed: "" })).toBe("");
   for (const locale of ["en", "ja", "de", "zh-CN"] as const) {
     setLocale(locale);
     document.body.innerHTML = updateNoticeHTML({ state: "ready", version: "1.3.0", notes: "", error: "", installed: "" });
@@ -43,6 +44,16 @@ test("the restart action reads in every language, and there is no row when there
 
 test.each(["idle", "checking", "downloading"] as const)("a background %s state with a version has no row", (state) => {
   expect(updateNoticeHTML({ state, version: "1.3.0", notes: "", error: "", installed: "" })).toBe("");
+});
+
+test("the row is one compact line of small words, cut with … and whole in its tooltip, on a hairline on a dense screen", () => {
+  const css = readFileSync(join(__dirname, "sidebar.css"), "utf8");
+  expect(css).toContain(":root:not([data-sidebar-collapsed]) .side .side-foot .sidebar-update-btn { gap: 6px; min-height: 0; height: var(--h-field); padding-block: 0; font-size: var(--fs-xs); line-height: 1.2; }");
+  expect(css).toContain(".side .side-foot .sidebar-update-btn .nav-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }");
+  expect(css).toContain("@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .side .side-foot .sidebar-update-btn { border-width: 0.5px; } }");
+  expect(css).not.toMatch(/sidebar-update-btn[^{}]*\{[^}]*(?:font-size: var\(--fs-(?:sm|md)\)|white-space: normal)/);
+  document.body.innerHTML = updateNoticeHTML({ state: "error", version: "1.1.0", notes: "", error: "feed", installed: "" });
+  expect(document.querySelector("[data-update-now]")!.getAttribute("title")).toBe(t("update.feedError"));
 });
 
 test("an update error shows only its full message and names the version to screen readers", () => {
@@ -93,7 +104,8 @@ test("the row reads the updater, and a press installs now", async () => {
     expect(button.getAttribute("aria-label")).toContain("1.3.0");
     await flush();
     expect(api.updateControl).toHaveBeenLastCalledWith("install");
-    expect(slot.hidden).toBe(true);
+    expect(slot.hidden).toBe(false);
+    expect(slot.querySelector<HTMLButtonElement>("[data-update-updating]")?.disabled).toBe(true);
   } finally { stop(); }
 });
 
@@ -113,4 +125,33 @@ test("the mounted row stays hidden through a background download and appears whe
     expect(slot.textContent).toBe(t("update.restart"));
     expect(api.updateControl.mock.calls).toEqual([["status"], ["status"]]);
   } finally { stop(); }
+});
+
+test("an automatic installation shows its progress and cannot be requested again", async () => {
+  api.updateControl.mockResolvedValue({ state: "installing", version: "1.3.0", notes: "", error: "" });
+  const slot = document.body.appendChild(document.createElement("div"));
+  const stop = mountUpdateNotice(slot);
+  try {
+    await flush();
+    const button = slot.querySelector<HTMLButtonElement>("[data-update-updating]");
+    expect(button?.disabled).toBe(true);
+    expect(button?.textContent).toBe(t("update.updating"));
+    button!.click();
+    expect(api.updateControl.mock.calls).toEqual([["status"]]);
+  } finally { stop(); }
+});
+
+test("a status reply slower than two polls still reaches the sidebar", async () => {
+  vi.useFakeTimers();
+  let finish!: (view: { state: string; version: string; notes: string; error: string }) => void;
+  api.updateControl.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const slot = document.body.appendChild(document.createElement("div"));
+  const stop = mountUpdateNotice(slot);
+  try {
+    await vi.advanceTimersByTimeAsync(4500);
+    expect(api.updateControl.mock.calls).toEqual([["status"]]);
+    finish({ state: "ready", version: "1.3.0", notes: "", error: "" });
+    await flush();
+    expect(slot.textContent).toBe(t("update.restart"));
+  } finally { stop(); vi.useRealTimers(); }
 });

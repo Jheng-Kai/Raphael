@@ -2,7 +2,8 @@ import asyncio
 
 import pytest
 
-from raphael_core.members.activity import Activity, step, tool_state, tool_step
+from raphael_core.members.activity import Activity, member_turn, step, tool_state, tool_step
+from raphael_core.protocol import BUSY, RpcError
 from raphael_core.worker.loop import Call, ToolOutcome, Turn, run_task
 
 
@@ -114,3 +115,39 @@ async def test_members_list_matches_notifications_during_work_and_after_error(ri
         assert await check(identifier) == "error"
         with activity.turn(identifier):
             assert await check(identifier) == "thinking"
+
+
+async def test_update_reserves_idle_members_until_the_installer_releases_them(rig):
+    activity = rig.service.activity
+    member = rig.service.store.create_member(name="Reader", role="Research")
+    snapshot = await rig.call("members.list")
+    assert all(row["activity"] == "idle" for row in snapshot["members"])
+    with activity.turn(member.id):
+        assert not (await rig.call("members.reserve_update"))["reserved"]
+    activity.tasks(member.id, [{"state": "queued"}])
+    assert not (await rig.call("members.reserve_update"))["reserved"]
+    activity.tasks(member.id, [])
+    waiting = [0]
+    rig.service.add_waiting_source(lambda: waiting)
+    assert not (await rig.call("members.reserve_update"))["reserved"]
+    waiting.clear()
+    assert (await rig.call("members.reserve_update"))["reserved"]
+    with pytest.raises(RpcError) as caught, activity.turn(0):
+        pytest.fail("a member started after the updater reserved the idle roster")
+    assert caught.value.code == BUSY
+    @member_turn(lambda service: member.id, background=True)
+    async def run_background(service):
+        return service.activity.state(member.id)
+    task = asyncio.create_task(run_background(rig.service))
+    await asyncio.sleep(0)
+    assert not task.done()
+    await rig.call("members.reserve_update", {"release": True})
+    assert await asyncio.wait_for(task, 1) == "thinking"
+    with activity.turn(0):
+        assert activity.state(0) == "thinking"
+
+
+async def test_a_finished_member_error_allows_an_update_when_no_work_remains(rig):
+    with pytest.raises(RuntimeError), rig.service.activity.turn(0):
+        raise RuntimeError("finished with an error")
+    assert (await rig.call("members.reserve_update"))["reserved"]

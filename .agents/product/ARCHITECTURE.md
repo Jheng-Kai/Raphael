@@ -158,8 +158,8 @@ Release builds require GITHUB_REPOSITORY=Jheng-Kai/Raphael and publication pins 
 that repository; a stale local git remote never selects an updater endpoint.
 updates.rs alone uses the official Tauri updater plugin. The public key is a compile-time
 RAPHAEL_UPDATER_PUBLIC_KEY, with no fallback key. A missing key returns not_configured before
-any feed request. updates.ts maps only that result to the current-version releases-page row;
-Settings uses its existing open_external_url plumbing. Configured-key behavior is unchanged. requireSignedVersion binds bytes to
+any feed request. Only that result makes the startup screen (missing.ts) offer the releases page,
+through the existing open_external_url plumbing. Configured-key behavior is unchanged. requireSignedVersion binds bytes to
 manifest versions. With both owner signing keys, the release workflow retains version-bound
 signing for the Windows installer and the Apple silicon .app.tar.gz. The Mac builder verifies the archive's
 Minisign signature, signed version and bundled app version before upload. After downloading both sets of

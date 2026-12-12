@@ -137,7 +137,7 @@ The UI talks to the shell through Tauri commands, and the shell talks to the cor
 
 ## Disclaimer
 
-Raphael is an independent, fan-made project. It is not affiliated with, endorsed by or sponsored by the authors or rights holders of any work that inspired its name or its look, and it ships no official assets. All names and characters belong to their respective owners.
+Raphael is an independent, fan-made project. It is not affiliated with, endorsed by or sponsored by the authors or rights holders of any work that inspired its name or its look, and it ships no official assets. Voice models and sounds sampled from any such work are for personal use only. All names and characters belong to their respective owners.
 
 ## License
 

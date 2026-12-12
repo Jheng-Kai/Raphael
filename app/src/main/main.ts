@@ -76,7 +76,6 @@ const DEFAULT_DEVICE: DeviceSettings = {
   appearance: "system",
   ui_language: "zh-TW",
   autostart: true,
-  auto_update: true,
   auto_learn: false,
   detailed_analysis: false,
   onboarded: false,
