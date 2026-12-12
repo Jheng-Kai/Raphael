@@ -126,6 +126,16 @@ test("no bot is set in Settings: Telegram, Slack and Discord live in each member
   expect(canonicalPane("messaging")).toBe("general");
 });
 
+test("the members' map of the app names every Settings tab in order and sends no one to Settings for a memory", () => {
+  const core = (file: string): string => readFileSync(path.resolve(import.meta.dirname, "../../../../core/src/raphael_core", file), "utf8");
+  const map = /Settings has these tabs, in this order: ([^.]+)\./.exec(core("agent/self_check.py"))?.[1] ?? "";
+  setLocale("en");
+  expect([...map.matchAll(/(?:^|;\s+)([^(;]+?) \(/g)].map((tab) => tab[1].trim()))
+    .toEqual(PANES.filter((pane) => pane.id !== STANDALONE_PANE).map((pane) => pane.title()));
+  expect(core("agent/self_check.py")).toContain("No page shows or edits a memory");
+  expect(core("management.py")).not.toMatch(/"memory\.[a-z_]+", "[^"]*Settings/);
+});
+
 test("no tab of Settings shows memory, and an old link to the memory tab lands on General", () => {
   expect(PANES.map((p) => p.id as string)).not.toContain("memory");
   expect(paneListHTML()).not.toContain("memory");

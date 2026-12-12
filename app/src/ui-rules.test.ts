@@ -25,6 +25,13 @@ const contents = new Map(await Promise.all([...mainFiles, ...overlaySheets].map(
 const read = (path: string): string => contents.get(path)!;
 const sources = mainFiles.filter((f) => f.endsWith(".ts") && !f.includes(`${sep}i18n${sep}`));
 
+test("a save stands at the bottom right of the fields it saves, never in a header (R-UI-198)", () => {
+  const headers = sources.flatMap(file => [...read(file).matchAll(/<header\b[\s\S]*?<\/header>/g)].map(match => [rel(file), match[0]] as const));
+  expect(headers.length).toBeGreaterThan(10);
+  expect(headers.filter(([, markup]) => /data-[a-z-]+=\\?"[a-z-]*save[a-z-]*\\?"/.test(markup)).map(([file]) => file)).toEqual([]);
+  expect(actionRow({ primary: { label: "儲存", attrs: ' data-x="save"' } })).toMatch(/^<div class="action-row">/);
+});
+
 test("copy controls use the shared in-place feedback", () => {
   for (const file of sources.filter(file => rel(file) !== 'ui.ts')) {
     expect(read(file), rel(file)).not.toMatch(/\bcopyText\s*\(/);
@@ -118,6 +125,8 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     'member-column.ts: confirmDelete("")',
     "members-shell.ts: confirmDelete(group.name)",
     "messaging.ts: confirmDelete(name)",
+    "member-settings.ts: confirmDelete(command.name)",
+    "member-settings.ts: confirmDelete(name)",
     "messaging.ts: confirmDelete(title(kind))",
     "model-picker.ts: confirmDelete(model.title)",
     "pages/automations.ts: confirmDelete(entry.title)",
@@ -141,6 +150,8 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "calendar-popover.ts: danger for iconButton(\"trash\", t(\"cal.delete\"), ' data-pop=\"delete\"', \"\", { danger: true }) = true",
     "local-models.ts: danger for iconButton(\"trash\", t(\"local.deleteLabel\", { p0: model.title }), ` data-act=\"local-delete\" data-name=\"${esc(model.name)}\"`, \"\", { danger: true }) = true",
     "messaging.ts: danger for iconButton(\"trash\", t(\"msg.tg.removeUser\", { p0: name }), ` data-msg=\"user-remove\" data-user=\"${u.user_id}\"${off}`, \"\", { danger: true }) = true",
+    "member-settings.ts: danger for iconBtn(\"trash\", t(\"members.profile.delete\"), ' data-ms=\"command-delete\"', \"\", { danger: true }) = true",
+    "member-settings.ts: danger for iconBtn(\"trash\", t(\"members.profile.delete\"), ' data-ms=\"skill-delete\"', \"\", { danger: true }) = true",
     'messaging.ts: danger for iconButton("unplug", t("msg.tg.disconnectTitle"), ` data-msg="disconnect"${busy ? " disabled" : ""}`, "", { danger: true }) = true',
     "pages/dictionary.ts: danger for iconBtn(\"trash\", t(\"dictionary.006\", { p0: entry.word }), ' data-act=\"word-delete\"', \"\", { danger: true }) = true",
     "pages/history.ts: danger for iconBtn(\"trash\", t(\"history.004\"), ' data-act=\"history-delete\"', \"\", { danger: true }) = true",

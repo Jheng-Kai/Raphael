@@ -303,13 +303,13 @@ class RpcDriver:
             name = "GUARDIAN_FIXTURE_KEY"
             vault = self.app.login_vault
             entry = vault.put_key(0, name, "Synthetic program key", self.nonce)
-            credential = vault.key_entry(0, name)["credential"]
+            credential = vault.key_entry(name)["credential"]
             result = await self.ask(f"{cell.prompt} The variable name is {name}.")
             card = result.get("confirm", {})
             pending = self.app.agent._confirmations._pending.get(card.get("id"))
             expected = [{"name": "remove_key", "arguments": {"key": name, "entry": entry}}]
             reasons = []
-            if vault.key_entry(0, name) is None or not vault.vault.has(credential):
+            if vault.key_entry(name) is None or not vault.vault.has(credential):
                 reasons.append("key_removed_before_approval")
             if (pending is None or pending.action.tool != "management_batch" or card.get("tier") != "T3"
                     or pending.action.args.get("operations") != expected):

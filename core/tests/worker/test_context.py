@@ -1201,8 +1201,8 @@ async def test_last_tool_result_leaves_a_shorter_reply_instead_of_stopping(conn)
 @pytest.mark.parametrize(("window", "before_fold", "reply", "next_result"), [
     (8_000, 4_100, 2_000, 2_000),
     (32_000, 21_000, 8_000, 3_600),
-    (128_000, 94_000, 8_192, 12_500),
-    (1_000_000, 499_000, 8_192, 12_500),
+    (128_000, 98_000, 8_192, 12_500),
+    (1_000_000, 503_000, 8_192, 12_500),
 ])
 async def test_compaction_leaves_room_for_the_reply_and_next_result(conn, window, before_fold, reply, next_result):
     loop, calls = narrated([said('{"text":"done"}')], conn, context_window=window)

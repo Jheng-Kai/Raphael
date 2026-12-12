@@ -126,30 +126,46 @@ def key_vault(rig, team, mode):
     return speaker, vault, "PROGRAM_KEY"
 
 
-async def test_allow_all_removes_a_members_private_key_with_no_card(setup, client):
+async def test_allow_all_removes_a_key_with_no_card(setup, client):
     rig, team = setup
     speaker, vault, name = key_vault(rig, team, "bypass")
-    credential = vault.key_entry(speaker.id, name)["credential"]
+    credential = vault.key_entry(name)["credential"]
     client.chats = [chat("", use("remove_key", {"key": name})), live_said("Done.")]
     done = await typed(rig, "Delete my expired program key.", speaker.id)
-    assert done["status"] == "done" and vault.key_entry(speaker.id, name) is None and not vault.vault.has(credential)
+    assert done["status"] == "done" and vault.key_entry(name) is None and not vault.vault.has(credential)
+
+
+async def test_a_missing_key_reports_failure_without_promising_an_owner_card(setup):
+    from raphael_core.agent.ledger import Ledger
+    from raphael_core.agent.plugins import PlannedCall, PluginTool
+    from raphael_core.agent.policy import Tier
+    from raphael_core.agent.safety import PASS
+    from raphael_core.agent.service import _Ask
+
+    rig, team = setup
+    key_vault(rig, team, "direct")
+    ask = _Ask("session", "Remove the missing key.", "en", source="app")
+    tool = PluginTool("remove_key", "Raphael", "remove_key", "", {}, Tier.T3)
+    result, = await rig.service._carry_out(ask, [PlannedCall(tool, {"key": "MISSING_KEY"})], [],
+                                           Ledger(rig.service._spend), screenings=[PASS])
+    assert not result.ok and result.error == "key_missing" and not ask.management_pending
 
 
 @pytest.mark.parametrize("decision", ["deny", "approve", "replaced_before_approval"])
 async def test_a_non_primary_members_key_removal_requires_owner_yes_for_that_revision(setup, client, decision):
     rig, team = setup
     speaker, vault, name = key_vault(rig, team, "direct")
-    credential = vault.key_entry(speaker.id, name)["credential"]
+    credential = vault.key_entry(name)["credential"]
     client.chats = [chat("", use("remove_key", {"key": name})), live_said("Waiting."), live_said("Done.")]
     asked = await typed(rig, "Delete my expired program key.", speaker.id)
     assert asked["status"] == "confirm" and asked["confirm"]["tier"] == "T3"
     assert name in asked["confirm"]["text"] and vault.vault.has(credential)
     if decision == "replaced_before_approval":
         vault.put_key(speaker.id, name, "program", "synthetic-replacement")
-        credential = vault.key_entry(speaker.id, name)["credential"]
+        credential = vault.key_entry(name)["credential"]
     await rig.confirm(asked["confirm"]["id"], approved=decision != "deny")
     assert vault.vault.has(credential) is (decision != "approve")
-    assert (vault.key_entry(speaker.id, name) is None) is (decision == "approve")
+    assert (vault.key_entry(name) is None) is (decision == "approve")
 
 
 def test_the_same_change_proposed_twice_is_one_line(setup):

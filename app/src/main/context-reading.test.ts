@@ -4,7 +4,7 @@ import type { ContextRequest, ConversationContext } from "./usage-analytics-type
 
 const REQUEST: ContextRequest = {
   at_ms: 1, model: "vendor/model", turn_id: 4, prompt: 60000, used: 62000,
-  window: 200000, window_default: false, reply_reserve: 8192, limit_share: 0.75, limit: 143856, conversation_limit: 24000, compactions: [],
+  window: 200000, window_default: false, limit_share: 0.75, limit: 143856, conversation_limit: 24000, compactions: [],
   input: 5000, cache_read: 54000, cache_write: 1000, cache_write_long: 0, output: 2000, reasoning: 0, makeup: null, history: [],
 };
 const reading = (conversation: number, request: ContextRequest | null = REQUEST): ConversationContext => ({ conversation_id: conversation, request });

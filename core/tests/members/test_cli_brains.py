@@ -468,7 +468,7 @@ async def test_a_rate_limited_cli_turn_is_run_again_with_one_public_line(setup, 
     fake_brain(rig, tmp_path, RATE_LIMITED_CODEX.replace("LAUNCHES", repr(str(launches))).replace("ANSWER_ON", "2"), name="codex")
     assert (await typed(rig, "Plan it", teacher.id))["text"] == "Planned."
     [turn] = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
-    assert [m["text"] for m in turn["messages"] if m["kind"] == "progress"] == ["Codex CLI 暫時限流，0 秒後重試。"]
+    assert [m["text"] for m in turn["messages"] if m["kind"] == "progress"] == ["Codex CLI 暫時限流，0 秒後重試"]
     assert launches.read_text() == "xx"
 
 

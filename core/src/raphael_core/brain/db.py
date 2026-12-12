@@ -2584,6 +2584,62 @@ PRAGMA user_version = 120;
 COMMIT;
 """
 
+_MIGRATIONS[121] = """
+BEGIN;
+ALTER TABLE vault_entries ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1;
+PRAGMA user_version = 121;
+COMMIT;
+"""
+
+
+def _forget_saved_cli_windows(conn):
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    clear = "".join(f"UPDATE {table} SET state=json_remove(state, '$.window') WHERE json_valid(state);\n"
+                    for table in ("agent_conversation_cli_contexts", "room_cli_sessions") if table in tables)
+    conn.executescript(f"BEGIN;\n{clear}PRAGMA user_version = 122;\nCOMMIT;\n")
+
+
+_MIGRATIONS[122] = _forget_saved_cli_windows
+
+
+_NEON_WINDOW = """
+UPDATE spend SET context_window=1048576
+WHERE context_window IS NOT 1048576 AND model LIKE 'cli:gemini:gemini-4-neon%'
+  AND substr(model, 1, instr(model || '?', '?') - 1) IN (
+    'cli:gemini:gemini-4-neon', 'cli:gemini:gemini-4-neon-none', 'cli:gemini:gemini-4-neon-minimal',
+    'cli:gemini:gemini-4-neon-low', 'cli:gemini:gemini-4-neon-medium', 'cli:gemini:gemini-4-neon-high',
+    'cli:gemini:gemini-4-neon-xhigh', 'cli:gemini:gemini-4-neon-max');
+"""
+
+_MIGRATIONS[123] = f"""
+BEGIN;
+{_NEON_WINDOW}
+PRAGMA user_version = 123;
+COMMIT;
+"""
+
+_MIGRATIONS[124] = _MIGRATIONS[123].replace("user_version = 123", "user_version = 124")
+
+
+_MIGRATIONS[125] = f"""
+BEGIN;
+ALTER TABLE vault_entries RENAME TO vault_entries_previous;
+CREATE TABLE vault_entries (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK(kind IN ('login','contact','card','key')),
+    label TEXT NOT NULL,
+    hint TEXT NOT NULL DEFAULT '',
+    origin TEXT NOT NULL DEFAULT '',
+    credential TEXT NOT NULL
+);
+INSERT INTO vault_entries(rowid,id,kind,label,hint,origin,credential)
+SELECT rowid,id,kind,label,hint,origin,credential FROM vault_entries_previous;
+DROP TABLE vault_entries_previous;
+{_NEON_WINDOW}
+PRAGMA user_version = 125;
+COMMIT;
+"""
+
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 

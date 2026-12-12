@@ -607,3 +607,16 @@ test("reply HTML images share Markdown consent, loading and the lightbox", () =>
   root.querySelector<HTMLButtonElement>('[data-rich-act="expand-image"]')!.click();
   expect(document.querySelector<HTMLImageElement>(".mb-dlg-body img")?.src).toBe(url);
 });
+
+test("colored code and a drawn diagram ask the conversation to measure its bubbles again, as their height changed after drawing", async () => {
+  const root = document.createElement("div"); document.body.append(root);
+  root.innerHTML = replyContentHTML('```python\nprint(1)\n```\n\n```mermaid\nflowchart LR\nA-->B\n```');
+  vi.spyOn(root, "getBoundingClientRect").mockReturnValue(new DOMRect(0,0,600,400));
+  for (const block of root.querySelectorAll(".message-code")) vi.spyOn(block, "getBoundingClientRect").mockReturnValue(new DOMRect(0,0,600,40));
+  const measured = vi.fn();
+  root.addEventListener("conversation-measure", measured);
+  mountRichContent(root);
+  await vi.waitFor(() => expect(root.querySelector('[data-highlighted="true"]')).not.toBeNull());
+  await vi.waitFor(() => expect(root.querySelector(".diagram-view svg")).not.toBeNull());
+  expect(measured.mock.calls.length).toBeGreaterThanOrEqual(2);
+});

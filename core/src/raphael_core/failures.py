@@ -150,27 +150,27 @@ _LIMIT_MESSAGES = with_ui_words({
 })
 _WAITING_MESSAGES = with_ui_words({
     "en": {
-        "rate_limit": "{name} is limiting requests right now. The work is intact, and I try again {when}.",
-        "busy": "{name} is having trouble right now. The work is intact, and I try again {when}.",
-        "silent": "{name} is not answering. The work is intact, and I try again {when}.",
+        "rate_limit": "{name} is limiting requests right now. The work is intact, and I try again {when}",
+        "busy": "{name} is having trouble right now. The work is intact, and I try again {when}",
+        "silent": "{name} is not answering. The work is intact, and I try again {when}",
     },
     "zh-TW": {
-        "rate_limit": "{name} 暫時限制了請求。工作沒有中斷，{when}再試。",
-        "busy": "{name} 暫時出了問題。工作沒有中斷，{when}再試。",
-        "silent": "{name} 暫時沒有回應。工作沒有中斷，{when}再試。",
+        "rate_limit": "{name} 暫時限制了請求，工作沒有中斷，{when}再試",
+        "busy": "{name} 暫時出了問題，工作沒有中斷，{when}再試",
+        "silent": "{name} 暫時沒有回應，工作沒有中斷，{when}再試",
     },
     "ja": {
-        "rate_limit": "{name} がリクエストを一時的に制限しています。作業はそのままで、{when}再試行します。",
-        "busy": "{name} で一時的な問題が起きています。作業はそのままで、{when}再試行します。",
-        "silent": "{name} から応答がありません。作業はそのままで、{when}再試行します。",
+        "rate_limit": "{name} がリクエストを一時的に制限しています。作業はそのままで、{when}再試行します",
+        "busy": "{name} で一時的な問題が起きています。作業はそのままで、{when}再試行します",
+        "silent": "{name} から応答がありません。作業はそのままで、{when}再試行します",
     },
 })
 
 
 _SHORT_RATE_WAIT = with_ui_words({
-    "ja": "{name} はレート制限中です。{seconds} 秒後に再試行します。",
-    "en": "{name} is rate-limited; retrying in {seconds} s.",
-    "zh-TW": "{name} 暫時限流，{seconds} 秒後重試。",
+    "ja": "{name} はレート制限中です。{seconds} 秒後に再試行します",
+    "en": "{name} is rate-limited; retrying in {seconds} s",
+    "zh-TW": "{name} 暫時限流，{seconds} 秒後重試",
 })
 
 
@@ -182,10 +182,14 @@ def is_retry_notice(text):
     templates = [template for words in _WAITING_MESSAGES.values() for template in words.values()]
     templates.extend(_SHORT_RATE_WAIT.values())
     for template in templates:
-        pattern = re.escape(template).replace(r"\{name\}", ".+?").replace(r"\{when\}", ".+?").replace(r"\{seconds\}", r"\d+")
-        if re.fullmatch(pattern, text):
+        pattern = re.escape(_stopless(template)).replace(r"\{name\}", ".+?").replace(r"\{when\}", ".+?").replace(r"\{seconds\}", r"\d+")
+        if re.fullmatch(pattern, _stopless(text)):
             return True
     return False
+
+
+def _stopless(text):
+    return re.sub(r"[.。]$", "", text).replace("。", "，")
 
 
 def _language(language):
@@ -226,6 +230,16 @@ def redact_literals(text: str, secrets) -> str:
             if secret.lower().startswith("bearer "):
                 text = text.replace(secret[7:], "[redacted]")
     return text
+
+
+def redact_text_fields(value, redact_text):
+    if isinstance(value, str):
+        return redact_text(value)
+    if isinstance(value, dict):
+        return {redact_text_fields(k, redact_text): redact_text_fields(v, redact_text) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact_text_fields(item, redact_text) for item in value]
+    return value
 
 
 def redact(value: object, *, secrets=(), limit=240) -> str:

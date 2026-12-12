@@ -67,7 +67,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
   };
   const destroyWords = /^(?:確定)?(?:全部)?(?:清除|刪除|移除)|^(?:clear|delete|remove)\b|消去|削除/i;
   const soleDelete = '.wrow button.danger[data-act="word-delete"], .hrow button.danger[data-act="history-delete"], .lm-row > button.danger[data-act="local-delete"], .msg-person button.danger[data-msg="user-remove"], .au-pop-detail button.danger[data-pop="delete"]';
-  const destroyMayStand = '[role="menu"], .menu, .cs-dialog, .mb-dialog, .vault-page, .skl-page, .svc-page .svc-card > .row > .ctl > .svc-remove, .modal-scrim:not([data-standalone]) .rules-row, .composer, .cmp-fmt, .draft-panel, .mp-star';
+  const destroyMayStand = '[role="menu"], .menu, .cs-dialog, .mb-dialog, .vault-page, .skl-page, .ms-subhead, .svc-page .svc-card > .row > .ctl > .svc-remove, .modal-scrim:not([data-standalone]) .rules-row, .composer, .cmp-fmt, .draft-panel, .mp-star';
   const destroysInTheOpen = button => {
     if (button.matches(soleDelete)) return false;
     const name = (button.getAttribute('aria-label') || button.textContent).trim();

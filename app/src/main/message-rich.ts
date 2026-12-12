@@ -249,6 +249,10 @@ export function mountRichContent(root: HTMLElement): void {
     toggleStates.set(toggle.dataset.source, toggle.open);
   }, true);
   const checkPaths = mountMessagePaths(root);
+  const redrawn = (change: () => void, now = false): void => {
+    preserveRichScroll(root, change, now);
+    root.dispatchEvent(new CustomEvent("conversation-measure", { bubbles: true }));
+  };
   const states = new WeakMap<HTMLElement, string>();
   const themes = new WeakMap<HTMLElement, number>();
   let themeVersion = 0;
@@ -288,7 +292,7 @@ export function mountRichContent(root: HTMLElement): void {
             }
             if (!block.isConnected || states.get(block) !== key) return;
             const svg = diagrams.get(key), view = block.querySelector<HTMLElement>(".diagram-view")!;
-            preserveRichScroll(root, () => {
+            redrawn(() => {
               if (svg) {
                 view.innerHTML = uniqueSVG(svg); view.hidden = false;
                 block.querySelector("pre")!.hidden = block.querySelector('[data-rich-act="view-source"]')?.getAttribute("aria-expanded") === "true" ? false : true;
@@ -306,7 +310,7 @@ export function mountRichContent(root: HTMLElement): void {
           states.set(block, source);
           void import("./message-highlight").then(({ highlight }) => {
             const html = highlight(source, language);
-            if (block.isConnected && html) preserveRichScroll(root, () => { block.querySelector("code")!.innerHTML = html; }, true);
+            if (block.isConnected && html) redrawn(() => { block.querySelector("code")!.innerHTML = html; }, true);
             block.dataset.highlighted = "true";
           }).catch(() => { });
         }
@@ -321,10 +325,10 @@ export function mountRichContent(root: HTMLElement): void {
     const body = card.querySelector<HTMLElement>(".rich-image-body")!;
     const button = document.createElement("button"); button.type = "button"; button.className = "rich-image-open"; button.dataset.richAct = "expand-image";
     button.setAttribute("aria-label", t("chat.expandBlock")); button.append(image);
-    const settle = (): void => { if (card.isConnected) preserveRichScroll(root, () => { image.style.height = ""; }, true); };
+    const settle = (): void => { if (card.isConnected) redrawn(() => { image.style.height = ""; }, true); };
     image.style.height = "220px"; image.onload = settle;
-    image.onerror = () => { images.delete(card.dataset.imageUrl ?? ""); if (card.isConnected) preserveRichScroll(root, () => { body.textContent = t("chat.imageFailed"); }, true); };
-    preserveRichScroll(root, () => body.replaceChildren(button));
+    image.onerror = () => { images.delete(card.dataset.imageUrl ?? ""); if (card.isConnected) redrawn(() => { body.textContent = t("chat.imageFailed"); }, true); };
+    redrawn(() => body.replaceChildren(button));
     if (image.complete && image.naturalWidth) settle();
   }
   let pressed: { x: number; y: number } | null = null;
@@ -359,7 +363,7 @@ export function mountRichContent(root: HTMLElement): void {
         if (sourceViews.size >= 64) sourceViews.delete(sourceViews.keys().next().value!);
         sourceViews.set(source, show);
         target.setAttribute("aria-expanded", String(show));
-        if (block.dataset.diagramState === "rendered") preserveRichScroll(root, () => { block.querySelector("pre")!.hidden = !show; }, true);
+        if (block.dataset.diagramState === "rendered") redrawn(() => { block.querySelector("pre")!.hidden = !show; }, true);
         break;
       }
       case "load-image": {

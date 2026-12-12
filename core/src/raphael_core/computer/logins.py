@@ -5,6 +5,8 @@ import json
 import re
 from urllib.parse import urlsplit
 
+from ..failures import redact_text_fields
+
 
 PLACEHOLDER = "[private]"
 EDGE_VALUE, EDGE_PART = 12, 6
@@ -71,6 +73,7 @@ class LoginVault:
         except (ValueError, TypeError):
             raise ValueError("invalid_login") from None
         self.vault.set("computer-login:" + reference, value)
+        self.remember_credentials(data)
         if self.conn is not None and member is not None:
             with self.conn:
                 self.conn.execute("INSERT OR REPLACE INTO computer_logins(member_id, origin, reference) VALUES (?, ?, ?)",
@@ -106,5 +109,7 @@ class LoginVault:
     def redact(self, member, text):
         return redact_values(self.values.get(member, ()), text)
 
-    def redact_credentials(self, text):
-        return redact_values(self.credential_values, text)
+    def redact_credentials(self, value):
+        if not self.credential_values:
+            return value
+        return redact_text_fields(value, lambda text: redact_values(self.credential_values, text))

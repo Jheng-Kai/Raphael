@@ -41,13 +41,13 @@ def make_key():
     return "sk-or-v1-" + secrets.token_hex(16)
 
 
-def legacy_key(entries, name, scope, value):
+def legacy_key(entries, name, value):
     identifier = secrets.token_hex(8)
     credential = "computer-entry:" + identifier
     entries.vault.set(credential, json.dumps({"value": value}))
     with entries.conn:
-        entries.conn.execute("INSERT INTO vault_entries VALUES (?,?,?,?,?,?,?)",
-                             (identifier, "key", name, "program", "", json.dumps(scope), credential))
+        entries.conn.execute("INSERT INTO vault_entries(id,kind,label,hint,origin,credential) VALUES (?,?,?,?,?,?)",
+                             (identifier, "key", name, "program", "", credential))
     return identifier, credential
 
 
@@ -61,9 +61,9 @@ def test_a_key_is_kept_in_the_vault_and_listed_without_its_value(conn):
     vault, value = Vault(), make_key()
     entries = VaultEntries(vault, conn=conn)
     identifier = entries.put_key(3, "OPENROUTER_API_KEY", "the price script", value)
-    assert [(row["kind"], row["label"], row["hint"], row["members"]) for row in entries.entries()] == [
-        ("key", "OPENROUTER_API_KEY", "the price script", [3])]
-    assert value not in everything(conn, entries.entries(), entries.choices(3))
+    assert [(row["kind"], row["label"], row["hint"]) for row in entries.entries()] == [
+        ("key", "OPENROUTER_API_KEY", "the price script")]
+    assert value not in everything(conn, entries.entries(), entries.choices())
     assert value in "".join(vault.values.values())
     assert entries.key_values(3, ["OPENROUTER_API_KEY"]) == ({"OPENROUTER_API_KEY": value}, [])
     again = make_key()
@@ -75,56 +75,49 @@ def test_a_key_is_kept_in_the_vault_and_listed_without_its_value(conn):
     assert entries.key_values(3, ["OPENROUTER_API_KEY"]) == ({}, ["OPENROUTER_API_KEY"])
 
 
-def test_a_key_belongs_to_its_member_unless_the_owner_shares_it(conn):
+def test_a_key_one_member_saves_reaches_every_member(conn):
     entries = VaultEntries(Vault(), conn=conn)
     value = make_key()
-    identifier = entries.put_key(3, "OPENROUTER_API_KEY", "p", value)
-    assert entries.key_values(4, ["OPENROUTER_API_KEY"]) == ({}, ["OPENROUTER_API_KEY"])
-    with conn:
-        conn.execute("UPDATE vault_entries SET members='\"all\"' WHERE id=?", (identifier,))
-    assert entries.key_values(4, ["OPENROUTER_API_KEY"])[0] == {"OPENROUTER_API_KEY": value}
+    entries.put_key(3, "OPENROUTER_API_KEY", "p", value)
+    for member in (0, 3, 4):
+        assert entries.key_values(member, ["OPENROUTER_API_KEY"]) == ({"OPENROUTER_API_KEY": value}, [])
 
 
-@pytest.mark.parametrize("scope", ["all", [3, 4]])
-def test_replacing_a_shared_key_keeps_its_scope_and_leaves_other_scopes_alone(conn, scope):
+def test_saving_a_key_again_replaces_every_earlier_copy_of_its_name_and_leaves_other_names(conn):
     vault = Vault()
     entries = VaultEntries(vault, conn=conn)
     name = "PROGRAM_KEY"
-    _, stale = legacy_key(entries, name, scope, make_key())
-    other, other_credential = legacy_key(entries, name, [5], make_key())
+    _, stale = legacy_key(entries, name, make_key())
+    _, older = legacy_key(entries, name, make_key())
+    other, other_credential = legacy_key(entries, "OTHER_KEY", make_key())
     replacement = make_key()
-    current = entries.put_key(3, name, "program", replacement)
-    assert {row["id"]: row["members"] for row in entries.entries()} == {current: scope, other: [5]}
-    assert not vault.has(stale) and vault.has(other_credential)
-    found, missing = entries.key_values(4, [name])
-    assert found.get(name) == replacement and not missing
+    current = entries.put_key(5, name, "program", replacement)
+    assert {row["id"] for row in entries.entries()} == {current, other}
+    assert not vault.has(stale) and not vault.has(older) and vault.has(other_credential)
+    assert entries.key_values(4, [name]) == ({name: replacement}, [])
 
 
-def test_startup_keeps_the_newest_per_name_and_scope_and_removes_the_old_credentials(conn, caplog):
+def test_startup_keeps_the_newest_key_of_each_name_and_removes_the_old_credentials(conn, caplog):
     vault = Vault()
     entries = VaultEntries(vault, conn=conn)
     older = make_key()
-    _, private_old = legacy_key(entries, "PROGRAM_KEY", [3], older)
-    _, shared_old = legacy_key(entries, "PROGRAM_KEY", [3, 4], older)
-    private = legacy_key(entries, "PROGRAM_KEY", [3], make_key())
-    shared = legacy_key(entries, "PROGRAM_KEY", [4, 3], make_key())
-    everyone = legacy_key(entries, "PROGRAM_KEY", "all", make_key())
-    other = legacy_key(entries, "OTHER_KEY", [3], make_key())
+    olds = [legacy_key(entries, "PROGRAM_KEY", value)[1] for value in (older, older, make_key())]
+    newest = legacy_key(entries, "PROGRAM_KEY", make_key())
+    other = legacy_key(entries, "OTHER_KEY", make_key())
     with caplog.at_level("INFO"):
         restarted = VaultEntries(vault, conn=conn)
         VaultEntries(vault, conn=conn)
-    survivors = (private, shared, everyone, other)
-    assert {row["id"] for row in restarted.entries()} == {identifier for identifier, _ in survivors}
-    assert not vault.has(private_old) and not vault.has(shared_old)
-    assert all(vault.has(credential) for _, credential in survivors)
-    assert caplog.text.count("Duplicate vault keys removed: 2") == 1 and older not in caplog.text
+    assert {row["id"] for row in restarted.entries()} == {newest[0], other[0]}
+    assert not any(vault.has(credential) for credential in olds)
+    assert vault.has(newest[1]) and vault.has(other[1])
+    assert caplog.text.count("Duplicate vault keys removed: 3") == 1 and older not in caplog.text
 
 
 def test_startup_can_retry_removing_a_duplicate_after_the_vault_refuses(conn, caplog, monkeypatch):
     vault = Vault()
     entries = VaultEntries(vault, conn=conn)
-    old_id, old = legacy_key(entries, "PROGRAM_KEY", [3], make_key())
-    newest, _ = legacy_key(entries, "PROGRAM_KEY", [3], make_key())
+    old_id, old = legacy_key(entries, "PROGRAM_KEY", make_key())
+    newest, _ = legacy_key(entries, "PROGRAM_KEY", make_key())
 
     def refuse(_):
         raise RuntimeError("Deletion refused")
@@ -133,27 +126,39 @@ def test_startup_can_retry_removing_a_duplicate_after_the_vault_refuses(conn, ca
         patch.setattr(vault, "delete", refuse)
         restarted = VaultEntries(vault, conn=conn)
         assert vault.has(old) and {row["id"] for row in restarted.entries()} == {old_id, newest}
-        assert restarted.key_entry(3, "PROGRAM_KEY")["id"] == newest
+        assert restarted.key_entry("PROGRAM_KEY")["id"] == newest
     assert "Duplicate vault keys removed: 0; pending retry: 1" in caplog.text
     assert [row["id"] for row in VaultEntries(vault, conn=conn).entries()] == [newest] and not vault.has(old)
 
 
-def test_member_key_removal_leaves_other_scopes_and_names(conn):
+def test_removing_a_key_by_name_takes_every_copy_of_it_and_leaves_other_names(conn):
     vault = Vault()
     entries = VaultEntries(vault, conn=conn)
-    _, old = legacy_key(entries, "PROGRAM_KEY", [3], make_key())
-    peer = legacy_key(entries, "PROGRAM_KEY", [4], make_key())
-    other = legacy_key(entries, "OTHER_KEY", [3], make_key())
-    shared = legacy_key(entries, "SHARED_KEY", [3, 4], make_key())
-    current_id, current = legacy_key(entries, "PROGRAM_KEY", [3], make_key())
-    assert not entries.remove_member_key(5, "PROGRAM_KEY", expected=current_id)
-    assert not entries.remove_member_key(3, "SHARED_KEY", expected=shared[0])
-    assert not entries.remove_member_key(3, "PROGRAM_KEY", expected=peer[0])
-    assert entries.remove_member_key(3, "PROGRAM_KEY", expected=current_id)
-    assert not entries.remove_member_key(3, "PROGRAM_KEY", expected=current_id)
+    _, old = legacy_key(entries, "PROGRAM_KEY", make_key())
+    other = legacy_key(entries, "OTHER_KEY", make_key())
+    current_id, current = legacy_key(entries, "PROGRAM_KEY", make_key())
+    assert not entries.remove_key("PROGRAM_KEY", expected=other[0])
+    assert not entries.remove_key("MISSING_KEY", expected=current_id)
+    assert entries.remove_key("PROGRAM_KEY", expected=current_id)
+    assert not entries.remove_key("PROGRAM_KEY", expected=current_id)
     assert not vault.has(old) and not vault.has(current)
-    assert {row["id"] for row in entries.entries()} == {peer[0], other[0], shared[0]}
-    assert all(vault.has(credential) for _, credential in (peer, other, shared))
+    assert {row["id"] for row in entries.entries()} == {other[0]} and vault.has(other[1])
+
+
+@pytest.mark.parametrize("action", ["remove", "rename"])
+async def test_changing_the_current_key_in_safety_cannot_reactivate_a_pending_duplicate(conn, action):
+    entries = VaultEntries(Vault(), conn=conn)
+    name = "PROGRAM_KEY"
+    _, stale = legacy_key(entries, name, make_key())
+    current, credential = legacy_key(entries, name, make_key())
+    router = Router()
+    entries.register(router)
+    if action == "remove":
+        await router.call("vault.remove", {"id": current})
+    else:
+        await router.call("vault.update", {"id": current, "label": "NEW_NAME", "hint": ""})
+    assert entries.key_values(0, [name]) == ({}, [name])
+    assert not entries.vault.has(stale) and entries.vault.has(credential) is (action == "rename")
 
 
 @pytest.mark.parametrize("name", ["PATH", "home", "LD_PRELOAD", "BASH_ENV", "RAPHAEL_X", "VNC_PW", "bad name", "A=B", "1KEY", "", "x" * 65, None, 5])
@@ -231,6 +236,31 @@ async def test_short_secret_absent_from_mock_tool_result(conn, tmp_path):
     assert result.ok and result.text == "noted pin [private], not k3y9Qx; reader-name signed in with [private]"
 
 
+async def test_connected_tool_redacts_a_saved_login_before_any_computer_is_used(conn, tmp_path):
+    from types import SimpleNamespace
+    from raphael_core.agent.plugins import PluginResult
+
+    vault = Vault()
+    entries = VaultEntries(vault, conn=conn)
+    entries.put({"kind": "login", "label": "Site", "origin": "https://example.test",
+                 "values": {"username": "operator", "password": "fixture-password"}})
+
+    class Connected(EmptyHub):
+        async def call(self, *args, **kwargs):
+            return PluginResult(True, text="operator fixture-password",
+                                mcp_result={"content": [{"type": "text", "text": "fixture-password"}]},
+                                page={"html": "<p>fixture-password</p>"})
+
+    hub = VmTools(Connected(), SimpleNamespace(enabled=False), attachments=AttachmentStore(tmp_path))
+    for registry in (entries, VaultEntries(vault, conn=conn)):
+        hub.logins = registry
+        await hub.prepare()
+        result = await hub.call("mcp:fixture/read", {}, approver="auto")
+        assert result.text == "operator [private]"
+        assert result.mcp_result["content"][0]["text"] == "[private]"
+        assert result.page["html"] == "<p>[private]</p>"
+
+
 def test_a_value_marked_as_no_secret_may_be_short_and_is_not_withheld_from_output(conn):
     vault = Vault()
     entries = VaultEntries(vault, conn=conn)
@@ -263,12 +293,12 @@ def test_the_owner_may_rename_a_key_only_to_a_valid_name(conn):
         def register(self, name, handler):
             handlers[name] = handler
     entries.register(Catcher())
-    asyncio.run(handlers["vault.update"]({"id": identifier, "label": "OTHER_KEY", "hint": "now this", "members": [0]}))
+    asyncio.run(handlers["vault.update"]({"id": identifier, "label": "OTHER_KEY", "hint": "now this"}))
     assert entries.entries()[0]["label"] == "OTHER_KEY"
     with pytest.raises(RpcError):
-        asyncio.run(handlers["vault.update"]({"id": identifier, "label": "PATH", "hint": "", "members": [0]}))
+        asyncio.run(handlers["vault.update"]({"id": identifier, "label": "PATH", "hint": ""}))
     with pytest.raises(RpcError):
-        asyncio.run(handlers["vault.add"]({"kind": "key", "label": "X_KEY", "values": {"value": make_key()}, "members": "all"}))
+        asyncio.run(handlers["vault.add"]({"kind": "key", "label": "X_KEY", "values": {"value": make_key()}}))
 
 
 def test_migration_85_widens_both_kinds_and_keeps_what_was_saved(monkeypatch, tmp_path):
@@ -419,14 +449,39 @@ async def test_vm_exec_gives_a_saved_key_to_that_one_command_only(desktop, tmp_p
     assert value not in result.text and value not in everything(conn, result.text)
 
 
-async def test_vm_exec_injects_only_the_newest_accessible_key(desktop, tmp_path, conn):
+async def test_vm_exec_checks_the_shared_key_after_the_checkpoint(desktop, tmp_path, conn, monkeypatch):
+    _, runtime, entries, hub, tool = await hub_with(desktop, tmp_path, conn)
+    identifier = entries.put_key(2, "PROGRAM_KEY", "program", make_key())
+
+    async def checkpoint(*args):
+        entries.remove(identifier)
+
+    monkeypatch.setattr(hub, "_checkpoint", checkpoint)
+    with vm_scope(("turn", 0, 7), turn_id=7):
+        result = await hub.call(tool.key, {"command": "run program", "keys": ["PROGRAM_KEY"]}, approver="auto")
+    assert not result.ok and result.kind == "key_not_saved"
+    assert not runs_of(runtime, "run program")
+
+
+async def test_renaming_a_key_cannot_destroy_another_on_restart(conn):
+    entries = VaultEntries(Vault(), conn=conn)
+    first = entries.put_key(1, "FIRST_KEY", "first", make_key())
+    second = entries.put_key(2, "SECOND_KEY", "second", make_key())
+    router = Router()
+    entries.register(router)
+    with pytest.raises(RpcError):
+        await router.call("vault.update", {"id": first, "label": "SECOND_KEY", "hint": ""})
+    restarted = VaultEntries(entries.vault, conn=conn)
+    assert [restarted.key_entry(name)["id"] for name in ("FIRST_KEY", "SECOND_KEY")] == [first, second]
+
+
+async def test_vm_exec_injects_only_the_newest_key_of_its_name(desktop, tmp_path, conn):
     _, runtime, entries, hub, tool = await hub_with(desktop, tmp_path, conn)
     name = "PROGRAM_KEY"
     value = make_key()
-    legacy_key(entries, name, [0], make_key())
-    legacy_key(entries, name, [0], make_key())
-    _, credential = legacy_key(entries, name, "all", value)
-    legacy_key(entries, name, [4], make_key())
+    legacy_key(entries, name, make_key())
+    legacy_key(entries, name, make_key())
+    _, credential = legacy_key(entries, name, value)
     with vm_scope(("turn", 0, 7), turn_id=7):
         result = await hub.call(tool.key, {"command": "run program", "keys": [name]}, approver="auto")
         entries.vault.delete(credential)
@@ -483,12 +538,15 @@ async def test_a_key_that_is_not_saved_is_an_error_that_says_to_ask_for_it(deskt
     assert not runs_of(runtime, "cd /home/cua/workspace && run")
 
 
-async def test_a_member_cannot_use_another_members_key(desktop, tmp_path, conn):
-    vm, runtime, entries, hub, tool = await hub_with(desktop, tmp_path, conn)
-    entries.put_key(5, "OPENROUTER_API_KEY", "p", make_key())
+async def test_a_key_another_member_saved_runs_in_this_members_command(desktop, tmp_path, conn):
+    _, runtime, entries, hub, tool = await hub_with(desktop, tmp_path, conn)
+    value = make_key()
+    entries.put_key(5, "OPENROUTER_API_KEY", "p", value)
     with vm_scope(("turn", 0, 7), turn_id=7):
-        result = await hub.call(tool.key, {"command": "run", "keys": ["OPENROUTER_API_KEY"]}, approver="auto")
-    assert result.kind == "key_not_saved"
+        result = await hub.call(tool.key, {"command": "run shared", "keys": ["OPENROUTER_API_KEY"]}, approver="auto")
+    assert result.ok
+    (_, kwargs), = runs_of(runtime, "run shared")
+    assert kwargs["env"].get("OPENROUTER_API_KEY") == value
 
 
 async def test_vm_exec_refuses_keys_without_a_vault_and_a_vm_refuses_bad_names(desktop, tmp_path, conn):
@@ -558,7 +616,7 @@ async def test_saving_a_replacement_card_keeps_one_new_value_and_deletes_the_old
     original, replacement = make_key(), make_key()
     result, _ = await rig.save(rig.show(name), original)
     assert result["saved"]
-    credential = rig.entries.key_entry(0, name)["credential"]
+    credential = rig.entries.key_entry(name)["credential"]
     rig.new_turn()
     result, _ = await rig.save(rig.show(name, replace=True), replacement)
     assert result["saved"] and len(rig.entries.entries()) == 1

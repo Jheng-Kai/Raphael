@@ -281,7 +281,7 @@ async def test_cli_room_turn_waits_out_one_rate_limit_and_answers(make_rig, monk
     rig.service.use_cli(Brains(tmp_path))
     await until(lambda: rig.task(task).state in ("done", "failed"))
     assert rig.task(task).state == "done" and AgentHistory(rig.conn).get(turn).text == "The plan is ready."
-    assert len(played) == 2 and progress(rig, task) == ["Codex CLI is rate-limited; retrying in 0 s."]
+    assert len(played) == 2 and progress(rig, task) == ["Codex CLI is rate-limited; retrying in 0 s"]
 
 
 async def test_cli_room_turn_rides_out_a_longer_throttle_than_a_private_turn(make_rig, monkeypatch, tmp_path):

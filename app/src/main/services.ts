@@ -183,7 +183,7 @@ export function canTurnOn(kind: Capability, status: ServicesStatus | null, brain
   return serviceRows(kind, status, brain).some((row) => row.id === chosen && row.usable);
 }
 
-const capIcon = (icon: IconName, size = ""): string => `<span class="ic svc-ic${size ? " " + size : ""}" aria-hidden="true">${ico(icon)}</span>`;
+const capIcon = (icon: IconName): string => `<span class="ic svc-ic" aria-hidden="true">${ico(icon)}</span>`;
 
 function capabilitySwitch(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null): string {
   const status = loaded(v);
@@ -257,7 +257,7 @@ function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, bra
   const head =
     `<div class="cs-dlg-head svc-head">` +
     backButton(t("conn.back"), ' data-svc="close" data-k="svc-close" data-nav-back data-page-back') +
-    `${capIcon(entry.icon, "md")}<h2 class="cs-dlg-name" id="svc-dlg-title">${esc(name)}</h2><span class="sp"></span>` +
+    `<h2 class="cs-dlg-name" id="svc-dlg-title">${esc(name)}</h2><span class="sp"></span>` +
     tg(on, t("services.switch", { p0: name }), ` data-svc="toggle" data-id="${entry.kind}" data-k="svc-dlg-toggle"${status && v.busy === null ? "" : " disabled"}`) +
     pageClose + `</div>`;
   if (!status) {
