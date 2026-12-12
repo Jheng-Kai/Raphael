@@ -61,7 +61,7 @@ const BLOCKED = {
   cli_error: "rooms.blockedWorker",
   no_reply: "rooms.blockedNoReply", stalled: "rooms.blockedStalled",
   rate_limit: "rooms.blockedRateLimited", usage_limit: "rooms.blockedQuota",
-  cli_context_overflow: "rooms.blockedTooLong", context_overflow: "rooms.blockedTooLong",
+  cli_context_overflow: "rooms.blockedTooLong", context_overflow: "rooms.blockedTooLong", cli_safety_filter: "rooms.blockedSafetyFilter", safety_filter: "rooms.blockedSafetyFilter",
 } as const;
 
 let context: AppContext | undefined;

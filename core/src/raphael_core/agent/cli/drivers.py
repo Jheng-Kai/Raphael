@@ -24,6 +24,11 @@ CONTEXT_WAIT_S = 10.0
 CONTEXT_REQUEST = "raphael_context"
 MCP_TOOL_S = 7200
 CURSOR_DENIED = ["Shell(*)", "Read(**)", "Write(**)", "WebFetch(*)"]
+ASSISTANT_ERROR = "CLI assistant error"
+_ANTIGRAVITY_SAFETY = re.compile(
+    r"\b(?:safety|content)[_ ]filter\b|\b(?:safety_violation|content_policy_violation)\b"
+    r"|\bfinish[_ ]?reason\b[\s:=\"']+(?:safety|recitation|blocklist|prohibited_content|spii)\b"
+    r"|\bblocked\b[^\n]{0,120}\b(?:recitation|copyright)\b", re.I)
 
 
 def toml_value(value) -> str:
@@ -95,12 +100,40 @@ def _request(identifier, model, usage, parent) -> Event:
                                   "sidechain": parent is not None})
 
 
-def assistant_error(packet):
+def assistant_error(packet, *, fallback=ASSISTANT_ERROR):
     message = packet.get("message") or packet
     if (packet.get("isApiErrorMessage") or message.get("isApiErrorMessage")
             or message.get("model") == "<synthetic>" or packet.get("model") == "<synthetic>"
             or message.get("status") in ("failed", "ERROR") or message.get("state") == "ERROR" or message.get("error")):
-        return message.get("error") or message.get("content") or message.get("text") or "CLI assistant error"
+        return message.get("error") or message.get("content") or message.get("text") or fallback
+    return None
+
+
+def _antigravity_step_error(gemini_dir, home, session, step_index):
+    if not isinstance(session, str) or not re.fullmatch(r"[\w-]+", session, re.ASCII) or type(step_index) is not int:
+        return None
+    roots = [gemini_dir]
+    try:
+        roots.append((Path(home) if home is not None else Path.home()) / ".gemini")
+    except RuntimeError:
+        pass
+    for root in roots:
+        if root is None:
+            continue
+        transcript = root / "antigravity-cli" / "brain" / session / ".system_generated" / "logs" / "transcript_full.jsonl"
+        try:
+            with transcript.open("rb") as rows:
+                for line in rows:
+                    try:
+                        row = json.loads(line)
+                    except (ValueError, RecursionError):
+                        continue
+                    if isinstance(row, dict) and row.get("step_index") == step_index:
+                        error = row.get("error")
+                        if isinstance(error, str) and error.strip():
+                            return error
+        except OSError:
+            continue
     return None
 
 
@@ -185,7 +218,7 @@ class Driver:
                 detail += '\n\ntool:\n' + redact(self._last_tool_error, secrets=self._diagnostic_secrets, limit=1000)
             cause = sign_in_cause(failure.kind, failure.reason, original, tail.decode("utf-8", errors="replace") if tail else "")
             failure = classify({**failure.wire(), "detail": detail[:4000], **({"cause": cause} if cause else {})}, secrets=self._diagnostic_secrets, record=False)
-            if self.exhausted and failure.kind not in ("credits", "auth_expired", "refused"):
+            if self.exhausted and failure.kind not in ("credits", "auth_expired", "refused", "safety_filter"):
                 failure = classify({**failure.wire(), "kind": "usage_limit", "message": failure.reason})
             if failure.kind == "usage_limit" and self.reset_at_ms:
                 failure = classify({**failure.wire(), "message": failure.reason, "resets_at": self.reset_at_ms / 1000})
@@ -428,20 +461,25 @@ class Driver:
         except (EOFError, OSError, ValueError):
             return ""
 
-    async def _antigravity(self):
+    async def _antigravity(self, gemini_dir=None, session=None):
         text = ""
         responses, answer, last = [], [], None
         while True:
             packet = await self._read()
             kind = packet.get("event")
             if kind == "init" and packet.get("conversation_id"):
-                self.session = packet["conversation_id"]
+                session = self.session = packet["conversation_id"]
                 yield Event("session", self.session)
             elif kind == "step_update":
                 step = packet.get("step_update") or {}
                 if step.get("step_type") == "agent_response":
-                    if error := assistant_error(step):
-                        yield self._event("error", error)
+                    error = assistant_error(step, fallback="")
+                    if error is not None:
+                        if not error and step.get("state") == "ERROR":
+                            error = await asyncio.to_thread(_antigravity_step_error, gemini_dir, self.home, session, step.get("step_index"))
+                        if isinstance(error, str) and _ANTIGRAVITY_SAFETY.search(error):
+                            error = {"kind": "safety_filter", "message": error}
+                        yield self._event("error", error or ASSISTANT_ERROR)
                         return
                     if step.get("text_delta"):
                         text += step["text_delta"]
@@ -660,9 +698,12 @@ async def codex_home(workspace, environ, *, owner=None):
     return home, environ, auth
 
 
+def antigravity_gemini_dir(workspace):
+    return Path(workspace) / "home" / ".gemini"
+
+
 def antigravity_home(workspace, endpoint, token, system, *, computer_endpoint=None):
-    home = Path(workspace) / "home"
-    gemini = home / ".gemini"
+    gemini = antigravity_gemini_dir(workspace)
     (gemini / "config").mkdir(parents=True, exist_ok=True)
     (gemini / "antigravity-cli").mkdir(parents=True, exist_ok=True)
     server = {"serverUrl": endpoint, "headers": {"Authorization": f"Bearer {token}"}, "disabled": False}
@@ -674,7 +715,7 @@ def antigravity_home(workspace, endpoint, token, system, *, computer_endpoint=No
     (gemini / "antigravity-cli" / "settings.json").write_text(
         json.dumps({"permissions": {"allow": ["mcp(raphael/*)", *(["mcp(computer/*)"] if computer_endpoint else [])]}}), encoding="utf-8")
     (gemini / "GEMINI.md").write_text(system, encoding="utf-8")
-    return home
+    return gemini.parent
 
 
 def forget_servers(path):
@@ -686,7 +727,7 @@ def forget_servers(path):
 
 
 def forget_antigravity_server(workspace):
-    forget_servers(Path(workspace) / "home" / ".gemini" / "config" / "mcp_config.json")
+    forget_servers(antigravity_gemini_dir(workspace) / "config" / "mcp_config.json")
 
 
 def cursor_home(workspace, endpoint, token, rules, *, computer_endpoint=None):

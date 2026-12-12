@@ -22,8 +22,11 @@ def test_owner_failure_copy_never_exposes_machine_diagnostics(kind, language, na
     assert name in text and failure.reason not in text
     assert not re.search(r"[A-Za-z]+_[A-Za-z_]+|[（(]" + re.escape(kind) + r"[）)]|;", text)
     assert text.endswith("." if language == "en" else "。")
+    if kind == "safety_filter":
+        assert "Google" in text
     if language != "en":
-        assert not re.search(r"[A-Za-z]|[,:.!?]", text.replace("ChatGPT", ""))
+        brand = "Google" if kind == "safety_filter" else "ChatGPT"
+        assert not re.search(r"[A-Za-z]|[,:.!?]", text.replace(brand, ""))
     assert failure.wire() == {"kind": kind, "reason": failure.reason}
 
 

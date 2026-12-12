@@ -15,7 +15,7 @@ from .retry_utils import RETRY_AFTER_CAP_S, reset_delay_from_message
 KINDS = frozenset(("no_model", "credits", "usage_limit", "rate_limit", "overloaded", "server", "auth_expired",
                    "network", "cli_stopped", "permission_denied", "not_found", "tool_broken", "invalid_request", "timeout", "refused", "unknown",
                    "chatgpt_unavailable", "chatgpt_plan_unavailable", "chatgpt_scope",
-                   "context_overflow", "payload_too_large", "content_policy"))
+                   "context_overflow", "payload_too_large", "content_policy", "safety_filter"))
 CAUSES = frozenset(("expired", "signed_out", "not_installed"))
 LIMIT_CAUSES = frozenset(("plan_spent", "shared_limit"))
 KEYED_HELPERS = frozenset(("tavily", "brave", "exa", "jina", "firecrawl"))
@@ -103,16 +103,19 @@ _OWNER_MESSAGES["en"].update({
     "context_overflow": "{name} cannot take this much text at once. Start a new conversation or shorten the request.",
     "payload_too_large": "{name} refused the request because it is too big. Remove large attachments or shorten the request.",
     "content_policy": "{name}'s content filter blocked this request. Rephrase it or choose another model.",
+    "safety_filter": "Google's safety filter blocked {name}'s reply. Rewording your request and trying again usually works.",
 })
 _OWNER_MESSAGES["zh-TW"].update({
     "context_overflow": "{name} 一次容納不下這麼多內容，請開新對話或縮短需求。",
     "payload_too_large": "{name} 因為請求太大而拒絕，請移除較大的附件或縮短需求。",
     "content_policy": "{name} 的內容過濾擋下了這項請求，請改寫需求或選擇其他模型。",
+    "safety_filter": "Google 的安全篩選器擋下了 {name} 的回覆。換個方式表達需求後再試一次，通常就能成功。",
 })
 _OWNER_MESSAGES["ja"].update({
     "context_overflow": "{name} は一度にこれだけの量を扱えません。新しい会話を始めるか、依頼を短くしてください。",
     "payload_too_large": "{name} はリクエストが大きすぎるため拒否しました。大きな添付を外すか、依頼を短くしてください。",
     "content_policy": "{name} のコンテンツフィルターがこのリクエストを止めました。表現を変えるか、別のモデルを選んでください。",
+    "safety_filter": "Google の安全フィルターが {name} の回答をブロックしました。リクエストの表現を変えて再試行すると、通常は解決します。",
 })
 
 _OWNER_MESSAGES = with_ui_words(_OWNER_MESSAGES)

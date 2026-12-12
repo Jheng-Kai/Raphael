@@ -1,6 +1,19 @@
 _ORDER = ("zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr")
 
 _ROWS = {
+    "Google's safety filter blocked {name}'s reply. Rewording your request and trying again usually works.": (
+        "Google 的安全过滤器拦截了 {name} 的回复。换种方式提出请求后重试，通常就能成功。",
+        "Google의 안전 필터가 {name}의 답변을 차단했습니다. 요청의 표현을 바꿔 다시 시도하면 대개 해결됩니다.",
+        "El filtro de seguridad de Google bloqueó la respuesta de {name}. Reformular la solicitud y volver a intentarlo suele funcionar.",
+        "Le filtre de sécurité de Google a bloqué la réponse de {name}. Reformuler la demande, puis réessayer, fonctionne généralement.",
+        "Googles Sicherheitsfilter hat die Antwort von {name} blockiert. Meist hilft es, die Anfrage umzuformulieren und es erneut zu versuchen.",
+        "O filtro de segurança do Google bloqueou a resposta de {name}. Reformular o pedido e tentar novamente costuma funcionar.",
+        "Il filtro di sicurezza di Google ha bloccato la risposta di {name}. Di solito basta riformulare la richiesta e riprovare.",
+        "Фильтр безопасности Google заблокировал ответ от {name}. Обычно помогает переформулировать запрос и попробовать снова.",
+        "Bộ lọc an toàn của Google đã chặn câu trả lời của {name}. Diễn đạt lại yêu cầu rồi thử lại thường có hiệu quả.",
+        "ตัวกรองความปลอดภัยของ Google บล็อกคำตอบของ {name} การปรับถ้อยคำในคำขอแล้วลองใหม่มักช่วยได้",
+        "Filter keamanan Google memblokir balasan dari {name}. Mengubah cara Anda menyampaikan permintaan lalu mencoba lagi biasanya berhasil.",
+        "Google'ın güvenlik filtresi {name} tarafından verilen yanıtı engelledi. İsteğinizi farklı şekilde ifade edip tekrar denemek genellikle işe yarar."),
     "Compacting the conversation.": (
         "正在整理对话。", "대화를 요약하는 중입니다.", "Resumiendo la conversación.", "Je résume la conversation.",
         "Ich fasse die Unterhaltung zusammen.", "Resumindo a conversa.", "Sto riassumendo la conversazione.", "Сжимаю беседу.",
