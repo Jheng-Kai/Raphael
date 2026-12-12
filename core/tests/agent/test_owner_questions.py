@@ -340,23 +340,6 @@ async def test_a_dismissed_or_latest_question_stays_where_it_is(wired, client):
         await background.rpc.call("owner_questions.bring", {"id": question["id"]})
 
 
-async def test_a_question_asked_after_its_conversation_was_deleted_leaves_no_work_waiting(wired, client):
-    agent, background = wired
-    client.chats = [chat("I need your date.", ("ask_owner", {"question": "Which day?", "options": ["Monday"]}))]
-    park = background.service.park_owner_turn
-
-    def deleted_first(ask, *args, **kwargs):
-        with agent.conn:
-            agent.conn.execute("DELETE FROM agent_turns WHERE id=?", (ask.turn_id,))
-        return park(ask, *args, **kwargs)
-
-    background.service.park_owner_turn = deleted_first
-    await typed(agent, "Arrange a visit")
-    assert agent.conn.execute("SELECT COUNT(*) FROM worker_tasks WHERE state='waiting'").fetchone()[0] == 0
-    assert background.service.owner_questions.pending() == []
-    assert background.service.waiting_members() == set()
-
-
 async def test_work_left_waiting_on_a_question_whose_conversation_is_gone_ends_at_start(wired, client):
     agent, background = wired
     client.chats = [chat("I need your date.", ("ask_owner", {"question": "Which day?", "options": ["Monday"]}))]

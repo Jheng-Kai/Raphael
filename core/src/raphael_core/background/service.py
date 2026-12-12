@@ -919,8 +919,6 @@ class BackgroundService:
 
     def park_owner_turn(self, ask, model, loop, call_id, arguments, seen_urls=()):
         from ..agent.owner_questions import question_input
-        if self._history.get(ask.turn_id) is None:
-            return None
         payload = question_input(arguments)
         task_id = self.submit(session_id=ask.session_id, text=ask.text, language=ask.language,
                               model=model, member_id=ask.speaker.id, attachments=ask.attachments)
