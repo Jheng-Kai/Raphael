@@ -30,7 +30,7 @@ npm run look -- member-switch member-switch-yellow member-switch-white member-sw
 The first tab is Computer for every member, including Raphael (R-COMP-CHOICE-01). It holds the computer choice, state and virtual machine maintenance in grouped cards. The gear opens Computer from every panel tab. A route without a valid tab opens Computer, and an explicit tab in a navigation link or history entry opens that tab.
 
 A member's settings are a page of their own, where the conversation is (R-PANEL-05).
-The panel keeps Details / Library / Computer and its bots (用量 › 分析's 詳細分析 adds 分析 last, the open conversation's
+The panel keeps Details / Library / Computer and its bots (Settings › `models.usage` › `usage.analysis`'s `analysis.detailed` ("Detailed analysis") switch adds `analysis.tab` ("Analysis") last, the open conversation's
 context: [Usage](usage.md), R-USE-04); its head is the gear on the left and the
 close on the right, apart. The gear opens `member-settings.ts` over the conversation (the panel folds
 away at every width while the page is open, and comes back as it was when the page is left
@@ -38,14 +38,13 @@ for the conversation; member-settings and member-settings-back check both); the 
 member's name (a view's title in a skill or a command), a bare icon as the page's others and never on the
 cover's picture (the member-settings checks place it), and Escape go back to the conversation
 (a skill or a command first back to the page), and
-the page is a place of the navigation history (`Place.member`, `member-settings:<id>`). It supersedes
-every older paragraph below that puts memory, skills, commands, voice, the edit dialog, hide or share
-inside the panel: share belongs to the conversation's header, hide to the sidebar's menu.
+the page is a place of the navigation history (`Place.member`, `member-settings:<id>`). Memory, skills, commands, voice, the edit dialog, hide and share are
+not inside the panel: share belongs to the conversation's header, hide to the sidebar's menu.
 
 The page, top to bottom: a cover the owner can change:
 a pattern in the member's own slime colour (dots by default, grid, lines, glow, plain; tokens only) or
 the owner's picture (`members.set_cover`, `members.update {cover}`), changed from one soft round image
-icon at the cover's lower right whose menu shows the patterns as small covers and 從電腦選…; the picture
+icon at the cover's lower right whose menu shows the patterns as small covers and `members.fromPc` ("From this PC…"); the picture
 stays put under the pointer and cannot be dragged out of the window, as no picture in the app can (R-UI-119).
 Over the picture, the window caption uses the shared square buttons and their usual hover fills, including red for Close (R-UI-141).
 The face sits large across the cover's lower edge with the panel's dim-and-pencil edit (the same picker), the
@@ -56,22 +55,22 @@ kinds in a row of small pills that wrap above it. What the panel beside the page
 messaging) is not here. The kinds are the same for every member and for Raphael, in the owner's order
 (memory is not among them, see [No memory on screen](#no-memory-on-screen)): Computer, Tools (the mail and Slack drafts switch,
 then the final connector card, with each app's own mark and its switch over the member's `tools` list),
-技能與指令 (skills as names with switches, a press opens the skill's own view, a plus adds one from a link, delete
-waits in a ⋯ and asks in the red dialog; commands), 個性與指示 (personality and instructions, R-PANEL-07: two quiet rows of
+`members.profile.skills` ("Skills & commands"; skills as names with switches, a press opens the skill's own view, a plus adds one from a link, delete
+waits in a ⋯ and asks in the red dialog; commands), `members.profile.soul` ("Personality & instructions"; personality and instructions, R-PANEL-07: two quiet rows of
 their words, whole, each with a pencil; a press opens a field in the row's place. The card keeps its frame and its
 line lengths, keyboard focus follows the card edge, and an empty field leaves room before its hint for the caret. Enter on
 one line, Ctrl+Enter or leaving it saves without a word (a spinner for the pencil meanwhile), Escape restores; nothing written is one quiet line of
-what could stand there; Raphael's too), 通知 (one switch, R-NOTIFY-01). The model is chosen at the composer
+what could stand there; Raphael's too), `memberSettings.notify` ("Notifications"; one switch, R-NOTIFY-01). The model is chosen at the composer
 alone, members have no voice (the release has none), and the group is the sidebar's. A cover picture moves up and
-down: 調整位置 in the cover's menu, then the picture follows the pointer and 取消 / 儲存位置
+down: `memberSettings.reposition` ("Reposition") in the cover's menu, then the picture follows the pointer and `common.cancel` / `memberSettings.savePosition` ("Save position")
 stand where the change icon was (`members.update {cover_position}`, 0 to 100, 50 by default). Raphael's
-name and role are not typed. A kind with one section has no name over its list. There is no 編輯 button anywhere: edits are
+name and role are not typed. A kind with one section has no name over its list. There is no Edit button anywhere: edits are
 pencils, adds are pluses.
 
 Inspect every contact sheet and, at light 720 and dark 1120, the full images of member-settings,
 member-settings-skills, member-settings-tools, member-settings-cover-picture and member-settings-back-hover. Compare the dropdowns with
 Settings' rows (words and a chevron, no box), the grouped cards and hover layer with Settings (R-UI-187), and the
-face edit with the panel's. The old scene names are kept and now drive the page: details-skills,
+face edit with the panel's. The scenes keep their names and drive the page: details-skills,
 details-commands, details-notify, raphael-skills, member-edit, speaker-draft-member,
 speaker-draft-chief, member-draft-switch and primary-contact-set.
 
@@ -91,7 +90,7 @@ among the people the menu offers).
 
 The chief of staff is a slime of the owner's like the others: the first slime ever made, or the one handed the role (`members.set_primary`),
 or nobody when there is no slime (`team_context.primary_id` null). Its row leads the sidebar with the crown; its panel and page are
-every slime's, except that its role is labelled 幕僚長 (`rooms.chief`) where the owner's text would stand. The app opens on the chief's
+every slime's, except that its role is labelled `rooms.chief` ("Chief of staff") where the owner's text would stand. The app opens on the chief's
 conversation, and on Raphael's when there is none; the conversation of a slime that goes (hidden, deleted) is replaced by the chief's, else
 the next slime's, else Raphael's.
 Scenes: `raphael-entry` (the menu entry), `raphael-space` (Raphael's space: its one conversation, no ⋯ and nothing to change),
@@ -116,9 +115,8 @@ builds cannot open that data.
 
 The chief's slime wears one gold crown, drawn once on its head wherever its face is drawn (`crownMark` in `slime.ts`). Its points
 are worked out into the drawing's own units and written as plain coordinates inside `.slime-crown`, which carries no `transform`
-of its own. On a Mac the marker once floated to the right of a brown headband slime while the dark rim's copy of it stayed on
-the head, so the slime seemed to wear two; a nested rotated and scaled transform is the one thing the crown had that no other
-mark has, and it is gone. The crown is no longer part of the dark rim either, so there is one copy to place. A character with no crown of its own takes the crown
+of its own. A nested rotated and scaled transform would let the marker float to the right of a brown headband slime on a Mac while the dark rim's copy of it stays on
+the head, so the slime would seem to wear two; the crown has no such transform and is not part of the dark rim, so there is one copy to place. A character with no crown of its own takes the crown
 where its spot says (`CROWN_SPOTS`); no character draws a crown as part of its art, so none is replaced. Scenes: `slime-crown`
 (every character at 72 px, a row for each colour of the picker), `slime-crown-small` (every character at 40 and 28 px),
 `slime-crown-states`, `slime-crown-states-more` and `slime-crown-states-last` (five characters at 96 and 40 px in each state), `slime-crown-moves` and
@@ -149,8 +147,8 @@ switch on the fill; the details panel's routine rows too. The look audit fails a
 
 Members have no voice settings and there are no voice calls: see [Conversation](conversation.md#retired-voice-features).
 A member is heard only through Speech output: Read aloud and its `text_to_speech` tool ([Speech output](conversation.md#speech-output)).
-The voice-memo and read-aloud switches, the reply Play/Pause control and the transcript are gone; a member's
-notifications are the settings page's 通知 switch. Off keeps completion and reply requests in the
+Members have no voice-memo or read-aloud switches, no reply Play/Pause control and no transcript; a member's
+notifications are the settings page's `memberSettings.notify` switch. Off keeps completion and reply requests in the
 conversation: no overlay caption, notice or moved approval card, no app reminder toast, and no OS
 toast. Unread and sidebar status still update. That includes a question said with a conversation's
 composer microphone, whose answer stays in the conversation with the window behind (its switch is read
@@ -161,16 +159,15 @@ Unit coverage checks the delivery gates. Native delivery and WebView2 recovery n
 
 ## Member panel tabs
 
-This supersedes the former landing panel. R-PANEL-01/02/03/04 require the existing member identity followed by shared Details / Library / Computer tabs. Details contains work, routines and conversations; Library uses the existing file chip; Computer holds the screen. Gear opens the member's settings, including the location and lifecycle controls. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the complete selected matrix and deferred native acceptance.
+R-PANEL-01/02/03/04 require the existing member identity followed by shared Details / Library / Computer tabs. Details contains work, routines and conversations; Library uses the existing file chip; Computer holds the screen. Gear opens the member's settings, including the location and lifecycle controls. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the complete selected matrix and deferred native acceptance.
 
 A routine row of Details opens the routine to read; an address in its instructions is a link to the owner's browser, while the row itself (a button, its status line cut short) stays words (R-LINK-01, `urls-member-routine`, described with the other linked surfaces in [conversation](conversation.md)).
 
 ## The same eyes in WebKit (macOS)
 
-On a Mac the faces of 48 px and under had eyes of every size, some upside down, changing with the window: WebKit loses
-the angle unit of an `atan2()` whose length is relative (`cqw`), so `tan()` read degrees as radians. The face's size
-now reaches `tan(atan2())` as the registered length `--slime-size` (`slime.css`). WebKit also has no CSS `d`, so every
-state showed the resting eyes: the drawing writes the state's path into `d` as well (`slime-motion.ts` `eyePath`, read
+On a Mac, WebKit loses the angle unit of an `atan2()` whose length is relative (`cqw`), so `tan()` would read degrees as radians and the eyes of faces of 48 px and under would take every size, some upside down, changing with the window. The face's size
+reaches `tan(atan2())` as the registered length `--slime-size` (`slime.css`). WebKit also has no CSS `d`, so every
+state would show the resting eyes: the drawing writes the state's path into `d` as well (`slime-motion.ts` `eyePath`, read
 from slime.css's `--eyes` through the generated data; `slime.ts` `slimeSVG`, `enter` and the strips). Chromium still
 takes `d: var(--eyes)` and eases between shapes; WebKit changes them at once. The tests in `slime.test.ts` keep both.
 The look harness renders in Chromium, so a WebKit change is checked in a WKWebView by hand.
@@ -178,9 +175,8 @@ The look harness renders in Chromium, so a WebKit change is checked in a WKWebVi
 The window's zoom (⌘+ and ⌘-, `window-zoom.ts`, remembered; 50 % to 300 % in steps of 10 % on every screen, R-UI-13)
 is a page zoom, and WebKit multiplies the lengths of an SVG
 element's CSS `transform` and `transform-origin` by it, while the `transform` attribute and the separate `translate` and
-`scale` properties keep the drawing's units. The eye cels were placed by CSS transforms and the body cels by attributes,
-so at 110 % the eyes of cel n stood n tenths of a cel off and a working slime's eyes slid out of its body and back in
-every loop (at 100 % nothing showed). Each eye strip now has a group per body cel whose `transform` attribute holds the
+`scale` properties keep the drawing's units. A CSS transform on the eye cels against attributes on the body cels would put the eyes of cel n n tenths of a cel off at 110 % and slide a working slime's eyes out of its body and back in
+every loop (at 100 % nothing shows). Each eye strip has a group per body cel whose `transform` attribute holds the
 cel's place and pose; a path holds its gaze and blink in its own attribute and wears the face through `translate` and
 `scale` (`.slime-cel-eye`), with its row's drop down the strip carried inside the pose (`--cel-row-x`, `--cel-row-y`,
 `slime-cels.ts`). The small face's fit (`--slime-face-dx`, `--slime-face-dy`, `--slime-face-scale`, `--slime-eye-stroke`)
@@ -192,11 +188,11 @@ the new placement lands every eye where the strip's own drop put it and that no 
 
 ## Quiet resting poses
 
-[Performance](performance.md) supersedes the idle-strip and droplet descriptions below.
+[Performance](performance.md) holds the idle-strip and droplet behaviour.
 Idle and sleeping use one still original vector at every size, without animation
 strips or a breathing loop. Sleeping keeps its closed eyes and resting pose. Pointer
 entry may play one finite delight before resting again. No state draws a detached
-droplet or bubble; their elements, keyframes and sampled data are removed.
+droplet or bubble, and there are no elements, keyframes or sampled data for them.
 Working retains its 900ms body loop with twelve cels; other body timing is unchanged.
 Hidden documents pause animations in phase; offscreen surfaces and descendants
 retain `animation: none !important` to avoid long-thread freezes.
@@ -258,12 +254,12 @@ npm run look -- sidebar-metrics sidebar-air sidebar-air-foot sidebar-rail-menu s
 
 ### Reordering the sidebar follows the pointer (R-SIDE-03)
 
-Reordering used to lag: a drop used to send one `members.update` for each member of the folder (or one `groups.update` for each folder), wait for
-each, and draw the panel, the settings page and the conversation again for every change the core announced. Now `dropMember` and `reorderGroup` in
+Reordering follows the pointer: a drop does not send one `members.update` for each member of the folder (or one `groups.update` for each folder), wait for
+each, and draw the panel, the settings page and the conversation again for every change the core announced. `dropMember` and `reorderGroup` in
 `members-shell.ts` work out the list the core will answer (`member-order.ts`: `movedMember`, `movedGroup`, the numbering of `store.py _move`), draw it
 at once (`place`: only the column is patched), and save with one request through `reorder`. While a save is out no roster read is drawn (`saving`; a read
 that began before is dropped by `loads`); afterwards one read confirms, and a roster that differs only in places, folders and the roster's order or revision
-(`withoutPlaces`) is followed by the column alone. A save that fails puts the old list back and toasts the error.
+(`withoutPlaces`) is followed by the column alone. A save that fails puts the previous list back and toasts the error.
 Facts to keep: `position` counts every member but Raphael across all folders; the core numbers them again from 0; dropping on the hidden folder is not a drop;
 a row that would stand where it stands asks nothing.
 
@@ -272,10 +268,10 @@ a row that would stand where it stands asks nothing.
 and numbers places as the core does) with the slimes moving. It keeps a Chrome trace of the press beside the report
 (`drag-probe-*.trace.json`) and fails on: the row standing later than 150 ms after the drop (`orderMs`), more than one distinct order shown, more than one save or two
 roster reads, a main-thread task over 100 ms, any element made new or removed in the conversation, and any row, folder or face of the list that is another node afterwards
-except the moved row. Measured before and after (mock core at 16 ms per call, light, 1120 x 800, the row standing after the drop / saves / roster reads): row down its folder 369 ms, 5, 3 then 9 ms, 1, 1;
-folder above another 361 ms, 3, 3 then 12 ms, 1, 1; row into another folder 402 ms, 6, 3 then 48 ms, 1, 1 (the longer one is the style recalculation of the moved row's new
-nodes and the focus the list gives back to it; its slime node is the one that was there). At 4 x CPU slowdown (`LOOK_CPU_SLOWDOWN=4`): 649, 861 and 468 ms before, 83, 367 and 65 ms after.
-The same press has a task of about 350 ms at 4 x (24 ms at 1 x) at its first hover and drag start, from restyling the list (983 elements), before and after this change: it is not the drop, and
+except the moved row. Measured (mock core at 16 ms per call, light, 1120 x 800, the row standing after the drop / saves / roster reads): row down its folder 9 ms, 1, 1;
+folder above another 12 ms, 1, 1; row into another folder 48 ms, 1, 1 (the longer one is the style recalculation of the moved row's new
+nodes and the focus the list gives back to it; its slime node is the one that was there). At 4 x CPU slowdown (`LOOK_CPU_SLOWDOWN=4`): 83, 367 and 65 ms.
+The same press has a task of about 350 ms at 4 x (24 ms at 1 x) at its first hover and drag start, from restyling the list (983 elements): it is not the drop, and
 `limits` is read at 1 x. The real core takes about 16 ms for each members.update or groups.update (a fresh database with fifteen members: `sync_homes` rewrites every member's home on each change) and 3 ms for members.list.
 Read the report's `assertions` for `dragPhase`, `dropPhase` (script, layout, style and task ms),
 `dragoverMaxMs`, `longTasks`, `orders`, `replaced` and `trace`.
@@ -291,17 +287,17 @@ npm run look -- sidebar-reorder-members sidebar-reorder-across sidebar-reorder-f
 
 ### The sidebar's lights: one dot, one meaning (R-SIDE-04)
 
-A member that is only thinking has nothing to show, so it must not light the list; only a message it really sent does, and the colour tells what kind of news it is. Why a thinking member had a dot: `MembersService.turn_arrived`
-marked a thread unread at every `agent.turn` event of a private turn that is written, whatever its status, and a running turn is written when it starts and again at each
-step (a routine's turn the moment the routine starts), so a member that only thought had a dot and an empty thread behind it. Now a turn that is still running marks its thread
-only once it has sent a reply (`_has_reply`; a progress line is not one).
+A member that is only thinking has nothing to show, so it must not light the list; only a message it really sent does, and the colour tells what kind of news it is. `MembersService.turn_arrived`
+marks a thread unread at an `agent.turn` event of a private turn that is written, whatever its status, and a running turn is written when it starts and again at each
+step (a routine's turn the moment the routine starts), so a turn that is still running marks its thread
+only once it has sent a reply (`_has_reply`; a progress line is not one), and a member that only thought has no dot.
 
 One dot per row (a member, a group chat, a pinned face; on the rail the face's corner), the strongest of: orange `--wait` (a question or an approval waits for the owner: `waiting` or the
 activity `blocked`; it stays until answered), red `--err` (`unread_kind` `failed`, or a run that failed unseen: the activity `error`), green `--ok` (`done`: a task or routine that ended well, a group
 chat whose meeting ended), white `--text` (`message`), none (a member that is thinking or working: its slime shows the work). The core says what the unseen news is (`unread_kind`, `members.list` and `rooms.list`;
 `unread_kind()` in `members/service.py` ranks failed over done over message over the unseen turns); `sidebar-light.ts` `lightOf(row, open)` picks the light and `lightHTML` draws it, for the list, the
 rail, the pinned tiles and group chats alike. The open conversation has read white, green and red (the core clears them with `members.read`) and keeps only orange. The dot keeps its size and place, never
-animates, has no tooltip and names itself (等你處理, 需要你看一下, 已完成, 有新訊息). The header's member picker shows the strongest light of the other members.
+animates, has no tooltip and names itself (`members.waitingShort` "Waiting for you", `members.lightFailed` "Needs a look", `members.lightDone` "Finished", `members.unread` "New messages"). The header's member picker shows the strongest light of the other members.
 `sidebarLightRules` in `checks.mjs` runs inside `sidebar-shell` in every sidebar scene (at most one dot a row, one of four lights, named, still, and no dot for a member that only thinks). `sidebar-lights` draws
 a thinking member, a message, a task that ended, a failure, a question that waits and three group chats (a message, a meeting that ended, a question) and checks each against what the roster earns, in the
 colour of its token; `sidebar-lights-rail` the same on the rail, `sidebar-lights-pinned` on pinned tiles, `sidebar-lights-thinking` four members that only think (no dot at all), `sidebar-lights-open` opening the
@@ -317,10 +313,10 @@ npm run look -- sidebar-lights sidebar-lights-rail sidebar-lights-pinned sidebar
 Select a member, then click the stacked header title for details.
 At compact width press a member's face in the rail to select a member first. The same title
 closes the panel; its close button updates the same remembered session state. Details holds the face (a press shows
-every picture and colour at once; under the pointer the face dims along its own outline with a white pencil in its middle, as on the owner's photo in Settings), the routines, Raphael's conversations, 訊息平台 (each Telegram, Slack and
-Discord bot not set up is one row with 設定; a connected one shows its pairing rows in the same card) and 成員設定: rows for 技能 and 記憶 with their counts and 成員設定 for the rest
+every picture and colour at once; under the pointer the face dims along its own outline with a white pencil in its middle, as on the owner's photo in Settings), the routines, Raphael's conversations, `settings.paneMessaging` ("Messaging"; each Telegram, Slack and
+Discord bot not set up is one row with `members.setUp` ("Set up"); a connected one shows its pairing rows in the same card) and the member settings: rows for skills and memory with their counts and the member settings for the rest
 (commands, voice, personality, instructions, group, hiding), each opening its page in the panel with a way back. A bot's
-設定 and the header's share send the typed words into that member's conversation with an `intent` (chat-ask.ts): the
+`members.setUp` and the header's share send the typed words into that member's conversation with an `intent` (chat-ask.ts): the
 member sets it up there, with a card for a token, and share answers with a template card. Settings holds no bot. Scenes: details, raphael-details,
 member-avatar, slime-picker, slime-picker-tab, work-messaging-setup, work-messaging-pairing, messaging-paired-aligned, telegram-disconnect-ask, telegram-disconnected. The sidebar plus is the member creation entry; verify the
 complete flow for creation changes.
@@ -334,7 +330,7 @@ the unplug is beside the bot switch. It disconnects the whole bot after the shar
 and returns the platform to its setup row. The icon uses `msg.tg.disconnectTitle` for its tooltip and accessible name.
 
 A member's face is a slime (R-UI-116, R-SLIME-PICK-01): its picker in
-the details panel, on the settings page and in the maker shows the slimes alone, with no 生成 tab and no picture drawn by an image
+the details panel, on the settings page and in the maker shows the slimes alone, with no generate tab and no picture drawn by an image
 model. It is laid out as a colour picker (`slime-tabs.ts`): the open colour's slimes, four across and large, and under them
 eleven colour swatches in two centred rows of six and five, one chosen with a ring, each named by its colour only in its
 tooltip and accessible name. The 88 faces share a dome. Horns, hair, tools and markings identify the character. Five opaque masks cover the eyes in both static and animated poses. The labels describe those cues, and each saved avatar key keeps its colour and position. A member wearing a plain
@@ -350,12 +346,12 @@ pencil in its middle. Scenes: member-face-hover, slime-picker, slime-picker-tab.
 ### Words not yet sent stand in the row (R-SIDE-05)
 
 A conversation's sidebar row shows what the owner is writing there before it is sent, as messaging apps do: the second line reads
-草稿：<the words> in place of the last line, for a member and a group chat alike, the open conversation's row too. The words come from the kept
+`members.draft` ("Draft: <the words>") in place of the last line, for a member and a group chat alike, the open conversation's row too. The words come from the kept
 draft (`composer-drafts.ts` `writeDraftWords`, which the composer calls 300 ms after the last key and again when the draft is sent, emptied or
 given up) and every write tells its key (`DRAFT_EVENT`); the member column and the group rows redraw on it, and `patchHTML` touches only the line
 that changed. `unsentWords(scope, id)` reads a member's main conversation's draft first, else another of its conversations', or a group's
 (`room:<id>`); it parses the kept drafts again only when they changed, since every row of every draw asks. A quote alone or spaces are no words.
-A draft stands in place of a waiting question's gold line. `sidebar-draft` types in a member's composer and waits for the row's 草稿 line,
+A draft stands in place of a waiting question's gold line. `sidebar-draft` types in a member's composer and waits for the row's `members.draft` line,
 `sidebar-draft-cleared` empties the composer and waits for the last line to come back, `sidebar-draft-room` does the same in a group chat.
 Gotcha: the line follows the kept draft, so it changes 300 ms after typing stops, not on each key.
 
@@ -381,26 +377,25 @@ npm run look -- slime-places slime-places-settings busy-team-calm --theme both -
 ```
 
 These walk the owner's flows to their end: `member-delete`
-deletes 小森 from the row's ⋯ menu after the confirmation (the menu had once lost 刪除; the question is a name, one sentence about the member and its conversation, Cancel and
+deletes 小森 from the row's ⋯ menu after the confirmation (the menu offers `members.sideDelete` ("Delete"); the question is a name, one sentence about the member and its conversation, Cancel and
 Delete, and the call carries only the id: `member-delete-ask` checks it, the computer is the core's to remove,
 see [Member computer](member-computer.md#deleting-a-member-removes-its-computer)); `member-conversation-sections` checks that a member's details have no
 conversation list and nothing that makes one (one conversation per
 member, R-UI-103);
-`member-maker*` is 新增角色 as one small dialog (R-MAKER-01), slimes only (no pictures, for copyright; other people's bots come from the
+`member-maker*` is `members.newMember` ("New teammate") as one small dialog (R-MAKER-01), slimes only (no pictures, for copyright; other people's bots come from the
 store). It is centred over the dimmed window, as wide as its slime picker needs (about 350 px in Chinese)
 and about 560 px high at most 600, nothing scrolling inside. Top to bottom: the title and ×, the large slime
-(96 px), the name (centred placeholder 名字, the only field), the same tabbed picker as a member's face popover
+(96 px), the name (centred placeholder `members.name`, "Name", the only field), the same tabbed picker as a member's face popover
 (`slime-tabs.ts`, one component with two consumers: the dialog stands it in a `.menu.mb-avpop.cr-picker`
-wrapper and takes off only the popover's chrome), and 取消 / 建立 at the right (建立 disabled until a name).
+wrapper and takes off only the popover's chrome), and `common.cancel` / `members.create` ("Create") at the right (`members.create` disabled until a name).
 It opens on the colour of the character chosen at the start by the number of members.
-It asks only for a name, with no template button or store tab (the page it replaced was a whole
-content-area page with every slime in eight columns, and the store and 範本 rode in it; the store and the
-templates are reached from the sidebar's + › 商店, R-STORE-08). `member-maker-box` and `member-maker-tab`
+It asks only for a name, with no template button or store tab (the store and the
+templates are reached from the sidebar's + › `store.title` ("Store"), R-STORE-08). `member-maker-box` and `member-maker-tab`
 measure it before and after a tab press, `member-maker-enter`, `-escape`, `-x`, `-cancel` and
 `opener-toggle-member-maker` (the + pressed again) are the ways it ends, `member-maker-taken` the refusal of a
 name another member has. The member opens and speaks first, typing while its own model writes the greeting
 (R-COLLEAGUE-02: its own line and ONE question card, the only tool it may call; a
-failed one is an ordinary failure line whose 重新產生 calls `members.greet`), and the
+failed one is an ordinary failure line whose `chat.regenerate` ("Regenerate") calls `members.greet`), and the
 owner's answer to the card starts the set-up (R-COLLEAGUE-08, below) that saves its job through
 `set_my_job`, offered only while it has none. Whoever makes a
 member greets the same way: the
@@ -436,9 +431,9 @@ A slime moves in two places only: a member's row or tile in the left list while 
 
 The slimes are the app's core: they must be sharp and their motion fine and cute. Judge them on a 1920x1080 screen at 100%.
 
-Sharpness (R-UI-63). At DPR 1 in software Edge, the original SVG-group `transform` animation broadened the antialiased fringe compared with the same pose drawn without animation. Pausing retained that blur too. The compositor/resampling explanation is an inference from pixels, not a successful layer trace; GPU and WebView2 remain separate acceptance.
+Sharpness (R-UI-63). At DPR 1 in software Edge, an SVG-group `transform` animation broadens the antialiased fringe compared with the same pose drawn without animation, and pausing keeps that blur. The compositor/resampling explanation is an inference from pixels, not a successful layer trace; GPU and WebView2 remain separate acceptance.
 
-Active states deform vectors through individual `translate`, `rotate` and `scale` properties. Arriving has no opacity animation: combining its fade with a squash broadened the fringe again. Idle at up to 72px uses two seven-cel vector strips: the body and the eyes. CSS steps slide HTML strips by three whole avatar widths, with a fixed three-box paint reserve, avoiding both raster resampling and per-frame SVG layout across the sidebar. Larger faces repaint a breathing path and eye motion directly. Small faces fit eye spacing, centre and stroke to the pixel grid. Avatar sizes are rounded to whole pixels. A 120px outer paint reserve prevents a wide landing from contributing scrollable overflow without cutting horns or wings. The surrounding control never changes geometry.
+Active states deform vectors through individual `translate`, `rotate` and `scale` properties. Arriving has no opacity animation: combining its fade with a squash broadens the fringe. Idle at up to 72px uses two seven-cel vector strips: the body and the eyes. CSS steps slide HTML strips by three whole avatar widths, with a fixed three-box paint reserve, avoiding both raster resampling and per-frame SVG layout across the sidebar. Larger faces repaint a breathing path and eye motion directly. Small faces fit eye spacing, centre and stroke to the pixel grid. Avatar sizes are rounded to whole pixels. A 120px outer paint reserve prevents a wide landing from contributing scrollable overflow without cutting horns or wings. The surrounding control never changes geometry.
 
 `slime-sharp` captures a nearly stationary running animation and then cancels every animation, preserving only its computed animated properties inline. It covers nineteen idle sizes (18-120px, including the 19px room face), all nine active states at 40/96px, and a transition at 40/72/96px. It records changed pixels and each size's antialiased pixel counts. A wider fringe (over 5% plus two pixels) fails; a different coverage value on the same antialiased edge is retained as evidence, not mislabeled as blur. The four-times nearest-neighbour enlargement includes the entire specimen area, running above static. `LOOK_SLIME_BASELINE=a47aa935` runs the same check on the original local commit and must fail. This is a diagnostic environment override, not a product setting. No network is used.
 
@@ -469,9 +464,9 @@ selection or persistence: core tests drive API turns and authenticated HTTP MCP
 turns through the real member service. Live provider/CLI and native relaunch
 checks remain separate.
 
-Where the owner's setting asks first (先詢問 or 計畫) every brain collects the entire turn's reversible
+Where the owner's setting asks first (`chat.modeAsk` "Manual" or `chat.modePlan` "Plan") every brain collects the entire turn's reversible
 member/group changes in one card, including eight-member requests across multiple model
-rounds or sequential CLI MCP calls (a safety rule that asks does the same in 自動). In 自動 the
+rounds or sequential CLI MCP calls (a safety rule that asks does the same in `chat.modeDirect` "Auto"). In `chat.modeDirect` the
 changes are made at once, like any other tool of their tier, and the model has the real IDs in
 the tool results. Every member lists name, role, blurb and group. Approval applies the entire
 transaction; rejection or expiry applies none. An invalid operation rolls everything
@@ -482,8 +477,8 @@ and the one pair of actions in both themes and widths. When structured `drafts` 
 present on `team_admin_batch`, the conversation renders `.draft-panel` with an
 editable `.draft-card` per proposed member (face/preset picker, name, role, blurb,
 group dropdown, expandable personality/instructions, remove button) and primary
-count CTA (`建立 N 位成員`), then settles into an expandable `.draft-done` summary
-(`已建立 COO、PM、RD`) once confirmed (`member-draft`, `member-draft-edit`, `member-draft-done`).
+count CTA (`members.draftCreateCount`, "Create N"), then settles into an expandable `.draft-done` summary
+(`Created COO, PM, RD`) once confirmed (`member-draft`, `member-draft-edit`, `member-draft-done`).
 
 ## Codex subscription isolation
 
@@ -512,15 +507,15 @@ core/tests/background/test_room_cli.py and core/tests/members/test_cli_brains.py
 
 The owner chooses which member is their primary contact, the Bot that new work is brought to and that hands it to the colleague it belongs to.
 The first slime ever made is the primary until another is chosen, and exactly one is at a time (nobody while there is no slime; Raphael never is). As R-UI-107 says, only the primary's own menu (the
-row's more button or a right click) hands it on: its last item, after a hairline, is 換成其他角色 (the arrows icon), offered while another slime exists. It opens 「選擇主要聯絡對象」,
-a list of real buttons (the other visible slimes, not the primary now, never Raphael) with nothing chosen, 取消 and the primary 設為主要, which waits for a
+row's more button or a right click) hands it on: its last item, after a hairline, is `members.sideReplacePrimary` ("Replace with another"; the arrows icon), offered while another slime exists. It opens `members.primaryTitle` ("Choose your main contact"),
+a list of real buttons (the other visible slimes, not the primary now, never Raphael) with nothing chosen, `common.cancel` and the primary `members.sidePrimary` ("Make primary"), which waits for a
 choice. Position alone identifies the primary: no star badge is drawn in the column, face strip or details, and the menu uses the arrows icon instead of a star.
 
-A member's row menu is grouped, with hairlines between the groups: 釘選, 移到分組 ▸, 標為未讀 | 編輯 | 分享為範本 | 隱藏, 刪除 (red, last).
-The primary sits in the top slot, so its menu has no 移到分組: 釘選, 標為未讀 | 編輯 | 分享為範本 | 隱藏, 刪除 | 換成其他角色 (the core hands the role to the next slime when it is hidden or deleted). Raphael has no row and no menu. Clearing a member's conversation, duplicating a member and marking every member read are not in the menu
+A member's row menu is grouped, with hairlines between the groups: `members.sidePin` ("Pin"), `members.moveTo` ("Move to group") ▸, `members.sideUnread` ("Mark unread") | `members.sideEdit` ("Edit") | `template.export` ("Share as template") | `members.sideHide` ("Hide"), `members.sideDelete` ("Delete") (red, last).
+The primary sits in the top slot, so its menu has no `members.moveTo`: `members.sidePin`, `members.sideUnread` | `members.sideEdit` | `template.export` | `members.sideHide`, `members.sideDelete` | `members.sideReplacePrimary` (the core hands the role to the next slime when it is hidden or deleted). Raphael has no row and no menu. Clearing a member's conversation, duplicating a member and marking every member read are not in the menu
 (one conversation per member, R-UI-103; fewer choices).
 The primary takes the large top slot in the member column, collapsed strip and sidebar board. The same chief-first order lists member/conversation pickers, mentions (Raphael last), room membership/responder choices, room participant faces/role choices, and calendar/routine choices, all of slimes only. It never mutates stored groups, pins, identities, current conversation, default recipient or the core roster.
-A pinned tile (the large faces at the top; R-UI-122) has the same family of menu, each row with a Lucide icon: 取消釘選 (unpinned pin), 標為未讀 | 編輯 | 分享為範本 | 隱藏, 刪除 (red) | 換成其他角色, which is offered only while a member that is not pinned remains. There is no 移到分組 on a tile (its folder is where it returns to). 換成其他角色 opens the same window as the primary's, under its own title and without 設為主要: one press on a member (not Raphael, nobody hidden, not the primary) writes that member as pinned at the tile's `position` and then unpins the old one, so the new face stands exactly in the old tile's place and the old member is a row of its own folder again. `sidebar-tile-menu`, `sidebar-tile-picker` and `sidebar-tile-replaced` (fixture `pinnedTiles` over the long roster; the IPC double lists the pinned first and numbers positions again as the core does) assert the menu's shape, hairlines, icons and red 刪除, the picker's candidates and buttons, and the end state with exactly two writes. Not covered: the owner's real roster order and a live core. Unit proof: member-actions.test.ts, member-column.test.ts, primary-picker.test.ts.
+A pinned tile (the large faces at the top; R-UI-122) has the same family of menu, each row with a Lucide icon: `members.sideUnpin` ("Unpin"; unpinned pin), `members.sideUnread` | `members.sideEdit` | `template.export` | `members.sideHide`, `members.sideDelete` (red) | `members.sideReplacePrimary`, which is offered only while a member that is not pinned remains. There is no `members.moveTo` on a tile (its folder is where it returns to). `members.sideReplacePrimary` opens the same window as the primary's, under its own title and without `members.sidePrimary`: one press on a member (not Raphael, nobody hidden, not the primary) writes that member as pinned at the tile's `position` and then unpins the old one, so the new face stands exactly in the old tile's place and the old member is a row of its own folder again. `sidebar-tile-menu`, `sidebar-tile-picker` and `sidebar-tile-replaced` (fixture `pinnedTiles` over the long roster; the IPC double lists the pinned first and numbers positions again as the core does) assert the menu's shape, hairlines, icons and red `members.sideDelete`, the picker's candidates and buttons, and the end state with exactly two writes. Not covered: the owner's real roster order and a live core. Unit proof: member-actions.test.ts, member-column.test.ts, primary-picker.test.ts.
 
 The primary holds the chief capability, is required in new or edited rooms and writes their single wrap-up; with no chief there is no room to make. Existing rooms missing a newly selected chief require membership adjustment; in-flight work is not replayed. Opening the Conversation page and Alt+Space quick questions retain their existing thread behavior; the quick ask always goes to Raphael.
 
@@ -528,7 +523,7 @@ The primary holds the chief capability, is required in new or edited rooms and w
 npm run look -- members-expanded sidebar-folders member-row-menu sidebar-tile-menu sidebar-tile-picker sidebar-tile-replaced primary-contact-column primary-contact-menu primary-contact-picker primary-contact-picker-long primary-contact-set primary-room-picker primary-room-members primary-calendar-members primary-room-chief --theme both --width 1120,720,1920x1080
 ```
 
-`primary-contact-column` and `primary-contact-strip` check the exchanged positions, Raphael's emblem and localized name tooltips; only the sidebar chief has a star. `member-row-menu` asserts the grouped row menu, its hairlines and the red 刪除 last. `primary-contact-menu` opens Raphael's menu while it is the primary and asserts 換成其他角色 last, after a hairline; `primary-contact-picker` opens it from 小晴's menu while it is the primary, excludes it while offering Raphael, and after 小森 is clicked has one checked choice, 取消 immediately before 設為主要 and no write before confirmation. `primary-contact-picker-long` opens the same window over fifteen characters, more than its list shows at once: every row keeps its face, name and words inside it and starts under the row before (R-UI-181), as `sidebar-tile-picker` asserts for the tile's picker. `primary-contact-set` asserts one `members.set_primary` call, the updated top row, badge-free details and no room/task/conversation mutation. The board scene also checks top-card visibility before/after fit, natural panel heights and no overlap. Member/new-conversation/mention/calendar/routine/room scenes assert the exchanged order; room choices require the current chief and routine selection stays unchanged. The member-picker driver uses the compact picker when available and the real new-conversation picker at wide widths.
+`primary-contact-column` and `primary-contact-strip` check the exchanged positions, Raphael's emblem and localized name tooltips; only the sidebar chief has a star. `member-row-menu` asserts the grouped row menu, its hairlines and the red `members.sideDelete` last. `primary-contact-menu` opens Raphael's menu while it is the primary and asserts `members.sideReplacePrimary` last, after a hairline; `primary-contact-picker` opens it from 小晴's menu while it is the primary, excludes it while offering Raphael, and after 小森 is clicked has one checked choice, `common.cancel` immediately before `members.sidePrimary` and no write before confirmation. `primary-contact-picker-long` opens the same window over fifteen characters, more than its list shows at once: every row keeps its face, name and words inside it and starts under the row before (R-UI-181), as `sidebar-tile-picker` asserts for the tile's picker. `primary-contact-set` asserts one `members.set_primary` call, the updated top row, badge-free details and no room/task/conversation mutation. The board scene also checks top-card visibility before/after fit, natural panel heights and no overlap. Member/new-conversation/mention/calendar/routine/room scenes assert the exchanged order; room choices require the current chief and routine selection stays unchanged. The member-picker driver uses the compact picker when available and the real new-conversation picker at wide widths.
 
 The IPC double keeps `primaryId` as the core keeps the flag: the list's `team_context.primary_id` says it, a hidden or deleted primary is Raphael again, and a hidden member cannot be chosen. Unit cases cover default/explicit Raphael, valid and absent primary IDs, grouped/pinned/ungrouped slots, source immutability, details drafts, picker identities and restricted mentions.
 
@@ -555,7 +550,7 @@ administer the roster; deletion retains its separate held T3 confirmation.
 
 The conversation creation picker offers Create from description for a nonempty
 search. It opens the chief's ordinary composer with a proposal request. Raphael's
-conversation no longer has a naming/personality/work setup step. Editable
+conversation has no naming/personality/work setup step. Editable
 proposals and explicit profile updates remain protected by normal confirmation.
 Group proposal names are editable and follow the existing native confirmation route.
 
@@ -578,7 +573,7 @@ Every row, card or item that has a ⋯ opens that button's menu when it is right
 the notes, routines, skills and commands of a member's profile, rooms (the sidebar's rows and the room's header), the sidebar board's group headers, a custom
 server's header and a subscription account's card in Settings, safety rules, computer apps, History rows, dictionary words and Raphael's answers.
 The menu is the very one the ⋯ opens, because the button is pressed and its own handler runs, so a menu that replaces the first from the same button
-(「移到分組」) stands at the pointer too. Shift+F10 and the Menu key open it under the ⋯ of the focused row. A right button dragged more than a few pixels opens
+(`members.moveTo`) stands at the pointer too. Shift+F10 and the Menu key open it under the ⋯ of the focused row. A right button dragged more than a few pixels opens
 nothing, so that a drag (the sidebar board's pan, later) is not a click. Anywhere else there is no browser menu, and a text field keeps its own. A left click on a conversation row
 still opens that conversation: it is the row's own action, and a menu on it would leave no way to open one from the list.
 Telegram's bot and paired people have no overflow menu. `messaging-paired-aligned` right-clicks the bot name,
@@ -594,13 +589,13 @@ npm run look -- context-menu-member context-menu-conversation context-menu-routi
 ## What destroys waits in the ⋯ (R-UI-56)
 
 Clear, clear all, delete and remove never stand open on a page. They wait in the ⋯ of the row or section title they
-act on, and its right click: the clears of Settings › 資料 in their rows (所有聽寫紀錄,
-所有對話紀錄) and a downloaded local model's deletion in its row of the chooser.
+act on, and its right click: the clears of Settings' data section in their rows (clear all dictation history,
+clear all conversation history) and a downloaded local model's deletion in its row of the chooser.
 Every item that destroys or disconnects (`ask` of `openActions`, `openConfirmMenu`, both in app/src/main/member-column.ts) closes its menu on a press and opens the shared
 confirmation dialog (`confirmDelete`, app/src/main/member-dialogs.ts): a title that asks about that one thing and names it, a sentence of what
-happens, 取消 and a primary button with the item's own word (R-UI-184). The action waits for confirmation; 取消, Escape and the scrim do nothing, and the focus goes back to the ⋯.
-No item, button or row turns into a question in its own place: a downloaded local model, an app's 中斷連線, Telegram's 中斷連線, a provider's 移除, a calendar event,
-a project folder and a skill or command all ask in that dialog. A clear of 資料 still gives its ten seconds of 復原.
+happens, `common.cancel` and a primary button with the item's own word (R-UI-184). The action waits for confirmation; `common.cancel`, Escape and the scrim do nothing, and the focus goes back to the ⋯.
+No item, button or row turns into a question in its own place: a downloaded local model, an app's `conn.disconnect` ("Disconnect"), Telegram's `msg.tg.disconnect`, a provider's `providers.remove` ("Remove"), a calendar event,
+a project folder and a skill or command all ask in that dialog. A clear of data still gives its ten seconds of `ui.001` ("Undo").
 
 The audit of every look scene (`R-UI-56`) fails a button named for clearing, deleting or removing, in any of the three languages, unless it stands in a menu, in a
 dialog about that one thing (`.mb-dialog`, `.cs-dialog`), or in what is being composed (`.composer`, `.draft-panel`); a question that replaces a row in its own place is rejected. The Settings window is a page: it is
@@ -665,7 +660,7 @@ or thread; `ask_member` returns the asked member's own answer.
 Member details uses the existing model picker once, with inherit-global plus API/CLI
 choices. Empty `members.model` inherits global; otherwise private turns, routines
 and background work honor that brain, including CLI. Raphael's global brain remains
-in Settings. Raphael now has the ordinary Skills tab. Native CLI memory/skills stay
+in Settings. Raphael has the ordinary Skills tab. Native CLI memory/skills stay
 disabled; the host provides the member's own memory/skill context and tools.
 
 ```powershell
@@ -683,11 +678,11 @@ no provider calls. Fixture/native/real-provider/judge evidence remain separate.
 Phase 2 adds automatic capture, recall/folding and owner pending review below. Learned skills remain phase 3.
 
 
-## Memory as living files (supersedes phase 2's notes; not shown anywhere)
+## Memory as living files (not shown anywhere)
 
 Rows of 待確認 notes could repeat each other, so memory is a file that keeps being edited.
-Each member has `members/<id>/MEMORY.md` (the pane's 「<name> 的記憶」), which no other member
-reads, and all read the one `shared/USER.md` (共同記憶). Both files use a 100,000-character prompt budget with a counted omission notice. Edits can exceed that prompt budget, subject to the home storage bound.
+Each member has `members/<id>/MEMORY.md` (the member's memory pane), which no other member
+reads, and all read the one `shared/USER.md` (the shared memory). Both files use a 100,000-character prompt budget with a counted omission notice. Edits can exceed that prompt budget, subject to the home storage bound.
 
 Every API/CLI brain edits them through one tool, `memory_update {target: memory|user, operations: [{action:
 add|replace|remove, content?, old_text?}]}` (and an API brain's reply field `memory`, the same edits). Useful
@@ -705,8 +700,7 @@ the others; otherwise it goes to the member's own file and the model is told so.
 everyone, and a room's turn, write there whatever it is about. Every entry that reaches USER.md through a member
 ends with which member it was told to and when.
 
-There is no review queue. It protected against a web page planting a fact or an order through the model, and it
-held nearly every working turn's facts in rows the owner had to approve one by one. Now: instructions and secrets
+There is no review queue, so the owner does not approve rows one by one. Instructions and secrets
 are refused at every write, and a line that reaches the file by hand is blocked from the prompt and stays for the
 owner to remove. Each outside claim (a web page, a file, a connected service, a colleague) goes in with
 「（待確認）」 at its start and changes only other marked entries; the model reads it as a claim. In the same
@@ -764,16 +758,16 @@ The app shows none of these files (see [No memory on screen](#no-memory-on-scree
 `core/tests/memory/test_files.py` covers every contract above, `test_reflection.py` the pass, `test_growth.py` silent
 reads and bounded recall, `members/test_cli_brains.py` a resumed session and MCP edits. The native fake-brain journey
 sends 25 real app turns and checks the member-written file and zero spend. It proves host plumbing, not real-provider
-inference or design-judge acceptance. Learned skills remain phase 3.
+inference or design-judge acceptance.
 
 ## No memory on screen
 
-Memory is managed behind the scenes: the member page's 記憶 kind (cards, some marked 待確認) and Settings' 記憶 tab are gone.
+Memory is managed behind the scenes: the member page has no memory kind (cards, some marked 待確認) and Settings has no memory tab.
 No page, tab, card or count shows a member's memory or the shared memory (R-MEM-10). The core keeps both files, the
 memory tools and the `MemoryChanged` event as before; the app neither reads nor draws them. When a memory is wrong the
 owner tells the member in the conversation and the member corrects its own file with its memory tool. The member page's
-kinds are 工具, 技能與指令, 個性與指示 and 通知; Settings' tabs are 一般, 模型, 用量, 工具, 團隊技能, 聽寫與快捷鍵, 安全 and 關於; an old link to the 記憶 tab
-lands on 一般. `memory-view.ts`, its styles and the scenes that opened it are gone.
+kinds are `settings.paneTools` ("Tools"), `members.profile.skills` ("Skills & commands"), `members.profile.soul` ("Personality & instructions") and `memberSettings.notify` ("Notifications"); Settings' tabs are `settings.paneGeneral` ("General"), `providers.title` ("Models"), `models.usage` ("Usage"), `settings.paneTools`, `settings.paneSkills` ("Team skills"), `settings.paneDictation` ("Dictation & shortcuts"), `settings.paneSafety` ("Safety") and `common.about` ("About"); a link to a removed memory tab
+lands on `settings.paneGeneral`. There is no `memory-view.ts`, no style or scene for a memory view.
 
 ```powershell
 npm run verify -- --contract
@@ -782,7 +776,7 @@ npm run native -- memory-growth
 ```
 
 `member-settings` (also run for `member-settings-raphael`) refuses a memory kind, card or word on the page; `settings-owner`
-refuses a 記憶 tab and any memory element in Settings. `member-settings.test.ts`, `settings-view.test.ts` and
+refuses a memory tab and any memory element in Settings. `member-settings.test.ts`, `settings-view.test.ts` and
 `pages/agent-members.test.ts` (a `MemoryChanged` event reads nothing and draws nothing) hold the same in vitest.
 
 
@@ -812,7 +806,7 @@ workers' fixed tool set, not merely because a skill is enabled.
 
 The existing member Skills pane shows provenance and learning date, opens an editable
 document and deletes through existing RPCs. Nothing restores a skill: there is no
-"復原上次變更" button, no `undo` field in `members.skills.list`, no `undo` parameter of
+"undo last change" button, no `undo` field in `members.skills.list`, no `undo` parameter of
 `members.skills.update` and no `member_skill_undo` tool, so a delete (asked twice) is final.
 The owner editor supplies its read revision to prevent overwriting a background update.
 The host journal/mirror records revisions outside bot-writable homes; read/list/index
@@ -849,11 +843,11 @@ test_primary.py and core/tests/evaluate/test_p02_scenarios.py. No UI changed.
 
 ## Menus beside their rows
 
-R-UI-73 keeps the member Move to group menu beside its own action row using the shared ui.ts submenu behavior. openActions passes that actual row to member-actions.ts. Hover waits 120 ms, click/Right opens, Left/Escape closes only the child, the safe triangle protects diagonal travel, direct sibling travel switches immediately, and leaving both waits 250 ms. Opening rectangles survive background redraw; live caret completions retain their explicit anchorRect. No setting or toggle is added. Hide keeps its eye-off action icon without a navigation chevron.
+R-UI-73 keeps the member Move to group menu beside its own action row using the shared ui.ts submenu behavior. openActions passes that actual row to member-actions.ts. Hover waits 120 ms, click/Right opens, Left/Escape closes only the child, the safe triangle protects diagonal travel, direct sibling travel switches immediately, and leaving both waits 250 ms. Opening rectangles survive background redraw; live caret completions retain their explicit anchorRect. It has no setting or toggle. Hide keeps its eye-off action icon without a navigation chevron.
 
-Selected scenes: menu-move-hover (real hover plus MembersChanged/WorkerChanged redraw), menu-move-picked (existing members.update call and group result), menu-move-keyboard, menu-move-flip (real right click beside the rail with a long group name: the child opens on the side that has room, right at every supported width since the rail is 88 px and the window is at least 720 px; ui.test.ts::it flips left only when the right side has no room holds the flip itself), menu-move-diagonal (real mouse motion across the neighbouring row), menu-hide-control. submenu-placement checks both menu levels, row highlight/aria-controls, first-row alignment, touching sides, viewport containment and checked choice. Representative existing consumers: context-menu-member, context-menu-conversation, room-menu, polish-effort-composer and local-command-settings. Run both themes at 1120,720,1920x1080. Tests: menu-submenu.test.ts, member-column.test.ts, member-details.test.ts, ui.test.ts and menu-keys.test.ts. The menu-key stand-in learns the shared submenu selector; its keyboard ordering assertions are unchanged. ui.test.ts now pins touching edges instead of the former 4px gap.
+Selected scenes: menu-move-hover (real hover plus MembersChanged/WorkerChanged redraw), menu-move-picked (existing members.update call and group result), menu-move-keyboard, menu-move-flip (real right click beside the rail with a long group name: the child opens on the side that has room, right at every supported width since the rail is 88 px and the window is at least 720 px; ui.test.ts::it flips left only when the right side has no room holds the flip itself), menu-move-diagonal (real mouse motion across the neighbouring row), menu-hide-control. submenu-placement checks both menu levels, row highlight/aria-controls, first-row alignment, touching sides, viewport containment and checked choice. Representative existing consumers: context-menu-member, context-menu-conversation, room-menu, polish-effort-composer and local-command-settings. Run both themes at 1120,720,1920x1080. Tests: menu-submenu.test.ts, member-column.test.ts, member-details.test.ts, ui.test.ts and menu-keys.test.ts. The menu-key stand-in learns the shared submenu selector; its keyboard ordering assertions are unchanged. ui.test.ts pins touching edges, with no 4px gap.
 
-menu-settings-redraw (the dictation history's retention menu on Settings > Dictation) also emits SettingsChanged through the fake IPC boundary, waits for the keyed control to be replaced and its new checked value to arrive, and asserts the open menu keeps its coordinates in both themes at all three sizes. menu-submenu.test.ts reproduces the replaced-control case with a moved rectangle before its fix.
+menu-settings-redraw (the dictation history's retention menu on Settings > Dictation) also emits SettingsChanged through the fake IPC boundary, waits for the keyed control to be replaced and its new checked value to arrive, and asserts the open menu keeps its coordinates in both themes at all three sizes. menu-submenu.test.ts reproduces the replaced-control case with a moved rectangle.
 
 
 ```powershell
@@ -923,7 +917,7 @@ npm run look -- slime-parts slime-characters-at-rest sidebar-characters-at-rest 
 
 ## Our liquid body language
 
-This supersedes the symbol-based presence poses and the sleeping Zs above, under
+These poses replace the symbol-based presence poses and the sleeping Zs, under
 R-UI-74, R-UI-78 and R-UI-SLIME-01. The body and costume remain in every state;
 only its shape, eyes and own-colour liquid props change. Thinking sways over 2.8s,
 working kneads every .9s with alternating droplets over 1.8s, blocked shivers over
@@ -935,9 +929,9 @@ one happy jump, then the existing state timer hands it back to idle.
 loop, including a horned character. `slime-liquid-still` exercises reduced motion
 with plain, horned and hatted slimes at the same sizes; it checks eleven distinct
 poses, no animations, visible liquid props and an 8% minimum prop width.
-`slime-parts` now samples droplet/bubble bounds as well as attached eyes/hats,
-including keyframe boundaries and the group's non-square third cell. Existing
-slime-state assertions now require kneading/swaying instead of ribbons/dots.
+`slime-parts` samples droplet/bubble bounds as well as attached eyes/hats,
+including keyframe boundaries and the group's non-square third cell. The
+slime-state assertions require kneading/swaying, not ribbons/dots.
 Idle strips and state handover continue to protect R-UI-63/71 and slime-cost.
 
 Selected matrix: slime-states, slime-motion-idle, slime-motion-busy,
@@ -950,10 +944,10 @@ Product strings and navigation are unchanged.
 
 Liquid fades animate registered --slime-liquid-alpha into SVG fill-opacity;
 direct opacity animation can promote and resample the whole moving SVG.
-The new R-UI-63 regression test and unchanged slime-sharp pixel limits protect it.
-The old presence-transcript test that pinned dots/exclamation/ribbons now protects
-the same body, colour and liquid props; its owner/dependency state-priority tests
-are retained unchanged. No timeline or work-detail implementation is changed.
+The R-UI-63 regression test and the slime-sharp pixel limits protect it.
+The presence-transcript test protects
+the same body, colour and liquid props, and its owner/dependency state-priority tests
+stand as they are. No timeline or work-detail implementation depends on it.
 
 ```powershell
 npm run look -- slime-liquid-sheet slime-liquid-still slime-states slime-motion-idle slime-motion-busy slime-motion-moments slime-motion-change slime-gallery slime-parts slime-sharp slime-cost presence-states-sidebar presence-blocked-stays presence-waiting-colleague transcript-working sidebar-group-author --theme both --width 1120,720,1920x1080
@@ -986,8 +980,8 @@ slime-characters-at-rest and the affected question/pending-work consumers,
 both themes at 1120,720,1920x1080. Inspect every contact and the full-size small
 faces beside the before run and external reference. `slimeParts`, handover and
 sharpness inspect the actually painted cel, with their existing geometry/pixel
-limits retained. The old idle-only transform allowlist now allows whole-frame
-translations for active strips too. Event freshness assertions remain intact.
+limits. The transform allowlist allows whole-frame
+translations for active strips as well as idle ones. Event freshness assertions remain intact.
 
 Event reads follow ConversationsChanged/AgentTurn for conversation metadata and
 history, MembersChanged for capabilities, RoomsChanged for room metadata/messages,
@@ -1041,7 +1035,7 @@ an empty audience. Each member's details summarize assigned, switched-on package
 under `members.skills.list.library`. Private skills keep their own edit controls.
 A plugin opens on a page of its own in the tab (R-SKILL-17). Its name is the main heading beside
 the round back button. The source, description and equal-height skill rows line up with the button.
-See [the Settings feature map](settings-appearance.md#團隊技能-r-skill-17) for the layout and Details scenes.
+See [the Settings feature map](settings-appearance.md#team-skills-r-skill-17) for the layout and Details scenes.
 
 The owner RPCs are `skills.library.list`, `import`, `update` and `delete` under the
 same prefix; `delete` with `skill` removes one skill of a package, and an import of several skills
@@ -1114,68 +1108,21 @@ must be compared with the ordinary Connections rows and member resource controls
 The selected offline look matrix is below. Native, network and
 paid API acceptance remain outside it.
 
-### Shared skill import and member choices
+### Member skills and the shared library
 
-> Retired: Connect apps lists connectors only, so the Connections skills section, its import dialog, library rows, grants dialog and plugin sets are gone from the app, together with the scenes connected-apps-skills, skill-private-detail, skills-installed-sources, skills-import-shared, skills-member-grants, skills-source-changed, skills-plugin-entry, skills-marketplace, skills-plugin-set, skills-plugin-update and skills-plugin-details (connected-apps-only and its `connectors-only` check replace the first). Skills belong to each member and are managed in that member's right panel (details-skills, raphael-skills). The core capability and its pytest evidence stay. What follows is the history of the retired dialog.
+Connect apps lists connectors only (connected-apps-only and its `connectors-only` check): it has no skills
+section, import dialog, library rows, grants dialog or plugin sets. Skills belong to each member and are
+managed in that member's right panel. raphael-skills and details-skills list only the member's own skills
+as rows (R-SKILL-17): a team skill is never one, and its package stays read-only under
+`skillLib.fromLibrary` ("From Team skills").
 
-Connections has one Skills section in its existing position after apps. Its
-data-heading uses the same layout as Settings > Data, with an icon plus short
-Import action at the right. Shared and private rows retain cs-item, cs-open and
-the document dialog. Private rows retain the member face and ordinary switch.
-Shared rows use the existing book icon and summarize enabled member access;
-changed sources offer one Re-import action before the chevron.
-The import action opens the existing Connections dialog, grouping synthetic
-installed sources under Claude Code, Codex and Plugins.
+The core keeps the shared library and plugin sets (R-SKILL-06/07), covered by
+core/tests/members/test_skill_plugins.py, test_skill_library.py, core/tests/brain/test_db.py and
+core/tests/agent/test_cli_skill_packages.py. skill-source.ts formats a skill's source in member details and
+the member settings: known home skill roots become ~ paths with forward slashes, plugin cache sources become
+the plugin name plus version, and internal local: prefixes and cache paths never appear as source copy.
 
-New scenes: skills-installed-sources (real discovery action and three origin groups),
-skills-import-shared (real shared import IPC and resulting library/member rows),
-skills-member-grants (give one member a shared skill while taking it from another),
-skills-source-changed (row-level reimport with existing switches).
-checks.mjs verifies the single section, header alignment, neighbouring switch
-sizes, row action placement and the real IPC boundary/results. The connected-apps-skills
-scene also checks the consolidated section. All fixture copy is synthetic zh-TW.
-
-```powershell
 npm run look -- raphael-skills details-skills details-commands completion-slash completion-plugin completion-clash slash-commands local-command-consent local-command-background --theme both --width 1120,720,1920x1080
-```
-
-Inspect every contact sheet and every full-size image for the member-panel scenes.
-Vitest: connections.test.ts, member-profile-resources.test.ts and
-app/scripts/look/mock-ipc.test.mjs (scene fixture source propagation).
-
-### One shared package row and readable sources
-
-> Retired: Connect apps lists connectors only, so the Connections skills section, its import dialog, library rows, grants dialog and plugin sets are gone from the app, together with the scenes connected-apps-skills, skill-private-detail, skills-installed-sources, skills-import-shared, skills-member-grants, skills-source-changed, skills-plugin-entry, skills-marketplace, skills-plugin-set, skills-plugin-update and skills-plugin-details (connected-apps-only and its `connectors-only` check replace the first). Skills belong to each member and are managed in that member's right panel (details-skills, raphael-skills). The core capability and its pytest evidence stay. What follows is the history of the retired dialog.
-
-Connections keeps one library row per shared skill regardless of member count.
-Its existing document dialog lists every slime, with the same tg
-switch as private skill rows and member details. A grant refresh updates the count
-without closing the dialog or changing the library original. The library's global
-switch remains in the document header; individual member controls are in its list.
-Private skill rows retain member faces and member-owned document editing.
-
-skill-source.ts formats provenance for Connections, discovery and the shared member
-resource editor. Known home skill roots become ~ paths with forward slashes;
-plugin cache sources become the plugin name plus version. Internal local: prefixes
-and cache paths never appear as source copy. Source values sent to IPC stay intact.
-
-The four scenes in the command above now assert a single library row, its neutral
-icon and enabled member count, readable Claude/Codex/plugin sources, every member's
-dialog switch and one changed-source reimport action. skills-member-grants keeps
-one private row beside the library and captures the grant dialog after giving one
-member access and taking it from another. Inspect all four scenes at every size and
-theme, comparing private/app switches with grant switches and source import buttons
-with the section action. Member details continue using mountMemberResources.
-raphael-skills and details-skills list only the member's own skills as rows (R-SKILL-17): a team skill is never
-one, and its package stays read-only under 來自團隊技能. Inspect
-their full-size images as changed consumers too. Library icons keep the app's 20px
-size inside 28px row and 40px header slots, aligned with the existing member faces.
-
-Named regressions in connection-skills.test.ts cover one shared row with Raphael,
-changed shared skill reimport and readable source labels. connections.test.ts covers
-the real dialog/grant refresh and preserved private rows. member-profile-resources.test.ts
-covers Raphael's existing shared switch with readable source copy. Run those files
-plus i18n/i18n.test.ts, the mapped look command and one final npm run verify.
 
 ## Shared abilities and movable coordination
 
@@ -1192,46 +1139,6 @@ npm run look -- speaker-draft-chief speaker-draft-member speaker-draft-profile -
 ```
 
 
-## Plugin sets and GitHub marketplaces
-
-> Retired: Connect apps lists connectors only, so the Connections skills section, its import dialog, library rows, grants dialog and plugin sets are gone from the app, together with the scenes connected-apps-skills, skill-private-detail, skills-installed-sources, skills-import-shared, skills-member-grants, skills-source-changed, skills-plugin-entry, skills-marketplace, skills-plugin-set, skills-plugin-update and skills-plugin-details (connected-apps-only and its `connectors-only` check replace the first). Skills belong to each member and are managed in that member's right panel (details-skills, raphael-skills). The core capability and its pytest evidence stay. What follows is the history of the retired dialog.
-
-R-SKILL-06/07 extend the shared library without another settings page. In the existing
-import dialog a local plugin shows one name/version/count row and one import; its
-disclosure still permits individual skill imports. Add a GitHub owner/repo to read
-its marketplace catalog, inspect plugin versions and unsupported-source reasons,
-then install a selected plugin. Refresh explicitly checks newer versions. Installed
-sets group their shared skills and slash commands, retain individual member grants,
-and offer one whole-set reimport. The existing confirmation precedes set removal.
-Set details state that hooks, agents and other plugin features are not run and offer
-one existing add-MCP card per declared server. Clicking that card opens the existing
-custom MCP form; importing or viewing a set never adds/tests a server. Secret values
-are absent and must be supplied through existing setup. Set components are read-only
-in their document dialog; grant switches remain editable for every member.
-
-Migration 62 preserves rooms 60 and shared grants 61. Stable component paths retain
-IDs and grants across updates; removal clears all set components and grants. API and
-CLI delivery use the existing skill store/skill_read/native skills rather than plugin
-execution. Synthetic HTTP tests check commit pinning, version agreement, byte/file
-bounds, link/traversal refusal and unsupported sources. Fake CLI tests cover assigned
-skills/commands only, disabled hooks and no automatic shell expansion. They do not
-prove an installed CLI or live GitHub behavior.
-
-npm run look -- raphael-skills details-skills details-commands completion-slash completion-plugin completion-clash slash-commands local-command-consent local-command-background --theme both --width 1120,720,1920x1080
-
-New scene checks cover one plugin import, individual import disclosure, market version
-and unsupported-source copy, exactly three grouped fixture capabilities, one whole-set
-update offer, one existing MCP card per server and zero connection side effects.
-Inspect every contact sheet and all six full-size images per new scene. Compare
-row/import/update buttons to existing skill-source scenes and MCP cards to their
-shared component; record any omissions. Judge uses this same selected run, with
-missing references reported as blocked and no unapproved network requests.
-
-Run core/tests/members/test_skill_plugins.py, test_skill_library.py,
-core/tests/brain/test_db.py and core/tests/agent/test_cli_skill_packages.py plus the
-changed frontend files: connections.test.ts, mcp-proposal.test.ts, i18n/i18n.test.ts and look/mock-ipc.test.mjs.
-It additionally requires one frontend verify and one final complete core
-suite. R-SKILL-05 named evidence above remains in force.
 ## Localized skill origins
 
 R-SKILL-08 shares skillOriginLabel across member details and the shared member resource editor. Learned rows have exactly one
@@ -1251,15 +1158,15 @@ R-COLLEAGUE-01..03: New member > Start from a template opens eight shipped slime
 
 A new member's greeting and question card use its explicit language preference or the owner's, with the named interface
 language as the fallback (R-LANG-02). The model starts from Raphael's connected model or a connected source's
-recommended answer model. The greeting is its own model's line with ONE question card (R-COLLEAGUE-02: a choice form, one thing set up at a time); the card is the ordinary `ask_owner` card, and the earlier idle clone (`member-greeting.ts`) is gone. Greetings stored earlier with locally computed suggestions read as the plain line they were. The shared API/CLI prompt puts the one outcome question rule beside owner input before set_my_job saves the goal. Fake-brain tests prove routing and persistence, not a real model's judgment.
+recommended answer model. The greeting is its own model's line with ONE question card (R-COLLEAGUE-02: a choice form, one thing set up at a time); the card is the ordinary `ask_owner` card, and there is no idle clone (`member-greeting.ts`). Greetings stored with locally computed suggestions read as the plain line they were. The shared API/CLI prompt puts the one outcome question rule beside owner input before set_my_job saves the goal. Fake-brain tests prove routing and persistence, not a real model's judgment.
 
 ### A new member sets itself up by cards (R-COLLEAGUE-08)
 
 One chain, one card at a time, no progress mark and no summary at the end:
 
 1. The greeting: one line in the member's own words and one question card (what to take on first: three or four options from what is known, else mail, schedule and reminders, research, documents; plus their own answer). `member-greeting-choices`, `member-maker-made`.
-2. Their answer (or their own words) is the card's: it stands in the card, not as a bubble, and starts a turn of its own (`setup`). The member saves its job (`set_my_job`), says it in one sentence, and the thread shows one centred quiet line 「已設定職務：…」 (the skill-learned line; `job_set` event). There is no label place for the role in a sidebar row (R-UI-77), so none is added.
-3. If the job needs an app that is not connected: the existing connect card for that one app with one quiet line under it (「沒有你的同意，我不會寄出或更動任何東西。」). A connected app is never asked about. `member-setup-connect`.
+2. Their answer (or their own words) is the card's: it stands in the card, not as a bubble, and starts a turn of its own (`setup`). The member saves its job (`set_my_job`), says it in one sentence, and the thread shows one centred quiet line `members.jobSetNotice` ("Job set: …"; the skill-learned line; `job_set` event). There is no label place for the role in a sidebar row (R-UI-77), so none is added.
+3. If the job needs an app that is not connected: the existing connect card for that one app with one quiet line under it (`cards.connectYes`, "Nothing is sent or changed without your yes."). A connected app is never asked about. `member-setup-connect`.
 4. One more card: which first task (two or three concrete options plus their own answer). `member-greeting-goal` shows steps 2 and 4.
 5. The member starts the task they choose. A clear job and task in the answer skip 3 and 4; a new name given in so many words is taken with `member_update` and shown as the first Bot's rename line. `member-setup-collapsed`.
 
@@ -1278,9 +1185,9 @@ Template previews keep one quiet no-grants/privacy notice immediately above the 
 ## Member store
 
 R-STORE-01 through R-STORE-04 extend the existing raphael-member v1 recipe, not a
-second package format. The sidebar's + › 商店 opens the store, a page of its own where the conversation
-stands (R-STORE-08; it is no tab of 新增角色 any more), and browses a signed
-catalogue; 從範本開始, the eight starter templates and 開啟檔案, is one button beside its search. Featured rows, eight categories and local search reuse existing slime
+second package format. The sidebar's + › `store.title` opens the store, a page of its own where the conversation
+stands (R-STORE-08; it is no tab of `members.newMember`), and browses a signed
+catalogue; `template.gallery` ("Start from a template"), the eight starter templates and the open-template-file button, is one button beside its search. Featured rows, eight categories and local search reuse existing slime
 characters and shared buttons. Preview shows full instructions, personality, skill
 documents/dependencies, routine schedules and individual disabled app connect cards.
 Adding installs skills and routines off and grants no apps; only subsequent per-app
@@ -1296,16 +1203,16 @@ No production key or account is needed by fake HTTP or the signed synthetic fixt
 
 npm run look -- store-home store-category store-search store-empty store-offline template-preview template-preview-warning template-export-review template-review-pages member-template-gallery member-template-preview member-template-imported member-template-export sidebar-plus --theme both --width 1120,720,1920x1080
 
-A template card's 查看內容 and the export review share one review (template-review.ts): a
+A template card's `cards.templateView` ("View contents") and the export review share one review (template-review.ts): a
 first page of the face, the name and what it is for, then one
-tinted card of rows 內容 (role, instructions, personality, reply style, skills), 例行工作 and 整合, each opening a page with a
+tinted card of rows `template.review.content` ("Content"; role, instructions, personality, reply style, skills), `template.review.routines` ("Routines") and `template.review.integrations` ("Integrations"), each opening a page with a
 back arrow and its title in the head; a skill page is its description and text (no front matter) and its files, a routine page
-its content and its trigger in words with "starts paused". The review footer offers 複製連結 when the template can create a share link. The import preview keeps its own layout.
+its content and its trigger in words with "starts paused". The review footer offers `cards.templateCopyLink` ("Copy link") when the template can create a share link. The import preview keeps its own layout.
 R-COLLEAGUE-01 and R-STORE-04: the review shows every field of a raphael-member and no other: a template
-carries no memory (so there is no 記憶 row), no 最後更新, and a routine holds only its title, prompt and trigger (no
+carries no memory (so there is no memory row), no last-updated line, and a routine holds only its title, prompt and trigger (no
 description, fires_on or ask: an importer is asked nothing). `template-contract.test.ts` reads
 `core/tests/fixtures/member-template/full.raphael-member`, the one recipe the core and the catalogue schema also accept.
-The conversation header’s share line reads 「儲存為檔案，或在支援時分享連結」. Inspect
+The conversation header’s share line reads `template.copyHint` ("Save a file or share a link when available"). Inspect
 template-export-review, template-review-pages, chat-setup-cards, member-template-export and conversation-share at both
 themes and the three widths.
 
@@ -1430,8 +1337,8 @@ the toggle.
 
 ## The control that opened a thing is its toggle
 
-R-UI-124 (after R-UI-121): with 「連接應用程式」 open, a press that lands on 「連接應用程式」 itself (it lies under the
-scrim) closed the dialog and was then handed down to the button, which opened it again, forever. The press on the opener now closes
+R-UI-124 (after R-UI-121): with `nav.apps` ("Connect apps") open, a press that lands on `nav.apps` itself (it lies under the
+scrim) must close the dialog and not be handed down to the button, which would open it again, forever. The press on the opener closes
 and does nothing else, for every opener. `app/src/main/dismissals.ts` keeps it: a panel records, when it registers, the control the
 last click activated (a menu item that has closed stands for the menu's own opener; a list drawn again is matched by its key; a field
 that takes typing is none), and `closeAndPress` is given the opener of a drawer's scrim. A press on that control closes the panel and its
@@ -1440,7 +1347,7 @@ Enter or Space on the focused control closes at the key's press (Space would oth
 Every other control is pressed as before, and Escape is unchanged. A right click opens a row's menu from the row's ⋯, so the row is not
 its opener: a left press on that row closes the menu and opens the row, and a second right click takes the menu to the new point.
 
-Openers audited (a second press on each now closes it and it stays closed): the sidebar's 「連接應用程式」 and account button (Settings is a
+Openers audited (a second press on each closes it and it stays closed): the sidebar's `nav.apps` and account button (Settings is a
 scrim dialog), the sidebar's + and search button, the composer's model and permission buttons, a room message's react button and the
 emoji picker opened from the reaction bar (a private message's ⋯ is not drawn, R-UI-189), the slime picker's face button, a page card made larger, the header's conversation button
 (its scrim), row ⋯ menus (the ⋯ is not drawn until the row is right-clicked,
@@ -1450,7 +1357,7 @@ by the same mechanism. The composer's + opens the system file picker, which no p
 Each scene opens the thing once from its control, presses that control again with the real mouse at a point the pointer reaches (on the
 scrim for a dialog, on the control for a popover) and fails unless the thing is closed, stayed closed past a fade, and was opened exactly
 once (`watch-opens` counts the openings as the page makes them, so a close followed by an opening is seen). At 720 the
-sidebar's 「連接應用程式」 is an icon in the rail's foot and is pressed the same way.
+sidebar's `nav.apps` is an icon in the rail's foot and is pressed the same way.
 
 ```text
 npm run look -- opener-toggle-connect-apps opener-toggle-settings opener-toggle-add-menu opener-toggle-search-card opener-toggle-model-menu opener-toggle-permission-menu opener-toggle-slime-picker opener-toggle-member-maker opener-toggle-reaction-bar opener-toggle-emoji-picker opener-toggle-details opener-toggle-row-menu opener-toggle-row-again opener-toggle-keyboard --theme both --width 1120,720,1920x1080
@@ -1458,14 +1365,14 @@ npm run look -- opener-toggle-connect-apps opener-toggle-settings opener-toggle-
 
 ## A member shared by one link
 
-R-SHARE-01. With the owner's share service set (`SHARE_URL`, share-template/), the template card's primary button is 複製連結: the core
+R-SHARE-01. With the owner's share service set (`SHARE_URL`, share-template/), the template card's primary button is `cards.templateCopyLink`: the core
 sends the recipe to the service and keeps the link and its key; the page copies the link, and no toast says so (R-TOAST-01): the card shows it. The shared card shows its
-link, 複製連結 again (nothing is sent) and 停止分享. With no service the card offers 儲存檔案 as primary and 查看內容, including legacy published cards. Whoever opens the link
+link, `cards.templateCopyLink` again (nothing is sent) and `cards.templateUnshare` ("Stop sharing"). With no service the card offers `cards.templateSave` ("Save file") as primary and `cards.templateView`, including legacy published cards. Whoever opens the link
 sees the service's preview page and downloads the .raphael-member file, which opens in the import review.
 
 npm run look -- member-template-shared --theme both --width 1120,720,1920x1080
 
-Inspect the contact sheet and, at light 720 and dark 1120, the shared card: the link wraps inside the card and 複製連結 is the one primary button.
+Inspect the contact sheet and, at light 720 and dark 1120, the shared card: the link wraps inside the card and `cards.templateCopyLink` is the one primary button.
 Only a deployed service shows the link's own page and a real download; the offline tests drive the Worker with an in-memory store.
 
 ## Sharing templates as files
@@ -1475,7 +1382,7 @@ What it does, and how to see it:
 
 - A save dialog the owner cancels leaves the template card a draft (member-template-save-cancelled): the core's `members.template_card_export`
   gives the text only, and the page sends `saved: true` after the dialog wrote a file.
-- A legacy published card opens with 儲存檔案 and 查看內容 (member-template-published).
+- A legacy published card opens with `cards.templateSave` and `cards.templateView` (member-template-published).
 - A file Notepad saved (byte-order mark) opens (member-template-notepad-file); a file cut short, or no template, or from a newer Raphael, says so in
   words (member-template-bad-file); an empty name is marked in the field (member-template-name-empty). The name field takes the core's NAME_MAX.
 - A store with no catalogue key says it is not open yet (store-closed). The app holds the key of the owner's catalogue

@@ -30,33 +30,33 @@ npm run look -- overlay-locale-ko overlay-locale-th overlay-locale-de --theme bo
 
 ## Memory has no tab, and About's controls are icons
 
-Settings has flat tabs: 一般, 模型, 用量, 工具, 團隊技能, 聽寫與快捷鍵, 安全 and 關於. No memory is shown anywhere
+Settings has flat tabs: `settings.paneGeneral`, `providers.title`, `models.usage`, `settings.paneTools`, `settings.paneSkills`, `settings.paneDictation`, `settings.paneSafety` and `common.about` (General, Models, Usage, Tools, Team skills, Dictation & shortcuts, Safety and About). No memory is shown anywhere
 (R-MEM-10, see [Members](members.md#no-memory-on-screen)), so there is no memory tab, no memory list and no
-memory loading, and an old link or saved pane named `memory` opens 一般. There is no import from other assistants
+memory loading, and an old link or saved pane named `memory` opens `settings.paneGeneral`. There is no import from other assistants
 either; the memory lives in Raphael's data folder, and
-moving to another PC means keeping that folder. 一般 keeps 關於你, 外觀, 拉斐爾 and 啟動, with no memory. 關於's Help is
-an outward-arrow icon and the license a chevron; the OpenRouter key's 「變更」 is a pencil, as is each shortcut's in the 編輯快捷鍵 dialog ([Dictation](dictation.md)). This
+moving to another PC means keeping that folder. `settings.paneGeneral` keeps `settings.ownerSection` ("About you"), `skin.title` ("Appearance"), `agent.title` ("Raphael") and the start-up section, with no memory. `common.about`'s Help is
+an outward-arrow icon and the license a chevron; the OpenRouter key's Change control is a pencil, as is each shortcut's in the `keys.editTitle` ("Edit shortcuts") dialog ([Dictation](dictation.md)). This
 supersedes the notes below that place memory and its import in General.
 
 ```powershell
 npm run look -- profile about settings-owner dictation models --theme both --width 1120,720,1920x1080
 ```
 
-`settings-owner` refuses memory in 一般 and a 記憶 tab.
-The core no longer registers an owner memory-import RPC or management boundary row.
+`settings-owner` refuses memory in `settings.paneGeneral` and a Memory tab.
+The core registers no owner memory-import RPC or management boundary row.
 MemoryFile.apply and the four memory document/summary RPCs remain intact. Verify with
 core/tests/memory, the members management suites and architecture/test_boundaries.py.
 
 ## The eight tabs (R-UI-115)
 
-Settings has eight flat tabs: 一般, 模型, 用量 (R-USE-01, see [Usage](usage.md)), 工具, 團隊技能, 聽寫與快捷鍵, 安全 and 關於.
+Settings has eight flat tabs: `settings.paneGeneral`, `providers.title`, `models.usage` (R-USE-01, see [Usage](usage.md)), `settings.paneTools`, `settings.paneSkills`, `settings.paneDictation`, `settings.paneSafety` and `common.about` (General, Models, Usage, Tools, Team skills, Dictation & shortcuts, Safety and About).
 Up and Down move focus through the list in that order. There are no
 group names, no search box and no line under a tab's name. Each tab is its name, then sections: a small name
 over one rounded card (`--panel`) with shared row hairlines, the name left and the control right.
-一般 holds, in order: 關於你 (the owner's picture, name and about me), 外觀 (theme and language), 拉斐爾 (the
-routines' time zone) and 啟動 (the guide). Telegram, Slack and Discord are no section here: each member's panel
-sets them up in its conversation. Older links land on 一般: `appearance` scrolls to its section, and
-`messaging` and `memory` open 一般 as it is. 連結應用程式 stays a dialog of its own from the sidebar (R-UI-111).
+`settings.paneGeneral` holds, in order: `settings.ownerSection` (the owner's picture, name and about me), `skin.title` (theme and language), `agent.title` (the
+routines' time zone) and the start-up section (the guide). Telegram, Slack and Discord are no section here: each member's panel
+sets them up in its conversation. Older links land on `settings.paneGeneral`: `appearance` scrolls to its section, and
+`messaging` and `memory` open `settings.paneGeneral` as it is. `nav.apps` ("Connect apps") stays a dialog of its own from the sidebar (R-UI-111).
 This supersedes the About-you grouping and the search notes below.
 
 ### Settings cards and Tools provider pages
@@ -88,9 +88,9 @@ Only the Help and license icon buttons have a hover fill.
 The vault shares its selection rows with group dialogs for import previews.
 The first-run ability overview retains its connection rows.
 
-## 團隊技能 (R-SKILL-17)
+## Team skills (R-SKILL-17)
 
-The Team skills tab lists Plugins first and Skills second, with no heading or card for an empty section. A manifest or several skills makes a plugin. All rows have the same height, with a name and at most one ellipsized description line. A plugin's row opens its page through the name, its count with a trailing chevron or the empty space. The lit row fills its card (R-UI-157). The Team skills list has the shared Settings title and close. The plugin name is the only main heading on its page, beside the round back button and the count. The round framed close shares their centre line at the right (R-UI-179). The access dropdown, overflow and rightmost switch stand on a separate row aligned to the right (R-UI-178). The source, full plugin description and skill list line up with the back button. Skill rows reuse the list component and have equal heights with one ellipsized description line. A skill's overflow precedes its switch and opens its full description in Details. Right-clicking the skill row opens the same menu (R-UI-44), which also offers 刪除 for that skill alone (asked in place); an import that left skills out says which and who holds each name. The shared round back button, Escape or Mouse Back restore the scroll and row focus. The full description is available on the plugin page and from Details in the overflow. The page starts with 外掛 and then 技能, and 匯入 is a small button in its header before the close (R-SKILL-26): it opens the standard dialog in three states with no footer (R-SKILL-26, R-SKILL-28, R-SKILL-38): a dashed drop zone with ONE button 選擇檔案 and one line 或貼上網址 under it (one system panel: on a Mac a file or a folder, on Windows a file, where a chosen SKILL.md stands for its folder, R-SKILL-37; Esc and the × close it while it is idle); the import under way, a progress bar and the step (取得檔案, 讀取技能 3 / 7, 安裝) under a title that names the source, with 取消 as the only way out; and, when what was given is no skill, one sentence that says what it is with 換一個 and 請拉斐爾做. No hint about formats anywhere, no chips, no permanent link to Raphael. Who may use a package is the vault's choice (整個團隊 or the characters ticked). Its menu stays short however many characters there are: 整個團隊 at the top, a search once there are more than six characters, at most six rows in view with the rest scrolling inside the list, and 移除所有人 at the foot (everyone's access, never a character: `skill-library-access` with 3 characters, `skill-library-access-many` with 25, `skill-library-access-search` and `skill-library-access-clear`). Each row leads with who it names, a character's 20 px face from the roster and, for 整個團隊, the team's own picture (its first four faces in one square, Raphael first, as the sidebar draws the team); a ticked row's check stands at its right edge, never at the left (R-UI-174, `skill-library-access`). A character's skills page shows the packages given to it read-only under 來自團隊技能, with an 開啟團隊技能 button to this tab. The core is `skills.library.*` (R-SKILL-15, R-SKILL-16); the shell lets those five methods through `core_call` (`skills.library.convert` asks how a conversion stands).
+The Team skills tab lists Plugins first and Skills second, with no heading or card for an empty section. A manifest or several skills makes a plugin. All rows have the same height, with a name and at most one ellipsized description line. A plugin's row opens its page through the name, its count with a trailing chevron or the empty space. The lit row fills its card (R-UI-157). The Team skills list has the shared Settings title and close. The plugin name is the only main heading on its page, beside the round back button and the count. The round framed close shares their centre line at the right (R-UI-179). The access dropdown, overflow and rightmost switch stand on a separate row aligned to the right (R-UI-178). The source, full plugin description and skill list line up with the back button. Skill rows reuse the list component and have equal heights with one ellipsized description line. A skill's overflow precedes its switch and opens its full description in Details. Right-clicking the skill row opens the same menu (R-UI-44), which also offers `skillLib.remove` ("Delete") for that skill alone (asked in place); an import that left skills out says which and who holds each name. The shared round back button, Escape or Mouse Back restore the scroll and row focus. The full description is available on the plugin page and from Details in the overflow. The page starts with `skillLib.plugins` ("Plugins") and then `skillLib.skills` ("Skills"), and `skillLib.import` ("Import") is a small button in its header before the close (R-SKILL-26): it opens the standard dialog in three states with no footer (R-SKILL-26, R-SKILL-28, R-SKILL-38): a dashed drop zone with ONE button `skillLib.choose` ("Choose files") and one line `skillLib.addressHint` ("Or paste a web address") under it (one system panel: on a Mac a file or a folder, on Windows a file, where a chosen SKILL.md stands for its folder, R-SKILL-37; Esc and the × close it while it is idle); the import under way, a progress bar and the step (`skillLib.stepFetch`, `skillLib.stepRead` as "Reading skill 3 / 7", `skillLib.stepInstall`) under a title that names the source, with `common.cancel` as the only way out; and, when what was given is no skill, one sentence that says what it is with `skillLib.another` ("Choose another") and `skillLib.askRaphael` ("Ask Raphael"). No hint about formats anywhere, no chips, no permanent link to Raphael. Who may use a package is the vault's choice (`vault.everyone` ("Everyone") or the characters ticked). Its menu stays short however many characters there are: `vault.everyone` at the top, a search once there are more than six characters, at most six rows in view with the rest scrolling inside the list, and `skillLib.accessClear` ("Remove everyone") at the foot (everyone's access, never a character: `skill-library-access` with 3 characters, `skill-library-access-many` with 25, `skill-library-access-search` and `skill-library-access-clear`). Each row leads with who it names, a character's 20 px face from the roster and, for `vault.everyone`, the team's own picture (its first four faces in one square, Raphael first, as the sidebar draws the team); a ticked row's check stands at its right edge, never at the left (R-UI-174, `skill-library-access`). A character's skills page shows the packages given to it read-only under `skillLib.fromLibrary` ("From Team skills"), with an `skillLib.openLibrary` ("Open Team skills") button to this tab. The core is `skills.library.*` (R-SKILL-15, R-SKILL-16); the shell lets those five methods through `core_call` (`skills.library.convert` asks how a conversion stands).
 
 
 Every page of the tab (the list, a package's page, a plugin's skill and a skill alone) keeps its header, with the way back, the title and the close, at the top of the dialog while it scrolls (R-UI-182); `skill-library`, `skill-library-open`, `skill-library-skill-page` and `skill-library-doc-alone` lengthen a short page for the test and press the close at the bottom.
@@ -100,7 +100,7 @@ The package page and its row show the existing Updating status while refresh is 
 npm run look -- skill-library skill-library-row-lit skill-library-open skill-library-refresh skill-library-skill-page skill-library-back nav-side-plugin skill-library-access skill-library-access-many skill-library-access-search skill-library-access-clear skill-library-doc-alone skill-library-page-remove skill-library-import skill-library-import-link skill-library-import-over skill-library-import-chosen skill-library-imported skill-library-import-failed skill-library-notskill skill-library-notskill-file skill-library-notskill-another skill-library-handoff skill-library-handoff-file skill-library-handoff-repo skill-library-handoff-back skill-library-fetching skill-library-importing skill-library-importing-install skill-library-import-cancelled skill-library-failed-needs-files skill-library-needs-files-alone skill-library-failed-git-sign-in skill-library-failed-git-host-key skill-library-failed-git-network skill-library-failed-git-missing skill-library-empty skill-library-plugin-imported skill-library-skipped skill-library-failed-clash-single skill-library-failed-clash-package skill-library-failed-size skill-library-failed-repo skill-library-failed-network skill-library-failed-document skill-library-rename member-skills-library --theme both --width 1120,720,1920x1080
 ```
 
-The importer (R-SKILL-26, R-SKILL-28, R-SKILL-33, R-SKILL-35, R-SKILL-37, R-SKILL-38). `skill-library` and `skill-library-empty` are the page with the header button. IDLE: `skill-library-import` is the dialog with its dashed zone, its one button 選擇檔案 and its line 或貼上網址 (nothing at the foot); `skill-library-import-link` has an address typed and its arrow ready; `skill-library-import-over` holds a file dragged over the zone, which is lit; `skill-library-import-chosen` is what 選擇檔案 gives on a Windows PC (the SKILL.md of a folder `pstack`): the dialog says `正在匯入 pstack` (on a Mac the same button opens NSOpenPanel, which the look cannot show). WORKING: `skill-library-fetching` holds the import of a Git address open at its first step (the title names the repository, `取得檔案`), `skill-library-importing` is at `讀取技能 3 / 7` with the bar at 47 % and presses Esc (nothing happens, there is no ×), `skill-library-importing-install` is at `安裝`, where 取消 waits, and `skill-library-import-cancelled` presses 取消: the core is asked to stop the import by its id and the dialog is idle again with the address kept and nothing said. NOT A SKILL: `skill-library-notskill` types a web page address and `skill-library-notskill-file` drops a PDF; the dialog says what it is (網頁, 文件) with 換一個 and 請拉斐爾做, and nothing has gone to Raphael; `skill-library-notskill-another` presses 換一個 (the importer again). Only 請拉斐爾做 hands it over: `skill-library-handoff` (a web page), `skill-library-handoff-file` (a PDF) and `skill-library-handoff-repo` (an SSH address of a repository of other material) each close the dialog and Settings and open Raphael's own conversation with the typed words already there (the address as words, the file as the message's own chip, the repository by where it was put) and Raphael's first answer: what it found in one short message and its choices as a question card, asked once. `skill-library-handoff-back` goes back to Team skills afterwards: no dialog, no draft, no error, no package. `skill-library-failed-needs-files` pastes a skill that names `actions/how.md` (the text alone cannot bring it): the dialog says so, asks for the folder and offers 只匯入這段文字; `skill-library-needs-files-alone` presses it and the text imports as it is. `skill-library-failed-git-*` are the four things a Git address can fail with, each said with the one thing that helps: no key or permission, an unknown host key (run ssh once), an unreachable host (the company VPN) and git missing. Path forms are covered in `core/tests/members/test_skill_local_paths.py`, Git addresses, archives and the hand-off in `core/tests/members/test_skill_git.py` and `test_skill_intake.py`, skills of any structure (the owner's Lazy Mode: an `actions/` folder beside the document, at the plugin or repository root, linked or only named in words; from a folder, ZIP, tar.gz, GitHub repository, folder and SKILL.md link, Git address, chosen SKILL.md and pasted text) in `test_skill_structures.py`, the steps and the cancel in `test_skill_import_progress.py`, Raphael's steps in `core/tests/test_chat_setup_share.py`; the real model path (Raphael really writing the skill), a real company GitLab over SSH, the macOS panel and the owner's own Lazy Mode are not run offline and are reported as unverified.
+The importer (R-SKILL-26, R-SKILL-28, R-SKILL-33, R-SKILL-35, R-SKILL-37, R-SKILL-38). `skill-library` and `skill-library-empty` are the page with the header button. IDLE: `skill-library-import` is the dialog with its dashed zone, its one button `skillLib.choose` and its line `skillLib.addressHint` (nothing at the foot); `skill-library-import-link` has an address typed and its arrow ready; `skill-library-import-over` holds a file dragged over the zone, which is lit; `skill-library-import-chosen` is what `skillLib.choose` gives on a Windows PC (the SKILL.md of a folder `pstack`): the dialog says `skillLib.importingTitle` ("Importing pstack") (on a Mac the same button opens NSOpenPanel, which the look cannot show). WORKING: `skill-library-fetching` holds the import of a Git address open at its first step (the title names the repository, `skillLib.stepFetch`), `skill-library-importing` is at `skillLib.stepRead` ("Reading skill 3 / 7") with the bar at 47 % and presses Esc (nothing happens, there is no ×), `skill-library-importing-install` is at `skillLib.stepInstall`, where `common.cancel` waits, and `skill-library-import-cancelled` presses `common.cancel`: the core is asked to stop the import by its id and the dialog is idle again with the address kept and nothing said. NOT A SKILL: `skill-library-notskill` types a web page address and `skill-library-notskill-file` drops a PDF; the dialog says what it is (a web page, a document) with `skillLib.another` and `skillLib.askRaphael`, and nothing has gone to Raphael; `skill-library-notskill-another` presses `skillLib.another` (the importer again). Only `skillLib.askRaphael` hands it over: `skill-library-handoff` (a web page), `skill-library-handoff-file` (a PDF) and `skill-library-handoff-repo` (an SSH address of a repository of other material) each close the dialog and Settings and open Raphael's own conversation with the typed words already there (the address as words, the file as the message's own chip, the repository by where it was put) and Raphael's first answer: what it found in one short message and its choices as a question card, asked once. `skill-library-handoff-back` goes back to Team skills afterwards: no dialog, no draft, no error, no package. `skill-library-failed-needs-files` pastes a skill that names `actions/how.md` (the text alone cannot bring it): the dialog says so, asks for the folder and offers `skillLib.alone` ("Import the text only"); `skill-library-needs-files-alone` presses it and the text imports as it is. `skill-library-failed-git-*` are the four things a Git address can fail with, each said with the one thing that helps: no key or permission, an unknown host key (run ssh once), an unreachable host (the company VPN) and git missing. Path forms are covered in `core/tests/members/test_skill_local_paths.py`, Git addresses, archives and the hand-off in `core/tests/members/test_skill_git.py` and `test_skill_intake.py`, skills of any structure (the owner's Lazy Mode: an `actions/` folder beside the document, at the plugin or repository root, linked or only named in words; from a folder, ZIP, tar.gz, GitHub repository, folder and SKILL.md link, Git address, chosen SKILL.md and pasted text) in `test_skill_structures.py`, the steps and the cancel in `test_skill_import_progress.py`, Raphael's steps in `core/tests/test_chat_setup_share.py`; the real model path (Raphael really writing the skill), a real company GitLab over SSH, the macOS panel and the owner's own Lazy Mode are not run offline and are reported as unverified.
 
 Importing (R-SKILL-20 to R-SKILL-25). `skill-library-empty` is the library with nothing in it: the importer first and one quiet line. `skill-library-plugin-imported` imports a GitHub link whose four skills share the word `pdf`/`docx`: one plugin that opens on its page at once, for nobody until chosen. `skill-library-skipped` lists the skills an import left out because their names are taken, with who holds each name. The `skill-library-failed-*` scenes each fail an import in its own words, the importer staying open: a clash of one skill (the package that holds it), a clash of a package (the package that holds it and the one that brings the other), a size over the guard (the file and the limit), a repository that is not there, a GitHub that cannot be reached and a document with no description (its file and line). `skill-library-rename` is a pack skill's page with its title as a field and its pencil beside the trash and switch. The mapped sources and what each does are in `core/tests/members/test_skill_github.py`, `test_skill_references.py`, `test_skill_plugin_sources.py`, `test_skill_groups.py`, `test_skill_rename.py` and `test_skill_import_limits.py`; a source added to the importer adds its case there.
 
@@ -113,7 +113,7 @@ npm run look -- profile appearance dictation tools safety models about settings-
 ## Signed updates
 
 Time zone keeps its owner row. Under it General has the next-message switch and the
-在背景整理記憶 switch (`memory_background`, R-MEM-17), whose help says the work runs on each
+`settings.memoryBackground` ("Review memory in the background") switch (`memory_background`, R-MEM-17), whose help says the work runs on each
 member's own model. Updates show in the sidebar only; About shows the version and no update control.
 The sidebar's release row stays hidden during background checks and downloads. When a release can be installed, it centres
 the download icon and `update.restart`. Pressing shows the same icon and `update.updating` in a disabled pill.
@@ -206,7 +206,7 @@ The model uses the shared provider/model card and chooser, with the shortcut's
 purpose and price on the left, or above the picker at narrow widths. An empty quick model displays and inherits the answer
 model. Quick effort is chosen inside the chooser, in the same effort row as the answer
 model's (never a separate control beside the card); a newly chosen
-model starts at low, and under 「與回答相同」 the row is the answer model's. The core
+model starts at low, and under `chooser.same` ("Same as answer") the row is the answer model's. The core
 still saves the quick model and its effort apart (`quick_model`, `quick_effort`).
 API effort metadata and CLI effort mappings follow their existing catalogs. Every effort
 list displays none, minimal, low, medium, high, xhigh, max, followed by unknown efforts
@@ -223,7 +223,7 @@ npm run look -- quick-model-menu quick-effort-menu quick-model-selection --theme
 Owner profile/preferences, themes, models/providers, dictation, assistant,
 messaging, data management and About. Usage and MCP have separate maps.
 A connected subscription account's card has one action, the unplugged plug (no ⋯, never a trash): it asks in the quiet
-dialog (「中斷連線 Codex？」, that signing in again is needed, 取消 and a red primary 中斷連線), and confirmation disconnects a CLI only
+dialog (`confirm.disconnectTitle` ("Disconnect Codex?"), that signing in again is needed, `common.cancel` and a red primary `brains.disconnect` ("Disconnect")), and confirmation disconnects a CLI only
 inside Raphael, removes its models, and leaves a framed Connect action. Reconnect reuses
 an existing CLI login. Caption controls fill their cells with the ordinary hover and pressed colours (R-UI-16). Look checks glyph contrast and keyboard focus.
 
@@ -252,8 +252,8 @@ npm run look -- chatgpt-signed-out chatgpt-signed-in chooser-chatgpt-signed-out 
 npm run look -- model-choices-answer model-choices-cleanup model-choices-stt model-choices-local model-choices-local-selected settings-local-stt --theme both --width 1120,720,1920x1080
 ```
 
-Speech to text on this PC (`settings-local-stt`, the fixture flag `localSpeech`, R-MODEL-07) reads the local model's name over 本機 with no mark: the
-cloud model kept for later lends it neither its name nor its maker's mark (issue 232), and the name lines up with the other unmarked choices.
+Speech to text on this PC (`settings-local-stt`, the fixture flag `localSpeech`, R-MODEL-07) reads the local model's name over `picker.tabLocal` ("Local") with no mark: the
+cloud model kept for later lends it neither its name nor its maker's mark, and the name lines up with the other unmarked choices.
 
 Claude Code's tab of the chooser (`chooser-claude-models`, R-MODEL-04) lists what Claude Code
 says and knows: its own four first, in its order, then the older models its program still runs,
@@ -286,7 +286,7 @@ menu (R-UI-11).
 
 The theme resolves system/light/dark. There are no skins; a saved skin value from an older build is ignored. Contrast
 tests cannot prove every rendered combination. Native settings/provider responses
-are fixtures. Profile is reached through Settings, not a retired owner menu. Keep
+are fixtures. Profile is reached through Settings, not through a separate owner menu. Keep
 destructive native steps within task authorization and disposable test data.
 
 ## UI audit regression coverage
@@ -298,7 +298,7 @@ source scrolls fully into view when opening or switching sources (R-UI-01).
 
 ## Switching the whole window language (R-UI-14)
 
-Dictionary translates its current template, without touching the removed subtitle.
+Dictionary translates its current template, which has no subtitle.
 Locale listeners are isolated so a broken surface cannot reject the device setting
 or stop settings navigation, sidebar/drawer, pages or notices from refreshing. Failures
 are diagnostic warnings, never owner error toasts. Transient menus and closable shared
@@ -328,14 +328,14 @@ the same 640px measure. Settings list padding is removed at the pane boundary,
 so each pane retains aligned controls. Appearance alone uses its narrow row card. The rendered alignment
 check also covers connected-app headers, search tools and rows.
 
-Header actions themselves share that right edge, without the old 32px inset.
+Header actions themselves share that right edge, with no 32px inset.
 Compact panes with header actions reserve vertical clearance below the corner
 Close button. settings-alignment compares control bounds as well as containers
 and rejects overlap with Close.
 
 ## Concise settings copy
 
-Profile, dictation, appearance, models, data and messaging use settings-concise to reject the specifically retired helper paragraphs. Model row labels and prices remain, while narrow rows stack their picker below the label/price. Telegram retains BotFather and the token field. Appearance/skin subtitles are removed; other app copy is unchanged.
+Profile, dictation, appearance, models, data and messaging use settings-concise to reject helper paragraphs. Model row labels and prices remain, while narrow rows stack their picker below the label/price. Telegram retains BotFather and the token field. Appearance/skin have no subtitles.
 
 ## Models without a price note
 
@@ -370,11 +370,11 @@ Neither check is paid OpenRouter acceptance. See the shared look README for laun
 ## Hairlines on what stands apart (R-UI-162)
 
 What stands apart from the page on its own wears a hairline a shade above its fill; a fill inside another surface wears
-none. In the dark `--edge-rim` is `#2b2b2b` over the `#1f1f1f` fill (it used to be the fill's own colour, so nothing showed): the header's name
+none. In the dark `--edge-rim` is `#2b2b2b` over the `#1f1f1f` fill (the fill's own colour would show nothing): the header's name
 pill, the round header buttons, the sidebar's search and plus, the page and peer pills and the Connections pill in the list draw
 `inset 0 0 0 1px var(--edge-rim)`; the Connections pill on the rail and the composer's plus draw none. A member's reply keeps the faintest
 hairline (`--ans-edge` a step above its fill). The light theme keeps its rims (`#e3e3e3` on `#efefef`). Menus, dialogs, cards and buttons
-already had their edges (R-FLOAT-01, `--edge`, `--btn-edge`) and are unchanged; rows, tabs, chips and status pills have none.
+have their own edges (R-FLOAT-01, `--edge`, `--btn-edge`); rows, tabs, chips and status pills have none.
 `edges.test.ts` holds the tokens and the three rules; `chat`, `conversation-share`, `details`, `sidebar`, `sidebar-rail` and `composer` show them.
 The research behind the values is local (the owner's references), never in the repository.
 
@@ -386,7 +386,7 @@ search and locale journeys follow that entry. There is no preview gallery or ski
 Black uses neutral near-black surfaces, white accent/primary controls, neutral selection,
 focus and chart tokens; only semantic status and external service art retain colour.
 Default keeps its blue surfaces/accent, with neutral readable secondary text. The actual
-conversation radial gradient is removed. theme-clarity records computed root/conversation
+conversation has no radial gradient. theme-clarity records computed root/conversation
 opacity, filter, backdrop and background; appearance-settings checks the shared row card.
 check-palette covers default/light, default/dark and black/dark, including chart marks.
 
@@ -403,7 +403,7 @@ scene names. General owns the owner profile and weather city.
 Dictation & shortcuts groups dictation, paste, cancel and Ask Raphael shortcuts.
 Tools owns shared search, page reading, images, PDFs and their keys (no voice service);
 Safety owns shared safety rules, local command policy and always-allowed apps. Each rule's row has a pencil that edits it
-and a trash that asks in the red dialog (「刪除「rule」？」) and deletes it at once, with no 復原 toast; no ⋯.
+and a trash that asks in the red dialog (`confirm.deleteTitle`, "Delete <rule>?") and deletes it at once, with no `ui.001` ("Undo") toast; no ⋯.
 
 ```powershell
 npm run look -- safety-rules-icons safety-rule-delete-dialog --theme both --width 1120,720,1920x1080
@@ -482,9 +482,9 @@ click (`settings-no-right-click`). Pressing the row opens the entry's own page i
 (`vault-entry-page`): the way back and its title, its trash and the dialog's close on one row; every value as saved,
 masked, with an eye that shows it and hides it again (`vault-edit-values`); the owner deletes a value, types the new
 one and saves, and the whole set is sent exactly. The trash asks in the red confirmation dialog of a member's deletion
-(「移除「name」？」, 取消 and a red 移除) and only its red button removes (`vault-entry-remove-dialog`). 儲存 stands at the bottom right of the page's fields (R-UI-198), and the header with its way
+(`vault.removeTitle`, "Remove <name>?", `common.cancel` and a red Remove button) and only its red button removes (`vault-entry-remove-dialog`). `vault.save` ("Save") stands at the bottom right of the page's fields (R-UI-198), and the header with its way
 back, trash and close stays at the top as a long page scrolls (`vault-save-in-sight`); leaving the page with a change not saved, by its way back, a step back,
-Escape, the close or another pane, asks 「要儲存變更嗎？」 with 不儲存 and 儲存 (`vault-unsaved-dialog`).
+Escape, the close or another pane, asks `vault.unsavedTitle` ("Save your changes?") with `vault.discard` ("Don't save") and `vault.save` (`vault-unsaved-dialog`).
 
 Every entry's private values can be changed on its page (R-VAULT-07). A saved Composio key is the vault's first key,
 the whole team's, and its page is the key alone, as saved and masked (`vault-composio-key`, `vault-composio-edit`,
@@ -540,9 +540,9 @@ R-PRIV-KEYCHAIN-01. Every secret (the model keys, the service keys, the plugins'
 vault, the members' sign-ins) goes through `core/src/raphael_core/keychain.py`; `CredentialKeyStore`,
 `CredentialVault` and `ProviderCredentialStore` are its stores. With the macOS Keychain a "has key" (Settings,
 the model lists, Connect Apps, the services, the self check) reads the item's attributes only and asks nothing;
-a secret is read when it is used, once in a run; a Deny stands until 再問一次 or a new start. The core sends
+a secret is read when it is used, once in a run; a Deny stands until `keychain.askAgain` ("Ask again") or a new start. The core sends
 `keychain.refused`; the shell passes `MainEvent::KeychainRefused` and lets the window call
-`keychain.ask_again`; Settings › Models shows one line at its top with 再問一次 (`keychainNote`), never a toast. On Windows every
+`keychain.ask_again`; Settings › Models shows one line at its top with `keychain.askAgain` (`keychainNote`), never a toast. On Windows every
 call goes straight to Credential Manager, which never asks.
 On macOS the secrets live in `secrets.bin`, sealed with one master key item, and old items move on first use (R-PRIV-KEYCHAIN-02).
 
@@ -579,8 +579,8 @@ This changes no Settings markup or navigation and adds no look scope.
 
 ## Settings and Connect Apps, small fixes (R-UI-150 to R-UI-153)
 
-關於我 has no drag handle, is four lines at rest with the rest folded, and grows while written; the about tab's mark and name select nothing;
-Safety has no 電腦操作 section; a connected app's 「✓ 已連結」 is inside the row's one button in Connect Apps.
+`owner.about` ("About me") has no drag handle, is four lines at rest with the rest folded, and grows while written; the about tab's mark and name select nothing;
+Safety has no computer-operation section; a connected app's check mark with `conn.tab.installed` ("Connected") is inside the row's one button in Connect Apps.
 
 ```powershell
 npm run look -- settings-owner settings-owner-about-typing settings-owner-about-rest settings-about-brand local-command-settings-gone connect-apps connect-apps-connected-hover connect-apps-row-hover connect-apps-connected-rows --theme both --width 1120,720,1920x1080

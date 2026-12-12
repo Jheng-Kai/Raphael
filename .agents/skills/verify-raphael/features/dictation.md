@@ -15,7 +15,7 @@ npm run look -- overlay-mic-quiet overlay-mic-heard --theme both --width 1120,72
 
 ## macOS
 
-The same controller runs on a Mac (`dictation.rs` `app::spawn`, no longer Windows-only). The dictation key is Right
+The same controller runs on a Mac (`dictation.rs` `app::spawn`, not Windows-only). The dictation key is Right
 Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalogs.ts`). What differs:
 
 - Hotkeys: the event tap of `vendor/handy-keys/src/platform/macos/listener.rs`, with the four Raphael patches of the
@@ -26,12 +26,12 @@ Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalo
   window's window-server number, its process and its app's bundle identifier (lowercased).
 - The layout is read on the main thread only: `keys.rs` `on_main` hands `key_for` and
   `layout_needs_option` to the main queue, and `layout()` gives nothing anywhere else. On macOS 26 the paste and copy
-  threads' own reading stopped the app (a libdispatch assertion in `TSMGetInputSourceProperty`) after every dictation
+  threads' own reading would stop the app (a libdispatch assertion in `TSMGetInputSourceProperty`) after every dictation
   and every tidy. A main thread that does not answer within 500 ms means the ANSI V and C keys.
 - Permissions follow the app's signature: a rebuilt or updated ad hoc app is another app to macOS, whose old entry
-  under Accessibility no longer counts. When the hotkeys start without Accessibility, macOS asks with its own question
+  under Accessibility does not count. When the hotkeys start without Accessibility, macOS asks with its own question
   (`permissions::accessibility(true)`; macOS 26 asks again for an entry of another signature) and the window adds no
-  note beside it (R-PRIV-AX-01). The app never clears its own entry: cleared while that question was up, Raphael was
+  note beside it (R-PRIV-AX-01). The app never clears its own entry: cleared while that question is up, Raphael would be
   missing from the list the question opened. Raphael missing from the list, or on without effect, is added from
   Applications with + (the listed one removed with − first), which the note says. The note's button opens the pane with
   a card under System Settings (R-PRIV-AX-02, `permission_guide.rs`): Raphael's own icon on it is dragged into the list
@@ -41,16 +41,16 @@ Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalo
   forward a copy still running: quit every copy before allowing the one in Applications. A local build signed with
   one Apple Development identity keeps its permissions across rebuilds.
 - The microphone on macOS (R-PRIV-MIC-01): a recording starts only once macOS lets the app use it, read without waiting
-  before anything shows 聆聽中 (`dictation.rs` `macos_microphone_gate`). Not decided yet, macOS's question comes up and
+  before anything shows the listening state (`dictation.rs` `macos_microphone_gate`). Not decided yet, macOS's question comes up and
   the overlay says `MIC_ASKED` (allow Raphael, then press the key again); refused, it says `MIC_DENIED` with the pane.
-  Nothing is recorded meanwhile: a recording that waited for the question showed 聆聽中 before it could hear, and a key
-  let go meanwhile stopped it the moment it started. Settings > 聽寫 listens to the microphone for its meter only once it
+  Nothing is recorded meanwhile: a recording that waited for the question would show the listening state before it could hear, and a key
+  let go meanwhile would stop it the moment it starts. Settings > `settings.paneDictation` ("Dictation & shortcuts") listens to the microphone for its meter only once it
   is allowed (`microphone_permission`, read without asking, again when the window comes to the front; the shell also
-  refuses `audio.monitor` on until then); not decided, 測試麥克風 (`microphone_ask`) asks macOS once; refused, the
+  refuses `audio.monitor` on until then); not decided, `settings.micAsk` ("Test microphone") (`microphone_ask`) asks macOS once; refused, the
   `missing.microphone` note opens the Microphone pane.
 - Without Accessibility macOS drops a posted key unseen: `paste` keeps
   the text on the pasteboard and says `NO_PASTE_PERMISSION` (press ⌘V), the tidy key says `NO_TIDY_PERMISSION`, and
-  the main window says nothing: Raphael said it where it happened (R-TOAST-01). Without Accessibility no global key is heard at all, so Settings > 聽寫 shows
+  the main window says nothing: Raphael said it where it happened (R-TOAST-01). Without Accessibility no global key is heard at all, so Settings > `settings.paneDictation` ("Dictation & shortcuts") shows
   the same note above the shortcuts while `accessibility_access` (read without asking) says false, read again when the
   window comes back to the front: the place an owner who pressed Deny finds the pane again.
 - Learning from corrections: `learn/ax.rs` reads the focused text element through the accessibility API; terminals are
@@ -66,20 +66,20 @@ Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalo
 
 ## The spoken languages: one row each, written forms beside the picker; cleanup in no one language
 
-Settings > Dictation > 你說的語言 opens one picker with every language on one row (checked or not, up to five). A
+Settings > Dictation > `transcription.title` ("Languages you speak") opens one picker with every language on one row (checked or not, up to five). A
 language with several written forms (中文: 台灣、香港、簡體、粵語; English; Español) ends its row with a dropdown naming the form
 in use or the default form when unchecked (`data-variant-menu`). It is the settings rows' own dropdown (`.sel`, the rule of settings-polish.css): its value and a
-chevron with no box, fill or pill, at rest or under the pointer, where only its words brighten, as the card's 你說的語言 and
-聽寫方式 do; it keeps the app's keyboard ring rather than a menu item's. The dropdown, or Right on it, opens the forms in a
+chevron with no box, fill or pill, at rest or under the pointer, where only its words brighten, as the card's `transcription.title` ("Languages you speak") and
+`settings.055` ("Dictation mode") do; it keeps the app's keyboard ring rather than a menu item's. The dropdown, or Right on it, opens the forms in a
 submenu beside the picker (`placement: "beside"`, `variantMenuHTML`), so the list never grows or jumps. A pick closes the submenu (`closeSubmenus`) and keeps the picker open.
 Pressing a language row updates its check, the form, the selected count and the Settings summary together (R-UI-175).
-The core rules are unchanged: one form per language, the order is the priority.
+The core rules hold: one form per language, the order is the priority.
 
 The dropdown's accessible name is one translated string (`languages.variantsOf`, the language and the form in use) and it
 has no `title`: the form is on it already. A language's own name ("English", "日本語", "English (United States)") carries
 its `lang`, so it is read in that language; the Chinese names, which the window translates, carry none. The look audit
 does not take text marked with another language's `lang` for English interface copy (R-UI-14), which "English" in this
-list otherwise was in a zh-TW window.
+list would otherwise be in a zh-TW window.
 
 Cleanup is in no one language (R-DICT-CLEAN-01). The cleanup prompt (`prompts/cleanup_system.md`) names fillers, correction
 cues and particles by kind; the semantic calls are the model's and only hard limits are rules (never add a word, particle,
@@ -103,38 +103,38 @@ npm run look -- dictation-languages dictation-language-variant-hover dictation-l
 
 `dictation-languages` hovers 中文's row and checks that every dropdown stands on its lit row with no fill or frame;
 `dictation-language-variant-hover` points at 中文's dropdown and checks that it has no fill, frame or shadow at rest or under
-the pointer, is written as 聽寫方式's dropdown at rest, brightens to the colour of 你說的語言's open dropdown, has the same
+the pointer, is written as the `settings.055` ("Dictation mode") dropdown at rest, brightens to the colour of the `transcription.title` ("Languages you speak") open dropdown, has the same
 chevron, and never covers the language's name; `dictation-language-variant-focus` presses Tab from 中文 and checks that its
 dropdown draws the app's ring (a 2 px outline 2 px outside, no inset frame or fill), whole inside the list.
 `dictation-language-untick` presses the checked Chinese row with its Taiwan written forms submenu open. It checks that
 the submenu closes, the row is unchecked and its dropdown shows the default form, the count falls to one, and English
 stays checked with its written form and is the only language in the Settings summary.
 
-## Changing the shortcuts: one 編輯, one dialog (R-KEYS-EDIT-01)
+## Changing the shortcuts: one `keys.edit` ("Edit") button, one dialog (R-KEYS-EDIT-01)
 
-The shortcuts are listed read-only, in the order of use (聽寫, 問拉斐爾, 整理選取文字, 貼上上一次, then 取消/Esc), in Settings >
-聽寫與快捷鍵's 快捷鍵 section and on the 聽寫 overview's card; no row has a pencil. One small 「編輯」 at the section's (or the
-card's) top right opens 編輯快捷鍵 (`shortcut-editor.ts`), the app's compact dialog: the same five rows drawn as the lists' rows
+The shortcuts are listed read-only, in the order of use (`home.020` "Dictate", `settings.agentKeys` "Ask Raphael", `settings.tidyKeys` "Tidy selected text", `home.021` "Paste last dictation", then Cancel/Esc), in Settings >
+`settings.paneDictation` ("Dictation & shortcuts")'s `home.shortcuts` ("Shortcuts") section and on the `nav.dictation` ("Dictation") overview's card; no row has a pencil. One small `keys.edit` ("Edit") at the section's (or the
+card's) top right opens `keys.editTitle` ("Edit shortcuts") (`shortcut-editor.ts`), the app's compact dialog: the same five rows drawn as the lists' rows
 (`row-shortcut`: name left, key caps right, no frame, field or fill), every shortcut but Esc with a pencil (a row's icon button)
 after its caps, the pencils in one column and Esc's caps ending where the others' do. Pressing a pencil records new keys with the
 shared recorder (`hotkey-recording.ts`: the global hotkeys pause, the row's caps give way to the plain words asking for the keys,
 the keys show as they are held, they are taken when let go; the focus stays on the pencil; Esc before any key drops that recording
 only, a navigation chord steps it back and is never recorded). What is recorded waits in the dialog; a combination that is no good or that another
-shortcut of the dialog has is said under the rows and kept out. 儲存 sends what changed in one `device_settings_set` patch, so two
-shortcuts can trade keys; 貼上上一次 (`paste_last_keys`) is changed like the others. The shell refuses a combination two actions
+shortcut of the dialog has is said under the rows and kept out. `keys.save` ("Save") sends what changed in one `device_settings_set` patch, so two
+shortcuts can trade keys; `home.021` (`paste_last_keys`) is changed like the others. The shell refuses a combination two actions
 would share; that refusal is said in the dialog, which stays open. A save that went through closes the dialog and the list shows
-the new keys; Esc, × and 取消 close it with nothing saved.
+the new keys; Esc, × and Cancel close it with nothing saved.
 
 ```powershell
 npm run look -- settings-tidy-key settings-keys-dialog settings-keys-recording settings-keys-saved dictation-keys-dialog dictation-overview dictation-keyboard dictation --theme both --width 1120,720,1920x1080
 ```
 
-`settings-keys-dialog` opens the dialog from Settings, records Ctrl+F8 for 貼上上一次 and checks the five rows and their order,
+`settings-keys-dialog` opens the dialog from Settings, records Ctrl+F8 for `home.021` and checks the five rows and their order,
 that nothing in the rows but the caps has a border or a fill, the four named pencils (22 px row icon buttons) in one column after
 the caps, every row's caps (Esc's too) ending on one edge, the rows as tall as the list's behind with its name style and caps, the
-foot (取消 then 儲存), that nothing was saved yet and that the list behind still shows the keys in force; `settings-keys-recording`
-shows a key being recorded (the words in the row where its caps were, frameless, before the pencil, the focus on the pencil); `settings-keys-saved` presses 儲存 and checks one `device_settings_set` of `paste_last_keys` alone, the
-dialog gone, the list's new keys and the focus back on 編輯; `dictation-keys-dialog` opens the same dialog from the overview's card.
+foot (`common.cancel` then `keys.save`), that nothing was saved yet and that the list behind still shows the keys in force; `settings-keys-recording`
+shows a key being recorded (the words in the row where its caps were, frameless, before the pencil, the focus on the pencil); `settings-keys-saved` presses `keys.save` and checks one `device_settings_set` of `paste_last_keys` alone, the
+dialog gone, the list's new keys and the focus back on `keys.edit`; `dictation-keys-dialog` opens the same dialog from the overview's card.
 Not proved here: the global hotkey service taking the new keys (the shell's `apply_changes`); the owner presses a changed key
 once in another app.
 
@@ -143,9 +143,9 @@ once in another app.
 In any app, select text and press Right Alt+T; the
 dictation cleanup tidies it and it replaces the selection, the clipboard is what it was, and Ctrl+Z in that app undoes it as
 for any paste. R-TIDY-01. It is a dictation feature and nothing else was added to the app: one key, stored in the device
-settings as `tidy_keys` beside `paste_last_keys` (empty allowed: then there is no key), one read-only row in Settings > 聽寫 (`settings-tidy-key`:
-named 整理選取文字, with its key caps, third in the order of use, between 問拉斐爾 and 貼上上一次), one line in the 聽寫 overview's
-shortcut card, and one row of the 編輯 dialog where it is changed with the others. No first-run lesson.
+settings as `tidy_keys` beside `paste_last_keys` (empty allowed: then there is no key), one read-only row in Settings > `settings.paneDictation` (`settings-tidy-key`:
+named `settings.tidyKeys`, with its key caps, third in the order of use, between `settings.agentKeys` and `home.021`), one line in the `nav.dictation` overview's
+shortcut card, and one row of the `keys.editTitle` dialog where it is changed with the others. No first-run lesson.
 
 How it runs. The hook reports `HotkeyEvent::Tidy` for the chord exactly as it reports `PasteLast` for Right Alt+V: the Right Alt
 went down first and started a dictation, and `DictationController::tidy_at` drops a recording that is less than a second old
@@ -173,11 +173,11 @@ cd core; $env:PYTHONPATH="$PWD\src"; .\.venv\Scripts\python.exe -m pytest tests/
 cd app\src-tauri; cargo test --lib -- hotkey:: dictation:: commands:: device_settings:: paste:: notices:: core_process::
 ```
 
-`settings-tidy-key` opens Settings > 聽寫 and checks that the five shortcut rows stand in the order of use (聽寫, 問拉斐爾,
-整理選取文字, 貼上上一次, Esc), that the tidy row shows 右 Alt and T, that no row has a button and one 「編輯」 stands beside the
+`settings-tidy-key` opens Settings > `settings.paneDictation` and checks that the five shortcut rows stand in the order of use (`home.020`, `settings.agentKeys`,
+`settings.tidyKeys`, `home.021`, Esc), that the tidy row shows `keys.001` ("Right Alt") and T, that no row has a button and one `keys.edit` stands beside the
 section's name at the card's top right, that every row's keys end on one edge, that the tidy row is as high and as wide as the
 question key's, has a whole name and does not make the page scroll sideways, and that no Accessibility note shows where that permission is not missing;
-`settings-accessibility-off` is a Mac without Accessibility (the look mock's `accessibility_access` answers false): 聽寫
+`settings-accessibility-off` is a Mac without Accessibility (the look mock's `accessibility_access` answers false): `settings.paneDictation`
 shows the `missing.accessibility` note above the shortcuts, saying to add Raphael with +, no wider than them, with the one
 button that opens the Accessibility pane (R-PRIV-AX-01);
 `permission-guide-card` draws the card that button puts under System Settings (`permission-guide.html`, R-PRIV-AX-02): the
@@ -186,9 +186,9 @@ Settings lists it by, the × with its name, and the size and tile place the page
 Not proved here: the real drag into System Settings' list, the card following that window, and its going once the
 permission is on, which only a real run of an app bundle shows;
 `settings-mic-undecided` and `settings-mic-denied` are a Mac whose microphone macOS has not asked
-about, or refused (the look mock's `microphone_permission`): 聽寫 shows the note above the shortcuts, no wider than them,
-the meter never sends `audio.monitor` on, 測試麥克風 calls `microphone_ask` once, and a refused one has the button that
-opens the Microphone pane and no 測試麥克風 (R-PRIV-MIC-01), run as on a Mac whatever the host (the scene's `mac`), since
+about, or refused (the look mock's `microphone_permission`): `settings.paneDictation` shows the note above the shortcuts, no wider than them,
+the meter never sends `audio.monitor` on, `settings.micAsk` calls `microphone_ask` once, and a refused one has the button that
+opens the Microphone pane and no `settings.micAsk` (R-PRIV-MIC-01), run as on a Mac whatever the host (the scene's `mac`), since
 only a Mac has that pane; `dictation-overview` also requires the shortcut card to list five shortcuts. Not proved here: a real
 selection in a real app. A test cannot press keys or use the clipboard, so the owner tries it in a chat box, a document and
 a terminal: the selection is replaced, Ctrl+Z undoes it, what they had copied is still on the clipboard, Win+V shows their copied
@@ -198,16 +198,16 @@ short line, and no recording is left running behind Right Alt+T.
 ## Automatic microphone picks the headset and stays on it
 
 With a wireless headset on, automatic must not jump between it and the laptop's array (the microphone menu lists
-自動偵測（目前：…）, the headset as 麥克風 (3- …), 立體聲混音 and 麥克風排列).
-The risk is in `core/src/raphael_core/device/audio.py`: automatic opens PortAudio's default, the Sound Mapper
-(whichever device Windows calls the default), and when its first 0.3 s was digitally silent `_find_live_input` took the
+`mic.automaticCurrent` ("Auto-detect (current: …)"), the headset as 麥克風 (3- …), 立體聲混音 and 麥克風排列).
+The risk is in `core/src/raphael_core/device/audio.py`: an automatic choice that opens PortAudio's default, the Sound Mapper
+(whichever device Windows calls the default), and, when its first 0.3 s is digitally silent, takes (`_find_live_input`) the
 first live input of PortAudio's own order, Stereo Mix included (it is live whenever anything plays), with the "last good"
-microphone remembered by a name whose 「3- 」 Windows renumbers. Which of the headset, Stereo Mix and the array won
-depended on what was playing and what was listed first. R-MIC-AUTO-01 and R-MIC-AUTO-02: the order and its memory are
+microphone remembered by a name whose "3- " Windows renumbers, makes the winner among the headset, Stereo Mix and the array
+depend on what is playing and what is listed first. R-MIC-AUTO-01 and R-MIC-AUTO-02: the order and its memory are
 `device/mic_choice.py` (an attached microphone before a built-in array, never a loopback, the same one while it is plugged
 in, a new attached one takes over; nothing at a recording's start moves it, and only two whole silent recordings of one
 never heard pass it over), used by `audio.py`'s `_pick_device`, `MicRecorder.stop` (which tells it what the recording was)
-and `automatic_device_name` (the menu's 「目前」 label). Nothing is probed at a start: a quiet headset would lose to the
+and `automatic_device_name` (the menu's "current" label). Nothing is probed at a start: a quiet headset would lose to the
 array at every one.
 
 ```powershell
@@ -244,22 +244,22 @@ Where the dictionary could be lost, and what carries it (R-DICT-STT-01, R-DICT-S
    (`openrouter.transcription_body`, `provider.options.azure.phraseList.phrases`; `keyterms` is a 400). Words the
    owner added come first, learned ones after, 50 at most. Local Qwen3-ASR keeps its hotwords; the other cloud models
    still get none (their fields are undocumented, and Azure refuses unknown ones).
-2. Cleanup prompt. Beside each word the transcript may hold misheard, the prompt names those parts (「這次可能是」,
+2. Cleanup prompt. Beside each word the transcript may hold misheard, the prompt names those parts (「這次可能是」, the Chinese form of "maybe misheard here as",
    `mishearing.misheard_spans`: same first letter, one edit in six letters and two in more, no plural, not another
    dictionary word, or the word split apart); rule 10 says text listed under an entry is that entry misheard. The
    short-sentence shortcut runs only when no such part is found (`BrainService._needs_no_model`).
 3. Final text. The cleanup model often ignores the named word, so the paste is respelled by rule inside
    Chinese or Japanese text (`textnorm.respell_dictionary_words`): other letter case, a split, or a name misspelt with a
-   capital or split ("Pinebox", "Pine Bus" → 「pinebot」, "Kelver" → 「kelvr」). English text, lower-case
+   capital or split ("Pinebox", "Pine Bus" → "pinebot", "Kelver" → "kelvr"). English text, lower-case
    ordinary words and dictionary words of four letters or fewer are left alone. A dictionary entry's case wins in
-   Chinese text: an owner's 「alt」 and 「Bots」 come out as typed.
+   Chinese text: an owner's "alt" and "Bots" come out as typed.
 
-Learning (R-LEARN-UIA-01, R-LEARN-TERM-01, R-LEARN-SHOW-01): in a member's conversation the composer learned only
-when `agent_ask_text` returned, which is when the whole answer ended, so a long turn hid the pill for minutes; it now
-learns as the message goes (a group composer still learns on delivery). Outside the app, a paste into Claude's desktop composer never started a
-watch (`probe stopped (stage: focused_ancestry)` in `%LOCALAPPDATA%\Raphael Dev\logs`): the composer is
-36 levels deep and the walk stopped at 32. The walk now allows 128 and every `Chrome_WidgetWin_*` window is Chromium
-(retries). Learning is a switch, Settings › 聽寫 › 字典 › 自動加入字典 (device setting `auto_learn`), off by default
+Learning (R-LEARN-UIA-01, R-LEARN-TERM-01, R-LEARN-SHOW-01): in a member's conversation the composer learns
+as the message goes, not when `agent_ask_text` returns at the end of the whole answer, which would hide the pill for minutes in a long turn;
+(a group composer still learns on delivery). Outside the app, a paste into Claude's desktop composer starts a
+watch (a walk that stops early ends with `probe stopped (stage: focused_ancestry)` in `%LOCALAPPDATA%\Raphael Dev\logs`): the composer is
+36 levels deep and a walk that stops at 32 would miss it. The walk allows 128 and every `Chrome_WidgetWin_*` window is Chromium
+(retries). Learning is a switch, Settings › `settings.paneDictation` › `main.003` ("Dictionary") › `settings.autoLearn` ("Add corrected words automatically") (device setting `auto_learn`), off by default
 because the cleanup model judges each edit (`brain/learn_review.py`, a few tokens): off, no field is watched and the
 composer learns nothing. On, the watch sends the dictated part as pasted and as left (`dictionary.learn` `revision`), and
 the model names the misheard terms in any language; rewording is never learned, and the code checks only shape (at most
@@ -270,25 +270,25 @@ composition, nothing for a message never sent); another application's field is l
 text (the send), by the last text two reads in a row agreed on, and a focus move, the end of the watch or a new dictation
 learns nothing. The field is read every 500 ms and every 100 ms while its text changes, so a fix sent a moment after it
 was typed is still read twice; the watch lasts three minutes from the paste (a keyboard source or terminal keeps its
-observer's minute). A keyboard source or terminal learns after its own Enter. The reported case, 珠蔡 saved on the way to
+observer's minute). A keyboard source or terminal learns after its own Enter. The case of 珠蔡 saved on the way to
 朱菜, is proved by the composer's input-method test and the Rust watch tests, not by a real input method in the app.
-自動加入字典 then never added a word (R-LEARN-REVIEW-01): the logs and spend rows showed every edit reaching the review
-and every review answering an empty list, misheard names the owner put right among them, because the prompt turned away
-well-known names, acronyms and anything in a path. It now takes a name or term however well known, and a term inside a
-path, link, command or code alone; nothing after the model changed. Whether the real model names the owner's corrections
+`settings.autoLearn` ("Add corrected words automatically") adds words (R-LEARN-REVIEW-01): every edit reaches the review
+and a review that answers an empty list every time, misheard names the owner put right among them, is the failure to avoid, as when the prompt turns away
+well-known names, acronyms and anything in a path. The review takes a name or term however well known, and a term inside a
+path, link, command or code alone; nothing after the model stands in the way. Whether the real model names the owner's corrections
 is not measured offline. The first correction
 makes the word a term and the pair a hint: in the phrase list and the prompt from the next dictation, shown under
-常被聽成 in the Dictionary row (`dictionary.list` `heard`), and a replacement rule when the same pair is seen again.
+`dictionary.005` ("Often heard as {p0}") in the Dictionary row (`dictionary.list` `heard`), and a replacement rule when the same pair is seen again.
 
-Follow-up from the owner's 113 dictations of the same day (R-DICT-SPELL-02, R-DICT-HINT-01, R-LEARN-FORM-01,
+Checks from 113 real dictations (R-DICT-SPELL-02, R-DICT-HINT-01, R-LEARN-FORM-01,
 R-DICT-KANA-01), all core text steps proved by pytest, none by the app:
 
-- The respelling never turns 「SpaceX」 into 「Space」 (a longer word that holds a dictionary word is right), keeps a
-  plural's ending (「pinebots」), and respells a real word such as 「Cloud」 only where a rule or a correction's form is
+- The respelling never turns "SpaceX" into "Space" (a longer word that holds a dictionary word is right), keeps a
+  plural's ending ("pinebots"), and respells a real word such as "Cloud" only where a rule or a correction's form is
   on record. A form seen once is evidence for it, though it is no rule yet: the Dictionary row still shows it under
-  常被聽成, and `dictionary.misheard` stays empty until the pair is seen twice.
+  `dictionary.005`, and `dictionary.misheard` stays empty until the pair is seen twice.
 - The cleanup prompt lists a dictionary word with Chinese characters for a Chinese transcript only when a form it is
-  heard as is in it, so 「讀寫」 and 「本地端」 are not offered words one character away. The phrase list is unchanged.
+  heard as is in it, so 「讀寫」 and 「本地端」 are not offered words one character away. The phrase list still lists every word.
 - A Chinese text with one or two stray kana is converted to the chosen script, in the transcript and after cleanup;
   Japanese (a tenth hiragana, three at least) stays as it is.
 
@@ -299,34 +299,34 @@ npm run look -- dictation-dictionary stable-dictionary-controls --theme both --w
 ```
 
 `npm.cmd run native -- dictation-dictionary` (an OpenRouter key, about US$0.002 a run) synthesizes mixed speech
-(Hanhan for the Chinese, David for 「kelver」 and 「pine bot」), plays it as the microphone through
+(Hanhan for the Chinese, David for "kelver" and "pine bot"), plays it as the microphone through
 `RAPHAEL_FAKE_AUDIO`, and drives the real dictation key, MAI-Transcribe 2, the cleanup model and the paste into the
-composer: 「pinebot」 comes out as spelled; the owner's edit of "Kelver" to 「kelvr」 is learned with its pill and
-Dictionary row; the next dictation writes 「kelvr」. The sample is a remark, never a request, the journey's agent may only
+composer: "pinebot" comes out as spelled; the owner's edit of "Kelver" to "kelvr" is learned with its pill and
+Dictionary row; the next dictation writes "kelvr". The sample is a remark, never a request, the journey's agent may only
 plan (`action_mode` plan), and two Escapes stop the corrected message's turn once the pill is up. The journey brings its own window to the front before a recording
 stops and cancels the dictation if another window takes it, so no words are pasted anywhere else.
 
 The learning watch in a Chromium window has no journey (no external window is driven): the ignored
 `learn::uia::tests::native_read_only_foreground_probe` runs against a throwaway Edge window (`--app`, its own empty
-profile) whose composer is 40 groups deep, brought to the front without a key press. With the old 32-level walk it
-logs `focused_ancestry`; with the fix it reads the field (`field probe (sources: 2)`, `fixture_found=true`).
+profile) whose composer is 40 groups deep, brought to the front without a key press. With a 32-level walk it
+logs `focused_ancestry`; with the 128-level walk it reads the field (`field probe (sources: 2)`, `fixture_found=true`).
 
 ## Cleanup v3 production decision and calibrated comparison
 
-The production prompt has since been rewritten in no one language, with worked examples per
+The production prompt is written in no one language, with worked examples per
 language (R-DICT-CLEAN-01, the section on spoken languages above); it has not been through this
 comparison. What follows records the v3 decision and how the comparison works.
 
-Follow-up 5 explicitly adopts v3 for the owner's short-prompt, clear-structure goal.
-`core/src/raphael_core/brain/prompts/cleanup_system.md` was then the exact 3026-character
+v3 serves the short-prompt, clear-structure goal.
+`core/src/raphael_core/brain/prompts/cleanup_system.md` under v3 is the exact 3026-character
 v3 text, SHA-256 a67e50307492e25343ec7e0a8fe5670665e4f1a75ef92fcc8c726ea44947c82b
-on LF-normalized UTF-8 (3294 bytes), replacing the 6783-character/8119-byte prompt.
+on LF-normalized UTF-8 (3294 bytes), against the 6783-character/8119-byte prompt of the old side.
 `cleanup_candidate.md` equals production. V3 preserves final intent, scope, names,
 numbers, conditions, negation, original languages, dictionary and JSON boundaries;
 it emphasizes an opening point, topic paragraphs and numbered enumerations.
-V4 was rejected and archived with v3 under `.fold/prompts/`; the previous production
+V4 is rejected and archived with v3 under `.fold/prompts/`; the old production
 prompt is `.fold/prompts/cleanup_system_before_v3.md`. The repository change does not
-claim a packaged/installed release. No model settings or judge rubric changed.
+claim a packaged/installed release. The comparison keeps its model settings and judge rubric.
 
 All three integrator runs scored 91/91. Columns below are old/new, including the
 arbitrary two identical sides in the control; spreads always use absolute differences.
@@ -500,7 +500,7 @@ the underlying foreground window. For native acceptance, press the bound chord w
 in front and with another app in front. In both cases, confirm the recording starts once
 and the transcript precedes the reply. With Raphael in front, confirm no system menu opens,
 the main window stays visible, and the title area's system menu still works. Rebind quick
-ask to an unused function key, press the formerly bound Alt+Space chord to open the Windows
+ask to an unused function key, press Alt+Space to open the Windows
 menu, and try the new quick-ask shortcut without restarting.
 
 A question said to the overlay (Alt+Space) leaves the slot the same way, and the dictation key always wins (R-VC-03):
@@ -523,7 +523,7 @@ recording, recognition, cleanup, paste and correction learning. Conversation voi
 and Alt+Space agent questions share cleanup and cleanup spend accounting, including
 the short-clean-sentence shortcut, without a target paste. They are kept
 in the history as `kind="ask"` with the recipient's name in `target_app` (Rust sends `member_id` with
-`dictation.stop`, 0 for Raphael); the row says 「傳給 拉斐爾」 (`history-sent-to` in dictation-history).
+`dictation.stop`, 0 for Raphael); the row says `history.sentTo` ("To Raphael") (`history-sent-to` in dictation-history).
 Paste-last, the lifetime totals and dictionary learning still use dictations only.
 
 ## The closing full stop and the guards after the model
@@ -531,9 +531,9 @@ Paste-last, the lifetime totals and dictionary learning still use dictations onl
 Every result (cleaned, cleaned in pieces, the raw fallback) loses only the whole text's last full stop, and only one that
 ends nothing but a sentence (`textnorm.drop_final_full_stop`, R-DICT-STOP-01): 。 goes in Chinese and Japanese alike, a
 Latin dot stays for the model to judge, and full stops inside the text, code and inline code stay. No rule after the model
-edits a word in any one language: the remover of an unspoken 嗎 is gone with the other Chinese-only steps, and the prompt
+edits a word in any one language: no remover of an unspoken 嗎 (a Chinese question particle) or other Chinese-only step exists, and the prompt
 says in terms that the model adds no particle, question or question mark (unmeasured on real dictation). Tests:
-core/tests/brain/test_dictation_finish.py. Before that, `textnorm.guard_cleanup_text` drops a first or last
+core/tests/brain/test_dictation_finish.py. Before the full stop is dropped, `textnorm.guard_cleanup_text` drops a first or last
 paragraph (or outer line) the transcript mostly does not have (below half of its characters/words, dictionary
 words counting as present), so a model's note, answer or preface never reaches the paste; a result with nothing
 left falls back to the normalized raw text as `suspicious` (core/tests/brain/test_cleanup_guard.py). MAI-Transcribe
@@ -541,7 +541,7 @@ is called with automatic language detection (no hint): a forced zh would bend En
 
 ## How to get to it (user POV)
 
-Choose Dictation, then use the compact horizontal Overview/History/Dictionary tabs beside the title: the app's shared plain tabs (ui.ts `tabs`, the same as Connect apps), never a look of their own. Every return to Dictation opens on Overview, whichever tab was last chosen; nothing is kept between visits. Left/Right/Home/End change the selected tab while retaining keyboard focus; legacy history/dictionary deep links remain available. The overview's small words (card labels, the activity sum, the heatmap axis and legend, shortcut names) are medium weight in the secondary ink rather than thin grey. Four separate stat cards form a 2 by 2 left grid; shortcuts stand beside them in the right column, end with them and share the header tabs' right edge, and the activity heatmap runs under both. At 720 the order is totals, shortcuts, activity. A heatmap day under the pointer says its words in the app's own tip above it (below it near the window's top, always inside the window) and is outlined; the pointer leaving the day, a key or a scroll puts the words away (R-DICT-HEAT-01). Nothing on the 聽寫 pages answers only a press: a day is no button (the pointer stays an arrow), pressing it adds nothing and no history opens from the grid; history rows, dictionary words and icon buttons already light under the pointer, and icon buttons say their name in their tooltip. A month that begins in the heatmap's last two weeks ends its name at the grid's right edge instead of running past it, and nothing of a 聽寫 page goes past the line under its tabs. Settings > Dictation configures recognition; the shortcuts change in the 編輯 dialog that the card and Settings both open. Actual dictation
+Choose Dictation, then use the compact horizontal Overview/History/Dictionary tabs beside the title: the app's shared plain tabs (ui.ts `tabs`, the same as Connect apps), never a look of their own. Every return to Dictation opens on Overview, whichever tab was last chosen; nothing is kept between visits. Left/Right/Home/End change the selected tab while retaining keyboard focus; legacy history/dictionary deep links remain available. The overview's small words (card labels, the activity sum, the heatmap axis and legend, shortcut names) are medium weight in the secondary ink rather than thin grey. Four separate stat cards form a 2 by 2 left grid; shortcuts stand beside them in the right column, end with them and share the header tabs' right edge, and the activity heatmap runs under both. At 720 the order is totals, shortcuts, activity. A heatmap day under the pointer says its words in the app's own tip above it (below it near the window's top, always inside the window) and is outlined; the pointer leaving the day, a key or a scroll puts the words away (R-DICT-HEAT-01). Nothing on the `nav.dictation` pages answers only a press: a day is no button (the pointer stays an arrow), pressing it adds nothing and no history opens from the grid; history rows, dictionary words and icon buttons already light under the pointer, and icon buttons say their name in their tooltip. A month that begins in the heatmap's last two weeks ends its name at the grid's right edge instead of running past it, and nothing of a `nav.dictation` page goes past the line under its tabs. Settings > Dictation configures recognition; the shortcuts change in the `keys.editTitle` dialog that the card and Settings both open. Actual dictation
 begins with the configured global key while a target field has focus.
 
 The Dictionary toolbar has the word filters and search, with the matching terms in the grid below
@@ -557,11 +557,11 @@ npm run look -- composer-learn member-composer-learn room-composer-learn --theme
 
 `dictation-heat-hover` points at a day (`dictation-heat-hover`: its words in the app's tip beside it, outlined, inside the
 window, no title, no button, no history opened). `dictation-heat-edge` moves the fixture's days on to end on 2 November
-(`statsUntil`), so November begins in the last column, and points at the newest day. Every 聽寫 page scene also runs
+(`statsUntil`), so November begins in the last column, and points at the newest day. Every `nav.dictation` page scene also runs
 `dictation-right-edge`: no element of the page ends past the line under its tabs, nor past a box that clips it (the
-heatmap's drawing, a card), at whatever width; a name ellipsized on purpose does not count. It found the month name the
-drawing cut off and is how a cut at the right edge shows up from now on. The grid is also drawn again when the window
-changes width (the page is watched; `.usage`, which has no box of its own, never reported a change).
+heatmap's drawing, a card), at whatever width; a name ellipsized on purpose does not count. It catches the month name the
+drawing cuts off, and any other cut at the right edge. The grid is also drawn again when the window
+changes width (the page is watched, since `.usage`, which has no box of its own, reports no change).
 
 Keep tab/heatmap/day-filter/dictionary/settings PNGs and report; check the filter
 matches fixture history. The navigation assertion checks horizontal geometry, one
@@ -578,7 +578,7 @@ private field contents, keystrokes, pasted text or passwords for correction lear
 The four composer-learning scenes seed synthetic dictation through the existing native event
 boundary, correct "Sample Too" to "SampleToolX", and send through the real composer.
 They assert exactly one dictionary.learn call with the complete correction, exactly one
-localized notice clear of the composer, and the unchanged single gold-emblem / bare-plane slot before and after send.
+localized notice clear of the composer, and the single gold-emblem / bare-plane slot before and after send.
 Only dictation seeds learning; ordinary typing and clipboard paste do not. Native microphone,
 external-editor correction tracking and persistence still require isolated native acceptance.
 
@@ -593,7 +593,7 @@ voice session slot. Dictation and Right Alt+Space must work while any member, in
 Raphael, replies; typing must also work during dictation. Voice owns the overlay first:
 typed YES/NO cards remain answerable in the window and move to the overlay with their
 remaining timeout once voice ends. Two Escapes during dictation cancel only that recording.
-The existing `admin-approval` look scene now opens a second member question through the
+The `admin-approval` look scene opens a second member question through the
 native event boundary, visits that member, then returns to Raphael and requires its original
 approval card. Window cards retain independent ids across members and conversations.
 
@@ -648,8 +648,8 @@ compact buttons rather than halves of the card. The card leaves the moment an an
 pressed and comes back only if the answer could not be sent. Two Escapes still cancel
 the task through the shared gesture.
 
-The native overlay remains 540px wide. Its ordinary canvas + 40px geometry is
-unchanged; a question temporarily uses canvas + 300px, growing upward without
+The native overlay remains 540px wide. Its ordinary canvas + 40px geometry
+holds; a question temporarily uses canvas + 300px, growing upward without
 moving the emblem's bottom/right anchor. Scenes exercise emblem sizes 120/150/194,
 short/long details and expansion. Each requested matrix size is recorded alongside
 the actual native viewport in `report.json`; desktop evidence is intentionally
@@ -668,7 +668,7 @@ differences are intentional; the shared button height, palette and type remain.
 Overview totals always use a 2 by 2 grid. At the 760px dictation-container threshold,
 shortcuts occupy the right column starting beside the first total; activity follows
 the totals in the left column. Narrow order is totals, shortcuts, activity. History
-and dictionary CSS are unchanged. Locale sweep excludes known OS microphone device
+and dictionary CSS keep their rules. Locale sweep excludes known OS microphone device
 names (full or the displayed prefix before a parenthesized driver) only within
 [data-k=mic], [data-ob=mic] or .mic-ctl controls. Automatic and surrounding app copy
 remain checked. Names outside those controls remain checked.
@@ -679,15 +679,15 @@ without stretching a stat beyond 384px. dictation-layout asserts those edges.
 
 ## The shortcut button in the overview
 
-Dictation removes the spoken-languages helper while retaining the setting. The overview's shortcut card is read-only; its one control is a small 「編輯」 at the card's top right, the same button as Settings' 快捷鍵 section has, which opens the 編輯快捷鍵 dialog over the page (R-KEYS-EDIT-01, `dictation-keys-dialog`). compact-action checks it at the same widths/themes.
+Dictation removes the spoken-languages helper while retaining the setting. The overview's shortcut card is read-only; its one control is a small `keys.edit` ("Edit") at the card's top right, the same button as Settings' `home.shortcuts` section has, which opens the `keys.editTitle` dialog over the page (R-KEYS-EDIT-01, `dictation-keys-dialog`). compact-action checks it at the same widths/themes.
 
 ## The orb's Stop and two-Escape cancellation
 
 Ordinary listening/working orb states show no Stop button.
 Focused two-Escape cancellation uses the orb as its gesture target and still sends
 the existing cancellation IPC. Alt hotkeys remain in the existing Rust controller.
-Permission/question cards keep their current actions and expansion. This supersedes
-any earlier ordinary-orb Stop wording; composer and permission Stop controls remain.
+Permission/question cards keep their actions and expansion. This applies in place of
+any other ordinary-orb Stop wording; composer and permission Stop controls remain.
 
 ```powershell
 npm run look -- overlay-working-cancel --theme both --width 1120,720,1920x1080,1280x800
@@ -756,7 +756,7 @@ wherever the pointer is (R-UI-51).
 Scene changes/notice completion clear holds and invalidate late geometry by revision.
 UI-thread setters also reject obsolete queued changes, so a worker enable cannot
 run after an immediate hide and restore interception.
-NOACTIVATE and keyboard/confirmation behavior remain unchanged.
+NOACTIVATE and keyboard/confirmation behavior hold.
 
 Selected existing scenes: overlay-confirm-short-120, overlay-confirm-long-150,
 overlay-confirm-expanded, overlay-working-cancel, overlay-transcribing,

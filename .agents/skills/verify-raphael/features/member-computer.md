@@ -45,10 +45,10 @@ separate site sign-ins. Docker on another host uses its own volumes.
 R-FILE-06: a member writes in its work folder only, the project chosen in the composer
 alone, or with none chosen its own folder and the team folder. A file tool of the host
 computer, of the Docker computer (on a folder bound from the PC), of the owner's file
-tools, or a command that names a file elsewhere asks the owner's yes card in 自動, 手動
-and 計畫, and a no writes nothing; in 全部允許 it is made with no card (R-AG-35); a command's own programs are
+tools, or a command that names a file elsewhere asks the owner's yes card in `chat.modeDirect`, `chat.modeAsk`
+and `chat.modePlan` ("Auto", "Manual", "Plan"), and a no writes nothing; in `chat.modeBypass` ("Allow all") it is made with no card (R-AG-35); a command's own programs are
 not read. A write into another remembered project, one that is not the member's chosen one, is refused in every
-mode and with or without a yes, asks no card (not in 手動 or 計畫 either, in a task or a CLI brain's command), and is not run when a command names such a file. Every project is
+mode and with or without a yes, asks no card (not in `chat.modeAsk` or `chat.modePlan` either, in a task or a CLI brain's command), and is not run when a command names such a file. Every project is
 mounted read-only in the Docker computer (R-COMP-PROJECT-01), so no command there writes a project; a file tool's
 write to the chosen project (or one inside it) is made on the PC, to any other project is refused
 (a link or junction in a project is never followed), and a container of an earlier release that still has a
@@ -251,17 +251,16 @@ separate native acceptance check.
 
 ## A launch opens on its member's screen
 
-R-COMP-SEAT-02. Seen on the owner's shared computer: a member at seat 5 launched `xfce4-terminal --title=PR-progress ...`
-with `launch_app`; the driver answered with a pid, the member's own `list_windows` and `get_desktop_state` showed only its
-panel, `bring_to_front` by pid was refused, and the terminal stood on seat 1's screen. The window manager (xfwm4) opens a
-new window on the monitor the pointer is on, which is any member's. The core moved a new window only when its pid was the
-launch's (or the one other new window) and looked once: xfce4-terminal opens a later launch's window in the copy already
-running (another pid), and a window often maps after that one look.
+R-COMP-SEAT-02. A window a member launches with `launch_app` (for example `xfce4-terminal --title=PR-progress ...` at seat 5) opens on that member's own screen and is
+listed by its own `list_windows` and `get_desktop_state`. The window manager (xfwm4) opens a
+new window on the monitor the pointer is on, which is any member's, so the core ties each new window to its launch and moves it to the seat: a pid match alone is not enough
+(xfce4-terminal opens a later launch's window in the copy already
+running, with another pid) and a window often maps after a single look.
 
-Now (`computer/seat_launch.py`, `VmTools._seat_launch`, `LocalVm.command_path` and `launch_marks`):
+The mechanism (`computer/seat_launch.py`, `VmTools._seat_launch`, `LocalVm.command_path` and `launch_marks`):
 - Each launch at a seat is tagged as a desktop launcher tags one (freedesktop startup notification): the driver gets
   `launch_path = env DESKTOP_STARTUP_ID=<tag> RAPHAEL_LAUNCH=<tag> <the program's path> <the launch's other words>` and the
-  member's `additional_arguments` as they were. The program is the first word of `launch_path` (else `name`), tagged only
+  member's `additional_arguments` unchanged. The program is the first word of `launch_path` (else `name`), tagged only
   when the computer's shell finds it (`command -v`, an absolute path); any other (a desktop-entry name, a shell builtin such
   as `cd`) and `urls` stay the driver's own and are untagged. The reply, and the driver's refusal, show the member's own
   command, never the tag. A Chromium-family program gets `--force-renderer-accessibility`, which the driver adds only to a
@@ -276,11 +275,10 @@ Now (`computer/seat_launch.py`, `VmTools._seat_launch`, `LocalVm.command_path` a
   every window on the canvas (`list_windows_dispatch(None)`), never a seat's, so a window outside the seat never fails a
   launch. The program goes by its absolute path so that this match reads what it reads untagged (`env ... xfce4-terminal
   --title=a.b` would not match: its first word is `env`).
-- The first real-engine run (72 ok, 3 failed): the tag was sent as `env ... sh -c '<command>'`; the driver split the quoted
-  command apart, sh got `'/usr/bin/xfce4-terminal` (an unterminated quote) and exited, nothing opened, and both seat
-  checks got that refusal. The unit tests and the acceptance's offline world had answered every launch themselves; they
-  now run each launch through a model of the driver's own code (`test_seat_tools.driver_runs`, `driver_matches`,
-  `driver_refusal`, `driver_launched`), which refuses that form as the real driver did.
+- The tag is never sent as `env ... sh -c '<command>'`: the driver splits the quoted
+  command apart, sh would get `'/usr/bin/xfce4-terminal` (an unterminated quote) and exit, and nothing would open. The unit tests and the acceptance's offline world
+  run each launch through a model of the driver's own code (`test_seat_tools.driver_runs`, `driver_matches`,
+  `driver_refusal`, `driver_launched`), which refuses that form as the real driver does.
 - The windows are waited for up to `launch_window_wait_s` (10 s, under the unit native lock; it ends at the first tied
   window). Each new window is judged once by one `docker exec` (`seat_launch.MARKS`: xprop of `_NET_STARTUP_ID` on the window
   and on its `WM_CLIENT_LEADER`, and `RAPHAEL_LAUNCH` in `/proc/<pid>/environ`): the window's own startup id, else its
@@ -294,10 +292,10 @@ Now (`computer/seat_launch.py`, `VmTools._seat_launch`, `LocalVm.command_path` a
   calls `gtk_window_set_startup_id`, which writes `_NET_STARTUP_ID` on the new window. Measured on the image by the
   acceptance check below: each of the three windows carried its own launch's id on the window itself, three different ids,
   and their one leader carried one too, so the window's own id has to decide.
-- `browser_window_missing` (a member's `browser_open` at seat 1, three times, in the same evening) is not this defect: a seat's
+- `browser_window_missing` (a member's `browser_open`) is not this mechanism: a seat's
   browser window is found by `raphael-seat-browser`'s per-launch title marker, never by the launch's pid or a lone new
-  window. The code is one for both of its waits (60 s for the window, 30 s to settle); `LocalVm.seat_browser` now logs the
-  launcher's own line, which tells them apart next time.
+  window. The code is one for both of its waits (60 s for the window, 30 s to settle); `LocalVm.seat_browser` logs the
+  launcher's own line, which tells them apart.
 
 Offline (`core/tests/computer/test_seat_tools.py`, launches through the driver model): `test_launch_moves_only_the_windows_tied_to_it`,
 `test_a_launch_handed_to_the_copy_already_running_brings_its_window_to_the_members_screen`,
@@ -343,7 +341,7 @@ committed SQLite schema, including one in the WAL, is refused before the origina
 The startup screen then updates by itself (`mountNewerDataUpdate` in `missing.ts`): one `install` call at once,
 Raphael's slime hopping (the `done` motion repeated) above one line, `update.toLatest`, and no notice or button.
 Only an outcome that cannot update (idle, an unavailable updater, a failed check) rests the slime and shows one line
-and one action: 更新 again after a failed check, otherwise 開啟發布頁. The `start-newer-data` look scene opens the
+and one action: `update.now` ("Update") again after a failed check, otherwise `update.openReleases` ("Open releases page"). The `start-newer-data` look scene opens the
 main window with a core returning the schema error and an install that runs; `start-newer-data-current` has the
 updater answer that nothing is newer. Window tests in `updates.test.ts` cover every locale and each outcome.
 
@@ -365,19 +363,19 @@ one-time folder move, replace stale containers while preserving the moved bind-m
 | Logs | `%LOCALAPPDATA%\<F>\logs` | shell `lib.rs` `log_plugin`, `identity.rs` | 3.5 MB | per line | 1 MB files, three kept |
 | Speech models | `%LOCALAPPDATA%\Raphael\models` (both builds) | `paths.models_dir`; `identity.rs` `data_env` | 956 MB | per model fetched | a fixed set; deleted from Settings |
 | Webview data | `%LOCALAPPDATA%\<F>\WebView2` | shell `data_layout.rs` `WEBVIEW_DIR` | 211 MB dev, 82 MB release | the webview's cache | WebView2's own |
-| Members' computer homes `members/<key>` and the team folder `team` | `%LOCALAPPDATA%\<F>` (were `%APPDATA%\<F>`; an earlier install moves them at a start, or as soon as a computer stops if that start found one running, R-COMP-PLACE-01) | `computer/vm.py` `placed`, `target_for`, `relocate` | 3,776 MB (the shared computer's home 3,021 MB) and 3,507 MB (projects 2,055 MB, bot-office 1,312 MB) | members' files, browser profiles, checkpoints | nothing on this PC: the 90% disk notice, a reset, a member's deletion; inside a computer `/tmp` and job logs (`scratch_args`), with failed cleanup retried on the next preparation |
+| Members' computer homes `members/<key>` and the team folder `team` | `%LOCALAPPDATA%\<F>` (an earlier install's `%APPDATA%\<F>` copies are moved at a start, or as soon as a computer stops if that start found one running, R-COMP-PLACE-01) | `computer/vm.py` `placed`, `target_for`, `relocate` | 3,776 MB (the shared computer's home 3,021 MB) and 3,507 MB (projects 2,055 MB, bot-office 1,312 MB) | members' files, browser profiles, checkpoints | nothing on this PC: the 90% disk notice, a reset, a member's deletion; inside a computer `/tmp` and job logs (`scratch_args`), with failed cleanup retried on the next preparation |
 | The owner's desktop picture for the computers | `%APPDATA%\<F>\computer-wallpaper.jpg` | `vm.py` `OWN_WALLPAPER` | none (a `wallpaper-own-kept` folder of 0.2 MB that no code writes) | one file | 8 MB |
 | Pictures of members | `%LOCALAPPDATA%\<F>\avatars`, `avatar` | shell `avatar.rs`; `MembersService` | 7.2 MB | one per member | replaced |
 | Exported templates | `%LOCALAPPDATA%\<F>\template-exports` | `members/member_catalog.py` | 4 folders, under 1 MB | per export | nothing |
-| CLI workspaces | `%LOCALAPPDATA%\<F>\members\<member>\cli\claude`, `cli\<conversation>\codex` and `\gemini` (Gemini's private home inside); were `~\.raphael\cli-workspaces\<member>`, a current member's moved at a start (R-MEM-16) | `agent/cli/records.py` `member_root`, `gather` | 140 MB, 38 member folders (measured at the earlier place) | a folder per conversation for Codex and Gemini | a member's deletion |
-| Members' Codex homes (their own `CODEX_HOME`, with Codex's records) | `home` inside each Codex workspace; were `~\.raphael\codex-brains\<sha256 of the workspace>`, where a deleted member's and a one-off run's stay | `agent/cli/drivers.py` `codex_home` | 1,945 MB, 192 homes (measured at the earlier place) | one per conversation workspace | a member's deletion |
+| CLI workspaces | `%LOCALAPPDATA%\<F>\members\<member>\cli\claude`, `cli\<conversation>\codex` and `\gemini` (Gemini's private home inside); an earlier install's `~\.raphael\cli-workspaces\<member>` is moved at a start for a current member (R-MEM-16) | `agent/cli/records.py` `member_root`, `gather` | 140 MB, 38 member folders (measured at the earlier place) | a folder per conversation for Codex and Gemini | a member's deletion |
+| Members' Codex homes (their own `CODEX_HOME`, with Codex's records) | `home` inside each Codex workspace; an earlier install's `~\.raphael\codex-brains\<sha256 of the workspace>` holds a deleted member's and a one-off run's | `agent/cli/drivers.py` `codex_home` | 1,945 MB, 192 homes (measured at the earlier place) | one per conversation workspace | a member's deletion |
 | Claude Code's records of the members' runs | `~\.claude\projects\<folder named after the working folder>` | Claude Code; the names come from `member_root` and `process.PRIVATE_PREFIX` | 1,225 folders: 336 of member workspaces (1,000 sessions), 822 of the model listing's temporary folders (an empty `memory` each), the rest the owner's own; none older than 19 days | a folder per working folder, a file per session | R-CLI-12, with cleanup deferred until both builds' databases can be read |
 | The CLIs' own homes `~\.codex`, `~\.gemini` | the owner's | the CLIs | not measured | | not Raphael's |
 | Swap backups `backup-<time>` | `%APPDATA%\Raphael` | the owner's swap script, outside the repository | 3 x 190 MB | per swap | three kept |
 | Look and judge output | `app\.look` in the checkout, never in a user's data | `app/scripts/look` | | per run | git-ignored |
 
 Layout. Roaming (`%APPDATA%\<F>`) keeps the database and the small settings. Everything large or belonging to this PC
-is in `%LOCALAPPDATA%\<F>`: the memory, the logs, the webview, the pictures, the exported templates and now the computer
+is in `%LOCALAPPDATA%\<F>`: the memory, the logs, the webview, the pictures, the exported templates and the computer
 folders; the speech models stay in the release's local folder for both builds. Proposed next, each the owner's call:
 the attachments (988 MB) and the downloaded catalogue to `%LOCALAPPDATA%\<F>` (turns name an attachment by id, but the
 data floor and the shell know the folder, so both move together); and the swap backups out of Roaming. The members'
@@ -396,20 +394,18 @@ folder and owner label; `ok folders move: ...` then the cleanup lines). No scene
 
 ## Housekeeping: size, scratch, locale
 
-A member inspected the shared computer and reported measured faults, which these rules fix (R-COMP-SIZE-01,
-R-COMP-SCRATCH-01, R-COMP-LOCALE-01). Image layer 13 (`IMAGE_LABELS`, tag `v13`): the container's shape changed (the UTF-8
-locale), no file of the image did, so only the final `LABEL` step should rerun on a PC that built v12 (on the owner's PC
-it did not: steps 12 to 21 ran again, see "A new image layer" below). The owner's layer-12
+R-COMP-SIZE-01, R-COMP-SCRATCH-01, R-COMP-LOCALE-01. Image layer 13 (`IMAGE_LABELS`, tag `v13`): the container's shape changes (the UTF-8
+locale), no file of the image does, so only the final `LABEL` step should rerun on a PC that built v12 (the cache source in "A new image layer" below keeps the earlier steps cached). A layer-12
 computer is made again once, when idle; its workspace and sign-ins are kept; hand-installed packages and `/tmp` go.
 `vm.py`: `resources`, `sized`, `machine_size`, `fit_limits`, `run_args` (locale), `scratch_args`; `carry_runtime.py` (staging
 ownership).
 
-Machine-only volumes (the browser's profiles and `~/.cache` in named volumes over their folders) were tried and taken out:
+Machine-only volumes (the browser's profiles and `~/.cache` in named volumes over their folders) are not used:
 on Docker Desktop for Windows the engine makes the mountpoint `.browser-profiles` inside the bind-mounted workspace as
-another account with a closed access list, so the host could not erase a computer's folder and an older layer's container
-could not write under it (`mkdir: cannot create directory '/home/cua/workspace/.browser-profiles/driver': Permission denied`).
-A later design is a volume at a path outside the bind mount. Until then the profiles and caches
-stay in the workspace, as every earlier layer kept them. `npm run verify -- --computer` without them: 95 ok,
+another account with a closed access list, so the host cannot erase a computer's folder and an older layer's container
+cannot write under it (`mkdir: cannot create directory '/home/cua/workspace/.browser-profiles/driver': Permission denied`).
+A volume at a path outside the bind mount is a possible design. The profiles and caches
+stay in the workspace. `npm run verify -- --computer` without such volumes: 95 ok,
 4 failed, 6 skipped; the four ("previous layer 9/11/12 erase" and "cleanup") are the access-denied `.browser-profiles` folders
 that a container of an older layer leaves in the run's temporary data folder on the PC that ran it (see the note on the denied folders
 under the layer 12 run below); no check named a volume.
@@ -423,21 +419,20 @@ Docker running is that check.
 
 ## A new image layer: its cache source, the old images, the update line
 
-R-COMP-IMAGE-01, R-COMP-IMAGE-02, R-COMP-UPDATE-01. Measured on the owner's PC at the switch to layer 13: Docker Desktop
-started by the app (51 s), then the image built in 4 min 31 s, its package step (`[12/21]`, 186 s) and Chrome (37 s) run
-again although layer 13 changed only comments and the last `LABEL`; the steps before were CACHED. Inferred, not proved:
-the engine's build cache had dropped those records, and the build named no cache source. A restart pressed meanwhile
-answered `busy`, the panel said nothing, and the images of layers 9, 11 and 12 all stayed.
+R-COMP-IMAGE-01, R-COMP-IMAGE-02, R-COMP-UPDATE-01. A layer that changes only comments and the last `LABEL` must not rebuild the heavy steps. A measured case at the switch to layer 13: Docker Desktop
+started by the app in 51 s, then a build of 4 min 31 s, its package step (`[12/21]`, 186 s) and Chrome (37 s) running
+again, the steps before CACHED; the engine's build cache is inferred, not proved, to have dropped those records, and the build named no cache source.
+A restart pressed during a preparation answers with its state, not `busy`, and the images of older layers are removed once no container uses them.
 
-What is true now (`vm.py`, `lifecycle.py`, `viewer.py`, `computer-state.ts`, `desktop-viewer.ts`):
+Behaviour (`vm.py`, `lifecycle.py`, `viewer.py`, `computer-state.ts`, `desktop-viewer.ts`):
 - The build (`build_args`) writes BuildKit's inline cache record into the image and names the newest earlier image of
   ours as `--cache-from` (`cache_source`, from `owned_images`: tags of `raphael/cua-local-vm` that carry
   `org.raphael.computer=1` and a lower layer). Relied on: Docker's documentation of the inline cache
   (docs.docker.com/build/cache/backends/inline/: `BUILDKIT_INLINE_CACHE=1` instead of `--cache-to type=inline`, imported
   with `--cache-from`) and of the `docker` driver (Docker Desktop's default builder), which exports the inline cache; and
   that the daemon's BuildKit reads `--cache-from` from a local image before any registry (moby's local inline-cache
-  importer), which was not checked against this PC's Docker. Images built before carry no record: on the owner's PC the
-  first build to gain is layer 14 built from a layer 13 that this code built, so at the earliest the layer after next.
+  importer), which is not checked against any particular Docker. Images built without this code carry no record: the
+  first build to gain is the layer after one that this code built.
 - Once a computer is ready on the current image, `clean_soon` looks (first ready start of the core, then once a day per
   engine) and `remove_old_images` removes the older tags of ours that no container references, under the build lock,
   never forced. The acceptance's and the tests' injected runners never remove (`clean_images`). The acceptance's
@@ -453,7 +448,7 @@ cd core; $env:PYTHONPATH="$PWD\src"; ..\..\..\core\.venv\Scripts\python.exe -m p
 cd app; node node_modules/vitest/vitest.mjs run src/main/desktop-viewer.test.ts src/main/i18n/i18n.test.ts
 ```
 
-The look scene of the update line (not yet run when it was added):
+The look scene of the update line:
 
 ```powershell
 npm run look -- desktop-updating desktop-building desktop-preparing computer-state-updating --theme both --width 1120,720,1920x1080
@@ -479,9 +474,9 @@ own cache (that would mean clearing the owner's build cache), and how much faste
 
 ## A member's files
 
-R-TOOL-03, R-FILE-01 to R-FILE-05. Every brain has the same file tools. A member read, searched
-and changed the files of its computer through `vm_exec` (`cat`, `sed`, heredocs): the head of the output only, no numbers, no
-paging, nothing that checked the text it replaced, and whole files under the 16,000-character argument cap. Its computer now
+R-TOOL-03, R-FILE-01 to R-FILE-05. Every brain has the same file tools. A member reads, searches
+and changes the files of its computer with file tools, not only through `vm_exec` (`cat`, `sed`, heredocs: the head of the output only, no numbers, no
+paging, nothing that checks the text replaced, and whole files only under the 16,000-character argument cap). Its computer
 offers file tools beside `vm_exec`, with the parameters and words of the familiar read, edit, write, glob and grep tools:
 
 | Tool | Copies | What it does here |
@@ -515,11 +510,10 @@ dashed parameter names (`-i`, `-A`) that the Grep tool takes.
 
 ## A seat is a desktop a person can use
 
-R-COMP-SEATWIN-01, R-COMP-MARKER-01, R-COMP-TABS-01, R-COMP-FIT-01 (image `driver-0.37.0-v12`). Watching a member's screen and
-holding it showed three faults: the members never open tabs; after a minimize, Chrome could not find the original page; and the
-full-screen view showed a Chrome window larger than the seat, cut on the left, top and right, with the panel over its page.
+R-COMP-SEATWIN-01, R-COMP-MARKER-01, R-COMP-TABS-01, R-COMP-FIT-01 (image `driver-0.37.0-v12`). A member can open tabs, Chrome finds the original page after a minimize, and the
+full-screen view shows a Chrome window that fits the seat, never cut on the left, top or right, with the panel over its page.
 
-What was measured on layer 11 (a throwaway shared computer, the worktree's real `LocalVm` and `VmTools`):
+Measured on layer 11 (a throwaway shared computer, the worktree's real `LocalVm` and `VmTools`):
 - Minimize: the window stays in `wmctrl` and in the driver's list (`is_on_screen: false`, same geometry). A member's
   `browser_open` went on in it unseen, replacing its page. The panel had no window list; its Browser icon made a second window
   showing `data:text/html,<title>raphael-seat-...</title>`, and the core kept the older, minimized one (lowest id).
@@ -567,8 +561,8 @@ Real computer (throwaway tag `raphael-probe/seat-windows:l12`, own data folder a
   3 s. A stuck 1312x893 window made by hand was put right by the watch within about 1.5 s. A terminal pushed to 1900,500 (half
   over screen 3 and under the panel) was back with its frame at 1733,334, exactly inside screen 2 above the panel, in 3 s.
 - `wmctrl -lG` lists a decorated window at its frame's corner plus twice its decoration (frame at 0,0 with 5, 5, 29, 5 is listed
-  at 10,58; `xwininfo` gives the client at 5,29) and `wmctrl -e` places the frame. The first acceptance run of layer 12 failed
-  "shared seat displacement" because the watch had mixed the two and left a seat's terminal 5 px over the free screen.
+  at 10,58; `xwininfo` gives the client at 5,29) and `wmctrl -e` places the frame. Mixing the two leaves a seat's terminal 5 px over the free screen
+  and fails "shared seat displacement".
 
 ```powershell
 $env:RAPHAEL_CORE_PYTHON = "<repository>\core\.venv\Scripts\python.exe"
@@ -590,9 +584,9 @@ put back; a member's typed tools still act on a background tab without bringing 
 
 ## The first call after a wake is waited for; "your computer" is the member's
 
-R-COMP-FIRST-01, R-COMP-OWN-01. Seen in real conversations: a member's first computer action after a sleep failed with
-`docker_stopped`, `driver_configuration_failed` or `task_stopped` nine times, and the owner had to ask again; and 「用你的電腦開…」,
-said into the overlay, opened the page on the owner's own PC with an empty reply.
+R-COMP-FIRST-01, R-COMP-OWN-01. A member's first computer action after a sleep is waited for: it does not fail with
+`docker_stopped`, `driver_configuration_failed` or `task_stopped` and make the owner ask again; and a request that says "use your computer"
+(for example 「用你的電腦開…」), said into the overlay, goes to the member's own computer, not to the owner's own PC with an empty reply.
 
 - Start: `VmTools._call` waits through `_awake` (the start, again after a pause while it fails with `TRANSIENT_START`; at most
   `start_attempts` tries and `start_budget_s` seconds), then `_configured` (the driver's refusal of its first set-up calls,
@@ -613,14 +607,14 @@ said into the overlay, opened the page on the owner's own PC with an empty reply
 R-COMP-WAKE-01, R-COMP-LOAD-01, R-COMP-PANEL-01, R-COMP-TYPE-01 (image `driver-0.37.0-v11`). The wake policy: the computer wakes when a member decides a task needs it (its
 own computer tool) or when the owner starts it, never merely by opening a conversation or a panel, and not silently.
 
-Wake policy (read first, then changed). Read in the code: a member's computer tool starts a sleeping computer without any question
-(`vm_tools.py::VmTools.call`, `vm.start`), which is the member's decision and stays; opening a conversation or a panel starts
+Wake policy. A member's computer tool starts a sleeping computer without any question
+(`vm_tools.py::VmTools.call`, `vm.start`), which is the member's decision; opening a conversation or a panel starts
 nothing (`desktop-viewer.ts` streams only a computer that already runs; only a press starts one, `viewer.py::_open` with
-`vm.launch`); but `web_read` (`agent/tools.py`) fell back to the member's browser whenever a page read under 600 characters, came
-back bad, or asked for scripts or cookies, and that fallback went through `rendered_read` and `VmTools.call`, which woke the
-computer for a page read; and nothing counted the owner's open stream as activity, so the idle bound (15 minutes,
-`vm.py::sweep`) could put a computer to sleep under their eyes.
-- `web_read` no longer wakes it. `VmTools.rendered_read` looks first (`_awake`: a status read, never a start); asleep it returns
+`vm.launch`). `web_read` (`agent/tools.py`) falls back to the member's browser whenever a page reads under 600 characters, comes
+back bad, or asks for scripts or cookies; that fallback goes through `rendered_read` and `VmTools.call` but does not wake the
+computer for a page read (below); and the owner's open stream counts as activity, so the idle bound (15 minutes,
+`vm.py::sweep`) does not put a computer to sleep under their eyes.
+- `web_read` does not wake it. `VmTools.rendered_read` looks first (`_awake`: a status read, never a start); asleep it returns
   `computer_asleep`, and the page comes back as read with `READ_NEEDS_BROWSER` ("your computer is asleep and reading a page does
   not wake it; call browser_open with its address yourself"), or, for a page that did not read at all, the failure with that
   instruction. An awake computer is still used for a short page: nothing is started, the gate, the audit, the owner hold and the
@@ -628,7 +622,7 @@ computer for a page read; and nothing counted the owner's open stream as activit
 - A start by a member's own tool is never silent. `LocalVm._start` calls `wake_notice` once when a computer that was asleep (or
   never made) has been started; `VmTools._wake_notice` writes one quiet line in that member's conversation (an event `computer_woke`, drawn like a rename and
   never a reply, R-TEXT-08; the progress line where a task has no conversation), naming the member and why in the member's language: a page (any browser tool), a
-  command (`vm_exec`) or using the computer (anything else): 「小晴為了開網頁喚醒了電腦」. No toast, no card. The same record
+  command (`vm_exec`) or using the computer (anything else), each a line of `WOKE` in `core/src/raphael_core/computer/vm_tools.py` (for a page: "<member> woke the computer to open a web page"). No toast, no card. The same record
   (`vm.woken`: member, name, reason) is in the viewer's status as `woken` while the computer runs (the app does not read it; the line in
   the conversation is the one notice). It is dropped when
   the computer sleeps or when the owner starts it (a press, maintenance), so their own start leaves no line. Routines and background tasks run through the same call, so they follow the same
@@ -638,7 +632,7 @@ computer for a page read; and nothing counted the owner's open stream as activit
   socket (a preview included: an open panel with the screen showing is watching), so the idle bound does not apply to it; an
   unwatched, quiet computer still sleeps at the bound.
 Evidence: `tests/computer/test_wake.py`, `test_viewer.py::test_a_computer_the_owner_is_watching_is_not_idle_and_one_nobody_watches_sleeps`,
-`tests/agent/test_web_read_hint.py` (each was red before its change), and the look scenes below.
+`tests/agent/test_web_read_hint.py` (each is red without its change), and the look scenes below.
 
 ```powershell
 npm run look -- computer-wake-line member-panel-details-no-computer-running member-panel-computer-live computer-low-disk --theme both --width 1120,720,1920x1080
@@ -648,18 +642,16 @@ npm run look -- computer-wake-line member-panel-details-no-computer-running memb
 asserts Details carries no second copy of it. Native, not run: a member's real browser_open on a
 sleeping computer, and a real routine waking one.
 
-Layer 11 (a loaded PC, a panel that stays empty, shifted keys). Two scripts of the image are replaced by the copies in
-`image/layer11/` in a step after the last heavy one; `image/desktop/` is untouched (the stale copies there are what this step writes
-over), so a PC that built layer 10 reruns two steps (3.0 s measured, everything before cached).
-- Window waits. Measured on a real six-screen computer with the browser's first window 45 s late: the layer 10 script ended "no
-  browser window appeared" after 17.7 s, layer 11 opened it in 46.3 s. The script's deadlines are wall clock (60 s, 30 s), not
+Layer 11 (a loaded PC, a panel that stays empty, shifted keys). Two scripts of the image are overwritten by the copies in
+`image/layer11/` in a step after the last heavy one; `image/desktop/` is untouched (the copies there are what this step overwrites), so a PC that built layer 10 reruns two steps (3.0 s measured, everything before cached).
+- Window waits. Measured on a real six-screen computer with the browser's first window 45 s late: layer 11 opened it in 46.3 s (the layer 10 script ended "no
+  browser window appeared" after 17.7 s). The script's deadlines are wall clock (60 s, 30 s), not
   counts of looks. Every bound outside it is longer, and a member's call still says it is reading after 10 s and reports its elapsed
-  time (the same waiting words as before; a member is never told a wait is a failure).
-- Panels. Not reproduced in six boots (two starved, two with browsers opening). Measured: a panel is 12 px until its launchers are
-  loaded; the running panel does not read `/panels` until `xfce4-panel -r`, so the write order was not what emptied it. The helper
+  time (a member is never told a wait is a failure).
+- Panels. An empty panel did not reproduce in six boots (two starved, two with browsers opening). Measured: a panel is 12 px until its launchers are
+  loaded; the running panel does not read `/panels` until `xfce4-panel -r`, so the write order is not what empties it. The helper
   still writes in the order of dependence, verifies after its restart, and watches (10 s tick, 30 s tolerance, five restarts at
-  most): a panel emptied behind its back (plugin ids removed, restart) was whole again after 41.9 s. Not proven: the original
-  cause; the acceptance now waits for a whole panel per screen and fails naming what each holds.
+  most): a panel emptied behind its back (plugin ids removed, restart) is whole again after 41.9 s. Not proven: the cause of an empty panel; the acceptance waits for a whole panel per screen and fails naming what each holds.
 - Keys. A seat's view server drops Shift-needing keysyms sent bare (22 of 22 arrived with Shift_L held). Only scripts send bare
   keysyms (the acceptance's typing); `Rfb.type_text` holds Shift for a US keyboard and refuses other layouts. Members type through
   the driver, a person through the browser, both unaffected.
@@ -669,34 +661,26 @@ Not run: `verify --computer` on the final tree; item 2 under real memory starvat
 
 ## The owner can always take the computer; a hold never outlives its use
 
-R-COMP-TAKE-01, R-COMP-HOLD-01 (image layer 9, members sharing one computer). The fault: the larger view showed a page in
-Chrome and the pill read only 觀看中 with no 接手控制, although the owner must be able to take the computer at any time.
-A member also reported that four attempts had failed together and a retry succeeded with nothing changed, naming the
-owner's hold on the computer as a cause it "could not fully confirm".
-
-What is known and what is not. Verified in the code and reproduced by tests that were red first: the pill and the button
-did not agree (`desktop-viewer.ts` drew 觀看中 whenever the view only watched, and hid 接手控制 when the core said the lease was
+R-COMP-TAKE-01, R-COMP-HOLD-01 (image layer 9, members sharing one computer). The owner can take the computer at any time, so the pill and the button always agree: whenever the larger view shows a page in
+Chrome, the pill reads `desktop.watching` ("Watching") only with `desktop.take` ("Take control") offered (`desktop-viewer.ts` draws `desktop.watching` whenever the view only watches, and shows `desktop.take` even when the core says the lease is
 the owner's), a take-over the screen never confirms is given back by a call that may fail while the view goes back to
-watching (`takeFailed`), a second view's Take control was refused for as long as a first view's hold stood, a hold whose
-view failed to close stayed for good, and the monitor that closes expired views ended at the first view it could not close.
-Not proven: which of these happened on the reporting PC (the core keeps no record of holds). The member's four failures are
-unexplained; the refusal it saw was the bare identifier `owner_holds_control`, so its statement about a cause was a guess.
+watching (`takeFailed`), a second view's `desktop.take` is not refused for as long as a first view's hold stands, a hold whose
+view fails to close does not stay for good, and the monitor that closes expired views carries on past the first view it cannot close.
+The core keeps no record of holds. A member turned away by the hold is told what is true, never the bare identifier `owner_holds_control` (below).
 
-What the app does now.
-- A pill that reads 觀看中 always offers 接手控制 (the larger view is open, the computer runs, no recording). One press is
-  `computer.viewer_control {held: true}`; the pill reads 正在接手… until the screen confirms (R-PANEL-09).
+What the app does.
+- A pill that reads `desktop.watching` always offers `desktop.take` (the larger view is open, the computer runs, no recording). One press is
+  `computer.viewer_control {held: true}`; the pill reads `desktop.taking` ("Taking control…") until the screen confirms (R-PANEL-09).
 - The core gives the lease to the owner's press (`viewer.py::_control`): another view of their own that holds it, or a hold no
   view keeps and no sign-in request waits on, is replaced (the old view's policy revoked, its pressed keys released, its
   sockets closed). A recording in the old holder's view still refuses.
-- A press that lands while a member's action is under way (`vm.input_busy` / `native_busy`) used to be answered "desktop
-  busy" on the spot, after which the view, having left watching, hid 接手控制 for good: pressing while a member works failed about
-  as often as the member's actions were in flight. Now the press takes the hold first (the member's next action is refused from
+- A press that lands while a member's action is under way (`vm.input_busy` / `native_busy`) takes the hold first (the member's next action is refused from
   then on), waits up to `TAKE_WAIT_S` = 10 s for what is under way, and takes; an action that outlasts it is answered "desktop
-  busy" with the hold given back as it was. While the core decides the pill reads 正在接手…; a refusal returns 觀看中 with 接手控制.
-- A lease the core no longer gives the view (handed back by the idle bound, replaced, expired) makes its screen view-only on
-  the next renewal (`update()` in `desktop-viewer.ts`), the pill says 觀看中 and 接手控制 returns. 釋放 / 我完成了 is shown only
+  busy" with the hold given back as it was. While the core decides the pill reads `desktop.taking`; a refusal returns `desktop.watching` with `desktop.take`.
+- A lease the core does not give the view (handed back by the idle bound, replaced, expired) makes its screen view-only on
+  the next renewal (`update()` in `desktop-viewer.ts`), the pill says `desktop.watching` and `desktop.take` returns. `desktop.release` ("Stop") / `desktop.done` ("I'm done") is shown only
   while the view holds the lease or a request waits.
-- How long a lease lives: it ends at 釋放, when the view closes (released at once) or when the app is gone (15 s after the
+- How long a lease lives: it ends at `desktop.release`, when the view closes (released at once) or when the app is gone (15 s after the
   last renewal, by the core's monitor); and `OWNER_IDLE_S` = 300 s after their last click or key (the relay's count of
   forwarded input) while nothing waits on them. A sign-in or payment request waiting for them and a recording are held until
   they say so.
@@ -711,62 +695,59 @@ What the app does now.
 npm run look -- desktop-watch-retake desktop-watch-leftover-recording desktop-watch desktop-watch-owner desktop-watch-collapse desktop-owner takeover-bar takeover-handback desktop-takeover-owner desktop-viewer --theme both --width 1120,720,1920x1080
 ```
 
-`desktop-watch-retake` reproduces the fault: take control, the screen never confirms (the look's `desktopUnconfirmed`),
+`desktop-watch-retake` covers a take-over that fails: take control, the screen never confirms (the look's `desktopUnconfirmed`),
 the give-back fails (`releaseFails`), 6 s later the view watches with the failure line under the screen, the core still
-holds the lease (`data-desktop-state="owner"`) and 接手控制 is shown and enabled. The check `desktop-watch` no longer skips
+holds the lease (`data-desktop-state="owner"`) and `desktop.take` is shown and enabled. The check `desktop-watch` does not skip
 the button when the lease is the owner's. Native, not run: the owner's own real take-over of a seat after a failed one.
 
-R-COMP-TAKE-02. `desktop-watch-leftover-recording` is the first member's (the chief of staff's) Docker computer with a recording the core recovered from its home (`teaching` of state `interrupted` in the status, the look's `desktop` fixture): the larger view watches and 接手控制 is shown and enabled, the same `desktop-watch` and `computer-foot-layout` checks as any watch. Run it with `npm run look -- desktop-watch-leftover-recording desktop-watch --theme both --width 1120,720,1920x1080`. Native, not run: a real interrupted recording on a real member's computer.
+R-COMP-TAKE-02. `desktop-watch-leftover-recording` is the first member's (the chief of staff's) Docker computer with a recording the core recovered from its home (`teaching` of state `interrupted` in the status, the look's `desktop` fixture): the larger view watches and `desktop.take` is shown and enabled, the same `desktop-watch` and `computer-foot-layout` checks as any watch. Run it with `npm run look -- desktop-watch-leftover-recording desktop-watch --theme both --width 1120,720,1920x1080`. Native, not run: a real interrupted recording on a real member's computer.
 
 ## Ending control is not ending watching; a running computer's preview is never a black frame
 
-R-COMP-RELEASE-01, R-COMP-PREVIEW-01. The fault: after the owner ended control, the Computer tab's preview, with 執行中 above
-it, was a black screen with only the 開啟 pill. Ending control is not ending watching, so the view must stay.
+R-COMP-RELEASE-01, R-COMP-PREVIEW-01. Ending control is not ending watching, so the view stays: after the owner ends control, the Computer tab's preview, with `desktop.state.running` ("Running") above
+it, shows the live screen, never a black screen with only the `desktop.openShort` ("Open") pill.
 
-Two causes, both in `desktop-viewer.ts`, none in the core (`viewer.py::_control` keeps the session on release).
-- The pill's 停止 (after 接手控制) called `handback()`, the path of a sign-in request's 我完成了: it asked the core to release,
-  folded the larger view, closed the stream and, in a window under 1440 px or when the panel had been closed, closed the panel.
-  Now `release()` asks the core to release and does nothing else: the view stays, the stream stays, the screen is view-only,
-  the pill reads 觀看中 and 接手控制 is offered. A refused stop leaves the pill on 你正在控制 and gives the screen the owner's input
-  again. 我完成了 (a request a member waits on) still goes back to the conversation through `handback()` (R-COMP-3-03).
-- `handback()` also set `suspended` (so a returned request's card does not reopen its stream) and never cleared it for a
-  panel that stays visible: in a wide window the panel stayed open on the third tab with a running computer, no stream and no
-  picture until the owner pressed the screen, which clears `suspended` (the press that enlarges it). A handback that leaves the panel
-  visible now streams again at once (the discarded demonstration and the returned sign-in request take that path).
-Reproduced before the fix: `computer-release-keeps-watching` red at 1920 and 720 (the view left), `computer-preview-running`
-red at 1920 (no iframe in the tab after the handback), and the vitest cases listed in the rules.
+Both are handled in `desktop-viewer.ts`, none in the core (`viewer.py::_control` keeps the session on release).
+- The pill's `desktop.release` (after `desktop.take`) calls `release()`, which asks the core to release and does nothing else:
+  the view stays, the stream stays, the screen is view-only, the pill reads `desktop.watching` and `desktop.take` is offered.
+  A refused stop leaves the pill on `desktop.operating` ("You are in control") and gives the screen the owner's input again.
+  `handback()` is the path of a sign-in request's `desktop.done` (a request a member waits on): it asks the core to release,
+  folds the larger view, closes the stream and, in a window under 1440 px or when the panel had been closed, closes the panel (R-COMP-3-03).
+- `handback()` also sets `suspended` (so a returned request's card does not reopen its stream); a handback that leaves the panel
+  visible streams again at once (the discarded demonstration and the returned sign-in request take that path), so in a wide window the panel
+  open on the third tab with a running computer shows its stream and picture without a press on the screen (the press that enlarges it clears `suspended`).
+`computer-release-keeps-watching` (red at 1920 and 720 if the view leaves) and `computer-preview-running`
+(red at 1920 if the tab has no iframe after the handback) guard this, with the vitest cases listed in the rules.
 
-我完成了 folds only the screen (R-PANEL-09). `handback()` used to close the details panel whenever the panel had not shown
-the Computer tab before the screen opened, or the window was under 1440 px: pressing the card's own 我完成了 closed a panel the
-screen never opened, and a panel open on another tab closed with the screen. The viewer now remembers whether the larger view
-opened the panel (`closePanelOnReturn`, from the shell's `detailsOpen`) and closes it on the way back only then.
+`desktop.done` folds only the screen (R-PANEL-09). `handback()` closes the details panel only if the larger view opened it: the viewer remembers whether the larger view
+opened the panel (`closePanelOnReturn`, from the shell's `detailsOpen`) and closes it on the way back only then, so pressing the card's own `desktop.done` never closes a panel the
+screen did not open, and a panel open on another tab does not close with the screen.
 
 ```powershell
 npm run look -- computer-release-keeps-watching computer-preview-running takeover-handback desktop-handback desktop-takeover-done desktop-teach-discard desktop-watch desktop-watch-collapse --theme both --width 1120,720,1920x1080
 ```
 
-`computer-release-keeps-watching`: take control, press 停止, the larger view is open, the pill reads 觀看中, 接手控制 is
+`computer-release-keeps-watching`: take control, press `desktop.release`, the larger view is open, the pill reads `desktop.watching`, `desktop.take` is
 offered and enabled, the frame is visible and connected (one `viewer_open`, no `viewer_close`, one release).
 `computer-preview-running`: a demonstration is discarded (a handback that leaves a wide panel open), the Computer tab shows the
-live stream or the last picture (the check fails on a black frame with only 開啟). `takeover-handback` and `desktop-handback`
-now end by folding back, not by the stop. Native, not run: the owner's own real take, stop and fold on a seat.
+live stream or the last picture (the check fails on a black frame with only `desktop.openShort`). `takeover-handback` and `desktop-handback`
+end by folding back, not by the stop. Native, not run: the owner's own real take, stop and fold on a seat.
 
 ## Every member's screen is its own, after a switch of members
 
-R-COMP-SWITCH-01. The fault: opening a different member showed the previous member's screen; every member's screen must be
-its own. Cause, in `desktop-viewer.ts` and not in the core: the sidebar's `onSelect` runs `switchThread()` before `app.go("agent")`,
+R-COMP-SWITCH-01. Every member's screen is its own: opening a different member never shows the previous member's screen.
+In `desktop-viewer.ts` and not in the core, the sidebar's `onSelect` runs `switchThread()` before `app.go("agent")`,
 and `switchThread()` calls `desktop.refresh()` only for a page that is on screen. Coming back from another page, the viewer
-still held member 1's lingering stream (`session`), so `show()` polled `desktopRenew(member 1's session)`: its answer passed
-the `id === member()` guard (read at poll time, after the switch) and member 1's state and frame were drawn for member 2.
-Fix: `stateMember` (whom `state` was read for) and `streamMember` (whom the stream was opened for) are compared with
+can still hold member 1's lingering stream (`session`), so `show()` polls `desktopRenew(member 1's session)`: its answer passes
+the `id === member()` guard (read at poll time, after the switch). So `stateMember` (whom `state` was read for) and `streamMember` (whom the stream was opened for) are compared with
 `member()` in `show()` and `sync()`, and a mismatch runs the same reset as `refresh()` first.
-Reproduced before the fix: the two vitest cases named in the rule, red on `desktopRenew('one')` for member 2.
+The two vitest cases named in the rule are red on `desktopRenew('one')` for member 2 without it.
 
 ```powershell
 npm run look -- computer-member-switch desktop-panel desktop-return-stopped panel-screen-routines desktop-takeover --theme both --width 1120,720,1920x1080
 ```
 
-`computer-member-switch`: member 1's computer streams (the look mock now gives each session `?seat=<member>` and, with
+`computer-member-switch`: member 1's computer streams (the look mock gives each session `?seat=<member>` and, with
 `seatMarks`, the fixture paints that seat's colour band), the owner goes to the calendar, opens member 2 in the sidebar, and
 the Computer tab streams seat 2: one iframe, seat 2's page and colour, no frame of seat 1 anywhere, member 1's session
 closed and never renewed after member 2 opened, member 2's own status read. Native, not run: two real running seats.
@@ -779,21 +760,21 @@ that the same document, open count and close count are preserved.
 
 ## The disk notice names the disk that is full
 
-R-COMP-DISK-01. A member told the owner 電腦磁碟快滿了 and named `.browser-profiles` (326 MiB), `.raphael-checkpoints` (12 MiB)
-and a member folder (0 MiB). `docker exec ... df -Pk / /home/cua/workspace` on the running shared computer (read only):
-`/` is Docker's overlay at 2 percent; `/home/cua/workspace` and `/home/cua/team` are the bind mount of the host's C: drive at 94
-percent (463 602 684 KiB, 29 528 756 KiB free). The reading took the larger of the two, so the notice was about C:, and the
-folders it listed were measured in the workspace only. `lifecycle.py::disk_pressure` now returns a `DiskPressure` (which
+R-COMP-DISK-01. A notice that the computer's disk is nearly full (its words are a core string) names the disk that is full. Example reading, read only: `docker exec ... df -Pk / /home/cua/workspace` on the running shared computer shows
+`/` (Docker's overlay) at 2 percent and `/home/cua/workspace` and `/home/cua/team` (the bind mount of the host's C: drive) at 94
+percent (463 602 684 KiB, 29 528 756 KiB free), while the computer's own folders are `.browser-profiles` (326 MiB), `.raphael-checkpoints` (12 MiB)
+and a member folder (0 MiB); the notice is about C:, and the
+folders it lists are measured in the workspace only. `lifecycle.py::disk_pressure` returns a `DiskPressure` (which
 disk, its name, percent, free, the folders, the workspace total); `vm_tools.py::_disk_notice` says the disk and its free space
 and, when the computer's own folders are under 1 GiB, that they are only that much and that cleaning them would not help;
 with 1 GiB or more, or when the computer's own disk is the full one, the notice with its largest folders and the question.
-The new sentence has its translations in all fifteen interface languages (`_ui_words_data.py`). The 90 percent line, the
-once-per-episode rule and the read-only, ask-before-delete behaviour are unchanged. The `computer-low-disk` scene's sample
-reply still shows the folder-listing sentence.
+The sentence has its translations in all fifteen interface languages (`_ui_words_data.py`). The 90 percent line, the
+once-per-episode rule and the read-only, ask-before-delete behaviour apply. The `computer-low-disk` scene's sample
+reply shows the folder-listing sentence.
 
 ## The default picture: light by day, dark by night
 
-R-UI-92 (rewritten), R-UI-95, R-COMP-PICTURE-01, R-COMP-3-04. The slime town of five periods is gone. The default
+R-UI-92 (rewritten), R-UI-95, R-COMP-PICTURE-01, R-COMP-3-04. The default
 picture of a computer and of every preview is one of two original abstract pictures drawn for Raphael (no characters):
 `day.jpg`, the light one, from 06:00 to 17:59 and `night.jpg`, the dark one, from 18:00 to 05:59. Both are 1495x1052
 JPEGs (quality 92, about 70 KB each), the screen's shape within half a percent, so the computer's zoom (xfdesktop
@@ -837,9 +818,9 @@ picture. Offline look evidence does not prove the picture in a real computer.
 
 ## One foot under the larger view's screen
 
-R-PANEL-08. After a failed demonstration the red line began at the window's edge
-over the screen and was cut, 丟棄示範 and 審閱示範 floated in the far corner, and the file changes ran
-along the top-left (that view was removed, R-COMP-UNDO-01). In the larger view (`desktop-viewer.ts`, `.desktop-shell`) the screen, the skill
+R-PANEL-08. After a failed demonstration the red line, `teach.discard` ("Discard demonstration") and `teach.review` ("Review demonstration") stand in the one foot under the screen,
+not over it or in a far corner, and there is no file-changes view
+(R-COMP-UNDO-01). In the larger view (`desktop-viewer.ts`, `.desktop-shell`) the screen, the skill
 review (`.desktop-review`) and one foot (`.desktop-foot`)
 share one width: `min(100cqw, (100cqh - --desktop-foot) * 1280 / 900)` of the shell, a size container.
 The foot holds `.desktop-notes` (request, failure, privacy line, missing-computer note, the trial input),
@@ -850,10 +831,10 @@ size that scrolls on its own.
 While the draft is written the teach button is hidden and the line alone says so. The small preview keeps
 only a notice under its screen (the foot is `display: contents` there).
 
-How to get to it: open a member's computer tab, enlarge the screen, take control, then ⋯ → 教他做一次
+How to get to it: open a member's computer tab, enlarge the screen, take control, then ⋯ → `teach.start` ("Teach a task")
 (press it again to stop; `teachFails` in the mock makes the draft fail). The ⋯ menu lists that one entry only:
-the 檔案變更 entry and its view are gone (R-COMP-UNDO-01); a member undoes its file changes when asked in chat
-with its tool `file_history`. `computer-menu-teach-only` opens the menu in the larger view and asserts exactly 教他做一次 and 傳送檔案到電腦 (R-COMP-FILE-01), and no 檔案變更.
+there is no file-changes entry or view (R-COMP-UNDO-01); a member undoes its file changes when asked in chat
+with its tool `file_history`. `computer-menu-teach-only` opens the menu in the larger view and asserts exactly `teach.start` and `desktop.sendFile` (R-COMP-FILE-01), and no file-changes entry.
 
 `computer-foot-layout` (checks.mjs) asserts on every listed scene: the screen or its box keeps the
 proportions and is centred; every line, the pill and the actions lie inside its horizontal span, below it,
@@ -867,20 +848,20 @@ npm run look -- desktop-teach-failed desktop-teach-recording desktop-teach-draft
 Gotchas: `--desktop-foot` is a fixed reserve (88 px: one line and the pill; a second line borrows the
 shell's bottom padding); a foot taller than that aligns the block to the top (`align-content: safe center`)
 rather than overlap, so a new kind of line under the screen needs the reserve rechecked at 1920x1080 and
-720. `level-takeover` wants the screen at least the window's height less 160 px at 1920x1080 (932 px now). Long languages wrap the action pill
+720. `level-takeover` wants the screen at least the window's height less 160 px at 1920x1080 (932 px). Long languages wrap the action pill
 inside its half instead of moving the pill. The real failure behind it (the draft step after a
 recording) is a core question; this section covers only where it is said.
 
 ### The sign-in card and an honest pill (R-PANEL-09)
 
-A sign-in page could not be read in the card (480 px, a 16:9 frame around a 1280 x 900 screen), and the
-pill said 你正在控制 while the owner's input reached nothing. A card that hands the computer over (`desktop-timeline.ts`
-waiting_control, `computer-card.ts` control) is now as wide as the conversation with a screen at the computer's
-proportions (CSS in `desktop-viewer.css`, the one exception to R-CARD-01). Its screen and 接手 call `acquire()`:
-the larger view opens with the same frame and takes control; the pill offers 我完成了 (`desktop.done` while a
-request waits), which returns the nonce once. The pill reads 正在接手… (`desktop.taking`) until the frame answers
-`interactive` with held, then 你正在控制; with no answer in 6 s (`TAKE_MS`) the lease is given back without the
-request id, `desktop.takeFailed` stands under the screen and the view watches again. Watching always reads 觀看中 and always offers 接手控制 (the first section).
+A sign-in page must be readable in the card (not a 480 px card with a 16:9 frame around a 1280 x 900 screen), and the
+pill never says `desktop.operating` ("You are in control") while the owner's input reaches nothing. A card that hands the computer over (`desktop-timeline.ts`
+waiting_control, `computer-card.ts` control) is as wide as the conversation with a screen at the computer's
+proportions (CSS in `desktop-viewer.css`, the one exception to R-CARD-01). Its screen and `cards.takeover` ("Take over") call `acquire()`:
+the larger view opens with the same frame and takes control; the pill offers `desktop.done` ("I'm done", while a
+request waits), which returns the nonce once. The pill reads `desktop.taking` until the frame answers
+`interactive` with held, then `desktop.operating`; with no answer in 6 s (`TAKE_MS`) the lease is given back without the
+request id, `desktop.takeFailed` stands under the screen and the view watches again. Watching always reads `desktop.watching` and always offers `desktop.take` (the first section).
 Whether the shared computer's seat page sends `held` is the core's question (the shared-computer session).
 
 ```powershell
@@ -888,24 +869,24 @@ npm run look -- desktop-takeover desktop-takeover-owner desktop-takeover-done de
 ```
 
 `computer-takeover` asserts the card fills its column, its screen is 1280 / 900 and the stream fills it;
-`computer-takeover-owner` asserts the larger view holds the frame, the pill reads 你正在控制 with 我完成了 and
+`computer-takeover-owner` asserts the larger view holds the frame, the pill reads `desktop.operating` ("You are in control") with `desktop.done` ("I'm done") and
 synthetic keys reach the RFB surface; `card-shell` exempts only the handoff card from 480 px.
 
 ## Image layer 6: the desktop's picture, its keys, a lost X server
 
 R-COMP-PICTURE-01, R-COMP-KEYS-01, R-COMP-XLOSS-01, R-COMP-LAYER-01 cover image
-`driver-0.37.0-v6`. Everything here was first seen on a real layer 5 computer and is
+`driver-0.37.0-v6`. Everything here is
 checked on real computers by `npm run verify -- --computer`; the offline tests name the
 exact scripts and commands and prove no container.
 
-The picture. A desktop showed one flat dark blue. Two causes,
-both reproduced: the session's `prepare-desktop` started `wallpaper.py --watch` without
-the owner's picture and the core's `_wallpaper`, finding a watcher, exited, so `own.jpg`
-was in the computer and nothing showed it; and gdk-pixbuf had no SVG loader
-(`librsvg2-2` without `librsvg2-common`), so the town was never drawn and xfdesktop fell
-back to its colour. Setting `last-image` to the JPEG by hand showed it at once, and every
-monitor of a six-screen computer had its `/backdrop/screen0/monitorVNC-N` properties, so
-neither the property paths nor multi-screen was the cause. Now the core's start is the
+The picture. A desktop shows the picture, never one flat dark blue. Two things must hold:
+the session's `prepare-desktop` must not start `wallpaper.py --watch` without
+the owner's picture (the core's `_wallpaper` exits on finding a watcher, so `own.jpg`
+would be in the computer and nothing would show it); and gdk-pixbuf needs an SVG loader
+(`librsvg2-2` with `librsvg2-common`), or the picture is never drawn and xfdesktop falls
+back to its colour. Setting `last-image` to the JPEG by hand shows it at once, and every
+monitor of a six-screen computer has its `/backdrop/screen0/monitorVNC-N` properties, so
+neither the property paths nor multi-screen is the cause. The core's start is the
 one place a watcher starts (`pkill -f` the old one, then `exec` the new, with
 `--image /opt/raphael-desktop/wallpapers/own.jpg` when the owner has a picture), keyed by
 the picture's time and size so a new, removed or restored picture is put up at the next
@@ -940,8 +921,8 @@ removed.
 
 The guard. The acceptance's Docker guard allows one host file besides the image folder
 into a computer: the run's own `computer-wallpaper.jpg`, into its own computers. Without
-that the product's copy was refused, swallowed (decoration never fails a start), and the
-first run of the picture check showed the desktop's default drawing.
+that the product's copy is refused, swallowed (decoration never fails a start), and the
+picture check shows the desktop's default drawing.
 
 Real run (`python -m raphael_core.evaluate.computer_acceptance --screens 1,6`,
 Docker Desktop, Linux engine): 44 ok, 0 failed, 0 skipped in 650.718 s.
@@ -950,14 +931,14 @@ Not proven: a remote (SSH) host; the native app's own panel around the stream; a
 member's real turn at the desktop.
 ## Shared seats
 
-R-COMP-SEAT-01 replaces shared mode's old one-screen rotation with one six-screen
-container and durable first-use seats. Per-bot remains the default. target() does
+R-COMP-SEAT-01: shared mode is one six-screen
+container with durable first-use seats (no one-screen rotation). Per-bot remains the default. target() does
 not assign; screen 0 status describes the unit, viewer_url is empty and the relay
 refuses its view with 403. VmTools.prepare and a real viewer open assign a seat;
 previews and status do not. The seventh member evicts an idle least-recently-used
-seat, disconnects its driver and closes its viewer tokens. The old route returns
+seat, disconnects its driver and closes its viewer tokens. A route to the evicted seat returns
 computer_changed. All busy seats return the existing computer_busy notice with
-"every screen of the computer is in use". close_displaced_seat_windows gently closes the windows touching the screen except the desktop's own (panel and the canvas-wide xfdesktop window, measured on a real computer: counting that window left every screen occupied for ever) and confirms emptiness within LocalVm.seat_clean_seconds. Every new holder, on either a displaced or free screen, requires a successful empty-screen list or proof that the unit is absent/stopped. Failed displacement restores the exact old screen; dirty free screens are skipped; existing holders are never cleaned. Deletion
+"every screen of the computer is in use". close_displaced_seat_windows gently closes the windows touching the screen except the desktop's own (panel and the canvas-wide xfdesktop window, measured on a real computer: counting that window would leave every screen occupied for ever) and confirms emptiness within LocalVm.seat_clean_seconds. Every new holder, on either a displaced or free screen, requires a successful empty-screen list or proof that the unit is absent/stopped. Failed displacement restores the exact old screen; dirty free screens are skipped; existing holders are never cleaned. Deletion
 holds seat_lock until cleanup finishes before releasing the seat; every close rechecks the holder. Displacement also holds seat_lock: revoke the old holder first, clean its driver/viewers/windows, then publish the new holder. The cached-route reproducer verifies that a returning member cannot launch during pending cleanup. Viewer opens and request/renew/control/peer entry points
 recheck member/Target/holder after awaits and revoke stale sessions.
 
@@ -989,17 +970,17 @@ one JSON line. Pointer prose and move summary use seat coordinates; click canvas
 trailers are removed. Desktop pictures still use authenticated clipped screen-N
 RFB, 1280x900 RGB PNG. AX/screenshot nodes remain window-local. launch_app moves
 only the new windows tied to the launch by its startup id, its tag in a process's environment or its pid (R-COMP-SEAT-02,
-"A launch opens on its member's screen" above); the old single-unmatched-window fallback is gone. windows[] is filtered/projected after movement.
+"A launch opens on its member's screen" above); there is no single-unmatched-window fallback. windows[] is filtered/projected after movement.
 
 The browser belongs to the computer. Layer 7 adds the existing-profile grant and
 installs raphael-seat-browser. The launcher uses now-minus-before plus a unique
 title-only data page marker and the main browser pid to identify this launch's
 window, excluding disappeared windows and concurrent same-pid peer popups. It
-places/maximizes the window and waits for settled geometry (up to thirty seconds since layer 11, R-COMP-LOAD-01)
+places/maximizes the window and waits for settled geometry (up to thirty seconds, layer 11, R-COMP-LOAD-01)
 (the measured panel height is 49 pixels). Each seat attaches with existing_profile,
 binds, then browser_open navigates to the requested URL. Shared browser_prepare
 normalizes profile/strategy to existing_profile and preserves delivery_mode.
-Per-bot launch stays unchanged. In both modes, successful snapshots and active-tab binds remember the exact tab per target until disconnect; fill and private-picture reads use target_id plus that tab, and unknown tabs fail closed. Offline tests cover both reply shapes, ambiguous/unseen targets, per-field typing and disconnect. run_steps accepts live expect observations and rejects empty/legacy-only predicates before any action. Takeover checks the seat's non-command activity
+Per-bot launch is as in per-bot mode. In both modes, successful snapshots and active-tab binds remember the exact tab per target until disconnect; fill and private-picture reads use target_id plus that tab, and unknown tabs fail closed. Offline tests cover both reply shapes, ambiguous/unseen targets, per-field typing and disconnect. run_steps accepts live expect observations and rejects empty/legacy-only predicates before any action. Takeover checks the seat's non-command activity
 and unit input lock; other seats' background page/read/command work continues.
 Foreground page input waits/busy during the hold and resumes after handback.
 
@@ -1143,7 +1124,7 @@ Offline evidence for the screen helper and the view processes:
 `core/tests/computer/test_screens.py::test_image_build_context_has_no_bytecode`.
 
 Offline evidence for six defects that neither the first offline tests nor the container run had
-shown (each has a test that was red first):
+shown (each has a test that is red without its fix):
 `core/tests/computer/test_lifecycle.py::test_previous_computer_maintenance_rebuilds_without_starting_old_image`,
 `core/tests/computer/test_lifecycle.py::test_previous_member_data_deletion_needs_no_new_image_or_start`,
 `core/tests/computer/test_remote_viewer.py::test_old_remote_computer_of_a_previous_layer_still_upgrades`,
@@ -1214,39 +1195,35 @@ it), a file and a dataset and stops, and after the shared computer's first brows
 file is in the member's folder, the dataset answers on that member's seat, and a second start runs no copy
 helper. `IsolatedDocker` allows exactly the carry helper's `docker run` on homes registered from this
 run's own container creations.
-Measured on the first real run: a press waited 1.03 s for the seat picture against per-bot's 0.23 s,
-because the picture was built one Python step per pixel; `Rfb.frame()` and `png_frame()` make the same
-bytes in 0.20 s, and the check now fails a press that waits more than 0.7 s. No offline test could have
-said so: 113 test files were green. Regressions:
+Measured on a real run: a press waits under 0.7 s for the seat picture, which the check fails beyond (a picture built one Python step per pixel took 1.03 s against per-bot's 0.23 s); `Rfb.frame()` and `png_frame()` make the same
+bytes in 0.20 s. No offline test can
+say so: the offline test files pass whatever the speed. Regressions:
 `test_rfb_view.py::test_the_whole_frame_path_makes_the_same_picture_as_the_per_pixel_path`,
 `test_carry.py::test_large_home_keeps_only_its_files_in_place_and_an_unknown_folder_is_never_merged`,
 `::test_a_copy_that_keeps_failing_is_paid_for_three_times_and_then_left_in_place`,
 `::test_the_browser_waits_only_its_budget_and_a_slow_copy_keeps_the_old_homes_guard`.
-Reading the shared block against the paths it touches found what neither the tests nor the real run had: the helper's ownership pass walked `.browser-profiles` even when a member had made it a link; the budget ended the carry's task and with it the old home's guard while the copy's container went on; a recording that could not be written kept its event in memory and could end the viewer's monitor; a framebuffer update's rectangles were all held at once. All four are fixed with regressions (`test_carry.py::test_a_copy_without_a_profile_hands_over_nothing_a_member_prepared`, `::test_a_hung_helper_is_killed_by_name_before_its_error_is_raised`, `members/test_teaching.py::test_a_recording_that_cannot_be_written_ends_as_full_and_keeps_no_unwritten_event`, `test_rfb_view.py::test_one_rectangle_is_held_at_a_time_and_a_picture_is_whole_only_at_an_updates_end`); the fifth, a member swapping its own dataset folder for a link mid-call, is stated in R-COMP-SEAT-01 as outside what the folders are for. Reading those fixes again found that a failed or unfinished profile copy left `.browser-profiles/driver` root-owned, so on a host with real ownership the launcher could not make its profile (`::test_folders_made_on_the_way_are_handed_over_before_a_copy_that_may_fail`); that a kill whose answer was not awaited, or a helper left by a core that died, still released a home being read (`::test_a_closing_core_leaves_its_copy_to_finish_but_sees_a_kill_through`, `::test_a_helper_an_earlier_core_left_running_is_waited_for_and_then_asked_once_more`); that the write at a recording's end could still raise into the viewer's close (`members/test_teaching.py::test_a_recording_that_ends_on_a_full_disk_still_lets_go_of_the_computer`); and that the carry's lock was held for the whole wait (`::test_every_browser_of_a_computer_waits_until_the_same_moment_and_another_computer_does_not_queue`). A third, narrow read found one more: a kill that failed was taken for an ended helper (`::test_a_hung_helper_that_cannot_be_seen_to_end_keeps_its_home_closed_to_its_old_computer`). Stated in R-COMP-SEAT-01, not changed: the helper's staging names can be swapped by a member, inside a throwaway container whose one writable mount is the members' own workspace; POSIX rename puts the carried profile in place of a folder the launcher has only just made. The same hand-over had two failures only this machine's whole run showed, in files the author could not run (loopback sockets), and one only the contract showed (a rule naming a renamed test).
+Reading the shared block against the paths it touches gives these rules, each guarded by a regression: the helper's ownership pass does not walk `.browser-profiles` when a member has made it a link; the budget does not end the carry's task, and with it the old home's guard, while the copy's container goes on; a recording that cannot be written keeps no event in memory and cannot end the viewer's monitor; a framebuffer update's rectangles are held one at a time (the regressions are `test_carry.py::test_a_copy_without_a_profile_hands_over_nothing_a_member_prepared`, `::test_a_hung_helper_is_killed_by_name_before_its_error_is_raised`, `members/test_teaching.py::test_a_recording_that_cannot_be_written_ends_as_full_and_keeps_no_unwritten_event`, `test_rfb_view.py::test_one_rectangle_is_held_at_a_time_and_a_picture_is_whole_only_at_an_updates_end`); a member swapping its own dataset folder for a link mid-call is stated in R-COMP-SEAT-01 as outside what the folders are for. Further rules: a failed or unfinished profile copy does not leave `.browser-profiles/driver` root-owned, so on a host with real ownership the launcher can make its profile (`::test_folders_made_on_the_way_are_handed_over_before_a_copy_that_may_fail`); a kill whose answer was not awaited, or a helper left by a core that died, does not release a home being read (`::test_a_closing_core_leaves_its_copy_to_finish_but_sees_a_kill_through`, `::test_a_helper_an_earlier_core_left_running_is_waited_for_and_then_asked_once_more`); the write at a recording's end does not raise into the viewer's close (`members/test_teaching.py::test_a_recording_that_ends_on_a_full_disk_still_lets_go_of_the_computer`); and the carry's lock is not held for the whole wait (`::test_every_browser_of_a_computer_waits_until_the_same_moment_and_another_computer_does_not_queue`). A kill that failed is not taken for an ended helper (`::test_a_hung_helper_that_cannot_be_seen_to_end_keeps_its_home_closed_to_its_old_computer`). Stated in R-COMP-SEAT-01 as a limit: the helper's staging names can be swapped by a member, inside a throwaway container whose one writable mount is the members' own workspace; POSIX rename puts the carried profile in place of a folder the launcher has only just made. Two kinds of failure of the hand-over show only in a whole run on a machine that can open loopback sockets, and one only in the contract (a rule naming a renamed test).
 Not covered by the run: a profile after weeks of use (its size and copy time), a remote host's named
 volumes, the app's own viewer during a shared recording.
 
-First real runs (Docker Desktop): the first found three defects of the
-command itself that 179 offline tests had passed (guest paths built with the host's path type
+Real runs (Docker Desktop) catch what offline tests pass (179 of them passed with these three defects of the
+command itself: guest paths built with the host's path type
 on Windows; a terminal counted as two windows and placed by its frame-relative corner; a
 picture check that compared a black terminal with the wallpaper, which is the night picture
-at 03:00); the second found that a one-screen computer's panel names no output. The third
-ran through `npm run verify -- --computer`.
+at 03:00); a one-screen computer's panel names no output. The runs go through `npm run verify -- --computer`.
 
 ## Deleting a member removes its computer
 
-Deleting a member used to ask whether to delete the member's computer too, and ticking it hung. The app now
+Deleting a member deletes the member's computer too, with no question and no tick box. The app
 knows and does it, shows nothing when there is no computer, and keeps such things out of the front end
 (R-COMP-PERF-12, R-UI-27).
 
-What blocked: the old `members.delete` awaited `LocalVm.delete_member_data` before deleting anything. That
-stopped the computer through the per-computer lock that `_prepare_start` holds while it waits for Docker
-Desktop to launch (120 s) or pulls and builds the image (1800 s each), then ran up to five Docker calls of
-15-30 s each, with no bound over the whole and a dialog that had already closed over an unchanged window.
-With the engine off the same call raised `unavailable` and the member stayed. The core test
+Why the deletion never waits on Docker: `members.delete` must not await `LocalVm.delete_member_data` before deleting anything, which would stop the computer through the per-computer lock that `_prepare_start` holds while it waits for Docker
+Desktop to launch (120 s) or pulls and builds the image (1800 s each), then run up to five Docker calls of
+15-30 s each, with no bound over the whole, and with the engine off raise `unavailable` and keep the member. The core test
 `test_a_computer_still_starting_for_the_deleted_member_does_not_hold_the_deletion` is that case.
 
-The shape now: the dialog is the title, one sentence, Cancel and Delete (`members.deleteForever`), the same
+The shape: the dialog is the title, one sentence, Cancel and Delete (`members.deleteForever`), the same
 component as every compact delete question; `members.delete {id}` takes no computer parameter. In the core
 `MembersService._delete` reads the member's computers (`ComputerData.claim`: a record in `computer_data` or its
 folder here; nothing is contacted), deletes the member and writes the removal as owed in the same
@@ -1280,7 +1257,6 @@ Session socket sets contain opaque IDs, never writers from another loop.
 Close/revoke/revision changes publish denial before awaiting worker cancellation;
 the relay independently expires connections even while core is blocked. Revoke
 closes that member's viewer sessions but does not stop running commands or containers.
-This supersedes the earlier exception for owner viewers under grant revocation.
 
 Per-bot teaching captures privacy context before input on a read-only, relay-owned CuaBridge using an immutable command resolved by core at recording start. Shared teaching has no relay observer: accepted inputs await core Teaching.input before forwarding, while the existing monitor uses Teaching.tick. Core reads current private-page state, reuses the seat driver connection and the viewer credentials resolved at start, and records only seat-local text, pixels and coordinates. For per-bot relay observations, only the existing accessibility/desktop pair is admitted. Shared owner observations admit only exact seat-session setup and list_windows; get_accessibility_tree and get_desktop_state are forbidden. Per-bot relay observations queue privacy-checked immutable JSON back for core-owned, ordered persistence without awaiting core on the byte path. Shared recordings await core observation and persistence on the input path, so their responsiveness under core load is what the real acceptance measures, not what the fake relay proves. The queue is bounded (64 pending payloads / 4 MiB, with a small
 full-state notification per overflowing recording); Stop disables new captures and
@@ -1300,7 +1276,7 @@ Offline checks: `tests/computer`, `tests/members/test_teaching.py`,
 `tests/evaluate/test_teaching.py` and `tests/architecture/test_boundaries.py`.
 The fake VNC and client run independently of core; a synthetic 300 ms main-loop block must leave framebuffer, owner input, per-bot teaching input and relay expiry below 200 ms. Shared teaching input awaits the core and does not inherit that responsiveness guarantee.
 Tests also cover both socket ends closing, preview/watch input denial, stale
-handshakes, privacy and the 8-session/64-connection caps. `npm run verify -- --computer` now covers
+handshakes, privacy and the 8-session/64-connection caps. `npm run verify -- --computer` covers
 local container layout/readiness, authenticated clipped noVNC transport, screen-local
 input/raw pixels, recovery/restart, available layer 4 migration/deletion, and the
 core's own `DesktopViewer` connection/relay path. The native app's panel around that
@@ -1309,40 +1285,40 @@ need separate acceptance.
 
 ## Library: only what the member delivered
 
-This supersedes the Library notes below (team-file chips, the workspace/team scan, This week / Earlier, the three-to-a-row
-picture grid, the time on each row, day-by-day groups). A Library of working screenshots is noise, so it lists
+The Library has no team-file chips, no workspace/team scan, no This week / Earlier groups, no three-to-a-row
+picture grid, no time on each row and no day-by-day groups. A Library of working screenshots is noise, so it lists
 only deliverables, read from `members.library` (media cards and files or links its replies handed over, pages
 it published with their first day, verified receipts in the member's work folder; never owner uploads, scratch files or
 undelivered screenshots), split into all, pages, media and files. member-panel-work.ts draws it:
 
-- A row of chips under the tabs, always 全部 / 頁面 / 媒體 / 檔案 in that order, also for a member with one kind
+- A row of chips under the tabs, always `members.libraryAll` / `members.libraryPages` / `members.libraryMedia` / `members.libraryFiles` ("All" / "Pages" / "Media" / "Files") in that order, also for a member with one kind
   alone, or none yet: pages; pictures, videos and audio; documents, archives and other files. A chip of a kind
-  the member has not delivered shows one quiet line in the cards' place (還沒有頁面 / 還沒有媒體 / 還沒有檔案; 全部 keeps 還沒有檔案或頁面,
+  the member has not delivered shows one quiet line in the cards' place (`members.libraryNoPages` / `members.libraryNoMedia` / `members.libraryNoFiles`; `members.libraryAll` keeps `members.panelNoFiles`,
   loading and failed keep theirs), under the group labels' inset. The pressed chip is the light one (the accent fill with dark
   words in the dark theme, inverted in the light), the others soft. Links are never listed (a link is no deliverable), so there is no link chip. The kind is set by the core (`members/library.py::_kind`): the mime type decides media,
   and when the host's mime table does not know a type (Windows has none for .webp, an upload can arrive as
   application/octet-stream) the extension does, so a picture, a recording, an archive (.tgz, .zst) or a document is never filed
-  under 檔案 by mistake.
-- A quiet label per recency group, newest first: 今天, 昨天, 過去一週, 更早 (a group with nothing in it is not drawn); the label
+  under `members.libraryFiles` by mistake.
+- A quiet label per recency group, newest first: `format.001`, `format.002`, `members.libraryWeek`, `members.libraryOlder` ("Today", "Yesterday", "Past week", "Older") (a group with nothing in it is not drawn); the label
   starts where a row's mark does. Each group's items are one rounded card (the second surface, a hairline edge, 12 px radius,
   8 px inside).
 - Each item is one 36 px row: a 20 px mark and the title (ellipsis), nothing else. A delivered picture's mark is its own rounded
   20 px thumbnail (loaded through `attachments.get` like a chat's; one with no stored copy keeps the picture icon); every other
   kind has its own icon (page: the document with bars, document, archive, video, audio, file). Delivered file names are data
   for the look audit's language check (`.lib-title`).
-- Everything at once up to the core's bound of 100, scrolling inside the panel; there is no 「顯示更多」.
-  The empty and failed sentences are unchanged, and now stand under the four chips.
-- A press opens a picture in the lightbox, a page itself, whole, in the area beside the sidebar (R-PAGE-08: not the reply that published the page, where the card still had to be pressed; see Conversation), an attachment with `open_attachment`, and a
+- Everything at once up to the core's bound of 100, scrolling inside the panel; there is no "Show more" control.
+  The empty and failed sentences stand under the four chips.
+- A press opens a picture in the lightbox, a page itself, whole, in the area beside the sidebar (R-PAGE-08: not the reply that published the page, where the card is pressed; see Conversation), an attachment with `open_attachment`, and a
   delivered file with the `open_library_file` command, which hands the member id and the Library handle to
   `members.library_file` (never a path, never `computer.team_file`).
 
-Scenes: `member-panel-library` (全部), one per chip (`-pages`, `-media`, `-files`), `-single` (the `single` fixture: a member whose
-deliverables are all media; the four chips still show, 全部 lists the five) and `-single-pages` (its 頁面 chip: one quiet line),
+Scenes: `member-panel-library` (`members.libraryAll`), one per chip (`-pages`, `-media`, `-files`), `-single` (the `single` fixture: a member whose
+deliverables are all media; the four chips still show, `members.libraryAll` lists the five) and `-single-pages` (its `members.libraryPages` chip: one quiet line),
 `-long` (the `long` fixture: 98 items of every kind), `-open` and `-empty` (four chips and the one sentence); the checks in
 scripts/look/checks.mjs read the chips, groups, card, row, mark and empty-line geometry.
-`-background-video` (R-PANEL-10: videos a member attached at the end of its background work were missing): the
+`-background-video` (R-PANEL-10: videos a member attached at the end of its background work are listed): the
 core's own `snapshot` of a synthetic database (`scripts/look/core_fixtures.py`, runner.mjs `coreFixtures`) lists the background work's video and
-page (a turn naming the member itself as `peer_id`) and a sent script, not a colleague's hand-off; 媒體 holds the video under 今天.
+page (a turn naming the member itself as `peer_id`) and a sent script, not a colleague's hand-off; `members.libraryMedia` holds the video under `format.001`.
 
 ```powershell
 npm run look -- member-panel-library member-panel-library-pages member-panel-library-media member-panel-library-files member-panel-library-background-video member-panel-library-single member-panel-library-single-pages member-panel-library-long member-panel-library-open member-panel-library-empty page-library-open page-library-report page-library-back page-library-older details --theme both --width 1120,720,1920x1080
@@ -1350,7 +1326,7 @@ npm run look -- member-panel-library member-panel-library-pages member-panel-lib
 
 ## Bare screen while the computer is not showing its screen
 
-This supersedes every earlier note below that describes words, the member face, preparation progress, a state sentence,
+This section is the authority on words, the member face, preparation progress, a state sentence,
 recovery buttons (Start Docker, Use remote, Download, Retry), the Open pill, the caption under the screen or the header
 state word for an offline computer. While a computer is not showing its live screen (sleeping, starting, waking, updating,
 repairing, stopped Docker, missing installation, remote failure, missing image) the panel draws only the wallpaper: no text,
@@ -1358,13 +1334,13 @@ face, button, pill or caption inside the screen. The state stays in `data-deskto
 
 One press anywhere on the screen (the `[data-desktop="enlarge"]` cover, visible in every state except while it is getting
 ready) starts it: asleep wakes it, a stopped engine starts Docker through `computer.viewer_status {start_docker:true}`, a
-stalled or unreachable stream reopens, and a running screen opens the larger view as before. Rendered checks use the shared
+stalled or unreachable stream reopens, and a running screen opens the larger view. Rendered checks use the shared
 `requireBareScreen` helper in scripts/look/checks.mjs. desktop-install and member-panel-remote-location keep their names but
 cover the absent computer's bare screen and the SSH editor opened from the settings' computer dropdown.
 
 ## Three-tab member panel and local engine recovery
 
-A clear Details / Library / Computer hierarchy that explains the actual unavailable-computer reason. This section supersedes earlier landing-panel and first-build-caption guidance for this panel.
+A clear Details / Library / Computer hierarchy that explains the actual unavailable-computer reason. This section is the authority on the landing panel and the first-build caption of this panel.
 
 R-PANEL-01 through R-PANEL-04 govern the header, shared tabs, live controls and all offline states. Enter from the conversation title for Details; use the monitor for Computer. Gear retains identity, memory, skills, commands and voice. The panel reads the existing private worker-task lane (including delegated private work), newest first. Tasks open their existing results and stop/rerun through the row menu. Library uses the shared team-file chip; file handles are scoped to the selected member's local workspace/team folder, with recorded artifacts/pages retained even without a running computer. Remote volumes are never scanned as local paths. The current scan is capped at 500 entries, depth 3, 100 visible files and 100 task/page/artifact records; ordinary Show more advances by 12.
 
@@ -1457,9 +1433,8 @@ into the window area beside the sidebar, retains no member-specific expansion,
 preserves the guest aspect ratio through noVNC scaleViewport and never acquires
 input. Its thin bar reuses the current public action words, Stop and collapse;
 Esc collapses with the connection intact. Explicit takeover/teaching/files keep
-their earlier behavior. The private request_takeover card now acquires input
-inside its own iframe instead of opening full-window takeover (R-PANEL-09 supersedes this: the card
-is as wide as the conversation and its 接手 opens the larger view with control; see the first section). Its Done action
+their own behavior. The private request_takeover card's screen and `cards.takeover` ("Take over") open the larger view with control (R-PANEL-09: the card
+is as wide as the conversation; see the first section). Its Done action
 returns the current nonce once; Stop/cancel/disconnect never count as Done.
 Owner input travels over RFB only. Held-control screenshots are not forwarded
 to the parent thumbnail cache. Existing private work scope and post-handback
@@ -1471,7 +1446,7 @@ ToolGate.call_plugin and the existing current tool/schema, grant, action-lock,
 owner hold and audit boundary. Stop on the first error/lease notice; identify the
 one-based failed step and count completed steps without returning intermediate
 screen contents. Never reuse the outer approval for another action. Shell,
-takeover, secrets and nested composites are excluded. Shared API/worker and CLI completion guards require a post-action window/page read or verify_state expect containing a meaningful window exists/bounds predicate or an element with a nonempty selector. Historical predicates records remain counted only by the tracker. run_steps validates its observation schema and meaningful expect before dispatching its first action; one correction is allowed, then completion fails.
+takeover, secrets and nested composites are excluded. Shared API/worker and CLI completion guards require a post-action window/page read or verify_state expect containing a meaningful window exists/bounds predicate or an element with a nonempty selector. Predicate records already stored are counted only by the tracker. run_steps validates its observation schema and meaningful expect before dispatching its first action; one correction is allowed, then completion fails.
 
 Thin/empty/consent-wall web_read results escalate through the current member's
 member's own browser only while that computer is already awake; a sleeping one is not woken for a page read (R-COMP-WAKE-01). Exact Reject all / necessary-only semantic buttons may be
@@ -1497,7 +1472,7 @@ workspace/sign-in preservation before removal, never removes a volume and refuse
 foreign or weakened containers. Files/installs outside workspace are explicitly
 ephemeral in tool/persona text. Deleting a member removes its computer data too (see
 [Deleting a member removes its computer](#deleting-a-member-removes-its-computer)):
-the unchecked option that named the host is gone.
+there is no unchecked option that names the host.
 
 Selected future look matrix (both themes, 1120,720,1920x1080): desktop-panel,
 desktop-watch, desktop-watch-collapse,
@@ -1517,16 +1492,16 @@ two members made in the app, each at its own screen of one real computer, the se
 the Computer tab shows each a 1280x900 screen, the owner takes one and hands it back; needs Docker running and
 the Codex login); computer-speed (explicit opt-in, never --all or
 verify).
-What the first real turns at a seat showed (nine runs of shared-computer on the real Codex, effort
+What real turns at a seat need (nine runs of shared-computer on the real Codex, effort
 low), none of it visible to the acceptance run, which drives the tools as a careful caller would: after
 browser_prepare a member reads the page with the browser's pid alone, or with nothing, and a CLI turn that is
-started again when the computer's catalog changes names ids it never had; each was told its own window was not
-on its screen and gave up (now that one read finds the member's own browser window,
-`test_seat_tools.py::test_a_page_read_that_names_the_browser_or_nothing_reads_the_seats_own_browser_window`).
-A member's browser was gone from its screen after a colleague was seated beside it: seating closed whatever
-touched the free screen (`test_seat_wiring.py::test_a_seated_members_window_is_never_a_leftover_of_the_screen_beside_it`;
-the acceptance run now seats a third member beside a window that reaches over the edge). The shell tool did not
-say Linux and got PowerShell twice. A model's own judgement still decides a run (one took "run a command" for
+started again when the computer's catalog changes names ids it never had; one page read finds the member's own browser window in each case, so the member is never told its own window is not
+on its screen
+(`test_seat_tools.py::test_a_page_read_that_names_the_browser_or_nothing_reads_the_seats_own_browser_window`).
+A member's browser stays on its screen after a colleague is seated beside it: seating closes only what
+touches the free screen (`test_seat_wiring.py::test_a_seated_members_window_is_never_a_leftover_of_the_screen_beside_it`;
+the acceptance run seats a third member beside a window that reaches over the edge). The shell tool says
+Linux, so a model does not run PowerShell. A model's own judgement still decides a run (one took "run a command" for
 the owner's PC): the journey's words name the member's own Linux computer, and one pass is not a proof. computer-speed creates its own random-root/name container, uses an
 already running Docker engine and prepared image, serves its own form inside
 that computer, measures five warm first observations, browser_open and five
@@ -1571,15 +1546,15 @@ layer 7 was 2.7 GB (measured), and its first build downloads Chrome and the pack
 
 ## The desktop names its browser
 
-Image layer 9 (R-COMP-READY-02). On layer 8 the panel did not show Chrome as the browser.
+Image layer 9 (R-COMP-READY-02). The panel shows Chrome as the browser.
 
 - The panel's launcher on every screen, and the menu's one browser entry, are named Google Chrome under Chrome's
-  mark (on arm64 Chromium under its own until layer 14). Until then a globe named "Browser" opened Chrome.
+  mark (on arm64 Chromium under its own before layer 14).
 - XFCE's "Web Browser", the menu's Chrome and Chromium entries and `x-www-browser` start the computer's browser.
-  On layer 8 the first asked which application to prefer, and the menu's Chrome entry could not start at all.
-- Firefox stayed installed and left the menu (layer 10 removes it, below).
+  Each starts at once, with no question about which application to prefer.
+- Firefox is out of the menu (layer 10 removes it, below).
 - Layer 8 computers, the shared six-screen one among them, are made again on layer 9 at their next start. A PC
-  that built layer 8 builds layer 9 from what it kept (measured: 15 s for the new step).
+  that built layer 8 builds layer 9 from what it kept (measured: 15 s for the layer 9 step).
 - Check: `N screens browser mark` in `npm run verify -- --computer`, and the shared block's six launchers.
 
 Stated limit: a member that starts `/usr/bin/chromium` by its own path still gets that browser.
@@ -1592,12 +1567,12 @@ Image layer 10 (R-COMP-READY-03). Firefox is of no use in a computer, so the ima
   registrations, `/etc/firefox-esr`, `/usr/lib/mozilla`, XFCE's own Firefox entry in its list of preferred applications. `which firefox firefox-esr` finds nothing.
 - Google Chrome (the members' browser; on arm64 from layer 14) and Chromium (the driver's where there is no Chrome, and
   the members' on arm64 until layer 14) stay. The
-  launcher, the menu, XFCE's Web Browser and `x-www-browser` still open the members' own browser; the last fallback
-  of `raphael-browser` is now an error line and not Firefox.
+  launcher, the menu, XFCE's Web Browser and `x-www-browser` open the members' own browser; the last fallback
+  of `raphael-browser` is an error line, not Firefox.
 - Layer 9 computers, the shared six-screen one among them, are made again on layer 10 at their next start, workspace
   kept. A PC that built layer 9 builds layer 10 from what it kept (measured: 14 s, nothing downloaded).
-- The image is no smaller (4.17 GB before and after): the base image's own layer still holds Firefox's files and a
-  later layer cannot take them out. The browser is gone, the bytes are not.
+- The image is no smaller (4.17 GB before and after): the base image's own layer holds Firefox's files and a
+  later layer cannot take them out. The browser is removed, the bytes are not.
 - Check: `N screens browser mark` in `npm run verify -- --computer` reads the computer for any Firefox ESR package,
   program, entry, configuration or mention; the `previous layer 9` blocks start a layer 9 computer of each shape on
   layer 10 when a layer 9 image is on the PC.
@@ -1606,16 +1581,16 @@ Stated limit: a `.browser-profiles/mozilla` folder that an existing workspace al
 
 ## Google's Chrome on arm64 too
 
-Image layer 14 (R-COMP-READY-04). On an Apple-silicon Mac (arm64 Docker) the members' browser was Debian's Chromium:
-Chromium's blue mark and Debian's build of it (measured in a layer 13 profile: DuckDuckGo is the first of its search
-engines; in Chrome's own profile it is Google), where an amd64 computer has Google's own Chrome. Google's repository now
+Image layer 14 (R-COMP-READY-04). On an Apple-silicon Mac (arm64 Docker) the members' browser is Google's own Chrome, as on amd64, not Debian's Chromium
+(Chromium has a blue mark and Debian's build of it: measured in a layer 13 profile, DuckDuckGo is the first of its search
+engines; in Chrome's own profile it is Google). Google's repository
 lists arm64 beside amd64 (`dists/stable/Release`, `binary-arm64/Packages` has `google-chrome-stable`). Debian's Chromium
-also writes its own command line with spaces where Chrome keeps each word apart, so `raphael-browser-tabs` could not
-find its profile on arm64 ("process ... names no profile", and a seat's window kept its marker page); with Chrome it can.
+writes its own command line with spaces where Chrome keeps each word apart, so `raphael-browser-tabs` cannot
+find its profile ("process ... names no profile", and a seat's window keeps its marker page); with Chrome it can.
 
 - The members' browser is Google's own Chrome on every computer, taken as on amd64: from Google's repository, under
   Google's key, at the version current when the image is built. Layer 14 is one step after layer 12's (`COPY layer14/`);
-  every step before it, `desktop/`, `layer11/` and `layer12/` are as they were, so a PC that built layer 13 builds only
+  every step before it, `desktop/`, `layer11/` and `layer12/`, is unchanged by layer 14, so a PC that built layer 13 builds only
   this step. On amd64, where Chrome is there already, the step changes nothing and only checks. Measured on an arm64
   Mac: a layer 13 image built from the same steps came wholly from the build cache, the step took 15 s (140 MB from
   Google's repository), and the image is 4.06 GB where layer 12 was 3.38 GB. Editing a comment above a step re-ran none.
@@ -1623,7 +1598,7 @@ find its profile on arm64 ("process ... names no profile", and a seat's window k
   browser are Google Chrome under Chrome's mark; XFCE's Web Browser, the menu's Chrome and Chromium entries and
   `x-www-browser` start `raphael-browser`. `raphael-browser`, `raphael-seat-browser` and `raphael-browser-tabs` (layer 12)
   take Chrome wherever it is installed, with the flags they give it on amd64 (`--no-sandbox --test-type`, the seat
-  browser's own list). The managed policy (no browser sign-in, no sync, nothing typed kept) was already written for
+  browser's own list). The managed policy (no browser sign-in, no sync, nothing typed kept) is written for
   Chrome's folder as for Chromium's; the step checks the two are the same file.
 - Debian's Chromium stays installed. The driver takes the first root-owned of `/opt/google/chrome/google-chrome`,
   `/usr/lib/chromium/chromium`, ... for a browser it starts itself (cua-driver 0.37.0, `isolated_browser_candidates` in
@@ -1633,7 +1608,7 @@ find its profile on arm64 ("process ... names no profile", and a seat's window k
 - Chromium's profiles are not carried into Chrome. The members' own profile is `.browser-profiles/driver/main`: the
   shared computer's browser is started on it by `raphael-seat-browser` and the driver attaches to it; on a computer of a
   member's own it is the driver's browser (`browser_prepare`, profile `main`). `.browser-profiles/chromium` is what
-  Chromium kept when it was started without a profile (the desktop's browser on a computer of a member's own);
+  Chromium keeps when it is started without a profile (the desktop's browser on a computer of a member's own);
   `.browser-profiles/google-chrome` is Chrome's. On arm64, the workspace's preparation that layer 14 installs
   (`layer14/prepare-raphael-workspace.sh`, run before the driver starts) removes `driver/main` and `chromium` once in each
   workspace, before any browser starts: the members sign in again. Its mark, the folder
@@ -1655,7 +1630,7 @@ find its profile on arm64 ("process ... names no profile", and a seat's window k
 cd core; .\.venv\Scripts\python.exe -m pytest tests/computer/test_seat_tools.py tests/computer/test_housekeeping.py tests/computer/test_seat_windows.py tests/computer/test_image_workflow.py tests/evaluate/test_computer_acceptance.py -q
 ```
 
-Stated limits: the carry-over of a historical home (R-COMP-SEAT-01) still copies a home's `driver/main` into a shared
+Stated limits: the carry-over of a historical home (R-COMP-SEAT-01) copies a home's `driver/main` into a shared
 home that has none, so a member's own home of an arm64 PC that the carry record does not yet call handled would bring
 its Chromium profile along (a home carried before is handled and is never carried again). Whether Google lets a
 sign-in through stays Google's decision; no test signs in.
@@ -1673,15 +1648,15 @@ environment defaults in its image config and starts supervisord directly. The ol
 the layer14 target. The first measured v15 build was 2,497,161,306 bytes, versus 4,174,853,886 for v14.
 
 At next start, layer 14 per-member and shared computers are recreated with their existing workspace and team mounts.
-Layer 14 Chrome profiles stay in the workspace. The existing one-time Chromium migration still applies to older
+Layer 14 Chrome profiles stay in the workspace. The one-time Chromium migration applies to older
 arm64 workspaces. Real computer verification checks the built image's `Config.Env` before starting any computer.
 Panel and wallpaper checks use plain guest commands, and the migration runs when a layer 14 image is present.
 There are no Look scene changes.
 
 ## Responsive computer tools
 
-R-COMP-PERF-01 through R-COMP-PERF-06 supersede the earlier full-screen bootstrap,
-mandatory desktop re-check, 2 GiB memory cap and on-call discovery notes.
+R-COMP-PERF-01 through R-COMP-PERF-06: no full-screen bootstrap,
+no mandatory desktop re-check, no 2 GiB memory cap and no on-call discovery.
 This change is core only: it needs no Docker operation, network, paid
 model, look or native run. All current evidence uses fake Docker/driver
 boundaries. No measured improvement in a real member computer is claimed.
@@ -1726,17 +1701,17 @@ text; lease notices retain their existing JSON contract.
 
 When Docker is enabled, every member can discover its driver and workspace tools offline from turn one. Only vm_exec is in the initial request. The first actual driver
 operation schedules a bounded background listing on a separate bridge, retaining
-the action session. For the pinned driver that listing changes nothing a member was
+the action session. For the pinned driver that listing changes nothing a member is
 offered (R-COMP-DRIVER-02): a CLI brain reads its tool list once, and a list that
-changed started the turn again and lost the first call's result. A driver that
+changes would start the turn again and lose the first call's result. A driver that
 lists something else has its missing tools removed and its schemas taken in
 the existing API/CLI/worker snapshot. Preparing a turn never starts or probes Docker.
 
 Schema provenance: driver_schemas.json holds the offered tools' schemas from the
 tools/list of cua-driver 0.37.0 in Raphael's computer image, captured from a running
-computer (MIT). It replaces a compatibility
-offer adapted from older macOS schemas with reconstructed Linux definitions, every
-one of whose 30 tools differed from the driver. `npm run verify -- --computer`
+computer (MIT); no compatibility
+offer adapted from macOS schemas with reconstructed Linux definitions is used (every
+one of whose 30 tools differed from the driver). `npm run verify -- --computer`
 compares a running driver's list with it, words and order included, and writes the
 list it found to driver-tools.json in its run folder;
 core/tests/computer/fixtures/generate_driver_tools.py writes both kept files (this
@@ -1748,9 +1723,9 @@ What a model reads of a computer tool: Raphael's line on what the tool is for
 whole. The driver's own description is not offered; its parameters' words are.
 Measured: 40 tools, descriptions 17.8 thousand characters (18.4 on a
 shared computer), parameters 55.6 thousand. The parameters are the driver's
-verbatim text and are the same size a member's list already had after its first
-use of the computer; before that use the list was 9 thousand characters of
-parameters that the driver did not accept.
+verbatim text, the same size a member's list has after its first
+use of the computer; the list before that use (9 thousand characters of
+parameters that the driver does not accept) is not offered.
 
 Offline scope: tests/computer, tests/agent/test_persona.py,
 tests/agent/test_member_computer_use.py, tests/background/test_computer_lazy.py and
@@ -1801,9 +1776,8 @@ data-card-desktop-screen and data-card-screen consumers.
 
 The shared card-shell look check retains its no-face contract everywhere except
 the computer screen's explicit desktop-preparation > desktop-boot-face (R-UI-93).
-The ordinary card.test.ts shell fixtures remain unchanged and face-free. The first
-capture caught first-build pill overflow at 1120/720; shorter three-language build
-and first-build words plus tighter pill spacing retain the 64px face and ratio.
+The ordinary card.test.ts shell fixtures are face-free. The first-build pill does not overflow at 1120/720: the three-language build
+and first-build words are short and the pill spacing tight, so the 64px face and ratio hold.
 desktop-boot-card covers the tool-card data-card-screen consumer; desktop-boot-inline
 covers the timeline data-card-desktop-screen consumer. desktop-boot-connect changes
 only the mock native readiness, then waits for the real poll/iframe connection. It
@@ -1873,14 +1847,14 @@ npm run look -- computer-status-active computer-status-member computer-status-id
 - Representative changed consumers: routine-event-row, routine-event-edit,
   routine-event-saved, menu-hide-control and menu-move-hover.
 
-Existing desktop-collapse now closes the preview; desktop-entry explicitly opens
+desktop-collapse closes the preview; desktop-entry explicitly opens
 the landing preview; desktop-viewer/owner and card-computer takeover use its screen
-press and thin bar. desktop-handback now checks closed transport. Teaching enters
+press and thin bar. desktop-handback checks closed transport. Teaching enters
 through the shared menu. File scenes enter the same menu and retain all restore
 assertions. details-routines keeps its name as the landing routine regression,
 without a routines subpage. details-resource, member-edit and member-avatar scenes
-enter through the gear. The earlier collapse/separate-computer-page and inline
-owner-control assertions are superseded; single-stream and nonce assertions stay.
+enter through the gear. The scenes assert single-stream and nonce behaviour, with no collapse/separate-computer-page and no inline
+owner control.
 
 Compare menu controls to existing shared menus and routine controls to automation editors
 at the same theme/width.
@@ -1964,11 +1938,11 @@ every permission mode. The fast router (Jev) is asked about a quick question alo
 (a website, YouTube, a program, clicks, typing) it shows on the member's own computer; with none it says so.
 
 The local commands (`mcp:local/local_exec`, `mcp:local/local_job`, its background jobs, and a CLI brain's own command)
-run hidden on the owner's PC from every turn and task again, through the approval machinery they always had: the
+run hidden on the owner's PC from every turn and task, through the approval machinery: the
 first-consent card and the chat approvals without a timer in a private conversation at this computer, the 30-minute
-background approvals of a task or a routine, in the stored mode (ask, always, never; 全部允許 runs without a card).
+background approvals of a task or a routine, in the stored mode (ask, always, never; `chat.modeBypass` runs without a card).
 Settings has no control for the mode. Where no card can be shown (a phone, an exchange, a quick question) a command runs
-only under 全部允許; a room's speaking turn has its speaking tools alone, as before. Every prompt says commands may run hidden on the owner's PC with the owner's approval and that work to be
+only under `chat.modeBypass`; a room's speaking turn has its speaking tools alone. Every prompt says commands may run hidden on the owner's PC with the owner's approval and that work to be
 seen is done on the member's own computer (`agent/capabilities.py`, `persona._SHARED_CONTRACT`).
 
 On Windows and macOS, a local command finishes when its shell exits (R-PC-07). Its bounded
@@ -2022,7 +1996,7 @@ every turn and task, every source and brain (API, and CLI through its MCP list) 
 - For a chosen Git project, the final Branch row shows its current branch at the right. Its submenu checks the current ref
   and lists local branches. If Git is unavailable, a branch read from HEAD has no switch choices. Git's refusal
   appears in the toast. A read is one Git call (`for-each-ref` with `%(HEAD)`) within five seconds; a switch has
-  its own two minutes (`SWITCH_SECONDS`), one at a time per repository, so a slow PC no longer hears "failed" for a
+  its own two minutes (`SWITCH_SECONDS`), one at a time per repository, so a slow PC never hears "failed" for a
   switch Git made. A second press while one runs starts nothing. After a failed answer the menu re-reads the real
   branch (a read that fails retains the known branch),
   and the core's refusals (too slow, own filters) are said in plain words. Core Git calls disable hooks and fsmonitor. Repositories with their own filters
@@ -2114,11 +2088,11 @@ normal plugin tool. The gate and owner-control lease still apply on every call.
 
 The recorded names fixture is `core/tests/computer/fixtures/cua-driver-0.37.0.json`.
 It lists 68 unique names (including the two Raphael
-tools) and the fixture preserves all 68. The pinned Linux wheel was unavailable
+tools) and the fixture preserves all 68. The pinned Linux wheel is not available
 offline, so test schemas are explicitly synthetic objects, not captured schemas.
 Browser selection follows Cua's documented Linux CDP support; real image/browser
 operation remains pending the owner's native run. The native assertions are intact,
-and their fake-runtime test now replays the complete supplied catalog.
+and their fake-runtime test replays the complete supplied catalog.
 
 The existing `AgentService`, background snapshots, ToolGate, approval cards and
 metadata-only audit remain authoritative. Cua MCP runs through `docker exec -i`
@@ -2131,7 +2105,7 @@ The foreground and background harness skip per-action safety classification for
 these sandbox tools. `attach_file` retains its existing T0/workspace contract.
 Owner control refuses every call immediately, including screenshots, clicks and
 exec. Members share the one screen by turns: a member whose turn comes while another
-has the screen waits up to a minute with one progress line (「正在等 <成員> 用完電腦」),
+has the screen waits up to a minute with one progress line (`WAITING_FOR` in `core/src/raphael_core/computer/vm_tools.py`: "Waiting for <member> to finish with the computer"),
 then gets a result, not a failure, that names who holds it and for how long
 (`computer_busy`, no evidence of work) so it can do other work or ask again. After
 waiting, or after another used the screen, its first action returns `screen_changed`
@@ -2252,11 +2226,11 @@ Every member's computer works the same way: nothing asks and no grant exists, an
 end. Rule: R-COMP-ACCESS-01.
 
 A member uses its computer when its work needs it, as it uses any tool, under the permission mode in force.
-Removed: `computer/grants.py`, the pinned `computer__request_computer` T2 request and its 「允許 {member} 使用電腦」
-card, the grant written by the owner's open of the viewer and by the maintenance CLI, the member-made-by-a-member
-inheritance, the refusal text of a routine without a grant, the panel's take-back button, the `computer.revoke` RPC
-(also in the Rust allowlist and `management.py`), `granted` in the status and session answers, and
-`computer_permission_required` (a changed target now answers `computer_changed`, an unknown member `blocked`).
+There is no `computer/grants.py`, no pinned `computer__request_computer` T2 request with its "allow <member> to use the computer"
+card, no grant written by the owner's open of the viewer or by the maintenance CLI, no member-made-by-a-member
+inheritance, no refusal text of a routine without a grant, no panel take-back button, no `computer.revoke` RPC
+(in the Rust allowlist or `management.py`), no `granted` in the status and session answers, and no
+`computer_permission_required` (a changed target answers `computer_changed`, an unknown member `blocked`).
 The table `computer_grants` (migration 45) and its member-delete trigger stay in the schema, unread and unwritten:
 dropping it would need a migration for nothing the owner sees.
 
@@ -2264,20 +2238,19 @@ All member conversations, routines and room speakers can use Chrome. When Docker
 its catalog is available offline. Only a Docker call can take a seat or start the engine.
 A missing installation is reported on the call. Remote Docker uses its configured host.
 
-The computer is not a connection (a member whose `members.tools` was `["web_search","web_read","weather","local_time","50a816b0b31c"]`
-said it would use its own computer to read a page and could not). A computer tool's key is `mcp:computer-<id>/<tool>`, and
-`Speaker.uses_plugin` read that as a connection the owner had not chosen. It now lets every computer tool through, so a member's
+The computer is not a connection. A computer tool's key is `mcp:computer-<id>/<tool>`, and
+`Speaker.uses_plugin` does not read that as a connection the owner has not chosen: it lets every computer tool through, so a member's
 list of tools, set or empty, never takes its computer: `core/tests/computer/test_member_computer_access.py`
 (`test_a_member_with_a_list_of_chosen_tools_keeps_its_own_computer`, `test_the_tools_a_member_with_a_list_sees_are_the_tools_it_can_call`).
 The panel uses the saved member record to show the last computer used. The member's tool
 catalog is independent of that record.
 
-What stays exactly as it was: sandbox gestures pass the screening and need the lease; `fill_login`, `fill_contact`,
+What is unchanged by this: sandbox gestures pass the screening and need the lease; `fill_login`, `fill_contact`,
 `fill_card` and `dataset` still obey the safety rules and the mode (`fill_card` is T3); the worker still cannot
 drive the owner's own desktop (`ToolGate.check(worker=True)`); payment holds, takeover, the owner's hold and a
 changed target still refuse a call; a checkpoint restore is the member's own `file_history` tool, which asks for no
-confirmation (R-COMP-UNDO-01). In 先詢問 and 計畫 sandbox gestures were never asked after the first yes and
-are not now (the one question that is gone was the grant itself).
+confirmation (R-COMP-UNDO-01). In the permission mode that asks first and in `chat.modePlan` ("Plan"), sandbox gestures are not asked after the first yes
+(there is no grant to ask for).
 
 An explicit non-preview `computer.viewer_open` (the owner's press on the screen) launches a stopped computer;
 preview opens and status reads never do. Looking at the panel never starts a computer.
@@ -2288,25 +2261,24 @@ The UI side is R-PANEL-06 (the computer is the third tab only; Details has no co
 
 ## The computer is the third tab only, and the quiet thread
 
-R-PANEL-06. Details once had a computer row (「拉斐爾的電腦 休眠中」 with a small screen) beside the routine, 對話 and 訊息平台;
-the computer is already a tab above, so it lives in the third tab (電腦) only. Details holds the routines, for Raphael its conversations, and the chat platforms, for every
-member and in every state of the computer; no row, heading, state word, small screen or press for the computer. What went with
-it: `computer-row.ts` (the model the viewer published and the row drew), `rowShown` (the stream the viewer opened unseen while
-Details was open, so the row had a live picture), the `member-computer-open` event and the row's 下載 / 啟動 words, the `woken`
-note in the state's place and the `computer.row.*`, `computer.woke.*` and `desktop.event` words. A PC that cannot give a
-computer says so inside the Computer tab's screen as before (R-PANEL-03, R-PANEL-04); a member's own tool waking the computer
-is told by its one line in the conversation (R-COMP-WAKE-01). The core still reports `woken` in the viewer's status and the app
-no longer reads it. Not touched, because none of them is the panel's row: the conversation's computer cards
+R-PANEL-06. The computer is already a tab above, so it lives in the third tab (`members.panelTab.computer`, "Computer") only. Details holds the routines, for Raphael its conversations, and the chat platforms (`settings.paneMessaging`, "Messaging"), for every
+member and in every state of the computer; no row, heading, state word, small screen or press for the computer. Nothing of such a row exists:
+no `computer-row.ts` (the model the viewer published and the row drew), no `rowShown` (the stream the viewer opened unseen while
+Details was open), no `member-computer-open` event or download / start words of a row, no `woken`
+note in the state's place and no `computer.row.*`, `computer.woke.*` or `desktop.event` words. A PC that cannot give a
+computer says so inside the Computer tab's screen (R-PANEL-03, R-PANEL-04); a member's own tool waking the computer
+is told by its one line in the conversation (R-COMP-WAKE-01). The core reports `woken` in the viewer's status and the app
+does not read it. Not the panel's row, and present: the conversation's computer cards
 (`computer-card.ts`, `desktop-timeline.ts`), the green dot on the header's conversation button while a computer is active, and
 Settings' list of always-allowed apps (`settings-view.ts::computerRows`). The Computer tab, its host control and its maintenance
-menu stay as they were.
+menu are as they are.
 
-The larger view's pill: watching offers Take control; in control reads 你正在控制 with a quiet 停止 that hands the
-computer back through the same takeover (the sign-in request's button stays 我完成了). The pill is the only place that
+The larger view's pill: watching offers Take control; in control reads `desktop.operating` with a quiet `desktop.release` ("Stop") that hands the
+computer back through the same takeover (the sign-in request's button stays `desktop.done`). The pill is the only place that
 says it: the screen has no badge of its own
-(`desktop-owner` asserts 你正在控制 shows once).
+(`desktop-owner` asserts `desktop.operating` shows once).
 
-The conversation shows no line or card for a running, finished or stopped computer task any more
+The conversation shows no line or card for a running, finished or stopped computer task
 (`desktop-timeline.ts`); only a handoff the owner must act on is a card.
 
 ```
@@ -2479,7 +2451,7 @@ grant/target before and after the final observation; revoked reads return no tre
 ## A key for a program in a member's computer, and paste into the computer (R-KEY-01, R-KEY-02, R-KEY-03, R-PASTE-01)
 
 A member that needs the owner's key for a script in its computer calls `request_secret` with `key` (an environment
-variable name) and `purpose`; the secure card (`secret-card.ts`, `keyCardHTML`) is titled 「儲存金鑰」, with the quiet waiting dot and its words beside the title, the variable in monospace and its purpose below. It takes the value in one masked field beside Save, with a vault hint; its way out is the × at its top right and nothing of it stands under the card (R-CARD-21): on the owner's own message the × takes the message back, on work the member handed itself it answers that work's waiting question
+variable name) and `purpose`; the secure card (`secret-card.ts`, `keyCardHTML`) is titled `cards.keyTitle` ("Save key"), with the quiet waiting dot and its words beside the title, the variable in monospace and its purpose below. It takes the value in one masked field beside Save, with a vault hint; its way out is the × at its top right and nothing of it stands under the card (R-CARD-21): on the owner's own message the × takes the message back, on work the member handed itself it answers that work's waiting question
 (Credential Manager, a `vault_entries` row of kind `key`, never the conversation, a row or a log). The member then
 is told by `request_secret` to ask in the conversation for a value that is no secret (a user name, an e-mail, a site: no key card; any non-empty key is accepted, including one character, R-KEY-05), renews an expired key under the same name with `request_secret` `replace: true` (one entry per name and scope is kept, the newest, R-KEY-04) and may propose deleting its own private key with `remove_key`, which the owner approves on a card. It runs `vm_exec` with `keys: [NAME]`: the core hands the values to that one process's environment (`docker exec -e NAME`,
 the value in the docker process's own environment, never an argument) and replaces them in everything returned,
@@ -2495,7 +2467,7 @@ npm run look -- computer-key-card computer-key-card-work computer-key-saved comp
 ```
 
 Compare the key card with the login card and chat-secret-masked at the same theme/width: the same shell, one masked
-field, and no value in the markup, text or recorded calls. The variable key uses a horizontal field and Save row and a quiet status dot beside the title. The × withdraws its own request and restores the original message to the composer; computer-key-card-work shows the same card on work the member handed itself, whose × answers the waiting question and where no 取消 stands outside the card. Core: `tests/computer/test_computer_keys.py`,
+field, and no value in the markup, text or recorded calls. The variable key uses a horizontal field and Save row and a quiet status dot beside the title. The × withdraws its own request and restores the original message to the composer; computer-key-card-work shows the same card on work the member handed itself, whose × answers the waiting question and where no `common.cancel` stands outside the card. Core: `tests/computer/test_computer_keys.py`,
 `tests/evaluate/test_card_tools.py`, `tests/brain/test_db.py`. App: `secret-card.test.ts`, `vault.test.ts`,
 `desktop-viewer.test.ts`, `desktop-paste-page.test.ts`; Rust: `cargo test paste::clipboard`. Not proved offline: a paste
 into a real container and a real Credential Manager write.
@@ -2503,7 +2475,7 @@ into a real container and a real Credential Manager write.
 ## Copy and paste with the computer, and files handed to it (R-PASTE-01, R-PASTE-02, R-COMP-FILE-01, R-COMP-FILE-02)
 
 A shared computer's screens are x0vncserver, which carries no clipboard before TigerVNC 1.15, so the screen's cut text
-never reached it: the owner's paste pasted the computer's own old clipboard. Now the app hands the paste's text to the
+never reaches it: the owner's paste would paste the computer's own old clipboard. So the app hands the paste's text to the
 computer's clipboard through the core (`computer.viewer_clipboard` `put`, the driver's `clipboard_write`) before the page
 sends the keys, and only when the PC's clipboard changed since it last matched the computer's (`owner_clipboard_sequence`),
 so a copy made inside the computer still pastes there. The owner's own Ctrl+C, Ctrl+X or Ctrl+Shift+C in the screen they
@@ -2512,7 +2484,7 @@ PC's clipboard (`take`, the driver's `clipboard_read`, the device's clipboard wr
 what this view last knew. Code: `computer/owner_transfer.py`, `DesktopViewer.clipboard`, `answerPaste` and `bringCopy` in
 `desktop-viewer.ts`, `owner_clipboard_sequence` in `commands.rs`.
 
-A file dropped on the computer's screen (watching or holding it) or chosen with 傳送檔案到電腦 in the held computer's ⋯ goes
+A file dropped on the computer's screen (watching or holding it) or chosen with `desktop.sendFile` ("Send a file to the computer") in the held computer's ⋯ goes
 to the upload store a megabyte at a time and `computer.viewer_put_file` copies it into `/home/cua/team` under its own
 name, ` (2)` added when the name is taken; one quiet line under the screen says where it went. A remote computer gets it
 over the engine, at most 32 MB. The guest publishes to a free name atomically and retries with a number when a file,

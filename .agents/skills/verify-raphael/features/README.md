@@ -37,16 +37,16 @@ the move's real-engine proof is the computer acceptance's `folders move` step.
 ## Designed for everyone, pass 1
 
 R-COPY-01 to R-COPY-05 and R-DEFAULT-01 to R-DEFAULT-04 (RULES.md, "Designed for everyone"). Words and defaults that fit only the first user, changed
-where no control a person chose moves: every 「設定 › …」 path names a place Settings has
+where no control a person chose moves: every "Settings › …" path (`nav.settings` followed by a page name) names a place Settings has
 (`settings-paths.test.ts`, which also reads the core and the shell's notices), an OpenRouter key is managed on its provider card
 like any other and nothing shows milliseconds, prices are counted in words, a failed connection and a stopped program are told
-without MCP or CLI, a model is named by its catalogue name, 保持喚醒 has its line, and a new person starts with no city,
+without MCP or CLI, a model is named by its catalogue name, `auto.awake` ("Stay awake") has its line, and a new person starts with no city,
 no search service that needs a key they have not got, the dictation language of the language they picked in the guide and
 no shipped model shown as chosen while its connection is missing. Selected scenes: usage, usage-empty, usage-allowances-chatgpt,
 usage-owner, quick-model-menu, model-sync, model-choices-local, settings-chatgpt-row,
 missing-search, missing-search-repair, missing-vision, missing-pdf, missing-card, missing-card-repair, missing-provider,
 missing-model-list, automations-calendar, automations-tools-awake, calendar-week-fit, onboarding-tools, onboarding-abilities,
-connect-apps-categories and plugins-store (the store rows check now knows a connected app's 已連結 lives inside its one
+connect-apps-categories and plugins-store (the store rows check knows a connected app's `conn.tab.installed` ("Connected") lives inside its one
 button), both themes at 1120,720,1920x1080. Not changed, and open for a decision: the monthly limit
 (it has no field, and `chat-usage-limit` still points at the usage page), the key beside the usage page, the guide's
 first screens, the computer tab's wallpaper and the Composio, Connect Apps and dictation-shortcut entries.
@@ -62,7 +62,7 @@ themes at 1120,720,1920x1080.
 ## Delete dialog and the member's colour on switches
 
 See [Conversation](conversation.md#the-delete-dialog) for R-UI-146: the one delete
-dialog is a small box (title, one sentence, two equal pill buttons, red 刪除, no × and no lines). See
+dialog is a small box (title, one sentence, two equal pill buttons, a red Delete button, no × and no lines). See
 [Members](members.md#a-members-colour-on-its-switches) for R-UI-147: a switch that is on in a
 member's panel or settings page wears the member's colour. Selected scenes: the delete scenes listed in both
 sections, member-maker, member-maker-taken, member-panel-details, details, raphael-details, the member-switch
@@ -87,7 +87,7 @@ and changes no model. Selected scene: quota-warning, both themes at 1120,720,192
 
 See [Settings and appearance](settings-appearance.md#the-keychain-is-asked-once-and-a-deny-stands) for
 R-PRIV-KEYCHAIN-01: secrets go through `core/src/raphael_core/keychain.py`, a "has key" never asks the macOS
-Keychain, a secret is read once in a run, and the owner's Deny stands until 再問一次. Selected scenes:
+Keychain, a secret is read once in a run, and the owner's Deny stands until `keychain.askAgain` ("Ask again"). Selected scenes:
 keychain-refused and keychain-asked, both themes at 1120,720,1920x1080.
 On macOS the secrets live in `secrets.bin`, sealed with one master key item, and old items move on first use (R-PRIV-KEYCHAIN-02).
 
@@ -127,10 +127,10 @@ native/live and network-backed judge remain deferred.
 
 ## Plugin sets and GitHub marketplaces
 
-See [Members](members.md#plugin-sets-and-github-marketplaces) for
-R-SKILL-06/07: one installed plugin entry, bounded whole-set import/update/removal,
+See [Members](members.md#member-skills-and-the-shared-library) for
+R-SKILL-06/07, which the core holds: one installed plugin entry, bounded whole-set import/update/removal,
 pinned GitHub marketplace sources, inherited member grants, commands, and explicit
-MCP setup cards. Migration 62 follows rooms 60 and shared grants 61. Their Connect apps scenes were retired (connectors only, R-SKILL-05).
+MCP setup cards. Migration 62 follows rooms 60 and shared grants 61. The Connect apps scenes cover connectors only (R-SKILL-05).
 Synthetic HTTP/CLI tests do not establish GitHub, installed-CLI or live acceptance.
 
 ## Primary-contact owner management
@@ -150,7 +150,7 @@ See [Conversation](conversation.md#long-busy-conversations-and-bounded-mounting)
 See [Members](members.md#shared-installed-skills) for R-SKILL-01 through
 R-SKILL-05, shared/member scope, whole local package import, source refresh,
 one shared package row with member grants in its dialog, readable source labels,
-Raphael command parity and native CLI skill delivery. The Connect apps scenes this history named were retired (R-SKILL-05). The Members
+Raphael command parity and native CLI skill delivery. The Connect apps scenes cover connectors only (R-SKILL-05). The Members
 entry maps actions, IPC outcomes and visual comparisons. Native and live acceptance
 remain separate; judge requires external references and authorized subscription use.
 
@@ -323,7 +323,7 @@ apply.
 
 One sidebar (280px, R-SIDE-01) has no brand. Search and plus stand side by side at the top as two
 36px soft round buttons; search opens a card in the middle of the dimmed window, across and down (R-MENU-04), with the
-field, every member as face, name and last line, message results once words are typed, and 新增角色
+field, every member as face, name and last line, message results once words are typed, and `members.newMember` ("New teammate")
 at its foot (Enter opens the first row). The edge drags the list down to an 88px rail of faces (hover
 names a face; the plus moves above the owner, with no search on the rail), which is also what the list is under 900px. The chief, without a star, is the first ordinary row; any pinned member leaves the
 rows for a larger centered face above its name at the top, over one continuous list of member rows and unframed group face grids (up to four faces).
@@ -333,11 +333,11 @@ appear on hover, and current-page selection remains unique. The footer is a list
 separator: one row, the owner's face (the account menu, [Navigation](navigation.md)) and the Connections pill. Native `owner-face`
 proves a window that loaded before the core still hears it and shows the saved photo.
 Groups are the owner's own: there is no everyone entry, and an empty former team room is not listed.
-Below 900px the same list is the 88px rail of faces. Team route/canvas are removed. Settings > Connections owns apps;
-the account menu's 行事曆 owns calendar navigation. Owner avatar upload reuses the
+Below 900px the same list is the 88px rail of faces. There is no team route or canvas. Settings > Connections owns apps;
+the account menu's `overview.calendar` ("Calendar") owns calendar navigation. Owner avatar upload reuses the
 existing picker/crop component and presets; footer and owner messages share identity. Every picture taken from this PC
 is placed before it is kept (R-UI-191): Raphael's face, the owner's photo and a custom server's icon go through the
-same frame dialog (`pickFramedPicture`), and a member's cover opens in place to be moved and is sent only on 儲存位置.
+same frame dialog (`pickFramedPicture`), and a member's cover opens in place to be moved and is sent only on `memberSettings.savePosition` ("Save position").
 
 Selected acceptance: sidebar, sidebar-folders, sidebar-folded, sidebar-many,
 sidebar-unread, sidebar-drawer, sidebar-air, sidebar-air-foot, sidebar-rail-menu, sidebar-drag-row, sidebar-drag-nowhere, sidebar-drag-folder, sidebar-reorder-members, sidebar-reorder-across, sidebar-reorder-folder, sidebar-reorder-before-primary, sidebar-metrics, sidebar-search, sidebar-search-rail, sidebar-chief-pinned, sidebar-rail, sidebar-plus, sidebar-group-avatar,
@@ -362,9 +362,9 @@ reads are T1 and run without a permission card; any write is T2 and requires one
 Production agent/gate/MCP flow is exercised with a fake MCP and synthetic email.
 
 Conversation and routing fallback controls are absent from the UI. Only the chosen
-model is called; the legacy fallback-model settings are gone, and a failing helper retries once on the member's own model and provider (R-HELPER-01).
-Implicit CLEANUP_FALLBACKS are removed from agent, tool-selection, computer and
-memory consumer defaults. Dictation cleanup retains its separate documented retry
+model is called; there are no fallback-model settings, and a failing helper retries once on the member's own model and provider (R-HELPER-01).
+Agent, tool-selection, computer and
+memory consumer defaults have no implicit CLEANUP_FALLBACKS. Dictation cleanup retains its separate documented retry
 contract and saved fallback behavior. Each provider attempt receives the complete
 caller timeout. A failed answer names the selected model, a localized failure and
 an actionable next step; successful history records the actual answering model.
@@ -416,7 +416,7 @@ CARGO_TARGET_DIR apply.
 
 ## Start view, calendar hours, reply envelopes and the orb
 
-Home was removed (R-UI-114 is retired): the app opens on Raphael's conversation, and the calendar opens from the
+The app has no Home page (R-UI-114 is retired): it opens on Raphael's conversation, and the calendar opens from the
 account menu; see [Navigation](navigation.md). Day/week working hours
 fit the viewport below a pinned all-day row; see [Automations](automations.md).
 CLI envelope parsing is shared by
@@ -425,7 +425,7 @@ normal, quick, resumed, failure, room and background routes; see
 and permission/question actions remain. See [Dictation](dictation.md).
 
 Native readable-layout includes the start conversation, the account menu, compact week/day and long owner expansion
-(Home and its allowance-timing journey were removed). Run these with self-diagnosis and memory-growth after an offline debug
+(there is no Home page and no allowance-timing journey). Run these with self-diagnosis and memory-growth after an offline debug
 build, one heavy process at a time.
 
 ## Details controls, conversation mask, toasts and dictation overview
@@ -477,7 +477,7 @@ behavior the fixture cannot prove.
 
 | Feature | User-facing scope |
 | --- | --- |
-| [Navigation](navigation.md) | The app's start on Raphael's conversation, the sidebar's foot (the face and the Connections pill), the account menu with its usage submenu, the rail's foot and the shortcuts that used to lead to Home |
+| [Navigation](navigation.md) | The app's start on Raphael's conversation, the sidebar's foot (the face and the Connections pill), the account menu with its usage submenu, the rail's foot and the shortcuts (the app has no Home page) |
 | [Conversation](conversation.md) | Threads, details panel, replies, progress status, search, composer and the cards a task pauses on (an app, a key, the owner's turn at the computer, the owner's yes) and an email draft they edit and send |
 | [Member computer](member-computer.md) | Optional Docker sandbox, curated tools pinned outside the plugin cap, shared/per-bot tools without per-action approval, outward-action approval contract, owner-control lease, side-panel live desktop and native fake-brain journey |
 | [Members](members.md) | Identity, resources, voice, Raphael apart from the slimes (its account-menu entry and its own space, R-RAPHAEL-UI-01 to R-RAPHAEL-UI-06), the chief of staff and its chooser, and the right click that opens the ⋯ menu of any row (R-UI-44) |
@@ -485,8 +485,8 @@ behavior the fixture cannot prove.
 | [Group chats and folders](team-and-rooms.md) | Sidebar folders, Everyone room, group identity and mentions |
 | [Dictation](dictation.md) | Overview, history, dictionary, shortcuts, microphone and paste |
 | [Settings and appearance](settings-appearance.md) | Profile/preferences, black and white themes, languages, models and app information |
-| [Connections and MCP](connections-mcp.md) | Connect apps as one view (chip of the connected apps, search, category chips, 為你推薦 and sections, an app's page), the one colour of everything that floats, connected apps and their count, an app's accounts and tools, members' private skills, managed catalog, MCP setup/discovery and the calendar's private Google calendar read |
-| [Usage](usage.md) | Settings › 用量: 概覽 (this month's spending with the monthly limit's gear, CLI allowances read unseen at each opening of Settings, no refresh button), 分析 with its 詳細分析 switch for the member panel (a period's charts from `usage.analytics` and where the spend went from `usage.by_tool`), the open conversation's context for the member panel's 分析 (`usage.context`), the once-per-window 90% warning, and the core's per-request accounting (work ids, context window, prompt make-up; `usage.context`, `usage.by_tool`) |
+| [Connections and MCP](connections-mcp.md) | Connect apps as one view (chip of the connected apps, search, category chips, `conn.recommendedFor` ("Recommended for you") and sections, an app's page), the one colour of everything that floats, connected apps and their count, an app's accounts and tools, members' private skills, managed catalog, MCP setup/discovery and the calendar's private Google calendar read |
+| [Usage](usage.md) | Settings › `models.usage` ("Usage"): `usage.overview` ("Overview": this month's spending with the monthly limit's gear, CLI allowances read unseen at each opening of Settings, no refresh button), `usage.analysis` ("Analysis") with its `analysis.detailed` ("Detailed analysis") switch for the member panel (a period's charts from `usage.analytics` and where the spend went from `usage.by_tool`), the open conversation's context for the member panel's `analysis.tab` ("Analysis") (`usage.context`), the once-per-window 90% warning, and the core's per-request accounting (work ids, context window, prompt make-up; `usage.context`, `usage.by_tool`) |
 | [Onboarding](onboarding.md) | Welcome, optional setup and immediate conversation |
 
 Keep entry points, prerequisites and observable end states current. If data is
@@ -591,7 +591,7 @@ are assignments, not coverage claims. Current executions live in app/.native/run
 
 | Feature | Native journey needed: drive, assert, brain |
 | --- | --- |
-| Navigation | The sidebar-foot journey measures the foot and the account menu; start/restart opens on Raphael's conversation (Home was removed). |
+| Navigation | The sidebar-foot journey measures the foot and the account menu; start/restart opens on Raphael's conversation (the app has no Home page). |
 | Conversation | readable-layout checks shared details edges and compact identity; locale-sweep, voice-conversation, delete-conversation; drive locale/composer/sidebar, real member consultations and room reports, delete recipient conversations/source member; reject old rows/date/exchange chrome in replacement defaults and new named threads, compare actual history IPC with read-only production SQL and NULL conversation rows; native fake brain. Planned conversation-cards: approvals, attachments, Stop and reconnect; fake or signed-in Codex CLI. |
 | Members | delete-conversation creates/deletes members through UI and checks orphan exchange rows/deleted source names. Planned members-persistence: edit/hide/duplicate/primary/resources/voice and right-click menus, restart; assert member/resource/primary state and shared agent path; fake brain, Codex CLI for administration. |
 | Automations | Planned automations-worker: create/edit/delete schedule, trigger worker, cancel/restart; assert schedule, task and report persistence and no late writes; fake brain. |
@@ -627,18 +627,17 @@ npm run look -- chat details details-closed member-text room-text no-naming side
 
 Dictation, thread-measure, settings-alignment, sidebar-shell and welcome
 checks extend the ordinary scenes. Details checks pointer focus before separately
-exercising keyboard focus. The retired first-bot scenarios are replaced by no-naming.
+exercising keyboard focus. The first-bot scenarios are covered by no-naming.
 This is local acceptance; the full matrix is every scene at both themes and the three default sizes.
 
 
 ## Details inset and compact conversation headers
 
-The historical Team Fit/card checks below were retired with the canvas;
-sidebar-shell now covers chief and folder rows. The details scroll container owns the single horizontal inset.
+There are no Team Fit/card checks (the app has no canvas);
+sidebar-shell covers chief and folder rows. The details scroll container owns the single horizontal inset.
 Compact conversation headers show identity once; caption/identity lines cannot
 flex-shrink. Shared checks cover these contracts in browser and native WebView.
-A half-line clipping at 1920 was not reproduced on the baseline;
-the full-line guard passes before and after and is preventive coverage only.
+The full-line guard against a half-line clipping at 1920 is preventive coverage only.
 
 
 ## Details scrim, label wrapping and the Fit button
@@ -729,7 +728,7 @@ in both themes at 1120,720,1920x1080.
 [Member computer](member-computer.md) maps the per-member default, shared team
 folder, local/SSH selection and resource policy. Local UI scope is its 17 listed
 scenes in both themes at 1120,720,1920x1080. `computer-host-remote` verifies settings
-through the existing shared menu/input; `desktop-frame` now guards a dark frame
+through the existing shared menu/input; `desktop-frame` guards a dark frame
 and top-right collapse in both themes.
 
 ## Missing prerequisites
@@ -832,9 +831,9 @@ daily-faces-2-rail, daily-faces-3-rail, daily-faces-4-rail.
 Each uses both themes at 1120,720,1920x1080. sidebar-selection remains an assertion
 in sidebar-rail and daily-footer-away, daily-press-feedback. Composer performance steps retain long-task,
 storage-write, field-length and chip-count evidence in the existing look report.
-The old footer word alignment and square icon checks now protect sensible name
-insets and equal 36px icon actions. The old nonoverlapping round face grid check
-now protects bare overlapping clusters, fixed bounds and one header row. The
+The footer word alignment and square icon checks protect sensible name
+insets and equal 36px icon actions. The round face grid check
+protects bare overlapping clusters, fixed bounds and one header row. The
 emblem audit includes composite faces; only sidebar controls have a scoped soft
 surface exception to the general transparent icon policy. Service marks are 18px,
 and the emblem scales to its composite slot, as explicit requirements.
