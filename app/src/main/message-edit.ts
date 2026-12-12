@@ -23,7 +23,7 @@ export function lastOwnerTurnId(turns: readonly AgentTurn[], later = false): num
 export const earlierVersion = (turn: AgentTurn): boolean => (turn.version ?? 1) < (turn.versions ?? 1);
 
 export const ownerEditable = (turn: AgentTurn, last: boolean): boolean =>
-  last && ownerMessageTurn(turn) && turn.status !== "queued" && !earlierVersion(turn);
+  last && ownerMessageTurn(turn) && turn.status !== "queued" && !turn.steering && !earlierVersion(turn);
 
 export interface OwnerEditing {
   turnId: number;

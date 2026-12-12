@@ -340,6 +340,20 @@ async def test_a_dismissed_or_latest_question_stays_where_it_is(wired, client):
         await background.rpc.call("owner_questions.bring", {"id": question["id"]})
 
 
+async def test_work_left_waiting_on_a_question_whose_conversation_is_gone_ends_at_start(wired, client):
+    agent, background = wired
+    client.chats = [chat("I need your date.", ("ask_owner", {"question": "Which day?", "options": ["Monday"]}))]
+    await typed(agent, "Arrange a visit")
+    [turn] = await agent.turns()
+    [question] = turn["owner_questions"]
+    with agent.conn:
+        agent.conn.execute("DELETE FROM agent_turns WHERE id=?", (turn["id"],))
+    assert background.task(question["task_id"]).state == "waiting"
+    background.service.recover_owner_waits()
+    assert background.task(question["task_id"]) is None
+    assert background.service.waiting_members() == set()
+
+
 async def test_room_speech_cannot_open_an_owner_question(wired):
     agent, background = wired
     with agent.conn:

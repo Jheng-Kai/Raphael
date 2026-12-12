@@ -236,6 +236,7 @@ class MembersService:
         self.capabilities = MemberCapabilities(conn, local_dir / "member-skills", self.store)
         self.packages = SkillPackages(self.capabilities)
         self.greeting = None
+        self.stop_member = None
         self._delivered: set[tuple[int, int, str]] = set()
         self._conn = conn
         self._history = AgentHistory(conn, now_ms)
@@ -1512,6 +1513,8 @@ class MembersService:
         computers = self.computer_data.claim(member_id) if self.computer_data is not None else []
         self.deleting.add(member_id)
         try:
+            if self.stop_member is not None:
+                await self.stop_member(member_id)
             writing = self._homes_writing
             if writing is not None and writing[0] == member_id:
                 await asyncio.wait([writing[1]])

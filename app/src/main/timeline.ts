@@ -1046,7 +1046,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     ? "" : messageBlockHTML(turn, "reply", turn.text, turn.created_at_ms, query, state, true, regenerate, true, true, turn.id === look.signinTurnId, look.mentions);
   const name = turn.member_id ? look.memberName?.(turn.member_id) : raphaelName();
   const part = look.part, first = part?.from === undefined && part?.owner !== "answer", ends = part?.until === undefined;
-  const queued = turn.status === "queued" && !earlierVersion(turn);
+  const queued = (turn.status === "queued" || !!turn.steering) && !earlierVersion(turn);
   const cancellable = live || turn.status === "confirm" || turn.task?.state === "waiting";
   const takesBack = cancellable && !answeredTurn(turn);
   const secretCancel = asked && !queued && !earlierVersion(turn) && !!turn.session_id &&

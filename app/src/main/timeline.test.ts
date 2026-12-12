@@ -80,6 +80,16 @@ test("queued owner bubbles contain withdraw and send now, with no queued words o
   expect(document.querySelector('.queued-actions')).toBeNull();
 });
 
+test("a message handed to running work keeps withdraw and send now until its model reads it, then stands as said", () => {
+  setLocale("en");
+  const handed = turn(93, { route: "owner_input", status: "done", text: "", messages: [], model: null });
+  document.body.innerHTML = turnHTML({ ...handed, steering: true }, emptyTimelineState(), false, LOOK);
+  expect([...document.querySelectorAll<HTMLButtonElement>(".bubble + .queued-actions button")].map(button => button.dataset.act)).toEqual(["cancel-message", "send-now"]);
+  expect(document.querySelector('[data-owner-act="edit"],[data-owner-act="cancel"]')).toBeNull();
+  document.body.innerHTML = turnHTML(handed, emptyTimelineState(), false, LOOK);
+  expect(document.querySelector(".queued-actions")).toBeNull();
+});
+
 test("a pending permission card replaces duplicate running and waiting task controls", () => {
   for (const state of ["running","waiting"] as const) {
     const item=turn(71,{status:state === "running" ? "running" : "done",task:{id:71,state,waiting_owner:1} as AgentTask,

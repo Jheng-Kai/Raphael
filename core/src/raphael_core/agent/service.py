@@ -711,6 +711,7 @@ class AgentService:
         self._team = team
         if team is not None and hasattr(team, "greeting"):
             team.greeting = self.start_greeting
+            team.stop_member = self.stop_member
         self._conversations: dict[int, Conversation] = {}
         self._computer = computer
         self._memory = memory
@@ -777,7 +778,7 @@ class AgentService:
         self._catalog = AppCatalog(actions, clock=clock)
         self._targets = OpenTargets(conn, now_ms)
         self._warming: set[asyncio.Task[None]] = set()
-        self._greeting_tasks: set[asyncio.Task] = set()
+        self._greeting_tasks: dict[asyncio.Task, int] = {}
         from .reaction_asks import ReactionAsks
         self._reaction_runs: dict[tuple, tuple[asyncio.Task, _Ask, str]] = {}
         self._reaction_asks = ReactionAsks(conn, self._ask_about_reaction, self._withdraw_reaction)
@@ -951,9 +952,9 @@ class AgentService:
                    conversation_id=conversation_id, started_at_ms=self._now_ms())
         self._record(ask, "greeting", "", "", "running", None, Ledger(self._spend))
         task = asyncio.create_task(self._run_ask(ask))
-        self._greeting_tasks.add(task)
+        self._greeting_tasks[task] = member_id
         def finished(done):
-            self._greeting_tasks.discard(done)
+            self._greeting_tasks.pop(done, None)
             if done.cancelled():
                 turn = self._history.get(ask.turn_id)
                 if turn is not None and turn.status == "running":
@@ -977,9 +978,9 @@ class AgentService:
                    source=TYPED, speaker=speaker, conversation_id=origin.conversation_id, started_at_ms=self._now_ms(), setup=question)
         self._last_language = ask.language
         task = loop.create_task(self._run_ask(ask))
-        self._greeting_tasks.add(task)
+        self._greeting_tasks[task] = member_id
         def finished(done):
-            self._greeting_tasks.discard(done)
+            self._greeting_tasks.pop(done, None)
             if not done.cancelled() and done.exception() is not None:
                 logger.warning("A new member's set-up turn failed: %s", type(done.exception()).__name__)
         task.add_done_callback(finished)
@@ -6345,11 +6346,11 @@ class AgentService:
         if not ask.turn_id:
             return False
         task = asyncio.get_running_loop().create_task(self._run_ask(ask))
-        self._greeting_tasks.add(task)
+        self._greeting_tasks[task] = ask.speaker.id
         self._reaction_runs[ref] = (task, ask, emoji)
 
         def finished(done):
-            self._greeting_tasks.discard(done)
+            self._greeting_tasks.pop(done, None)
             mine = self._reaction_runs.get(ref, (None,))[0] is done
             if mine:
                 del self._reaction_runs[ref]
@@ -6716,6 +6717,7 @@ class AgentService:
                     "id": turn.id,
                     "created_at_ms": turn.created_at_ms,
                     **({"admitted": True} if turn.admitted else {}),
+                    **({"steering": True} if turn.steering else {}),
                     **self._exchange_order(turn, works=works, messages=messages.get(turn.id, [])),
                     "session_id": turn.session_id,
                     "source": turn.source,
@@ -6799,26 +6801,32 @@ class AgentService:
             })
         return sorted(views, key=lambda view: (view["work_turn_id"] or 0, view["task_id"] or 0))
 
-    async def _history_clear(self, params: dict) -> dict:
+    async def stop_member(self, member_id: int) -> None:
         from ..management import ORIGIN_TURN
         origin = self._history.get(ORIGIN_TURN.get()) if ORIGIN_TURN.get() else None
+        await self._discard_inbox(member_id=member_id)
+        sessions = {row[0] for row in self._conn.execute("SELECT DISTINCT session_id FROM agent_turns WHERE member_id = ?", (member_id,))}
+        sessions |= {session for session, owner in self._inflight_members.items() if owner == member_id}
+        if origin is not None:
+            sessions.discard(origin.session_id)
+        tasks = [self._inflight[session] for session in sessions if session in self._inflight]
+        for session in sessions:
+            self.stop_session(session)
+            if self._computer is not None:
+                self._computer.stop_session(session)
+        side = [task for task, owner in self._greeting_tasks.items() if owner == member_id and task is not asyncio.current_task()]
+        for task in side:
+            task.cancel()
+        await asyncio.gather(*tasks, *side, return_exceptions=True)
+        loops = [loop for loop in self._cli_loops if loop.member_id == member_id
+                 and (origin is None or loop.conversation_id != origin.conversation_id)]
+        await asyncio.gather(*(loop.aclose() for loop in loops))
+        self._cli_loops.difference_update(loops)
+
+    async def _history_clear(self, params: dict) -> dict:
         if "member_id" in params:
             member_id = self._member_param(params)
-            await self._discard_inbox(member_id=member_id)
-            sessions = {row[0] for row in self._conn.execute("SELECT DISTINCT session_id FROM agent_turns WHERE member_id = ?", (member_id,))}
-            sessions |= {session for session, owner in self._inflight_members.items() if owner == member_id}
-            if origin is not None:
-                sessions.discard(origin.session_id)
-            tasks = [self._inflight[session] for session in sessions if session in self._inflight]
-            for session in sessions:
-                self.stop_session(session)
-                if self._computer is not None:
-                    self._computer.stop_session(session)
-            await asyncio.gather(*tasks, return_exceptions=True)
-            loops = [loop for loop in self._cli_loops if loop.member_id == member_id
-                     and (origin is None or loop.conversation_id != origin.conversation_id)]
-            await asyncio.gather(*(loop.aclose() for loop in loops))
-            self._cli_loops.difference_update(loops)
+            await self.stop_member(member_id)
             self._cli_sessions.clear_member(member_id)
             self._background.forget_member(member_id)
             deleted = self._history.clear_member(member_id)
@@ -6843,7 +6851,7 @@ class AgentService:
     async def _clear_all_history(self) -> dict:
         self._history_generation += 1
         await self._discard_inbox()
-        writers = set(self._inflight.values()) | self._greeting_tasks
+        writers = {*self._inflight.values(), *self._greeting_tasks}
         for task in writers:
             task.cancel()
         await asyncio.gather(*writers, return_exceptions=True)
