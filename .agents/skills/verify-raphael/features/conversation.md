@@ -20,6 +20,9 @@ the timeline. The conversation page tests cover the position, replacement, histo
   stopped the turn. The Stop of a recording does not.
 - Send now returns at once while the running turn's tool waits on the owner: ending its CLI never leaves the tool server
   waiting on a reset connection (R-QUEUE-05).
+- 「立即送出」 takes its row away at the press (`state.sendingNow` in `pages/agent.ts`, part of each turn's render key) and
+  keeps it away until the message starts, also while a CLI's background run is still ending; a refusal or a failed
+  call gives the row back (R-QUEUE-05).
 - A CLI that cannot summarize itself shows the compacting progress line while Raphael folds the conversation, then the
   quiet line, and its new session starts from that summary (R-CONTEXT-08).
 - A CLI turn of many steps is measured by its last request, not by the turn's totals, so a session well under the
