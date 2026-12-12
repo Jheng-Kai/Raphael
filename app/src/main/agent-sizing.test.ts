@@ -131,6 +131,12 @@ test("the composer field sizes itself to its text, so a keystroke never lays out
   }
 });
 
+test("the field of a message being edited spans its whole bubble, so a press anywhere on the row types in it, and the bubble keeps the size of its words", () => {
+  const rule = /\n\.msg-editor-input \{([^}]*)\}/.exec(agent)?.[1] ?? "";
+  expect(rule).toContain("width: auto; min-width: 100%; max-width: 100%;");
+  expect(rule).toContain("field-sizing: content;");
+});
+
 test("a member's conversation wears its colour on selected words in the owner's bubble, send, stop and its computer", () => {
   const css = read("agent.css");
   expect(css).toContain(".mb-chat[data-member-bubble] .owner-message :is(.bubble, .bubble *)::selection { background: var(--on-bubble); color: var(--member-bubble); }");

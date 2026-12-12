@@ -416,6 +416,32 @@ test("a queued message shows its own actions and sends immediately by turn", asy
  expect(document.querySelector('.tn[data-id="11"] [data-act="send-now"]')).toBeNull();
 });
 
+test("send now takes the queued actions away at the press and keeps them away until the message starts, while the member's work is still stopping", async () => {
+ turns=[live({question:"Original request"}),live({id:12,session_id:"queued-b",status:"queued",question:"Second",text:"",messages:[]})];
+ let answer!:(value:{sent:boolean;stopped?:boolean})=>void;
+ api.agentSendNow.mockImplementation(()=>new Promise(resolve=>{answer=resolve;}));
+ mount();await flush();
+ const actions=()=>document.querySelector('.tn[data-id="12"] .queued-actions');
+ $('.tn[data-id="12"] [data-act="send-now"]').click();await flush();
+ expect(actions()).toBeNull();
+ answer({sent:true,stopped:true});await flush();
+ expect(turns.find(turn=>turn.id===12)?.status).toBe("queued");
+ expect(actions()).toBeNull();
+ turns=turns.map(turn=>turn.id===12?{...turn,status:"running"}:turn.id===11?{...turn,status:"superseded"}:turn);
+ await refresh({type:"AgentTurn",turn_id:12,member_id:0});
+ expect(actions()).toBeNull();
+ expect(api.agentSendNow).toHaveBeenCalledTimes(1);
+});
+
+test.each([["refused", () => api.agentSendNow.mockResolvedValue({sent:false})], ["failed", () => api.agentSendNow.mockRejectedValue(new Error("busy"))]] as const)("send now that is %s gives the queued actions back", async (_, answer) => {
+ turns=[live({question:"Original request"}),live({id:12,session_id:"queued-b",status:"queued",question:"Second",text:"",messages:[]})];
+ answer();
+ mount();await flush();
+ $('.tn[data-id="12"] [data-act="send-now"]').click();await flush();
+ expect(api.agentSendNow).toHaveBeenCalledTimes(1);
+ expect([...document.querySelectorAll<HTMLElement>('.tn[data-id="12"] .queued-actions [data-act]')].map(button=>button.dataset.act)).toEqual(["cancel-message","send-now"]);
+});
+
 test("send now on a message the running work has not read yet takes it back and sends it on its own", async () => {
  turns=[live({question:"Original request"}),{...live({id:12,session_id:"handed-b",question:"Second",text:"",messages:[]}),route:"owner_input",status:"done",steering:true}];
  api.agentSendNow.mockResolvedValue({sent:true,stopped:true});
