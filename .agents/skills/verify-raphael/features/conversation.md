@@ -1405,7 +1405,10 @@ the last is not drawn again. A group room's row is unchanged.
 the answer before stays as its version (‹ ›), and its pictures go as their stored copies, drawn at
 once. A picture the owner sends is drawn from its own bytes until its stored copy takes its place,
 never an empty square with its name between them (R-ATTACH-06).
-The jump-to-latest button sits centred just above the composer (R-UI-105). There are no voice
+The jump-to-latest button sits centred just above the composer (R-UI-105) and hides once the end is
+in view, read from the newest observer report (R-UI-50). A turn that ends while the owner reads further
+up sends `conversation-news` to the thread, and the button then wears the member's colour until the end
+is back in view (`data-news`). There are no voice
 calls (R-UI-106): the voice button records voice messages only.
 
 Reactions (R-UI-108): the reaction row of the menu, and the pill a message's react

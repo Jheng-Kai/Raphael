@@ -1350,6 +1350,7 @@ export function createAgent(app: AppContext, places?: {
     }
     if (routinesChanged) members.refreshRoutines(memberId());
     const fromBottom = earlier ? scroller.scrollHeight - scroller.scrollTop : 0;
+    const working = new Set(turns.filter(turn => turn.status === "running" || turn.status === "queued" || isLive(turn.task)).map(turn => turn.id));
     if (earlier) {
       loadingEarlier = false;
       turns = mergeTurns(turns, got);
@@ -1365,6 +1366,7 @@ export function createAgent(app: AppContext, places?: {
       turns = next.turns;
     }
     if (!earlier) adoptSentPictures(got);
+    if (!earlier && turns.some(turn => working.has(turn.id) && turn.status !== "running" && turn.status !== "queued" && !isLive(turn.task))) scroller.dispatchEvent(new CustomEvent("conversation-news"));
     for (const turn of turns) if (turn.task && !isLive(turn.task)) state.stopping.delete(turn.task.id);
     forgetReruns(state, turns);
     settlePending();

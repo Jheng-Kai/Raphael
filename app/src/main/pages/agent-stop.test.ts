@@ -378,6 +378,19 @@ test("a message the core has just taken in keeps its look when its turn starts: 
  expect($(".composer").dataset.taskState).not.toBe("idle");
 });
 
+test("a turn that ends tells the thread there is news, and a turn still working says nothing", async () => {
+ turns=[live({id:12,session_id:"fresh-12",status:"running",question:"Hello there",messages:[]})];
+ mount();await flush();
+ const news=vi.fn();
+ $(".ra-scroll").addEventListener("conversation-news",news);
+ turns=[live({id:12,session_id:"fresh-12",status:"running",question:"Hello there",text:"Working on it",messages:[]})];
+ await refresh({type:"AgentTurn",turn_id:12,member_id:0});
+ expect(news).not.toHaveBeenCalled();
+ turns=[{...live({id:12,session_id:"fresh-12",question:"Hello there",messages:[]}),status:"done",text:"Done."}];
+ await refresh({type:"AgentTurn",turn_id:12,member_id:0});
+ expect(news).toHaveBeenCalledTimes(1);
+});
+
 test("a queued message shows its own actions and sends immediately by turn", async () => {
  turns=[live({question:"Original request"}),live({id:12,session_id:"queued-b",status:"queued",question:"Second",text:"",messages:[]})];
  api.agentSendNow.mockImplementation(async (session: string) => {

@@ -83,3 +83,14 @@ test("the microphone of a member's composer wears the member's colour while it w
   expect(agent).not.toMatch(/\.cmp-voice:not\(\.task-action\)[^{]*\{[^}]*color-mix/);
   expect(agent).not.toMatch(/\.mb-chat\[data-member-bubble\][^{,]*\.cmp-voice(?!:not\(\.task-action\))[^{,]*\{[^}]*--member-bubble/);
 });
+
+test("latest wears the member's colour and its arrow the words of that member's bubble once news came while the owner read further up", () => {
+  const agent = read("agent.css");
+  const marked = ".mb-chat[data-member-bubble] .btn.conversation-latest[data-news]";
+  const body = (selector: string): string => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, [^{]*\\{([^}]*)\\}`).exec(agent)?.[1] ?? "";
+  expect(body(marked)).toContain("background: var(--member-bubble)");
+  expect(body(marked)).toContain("color: var(--on-tint-light)");
+  expect(body('.mb-chat[data-member-bubble="dark"] .btn.conversation-latest[data-news]')).toContain("color: var(--on-tint-dark)");
+  expect(agent).toContain(`${marked}:is(:hover, :active):not(:disabled) {`);
+  expect(agent).not.toMatch(/conversation-latest\[data-news\][^{]*\{[^}]*color-mix/);
+});

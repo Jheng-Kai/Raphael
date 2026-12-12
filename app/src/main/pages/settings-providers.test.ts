@@ -137,6 +137,22 @@ test("mouse Back closes a plugin menu, then returns from a skill to its plugin, 
   });
 });
 
+test("a redraw of the connections pane while the owner types in its search keeps the caret where it was", async () => {
+  await mount("connections");
+  const field = page.el.querySelector<HTMLInputElement>("#conn-search")!;
+  field.focus();
+  field.value = "slack";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.setSelectionRange(3, 3);
+  send({ type: "ConnectionsChanged" } as MainEvent);
+  await flush();
+  const again = page.el.querySelector<HTMLInputElement>("#conn-search")!;
+  expect(again).not.toBe(field);
+  expect(document.activeElement).toBe(again);
+  expect(again.value).toBe("slack");
+  expect([again.selectionStart, again.selectionEnd]).toEqual([3, 3]);
+});
+
 test("mouse Back keeps an unsaved connector form and its visible Cancel can discard it", async () => {
   await mount("connections");
   click('[data-k="conn-add"]');
