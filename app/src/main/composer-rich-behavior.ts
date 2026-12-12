@@ -1,5 +1,5 @@
 import { type CommandProps, Extension, InputRule, textblockTypeInputRule } from "@tiptap/core";
-import { chainCommands, deleteSelection, joinBackward, joinForward, lift, liftEmptyBlock, newlineInCode, selectAll, selectNodeBackward, selectNodeForward, setBlockType, splitBlock } from "prosemirror-commands";
+import { chainCommands, deleteSelection, joinBackward, joinForward, joinTextblockBackward, joinTextblockForward, lift, liftEmptyBlock, newlineInCode, selectAll, selectNodeBackward, selectNodeForward, setBlockType, splitBlock } from "prosemirror-commands";
 import type { Node as PMNode } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem } from "prosemirror-schema-list";
 import { type Command, type EditorState, Selection, TextSelection } from "prosemirror-state";
@@ -123,6 +123,27 @@ const backspaceIntoBlock: Command = (state, dispatch) => {
   return true;
 };
 
+const joinText = (forward: boolean): Command => (state, dispatch, view) => {
+  const { $cursor } = state.selection as TextSelection;
+  if (!$cursor) return false;
+  for (let depth = $cursor.depth - 1; depth >= 0; depth--) {
+    const index = $cursor.index(depth), edge = forward ? index < $cursor.node(depth).childCount - 1 : index > 0;
+    if (edge) {
+      const beside = $cursor.node(depth).child(forward ? index + 1 : index - 1);
+      if (beside.type.name !== "details") break;
+      if (forward || beside.attrs.open || depth !== $cursor.depth - 1 || $cursor.parentOffset !== 0) return beside.attrs.open && !forward && joinTextblockBackward(state, dispatch, view);
+      if (dispatch) {
+        const title = $cursor.before() - beside.nodeSize + beside.firstChild!.nodeSize;
+        const tr = state.tr.delete($cursor.before(), $cursor.after()).insert(title, $cursor.parent.content);
+        dispatch(tr.setSelection(TextSelection.create(tr.doc, title)).scrollIntoView());
+      }
+      return true;
+    }
+    if ($cursor.node(depth).type.spec.isolating) return false;
+  }
+  return (forward ? joinTextblockForward : joinTextblockBackward)(state, dispatch, view);
+};
+
 export const makeToggle: Command = (state, dispatch) => {
   const { $from } = state.selection;
   if (!$from.parent.isTextblock || $from.parent.type.spec.code || ancestor(state, "details")) return false;
@@ -166,8 +187,8 @@ export function composerBehavior(options: BehaviorOptions): Extension {
     addKeyboardShortcuts() {
       const run = (command: Command) => () => command(this.editor.state, tr => this.editor.view.dispatch(tr), this.editor.view);
       const backspace = chainCommands(
-        () => this.editor.commands.undoInputRule(), openMath, backspaceBlock, backspaceIntoBlock, deleteSelection, joinBackward, selectNodeBackward);
-      const forwardDelete = chainCommands(deleteSelection, joinForward, selectNodeForward);
+        () => this.editor.commands.undoInputRule(), openMath, backspaceBlock, backspaceIntoBlock, deleteSelection, joinText(false), joinBackward, selectNodeBackward);
+      const forwardDelete = chainCommands(deleteSelection, joinText(true), joinForward, selectNodeForward);
       return {
         "Shift-Enter": run(shiftEnter), Tab: run(tab), "Shift-Tab": run(shiftTab),
         Backspace: run(backspace), "Mod-Backspace": run(backspace), Delete: run(forwardDelete), "Mod-Delete": run(forwardDelete), "Mod-a": run(selectAll),
