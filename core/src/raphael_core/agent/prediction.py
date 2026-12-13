@@ -7,8 +7,9 @@ from ..background.run import estimate_cost
 JOB = "next_message_prediction"
 TIMEOUT_S = 15
 INSTRUCTION = (
-    "Predict the owner's likely next message in their language and voice. Return only one line of at most "
-    "80 characters, or nothing if unclear. No greeting, thanks, question to the owner, or evaluation of the reply."
+    "Predict the owner's likely next message in their language and voice. Reply with your usual JSON object, "
+    "its \"text\" only that message, one line of at most 80 characters, or empty if unclear, and every other "
+    "field empty. No greeting, thanks, question to the owner, or evaluation of the reply."
 )
 
 
