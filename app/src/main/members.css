@@ -23,6 +23,9 @@
 .side-search-main b { color: var(--text); font-size: var(--fs-sm); font-weight: var(--weight-semibold); }
 .side-search-main span { color: var(--text-2); font-size: var(--fs-xs); }
 .side-search-main span:empty { display: none; }
+.side-search-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; color: var(--text-2); }
+.side-search-icon .i { width: 16px; height: 16px; }
+.side-search-keys { flex: none; margin-left: auto; color: var(--text-3); font-size: var(--fs-xs); white-space: nowrap; }
 .side-search:has(.side-search-input:focus) .side-search-rows > button:first-of-type { background: var(--hover); }
 .nav.side-search-new { flex: none; display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; margin: 0 var(--sp-2) var(--sp-2); padding: 0 var(--sp-2) 0 calc(var(--sp-2) + 5px); border-radius: var(--r-md); color: var(--text-2); font-size: var(--fs-sm); }
 .nav.side-search-new .i { width: 16px; height: 16px; }
