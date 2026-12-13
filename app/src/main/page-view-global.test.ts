@@ -66,16 +66,16 @@ test("the composer over a page is a small floating pill centred over it, never t
   expect(view).toMatch(/\.cmp-attach \{ order: -1; \}/);
 });
 
-test("words that wrap grow the pill over a page upward a line at a time, the + and the send button staying on its last line, and scroll only past the composer's own cap", () => {
+test("words that wrap grow the pill over a page upward a line at a time, the + and the send button staying on its last line, and scroll only past five lines", () => {
   const body = (selector: string): string => view.split(`${selector} {`)[1]?.split("}")[0] ?? "";
   const row = body(".ra-stage.is-page > .ra-dock .composer .cmp-row"), field = body(".ra-stage.is-page > .ra-dock .composer :is(.cmp-input, .cmp-mirror)");
   expect(row).toMatch(/min-height: var\(--pgv-pill-h\);/);
   expect(row).not.toMatch(/(^|[ ;])height:/);
   expect(row).toMatch(/align-items: end;/);
   expect(row).toMatch(/padding-block: calc\(\(var\(--pgv-pill-h\) - 2px - 32px\) \/ 2\);/);
-  expect(field).toMatch(/min-height: 32px;/);
-  expect(field).not.toMatch(/(^|[ ;])(height|max-height):/);
-  expect(strip(read("agent.css"))).toMatch(/\.cmp-input \{[^}]*max-height: min\(280px, 45vh\);[^}]*overflow-y: auto;/);
+  expect(field).toMatch(/min-height: 32px; max-height: calc\(5 \* 24px \+ 2 \* var\(--sp-1\)\); padding-block: var\(--sp-1\); line-height: 24px;/);
+  expect(field).not.toMatch(/(^|[ ;])height:/);
+  expect(strip(read("agent.css"))).toMatch(/\.cmp-input \{[^}]*overflow-y: auto;/);
 });
 
 const sections = (count: number): Report => ({
