@@ -228,6 +228,10 @@ enum InstallDecision {
     Install,
 }
 
+fn asks_to_install(action: &Prepare) -> bool {
+    matches!(action, Prepare::Install)
+}
+
 fn install_decision(waiting: bool, pressed: bool, ready: bool, idle: bool) -> InstallDecision {
     match (waiting, pressed, ready, idle) {
         (false, false, _, _) | (_, _, false, _) => InstallDecision::None,
@@ -361,11 +365,12 @@ async fn operate(app: &AppHandle, action: &str) -> View {
     } else {
         Prepare::Install
     };
+    let pressed = asks_to_install(&action);
     let Some(_operation) = state.begin(action).await else {
         return state.pending.lock().await.view.clone();
     };
     let result = async {
-        if prepare_update(&state, || build_updater(app)).await? {
+        if prepare_update(&state, || build_updater(app)).await? && pressed {
             consider_install(app, &state, true).await?;
         }
         Ok(())
@@ -1019,6 +1024,12 @@ mod tests {
         assert!(!newer_version("2.0.1", "2.0.2"));
         assert!(!newer_version("2.0.2-rc.10", "2.0.2"));
         assert!(!newer_version("2.0.2+later", "2.0.2"));
+    }
+
+    #[test]
+    fn only_a_press_installs_and_a_scheduled_check_only_downloads() {
+        assert!(asks_to_install(&Prepare::Install));
+        assert!(!asks_to_install(&Prepare::Check));
     }
 
     #[test]

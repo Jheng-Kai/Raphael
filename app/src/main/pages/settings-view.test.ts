@@ -259,7 +259,7 @@ test("the About card keeps hover on its own buttons (R-UI-187)", () => {
   }
 });
 
-test("About names the version once, at its top, with no update section, switch or release page: updates install themselves", () => {
+test("About names the version once, at its top, with no update section, switch or release page", () => {
   const html = tab("about");
   expect(html).toContain('<span class="val num">');
   expect(html).not.toMatch(/data-updates|data-k="auto-update"|data-act="update-|data-act="update-releases"/);
