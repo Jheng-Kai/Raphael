@@ -36,26 +36,26 @@ export function shortcut(event: KeyboardEvent, mac = IS_MAC): string | null {
   return null;
 }
 
-export interface Command { id: string; label: string; keys?: string; run(): void }
+export interface Command { id: string; label: string; face?: string; keys?: string; run(): void }
 
 export function openCommandPalette(anchor: HTMLElement, commands: Command[]): void {
   if (document.querySelector('[data-command-palette]')) { closeMenu(); return; }
   const previous = document.activeElement instanceof HTMLElement ? document.activeElement : anchor;
-  const panel = openPopover(previous, `<label class="lang-search" data-command-palette>${ico("search")}<input type="search" autocomplete="off" spellcheck="false" aria-label="${esc(t("shortcuts.palette"))}" placeholder="${esc(t("shortcuts.palette"))}"></label><div class="command-results"></div>`, {
-    className: "menu conversation-search", role: "dialog", label: t("shortcuts.palette"),
-    anchorRect: () => new DOMRect(Math.max(12, (innerWidth - 390) / 2), Math.min(96, innerHeight / 5), Math.min(390, innerWidth - 24), 0),
+  const panel = openPopover(previous, `<label class="side-search-field" data-command-palette>${ico("search")}<input type="search" class="side-search-input" autocomplete="off" spellcheck="false" aria-label="${esc(t("shortcuts.palette"))}" placeholder="${esc(t("shortcuts.palette"))}"></label><div class="side-search-rows"></div>`, {
+    className: "menu side-search", role: "dialog", label: t("shortcuts.palette"),
+    placement: "middle",
     onClose: () => previous.focus({ preventScroll: true }),
     onKey: event => {
       if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return false;
-      panel.querySelector<HTMLButtonElement>(".command-results button")?.click(); return true;
+      panel.querySelector<HTMLButtonElement>(".side-search-rows button")?.click(); return true;
     },
   });
   const input = panel.querySelector<HTMLInputElement>("input")!;
-  const results = panel.querySelector<HTMLElement>(".command-results")!;
+  const results = panel.querySelector<HTMLElement>(".side-search-rows")!;
   const draw = (): void => {
     const query = input.value.trim().toLocaleLowerCase();
     const found = commands.filter(command => `${command.label} ${command.keys ?? ""}`.toLocaleLowerCase().includes(query) || findsName([command.label], query));
-    results.innerHTML = found.map(command => `<button type="button" class="menu-action" data-command="${esc(command.id)}"><span class="mt">${esc(command.label)}</span>${command.keys ? `<span class="note">${esc(command.keys)}</span>` : ""}</button>`).join("") || `<p class="lang-none">${esc(t("shortcuts.empty"))}</p>`;
+    results.innerHTML = found.map(command => `<button type="button" class="nav side-search-row" data-command="${esc(command.id)}">${command.face ?? ""}<span class="side-search-main"><b>${esc(command.label)}</b></span>${command.keys ? `<span class="side-search-keys">${esc(command.keys)}</span>` : ""}</button>`).join("") || `<p class="mb-none">${esc(t("shortcuts.empty"))}</p>`;
   };
   input.addEventListener("input", draw);
   results.addEventListener("click", event => {

@@ -11,8 +11,8 @@ See [Conversation](conversation.md#calm-conversations) for R-UI-101/R-CLI-07 and
 
 ## Sub-features
 
-- R-NAV-01: Ctrl+K opens a searchable command/member palette using the shared
-  popover. Ctrl+Shift+F searches all conversations; Ctrl+F opens the existing
+- R-NAV-01: Ctrl+K opens a searchable command/member palette in the member
+  search's card. Ctrl+Shift+F searches all conversations; Ctrl+F opens the existing
   finder for the current chief/member/room conversation; Ctrl+B toggles the
   responsive sidebar. Ctrl+1..9 selects the displayed member order. Alt+Up/Down
   selects the previous/next conversation of the current member, without wrapping.
@@ -45,9 +45,9 @@ Press Ctrl+K, type a command/member name or shortcut and press Enter, or use the
 shared arrow-key menu controls. Escape restores the originating control. Open
 the composer's folder menu to manage projects. A paused routine's reason appears in the
 member's existing details list; review it and enable through the existing editor.
-The keyboard palette opens near the top center because it has no clicked
-trigger. Cross-conversation search stays anchored to the sidebar picker. Both
-use the same shared popover surface and search field.
+The keyboard palette and the member search are one card in the middle of the
+dimmed window, with the same field and rows: a person has its face, a command
+the icon of its button and its keys at the right.
 
 ## Driving it with look
 

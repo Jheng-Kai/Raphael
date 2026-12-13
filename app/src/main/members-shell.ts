@@ -35,7 +35,7 @@ import { followSlimeRoster, setSlimeState } from "./slime";
 import { lightClass, lightName, lightOf, strongest } from "./sidebar-light";
 import type { AppContext, MainEvent, Member, MemberGroup, MemberPatch, MembersList, NewMember } from "./types";
 import type { ContextRequest } from "./usage-analytics-types";
-import { type Choice, closeMenu, esc, ico, leave, openMenu, patchHTML, toaster } from "./ui";
+import { type Choice, type IconName, closeMenu, esc, ico, leave, openMenu, patchHTML, toaster } from "./ui";
 import { shortcutText } from "./keys";
 
 export const DETAILS_COLUMN_MIN_PX = 1440;
@@ -480,6 +480,7 @@ export function createMembers(host: MembersHost): MembersShell {
     });
   }
 
+  const commandIcon = (name: IconName): string => `<span class="side-search-icon">${ico(name)}</span>`;
   const command = (id: string): void => {
     if (id === "search") column.openSearch(picker);
     else if (id === "sidebar") window.dispatchEvent(new Event("raphael:toggle-sidebar"));
@@ -494,16 +495,16 @@ export function createMembers(host: MembersHost): MembersShell {
     event.preventDefault();
     if (id !== "palette") { command(id); return; }
     const commands: Command[] = [
-      { id: "search", label: t("chat.searchAll"), keys: shortcutText(["Primary", "Shift", "F"]), run: () => command("search") },
-      { id: "sidebar", label: t("shortcuts.sidebar"), keys: shortcutText(["Primary", "B"]), run: () => command("sidebar") },
-      { id: "settings", label: t("nav.settings"), run: () => host.app.go("settings", "general") },
-      ...orderedMembers(list).map((member, index) => ({ id: "person:" + member.id, label: member.name, keys: index < 9 ? shortcutText(["Primary", String(index + 1)]) : undefined, run: () => select(member.id) })),
+      { id: "search", label: t("chat.searchAll"), face: commandIcon("search"), keys: shortcutText(["Primary", "Shift", "F"]), run: () => command("search") },
+      { id: "sidebar", label: t("shortcuts.sidebar"), face: commandIcon("sidebar"), keys: shortcutText(["Primary", "B"]), run: () => command("sidebar") },
+      { id: "settings", label: t("nav.settings"), face: commandIcon("gear"), run: () => host.app.go("settings", "general") },
+      ...orderedMembers(list).map((member, index) => ({ id: "person:" + member.id, label: member.name, face: faceHTML(member, 28), keys: index < 9 ? shortcutText(["Primary", String(index + 1)]) : undefined, run: () => select(member.id) })),
     ];
     if (host.visible()) commands.unshift(
-      { id: "find", label: t("agent.search"), keys: shortcutText(["Primary", "F"]), run: () => command("find") },
-      { id: "previous", label: t("shortcuts.previous"), keys: shortcutText(["Alt", "↑"]), run: () => command("previous") },
-      { id: "next", label: t("shortcuts.next"), keys: shortcutText(["Alt", "↓"]), run: () => command("next") },
-      { id: "new", label: t("members.newMember"), keys: shortcutText(["Primary", "N"]), run: () => command("new") },
+      { id: "find", label: t("agent.search"), face: commandIcon("search"), keys: shortcutText(["Primary", "F"]), run: () => command("find") },
+      { id: "previous", label: t("shortcuts.previous"), face: commandIcon("arrowUp"), keys: shortcutText(["Alt", "↑"]), run: () => command("previous") },
+      { id: "next", label: t("shortcuts.next"), face: commandIcon("arrowDown"), keys: shortcutText(["Alt", "↓"]), run: () => command("next") },
+      { id: "new", label: t("members.newMember"), face: commandIcon("plus"), keys: shortcutText(["Primary", "N"]), run: () => command("new") },
     );
     openCommandPalette(picker, commands);
   });
