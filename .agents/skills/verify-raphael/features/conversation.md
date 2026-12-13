@@ -251,7 +251,7 @@ react, thread and reply beside it, the words keeping their own row. Vitest: `pag
 
 ## Copying keeps the shape (R-CLIP-01), and takes only what it stands beside (R-CLIP-02)
 
-A reply's 複製 (the whole reply or one bubble), a member's message in a room (`copy-message`) and in its side thread, and a table's copy
+A reply's `chat.copy` ("Copy") (the whole reply or one bubble), a member's message in a room (`copy-message`) and in its side thread, and a table's copy
 button put the plain words and the same content as formatted HTML on the clipboard (`copyRich` in `ui.ts`, one `ClipboardItem` with
 `text/plain` and `text/html`). The HTML is the reply's own rendering cleaned for pasting (`messageClipboardHTML` in `message-content.ts`):
 card headers, buttons and diagram views removed, wrappers unwrapped, every attribute but `href`, `colspan`, `rowspan` and `start` dropped,
