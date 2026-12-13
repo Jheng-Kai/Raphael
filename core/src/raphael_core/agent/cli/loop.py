@@ -420,7 +420,9 @@ class CliLoop:
         lines = reply.messages or [reply.text]
         if confirmed:
             self._confirmed_final.extend(pending_replies(self._confirmed_final, lines))
-        lines = pending_replies(self._published if final else previous, lines)
+        lines = pending_replies(previous, lines)
+        if final or confirmed:
+            lines = pending_replies(self._published, lines)
         if self._again and not final:
             shown = {line.strip() for line in self._published}
             lines = [line for line in lines if line.strip() not in shown]

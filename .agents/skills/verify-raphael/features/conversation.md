@@ -3,7 +3,9 @@
 ## A next step after a reply (R-NEXT-01 to R-NEXT-03)
 
 When the latest owner turn in a private app conversation finishes with a saved `next_step`,
-a card beneath the reply shows the member's question and one or two buttons. The recommendation
+a card beneath the reply shows the member's question and one or two buttons. The member calls it before
+answering: the whole answer written after the call is the reply above the card, and an answer also written
+before the call shows once. The recommendation
 comes first in the markup in the primary style and stands rightmost, the other to its left, at the card's right
 as every card's buttons do (`card.css` keeps the shared reversed row; a rule test in `ui-rules.test.ts` refuses a sheet that turns it back). Clicking either button sends its words as the owner through
 the normal send path and removes the card. Reloading reads the saved card on a still-current turn.

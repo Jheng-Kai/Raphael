@@ -48,6 +48,28 @@ async def test_an_answer_said_with_the_next_step_call_is_the_whole_reply_never_a
     assert next_steps(turn) == [{"type": "next_step", **FIRST}]
 
 
+@pytest.mark.parametrize("said_before", [False, True])
+async def test_the_card_comes_before_the_answer_and_the_whole_answer_after_it_is_shown_once(setup, client, said_before):
+    rig, _ = setup
+    answer = ("My advice is to fix main first, then pick each fix into the release. "
+              + "Every fix lands in main before the release. " * 3).strip()
+    offered = {}
+
+    def card(**kwargs):
+        offered.update(next(item["function"] for item in kwargs["tools"] if item["function"]["name"] == "next_step"))
+        return chat(answer if said_before else "", ("next_step", FIRST))
+
+    client.chats = [card, live_said(answer)]
+    await typed(rig, "How should a release be fixed?", 0, language="en")
+    [turn] = await rig.turns()
+    assert "call it before you answer" in offered["description"].lower()
+    [receipt] = [item for item in read(rig.conn, turn["id"]) if item["tool"] == "next_step"]
+    assert "write your whole answer now" in receipt["redacted_result"].lower()
+    replies = [message["text"] for message in turn["messages"] if message["kind"] == "reply"]
+    assert sum(text.count(answer) for text in replies) == 1
+    assert next_steps(turn) == [{"type": "next_step", **FIRST}]
+
+
 @pytest.mark.parametrize("arguments", [
     {}, {**FIRST, "extra": True}, {**FIRST, "question": 2},
     {**FIRST, "question": " "}, {**FIRST, "question": "x" * 101},
