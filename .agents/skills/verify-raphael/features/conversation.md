@@ -4033,6 +4033,31 @@ come from the member (R-COMP-HANDOFF-01, R-CARD-15).
 npm run look -- message-text-colour chat card-computer-handback chat-handback desktop-host-handback desktop-host-skip-idle card-sheet --theme both --width 1120,720,1920x1080
 ```
 
+## Fast mode (R-FAST-01 to R-FAST-03)
+
+A member's model card (`composer-brain.ts`) has a bolt at its top right when the chosen model can run fast: Claude Code's
+model list says `supportsFastMode`, or Codex's lists the `priority` service tier (`fast` on the model's row, `cli/models.py`).
+Pressing it adds the member to the `fast_members` setting (Raphael is member 0) and pressing again takes it out; the setting
+is the owner's alone, and the bolt shows only once the settings are read. The card then says in one line how that source
+bills it, and the composer's model button carries a bolt.
+
+A turn asks `CliBrains.fast_for(member, model)` when it starts its CLI, so a press during a running turn takes effect from
+the next turn. Claude Code gets `"fastMode": true` in `--settings`; Codex gets `serviceTier` on every thread start and
+resume, a compaction's included, `priority` or `default`, because a resumed thread keeps the tier it last ran at. The CLI's
+answer is the truth: Claude Code's `system`/`init` packet and again its `result` packet (`fast_mode_state`, and
+`fast_mode_disabled_reason` such as `extra_usage_disabled` when usage credits are off), and the `serviceTier` Codex answers
+with. `CliBrains.fast_reported` keeps the reason on the CLI's row as `fast_off` and sends `brains.changed`; signing the CLI
+in again forgets it. While `fast_off` is set the card's bolt is dim and its line says what to turn on.
+
+The page asks the card whether the open member runs fast (`fastRuns()`, the switch on and no `fast_off`) and passes it to
+the timeline as `look.fast`. The live line of a running turn (`livePresenceHTML`) then carries the flowing light
+(`.live-action.shimmer`, mounted by `mountShimmers`) at a quicker pace than other flowing words; without fast mode the live
+line is plain.
+
+To check by hand: choose a Claude Code or Codex model, press the bolt, send a message. With Codex on a ChatGPT plan the live
+line's words flow with light and the turn uses the plan's allowance faster. With Claude Code on an account without usage
+credits the bolt turns dim after the first turn starts, the live line goes plain, and the card says to turn usage credits on.
+
 ## The composer's row gives way (R-UI-160)
 
 Under the field stand `+`, the permission (a shield and its word), the model (its name, its depth and a chevron) and, at the

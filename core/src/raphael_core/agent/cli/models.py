@@ -17,6 +17,7 @@ CLAUDE_MODELS = (
     ("haiku", "Claude Haiku", "Fast everyday tasks", CLAUDE_EFFORTS),
 )
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+FAST_TIER = "priority"
 RUNNABLE = re.compile(r"[\w./-]{1,200}")
 ID_VERSION = (re.compile(r"claude-(?P<family>[a-z]+)-(?P<major>\d{1,2})(?:-(?P<minor>\d{1,2}))?(?:-\d{8})?"),
               re.compile(r"claude-(?P<major>\d{1,2})(?:-(?P<minor>\d{1,2}))?-(?P<family>[a-z]+)(?:-\d{8})?"))
@@ -116,7 +117,7 @@ def claude_rows(rows, config, registry=()):
         levels = [level for level in row.get("supportedEffortLevels") or [] if level in EFFORTS]
         models.append({"id": f"cli:claude:{identifier}", "name": claude_name(display, row.get("description"), identifier),
                        "description": claude_description(display, row.get("description")), "reasoning_efforts": levels,
-                       "default_effort": "high" if "high" in levels else None,
+                       "default_effort": "high" if "high" in levels else None, "fast": row.get("supportsFastMode") is True,
                        "aliases": list(dict.fromkeys(item for item in named if item and item != identifier)), "is_default": False})
     models += claude_older(registry, {model["id"].rpartition(":")[2] for model in models}, families)
     key = chosen or fallback
@@ -301,5 +302,6 @@ async def codex_models(command, environ, config_path):
         aliases = [alias] if isinstance(alias, str) and alias != identifier and re.fullmatch(r"[\w./-]{1,200}", alias) else []
         models.append({"id": f"cli:codex:{identifier}", "aliases": aliases, "name": row.get("displayName") or identifier,
                        "description": row.get("description") or "", "is_default": default,
+                       "fast": any(isinstance(tier, dict) and tier.get("id") == FAST_TIER for tier in row.get("serviceTiers") or []),
                        "reasoning_efforts": levels, "default_effort": effort if effort in levels else None})
     return models

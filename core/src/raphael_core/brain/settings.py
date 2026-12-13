@@ -69,6 +69,7 @@ DEFAULTS: dict[str, Any] = {
     "delegate_parallel": 4,
     "model_favorites": {"cleanup": [], "answer": [], "stt": []},
     "disconnected_clis": [],
+    "fast_members": [],
     "web_search_service": "auto",
     "web_read_service": "builtin",
     "vision_model": "",
@@ -207,6 +208,16 @@ def _disconnected_clis(value: list) -> list[str]:
     return list(dict.fromkeys(value))
 
 
+def _fast_members(value: list) -> list[int]:
+    if any(type(member) is not int or member < 0 for member in value):
+        raise ValueError("Setting 'fast_members' must be a list of member ids")
+    return list(dict.fromkeys(value))
+
+
+def _read_fast_members(saved: Any) -> list[int]:
+    return list(dict.fromkeys(member for member in saved if type(member) is int and member >= 0)) if type(saved) is list else []
+
+
 def _read_disconnected_clis(saved: Any) -> list[str]:
     if type(saved) is not list:
         return []
@@ -283,6 +294,8 @@ def checked(key: str, value: Any) -> tuple[str, Any]:
         value = _favorites(value)
     if key == "disconnected_clis":
         value = _disconnected_clis(value)
+    if key == "fast_members":
+        value = _fast_members(value)
     if key == "searxng_url":
         value = _url(key, value)
     if key in OPTIONAL_MODEL_SETTINGS:
@@ -354,6 +367,8 @@ class SettingsStore:
             return _read_favorites(saved)
         if key == "disconnected_clis":
             return _read_disconnected_clis(saved)
+        if key == "fast_members":
+            return _read_fast_members(saved)
         if key == "project_folders" and isinstance(saved, list):
             from ..folders import PROJECT_LIMIT, project_paths
             return list(project_paths(saved, ignore_invalid=True).values())[:PROJECT_LIMIT]
@@ -415,6 +430,7 @@ class SettingsStore:
                 values[row["key"]] = json.loads(row["value"])
         values["model_favorites"] = _read_favorites(values["model_favorites"])
         values["disconnected_clis"] = _read_disconnected_clis(values["disconnected_clis"])
+        values["fast_members"] = _read_fast_members(values["fast_members"])
         values["project_folders"] = self.get("project_folders")
         values["member_work_folder"] = self.get("member_work_folder")
         values["languages"] = self._languages()

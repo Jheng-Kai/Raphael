@@ -526,6 +526,7 @@ export interface TurnLook {
   face: (loop: boolean) => string;
   liveFace?: () => string;
   activityLabel?: string;
+  fast?: boolean;
   query?: string;
   skills?: ReadonlyMap<string, number>;
   memberName?: (id: number) => string;
@@ -648,7 +649,7 @@ export function livePresenceHTML(look: TurnLook, progress?: string, showAction =
   const current = face.replace(/\sdata-(?:tooltip|presence-member)="[^"]*"/g, "");
   if (!showAction) return `<div class="live-presence" role="status">${face}</div>`;
   const text = progress?.trim() || look.activityLabel?.trim() || t("work.thinking");
-  return `<div class="live-presence" role="status" data-tooltip="${esc(text)}">${current}<span class="live-action">${esc(text)}</span></div>`;
+  return `<div class="live-presence" role="status" data-tooltip="${esc(text)}">${current}<span class="live-action${look.fast ? " shimmer" : ""}">${esc(text)}</span></div>`;
 }
 
 export function safeHttpUrl(raw: unknown): string | null {

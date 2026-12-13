@@ -245,6 +245,7 @@ class CliBrains:
         self._sign_in_watch = {}
         self._checking = {}
         self._lost = {}
+        self._fast_off = {}
         self._lost_watch = None
         self.on_back = []
         self._previous = None
@@ -279,6 +280,7 @@ class CliBrains:
                 self._versions.pop(identifier, None)
                 self._store_seen.pop(identifier, None)
                 self._status_seen.pop(identifier, None)
+                self._fast_off.pop(identifier, None)
                 self._discovery_generation[identifier] = self._discovery_generation.get(identifier, 0) + 1
 
     def _find_command(self, name):
@@ -407,6 +409,23 @@ class CliBrains:
             if lost is not None and stamp != lost[2]:
                 self._came_back(name)
 
+    def fast_for(self, member_id, reference):
+        found = brain_ref(reference)
+        if not found or self.settings is None or member_id not in self.settings.get("fast_members"):
+            return False
+        models, base = self._known_models(found[0]), reference.partition("?effort=")[0]
+        row = find_model(models, base) or (base == f"cli:{found[0]}" and next((m for m in models if m.get("is_default")), None))
+        return bool(row and row.get("fast"))
+
+    def fast_reported(self, name, off):
+        if self._fast_off.get(name) == off:
+            return
+        if off is None:
+            del self._fast_off[name]
+        else:
+            self._fast_off[name] = off
+        self._changed()
+
     def disconnected(self, name):
         if self.settings is not None:
             return name in self.settings.get("disconnected_clis")
@@ -507,7 +526,7 @@ class CliBrains:
                 "logged_in": logged_in, "disconnected": disconnected, "available": available,
                 "login_command": brain(name).login_command, "models": models,
                 "signing_in": self._signing_in(name), "login_result": self._signed.get(name),
-                "sign_in_lost": self.sign_in_cause(name)}
+                "sign_in_lost": self.sign_in_cause(name), "fast_off": self._fast_off.get(name)}
         if command:
             cached = self._versions.get(name)
             if cached and self._clock() < cached[0] and cached[1] == tuple(command):

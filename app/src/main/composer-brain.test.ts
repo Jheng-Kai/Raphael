@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   quick_effort: "low",
   clis: [] as object[],
   favorites: [] as string[],
+  fast_members: [] as number[],
   extra: [] as object[],
   empty: false,
   providers: undefined as object[] | undefined,
@@ -16,7 +17,7 @@ const state = vi.hoisted(() => ({
   }),
 }));
 const api = vi.hoisted(() => ({
-  core: vi.fn(async (method: string) => method === "providers.list" ? (state.providers ? { providers: state.providers } : undefined) : method === "chatgpt.status" ? undefined : method === "settings.get" ? { settings: { agent_model: state.agent_model, quick_model: state.quick_model, quick_effort: state.quick_effort, model_favorites: { answer: state.favorites } } } : method === "brains.cli" ? { clis: state.clis } : {
+  core: vi.fn(async (method: string) => method === "providers.list" ? (state.providers ? { providers: state.providers } : undefined) : method === "chatgpt.status" ? undefined : method === "settings.get" ? { settings: { agent_model: state.agent_model, quick_model: state.quick_model, quick_effort: state.quick_effort, model_favorites: { answer: state.favorites }, fast_members: state.fast_members } } : method === "brains.cli" ? { clis: state.clis } : {
     llm: state.empty ? [] : [
       state.model("global", "Global", { reasoning_efforts: ["low", "high"], default_effort: "low" }),
       state.model("mine", "Mine"),
@@ -24,9 +25,9 @@ const api = vi.hoisted(() => ({
       ...state.extra,
     ], stt: [], replaced: [],
   }),
-  settingsSet: vi.fn(async (key: string, value: string) => {
+  settingsSet: vi.fn(async (key: string, value: string | number[]) => {
     Object.assign(state, { [key]: value });
-    return { settings: { agent_model: state.agent_model, quick_model: state.quick_model, quick_effort: state.quick_effort } };
+    return { settings: { agent_model: state.agent_model, quick_model: state.quick_model, quick_effort: state.quick_effort, fast_members: state.fast_members } };
   }),
   membersUpdate: vi.fn(async () => ({})),
 }));
@@ -71,7 +72,7 @@ async function opened(member?: Member, host?: ComposerBrainHost) {
 
 beforeEach(() => {
   closeMenu(); document.body.innerHTML = ""; vi.clearAllMocks();
-  state.agent_model = "@p:global"; state.quick_model = ""; state.quick_effort = "low"; state.clis = []; state.favorites = []; state.extra = []; state.empty = false; state.providers = undefined;
+  state.agent_model = "@p:global"; state.quick_model = ""; state.quick_effort = "low"; state.clis = []; state.favorites = []; state.fast_members = []; state.extra = []; state.empty = false; state.providers = undefined;
 });
 
 test.each([
@@ -565,4 +566,108 @@ test("the menu survives another window taking the focus for a moment, and closes
     expect(q(".cb-menu")).toBeNull();
     focused.mockRestore();
   } finally { vi.useRealTimers(); }
+});
+
+const FAST_CODEX = { id: "cli:codex:gpt-6.3", name: "GPT-6.3", reasoning_efforts: ["low", "high"], default_effort: "low", fast: true };
+const FAST_CLAUDE = { id: "cli:claude:claude-opus-5-5", name: "Claude Opus 5.5", is_default: true, reasoning_efforts: ["low", "high"], default_effort: "high", fast: true };
+const CLAUDE = (over: object = {}) => ({ id: "claude", name: "Claude Code", installed: true, logged_in: true, disconnected: false, available: true, login_command: [], models: [FAST_CLAUDE], ...over });
+
+test("only a model whose CLI says it runs fast has the fast switch, at the card's top right and off", async () => {
+  state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
+  state.agent_model = "cli:codex:gpt-6.1";
+  await opened();
+  expect(q(".cb-fast")).toBeNull();
+  expect(q(".cb-now-top")!.lastElementChild!.matches(".cb-top-end")).toBe(true);
+  closeMenu();
+  state.agent_model = "cli:codex:gpt-6.3";
+  await opened();
+  const fast = q<HTMLButtonElement>(".cb-fast")!;
+  expect(q(".cb-now-top")!.lastElementChild).toBe(fast);
+  expect([fast.getAttribute("aria-pressed"), fast.getAttribute("aria-label")]).toEqual(["false", "快速模式"]);
+  expect(q(".cb-fast-note")).toBeNull();
+});
+
+test("the fast switch is the member's own: it is kept with the member, says how its source bills it, marks the model button and tells the page, and a second press takes it all back", async () => {
+  state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
+  state.fast_members = [7];
+  const changed = vi.fn();
+  const { slot, brain } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3?effort=high" } as Member, { changed });
+  expect(q(".cb-fast")!.getAttribute("aria-pressed")).toBe("false");
+  expect([slot.querySelector(".cb-zap"), brain.fastRuns()]).toEqual([null, false]);
+  changed.mockClear();
+  q(".cb-fast")!.click();
+  expect(changed).toHaveBeenCalledOnce();
+  await flush();
+  expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("fast_members", [7, 3]);
+  expect(api.membersUpdate).not.toHaveBeenCalled();
+  expect(q(".cb-fast")!.getAttribute("aria-pressed")).toBe("true");
+  expect(q(".cb-fast-note")!.textContent).toBe(t("chooser.fastPlan"));
+  expect(q(".cb-fast-note")!.matches(".is-off")).toBe(false);
+  expect(slot.querySelector(".cb-zap")!.matches(".is-off")).toBe(false);
+  expect(brain.fastRuns()).toBe(true);
+  expect(slot.querySelector(".cb-depth")!.textContent).toBe("高");
+  q(".cb-fast")!.click();
+  await flush();
+  expect(api.settingsSet).toHaveBeenLastCalledWith("fast_members", [7]);
+  expect([q(".cb-fast")!.getAttribute("aria-pressed"), q(".cb-fast-note"), slot.querySelector(".cb-zap"), brain.fastRuns()]).toEqual(["false", null, null, false]);
+});
+
+test("a Claude Code model in fast mode says it is billed apart from the plan, and Raphael's own switch is kept the same way", async () => {
+  state.clis = [CLAUDE()];
+  state.agent_model = "cli:claude:claude-opus-5-5?effort=high";
+  await opened();
+  q(".cb-fast")!.click();
+  await flush();
+  expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("fast_members", [0]);
+  expect(q(".cb-fast-note")!.textContent).toBe(t("chooser.fastBilled"));
+});
+
+test.each([
+  ["extra_usage_disabled", "chooser.fastNeedsCredits"],
+  ["unavailable", "chooser.fastUnavailable"],
+] as const)("when the CLI reports that fast mode is off (%s), the switch stays on but dim, the note says why, and nothing is shown as running fast", async (reason, words) => {
+  state.clis = [CLAUDE({ fast_off: reason })];
+  state.agent_model = "cli:claude:claude-opus-5-5?effort=high";
+  state.fast_members = [0];
+  const { slot, brain } = await opened();
+  const fast = q(".cb-fast")!;
+  expect([fast.getAttribute("aria-pressed"), fast.matches(".is-off")]).toEqual(["true", true]);
+  expect(q(".cb-fast-note")!.textContent).toBe(t(words));
+  expect(q(".cb-fast-note")!.matches(".is-off")).toBe(true);
+  expect(slot.querySelector(".cb-zap")!.matches(".is-off")).toBe(true);
+  expect(brain.fastRuns()).toBe(false);
+});
+
+test("a member whose model cannot run fast shows nothing of fast mode, even when it was switched on for another model", async () => {
+  state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
+  state.fast_members = [3];
+  const { slot, brain } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.1" } as Member);
+  expect([q(".cb-fast"), q(".cb-fast-note"), slot.querySelector(".cb-zap"), brain.fastRuns()]).toEqual([null, null, null, false]);
+});
+
+test("a late answer to an earlier press never switches a member back on", async () => {
+  state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
+  const answers: ((value: { settings: object }) => void)[] = [];
+  api.settingsSet.mockImplementation(() => new Promise(resolve => { answers.push(resolve as (value: { settings: object }) => void); }));
+  const { brain } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3" } as Member);
+  q(".cb-fast")!.click();
+  q(".cb-fast")!.click();
+  expect(api.settingsSet.mock.calls.map(call => call[1])).toEqual([[3], []]);
+  answers[1]!({ settings: { fast_members: [] } });
+  answers[0]!({ settings: { fast_members: [3] } });
+  await flush();
+  expect([q(".cb-fast")!.getAttribute("aria-pressed"), brain.fastRuns()]).toEqual(["false", false]);
+  q(".cb-fast")!.click();
+  expect(api.settingsSet).toHaveBeenLastCalledWith("fast_members", [3]);
+});
+
+test("until the settings are read the card has no fast switch, so a press can never drop another member's", async () => {
+  state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
+  state.fast_members = [7];
+  const core = api.core.getMockImplementation()!;
+  api.core.mockImplementation(async (method: string) => { if (method === "settings.get") throw new Error("not yet"); return core(method); });
+  await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3" } as Member);
+  expect(q(".cb-pick-name span")!.textContent).toBe("GPT-6.3");
+  expect(q(".cb-fast")).toBeNull();
+  api.core.mockImplementation(core);
 });

@@ -58,7 +58,8 @@ async def _native(brains, ledger, member_id, model, conversation_id, session):
         return None
     workspace = BRAINS[name].workspace(records.member_root(brains, member_id), conversation_id)
     project = getattr(brains, "work_folder", lambda member: None)(member_id)
-    driver = Driver(name, command, model=cli_model, effort=brain_effort(model), environ=brains.environ, home=brains.home)
+    driver = Driver(name, command, model=cli_model, effort=brain_effort(model), environ=brains.environ, home=brains.home,
+                    fast=getattr(brains, "fast_for", lambda member, reference: False)(member_id, model))
     if name == "codex" and cli_model and hasattr(brains, "model_ids"):
         driver.model_aliases = brains.model_ids(model)
     summary = None
