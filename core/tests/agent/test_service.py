@@ -331,6 +331,21 @@ async def test_next_prediction_rechecks_the_turn_and_queue_after_waiting(rig, cl
     assert await predict(rig, turn["turn_id"]) == {"text": ""}
 
 
+@pytest.mark.parametrize("answer, shown", [
+    ('{"text":"甚麼安全限制？我不是都開了嗎？","messages":["甚麼安全限制？我不是都開了嗎？"],"memory":[],"need":{}}',
+     "甚麼安全限制？我不是都開了嗎？"),
+    ('{"prefix":"","text":"Write the first section","detail":""}', "Write the first section"),
+    ('{"messages":["Write the first section"],"memory":[],"need":{}}', "Write the first section"),
+    ('{"text":"Write the first', ""),
+    ('{"text":"","messages":[],"memory":[],"need":{}}', ""),
+    ('{"text":"' + "x" * 81 + '"}', ""),
+])
+async def test_next_prediction_reads_the_words_of_an_answer_in_the_reply_format(rig, client, answer, shown):
+    client.chats.extend([prediction_reply(), prediction_reply(answer)])
+    turn = await prediction_ask(rig)
+    assert await predict(rig, turn["turn_id"]) == {"text": shown}
+
+
 @pytest.mark.parametrize("response", [
     prediction_reply(""), prediction_reply("First line\nSecond line"), prediction_reply("x" * 81),
     prediction_reply(" " + "x" * 80),

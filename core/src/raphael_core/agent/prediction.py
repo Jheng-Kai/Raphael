@@ -1,4 +1,5 @@
 import asyncio
+import json
 import time
 
 from ..background.run import estimate_cost
@@ -11,7 +12,20 @@ INSTRUCTION = (
 )
 
 
+def _words(text):
+    if not isinstance(text, str) or not text.lstrip().startswith("{"):
+        return text
+    try:
+        answer = json.loads(text)
+    except ValueError:
+        return ""
+    said = answer.get("messages") if isinstance(answer, dict) else None
+    words = answer.get("text") if isinstance(answer, dict) else None
+    return words or (said[0] if isinstance(said, list) and len(said) == 1 else "")
+
+
 def suggestion(text):
+    text = _words(text)
     if not isinstance(text, str) or len(text) > 80 or len(text.splitlines()) != 1:
         return ""
     return text.strip()
