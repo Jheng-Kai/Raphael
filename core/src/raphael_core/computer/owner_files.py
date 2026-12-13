@@ -93,7 +93,7 @@ KEPT_WORDS = ("This place holds keys or passwords (SSH or cloud keys, the keycha
               "they can open it themselves.")
 OUTSIDE_WORDS = ("This path is outside your work folder, so it is written only after the owner says yes to this exact "
                  "change. It was not written. Save it in your work folder, or ask the owner.")
-PROTECTED = "This is Raphael's own data, which members do not search."
+PROTECTED = "This is Raphael's database or a saved sign-in, which members do not search."
 MAC_PRIVATE = (" macOS keeps this place private: the owner can allow Raphael in System Settings › Privacy & Security › "
                "Files and Folders, or Full Disk Access for mail, messages and other apps' data.")
 
@@ -266,7 +266,7 @@ class Walk:
     def _refused(self, full, folder=False):
         linked = os.path.islink(full) or getattr(os.path, "isjunction", lambda path: False)(full)
         if not linked:
-            return self.kept(full) or (folder and self.protected(full))
+            return self.kept(full) or self.protected(full)
         real = os.path.realpath(full)
         return self.kept(full) or self.kept(real) or self.protected(real)
 
@@ -528,6 +528,21 @@ class OwnerFileTools:
                 return False
         return protected
 
+    def secrets(self):
+        from ..agent.data_floor import SECRET, DataFloor
+        floor = DataFloor(None, environ=self.data_floor.environ, core_root=self.data_floor.core_root)
+        databases = set()
+        if self.data_floor.conn is not None:
+            databases = {os.path.normcase(os.path.realpath(row[2] + end))
+                         for row in self.data_floor.conn.execute("PRAGMA database_list") if row[2] for end in ("", "-wal", "-shm")}
+
+        def secret(path):
+            try:
+                return bool(SECRET.search(str(path))) and (floor.secret(path) or os.path.normcase(os.path.realpath(path)) in databases)
+            except (OSError, ValueError):
+                return False
+        return secret
+
     def reach(self, arguments, member_id=0):
         try:
             path = place(arguments.get("path"))
@@ -565,9 +580,9 @@ class OwnerFileTools:
                 if kept_place(path or "~"):
                     return PluginResult(False, "kept", KEPT_WORDS)
             if name == "glob":
-                return await asyncio.to_thread(glob_files, arguments, self.guard(member_id))
+                return await asyncio.to_thread(glob_files, arguments, self.secrets())
             if name == "grep":
-                return await asyncio.to_thread(grep_files, arguments, self.guard(member_id))
+                return await asyncio.to_thread(grep_files, arguments, self.secrets())
             files = OwnerFiles(self.reads, run)
             result = await getattr(files, name)(arguments)
             return _denied_words(result)

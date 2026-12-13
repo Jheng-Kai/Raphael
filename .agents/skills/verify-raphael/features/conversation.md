@@ -316,8 +316,8 @@ its message's files and its conversation's earlier files with their numbers, and
 came with, numbered when the name is taken, never over a file or through a link (`computer/attachment_transfer.py`
 `place_attachment`, `services/video.py` `place`, `owner_transfer.place_remote` for a computer on another machine).
 `handoff`, `room_post` and `ask_member` take `files` (up to 20); all are checked before anything is sent, and the receiver
-lists them with its earlier files (`attachment_shares`). The exact-file read the data floor allows (R-FLOOR-03) holds only
-for a file of the speaker's conversation. A replaced or deleted version's files and grants reach no later turn, though the owner still sees that version; an upload
+lists them with its earlier files (`attachment_shares`). A file named by its ID, or read by its path (R-FLOOR-03), may be of
+any conversation. A replaced or deleted version's files and grants reach no later turn's list, though the owner still sees that version; an upload
 is claimed only by the message admitted with it; a stopped write records its file or removes it; a sub-worker started with
 `delegate` owns its files (`task:<id>`) until it returns them. An inventory test names every production reader and writer of
 the store, and fails on a renamed receiver or a guard named and not called.

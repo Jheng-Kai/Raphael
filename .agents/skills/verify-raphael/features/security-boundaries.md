@@ -46,12 +46,12 @@ injection. Delivery replay and catalogue freshness are covered by the Webhooks a
 keeps broad bypass grants with the existing firm floor; malicious-source influence
 within those grants remains an accepted risk, described plainly in the report.
 
-The data floor stays closed to credentials and loosens for what the owner gave a member (R-FLOOR-03). A member's command or file tool may read the files the owner attached in a
-conversation (the app's `attachments` folder, by their opaque ids) with no refusal, when the file is of the speaker's own
-conversation or was passed to it (R-FILE-07), including an
-`if (Test-Path ...) { Get-Content ... }` command, and a program given one goes through the usual command approval; writing
-one with the shell itself or a file tool, its sidecar, the database, the vault, keys, settings, `.env` and the folder itself
-are refused. The skill library (`shared/skills`, `members/<id>/skills`) is the members' own material: its scripts run,
+The data floor never lets a command or file tool change Raphael's own files, and lets members read them (R-FLOOR-03). A
+member's command or file tool reads the data folders, the core and the files the owner attached in any conversation (the app's
+`attachments` folder, by their opaque ids) with no refusal, an `if (Test-Path ...) { Get-Content ... }` command included, and
+`glob` and `grep` search there; only the database, a vault, `.env`, credentials and a browser's saved sign-ins ask the owner
+for each read and are passed over by a walk. A program given an attachment goes through the usual command approval; writing
+any of these files with the shell itself or a file tool is refused. The skill library (`shared/skills`, `members/<id>/skills`) is the members' own material: its scripts run,
 and it is read and searched, under the usual approval, while `.raphael-*` folders in it stay guarded (R-FLOOR-06). The roots are resolved once per access check, and each candidate path is
 resolved fresh. The next check picks up any changes to junctions or links (R-PERF-30).
 Core only: `core/tests/agent/test_data_floor.py`.

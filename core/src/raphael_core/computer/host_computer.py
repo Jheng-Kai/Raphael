@@ -312,7 +312,7 @@ class HostComputerTools:
         path = self.path(member, arguments.get("path", "."))
         args = {**arguments, "path": str(path)}
         inside = self.inside_work(path, member)
-        if self.private_path(path, member) or not inside and self.files.guard()(str(path)):
+        if self.private_path(path, member) or not inside and (self.files.guard() if name in WRITES else self.files.secrets())(str(path)):
             return PluginResult(False, "protected_data", WRITE_REFUSAL)
         if kept_place(str(path)):
             return PluginResult(False, "kept", "This private system folder is unavailable.")

@@ -16,7 +16,8 @@ WRITE_REFUSAL = (
     "settings management tools instead (the owner approves their card)."
     + READ_INSTEAD
 )
-READ_CONSENT = ("Reading Raphael's own data requires the owner's consent for this call. Use management tools when possible."
+READ_CONSENT = ("Reading Raphael's database or saved sign-ins requires the owner's consent for this call. "
+                "Use management tools when possible."
                 + READ_INSTEAD)
 _ENV = re.compile(r"%([^%]+)%|\$\{(?:env:)?([\w]+)\}|\$(?:env:)?([\w]+)", re.I)
 _DATABASE = re.compile(r"(?:^|[\\/\s'\"])raphael\.db(?:-(?:wal|shm))?(?=$|[\s'\";,)?])", re.I)
@@ -32,6 +33,8 @@ _WRITES = re.compile(
     r"[>`]|::\s*(?:write|append|delete|move|copy|create|replace|open)|(?<![\w-])(?:-out(?:file)?|tee(?:-object)?|out-file|"
     r"(?:set|add|clear|remove|rename|move|copy|new)-(?:content|item|itemproperty)|invoke-(?:expression|webrequest|restmethod|command)|"
     r"iex|start-process|saps|rm|del|erase|rd|rmdir|mv|ren|cp|copy|move|ni|sc|ac|xcopy|robocopy|attrib|icacls|takeown)(?![\w-])", re.I)
+SECRET = re.compile(r"(?:^|[\\/])(?:[^\\/]*\.(?:db|sqlite3?)(?:-(?:wal|shm|journal))?|raphael\.db[^\\/]*|vault[^\\/]*|\.env[^\\/]*"
+                    r"|credentials[^\\/]*|secrets?(?:\.[^\\/]*)?|browser|\.browser-profiles|webview2)(?:[\\/]|$)", re.I)
 _LIBRARY = re.compile(r"(?:shared|members\\\d+)\\skills(?:\\(?!\.raphael)[^\\]+)*")
 _ATTACHMENT_ID = re.compile(r"[a-f0-9]{32}\.[a-z0-9]{1,12}")
 _WRITE = re.compile(r"write|append|delete|remove|rename|move|copy|create|save|upload|edit|patch|set[-_]?content|add[-_]?content|new[-_]?item|truncate", re.I)
@@ -111,8 +114,21 @@ class DataFloor:
     def protected(self, value, cwd=None):
         return self._protected(value, cwd, cache(self.resolved))
 
+    def secret(self, value, cwd=None):
+        return self._secret(value, cwd, cache(self.resolved))
+
     def _protected(self, value, cwd, resolve_root):
         path = self.resolved(value, cwd)
+        folders, database = self._places(path, resolve_root)
+        return database or any((path == folder or path.startswith(folder + "\\")) and not _LIBRARY.fullmatch(path[len(folder) + 1:])
+                               for folder in folders)
+
+    def _secret(self, value, cwd, resolve_root):
+        path = self.resolved(value, cwd)
+        folders, database = self._places(path, resolve_root)
+        return database or any(path.startswith(folder + "\\") and SECRET.search(path[len(folder):]) for folder in folders)
+
+    def _places(self, path, resolve_root):
         env = {key.casefold(): value for key, value in self.environ.items()}
         folders = [resolve_root(str(root)) for root in self._roots()]
         for key in ("appdata", "localappdata"):
@@ -126,13 +142,10 @@ class DataFloor:
                 if row[2]:
                     database = resolve_root(row[2])
                     if path in {database, resolve_root(row[2] + "-wal"), resolve_root(row[2] + "-shm")}:
-                        return True
+                        return folders, True
                     if ntpath.basename(database) == "raphael.db":
                         folders.append(ntpath.dirname(database))
-        if _DATABASE.search(path):
-            return True
-        return any((path == folder or path.startswith(folder + "\\")) and not _LIBRARY.fullmatch(path[len(folder) + 1:])
-                   for folder in folders)
+        return folders, bool(_DATABASE.search(path))
 
     def _own_place(self, candidate, cwd):
         if self.work_place is None:
@@ -224,27 +237,19 @@ class DataFloor:
         if not hits:
             return None
         attachments = [self._attachment(candidate, cwd, resolve_root) for candidate in hits]
-        if any(attachments) and self.conn is not None:
-            from ..protocol import RpcError
-            from ..services.attachment_store import check_ownership
-            for candidate, attachment in zip(hits, attachments):
-                if attachment:
-                    try:
-                        check_ownership(self.conn, ntpath.basename(self.resolved(candidate, cwd)))
-                    except RpcError:
-                        return "write"
+        secret = any(self._secret(candidate, cwd, resolve_root) for candidate in hits)
         named = [self.expand(candidate) for candidate, attachment in zip(hits, attachments) if attachment]
         attached = all(attachment or any(path.startswith(self.expand(candidate) + " ") for path in named)
                        for candidate, attachment in zip(hits, attachments))
         if command is not None:
             if self._read_command(self.expand(command)):
-                return None if attached else "read"
+                return "read" if secret else None
             return None if attached and not _WRITES.search(self.expand(command)) else "write"
         if search:
-            return "write"
+            return "write" if secret or not tool.rsplit("/", 1)[0].endswith("owner_files") else None
         operation = str(arguments.get("operation", arguments.get("mode", "")))
         if _WRITE.search(name + " " + operation) or operation.casefold() in {"w", "a", "r+", "w+", "a+"}:
             return "write"
         if _READ_TOOL.search(name) or operation.casefold() in {"read", "r", "list", "stat"}:
-            return None if attached else "read"
+            return "read" if secret else None
         return "write"

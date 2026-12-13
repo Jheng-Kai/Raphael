@@ -269,7 +269,7 @@ EXEC = {"description": "This PC is the default. Use this sandbox for untrusted d
         "keys": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"}, "maxItems": 8}}, "required": ["command"], "additionalProperties": False}}
 COPY_FROM_OWNER = {"description": "Copy a file from this PC (absolute or ~ path) to /home/cua/team, up to 250 MB.",
                    "parameters": {"type": "object", "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 4096}}, "required": ["path"], "additionalProperties": False}}
-OWN_DATA_WORDS = "This is Raphael's own data, which is never copied into a computer."
+OWN_DATA_WORDS = "This is Raphael's database or a saved sign-in, which is never copied into a computer."
 BROWSER_OPEN = {"description": "Open HTTP(S) for page refs without a screenshot. " + NEW_TAB + "From turn one bind isolated_named/main; reopen idle browsers. Read refs with get_browser_state. Reject optional cookies; an expressly requested consent step already has the owner's yes. Reply in chat; show the page only on request. " + VM_CONTRACT,
     "parameters": {"type": "object", "properties": {"url": {"type": "string", "pattern": "^https?://", "maxLength": 8192},
         "query": {"type": "string"}, "scope_ref": {"type": "string"}, "new_tab": {"type": "boolean"}}, "required": ["url"], "additionalProperties": False}}
@@ -1555,7 +1555,7 @@ class VmTools:
             source = owner_place(path)
         except VmError:
             return PluginResult(False, "bad_path", "This path is not valid.")
-        if DataFloor(self.conn).protected(source):
+        if DataFloor(self.conn).secret(source):
             return PluginResult(False, "protected_data", OWN_DATA_WORDS)
         try:
             info = await asyncio.to_thread(os.stat, source)

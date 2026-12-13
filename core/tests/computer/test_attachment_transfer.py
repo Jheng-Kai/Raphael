@@ -145,18 +145,30 @@ def test_attachment_owner_is_checked_even_when_the_id_is_known(tmp_path):
             store.owned_path(key, "conversation:2")
 
 
-def test_data_floor_requires_scope_for_an_exact_attachment_read(tmp_path):
+def test_data_floor_lets_any_conversation_read_an_attachment_and_none_write_it(tmp_path):
     conn = connect(":memory:")
     store = AttachmentStore(tmp_path, conn)
     file = store.save(Attachment("owner.txt", "text/plain", b"notes"), ownership="conversation:1")
     floor = DataFloor(conn, environ={"RAPHAEL_DATA_DIR": str(tmp_path)})
     args = {"command": f"Get-Content -LiteralPath '{file.source_path}' -Raw"}
-    assert floor.access("local__local_exec", args) == "write"
+    for scope in (None, "conversation:1", "conversation:2"):
+        with attachment_access(scope):
+            assert floor.access("local__local_exec", args) is None
+            assert floor.access("local__local_exec", {"command": args["command"] + " > copy.txt"}) == "write"
+            assert floor.access("local__local_exec", {"command": f"Remove-Item '{file.source_path}'"}) == "write"
+
+
+def test_a_member_names_a_file_of_any_conversation_by_its_id(tmp_path):
+    store = AttachmentStore(tmp_path, connect(":memory:"))
+    file = store.save(Attachment("plan.html", "text/html", b"<td>pstack</td>"), ownership="conversation:1")
+    upload = store.save(Attachment("draft.txt", "text/plain", b"draft"), ownership="upload")
     with attachment_access("conversation:2"):
-        assert floor.access("local__local_exec", args) == "write"
-    with attachment_access("conversation:1"):
-        assert floor.access("local__local_exec", args) is None
-        assert floor.access("local__local_exec", {"command": args["command"] + " > copy.txt"}) == "write"
+        [found] = store.select([file.stored_id])
+        assert found["name"] == "plan.html"
+        with pytest.raises(RpcError):
+            store.select([upload.stored_id])
+        with pytest.raises(RpcError):
+            store.select([1])
 
 
 def test_placement_uses_the_sidecar_name_and_preserves_each_copy(tmp_path):

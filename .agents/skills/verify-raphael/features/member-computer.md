@@ -1986,7 +1986,7 @@ every turn and task, every source and brain (API, and CLI through its MCP list) 
   settings' connection: the member's folders and projects are read before it starts, here and on the host computer).
 - Kept from every read and write, through links too (`owner_files.kept`): SSH, GPG and cloud keys, the keychain and
   Windows' credential stores, browsers' profiles, password managers, `.env` files (not `.env.example`) and private keys.
-  Raphael's own data keeps the data floor. Walks skip `Library`, `AppData`, caches, `.git` and `node_modules` unless they
+  Raphael's own files are read like others, past its database and saved sign-ins (R-FLOOR-03). Walks skip `Library`, `AppData`, caches, `.git` and `node_modules` unless they
   start inside them (each app's container on a Mac would ask the owner). A denied file on a Mac names System Settings ›
   Privacy & Security › Files and Folders or Full Disk Access.
 - The composer's shared folder menu starts with No Folder and lists remembered projects by name under Recent.
@@ -2492,7 +2492,7 @@ folder or concurrent transfer takes that name.
 
 A member does the same itself with `copy_from_owner {path}`, one of its computer's tools (R-COMP-FILE-02): a file of
 the owner's computer, by an absolute path or one from `~`, goes into `/home/cua/team` through the same placing
-(`owner_transfer.hand_over`). Where keys are kept, Raphael's own data, a folder and a file over the limit are refused.
+(`owner_transfer.hand_over`). Where keys are kept, Raphael's database and saved sign-ins, a folder and a file over the limit are refused.
 
 A file of the member's conversation goes onto its computer with `attachment_to_computer {index | id}` (R-COMP-FILE-03),
 on this computer and in its own computer alike, T0 like `copy_from_owner`: only a file of its own conversation or one a
