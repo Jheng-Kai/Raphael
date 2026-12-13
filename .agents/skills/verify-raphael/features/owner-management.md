@@ -79,7 +79,7 @@ same gate, steps, audit and guardrails as a direct call. `open` and `update_page
 model picks a listed look-alike (`show`, `show_page`) over searching for a hidden tool. The core's
 pinned tools (local commands, the member's computer, media models, Composio's router) stay listed.
 The private app conversation lists `next_step` for API models and through Raphael MCP for command-line brains.
-The definition carries the instruction to call it last only when the owner has a decision or step.
+The definition asks to call it only when the owner has a decision or step, and before the answer, which follows the call as text.
 Room, messaging, quick and background tool lists omit it.
 The commands for this PC and `computer` are in a quick question's list alone (R-PC-01): every other turn
 has none, listed or found. The local command tools are listed for every turn and task (R-PC-02).

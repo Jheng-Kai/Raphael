@@ -2745,7 +2745,7 @@ class AgentService:
                         return ToolOutcome(False, "bad_arguments", "Use a question of 1–100 characters and one or two answers of 1–24 characters each.")
                     self._message(ask, "event", json.dumps({"type": NEXT_STEP, "question": question.strip(),
                                                           "options": [option.strip() for option in options]}), replace_event=NEXT_STEP)
-                    return ToolOutcome(True, content="The next step was shown to the owner.")
+                    return ToolOutcome(True, content="The card is shown under your reply. Write your whole answer now, as text, without pointing at the card.")
                 if name == "ask_owner":
                     from .owner_questions import question_input
                     try:
