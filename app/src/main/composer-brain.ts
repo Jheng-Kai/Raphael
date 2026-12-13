@@ -29,7 +29,7 @@ export interface ComposerBrainHost {
 const addSourceHTML = (cls: string): string =>
   btn(`${ico("plus")}<span>${esc(t("providers.add"))}</span>`, cls, ' data-missing-repair="models" data-missing-resource="connect"');
 
-export function mountComposerBrain(slot: HTMLElement, member: () => Member, host: ComposerBrainHost = {}): { draw(): void; reload(): void; answerChosen(): boolean | undefined; fastRuns(): boolean } {
+export function mountComposerBrain(slot: HTMLElement, member: () => Member, host: ComposerBrainHost = {}): { draw(): void; reload(): void; answerChosen(): boolean | undefined } {
   let catalog: ModelCatalog | null = knownCatalog(), clis: CliBrain[] = knownClis(), answerModel = "", settingsRead = false, generation = 0;
   let providers: ModelProvider[] | undefined, chatgpt: ChatGptStatus | null | undefined;
   let menu: HTMLElement | null = null, source = "", query = "", view: View = "now";
@@ -75,7 +75,6 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     fastMembers = next;
     generation++;
     paintButton(); paintMenu();
-    host.changed?.();
     void api.settingsSet("fast_members", next).catch(error => { toaster.info(describeError(error)); void reload(); });
   }
 
@@ -204,7 +203,9 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     body.dataset.view = view;
     body.dataset.source = source;
     body.hidden = view === "now";
-    menu.querySelector<HTMLElement>(".cb-now")!.hidden = view !== "now";
+    const now = menu.querySelector<HTMLElement>(".cb-now")!;
+    now.hidden = view !== "now";
+    now.toggleAttribute("data-fast", fastRuns());
     const listing = view === "models" ? modelsHTML(sources) : view === "sources" ? sourcesHTML(sources) : "";
     if (listing !== paintedBody) body.innerHTML = paintedBody = listing;
     const who = nowHTML(sources), slider = sources.length ? depthHTML() : "";
@@ -342,5 +343,5 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   host.onEvent?.(event => { if (CHANGES.includes(event.type)) void reload(true); });
   draw(); void reload(true);
   const answerChosen = (): boolean | undefined => settingsRead ? !!answerModel.split("?effort=")[0] : undefined;
-  return { draw, reload: () => void reload(), answerChosen, fastRuns };
+  return { draw, reload: () => void reload(), answerChosen };
 }

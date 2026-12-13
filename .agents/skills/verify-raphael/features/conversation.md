@@ -4051,14 +4051,15 @@ answer is the truth: Claude Code's `system`/`init` packet and again its `result`
 with. `CliBrains.fast_reported` keeps the reason on the CLI's row as `fast_off` and sends `brains.changed`; signing the CLI
 in again forgets it. While `fast_off` is set the card's bolt is dim and its tooltip says what to turn on.
 
-The page asks the card whether the open member runs fast (`fastRuns()`, the switch on and no `fast_off`) and passes it to
-the timeline as `look.fast`. The live line of a running turn (`livePresenceHTML`) then carries the flowing light
-(`.live-action.shimmer`, mounted by `mountShimmers`) at a quicker pace than other flowing words; without fast mode the live
-line is plain.
+While fast mode runs for the member (the switch on and no `fast_off`), the card is marked `data-fast` and its level slider
+carries a quick flowing light in Raphael's colour (`.cb-now[data-fast] .mc-track::after`, `cb-fast-flow`), under the thumb
+and across the whole track, so it shows at every level; reduced motion keeps it still. The live line of a running turn is
+not changed by fast mode.
 
-To check by hand: choose a Claude Code or Codex model, press the bolt, send a message. With Codex on a ChatGPT plan the live
-line's words flow with light and the turn uses the plan's allowance faster. With Claude Code on an account without usage
-credits the bolt turns dim after the first turn starts, the live line goes plain, and the bolt's tooltip says to turn usage credits on.
+To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with Raphael's colour, the model button
+shows the same bolt and the level slider flows with light. Send a message: with Codex on a ChatGPT plan the turn uses the
+plan's allowance faster. With Claude Code on an account without usage credits the bolt turns dim after the first turn
+starts, the slider stops flowing, and the bolt's tooltip says to turn usage credits on.
 
 ## The composer's row gives way (R-UI-160)
 

@@ -21,7 +21,6 @@ const conversations = [
 ];
 let turns: AgentTurn[];
 let emit: (event: MainEvent) => void;
-let listeners: (typeof emit)[] = [];
 let agent: ReturnType<typeof createAgent>;
 const $ = <T extends HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;
 const flush = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
@@ -145,9 +144,8 @@ const pointer = (button: HTMLElement, type: string) => {
 };
 const pointerClick = (button: HTMLElement) => button.dispatchEvent(new MouseEvent("click", { detail: 1, bubbles: true }));
 function mount(mode: "hold" | "toggle" = "hold") {
-  listeners = [];
   agent = createAgent({ go: vi.fn(), device: () => ({ dictation_mode: mode }), cleared: new Cleared(),
-    undo: { begin: vi.fn() }, onEvent(handler: typeof emit) { emit = handler; listeners.push(handler); return () => {}; },
+    undo: { begin: vi.fn() }, onEvent(handler: typeof emit) { emit = handler; return () => {}; },
   } as unknown as AppContext);
   document.body.append(agent.el); agent.show();
 }
@@ -1106,20 +1104,4 @@ test("the recording ended without being sent: the button is the voice emblem, no
   await flush();
   expect($(".composer").dataset.taskState).toBe("idle");
   expect(isMic($(".cmp-voice"))).toBe(true);
-});
-
-test("the live line flows while the open member's turn runs in fast mode, and stops once its CLI reports fast mode off", async () => {
-  const core = api.core.getMockImplementation()!;
-  let off: string | null = null;
-  api.core.mockImplementation((method: string, params?: { member_id?: number }) => method === "settings.get" ? Promise.resolve({ settings: { agent_model: "cli:codex:gpt-6.3", fast_members: [0] } })
-    : method === "brains.cli" ? Promise.resolve({ clis: [{ id: "codex", name: "Codex", installed: true, logged_in: true, disconnected: false, available: true, login_command: [], fast_off: off,
-      models: [{ id: "cli:codex:gpt-6.3", name: "GPT-6.3", is_default: true, reasoning_efforts: [], default_effort: null, fast: true }] }] })
-    : core(method, params));
-  turns = [at(31, { status: "running", task: task(9, { progress: "Reading the files" }) })];
-  mount(); await flush();
-  expect(presences()[0]!.querySelector(".live-action")!.matches(".shimmer")).toBe(true);
-  off = "extra_usage_disabled";
-  for (const listener of listeners) listener({ type: "BrainsChanged" });
-  await vi.advanceTimersByTimeAsync(400); await flush();
-  expect(presences()[0]!.querySelector(".live-action")!.matches(".shimmer")).toBe(false);
 });

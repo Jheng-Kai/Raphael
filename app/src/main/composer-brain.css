@@ -39,6 +39,10 @@
 .menu .cb-fast .i { width: 18px; height: 18px; }
 .menu .cb-fast[aria-pressed="true"] .i { fill: currentColor; }
 .menu .cb-fast[aria-pressed="true"]:not(.is-off) { color: var(--raphael-icon); }
+.cb-now[data-fast] .mc-track { isolation: isolate; }
+.cb-now[data-fast] .mc-track::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; z-index: -1; width: 40%; border-radius: var(--r-pill); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--raphael-color) 60%, transparent), transparent); pointer-events: none; animation: cb-fast-flow 0.9s linear infinite; }
+@keyframes cb-fast-flow { 0% { transform: translateX(0); opacity: 0; } 20%, 80% { opacity: 1; } 100% { transform: translateX(150%); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cb-now[data-fast] .mc-track::after { transform: translateX(75%); animation: none; } }
 .menu .cb-src .mono { display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0; }
 .menu .cb-src .mono .logo, .menu .cb-src .mono svg { width: 18px; height: 18px; }
 .menu .cb-pick { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 2px; min-height: 0; padding: var(--sp-1) var(--sp-2); text-align: center; }
@@ -54,8 +58,8 @@
 .cb-none small { color: var(--text-3); font-size: var(--fs-xs); }
 .cb-none .cb-add-first { justify-self: center; width: auto; margin-top: var(--sp-2); }
 .cmp-model .cb-depth { flex: none; color: var(--text-3); font-size: var(--fs-xs); font-weight: 400; }
-.cmp-model .cb-zap { display: inline-flex; flex: none; align-self: center; color: var(--raphael-icon); }
-.cmp-model .cb-zap.is-off { color: var(--text-3); }
-.cmp-model .cb-zap .i { width: 16px; height: 16px; fill: currentColor; }
+.cmp-model .cb-zap { display: inline-flex; flex: none; align-self: center; }
+.cmp-model .cb-zap .i { width: 16px; height: 16px; color: var(--raphael-icon); fill: currentColor; }
+.cmp-model .cb-zap.is-off .i { color: var(--text-3); }
 .cmp-model .mp-ttext:has(.cb-depth, .cb-zap) { display: inline-flex; align-items: baseline; gap: var(--sp-1); max-width: 200px; }
 .cb-modes .cb-name small { white-space: normal; }
