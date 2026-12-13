@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { openCommandPalette, shortcut } from "./shortcuts";
 import { closeMenu } from "./ui";
@@ -105,6 +107,25 @@ test("palette filters escaped labels, executes once by Enter and dismisses throu
   document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   expect(document.querySelector("#app-popover")).toBeNull();
   expect(document.activeElement).toBe(anchor);
+});
+
+test("the palette searches in the app's own search field, as the member access menu does, and lists at most six rows before they scroll", () => {
+  const anchor = document.createElement("button"); document.body.append(anchor); anchor.focus();
+  openCommandPalette(anchor, Array.from({ length: 30 }, (_, at) => ({ id: `c${at}`, label: `Command ${at}`, run: vi.fn() })));
+  const field = document.querySelector<HTMLElement>("[data-command-palette]")!;
+  expect(field.matches("label.lang-search")).toBe(true);
+  expect(field.querySelector(".i")).not.toBeNull();
+  expect(field.querySelector("input")?.type).toBe("search");
+  expect(document.querySelectorAll(".command-results [data-command]")).toHaveLength(30);
+  const input = field.querySelector("input")!;
+  input.value = "nothing like it"; input.dispatchEvent(new Event("input"));
+  expect(document.querySelector(".command-results > .lang-none")).not.toBeNull();
+  const read = (name: string): string => readFileSync(join(__dirname, name), "utf8");
+  const capOf = (css: string, selector: string): string | undefined =>
+    new RegExp(`(?:^|\\n)${selector.replace(/[.[\]]/g, "\\$&")} \\{[^}]*max-height: ([^;]+);[^}]*overflow-y: auto;`).exec(css)?.[1];
+  expect(capOf(read("conversations.css"), ".command-results")).toBe("calc(6 * var(--h-menu))");
+  expect(capOf(read("conversations.css"), ".command-results")).toBe(capOf(read("skill-library.css"), ".skl-access-list"));
+  expect(read("conversations.css")).toContain("[data-command-palette] input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }");
 });
 
 test("on a Mac the window's shortcuts are ⌘'s, and Control stays with the text field's own editing keys", () => {

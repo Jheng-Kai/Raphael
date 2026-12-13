@@ -7,6 +7,8 @@
 .pending-question-mark { flex: none; color: var(--text-2); font-size: var(--fs-xs); }
 .pending-questions [role=alert] { margin: var(--sp-1) 0 0; color: var(--err); }
 .conversation-search { width: min(390px, calc(100vw - 24px)); max-width: calc(100vw - 24px); }
+.command-results { max-height: calc(6 * var(--h-menu)); overflow-x: hidden; overflow-y: auto; }
+[data-command-palette] input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .conversation-head { display: flex; justify-content: center; min-width: 0; }
 .conversation-head[hidden] { display: none; }
 .page.page-agent .page-head.mb-head { grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); }
