@@ -5291,47 +5291,48 @@ class AgentService:
         source_turn_id: int | None = None,
         files=(),
     ) -> tuple[bool, str]:
-        requester = asker.name or "Raphael"
-        respondent = target.name or "Raphael"
-        origin = self._history.get(source_turn_id) if source_turn_id else next(
-            (t for t in reversed(self._history.for_session(session_id)) if t.member_id == asker.id and t.scope != "quarantine"), None)
-        sources = owner_lines(self._conversation_of(target.id).context().turns)
-        ask = _Ask(
-            history_generation=self._history_generation,
-            session_id=session_id,
-            text=request,
-            language=self.language,
-            source=EXCHANGE_SOURCE,
-            speaker=target.asked_by(asker),
-            conversation_id=self.conversations.main(target.id),
-            source_turn_id=origin.id if origin else None,
-            scope="exchange",
-            peer=asker.id,
-            exchange_speakers=(requester, respondent),
-            exchange_owner_sources=sources,
-            cost_base=ledger.total,
-            call_base=len(ledger.calls),
-        )
-        settings = self._ask_settings(ask)
-        failure = self._blocked(settings)
-        result: dict | None = None
-        if failure is None:
-            try:
-                if not self._record(ask, "exchange", "", "", "running", None, ledger, shared_files=files):
-                    return False, relayed_answer(respondent, phrase(ask.language, "error"), sources)
-                result = await self._narrated(ask, settings, ledger)
-            except AgentFailure as error:
-                failure = error
-            except Exception as exc:
-                logger.warning("A member's answer failed unexpectedly: %s", type(exc).__name__)
-                failure = "error"
-        ok = failure is None and result is not None and result.get("status") == "done"
-        if not ok:
-            result = self._failed(ask, "exchange", failure or "error", ledger)
-        assert result is not None
-        said = ask.exchange_answer or relayed_answer(respondent, result.get("text", ""), sources)
-        logger.info("An exchange between members: ok=%s", ok)
-        return ok, said
+        with ledger.filed_apart() as ledger:
+            requester = asker.name or "Raphael"
+            respondent = target.name or "Raphael"
+            origin = self._history.get(source_turn_id) if source_turn_id else next(
+                (t for t in reversed(self._history.for_session(session_id)) if t.member_id == asker.id and t.scope != "quarantine"), None)
+            sources = owner_lines(self._conversation_of(target.id).context().turns)
+            ask = _Ask(
+                history_generation=self._history_generation,
+                session_id=session_id,
+                text=request,
+                language=self.language,
+                source=EXCHANGE_SOURCE,
+                speaker=target.asked_by(asker),
+                conversation_id=self.conversations.main(target.id),
+                source_turn_id=origin.id if origin else None,
+                scope="exchange",
+                peer=asker.id,
+                exchange_speakers=(requester, respondent),
+                exchange_owner_sources=sources,
+                cost_base=ledger.total,
+                call_base=len(ledger.calls),
+            )
+            settings = self._ask_settings(ask)
+            failure = self._blocked(settings)
+            result: dict | None = None
+            if failure is None:
+                try:
+                    if not self._record(ask, "exchange", "", "", "running", None, ledger, shared_files=files):
+                        return False, relayed_answer(respondent, phrase(ask.language, "error"), sources)
+                    result = await self._narrated(ask, settings, ledger)
+                except AgentFailure as error:
+                    failure = error
+                except Exception as exc:
+                    logger.warning("A member's answer failed unexpectedly: %s", type(exc).__name__)
+                    failure = "error"
+            ok = failure is None and result is not None and result.get("status") == "done"
+            if not ok:
+                result = self._failed(ask, "exchange", failure or "error", ledger)
+            assert result is not None
+            said = ask.exchange_answer or relayed_answer(respondent, result.get("text", ""), sources)
+            logger.info("An exchange between members: ok=%s", ok)
+            return ok, said
 
     def _drop_followup(self, pending: Pending, outcome: str) -> None:
         followup = self._followups.pop(pending.id, None)
