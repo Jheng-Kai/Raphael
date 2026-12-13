@@ -4053,8 +4053,10 @@ in again forgets it. While `fast_off` is set the card's bolt is dim and its tool
 
 While fast mode runs for the member (the switch on and no `fast_off`), the card is marked `data-fast` and its level slider
 carries a quick flowing light in Raphael's colour (`.cb-now[data-fast] .mc-track::after`, `cb-fast-flow`), under the thumb
-and across the whole track, so it shows at every level; reduced motion keeps it still. The live line of a running turn is
-not changed by fast mode.
+and across the whole track, so it shows at every level; reduced motion keeps it still. Fast mode does not change the
+live line of a running turn: that line flows for every member (R-UI-200, `.live-action.shimmer`, the slower pace in
+`agent.css`), in a conversation, a room and the status under an open page (`page-view.ts`), and `patchThread` swaps its
+words in place so the light keeps going.
 
 To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with Raphael's colour, the model button
 shows the same bolt and the level slider flows with light. Send a message: with Codex on a ChatGPT plan the turn uses the
