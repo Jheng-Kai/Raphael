@@ -33,12 +33,12 @@
 .cb-now { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-3); text-align: center; }
 .cb-now-top { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: start; }
 .menu .cb-src, .menu .cb-fast { display: inline-grid; place-items: center; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); cursor: pointer; }
-.menu .cb-src:hover, .menu .cb-fast:hover { background: var(--hover); }
+.menu .cb-src:hover, .menu .cb-fast:hover { background: transparent; }
 .menu .cb-fast { color: var(--text-3); }
+.menu .cb-fast:hover { color: var(--text); }
 .menu .cb-fast .i { width: 18px; height: 18px; }
-.menu .cb-fast[aria-pressed="true"]:not(.is-off) { background: var(--accent-soft); color: var(--accent-text); }
-.cb-fast-note { color: var(--text-3); font-size: var(--fs-xs); }
-.cb-fast-note.is-off { color: var(--warn); }
+.menu .cb-fast[aria-pressed="true"] .i { fill: currentColor; }
+.menu .cb-fast[aria-pressed="true"]:not(.is-off) { color: var(--raphael-icon); }
 .menu .cb-src .mono { display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0; }
 .menu .cb-src .mono .logo, .menu .cb-src .mono svg { width: 18px; height: 18px; }
 .menu .cb-pick { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 2px; min-height: 0; padding: var(--sp-1) var(--sp-2); text-align: center; }
@@ -54,8 +54,8 @@
 .cb-none small { color: var(--text-3); font-size: var(--fs-xs); }
 .cb-none .cb-add-first { justify-self: center; width: auto; margin-top: var(--sp-2); }
 .cmp-model .cb-depth { flex: none; color: var(--text-3); font-size: var(--fs-xs); font-weight: 400; }
-.cmp-model .cb-zap { display: inline-flex; flex: none; align-self: center; color: var(--accent-text); }
+.cmp-model .cb-zap { display: inline-flex; flex: none; align-self: center; color: var(--raphael-icon); }
 .cmp-model .cb-zap.is-off { color: var(--text-3); }
-.cmp-model .cb-zap .i { width: 16px; height: 16px; }
+.cmp-model .cb-zap .i { width: 16px; height: 16px; fill: currentColor; }
 .cmp-model .mp-ttext:has(.cb-depth, .cb-zap) { display: inline-flex; align-items: baseline; gap: var(--sp-1); max-width: 200px; }
 .cb-modes .cb-name small { white-space: normal; }

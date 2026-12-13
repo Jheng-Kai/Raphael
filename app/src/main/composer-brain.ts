@@ -79,11 +79,10 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     void api.settingsSet("fast_members", next).catch(error => { toaster.info(describeError(error)); void reload(); });
   }
 
-  function fastNoteHTML(): string {
-    if (!fastOn()) return "";
-    const cli = fastSource(), off = cli?.fast_off;
+  function fastTip(): string {
+    const cli = fastSource(), off = fastOn() ? cli?.fast_off : null;
     const words = off ? t(off === "extra_usage_disabled" ? "chooser.fastNeedsCredits" : "chooser.fastUnavailable") : t(cli?.id === "claude" ? "chooser.fastBilled" : "chooser.fastPlan");
-    return `<small class="cb-fast-note${off ? " is-off" : ""}">${esc(words)}</small>`;
+    return `${t("chooser.fast")}\n${words}`;
   }
 
   async function write(model: string): Promise<void> {
@@ -181,8 +180,8 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
       `<span class="cb-pick-name"><span>${esc(o.current.split("?effort=")[0] ? name : t("chooser.title"))}</span>${ico("right")}</span>` +
       (off ? `<small class="is-off">${esc(words)}</small>` : "") +
       `</button>` + (model?.fast && settingsRead
-        ? `<button type="button" class="menu-action cb-fast${fastOn() && !fastRuns() ? " is-off" : ""}" data-cb-act="fast" aria-pressed="${fastOn()}" aria-label="${esc(t("chooser.fast"))}" title="${esc(t("chooser.fast"))}">${ico("zap")}</button>`
-        : `<span class="cb-top-end" aria-hidden="true"></span>`) + `</div>` + fastNoteHTML();
+        ? `<button type="button" class="menu-action cb-fast${fastOn() && !fastRuns() ? " is-off" : ""}" data-cb-act="fast" aria-pressed="${fastOn()}" aria-label="${esc(t("chooser.fast"))}" title="${esc(fastTip())}">${ico("zap")}</button>`
+        : `<span class="cb-top-end" aria-hidden="true"></span>`) + `</div>`;
   }
 
   function waitForModels(sources: ChooserSource[]): void {

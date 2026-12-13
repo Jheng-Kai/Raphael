@@ -1,5 +1,7 @@
 import { t } from "./i18n";
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 const state = vi.hoisted(() => ({
   agent_model: "@p:global",
@@ -583,8 +585,7 @@ test("only a model whose CLI says it runs fast has the fast switch, at the card'
   await opened();
   const fast = q<HTMLButtonElement>(".cb-fast")!;
   expect(q(".cb-now-top")!.lastElementChild).toBe(fast);
-  expect([fast.getAttribute("aria-pressed"), fast.getAttribute("aria-label")]).toEqual(["false", "快速模式"]);
-  expect(q(".cb-fast-note")).toBeNull();
+  expect([fast.getAttribute("aria-pressed"), fast.getAttribute("aria-label"), fast.title]).toEqual(["false", "快速模式", `快速模式\n${t("chooser.fastPlan")}`]);
 });
 
 test("the fast switch is the member's own: it is kept with the member, says how its source bills it, marks the model button and tells the page, and a second press takes it all back", async () => {
@@ -601,15 +602,15 @@ test("the fast switch is the member's own: it is kept with the member, says how 
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("fast_members", [7, 3]);
   expect(api.membersUpdate).not.toHaveBeenCalled();
   expect(q(".cb-fast")!.getAttribute("aria-pressed")).toBe("true");
-  expect(q(".cb-fast-note")!.textContent).toBe(t("chooser.fastPlan"));
-  expect(q(".cb-fast-note")!.matches(".is-off")).toBe(false);
+  expect(q<HTMLElement>(".cb-fast")!.title).toBe(`快速模式\n${t("chooser.fastPlan")}`);
+  expect(q(".cb-now")!.textContent).not.toContain(t("chooser.fastPlan"));
   expect(slot.querySelector(".cb-zap")!.matches(".is-off")).toBe(false);
   expect(brain.fastRuns()).toBe(true);
   expect(slot.querySelector(".cb-depth")!.textContent).toBe("高");
   q(".cb-fast")!.click();
   await flush();
   expect(api.settingsSet).toHaveBeenLastCalledWith("fast_members", [7]);
-  expect([q(".cb-fast")!.getAttribute("aria-pressed"), q(".cb-fast-note"), slot.querySelector(".cb-zap"), brain.fastRuns()]).toEqual(["false", null, null, false]);
+  expect([q(".cb-fast")!.getAttribute("aria-pressed"), slot.querySelector(".cb-zap"), brain.fastRuns()]).toEqual(["false", null, false]);
 });
 
 test("a Claude Code model in fast mode says it is billed apart from the plan, and Raphael's own switch is kept the same way", async () => {
@@ -619,21 +620,21 @@ test("a Claude Code model in fast mode says it is billed apart from the plan, an
   q(".cb-fast")!.click();
   await flush();
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("fast_members", [0]);
-  expect(q(".cb-fast-note")!.textContent).toBe(t("chooser.fastBilled"));
+  expect(q<HTMLElement>(".cb-fast")!.title).toBe(`快速模式\n${t("chooser.fastBilled")}`);
+  expect(q(".cb-now")!.textContent).not.toContain(t("chooser.fastBilled"));
 });
 
 test.each([
   ["extra_usage_disabled", "chooser.fastNeedsCredits"],
   ["unavailable", "chooser.fastUnavailable"],
-] as const)("when the CLI reports that fast mode is off (%s), the switch stays on but dim, the note says why, and nothing is shown as running fast", async (reason, words) => {
+] as const)("when the CLI reports that fast mode is off (%s), the switch stays on but dim, its tooltip says why, and nothing is shown as running fast", async (reason, words) => {
   state.clis = [CLAUDE({ fast_off: reason })];
   state.agent_model = "cli:claude:claude-opus-5-5?effort=high";
   state.fast_members = [0];
   const { slot, brain } = await opened();
-  const fast = q(".cb-fast")!;
-  expect([fast.getAttribute("aria-pressed"), fast.matches(".is-off")]).toEqual(["true", true]);
-  expect(q(".cb-fast-note")!.textContent).toBe(t(words));
-  expect(q(".cb-fast-note")!.matches(".is-off")).toBe(true);
+  const fast = q<HTMLElement>(".cb-fast")!;
+  expect([fast.getAttribute("aria-pressed"), fast.matches(".is-off"), fast.title]).toEqual(["true", true, `快速模式\n${t(words)}`]);
+  expect(q(".cb-now")!.textContent).not.toContain(t(words));
   expect(slot.querySelector(".cb-zap")!.matches(".is-off")).toBe(true);
   expect(brain.fastRuns()).toBe(false);
 });
@@ -642,7 +643,7 @@ test("a member whose model cannot run fast shows nothing of fast mode, even when
   state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
   state.fast_members = [3];
   const { slot, brain } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.1" } as Member);
-  expect([q(".cb-fast"), q(".cb-fast-note"), slot.querySelector(".cb-zap"), brain.fastRuns()]).toEqual([null, null, null, false]);
+  expect([q(".cb-fast"), slot.querySelector(".cb-zap"), brain.fastRuns()]).toEqual([null, null, false]);
 });
 
 test("a late answer to an earlier press never switches a member back on", async () => {
@@ -670,4 +671,17 @@ test("until the settings are read the card has no fast switch, so a press can ne
   expect(q(".cb-pick-name span")!.textContent).toBe("GPT-6.3");
   expect(q(".cb-fast")).toBeNull();
   api.core.mockImplementation(core);
+});
+
+test("the provider's mark and the bolt take no shape under the pointer, and a bolt that is switched on is filled in Raphael's colour", () => {
+  const css = readFileSync(join(__dirname, "composer-brain.css"), "utf8");
+  const said = (selector: string): string => css.split(/\r?\n/).filter(line => line.startsWith(`${selector} {`)).map(line => line.slice(selector.length)).join(" ");
+  expect(said(".menu .cb-src, .menu .cb-fast")).toMatch(/background: transparent;/);
+  expect(said(".menu .cb-src:hover, .menu .cb-fast:hover")).toBe(" { background: transparent; }");
+  expect(css).not.toMatch(/\.cb-(?:src|fast)[^{]*\{[^}]*background: var\(/);
+  expect(said('.menu .cb-fast[aria-pressed="true"] .i')).toMatch(/fill: currentColor;/);
+  expect(said('.menu .cb-fast[aria-pressed="true"]:not(.is-off)')).toBe(" { color: var(--raphael-icon); }");
+  expect(said(".cmp-model .cb-zap")).toMatch(/color: var\(--raphael-icon\);/);
+  expect(said(".cmp-model .cb-zap.is-off")).toMatch(/color: var\(--text-3\);/);
+  expect(said(".cmp-model .cb-zap .i")).toMatch(/fill: currentColor;/);
 });
