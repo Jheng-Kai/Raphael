@@ -344,7 +344,7 @@ class AttachmentStore:
         for key in references:
             if type(key) is int and 1 <= key <= len(indexes):
                 key = indexes[key - 1]
-            path = self.owned_path(key, scope, turn_id=turn_id)
+            path = self.owned_path(key, scope, turn_id=turn_id, owner_approved=type(key) is str)
             metadata = self._metadata(path)
             found[key] = {"id": key, "name": metadata.get("name") or path.name, "mime": metadata["mime"],
                           "size": path.stat().st_size}

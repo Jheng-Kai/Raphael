@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { closeMenu, esc, openPopover } from "./ui";
+import { closeMenu, esc, ico, openPopover } from "./ui";
 import { findsName } from "./find-match";
 import { IS_MAC, primaryKey } from "../shared/platform";
 
@@ -41,7 +41,7 @@ export interface Command { id: string; label: string; keys?: string; run(): void
 export function openCommandPalette(anchor: HTMLElement, commands: Command[]): void {
   if (document.querySelector('[data-command-palette]')) { closeMenu(); return; }
   const previous = document.activeElement instanceof HTMLElement ? document.activeElement : anchor;
-  const panel = openPopover(previous, `<div class="conversation-tools" data-command-palette><input type="search" aria-label="${esc(t("shortcuts.palette"))}" placeholder="${esc(t("shortcuts.palette"))}"></div><div class="command-results conversation-rows"></div>`, {
+  const panel = openPopover(previous, `<label class="lang-search" data-command-palette>${ico("search")}<input type="search" autocomplete="off" spellcheck="false" aria-label="${esc(t("shortcuts.palette"))}" placeholder="${esc(t("shortcuts.palette"))}"></label><div class="command-results"></div>`, {
     className: "menu conversation-search", role: "dialog", label: t("shortcuts.palette"),
     anchorRect: () => new DOMRect(Math.max(12, (innerWidth - 390) / 2), Math.min(96, innerHeight / 5), Math.min(390, innerWidth - 24), 0),
     onClose: () => previous.focus({ preventScroll: true }),
@@ -55,7 +55,7 @@ export function openCommandPalette(anchor: HTMLElement, commands: Command[]): vo
   const draw = (): void => {
     const query = input.value.trim().toLocaleLowerCase();
     const found = commands.filter(command => `${command.label} ${command.keys ?? ""}`.toLocaleLowerCase().includes(query) || findsName([command.label], query));
-    results.innerHTML = found.map(command => `<button type="button" class="menu-action" data-command="${esc(command.id)}"><span class="mt">${esc(command.label)}</span>${command.keys ? `<span class="note">${esc(command.keys)}</span>` : ""}</button>`).join("") || `<p class="note">${esc(t("shortcuts.empty"))}</p>`;
+    results.innerHTML = found.map(command => `<button type="button" class="menu-action" data-command="${esc(command.id)}"><span class="mt">${esc(command.label)}</span>${command.keys ? `<span class="note">${esc(command.keys)}</span>` : ""}</button>`).join("") || `<p class="lang-none">${esc(t("shortcuts.empty"))}</p>`;
   };
   input.addEventListener("input", draw);
   results.addEventListener("click", event => {

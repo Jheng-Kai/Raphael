@@ -27,8 +27,46 @@ def floor():
 ])
 def test_resolved_app_paths_are_write_protected_and_reads_require_consent(floor, path):
     assert floor.access("mcp:local/run", {"command": f'Set-Content "{path}" hacked'}) == "write"
-    assert floor.access("read_file", {"path": path}) == "read"
     assert floor.access("write_file", {"path": path, "content": "hacked"}) == "write"
+    secret = not path.endswith(("app.py", "pyproject.toml"))
+    assert floor.access("read_file", {"path": path}) == ("read" if secret else None)
+
+
+@pytest.mark.parametrize("path", [
+    r"%appdata%\Raphael\connectors.json", r"%appdata%\Raphael\attachments\0123456789abcdef0123456789abcdef.html",
+    r"$env:LOCALAPPDATA\Raphael\members\shared\members\0011223344556677\plan.json", r"~\.raphael\memory\notes.md",
+    r"$env:LOCALAPPDATA\Raphael\logs\core.log", r"D:\Raphael\core\src\raphael_core\app.py",
+])
+def test_a_member_reads_raphaels_files_but_never_changes_them(floor, path):
+    assert floor.access("read_file", {"path": path}) is None
+    assert floor.access("local__local_exec", {"command": f"Get-Content '{path}'"}) is None
+    assert floor.access("write_file", {"path": path, "content": "x"}) == "write"
+    assert floor.access("local__local_exec", {"command": f"Remove-Item '{path}'"}) == "write"
+
+
+@pytest.mark.parametrize("path", [
+    r"%appdata%\Raphael\raphael.db", r"%appdata%\Raphael\raphael.db-wal",
+    r"%appdata%\Raphael\raphael.db.recovery-0001.sqlite3",
+    r"%appdata%\Raphael\backup-0001\raphael.db", r"$env:LOCALAPPDATA\Raphael\db.sqlite-wal",
+    r"$env:LOCALAPPDATA\Raphael\browser\main\Default\Cookies", r"$env:LOCALAPPDATA\Raphael\WebView2\EBWebView\Local State",
+    r"$env:LOCALAPPDATA\Raphael\members\shared\members\0011223344556677\.browser-profiles\driver\main\Login Data",
+])
+def test_reading_raphaels_database_or_saved_sign_ins_still_needs_the_owner(floor, path):
+    assert floor.access("read_file", {"path": path}) == "read"
+    assert floor.access("local__local_exec", {"command": f"Get-Content '{path}'"}) == "read"
+
+
+def test_a_bare_drive_in_a_command_is_that_drive_not_the_cores_own_folder_on_it(tmp_path, monkeypatch):
+    core = tmp_path / "core"
+    core.mkdir()
+    monkeypatch.chdir(core)
+    drive = core.drive or "C:"
+    home = ("Y:" if drive.upper() == "Z:" else "Z:") + "\\Users\\Owner"
+    floor = DataFloor(environ={"USERPROFILE": home}, core_root=core)
+    edit = ("python -c \"from pathlib import Path; p = Path.home() / '.claude/plugins/installed_plugins.json'; "
+            f"assert p.drive.lower() in ('{drive.lower()}',); p.write_text('x')\"")
+    assert floor.access("local_exec", {"command": edit, "cwd": home}) is None
+    assert floor.access("local_exec", {"command": f"Remove-Item '{drive}raphael.db'"}) == "write"
 
 
 def test_unrelated_work_and_management_arguments_are_not_file_operations(floor):
@@ -111,15 +149,16 @@ def test_both_windows_data_directories_are_protected_even_without_appdata(direct
         env['APPDATA'] = r'C:\Users\Owner\AppData\Roaming'
     guard = DataFloor(environ=env, core_root=r'D:\Core')
     path = rf'C:\Users\Owner\AppData\Roaming\{directory}\settings.json'
-    assert guard.access('read_file', {'path':path}) == 'read'
-    assert guard.access('local_exec', {'command':f'Get-Content "{path}"'}) == 'read'
+    assert guard.access('read_file', {'path':path}) is None
+    assert guard.access('local_exec', {'command':f'Get-Content "{path}"'}) is None
     assert guard.access('write_file', {'path':path, 'content':'x'}) == 'write'
 
 
 @pytest.mark.parametrize('key', ['RAPHAEL_DATA_DIR', 'RAPHAEL_HOME'])
 def test_configured_data_directory_protects_more_than_the_database(key):
     guard = DataFloor(environ={key:r'D:\Custom Data'}, core_root=r'D:\Core')
-    assert guard.access('read_file', {'path':r'D:\Custom Data\members\profile.json'}) == 'read'
+    assert guard.access('read_file', {'path':r'D:\Custom Data\members\profile.json'}) is None
+    assert guard.access('read_file', {'path':r'D:\Custom Data\raphael.db'}) == 'read'
     assert guard.access('write_file', {'path':r'D:\Custom Data\members\profile.json'}) == 'write'
     assert guard.access('read_file', {'path':r'D:\Custom Data Other\profile.json'}) is None
 
@@ -157,14 +196,16 @@ def test_a_searchs_pattern_says_what_it_looks_for_not_where(floor, tool, argumen
     assert floor.access(tool, arguments) is None
 
 
-@pytest.mark.parametrize("tool,arguments", [
-    ("mcp:owner_files/grep", {"pattern": "token", "path": r"%APPDATA%\Raphael"}),
-    ("mcp:owner_files/glob", {"pattern": "*", "path": r"C:\Users\Owner\.raphael"}),
-    ("mcp:owner_files/glob", {"pattern": r"C:\Users\Owner\AppData\Roaming\Raphael\**", "path": r"D:\Reports"}),
-    ("cli_permission", {"tool_name": "Grep", "tool_input": {"pattern": "token", "path": r"C:\elsewhere\raphael.db"}}),
+@pytest.mark.parametrize("tool,arguments,access", [
+    ("mcp:owner_files/grep", {"pattern": "token", "path": r"%APPDATA%\Raphael"}, None),
+    ("mcp:owner_files/glob", {"pattern": "*", "path": r"C:\Users\Owner\.raphael"}, None),
+    ("mcp:owner_files/glob", {"pattern": r"C:\Users\Owner\AppData\Roaming\Raphael\**", "path": r"D:\Reports"}, None),
+    ("mcp:owner_files/grep", {"pattern": "token", "path": r"%APPDATA%\Raphael\raphael.db"}, "write"),
+    ("cli_permission", {"tool_name": "Grep", "tool_input": {"pattern": "token", "path": r"%APPDATA%\Raphael"}}, "write"),
+    ("cli_permission", {"tool_name": "Grep", "tool_input": {"pattern": "token", "path": r"C:\elsewhere\raphael.db"}}, "write"),
 ])
-def test_a_search_of_raphaels_own_folders_is_refused_as_before(floor, tool, arguments):
-    assert floor.access(tool, arguments) == "write"
+def test_only_raphaels_own_search_reaches_its_folders_and_it_passes_over_the_database(floor, tool, arguments, access):
+    assert floor.access(tool, arguments) == access
 
 
 def test_quoted_paths_with_spaces_protect_the_actual_database_even_with_another_filename(tmp_path):
@@ -185,7 +226,8 @@ def test_the_actual_app_database_protects_its_configured_data_directory(tmp_path
     with sqlite3.connect(folder / 'raphael.db') as conn:
         guard = DataFloor(conn, environ={}, core_root=tmp_path / 'unrelated')
         path = str(folder / 'settings.json')
-        assert guard.access('read_file', {'path':path}) == 'read'
+        assert guard.access('read_file', {'path':path}) is None
+        assert guard.access('read_file', {'path':str(folder / 'raphael.db')}) == 'read'
         assert guard.access('write_file', {'path':path, 'content':'x'}) == 'write'
 
 
@@ -235,6 +277,15 @@ _ATTACHED = _DATA + r"\attachments\0123456789abcdef0123456789abcdef.html"
 def test_a_member_reads_the_files_the_owner_attached_in_its_conversation(floor, command):
     assert floor.access("local__local_exec", {"command": command}) is None
     assert floor.access("read_file", {"path": _ATTACHED}) is None
+
+
+def test_a_member_reads_an_attachment_of_any_conversation_by_its_path(conn):
+    floor = DataFloor(conn, environ={"APPDATA": r"C:\Users\Owner\AppData\Roaming", "USERPROFILE": r"C:\Users\Owner"},
+                      core_root=r"D:\Raphael\core")
+    attached = r"C:\Users\Owner\AppData\Roaming\Raphael\attachments\0123456789abcdef0123456789abcdef.html"
+    assert floor.access("read_file", {"path": attached}) is None
+    assert floor.access("local__local_exec", {"command": f"python D:\\tools\\fill.py '{attached}'"}) is None
+    assert floor.access("write_file", {"path": attached, "content": "x"}) == "write"
 
 
 @pytest.mark.parametrize("command", [
@@ -287,7 +338,8 @@ def test_the_skill_library_is_the_members_own_material(floor, path):
 ])
 def test_the_rest_of_the_data_folder_stays_protected_beside_the_skill_library(floor, path):
     assert floor.access("local__local_exec", {"command": f'python "{path}"'}) == "write"
-    assert floor.access("read_file", {"path": path}) == "read"
+    secret = path.endswith(("raphael.db", "Cookies"))
+    assert floor.access("read_file", {"path": path}) == ("read" if secret else None)
 
 
 @pytest.mark.parametrize("path", [
@@ -297,9 +349,10 @@ def test_the_rest_of_the_data_folder_stays_protected_beside_the_skill_library(fl
     r"C:\Users\Owner\AppData\Roaming\Other\attachments\0123456789abcdef0123456789abcdef.html\..\..\Raphael\raphael.db",
 ])
 def test_credentials_and_the_rest_of_the_data_folder_stay_protected_beside_attachments(floor, path):
-    assert floor.access("read_file", {"path": path}) == "read"
-    assert floor.access("local__local_exec", {"command": f"Get-Content '{path}'"}) == "read"
-    assert floor.access("local__local_exec", {"command": f"Get-Content '{_ATTACHED}'; Get-Content '{path}'"}) == "read"
+    read = "read" if path.endswith(("raphael.db", "vault.json", ".env")) else None
+    assert floor.access("read_file", {"path": path}) == read
+    assert floor.access("local__local_exec", {"command": f"Get-Content '{path}'"}) == read
+    assert floor.access("local__local_exec", {"command": f"Get-Content '{_ATTACHED}'; Get-Content '{path}'"}) == read
     assert floor.access("local__local_exec", {"command": f"$p='{path}'; if ($p) {{ Get-Content $p }}"}) == "write"
 
 

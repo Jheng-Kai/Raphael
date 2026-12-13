@@ -36,15 +36,17 @@ async def test_handoff_passes_only_validated_files_to_the_work_turn(make_rig, tm
     rig.service.use_attachment_store(store)
     owned = store.save(Attachment("image.png", "image/png", b"image"), ownership=turn_scope(source))
     foreign = store.save(Attachment("foreign.png", "image/png", b"foreign"), ownership="conversation:99999")
-    refused = rig.service.handoff(RAPHAEL, args(target, files=[owned.stored_id, foreign.stored_id]),
+    upload = store.save(Attachment("draft.png", "image/png", b"draft"), ownership="upload")
+    refused = rig.service.handoff(RAPHAEL, args(target, files=[owned.stored_id, upload.stored_id]),
                                   source_turn_id=source.id, language="en")
     assert not refused.ok
     assert not rig.conn.execute("SELECT 1 FROM attachment_shares").fetchone()
-    accepted = rig.service.handoff(RAPHAEL, args(target, files=[owned.stored_id]),
+    accepted = rig.service.handoff(RAPHAEL, args(target, files=[owned.stored_id, foreign.stored_id]),
                                    source_turn_id=source.id, language="en")
     assert accepted.ok
     work = AgentHistory(rig.conn).get(accepted.data["work_turn_id"])
-    assert store.earlier_entries(turn_scope(work), work.id, set())[0]["id"] == owned.stored_id
+    passed = [entry["id"] for entry in store.earlier_entries(turn_scope(work), work.id, set())]
+    assert sorted(passed) == sorted([owned.stored_id, foreign.stored_id])
     with attachment_access(turn_scope(work), work.id, indexes=[owned.stored_id]):
         assert (await place_attachment(store, {"index": 1}, tmp_path / "receiver")).ok
     assert (tmp_path / "receiver" / "attachments" / "image.png").read_bytes() == b"image"

@@ -129,9 +129,10 @@ A newer database starts the update by itself on its startup screen (R-START-08).
 npm run look -- sidebar-update settings-owner about --theme both --width 1120,720,1920x1080
 ```
 
-Raphael updates itself with no setting and no confirmation. A minute after it starts and every five minutes after that the shell checks
-https://github.com/Jheng-Kai/Raphael/releases/latest/download/latest.json, downloads a newer signed version and installs it as soon as
-every member is idle, opening again. A desktop app gets no push from the release feed, so the five-minute check is how a release reaches it.
+Raphael downloads its updates with no setting. A minute after it starts and every five minutes after that the shell checks
+https://github.com/Jheng-Kai/Raphael/releases/latest/download/latest.json and downloads a newer signed version; the sidebar then shows
+Restart to update, and only that press installs it, as soon as every member is idle, opening again. A scheduled check never installs;
+the startup screen's update for newer data is the one that needs no press (R-START-08). A desktop app gets no push from the release feed, so the five-minute check is how a release reaches it.
 About names the version once, at its top, with no update section, switch or releases-page action.
 The release-assets test rejects the former owner in updater configurations and publication.
 Release verification also covers both owner updater keys, neither key and either key alone.

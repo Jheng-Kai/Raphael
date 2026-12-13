@@ -223,7 +223,13 @@ async def test_a_search_for_raphaels_database_by_name_is_made_and_finds_none_of_
     read = await gate.call_plugin("mcp:owner_files/read_file", {"path": str(data / "raphael.db")})
     assert not read.ok and read.kind == "approval_required" and "SECRET" not in read.text
     searched = await gate.call_plugin("mcp:owner_files/grep", {"pattern": "SECRET", "path": str(data)})
-    assert not searched.ok and searched.kind == "protected_data"
+    assert searched.ok and "SECRET" not in searched.text
+    (data / "attachments").mkdir()
+    (data / "attachments" / "0123456789abcdef0123456789abcdef.html").write_text("<td>pstack</td>\n", encoding="utf-8")
+    listed = await gate.call_plugin("mcp:owner_files/grep", {"pattern": "pstack", "path": str(data)})
+    assert listed.ok and "0123456789abcdef0123456789abcdef.html" in listed.text
+    opened = await gate.call_plugin("mcp:owner_files/read_file", {"path": str(data / "attachments" / "0123456789abcdef0123456789abcdef.html")})
+    assert opened.ok and "pstack" in opened.text
 
 
 async def test_writing_without_a_yes_is_only_inside_the_work_folder(conn, home, files):

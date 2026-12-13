@@ -8957,7 +8957,7 @@ export function checkRendered(name, context = {}) {
     return { check: name, cards: heights.length, card: heights[0], peek };
   }
   const tokenPx = name => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
-  const pageUnderComposer = (stage, area) => {
+  const pageUnderComposer = (stage, area, grown = false) => {
     const dock = stage.querySelector(":scope > .ra-dock"), composer = dock.querySelector(".composer"), row = composer.querySelector(".cmp-row");
     const areaBox = area.getBoundingClientRect(), stageBox = stage.getBoundingClientRect(), dockBox = dock.getBoundingClientRect(), composerBox = row.getBoundingClientRect();
     require(Math.abs(areaBox.bottom - stageBox.bottom) <= 1 && Math.abs(areaBox.bottom - innerHeight) <= 1, `the page runs to the window's foot, under the composer: ${Math.round(areaBox.bottom)} of ${innerHeight}`);
@@ -8984,7 +8984,8 @@ export function checkRendered(name, context = {}) {
     require(attachBox.right <= fieldBox.left + 1 && pairBox.left >= fieldBox.right - 1 && pairBox.top < fieldBox.bottom && pairBox.bottom > fieldBox.top && attachBox.top < fieldBox.bottom && attachBox.bottom > fieldBox.top, `the +, the words and the button are one row: ${Math.round(attachBox.right)}, ${Math.round(fieldBox.left)}-${Math.round(fieldBox.right)}, ${Math.round(pairBox.left)}`);
     const pillHeight = tokenPx("--pgv-pill-h"), pillMax = tokenPx("--pgv-pill-max"), pillGap = tokenPx("--pgv-pill-gap");
     require(pillHeight === 52 && pillMax === 660 && pillGap === 14, `the pill's tokens are 52, 660 and 14 px: ${pillHeight}, ${pillMax}, ${pillGap}`);
-    require(Math.abs(composerBox.height - pillHeight) <= 2, `the pill is as tall as its token: ${composerBox.height} px against ${pillHeight}`);
+    require(grown ? composerBox.height > pillHeight + 2 : Math.abs(composerBox.height - pillHeight) <= 2, grown ? `words that wrap grow the pill upward: ${composerBox.height} px against ${pillHeight}` : `the pill is as tall as its token: ${composerBox.height} px against ${pillHeight}`);
+    require(Math.abs(attachBox.bottom - pairBox.bottom) <= 1 && composerBox.bottom - pairBox.bottom <= (pillHeight - 32) / 2 + 1, `the + and the button stand on the pill's last line: ${Math.round(attachBox.bottom)}, ${Math.round(pairBox.bottom)} of ${Math.round(composerBox.bottom)}`);
     require(composerBox.width <= pillMax, `the composer is a small pill, not the full-width bar: ${Math.round(composerBox.width)} px of at most ${pillMax}`);
     require(Math.abs((innerHeight - composerBox.bottom) - pillGap) <= 1, `its foot stands ${pillGap} px above the window's foot: ${Math.round((innerHeight - composerBox.bottom) * 10) / 10}`);
     require(Math.abs((composerBox.left + composerBox.right) / 2 - (areaBox.left + areaBox.right) / 2) <= 4, `and it is centred over the page: ${Math.round((composerBox.left + composerBox.right) / 2)} against ${Math.round((areaBox.left + areaBox.right) / 2)}`);
@@ -9000,7 +9001,7 @@ export function checkRendered(name, context = {}) {
     const stage = [...document.querySelectorAll(".ra-stage.is-page")].find(visible);
     const area = stage?.querySelector(".pgv-page, .rp-scroll");
     require(area, "a page stands in the conversation's place");
-    const { pill } = pageUnderComposer(stage, area);
+    const { pill } = pageUnderComposer(stage, area, name === "page-pill-draft");
     if (name === "page-pill-draft") {
       const input = stage.querySelector(".cmp-input");
       require(input.value && input.scrollHeight > input.clientHeight && getComputedStyle(input).overflowY === "auto", "the long draft scrolls within the pill");

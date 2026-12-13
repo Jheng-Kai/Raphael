@@ -51,7 +51,7 @@ export default [
   scene("page-collapsed-press", "Pressing the preview opens the whole page in the conversation's place, scrolling and operable", [...news, check("page-collapsed"), ...larger, check("page-opened-whole")], newsFixture),
   scene("page-collapsed-key", "The card is one control: Tab reaches it and Enter opens the whole page", [...news, focus(".pg-card .pg-body"), key("Enter"), wait(".pgv-frame-box iframe"), check("page-opened-whole")], newsFixture),
   scene("page-gone", "A page that cannot open says what it knows and offers another try", [member(1), wait(".pg-failed:not([hidden])"), check("page-gone")], { pageTurn: true, pageGone: true }),
-  scene("page-inplace", "A tall HTML page in the conversation's place, with a floating composer that keeps its size while a long draft is written", [
+  scene("page-inplace", "A tall HTML page in the conversation's place, with a floating composer that grows upward while a long draft is written and scrolls past its cap", [
     ...news, ...larger, check("page-inplace"), pageCovered("top"),
     type(".page-agent .cmp-input", "Keep the reading column centred and give the section headings more space. ".repeat(12)),
     check("page-pill-draft"), type(".page-agent .cmp-input", ""),

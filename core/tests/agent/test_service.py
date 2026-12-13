@@ -245,6 +245,9 @@ async def test_next_prediction_reuses_the_last_request_and_records_its_usage(rig
         {"role": "user", "content": prediction.INSTRUCTION},
     ]
     assert last["tools"] and suggestion["tools"] == last["tools"]
+    system = last["messages"][0]["content"]
+    assert "ONLY one JSON object" in system
+    assert "your usual JSON object" in prediction.INSTRUCTION and '"text"' in prediction.INSTRUCTION
     for option in ("model", "session", "cache_ttl", "reasoning_effort", "tool_choice"):
         assert suggestion.get(option) == last.get(option)
     assert 0 < suggestion["max_tokens"] <= 96
@@ -329,6 +332,21 @@ async def test_next_prediction_rechecks_the_turn_and_queue_after_waiting(rig, cl
     release.set()
     assert await waiting == {"text": ""}
     assert await predict(rig, turn["turn_id"]) == {"text": ""}
+
+
+@pytest.mark.parametrize("answer, shown", [
+    ('{"text":"甚麼安全限制？我不是都開了嗎？","messages":["甚麼安全限制？我不是都開了嗎？"],"memory":[],"need":{}}',
+     "甚麼安全限制？我不是都開了嗎？"),
+    ('{"prefix":"","text":"Write the first section","detail":""}', "Write the first section"),
+    ('{"messages":["Write the first section"],"memory":[],"need":{}}', "Write the first section"),
+    ('{"text":"Write the first', ""),
+    ('{"text":"","messages":[],"memory":[],"need":{}}', ""),
+    ('{"text":"' + "x" * 81 + '"}', ""),
+])
+async def test_next_prediction_reads_the_words_of_an_answer_in_the_reply_format(rig, client, answer, shown):
+    client.chats.extend([prediction_reply(), prediction_reply(answer)])
+    turn = await prediction_ask(rig)
+    assert await predict(rig, turn["turn_id"]) == {"text": shown}
 
 
 @pytest.mark.parametrize("response", [

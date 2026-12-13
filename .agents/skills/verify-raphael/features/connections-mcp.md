@@ -22,7 +22,7 @@ draft, runs the live tool once, pins nothing and is audited as a plain call, nev
 lists no input of the live tool; a Never still refuses the send. A call with nobody to ask (a routine's trigger or precheck, the home calendar, a plain read) is held with a
 reason the owner sees: the routine's error and one notice in its thread name the app and tool and where to review it, the
 calendar page says the same reason, a later change is told again, and the next run passes once the change is reviewed or
-undone. A call refused for another reason (a tool turned off, a read of Raphael's own data without consent) is told as that
+undone. A call refused for another reason (a tool turned off, a read of Raphael's database without consent) is told as that
 reason. The bundled Google tools that the app ships are pinned again from what the app ships when they sync and when Connect
 apps is opened. Composio's three router tools are offered with the descriptions and inputs the app ships, whatever a listing or a saved
 file holds, and a listing is accepted without asking when its inputs are the shape Composio serves today or a part of it (the

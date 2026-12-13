@@ -125,10 +125,21 @@ describe("the page's responsive sizes", () => {
 });
 
 test("the composer field sizes itself to its text, so a keystroke never lays out the thread from script", () => {
-  expect(read("agent.css")).toMatch(/\.cmp-input \{[^}]*max-height: min\([^}]*field-sizing: content;[^}]*overflow-y: auto;/);
+  expect(read("agent.css")).toMatch(/\.cmp-input \{[^}]*max-height: calc\([^}]*field-sizing: content;[^}]*overflow-y: auto;/);
   for (const source of [read("pages/agent.ts"), read("chat-composer.ts"), read("composer-rich-field.ts"), read("composer-rich-views.ts")]) {
     expect(source).not.toMatch(/input\.style\.height|input\.scrollHeight/);
   }
+});
+
+test("the composer field grows a line at a time with its words up to five lines and scrolls past them on the app's own bar", () => {
+  expect(agent).toMatch(/\.cmp-input \{[^}]*max-height: calc\(5 \* var\(--pa-cmp-lh\) \+ 2 \* var\(--pa-cmp-py\)\);/);
+  expect([value("pa-cmp-lh"), value("pa-cmp-py")]).toEqual(["20px", "4px"]);
+  expect(agent).toContain(".cmp-input, .cmp-input:hover { scrollbar-width: auto; scrollbar-color: auto; }");
+  expect(agent).not.toMatch(/\.cmp-input[^{]*\{[^}]*scrollbar-width: (thin|none)/);
+  const styles = strip(read("styles.css"));
+  expect(styles).toContain("*::-webkit-scrollbar { width: 8px; height: 8px; }");
+  expect(styles).toMatch(/\*::-webkit-scrollbar-thumb \{ background: var\(--scroll-thumb\); border: 2px solid transparent; background-clip: padding-box; border-radius: var\(--r-lg\); \}/);
+  expect(styles).toContain("*::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-hover); }");
 });
 
 test("the field of a message being edited spans its whole bubble, so a press anywhere on the row types in it, and the bubble keeps the size of its words", () => {
