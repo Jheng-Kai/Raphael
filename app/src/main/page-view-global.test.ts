@@ -55,7 +55,7 @@ test("the composer over a page is a small floating pill centred over it, never t
   expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock > :is\(\.composer, \.ask-card, \.draft-panel\) \{[^}]*width: 100%;[^}]*max-width: var\(--pgv-pill-max\);[^}]*margin-inline: auto;/);
   expect(view).not.toMatch(/\.ra-stage\.is-page > \.ra-dock[^{]*\{[^}]*max-width: var\(--(pa-colw|layout-thread-max)\)/);
   expect(read("styles.css")).toMatch(/--pgv-pill-h: 52px; --pgv-pill-max: 660px; --pgv-pill-gap: 14px;/);
-  expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock \.composer \.cmp-row \{[^}]*height: var\(--pgv-pill-h\);[^}]*border-radius: var\(--r-pill\);/);
+  expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock \.composer \.cmp-row \{[^}]*min-height: var\(--pgv-pill-h\);[^}]*border-radius: calc\(var\(--pgv-pill-h\) \/ 2\);/);
   expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock \{[^}]*padding-bottom: var\(--pgv-pill-gap\);/);
   expect(view).toMatch(/\.cmp-attach, \.ra-stage\.is-page > \.ra-dock \.composer \.cmp-pair \.btn \{[^}]*width: 32px; height: 32px;[^}]*border-radius: var\(--r-pill\);/);
   expect(view).toMatch(/:is\(\.cmp-attach, \.cmp-pair\) :is\(\.i, \.cmp-plane\) \{ width: 20px; height: 20px; \}/);
@@ -64,6 +64,18 @@ test("the composer over a page is a small floating pill centred over it, never t
   expect(view).toMatch(/\.pgv-status > :is\(\.live-presence, \.pgv-reply\) \{[^}]*max-width: var\(--pgv-pill-max\);/);
   expect(view).toMatch(/\.cmp-bar \{ display: contents; \}/);
   expect(view).toMatch(/\.cmp-attach \{ order: -1; \}/);
+});
+
+test("words that wrap grow the pill over a page upward a line at a time, the + and the send button staying on its last line, and scroll only past the composer's own cap", () => {
+  const body = (selector: string): string => view.split(`${selector} {`)[1]?.split("}")[0] ?? "";
+  const row = body(".ra-stage.is-page > .ra-dock .composer .cmp-row"), field = body(".ra-stage.is-page > .ra-dock .composer :is(.cmp-input, .cmp-mirror)");
+  expect(row).toMatch(/min-height: var\(--pgv-pill-h\);/);
+  expect(row).not.toMatch(/(^|[ ;])height:/);
+  expect(row).toMatch(/align-items: end;/);
+  expect(row).toMatch(/padding-block: calc\(\(var\(--pgv-pill-h\) - 2px - 32px\) \/ 2\);/);
+  expect(field).toMatch(/min-height: 32px;/);
+  expect(field).not.toMatch(/(^|[ ;])(height|max-height):/);
+  expect(strip(read("agent.css"))).toMatch(/\.cmp-input \{[^}]*max-height: min\(280px, 45vh\);[^}]*overflow-y: auto;/);
 });
 
 const sections = (count: number): Report => ({
