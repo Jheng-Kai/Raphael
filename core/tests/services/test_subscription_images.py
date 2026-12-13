@@ -103,6 +103,13 @@ async def test_codex_success_reads_only_its_thread_and_never_copies_credentials(
     assert all(child.kill.await_count == 1 for child in children.made)
 
 
+async def test_codex_drawing_passes_no_setting_that_codex_refuses_on_its_command_line(tmp_path):
+    service, children = backend(tmp_path)
+    await service.generate('A fox')
+    settings = [arg.split('=', 1)[0] for arg in children.made[-1].command if '=' in arg]
+    assert settings and 'model_max_output_tokens' not in settings
+
+
 @pytest.mark.parametrize('state,kind', [('signed-out', 'auth_expired'), ('refusal', 'content_policy'),
     ('timeout', 'timeout'), ('non-image', 'bad_response'), ('invalid', 'bad_response'),
     ('oversize', 'too_large'), ('multiple', 'bad_response'), ('quota', 'usage_limit')])

@@ -99,8 +99,7 @@ class CodexImages:
                     overrides[auth_setting] = config[auth_setting]
                 overrides.update({"features.image_generation": True, "features.code_mode": True,
                     "features.code_mode_host": True, "forced_login_method": "chatgpt",
-                    "model_provider": "openai", "model_max_output_tokens": 1500,
-                    "model_reasoning_effort": "low"})
+                    "model_provider": "openai", "model_reasoning_effort": "low"})
                 args = [*self.brains.command("codex"), "exec", "--ignore-user-config", "--ignore-rules",
                         "--ephemeral", "--skip-git-repo-check", "--sandbox", "workspace-write",
                         "--json", "--color", "never"]
