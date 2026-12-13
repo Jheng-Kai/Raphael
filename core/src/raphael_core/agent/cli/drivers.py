@@ -175,6 +175,7 @@ class Driver:
         self.reset_at_ms = None
         self._diagnostic_secrets = []
         self._steers = {}
+        self._subagent_turns = {}
         self._last_tool_error = None
         self._held_suggestion = None
         self._turn_base = None
@@ -299,6 +300,8 @@ class Driver:
         value = json.loads(line)
         if not isinstance(value, dict):
             raise ValueError("invalid_packet")
+        if self.name == "codex" and value.get("params", {}).get("threadId", self.session) != self.session:
+            return value
         self._observe_quota(value)
         if native_enabled():
             params = value.get("params") or {}
@@ -530,6 +533,7 @@ class Driver:
 
     async def _rpc(self, user, system, endpoint, token, session, permission, image_paths=(), *, fresh_context=None, image_labels=(), compact=False):
         pending = {}
+        subagent_models = {}
         sequence = 0
 
         async def request(method, params, label):
@@ -547,6 +551,7 @@ class Driver:
         while True:
             packet = await self._read()
             method, params = packet.get("method", ""), packet.get("params", {})
+            thread = params.get("threadId", self.session)
             if not method and packet.get("id") in self._steers:
                 future, turn = self._steers[packet['id']]
                 result = packet.get('result') or {}
@@ -610,8 +615,9 @@ class Driver:
             elif "id" in packet and method:
                 if method in ("item/commandExecution/requestApproval", "item/fileChange/requestApproval",
                               "execCommandApproval", "applyPatchApproval"):
-                    final_text = ""
-                    yield Event("permission", data={"method": method})
+                    if thread == self.session:
+                        final_text = ""
+                        yield Event("permission", data={"method": method})
                     decision = await permission({"method": method, **params})
                     await response(packet["id"], {"decision": {"once": "accept", "always": "acceptForSession"}.get(decision, "decline")})
                 elif method == "mcpServer/elicitation/request":
@@ -619,12 +625,29 @@ class Driver:
                                    else {"action": "decline"})
                 else:
                     await response(packet["id"], error={"code": -32601, "message": "Unsupported client capability"})
+            elif thread != self.session:
+                if method == "turn/started" and (params.get("turn") or {}).get("rootTurnId") == self.turn:
+                    self._subagent_turns[thread] = params["turn"].get("id")
+                elif method == "turn/completed":
+                    self._subagent_turns.pop(thread, None)
+                elif (method == "thread/tokenUsage/updated" and thread in subagent_models
+                      and self._subagent_turns.get(thread) == params.get("turnId")):
+                    usage = params.get("tokenUsage") or {}
+                    key = f"{thread}:{params.get('turnId')}:{(usage.get('total') or {}).get('totalTokens')}"
+                    yield Event("request", data={"id": key, "sidechain": True, "model": subagent_models[thread],
+                                                 "usage": usage.get("last") or {}, "context_window": usage.get("modelContextWindow")})
             elif method == "item/agentMessage/delta":
                 yield Event("text_delta", params.get("delta", ""))
             elif method == "item/reasoning/summaryTextDelta":
                 yield Event("thinking", params.get("delta", ""))
             elif method in ("item/started", "item/completed"):
                 item = params.get("item", {})
+                if item.get("type") == "subAgentActivity" and method == "item/started" and item.get("agentThreadId"):
+                    agent = item["agentThreadId"]
+                    if item.get("kind") == "started":
+                        subagent_models[agent] = item.get("model") or self.model or ""
+                    yield Event("subagent", data={"id": agent, "kind": item.get("kind"), "path": item.get("agentPath"),
+                                                  "model": subagent_models.get(agent), "effort": item.get("reasoningEffort")})
                 if item.get("type") == "contextCompaction" and method == "item/completed":
                     yield Event("compacted", data={})
                 if item.get("type") == "agentMessage":

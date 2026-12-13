@@ -4,7 +4,7 @@ import "./composer-brain.css";
 import * as api from "./api";
 import { t } from "./i18n";
 import {
-  chooserSources, effortOf, effortSliderHTML, modelPickerHTML, modelPickerSelection, modelRefWith, moveEffortSlider, orderedEfforts, pickerModelsFor, buttonFaceHTML,
+  chooserSources, effortOf, effortSliderHTML, modelPickerHTML, modelPickerSelection, modelRefWith, moveEffortSlider, offersEffort, orderedEfforts, pickerModelsFor, buttonFaceHTML,
   sourceMarkHTML, concreteModel, chooserPrice, usableFor, reasonText, fitFor, effortText, refsOf, sourceConnected, holdsCurrent, type ChooserSource, type ModelPickerLook,
 } from "./model-picker";
 import { knownCatalog, knownClis, rememberCatalog, rememberClis } from "./brain-lists";
@@ -45,7 +45,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     const o = look(), models = pickerModelsFor(o);
     const model = models.find(item => item.id === concreteModel(o, models));
     const stored = effortOf(o.current, models);
-    return { model, effort: stored && model?.reasoning_efforts?.includes(stored) ? stored : model?.default_effort ?? "" };
+    return { model, effort: stored && offersEffort(model, stored) ? stored : model?.default_effort ?? "" };
   };
 
   const fastSource = (): CliBrain | undefined => clis.find(cli => cli.id === chosen().model?.id.split(":")[1]);
@@ -156,8 +156,16 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   }
 
   function depthHTML(): string {
+    const { model, effort } = chosen(), on = effort === "persistent";
+    const slider = on ? effortSliderHTML([], "", false) : effortSliderHTML(model?.reasoning_efforts ?? [], effort, !!model);
+    return model?.persistent
+      ? `<div class="cb-depth-row"><span aria-hidden="true"></span>${slider}<button type="button" class="menu-action cb-persist" data-cb-act="persistent" aria-pressed="${on}" aria-label="${esc(t("chooser.persistent"))}" title="${esc(`${t("chooser.persistent")}\n${t("chooser.persistentNote")}`)}">${ico("infinity")}</button></div>`
+      : slider;
+  }
+
+  function togglePersistent(): void {
     const { model, effort } = chosen();
-    return effortSliderHTML(model?.reasoning_efforts ?? [], effort, !!model);
+    if (model) save(modelRefWith(model, effort === "persistent" ? model.default_effort ?? orderedEfforts(model.reasoning_efforts ?? [])[0] ?? "" : "persistent"));
   }
 
   function nowHTML(sources: ChooserSource[]): string {
@@ -262,6 +270,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     if (act === "sources") { parentView = "now"; turnTo("sources"); return; }
     if (act === "retry") { modelTries = 0; paintMenu(); void reload(); return; }
     if (act === "fast") { toggleFast(); return; }
+    if (act === "persistent") { togglePersistent(); return; }
     if (target.dataset.cbSource !== undefined) {
       source = target.dataset.cbSource; modelTries = 0; parentView = "sources";
       turnTo("models");

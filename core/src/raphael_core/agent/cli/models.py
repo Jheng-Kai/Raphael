@@ -298,8 +298,10 @@ async def codex_models(command, environ, config_path):
         identifier = row.get("model") or row.get("id")
         if row.get("hidden") or not isinstance(identifier, str) or not re.fullmatch(r"[\w./-]{1,200}", identifier):
             continue
-        levels = [item["reasoningEffort"] for item in row.get("supportedReasoningEfforts", [])
-                  if isinstance(item, dict) and item.get("reasoningEffort") in EFFORTS]
+        offered = [item.get("reasoningEffort") for item in row.get("supportedReasoningEfforts", []) if isinstance(item, dict)]
+        levels = [level for level in offered if level in EFFORTS]
+        if "ultra" in offered:
+            levels.append("ultra")
         default = identifier == config["model"] if config.get("model") else bool(row.get("isDefault"))
         effort = config.get("model_reasoning_effort") if default else None
         effort = effort if effort in levels else row.get("defaultReasoningEffort")
@@ -308,5 +310,6 @@ async def codex_models(command, environ, config_path):
         models.append({"id": f"cli:codex:{identifier}", "aliases": aliases, "name": row.get("displayName") or identifier,
                        "description": row.get("description") or "", "is_default": default,
                        "fast": any(isinstance(tier, dict) and tier.get("id") == FAST_TIER for tier in row.get("serviceTiers") or []),
+                       **({"persistent": True} if "persistent" in offered else {}),
                        "reasoning_efforts": levels, "default_effort": effort if effort in levels else None})
     return models

@@ -1,6 +1,13 @@
 from .clis import CLI, CLIS
 
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+CODEX_ONLY_EFFORTS = ("ultra", "persistent")
+
+
+def codex_effort_offered(reference: str, model_row) -> bool:
+    effort = reference.partition("?effort=")[2]
+    row = model_row(reference) if model_row is not None and effort in CODEX_ONLY_EFFORTS else None
+    return row is None or bool(row.get("persistent") if effort == "persistent" else effort in row.get("reasoning_efforts", ()))
 
 
 def split_api_ref(reference: str) -> tuple[str, str | None]:

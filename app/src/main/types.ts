@@ -145,6 +145,7 @@ export interface CliModel {
   reasoning_efforts?: string[];
   default_effort?: string | null;
   fast?: boolean;
+  persistent?: boolean;
   context_length?: number | null;
 }
 
@@ -159,6 +160,7 @@ export interface CatalogModel {
   reasoning_efforts?: string[];
   default_effort?: string | null;
   fast?: boolean;
+  persistent?: boolean;
   id: string;
   provider_id?: string;
   provider_name?: string;

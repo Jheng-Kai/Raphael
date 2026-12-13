@@ -4072,6 +4072,39 @@ plan's allowance faster. With Claude Code on an account without usage credits th
 starts, the slider stops flowing, and the line above the composer says to turn usage credits on, with Manage usage opening
 Claude's usage settings.
 
+## Ultra and the persistent mode (R-ULTRA-01 to R-ULTRA-03)
+
+Codex's model list (`model/list`, read in `cli/models.py`) says which models offer the Ultra level and the persistent mode.
+A row keeps `ultra` as the last of its `reasoning_efforts` and carries `persistent: true`; no other CLI's row has either,
+and an API model's reference with one is an unknown level (`split_api_ref`). The stored value rides on the member's model
+like any level (`cli:codex:<model>?effort=ultra`, `?effort=persistent`) and is sent as the effort of `turn/start`. When the
+list shows that the model does not offer the stored value, `CliLoop.effort` leaves it out and the turn runs at the model's
+own level; while the list is not read yet the value is sent as stored. The member-managing tool's `effort` choices do not
+include them, so only the owner switches them on.
+
+In the model card (`composer-brain.ts`) the level slider has a sixth stop, Ultra, for a model that lists it
+(`rulerOf` in `model-picker.ts`). A model with `persistent` has an infinity switch beside the slider (`.cb-persist` in
+`.cb-depth-row`): pressed, the member's model is saved with `?effort=persistent`, the card's title says the mode, the
+slider stands fixed with no thumb and the composer's model button carries the mark (`.cb-inf`) in place of a level word.
+A second press saves the model's default level. The model chooser (`MountedPicker`) keeps a persistent member persistent
+and shows no slider for it.
+
+At Ultra Codex starts sub-agents itself. Each has a thread of its own in the same `app-server` connection, with Raphael's
+MCP tools and nothing else. `Driver._rpc` (`cli/drivers.py`) tells the threads apart by `threadId`: only the member's
+thread yields words, steps, context numbers and the end of the turn. From a sub-agent's thread it keeps the running turn
+(`turn/started` whose `rootTurnId` is the member's turn) and yields one `request` event for each `thread/tokenUsage/updated`,
+keyed by thread, turn and running total so a repeat counts once; the member's thread reports each sub-agent's start and end
+as a `subAgentActivity` item, which becomes a `subagent` event. `CliLoop` records each request under the sub-agent's model
+with job `subagent` and shows the member as working while a sub-agent runs. Approval and elicitation requests are answered
+whichever thread sends them. `Codex.stop` interrupts every running sub-agent turn with the member's, and `Driver.interrupt`
+then ends the process. The sentence that forbids a CLI's own sub-agents is left out of the instructions only for a Codex
+member at Ultra.
+
+To check by hand: choose GPT-6.3 Astra from Codex. Drag the slider to its last stop: the card and the model button say
+Ultra. Ask for something that splits into parts: the reply is the member's own summary, never a sub-agent's words, and
+Usage shows rows with job `subagent`. Press Stop during the work: the turn ends at once. Press the infinity mark: it turns
+Raphael's colour, the slider is fixed and the model button shows the mark; press it again and the level is the model's own.
+
 ## The composer's row gives way (R-UI-160)
 
 Under the field stand `+`, the permission (a shield and its word), the model (its name alone and a chevron; the level and the modes are in its card) and, at the

@@ -15,7 +15,7 @@ from .process import Child, subscription_env
 from .records import members_root, workspace_root
 from .terminal_login import TerminalSignIn
 from .models import ANSI, runnable_model, claude_cli_models, antigravity_models, find_model
-from ...brain.model_ref import CLI_NAMES as NAMES
+from ...brain.model_ref import CLI_NAMES as NAMES, CODEX_ONLY_EFFORTS, EFFORTS
 from ...brain.windows import reported_window
 
 logger = logging.getLogger(__name__)
@@ -95,7 +95,7 @@ SIGNIN_ASK_LATER_S = 60
 SIGNIN_ASK_UNTIL_S = 30 * 60
 
 
-BRAIN_REF = re.compile(rf"cli:({'|'.join(NAMES)})(?::([A-Za-z0-9][A-Za-z0-9._/-]{{0,199}}))?(?:\?effort=(none|minimal|low|medium|high|xhigh|max))?")
+BRAIN_REF = re.compile(rf"cli:({'|'.join(NAMES)})(?::([A-Za-z0-9][A-Za-z0-9._/-]{{0,199}}))?(?:\?effort=({'|'.join(EFFORTS + CODEX_ONLY_EFFORTS)}))?")
 
 
 def brain(name):
@@ -107,7 +107,9 @@ def brain_ref(value):
     if not isinstance(value, str):
         return None
     match = BRAIN_REF.fullmatch(value)
-    return (match[1], match[2]) if match else None
+    if match and (match[1] == "codex" or match[3] not in CODEX_ONLY_EFFORTS):
+        return match[1], match[2]
+    return None
 
 
 def brain_effort(value):
@@ -409,12 +411,19 @@ class CliBrains:
             if lost is not None and stamp != lost[2]:
                 self._came_back(name)
 
-    def fast_for(self, member_id, reference):
+    def model_row(self, reference):
         found = brain_ref(reference)
-        if not found or self.settings is None or member_id not in self.settings.get("fast_members"):
-            return False
+        if not found:
+            return None
         models, base = self._known_models(found[0]), reference.partition("?effort=")[0]
-        row = find_model(models, base) or (base == f"cli:{found[0]}" and next((m for m in models if m.get("is_default")), None))
+        if base == f"cli:{found[0]}":
+            return next((m for m in models if m.get("is_default")), None)
+        return find_model(models, base)
+
+    def fast_for(self, member_id, reference):
+        if self.settings is None or member_id not in self.settings.get("fast_members"):
+            return False
+        row = self.model_row(reference)
         return bool(row and row.get("fast"))
 
     def fast_reported(self, name, off):
