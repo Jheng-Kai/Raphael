@@ -31,6 +31,19 @@ def test_resolved_app_paths_are_write_protected_and_reads_require_consent(floor,
     assert floor.access("write_file", {"path": path, "content": "hacked"}) == "write"
 
 
+def test_a_bare_drive_in_a_command_is_that_drive_not_the_cores_own_folder_on_it(tmp_path, monkeypatch):
+    core = tmp_path / "core"
+    core.mkdir()
+    monkeypatch.chdir(core)
+    drive = core.drive or "C:"
+    home = ("Y:" if drive.upper() == "Z:" else "Z:") + "\\Users\\Owner"
+    floor = DataFloor(environ={"USERPROFILE": home}, core_root=core)
+    edit = ("python -c \"from pathlib import Path; p = Path.home() / '.claude/plugins/installed_plugins.json'; "
+            f"assert p.drive.lower() in ('{drive.lower()}',); p.write_text('x')\"")
+    assert floor.access("local_exec", {"command": edit, "cwd": home}) is None
+    assert floor.access("local_exec", {"command": f"Remove-Item '{drive}raphael.db'"}) == "write"
+
+
 def test_unrelated_work_and_management_arguments_are_not_file_operations(floor):
     assert floor.access("write_file", {"path": r"D:\Reports\result.md", "content": "raphael.db"}) is None
     assert floor.access("member_update", {"instructions": "Read raphael.db"}) is None

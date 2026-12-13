@@ -75,6 +75,9 @@ class DataFloor:
                 text = text[1:]
         if not ntpath.isabs(text):
             text = ntpath.join(self.expand(cwd or "~"), text)
+        drive, rest = ntpath.splitdrive(text)
+        if drive and not ntpath.isabs(text):
+            text = drive + "\\" + rest
         if sys.platform == "win32" or os.path.isabs(text):
             try:
                 text = os.path.realpath(text)
