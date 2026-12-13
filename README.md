@@ -138,7 +138,7 @@ Download `Raphael-<version>-macos-arm64.dmg` from the [latest release](https://g
 ### First steps
 
 1. Connect a model: sign in with ChatGPT, add an API key, or pick a Claude Code, Codex or Antigravity CLI you are signed in to.
-2. Create a member with the **+** at the top of the sidebar. Give it a name, and it opens its conversation and asks what it is for.
+2. Press the **+** at the top of the sidebar and choose **New teammate**. Give it a name, and its conversation opens with a greeting and a card asking what it should take on first.
 3. Give it work in the chat. Choose a project folder under the message box when it should work on your files, and turn on its computer from its panel when it should use a desktop.
 
 ## Privacy and security
