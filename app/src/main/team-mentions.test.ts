@@ -157,6 +157,28 @@ test("an app that is not signed in opens the place to sign it in instead of beco
   expect(input.value).toBe('請用 @Gmail ');
 });
 
+test("a member picked right after other words gets a space before its @, so it stands apart and becomes an address", () => {
+  bindTeamMentions(input, () => ({ list }));
+  const pick = (typed: string, name: string): void => {
+    input.value = typed; input.setSelectionRange(typed.length, typed.length); input.dispatchEvent(new Event('input'));
+    document.querySelector<HTMLElement>(`#app-popover [data-value="${name}"]`)!.click();
+  };
+  pick('請@小', '小森');
+  expect(input.value).toBe('請 @小森 ');
+  expect(input.selectionStart).toBe(input.value.length);
+  expect(mentionRanges(input.value, mentionTargets(list)).map(range => range.target.name)).toEqual(['小森']);
+  pick('請 @小', '小森');
+  expect(input.value).toBe('請 @小森 ');
+  pick('@小', '小晴');
+  expect(input.value).toBe('@小晴 ');
+  pick('第一行\n@小', '小森');
+  expect(input.value).toBe('第一行\n@小森 ');
+  input.value = '請@再看'; input.setSelectionRange(2, 2); input.dispatchEvent(new Event('input'));
+  document.querySelector<HTMLElement>('#app-popover [data-value="小森"]')!.click();
+  expect(input.value).toBe('請 @小森 再看');
+  expect(input.selectionStart).toBe('請 @小森 '.length);
+});
+
 test("every other member and every offered app are one list that scrolls, with no show-all row and no pages", () => {
   const apps = Array.from({ length: 30 }, (_, index) => ({ id: `service-${index}`, name: `Service ${index}`, state: index === 0 ? 'needs_sign_in' : 'ready', last_used_at: index }));
   const many = { ...list, team_context: { apps } } as unknown as MembersList;
