@@ -38,7 +38,7 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
   scrim.setAttribute("role", "dialog");
   scrim.setAttribute("aria-modal", "true");
   scrim.setAttribute("aria-label", label || t("agent.viewImage"));
-  scrim.innerHTML = `<div class="lb-card${options.cls ? ` ${options.cls}` : ""}">${body}${headerCloseButton(t("common.close"), ' data-lb="close"', "lb-close")}</div>`;
+  scrim.innerHTML = `<div class="lb-card${options.cls ? ` ${options.cls}` : ""}" tabindex="-1">${body}${headerCloseButton(t("common.close"), ' data-lb="close"', "lb-close")}</div>`;
   const card = scrim.querySelector<HTMLElement>(".lb-card")!;
   let stopOutside = (): void => {};
   const close = (): void => {

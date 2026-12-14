@@ -197,7 +197,7 @@ test("a picture the cache cannot name is read whole, only the last turn asked fo
   expect(edges()).toEqual([]);
 });
 
-test("turning keeps the viewer still, and Tab stays inside it so the arrows keep turning", () => {
+test("turning keeps the viewer still, and Tab and a press on the picture keep the focus inside so the arrows keep turning", () => {
   document.body.innerHTML = `<div class="me">${pictureButton("a.png")}${pictureButton("b.png")}</div>`;
   openMediaLightbox(document.querySelector<HTMLElement>('[data-act="attachment-image"]')!, "a.png");
   expect(document.querySelector(".media-lightbox.again")).toBeNull();
@@ -208,7 +208,10 @@ test("turning keeps the viewer still, and Tab stays inside it so the arrows keep
   expect(document.activeElement).toBe(document.querySelector(".media-lightbox .lb-next"));
   tab(true);
   expect(document.activeElement).toBe(close);
-  press("ArrowRight");
+  const card = document.querySelector<HTMLElement>(".media-lightbox .lb-card")!;
+  expect(card.tabIndex).toBe(-1);
+  card.focus();
+  card.querySelector(".lb-img")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
   expect(shown()).toBe("b.png");
   expect(document.querySelector(".media-lightbox.again")).not.toBeNull();
   expect(readFileSync(join(__dirname, "agent.css"), "utf8")).toContain(".mb-scrim.media-lightbox.again { animation: none; }");
