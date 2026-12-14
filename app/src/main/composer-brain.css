@@ -41,6 +41,8 @@
 .cb-now[data-persistent] .cb-effort { color: var(--persistent); }
 .cb-now[data-persistent] .mc-track[data-empty]::before { display: block; width: 100%; background: linear-gradient(90deg, color-mix(in srgb, var(--persistent) 30%, transparent), color-mix(in srgb, var(--persistent) 85%, transparent)); }
 .cb-now[data-persistent] .mc-dots { visibility: hidden; }
+.cb-now[data-persistent][data-fast] .mc-track[data-empty]::after { display: block; width: calc((100% - var(--thumb-room) / 2) * 0.4); }
+@media (prefers-reduced-motion: reduce) { .cb-now[data-persistent][data-fast] .mc-track[data-empty]::after { display: none; } }
 .cb-depth-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; }
 .menu .cb-fast[aria-pressed="true"] .i { fill: currentColor; }
 .menu .cb-fast[aria-pressed="true"]:not(.is-off) { color: var(--raphael-icon); }

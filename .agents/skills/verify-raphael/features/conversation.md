@@ -4100,11 +4100,12 @@ whichever thread sends them. `Codex.stop` interrupts every running sub-agent tur
 then ends the process. The sentence that forbids a CLI's own sub-agents is left out of the instructions only for a Codex
 member at Ultra.
 
-To check by hand: choose GPT-6.3 Astra from Codex. Drag the slider to its last stop: the card and the model button say
-Ultra. Ask for something that splits into parts: the reply is the member's own summary, never a sub-agent's words, and
+To check by hand: choose GPT-6.3 Astra from Codex. Drag the slider to its last stop: the card says Ultra and the model
+button still shows only the model's name. Ask for something that splits into parts: the reply is the member's own summary, never a sub-agent's words, and
 Usage shows rows with job `subagent`. Press Stop during the work: the turn ends at once. Press the infinity mark: the
 switch, the card's title and the slider turn violet (`--persistent`, `.cb-now[data-persistent]`), the slider is held full
-with no thumb and no dots, and the model button shows the mark in violet; press it again and the level is the model's own.
+with no thumb and no dots, and the model button still shows only the model's name. Press the bolt too: the glint drifts
+along the whole violet slider. Press the infinity mark again and the level is the model's own.
 
 ## The composer's row gives way (R-UI-160)
 

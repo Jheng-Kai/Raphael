@@ -729,7 +729,7 @@ test("a model whose CLI lists Ultra has it as the slider's last stop, above the 
   slideTo("ultra");
   await flush();
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("agent_model", "cli:codex:gpt-6.3-astra?effort=ultra");
-  expect([q(".cb-effort")!.textContent, slot.querySelector(".cb-depth")!.textContent, rested()]).toEqual(["Ultra", "Ultra", "ultra"]);
+  expect([q(".cb-effort")!.textContent, slot.querySelector(".cb-depth"), rested()]).toEqual(["Ultra", null, "ultra"]);
   closeMenu();
   document.body.innerHTML = "";
   state.agent_model = "cli:codex:gpt-6.1";
@@ -742,7 +742,7 @@ test("only a model whose CLI lists the persistent mode has its switch, beside th
   state.agent_model = "cli:codex:gpt-6.1?effort=persistent";
   const { slot } = await opened();
   expect([q(".cb-persist"), q(".cb-depth-row"), slot.querySelector(".cb-inf")]).toEqual([null, null, null]);
-  expect(slot.querySelector(".cb-depth")!.textContent).toBe("低");
+  expect(q(".cb-effort")!.textContent).toBe("低");
   closeMenu();
   document.body.innerHTML = "";
   state.agent_model = "cli:codex:gpt-6.3-astra";
@@ -754,7 +754,7 @@ test("only a model whose CLI lists the persistent mode has its switch, beside th
   expect(q(".cb-now")!.textContent).not.toContain(t("chooser.persistentNote"));
 });
 
-test("the persistent switch is the member's level: switched on, the slider stands fixed with no thumb and the model button carries the mark in place of a level, and a second press gives the model's own level back", async () => {
+test("the persistent switch is the member's level: switched on, the slider stands fixed with no thumb and the model button keeps only the model's name, and a second press gives the model's own level back", async () => {
   state.clis = [CODEX([RUNNABLE, ASTRA])];
   const { slot, member } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3-astra?effort=high" } as Member);
   q(".cb-persist")!.click();
@@ -764,14 +764,22 @@ test("the persistent switch is the member's level: switched on, the slider stand
   expect(member.model).toBe("cli:codex:gpt-6.3-astra?effort=persistent");
   expect([q(".cb-persist")!.getAttribute("aria-pressed"), q(".cb-effort")!.textContent, q(".cb-now")!.hasAttribute("data-persistent")]).toEqual(["true", "持續模式", true]);
   expect([q<HTMLInputElement>(".mc-range")!.disabled, q(".mc-track")!.hasAttribute("data-empty")]).toEqual([true, true]);
-  expect([slot.querySelector(".cb-inf") !== null, slot.querySelector(".cb-depth")]).toEqual([true, null]);
+  expect([...slot.querySelector(".mp-ttext")!.children].map(child => child.className)).toEqual(["mp-tname", "mp-source"]);
   q(".cb-persist")!.click();
   await flush();
   expect(api.membersUpdate).toHaveBeenLastCalledWith(3, { model: "cli:codex:gpt-6.3-astra?effort=medium" });
   expect([q(".cb-persist")!.getAttribute("aria-pressed"), slot.querySelector(".cb-inf"), q<HTMLInputElement>(".mc-range")!.disabled, rested(), q(".cb-now")!.hasAttribute("data-persistent")]).toEqual(["false", null, false, "medium", false]);
 });
 
-test("the persistent mode takes no shape under the pointer and turns violet when it is on: the switch, the card's title, a slider held full and the model button's mark", () => {
+test("a member in the persistent mode with fast mode on has both marks on the card, so the glint drifts along the violet slider, and the model button keeps only the model's name", async () => {
+  state.clis = [CODEX([RUNNABLE, { ...ASTRA, fast: true }])];
+  state.fast_members = [3];
+  const { slot } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3-astra?effort=persistent" } as Member);
+  expect([q(".cb-now")!.hasAttribute("data-persistent"), q(".cb-now")!.hasAttribute("data-fast"), q(".mc-track")!.hasAttribute("data-empty")]).toEqual([true, true, true]);
+  expect([...slot.querySelector(".mp-ttext")!.children].map(child => child.className)).toEqual(["mp-tname", "mp-source"]);
+});
+
+test("the persistent mode takes no shape under the pointer and turns violet when it is on: the switch, the card's title and a slider held full, along which the fast-mode glint drifts when fast mode is on too", () => {
   const css = readFileSync(join(__dirname, "composer-brain.css"), "utf8");
   const said = (selector: string): string => css.split(/\r?\n/).filter(line => line.startsWith(`${selector} {`)).map(line => line.slice(selector.length)).join(" ");
   expect(said(".menu .cb-src:hover, .menu .cb-fast:hover, .menu .cb-persist:hover")).toBe(" { background: transparent; }");
@@ -779,10 +787,10 @@ test("the persistent mode takes no shape under the pointer and turns violet when
   expect(said(".cb-now[data-persistent] .cb-effort")).toBe(" { color: var(--persistent); }");
   expect(said(".cb-now[data-persistent] .mc-track[data-empty]::before")).toMatch(/display: block; width: 100%; background: linear-gradient\(90deg, color-mix\(in srgb, var\(--persistent\) 30%, transparent\), color-mix\(in srgb, var\(--persistent\) 85%, transparent\)\);/);
   expect(said(".cb-now[data-persistent] .mc-dots")).toBe(" { visibility: hidden; }");
-  expect(said(".cmp-model .cb-inf .i")).toMatch(/color: var\(--persistent\);/);
-  expect(css).not.toMatch(/data-persistent\][^{]*::after/);
+  expect(said(".cb-now[data-persistent][data-fast] .mc-track[data-empty]::after")).toBe(" { display: block; width: calc((100% - var(--thumb-room) / 2) * 0.4); }");
+  expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.cb-now\[data-persistent\]\[data-fast\] \.mc-track\[data-empty\]::after \{ display: none; \} \}/);
+  expect(css).not.toMatch(/\.cmp-model \.cb-/);
   const styles = readFileSync(join(__dirname, "styles.css"), "utf8");
   expect([...styles.matchAll(/^\s*--persistent: (#[0-9a-f]{6});$/gm)].map(match => match[1])).toEqual(["#6a3ad6", "#a98bff"]);
-  expect(css).toMatch(/^\.cmp-model \.mp-ttext:has\(\.cb-depth, \.cb-zap, \.cb-inf\) \{ display: inline-flex;/m);
   expect(said(".cb-depth-row")).toMatch(/grid-template-columns: 32px minmax\(0, 1fr\) 32px;/);
 });
