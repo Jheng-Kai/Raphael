@@ -55,18 +55,13 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   function paintButton(): void {
     const button = slot.querySelector<HTMLButtonElement>(".mp-trigger");
     if (!button) return;
-    const { model, effort } = chosen();
     const face = buttonFaceHTML(look());
-    const levels = model?.reasoning_efforts ?? [];
-    const fast = fastOn(), runs = fastRuns();
-    const stamp = JSON.stringify([face.inner, face.label, effort && levels.length > 1 ? effortText(effort) : "", fast, runs]);
+    const stamp = JSON.stringify([face.inner, face.label]);
     if (button.dataset.painted === stamp) return;
     button.dataset.painted = stamp;
     button.innerHTML = face.inner;
     button.setAttribute("aria-label", face.label);
     if (!look().current.split("?effort=")[0]) { const nameEl = button.querySelector(".mp-tname"); if (nameEl) nameEl.textContent = t("models.choose"); }
-    if (effort && levels.length > 1) button.querySelector(".mp-tname")?.insertAdjacentHTML("afterend", `<span class="cb-depth">${esc(effortText(effort))}</span>`);
-    if (fast) button.querySelector(".mp-ttext")?.insertAdjacentHTML("beforeend", `<span class="cb-zap${runs ? "" : " is-off"}">${ico("zap")}</span>`);
   }
 
   function toggleFast(): void {

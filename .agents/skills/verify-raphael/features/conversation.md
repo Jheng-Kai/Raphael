@@ -4040,8 +4040,9 @@ model list says `supportsFastMode`, or Codex's lists the `priority` service tier
 Pressing it adds the member to the `fast_members` setting (Raphael is member 0) and pressing again takes it out; the setting
 is the owner's alone, and the bolt shows only once the settings are read. The bolt's tooltip says how that source bills
 fast mode, before a press and after it; the card has no line for it. Neither the bolt nor the provider's mark opposite it
-takes a shape under the pointer. Switched on, the bolt is filled in Raphael's colour (`--raphael-icon`) and the composer's
-model button carries the same bolt.
+takes a shape under the pointer, and neither does the button between them that opens the model list (`.cb-pick`): under
+the pointer its model name brightens, as a settings chooser's words do. Switched on, the bolt is filled in Raphael's colour
+(`--raphael-icon`). The composer's model button shows only the model's name, never the bolt or the level.
 
 A turn asks `CliBrains.fast_for(member, model)` when it starts its CLI, so a press during a running turn takes effect from
 the next turn. Claude Code gets `"fastMode": true` in `--settings`; Codex gets `serviceTier` on every thread start and
@@ -4062,7 +4063,7 @@ live line of a running turn: that line flows for every member (R-UI-200, `.live-
 words in place so the light keeps going.
 
 To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with Raphael's colour, the model button
-shows the same bolt and the level slider flows with light. Send a message: with Codex on a ChatGPT plan the turn uses the
+still shows only the model's name and the level slider's filled part turns blue with a drifting glint. Send a message: with Codex on a ChatGPT plan the turn uses the
 plan's allowance faster. With Claude Code on an account without usage credits the bolt turns dim after the first turn
 starts, the slider stops flowing, and the bolt's tooltip says to turn usage credits on.
 

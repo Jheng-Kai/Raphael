@@ -359,17 +359,17 @@ test("a depth chosen in a member's conversation is written the way a model is", 
   expect(api.membersUpdate).toHaveBeenCalledExactlyOnceWith(3, { model: "@p:wide?effort=xhigh" });
   expect(api.settingsSet).not.toHaveBeenCalled();
   expect(member.model).toBe("@p:wide?effort=xhigh");
-  expect(slot.querySelector(".cb-depth")!.textContent).toBe("極高");
+  expect(slot.querySelector(".mp-ttext")!.children.length).toBe(2);
 });
 
-test("a depth is saved with its model, and the button says it", async () => {
+test("a depth is saved with its model, and the composer's model button still shows only the model's name", async () => {
   const { slot } = await opened();
   slide(2);
   expect(api.settingsSet).not.toHaveBeenCalled();
   release();
   await flush();
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("agent_model", "@p:global?effort=high");
-  expect(slot.querySelector(".cb-depth")!.textContent).toBe("高");
+  expect([...slot.querySelector(".mp-ttext")!.children].map(child => child.className)).toEqual(["mp-tname", "mp-source"]);
   expect(q('[data-effort="high"]')!.getAttribute("data-on")).toBe("true");
 });
 
@@ -588,7 +588,7 @@ test("only a model whose CLI says it runs fast has the fast switch, at the card'
   expect([fast.getAttribute("aria-pressed"), fast.getAttribute("aria-label"), fast.title]).toEqual(["false", "快速模式", `快速模式\n${t("chooser.fastPlan")}`]);
 });
 
-test("the fast switch is the member's own: it is kept with the member, says how its source bills it, marks the model button and sets the level slider flowing, and a second press takes it all back", async () => {
+test("the fast switch is the member's own: it is kept with the member, says how its source bills it and sets the level slider flowing, the model button keeps only the model's name, and a second press takes it all back", async () => {
   state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
   state.fast_members = [7];
   const { slot } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3?effort=high" } as Member);
@@ -601,10 +601,9 @@ test("the fast switch is the member's own: it is kept with the member, says how 
   expect(q(".cb-fast")!.getAttribute("aria-pressed")).toBe("true");
   expect(q<HTMLElement>(".cb-fast")!.title).toBe(`快速模式\n${t("chooser.fastPlan")}`);
   expect(q(".cb-now")!.textContent).not.toContain(t("chooser.fastPlan"));
-  expect(slot.querySelector(".cb-zap")!.matches(".is-off")).toBe(false);
+  expect([...slot.querySelector(".mp-ttext")!.children].map(child => child.className)).toEqual(["mp-tname", "mp-source"]);
   expect(q(".cb-now")!.hasAttribute("data-fast")).toBe(true);
   expect(q(".cb-now .mc-track")).not.toBeNull();
-  expect(slot.querySelector(".cb-depth")!.textContent).toBe("高");
   q(".cb-fast")!.click();
   await flush();
   expect(api.settingsSet).toHaveBeenLastCalledWith("fast_members", [7]);
@@ -633,7 +632,7 @@ test.each([
   const fast = q<HTMLElement>(".cb-fast")!;
   expect([fast.getAttribute("aria-pressed"), fast.matches(".is-off"), fast.title]).toEqual(["true", true, `快速模式\n${t(words)}`]);
   expect(q(".cb-now")!.textContent).not.toContain(t(words));
-  expect(slot.querySelector(".cb-zap")!.matches(".is-off")).toBe(true);
+  expect(slot.querySelector(".cb-zap")).toBeNull();
   expect(q(".cb-now")!.hasAttribute("data-fast")).toBe(false);
 });
 
@@ -671,7 +670,7 @@ test("until the settings are read the card has no fast switch, so a press can ne
   api.core.mockImplementation(core);
 });
 
-test("the provider's mark and the bolt take no shape under the pointer, and a bolt that is switched on is filled in Raphael's colour, on the model button too", () => {
+test("the provider's mark, the bolt and the button that opens the model list take no shape under the pointer, the button's model name brightens under it, and a bolt that is switched on is filled in Raphael's colour", () => {
   const css = readFileSync(join(__dirname, "composer-brain.css"), "utf8");
   const said = (selector: string): string => css.split(/\r?\n/).filter(line => line.startsWith(`${selector} {`)).map(line => line.slice(selector.length)).join(" ");
   expect(said(".menu .cb-src, .menu .cb-fast")).toMatch(/background: transparent;/);
@@ -680,8 +679,10 @@ test("the provider's mark and the bolt take no shape under the pointer, and a bo
   expect(said('.menu .cb-fast[aria-pressed="true"] .i')).toMatch(/fill: currentColor;/);
   expect(said('.menu .cb-fast[aria-pressed="true"]:not(.is-off)')).toBe(" { color: var(--raphael-icon); }");
   expect(readFileSync(join(__dirname, "styles.css"), "utf8")).toMatch(/^\.sel \.i \{ color: var\(--text-2\); \}/m);
-  expect(said(".cmp-model .cb-zap .i")).toMatch(/color: var\(--raphael-icon\); fill: currentColor;/);
-  expect(said(".cmp-model .cb-zap.is-off .i")).toBe(" { color: var(--text-3); }");
+  expect(said(".menu .cb-pick:hover, .menu .cb-pick:focus-visible")).toBe(" { background: transparent; }");
+  expect(said(".menu .cb-pick:hover .cb-pick-name, .menu .cb-pick:focus-visible .cb-pick-name")).toBe(" { color: var(--text); }");
+  expect(said(".cb-pick-name")).toMatch(/color: var\(--text-2\);/);
+  expect(css).not.toMatch(/\.cmp-model \.cb-/);
 });
 
 test("while fast mode runs the slider's filled part wears Raphael's colour and a soft light drifts along it, never past the chosen level and absent for reduced motion", () => {
