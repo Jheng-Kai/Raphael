@@ -29,7 +29,7 @@ class Ledger:
         self.turn_id: int | None = None
         self.task_id: int | None = None
         self.window_of: Callable[[str | None], int | None] = known_window
-        self.affordable: Callable[[], bool] | None = None
+        self.affordable: Callable[[float], bool] | None = None
         self._counted_requests: set[str] = set()
 
     def work(self) -> dict:
@@ -38,6 +38,8 @@ class Ledger:
     @contextmanager
     def filed_apart(self) -> Iterator["Ledger"]:
         apart, before = copy.copy(self), self.total
+        if (outer := self.affordable) is not None:
+            apart.affordable = lambda pending=0.0: outer(pending + apart.total - before)
         try:
             yield apart
         finally:

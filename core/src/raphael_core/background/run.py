@@ -334,12 +334,11 @@ class TaskRun:
             if not task.done():
                 task.cancel()
 
-    def _affordable(self) -> bool:
-        try:
-            self._check(paid=True)
-        except RpcError:
-            return False
-        return True
+    def _affordable(self, pending: float = 0.0) -> bool:
+        spent = self.ledger.total + self.spent_by_children + pending
+        return not (self.cancelled or self.ceiling
+                    or (self._cost_cap is not None and spent >= self._cost_cap())
+                    or (self.room_budget is not None and spent >= self.room_budget()))
 
     def _check(self, *, model: bool = False, tool: bool = False, paid: bool = False, final: bool = False) -> None:
         current = self._store.get(self.task_id)
@@ -985,12 +984,12 @@ class TaskRun:
         if ref.kind == BUILTIN:
             if ref.name in CALENDAR_WRITES or ref.name == "manage_connection":
                 self._check(paid=True)
-                proposed = proposed_call(ref.name, HARNESS_DEFINITIONS[ref.name]["description"], arguments, narrow_scope(ref.name), self._memory_owner_text)
+                proposed = proposed_call(ref.name, HARNESS_DEFINITIONS[ref.name]["description"], arguments, narrow_scope(ref.name))
             elif ref.name != CREATE_MEMBER:
                 return PASS
             else:
                 self._check(paid=True)
-                proposed = proposed_call(CREATE_MEMBER, team_description(CREATE_MEMBER), arguments, request=self._memory_owner_text)
+                proposed = proposed_call(CREATE_MEMBER, team_description(CREATE_MEMBER), arguments)
         else:
             descriptor = await self._guarded(self._gate.descriptor_change(ref.key, pool=self.pool, keep=True))
             if descriptor is None and self._gate.reads_only(ref.server, ref.name, arguments):
@@ -1001,7 +1000,7 @@ class TaskRun:
             if pool is not None:
                 tool = next((t for t in pool.by_alias.values() if t.key == ref.key), None)
                 description = "" if tool is None else tool.description
-            proposed = proposed_call(f"{ref.server} / {ref.name}", description, arguments, narrow_scope(ref.key), self._memory_owner_text)
+            proposed = proposed_call(f"{ref.server} / {ref.name}", description, arguments, narrow_scope(ref.key))
         screening = await self._guarded(
             self._gate.screen(proposed, language=self.language, ledger=self.ledger, descriptor=descriptor)
         )

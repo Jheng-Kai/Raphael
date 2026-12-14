@@ -99,9 +99,11 @@ async def test_the_money_cap_stops_a_paid_task_and_leaves_room_for_the_summary(c
 async def test_the_money_cap_also_holds_the_second_look_at_a_safety_rule(conn, plugins):
     rig = RunRig(conn, plugins, cost_cap=lambda: 0.2)
     rig.client.replies = [turn("a", cost=0.15)]
-    assert rig.run.ledger.affordable()
     await rig.chat()
-    rig.run.ledger.add(model="judge", cost_usd=0.06, ms=1, job="safety")
+    assert rig.run.ledger.affordable()
+    with rig.run.ledger.filed_apart() as answering:
+        answering.add(model="judge", cost_usd=0.06, ms=1, job="safety")
+        assert not answering.affordable() and rig.run.ledger.affordable()
     assert not rig.run.ledger.affordable()
     await rig.meteo.http.aclose()
 

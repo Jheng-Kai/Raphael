@@ -123,9 +123,7 @@ async def test_a_judge_that_fails_has_the_tool_asked_about(guarded, rules, plugi
     assert asked["status"] == "confirm" and calls == []
     assert asked["confirm"]["text"].startswith("無法比對安全規則。")
 
-@pytest.mark.parametrize("earlier, owner_words", [(None, "先把整套畫面換成新配色\n\n好 繼續"), ("routine", "好 繼續")])
-async def test_a_screened_call_carries_its_fuller_arguments_and_the_conversations_latest_requests(
-        make_rig, plugins, rules, conn, client, calls, earlier, owner_words):
+async def test_a_screened_call_carries_its_whole_arguments_and_only_this_turns_request(make_rig, plugins, rules, conn, client, calls):
     seen = []
 
     class Seeing(SafetyGuard):
@@ -140,33 +138,21 @@ async def test_a_screened_call_carries_its_fuller_arguments_and_the_conversation
     client.plans.append(tool_plan(("Notes__note", {"text": "first"})))
     client.replies.append(spoken("答", "好。"))
     await rig.ask("先把整套畫面換成新配色")
-    if earlier:
-        conn.execute("UPDATE agent_turns SET source = ?", (earlier,))
     client.decisions += [decision("answer"), judged()]
     client.plans.append(tool_plan(("Notes__note", {"text": "x" * 900})))
     client.replies.append(spoken("答", "記好了。"))
     await rig.ask("好 繼續")
-    assert seen[-1].request == owner_words
+    assert seen[-1].request == "好 繼續"
     assert len(seen[-1].summary) == 400 and len(seen[-1].detail) > 900
     assert calls == ["note", "note"]
 
-def test_the_second_look_reads_only_words_the_owner_already_sent_in_order(make_rig):
+def test_the_second_look_reads_only_the_owners_own_words_for_this_turn_before_any_skill(make_rig):
     from types import SimpleNamespace
 
     rig = make_rig()
-
-    def said(question, **kwargs):
-        return rig.history.add(**{"session_id": "s1", "question": question, "route": "answer", "prefix": "", "text": "",
-                                  "status": "done", "source": "app", **kwargs})
-
-    said("先把整套畫面換成新配色")
-    said("update_page", session_id="page-1")
-    said("每天早上的市場摘要", source="routine")
-    current = said("好 繼續", status="running")
-    said("改成寄給客戶", status="queued")
-    ask = SimpleNamespace(turn_id=current, nested=False, page_call=None, source="app", speaker=SimpleNamespace(id=0),
-                          conversation_id=None, original_text="好 繼續", text="好 繼續\n" + "技能說明" * 600)
-    assert rig.service._requests(ask) == "先把整套畫面換成新配色\n\n好 繼續"
-    assert rig.service._requests(SimpleNamespace(**(ask.__dict__ | {"original_text": None, "text": "長" * 1500}))).endswith("\n\n" + "長" * 1000)
-    for other in ({"nested": True}, {"page_call": 7}, {"source": "routine"}, {"turn_id": 0}):
-        assert rig.service._requests(SimpleNamespace(**(ask.__dict__ | other))) == ""
+    ask = SimpleNamespace(turn_id=4, nested=False, page_call=None, source="app", original_text="好 繼續",
+                          text="好 繼續\n" + "技能說明" * 600)
+    assert rig.service._owner_request(ask) == "好 繼續"
+    assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | {"original_text": None, "text": " 換成新配色 "}))) == "換成新配色"
+    for other in ({"nested": True}, {"page_call": 7}, {"source": "routine"}, {"source": "member"}, {"turn_id": 0}):
+        assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | other))) == ""

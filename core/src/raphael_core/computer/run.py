@@ -1028,7 +1028,7 @@ class ComputerRun:
             summary["text"] = text
         if chord is not None:
             summary["keys"] = safety.chord_text(chord)
-        proposed = rules.proposed_call(tools.ACT.name, f"One step in an app on the owner's own desktop ({action}).", summary)
+        proposed = rules.Proposed(tools.ACT.name, f"One step in an app on the owner's own desktop ({action}).", rules.summarize(summary))
         screening = self._gate.screen(proposed, language=self.language, ledger=self.ledger)
         try:
             return await self._until(screening, rules.JUDGE_TIMEOUT_S + rules.REVIEW_TIMEOUT_S + 1.0)
