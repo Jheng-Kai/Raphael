@@ -75,9 +75,14 @@ class Codex(Brain):
             yield Event("session", SESSION_PREFIX + event.text) if event.kind == "session" else event
 
     async def stop(self, driver):
+        turns = dict(driver._subagent_turns)
         if driver.session and driver.turn:
-            await asyncio.wait_for(driver.child.send({"jsonrpc": "2.0", "id": "interrupt", "method": "turn/interrupt",
-                "params": {"threadId": driver.session, "turnId": driver.turn}}), .25)
+            turns[driver.session] = driver.turn
+        interrupts = [driver.child.send({"jsonrpc": "2.0", "method": "turn/interrupt",
+                      "id": "interrupt" if thread == driver.session else f"interrupt:{thread}",
+                      "params": {"threadId": thread, "turnId": turn}}) for thread, turn in turns.items()]
+        if interrupts:
+            await asyncio.wait_for(asyncio.gather(*interrupts), .25)
 
     def forget(self, driver, launch):
         if launch.auth is not None:

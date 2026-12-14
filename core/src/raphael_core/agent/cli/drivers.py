@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .models import FAST_TIER
 from .process import Child, PrivateFiles, secure_directory
 from .native_diagnostics import capture as native_capture, enabled as native_enabled
 from ..quota import parse_quota
@@ -100,6 +101,11 @@ def _request(identifier, model, usage, parent) -> Event:
                                   "sidechain": parent is not None})
 
 
+def claude_speed(packet) -> Event:
+    return Event("speed", data={"off": None if packet.get("fast_mode_state") == "on"
+                                else packet.get("fast_mode_disabled_reason") or "unavailable"})
+
+
 def assistant_error(packet, *, fallback=ASSISTANT_ERROR):
     message = packet.get("message") or packet
     if (packet.get("isApiErrorMessage") or message.get("isApiErrorMessage")
@@ -151,12 +157,13 @@ def _antigravity_final(response: str, responses: list[str], answer: list[str], t
 
 
 class Driver:
-    def __init__(self, name, command, *, model=None, effort=None, environ=None, quota=None, home=None):
+    def __init__(self, name, command, *, model=None, effort=None, fast=False, environ=None, quota=None, home=None):
         from .brains import BRAINS
         self.name, self.command, self.model = name, list(command), model
         self.brain = BRAINS[name]
         self.model_aliases = ()
         self.effort = effort
+        self.fast = fast
         self.environ = environ
         self.home = home
         self.child = None
@@ -168,6 +175,7 @@ class Driver:
         self.reset_at_ms = None
         self._diagnostic_secrets = []
         self._steers = {}
+        self._subagent_turns = {}
         self._last_tool_error = None
         self._held_suggestion = None
         self._turn_base = None
@@ -292,6 +300,8 @@ class Driver:
         value = json.loads(line)
         if not isinstance(value, dict):
             raise ValueError("invalid_packet")
+        if self.name == "codex" and value.get("params", {}).get("threadId", self.session) != self.session:
+            return value
         self._observe_quota(value)
         if native_enabled():
             params = value.get("params") or {}
@@ -332,6 +342,8 @@ class Driver:
                     yield Event("session", self.session)
                 if packet.get("subtype") == "compact_boundary" and not parent:
                     yield Event("compacted", data=packet.get("compact_metadata") or {})
+                if packet.get("subtype") == "init" and self.fast:
+                    yield claude_speed(packet)
             elif kind == "stream_event":
                 event = packet.get("event", {})
                 delta = event.get("delta", {})
@@ -394,6 +406,8 @@ class Driver:
                 if isinstance(packet.get("modelUsage"), dict):
                     usage["model_usage"] = packet["modelUsage"]
                 yield Event("usage", data=usage)
+                if self.fast and "fast_mode_state" in packet:
+                    yield claude_speed(packet)
                 if packet.get("is_error") or packet.get("subtype") != "success":
                     yield self._event("error", {"error": packet.get("result") or packet.get("errors") or "CLI failed",
                                                 "status": packet.get("api_error_status")})
@@ -519,6 +533,7 @@ class Driver:
 
     async def _rpc(self, user, system, endpoint, token, session, permission, image_paths=(), *, fresh_context=None, image_labels=(), compact=False):
         pending = {}
+        subagent_models = {}
         sequence = 0
 
         async def request(method, params, label):
@@ -536,6 +551,7 @@ class Driver:
         while True:
             packet = await self._read()
             method, params = packet.get("method", ""), packet.get("params", {})
+            thread = params.get("threadId", self.session)
             if not method and packet.get("id") in self._steers:
                 future, turn = self._steers[packet['id']]
                 result = packet.get('result') or {}
@@ -563,11 +579,14 @@ class Driver:
                                  "config": {"features.shell_tool": False, "features.apply_patch_freeform": False}}
                     if self.model:
                         arguments["model"] = self.model
+                    arguments["serviceTier"] = FAST_TIER if self.fast else "default"
                     if session:
                         arguments["threadId"] = session
                     await request("thread/resume" if session else "thread/start", arguments, "session")
                 elif label == "session":
                     self.session = (result.get("thread") or {}).get("id")
+                    if self.fast and not compact:
+                        yield Event("speed", data={"off": None if result.get("serviceTier") == FAST_TIER else "unavailable"})
                     actual_model = result.get("model") or (result.get("thread") or {}).get("model")
                     if isinstance(actual_model, str) and actual_model:
                         def normalized(value):
@@ -596,8 +615,9 @@ class Driver:
             elif "id" in packet and method:
                 if method in ("item/commandExecution/requestApproval", "item/fileChange/requestApproval",
                               "execCommandApproval", "applyPatchApproval"):
-                    final_text = ""
-                    yield Event("permission", data={"method": method})
+                    if thread == self.session:
+                        final_text = ""
+                        yield Event("permission", data={"method": method})
                     decision = await permission({"method": method, **params})
                     await response(packet["id"], {"decision": {"once": "accept", "always": "acceptForSession"}.get(decision, "decline")})
                 elif method == "mcpServer/elicitation/request":
@@ -605,12 +625,29 @@ class Driver:
                                    else {"action": "decline"})
                 else:
                     await response(packet["id"], error={"code": -32601, "message": "Unsupported client capability"})
+            elif thread != self.session:
+                if method == "turn/started" and (params.get("turn") or {}).get("rootTurnId") == self.turn:
+                    self._subagent_turns[thread] = params["turn"].get("id")
+                elif method == "turn/completed":
+                    self._subagent_turns.pop(thread, None)
+                elif (method == "thread/tokenUsage/updated" and thread in subagent_models
+                      and self._subagent_turns.get(thread) == params.get("turnId")):
+                    usage = params.get("tokenUsage") or {}
+                    key = f"{thread}:{params.get('turnId')}:{(usage.get('total') or {}).get('totalTokens')}"
+                    yield Event("request", data={"id": key, "sidechain": True, "model": subagent_models[thread],
+                                                 "usage": usage.get("last") or {}, "context_window": usage.get("modelContextWindow")})
             elif method == "item/agentMessage/delta":
                 yield Event("text_delta", params.get("delta", ""))
             elif method == "item/reasoning/summaryTextDelta":
                 yield Event("thinking", params.get("delta", ""))
             elif method in ("item/started", "item/completed"):
                 item = params.get("item", {})
+                if item.get("type") == "subAgentActivity" and method == "item/started" and item.get("agentThreadId"):
+                    agent = item["agentThreadId"]
+                    if item.get("kind") == "started":
+                        subagent_models[agent] = item.get("model") or self.model or ""
+                    yield Event("subagent", data={"id": agent, "kind": item.get("kind"), "path": item.get("agentPath"),
+                                                  "model": subagent_models.get(agent), "effort": item.get("reasoningEffort")})
                 if item.get("type") == "contextCompaction" and method == "item/completed":
                     yield Event("compacted", data={})
                 if item.get("type") == "agentMessage":

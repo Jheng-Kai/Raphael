@@ -36,8 +36,15 @@ class Claude(Brain):
         return claude_models(brains._claude_folder())
 
     async def list_models(self, brains, command):
+        generation, before = brains._discovery_generation.get(self.id, 0), brains._fast_off.get(self.id)
+
+        def credits(on):
+            now = brains._fast_off.get(self.id)
+            if generation == brains._discovery_generation.get(self.id, 0) and now == before and (not on or now == "extra_usage_disabled"):
+                brains.fast_reported(self.id, None if on else "extra_usage_disabled")
+
         return await discovery.claude_cli_models(command, brains.environ, brains._claude_folder(),
-                                                 cwd=workspace_root(brains.home) / "models")
+                                                 cwd=workspace_root(brains.home) / "models", credits=credits)
 
     def workspace(self, member_root, conversation_id):
         return member_root / self.id
@@ -51,7 +58,9 @@ class Claude(Brain):
                            "--setting-sources", "",
                            "--include-partial-messages", "--append-system-prompt-file", launch.prompt_file,
                            "--mcp-config", launch.config, "--strict-mcp-config", "--tools", "",
-                           "--allowedTools", tools, "--settings", '{"disableAllHooks":true,"autoCompactEnabled":true}']
+                           "--allowedTools", tools, "--settings", json.dumps(
+                               {"disableAllHooks": True, "autoCompactEnabled": True, **({"fastMode": True} if driver.fast else {})},
+                               separators=(",", ":"))]
         launch.environ["MCP_TOOL_TIMEOUT"] = launch.environ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"] = str(MCP_TOOL_S * 1000)
         for name in ("DISABLE_AUTO_COMPACT", "DISABLE_COMPACT", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"):
             launch.environ.pop(name, None)

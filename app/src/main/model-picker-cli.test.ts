@@ -283,3 +283,19 @@ test("a provider that is not connected is never listed, even when it holds the c
   expect([...document.querySelectorAll<HTMLElement>("[data-source]")].map((row) => row.dataset.source)).toEqual(["local-speech"]);
   expect(document.body.textContent).not.toContain("OpenRouter");
 });
+
+test("a member in the persistent mode stays in it through the chooser, which shows no slider for it, and another model chosen there takes its own level", () => {
+  const slot = document.createElement("div"); document.body.append(slot);
+  const choose = vi.fn();
+  const codex: CliBrain = { ...clis[1]!, models: [
+    { id: "cli:codex:astra", name: "GPT Astra", is_default: true, reasoning_efforts: ["low", "high", "ultra"], default_effort: "low", persistent: true },
+    { id: "cli:codex:luna", name: "GPT Luna", reasoning_efforts: ["low", "high"], default_effort: "high" },
+  ] };
+  picker = mountModelPicker(slot, { role: "answer", catalog: null, clis: [codex], current: "cli:codex:astra?effort=persistent", label: "Answer", onChoose: choose });
+  picker.open();
+  expect(document.querySelector(".mc-range")).toBeNull();
+  click('[data-dlg="use"]'); expect(choose).not.toHaveBeenCalled();
+  picker.open(); click('[data-model="cli:codex:luna"]');
+  expect(document.querySelector<HTMLInputElement>(".mc-range")!.dataset.levels).toBe("low,,high,,");
+  click('[data-dlg="use"]'); expect(choose).toHaveBeenCalledExactlyOnceWith("cli:codex:luna?effort=high");
+});

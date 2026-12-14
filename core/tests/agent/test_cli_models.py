@@ -6,6 +6,7 @@ from threading import get_ident
 
 from raphael_core.agent.cli.models import claude_cli_models, claude_models, claude_rows, agy_models, codex_models
 from raphael_core.agent.cli.discovery import brain_ref, brain_effort
+from raphael_core.brain.model_ref import split_api_ref
 
 import pytest
 
@@ -80,6 +81,23 @@ print(json.dumps({"type": "control_response", "response": {"subtype": "success",
 ''' % json.dumps(CLAUDE_INITIALIZE))
     models = await claude_cli_models(command, {**__import__("os").environ}, tmp_path)
     assert [m["id"] for m in models][:2] == ["cli:claude:claude-opus-5-5", "cli:claude:claude-fable-5-1"]
+
+
+@pytest.mark.parametrize("told, known", [
+    ({"fast_mode_state": "off", "fast_mode_disabled_reason": "extra_usage_disabled"}, [False]),
+    ({"fast_mode_state": "on"}, [True]),
+    ({"fast_mode_state": "off", "fast_mode_disabled_reason": "cooldown"}, []),
+    ({}, []),
+])
+async def test_the_model_list_is_asked_with_fast_mode_set_so_usage_credits_that_are_off_or_on_again_are_known_before_a_turn(tmp_path, told, known):
+    command = _fake_claude(tmp_path, '''import json, sys
+assert json.loads(sys.argv[sys.argv.index("--settings") + 1]) == {"fastMode": True}
+sys.stdin.readline()
+print(json.dumps({"type": "control_response", "response": {"subtype": "success", "response": {"models": json.loads(%r), **json.loads(%r)}}}), flush=True)
+''' % (json.dumps(CLAUDE_INITIALIZE), json.dumps(told)))
+    seen = []
+    models = await claude_cli_models(command, {**__import__("os").environ}, tmp_path, credits=seen.append)
+    assert seen == known and models[0]["id"] == "cli:claude:claude-opus-5-5"
 
 
 async def test_every_listing_is_asked_in_the_same_folder_so_claude_code_keeps_one_records_folder(tmp_path):
@@ -374,6 +392,45 @@ for line in sys.stdin:
     assert [m["is_default"] for m in models] == [False, True]
     assert models[1]["reasoning_efforts"] == ["low", "high"]
     assert models[1]["default_effort"] == "low"
+
+
+async def test_codex_rows_keep_ultra_last_and_offer_persistent_separately_only_when_listed(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from raphael_core.agent.cli.discovery import CliBrains
+
+    def row(name, *levels):
+        return {"model": name, "supportedReasoningEfforts": [{"reasoningEffort": level} for level in levels]}
+
+    listed = [row("large", "ultra", "low", "persistent", "max"), row("small", "ultra", "high"), row("plain", "low")]
+    read = AsyncMock(side_effect=[json.dumps({"id": 1}), json.dumps({"id": 2, "result": {"data": listed}})])
+    child = SimpleNamespace(start=AsyncMock(), send=AsyncMock(), kill=AsyncMock(),
+                            process=SimpleNamespace(stdout=SimpleNamespace(readline=read)))
+    monkeypatch.setattr("raphael_core.agent.cli.models.Child", lambda *args, **kwargs: child)
+    brains = CliBrains(home=tmp_path, commands={"codex": ["fake"]})
+    brains._models["codex"] = await codex_models(["fake"], {}, tmp_path / "config.toml")
+    monkeypatch.setattr(brains, "logged_in", lambda name: True)
+    monkeypatch.setattr(brains, "_read_version", AsyncMock(return_value={}))
+    large, small, plain = (await brains._one("codex"))["models"]
+    assert large["reasoning_efforts"] == ["low", "max", "ultra"] and large["persistent"] is True
+    assert small["reasoning_efforts"] == ["high", "ultra"] and "persistent" not in small
+    assert plain == {"id": "cli:codex:plain", "name": "plain", "is_default": False, "aliases": [],
+                     "fast": False, "description": "", "reasoning_efforts": ["low"], "default_effort": None}
+
+
+@pytest.mark.parametrize("effort", ["ultra", "persistent"])
+def test_only_codex_recognizes_its_extra_efforts(effort):
+    from raphael_core.brain.clis import CLI_IDS
+
+    for name in CLI_IDS:
+        model = f"cli:{name}:large?effort={effort}"
+        assert brain_ref(model) == ((name, "large") if name == "codex" else None)
+        assert brain_effort(model) == (effort if name == "codex" else None)
+    rows = claude_rows([{"value": "opus", "supportedEffortLevels": ["high", effort]}], {})
+    assert rows[0]["reasoning_efforts"] == ["high"] and "persistent" not in rows[0]
+    for reference in ("test/large", "@chatgpt:large", "@openrouter:test/large"):
+        with pytest.raises(ValueError):
+            split_api_ref(f"{reference}?effort={effort}")
 
 
 def test_effort_ref_keeps_model_separate_from_transport_setting():

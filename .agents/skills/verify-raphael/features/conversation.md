@@ -4033,12 +4033,84 @@ come from the member (R-COMP-HANDOFF-01, R-CARD-15).
 npm run look -- message-text-colour chat card-computer-handback chat-handback desktop-host-handback desktop-host-skip-idle card-sheet --theme both --width 1120,720,1920x1080
 ```
 
+## Fast mode (R-FAST-01 to R-FAST-03)
+
+A member's model card (`composer-brain.ts`) has a bolt at its top right when the chosen model can run fast: Claude Code's
+model list says `supportsFastMode`, or Codex's lists the `priority` service tier (`fast` on the model's row, `cli/models.py`).
+Pressing it adds the member to the `fast_members` setting (Raphael is member 0) and pressing again takes it out; the setting
+is the owner's alone, and the bolt shows only once the settings are read. The bolt's tooltip says how that source bills
+fast mode, before a press and after it; the card has no line for it. Neither the bolt nor the provider's mark opposite it
+takes a shape under the pointer, and neither does the button between them that opens the model list (`.cb-pick`): under
+the pointer its model name brightens, as a settings chooser's words do. Switched on, the bolt is filled in Raphael's colour
+(`--raphael-icon`). The composer's model button shows only the model's name, never the bolt or the level.
+
+A turn asks `CliBrains.fast_for(member, model)` when it starts its CLI, so a press during a running turn takes effect from
+the next turn. Claude Code gets `"fastMode": true` in `--settings`; Codex gets `serviceTier` on every thread start and
+resume, a compaction's included, `priority` or `default`, because a resumed thread keeps the tier it last ran at. The CLI's
+answer is the truth: Claude Code's `system`/`init` packet and again its `result` packet (`fast_mode_state`, and
+`fast_mode_disabled_reason` such as `extra_usage_disabled` when usage credits are off), and the `serviceTier` Codex answers
+with. `CliBrains.fast_reported` keeps the reason on the CLI's row as `fast_off` and sends `brains.changed`; signing the CLI
+in again forgets it. While `fast_off` is set the card's bolt is dim, its tooltip gives only its name and the card says nothing more. The
+composer's top row (`.quota-chips`, where a full quota is said) carries a line (`.fast-chip`) that says what to turn on and that
+the turn runs at standard speed; for usage credits that are off in a Claude account it has a Manage usage button
+(`data-act="claude-usage"`, `brains.manageUsage`) that opens Claude's usage settings. Its × closes it for every member until the
+reason changes; switching fast mode off or choosing a model that cannot run fast takes it away.
+
+While fast mode runs for the member (the switch on and no `fast_off`), the card is marked `data-fast`: the filled part of
+its level slider wears Raphael's colour, faint at its start and fullest at the thumb (`.cb-now[data-fast] .mc-track::before`),
+and a soft oval glint drifts along it (`.mc-track::after`, a `closest-side` radial gradient that fades to nothing at its
+edges, `cb-fast-flow`, 1.6 s). The light is sized from the filled width less
+half the thumb's room, so it ends at the thumb's centre, where the filled part is full height, and never passes the chosen
+level, even at the lowest stop; it lies under the thumb, and reduced motion hides it. The live line of a running turn is
+not changed by fast mode.
+
+To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with Raphael's colour, the model button
+still shows only the model's name and the level slider's filled part turns blue with a drifting glint. Send a message: with Codex on a ChatGPT plan the turn uses the
+plan's allowance faster. With Claude Code on an account without usage credits the bolt turns dim after the first turn
+starts, the slider stops flowing, and the line above the composer says to turn usage credits on, with Manage usage opening
+Claude's usage settings.
+
+## Ultra and the persistent mode (R-ULTRA-01 to R-ULTRA-03)
+
+Codex's model list (`model/list`, read in `cli/models.py`) says which models offer the Ultra level and the persistent mode.
+A row keeps `ultra` as the last of its `reasoning_efforts` and carries `persistent: true`; no other CLI's row has either,
+and an API model's reference with one is an unknown level (`split_api_ref`). The stored value rides on the member's model
+like any level (`cli:codex:<model>?effort=ultra`, `?effort=persistent`) and is sent as the effort of `turn/start`. When the
+list shows that the model does not offer the stored value, `CliLoop.effort` leaves it out and the turn runs at the model's
+own level; while the list is not read yet the value is sent as stored. The member-managing tool's `effort` choices do not
+include them, so only the owner switches them on.
+
+In the model card (`composer-brain.ts`) the level slider has a sixth stop, Ultra, for a model that lists it
+(`rulerOf` in `model-picker.ts`). A model with `persistent` has an infinity switch beside the slider (`.cb-persist` in
+`.cb-depth-row`): pressed, the member's model is saved with `?effort=persistent`, the card's title says the mode, the
+slider stands fixed with no thumb and the composer's model button still shows only the model's name.
+A second press saves the model's default level. The model chooser (`MountedPicker`) keeps a persistent member persistent
+and shows no slider for it.
+
+At Ultra Codex starts sub-agents itself. Each has a thread of its own in the same `app-server` connection, with Raphael's
+MCP tools and nothing else. `Driver._rpc` (`cli/drivers.py`) tells the threads apart by `threadId`: only the member's
+thread yields words, steps, context numbers and the end of the turn. From a sub-agent's thread it keeps the running turn
+(`turn/started` whose `rootTurnId` is the member's turn) and yields one `request` event for each `thread/tokenUsage/updated`,
+keyed by thread, turn and running total so a repeat counts once; the member's thread reports each sub-agent's start and end
+as a `subAgentActivity` item, which becomes a `subagent` event. `CliLoop` records each request under the sub-agent's model
+with job `subagent` and shows the member as working while a sub-agent runs. Approval and elicitation requests are answered
+whichever thread sends them. `Codex.stop` interrupts every running sub-agent turn with the member's, and `Driver.interrupt`
+then ends the process. The sentence that forbids a CLI's own sub-agents is left out of the instructions only for a Codex
+member at Ultra.
+
+To check by hand: choose GPT-6.3 Astra from Codex. Drag the slider to its last stop: the card says Ultra and the model
+button still shows only the model's name. Ask for something that splits into parts: the reply is the member's own summary, never a sub-agent's words, and
+Usage shows rows with job `subagent`. Press Stop during the work: the turn ends at once. Press the infinity mark: the
+switch, the card's title and the slider turn violet (`--persistent`, `.cb-now[data-persistent]`), the slider is held full
+with no thumb and no dots, and the model button still shows only the model's name. Press the bolt too: the glint drifts
+along the whole violet slider. Press the infinity mark again and the level is the model's own.
+
 ## The composer's row gives way (R-UI-160)
 
-Under the field stand `+`, the permission (a shield and its word), the model (its name, its depth and a chevron) and, at the
+Under the field stand `+`, the permission (a shield and its word), the model (its name alone and a chevron; the level and the modes are in its card) and, at the
 right end, the one button (`.cmp-voice`, the microphone while idle). However narrow the composer is, the row stays one row
-inside it. Short of room the model's name shortens first (CSS: the model stands at the right and shrinks, its depth and chevron
-keep their width); once the name would go under six letters the permission's word hides and its shield stays, the button still
+inside it. Short of room the model's name shortens first (CSS: the model stands at the right and shrinks, its chevron
+keeps its width); once the name would go under six letters the permission's word hides and its shield stays, the button still
 named with the word, and the room goes back to the name (`fitComposerRow` in `chat-composer.ts` measures the row when it, the
 word or the model changes, with a pixel of hysteresis so the word never flickers at the edge); last the name shortens away. The
 `+`, the shield and the right-hand button never shrink. The narrowest composer is 301 px (the details panel as wide as it goes

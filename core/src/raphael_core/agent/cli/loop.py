@@ -23,7 +23,8 @@ from ..conversations import Conversations
 from ..failure import AgentFailure
 from ..mcp_server import RaphaelMcp
 from ...brain.clis import CLI
-from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, claude_code_rows, less, most, price_weight, spread
+from ...brain.model_ref import codex_effort_offered
+from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, claude_code_rows, codex as codex_usage, less, most, price_weight, spread
 from ...worker.makeup import measured_parts, prompt_parts
 from ...brain.reasoning import split_notes, split_reasoning
 from ...brain.textnorm import public_line
@@ -302,7 +303,8 @@ class CliLoop:
         self.ledger, self.language, self.plain = ledger, language, plain
         mcp_names = "Raphael and computer" if any(item["function"]["name"].startswith("computer__") for item in tools) else "Raphael"
         self.system = system + "\n" + CLI_PROGRESS_RULES + language_rule(owner_language) + f"\nUse only {mcp_names} MCP tools for actions and lookups. "
-        self.system += "Delegate only through the offered Raphael tools. Never start a native CLI sub-agent. "
+        if self.effort != "ultra":
+            self.system += "Delegate only through the offered Raphael tools. Never start a native CLI sub-agent. "
         self.system += ("Reply in plain text (Markdown is fine). Preserve the complete answer. Never split one thought or pad to fill. "
                         "Never output a JSON reply envelope.")
         if structured is not None:
@@ -399,10 +401,14 @@ class CliLoop:
         self.approval_wait_s = None
 
     @property
+    def effort(self):
+        return brain_effort(self.model) if codex_effort_offered(self.model, getattr(self.brains, "model_row", None)) else None
+
+    @property
     def answered_by(self):
         if not self.actual_model:
             return self.model
-        effort = brain_effort(self.model)
+        effort = self.effort
         return f"cli:{brain_ref(self.model)[0]}:{self.actual_model}" + (f"?effort={effort}" if effort else "")
 
     def _publish(self, text, *, final=False, previous=(), settled=False, confirmed=False):
@@ -1173,9 +1179,16 @@ class CliLoop:
         return prompt_parts(sent, self.tools, sections={"memory": self.context_sections.get("Memory", "")},
                             connected=self.connected(), harness=True, earlier=earlier if type(earlier) is int else 0)
 
-    def _heard_request(self, data):
+    def _heard_request(self, name, data):
         key = data.get("id") if isinstance(data, dict) else None
         if not key or key in self._recorded:
+            return
+        if name == "codex":
+            self._recorded.add(key)
+            self.ledger.add(model=f"cli:codex:{data['model']}", cost_usd=0, usage=codex_usage(data["usage"]),
+                            job="subagent", window=data["context_window"])
+            self.ledger.model = self.answered_by
+            self._metered = True
             return
         usage = claude_usage(data.get("usage"))
         entry = self._requests.get(key)
@@ -1276,7 +1289,8 @@ class CliLoop:
         self._open_calls.clear()
         if getattr(self,"speech_only",False) and name == "claude":
             command = [*command,"--max-turns",str(getattr(self,"speech_max_turns",4))]
-        self.driver = Driver(name, command, model=model, effort=brain_effort(self.model), environ=self.brains.environ, quota=self.quota, home=self.brains.home)
+        self.driver = Driver(name, command, model=model, effort=self.effort, environ=self.brains.environ, quota=self.quota, home=self.brains.home,
+                             fast=getattr(self.brains, "fast_for", lambda member, reference: False)(self.member_id, self.model))
         if name == "codex" and model and hasattr(self.brains, "model_ids"):
             self.driver.model_aliases = self.brains.model_ids(self.model)
         stream_records = {}
@@ -1319,6 +1333,8 @@ class CliLoop:
                     return self.failure_reason.kind
                 elif event.kind == "model":
                     self.actual_model = event.text
+                elif event.kind == "speed":
+                    self.brains.fast_reported(name, event.data["off"])
                 elif event.kind == "turn":
                     self._turn_open = True
                     self._schedule_native_steers()
@@ -1365,8 +1381,13 @@ class CliLoop:
                     if (line := public_line(self._thought, "auto")) and self._fits(line):
                         self.thinking(line[:240])
                     self._thought = ""
+                elif event.kind == "subagent":
+                    if event.data["kind"] == "started":
+                        steps.start(event.data)
+                    elif event.data["kind"] in ("completed", "interrupted"):
+                        steps.end(event.data)
                 elif event.kind == "request":
-                    self._heard_request(event.data)
+                    self._heard_request(name, event.data)
                 elif event.kind == "compacted":
                     self.event(COMPACTED_EVENT)
                     self._skills_pending = True
