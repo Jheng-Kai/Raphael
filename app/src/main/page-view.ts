@@ -4,7 +4,6 @@ import "./page-view.css";
 import { cancelGesture } from "../shared/cancel-gesture";
 import * as api from "./api";
 import { t } from "./i18n";
-import { mountShimmers } from "./shimmer";
 import { type IconName, esc, ico, backButton, iconButton } from "./ui";
 
 export interface PageViewOpen {
@@ -66,14 +65,14 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     if (!current || !view) return;
     const working = thread?.querySelector<HTMLElement>(".live-presence .live-action")?.textContent?.trim();
     let html = "";
-    if (awaiting && working) html = `<div class="live-presence pgv-live"><span class="live-action shimmer">${esc(working)}</span></div>`;
+    if (awaiting && working) html = `<div class="live-presence pgv-live"><span class="live-action">${esc(working)}</span></div>`;
     else if (awaiting) {
       const words = lastReply();
       if (words && words !== awaiting.baseline) html = `<p class="pgv-reply">${esc(words)}</p>`;
     }
     status.hidden = !html;
     const same = status.dataset.drawn === html;
-    if (!same) { status.dataset.drawn = html; status.innerHTML = html; mountShimmers(status); measureFoot(); }
+    if (!same) { status.dataset.drawn = html; status.innerHTML = html; measureFoot(); }
   }
   const schedule = (): void => { if (!frame) frame = requestAnimationFrame(drawStatus); };
 

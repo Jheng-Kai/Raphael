@@ -972,7 +972,7 @@ describe("a turn", () => {
     expect(runningHtml).not.toContain('class="work-section think-box');
     expect(runningHtml).not.toContain('data-act="thinking"');
     expect(runningHtml).not.toContain("work-toggle");
-    expect(runningHtml).toContain('class="live-action shimmer"');
+    expect(runningHtml).toContain('class="live-action"');
     expect(runningHtml).toContain("先幫你找今天的 Example News 重點新聞。");
 
     const doneHtml = turnHTML(

@@ -408,7 +408,6 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .shimmer { position: relative; display: inline-block; --shimmer-dim: color-mix(in srgb, currentColor 45%, transparent); -webkit-text-fill-color: var(--shimmer-dim); }
 .shimmer-mask { position: absolute; inset: 0; overflow: clip; pointer-events: none; mask-size: 100% 100%; }
 .shimmer-mask::after { content: ""; display: block; width: 250%; height: 100%; background: linear-gradient(90deg, transparent 38%, currentColor 50%, transparent 62%); animation: ra-shimmer 1.6s linear infinite; }
-.live-action.shimmer > .shimmer-mask::after { animation-duration: 2.4s; }
 .think { display: inline-flex; gap: 6px; }
 .think i { display: block; width: calc(var(--pa-dot) - 1px); height: calc(var(--pa-dot) - 1px); border-radius: var(--r-pill); background: var(--text-3); animation: ra-dots 1.2s ease-in-out infinite; }
 .think i:nth-child(2) { animation-delay: 0.15s; }
@@ -620,7 +619,6 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 @media (prefers-reduced-motion: reduce) {
   .tn.is-new, .step.is-new, .task-check.is-pop, .spin, .shimmer-mask::after, .think i, .ask-card::before, .cmp-chip[aria-busy="true"]:has(> .cmp-pic)::after, .cmp-chip[aria-busy="true"] > .cmp-tile::after { animation: none !important; }
   .steps-body, .steps-chev .i, .tn-more .i, .composer, .btn.cmp-voice { transition: none !important; }
-  .live-action.shimmer { -webkit-text-fill-color: currentColor; }
 }
 
 @media (min-width: 1280px) {
