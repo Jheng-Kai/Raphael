@@ -4053,8 +4053,8 @@ with. `CliBrains.fast_reported` keeps the reason on the CLI's row as `fast_off` 
 in again forgets it. While `fast_off` is set the card's bolt is dim, its tooltip gives only its name and the card says nothing more. The
 composer's top row (`.quota-chips`, where a full quota is said) carries a line (`.fast-chip`) that says what to turn on and that
 the turn runs at standard speed; for usage credits that are off in a Claude account it has a Manage usage button
-(`data-act="claude-usage"`, `brains.manageUsage`) that opens Claude's usage settings. Its × closes it for the session until the
-reason changes; switching fast mode off takes it away.
+(`data-act="claude-usage"`, `brains.manageUsage`) that opens Claude's usage settings. Its × closes it for every member until the
+reason changes; switching fast mode off or choosing a model that cannot run fast takes it away.
 
 While fast mode runs for the member (the switch on and no `fast_off`), the card is marked `data-fast`: the filled part of
 its level slider wears Raphael's colour, faint at its start and fullest at the thumb (`.cb-now[data-fast] .mc-track::before`),

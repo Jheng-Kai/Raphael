@@ -36,10 +36,11 @@ class Claude(Brain):
         return claude_models(brains._claude_folder())
 
     async def list_models(self, brains, command):
-        generation = brains._discovery_generation.get(self.id, 0)
+        generation, before = brains._discovery_generation.get(self.id, 0), brains._fast_off.get(self.id)
 
         def credits(on):
-            if generation == brains._discovery_generation.get(self.id, 0) and (not on or brains._fast_off.get(self.id) == "extra_usage_disabled"):
+            now = brains._fast_off.get(self.id)
+            if generation == brains._discovery_generation.get(self.id, 0) and now == before and (not on or now == "extra_usage_disabled"):
                 brains.fast_reported(self.id, None if on else "extra_usage_disabled")
 
         return await discovery.claude_cli_models(command, brains.environ, brains._claude_folder(),

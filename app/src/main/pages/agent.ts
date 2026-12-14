@@ -469,8 +469,8 @@ export function createAgent(app: AppContext, places?: {
       .formatToParts(new Date(ms)).map(part => part.type === "dayPeriod" ? `${part.value} ` : part.value).join("").trim();
     const newest = turns.find(turn => turn.id === latestAnsweredId()), mended = newest ? signinOf(newest)?.cli : undefined;
     const lost = signinLost.filter(item => item.cli !== mended);
-    const fastOff = composerBrain?.fastOff() ?? "", fastKey = `fast:${memberId()}:${fastOff}`;
-    for (const key of quotaClosed) if (key.startsWith(`fast:${memberId()}:`) && (!fastOff || key !== fastKey)) quotaClosed.delete(key);
+    const fastOff = composerBrain?.fastOff() ?? "", fastKey = `fast:${fastOff}`;
+    if (fastOff) for (const key of quotaClosed) if (key.startsWith("fast:") && key !== fastKey) quotaClosed.delete(key);
     const fast = fastOff && !quotaClosed.has(fastKey) ? fastChipHTML(fastOff, fastKey) : "";
     patchHTML(quotaHost, fast + full.map(q => `<span class="quota-chip" role="status">${ico("clock")}<span>${esc(t("chat.quota", { p0: subscriptionName(q.provider) }))}${q.reset_at_ms ? esc(t("chat.quotaReset", { p0: time(q.reset_at_ms) })) : ""}</span>${quotaClose(quotaKey(q))}</span>`).join("") +
       low.map(w => `<span class="quota-chip quota-warning" role="status">${ico("clock")}<span>${esc(quotaWarningText(w, now))}</span>${quotaClose(lowKey(w))}</span>`).join("") +

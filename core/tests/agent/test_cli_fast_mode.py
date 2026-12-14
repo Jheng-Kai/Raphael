@@ -92,13 +92,16 @@ async def test_what_the_cli_reports_about_fast_mode_reaches_its_row_and_the_scre
     assert (await brains._one("claude"))["fast_off"] is None
 
 
-async def test_the_model_list_sets_and_clears_only_its_own_usage_credits_report_and_an_answer_from_before_signing_in_again_changes_nothing(conn, tmp_path, monkeypatch):
+async def test_the_model_list_sets_and_clears_only_its_own_usage_credits_report_and_an_answer_from_before_a_turn_report_or_signing_in_again_changes_nothing(conn, tmp_path, monkeypatch):
     from raphael_core.agent.cli.brains import BRAINS
     brains = brains_with(conn, tmp_path)
     answers = []
 
     async def listed(command, environ, folder, *, cwd=None, credits=None):
         on = answers.pop(0)
+        if on == "a turn reported meanwhile":
+            brains.fast_reported("claude", "extra_usage_disabled")
+            on = True
         if on == "signed in again":
             brains.invalidate("claude")
             on = False
@@ -107,13 +110,13 @@ async def test_the_model_list_sets_and_clears_only_its_own_usage_credits_report_
 
     monkeypatch.setattr(discovery, "claude_cli_models", listed)
     seen = []
-    for answer, before in [(False, None), (True, None), (True, "cooldown"), ("signed in again", "extra_usage_disabled")]:
+    for answer, before in [(False, None), (True, None), (True, "cooldown"), ("a turn reported meanwhile", None), ("signed in again", None)]:
         if before:
             brains.fast_reported("claude", before)
         answers.append(answer)
         await BRAINS["claude"].list_models(brains, ["claude"])
         seen.append(brains._fast_off.get("claude"))
-    assert seen == ["extra_usage_disabled", None, "cooldown", None]
+    assert seen == ["extra_usage_disabled", None, "cooldown", "extra_usage_disabled", None]
 
 
 @pytest.mark.parametrize("fast", [False, True])
