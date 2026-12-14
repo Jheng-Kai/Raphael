@@ -4085,7 +4085,7 @@ include them, so only the owner switches them on.
 In the model card (`composer-brain.ts`) the level slider has a sixth stop, Ultra, for a model that lists it
 (`rulerOf` in `model-picker.ts`). A model with `persistent` has an infinity switch beside the slider (`.cb-persist` in
 `.cb-depth-row`): pressed, the member's model is saved with `?effort=persistent`, the card's title says the mode, the
-slider stands fixed with no thumb and the composer's model button carries the mark (`.cb-inf`) in place of a level word.
+slider stands fixed with no thumb and the composer's model button still shows only the model's name.
 A second press saves the model's default level. The model chooser (`MountedPicker`) keeps a persistent member persistent
 and shows no slider for it.
 
