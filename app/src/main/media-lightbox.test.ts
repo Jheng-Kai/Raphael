@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { t } from "./i18n";
 import { closeMediaLightbox, openMediaLightbox } from "./media-lightbox";
 
-vi.mock("./api", async original => ({ ...(await original<typeof import("./api")>()), attachmentSource: async (id: string) => `full-${id}` }));
+vi.mock("./api", async original => ({ ...(await original<typeof import("./api")>()), attachmentSource: vi.fn(async (id: string) => `full-${id}`), core: vi.fn() }));
 
 const open = (): { card: HTMLElement; img: HTMLImageElement } => {
   const button = document.createElement("button");
@@ -125,10 +125,68 @@ test("a picture not drawn yet is loaded before the viewer turns to it, a message
   closeMediaLightbox();
 });
 
+test("a picture the cache cannot name is read whole, only the last turn asked for is shown, and a composer drawn again turns to its new pictures", async () => {
+  const api = await import("./api");
+  const stored = (letter: string): string => letter.repeat(32) + ".png";
+  const storedButton = (id: string): string => `<button type="button" class="btn attachment-picture" data-act="attachment-image" data-attachment="${id}"><img alt=""></button>`;
+  const made = URL.createObjectURL;
+  URL.createObjectURL = () => "blob:read-whole";
+  vi.mocked(api.attachmentSource).mockRejectedValueOnce(new Error("no path"));
+  vi.mocked(api.core).mockResolvedValueOnce({ mime: "image/png", data: "AA==" });
+  try {
+    document.body.innerHTML = `<div class="me">${pictureButton("first.png")}${storedButton(stored("c"))}</div>`;
+    openMediaLightbox(document.querySelector<HTMLElement>('[data-act="attachment-image"]')!, "first.png");
+    press("ArrowRight");
+    await vi.waitFor(() => expect(shown()).toBe("blob:read-whole"));
+    expect(api.core).toHaveBeenCalledWith("attachments.get", { id: stored("c") });
+  } finally {
+    URL.createObjectURL = made;
+  }
+  closeMediaLightbox();
+
+  const answers = new Map<string, (url: string) => void>();
+  vi.mocked(api.attachmentSource).mockImplementation(id => new Promise(resolve => answers.set(id, resolve)));
+  document.body.innerHTML = `<div class="me">${storedButton(stored("d"))}${pictureButton("middle.png")}${storedButton(stored("e"))}</div>`;
+  openMediaLightbox(document.querySelectorAll<HTMLElement>('[data-act="attachment-image"]')[1]!, "middle.png");
+  press("ArrowRight");
+  press("ArrowLeft");
+  answers.get(stored("e"))!("full-right");
+  await Promise.resolve();
+  answers.get(stored("d"))!("full-left");
+  await vi.waitFor(() => expect(shown()).toBe("full-left"));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(shown()).toBe("full-left");
+  vi.mocked(api.attachmentSource).mockImplementation(async id => `full-${id}`);
+  closeMediaLightbox();
+
+  const chip = (src: string): string => `<span class="cmp-chip"><button type="button" class="btn cmp-pic"><img class="cmp-thumb" src="${src}" alt=""></button></span>`;
+  document.body.innerHTML = `<form class="composer"><div class="cmp-file">${chip("blob:one")}${chip("blob:two")}</div></form>`;
+  openMediaLightbox(document.querySelector<HTMLElement>(".cmp-pic")!, "blob:one");
+  const chips = document.querySelector<HTMLElement>(".cmp-file")!;
+  chips.innerHTML = chip("data:one") + chip("data:two");
+  press("ArrowRight");
+  expect(shown()).toBe("data:two");
+});
+
+test("the wheel zooms over the edges too, and a zoom while an edge holds the focus moves it to close", () => {
+  document.body.innerHTML = `<div class="me">${pictureButton("a.png")}${pictureButton("b.png")}</div>`;
+  openMediaLightbox(document.querySelector<HTMLElement>('[data-act="attachment-image"]')!, "a.png");
+  const card = document.querySelector<HTMLElement>(".media-lightbox .lb-card")!;
+  Object.defineProperties(card, { clientWidth: { value: 400 }, clientHeight: { value: 300 } });
+  const edge = card.querySelector<HTMLElement>(".lb-next")!;
+  edge.focus();
+  const wheel = at(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 }), 380, 150);
+  edge.dispatchEvent(wheel);
+  expect(wheel.defaultPrevented).toBe(true);
+  expect(card.hasAttribute("data-zoomed")).toBe(true);
+  expect(document.activeElement).toBe(card.querySelector('[data-lb="close"]'));
+});
+
 test("the viewer's edges are bare strips whose round arrow brightens under the pointer", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8");
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge { position: absolute; top: 0; bottom: 0; z-index: 1; display: flex; align-items: center; width: clamp(56px, 16%, 112px);");
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge:is(:hover, :active):not(:disabled) { background: transparent; color: var(--text); }");
+  expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }");
   expect(css).toContain(".media-lightbox .lb-card[data-zoomed] > .btn.lb-edge { display: none; }");
   expect(css).toContain(".media-lightbox .lb-edge-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-pill);");
 });

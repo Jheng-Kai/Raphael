@@ -4,6 +4,7 @@ import { copyButton, esc, headerCloseButton, ico, iconButton } from "./ui";
 import { copyStoredPicture } from "./picture-message";
 import { ARROW_PX, ZOOM_IN_MOST, ZOOM_STEP, wheelFactor } from "./diagram-zoom";
 import { knownMediaUrl, mediaUrl, STORED_ID } from "./media-cache";
+import { core } from "./api";
 
 const DOUBLE_PRESS_ZOOM = 2.5;
 const PICTURES = '[data-act="attachment-image"], [data-act="lightbox"], .cmp-pic';
@@ -13,14 +14,20 @@ const pictureId = (button: HTMLElement): string => button.dataset.attachment ?? 
 
 const knownSrc = (button: HTMLElement): string => {
   const id = pictureId(button);
-  return (STORED_ID.test(id) && knownMediaUrl(id)) || pictureSrc(button);
+  return STORED_ID.test(id) ? knownMediaUrl(id) ?? "" : pictureSrc(button);
 };
+const readStored = (id: string): Promise<{ mime: string; data: string }> => core("attachments.get", { id });
 
-function samePictures(button: HTMLElement): HTMLElement[] {
+function samePictures(button: HTMLElement): () => HTMLElement[] {
   const message = button.closest<HTMLElement>('.me, .cmp-file, li[data-room-message], li[data-side-message]');
   const line = message ? null : button.closest<HTMLElement>("li[data-id]");
-  const lines = message ? [message] : line?.parentElement ? [...line.parentElement.children].filter(item => item instanceof HTMLElement && item.dataset.id === line.dataset.id) : [];
-  return lines.flatMap(item => [...item.querySelectorAll<HTMLElement>(PICTURES)]).filter(picture => message || !picture.closest(".me"));
+  const list = line?.parentElement ?? null, lineId = line?.dataset.id;
+  const find = (): HTMLElement[] => {
+    const lines = message ? [message] : list ? [...list.children].filter(item => item instanceof HTMLElement && item.dataset.id === lineId) : [];
+    return lines.flatMap(item => [...item.querySelectorAll<HTMLElement>(PICTURES)]).filter(picture => message || !picture.closest(".me"));
+  };
+  const first = find();
+  return () => (message ?? list)?.isConnected ? find() : first;
 }
 
 const edgeButton = (side: "prev" | "next"): string =>
@@ -68,20 +75,21 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
   return card;
 }
 
-export function openMediaLightbox(button: HTMLElement, src: string, group?: HTMLElement[]): void {
+export function openMediaLightbox(button: HTMLElement, src: string, group = samePictures(button)): void {
   const title = button.dataset.title ?? "";
   const id = pictureId(button);
   const copy = id ? iconButton("copy", t("chat.copyImage"), ' data-lb="copy"', "lb-copy") : "";
-  const pictures = group ?? samePictures(button), at = pictures.indexOf(button);
+  const pictures = group(), at = pictures.indexOf(button);
   const edges = (at > 0 ? edgeButton("prev") : "") + (at >= 0 && at < pictures.length - 1 ? edgeButton("next") : "");
-  const card = openLightbox(button, title, `${edges}<img class="lb-img" src="${esc(src)}" alt="${esc(title)}">${copy}`, { reopen: () => openMediaLightbox(button, src, pictures) });
+  const card = openLightbox(button, title, `${edges}<img class="lb-img" src="${esc(src)}" alt="${esc(title)}">${copy}`, { reopen: () => openMediaLightbox(button, src, group) });
   zoomPicture(card, card.querySelector<HTMLImageElement>(".lb-img")!);
+  let turn = 0;
   const step = (side: string): void => {
-    const next = pictures[at + (side === "prev" ? -1 : 1)];
+    const next = group()[at + (side === "prev" ? -1 : 1)], mine = ++turn;
     if (!next || !card.querySelector(`[data-lb="${side}"]`)) return;
     const known = knownSrc(next);
-    if (known) openMediaLightbox(next, known, pictures);
-    else void mediaUrl(pictureId(next)).then(url => { if (card.isConnected) openMediaLightbox(next, url, pictures); }, () => {});
+    if (known) openMediaLightbox(next, known, group);
+    else void mediaUrl(pictureId(next), readStored).then(url => { if (mine === turn && card.isConnected) openMediaLightbox(next, url, group); }, () => {});
   };
   card.addEventListener("click", event => {
     const side = (event.target as Element).closest<HTMLElement>('[data-lb="prev"], [data-lb="next"]')?.dataset.lb;
@@ -108,6 +116,7 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): void {
     y = Math.min(0, Math.max(height - height * scale, ny));
     img.style.transform = scale > 1 ? `translate(${x}px, ${y}px) scale(${scale})` : "";
     card.toggleAttribute("data-zoomed", scale > 1);
+    if (scale > 1 && card.querySelector(".lb-edge:focus")) card.querySelector<HTMLElement>('[data-lb="close"]')?.focus();
   };
   const zoomAt = (factor: number, px: number, py: number): void => {
     const next = Math.min(ZOOM_IN_MOST, Math.max(1, scale * factor)), ratio = next / scale;
@@ -118,7 +127,7 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): void {
     return [event.clientX - box.left, event.clientY - box.top];
   };
   const middle = (): [number, number] => [card.clientWidth / 2, card.clientHeight / 2];
-  img.addEventListener("wheel", event => { event.preventDefault(); zoomAt(wheelFactor(event, card.clientHeight), ...at(event)); }, { passive: false });
+  card.addEventListener("wheel", event => { event.preventDefault(); zoomAt(wheelFactor(event, card.clientHeight), ...at(event)); }, { passive: false });
   img.addEventListener("dblclick", event => { event.preventDefault(); if (scale > 1) set(1, 0, 0); else zoomAt(DOUBLE_PRESS_ZOOM, ...at(event)); });
   img.addEventListener("dragstart", event => { if (scale > 1) event.preventDefault(); });
   img.addEventListener("pointerdown", event => {
