@@ -762,21 +762,27 @@ test("the persistent switch is the member's level: switched on, the slider stand
   expect(api.membersUpdate).toHaveBeenCalledExactlyOnceWith(3, { model: "cli:codex:gpt-6.3-astra?effort=persistent" });
   expect(api.settingsSet).not.toHaveBeenCalled();
   expect(member.model).toBe("cli:codex:gpt-6.3-astra?effort=persistent");
-  expect([q(".cb-persist")!.getAttribute("aria-pressed"), q(".cb-effort")!.textContent]).toEqual(["true", "持續模式"]);
+  expect([q(".cb-persist")!.getAttribute("aria-pressed"), q(".cb-effort")!.textContent, q(".cb-now")!.hasAttribute("data-persistent")]).toEqual(["true", "持續模式", true]);
   expect([q<HTMLInputElement>(".mc-range")!.disabled, q(".mc-track")!.hasAttribute("data-empty")]).toEqual([true, true]);
   expect([slot.querySelector(".cb-inf") !== null, slot.querySelector(".cb-depth")]).toEqual([true, null]);
   q(".cb-persist")!.click();
   await flush();
   expect(api.membersUpdate).toHaveBeenLastCalledWith(3, { model: "cli:codex:gpt-6.3-astra?effort=medium" });
-  expect([q(".cb-persist")!.getAttribute("aria-pressed"), slot.querySelector(".cb-inf"), q<HTMLInputElement>(".mc-range")!.disabled, rested()]).toEqual(["false", null, false, "medium"]);
+  expect([q(".cb-persist")!.getAttribute("aria-pressed"), slot.querySelector(".cb-inf"), q<HTMLInputElement>(".mc-range")!.disabled, rested(), q(".cb-now")!.hasAttribute("data-persistent")]).toEqual(["false", null, false, "medium", false]);
 });
 
-test("the persistent switch takes no shape under the pointer and wears Raphael's colour when it is on, in the card and on the model button", () => {
+test("the persistent mode takes no shape under the pointer and turns violet when it is on: the switch, the card's title, a slider held full and the model button's mark", () => {
   const css = readFileSync(join(__dirname, "composer-brain.css"), "utf8");
   const said = (selector: string): string => css.split(/\r?\n/).filter(line => line.startsWith(`${selector} {`)).map(line => line.slice(selector.length)).join(" ");
   expect(said(".menu .cb-src:hover, .menu .cb-fast:hover, .menu .cb-persist:hover")).toBe(" { background: transparent; }");
-  expect(said('.menu .cb-persist[aria-pressed="true"]')).toBe(" { color: var(--raphael-icon); }");
-  expect(said(".cmp-model .cb-inf .i")).toMatch(/color: var\(--raphael-icon\);/);
+  expect(said('.menu .cb-persist[aria-pressed="true"]')).toBe(" { color: var(--persistent); }");
+  expect(said(".cb-now[data-persistent] .cb-effort")).toBe(" { color: var(--persistent); }");
+  expect(said(".cb-now[data-persistent] .mc-track[data-empty]::before")).toMatch(/display: block; width: 100%; background: linear-gradient\(90deg, color-mix\(in srgb, var\(--persistent\) 30%, transparent\), color-mix\(in srgb, var\(--persistent\) 85%, transparent\)\);/);
+  expect(said(".cb-now[data-persistent] .mc-dots")).toBe(" { visibility: hidden; }");
+  expect(said(".cmp-model .cb-inf .i")).toMatch(/color: var\(--persistent\);/);
+  expect(css).not.toMatch(/data-persistent\][^{]*::after/);
+  const styles = readFileSync(join(__dirname, "styles.css"), "utf8");
+  expect([...styles.matchAll(/^\s*--persistent: (#[0-9a-f]{6});$/gm)].map(match => match[1])).toEqual(["#6a3ad6", "#a98bff"]);
   expect(css).toMatch(/^\.cmp-model \.mp-ttext:has\(\.cb-depth, \.cb-zap, \.cb-inf\) \{ display: inline-flex;/m);
   expect(said(".cb-depth-row")).toMatch(/grid-template-columns: 32px minmax\(0, 1fr\) 32px;/);
 });

@@ -4102,8 +4102,9 @@ member at Ultra.
 
 To check by hand: choose GPT-6.3 Astra from Codex. Drag the slider to its last stop: the card and the model button say
 Ultra. Ask for something that splits into parts: the reply is the member's own summary, never a sub-agent's words, and
-Usage shows rows with job `subagent`. Press Stop during the work: the turn ends at once. Press the infinity mark: it turns
-Raphael's colour, the slider is fixed and the model button shows the mark; press it again and the level is the model's own.
+Usage shows rows with job `subagent`. Press Stop during the work: the turn ends at once. Press the infinity mark: the
+switch, the card's title and the slider turn violet (`--persistent`, `.cb-now[data-persistent]`), the slider is held full
+with no thumb and no dots, and the model button shows the mark in violet; press it again and the level is the model's own.
 
 ## The composer's row gives way (R-UI-160)
 

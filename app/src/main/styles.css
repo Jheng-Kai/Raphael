@@ -47,6 +47,7 @@
   --computer-active: #7138bd;
   --raphael-color: #1f9fe8;
   --raphael-icon: #0a7cc4;
+  --persistent: #6a3ad6;
   --meter: var(--raphael-color);
   --reply-surface: var(--panel); --ans-edge: #ececec;
   --btn: #ffffff; --btn-edge: #d4d4d4; --key: #f7f7f7; --key-edge: #d4d4d4;
@@ -89,6 +90,7 @@
   --computer-active: #b98aff;
   --raphael-color: #5cc4ff;
   --raphael-icon: var(--raphael-color);
+  --persistent: #a98bff;
   --meter: var(--raphael-color);
   --reply-surface: #232323; --ans-edge: var(--edge);
   --btn: #1f1f1f; --btn-edge: #2c2c2c; --key: #1f1f1f; --key-edge: #2e2e2e;

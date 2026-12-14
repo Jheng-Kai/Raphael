@@ -75,6 +75,8 @@ for (const [theme, palette] of Object.entries({ light, dark })) {
   }));
   contrast.sendIcon = Object.fromEntries(["panel", "hover", "pressed"].map(surface => [surface, +ratio(palette["accent-icon"], palette[surface]).toFixed(2)]));
   if (Object.values(contrast.sendIcon).some(value => value < 3)) process.exitCode = 1;
+  contrast.persistent = Object.fromEntries(["menu", "panel", "hover"].map(surface => [surface, +ratio(palette.persistent, palette[surface]).toFixed(2)]));
+  if (Object.values(contrast.persistent).some(value => value < 4.5)) process.exitCode = 1;
   contrast.computerActive = Object.fromEntries(["side", "content", "hover", "pressed"].map(surface => [surface, +ratio(palette["computer-active"], palette[surface]).toFixed(2)]));
   if (Object.values(contrast.computerActive).some(value => value < 3)) process.exitCode = 1;
   const charts = Array.from({ length: 8 }, (_, index) => palette[`chart-${index + 1}`]);

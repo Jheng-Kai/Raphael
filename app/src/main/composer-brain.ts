@@ -209,6 +209,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     const now = menu.querySelector<HTMLElement>(".cb-now")!;
     now.hidden = view !== "now";
     now.toggleAttribute("data-fast", fastRuns());
+    now.toggleAttribute("data-persistent", chosen().effort === "persistent");
     const listing = view === "models" ? modelsHTML(sources) : view === "sources" ? sourcesHTML(sources) : "";
     if (listing !== paintedBody) body.innerHTML = paintedBody = listing;
     const who = nowHTML(sources), slider = sources.length ? depthHTML() : "";

@@ -37,7 +37,10 @@
 .menu .cb-fast, .menu .cb-persist { color: var(--text-3); }
 .menu .cb-fast:hover, .menu .cb-persist:hover { color: var(--text); }
 .menu .cb-fast .i, .menu .cb-persist .i { width: 18px; height: 18px; }
-.menu .cb-persist[aria-pressed="true"] { color: var(--raphael-icon); }
+.menu .cb-persist[aria-pressed="true"] { color: var(--persistent); }
+.cb-now[data-persistent] .cb-effort { color: var(--persistent); }
+.cb-now[data-persistent] .mc-track[data-empty]::before { display: block; width: 100%; background: linear-gradient(90deg, color-mix(in srgb, var(--persistent) 30%, transparent), color-mix(in srgb, var(--persistent) 85%, transparent)); }
+.cb-now[data-persistent] .mc-dots { visibility: hidden; }
 .cb-depth-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; }
 .menu .cb-fast[aria-pressed="true"] .i { fill: currentColor; }
 .menu .cb-fast[aria-pressed="true"]:not(.is-off) { color: var(--raphael-icon); }
