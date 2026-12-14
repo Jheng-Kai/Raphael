@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .models import FAST_TIER
 from .process import Child, PrivateFiles, secure_directory
 from .native_diagnostics import capture as native_capture, enabled as native_enabled
 from ..quota import parse_quota
@@ -100,6 +101,11 @@ def _request(identifier, model, usage, parent) -> Event:
                                   "sidechain": parent is not None})
 
 
+def claude_speed(packet) -> Event:
+    return Event("speed", data={"off": None if packet.get("fast_mode_state") == "on"
+                                else packet.get("fast_mode_disabled_reason") or "unavailable"})
+
+
 def assistant_error(packet, *, fallback=ASSISTANT_ERROR):
     message = packet.get("message") or packet
     if (packet.get("isApiErrorMessage") or message.get("isApiErrorMessage")
@@ -151,12 +157,13 @@ def _antigravity_final(response: str, responses: list[str], answer: list[str], t
 
 
 class Driver:
-    def __init__(self, name, command, *, model=None, effort=None, environ=None, quota=None, home=None):
+    def __init__(self, name, command, *, model=None, effort=None, fast=False, environ=None, quota=None, home=None):
         from .brains import BRAINS
         self.name, self.command, self.model = name, list(command), model
         self.brain = BRAINS[name]
         self.model_aliases = ()
         self.effort = effort
+        self.fast = fast
         self.environ = environ
         self.home = home
         self.child = None
@@ -332,6 +339,8 @@ class Driver:
                     yield Event("session", self.session)
                 if packet.get("subtype") == "compact_boundary" and not parent:
                     yield Event("compacted", data=packet.get("compact_metadata") or {})
+                if packet.get("subtype") == "init" and self.fast:
+                    yield claude_speed(packet)
             elif kind == "stream_event":
                 event = packet.get("event", {})
                 delta = event.get("delta", {})
@@ -394,6 +403,8 @@ class Driver:
                 if isinstance(packet.get("modelUsage"), dict):
                     usage["model_usage"] = packet["modelUsage"]
                 yield Event("usage", data=usage)
+                if self.fast and "fast_mode_state" in packet:
+                    yield claude_speed(packet)
                 if packet.get("is_error") or packet.get("subtype") != "success":
                     yield self._event("error", {"error": packet.get("result") or packet.get("errors") or "CLI failed",
                                                 "status": packet.get("api_error_status")})
@@ -563,11 +574,14 @@ class Driver:
                                  "config": {"features.shell_tool": False, "features.apply_patch_freeform": False}}
                     if self.model:
                         arguments["model"] = self.model
+                    arguments["serviceTier"] = FAST_TIER if self.fast else "default"
                     if session:
                         arguments["threadId"] = session
                     await request("thread/resume" if session else "thread/start", arguments, "session")
                 elif label == "session":
                     self.session = (result.get("thread") or {}).get("id")
+                    if self.fast and not compact:
+                        yield Event("speed", data={"off": None if result.get("serviceTier") == FAST_TIER else "unavailable"})
                     actual_model = result.get("model") or (result.get("thread") or {}).get("model")
                     if isinstance(actual_model, str) and actual_model:
                         def normalized(value):

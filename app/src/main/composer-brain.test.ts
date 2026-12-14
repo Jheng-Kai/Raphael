@@ -1,5 +1,7 @@
 import { t } from "./i18n";
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 const state = vi.hoisted(() => ({
   agent_model: "@p:global",
@@ -7,6 +9,7 @@ const state = vi.hoisted(() => ({
   quick_effort: "low",
   clis: [] as object[],
   favorites: [] as string[],
+  fast_members: [] as number[],
   extra: [] as object[],
   empty: false,
   providers: undefined as object[] | undefined,
@@ -16,7 +19,7 @@ const state = vi.hoisted(() => ({
   }),
 }));
 const api = vi.hoisted(() => ({
-  core: vi.fn(async (method: string) => method === "providers.list" ? (state.providers ? { providers: state.providers } : undefined) : method === "chatgpt.status" ? undefined : method === "settings.get" ? { settings: { agent_model: state.agent_model, quick_model: state.quick_model, quick_effort: state.quick_effort, model_favorites: { answer: state.favorites } } } : method === "brains.cli" ? { clis: state.clis } : {
+  core: vi.fn(async (method: string) => method === "providers.list" ? (state.providers ? { providers: state.providers } : undefined) : method === "chatgpt.status" ? undefined : method === "settings.get" ? { settings: { agent_model: state.agent_model, quick_model: state.quick_model, quick_effort: state.quick_effort, model_favorites: { answer: state.favorites }, fast_members: state.fast_members } } : method === "brains.cli" ? { clis: state.clis } : {
     llm: state.empty ? [] : [
       state.model("global", "Global", { reasoning_efforts: ["low", "high"], default_effort: "low" }),
       state.model("mine", "Mine"),
@@ -24,9 +27,9 @@ const api = vi.hoisted(() => ({
       ...state.extra,
     ], stt: [], replaced: [],
   }),
-  settingsSet: vi.fn(async (key: string, value: string) => {
+  settingsSet: vi.fn(async (key: string, value: string | number[]) => {
     Object.assign(state, { [key]: value });
-    return { settings: { agent_model: state.agent_model, quick_model: state.quick_model, quick_effort: state.quick_effort } };
+    return { settings: { agent_model: state.agent_model, quick_model: state.quick_model, quick_effort: state.quick_effort, fast_members: state.fast_members } };
   }),
   membersUpdate: vi.fn(async () => ({})),
 }));
@@ -71,7 +74,7 @@ async function opened(member?: Member, host?: ComposerBrainHost) {
 
 beforeEach(() => {
   closeMenu(); document.body.innerHTML = ""; vi.clearAllMocks();
-  state.agent_model = "@p:global"; state.quick_model = ""; state.quick_effort = "low"; state.clis = []; state.favorites = []; state.extra = []; state.empty = false; state.providers = undefined;
+  state.agent_model = "@p:global"; state.quick_model = ""; state.quick_effort = "low"; state.clis = []; state.favorites = []; state.fast_members = []; state.extra = []; state.empty = false; state.providers = undefined;
 });
 
 test.each([
@@ -356,17 +359,17 @@ test("a depth chosen in a member's conversation is written the way a model is", 
   expect(api.membersUpdate).toHaveBeenCalledExactlyOnceWith(3, { model: "@p:wide?effort=xhigh" });
   expect(api.settingsSet).not.toHaveBeenCalled();
   expect(member.model).toBe("@p:wide?effort=xhigh");
-  expect(slot.querySelector(".cb-depth")!.textContent).toBe("極高");
+  expect(slot.querySelector(".mp-ttext")!.children.length).toBe(2);
 });
 
-test("a depth is saved with its model, and the button says it", async () => {
+test("a depth is saved with its model, and the composer's model button still shows only the model's name", async () => {
   const { slot } = await opened();
   slide(2);
   expect(api.settingsSet).not.toHaveBeenCalled();
   release();
   await flush();
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("agent_model", "@p:global?effort=high");
-  expect(slot.querySelector(".cb-depth")!.textContent).toBe("高");
+  expect([...slot.querySelector(".mp-ttext")!.children].map(child => child.className)).toEqual(["mp-tname", "mp-source"]);
   expect(q('[data-effort="high"]')!.getAttribute("data-on")).toBe("true");
 });
 
@@ -565,4 +568,153 @@ test("the menu survives another window taking the focus for a moment, and closes
     expect(q(".cb-menu")).toBeNull();
     focused.mockRestore();
   } finally { vi.useRealTimers(); }
+});
+
+const FAST_CODEX = { id: "cli:codex:gpt-6.3", name: "GPT-6.3", reasoning_efforts: ["low", "high"], default_effort: "low", fast: true };
+const FAST_CLAUDE = { id: "cli:claude:claude-opus-5-5", name: "Claude Opus 5.5", is_default: true, reasoning_efforts: ["low", "high"], default_effort: "high", fast: true };
+const CLAUDE = (over: object = {}) => ({ id: "claude", name: "Claude Code", installed: true, logged_in: true, disconnected: false, available: true, login_command: [], models: [FAST_CLAUDE], ...over });
+
+test("only a model whose CLI says it runs fast has the fast switch, at the card's top right and off", async () => {
+  state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
+  state.agent_model = "cli:codex:gpt-6.1";
+  await opened();
+  expect(q(".cb-fast")).toBeNull();
+  expect(q(".cb-now-top")!.lastElementChild!.matches(".cb-top-end")).toBe(true);
+  closeMenu();
+  state.agent_model = "cli:codex:gpt-6.3";
+  await opened();
+  const fast = q<HTMLButtonElement>(".cb-fast")!;
+  expect(q(".cb-now-top")!.lastElementChild).toBe(fast);
+  expect([fast.getAttribute("aria-pressed"), fast.getAttribute("aria-label"), fast.title]).toEqual(["false", "快速模式", `快速模式\n${t("chooser.fastPlan")}`]);
+});
+
+test("the fast switch is the member's own: it is kept with the member, says how its source bills it and sets the level slider flowing, the model button keeps only the model's name, and a second press takes it all back", async () => {
+  state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
+  state.fast_members = [7];
+  const { slot } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3?effort=high" } as Member);
+  expect(q(".cb-fast")!.getAttribute("aria-pressed")).toBe("false");
+  expect([slot.querySelector(".cb-zap"), q(".cb-now")!.hasAttribute("data-fast")]).toEqual([null, false]);
+  q(".cb-fast")!.click();
+  await flush();
+  expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("fast_members", [7, 3]);
+  expect(api.membersUpdate).not.toHaveBeenCalled();
+  expect(q(".cb-fast")!.getAttribute("aria-pressed")).toBe("true");
+  expect(q<HTMLElement>(".cb-fast")!.title).toBe(`快速模式\n${t("chooser.fastPlan")}`);
+  expect(q(".cb-now")!.textContent).not.toContain(t("chooser.fastPlan"));
+  expect([...slot.querySelector(".mp-ttext")!.children].map(child => child.className)).toEqual(["mp-tname", "mp-source"]);
+  expect(q(".cb-now")!.hasAttribute("data-fast")).toBe(true);
+  expect(q(".cb-now .mc-track")).not.toBeNull();
+  q(".cb-fast")!.click();
+  await flush();
+  expect(api.settingsSet).toHaveBeenLastCalledWith("fast_members", [7]);
+  expect([q(".cb-fast")!.getAttribute("aria-pressed"), slot.querySelector(".cb-zap"), q(".cb-now")!.hasAttribute("data-fast")]).toEqual(["false", null, false]);
+});
+
+test("a Claude Code model in fast mode says it is billed apart from the plan, and Raphael's own switch is kept the same way", async () => {
+  state.clis = [CLAUDE()];
+  state.agent_model = "cli:claude:claude-opus-5-5?effort=high";
+  await opened();
+  q(".cb-fast")!.click();
+  await flush();
+  expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("fast_members", [0]);
+  expect(q<HTMLElement>(".cb-fast")!.title).toBe(`快速模式\n${t("chooser.fastBilled")}`);
+  expect(q(".cb-now")!.textContent).not.toContain(t("chooser.fastBilled"));
+});
+
+test.each(["extra_usage_disabled", "unavailable"])("when the CLI reports that fast mode is off (%s), the switch stays on but dim with only its name, the card carries no notice of it, the conversation page is told why, and switching it off tells the page at once", async reason => {
+  state.clis = [CLAUDE({ fast_off: reason })];
+  state.agent_model = "cli:claude:claude-opus-5-5?effort=high";
+  state.fast_members = [0];
+  const changed = vi.fn();
+  const { slot, brain } = await opened(undefined, { changed });
+  const fast = q<HTMLElement>(".cb-fast")!;
+  expect([fast.getAttribute("aria-pressed"), fast.matches(".is-off"), fast.title]).toEqual(["true", true, "快速模式"]);
+  expect(q(".cb-now")!.textContent).not.toMatch(/usage credits|快速模式/);
+  expect([slot.querySelector(".cb-zap"), q(".cb-now")!.hasAttribute("data-fast"), brain.fastOff()]).toEqual([null, false, reason]);
+  changed.mockClear();
+  fast.click();
+  expect([brain.fastOff(), changed.mock.calls.length]).toEqual(["", 1]);
+});
+
+test("choosing another model tells the conversation page, so a notice about the old model's fast mode goes at once", async () => {
+  state.clis = [CLAUDE({ fast_off: "extra_usage_disabled", models: [FAST_CLAUDE, { id: "cli:claude:claude-sonnet-5-5", name: "Claude Sonnet 5.5", reasoning_efforts: ["low"], default_effort: "low" }] })];
+  state.agent_model = "cli:claude:claude-opus-5-5?effort=high";
+  state.fast_members = [0];
+  const changed = vi.fn();
+  const { brain } = await opened(undefined, { changed });
+  expect(brain.fastOff()).toBe("extra_usage_disabled");
+  changed.mockClear();
+  toModels("cli:claude"); choose("cli:claude:claude-sonnet-5-5"); await flush();
+  expect([brain.fastOff(), changed.mock.calls.length > 0]).toEqual(["", true]);
+});
+
+test("a member whose model cannot run fast shows nothing of fast mode, even when it was switched on for another model", async () => {
+  state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
+  state.fast_members = [3];
+  const { slot } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.1" } as Member);
+  expect([q(".cb-fast"), slot.querySelector(".cb-zap"), q(".cb-now")!.hasAttribute("data-fast")]).toEqual([null, null, false]);
+});
+
+test("a late answer to an earlier press never switches a member back on", async () => {
+  state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
+  const answers: ((value: { settings: object }) => void)[] = [];
+  api.settingsSet.mockImplementation(() => new Promise(resolve => { answers.push(resolve as (value: { settings: object }) => void); }));
+  await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3" } as Member);
+  q(".cb-fast")!.click();
+  q(".cb-fast")!.click();
+  expect(api.settingsSet.mock.calls.map(call => call[1])).toEqual([[3], []]);
+  answers[1]!({ settings: { fast_members: [] } });
+  answers[0]!({ settings: { fast_members: [3] } });
+  await flush();
+  expect([q(".cb-fast")!.getAttribute("aria-pressed"), q(".cb-now")!.hasAttribute("data-fast")]).toEqual(["false", false]);
+  q(".cb-fast")!.click();
+  expect(api.settingsSet).toHaveBeenLastCalledWith("fast_members", [3]);
+});
+
+test("until the settings are read the card has no fast switch, so a press can never drop another member's", async () => {
+  state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
+  state.fast_members = [7];
+  const core = api.core.getMockImplementation()!;
+  api.core.mockImplementation(async (method: string) => { if (method === "settings.get") throw new Error("not yet"); return core(method); });
+  await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3" } as Member);
+  expect(q(".cb-pick-name span")!.textContent).toBe("GPT-6.3");
+  expect(q(".cb-fast")).toBeNull();
+  api.core.mockImplementation(core);
+});
+
+test("the provider's mark, the bolt and the button that opens the model list take no shape under the pointer, the button's model name brightens under it, and a bolt that is switched on is filled in Raphael's colour", () => {
+  const css = readFileSync(join(__dirname, "composer-brain.css"), "utf8");
+  const said = (selector: string): string => css.split(/\r?\n/).filter(line => line.startsWith(`${selector} {`)).map(line => line.slice(selector.length)).join(" ");
+  expect(said(".menu .cb-src, .menu .cb-fast")).toMatch(/background: transparent;/);
+  expect(said(".menu .cb-src:hover, .menu .cb-fast:hover")).toBe(" { background: transparent; }");
+  expect(css).not.toMatch(/\.cb-(?:src|fast)[^{]*\{[^}]*background: var\(/);
+  expect(said('.menu .cb-fast[aria-pressed="true"] .i')).toMatch(/fill: currentColor;/);
+  expect(said('.menu .cb-fast[aria-pressed="true"]:not(.is-off)')).toBe(" { color: var(--raphael-icon); }");
+  expect(readFileSync(join(__dirname, "styles.css"), "utf8")).toMatch(/^\.sel \.i \{ color: var\(--text-2\); \}/m);
+  expect(said(".menu .cb-pick:hover, .menu .cb-pick:focus-visible")).toBe(" { background: transparent; }");
+  expect(said(".menu .cb-pick:hover .cb-pick-name")).toBe(" { color: var(--text); }");
+  expect(css).not.toMatch(/\.cb-pick:focus-visible \.cb-pick-name/);
+  expect(said(".cb-pick-name")).toMatch(/color: var\(--text-2\);/);
+  expect(css).not.toMatch(/\.cmp-model \.cb-/);
+});
+
+test("while fast mode runs the slider's filled part wears Raphael's colour and a soft light drifts along it, never past the chosen level and absent for reduced motion", () => {
+  const css = readFileSync(join(__dirname, "composer-brain.css"), "utf8");
+  const filled = /^\.mc-track::before \{[^}]*width: calc\(([^;]*)\);/m.exec(readFileSync(join(__dirname, "model-picker.css"), "utf8"))![1]!;
+  const fill = /^\.cb-now\[data-fast\] \.mc-track::before \{([^}]*)\}/m.exec(css)![1]!;
+  expect(fill).toMatch(/z-index: -2;/);
+  expect(fill).toMatch(/background: linear-gradient\(90deg, color-mix\(in srgb, var\(--raphael-color\) 30%, transparent\), color-mix\(in srgb, var\(--raphael-color\) 80%, transparent\)\);/);
+  const flow = /^\.cb-now\[data-fast\] \.mc-track::after \{([^}]*)\}/m.exec(css)![1]!;
+  expect(flow).toMatch(/z-index: -1;/);
+  expect(flow).not.toMatch(/--raphael|border-radius/);
+  expect(flow).toMatch(/background: radial-gradient\(closest-side, color-mix\(in srgb, var\(--on-tint-light\) 32%, transparent\), transparent\);/);
+  expect(flow).toMatch(/animation: cb-fast-flow 1\.6s linear infinite;/);
+  const share = Number(/width: calc\(\((.*)\) \* ([\d.]+)\);/.exec(flow)![2]);
+  expect(/width: calc\(\((.*)\) \* [\d.]+\);/.exec(flow)![1]).toBe(`${filled} / 2`);
+  const travel = Number(/@keyframes cb-fast-flow \{ 0% \{ transform: translateX\(0\); opacity: 0; \} 25%, 75% \{ opacity: 1; \} 100% \{ transform: translateX\((\d+)%\); opacity: 0; \} \}/.exec(css)![1]);
+  expect(share * (1 + travel / 100)).toBeCloseTo(1);
+  expect(css).toMatch(/^\.cb-now\[data-fast\] \.mc-track \{ isolation: isolate; \}/m);
+  expect(css).toMatch(/^\.cb-now\[data-fast\] \.mc-track\[data-empty\]::after \{ display: none; \}/m);
+  expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.cb-now\[data-fast\] \.mc-track::after \{ display: none; \} \}/);
+  expect(css).not.toMatch(/\.cb-now(?!\[data-fast\])[^{]*\.mc-track::after/);
 });

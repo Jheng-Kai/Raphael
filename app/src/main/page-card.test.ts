@@ -830,6 +830,7 @@ test("sending with a page open tells the core which page it is, keeps the page, 
   const status = stage.querySelector<HTMLElement>(".pgv-status")!;
   expect(status.hidden).toBe(false);
   expect(status.querySelector(".live-action")!.textContent).toBe("改頁面中");
+  expect(status.querySelector(".live-action")!.matches(".shimmer")).toBe(true);
   expect(stage.classList.contains("is-page")).toBe(true);
   line.querySelector(".ra")!.innerHTML = `<div class="chat-message"><div class="message-text">好了，價格改成 NT$ 990，標題沒有動。</div></div>`;
   await frames();

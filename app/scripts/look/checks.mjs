@@ -10067,7 +10067,8 @@ export function checkRendered(name, context = {}) {
       require(Number(range.value) === range.dataset.levels.split(",").findLastIndex(Boolean), "the slider stands at the chosen stop");
       const saved = window.__look.calls.filter(call => call.method === "members.update" && call.params.model).at(-1);
       require(saved.params.model.includes(last.dataset.effort), "the depth is saved with the member's model");
-      require(document.querySelector(".composer .cmp-model .cb-depth")?.textContent === last.textContent, "the button says the depth");
+      require(menu.querySelector(".cb-now .cb-effort")?.textContent === last.textContent, "the card's title says the depth");
+      require([...document.querySelector(".composer .cmp-model .mp-ttext").children].every(child => child.matches(".mp-tname, .mp-source")), "the model button shows only the model's name");
     }
     return { check: name };
   }

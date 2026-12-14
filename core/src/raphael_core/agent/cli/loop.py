@@ -1276,7 +1276,8 @@ class CliLoop:
         self._open_calls.clear()
         if getattr(self,"speech_only",False) and name == "claude":
             command = [*command,"--max-turns",str(getattr(self,"speech_max_turns",4))]
-        self.driver = Driver(name, command, model=model, effort=brain_effort(self.model), environ=self.brains.environ, quota=self.quota, home=self.brains.home)
+        self.driver = Driver(name, command, model=model, effort=brain_effort(self.model), environ=self.brains.environ, quota=self.quota, home=self.brains.home,
+                             fast=getattr(self.brains, "fast_for", lambda member, reference: False)(self.member_id, self.model))
         if name == "codex" and model and hasattr(self.brains, "model_ids"):
             self.driver.model_aliases = self.brains.model_ids(self.model)
         stream_records = {}
@@ -1319,6 +1320,8 @@ class CliLoop:
                     return self.failure_reason.kind
                 elif event.kind == "model":
                     self.actual_model = event.text
+                elif event.kind == "speed":
+                    self.brains.fast_reported(name, event.data["off"])
                 elif event.kind == "turn":
                     self._turn_open = True
                     self._schedule_native_steers()

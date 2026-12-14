@@ -17,6 +17,7 @@ CLAUDE_MODELS = (
     ("haiku", "Claude Haiku", "Fast everyday tasks", CLAUDE_EFFORTS),
 )
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+FAST_TIER = "priority"
 RUNNABLE = re.compile(r"[\w./-]{1,200}")
 ID_VERSION = (re.compile(r"claude-(?P<family>[a-z]+)-(?P<major>\d{1,2})(?:-(?P<minor>\d{1,2}))?(?:-\d{8})?"),
               re.compile(r"claude-(?P<major>\d{1,2})(?:-(?P<minor>\d{1,2}))?-(?P<family>[a-z]+)(?:-\d{8})?"))
@@ -116,7 +117,7 @@ def claude_rows(rows, config, registry=()):
         levels = [level for level in row.get("supportedEffortLevels") or [] if level in EFFORTS]
         models.append({"id": f"cli:claude:{identifier}", "name": claude_name(display, row.get("description"), identifier),
                        "description": claude_description(display, row.get("description")), "reasoning_efforts": levels,
-                       "default_effort": "high" if "high" in levels else None,
+                       "default_effort": "high" if "high" in levels else None, "fast": row.get("supportsFastMode") is True,
                        "aliases": list(dict.fromkeys(item for item in named if item and item != identifier)), "is_default": False})
     models += claude_older(registry, {model["id"].rpartition(":")[2] for model in models}, families)
     key = chosen or fallback
@@ -128,13 +129,14 @@ def claude_rows(rows, config, registry=()):
     return models
 
 
-async def claude_cli_models(command, environ, folder, *, cwd=None):
+async def claude_cli_models(command, environ, folder, *, cwd=None, credits=None):
     if cwd is not None:
         Path(cwd).mkdir(parents=True, exist_ok=True)
     with (contextlib.nullcontext(str(cwd)) if cwd is not None
           else tempfile.TemporaryDirectory(prefix=PRIVATE_PREFIX, ignore_cleanup_errors=True)) as empty:
         child = Child([*command, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                       "--no-session-persistence", "--strict-mcp-config", "--tools", "", "--setting-sources", ""],
+                       "--no-session-persistence", "--strict-mcp-config", "--tools", "", "--setting-sources", "",
+                       "--settings", json.dumps({"fastMode": True})],
                       environ=environ, cwd=empty)
         try:
             async with asyncio.timeout(20):
@@ -149,9 +151,13 @@ async def claude_cli_models(command, environ, folder, *, cwd=None):
                         answer = packet.get("response") or {}
                         if answer.get("subtype") != "success":
                             raise ValueError("model_list_unavailable")
-                        rows = (answer.get("response") or {}).get("models")
+                        told = answer.get("response") or {}
+                        rows = told.get("models")
                         if not isinstance(rows, list) or not rows:
                             raise ValueError("model_list_unavailable")
+                        on = told.get("fast_mode_state") == "on"
+                        if credits is not None and (on or told.get("fast_mode_disabled_reason") == "extra_usage_disabled"):
+                            credits(on)
                         break
         finally:
             await child.kill()
@@ -301,5 +307,6 @@ async def codex_models(command, environ, config_path):
         aliases = [alias] if isinstance(alias, str) and alias != identifier and re.fullmatch(r"[\w./-]{1,200}", alias) else []
         models.append({"id": f"cli:codex:{identifier}", "aliases": aliases, "name": row.get("displayName") or identifier,
                        "description": row.get("description") or "", "is_default": default,
+                       "fast": any(isinstance(tier, dict) and tier.get("id") == FAST_TIER for tier in row.get("serviceTiers") or []),
                        "reasoning_efforts": levels, "default_effort": effort if effort in levels else None})
     return models
