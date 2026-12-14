@@ -267,6 +267,7 @@ class TaskRun:
         self.snapshot = snapshot
         self.context_window = context_window
         self.ledger = ledger
+        self.ledger.affordable = self._affordable
         self._max_tokens = CHAT_MAX_TOKENS
         self.model_calls = 0
         self.tool_calls = 0
@@ -332,6 +333,13 @@ class TaskRun:
             self._live.discard(task)
             if not task.done():
                 task.cancel()
+
+    def _affordable(self) -> bool:
+        try:
+            self._check(paid=True)
+        except RpcError:
+            return False
+        return True
 
     def _check(self, *, model: bool = False, tool: bool = False, paid: bool = False, final: bool = False) -> None:
         current = self._store.get(self.task_id)

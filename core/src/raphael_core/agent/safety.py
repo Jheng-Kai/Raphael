@@ -32,8 +32,8 @@ JEV_TIMEOUT_S = 5.0
 MATCH_FLOOR = 0.5
 DESCRIPTION_CHARS = 300
 SUMMARY_CHARS = 400
-DETAIL_CHARS = 3000
-REQUEST_CHARS = 2000
+DETAIL_CHARS = 20000
+REQUEST_CHARS = 6000
 REVIEW_TIMEOUT_S = 30.0
 
 SEEDS: dict[str, tuple[str, ...]] = with_ui_words({
@@ -83,18 +83,23 @@ def narrow_scope(tool_key: str) -> str:
     return "tool:" + tool_key
 
 
-def summarize(arguments: Mapping[str, Any] | None, limit: int = SUMMARY_CHARS) -> str:
+def _whole(arguments: Mapping[str, Any] | None) -> str:
     if not arguments:
         return ""
     try:
-        text = json.dumps(arguments, ensure_ascii=False, default=str, separators=(",", ":"))
+        return json.dumps(arguments, ensure_ascii=False, default=str, separators=(",", ":"))
     except (TypeError, ValueError):
         return ""
-    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def summarize(arguments: Mapping[str, Any] | None) -> str:
+    text = _whole(arguments)
+    return text if len(text) <= SUMMARY_CHARS else text[: SUMMARY_CHARS - 1] + "…"
 
 
 def proposed_call(tool: str, description: str, arguments: Mapping[str, Any] | None, scope: str = "", request: str = "") -> Proposed:
-    return Proposed(tool, description, summarize(arguments), scope, summarize(arguments, DETAIL_CHARS), request[-REQUEST_CHARS:])
+    whole = _whole(arguments)
+    return Proposed(tool, description, summarize(arguments), scope, whole if len(whole) <= DETAIL_CHARS else "", request[-REQUEST_CHARS:])
 
 
 def combine(rules: Sequence[Rule], matched: frozenset[int] | None) -> Screening:
@@ -364,6 +369,10 @@ def _review_questions(rules: Sequence[Rule]) -> dict[str, dict]:
     }
 
 
+def _said_no(answer: Any) -> bool:
+    return isinstance(answer, Mapping) and answer.get("type", "noul") == "noul" and answer.get("noul") is False
+
+
 def _yes(answer: Any) -> bool | None:
     if not isinstance(answer, Mapping) or answer.get("type", "noul") != "noul":
         return None
@@ -482,14 +491,18 @@ class SafetyJudge:
         self, proposed: Proposed, rules: Sequence[Rule], matched: frozenset[int], ledger: Ledger
     ) -> frozenset[int]:
         named = [rule for rule in rules if rule.id in matched and rule.verdict in (ASK, DENY)]
-        if not named or self._brain is None:
+        if not named or self._brain is None or not proposed.detail:
+            return matched
+        affordable = getattr(ledger, "affordable", None)
+        if affordable is not None and not affordable():
+            logger.info("The second look at the safety rules was skipped: nothing more may be spent")
             return matched
         state = {
             "request": proposed.request,
             "action": {
                 "tool": proposed.tool,
                 "description": proposed.description[:DESCRIPTION_CHARS],
-                "arguments": proposed.detail or proposed.summary,
+                "arguments": proposed.detail,
             },
         }
         questions = _review_questions(named)
@@ -510,7 +523,7 @@ class SafetyJudge:
                    prompt=text_parts(REVIEW_SYSTEM, json.dumps({"state": state, "questions": questions},
                                                                ensure_ascii=False, default=str)))
         answers = decision.answers if isinstance(decision.answers, Mapping) else {}
-        cleared = frozenset(rule.id for rule in named if _yes(answers.get(f"rule_{rule.id}")) is False)
+        cleared = frozenset(rule.id for rule in named if _said_no(answers.get(f"rule_{rule.id}")))
         logger.info("The second look at the safety rules cleared %d of %d", len(cleared), len(named))
         return matched - cleared
 

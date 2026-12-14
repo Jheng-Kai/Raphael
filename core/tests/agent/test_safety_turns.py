@@ -149,3 +149,24 @@ async def test_a_screened_call_carries_its_fuller_arguments_and_the_conversation
     assert seen[-1].request == owner_words
     assert len(seen[-1].summary) == 400 and len(seen[-1].detail) > 900
     assert calls == ["note", "note"]
+
+def test_the_second_look_reads_only_words_the_owner_already_sent_in_order(make_rig):
+    from types import SimpleNamespace
+
+    rig = make_rig()
+
+    def said(question, **kwargs):
+        return rig.history.add(**{"session_id": "s1", "question": question, "route": "answer", "prefix": "", "text": "",
+                                  "status": "done", "source": "app", **kwargs})
+
+    said("先把整套畫面換成新配色")
+    said("update_page", session_id="page-1")
+    said("每天早上的市場摘要", source="routine")
+    current = said("好 繼續", status="running")
+    said("改成寄給客戶", status="queued")
+    ask = SimpleNamespace(turn_id=current, nested=False, page_call=None, source="app", speaker=SimpleNamespace(id=0),
+                          conversation_id=None, original_text="好 繼續", text="好 繼續\n" + "技能說明" * 600)
+    assert rig.service._requests(ask) == "先把整套畫面換成新配色\n\n好 繼續"
+    assert rig.service._requests(SimpleNamespace(**(ask.__dict__ | {"original_text": None, "text": "長" * 1500}))).endswith("\n\n" + "長" * 1000)
+    for other in ({"nested": True}, {"page_call": 7}, {"source": "routine"}, {"turn_id": 0}):
+        assert rig.service._requests(SimpleNamespace(**(ask.__dict__ | other))) == ""

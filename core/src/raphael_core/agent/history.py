@@ -455,6 +455,9 @@ class AgentHistory:
                 joined[row["turn_id"]] = row["steered_into"]
         return added, joined
 
+    def steered_into(self, turn_id: int) -> list[str]:
+        return self._steered_words([turn_id])[0].get(turn_id, [])
+
     def last_words(self, turn_ids: Iterable[int]) -> dict[int, str]:
         found: dict[int, str] = {}
         ids = sorted({turn_id for turn_id in turn_ids if turn_id is not None})

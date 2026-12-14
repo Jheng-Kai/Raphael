@@ -212,6 +212,7 @@ _OWNER_CHAT_SOURCES = _AT_THIS_COMPUTER | {"telegram", "slack", "discord", RESUM
 _PLATFORMS = frozenset({"telegram", "slack", "discord"})
 _OWNER_TEXT_SOURCES = _PLATFORMS | {TYPED}
 SAFETY_REQUESTS = 4
+SAFETY_REQUEST_CHARS = 1000
 
 
 def owner_words_language(history, *, member_id: int, conversation_id: int | None, profile: str = "") -> str | None:
@@ -827,14 +828,18 @@ class AgentService:
 
     def _requests(self, ask: "_Ask") -> str:
         owner = _OWNER_TEXT_SOURCES | set(_QUICK_SOURCES)
+        if not ask.turn_id or ask.nested or ask.page_call or ask.source not in owner:
+            return ""
         try:
-            earlier = self._history.list(limit=SAFETY_REQUESTS, member_id=ask.speaker.id, conversation_id=ask.conversation_id)
+            earlier = [turn for turn in self._history.list(limit=SAFETY_REQUESTS * 2, before_id=ask.turn_id, member_id=ask.speaker.id,
+                                                           conversation_id=ask.conversation_id)
+                       if turn.source in owner and turn.status != "queued" and not turn.session_id.startswith("page-")]
+            later = self._history.steered_into(ask.turn_id)
         except sqlite3.Error:
-            earlier = []
-        said = [turn.question.strip() for turn in reversed(earlier) if turn.id != ask.turn_id and turn.source in owner]
-        if ask.source in owner and not ask.nested:
-            said.append(ask.text.strip())
-        return "\n\n".join(text for text in said if text)
+            earlier, later = [], []
+        own = ask.original_text if ask.original_text is not None else ask.text
+        said = [*(turn.question for turn in reversed(earlier[:SAFETY_REQUESTS])), own, *later]
+        return "\n\n".join(text.strip()[:SAFETY_REQUEST_CHARS] for text in said if text.strip())
 
     def _chat_language(self, ask: "_Ask") -> str:
         if ask.source not in ("greeting", "reaction") and (language := detect_language(ask.text)):
