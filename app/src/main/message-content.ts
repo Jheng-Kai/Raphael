@@ -538,7 +538,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
     const chart = sortable ? tableChart(block.headers.map(shownWords), order.map(r => shown[r]!), sort?.col) : null;
     const charted = !!chart && tableCharts.has(block.source);
     const toggle = chart ? iconBtn("barChart", t("chat.tableChart"), ` data-rich-act="table-chart" aria-pressed="${charted}"`) : "";
-    return `<section class="rich-block message-table" data-source="${esc(block.source)}"><header class="rich-head"><span>${esc(t("chat.table"))}</span><div>${toggle}${iconBtn("copy", t("chat.copyTable"), ' data-rich-act="copy-table"')}</div></header>` +
+    return `<section class="rich-block message-table" data-source="${esc(block.source)}"><header class="rich-head"><div>${toggle}${iconBtn("copy", t("chat.copyTable"), ' data-rich-act="copy-table"')}</div></header>` +
       `<div class="rich-scroll" tabindex="0" role="region" aria-label="${esc(t("chat.table"))}"${charted ? " hidden" : ""}><table${block.align.length > 6 ? ` style="min-width:${block.align.length * 96}px"` : ""}>${head ? `<thead>${head}</thead>` : ""}<tbody>${body}</tbody></table></div>` +
       `${chart ? `<div class="table-chart"${charted ? "" : " hidden"}>${tableChartHTML(chart)}</div>` : ""}</section>`;
   }

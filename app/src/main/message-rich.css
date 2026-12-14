@@ -10,6 +10,7 @@
 .rich-head > span { min-width: 0; overflow-wrap: anywhere; }
 .rich-head > div { display: flex; flex-shrink: 0; gap: var(--sp-1); }
 .rich-head .i { width: 16px; height: 16px; }
+.rich-head > div:only-child { margin-inline-start: auto; }
 .rich-scroll { overflow-x: auto; max-width: 100%; }
 .rich-scroll, .rich-scroll:hover, .cmp-input table { scrollbar-width: auto; scrollbar-color: auto; }
 .message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }
@@ -30,6 +31,13 @@
 .message-table th[aria-sort="descending"]::after { content: " ↓"; color: var(--text-2); }
 .message-table > [hidden] { display: none; }
 .table-chart { padding: var(--sp-3); }
+.rich-block.message-table:not(.owner-message *) { overflow: visible; border: 0; border-radius: 0; background: transparent; }
+.message-table:not(.owner-message *) > .rich-head { justify-content: flex-end; min-height: 0; padding: 0 0 var(--sp-1); border-bottom: 0; }
+.message-table:not(.owner-message *) th { background: transparent; border-bottom-color: var(--edge); }
+.message-table:not(.owner-message *) :is(th, td) { border-inline-end: 0; }
+.message-table:not(.owner-message *) :is(th, td):first-child { padding-inline-start: 0; }
+.message-table:not(.owner-message *) :is(th, td):last-child { padding-inline-end: 0; }
+.message-table:not(.owner-message *) .table-chart { padding: var(--sp-2) 0 0; }
 .rich-block.message-code { margin: 0; }
 .rich-block.message-code pre { margin: 0; padding: var(--sp-4); border-radius: 0; overflow-x: auto; background: var(--panel); white-space: pre; overflow-wrap: normal; font: var(--fs-xs)/1.7 var(--mono); }
 .rich-block.message-code pre code { padding: 0; background: transparent; font: inherit; }

@@ -2492,6 +2492,8 @@ export function checkRendered(name, context = {}) {
     if (name === "form-table-sorted" || name === "form-table-chart" || name === "form-tasks") {
       const table = scope.querySelector('.message-table');
       require(table, 'the reply holds a table');
+      const frame = getComputedStyle(table), head = getComputedStyle(table.querySelector('th'));
+      require(frame.borderTopWidth === '0px' && frame.backgroundColor === 'rgba(0, 0, 0, 0)' && !table.querySelector('.rich-head > span') && head.backgroundColor === 'rgba(0, 0, 0, 0)' && head.borderRightWidth === '0px', 'a table in a reply has no frame, no panel, no title and no column lines');
       if (name === "form-table-sorted") {
         const fees = [...table.querySelectorAll('tbody tr')].map(row => row.querySelectorAll('td')[1].textContent);
         require(JSON.stringify(fees) === JSON.stringify(["988", "1,288", "1680"]), `the fees go up by value: ${fees}`);
@@ -3856,7 +3858,7 @@ export function checkRendered(name, context = {}) {
       require(!diagram.querySelector('svg foreignObject, svg image, svg a, svg script, svg [onclick]'), "diagram contains no HTML, external images or click handlers");
     }
     if (name === "rich-content") {
-      require(scope.querySelector('h2') && scope.querySelector('blockquote') && scope.querySelector('.message-task input:disabled') && scope.querySelector('ul ul'), "text additions stay in the text bubble");
+      require(scope.querySelector('h2') && scope.querySelector('blockquote') && scope.querySelector('.message-task input[type="checkbox"]') && scope.querySelector('ul ul'), "text additions stay in the text bubble");
       require(scope.querySelector('.message-table th strong') === null && scope.querySelector('.message-table td strong') && scope.querySelector('.message-table a'), "table cells support inline Markdown");
       require(scope.querySelector('.message-image') && !scope.querySelector('.message-image img'), "remote image is initially a consent card");
     }
