@@ -1438,6 +1438,8 @@ export const th = {
   "chat.reattach": "แนบต้นฉบับอีกครั้งก่อนส่งการแก้ไขนี้",
   "chat.table": "ตาราง",
   "chat.copyTable": "คัดลอกตาราง",
+  "chat.tableChart": "แสดงเป็นแผนภูมิแท่ง",
+  "chat.aboutPoint": "เกี่ยวกับ “{p0}”",
   "chat.formPending": "กำลังเตรียมการ์ด…",
   "chat.code": "โค้ด",
   "chat.diagram": "แผนภาพ",

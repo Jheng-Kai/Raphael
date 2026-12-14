@@ -2868,7 +2868,11 @@ Not covered by the browser fixture: a real operating-system paste from Word or N
 ## Answer forms
 
 Closed forecast, board and chart fences carry strict JSON. The shared rich reply
-path draws them for Raphael, members and rooms with its existing copy-source button.
+path draws them for Raphael, members and rooms as frameless blocks that follow the words
+(R-FORM-05): no border, no panel, no title bar and no copy button; the form's own name (the
+forecast's place, a chart's or a map's title) is a quiet caption, and the message menu's
+`chat.copy` over a form copies its source. Things that wait for the owner (drafts, approval
+cards) keep their panel.
 Invalid, oversized and provisional blocks retain escaped code. Schemas and readable
 conversion live in shared/answer-forms.ts; SVG/theme rendering in main/message-forms.ts.
 Forecast: place, units, 1-7 days (day/condition/high/low). Board: 1-5 columns
@@ -2908,8 +2912,34 @@ address (`fixture.json.imageResponses`), so the scene reaches no map server. As 
 map is its title, the fixed places, the numbered pins with their distances and addresses,
 then the source.
 
+Pointing at a part of a block (R-FORM-06): a map row or mark, a chart's bar or point and a
+board card carry `data-point` (the label, at most 60 characters) and `data-point-text` (the
+row's words). A click, or Enter or Space on the focused part, sends `rich-point`; the private
+conversation puts it above the composer as the quote it already has, its author line
+`chat.aboutPoint` (關於『X』) and its text the row's words. Nothing is sent, the words typed
+stay, the quote's × removes it, and Enter sends both, the quote reaching the model as the
+passage the owner asks about. A link in a row still opens its page. `form-map-point` types
+words, points at 健身房 B and reads the tag, the kept words and that no ask was made.
+
+Markdown tables and checklists (R-FORM-07), read by structure only: a table of two or more
+Markdown rows sorts by a column when its name is pressed (up, down, then the written order;
+a column whose every cell is a number sorts by value, any other naturally), the sorted column
+is marked by `aria-sort` and an arrow, and the order holds when the reply is drawn again. A
+number is digits with one sign, grouped thousands, a decimal point or a percent; anything
+with a unit is words. A table of 2-24 rows with a whole column of numbers has a
+`chat.tableChart` switch in its head that shows one such column as a bar chart (the sorted
+one, else the first; two columns of different units would hide the smaller), labelled by the
+first column of words, in the table's current order, and back. A `- [ ]`
+item in a reply can be ticked; the tick is kept in `localStorage` (`raphael.tasks`, the
+newest 500, keyed by turn, message part and item) and put back when the reply is drawn
+again; the owner's own lists stay read-only. `form-table-sorted`, `form-table-chart` and
+`form-tasks` press each of them in the `form-table` reply.
+
+The DOCTRINE asks for a block over prose when an answer holds numbers, times, places or
+choices (R-FORM-08), 62 characters more, within the default prompt budget.
+
 ```powershell
-npm run look -- form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
+npm run look -- form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table-sorted form-table-chart form-tasks form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
 ```
 
 There are no message-* scenes in this branch: message-content/message-rich tests,

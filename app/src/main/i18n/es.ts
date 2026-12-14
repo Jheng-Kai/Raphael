@@ -1438,6 +1438,8 @@ export const es = {
   "chat.reattach": "Vuelve a adjuntar los originales antes de enviar la edición.",
   "chat.table": "Tabla",
   "chat.copyTable": "Copiar tabla",
+  "chat.tableChart": "Ver como gráfico de barras",
+  "chat.aboutPoint": "Sobre «{p0}»",
   "chat.formPending": "Preparando la tarjeta…",
   "chat.code": "Código",
   "chat.diagram": "Diagrama",

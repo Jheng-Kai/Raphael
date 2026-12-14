@@ -1438,6 +1438,8 @@ export const de = {
   "chat.reattach": "Vor dem Senden dieser Bearbeitung Originaldateien erneut anhängen.",
   "chat.table": "Tabelle",
   "chat.copyTable": "Tabelle kopieren",
+  "chat.tableChart": "Als Balkendiagramm zeigen",
+  "chat.aboutPoint": "Über „{p0}“",
   "chat.formPending": "Karte wird vorbereitet…",
   "chat.code": "Code",
   "chat.diagram": "Diagramm",

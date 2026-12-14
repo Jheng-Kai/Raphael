@@ -303,13 +303,14 @@ test("card copy actions copy a table as TSV and as a formatted table, and exact 
   expect(copyButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), 'echo "hello"');
 });
 
-test("answer forms use the same source copy action as existing code cards", () => {
+test("an answer form has no copy button of its own and keeps its source for the message menu", () => {
   const root = document.createElement("div"); document.body.append(root);
   const source = '{"columns":[{"title":"Ready","cards":[{"title":"Review"}]}]}';
   root.innerHTML = replyContentHTML("```board\n" + source + "\n```");
   mountRichContent(root);
-  root.querySelector<HTMLButtonElement>('[data-rich-act="copy-source"]')!.click();
-  expect(copyButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), source);
+  const form = root.querySelector<HTMLElement>(".rich-form.message-board")!;
+  expect(form.querySelector('.rich-head, [data-rich-act="copy-source"]')).toBeNull();
+  expect(form.dataset.source).toBe(source);
 });
 
 test("the reading anchor is found by halving, reading a few positions of a long thread instead of all", () => {

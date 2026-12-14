@@ -1,0 +1,129 @@
+// @vitest-environment happy-dom
+import { afterEach, expect, test } from "vitest";
+import { ownerMessageHTML, replyContentHTML } from "./message-content";
+import { mountRichContent, RICH_POINT, TASKS_KEY } from "./message-rich";
+import { cellNumber, nextSort, sortedOrder, tableChart, tableCharts, tableSorts } from "./message-table";
+
+const frame = async (): Promise<void> => { await Promise.resolve(); await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(undefined)))); };
+const TABLE = "| Gym | Fee | Distance |\n| --- | ---: | --- |\n| Gym B | 988 | 2.2 km |\n| Gym A | 1,288 | 0.7 km |\n| Gym C | 1680 | 3.4 km |";
+const mounted = (text: string): HTMLElement => {
+  const root = document.createElement("div"); document.body.append(root);
+  root.innerHTML = replyContentHTML(text);
+  mountRichContent(root);
+  return root;
+};
+const column = (root: HTMLElement, col = 0): string[] => [...root.querySelectorAll("tbody tr")].map(row => row.querySelectorAll("td")[col]!.textContent!);
+
+afterEach(() => { document.body.replaceChildren(); tableSorts.clear(); tableCharts.clear(); localStorage.clear(); });
+
+test("a number is read from the cell's shape alone: digits, one sign, grouped thousands, a decimal point, a percent", () => {
+  expect(["988", "1,288", "-3.5", "+2", "12%", ".5", "1e3", "−4", "1 288"].map(cellNumber)).toEqual([988, 1288, -3.5, 2, 12, 0.5, 1000, -4, 1288]);
+  expect(["2.2 km", "1,5", "12,34", "NT$100", "", "—", "v2", "1.2.3"].map(cellNumber)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+});
+
+test("a column sorts up, then down, then back to the written order, numbers by value and words naturally", () => {
+  const rows = [["b", "10"], ["a", "9"], ["c", "100"]];
+  expect(sortedOrder(rows, { col: 1, dir: "ascending" })).toEqual([1, 0, 2]);
+  expect(sortedOrder(rows, { col: 1, dir: "descending" })).toEqual([2, 0, 1]);
+  expect(sortedOrder([["item 10"], ["item 9"]], { col: 0, dir: "ascending" })).toEqual([1, 0]);
+  expect(nextSort(undefined, 1)).toEqual({ col: 1, dir: "ascending" });
+  expect(nextSort({ col: 1, dir: "ascending" }, 1)).toEqual({ col: 1, dir: "descending" });
+  expect(nextSort({ col: 1, dir: "descending" }, 1)).toBeUndefined();
+  expect(nextSort({ col: 1, dir: "descending" }, 0)).toEqual({ col: 0, dir: "ascending" });
+});
+
+test("pressing a column's name sorts the table, marks the column, and the order survives the reply being drawn again", () => {
+  const root = mounted(TABLE);
+  const head = (col: number): HTMLElement => root.querySelector<HTMLElement>(`th[data-col="${col}"]`)!;
+  expect(head(1).tabIndex).toBe(0);
+  head(1).click();
+  expect(column(root, 1)).toEqual(["988", "1,288", "1680"]);
+  expect(head(1).getAttribute("aria-sort")).toBe("ascending");
+  head(1).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(column(root, 1)).toEqual(["1680", "1,288", "988"]);
+  expect(head(1).getAttribute("aria-sort")).toBe("descending");
+  root.innerHTML = replyContentHTML(TABLE);
+  expect(column(root, 1)).toEqual(["1680", "1,288", "988"]);
+  expect(head(1).getAttribute("aria-sort")).toBe("descending");
+  head(0).click();
+  expect(column(root)).toEqual(["Gym A", "Gym B", "Gym C"]);
+  expect(head(1).hasAttribute("aria-sort")).toBe(false);
+  head(0).click(); head(0).click();
+  expect(column(root)).toEqual(["Gym B", "Gym A", "Gym C"]);
+});
+
+test("a table with a column of numbers can be shown as a bar chart of that column, labelled by its words, and back", () => {
+  const root = mounted(TABLE);
+  const toggle = root.querySelector<HTMLButtonElement>('.message-table .rich-head [data-rich-act="table-chart"]')!;
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  expect(root.querySelector<HTMLElement>(".table-chart")!.hidden).toBe(true);
+  toggle.click();
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  expect(root.querySelector<HTMLElement>(".rich-scroll")!.hidden).toBe(true);
+  expect(root.querySelector<HTMLElement>(".table-chart")!.hidden).toBe(false);
+  expect([...root.querySelectorAll(".table-chart rect title")].map(title => title.textContent)).toEqual(["Fee · Gym B: 988", "Fee · Gym A: 1288", "Fee · Gym C: 1680"]);
+  root.innerHTML = replyContentHTML(TABLE);
+  expect(root.querySelector<HTMLElement>(".table-chart")!.hidden).toBe(false);
+  const seen: string[] = [];
+  root.addEventListener(RICH_POINT, event => seen.push((event as CustomEvent<{ label: string }>).detail.label));
+  root.querySelector(".table-chart rect")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(seen).toEqual(["Gym B"]);
+  root.querySelector<HTMLButtonElement>('[data-rich-act="table-chart"]')!.click();
+  expect(root.querySelector<HTMLElement>(".rich-scroll")!.hidden).toBe(false);
+});
+
+test("the chart follows the table's order once a column is sorted, and shows the sorted column of numbers", () => {
+  const root = mounted(TABLE);
+  root.querySelector<HTMLElement>('th[data-col="1"]')!.click();
+  root.querySelector<HTMLElement>('th[data-col="1"]')!.click();
+  expect([...root.querySelectorAll(".table-chart rect title")].map(title => title.textContent)).toEqual(["Fee · Gym C: 1680", "Fee · Gym A: 1288", "Fee · Gym B: 988"]);
+  const two = mounted("| Gym | Fee | Km |\n| --- | --- | --- |\n| A | 988 | 2.2 |\n| B | 1288 | 0.7 |");
+  expect([...two.querySelectorAll(".table-chart .chart-key")].map(key => key.textContent)).toEqual(["Fee"]);
+  two.querySelector<HTMLElement>('th[data-col="2"]')!.click();
+  expect([...two.querySelectorAll(".table-chart .chart-key")].map(key => key.textContent)).toEqual(["Km"]);
+  expect([...two.querySelectorAll(".table-chart rect title")].map(title => title.textContent)).toEqual(["Km · B: 0.7", "Km · A: 2.2"]);
+});
+
+test("only a table that has a whole column of numbers and two to twenty-four rows offers the chart, and one row or HTML rows do not sort", () => {
+  expect(tableChart(["a", "b"], [["x", "y"], ["z", "w"]])).toBeNull();
+  expect(tableChart(["a", "b"], [["x", "1"]])).toBeNull();
+  expect(tableChart(["a", "b"], Array.from({ length: 25 }, (_, i) => [`r${i}`, String(i)]))).toBeNull();
+  expect(tableChart(["n", "m"], [["1", "2"], ["3", "4"]])!.labels).toEqual(["1", "2"]);
+  const rows = [["x", "1", "200", "3"], ["y", "4", "500", "6"]];
+  expect(tableChart(["Name", "A", "B", "C"], rows)!.series.map(series => series.name)).toEqual(["A"]);
+  expect(tableChart(["Name", "A", "B", "C"], rows, 2)!.series).toEqual([{ name: "B", values: [200, 500] }]);
+  expect(tableChart(["Name", "A", "B", "C"], rows, 0)!.series.map(series => series.name)).toEqual(["A"]);
+  expect(replyContentHTML("| a | b |\n| --- | --- |\n| x | y |\n| z | w |")).not.toContain("table-chart");
+  expect(replyContentHTML("| a | b |\n| --- | --- |\n| x | 1 |")).not.toContain("data-col");
+});
+
+test("a checklist in a reply can be ticked and is remembered for that reply when it is drawn again, and the owner's own list stays read-only", async () => {
+  const text = "- [ ] Passport\n- [x] Charger\n- [ ] Yen";
+  const root = document.createElement("div"); document.body.append(root);
+  const reply = (): string => `<li class="tn" data-id="7"><div class="chat-message" data-reply="true" data-seq="0"><div class="ans"><div class="message-text">${replyContentHTML(text)}</div></div></div></li>`;
+  root.innerHTML = reply();
+  mountRichContent(root);
+  const boxes = (): HTMLInputElement[] => [...root.querySelectorAll<HTMLInputElement>(".message-task > input")];
+  expect(boxes().map(box => box.disabled)).toEqual([false, false, false]);
+  boxes()[0]!.click(); boxes()[1]!.click();
+  expect(JSON.parse(localStorage.getItem(TASKS_KEY)!)).toEqual({ "7:0:0": true, "7:0:1": false });
+  root.innerHTML = reply(); await frame();
+  expect(boxes().map(box => box.checked)).toEqual([true, false, false]);
+  const owner = document.createElement("li"); owner.className = "tn"; owner.dataset.id = "8";
+  owner.innerHTML = `<div class="chat-message"><div class="bubble">${ownerMessageHTML(text, "", [])}</div></div>`;
+  root.append(owner); await frame();
+  expect([...owner.querySelectorAll<HTMLInputElement>("input")].map(box => box.disabled)).toEqual([true, true, true]);
+});
+
+test("the remembered ticks keep only the most recent five hundred", async () => {
+  const many = Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`old:${i}`, true]));
+  localStorage.setItem(TASKS_KEY, JSON.stringify(many));
+  const root = document.createElement("div"); document.body.append(root);
+  root.innerHTML = `<li class="tn" data-id="9"><div class="chat-message" data-reply="true"><div class="message-text">${replyContentHTML("- [ ] One")}</div></div></li>`;
+  mountRichContent(root);
+  root.querySelector<HTMLInputElement>(".message-task > input")!.click();
+  const kept = JSON.parse(localStorage.getItem(TASKS_KEY)!) as Record<string, boolean>;
+  expect(Object.keys(kept)).toHaveLength(500);
+  expect(kept["old:0"]).toBeUndefined();
+  expect(kept["9::0"]).toBe(true);
+});

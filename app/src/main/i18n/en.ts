@@ -1150,6 +1150,8 @@ export const en = {
   "chat.reattach": "Reattach the original files before sending this edit.",
   "chat.table": "Table",
   "chat.copyTable": "Copy table",
+  "chat.tableChart": "Show as a bar chart",
+  "chat.aboutPoint": "About “{p0}”",
   "chat.formPending": "Preparing the card…",
   "chat.code": "Code",
   "chat.diagram": "Diagram",

@@ -1438,6 +1438,8 @@ export const ru = {
   "chat.reattach": "Прикрепите исходные файлы снова перед отправкой изменения.",
   "chat.table": "Таблица",
   "chat.copyTable": "Копировать таблицу",
+  "chat.tableChart": "Показать столбчатой диаграммой",
+  "chat.aboutPoint": "О «{p0}»",
   "chat.formPending": "Подготовка карточки…",
   "chat.code": "Код",
   "chat.diagram": "Схема",

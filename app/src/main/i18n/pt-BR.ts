@@ -1438,6 +1438,8 @@ export const ptBR = {
   "chat.reattach": "Anexe os originais novamente antes de enviar a edição.",
   "chat.table": "Tabela",
   "chat.copyTable": "Copiar tabela",
+  "chat.tableChart": "Ver como gráfico de barras",
+  "chat.aboutPoint": "Sobre “{p0}”",
   "chat.formPending": "Preparando cartão…",
   "chat.code": "Código",
   "chat.diagram": "Diagrama",

@@ -1438,6 +1438,8 @@ export const id = {
   "chat.reattach": "Lampirkan berkas asli lagi sebelum mengirim suntingan.",
   "chat.table": "Tabel",
   "chat.copyTable": "Salin tabel",
+  "chat.tableChart": "Tampilkan sebagai diagram batang",
+  "chat.aboutPoint": "Tentang “{p0}”",
   "chat.formPending": "Menyiapkan kartu…",
   "chat.code": "Kode",
   "chat.diagram": "Diagram",

@@ -1438,6 +1438,8 @@ export const vi = {
   "chat.reattach": "Đính kèm lại tệp gốc trước khi gửi bản sửa.",
   "chat.table": "Bảng",
   "chat.copyTable": "Sao chép bảng",
+  "chat.tableChart": "Xem dạng biểu đồ cột",
+  "chat.aboutPoint": "Về “{p0}”",
   "chat.formPending": "Đang chuẩn bị thẻ…",
   "chat.code": "Mã",
   "chat.diagram": "Sơ đồ",

@@ -1438,6 +1438,8 @@ export const tr = {
   "chat.reattach": "Düzenlemeyi göndermeden özgün dosyaları yeniden ekleyin.",
   "chat.table": "Tablo",
   "chat.copyTable": "Tabloyu kopyala",
+  "chat.tableChart": "Çubuk grafik olarak göster",
+  "chat.aboutPoint": "“{p0}” hakkında",
   "chat.formPending": "Kart hazırlanıyor…",
   "chat.code": "Kod",
   "chat.diagram": "Diyagram",

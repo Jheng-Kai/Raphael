@@ -19,7 +19,7 @@ const MAP = {
   bold: "bold", italic: "italic", underline: "underline", strike: "strikethrough", codeInline: "code-xml", highlight: "highlighter", unlink: "unlink",
   heading1: "heading-1", heading2: "heading-2", heading3: "heading-3", bullets: "list", numbers: "list-ordered", tasks: "list-todo", quote: "quote",
   codeBlock: "square-code", equation: "sigma", paragraph: "pilcrow", table: "table",
-  home: "house", work: "briefcase", map: "map",
+  home: "house", work: "briefcase", map: "map", barChart: "chart-column",
 };
 const OWN = {
   gitBranch: '<path d="M6 3v12m0-1c0-4 12-1 12-7"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="4" r="3"/>',

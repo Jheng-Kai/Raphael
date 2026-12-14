@@ -2481,6 +2481,38 @@ export function checkRendered(name, context = {}) {
     const scope = document.querySelector('.page-agent:not([hidden]) > .mb-chat:not([hidden])');
     require(scope, 'form checks target the active conversation');
     const cards = [...scope.querySelectorAll('.message-forecast,.message-board,.message-chart,.message-map')];
+    if (name === "form-map-point") {
+      const quote = document.querySelector('.composer .cmp-quote:not([hidden])');
+      require(quote?.querySelector('.quote-author')?.textContent === '關於『健身房 B』', 'the place pointed at stands above the composer as 關於『X』');
+      require(quote.querySelector('.quote-text').textContent.includes('06:00–23:00'), "the row's words go along with the tag");
+      require(document.querySelector('.composer .cmp-input').value === '哪一間有游泳池', 'the words already typed stay as they were');
+      require(!window.__look.calls.some(call => /askText|ask_text|agent\.ask/i.test(call.method)), 'pointing sends nothing');
+      return { check: name };
+    }
+    if (name === "form-table-sorted" || name === "form-table-chart" || name === "form-tasks") {
+      const table = scope.querySelector('.message-table');
+      require(table, 'the reply holds a table');
+      if (name === "form-table-sorted") {
+        const fees = [...table.querySelectorAll('tbody tr')].map(row => row.querySelectorAll('td')[1].textContent);
+        require(JSON.stringify(fees) === JSON.stringify(["988", "1,288", "1680"]), `the fees go up by value: ${fees}`);
+        require(table.querySelector('th[data-col="1"]').getAttribute('aria-sort') === 'ascending' && getComputedStyle(table.querySelector('th[data-col="1"]'), '::after').content.includes('↑'), 'the sorted column is marked');
+      }
+      if (name === "form-table-chart") {
+        const chart = table.querySelector('.table-chart');
+        require(visible(chart) && !visible(table.querySelector('.rich-scroll')), 'the chart takes the table\'s place');
+        require(chart.querySelectorAll('rect.chart-series-0').length === 3 && !chart.querySelector('rect.chart-series-1'), 'one bar a row, for one column of numbers');
+        require(chart.querySelector('rect[data-point="健身房 B"]') && [...chart.querySelectorAll('.chart-key')].map(key => key.textContent).join() === '月費', 'each bar is named by its row, the key by the column');
+        require(table.querySelector('[data-rich-act="table-chart"]').getAttribute('aria-pressed') === 'true', 'the switch shows it is on');
+        require(chart.scrollWidth <= chart.clientWidth + 1, 'the chart fits the table\'s width');
+      }
+      if (name === "form-tasks") {
+        const boxes = [...scope.querySelectorAll('.message-task > input')];
+        require(boxes.length === 3 && boxes.every(box => !box.disabled), 'every item can be ticked');
+        require(JSON.stringify(boxes.map(box => box.checked)) === JSON.stringify([true, true, false]), 'the first item is ticked and the written tick stays');
+        require(Object.values(JSON.parse(localStorage.getItem('raphael.tasks') ?? '{}')).includes(true), 'the tick is remembered');
+      }
+      return { check: name };
+    }
     if (name === "form-invalid" || name === "form-truncated") {
       require(!cards.length && scope.querySelector('.message-code pre')?.textContent.includes('{'), 'invalid and truncated JSON stays readable code');
     } else if (name === "form-streaming") {
@@ -2489,7 +2521,8 @@ export function checkRendered(name, context = {}) {
       require(cards.length === (name === "form-room" ? 3 : 1), 'each valid form renders once in the reply');
       for (const card of cards) {
         require(!card.closest('.ans,.bubble'), 'forms are sibling timeline blocks');
-        require(card.querySelector('button[data-rich-act="copy-source"]'), 'the shared copy button is present');
+        require(!card.querySelector('.rich-head, [data-rich-act="copy-source"]') && getComputedStyle(card).borderTopWidth === '0px' && getComputedStyle(card).backgroundColor === 'rgba(0, 0, 0, 0)', 'a form has no frame, no title bar and no copy button of its own');
+        if (!card.matches('.message-forecast')) require(card.querySelector('[data-point]'), 'a form has places, bars or cards to point at');
         require([...card.querySelectorAll('script,img,iframe,[onerror],[src]')].every(node => name === "form-map-loaded" && node.matches('.map-tiles > img[src^="https://tile.openstreetmap.org/"]')), 'form data cannot load or execute content');
         for (const node of card.querySelectorAll('.board-card,.wx-day,.wx-now,.wx-foot,.chart-legend')) require(node.scrollWidth <= node.clientWidth + 1, `content fits within its card: ${node.className}`);
         if (card.matches('.message-chart')) require(card.querySelectorAll('circle title,rect title').length >= 6, 'every plotted value has readable hover text');

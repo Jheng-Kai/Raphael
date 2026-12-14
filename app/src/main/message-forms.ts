@@ -1,6 +1,6 @@
 import { getLocale, t } from "./i18n";
 import { ICON } from "./icon-set";
-import { esc, ico, iconBtn } from "./ui";
+import { esc, ico } from "./ui";
 
 import { answerFormText, type AnswerForm, type MapPoint } from "../shared/answer-forms";
 
@@ -91,7 +91,13 @@ function forecastHTML(form: Forecast): string {
   return parts.join("");
 }
 
-function chartSVG(form: Extract<AnswerForm, { kind: "chart" }>): string {
+export const POINT_LABEL_MAX = 60;
+export function pointAttrs(label: string, text: string): string {
+  const short = [...label].length > POINT_LABEL_MAX ? `${[...label].slice(0, POINT_LABEL_MAX - 1).join("")}…` : label;
+  return ` data-point="${esc(short)}" data-point-text="${esc(text)}"`;
+}
+
+export function chartSVG(form: Extract<AnswerForm, { kind: "chart" }>): string {
   const values = form.series.flatMap(s => s.values), min = Math.min(0, ...values), max = Math.max(0, ...values);
   const range = max - min || 1, y = (v: number) => 200 - (v - min) / range * 168;
   const step = 480 / form.labels.length, x = (i: number) => 56 + step * (i + .5);
@@ -101,11 +107,12 @@ function chartSVG(form: Extract<AnswerForm, { kind: "chart" }>): string {
     const cls = `chart-series chart-series-${index}`;
     if (form.type === "line") content += `<polyline class="${cls}" fill="none" points="${series.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}"/>`;
     series.values.forEach((v, i) => {
-      const title = `<title>${esc(`${series.name} · ${form.labels[i]}: ${v} ${form.units}`)}</title>`;
-      if (form.type === "line") content += `<circle class="${cls}" cx="${x(i)}" cy="${y(v)}" r="4" tabindex="0">${title}</circle>`;
+      const words = `${series.name} · ${form.labels[i]}: ${v} ${form.units}`.trim(), title = `<title>${esc(words)}</title>`;
+      const point = pointAttrs(form.series.length > 1 ? `${series.name} · ${form.labels[i]}` : form.labels[i]!, words);
+      if (form.type === "line") content += `<circle class="${cls}" cx="${x(i)}" cy="${y(v)}" r="4" tabindex="0"${point}>${title}</circle>`;
       else {
         const width = step * .72 / form.series.length;
-        content += `<rect class="${cls}" x="${x(i) - step * .36 + index * width}" y="${Math.min(y(v), y(0))}" width="${Math.max(1, width - 2)}" height="${Math.max(1, Math.abs(y(v) - y(0)))}" rx="2" tabindex="0">${title}</rect>`;
+        content += `<rect class="${cls}" x="${x(i) - step * .36 + index * width}" y="${Math.min(y(v), y(0))}" width="${Math.max(1, width - 2)}" height="${Math.max(1, Math.abs(y(v) - y(0)))}" rx="2" tabindex="0"${point}>${title}</rect>`;
       }
     });
   });
@@ -159,16 +166,18 @@ function mapHTML(form: MapForm): string {
     const [x, y] = mapSpot(point, zoom), cx = (x - left).toFixed(1), cy = (y - top).toFixed(1);
     const inside = point.kind === "pin" ? `<text x="${cx}" y="${cy}" dy=".35em" text-anchor="middle">${numbers.get(point)}</text>`
       : `<g transform="translate(${(x - left - 8).toFixed(1)} ${(y - top - 8).toFixed(1)}) scale(.6667)">${ICON[point.kind]}</g>`;
-    return `<g class="map-mark" data-kind="${point.kind}"><circle cx="${cx}" cy="${cy}" r="13"/>${inside}</g>`;
+    return `<g class="map-mark" data-kind="${point.kind}"${about(point)}><circle cx="${cx}" cy="${cy}" r="13"/>${inside}</g>`;
   };
+  const fromOf = (point: MapPoint): string => (point.from ?? []).map(away => `${away.label} ${away.km} km`).join(" · ");
+  const about = (point: MapPoint): string => pointAttrs(point.label, [point.label, point.line, fromOf(point)].filter(Boolean).join(" · "));
   const marks = [...form.points.filter(point => point.kind === "pin"), ...form.points.filter(point => point.kind !== "pin")].map(mark).join("");
   const rows = form.points.map(point => {
     const dot = `<span class="map-dot" data-kind="${point.kind}">${point.kind === "pin" ? numbers.get(point) : ico(point.kind)}</span>`;
     const name = point.url
       ? `<a class="message-link" href="${esc(point.url)}" data-act="open-url" data-url="${esc(point.url)}" rel="noreferrer noopener">${esc(point.label)}</a>`
       : `<strong>${esc(point.label)}</strong>`;
-    const from = (point.from ?? []).map(away => `${away.label} ${away.km} km`).join(" · ");
-    return `<li class="map-row">${dot}<span class="map-words">${name}${point.line ? `<span>${esc(point.line)}</span>` : ""}</span>${from ? `<span class="map-from">${esc(from)}</span>` : ""}</li>`;
+    const from = fromOf(point);
+    return `<li class="map-row" tabindex="0"${about(point)}>${dot}<span class="map-words">${name}${point.line ? `<span>${esc(point.line)}</span>` : ""}</span>${from ? `<span class="map-from">${esc(from)}</span>` : ""}</li>`;
   }).join("");
   return `<div class="map-view"><div class="map-tiles"></div>` +
     `<svg class="map-marks" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="${esc(answerFormText(form))}">${marks}</svg>` +
@@ -177,12 +186,24 @@ function mapHTML(form: MapForm): string {
     `<ol class="map-list">${rows}</ol>${form.source ? `<footer class="wx-foot"><span>${esc(form.source)}</span></footer>` : ""}`;
 }
 
+function boardHTML(form: Extract<AnswerForm, { kind: "board" }>): string {
+  const card = (column: string, item: (typeof form.columns)[number]["cards"][number]): string =>
+    `<article class="board-card" tabindex="0"${pointAttrs(item.title, [column, item.title, item.line, item.owner].filter(Boolean).join(" · "))}>` +
+    `<strong>${esc(item.title)}</strong>${item.line ? `<p>${esc(item.line)}</p>` : ""}${item.owner ? `<span>${esc(item.owner)}</span>` : ""}</article>`;
+  return `<div class="board-columns" role="group" aria-label="${esc(t("forms.board"))}">${form.columns.map(c =>
+    `<section class="board-column"><h4>${esc(c.title)}</h4>${c.cards.map(item => card(c.title, item)).join("")}</section>`).join("")}</div>`;
+}
+
+export function chartLegendHTML(form: Extract<AnswerForm, { kind: "chart" }>): string {
+  return `<div class="chart-legend${form.type === "bar" ? " chart-legend-bar" : ""}">${form.series.map((s, i) => `<span class="chart-key chart-key-${i}">${esc(s.name)}</span>`).join("")}${form.units ? `<span>${esc(form.units)}</span>` : ""}</div>`;
+}
+
 export function answerFormHTML(form: AnswerForm, source: string): string {
-  const title = form.kind === "forecast" ? form.place : form.kind === "board" ? t("forms.board") : form.title;
+  const caption = form.kind === "forecast" ? form.place : form.kind === "board" ? "" : form.title;
   let body: string;
   if (form.kind === "forecast") body = forecastHTML(form);
   else if (form.kind === "map") body = mapHTML(form);
-  else if (form.kind === "board") body = `<div class="board-columns">${form.columns.map(c => `<section class="board-column"><h4>${esc(c.title)}</h4>${c.cards.map(card => `<article class="board-card"><strong>${esc(card.title)}</strong>${card.line ? `<p>${esc(card.line)}</p>` : ""}${card.owner ? `<span>${esc(card.owner)}</span>` : ""}</article>`).join("")}</section>`).join("")}</div>`;
-  else body = `<div class="chart-legend${form.type === "bar" ? " chart-legend-bar" : ""}">${form.series.map((s, i) => `<span class="chart-key chart-key-${i}">${esc(s.name)}</span>`).join("")}<span>${esc(form.units)}</span></div>${chartSVG(form)}`;
-  return `<section class="rich-block message-${form.kind}" data-source="${esc(source)}"><header class="rich-head"><span>${esc(title)}</span>${iconBtn("copy", t("chat.copySource"), ' data-rich-act="copy-source"')}</header>${body}</section>`;
+  else if (form.kind === "board") body = boardHTML(form);
+  else body = chartLegendHTML(form) + chartSVG(form);
+  return `<section class="rich-block rich-form message-${form.kind}" data-source="${esc(source)}">${caption ? `<p class="rich-caption">${esc(caption)}</p>` : ""}${body}</section>`;
 }

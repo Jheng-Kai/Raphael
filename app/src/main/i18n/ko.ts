@@ -1438,6 +1438,8 @@ export const ko = {
   "chat.reattach": "수정한 내용을 보내기 전에 원본 파일을 다시 첨부하세요.",
   "chat.table": "표",
   "chat.copyTable": "표 복사",
+  "chat.tableChart": "막대그래프로 보기",
+  "chat.aboutPoint": "‘{p0}’에 대해",
   "chat.formPending": "카드 준비 중…",
   "chat.code": "코드",
   "chat.diagram": "다이어그램",

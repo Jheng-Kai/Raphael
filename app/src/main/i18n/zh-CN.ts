@@ -1438,6 +1438,8 @@ export const zhCN = {
   "chat.reattach": "请重新附加原消息的文件，再送出编辑。",
   "chat.table": "表格",
   "chat.copyTable": "拷贝表格",
+  "chat.tableChart": "切换成柱状图",
+  "chat.aboutPoint": "关于“{p0}”",
   "chat.formPending": "正在制作图卡…",
   "chat.code": "代码",
   "chat.diagram": "图表",

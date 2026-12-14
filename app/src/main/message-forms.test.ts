@@ -4,7 +4,9 @@ import { messagePlainText, parseMessageBlocks, replyContentHTML } from "./messag
 import { formsPlainText, parseAnswerForm, type MapPoint } from "../shared/answer-forms";
 import { getLocale } from "./i18n";
 import { mapFrame, skyOf } from "./message-forms";
-import { mountRichContent } from "./message-rich";
+import { mountRichContent, RICH_POINT } from "./message-rich";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const examples = {
   forecast: { place: "Harbor", units: "°C", days: [{ day: "2026-11-01", condition: "Cloudy", high: 24, low: 18 }] },
@@ -13,11 +15,12 @@ const examples = {
 };
 const fence = (kind: string, data: unknown) => "```" + kind + "\n" + JSON.stringify(data) + "\n```";
 for (const [kind, example] of Object.entries(examples)) {
-  test(`${kind} renders a bounded card with the existing copy control`, () => {
+  test(`${kind} renders as a frameless block with no title bar, its copy left to the message menu`, () => {
     expect(parseAnswerForm(kind, JSON.stringify(example))?.kind).toBe(kind);
     const html = replyContentHTML(fence(kind, example));
-    expect(html).toContain(`message-${kind}`);
-    expect(html).toContain('data-rich-act="copy-source"');
+    expect(html).toContain(`rich-block rich-form message-${kind}`);
+    expect(html).not.toContain("rich-head");
+    expect(html).not.toContain('data-rich-act="copy-source"');
     expect(html).not.toContain("<pre>");
     expect(messagePlainText(fence(kind, example), true)).not.toContain('{"');
   });
@@ -269,6 +272,63 @@ test("a map reads as plain lines: the fixed places, the numbered pins with their
     "Gyms\nHome\nOffice\n1. Gym A — Open 24 hours · Home 0.8 km · Office 2.1 km\n   https://example.com/gym-a\n2. Gym B\nSource: OpenStreetMap");
   expect(messagePlainText(fence("map:", places), true)).not.toContain('{"');
   expect(replyContentHTML("```map\n" + JSON.stringify(places).slice(0, 20), "", true)).toContain("answer-form-pending");
+});
+
+test("a form's own name stays as a quiet caption: the forecast's place, the chart's and the map's title, and a board has none", () => {
+  const caption = (kind: string, data: unknown): string | null => {
+    const root = document.createElement("div"); root.innerHTML = replyContentHTML(fence(kind, data));
+    return root.querySelector(".rich-form > .rich-caption")?.textContent ?? null;
+  };
+  expect(caption("forecast", examples.forecast)).toBe("Harbor");
+  expect(caption("chart", examples.chart)).toBe("Visitors");
+  expect(caption("map", places)).toBe("Gyms");
+  expect(caption("board", examples.board)).toBeNull();
+  const css = readFileSync(join(__dirname, "message-rich.css"), "utf8");
+  expect(css).toContain(".rich-block.rich-form { overflow: visible; border: 0; border-radius: 0; background: transparent; }");
+});
+
+const pointed = (root: HTMLElement): { label: string; text: string }[] => {
+  const seen: { label: string; text: string }[] = [];
+  root.addEventListener(RICH_POINT, event => seen.push((event as CustomEvent<{ label: string; text: string }>).detail));
+  return seen;
+};
+
+test("pointing at a map row or mark hands its place and the row's words to whoever listens, and its link still opens", () => {
+  const root = mapCard(), seen = pointed(root);
+  const rows = [...root.querySelectorAll<HTMLElement>(".map-row")];
+  rows[2]!.querySelector<HTMLElement>(".map-from")!.click();
+  expect(seen).toEqual([{ label: "Gym A", text: "Gym A · Open 24 hours · Home 0.8 km · Office 2.1 km" }]);
+  root.addEventListener("click", event => event.preventDefault(), true);
+  rows[2]!.querySelector<HTMLElement>("a")!.click();
+  expect(seen).toHaveLength(1);
+  root.querySelector('.map-mark[data-point="Gym B"] > circle')!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(seen[seen.length - 1]).toEqual({ label: "Gym B", text: "Gym B" });
+  rows[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(seen[seen.length - 1]).toEqual({ label: "Home", text: "Home" });
+  expect(rows.every(row => row.tabIndex === 0)).toBe(true);
+});
+
+test("pointing at a chart's bar or point and at a board card names the label, the series when there are two, and the card's column", () => {
+  const root = document.createElement("div"); document.body.append(root);
+  root.innerHTML = replyContentHTML(fence("chart", examples.chart) + "\n\n" + fence("chart", { ...examples.chart, type: "line", series: [{ name: "A", values: [1, 2] }, { name: "B", values: [3, 4] }] }) + "\n\n" + fence("board", examples.board));
+  mountRichContent(root);
+  const seen = pointed(root);
+  root.querySelector<SVGElement>(".message-chart rect")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  root.querySelectorAll<SVGElement>(".message-chart circle")[3]!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  root.querySelector<HTMLElement>(".board-card p")!.click();
+  expect(seen).toEqual([
+    { label: "Mon", text: "Visits · Mon: 3 people" },
+    { label: "B · Tue", text: "B · Tue: 4 people" },
+    { label: "Review draft", text: "Ready · Review draft · Check dates · Alex" },
+  ]);
+});
+
+test("a long label is cut for the tag while the whole words still go along", () => {
+  const long = "Gym ".repeat(30).trim();
+  const root = mapCard({ ...places, points: [{ ...places.points[3], label: long }] }), seen = pointed(root);
+  root.querySelector<HTMLElement>(".map-row")!.click();
+  expect([...seen[0]!.label]).toHaveLength(60);
+  expect(seen[0]!.text).toBe(long);
 });
 
 test("a bar chart's legend is marked as bars, a line chart's is not", () => {

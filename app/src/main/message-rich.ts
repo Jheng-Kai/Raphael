@@ -4,6 +4,7 @@ import { openDialog } from "./member-dialogs";
 import { messageClipboardHTML, messageUrl, tablePlainText, toggleStates } from "./message-content";
 import { mapTiles } from "./message-forms";
 import { mountMessagePaths } from "./message-paths";
+import { nextSort, rememberChart, rememberSort, sortedOrder, tableChart, tableChartHTML, tableSorts } from "./message-table";
 import { copyButton, copyRich, esc, iconButton, toaster } from "./ui";
 import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
@@ -13,6 +14,25 @@ import { parseAnswerForm } from "../shared/answer-forms";
 import { IS_MAC } from "../shared/platform";
 
 export const REPAINT_MAX_MS = 600;
+
+export const RICH_POINT = "rich-point";
+export interface RichPoint { label: string; text: string }
+
+export const TASKS_KEY = "raphael.tasks";
+export const TASKS_KEPT = 500;
+function readTasks(): Record<string, boolean> {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(TASKS_KEY) ?? "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, boolean> : {};
+  } catch { return {}; }
+}
+function writeTask(key: string, checked: boolean): void {
+  const tasks = readTasks();
+  delete tasks[key]; tasks[key] = checked;
+  const keys = Object.keys(tasks);
+  for (const old of keys.slice(0, Math.max(0, keys.length - TASKS_KEPT))) delete tasks[old];
+  try { localStorage.setItem(TASKS_KEY, JSON.stringify(tasks)); } catch { return; }
+}
 
 export function firstBelow<T extends Element>(nodes: readonly T[], y: number): T | undefined {
   let low = 0, high = nodes.length;
@@ -255,6 +275,64 @@ export function mountRichContent(root: HTMLElement): void {
     preserveRichScroll(root, change, now);
     root.dispatchEvent(new CustomEvent("conversation-measure", { bubbles: true }));
   };
+  const taskKey = (input: HTMLInputElement): string | undefined => {
+    const reply = input.closest<HTMLElement>(REPLY), key = reply && replyKey(reply);
+    return key ? `${key}:${[...reply.querySelectorAll(".message-task > input")].indexOf(input)}` : undefined;
+  };
+  const applyTasks = (scope: ParentNode): void => {
+    const tasks = readTasks();
+    for (const input of scope.querySelectorAll<HTMLInputElement>(".message-task > input")) {
+      const key = taskKey(input);
+      if (!key) continue;
+      input.disabled = false;
+      if (key in tasks) input.checked = tasks[key] === true;
+    }
+  };
+  root.addEventListener("change", event => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.matches(".message-task > input")) return;
+    const key = taskKey(input);
+    if (key) writeTask(key, input.checked);
+  });
+  const pointAt = (node: Element): void => {
+    const label = node.getAttribute("data-point") ?? "";
+    if (label) node.dispatchEvent(new CustomEvent<RichPoint>(RICH_POINT, { bubbles: true, detail: { label, text: node.getAttribute("data-point-text") || label } }));
+  };
+  const sortTable = (head: HTMLElement): void => {
+    const block = head.closest<HTMLElement>(".message-table"), body = block?.querySelector("tbody");
+    if (!block || !body) return;
+    const source = block.dataset.source ?? "", col = Number(head.dataset.col), next = nextSort(tableSorts.get(source), col);
+    rememberSort(source, next);
+    const rows = [...body.querySelectorAll<HTMLElement>(":scope > tr")].sort((a, b) => Number(a.dataset.row) - Number(b.dataset.row));
+    const words = rows.map(row => [...row.querySelectorAll(":scope > td")].map(cell => (cell.textContent ?? "").trim()));
+    const order = next ? sortedOrder(words, next) : rows.map((_, i) => i);
+    redrawn(() => {
+      body.replaceChildren(...order.map(i => rows[i]!));
+      for (const cell of block.querySelectorAll<HTMLElement>("th[data-col]")) {
+        if (next && Number(cell.dataset.col) === col) cell.setAttribute("aria-sort", next.dir); else cell.removeAttribute("aria-sort");
+      }
+      const host = block.querySelector<HTMLElement>(".table-chart");
+      const chart = host && tableChart([...block.querySelectorAll("th[data-col]")].map(cell => (cell.textContent ?? "").trim()), order.map(i => words[i]!), next?.col);
+      if (host && chart) host.innerHTML = tableChartHTML(chart);
+    }, true);
+  };
+  root.addEventListener("click", event => {
+    const target = event.target as Element;
+    if (target.closest?.("[data-rich-act]")) return;
+    const head = target.closest?.<HTMLElement>(".message-table th[data-col]");
+    if (head && root.contains(head)) { if (!target.closest("a")) sortTable(head); return; }
+    const pointed = target.closest?.("[data-point]");
+    if (!pointed || !root.contains(pointed) || target.closest("a, button, input")) return;
+    const selection = getSelection();
+    if (selection && !selection.isCollapsed && selection.anchorNode && pointed.contains(selection.anchorNode)) return;
+    pointAt(pointed);
+  });
+  root.addEventListener("keydown", event => {
+    const target = event.target as Element;
+    if ((event.key !== "Enter" && event.key !== " ") || event.repeat || event.isComposing) return;
+    if (target.matches?.(".message-table th[data-col]")) { event.preventDefault(); sortTable(target as HTMLElement); }
+    else if (target.matches?.("[data-point]")) { event.preventDefault(); pointAt(target); }
+  });
   const states = new WeakMap<HTMLElement, string>();
   const themes = new WeakMap<HTMLElement, number>();
   let themeVersion = 0;
@@ -397,6 +475,16 @@ export function mountRichContent(root: HTMLElement): void {
         if (maps.size >= 32) maps.delete(maps.values().next().value!);
         maps.add(source); attachMap(block); break;
       }
+      case "table-chart": {
+        const shown = target.getAttribute("aria-pressed") !== "true";
+        rememberChart(source, shown);
+        redrawn(() => {
+          target.setAttribute("aria-pressed", String(shown));
+          block.querySelector<HTMLElement>(".rich-scroll")!.hidden = shown;
+          block.querySelector<HTMLElement>(".table-chart")!.hidden = !shown;
+        }, true);
+        break;
+      }
       case "expand-image": {
         const image = block.querySelector("img")!;
         showLarge(image.alt, `<img src="${esc(image.src)}" alt="${esc(image.alt)}" referrerpolicy="no-referrer">`); break;
@@ -419,6 +507,7 @@ export function mountRichContent(root: HTMLElement): void {
         if (node.matches(".message-code")) added.add(node);
         for (const block of node.querySelectorAll<HTMLElement>(".message-code")) added.add(block);
         mountShimmers(node);
+        applyTasks(node);
       }
       checkPaths(newContent);
       newContent.clear();
@@ -438,6 +527,7 @@ export function mountRichContent(root: HTMLElement): void {
   new MutationObserver(() => { themeVersion++; schedule(true); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-skin", "style"] });
   if (typeof ResizeObserver === "function") new ResizeObserver(() => schedule(true)).observe(root);
   mountShimmers(root);
+  applyTasks(root);
   checkPaths([root]);
   refresh();
 }
