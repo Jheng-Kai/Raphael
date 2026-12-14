@@ -551,6 +551,7 @@ async def test_a_rule_the_quick_judge_names_is_looked_at_again_and_cleared_when_
     payload = json.loads(sent["user"])
     assert payload["state"]["request"] == "把整套畫面換成新配色\n\n好 繼續"
     assert len(payload["state"]["action"]["arguments"]) > 600 and "const pay" in payload["state"]["action"]["arguments"]
+    assert set(payload["state"]["action"]) == {"tool", "arguments"}
     assert "付款結帳" in payload["questions"]["rule_1"]["instructions"]
     assert ledger.total == pytest.approx(0.00004 + 0.0002)
 

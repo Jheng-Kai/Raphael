@@ -499,11 +499,7 @@ class SafetyJudge:
             return matched
         state = {
             "request": proposed.request,
-            "action": {
-                "tool": proposed.tool,
-                "description": proposed.description[:DESCRIPTION_CHARS],
-                "arguments": proposed.detail,
-            },
+            "action": {"tool": proposed.tool, "arguments": proposed.detail},
         }
         questions = _review_questions(named)
         try:

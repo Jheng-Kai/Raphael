@@ -336,9 +336,9 @@ class TaskRun:
 
     def _affordable(self, pending: float = 0.0) -> bool:
         spent = self.ledger.total + self.spent_by_children + pending
-        return not (self.cancelled or self.ceiling
+        return not (self.cancelled or self.ceiling or self._clock() >= self.deadline
                     or (self._cost_cap is not None and spent >= self._cost_cap())
-                    or (self.room_budget is not None and spent >= self.room_budget()))
+                    or (self.room_budget is not None and (spent >= self.room_budget() or self._spend.is_over(self._monthly_limit()))))
 
     def _check(self, *, model: bool = False, tool: bool = False, paid: bool = False, final: bool = False) -> None:
         current = self._store.get(self.task_id)
@@ -1004,6 +1004,8 @@ class TaskRun:
         screening = await self._guarded(
             self._gate.screen(proposed, language=self.language, ledger=self.ledger, descriptor=descriptor)
         )
+        if screening.verdict != DENY:
+            self._check(paid=True)
         return self._gate.mark_outside(screening, ref.key, ref.server, ref.name, arguments,
                                        read=bool(self.attachments) or self.outside_request or self._gate.read_outside(self._store.steps(self.task_id)))
 

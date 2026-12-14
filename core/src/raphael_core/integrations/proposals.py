@@ -3,7 +3,7 @@ import hashlib
 import json
 import secrets
 
-from ..agent.safety import DENY, proposed_call
+from ..agent.safety import Proposed, DENY
 from ..brain.settings import SettingsStore
 from ..computer.local_tools import _SECRET, requires_command_approval
 from ..protocol import invalid_params
@@ -114,8 +114,8 @@ class ConnectionProposals:
         if self.gate is None:
             return
         fields = json.loads(row["fields"])
-        screening = await self.gate.screen(proposed_call("add_mcp_server", "Test or enable a custom MCP server",
-            {"operation": operation, **fields}, "add_mcp_server"), language=row["language"], ledger=self.ledger())
+        screening = await self.gate.screen(Proposed("add_mcp_server", "Test or enable a custom MCP server",
+            json.dumps({"operation": operation, **fields}), "add_mcp_server"), language=row["language"], ledger=self.ledger())
         if screening.verdict == DENY:
             raise invalid_params("An owner rule forbids this connection")
 

@@ -33,11 +33,13 @@ outward, and a CLI's own native actions keep their own card, which already asks 
 
 A second look before a worded rule asks (R-AG-SAFETY-02). The first judge (`SafetyJudge.matching`: Jev, or the owner's own
 brain without OpenRouter) sees a short summary of the call and errs toward a match. When it names an ask or refuse rule and
-Raphael has a brain of its own, that brain looks again (`SafetyJudge._second_look`) at the whole call (`proposed_call`, up to
-20,000 characters; a longer call, one with no arguments and a desktop step keep the rule asking), the owner's own words for
-this turn before any skill was added (`AgentService._owner_request`; nothing for a page's call, another member or a background
-task) and the rule, and judges what running the call does. Only a plain false clears a rule. A background task past its money
-cap skips it (`Ledger.affordable`, which a member's answer filed apart also counts).
+Raphael has a brain of its own, that brain looks again (`SafetyJudge._second_look`) at the tool's name and whole arguments
+(`proposed_call`, up to 20,000 characters; never the tool's description; a longer call, one with no arguments, a desktop step and
+a custom server's test or enable keep the rule asking), the owner's own words for this turn before any skill or attachment words
+were added (`AgentService._owner_request`; nothing for a page's call, another member or a background task) and the rule, and
+judges what running the call does. Only a plain false clears a rule. A background task past its money cap, time or room's monthly
+limit skips it (`Ledger.affordable`, which a member's answer filed apart also counts), and a task the looks take past its cap
+stops before the tool runs (`TaskRun._screen`).
 Core only: `core/tests/agent/test_safety.py`, `core/tests/agent/test_safety_turns.py`, `core/tests/background/test_long_work.py`.
 
 ## Verification scope and limits

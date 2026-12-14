@@ -108,6 +108,38 @@ async def test_the_money_cap_also_holds_the_second_look_at_a_safety_rule(conn, p
     await rig.meteo.http.aclose()
 
 
+async def test_the_second_look_is_not_paid_past_the_time_or_the_rooms_monthly_limit(conn, plugins):
+    from types import SimpleNamespace
+
+    rig = RunRig(conn, plugins)
+    assert rig.run.ledger.affordable()
+    rig.run.room_budget, rig.run._monthly_limit = (lambda: 5.0), (lambda: 1.0)
+    rig.run._spend = SimpleNamespace(is_over=lambda limit: True)
+    assert not rig.run.ledger.affordable()
+    rig.run._spend = SimpleNamespace(is_over=lambda limit: False)
+    assert rig.run.ledger.affordable()
+    rig.run.deadline = rig.run._clock()
+    assert not rig.run.ledger.affordable()
+    await rig.meteo.http.aclose()
+
+
+async def test_a_safety_look_that_spends_past_the_cap_stops_the_task_before_the_tool_runs(conn, plugins, monkeypatch):
+    from raphael_core.agent.safety import PASS
+    from raphael_core.agent.team import CREATE_MEMBER
+    from raphael_core.background.snapshot import BUILTIN, ToolRef
+
+    async def screen(proposed, *, language, ledger, descriptor=None):
+        ledger.add(model="judge", cost_usd=0.06, ms=1, job="safety")
+        return PASS
+
+    rig = RunRig(conn, plugins, cost_cap=lambda: 0.2)
+    rig.client.replies = [turn("a", cost=0.15)]
+    await rig.chat()
+    monkeypatch.setattr(rig.gate, "screen", screen)
+    assert await stop_of(rig.run._screen(ToolRef(BUILTIN, CREATE_MEMBER, "", CREATE_MEMBER, None), {"name": "Ada"})) == ("limit_cost", None)
+    await rig.meteo.http.aclose()
+
+
 async def test_a_free_model_is_never_held_to_the_money_cap(conn, plugins):
     rig = RunRig(conn, plugins, cost_cap=lambda: 0.2)
     rig.client.replies = [turn("x", cost=0.0) for _ in range(5)]
