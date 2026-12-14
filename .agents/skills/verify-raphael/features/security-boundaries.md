@@ -35,7 +35,7 @@ A second look before a worded rule asks (R-AG-SAFETY-02). The first judge (`Safe
 brain without OpenRouter) sees a short summary of the call and errs toward a match. When it names an ask or refuse rule and
 Raphael has a brain of its own, that brain looks again (`SafetyJudge._second_look`) at the tool's name and whole arguments
 (`proposed_call`, up to 20,000 characters; never the tool's description; a longer call, one with no arguments, a desktop step and
-a custom server's test or enable keep the rule asking), the owner's own words for this turn before any skill or attachment words
+a proposed custom server's first test or enable keep their first verdict), the owner's own words for this turn before any skill or attachment words
 were added (`AgentService._owner_request`; nothing for a page's call, another member or a background task) and the rule, and
 judges what running the call does. Only a plain false clears a rule. A background task past its money cap, time or room's monthly
 limit skips it (`Ledger.affordable`, which a member's answer filed apart also counts), a look that itself spends past the cap
