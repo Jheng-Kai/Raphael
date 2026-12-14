@@ -151,9 +151,10 @@ def test_the_second_look_reads_only_the_owners_own_words_for_this_turn_before_an
 
     rig = make_rig()
     ask = SimpleNamespace(turn_id=4, nested=False, page_call=None, source="app", original_text="好 繼續",
-                          text="好 繼續\n" + "技能說明" * 600, draft_text=None)
+                          text="好 繼續\n" + "技能說明" * 600, draft_text=None, attachments=[])
     assert rig.service._owner_request(ask) == "好 繼續"
     assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | {"original_text": None, "text": " 換成新配色 "}))) == "換成新配色"
     assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | {"original_text": None, "text": "Look at this", "draft_text": ""}))) == ""
+    assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | {"original_text": None, "text": "看這個", "attachments": ["a.png"]}))) == ""
     for other in ({"nested": True}, {"page_call": 7}, {"source": "routine"}, {"source": "member"}, {"turn_id": 0}):
         assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | other))) == ""

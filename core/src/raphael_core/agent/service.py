@@ -827,8 +827,8 @@ class AgentService:
     def _owner_request(self, ask: "_Ask") -> str:
         if not ask.turn_id or ask.nested or ask.page_call or ask.source not in _OWNER_TEXT_SOURCES | set(_QUICK_SOURCES):
             return ""
-        said = ask.draft_text if ask.draft_text is not None else ask.original_text if ask.original_text is not None else ask.text
-        return said.strip()
+        said = (ask.draft_text if ask.draft_text is not None else ask.original_text if ask.original_text is not None else ask.text).strip()
+        return "" if ask.attachments and said in _LOOK_AT_THIS.values() else said
 
     def _chat_language(self, ask: "_Ask") -> str:
         if ask.source not in ("greeting", "reaction") and (language := detect_language(ask.text)):

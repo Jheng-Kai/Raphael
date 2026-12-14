@@ -518,6 +518,9 @@ class SafetyJudge:
                    usage=getattr(decision, "usage", None), job="safety",
                    prompt=text_parts(REVIEW_SYSTEM, json.dumps({"state": state, "questions": questions},
                                                                ensure_ascii=False, default=str)))
+        if affordable is not None and not affordable():
+            logger.info("The second look at the safety rules spent past the cap and clears nothing")
+            return matched
         answers = decision.answers if isinstance(decision.answers, Mapping) else {}
         cleared = frozenset(rule.id for rule in named if _said_no(answers.get(f"rule_{rule.id}")))
         logger.info("The second look at the safety rules cleared %d of %d", len(cleared), len(named))

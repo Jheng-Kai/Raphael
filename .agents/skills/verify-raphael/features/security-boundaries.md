@@ -38,8 +38,8 @@ Raphael has a brain of its own, that brain looks again (`SafetyJudge._second_loo
 a custom server's test or enable keep the rule asking), the owner's own words for this turn before any skill or attachment words
 were added (`AgentService._owner_request`; nothing for a page's call, another member or a background task) and the rule, and
 judges what running the call does. Only a plain false clears a rule. A background task past its money cap, time or room's monthly
-limit skips it (`Ledger.affordable`, which a member's answer filed apart also counts), and a task the looks take past its cap
-stops before the tool runs (`TaskRun._screen`).
+limit skips it (`Ledger.affordable`, which a member's answer filed apart also counts), a look that itself spends past the cap
+clears nothing, and a task the looks take past its cap stops before the tool runs (`TaskRun._screen`).
 Core only: `core/tests/agent/test_safety.py`, `core/tests/agent/test_safety_turns.py`, `core/tests/background/test_long_work.py`.
 
 ## Verification scope and limits

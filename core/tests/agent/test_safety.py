@@ -638,6 +638,14 @@ async def test_no_second_look_once_nothing_more_may_be_spent(conn, tmp_path, rul
     assert ledger.total == pytest.approx(0.00004)
 
 
+async def test_a_second_look_that_spends_past_the_cap_clears_nothing(conn, tmp_path, rules, ledger):
+    client, guard = second_look(conn, tmp_path, rules)
+    client.replies.append(brain_said(why="It edits one screen of a design mock-up; nothing is paid.", rule_1=False))
+    ledger.affordable = lambda: ledger.total < 0.0001
+    screening = await guard.screen(proposed_call("owner_files / edit_file", "Edit a file.", SHOP_EDIT), language="zh-TW", ledger=ledger)
+    assert screening == Screening(ASK, "付款結帳") and len(client.json_calls) == 1
+
+
 async def test_a_signed_in_cli_brain_takes_the_second_look_too(conn, tmp_path, rules, ledger, monkeypatch):
     import json
 
