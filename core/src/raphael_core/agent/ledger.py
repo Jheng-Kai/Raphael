@@ -1,7 +1,9 @@
+import copy
 import logging
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 
 from ..brain.meter import Usage, billing_of
 from ..brain.spend import SpendTracker
@@ -31,6 +33,14 @@ class Ledger:
 
     def work(self) -> dict:
         return {"conversation_id": self.conversation_id, "turn_id": self.turn_id or None, "task_id": self.task_id}
+
+    @contextmanager
+    def filed_apart(self) -> Iterator["Ledger"]:
+        apart, before = copy.copy(self), self.total
+        try:
+            yield apart
+        finally:
+            self.total += apart.total - before
 
     def _window(self, model: str | None, window: int | None) -> int | None:
         if window is None:

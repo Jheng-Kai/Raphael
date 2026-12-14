@@ -133,6 +133,31 @@ async def test_ask_member_lists_passed_files_in_the_receivers_exchange(setup, cl
     assert exchange.scope == "exchange"
 
 
+async def test_an_exchange_files_its_requests_under_its_own_turn_and_the_asker_goes_on_under_its_own(setup, client, conn):
+    rig, team = setup
+    receiver = member(team, name="Reviewer")
+    history = AgentHistory(conn)
+    own = rig.service.conversations.main(RAPHAEL.id)
+    sender_turn = history.add(session_id="sender", question="Review", route="answer", prefix="", text="",
+                              status="running", conversation_id=own)
+    ledger = Ledger(rig.service._spend)
+    ledger.job, ledger.member_id = "chat", RAPHAEL.id
+    ledger.turn_id, ledger.conversation_id = sender_turn, own
+    client.chats.append(live_said("Reviewed."))
+    result = await rig.service.team_tool(
+        RAPHAEL, "ask_member", {"member": receiver.name, "request": "Can you review this?"}, language="en",
+        ledger=ledger, session_id="sender", source_turn_id=sender_turn)
+    assert result.ok
+    exchange, = [turn for turn in history.for_session("sender") if turn.member_id == receiver.id]
+    assert exchange.conversation_id == rig.service.conversations.main(receiver.id) != own
+    answered = conn.execute("SELECT DISTINCT turn_id, conversation_id FROM spend WHERE job='chat'").fetchall()
+    assert [tuple(row) for row in answered] == [(exchange.id, exchange.conversation_id)]
+    assert (ledger.turn_id, ledger.conversation_id) == (sender_turn, own)
+    assert ledger.calls and ledger.total == pytest.approx(sum(call["cost_usd"] for call in ledger.calls))
+    ledger.add(model="fake/model", cost_usd=0, prompt_tokens=5)
+    assert tuple(conn.execute("SELECT turn_id, conversation_id FROM spend ORDER BY id DESC LIMIT 1").fetchone()) == (sender_turn, own)
+
+
 async def test_exchange_and_file_grant_roll_back_together(setup, client, conn, tmp_path):
     rig, team = setup
     receiver = member(team, name="Reviewer")
