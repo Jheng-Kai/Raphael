@@ -52,6 +52,7 @@ const RAPHAEL = "Raphael";
 
 const BUILTIN_TITLES: Record<string, MessageKey> = {
   weather: "agent.tool.weather",
+  map: "agent.tool.map",
   web_search: "agent.tool.webSearch",
   local_time: "agent.tool.time",
   find_tools: "agent.tool.findTools",
@@ -302,7 +303,7 @@ function stepIcon(step: AgentStep): string {
   if (step.kind === "command" || step.kind === "computer") return `<span class="step-ic" ${named}>${ico("monitor")}</span>`;
   if (step.kind === "model") return `<span class="step-ic" ${named}>${ico("sparkle")}</span>`;
   if (!step.server || step.server === RAPHAEL) {
-    const own = step.tool === "weather" ? ico("cloud") : step.tool === "web_search" ? ico("globe") : step.tool === "local_time" ? ico("clock")
+    const own = step.tool === "weather" ? ico("cloud") : step.tool === "map" ? ico("map") : step.tool === "web_search" ? ico("globe") : step.tool === "local_time" ? ico("clock")
       : step.tool === "ask_member" ? ico("chat") : builtinAccess(step.tool ?? "") === "write" ? ico("pencil") : ico("search");
     return `<span class="step-ic" ${named}>${own}</span>`;
   }

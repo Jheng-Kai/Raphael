@@ -64,10 +64,14 @@ def test_a_failure_with_the_same_arguments_is_noted_the_second_time_and_a_change
     assert guard.after_call("send", {"to": "a"}, bad()).note == ""
 
 
-def test_looking_at_the_world_is_not_a_change():
+@pytest.mark.parametrize("name,arguments", [
+    ("web_read", {"url": "u"}),
+    ("map", {"title": "Stops", "places": [{"label": "Park", "query": "park"}]}),
+])
+def test_looking_at_the_world_is_not_a_change(name, arguments):
     guard = ToolGuardrails()
     guard.after_call("send", {"to": "a"}, bad())
-    guard.after_call("web_read", {"url": "u"}, ok())
+    guard.after_call(name, arguments, ok())
     assert "failed 2 times" in guard.after_call("send", {"to": "a"}, bad()).note
 
 

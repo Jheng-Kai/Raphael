@@ -1,9 +1,11 @@
 import { getLocale, t } from "./i18n";
-import { esc, iconBtn } from "./ui";
+import { ICON } from "./icon-set";
+import { esc, ico, iconBtn } from "./ui";
 
-import { answerFormText, type AnswerForm } from "../shared/answer-forms";
+import { answerFormText, type AnswerForm, type MapPoint } from "../shared/answer-forms";
 
 type Forecast = Extract<AnswerForm, { kind: "forecast" }>;
+export type MapForm = Extract<AnswerForm, { kind: "map" }>;
 
 function forecastDay(day: string): string {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T12:00:00`) : null;
@@ -113,10 +115,73 @@ function chartSVG(form: Extract<AnswerForm, { kind: "chart" }>): string {
   return `<svg class="form-chart" viewBox="0 0 560 242" role="img" aria-label="${esc(answerFormText(form))}"><title>${esc(form.title)}</title>${content}</svg>`;
 }
 
+const MAP_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const MAP_CREDIT = "© OpenStreetMap contributors";
+const MAP_CREDIT_PAGE = "https://www.openstreetmap.org/copyright";
+const MAP_W = 768, MAP_H = 384, MAP_TILE = 256, MAP_EDGE = 56, MAP_ZOOM = 16;
+
+function mapSpot(point: { lat: number; lng: number }, zoom: number): [number, number] {
+  const size = MAP_TILE * 2 ** zoom, sin = Math.sin(Math.max(-85.0511, Math.min(85.0511, point.lat)) * Math.PI / 180);
+  return [(point.lng + 180) / 360 * size, (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * size];
+}
+
+export function mapFrame(points: MapPoint[]): { zoom: number; left: number; top: number } {
+  const bounds = (zoom: number): [number, number, number, number] => {
+    const spots = points.map(point => mapSpot(point, zoom)), xs = spots.map(([x]) => x), ys = spots.map(([, y]) => y);
+    return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  };
+  let zoom = MAP_ZOOM;
+  for (; zoom > 1; zoom--) {
+    const [x0, x1, y0, y1] = bounds(zoom);
+    if (x1 - x0 <= MAP_W - 2 * MAP_EDGE && y1 - y0 <= MAP_H - 2 * MAP_EDGE) break;
+  }
+  const [x0, x1, y0, y1] = bounds(zoom), world = MAP_TILE * 2 ** zoom;
+  return { zoom, left: Math.round((x0 + x1) / 2 - MAP_W / 2), top: Math.max(0, Math.min(world - MAP_H, Math.round((y0 + y1) / 2 - MAP_H / 2))) };
+}
+
+export function mapTiles(form: MapForm): { src: string; left: number; top: number }[] {
+  const { zoom, left, top } = mapFrame(form.points), count = 2 ** zoom, tiles: { src: string; left: number; top: number }[] = [];
+  for (let y = Math.floor(top / MAP_TILE); y * MAP_TILE < top + MAP_H; y++) {
+    for (let x = Math.floor(left / MAP_TILE); x * MAP_TILE < left + MAP_W; x++) {
+      if (y < 0 || y >= count) continue;
+      const src = MAP_TILES.replace("{z}", String(zoom)).replace("{x}", String(((x % count) + count) % count)).replace("{y}", String(y));
+      tiles.push({ src, left: (x * MAP_TILE - left) / MAP_W * 100, top: (y * MAP_TILE - top) / MAP_H * 100 });
+    }
+  }
+  return tiles;
+}
+
+function mapHTML(form: MapForm): string {
+  const { zoom, left, top } = mapFrame(form.points);
+  const numbers = new Map<MapPoint, number>();
+  for (const point of form.points) if (point.kind === "pin") numbers.set(point, numbers.size + 1);
+  const mark = (point: MapPoint): string => {
+    const [x, y] = mapSpot(point, zoom), cx = (x - left).toFixed(1), cy = (y - top).toFixed(1);
+    const inside = point.kind === "pin" ? `<text x="${cx}" y="${cy}" dy=".35em" text-anchor="middle">${numbers.get(point)}</text>`
+      : `<g transform="translate(${(x - left - 8).toFixed(1)} ${(y - top - 8).toFixed(1)}) scale(.6667)">${ICON[point.kind]}</g>`;
+    return `<g class="map-mark" data-kind="${point.kind}"><circle cx="${cx}" cy="${cy}" r="13"/>${inside}</g>`;
+  };
+  const marks = [...form.points.filter(point => point.kind === "pin"), ...form.points.filter(point => point.kind !== "pin")].map(mark).join("");
+  const rows = form.points.map(point => {
+    const dot = `<span class="map-dot" data-kind="${point.kind}">${point.kind === "pin" ? numbers.get(point) : ico(point.kind)}</span>`;
+    const name = point.url
+      ? `<a class="message-link" href="${esc(point.url)}" data-act="open-url" data-url="${esc(point.url)}" rel="noreferrer noopener">${esc(point.label)}</a>`
+      : `<strong>${esc(point.label)}</strong>`;
+    const from = (point.from ?? []).map(away => `${away.label} ${away.km} km`).join(" · ");
+    return `<li class="map-row">${dot}<span class="map-words">${name}${point.line ? `<span>${esc(point.line)}</span>` : ""}</span>${from ? `<span class="map-from">${esc(from)}</span>` : ""}</li>`;
+  }).join("");
+  return `<div class="map-view"><div class="map-tiles"></div>` +
+    `<svg class="map-marks" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="${esc(answerFormText(form))}">${marks}</svg>` +
+    `<div class="map-load"><button type="button" class="btn sm" data-rich-act="load-map">${esc(t("forms.loadMap"))}</button><span>${esc(new URL(MAP_TILES).host)}</span></div>` +
+    `<a class="message-link map-credit" href="${MAP_CREDIT_PAGE}" data-act="open-url" data-url="${MAP_CREDIT_PAGE}" rel="noreferrer noopener" hidden>${esc(MAP_CREDIT)}</a></div>` +
+    `<ol class="map-list">${rows}</ol>${form.source ? `<footer class="wx-foot"><span>${esc(form.source)}</span></footer>` : ""}`;
+}
+
 export function answerFormHTML(form: AnswerForm, source: string): string {
   const title = form.kind === "forecast" ? form.place : form.kind === "board" ? t("forms.board") : form.title;
   let body: string;
   if (form.kind === "forecast") body = forecastHTML(form);
+  else if (form.kind === "map") body = mapHTML(form);
   else if (form.kind === "board") body = `<div class="board-columns">${form.columns.map(c => `<section class="board-column"><h4>${esc(c.title)}</h4>${c.cards.map(card => `<article class="board-card"><strong>${esc(card.title)}</strong>${card.line ? `<p>${esc(card.line)}</p>` : ""}${card.owner ? `<span>${esc(card.owner)}</span>` : ""}</article>`).join("")}</section>`).join("")}</div>`;
   else body = `<div class="chart-legend${form.type === "bar" ? " chart-legend-bar" : ""}">${form.series.map((s, i) => `<span class="chart-key chart-key-${i}">${esc(s.name)}</span>`).join("")}<span>${esc(form.units)}</span></div>${chartSVG(form)}`;
   return `<section class="rich-block message-${form.kind}" data-source="${esc(source)}"><header class="rich-head"><span>${esc(title)}</span>${iconBtn("copy", t("chat.copySource"), ' data-rich-act="copy-source"')}</header>${body}</section>`;

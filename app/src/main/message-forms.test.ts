@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
 import { messagePlainText, parseMessageBlocks, replyContentHTML } from "./message-content";
-import { formsPlainText, parseAnswerForm } from "../shared/answer-forms";
+import { formsPlainText, parseAnswerForm, type MapPoint } from "../shared/answer-forms";
 import { getLocale } from "./i18n";
-import { skyOf } from "./message-forms";
+import { mapFrame, skyOf } from "./message-forms";
+import { mountRichContent } from "./message-rich";
 
 const examples = {
   forecast: { place: "Harbor", units: "°C", days: [{ day: "2026-11-01", condition: "Cloudy", high: 24, low: 18 }] },
@@ -160,6 +161,114 @@ test("the forecast form's optional parts are strict: a rain chance over 100 or a
   expect(parseAnswerForm("forecast", JSON.stringify({ ...base, days: [{ ...base.days[0], rain: 120 }] }))).toBeNull();
   expect(parseAnswerForm("forecast", JSON.stringify({ ...base, now: { temp: 18, condition: "Rain", uv: 3 } }))).toBeNull();
   expect(parseAnswerForm("forecast", JSON.stringify({ ...base, hours: [] }))).toBeNull();
+});
+
+const places = {
+  title: "Gyms", source: "OpenStreetMap", points: [
+    { label: "Home", kind: "home", lat: 24.1712, lng: 120.6447 },
+    { label: "Office", kind: "work", lat: 24.1509, lng: 120.6512 },
+    { label: "Gym A", kind: "pin", lat: 24.1658, lng: 120.6391, line: "Open 24 hours", url: "https://example.com/gym-a", from: [{ label: "Home", km: 0.8 }, { label: "Office", km: 2.1 }] },
+    { label: "Gym B", kind: "pin", lat: 24.1602, lng: 120.6601 },
+  ],
+};
+const mapCard = (data: unknown = places): HTMLElement => {
+  const root = document.createElement("div"); document.body.append(root);
+  vi.spyOn(root, "getBoundingClientRect").mockReturnValue({ width: 600, top: 0 } as DOMRect);
+  root.innerHTML = replyContentHTML(fence("map", data));
+  mountRichContent(root);
+  return root;
+};
+
+test("a map card draws every point inside its view, numbers the pins and lists the distances, with no tile before a load click", () => {
+  const root = mapCard();
+  expect(root.querySelector(".message-map")).not.toBeNull();
+  expect(root.querySelector("img,[src],script,iframe")).toBeNull();
+  const circles = [...root.querySelectorAll(".map-mark > circle")];
+  expect(circles).toHaveLength(4);
+  for (const circle of circles) {
+    expect(Number(circle.getAttribute("cx"))).toBeGreaterThanOrEqual(13); expect(Number(circle.getAttribute("cx"))).toBeLessThanOrEqual(768 - 13);
+    expect(Number(circle.getAttribute("cy"))).toBeGreaterThanOrEqual(13); expect(Number(circle.getAttribute("cy"))).toBeLessThanOrEqual(384 - 13);
+  }
+  expect([...root.querySelectorAll('.map-mark[data-kind="pin"] > text')].map(text => text.textContent)).toEqual(["1", "2"]);
+  expect([...root.querySelectorAll(".map-row")].map(row => row.querySelector(".map-dot")!.getAttribute("data-kind"))).toEqual(["home", "work", "pin", "pin"]);
+  expect(root.querySelector(".map-from")!.textContent).toBe("Home 0.8 km · Office 2.1 km");
+  expect(root.querySelector<HTMLAnchorElement>(".map-row a")!.dataset.url).toBe("https://example.com/gym-a");
+  expect(root.querySelector(".map-load > span")!.textContent).toBe("tile.openstreetmap.org");
+  expect(root.querySelector<HTMLElement>(".map-credit")!.hidden).toBe(true);
+  expect(root.querySelector<HTMLElement>(".rich-block")!.dataset.source).toBe(JSON.stringify(places));
+});
+
+test("the map's load click asks the map server for the tiles of its own view only, without a referrer, and shows the credit", () => {
+  const root = mapCard();
+  root.querySelector<HTMLButtonElement>('[data-rich-act="load-map"]')!.click();
+  const tiles = [...root.querySelectorAll<HTMLImageElement>(".map-tiles > img")];
+  expect(tiles.length).toBeGreaterThan(0); expect(tiles.length).toBeLessThanOrEqual(12);
+  const { zoom } = mapFrame(places.points as MapPoint[]);
+  for (const tile of tiles) {
+    expect(tile.src).toMatch(new RegExp(`^https://tile\\.openstreetmap\\.org/${zoom}/\\d+/\\d+\\.png$`));
+    expect(tile.referrerPolicy).toBe("no-referrer");
+  }
+  expect(new Set(tiles.map(tile => tile.src)).size).toBe(tiles.length);
+  expect(root.querySelector<HTMLElement>(".map-load")!.hidden).toBe(true);
+  expect(root.querySelector<HTMLElement>(".map-credit")!.hidden).toBe(false);
+  expect(root.querySelector(".map-credit")!.textContent).toBe("© OpenStreetMap contributors");
+});
+
+test("a tile the map server refuses is dropped and never asked for again, and the card drawn again shows its map once", async () => {
+  const root = mapCard();
+  const asked: string[] = [];
+  const src = vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (this: HTMLImageElement, value: string) { asked.push(value); this.setAttribute("src", value); });
+  const settle = (): Promise<void> => new Promise(done => setTimeout(done, 80));
+  root.querySelector<HTMLButtonElement>('[data-rich-act="load-map"]')!.click();
+  const first = asked.length;
+  expect(first).toBeGreaterThan(0);
+  for (const tile of root.querySelectorAll<HTMLImageElement>(".map-tiles > img")) tile.dispatchEvent(new Event("error"));
+  await settle(); await settle();
+  expect(root.querySelector(".map-tiles > img")).toBeNull();
+  expect(asked).toHaveLength(first);
+  expect(root.querySelector<HTMLElement>(".map-credit")!.hidden).toBe(false);
+  root.innerHTML = replyContentHTML(fence("map", places));
+  await settle(); await settle();
+  expect(asked).toHaveLength(first * 2);
+  expect(root.querySelector<HTMLElement>(".map-load")!.hidden).toBe(true);
+  src.mockRestore();
+});
+
+test("one place alone is shown at street level and places a continent apart still fit one view", () => {
+  expect(mapFrame([places.points[0]] as MapPoint[]).zoom).toBe(16);
+  const far = mapFrame([{ label: "A", kind: "pin", lat: 25.03, lng: 121.56 }, { label: "B", kind: "pin", lat: 48.85, lng: 2.35 }]);
+  expect(far.zoom).toBeGreaterThanOrEqual(1); expect(far.zoom).toBeLessThan(4);
+});
+
+test("a map's words are escaped and its form is strict about counts, ranges, kinds and addresses", () => {
+  const attack = '<img src="https://example.test/a" onerror="alert(1)"><script>x</script>';
+  const root = mapCard({ title: attack, points: [{ label: attack, kind: "pin", lat: 1, lng: 2, line: attack, from: [{ label: attack, km: 3 }] }], source: attack });
+  expect(root.querySelector(".message-map")).not.toBeNull();
+  expect(root.querySelector("img,script,iframe,[onerror],[src]")).toBeNull();
+  expect(root.querySelector(".map-row")!.textContent).toContain(attack);
+  const point = places.points[3]!;
+  const invalid = [
+    { ...places, extra: true },
+    { ...places, points: [] },
+    { ...places, points: Array(13).fill(point) },
+    { ...places, points: [{ ...point, lat: 91 }] },
+    { ...places, points: [{ ...point, lng: "120.66" }] },
+    { ...places, points: [{ ...point, kind: "gym" }] },
+    { ...places, points: [{ ...point, url: "http://example.com/a" }] },
+    { ...places, points: [{ ...point, url: "https://example.com/a b" }] },
+    { ...places, points: [{ ...point, url: 'https://example.com/"onmouseover="x' }] },
+    { ...places, points: [{ ...point, from: [] }] },
+    { ...places, points: [{ ...point, from: [{ label: "Home", km: -1 }] }] },
+    { ...places, points: [{ ...point, zoom: 3 }] },
+  ];
+  for (const data of invalid) expect(replyContentHTML(fence("map", data))).toContain("<pre>");
+});
+
+test("a map reads as plain lines: the fixed places, the numbered pins with their distances and addresses, then the source", () => {
+  expect(formsPlainText(fence("map", places))).toBe(
+    "Gyms\nHome\nOffice\n1. Gym A — Open 24 hours · Home 0.8 km · Office 2.1 km\n   https://example.com/gym-a\n2. Gym B\nSource: OpenStreetMap");
+  expect(messagePlainText(fence("map:", places), true)).not.toContain('{"');
+  expect(replyContentHTML("```map\n" + JSON.stringify(places).slice(0, 20), "", true)).toContain("answer-form-pending");
 });
 
 test("a bar chart's legend is marked as bars, a line chart's is not", () => {

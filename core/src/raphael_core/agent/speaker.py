@@ -7,7 +7,7 @@ RAPHAEL_NAMES = {"zh-TW": "拉斐爾", "en": "Raphael", "ja": "ラファエル",
                  "zh-CN": "拉斐尔", "ko": "라파엘", "es": "Raphael", "fr": "Raphael",
                  "de": "Raphael", "pt-BR": "Raphael", "it": "Raphael", "ru": "Рафаэль",
                  "vi": "Raphael", "th": "ราฟาเอล", "id": "Raphael", "tr": "Raphael"}
-BUILTIN_TOOL_IDS = ("web_search", "web_read", "weather", "local_time")
+BUILTIN_TOOL_IDS = ("web_search", "web_read", "weather", "map", "local_time")
 MAX_DEPTH = 2
 
 

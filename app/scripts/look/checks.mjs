@@ -2480,7 +2480,7 @@ export function checkRendered(name, context = {}) {
   if (name.startsWith("form-")) {
     const scope = document.querySelector('.page-agent:not([hidden]) > .mb-chat:not([hidden])');
     require(scope, 'form checks target the active conversation');
-    const cards = [...scope.querySelectorAll('.message-forecast,.message-board,.message-chart')];
+    const cards = [...scope.querySelectorAll('.message-forecast,.message-board,.message-chart,.message-map')];
     if (name === "form-invalid" || name === "form-truncated") {
       require(!cards.length && scope.querySelector('.message-code pre')?.textContent.includes('{'), 'invalid and truncated JSON stays readable code');
     } else if (name === "form-streaming") {
@@ -2490,7 +2490,7 @@ export function checkRendered(name, context = {}) {
       for (const card of cards) {
         require(!card.closest('.ans,.bubble'), 'forms are sibling timeline blocks');
         require(card.querySelector('button[data-rich-act="copy-source"]'), 'the shared copy button is present');
-        require(!card.querySelector('script,img,iframe,[onerror],[src]'), 'form data cannot load or execute content');
+        require([...card.querySelectorAll('script,img,iframe,[onerror],[src]')].every(node => name === "form-map-loaded" && node.matches('.map-tiles > img[src^="https://tile.openstreetmap.org/"]')), 'form data cannot load or execute content');
         for (const node of card.querySelectorAll('.board-card,.wx-day,.wx-now,.wx-foot,.chart-legend')) require(node.scrollWidth <= node.clientWidth + 1, `content fits within its card: ${node.className}`);
         if (card.matches('.message-chart')) require(card.querySelectorAll('circle title,rect title').length >= 6, 'every plotted value has readable hover text');
         if (card.matches('.message-chart')) {
@@ -2523,6 +2523,25 @@ export function checkRendered(name, context = {}) {
         require(document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1, 'the window does not scroll sideways');
       }
       if (name === "form-board") require(cards[0].querySelectorAll('.board-column').length === 5, 'five board columns wrap without dragging');
+      if (name === "form-map") {
+        const card = cards[0], view = card.querySelector('.map-view').getBoundingClientRect();
+        require(card.querySelectorAll('.map-mark').length === 5 && card.querySelectorAll('.map-row').length === 5, 'every place has a mark on the map and a row under it');
+        require([...card.querySelectorAll('.map-mark > circle')].every(mark => { const box = mark.getBoundingClientRect(); return box.left >= view.left && box.right <= view.right && box.top >= view.top && box.bottom <= view.bottom; }), 'every mark lies inside the map');
+        require(visible(card.querySelector('[data-rich-act="load-map"]')) && !card.querySelector('.map-tiles > img'), 'no tile is asked for before the load button is pressed');
+        require([...card.querySelectorAll('.map-row')].every(row => row.scrollWidth <= row.clientWidth + 1), 'every row reads within the card');
+        require(Math.abs(view.width / view.height - 2) < 0.02, 'the map keeps its two to one view at every width');
+      }
+      if (name === "form-map-loaded") {
+        const card = cards[0], view = card.querySelector('.map-view').getBoundingClientRect(), layer = card.querySelector('.map-tiles');
+        const tiles = [...layer.querySelectorAll('img')], boxes = tiles.map(tile => tile.getBoundingClientRect());
+        require(tiles.length === 12 && tiles.every(tile => tile.complete && tile.naturalWidth > 0 && tile.referrerPolicy === 'no-referrer'), `the view's twelve tiles arrive without a referrer: ${tiles.length}`);
+        require(Math.min(...boxes.map(box => box.left)) <= view.left + 1 && Math.max(...boxes.map(box => box.right)) >= view.right - 1 && Math.min(...boxes.map(box => box.top)) <= view.top + 1 && Math.max(...boxes.map(box => box.bottom)) >= view.bottom - 1, 'the tiles cover the whole view');
+        require(boxes.every(box => Math.abs(box.width - box.height) < 1.5), 'every tile stays square');
+        require(/clip|hidden/.test(getComputedStyle(layer).overflowX) && Math.abs(layer.getBoundingClientRect().width - view.width) < 1, 'the tile layer is the view and cuts the tiles at its edges');
+        require(card.querySelectorAll('.map-mark').length === 5 && !visible(card.querySelector('[data-rich-act="load-map"]')), 'the marks stay over the tiles and the load button is gone');
+        const credit = card.querySelector('.map-credit'), creditBox = credit.getBoundingClientRect();
+        require(visible(credit) && credit.textContent.includes('OpenStreetMap') && creditBox.right <= view.right + 1 && creditBox.bottom <= view.bottom + 1, 'the map names its source inside the view');
+      }
     }
     return { check: name, cards: cards.length };
   }

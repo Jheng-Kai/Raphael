@@ -3,10 +3,12 @@ type Hour = { time: string; condition: string; temp: number; rain?: number };
 type Now = { temp: number; condition: string; feels?: number; humidity?: number; wind?: string };
 type Card = { title: string; line?: string; owner?: string };
 type Series = { name: string; values: number[] };
+export type MapPoint = { label: string; kind: "home" | "work" | "pin"; lat: number; lng: number; line?: string; url?: string; from?: { label: string; km: number }[] };
 export type AnswerForm =
   | { kind: "forecast"; place: string; units: string; days: Day[]; now?: Now; hours?: Hour[]; source?: string; updated?: string }
   | { kind: "board"; columns: { title: string; cards: Card[] }[] }
-  | { kind: "chart"; type: "bar" | "line"; title: string; units: string; labels: string[]; series: Series[] };
+  | { kind: "chart"; type: "bar" | "line"; title: string; units: string; labels: string[]; series: Series[] }
+  | { kind: "map"; title: string; points: MapPoint[]; source?: string };
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const keys = (v: Record<string, unknown>, required: string[], optional: string[] = []): boolean => required.every(k => Object.prototype.hasOwnProperty.call(v, k)) && Object.keys(v).every(k => required.includes(k) || optional.includes(k));
@@ -23,7 +25,13 @@ const forecastHour = (h: unknown): boolean => object(h) && keys(h, ["time", "con
 const forecastNow = (n: unknown): boolean => object(n) && keys(n, ["temp", "condition"], ["feels", "humidity", "wind"]) && temperature(n.temp) && word(n.condition) &&
   maybe(n, "feels", temperature) && maybe(n, "humidity", percent) && maybe(n, "wind", word);
 
-export const isAnswerFormKind = (info: string): boolean => /^(forecast|board|chart):?$/i.test(info);
+const between = (v: unknown, low: number, high: number): boolean => number(v) && v >= low && v <= high;
+const httpsUrl = (v: unknown): boolean => typeof v === "string" && /^https:\/\/[^\s<>"']{1,1990}$/.test(v);
+const mapPoint = (p: unknown): boolean => object(p) && keys(p, ["label", "kind", "lat", "lng"], ["line", "url", "from"]) && word(p.label) &&
+  (p.kind === "home" || p.kind === "work" || p.kind === "pin") && between(p.lat, -90, 90) && between(p.lng, -180, 180) && maybe(p, "line", word) && maybe(p, "url", httpsUrl) &&
+  maybe(p, "from", f => list(f, 4) && f.every(d => object(d) && keys(d, ["label", "km"]) && word(d.label) && between(d.km, 0, 50000)));
+
+export const isAnswerFormKind = (info: string): boolean => /^(forecast|board|chart|map):?$/i.test(info);
 
 export function parseAnswerForm(info: string, source: string): AnswerForm | null {
   if (!isAnswerFormKind(info) || source.length > 24000) return null;
@@ -36,6 +44,7 @@ export function parseAnswerForm(info: string, source: string): AnswerForm | null
       maybe(v, "source", word) && maybe(v, "updated", word)) return { kind, ...v } as AnswerForm;
     if (kind === "board" && keys(v, ["columns"]) && list(v.columns, 5) && v.columns.every(c => object(c) && keys(c, ["title", "cards"]) && word(c.title) && Array.isArray(c.cards) && c.cards.length <= 20 && c.cards.every(card => object(card) && keys(card, ["title"], ["line", "owner"]) && word(card.title) && (card.line === undefined || word(card.line)) && (card.owner === undefined || word(card.owner))))) return { kind, ...v } as AnswerForm;
     if (kind === "chart" && keys(v, ["type", "title", "units", "labels", "series"]) && (v.type === "bar" || v.type === "line") && word(v.title) && word(v.units) && list(v.labels, 24) && v.labels.every(word) && list(v.series, 2) && v.series.every(s => object(s) && keys(s, ["name", "values"]) && word(s.name) && Array.isArray(s.values) && s.values.length === (v.labels as unknown[]).length && s.values.every(number))) return { kind, ...v } as AnswerForm;
+    if (kind === "map" && keys(v, ["title", "points"], ["source"]) && word(v.title) && list(v.points, 12) && v.points.every(mapPoint) && maybe(v, "source", word)) return { kind, ...v } as AnswerForm;
   } catch { }
   return null;
 }
@@ -51,6 +60,14 @@ export function answerFormText(form: AnswerForm): string {
     ].join("\n");
   }
   if (form.kind === "board") return form.columns.map(c => [c.title, ...c.cards.map(card => `- ${card.title}${card.line ? ` — ${card.line}` : ""}${card.owner ? ` (${card.owner})` : ""}`)].join("\n")).join("\n\n");
+  if (form.kind === "map") {
+    let pin = 0;
+    return [form.title, ...form.points.flatMap(p => {
+      const line = p.line ? ` — ${p.line}` : "";
+      const head = p.kind === "pin" ? `${++pin}. ${p.label}${line}${(p.from ?? []).map(f => ` · ${f.label} ${f.km} km`).join("")}` : `${p.label}${line}`;
+      return p.url ? [head, `   ${p.url}`] : [head];
+    }), ...(form.source ? [`Source: ${form.source}`] : [])].join("\n");
+  }
   return [form.title, ...form.labels.map((label, i) => `${label}: ${form.series.map(s => `${s.name} ${s.values[i]} ${form.units}`).join("; ")}`)].join("\n");
 }
 

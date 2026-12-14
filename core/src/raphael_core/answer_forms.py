@@ -2,6 +2,9 @@ import json
 import math
 import re
 
+MAP_KINDS = ("home", "work", "pin")
+MAP_URL = re.compile(r"""^https://[^\s<>"']{1,1990}$""")
+
 
 def _words(value):
     return isinstance(value, str) and bool(value.strip()) and len(value) <= 160
@@ -61,11 +64,52 @@ def _credit(v):
     return f'Source: {v["source"]}' if "source" in v else f'Updated: {v["updated"]}'
 
 
+def map_url(value):
+    return isinstance(value, str) and MAP_URL.fullmatch(value) is not None
+
+
+def _distances(entries):
+    return _list(entries, 4) and all(
+        _keys(entry, ("label", "km")) and _words(entry["label"])
+        and _number(entry["km"]) and 0 <= entry["km"] <= 50000 for entry in entries
+    )
+
+
+def _map(v):
+    if not (_keys(v, ("title", "points"), ("source",)) and _words(v["title"])
+            and _list(v["points"], 12) and _optional(v, "source", _words)):
+        return None
+    lines = [v["title"]]
+    pins = 0
+    for point in v["points"]:
+        if not (_keys(point, ("label", "kind", "lat", "lng"), ("line", "url", "from"))
+                and _words(point["label"]) and point["kind"] in MAP_KINDS
+                and _number(point["lat"]) and -90 <= point["lat"] <= 90
+                and _number(point["lng"]) and -180 <= point["lng"] <= 180
+                and _optional(point, "line", _words) and _optional(point, "url", map_url)
+                and _optional(point, "from", _distances)):
+            return None
+        line = point["label"] + (" — " + point["line"] if "line" in point else "")
+        if point["kind"] == "pin":
+            pins += 1
+            line = f"{pins}. {line}"
+            for entry in point.get("from", ()):
+                line += f' · {entry["label"]} {entry["km"]:g} km'
+        lines.append(line)
+        if "url" in point:
+            lines.append("   " + point["url"])
+    if "source" in v:
+        lines.append(_credit(v))
+    return "\n".join(lines)
+
+
 def _read(kind, source):
     if len(source) > 24000:
         return None
     try:
         v = json.loads(source)
+        if kind == "map":
+            return _map(v)
         if kind == "forecast":
             plain = _forecast(v)
             if plain is not None:
@@ -94,7 +138,7 @@ def forms_plain_text(text: str) -> str:
         while i < len(lines) and not end.fullmatch(lines[i]):
             i += 1
         kind = fence[2].lower()
-        plain = _read(kind, "\n".join(lines[start + 1:i])) if i < len(lines) and kind in ("forecast", "board", "chart") else None
+        plain = _read(kind, "\n".join(lines[start + 1:i])) if i < len(lines) and kind in ("forecast", "board", "chart", "map") else None
         out.append(plain if plain is not None else "\n".join(lines[start:i + 1]))
         i += 1
     return "\n".join(out)

@@ -138,7 +138,7 @@ def cells(registry=(), catalog=(), *, servers=()):
         "calendar": ("create", "move", "list", "delete"),
         "members-groups": ("draft-confirm", "rename", "regroup", "archive", "delete", "overview", "command-save", "skill-import", "set-my-job"),
         "meetings": ("create-reuse", "list", "post", "roles", "agenda", "mentions", "dispatch", "result", "chief-wrapup", "consult"),
-        "web-open": ("search", "read", "show", "show-page", "update-page", "url", "app", "settings", "weather", "local-time"),
+        "web-open": ("search", "read", "show", "show-page", "update-page", "url", "app", "settings", "weather", "map", "local-time"),
         "files": ("create-html", "create-xlsx", "create-pdf", "attachment-inventory"),
         "computer": ("operate", "take-over", "done", "stop", "apps", "open", "look", "act", "hand-over"),
         "settings-quick": ("settings-inventory", "confirm", "deny", "expired", "edited-inputs", "quick-model", "approve", "ask-owner", "next-step"),

@@ -14,3 +14,7 @@ requests still fail. This fixture does not prove current remote availability.
 shape of the catalogue's own pictures (Outlook's is 128 x 128 with its logo filling the canvas). The
 `appMarks` fixture serves it for `https://logos.composio.dev/api/outlook`, so that a list proves such a
 picture is drawn in the same square as every other mark (R-UI-164), not as wide as its box.
+
+`map-tile.svg` is synthetic, no map server's picture: a 256 x 256 square of made-up streets. The
+fixture serves it for the twelve tile addresses the `form-map` reply's view asks for, so that
+`form-map-loaded` reads a map card with its tiles in place without reaching a map server.

@@ -2,12 +2,14 @@ import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
 import { messageClipboardHTML, messageUrl, tablePlainText, toggleStates } from "./message-content";
+import { mapTiles } from "./message-forms";
 import { mountMessagePaths } from "./message-paths";
 import { copyButton, copyRich, esc, iconButton, toaster } from "./ui";
 import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
 import { mountShimmers } from './shimmer';
 import { repaintView, SETTLE_MS } from "./reading-place";
+import { parseAnswerForm } from "../shared/answer-forms";
 import { IS_MAC } from "../shared/platform";
 
 export const REPAINT_MAX_MS = 600;
@@ -257,6 +259,7 @@ export function mountRichContent(root: HTMLElement): void {
   const themes = new WeakMap<HTMLElement, number>();
   let themeVersion = 0;
   const images = new Map<string, HTMLImageElement>();
+  const maps = new Set<string>();
   const sourceViews = new Map<string, boolean>();
   const codeBlocks = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".message-code")].filter(block => !block.closest("details:not([open])"));
   let blocks = codeBlocks();
@@ -320,7 +323,24 @@ export function mountRichContent(root: HTMLElement): void {
       const image = images.get(card.dataset.imageUrl ?? "");
       if (image && !card.querySelector("img")) attachImage(card, image.cloneNode() as HTMLImageElement);
     }
+    for (const card of root.querySelectorAll<HTMLElement>(".message-map")) {
+      if (maps.has(card.dataset.source ?? "") && !card.dataset.mapShown) attachMap(card);
+    }
   };
+  function attachMap(card: HTMLElement): void {
+    const form = parseAnswerForm("map", card.dataset.source ?? "");
+    if (form?.kind !== "map") return;
+    card.dataset.mapShown = "1";
+    card.querySelector<HTMLElement>(".map-tiles")!.replaceChildren(...mapTiles(form).map(tile => {
+      const image = new Image(); image.referrerPolicy = "no-referrer"; image.alt = ""; image.draggable = false;
+      image.style.left = `${tile.left}%`; image.style.top = `${tile.top}%`;
+      image.onerror = () => image.remove();
+      image.src = tile.src;
+      return image;
+    }));
+    card.querySelector<HTMLElement>(".map-load")!.hidden = true;
+    card.querySelector<HTMLElement>(".map-credit")!.hidden = false;
+  }
   function attachImage(card: HTMLElement, image: HTMLImageElement): void {
     const body = card.querySelector<HTMLElement>(".rich-image-body")!;
     const button = document.createElement("button"); button.type = "button"; button.className = "rich-image-open"; button.dataset.richAct = "expand-image";
@@ -372,6 +392,10 @@ export function mountRichContent(root: HTMLElement): void {
         image.alt = block.querySelector(".rich-head > span")?.textContent ?? "";
         if (images.size >= 32) images.delete(images.keys().next().value!);
         images.set(url, image); attachImage(block, image); image.src = url; break;
+      }
+      case "load-map": {
+        if (maps.size >= 32) maps.delete(maps.values().next().value!);
+        maps.add(source); attachMap(block); break;
       }
       case "expand-image": {
         const image = block.querySelector("img")!;

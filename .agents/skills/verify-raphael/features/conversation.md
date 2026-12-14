@@ -2888,8 +2888,28 @@ form itself kept two days and no hours. A unit written as a letter is `°C` at t
 background reports, spoken text and dictated captions get readable values; history
 keeps the original fences. Existing tables retain their conversion behavior.
 
+A map fence (R-FORM-04) carries a title, 1-12 points (label, kind `home`, `work` or `pin`,
+lat -90..90, lng -180..180, optional line, https url and up to four distances in km) and an
+optional source. The map tool hands it the way the weather hands a forecast: it looks each
+place up by name, measures every pin from the home and the work point, and returns `card`
+with `card_use`; a member never writes coordinates. The tool is unlisted (found through
+find_tools), so the DOCTRINE and every turn's tool list stay as they were. The card is one
+768 by 384 view at the largest zoom (16 at most) that holds every point 56 px inside its
+edges: the marks are SVG over an empty tile layer, the rows under it name each place, and
+neither needs a network. No tile is asked for until the `forms.loadMap` button is pressed;
+then the view's own tiles (four by three at most) come without a referrer and the credit
+line appears. A tile the server refuses is dropped and not asked for again: the card is
+marked shown, so the redraw that follows a removed tile does not start the load over.
+`mapFrame` and `mapTiles` are pure and tested without a webview; `form-map` reads the marks
+inside the view, the rows within the card and the absence of any tile before the press;
+`form-map-loaded` presses the button and reads twelve tiles covering the view inside the
+tile layer, the credit and the hidden button, with a synthetic tile served for each
+address (`fixture.json.imageResponses`), so the scene reaches no map server. As words a
+map is its title, the fixed places, the numbered pins with their distances and addresses,
+then the source.
+
 ```powershell
-npm run look -- form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
+npm run look -- form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
 ```
 
 There are no message-* scenes in this branch: message-content/message-rich tests,

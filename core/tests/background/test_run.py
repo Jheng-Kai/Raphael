@@ -7,6 +7,7 @@ from datetime import timezone
 
 import pytest
 
+from agent.test_tools import nominatim
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.ledger import Ledger
@@ -521,6 +522,27 @@ async def test_the_weather_is_a_lookup_that_the_gate_lets_through_and_audits(rig
 async def test_the_weather_without_a_city_is_the_users_own(rig):
     await rig.tool("weather", {})
     assert any("Taipei" in str(r.url) for r in rig.meteo.requests)
+
+
+async def test_background_work_finds_map_and_calls_it_as_a_read_only_lookup(rig, nominatim, monkeypatch):
+    monkeypatch.setattr(rig.run, "_tools", nominatim.tools(rig.client))
+    before = json.dumps(rig.run.snapshot.definitions)
+    assert "map" not in rig.run.snapshot.listed()
+    found = await rig.tool("find_tools", {"query": "map"})
+    assert found["ok"] and not nominatim.requests
+    definition = json.loads(found["content"].splitlines()[-1])
+    assert definition["name"] == "map"
+    schema = definition["parameters"]["properties"]["places"]
+    assert (schema["minItems"], schema["maxItems"]) == (1, 12)
+    assert set(schema["items"]["properties"]) == {"label", "query", "kind", "line", "url"}
+    arguments = {"title": "Stops", "places": [{"label": "Park", "query": "park"}]}
+    reply = await rig.tool("use_tool", {"name": "map", "arguments": arguments})
+    assert reply["ok"] and json.loads(reply["content"])["card"].startswith("```map\n")
+    assert json.dumps(rig.run.snapshot.definitions) == before
+    assert rig.audit() == [("Raphael", "map", "T0", "auto", "ok", rig.task_id)]
+    assert rig.steps()[-1].tool == "map" and rig.gate.read_outside(rig.steps())
+    refused = await rig.tool("use_tool", {"name": "map", "arguments": {**arguments, "lat": 0}})
+    assert not refused["ok"] and refused["kind"] == "bad_arguments" and len(nominatim.requests) == 1
 
 
 async def test_a_search_is_paid_for_by_the_task(rig):
