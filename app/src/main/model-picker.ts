@@ -563,7 +563,7 @@ export function mountModelPicker(container: HTMLElement, options: ModelPickerOpt
   return new MountedPicker(container, options);
 }
 
-const effortOrder: readonly string[] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+const effortOrder: readonly string[] = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
 export const orderedEfforts = (efforts: readonly string[]): string[] => {
   const rank = (effort: string): number => {
     const index = effortOrder.indexOf(effort);
@@ -573,9 +573,12 @@ export const orderedEfforts = (efforts: readonly string[]): string[] => {
 };
 
 export const effortText = (effort: string): string => {
-  const keys = { none: "chooser.none", minimal: "chooser.minimal", low: "chooser.low", medium: "chooser.medium", high: "chooser.high", xhigh: "chooser.xhigh", max: "chooser.max" } as const;
+  const keys = { none: "chooser.none", minimal: "chooser.minimal", low: "chooser.low", medium: "chooser.medium", high: "chooser.high", xhigh: "chooser.xhigh", max: "chooser.max", ultra: "chooser.ultra", persistent: "chooser.persistent" } as const;
   return effort in keys ? t(keys[effort as keyof typeof keys]) : effort;
 };
+
+export const offersEffort = (model: CatalogModel | undefined, effort: string): boolean =>
+  !!model && (effort === "persistent" ? !!model.persistent : !!model.reasoning_efforts?.includes(effort));
 
 export const modelRefWith = (model: CatalogModel, effort: string): string =>
   model.effort_models?.[effort] ?? (effort ? `${model.id}?effort=${effort}` : model.id);
@@ -585,7 +588,7 @@ const stopPercent = (at: number, count: number): number => (count > 1 ? (at / (c
 const RULER: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
 
 function rulerOf(levels: readonly string[], value: string): string[] {
-  const stops = RULER.map((stop) => (levels.includes(stop) ? stop : ""));
+  const stops = [...RULER, ...(levels.includes("ultra") ? ["ultra"] : [])].map((stop) => (levels.includes(stop) ? stop : ""));
   const under = [value, "minimal"].find((level) => (level === "minimal" || level === "none") && levels.includes(level));
   if (under && (!stops[0] || under === value)) stops[0] = under;
   return stops;
@@ -835,9 +838,9 @@ class MountedPicker implements ModelPicker {
     const model = this.effortModel();
     const supported = model?.reasoning_efforts ?? [];
     const levels = this.inherits() || source.models.some((m) => m.id === model?.id) ? orderedEfforts(supported) : [];
-    if (!supported.includes(this.effort)) this.effort = (this.o.defaultEffort && supported.includes(this.o.defaultEffort) ? this.o.defaultEffort : model?.default_effort) ?? supported[0] ?? "";
+    if (!offersEffort(model, this.effort)) this.effort = (this.o.defaultEffort && supported.includes(this.o.defaultEffort) ? this.o.defaultEffort : model?.default_effort) ?? supported[0] ?? "";
     const efforts = this.dialog!.el.querySelector(".mc-effort")!;
-    efforts.innerHTML = levels.length ? effortSliderHTML(levels, this.effort) : "";
+    efforts.innerHTML = levels.length && this.effort !== "persistent" ? effortSliderHTML(levels, this.effort) : "";
     this.paintFooter();
   }
   private async reload(): Promise<void> {
@@ -914,7 +917,7 @@ class MountedPicker implements ModelPicker {
       this.o.onUseLocal?.(this.localDraft); return;
     }
     const model = pickerModels(this.o).find((m) => m.id === this.draft);
-    const effort = this.effortModel()?.reasoning_efforts?.includes(this.effort) ? this.effort : "";
+    const effort = offersEffort(this.effortModel(), this.effort) ? this.effort : "";
     const base = baseRef(this.o.current), alias = !!model && refsOf(model).slice(1).includes(base);
     const kept = alias ? base : this.draft;
     const ref = model?.effort_models?.[effort] ?? (effort ? `${kept}?effort=${effort}` : kept);

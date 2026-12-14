@@ -32,11 +32,18 @@
 .cb-add .i { flex: none; width: 16px; height: 16px; }
 .cb-now { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-3); text-align: center; }
 .cb-now-top { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: start; }
-.menu .cb-src, .menu .cb-fast { display: inline-grid; place-items: center; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); cursor: pointer; }
-.menu .cb-src:hover, .menu .cb-fast:hover { background: transparent; }
-.menu .cb-fast { color: var(--text-3); }
-.menu .cb-fast:hover { color: var(--text); }
-.menu .cb-fast .i { width: 18px; height: 18px; }
+.menu .cb-src, .menu .cb-fast, .menu .cb-persist { display: inline-grid; place-items: center; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); cursor: pointer; }
+.menu .cb-src:hover, .menu .cb-fast:hover, .menu .cb-persist:hover { background: transparent; }
+.menu .cb-fast, .menu .cb-persist { color: var(--text-3); }
+.menu .cb-fast:hover, .menu .cb-persist:hover { color: var(--text); }
+.menu .cb-fast .i, .menu .cb-persist .i { width: 18px; height: 18px; }
+.menu .cb-persist[aria-pressed="true"] { color: var(--persistent); }
+.cb-now[data-persistent] .cb-effort { color: var(--persistent); }
+.cb-now[data-persistent] .mc-track[data-empty]::before { display: block; width: 100%; background: linear-gradient(90deg, color-mix(in srgb, var(--persistent) 30%, transparent), color-mix(in srgb, var(--persistent) 85%, transparent)); }
+.cb-now[data-persistent] .mc-dots { visibility: hidden; }
+.cb-now[data-persistent][data-fast] .mc-track[data-empty]::after { display: block; width: calc((100% - var(--thumb-room) / 2) * 0.4); }
+@media (prefers-reduced-motion: reduce) { .cb-now[data-persistent][data-fast] .mc-track[data-empty]::after { display: none; } }
+.cb-depth-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; }
 .menu .cb-fast[aria-pressed="true"] .i { fill: currentColor; }
 .menu .cb-fast[aria-pressed="true"]:not(.is-off) { color: var(--raphael-icon); }
 .cb-now[data-fast] .mc-track { isolation: isolate; }
