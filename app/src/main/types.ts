@@ -131,6 +131,7 @@ export interface CliBrain {
   signing_in?: boolean;
   login_result?: "done" | "stopped" | null;
   sign_in_lost?: "expired" | "signed_out" | null;
+  fast_off?: string | null;
 }
 
 export interface CliModel {
@@ -143,6 +144,8 @@ export interface CliModel {
   is_default?: boolean;
   reasoning_efforts?: string[];
   default_effort?: string | null;
+  fast?: boolean;
+  persistent?: boolean;
   context_length?: number | null;
 }
 
@@ -156,6 +159,8 @@ export interface CatalogModel {
   is_default?: boolean;
   reasoning_efforts?: string[];
   default_effort?: string | null;
+  fast?: boolean;
+  persistent?: boolean;
   id: string;
   provider_id?: string;
   provider_name?: string;
@@ -598,6 +603,7 @@ export interface BrainSettings {
   worker_cost_cap_usd?: number;
   delegate_parallel?: number;
   model_favorites?: Partial<Record<ModelRole, string[]>>;
+  fast_members?: number[];
   web_search_service?: string;
   web_read_service?: string;
   vision_model?: string;

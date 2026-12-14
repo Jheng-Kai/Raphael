@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import { navInputs, pressLayer } from "./test-support/nav-layer-input";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { handoffGroupHTML } from "./handoff-line";
 import { catalogs, LOCALES, setLocale, t } from "./i18n";
 import { openPeerChat, peerLines, peerTasks, type PeerPeople } from "./peer-chat";
 import type { HandoffView } from "./types";
+import { copyButton, copyRich } from "./ui";
+vi.mock("./ui", async importOriginal => ({ ...await importOriginal<typeof import("./ui")>(), copyButton: vi.fn(async () => {}), copyRich: vi.fn(async () => {}) }));
 
 afterEach(() => { setLocale("zh-TW"); document.body.replaceChildren(); });
 const DAY = 86_400_000;
@@ -100,6 +102,24 @@ test("a line opens the conversation in place: the pill, faces and coloured names
   expect(column.querySelector(".peer-chat")).toBeNull();
   expect(column.hasAttribute("data-peer-open")).toBe(false);
   expect(document.activeElement).toBe(line);
+});
+
+test("a table and code in an answer copy from their cards as in the thread, and scrolling away from the end asks for the cards in view", async () => {
+  const all = () => [task(3, { result: "| Name | Value |\n| --- | --- |\n| Alpha | 1 |\n\n```bash\necho hello\n```" })];
+  const { column, line } = mount(all);
+  const view = openPeerChat(column, line, all, people)!;
+  view.el.querySelector<HTMLButtonElement>('[data-rich-act="copy-table"]')!.click();
+  await (vi.mocked(copyButton).mock.lastCall![1] as () => Promise<void>)();
+  expect(copyRich).toHaveBeenLastCalledWith("Name\tValue\nAlpha\t1", expect.stringContaining("<td>Alpha</td>"));
+  view.el.querySelector<HTMLButtonElement>('[data-rich-act="copy-source"]')!.click();
+  expect(copyButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), "echo hello");
+  const scroll = view.el.querySelector<HTMLElement>(".peer-scroll")!;
+  const near: boolean[] = [];
+  view.el.addEventListener("conversation-near-bottom", event => near.push((event as CustomEvent<boolean>).detail));
+  Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 900 });
+  scroll.dispatchEvent(new Event("scroll"));
+  expect(near).toEqual([false]);
+  expect(view.el.querySelector<HTMLElement>("[data-peer='latest']")!.hidden).toBe(false);
 });
 
 test("Esc closes it, an answer that arrives redraws it, and leaving the conversation closes it", () => {

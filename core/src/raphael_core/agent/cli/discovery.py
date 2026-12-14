@@ -15,7 +15,7 @@ from .process import Child, subscription_env
 from .records import members_root, workspace_root
 from .terminal_login import TerminalSignIn
 from .models import ANSI, runnable_model, claude_cli_models, antigravity_models, find_model
-from ...brain.model_ref import CLI_NAMES as NAMES
+from ...brain.model_ref import CLI_NAMES as NAMES, CODEX_ONLY_EFFORTS, EFFORTS
 from ...brain.windows import reported_window
 
 logger = logging.getLogger(__name__)
@@ -95,7 +95,7 @@ SIGNIN_ASK_LATER_S = 60
 SIGNIN_ASK_UNTIL_S = 30 * 60
 
 
-BRAIN_REF = re.compile(rf"cli:({'|'.join(NAMES)})(?::([A-Za-z0-9][A-Za-z0-9._/-]{{0,199}}))?(?:\?effort=(none|minimal|low|medium|high|xhigh|max))?")
+BRAIN_REF = re.compile(rf"cli:({'|'.join(NAMES)})(?::([A-Za-z0-9][A-Za-z0-9._/-]{{0,199}}))?(?:\?effort=({'|'.join(EFFORTS + CODEX_ONLY_EFFORTS)}))?")
 
 
 def brain(name):
@@ -107,7 +107,9 @@ def brain_ref(value):
     if not isinstance(value, str):
         return None
     match = BRAIN_REF.fullmatch(value)
-    return (match[1], match[2]) if match else None
+    if match and (match[1] == "codex" or match[3] not in CODEX_ONLY_EFFORTS):
+        return match[1], match[2]
+    return None
 
 
 def brain_effort(value):
@@ -245,6 +247,7 @@ class CliBrains:
         self._sign_in_watch = {}
         self._checking = {}
         self._lost = {}
+        self._fast_off = {}
         self._lost_watch = None
         self.on_back = []
         self._previous = None
@@ -279,6 +282,7 @@ class CliBrains:
                 self._versions.pop(identifier, None)
                 self._store_seen.pop(identifier, None)
                 self._status_seen.pop(identifier, None)
+                self._fast_off.pop(identifier, None)
                 self._discovery_generation[identifier] = self._discovery_generation.get(identifier, 0) + 1
 
     def _find_command(self, name):
@@ -407,6 +411,30 @@ class CliBrains:
             if lost is not None and stamp != lost[2]:
                 self._came_back(name)
 
+    def model_row(self, reference):
+        found = brain_ref(reference)
+        if not found:
+            return None
+        models, base = self._known_models(found[0]), reference.partition("?effort=")[0]
+        if base == f"cli:{found[0]}":
+            return next((m for m in models if m.get("is_default")), None)
+        return find_model(models, base)
+
+    def fast_for(self, member_id, reference):
+        if self.settings is None or member_id not in self.settings.get("fast_members"):
+            return False
+        row = self.model_row(reference)
+        return bool(row and row.get("fast"))
+
+    def fast_reported(self, name, off):
+        if self._fast_off.get(name) == off:
+            return
+        if off is None:
+            del self._fast_off[name]
+        else:
+            self._fast_off[name] = off
+        self._changed()
+
     def disconnected(self, name):
         if self.settings is not None:
             return name in self.settings.get("disconnected_clis")
@@ -507,7 +535,7 @@ class CliBrains:
                 "logged_in": logged_in, "disconnected": disconnected, "available": available,
                 "login_command": brain(name).login_command, "models": models,
                 "signing_in": self._signing_in(name), "login_result": self._signed.get(name),
-                "sign_in_lost": self.sign_in_cause(name)}
+                "sign_in_lost": self.sign_in_cause(name), "fast_off": self._fast_off.get(name)}
         if command:
             cached = self._versions.get(name)
             if cached and self._clock() < cached[0] and cached[1] == tuple(command):

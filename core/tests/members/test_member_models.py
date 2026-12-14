@@ -1,3 +1,6 @@
+import pytest
+
+from raphael_core.protocol import RpcError
 from raphael_core.brain import db
 from raphael_core.brain.db import connect
 
@@ -52,3 +55,14 @@ def test_an_owner_who_never_chose_a_model_gets_the_default_of_that_version(tmp_p
     conn.commit()
     db.migrate(conn)
     assert conn.execute("SELECT model FROM members").fetchone()[0] == ""
+
+
+@pytest.mark.parametrize("effort", ["ultra", "persistent"])
+async def test_a_member_keeps_a_codex_only_effort_the_owner_chose_and_no_member_can_choose_one(rig, effort):
+    chosen = "cli:codex:large?effort=" + effort
+    alice = (await rig.call("members.create", {"name": "Alice", "model": chosen}))["member"]
+    assert rig.service.speaker(alice["id"]).model == chosen
+    bob = (await rig.call("members.create", {"name": "Bob", "model": "cli:codex:large"}))["member"]
+    with pytest.raises(RpcError):
+        await rig.service.admin_tool(0, "member_update", {"id": bob["id"], "effort": effort}, interactive=True)
+    assert rig.service.speaker(bob["id"]).model == "cli:codex:large"

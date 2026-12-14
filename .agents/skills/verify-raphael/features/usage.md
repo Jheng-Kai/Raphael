@@ -251,6 +251,9 @@ Copilot) hands over the `usage` of its prompt's answer (`inputTokens` new input,
 window. Nothing on screen reads the new fields yet:
 `usage.context` and `usage.by_tool` (`brain/usage.py`) are allowed by the shell (commands.rs
 `usage_is_a_named_read_of_the_main_window_only`) and counted read-only by management, for the screens that will show them.
+A request is recorded under the conversation and turn of the member whose loop made it: an exchange between members
+(`agent/service.py` `answer_for`) records the colleague's requests on a ledger of its own (`Ledger.filed_apart`), so the
+asker's requests after it stay in the asker's conversation (`members/test_answering.py`).
 Paid and used are kept apart when read (R-SPEND-07, `brain/usage.py`): a row's `billing` (or, for an older row with none,
 `billing_of(model)`: `cli:`, `@chatgpt:` and `@codex:` are subscriptions) decides it. An API row adds its cost to
 `spend.api_usd`; a subscription row adds `plan_equivalent` to `spend.plan_usd`: the `reported_cost_usd` its CLI gave when

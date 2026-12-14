@@ -3,7 +3,7 @@ import { threadOrder } from "./conversation";
 import { dayLabel } from "./format";
 import { getLocale, t } from "./i18n";
 import { messageHTML } from "./message-content";
-import { mountMessagePaths } from "./message-paths";
+import { mountRichContent } from "./message-rich";
 import type { HandoffView } from "./types";
 import { esc, ico, iconButton } from "./ui";
 
@@ -113,7 +113,7 @@ export function openPeerChat(container: HTMLElement, trigger: HTMLElement, all: 
   el.className = "peer-chat";
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-modal", "true");
-  const checkPaths = mountMessagePaths(el);
+  mountRichContent(el);
   let drawn = "";
   const paint = (): void => {
     const html = draw();
@@ -123,7 +123,6 @@ export function openPeerChat(container: HTMLElement, trigger: HTMLElement, all: 
     const atEnd = !scroll || scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 24;
     const top = scroll?.scrollTop ?? 0;
     el.innerHTML = drawn = html;
-    checkPaths([el]);
     el.setAttribute("aria-label", el.querySelector(".peer-pill")?.getAttribute("aria-label") ?? "");
     const next = el.querySelector<HTMLElement>(".peer-scroll")!;
     if (scroll) next.scrollTop = atEnd ? next.scrollHeight : top;
@@ -131,7 +130,9 @@ export function openPeerChat(container: HTMLElement, trigger: HTMLElement, all: 
   };
   const sync = (): void => {
     const scroll = el.querySelector<HTMLElement>(".peer-scroll"), latest = el.querySelector<HTMLButtonElement>("[data-peer='latest']");
-    if (scroll && latest) latest.hidden = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight <= 80;
+    if (!scroll || !latest) return;
+    latest.hidden = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight <= 80;
+    el.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: latest.hidden }));
   };
   el.addEventListener("scroll", sync, { capture: true, passive: true });
   let open = true;

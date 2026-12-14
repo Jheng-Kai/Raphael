@@ -68,7 +68,7 @@ import { memberAccent, memberColor, memberSwitch, ownerBubble } from "../owner-b
 import { openPeerChat, type PeerChatView } from "../peer-chat";
 import { exchangeView } from "../exchange-line";
 import { dayLabel, describeError } from "../format";
-import { CHATGPT_USAGE_URL } from "../cli-brains";
+import { CHATGPT_USAGE_URL, CLAUDE_USAGE_URL } from "../cli-brains";
 import { CLIS } from "../cli-list";
 import { subscriptionName } from "../usage-blocks";
 import { quotaWarningText, type QuotaWarning } from "../quota-warning";
@@ -285,6 +285,7 @@ export function createAgent(app: AppContext, places?: {
     onUpdate: () => {
       statusLight.draw();
       composerBrain?.draw();
+      drawQuotas();
       composerFolder?.draw();
       drawComposer();
       drawDock();
@@ -468,14 +469,22 @@ export function createAgent(app: AppContext, places?: {
       .formatToParts(new Date(ms)).map(part => part.type === "dayPeriod" ? `${part.value} ` : part.value).join("").trim();
     const newest = turns.find(turn => turn.id === latestAnsweredId()), mended = newest ? signinOf(newest)?.cli : undefined;
     const lost = signinLost.filter(item => item.cli !== mended);
-    patchHTML(quotaHost, full.map(q => `<span class="quota-chip" role="status">${ico("clock")}<span>${esc(t("chat.quota", { p0: subscriptionName(q.provider) }))}${q.reset_at_ms ? esc(t("chat.quotaReset", { p0: time(q.reset_at_ms) })) : ""}</span>${quotaClose(quotaKey(q))}</span>`).join("") +
+    const fastOff = composerBrain?.fastOff() ?? "", fastKey = `fast:${fastOff}`;
+    if (fastOff) for (const key of quotaClosed) if (key.startsWith("fast:") && key !== fastKey) quotaClosed.delete(key);
+    const fast = fastOff && !quotaClosed.has(fastKey) ? fastChipHTML(fastOff, fastKey) : "";
+    patchHTML(quotaHost, fast + full.map(q => `<span class="quota-chip" role="status">${ico("clock")}<span>${esc(t("chat.quota", { p0: subscriptionName(q.provider) }))}${q.reset_at_ms ? esc(t("chat.quotaReset", { p0: time(q.reset_at_ms) })) : ""}</span>${quotaClose(quotaKey(q))}</span>`).join("") +
       low.map(w => `<span class="quota-chip quota-warning" role="status">${ico("clock")}<span>${esc(quotaWarningText(w, now))}</span>${quotaClose(lowKey(w))}</span>`).join("") +
       lost.map(signinChipHTML).join(""));
-    quotaHost.hidden = full.length === 0 && low.length === 0 && lost.length === 0;
+    quotaHost.hidden = !fast && full.length === 0 && low.length === 0 && lost.length === 0;
     if (quotaHost.hidden) quotaHost.remove();
     else if (composer.firstElementChild !== quotaHost) composer.prepend(quotaHost);
     const next = Math.min(...quotas.map(q => q.reset_at_ms ?? Infinity), ...low.map(w => Math.min(w.until ?? Infinity, w.resets_at ? w.resets_at * 1000 : Infinity)));
     if (Number.isFinite(next)) quotaTimer = setTimeout(drawQuotas, Math.min(2_147_483_647, Math.max(1, next - now)));
+  }
+  function fastChipHTML(off: string, key: string): string {
+    const credits = off === "extra_usage_disabled";
+    return `<div class="quota-chip signin-chip fast-chip" role="status">${ico("alert")}<span>${esc(t(credits ? "chooser.fastNeedsCredits" : "chooser.fastUnavailable"))}</span>` +
+      `${credits ? btn(esc(t("brains.manageUsage")), "sm", ' data-act="claude-usage"') : ""}${quotaClose(key)}</div>`;
   }
   function signinChipHTML(item: { cli: CliBrainId; name: string; cause: "expired" | "signed_out" }): string {
     const phase = state.signin.get(SIGNIN_KEYS[item.cli]);
@@ -495,6 +504,7 @@ export function createAgent(app: AppContext, places?: {
   quotaHost.addEventListener("click", event => {
     const act = (event.target as Element).closest<HTMLElement>("[data-act]"), cli = act?.dataset.cli as CliBrainId | undefined;
     if (act?.dataset.act === "quota-close") { quotaClosed.add(act.dataset.quota ?? ""); drawQuotas(); composer.querySelector<HTMLElement>(".cmp-input")?.focus(); return; }
+    if (act?.dataset.act === "claude-usage") { void api.openExternalUrl(CLAUDE_USAGE_URL).catch(error => toaster.info(describeError(error))); return; }
     if (!act || !cli || !(cli in SIGNIN_KEYS)) return;
     if (act.dataset.act === "notice-signin") void signin.start(SIGNIN_KEYS[cli], cli);
     else if (act.dataset.act === "notice-signin-cancel") void signin.cancel(SIGNIN_KEYS[cli], cli);
@@ -562,7 +572,7 @@ export function createAgent(app: AppContext, places?: {
   composerFolder = mountComposerFolder(composer.querySelector<HTMLElement>(".cmp-folder")!,
     () => members.member(), { onEvent: handler => app.onEvent(handler) });
   bindComposerRow(composer);
-  composerBrain = mountComposerBrain(composer.querySelector<HTMLElement>(".cmp-model")!, () => members.member(), { onEvent: handler => app.onEvent(handler), changed: () => { drawModelLine(); greetIfSilent(); } });
+  composerBrain = mountComposerBrain(composer.querySelector<HTMLElement>(".cmp-model")!, () => members.member(), { onEvent: handler => app.onEvent(handler), changed: () => { drawModelLine(); greetIfSilent(); drawQuotas(); } });
   modelHost.addEventListener("click", event => { if ((event.target as Element).closest("[data-model-missing]")) composer.querySelector<HTMLButtonElement>(".cmp-model .mp-trigger")?.click(); });
   const voiceButton = composer.querySelector<HTMLButtonElement>(".cmp-voice")!;
   const sendButton = composer.querySelector<HTMLButtonElement>(".cmp-send")!;
@@ -1905,6 +1915,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function switchThread(): void {
+    drawQuotas();
     prediction.clear();
     predictionNotices.clear();
     predictionTurn = 0;

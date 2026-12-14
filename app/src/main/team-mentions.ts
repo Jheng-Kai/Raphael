@@ -86,8 +86,9 @@ export function teamMentions(input: HTMLTextAreaElement, list: MembersList, allo
       options.connect();
       return;
     }
-    input.value = prefix + match[0][0] + value + " " + input.value.slice(caret);
-    input.focus(); input.setSelectionRange(prefix.length + value.length + 2, prefix.length + value.length + 2);
+    const lead = prefix && !/\s$/u.test(prefix) ? prefix + " " : prefix, end = lead.length + value.length + 2;
+    input.value = lead + match[0][0] + value + " " + input.value.slice(caret);
+    input.focus(); input.setSelectionRange(end, end);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   };
   openMenu(input, choices, "", pick, undefined, [],

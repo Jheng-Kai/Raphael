@@ -314,7 +314,7 @@ export const memberFolder = (member_id: number): Promise<{ path: string }> => co
 export const openMemberFolder = (member: number): Promise<void> => openTeamFile(`member-folder:${member}`);
 
 export const settingsGet = (): Promise<{ settings: BrainSettings }> => core("settings.get");
-export const settingsSet = (key: keyof BrainSettings, value: string | number | boolean | string[] | Record<string, string | string[] | undefined> | null): Promise<{ settings: BrainSettings }> =>
+export const settingsSet = (key: keyof BrainSettings, value: string | number | boolean | string[] | number[] | Record<string, string | string[] | undefined> | null): Promise<{ settings: BrainSettings }> =>
   core("settings.set", { key, value });
 export const languagesList = (): Promise<{ groups: LanguageGroup[] }> => core("languages.list");
 export const secretsStatus = (): Promise<{ has_key: boolean }> => core("secrets.status");

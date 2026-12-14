@@ -4,7 +4,7 @@ import "./composer-brain.css";
 import * as api from "./api";
 import { t } from "./i18n";
 import {
-  chooserSources, effortOf, effortSliderHTML, modelPickerHTML, modelPickerSelection, modelRefWith, moveEffortSlider, orderedEfforts, pickerModelsFor, buttonFaceHTML,
+  chooserSources, effortOf, effortSliderHTML, modelPickerHTML, modelPickerSelection, modelRefWith, moveEffortSlider, offersEffort, orderedEfforts, pickerModelsFor, buttonFaceHTML,
   sourceMarkHTML, concreteModel, chooserPrice, usableFor, reasonText, fitFor, effortText, refsOf, sourceConnected, holdsCurrent, type ChooserSource, type ModelPickerLook,
 } from "./model-picker";
 import { knownCatalog, knownClis, rememberCatalog, rememberClis } from "./brain-lists";
@@ -29,13 +29,13 @@ export interface ComposerBrainHost {
 const addSourceHTML = (cls: string): string =>
   btn(`${ico("plus")}<span>${esc(t("providers.add"))}</span>`, cls, ' data-missing-repair="models" data-missing-resource="connect"');
 
-export function mountComposerBrain(slot: HTMLElement, member: () => Member, host: ComposerBrainHost = {}): { draw(): void; reload(): void; answerChosen(): boolean | undefined } {
+export function mountComposerBrain(slot: HTMLElement, member: () => Member, host: ComposerBrainHost = {}): { draw(): void; reload(): void; answerChosen(): boolean | undefined; fastOff(): string } {
   let catalog: ModelCatalog | null = knownCatalog(), clis: CliBrain[] = knownClis(), answerModel = "", settingsRead = false, generation = 0;
   let providers: ModelProvider[] | undefined, chatgpt: ChatGptStatus | null | undefined;
   let menu: HTMLElement | null = null, source = "", query = "", view: View = "now";
   let modelTries = 0, modelTimer: ReturnType<typeof setTimeout> | undefined;
   let paintedWho: string | null = null, paintedDepth: string | null = null, paintedBody: string | null = null;
-  let favorites: readonly string[] = [];
+  let favorites: readonly string[] = [], fastMembers: readonly number[] = [];
 
   const look = (): ModelPickerLook => {
     const who = member(), own = (who.id !== RAPHAEL_ID && who.model) || answerModel;
@@ -45,22 +45,38 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     const o = look(), models = pickerModelsFor(o);
     const model = models.find(item => item.id === concreteModel(o, models));
     const stored = effortOf(o.current, models);
-    return { model, effort: stored && model?.reasoning_efforts?.includes(stored) ? stored : model?.default_effort ?? "" };
+    return { model, effort: stored && offersEffort(model, stored) ? stored : model?.default_effort ?? "" };
   };
+
+  const fastSource = (): CliBrain | undefined => clis.find(cli => cli.id === chosen().model?.id.split(":")[1]);
+  const fastOn = (): boolean => !!chosen().model?.fast && fastMembers.includes(member().id);
+  const fastRuns = (): boolean => fastOn() && !fastSource()?.fast_off;
 
   function paintButton(): void {
     const button = slot.querySelector<HTMLButtonElement>(".mp-trigger");
     if (!button) return;
-    const { model, effort } = chosen();
     const face = buttonFaceHTML(look());
-    const levels = model?.reasoning_efforts ?? [];
-    const stamp = JSON.stringify([face.inner, face.label, effort && levels.length > 1 ? effortText(effort) : ""]);
+    const stamp = JSON.stringify([face.inner, face.label]);
     if (button.dataset.painted === stamp) return;
     button.dataset.painted = stamp;
     button.innerHTML = face.inner;
     button.setAttribute("aria-label", face.label);
     if (!look().current.split("?effort=")[0]) { const nameEl = button.querySelector(".mp-tname"); if (nameEl) nameEl.textContent = t("models.choose"); }
-    if (effort && levels.length > 1) button.querySelector(".mp-tname")?.insertAdjacentHTML("afterend", `<span class="cb-depth">${esc(effortText(effort))}</span>`);
+  }
+
+  function toggleFast(): void {
+    const id = member().id;
+    const next = fastMembers.includes(id) ? fastMembers.filter(item => item !== id) : [...fastMembers, id];
+    fastMembers = next;
+    generation++;
+    paintButton(); paintMenu(); host.changed?.();
+    void api.settingsSet("fast_members", next).catch(error => { toaster.info(describeError(error)); void reload(); });
+  }
+
+  const fastOff = (): string => (fastOn() && fastSource()?.fast_off) || "";
+
+  function fastTip(): string {
+    return fastOff() ? t("chooser.fast") : `${t("chooser.fast")}\n${t(fastSource()?.id === "claude" ? "chooser.fastBilled" : "chooser.fastPlan")}`;
   }
 
   async function write(model: string): Promise<void> {
@@ -72,7 +88,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
 
   function save(model: string, then?: () => void): void {
     generation++;
-    void write(model).then(() => { then?.(); paintButton(); paintMenu(); }).catch(error => { toaster.info(describeError(error)); void reload(); });
+    void write(model).then(() => { then?.(); paintButton(); paintMenu(); host.changed?.(); }).catch(error => { toaster.info(describeError(error)); void reload(); });
   }
 
   function starred(): CatalogModel[] {
@@ -140,8 +156,16 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   }
 
   function depthHTML(): string {
+    const { model, effort } = chosen(), on = effort === "persistent";
+    const slider = on ? effortSliderHTML([], "", false) : effortSliderHTML(model?.reasoning_efforts ?? [], effort, !!model);
+    return model?.persistent
+      ? `<div class="cb-depth-row"><span aria-hidden="true"></span>${slider}<button type="button" class="menu-action cb-persist" data-cb-act="persistent" aria-pressed="${on}" aria-label="${esc(t("chooser.persistent"))}" title="${esc(`${t("chooser.persistent")}\n${t("chooser.persistentNote")}`)}">${ico("infinity")}</button></div>`
+      : slider;
+  }
+
+  function togglePersistent(): void {
     const { model, effort } = chosen();
-    return effortSliderHTML(model?.reasoning_efforts ?? [], effort, !!model);
+    if (model) save(modelRefWith(model, effort === "persistent" ? model.default_effort ?? orderedEfforts(model.reasoning_efforts ?? [])[0] ?? "" : "persistent"));
   }
 
   function nowHTML(sources: ChooserSource[]): string {
@@ -157,7 +181,9 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
       (levels.length && effort ? `<b class="cb-effort">${esc(effortText(effort))}</b>` : model && !levels.length ? `<b class="cb-effort is-none">${esc(t("chooser.noDepth"))}</b>` : `<b class="cb-effort"></b>`) +
       `<span class="cb-pick-name"><span>${esc(o.current.split("?effort=")[0] ? name : t("chooser.title"))}</span>${ico("right")}</span>` +
       (off ? `<small class="is-off">${esc(words)}</small>` : "") +
-      `</button><span class="cb-top-end" aria-hidden="true"></span></div>`;
+      `</button>` + (model?.fast && settingsRead
+        ? `<button type="button" class="menu-action cb-fast${fastOn() && !fastRuns() ? " is-off" : ""}" data-cb-act="fast" aria-pressed="${fastOn()}" aria-label="${esc(t("chooser.fast"))}" title="${esc(fastTip())}">${ico("zap")}</button>`
+        : `<span class="cb-top-end" aria-hidden="true"></span>`) + `</div>`;
   }
 
   function waitForModels(sources: ChooserSource[]): void {
@@ -180,7 +206,10 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     body.dataset.view = view;
     body.dataset.source = source;
     body.hidden = view === "now";
-    menu.querySelector<HTMLElement>(".cb-now")!.hidden = view !== "now";
+    const now = menu.querySelector<HTMLElement>(".cb-now")!;
+    now.hidden = view !== "now";
+    now.toggleAttribute("data-fast", fastRuns());
+    now.toggleAttribute("data-persistent", chosen().effort === "persistent");
     const listing = view === "models" ? modelsHTML(sources) : view === "sources" ? sourcesHTML(sources) : "";
     if (listing !== paintedBody) body.innerHTML = paintedBody = listing;
     const who = nowHTML(sources), slider = sources.length ? depthHTML() : "";
@@ -241,6 +270,8 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     if (act === "models") { const sources = answering(); source = (currentSource(sources) ?? sources[0])?.id ?? ""; turnTo("models"); return; }
     if (act === "sources") { parentView = "now"; turnTo("sources"); return; }
     if (act === "retry") { modelTries = 0; paintMenu(); void reload(); return; }
+    if (act === "fast") { toggleFast(); return; }
+    if (act === "persistent") { togglePersistent(); return; }
     if (target.dataset.cbSource !== undefined) {
       source = target.dataset.cbSource; modelTries = 0; parentView = "sources";
       turnTo("models");
@@ -309,6 +340,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
       answerModel = settings?.agent_model ?? "";
       settingsRead = true;
       favorites = settings?.model_favorites?.answer ?? [];
+      fastMembers = settings?.fast_members ?? [];
     }
     draw();
     host.changed?.();
@@ -316,5 +348,5 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   host.onEvent?.(event => { if (CHANGES.includes(event.type)) void reload(true); });
   draw(); void reload(true);
   const answerChosen = (): boolean | undefined => settingsRead ? !!answerModel.split("?effort=")[0] : undefined;
-  return { draw, reload: () => void reload(), answerChosen };
+  return { draw, reload: () => void reload(), answerChosen, fastOff };
 }
