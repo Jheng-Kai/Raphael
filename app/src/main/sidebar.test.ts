@@ -291,6 +291,8 @@ test("the calendar shows the rail of faces, opening it there is the owner's choi
     window.dispatchEvent(new Event("raphael:toggle-sidebar"));
     expect(folded()).toBe(false);
     expect(localStorage.getItem("raphael.sidebar.collapsed")).toBe("false");
+    fold(true);
+    expect(folded()).toBe(false);
     fold(false);
     expect(folded()).toBe(false);
     fold(true);

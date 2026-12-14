@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { t } from "./i18n";
 import { closeMediaLightbox, openMediaLightbox } from "./media-lightbox";
+
+vi.mock("./api", async original => ({ ...(await original<typeof import("./api")>()), attachmentSource: async (id: string) => `full-${id}` }));
 
 const open = (): { card: HTMLElement; img: HTMLImageElement } => {
   const button = document.createElement("button");
@@ -101,9 +103,32 @@ test("the pictures sent together turn from one to the next at the viewer's left 
   expect(shown()).toBe("two.png");
 });
 
+test("a picture not drawn yet is loaded before the viewer turns to it, a message drawn again keeps its pictures, and a side thread's pictures turn", async () => {
+  const later = "b".repeat(32) + ".png";
+  document.body.innerHTML = `<div class="me"><div class="me-files">${pictureButton("one.png")}` +
+    `<button type="button" class="btn attachment-picture" data-act="attachment-image" data-attachment="${later}"><img alt=""></button>${pictureButton("three.png")}</div></div>`;
+  openMediaLightbox(document.querySelector<HTMLElement>('[data-act="attachment-image"]')!, "one.png");
+  expect(edges()).toEqual([`next:${t("agent.nextImage")}`]);
+  const drawn = document.querySelector(".me")!;
+  drawn.replaceWith(drawn.cloneNode(true));
+  press("ArrowRight");
+  await vi.waitFor(() => expect(shown()).toBe(`full-${later}`));
+  expect(edges()).toHaveLength(2);
+  press("ArrowRight");
+  expect(shown()).toBe("three.png");
+  closeMediaLightbox();
+
+  document.body.innerHTML = `<ol class="thread"><li class="tn" data-side-message="4"><div class="ra">${pictureButton("x.png")}${pictureButton("y.png")}</div></li></ol>`;
+  openMediaLightbox(document.querySelector<HTMLElement>('[data-act="attachment-image"]')!, "x.png");
+  press("ArrowRight");
+  expect(shown()).toBe("y.png");
+  closeMediaLightbox();
+});
+
 test("the viewer's edges are bare strips whose round arrow brightens under the pointer", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8");
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge { position: absolute; top: 0; bottom: 0; z-index: 1; display: flex; align-items: center; width: clamp(56px, 16%, 112px);");
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge:is(:hover, :active):not(:disabled) { background: transparent; color: var(--text); }");
+  expect(css).toContain(".media-lightbox .lb-card[data-zoomed] > .btn.lb-edge { display: none; }");
   expect(css).toContain(".media-lightbox .lb-edge-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-pill);");
 });

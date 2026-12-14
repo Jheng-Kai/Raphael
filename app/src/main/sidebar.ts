@@ -67,7 +67,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   const add = column.querySelector<HTMLElement>('[data-col="add"]')!;
   const foot = nav.querySelector<HTMLElement>(".side-foot")!;
   const compactWindow = matchMedia("(max-width: 899px)");
-  let collapsed = false, pageFold = false;
+  let collapsed = false, pageFold = false, pageAsked = false;
   try { collapsed = localStorage.getItem("raphael.sidebar.collapsed") === "true"; } catch { }
   let width: number | null = savedWidth(WIDTH_KEY, MIN_WIDTH, MAX_WIDTH);
   const edge = document.createElement("div");
@@ -147,5 +147,5 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   compactWindow.addEventListener("change", placeRail);
   window.addEventListener("resize", () => placeWidth());
   onLocaleChange(draw); onOwnerProfile(draw); placeRail(); draw();
-  return fold => { if (pageFold !== fold) { pageFold = fold; placeRail(); } };
+  return fold => { if (pageAsked !== fold) { pageAsked = pageFold = fold; placeRail(); } };
 }
