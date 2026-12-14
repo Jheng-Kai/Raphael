@@ -4061,10 +4061,8 @@ its level slider wears Raphael's colour, faint at its start and fullest at the t
 and a soft oval glint drifts along it (`.mc-track::after`, a `closest-side` radial gradient that fades to nothing at its
 edges, `cb-fast-flow`, 1.6 s). The light is sized from the filled width less
 half the thumb's room, so it ends at the thumb's centre, where the filled part is full height, and never passes the chosen
-level, even at the lowest stop; it lies under the thumb, and reduced motion hides it. Fast mode does not change the
-live line of a running turn: that line flows for every member (R-UI-200, `.live-action.shimmer`, the slower pace in
-`agent.css`), in a conversation, a room and the status under an open page (`page-view.ts`), and `patchThread` swaps its
-words in place so the light keeps going.
+level, even at the lowest stop; it lies under the thumb, and reduced motion hides it. The live line of a running turn is
+not changed by fast mode.
 
 To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with Raphael's colour, the model button
 still shows only the model's name and the level slider's filled part turns blue with a drifting glint. Send a message: with Codex on a ChatGPT plan the turn uses the

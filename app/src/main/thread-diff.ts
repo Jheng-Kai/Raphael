@@ -1,5 +1,3 @@
-import { mountShimmers } from "./shimmer";
-
 export interface ThreadLine { key: string; html: string; turnId?: number }
 
 const MOVING_FACE = '<span class="slime-surface" data-slime-drawing=';
@@ -37,7 +35,7 @@ function handoffSkeleton(html: string): string {
 }
 
 const LIVE_TOOLTIP = /(class="live-presence"[^>]*?) data-tooltip="[^"]*"/g;
-const LIVE_LABEL = /(<span class="live-action[^"]*">)[^<]*/g;
+const LIVE_LABEL = /(<span class="live-action">)[^<]*/g;
 
 let lastSkeleton = ["", ""];
 function liveSkeleton(html: string): string {
@@ -101,15 +99,12 @@ export function patchThread(thread: HTMLElement, wanted: readonly ThreadLine[], 
     if (!node || drawn.get(node) !== identity) {
       changed = true;
       const previous = node && drawn.get(node);
-      if (node && previous && identity.includes('class="live-action') && liveSkeleton(previous) === liveSkeleton(identity)) {
+      if (node && previous && identity.includes('class="live-action"') && liveSkeleton(previous) === liveSkeleton(identity)) {
         const words = liveWords(identity);
         node.querySelectorAll<HTMLElement>(".live-action").forEach((label, index) => {
           const text = words[index] ?? "";
           const presence = label.closest<HTMLElement>(".live-presence")!;
-          if (label.textContent !== text) {
-            (label.firstChild instanceof Text ? label.firstChild : label).textContent = text;
-            mountShimmers(label);
-          }
+          if (label.textContent !== text) label.textContent = text;
           if (presence.dataset.tooltip !== text) presence.dataset.tooltip = text;
         });
         drawn.set(node, identity);
