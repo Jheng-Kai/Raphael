@@ -338,6 +338,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .mail-offer .mail-ask { white-space: normal; overflow: visible; text-wrap: pretty; }
 .mail-done > .mono { align-self: center; }
 
+.mb-scrim.media-lightbox.again { animation: none; }
 .media-lightbox .lb-card { position: relative; max-width: 100%; max-height: 100%; overflow: hidden; border-radius: var(--r-lg); background: var(--surface-2); box-shadow: var(--pop); }
 .media-lightbox .lb-img { display: block; transform-origin: 0 0; min-width: 160px; min-height: 120px; max-width: min(1400px, calc(100vw - 2 * var(--sp-4))); max-height: calc(100vh - var(--window-controls-height) - 3 * var(--sp-4)); object-fit: contain; }
 .media-lightbox .lb-card[data-zoomed] .lb-img { cursor: grab; }

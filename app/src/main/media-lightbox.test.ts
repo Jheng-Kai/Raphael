@@ -184,12 +184,34 @@ test("a picture the cache cannot name is read whole, only the last turn asked fo
   vi.mocked(api.attachmentSource).mockImplementation(async id => `full-${id}`);
   closeMediaLightbox();
 
-  const chip = (src: string): string => `<span class="cmp-chip"><button type="button" class="btn cmp-pic"><img class="cmp-thumb" src="${src}" alt=""></button></span>`;
-  document.body.innerHTML = `<form class="composer"><div class="cmp-file">${chip("data:a")}${chip("data:b")}${chip("data:c")}</div></form>`;
-  openMediaLightbox(document.querySelectorAll<HTMLElement>(".cmp-pic")[1]!, "data:b");
-  document.querySelector(".cmp-chip")!.remove();
+  document.body.innerHTML = `<div class="me">${pictureButton("x.png")}${pictureButton("y.png")}${pictureButton("z.png")}</div>`;
+  openMediaLightbox(document.querySelectorAll<HTMLElement>('[data-act="attachment-image"]')[1]!, "y.png");
+  document.querySelector('[data-act="attachment-image"]')!.remove();
   press("ArrowRight");
-  expect(shown()).toBe("data:c");
+  expect(shown()).toBe("z.png");
+  closeMediaLightbox();
+
+  const chip = (src: string): string => `<span class="cmp-chip"><button type="button" class="btn cmp-pic" data-act="attachment-image"><img class="cmp-thumb" src="${src}" alt=""></button></span>`;
+  document.body.innerHTML = `<form class="composer"><div class="cmp-file">${chip("data:a")}${chip("data:b")}</div></form>`;
+  openMediaLightbox(document.querySelector<HTMLElement>(".cmp-pic")!, "data:a");
+  expect(edges()).toEqual([]);
+});
+
+test("turning keeps the viewer still, and Tab stays inside it so the arrows keep turning", () => {
+  document.body.innerHTML = `<div class="me">${pictureButton("a.png")}${pictureButton("b.png")}</div>`;
+  openMediaLightbox(document.querySelector<HTMLElement>('[data-act="attachment-image"]')!, "a.png");
+  expect(document.querySelector(".media-lightbox.again")).toBeNull();
+  const tab = (shiftKey = false): void => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true })); };
+  const close = document.querySelector<HTMLElement>('.media-lightbox [data-lb="close"]')!;
+  expect(document.activeElement).toBe(close);
+  tab();
+  expect(document.activeElement).toBe(document.querySelector(".media-lightbox .lb-next"));
+  tab(true);
+  expect(document.activeElement).toBe(close);
+  press("ArrowRight");
+  expect(shown()).toBe("b.png");
+  expect(document.querySelector(".media-lightbox.again")).not.toBeNull();
+  expect(readFileSync(join(__dirname, "agent.css"), "utf8")).toContain(".mb-scrim.media-lightbox.again { animation: none; }");
 });
 
 test("the wheel zooms over the edges too, and a zoom while an edge holds the focus moves it to close", () => {

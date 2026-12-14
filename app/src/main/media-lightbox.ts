@@ -19,7 +19,7 @@ const knownSrc = (button: HTMLElement): string => {
 const readStored = (id: string): Promise<{ mime: string; data: string }> => core("attachments.get", { id });
 
 function samePictures(button: HTMLElement): HTMLElement[] {
-  const message = button.closest<HTMLElement>('.me, .cmp-file, li[data-room-message], li[data-side-message]');
+  const message = button.closest<HTMLElement>('.me, li[data-room-message], li[data-side-message]');
   const line = message ? null : button.closest<HTMLElement>("li[data-id]");
   const lines = message ? [message] : line?.parentElement ? [...line.parentElement.children].filter(item => item instanceof HTMLElement && item.dataset.id === line.dataset.id) : [];
   return lines.flatMap(item => [...item.querySelectorAll<HTMLElement>(PICTURES)]).filter(picture => message || !picture.closest(".me"));
@@ -31,10 +31,10 @@ const edgeButton = (side: "prev" | "next"): string =>
 let closing: (() => void) | null = null;
 export const closeMediaLightbox = (): void => { closing?.(); };
 
-export function openLightbox(origin: HTMLElement, label: string, body: string, options: { cls?: string; onClose?: () => void; reopen?: () => void } = {}): HTMLElement {
+export function openLightbox(origin: HTMLElement, label: string, body: string, options: { cls?: string; onClose?: () => void; reopen?: () => void; again?: boolean } = {}): HTMLElement {
   closing?.();
   const scrim = document.createElement("div");
-  scrim.className = "mb-scrim media-lightbox";
+  scrim.className = `mb-scrim media-lightbox${options.again ? " again" : ""}`;
   scrim.setAttribute("role", "dialog");
   scrim.setAttribute("aria-modal", "true");
   scrim.setAttribute("aria-label", label || t("agent.viewImage"));
@@ -55,6 +55,12 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
       ev.preventDefault();
       ev.stopImmediatePropagation();
       close();
+    } else if (ev.key === "Tab") {
+      const stops = [...card.querySelectorAll<HTMLElement>("button:not(:disabled)")].filter(stop => getComputedStyle(stop).display !== "none");
+      const active = document.activeElement, first = stops[0], last = stops[stops.length - 1];
+      if (!first || !last) return;
+      if (ev.shiftKey && (active === first || !card.contains(active))) { ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && (active === last || !card.contains(active))) { ev.preventDefault(); first.focus(); }
     }
   };
   scrim.addEventListener("click", (ev) => {
@@ -70,18 +76,18 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
   return card;
 }
 
-export function openMediaLightbox(button: HTMLElement, src: string, pictures = samePictures(button), at = pictures.indexOf(button)): void {
+export function openMediaLightbox(button: HTMLElement, src: string, pictures = samePictures(button), at = pictures.indexOf(button), again = false): void {
   const title = button.dataset.title ?? "";
   const id = pictureId(button);
   const copy = id ? iconButton("copy", t("chat.copyImage"), ' data-lb="copy"', "lb-copy") : "";
   const edges = (at > 0 ? edgeButton("prev") : "") + (at >= 0 && at < pictures.length - 1 ? edgeButton("next") : "");
-  const card = openLightbox(button, title, `${edges}<img class="lb-img" src="${esc(src)}" alt="${esc(title)}">${copy}`, { reopen: () => openMediaLightbox(button, src, pictures, at) });
+  const card = openLightbox(button, title, `${edges}<img class="lb-img" src="${esc(src)}" alt="${esc(title)}">${copy}`, { reopen: () => openMediaLightbox(button, src, pictures, at), again });
   zoomPicture(card, card.querySelector<HTMLImageElement>(".lb-img")!);
   let turn = 0;
   const step = (side: string): void => {
     const index = at + (side === "prev" ? -1 : 1), next = pictures[index], mine = ++turn;
     if (!next || !card.querySelector(`[data-lb="${side}"]`)) return;
-    const show = (shown: string): void => { if (mine === turn && card.isConnected) openMediaLightbox(next, shown, pictures, index); };
+    const show = (shown: string): void => { if (mine === turn && card.isConnected) openMediaLightbox(next, shown, pictures, index, true); };
     const known = knownSrc(next), id = pictureId(next);
     if (known || !STORED_ID.test(id)) show(known);
     else void mediaUrl(id, readStored).then(show, () => show(pictureSrc(next)));
