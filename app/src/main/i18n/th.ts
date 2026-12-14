@@ -1420,6 +1420,8 @@ export const th = {
   "agent.expandPdf": "ขยาย",
   "agent.collapsePdf": "ย่อ",
   "agent.viewImage": "ดูขนาดใหญ่",
+  "agent.previousImage": "รูปก่อนหน้า",
+  "agent.nextImage": "รูปถัดไป",
   "agent.stopping": "กำลังหยุด…",
   "agent.rerun": "เรียกใช้อีกครั้ง",
   "chat.send": "ส่ง",

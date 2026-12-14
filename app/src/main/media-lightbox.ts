@@ -1,10 +1,24 @@
 import { isTopLayer, registerDismissal } from "./dismissals";
 import { t } from "./i18n";
-import { copyButton, esc, headerCloseButton, iconButton } from "./ui";
+import { copyButton, esc, headerCloseButton, ico, iconButton } from "./ui";
 import { copyStoredPicture } from "./picture-message";
 import { ARROW_PX, ZOOM_IN_MOST, ZOOM_STEP, wheelFactor } from "./diagram-zoom";
 
 const DOUBLE_PRESS_ZOOM = 2.5;
+const PICTURES = '[data-act="attachment-image"], [data-act="lightbox"], .cmp-pic';
+
+const pictureSrc = (button: HTMLElement): string => button.querySelector("img")?.getAttribute("src") ?? "";
+
+function samePictures(button: HTMLElement): HTMLElement[] {
+  const message = button.closest<HTMLElement>('.me, .cmp-file, li[data-room-message]');
+  const line = message ? null : button.closest<HTMLElement>("li[data-id]");
+  const lines = message ? [message] : line?.parentElement ? [...line.parentElement.children].filter(item => item instanceof HTMLElement && item.dataset.id === line.dataset.id) : [];
+  const pictures = lines.flatMap(item => [...item.querySelectorAll<HTMLElement>(PICTURES)]).filter(picture => message || !picture.closest(".me"));
+  return pictures.filter(picture => picture === button || pictureSrc(picture));
+}
+
+const edgeButton = (side: "prev" | "next"): string =>
+  `<button type="button" class="btn lb-edge lb-${side}" data-lb="${side}" aria-label="${esc(t(side === "prev" ? "agent.previousImage" : "agent.nextImage"))}"><span class="lb-edge-mark">${ico(side === "prev" ? "left" : "right")}</span></button>`;
 
 let closing: (() => void) | null = null;
 export const closeMediaLightbox = (): void => { closing?.(); };
@@ -52,8 +66,24 @@ export function openMediaLightbox(button: HTMLElement, src: string): void {
   const title = button.dataset.title ?? "";
   const id = button.dataset.attachment ?? button.querySelector<HTMLElement>("[data-attachment]")?.dataset.attachment ?? "";
   const copy = id ? iconButton("copy", t("chat.copyImage"), ' data-lb="copy"', "lb-copy") : "";
-  const card = openLightbox(button, title, `<img class="lb-img" src="${esc(src)}" alt="${esc(title)}">${copy}`, { reopen: () => openMediaLightbox(button, src) });
+  const pictures = samePictures(button), at = pictures.indexOf(button);
+  const edges = (at > 0 ? edgeButton("prev") : "") + (at >= 0 && at < pictures.length - 1 ? edgeButton("next") : "");
+  const card = openLightbox(button, title, `${edges}<img class="lb-img" src="${esc(src)}" alt="${esc(title)}">${copy}`, { reopen: () => openMediaLightbox(button, src) });
   zoomPicture(card, card.querySelector<HTMLImageElement>(".lb-img")!);
+  const step = (side: string): void => {
+    const next = pictures[at + (side === "prev" ? -1 : 1)];
+    if (next && card.querySelector(`[data-lb="${side}"]`)) openMediaLightbox(next, pictureSrc(next));
+  };
+  card.addEventListener("click", event => {
+    const side = (event.target as Element).closest<HTMLElement>('[data-lb="prev"], [data-lb="next"]')?.dataset.lb;
+    if (side) step(side);
+  });
+  card.addEventListener("keydown", event => {
+    if (event.ctrlKey || event.metaKey || event.altKey || card.hasAttribute("data-zoomed")) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    step(event.key === "ArrowLeft" ? "prev" : "next");
+  });
   card.querySelector<HTMLElement>('[data-lb="copy"]')?.addEventListener("click", event => {
     const name = button.querySelector("img")?.getAttribute("alt") || title || undefined;
     void copyButton(event.currentTarget as HTMLElement, () => copyStoredPicture(id, name));

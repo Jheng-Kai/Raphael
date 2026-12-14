@@ -1128,6 +1128,8 @@ export const ja = {
   "agent.expandPdf": "展開",
   "agent.collapsePdf": "折りたたむ",
   "agent.viewImage": "拡大表示",
+  "agent.previousImage": "前の画像",
+  "agent.nextImage": "次の画像",
   "agent.stop": "停止",
   "agent.stopping": "停止しています…",
   "agent.rerun": "もう一度実行",

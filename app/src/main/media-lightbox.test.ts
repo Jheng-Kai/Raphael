@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
+import { t } from "./i18n";
 import { closeMediaLightbox, openMediaLightbox } from "./media-lightbox";
 
 const open = (): { card: HTMLElement; img: HTMLImageElement } => {
@@ -57,4 +60,50 @@ test("a picture opened large zooms about the pointer with the wheel, a double pr
   expect(view(img)[2]).toBe(4);
   card.dispatchEvent(new KeyboardEvent("keydown", { key: "-", bubbles: true, cancelable: true }));
   expect(view(img)[2]).toBeCloseTo(3.2, 6);
+});
+
+const pictureButton = (src: string): string => `<button type="button" class="btn attachment-picture" data-act="attachment-image"><img src="${src}" alt=""></button>`;
+const shown = (): string => document.querySelector<HTMLImageElement>(".media-lightbox .lb-img")?.getAttribute("src") ?? "";
+const edges = (): string[] => [...document.querySelectorAll<HTMLElement>(".media-lightbox .lb-edge")].map(edge => `${edge.dataset.lb}:${edge.getAttribute("aria-label")}`);
+const press = (key: string): void => { document.querySelector(".media-lightbox .lb-card")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); };
+
+test("the pictures sent together turn from one to the next at the viewer's left and right edges or with the arrow keys, and none other is reached", () => {
+  document.body.innerHTML = `<ol class="thread">` +
+    `<li class="tn" data-id="7"><div class="me">${pictureButton("own.png")}</div><div class="ra">${pictureButton("a.png")}</div></li>` +
+    `<li class="tn" data-id="7"><div class="ra">${pictureButton("b.png")}${pictureButton("c.png")}</div></li>` +
+    `<li class="tn" data-id="8"><div class="ra">${pictureButton("other.png")}</div></li></ol>`;
+  const [, a, b] = [...document.querySelectorAll<HTMLElement>('[data-act="attachment-image"]')];
+  openMediaLightbox(b!, "b.png");
+  expect(edges()).toEqual([`prev:${t("agent.previousImage")}`, `next:${t("agent.nextImage")}`]);
+  document.querySelector<HTMLElement>('.lb-edge[data-lb="next"]')!.click();
+  expect(shown()).toBe("c.png");
+  expect(edges()).toEqual([`prev:${t("agent.previousImage")}`]);
+  press("ArrowRight");
+  expect(shown()).toBe("c.png");
+  press("ArrowLeft"); press("ArrowLeft");
+  expect(shown()).toBe("a.png");
+  expect(edges()).toEqual([`next:${t("agent.nextImage")}`]);
+  expect(document.querySelectorAll(".media-lightbox")).toHaveLength(1);
+  closeMediaLightbox();
+
+  openMediaLightbox(a!.closest("li")!.querySelector<HTMLElement>(".me [data-act]")!, "own.png");
+  expect(edges()).toEqual([]);
+  closeMediaLightbox();
+
+  document.body.innerHTML = `<div class="me"><div class="me-files">${pictureButton("one.png")}${pictureButton("two.png")}</div></div>`;
+  openMediaLightbox(document.querySelector<HTMLElement>('[data-act="attachment-image"]')!, "one.png");
+  const card = document.querySelector<HTMLElement>(".media-lightbox .lb-card")!;
+  card.toggleAttribute("data-zoomed", true);
+  press("ArrowRight");
+  expect(shown()).toBe("one.png");
+  card.toggleAttribute("data-zoomed", false);
+  press("ArrowRight");
+  expect(shown()).toBe("two.png");
+});
+
+test("the viewer's edges are bare strips whose round arrow brightens under the pointer", () => {
+  const css = readFileSync(join(__dirname, "agent.css"), "utf8");
+  expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge { position: absolute; top: 0; bottom: 0; z-index: 1; display: flex; align-items: center; width: clamp(56px, 16%, 112px);");
+  expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge:is(:hover, :active):not(:disabled) { background: transparent; color: var(--text); }");
+  expect(css).toContain(".media-lightbox .lb-edge-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-pill);");
 });

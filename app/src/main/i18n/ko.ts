@@ -1420,6 +1420,8 @@ export const ko = {
   "agent.expandPdf": "펼치기",
   "agent.collapsePdf": "접기",
   "agent.viewImage": "크게 보기",
+  "agent.previousImage": "이전 이미지",
+  "agent.nextImage": "다음 이미지",
   "agent.stopping": "중지 중…",
   "agent.rerun": "다시 실행",
   "chat.send": "보내기",

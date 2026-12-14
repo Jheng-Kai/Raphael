@@ -1420,6 +1420,8 @@ export const zhCN = {
   "agent.expandPdf": "展开",
   "agent.collapsePdf": "收合",
   "agent.viewImage": "查看大图",
+  "agent.previousImage": "上一张",
+  "agent.nextImage": "下一张",
   "agent.stopping": "正在停止…",
   "agent.rerun": "重新运行",
   "chat.send": "送出",

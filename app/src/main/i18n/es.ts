@@ -1420,6 +1420,8 @@ export const es = {
   "agent.expandPdf": "Ampliar",
   "agent.collapsePdf": "Contraer",
   "agent.viewImage": "Ver ampliado",
+  "agent.previousImage": "Imagen anterior",
+  "agent.nextImage": "Imagen siguiente",
   "agent.stopping": "Deteniendo…",
   "agent.rerun": "Ejecutar de nuevo",
   "chat.send": "Enviar",
