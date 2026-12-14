@@ -867,7 +867,7 @@ export const vi = {
   "chooser.fast": "Chế độ nhanh",
   "chooser.fastBilled": "Tính phí riêng theo mức dùng, ngoài hạn mức của gói",
   "chooser.fastPlan": "Dùng hết hạn mức của gói nhanh hơn",
-  "chooser.fastNeedsCredits": "Hãy bật usage credits trong tài khoản Claude trước; hiện đang chạy ở tốc độ thường",
+  "chooser.fastNeedsCredits": "Chế độ nhanh cần bật usage credits trong tài khoản Claude; hiện đang chạy ở tốc độ thường",
   "chooser.fastUnavailable": "Tài khoản này hiện chưa dùng được chế độ nhanh; đang chạy ở tốc độ thường",
   "chooser.subscriptionNote": "Dùng hạn mức đăng ký; không tính phí API riêng",
   "chooser.apiNote": "Tính theo mức dùng · đầu vào / ra mỗi triệu từ (xấp xỉ)",

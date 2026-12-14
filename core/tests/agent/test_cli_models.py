@@ -83,18 +83,19 @@ print(json.dumps({"type": "control_response", "response": {"subtype": "success",
 
 
 @pytest.mark.parametrize("told, known", [
-    ({"fast_mode_state": "off", "fast_mode_disabled_reason": "extra_usage_disabled"}, ["off"]),
-    ({"fast_mode_state": "on"}, []),
+    ({"fast_mode_state": "off", "fast_mode_disabled_reason": "extra_usage_disabled"}, [False]),
+    ({"fast_mode_state": "on"}, [True]),
     ({"fast_mode_state": "off", "fast_mode_disabled_reason": "cooldown"}, []),
+    ({}, []),
 ])
-async def test_the_model_list_is_asked_with_fast_mode_set_so_usage_credits_that_are_off_are_known_before_a_turn(tmp_path, told, known):
+async def test_the_model_list_is_asked_with_fast_mode_set_so_usage_credits_that_are_off_or_on_again_are_known_before_a_turn(tmp_path, told, known):
     command = _fake_claude(tmp_path, '''import json, sys
 assert json.loads(sys.argv[sys.argv.index("--settings") + 1]) == {"fastMode": True}
 sys.stdin.readline()
 print(json.dumps({"type": "control_response", "response": {"subtype": "success", "response": {"models": json.loads(%r), **json.loads(%r)}}}), flush=True)
 ''' % (json.dumps(CLAUDE_INITIALIZE), json.dumps(told)))
     seen = []
-    models = await claude_cli_models(command, {**__import__("os").environ}, tmp_path, credits_off=lambda: seen.append("off"))
+    models = await claude_cli_models(command, {**__import__("os").environ}, tmp_path, credits=seen.append)
     assert seen == known and models[0]["id"] == "cli:claude:claude-opus-5-5"
 
 

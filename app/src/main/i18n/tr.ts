@@ -867,7 +867,7 @@ export const tr = {
   "chooser.fast": "Hızlı mod",
   "chooser.fastBilled": "Kullanıma göre ayrıca faturalanır, plan limitlerinizin dışındadır",
   "chooser.fastPlan": "Plan kotanızı daha hızlı tüketir",
-  "chooser.fastNeedsCredits": "Önce Claude hesabınızda usage credits özelliğini açın; şimdilik normal hızda çalışıyor",
+  "chooser.fastNeedsCredits": "Hızlı mod için Claude hesabınızda usage credits açık olmalı; şimdilik normal hızda çalışıyor",
   "chooser.fastUnavailable": "Hızlı mod bu hesapta şu anda kullanılamıyor; normal hızda çalışıyor",
   "chooser.subscriptionNote": "Abonelik kotanızı kullanır; ayrı API ücreti yok",
   "chooser.apiNote": "Kullanıma göre · milyon kelime başına (yaklaşık) girdi / çıktı",

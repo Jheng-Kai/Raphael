@@ -568,7 +568,7 @@ export const zhTW = {
   "chooser.fast": "快速模式",
   "chooser.fastBilled": "照用量另外計費，不算在訂閱額度內",
   "chooser.fastPlan": "會更快用完方案的額度",
-  "chooser.fastNeedsCredits": "要先在 Claude 帳號開啟 usage credits，現在照一般速度",
+  "chooser.fastNeedsCredits": "快速模式要先在 Claude 帳號開啟 usage credits，現在照一般速度",
   "chooser.fastUnavailable": "這個帳號現在不能用快速模式，照一般速度",
   "chooser.subscriptionNote": "使用你的訂閱額度，不另計費",
   "chooser.apiNote": "按量計費 · 輸入／輸出 約每百萬字",

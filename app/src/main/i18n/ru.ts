@@ -867,7 +867,7 @@ export const ru = {
   "chooser.fast": "Быстрый режим",
   "chooser.fastBilled": "Оплачивается отдельно по расходу, вне лимитов вашего плана",
   "chooser.fastPlan": "Быстрее расходует квоту вашего плана",
-  "chooser.fastNeedsCredits": "Сначала включите usage credits в аккаунте Claude; пока работает на обычной скорости",
+  "chooser.fastNeedsCredits": "Для быстрого режима нужны usage credits в аккаунте Claude; пока работает на обычной скорости",
   "chooser.fastUnavailable": "Быстрый режим сейчас недоступен для этого аккаунта; работает на обычной скорости",
   "chooser.subscriptionNote": "Использует квоту подписки; без отдельной платы за API",
   "chooser.apiNote": "По использованию · ввод / вывод за миллион слов (примерно)",

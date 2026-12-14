@@ -867,7 +867,7 @@ export const de = {
   "chooser.fast": "Schnellmodus",
   "chooser.fastBilled": "Wird nach Verbrauch extra berechnet, außerhalb der Limits deines Abos",
   "chooser.fastPlan": "Verbraucht das Kontingent deines Plans schneller",
-  "chooser.fastNeedsCredits": "Aktiviere zuerst usage credits in deinem Claude-Konto; läuft vorerst in normaler Geschwindigkeit",
+  "chooser.fastNeedsCredits": "Der Schnellmodus braucht usage credits in deinem Claude-Konto; läuft vorerst in normaler Geschwindigkeit",
   "chooser.fastUnavailable": "Der Schnellmodus ist für dieses Konto gerade nicht verfügbar; läuft in normaler Geschwindigkeit",
   "chooser.subscriptionNote": "Verwendet Ihr Abonnementkontingent; keine separate API-Gebühr",
   "chooser.apiNote": "Nutzungsabrechnung · Eingabe / Ausgabe pro Million Wörter (ca.)",

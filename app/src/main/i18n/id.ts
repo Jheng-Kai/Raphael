@@ -867,7 +867,7 @@ export const id = {
   "chooser.fast": "Mode cepat",
   "chooser.fastBilled": "Ditagih terpisah sesuai pemakaian, di luar batas paket Anda",
   "chooser.fastPlan": "Menghabiskan kuota paket Anda lebih cepat",
-  "chooser.fastNeedsCredits": "Aktifkan dulu usage credits di akun Claude Anda; untuk saat ini berjalan dengan kecepatan biasa",
+  "chooser.fastNeedsCredits": "Mode cepat memerlukan usage credits di akun Claude Anda; untuk saat ini berjalan dengan kecepatan biasa",
   "chooser.fastUnavailable": "Mode cepat belum tersedia di akun ini; berjalan dengan kecepatan biasa",
   "chooser.subscriptionNote": "Memakai kuota langganan; tanpa biaya API terpisah",
   "chooser.apiNote": "Tagihan penggunaan · input / output per juta kata (perkiraan)",

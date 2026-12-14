@@ -867,7 +867,7 @@ export const fr = {
   "chooser.fast": "Mode rapide",
   "chooser.fastBilled": "Facturé à part selon l’usage, hors des limites de votre forfait",
   "chooser.fastPlan": "Consomme plus vite le quota de votre forfait",
-  "chooser.fastNeedsCredits": "Activez d’abord usage credits dans votre compte Claude ; vitesse normale pour l’instant",
+  "chooser.fastNeedsCredits": "Le mode rapide nécessite usage credits dans votre compte Claude ; vitesse normale pour l’instant",
   "chooser.fastUnavailable": "Le mode rapide n’est pas disponible sur ce compte pour le moment ; vitesse normale",
   "chooser.subscriptionNote": "Utilise le quota d’abonnement ; aucun coût API distinct",
   "chooser.apiNote": "Facturation à l’usage · entrée / sortie par million de mots (environ)",

@@ -570,7 +570,7 @@ export const ja = {
   "chooser.fast": "高速モード",
   "chooser.fastBilled": "使用量に応じて別途課金され、プランの利用枠には含まれません",
   "chooser.fastPlan": "プランの利用枠を早く消費します",
-  "chooser.fastNeedsCredits": "先に Claude アカウントで usage credits を有効にしてください。今は標準速度で動きます",
+  "chooser.fastNeedsCredits": "高速モードには Claude アカウントの usage credits が必要です。今は標準速度で動きます",
   "chooser.fastUnavailable": "このアカウントでは今、高速モードを使えません。標準速度で動きます",
   "chooser.subscriptionNote": "サブスクリプションの利用枠を使用",
   "chooser.apiNote": "従量課金 · 約100万文字あたりの入力／出力",

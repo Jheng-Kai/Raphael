@@ -867,7 +867,7 @@ export const th = {
   "chooser.fast": "โหมดเร็ว",
   "chooser.fastBilled": "คิดค่าบริการแยกตามการใช้งาน ไม่รวมในโควตาของแพ็กเกจ",
   "chooser.fastPlan": "ใช้โควตาของแพ็กเกจหมดเร็วขึ้น",
-  "chooser.fastNeedsCredits": "ต้องเปิด usage credits ในบัญชี Claude ก่อน ตอนนี้ทำงานด้วยความเร็วปกติ",
+  "chooser.fastNeedsCredits": "โหมดเร็วต้องเปิด usage credits ในบัญชี Claude ก่อน ตอนนี้ทำงานด้วยความเร็วปกติ",
   "chooser.fastUnavailable": "บัญชีนี้ยังใช้โหมดเร็วไม่ได้ในตอนนี้ ทำงานด้วยความเร็วปกติ",
   "chooser.subscriptionNote": "ใช้โควตาสมาชิก ไม่มีค่า API แยก",
   "chooser.apiNote": "คิดตามการใช้งาน · อินพุต / เอาต์พุต ต่อล้านคำ (โดยประมาณ)",

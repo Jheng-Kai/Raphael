@@ -32,7 +32,6 @@ const api = vi.hoisted(() => ({
     return { settings: { agent_model: state.agent_model, quick_model: state.quick_model, quick_effort: state.quick_effort, fast_members: state.fast_members } };
   }),
   membersUpdate: vi.fn(async () => ({})),
-  openExternalUrl: vi.fn(async () => undefined),
 }));
 vi.mock("./api", () => api);
 import { createCliBrains } from "./cli-brains";
@@ -622,24 +621,31 @@ test("a Claude Code model in fast mode says it is billed apart from the plan, an
   expect(q(".cb-now")!.textContent).not.toContain(t("chooser.fastBilled"));
 });
 
-test.each([
-  ["extra_usage_disabled", "chooser.fastNeedsCredits"],
-  ["unavailable", "chooser.fastUnavailable"],
-] as const)("when the CLI reports that fast mode is off (%s), the switch stays on but dim, the card says why in a line of its own, with a link to Claude's usage settings when usage credits are off, and nothing is shown as running fast", async (reason, words) => {
+test.each(["extra_usage_disabled", "unavailable"])("when the CLI reports that fast mode is off (%s), the switch stays on but dim with only its name, the card carries no notice of it, the conversation page is told why, and switching it off tells the page at once", async reason => {
   state.clis = [CLAUDE({ fast_off: reason })];
   state.agent_model = "cli:claude:claude-opus-5-5?effort=high";
   state.fast_members = [0];
-  const { slot } = await opened();
+  const changed = vi.fn();
+  const { slot, brain } = await opened(undefined, { changed });
   const fast = q<HTMLElement>(".cb-fast")!;
   expect([fast.getAttribute("aria-pressed"), fast.matches(".is-off"), fast.title]).toEqual(["true", true, "快速模式"]);
-  expect(q(".cb-fast-note span")!.textContent).toBe(t(words));
-  expect(q(".cb-pick")!.contains(q(".cb-fast-note"))).toBe(false);
-  const link = q<HTMLButtonElement>(".cb-fast-note .cb-credits");
-  expect(link?.textContent ?? null).toBe(reason === "extra_usage_disabled" ? t("brains.manageUsage") : null);
-  link?.click();
-  expect(api.openExternalUrl.mock.calls).toEqual(reason === "extra_usage_disabled" ? [["https://claude.ai/settings/usage"]] : []);
-  expect(slot.querySelector(".cb-zap")).toBeNull();
-  expect(q(".cb-now")!.hasAttribute("data-fast")).toBe(false);
+  expect(q(".cb-now")!.textContent).not.toMatch(/usage credits|快速模式/);
+  expect([slot.querySelector(".cb-zap"), q(".cb-now")!.hasAttribute("data-fast"), brain.fastOff()]).toEqual([null, false, reason]);
+  changed.mockClear();
+  fast.click();
+  expect([brain.fastOff(), changed.mock.calls.length]).toEqual(["", 1]);
+});
+
+test("choosing another model tells the conversation page, so a notice about the old model's fast mode goes at once", async () => {
+  state.clis = [CLAUDE({ fast_off: "extra_usage_disabled", models: [FAST_CLAUDE, { id: "cli:claude:claude-sonnet-5-5", name: "Claude Sonnet 5.5", reasoning_efforts: ["low"], default_effort: "low" }] })];
+  state.agent_model = "cli:claude:claude-opus-5-5?effort=high";
+  state.fast_members = [0];
+  const changed = vi.fn();
+  const { brain } = await opened(undefined, { changed });
+  expect(brain.fastOff()).toBe("extra_usage_disabled");
+  changed.mockClear();
+  toModels("cli:claude"); choose("cli:claude:claude-sonnet-5-5"); await flush();
+  expect([brain.fastOff(), changed.mock.calls.length > 0]).toEqual(["", true]);
 });
 
 test("a member whose model cannot run fast shows nothing of fast mode, even when it was switched on for another model", async () => {

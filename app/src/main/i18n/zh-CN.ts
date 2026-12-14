@@ -867,7 +867,7 @@ export const zhCN = {
   "chooser.fast": "快速模式",
   "chooser.fastBilled": "按用量另外计费，不算在订阅额度内",
   "chooser.fastPlan": "会更快用完方案的额度",
-  "chooser.fastNeedsCredits": "要先在 Claude 账号开启 usage credits，现在按一般速度",
+  "chooser.fastNeedsCredits": "快速模式要先在 Claude 账号开启 usage credits，现在按一般速度",
   "chooser.fastUnavailable": "这个账号现在不能用快速模式，按一般速度",
   "chooser.subscriptionNote": "使用你的订阅额度，不另计费",
   "chooser.apiNote": "按量计费 · 输入／输出 约每百万字",

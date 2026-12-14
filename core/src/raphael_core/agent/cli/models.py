@@ -129,7 +129,7 @@ def claude_rows(rows, config, registry=()):
     return models
 
 
-async def claude_cli_models(command, environ, folder, *, cwd=None, credits_off=None):
+async def claude_cli_models(command, environ, folder, *, cwd=None, credits=None):
     if cwd is not None:
         Path(cwd).mkdir(parents=True, exist_ok=True)
     with (contextlib.nullcontext(str(cwd)) if cwd is not None
@@ -155,8 +155,9 @@ async def claude_cli_models(command, environ, folder, *, cwd=None, credits_off=N
                         rows = told.get("models")
                         if not isinstance(rows, list) or not rows:
                             raise ValueError("model_list_unavailable")
-                        if credits_off is not None and told.get("fast_mode_disabled_reason") == "extra_usage_disabled":
-                            credits_off()
+                        on = told.get("fast_mode_state") == "on"
+                        if credits is not None and (on or told.get("fast_mode_disabled_reason") == "extra_usage_disabled"):
+                            credits(on)
                         break
         finally:
             await child.kill()

@@ -867,7 +867,7 @@ export const ko = {
   "chooser.fast": "빠른 모드",
   "chooser.fastBilled": "사용량에 따라 별도로 청구되며 구독 한도에 포함되지 않습니다",
   "chooser.fastPlan": "플랜 사용량을 더 빨리 소진합니다",
-  "chooser.fastNeedsCredits": "먼저 Claude 계정에서 usage credits를 켜야 합니다. 지금은 일반 속도로 실행됩니다",
+  "chooser.fastNeedsCredits": "빠른 모드를 쓰려면 Claude 계정에서 usage credits를 켜야 합니다. 지금은 일반 속도로 실행됩니다",
   "chooser.fastUnavailable": "지금은 이 계정에서 빠른 모드를 쓸 수 없습니다. 일반 속도로 실행됩니다",
   "chooser.subscriptionNote": "구독 사용량을 사용하며 별도 API 요금은 없습니다",
   "chooser.apiNote": "사용량 과금 · 약 백만 단어당 입력 / 출력",

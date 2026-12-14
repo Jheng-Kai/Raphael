@@ -570,7 +570,7 @@ export const en = {
   "chooser.fast": "Fast mode",
   "chooser.fastBilled": "Billed as extra usage, outside your plan's limits",
   "chooser.fastPlan": "Uses your plan's allowance faster",
-  "chooser.fastNeedsCredits": "Turn on usage credits in your Claude account first; running at standard speed",
+  "chooser.fastNeedsCredits": "Fast mode needs usage credits in your Claude account; running at standard speed",
   "chooser.fastUnavailable": "Fast mode is not available on this account right now; running at standard speed",
   "chooser.subscriptionNote": "Uses your subscription allowance; no separate API charge",
   "chooser.apiNote": "Usage billing · input / output per million words (approx.)",

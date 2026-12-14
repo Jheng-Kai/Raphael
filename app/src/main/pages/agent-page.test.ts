@@ -57,14 +57,17 @@ function deferred<T>() {
 }
 
 let send: (event: MainEvent) => void = () => {};
+let listeners: ((event: MainEvent) => void)[] = [];
 let lastApp: AppContext;
 
 function mount() {
+  listeners = [];
   const app = lastApp = {
     go: vi.fn(),
     device: () => ({ dictation_mode: "hold" }),
     onEvent(handler: (event: MainEvent) => void) {
       send = handler;
+      listeners.push(handler);
       return () => {};
     },
     undo: { begin: vi.fn() },
@@ -306,6 +309,38 @@ test("a quota line in the composer closes with its ×, stays closed when read ag
   reset += 3_600_000;
   send({ type: "QuotaChanged" }); await flush();
   expect(composer.querySelector(".quota-chip")!.textContent).toMatch(/額度已滿/);
+  agent.hide();
+});
+
+test.each([
+  ["extra_usage_disabled", "快速模式要先在 Claude 帳號開啟 usage credits，現在照一般速度", true],
+  ["unavailable", "這個帳號現在不能用快速模式，照一般速度", false],
+])("a member with fast mode on whose Claude account says it cannot run fast (%s) is told in the composer's top row, with Manage usage when usage credits are off, until its × closes it or the reason changes", async (reason, words, manage) => {
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)] });
+  api.openExternalUrl.mockResolvedValue(undefined);
+  const model = { id: "cli:claude:claude-opus-5-5", name: "Claude Opus 5.5", is_default: true, reasoning_efforts: ["low", "high"], default_effort: "high", fast: true };
+  const claude = { id: "claude", name: "Claude Code", installed: true, logged_in: true, disconnected: false, available: true, login_command: [], models: [model], fast_off: reason };
+  api.core.mockImplementation(async (method: string) => method === "brains.cli" ? { clis: [claude] }
+    : method === "models.catalog" ? { llm: [], stt: [], replaced: [] }
+    : method === "settings.get" ? { settings: { agent_model: "cli:claude:claude-opus-5-5?effort=high", fast_members: [0] } } : null);
+  const agent = mount(); await flush(); await flush();
+  const composer = agent.el.querySelector("form.composer")!;
+  const chip = composer.querySelector<HTMLElement>(".quota-chips .fast-chip")!;
+  expect(composer.firstElementChild?.matches(".quota-chips")).toBe(true);
+  expect(chip.textContent).toContain(words);
+  expect(chip.querySelector('[data-act="claude-usage"]')?.textContent ?? null).toBe(manage ? "管理用量" : null);
+  chip.querySelector<HTMLElement>('[data-act="claude-usage"]')?.click();
+  expect(api.openExternalUrl.mock.calls).toEqual(manage ? [["https://claude.ai/settings/usage"]] : []);
+  chip.querySelector<HTMLElement>('[data-act="quota-close"]')!.click();
+  expect(agent.el.querySelector(".fast-chip")).toBeNull();
+  claude.fast_off = reason === "unavailable" ? "extra_usage_disabled" : "unavailable";
+  for (const listener of listeners) listener({ type: "BrainsChanged" } as MainEvent);
+  await flush(); await flush();
+  expect(agent.el.querySelector(".fast-chip")).not.toBeNull();
+  claude.fast_off = reason;
+  for (const listener of listeners) listener({ type: "BrainsChanged" } as MainEvent);
+  await flush(); await flush();
+  expect(agent.el.querySelector(".fast-chip")!.textContent).toContain(words);
   agent.hide();
 });
 

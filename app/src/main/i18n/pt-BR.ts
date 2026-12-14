@@ -867,7 +867,7 @@ export const ptBR = {
   "chooser.fast": "Modo rápido",
   "chooser.fastBilled": "Cobrado à parte conforme o uso, fora dos limites do seu plano",
   "chooser.fastPlan": "Consome a cota do seu plano mais rápido",
-  "chooser.fastNeedsCredits": "Ative primeiro usage credits na sua conta Claude; por enquanto roda na velocidade normal",
+  "chooser.fastNeedsCredits": "O modo rápido precisa de usage credits na sua conta Claude; por enquanto roda na velocidade normal",
   "chooser.fastUnavailable": "O modo rápido não está disponível nesta conta agora; roda na velocidade normal",
   "chooser.subscriptionNote": "Usa a cota da assinatura; sem cobrança de API separada",
   "chooser.apiNote": "Cobrança por uso · entrada / saída por milhão de palavras (aprox.)",

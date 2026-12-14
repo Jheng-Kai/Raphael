@@ -867,7 +867,7 @@ export const es = {
   "chooser.fast": "Modo rápido",
   "chooser.fastBilled": "Se factura aparte según el uso, fuera de los límites de tu plan",
   "chooser.fastPlan": "Consume antes la cuota de tu plan",
-  "chooser.fastNeedsCredits": "Activa primero usage credits en tu cuenta de Claude; por ahora va a velocidad normal",
+  "chooser.fastNeedsCredits": "El modo rápido necesita usage credits en tu cuenta de Claude; por ahora va a velocidad normal",
   "chooser.fastUnavailable": "El modo rápido no está disponible en esta cuenta ahora; va a velocidad normal",
   "chooser.subscriptionNote": "Usa la cuota de tu suscripción; sin cargo API aparte",
   "chooser.apiNote": "Por uso · entrada / salida por millón de palabras (aprox.)",

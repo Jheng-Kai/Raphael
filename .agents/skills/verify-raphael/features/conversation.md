@@ -4050,9 +4050,11 @@ resume, a compaction's included, `priority` or `default`, because a resumed thre
 answer is the truth: Claude Code's `system`/`init` packet and again its `result` packet (`fast_mode_state`, and
 `fast_mode_disabled_reason` such as `extra_usage_disabled` when usage credits are off), and the `serviceTier` Codex answers
 with. `CliBrains.fast_reported` keeps the reason on the CLI's row as `fast_off` and sends `brains.changed`; signing the CLI
-in again forgets it. While `fast_off` is set the card's bolt is dim and a line of its own under the model's name (`.cb-fast-note`) says what to turn on and
-that the turn runs at standard speed; for usage credits that are off in a Claude account it ends in a link (`.cb-credits`,
-`brains.manageUsage`) that opens Claude's usage settings. The bolt's tooltip then gives only its name.
+in again forgets it. While `fast_off` is set the card's bolt is dim, its tooltip gives only its name and the card says nothing more. The
+composer's top row (`.quota-chips`, where a full quota is said) carries a line (`.fast-chip`) that says what to turn on and that
+the turn runs at standard speed; for usage credits that are off in a Claude account it has a Manage usage button
+(`data-act="claude-usage"`, `brains.manageUsage`) that opens Claude's usage settings. Its × closes it for the session until the
+reason changes; switching fast mode off takes it away.
 
 While fast mode runs for the member (the switch on and no `fast_off`), the card is marked `data-fast`: the filled part of
 its level slider wears Raphael's colour, faint at its start and fullest at the thumb (`.cb-now[data-fast] .mc-track::before`),
@@ -4067,8 +4069,8 @@ words in place so the light keeps going.
 To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with Raphael's colour, the model button
 still shows only the model's name and the level slider's filled part turns blue with a drifting glint. Send a message: with Codex on a ChatGPT plan the turn uses the
 plan's allowance faster. With Claude Code on an account without usage credits the bolt turns dim after the first turn
-starts, the slider stops flowing, and the card says under the model's name to turn usage credits on, with the link to Claude's usage
-settings.
+starts, the slider stops flowing, and the line above the composer says to turn usage credits on, with Manage usage opening
+Claude's usage settings.
 
 ## The composer's row gives way (R-UI-160)
 
