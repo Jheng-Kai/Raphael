@@ -1398,9 +1398,9 @@ export function checkRendered(name, context = {}) {
     if (innerWidth === 720) require(collapsed, "the sidebar is collapsed at 720px");
     if (collapsed) {
       require(!visible(act) && words === "", "only the download icon is visible on the rail");
-      require(box.width === 36 && box.height === 36 &&
+      require(box.width === 28 && box.height === 28 && buttonStyle.borderRadius !== "0px" &&
         Math.abs(iconBox.left + iconBox.right - box.left - box.right) <= 1 &&
-        Math.abs(iconBox.top + iconBox.bottom - box.top - box.bottom) <= 1, "the icon is centered in the 36px rail button");
+        Math.abs(iconBox.top + iconBox.bottom - box.top - box.bottom) <= 1, "the icon is centered in the 28px round rail button");
     } else {
       require(visible(act) && words === (zh ? action : act.textContent), `only the update action is visible (saw "${words}")`);
       require(getComputedStyle(act).color === textColor, "the update action uses the normal text colour");
@@ -8670,10 +8670,10 @@ export function checkRendered(name, context = {}) {
       require(toggle.matches('button.au-band-toggle') && !toggle.disabled && toggle.tabIndex >= 0 && visible(toggle) && toggle.getAttribute('aria-controls') === band.id, "the shared toggle is a real button that names the band");
       require(toggle.getAttribute('aria-expanded') === String(open) && toggle.getAttribute('aria-label') === (open ? '收合' : '展開全天事項'), "the accessible state and label match the band");
       const icon = toggle.querySelector('svg'), at = toggle.getBoundingClientRect(), edge = band.getBoundingClientRect();
-      const first = columns[0].getBoundingClientRect(), last = columns.at(-1).getBoundingClientRect(), label = band.querySelector('.au-all-day-label').getBoundingClientRect();
+      const first = columns[0].getBoundingClientRect(), label = band.querySelector('.au-all-day-label').getBoundingClientRect();
       require(icon && !toggle.textContent.trim() && Math.abs(icon.getBoundingClientRect().left + icon.getBoundingClientRect().width / 2 - (at.left + at.width / 2)) <= 1, "the toggle contains only a centered chevron");
-      require(Math.abs(at.left - first.left) <= 1 && Math.abs(at.right - last.right) <= 1 && at.height === 20, "the toggle is a 20px strip spanning every day column");
-      require(at.top >= Math.max(...columns.map(column => column.getBoundingClientRect().bottom), label.bottom) && Math.abs(at.top - (edge.top + (state.rows - 1) * pitch + 1)) <= 1, "the final row belongs to the toggle below the day cells and time zone");
+      require(at.width === 22 && at.height === 22 && at.right <= first.left + 1 && at.top >= label.bottom - 1 && at.bottom <= edge.bottom + 1, "the toggle is a 22px arrow in the time column under the time zone");
+      require(getComputedStyle(toggle).backgroundColor === 'rgba(0, 0, 0, 0)', "the toggle is a bare arrow with no fill");
       for (const chip of chips) require(!overlapping(at, chip.getBoundingClientRect()), "the toggle covers no chip");
     }
     if (open) {
@@ -8682,9 +8682,9 @@ export function checkRendered(name, context = {}) {
         require(wanted.length === seen.size && wanted.every(item => seen.has(item.id)), `every item of ${key} is in the band: ${seen.size} of ${wanted.length}`);
       }
       const tallest = Math.max(...[...band.querySelectorAll('.au-bar:not(.au-draft)')].map(node => Number.parseInt(node.style.gridRowStart, 10)));
-      require(state.rows === tallest + 1, "the band fits its tallest day and the toggle row");
+      require(state.rows === tallest, "the band fits its tallest day, with no row for the toggle");
     } else {
-      require(state.rows <= 3 + Number(hidden) && (!hidden || state.rows === 4), "the folded band uses up to three item rows and one row for the toggle when needed");
+      require(state.rows <= 3 && (!hidden || state.rows === 3), "the folded band uses up to three item rows and no row for the toggle");
     }
     if (name === "calendar-more-cross") {
       const pieces = chips.filter(chip => chip.textContent.includes("週末專案 D")), sunday = columns.find(column => column.dataset.allDay === "2026-10-25");
