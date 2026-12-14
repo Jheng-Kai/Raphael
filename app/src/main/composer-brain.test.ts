@@ -692,10 +692,11 @@ test("while fast mode runs the slider's filled part wears Raphael's colour and a
   expect(fill).toMatch(/background: linear-gradient\(90deg, color-mix\(in srgb, var\(--raphael-color\) 30%, transparent\), color-mix\(in srgb, var\(--raphael-color\) 80%, transparent\)\);/);
   const flow = /^\.cb-now\[data-fast\] \.mc-track::after \{([^}]*)\}/m.exec(css)![1]!;
   expect(flow).toMatch(/z-index: -1;/);
-  expect(flow).not.toMatch(/--raphael/);
+  expect(flow).not.toMatch(/--raphael|border-radius/);
+  expect(flow).toMatch(/background: radial-gradient\(closest-side, color-mix\(in srgb, var\(--on-tint-light\) 32%, transparent\), transparent\);/);
   expect(flow).toMatch(/animation: cb-fast-flow 1\.6s linear infinite;/);
   const share = Number(/width: calc\(\((.*)\) \* ([\d.]+)\);/.exec(flow)![2]);
-  expect(/width: calc\(\((.*)\) \* [\d.]+\);/.exec(flow)![1]).toBe(filled);
+  expect(/width: calc\(\((.*)\) \* [\d.]+\);/.exec(flow)![1]).toBe(`${filled} / 2`);
   const travel = Number(/@keyframes cb-fast-flow \{ 0% \{ transform: translateX\(0\); opacity: 0; \} 25%, 75% \{ opacity: 1; \} 100% \{ transform: translateX\((\d+)%\); opacity: 0; \} \}/.exec(css)![1]);
   expect(share * (1 + travel / 100)).toBeCloseTo(1);
   expect(css).toMatch(/^\.cb-now\[data-fast\] \.mc-track \{ isolation: isolate; \}/m);

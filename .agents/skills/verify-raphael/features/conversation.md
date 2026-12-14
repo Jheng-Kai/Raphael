@@ -4052,9 +4052,11 @@ with. `CliBrains.fast_reported` keeps the reason on the CLI's row as `fast_off` 
 in again forgets it. While `fast_off` is set the card's bolt is dim and its tooltip says what to turn on.
 
 While fast mode runs for the member (the switch on and no `fast_off`), the card is marked `data-fast`: the filled part of
-its level slider wears Raphael's colour, deeper at its start and brighter at the thumb (`.cb-now[data-fast] .mc-track::before`),
-and a soft light drifts along it toward the thumb (`.mc-track::after`, `cb-fast-flow`, 1.6 s). The light is sized from the
-filled width, so it never passes the chosen level; it lies under the thumb, and reduced motion hides it. Fast mode does not change the
+its level slider wears Raphael's colour, faint at its start and fullest at the thumb (`.cb-now[data-fast] .mc-track::before`),
+and a soft oval glint drifts along it (`.mc-track::after`, a `closest-side` radial gradient that fades to nothing at its
+edges, `cb-fast-flow`, 1.6 s). The light is sized from the filled width less
+half the thumb's room, so it ends at the thumb's centre, where the filled part is full height, and never passes the chosen
+level, even at the lowest stop; it lies under the thumb, and reduced motion hides it. Fast mode does not change the
 live line of a running turn: that line flows for every member (R-UI-200, `.live-action.shimmer`, the slower pace in
 `agent.css`), in a conversation, a room and the status under an open page (`page-view.ts`), and `patchThread` swaps its
 words in place so the light keeps going.

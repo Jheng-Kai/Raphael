@@ -41,7 +41,7 @@
 .menu .cb-fast[aria-pressed="true"]:not(.is-off) { color: var(--raphael-icon); }
 .cb-now[data-fast] .mc-track { isolation: isolate; }
 .cb-now[data-fast] .mc-track::before { z-index: -2; background: linear-gradient(90deg, color-mix(in srgb, var(--raphael-color) 30%, transparent), color-mix(in srgb, var(--raphael-color) 80%, transparent)); }
-.cb-now[data-fast] .mc-track::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; z-index: -1; width: calc(((100% - var(--thumb-room)) * var(--p, 0) + var(--thumb-room)) * 0.4); border-radius: var(--r-pill); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--on-tint-light) 28%, transparent), transparent); pointer-events: none; animation: cb-fast-flow 1.6s linear infinite; }
+.cb-now[data-fast] .mc-track::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; z-index: -1; width: calc(((100% - var(--thumb-room)) * var(--p, 0) + var(--thumb-room) / 2) * 0.4); background: radial-gradient(closest-side, color-mix(in srgb, var(--on-tint-light) 32%, transparent), transparent); pointer-events: none; animation: cb-fast-flow 1.6s linear infinite; }
 .cb-now[data-fast] .mc-track[data-empty]::after { display: none; }
 @keyframes cb-fast-flow { 0% { transform: translateX(0); opacity: 0; } 25%, 75% { opacity: 1; } 100% { transform: translateX(150%); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .cb-now[data-fast] .mc-track::after { display: none; } }
