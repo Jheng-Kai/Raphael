@@ -684,13 +684,22 @@ test("the provider's mark and the bolt take no shape under the pointer, and a bo
   expect(said(".cmp-model .cb-zap.is-off .i")).toBe(" { color: var(--text-3); }");
 });
 
-test("while fast mode runs the level slider carries a flowing light in Raphael's colour, under the thumb and still for reduced motion", () => {
+test("while fast mode runs the slider's filled part wears Raphael's colour and a soft light drifts along it, never past the chosen level and absent for reduced motion", () => {
   const css = readFileSync(join(__dirname, "composer-brain.css"), "utf8");
+  const filled = /^\.mc-track::before \{[^}]*width: calc\(([^;]*)\);/m.exec(readFileSync(join(__dirname, "model-picker.css"), "utf8"))![1]!;
+  const fill = /^\.cb-now\[data-fast\] \.mc-track::before \{([^}]*)\}/m.exec(css)![1]!;
+  expect(fill).toMatch(/z-index: -2;/);
+  expect(fill).toMatch(/background: linear-gradient\(90deg, color-mix\(in srgb, var\(--raphael-color\) 30%, transparent\), color-mix\(in srgb, var\(--raphael-color\) 80%, transparent\)\);/);
   const flow = /^\.cb-now\[data-fast\] \.mc-track::after \{([^}]*)\}/m.exec(css)![1]!;
   expect(flow).toMatch(/z-index: -1;/);
-  expect(flow).toMatch(/var\(--raphael-color\)/);
-  expect(flow).toMatch(/animation: cb-fast-flow 0\.9s linear infinite;/);
+  expect(flow).not.toMatch(/--raphael/);
+  expect(flow).toMatch(/animation: cb-fast-flow 1\.6s linear infinite;/);
+  const share = Number(/width: calc\(\((.*)\) \* ([\d.]+)\);/.exec(flow)![2]);
+  expect(/width: calc\(\((.*)\) \* [\d.]+\);/.exec(flow)![1]).toBe(filled);
+  const travel = Number(/@keyframes cb-fast-flow \{ 0% \{ transform: translateX\(0\); opacity: 0; \} 25%, 75% \{ opacity: 1; \} 100% \{ transform: translateX\((\d+)%\); opacity: 0; \} \}/.exec(css)![1]);
+  expect(share * (1 + travel / 100)).toBeCloseTo(1);
   expect(css).toMatch(/^\.cb-now\[data-fast\] \.mc-track \{ isolation: isolate; \}/m);
-  expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.cb-now\[data-fast\] \.mc-track::after \{[^}]*animation: none; \} \}/);
+  expect(css).toMatch(/^\.cb-now\[data-fast\] \.mc-track\[data-empty\]::after \{ display: none; \}/m);
+  expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.cb-now\[data-fast\] \.mc-track::after \{ display: none; \} \}/);
   expect(css).not.toMatch(/\.cb-now(?!\[data-fast\])[^{]*\.mc-track::after/);
 });

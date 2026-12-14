@@ -4051,9 +4051,10 @@ answer is the truth: Claude Code's `system`/`init` packet and again its `result`
 with. `CliBrains.fast_reported` keeps the reason on the CLI's row as `fast_off` and sends `brains.changed`; signing the CLI
 in again forgets it. While `fast_off` is set the card's bolt is dim and its tooltip says what to turn on.
 
-While fast mode runs for the member (the switch on and no `fast_off`), the card is marked `data-fast` and its level slider
-carries a quick flowing light in Raphael's colour (`.cb-now[data-fast] .mc-track::after`, `cb-fast-flow`), under the thumb
-and across the whole track, so it shows at every level; reduced motion keeps it still. Fast mode does not change the
+While fast mode runs for the member (the switch on and no `fast_off`), the card is marked `data-fast`: the filled part of
+its level slider wears Raphael's colour, deeper at its start and brighter at the thumb (`.cb-now[data-fast] .mc-track::before`),
+and a soft light drifts along it toward the thumb (`.mc-track::after`, `cb-fast-flow`, 1.6 s). The light is sized from the
+filled width, so it never passes the chosen level; it lies under the thumb, and reduced motion hides it. Fast mode does not change the
 live line of a running turn: that line flows for every member (R-UI-200, `.live-action.shimmer`, the slower pace in
 `agent.css`), in a conversation, a room and the status under an open page (`page-view.ts`), and `patchThread` swaps its
 words in place so the light keeps going.
