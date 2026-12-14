@@ -18,16 +18,11 @@ const knownSrc = (button: HTMLElement): string => {
 };
 const readStored = (id: string): Promise<{ mime: string; data: string }> => core("attachments.get", { id });
 
-function samePictures(button: HTMLElement): () => HTMLElement[] {
+function samePictures(button: HTMLElement): HTMLElement[] {
   const message = button.closest<HTMLElement>('.me, .cmp-file, li[data-room-message], li[data-side-message]');
   const line = message ? null : button.closest<HTMLElement>("li[data-id]");
-  const list = line?.parentElement ?? null, lineId = line?.dataset.id;
-  const find = (): HTMLElement[] => {
-    const lines = message ? [message] : list ? [...list.children].filter(item => item instanceof HTMLElement && item.dataset.id === lineId) : [];
-    return lines.flatMap(item => [...item.querySelectorAll<HTMLElement>(PICTURES)]).filter(picture => message || !picture.closest(".me"));
-  };
-  const first = find();
-  return () => (message ?? list)?.isConnected ? find() : first;
+  const lines = message ? [message] : line?.parentElement ? [...line.parentElement.children].filter(item => item instanceof HTMLElement && item.dataset.id === line.dataset.id) : [];
+  return lines.flatMap(item => [...item.querySelectorAll<HTMLElement>(PICTURES)]).filter(picture => message || !picture.closest(".me"));
 }
 
 const edgeButton = (side: "prev" | "next"): string =>
@@ -75,21 +70,21 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
   return card;
 }
 
-export function openMediaLightbox(button: HTMLElement, src: string, group = samePictures(button)): void {
+export function openMediaLightbox(button: HTMLElement, src: string, pictures = samePictures(button), at = pictures.indexOf(button)): void {
   const title = button.dataset.title ?? "";
   const id = pictureId(button);
   const copy = id ? iconButton("copy", t("chat.copyImage"), ' data-lb="copy"', "lb-copy") : "";
-  const pictures = group(), at = pictures.indexOf(button);
   const edges = (at > 0 ? edgeButton("prev") : "") + (at >= 0 && at < pictures.length - 1 ? edgeButton("next") : "");
-  const card = openLightbox(button, title, `${edges}<img class="lb-img" src="${esc(src)}" alt="${esc(title)}">${copy}`, { reopen: () => openMediaLightbox(button, src, group) });
+  const card = openLightbox(button, title, `${edges}<img class="lb-img" src="${esc(src)}" alt="${esc(title)}">${copy}`, { reopen: () => openMediaLightbox(button, src, pictures, at) });
   zoomPicture(card, card.querySelector<HTMLImageElement>(".lb-img")!);
   let turn = 0;
   const step = (side: string): void => {
-    const next = group()[at + (side === "prev" ? -1 : 1)], mine = ++turn;
+    const index = at + (side === "prev" ? -1 : 1), next = pictures[index], mine = ++turn;
     if (!next || !card.querySelector(`[data-lb="${side}"]`)) return;
-    const known = knownSrc(next);
-    if (known) openMediaLightbox(next, known, group);
-    else void mediaUrl(pictureId(next), readStored).then(url => { if (mine === turn && card.isConnected) openMediaLightbox(next, url, group); }, () => {});
+    const show = (shown: string): void => { if (mine === turn && card.isConnected) openMediaLightbox(next, shown, pictures, index); };
+    const known = knownSrc(next), id = pictureId(next);
+    if (known || !STORED_ID.test(id)) show(known);
+    else void mediaUrl(id, readStored).then(show, () => show(pictureSrc(next)));
   };
   card.addEventListener("click", event => {
     const side = (event.target as Element).closest<HTMLElement>('[data-lb="prev"], [data-lb="next"]')?.dataset.lb;

@@ -614,6 +614,7 @@ describe("the calendar's own events",()=>{
   expect(css).toContain(".au-all-day-row > .btn.icon.au-band-toggle { grid-column: 1; grid-row: 2; justify-self: center; align-self: center; width: 22px; height: 22px; min-height: 22px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-3); }");
   expect(css).toContain(".au-all-day-row > .btn.icon.au-band-toggle:is(:hover, :active):not(:disabled) { background: transparent; color: var(--text); }");
   expect(css).toContain(".au-all-day-row > .btn.icon.au-band-toggle:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }");
+  expect(css).toContain('.au-all-day-row > .btn.icon.au-band-toggle[aria-expanded="true"]:not(:hover, :active) { color: var(--text-3); }');
   expect(css).not.toMatch(/au-band-toggle[^{]*\{[^}]*grid-column: 2 \/ -1/);
  });
  test("folding the band again returns to the hour that was shown before it opened",async()=>{

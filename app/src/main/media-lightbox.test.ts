@@ -125,7 +125,7 @@ test("a picture not drawn yet is loaded before the viewer turns to it, a message
   closeMediaLightbox();
 });
 
-test("a picture the cache cannot name is read whole, only the last turn asked for is shown, and a composer drawn again turns to its new pictures", async () => {
+test("a picture the cache cannot name is read whole, only the last turn asked for is shown, and the set opened with turns by its place", async () => {
   const api = await import("./api");
   const stored = (letter: string): string => letter.repeat(32) + ".png";
   const storedButton = (id: string): string => `<button type="button" class="btn attachment-picture" data-act="attachment-image" data-attachment="${id}"><img alt=""></button>`;
@@ -156,16 +156,40 @@ test("a picture the cache cannot name is read whole, only the last turn asked fo
   await vi.waitFor(() => expect(shown()).toBe("full-left"));
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(shown()).toBe("full-left");
+  closeMediaLightbox();
+
+  document.body.innerHTML = `<ol class="msgs"><li data-id="7"><div class="ra">${pictureButton("a.png")}${storedButton(stored("f"))}${pictureButton("c.png")}</div></li></ol>`;
+  openMediaLightbox(document.querySelector<HTMLElement>('[data-act="attachment-image"]')!, "a.png");
+  press("ArrowRight");
+  const reply = document.querySelector("li[data-id]")!, drawn = reply.cloneNode(true) as HTMLElement;
+  drawn.querySelector(".ra")!.insertAdjacentHTML("beforeend", pictureButton("d.png"));
+  reply.replaceWith(drawn);
+  answers.get(stored("f"))!("full-middle");
+  await vi.waitFor(() => expect(shown()).toBe("full-middle"));
+  expect(edges()).toHaveLength(2);
+  press("ArrowRight");
+  expect(shown()).toBe("c.png");
+  expect(edges()).toEqual([`prev:${t("agent.previousImage")}`]);
+  closeMediaLightbox();
+
+  vi.mocked(api.attachmentSource).mockRejectedValueOnce(new Error("no path"));
+  vi.mocked(api.core).mockRejectedValueOnce(new Error("gone"));
+  document.body.innerHTML = `<div class="me">${pictureButton("one.png")}${storedButton(stored("g"))}${pictureButton("three.png")}</div>`;
+  openMediaLightbox(document.querySelector<HTMLElement>('[data-act="attachment-image"]')!, "one.png");
+  press("ArrowRight");
+  await vi.waitFor(() => expect(edges()).toHaveLength(2));
+  expect(shown()).toBe("");
+  press("ArrowRight");
+  expect(shown()).toBe("three.png");
   vi.mocked(api.attachmentSource).mockImplementation(async id => `full-${id}`);
   closeMediaLightbox();
 
   const chip = (src: string): string => `<span class="cmp-chip"><button type="button" class="btn cmp-pic"><img class="cmp-thumb" src="${src}" alt=""></button></span>`;
-  document.body.innerHTML = `<form class="composer"><div class="cmp-file">${chip("blob:one")}${chip("blob:two")}</div></form>`;
-  openMediaLightbox(document.querySelector<HTMLElement>(".cmp-pic")!, "blob:one");
-  const chips = document.querySelector<HTMLElement>(".cmp-file")!;
-  chips.innerHTML = chip("data:one") + chip("data:two");
+  document.body.innerHTML = `<form class="composer"><div class="cmp-file">${chip("data:a")}${chip("data:b")}${chip("data:c")}</div></form>`;
+  openMediaLightbox(document.querySelectorAll<HTMLElement>(".cmp-pic")[1]!, "data:b");
+  document.querySelector(".cmp-chip")!.remove();
   press("ArrowRight");
-  expect(shown()).toBe("data:two");
+  expect(shown()).toBe("data:c");
 });
 
 test("the wheel zooms over the edges too, and a zoom while an edge holds the focus moves it to close", () => {
