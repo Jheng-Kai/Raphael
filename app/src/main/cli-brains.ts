@@ -19,6 +19,7 @@ export interface CliBrainsView {
 }
 export const emptyCliBrainsView = (): CliBrainsView => ({ clis: [], state: "loading", busy: null, error: false, chatgpt: null, chatgptError: "" });
 export const CHATGPT_USAGE_URL = "https://chatgpt.com/settings/usage";
+export const CLAUDE_USAGE_URL = "https://claude.ai/settings/usage";
 
 const SIGN_IN_FAILURES = [
   [/declined/i, "brains.failDeclined"],

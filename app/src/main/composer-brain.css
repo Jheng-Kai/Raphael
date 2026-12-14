@@ -39,6 +39,9 @@
 .menu .cb-fast .i { width: 18px; height: 18px; }
 .menu .cb-fast[aria-pressed="true"] .i { fill: currentColor; }
 .menu .cb-fast[aria-pressed="true"]:not(.is-off) { color: var(--raphael-icon); }
+.cb-fast-note { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 var(--sp-2); margin: 0; padding: var(--sp-1) var(--sp-2) 0; color: var(--text-2); font-size: var(--fs-xs); text-align: center; }
+.menu .cb-credits { display: inline; width: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--link); font: inherit; cursor: pointer; }
+.menu .cb-credits:hover, .menu .cb-credits:focus-visible { background: transparent; text-decoration: underline; }
 .cb-now[data-fast] .mc-track { isolation: isolate; }
 .cb-now[data-fast] .mc-track::before { z-index: -2; background: linear-gradient(90deg, color-mix(in srgb, var(--raphael-color) 30%, transparent), color-mix(in srgb, var(--raphael-color) 80%, transparent)); }
 .cb-now[data-fast] .mc-track::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; z-index: -1; width: calc(((100% - var(--thumb-room)) * var(--p, 0) + var(--thumb-room) / 2) * 0.4); background: radial-gradient(closest-side, color-mix(in srgb, var(--on-tint-light) 32%, transparent), transparent); pointer-events: none; animation: cb-fast-flow 1.6s linear infinite; }
@@ -53,8 +56,8 @@
 .cb-pick-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cb-pick-name .i { flex: none; width: 16px; height: 16px; color: var(--text-3); }
 .menu .cb-pick:hover, .menu .cb-pick:focus-visible { background: transparent; }
-.menu .cb-pick:hover .cb-pick-name, .menu .cb-pick:focus-visible .cb-pick-name { color: var(--text); }
-.menu .cb-pick:hover .cb-pick-name .i, .menu .cb-pick:focus-visible .cb-pick-name .i { color: var(--text-2); }
+.menu .cb-pick:hover .cb-pick-name { color: var(--text); }
+.menu .cb-pick:hover .cb-pick-name .i { color: var(--text-2); }
 .cb-pick small { max-width: 100%; overflow: hidden; font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
 .cb-now .mc-stops { display: none; }
 .cb-effort.is-none { color: var(--text-3); font-weight: 400; }

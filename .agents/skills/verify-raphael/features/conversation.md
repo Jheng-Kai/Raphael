@@ -4050,7 +4050,9 @@ resume, a compaction's included, `priority` or `default`, because a resumed thre
 answer is the truth: Claude Code's `system`/`init` packet and again its `result` packet (`fast_mode_state`, and
 `fast_mode_disabled_reason` such as `extra_usage_disabled` when usage credits are off), and the `serviceTier` Codex answers
 with. `CliBrains.fast_reported` keeps the reason on the CLI's row as `fast_off` and sends `brains.changed`; signing the CLI
-in again forgets it. While `fast_off` is set the card's bolt is dim and its tooltip says what to turn on.
+in again forgets it. While `fast_off` is set the card's bolt is dim and a line of its own under the model's name (`.cb-fast-note`) says what to turn on and
+that the turn runs at standard speed; for usage credits that are off in a Claude account it ends in a link (`.cb-credits`,
+`brains.manageUsage`) that opens Claude's usage settings. The bolt's tooltip then gives only its name.
 
 While fast mode runs for the member (the switch on and no `fast_off`), the card is marked `data-fast`: the filled part of
 its level slider wears Raphael's colour, faint at its start and fullest at the thumb (`.cb-now[data-fast] .mc-track::before`),
@@ -4065,14 +4067,15 @@ words in place so the light keeps going.
 To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with Raphael's colour, the model button
 still shows only the model's name and the level slider's filled part turns blue with a drifting glint. Send a message: with Codex on a ChatGPT plan the turn uses the
 plan's allowance faster. With Claude Code on an account without usage credits the bolt turns dim after the first turn
-starts, the slider stops flowing, and the bolt's tooltip says to turn usage credits on.
+starts, the slider stops flowing, and the card says under the model's name to turn usage credits on, with the link to Claude's usage
+settings.
 
 ## The composer's row gives way (R-UI-160)
 
-Under the field stand `+`, the permission (a shield and its word), the model (its name, its depth and a chevron) and, at the
+Under the field stand `+`, the permission (a shield and its word), the model (its name alone and a chevron; the level and the modes are in its card) and, at the
 right end, the one button (`.cmp-voice`, the microphone while idle). However narrow the composer is, the row stays one row
-inside it. Short of room the model's name shortens first (CSS: the model stands at the right and shrinks, its depth and chevron
-keep their width); once the name would go under six letters the permission's word hides and its shield stays, the button still
+inside it. Short of room the model's name shortens first (CSS: the model stands at the right and shrinks, its chevron
+keeps its width); once the name would go under six letters the permission's word hides and its shield stays, the button still
 named with the word, and the room goes back to the name (`fitComposerRow` in `chat-composer.ts` measures the row when it, the
 word or the model changes, with a pixel of hysteresis so the word never flickers at the edge); last the name shortens away. The
 `+`, the shield and the right-hand button never shrink. The narrowest composer is 301 px (the details panel as wide as it goes

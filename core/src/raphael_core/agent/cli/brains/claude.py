@@ -37,7 +37,8 @@ class Claude(Brain):
 
     async def list_models(self, brains, command):
         return await discovery.claude_cli_models(command, brains.environ, brains._claude_folder(),
-                                                 cwd=workspace_root(brains.home) / "models")
+                                                 cwd=workspace_root(brains.home) / "models",
+                                                 credits_off=lambda: brains.fast_reported("claude", "extra_usage_disabled"))
 
     def workspace(self, member_root, conversation_id):
         return member_root / self.id

@@ -8,6 +8,7 @@ import {
   sourceMarkHTML, concreteModel, chooserPrice, usableFor, reasonText, fitFor, effortText, refsOf, sourceConnected, holdsCurrent, type ChooserSource, type ModelPickerLook,
 } from "./model-picker";
 import { knownCatalog, knownClis, rememberCatalog, rememberClis } from "./brain-lists";
+import { CLAUDE_USAGE_URL } from "./cli-brains";
 import { RAPHAEL_ID } from "./members";
 import type { BrainSettings, CatalogModel, ChatGptStatus, CliBrain, MainEvent, Member, ModelCatalog, ModelProvider } from "./types";
 import { btn, closeMenu, esc, ico, backButton, openPopover, placeMenu, toaster } from "./ui";
@@ -73,10 +74,18 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     void api.settingsSet("fast_members", next).catch(error => { toaster.info(describeError(error)); void reload(); });
   }
 
+  const fastOff = (): string => (fastOn() && fastSource()?.fast_off) || "";
+
   function fastTip(): string {
-    const cli = fastSource(), off = fastOn() ? cli?.fast_off : null;
-    const words = off ? t(off === "extra_usage_disabled" ? "chooser.fastNeedsCredits" : "chooser.fastUnavailable") : t(cli?.id === "claude" ? "chooser.fastBilled" : "chooser.fastPlan");
-    return `${t("chooser.fast")}\n${words}`;
+    return fastOff() ? t("chooser.fast") : `${t("chooser.fast")}\n${t(fastSource()?.id === "claude" ? "chooser.fastBilled" : "chooser.fastPlan")}`;
+  }
+
+  function fastNoteHTML(): string {
+    const why = fastOff();
+    if (!why) return "";
+    const credits = why === "extra_usage_disabled";
+    return `<p class="cb-fast-note"><span>${esc(t(credits ? "chooser.fastNeedsCredits" : "chooser.fastUnavailable"))}</span>` +
+      (credits ? `<button type="button" class="menu-action cb-credits" data-cb-act="credits">${esc(t("brains.manageUsage"))}</button>` : "") + `</p>`;
   }
 
   async function write(model: string): Promise<void> {
@@ -175,7 +184,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
       (off ? `<small class="is-off">${esc(words)}</small>` : "") +
       `</button>` + (model?.fast && settingsRead
         ? `<button type="button" class="menu-action cb-fast${fastOn() && !fastRuns() ? " is-off" : ""}" data-cb-act="fast" aria-pressed="${fastOn()}" aria-label="${esc(t("chooser.fast"))}" title="${esc(fastTip())}">${ico("zap")}</button>`
-        : `<span class="cb-top-end" aria-hidden="true"></span>`) + `</div>`;
+        : `<span class="cb-top-end" aria-hidden="true"></span>`) + `</div>` + (model?.fast && settingsRead ? fastNoteHTML() : "");
   }
 
   function waitForModels(sources: ChooserSource[]): void {
@@ -262,6 +271,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     if (act === "sources") { parentView = "now"; turnTo("sources"); return; }
     if (act === "retry") { modelTries = 0; paintMenu(); void reload(); return; }
     if (act === "fast") { toggleFast(); return; }
+    if (act === "credits") { void api.openExternalUrl(CLAUDE_USAGE_URL).catch(error => toaster.info(describeError(error))); return; }
     if (target.dataset.cbSource !== undefined) {
       source = target.dataset.cbSource; modelTries = 0; parentView = "sources";
       turnTo("models");

@@ -129,13 +129,14 @@ def claude_rows(rows, config, registry=()):
     return models
 
 
-async def claude_cli_models(command, environ, folder, *, cwd=None):
+async def claude_cli_models(command, environ, folder, *, cwd=None, credits_off=None):
     if cwd is not None:
         Path(cwd).mkdir(parents=True, exist_ok=True)
     with (contextlib.nullcontext(str(cwd)) if cwd is not None
           else tempfile.TemporaryDirectory(prefix=PRIVATE_PREFIX, ignore_cleanup_errors=True)) as empty:
         child = Child([*command, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                       "--no-session-persistence", "--strict-mcp-config", "--tools", "", "--setting-sources", ""],
+                       "--no-session-persistence", "--strict-mcp-config", "--tools", "", "--setting-sources", "",
+                       "--settings", json.dumps({"fastMode": True})],
                       environ=environ, cwd=empty)
         try:
             async with asyncio.timeout(20):
@@ -150,9 +151,12 @@ async def claude_cli_models(command, environ, folder, *, cwd=None):
                         answer = packet.get("response") or {}
                         if answer.get("subtype") != "success":
                             raise ValueError("model_list_unavailable")
-                        rows = (answer.get("response") or {}).get("models")
+                        told = answer.get("response") or {}
+                        rows = told.get("models")
                         if not isinstance(rows, list) or not rows:
                             raise ValueError("model_list_unavailable")
+                        if credits_off is not None and told.get("fast_mode_disabled_reason") == "extra_usage_disabled":
+                            credits_off()
                         break
         finally:
             await child.kill()
