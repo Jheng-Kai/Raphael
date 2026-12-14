@@ -122,3 +122,30 @@ async def test_a_judge_that_fails_has_the_tool_asked_about(guarded, rules, plugi
     asked = await guarded.ask("幫我記一下")
     assert asked["status"] == "confirm" and calls == []
     assert asked["confirm"]["text"].startswith("無法比對安全規則。")
+
+@pytest.mark.parametrize("earlier, owner_words", [(None, "先把整套畫面換成新配色\n\n好 繼續"), ("routine", "好 繼續")])
+async def test_a_screened_call_carries_its_fuller_arguments_and_the_conversations_latest_requests(
+        make_rig, plugins, rules, conn, client, calls, earlier, owner_words):
+    seen = []
+
+    class Seeing(SafetyGuard):
+        async def screen(self, proposed, **kwargs):
+            seen.append(proposed)
+            return await super().screen(proposed, **kwargs)
+
+    rig = make_rig(plugins=plugins.hub, gate=ToolGate(plugins.hub, conn=conn, safety=Seeing(rules, SafetyJudge(client))))
+    await plugins.connect(note="T1")
+    rules.create("付款結帳", ASK)
+    client.decisions += [decision("answer"), judged()]
+    client.plans.append(tool_plan(("Notes__note", {"text": "first"})))
+    client.replies.append(spoken("答", "好。"))
+    await rig.ask("先把整套畫面換成新配色")
+    if earlier:
+        conn.execute("UPDATE agent_turns SET source = ?", (earlier,))
+    client.decisions += [decision("answer"), judged()]
+    client.plans.append(tool_plan(("Notes__note", {"text": "x" * 900})))
+    client.replies.append(spoken("答", "記好了。"))
+    await rig.ask("好 繼續")
+    assert seen[-1].request == owner_words
+    assert len(seen[-1].summary) == 400 and len(seen[-1].detail) > 900
+    assert calls == ["note", "note"]

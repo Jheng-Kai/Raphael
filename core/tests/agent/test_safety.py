@@ -24,6 +24,7 @@ from raphael_core.agent.safety import (
     combine,
     narrow_scope,
     needs_yes,
+    proposed_call,
     summarize,
 )
 from raphael_core.agent.routing import JEV_MODEL
@@ -458,7 +459,7 @@ async def test_without_openrouter_the_owners_own_brain_judges_the_rules(conn, tm
     memory._settings.set("quick_model", "@anthropic:claude-quick")
     rules.create("寄信給別人", ASK)
     rules.create("刪除檔案", DENY)
-    client.replies.append(brain_said(rule_1=True, rule_2=False))
+    client.replies += [brain_said(rule_1=True, rule_2=False), brain_said(why="It sends an email to bob.", rule_1=True)]
     matched = await judge.matching(Proposed("Gmail / send", "Send an email.", summarize({"to": "bob"})), rules.rules(), ledger)
     assert matched == frozenset({1})
     assert client.decide_calls == []
@@ -466,7 +467,8 @@ async def test_without_openrouter_the_owners_own_brain_judges_the_rules(conn, tm
     assert sent["model"] == "@anthropic:claude-test"
     assert sent["schema"]["required"] == ["rule_1", "rule_2"]
     assert "寄信給別人" in sent["user"] and "Gmail / send" in sent["user"]
-    assert ledger.total == pytest.approx(0.0002)
+    assert client.json_calls[1]["schema"]["required"] == ["why", "rule_1"]
+    assert ledger.total == pytest.approx(0.0004)
 
 
 async def test_without_openrouter_an_action_no_rule_names_runs_with_no_question(conn, tmp_path, rules, ledger):
@@ -482,9 +484,10 @@ async def test_with_openrouter_jev_still_judges_the_rules(conn, tmp_path, rules,
     judge, _ = brain_judge(conn, tmp_path, client, openrouter=True, model="@anthropic:claude-test")
     rules.create("付款", ASK)
     client.decisions.append(judged(1))
+    client.replies.append(brain_said(why="It pays.", rule_1=True))
     assert await judge.matching(Proposed("x"), rules.rules(), ledger) == frozenset({1})
-    assert client.json_calls == []
     assert client.decide_calls[0]["model"] == JEV_MODEL
+    assert [sent["schema"]["required"] for sent in client.json_calls] == [["why", "rule_1"]]
 
 
 @pytest.mark.parametrize("model, answer", [
@@ -522,4 +525,90 @@ async def test_a_signed_in_cli_brain_judges_the_rules_without_openrouter(conn, t
 
     monkeypatch.setattr(Driver, "run", run)
     assert await judge.matching(Proposed("files / delete"), rules.rules(), ledger) == frozenset({1})
-    assert len(asked) == 1 and client.json_calls == client.decide_calls == []
+    assert len(asked) == 2 and client.json_calls == client.decide_calls == []
+
+SHOP_EDIT = {"path": "screens/04a-shop.js", "old_string": "const pay = (o) => `<div class=\"stage\">" + "x" * 600, "new_string": "y"}
+
+
+def second_look(conn, tmp_path, rules, *, model="@anthropic:claude-test"):
+    client = FakeOpenRouter()
+    judge, _ = brain_judge(conn, tmp_path, client, openrouter=True, model=model)
+    rules.create("付款結帳", ASK)
+    rules.create("寄信或傳訊息給別人", ASK)
+    client.decisions.append(judged(1, rule_2=0.1))
+    return client, SafetyGuard(rules, judge)
+
+
+async def test_a_rule_the_quick_judge_names_is_looked_at_again_and_cleared_when_the_action_only_mentions_it(conn, tmp_path, rules, ledger):
+    import json
+
+    client, guard = second_look(conn, tmp_path, rules)
+    client.replies.append(brain_said(why="It edits one screen of a design mock-up; nothing is paid.", rule_1=False))
+    proposed = proposed_call("owner_files / edit_file", "Edit a file.", SHOP_EDIT, request="把整套畫面換成新配色\n\n好 繼續")
+    assert await guard.screen(proposed, language="zh-TW", ledger=ledger) == PASS
+    sent = client.json_calls[0]
+    assert sent["model"] == "@anthropic:claude-test"
+    assert sent["schema"]["required"] == ["why", "rule_1"]
+    assert "whether the owner asked for the action never takes it out of a rule" in sent["system"]
+    payload = json.loads(sent["user"])
+    assert payload["state"]["request"] == "把整套畫面換成新配色\n\n好 繼續"
+    assert len(payload["state"]["action"]["arguments"]) > 600 and "const pay" in payload["state"]["action"]["arguments"]
+    assert "付款結帳" in payload["questions"]["rule_1"]["instructions"]
+    assert ledger.total == pytest.approx(0.00004 + 0.0002)
+
+
+@pytest.mark.parametrize("verdict", [ASK, DENY])
+async def test_a_rule_the_second_look_confirms_asks_or_refuses_as_before(conn, tmp_path, rules, ledger, verdict):
+    client, guard = second_look(conn, tmp_path, rules)
+    rules.update(1, verdict=verdict)
+    client.replies.append(brain_said(why="It submits the order and charges the card.", rule_1=True))
+    screening = await guard.screen(proposed_call("shop / checkout", "Place the order.", {"cart": 1}), language="zh-TW", ledger=ledger)
+    assert screening == Screening(verdict, "付款結帳")
+
+
+@pytest.mark.parametrize("model, answer", [
+    ("", None),
+    ("@anthropic:claude-test", OpenRouterError(500, "server", "down")),
+    ("@anthropic:claude-test", brain_said(why="unsure")),
+])
+async def test_a_second_look_that_cannot_answer_keeps_the_rule_asking(conn, tmp_path, rules, ledger, model, answer):
+    client, guard = second_look(conn, tmp_path, rules, model=model)
+    if answer is not None:
+        client.replies.append(answer)
+    screening = await guard.screen(proposed_call("owner_files / edit_file", "Edit a file.", SHOP_EDIT), language="zh-TW", ledger=ledger)
+    assert screening == Screening(ASK, "付款結帳")
+
+
+async def test_a_second_look_that_takes_too_long_keeps_the_rule_asking(conn, tmp_path, rules, ledger, monkeypatch):
+    import raphael_core.agent.safety as safety
+
+    monkeypatch.setattr(safety, "REVIEW_TIMEOUT_S", 0.05)
+    client, guard = second_look(conn, tmp_path, rules)
+
+    async def slow(**kwargs):
+        await asyncio.sleep(1.0)
+
+    client.replies.append(slow)
+    screening = await guard.screen(proposed_call("owner_files / edit_file", "Edit a file.", SHOP_EDIT), language="zh-TW", ledger=ledger)
+    assert screening == Screening(ASK, "付款結帳")
+
+
+async def test_no_second_look_when_nothing_matched_an_allow_matched_or_no_brain_is_there(conn, tmp_path, rules, ledger):
+    client = FakeOpenRouter()
+    judge, _ = brain_judge(conn, tmp_path, client, openrouter=True, model="@anthropic:claude-test")
+    rules.create("付款結帳", ALLOW)
+    client.decisions += [judged(rule_1=0.1), judged(1)]
+    guard = SafetyGuard(rules, judge)
+    assert await guard.screen(proposed_call("x", "", {}), language="zh-TW", ledger=ledger) == PASS
+    assert (await guard.screen(proposed_call("x", "", {}), language="zh-TW", ledger=ledger)).allowed
+    rules.update(1, verdict=ASK)
+    client.decisions.append(judged(1))
+    plain = SafetyGuard(rules, SafetyJudge(client))
+    assert await plain.screen(proposed_call("x", "", {}), language="zh-TW", ledger=ledger) == Screening(ASK, "付款結帳")
+    assert client.json_calls == []
+
+
+def test_a_proposed_call_keeps_a_short_summary_for_the_quick_judge_and_more_for_the_second_look():
+    proposed = proposed_call("owner_files / edit_file", "Edit a file.", SHOP_EDIT, "tool:x", "r" * 3000)
+    assert len(proposed.summary) == 400 and len(proposed.detail) > 600
+    assert proposed.scope == "tool:x" and len(proposed.request) == 2000

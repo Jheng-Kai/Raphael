@@ -25,7 +25,7 @@ from ..worker.guards import argument_refusal, neutralize, schema_of
 from ..brain.prompt_cache import cache_options
 from ..agent.steps import reason_of
 from ..agent.policy import Action, Approval, NotApproved, Tier, UnknownTool
-from ..agent.safety import ASK, DENY, PASS, Proposed, Screening, narrow_scope, needs_yes, summarize
+from ..agent.safety import ASK, DENY, PASS, Screening, narrow_scope, needs_yes, proposed_call
 from ..agent.team import ASK_MEMBER, CREATE_MEMBER, TEAM_TOOLS
 from ..agent.team import description as team_description
 from ..agent.tools import ToolResult, Tools
@@ -977,12 +977,12 @@ class TaskRun:
         if ref.kind == BUILTIN:
             if ref.name in CALENDAR_WRITES or ref.name == "manage_connection":
                 self._check(paid=True)
-                proposed = Proposed(ref.name, HARNESS_DEFINITIONS[ref.name]["description"], summarize(arguments), narrow_scope(ref.name))
+                proposed = proposed_call(ref.name, HARNESS_DEFINITIONS[ref.name]["description"], arguments, narrow_scope(ref.name), self._memory_owner_text)
             elif ref.name != CREATE_MEMBER:
                 return PASS
             else:
                 self._check(paid=True)
-                proposed = Proposed(CREATE_MEMBER, team_description(CREATE_MEMBER), summarize(arguments))
+                proposed = proposed_call(CREATE_MEMBER, team_description(CREATE_MEMBER), arguments, request=self._memory_owner_text)
         else:
             descriptor = await self._guarded(self._gate.descriptor_change(ref.key, pool=self.pool, keep=True))
             if descriptor is None and self._gate.reads_only(ref.server, ref.name, arguments):
@@ -993,7 +993,7 @@ class TaskRun:
             if pool is not None:
                 tool = next((t for t in pool.by_alias.values() if t.key == ref.key), None)
                 description = "" if tool is None else tool.description
-            proposed = Proposed(f"{ref.server} / {ref.name}", description, summarize(arguments), narrow_scope(ref.key))
+            proposed = proposed_call(f"{ref.server} / {ref.name}", description, arguments, narrow_scope(ref.key), self._memory_owner_text)
         screening = await self._guarded(
             self._gate.screen(proposed, language=self.language, ledger=self.ledger, descriptor=descriptor)
         )

@@ -1035,7 +1035,7 @@ class ComputerRun:
         )
         screening = self._gate.screen(proposed, language=self.language, ledger=self.ledger)
         try:
-            return await self._until(screening, rules.JUDGE_TIMEOUT_S + 1.0)
+            return await self._until(screening, rules.JUDGE_TIMEOUT_S + rules.REVIEW_TIMEOUT_S + 1.0)
         except TimeoutError:
             return rules.Screening(rules.ASK, None, unchecked=True)
 

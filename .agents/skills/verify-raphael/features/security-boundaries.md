@@ -31,6 +31,14 @@ outward, and a CLI's own native actions keep their own card, which already asks 
 `core/tests/agent/test_outward_after_untrusted.py`; the `chat.bypassConfirm*` dialog's words in every language:
 `app/src/main/i18n/i18n.test.ts`.
 
+A second look before a worded rule asks (R-AG-SAFETY-02). The first judge (`SafetyJudge.matching`: Jev, or the owner's own
+brain without OpenRouter) sees a short summary of the call and errs toward a match. When it names an ask or refuse rule and
+Raphael has a brain of its own, that brain looks again (`SafetyJudge._second_look`) at the call's fuller arguments
+(`proposed_call`, 3,000 characters), the latest requests in that conversation (`AgentService._requests`,
+typed, spoken or chat-app turns only, never tool results or another member's words; a background task gives its own private request) and the
+rule, and judges what running the call does. Only a clear no clears a rule; any other answer keeps it asking. A desktop step
+waits for both looks. Core only: `core/tests/agent/test_safety.py`, `core/tests/agent/test_safety_turns.py`.
+
 ## Verification scope and limits
 
 Run the affected core modules and architecture contracts through the existing

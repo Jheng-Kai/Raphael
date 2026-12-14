@@ -155,7 +155,7 @@ from .routing import OpenAnswer, RouteDecision, Router
 from .speaker import RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..ui_languages import interface_language_name
 from .permissions import AT_A_CHAT, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, qualifies as permission_cards_for
-from .safety import ASK, DENY, PASS, Proposed, Screening, asked_with, forbidden, narrow_scope, needs_yes, rule_lead, summarize
+from .safety import ASK, DENY, PASS, Screening, asked_with, forbidden, narrow_scope, needs_yes, proposed_call, rule_lead
 from .steps import Step, reason_of, step_view as _step_view
 from .owner_questions import SYSTEM
 from .targets import OpenTargets
@@ -211,6 +211,7 @@ _AT_THIS_COMPUTER = frozenset({*_QUICK_SOURCES, TYPED})
 _OWNER_CHAT_SOURCES = _AT_THIS_COMPUTER | {"telegram", "slack", "discord", RESUMED}
 _PLATFORMS = frozenset({"telegram", "slack", "discord"})
 _OWNER_TEXT_SOURCES = _PLATFORMS | {TYPED}
+SAFETY_REQUESTS = 4
 
 
 def owner_words_language(history, *, member_id: int, conversation_id: int | None, profile: str = "") -> str | None:
@@ -823,6 +824,17 @@ class AgentService:
     @property
     def language(self) -> str:
         return normalize_language(self._owner_language() or DEFAULT_LANGUAGE)
+
+    def _requests(self, ask: "_Ask") -> str:
+        owner = _OWNER_TEXT_SOURCES | set(_QUICK_SOURCES)
+        try:
+            earlier = self._history.list(limit=SAFETY_REQUESTS, member_id=ask.speaker.id, conversation_id=ask.conversation_id)
+        except sqlite3.Error:
+            earlier = []
+        said = [turn.question.strip() for turn in reversed(earlier) if turn.id != ask.turn_id and turn.source in owner]
+        if ask.source in owner and not ask.nested:
+            said.append(ask.text.strip())
+        return "\n\n".join(text for text in said if text)
 
     def _chat_language(self, ask: "_Ask") -> str:
         if ask.source not in ("greeting", "reaction") and (language := detect_language(ask.text)):
@@ -3496,7 +3508,7 @@ class AgentService:
             return ToolOutcome(False, "shows_on_screen", instruction=refusal)
         if ask.declined:
             return ToolOutcome(False, "declined", instruction=DECLINED_NOTE)
-        screening = await self._gate.screen(Proposed("cli_permission", "CLI native action", summarize(args)), language=ask.language, ledger=ledger)
+        screening = await self._gate.screen(proposed_call("cli_permission", "CLI native action", args, request=self._requests(ask)), language=ask.language, ledger=ledger)
         if screening.verdict == DENY:
             self._gate.record_unrun("cli_permission", outcome="denied")
             return ToolOutcome(False, "blocked")
@@ -3871,16 +3883,16 @@ class AgentService:
         if tool.key in HARNESS_TOOLS:
             if tool.key in ("ask_owner", "self_check", "raphael_help", "routine_list", CALENDAR_LIST, "team_overview", "team_work", "show", "computer", "show_page", "update_page", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SET_MY_JOB, "connections_list", "add_mcp_server"):
                 return PASS
-            return await self._gate.screen(Proposed(tool.key, tool.description, summarize(call.arguments), narrow_scope(tool.key)), language=ask.language, ledger=ledger)
+            return await self._gate.screen(proposed_call(tool.key, tool.description, call.arguments, narrow_scope(tool.key), self._requests(ask)), language=ask.language, ledger=ledger)
         if tool.key in TEAM_TOOLS:
             if tool.key != CREATE_MEMBER:
                 return PASS
-            proposed = Proposed(CREATE_MEMBER, tool.description, summarize(call.arguments), narrow_scope(CREATE_MEMBER))
+            proposed = proposed_call(CREATE_MEMBER, tool.description, call.arguments, narrow_scope(CREATE_MEMBER), self._requests(ask))
         else:
             descriptor = await self._gate.descriptor_change(tool.key, pool=self._pool, page=bool(ask.page_call))
             if descriptor is None and self._gate.reads_only(tool.server, tool.name, call.arguments):
                 return PASS
-            proposed = Proposed(f"{tool.server} / {tool.name}", tool.description, summarize(call.arguments), narrow_scope(tool.key))
+            proposed = proposed_call(f"{tool.server} / {tool.name}", tool.description, call.arguments, narrow_scope(tool.key), self._requests(ask))
             screening = await self._gate.screen(proposed, language=ask.language, ledger=ledger, descriptor=descriptor)
             return self._gate.mark_outside(screening, tool.key, tool.server, tool.name, call.arguments,
                                            read=bool(ask.attachments or ask.nested) or self._gate.read_outside(ask.steps))
