@@ -56,14 +56,13 @@
 :root[data-sidebar-collapsed] .side .side-foot .sidebar-account { grid-column: 1 / -1; order: 4; justify-self: center; width: var(--side-row); min-height: 0; height: var(--side-row); border-radius: var(--r-md); }
 :root[data-sidebar-collapsed] .side .sidebar-account .owner-face { --owner-face: var(--side-face) !important; }
 :root[data-sidebar-collapsed] .side .side-foot .nav { justify-content: center; padding: 0; }
-:root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps) { width: 28px; min-height: 28px; height: 28px; padding: 0; border-radius: var(--r-pill); background: transparent; box-shadow: none; color: color-mix(in srgb, var(--text) 64%, transparent); }
-:root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps):is(:hover, :active):not(:disabled) { background: var(--wash-soft); color: var(--icon-ink); }
-:root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps) .i { width: 16px; height: 16px; }
+:root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn) { width: 28px; min-height: 28px; height: 28px; padding: 0; border-radius: var(--r-pill); background: transparent; box-shadow: none; color: color-mix(in srgb, var(--text) 64%, transparent); }
+:root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn):is(:hover, :active):not(:disabled) { background: var(--wash-soft); color: var(--icon-ink); }
+:root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn) .i { width: 16px; height: 16px; }
 :root[data-sidebar-collapsed] .sidebar-app-marks { display: none; }
 :root[data-sidebar-collapsed] .side-foot .nav-t { display: none; }
 :root[data-sidebar-collapsed] .sidebar-apps-icon { display: inline-flex; }
 :root[data-sidebar-collapsed] .side .side-foot .sidebar-update-btn { border-color: transparent; }
-:root[data-sidebar-collapsed] .side .side-foot .sidebar-update-btn:is([data-update-ready], [data-update-updating], [data-update-error]) { border-radius: var(--r-pill); }
 :root[data-sidebar-collapsed] .side .side-foot .sidebar-update-act { display: none; }
 :root[data-sidebar-narrow] .side-edge { display: none; }
 :root[data-sidebar-narrow] .side { border-right: 0.5px solid var(--wash); }

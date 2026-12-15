@@ -1419,6 +1419,8 @@ export const vi = {
   "agent.expandPdf": "Mở rộng",
   "agent.collapsePdf": "Thu gọn",
   "agent.viewImage": "Xem lớn hơn",
+  "agent.previousImage": "Ảnh trước",
+  "agent.nextImage": "Ảnh tiếp theo",
   "agent.stopping": "Đang dừng…",
   "agent.rerun": "Chạy lại",
   "chat.send": "Gửi",

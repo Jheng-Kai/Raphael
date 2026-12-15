@@ -1419,6 +1419,8 @@ export const id = {
   "agent.expandPdf": "Perluas",
   "agent.collapsePdf": "Ciutkan",
   "agent.viewImage": "Lihat lebih besar",
+  "agent.previousImage": "Gambar sebelumnya",
+  "agent.nextImage": "Gambar berikutnya",
   "agent.stopping": "Menghentikan…",
   "agent.rerun": "Jalankan lagi",
   "chat.send": "Kirim",

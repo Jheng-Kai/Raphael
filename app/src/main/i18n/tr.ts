@@ -1419,6 +1419,8 @@ export const tr = {
   "agent.expandPdf": "Genişlet",
   "agent.collapsePdf": "Daralt",
   "agent.viewImage": "Büyük görüntüle",
+  "agent.previousImage": "Önceki görsel",
+  "agent.nextImage": "Sonraki görsel",
   "agent.stopping": "Durduruluyor…",
   "agent.rerun": "Yeniden çalıştır",
   "chat.send": "Gönder",

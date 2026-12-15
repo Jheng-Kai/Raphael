@@ -56,6 +56,14 @@ test("the row is one compact line of small words, cut with … and whole in its 
   expect(document.querySelector("[data-update-now]")!.getAttribute("title")).toBe(t("update.feedError"));
 });
 
+test("on the rail the update button is the same 28 px circle as the plus and the Connections icon", () => {
+  const css = readFileSync(join(__dirname, "sidebar.css"), "utf8");
+  const rail = ':root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn)';
+  expect(css).toContain(`${rail} { width: 28px; min-height: 28px; height: 28px; padding: 0; border-radius: var(--r-pill); background: transparent; box-shadow: none;`);
+  expect(css).toContain(`${rail}:is(:hover, :active):not(:disabled) { background: var(--wash-soft); color: var(--icon-ink); }`);
+  expect(css).toContain(`${rail} .i { width: 16px; height: 16px; }`);
+});
+
 test("an update error shows only its full message and names the version to screen readers", () => {
   setLocale("en");
   document.body.innerHTML = updateNoticeHTML({ state: "error", version: "1.3.0", notes: "", error: "verification" });

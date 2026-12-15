@@ -1419,6 +1419,8 @@ export const de = {
   "agent.expandPdf": "Erweitern",
   "agent.collapsePdf": "Einklappen",
   "agent.viewImage": "Größer anzeigen",
+  "agent.previousImage": "Vorheriges Bild",
+  "agent.nextImage": "Nächstes Bild",
   "agent.stopping": "Wird gestoppt…",
   "agent.rerun": "Erneut ausführen",
   "chat.send": "Senden",

@@ -1419,6 +1419,8 @@ export const ptBR = {
   "agent.expandPdf": "Expandir",
   "agent.collapsePdf": "Recolher",
   "agent.viewImage": "Ver ampliado",
+  "agent.previousImage": "Imagem anterior",
+  "agent.nextImage": "Próxima imagem",
   "agent.stopping": "Parando…",
   "agent.rerun": "Executar novamente",
   "chat.send": "Enviar",

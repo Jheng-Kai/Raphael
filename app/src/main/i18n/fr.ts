@@ -1419,6 +1419,8 @@ export const fr = {
   "agent.expandPdf": "Développer",
   "agent.collapsePdf": "Réduire",
   "agent.viewImage": "Agrandir",
+  "agent.previousImage": "Image précédente",
+  "agent.nextImage": "Image suivante",
   "agent.stopping": "Arrêt…",
   "agent.rerun": "Relancer",
   "chat.send": "Envoyer",

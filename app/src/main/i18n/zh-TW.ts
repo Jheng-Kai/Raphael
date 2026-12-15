@@ -1126,6 +1126,8 @@ export const zhTW = {
   "agent.expandPdf": "展開",
   "agent.collapsePdf": "收合",
   "agent.viewImage": "查看大圖",
+  "agent.previousImage": "上一張",
+  "agent.nextImage": "下一張",
   "agent.stop": "停止",
   "agent.stopping": "正在停止…",
   "agent.rerun": "重新執行",

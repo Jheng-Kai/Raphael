@@ -199,7 +199,7 @@ async function start(): Promise<void> {
   const nav = document.getElementById("nav")!;
   const main = document.getElementById("main")!;
   const guide = document.getElementById("ob")!;
-  createSidebar(nav, agent.sidebar, ctx);
+  const foldSidebar = createSidebar(nav, agent.sidebar, ctx);
   watchWindowVisibility();
   stopOffscreenSlimes(document.body);
 watchChipRows(document.body);
@@ -304,6 +304,7 @@ watchChipRows(document.body);
     if (current && current !== id) pages[current].hide();
     if (tab) dictation.setTab(tab, false);
     current = id;
+    foldSidebar(id === "automations");
     for (const page of Object.values(pages)) if (page !== settings) page.el.hidden = page.id !== id;
     main.scrollTop = 0;
     shownAt = performance.now();

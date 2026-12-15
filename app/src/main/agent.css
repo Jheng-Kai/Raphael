@@ -337,11 +337,21 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .mail-offer .mail-ask { white-space: normal; overflow: visible; text-wrap: pretty; }
 .mail-done > .mono { align-self: center; }
 
+.mb-scrim.media-lightbox.again { animation: none; }
 .media-lightbox .lb-card { position: relative; max-width: 100%; max-height: 100%; overflow: hidden; border-radius: var(--r-lg); background: var(--surface-2); box-shadow: var(--pop); }
 .media-lightbox .lb-img { display: block; transform-origin: 0 0; min-width: 160px; min-height: 120px; max-width: min(1400px, calc(100vw - 2 * var(--sp-4))); max-height: calc(100vh - var(--window-controls-height) - 3 * var(--sp-4)); object-fit: contain; }
 .media-lightbox .lb-card[data-zoomed] .lb-img { cursor: grab; }
 .media-lightbox .lb-card[data-panning] .lb-img { cursor: grabbing; }
 .media-lightbox .lb-card > .btn.icon.lb-close { position: absolute; top: var(--sp-2); right: var(--sp-2); z-index: 1; }
+.media-lightbox .lb-card > .btn.lb-edge { position: absolute; top: 0; bottom: 0; z-index: 1; display: flex; align-items: center; width: clamp(56px, 16%, 112px); height: auto; min-height: 0; padding: 0 var(--sp-2); border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text-2); }
+.media-lightbox .lb-card > .btn.lb-prev { left: 0; justify-content: flex-start; }
+.media-lightbox .lb-card > .btn.lb-next { right: 0; justify-content: flex-end; }
+.media-lightbox .lb-card > .btn.lb-edge:is(:hover, :active):not(:disabled) { background: transparent; color: var(--text); }
+.media-lightbox .lb-card > .btn.lb-edge:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }
+.media-lightbox .lb-card > .btn.lb-edge:focus-visible { outline-offset: -2px; }
+.media-lightbox .lb-card[data-zoomed] > .btn.lb-edge { display: none; }
+.media-lightbox .lb-edge-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-pill); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--edge-rim); }
+.media-lightbox .lb-edge-mark .i { width: 18px; height: 18px; }
 .media-lightbox .lb-card > .btn.icon.lb-copy { position: absolute; top: var(--sp-2); right: calc(var(--sp-2) + 36px + var(--sp-1)); z-index: 1; width: 36px; height: 36px; color: var(--text); }
 .tn mark { background: var(--selection); color: var(--on-selection); border-radius: var(--r-sm); padding: 0 var(--sp-1); }
 .tn-detail { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-lg); background: var(--surface-2); font-size: var(--pa-fs-d); line-height: 1.75; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }

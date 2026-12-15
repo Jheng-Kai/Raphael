@@ -1128,6 +1128,8 @@ export const en = {
   "agent.expandPdf": "Expand",
   "agent.collapsePdf": "Collapse",
   "agent.viewImage": "View larger",
+  "agent.previousImage": "Previous image",
+  "agent.nextImage": "Next image",
   "agent.stop": "Stop",
   "agent.stopping": "Stopping…",
   "agent.rerun": "Run again",

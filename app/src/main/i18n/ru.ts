@@ -1419,6 +1419,8 @@ export const ru = {
   "agent.expandPdf": "Развернуть",
   "agent.collapsePdf": "Свернуть",
   "agent.viewImage": "Увеличить",
+  "agent.previousImage": "Предыдущее изображение",
+  "agent.nextImage": "Следующее изображение",
   "agent.stopping": "Остановка…",
   "agent.rerun": "Запустить снова",
   "chat.send": "Отправить",
