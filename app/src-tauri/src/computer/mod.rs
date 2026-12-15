@@ -203,7 +203,7 @@ impl Step {
             return policy::is_handoff_name(name);
         }
         let name = policy::clean(name, tree::Caps::default().name_chars);
-        name.ends_with('…') || !self.cleared.iter().any(|cleared| *cleared == name)
+        name.ends_with('…') || !self.cleared.contains(&name)
     }
 }
 
