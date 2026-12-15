@@ -8670,9 +8670,9 @@ export function checkRendered(name, context = {}) {
       require(toggle.matches('button.au-band-toggle') && !toggle.disabled && toggle.tabIndex >= 0 && visible(toggle) && toggle.getAttribute('aria-controls') === band.id, "the shared toggle is a real button that names the band");
       require(toggle.getAttribute('aria-expanded') === String(open) && toggle.getAttribute('aria-label') === (open ? '收合' : '展開全天事項'), "the accessible state and label match the band");
       const icon = toggle.querySelector('svg'), at = toggle.getBoundingClientRect(), edge = band.getBoundingClientRect();
-      const first = columns[0].getBoundingClientRect(), label = band.querySelector('.au-all-day-label').getBoundingClientRect();
+      const first = columns[0].getBoundingClientRect(), last = columns.at(-1).getBoundingClientRect();
       require(icon && !toggle.textContent.trim() && Math.abs(icon.getBoundingClientRect().left + icon.getBoundingClientRect().width / 2 - (at.left + at.width / 2)) <= 1, "the toggle contains only a centered chevron");
-      require(at.width === 22 && at.height === 22 && at.right <= first.left + 1 && at.top >= label.bottom - 1 && at.bottom <= edge.bottom + 1, "the toggle is a 22px arrow in the time column under the time zone");
+      require(at.width === 22 && at.height === 22 && Math.abs(at.left + at.right - first.left - last.right) <= 2 && at.top >= Math.max(...columns.map(column => column.getBoundingClientRect().bottom)) - 1 && at.bottom <= edge.bottom + 1, "the toggle is a 22px arrow centred under the day columns in its own row");
       require(getComputedStyle(toggle).backgroundColor === 'rgba(0, 0, 0, 0)', "the toggle is a bare arrow with no fill");
       for (const chip of chips) require(!overlapping(at, chip.getBoundingClientRect()), "the toggle covers no chip");
     }
@@ -8682,9 +8682,9 @@ export function checkRendered(name, context = {}) {
         require(wanted.length === seen.size && wanted.every(item => seen.has(item.id)), `every item of ${key} is in the band: ${seen.size} of ${wanted.length}`);
       }
       const tallest = Math.max(...[...band.querySelectorAll('.au-bar:not(.au-draft)')].map(node => Number.parseInt(node.style.gridRowStart, 10)));
-      require(state.rows === tallest, "the band fits its tallest day, with no row for the toggle");
+      require(state.rows === tallest + 1, "the band fits its tallest day and the toggle row");
     } else {
-      require(state.rows <= 3 && (!hidden || state.rows === 3), "the folded band uses up to three item rows and no row for the toggle");
+      require(state.rows <= 3 + Number(hidden) && (!hidden || state.rows === 4), "the folded band uses up to three item rows and one row for the toggle when needed");
     }
     if (name === "calendar-more-cross") {
       const pieces = chips.filter(chip => chip.textContent.includes("週末專案 D")), sunday = columns.find(column => column.dataset.allDay === "2026-10-25");

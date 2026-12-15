@@ -582,7 +582,7 @@ describe("the calendar's own events",()=>{
   expect(toggle().getAttribute("aria-expanded")).toBe("false");
   expect(toggle().getAttribute("aria-label")).toBe("Show all-day events");
   expect(drawn(12)).toHaveLength(0);
-  expect(band().dataset.rows).toBe("3");
+  expect(band().dataset.rows).toBe("4");
 
   toggle().click();
   expect(toggle().getAttribute("aria-expanded")).toBe("true");
@@ -599,7 +599,7 @@ describe("the calendar's own events",()=>{
   expect(document.activeElement).toBe(toggle());
   expect(drawn(12)).toHaveLength(0);
   expect(drawn(24)).toHaveLength(0);
-  expect(band().dataset.rows).toBe("3");
+  expect(band().dataset.rows).toBe("4");
 
   toggle().click();
   click('[data-au="next"]');
@@ -608,14 +608,14 @@ describe("the calendar's own events",()=>{
   expect(toggle().getAttribute("aria-expanded")).toBe("false");
   page.hide();
  });
- test("the band's toggle is a bare arrow in the time column under the time zone, taking no row of its own, and it brightens under the pointer",()=>{
+ test("the band's toggle is a bare arrow centred in its own row under the day columns, not a strip across them, and it brightens under the pointer",()=>{
   const css=readFileSync(join(__dirname,"automations.css"),"utf8");
-  expect(css).toContain(".au-all-day-row.has-toggle > .au-all-day-label { grid-row: 1; }");
-  expect(css).toContain(".au-all-day-row > .btn.icon.au-band-toggle { grid-column: 1; grid-row: 2; justify-self: center; align-self: center; width: 22px; height: 22px; min-height: 22px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-3); }");
+  expect(css).toContain(".au-all-day-row.has-toggle > :is(.au-all-day-label, .au-all-day) { grid-row-end: -2; }");
+  expect(css).toContain(".au-all-day-row > .btn.icon.au-band-toggle { grid-column: 2 / -1; grid-row: -2; justify-self: center; align-self: center; width: 22px; height: 22px; min-height: 22px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-3); }");
   expect(css).toContain(".au-all-day-row > .btn.icon.au-band-toggle:is(:hover, :active):not(:disabled) { background: transparent; color: var(--text); }");
   expect(css).toContain(".au-all-day-row > .btn.icon.au-band-toggle:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }");
   expect(css).toContain('.au-all-day-row > .btn.icon.au-band-toggle[aria-expanded="true"]:not(:hover, :active) { color: var(--text-3); }');
-  expect(css).not.toMatch(/au-band-toggle[^{]*\{[^}]*grid-column: 2 \/ -1/);
+  expect(css).not.toMatch(/au-band-toggle[^{]*\{[^}]*width: 100%/);
  });
  test("folding the band again returns to the hour that was shown before it opened",async()=>{
   const thu=[0,1,2,3,4].map(n=>own(10+n,`thu${n}`,at(0,0,22),at(0,0,23),{all_day:true}));
