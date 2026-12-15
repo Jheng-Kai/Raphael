@@ -317,12 +317,12 @@ test("pointing at a map row or mark hands its place and the row's words to whoev
   const root = mapCard(), seen = pointed(root);
   const rows = [...root.querySelectorAll<HTMLElement>(".map-row")];
   rows[2]!.querySelector<HTMLElement>(".map-from")!.click();
-  expect(seen).toEqual([{ label: "Gym A", text: "Gym A · Open 24 hours · Home 0.8 km · Office 2.1 km" }]);
+  expect(seen).toEqual([{ label: "Gym A", text: "1. Gym A — Open 24 hours · Home 0.8 km · Office 2.1 km" }]);
   root.addEventListener("click", event => event.preventDefault(), true);
   rows[2]!.querySelector<HTMLElement>("a")!.click();
   expect(seen).toHaveLength(1);
   root.querySelector('.map-mark[data-point="Gym B"] > circle')!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  expect(seen[seen.length - 1]).toEqual({ label: "Gym B", text: "Gym B" });
+  expect(seen[seen.length - 1]).toEqual({ label: "Gym B", text: "2. Gym B" });
   rows[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   expect(seen[seen.length - 1]).toEqual({ label: "Home", text: "Home" });
   expect(rows.every(row => row.tabIndex === 0)).toBe(true);
@@ -330,21 +330,26 @@ test("pointing at a map row or mark hands its place and the row's words to whoev
   expect(marks.every(mark => mark.getAttribute("tabindex") === "0")).toBe(true);
   marks.find(mark => mark.dataset.point === "Office")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   expect(seen[seen.length - 1]).toEqual({ label: "Office", text: "Office" });
+  const plain = messagePlainText(fence("map", places), true);
+  for (const part of root.querySelectorAll("[data-point-text]")) expect(plain).toContain(part.getAttribute("data-point-text"));
 });
 
-test("pointing at a chart's bar or point and at a board card names the label, the series when there are two, and the card's column", () => {
+test("pointing at a chart's bar or point and at a board card names the label and the series when there are two, quoting the line the reply reads as", () => {
   const root = document.createElement("div"); document.body.append(root);
-  root.innerHTML = replyContentHTML(fence("chart", examples.chart) + "\n\n" + fence("chart", { ...examples.chart, type: "line", series: [{ name: "A", values: [1, 2] }, { name: "B", values: [3, 4] }] }) + "\n\n" + fence("board", examples.board));
+  const reply = fence("chart", examples.chart) + "\n\n" + fence("chart", { ...examples.chart, type: "line", series: [{ name: "A", values: [1, 2] }, { name: "B", values: [3, 4] }] }) + "\n\n" + fence("board", examples.board);
+  root.innerHTML = replyContentHTML(reply);
   mountRichContent(root);
   const seen = pointed(root);
   root.querySelector<SVGElement>(".message-chart rect")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   root.querySelectorAll<SVGElement>(".message-chart circle")[3]!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   root.querySelector<HTMLElement>(".board-card p")!.click();
   expect(seen).toEqual([
-    { label: "Mon", text: "Visits · Mon: 3 people" },
-    { label: "B · Tue", text: "B · Tue: 4 people" },
-    { label: "Review draft", text: "Ready · Review draft · Check dates · Alex" },
+    { label: "Mon", text: "Mon: Visits 3 people" },
+    { label: "B · Tue", text: "Tue: A 2 people; B 4 people" },
+    { label: "Review draft", text: "Review draft — Check dates (Alex)" },
   ]);
+  const plain = messagePlainText(reply, true);
+  for (const part of root.querySelectorAll("[data-point-text]")) expect(plain).toContain(part.getAttribute("data-point-text"));
 });
 
 test("a long label is cut for the tag while the whole words still go along", () => {
@@ -352,7 +357,7 @@ test("a long label is cut for the tag while the whole words still go along", () 
   const root = mapCard({ ...places, points: [{ ...places.points[3], label: long }] }), seen = pointed(root);
   root.querySelector<HTMLElement>(".map-row")!.click();
   expect([...seen[0]!.label]).toHaveLength(60);
-  expect(seen[0]!.text).toBe(long);
+  expect(seen[0]!.text).toBe(`1. ${long}`);
 });
 
 test("a bar chart's legend is marked as bars, a line chart's is not", () => {

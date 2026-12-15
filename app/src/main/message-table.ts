@@ -64,4 +64,4 @@ export function tableChart(headers: readonly string[], rows: readonly string[][]
   };
 }
 
-export const tableChartHTML = (chart: Chart): string => chartLegendHTML(chart) + chartSVG(chart);
+export const tableChartHTML = (chart: Chart, rows: readonly string[]): string => chartLegendHTML(chart) + chartSVG(chart, rows);

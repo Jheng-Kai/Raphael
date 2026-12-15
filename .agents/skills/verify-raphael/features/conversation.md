@@ -2914,9 +2914,10 @@ then the source.
 
 Pointing at a part of a block (R-FORM-06): a map row or mark, a chart's bar or point and a
 board card carry `data-point` (the label, at most 60 characters) and `data-point-text` (the
-row's words). A click, or Enter or Space on the focused part, sends `rich-point`; the private
-conversation puts it above the composer as the quote it already has, its author line
-`chat.aboutPoint` (關於『X』) and its text the row's words. Nothing is sent, the words typed
+item's line as the reply reads in words; a table chart's bar, its row's cells). A click, or
+Enter or Space on the focused part, sends `rich-point`; the private conversation puts it above
+the composer as the quote it already has, its author line `chat.aboutPoint` (關於『X』) and its
+text that line, which the sent quote's jump finds in the reply. Nothing is sent, the words typed
 stay, the quote's × removes it, and Enter sends both, the quote reaching the model as the
 passage the owner asks about. A link in a row still opens its page. `form-map-point` types
 words, points at 健身房 B and reads the tag, the kept words and that no ask was made.

@@ -316,7 +316,7 @@ export function mountRichContent(root: HTMLElement): void {
     }
     const host = block.querySelector<HTMLElement>(".table-chart");
     const chart = host && tableChart([...block.querySelectorAll("th[data-col]")].map(cell => (cell.textContent ?? "").trim()), order.map(i => words[i]!), sort?.col);
-    if (host && chart) host.innerHTML = tableChartHTML(chart);
+    if (host && chart) host.innerHTML = tableChartHTML(chart, order.map(i => words[i]!.join(", ")));
   };
   const showChart = (block: HTMLElement, shown: boolean): void => {
     block.querySelector('[data-rich-act="table-chart"]')!.setAttribute("aria-pressed", String(shown));

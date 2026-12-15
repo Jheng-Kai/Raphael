@@ -2,7 +2,7 @@ import { getLocale, t } from "./i18n";
 import { ICON } from "./icon-set";
 import { esc, ico } from "./ui";
 
-import { answerFormText, type AnswerForm, type MapPoint } from "../shared/answer-forms";
+import { answerFormText, boardLine, chartLine, mapLine, type AnswerForm, type MapPoint } from "../shared/answer-forms";
 
 type Forecast = Extract<AnswerForm, { kind: "forecast" }>;
 export type MapForm = Extract<AnswerForm, { kind: "map" }>;
@@ -97,7 +97,7 @@ export function pointAttrs(label: string, text: string): string {
   return ` data-point="${esc(short)}" data-point-text="${esc(text)}"`;
 }
 
-export function chartSVG(form: Extract<AnswerForm, { kind: "chart" }>): string {
+export function chartSVG(form: Extract<AnswerForm, { kind: "chart" }>, texts?: readonly string[]): string {
   const values = form.series.flatMap(s => s.values), min = Math.min(0, ...values), max = Math.max(0, ...values);
   const range = max - min || 1, y = (v: number) => 200 - (v - min) / range * 168;
   const step = 480 / form.labels.length, x = (i: number) => 56 + step * (i + .5);
@@ -108,7 +108,7 @@ export function chartSVG(form: Extract<AnswerForm, { kind: "chart" }>): string {
     if (form.type === "line") content += `<polyline class="${cls}" fill="none" points="${series.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}"/>`;
     series.values.forEach((v, i) => {
       const words = `${series.name} · ${form.labels[i]}: ${v} ${form.units}`.trim(), title = `<title>${esc(words)}</title>`;
-      const point = pointAttrs(form.series.length > 1 ? `${series.name} · ${form.labels[i]}` : form.labels[i]!, words);
+      const point = pointAttrs(form.series.length > 1 ? `${series.name} · ${form.labels[i]}` : form.labels[i]!, texts?.[i] ?? chartLine(form, i).trim());
       if (form.type === "line") content += `<circle class="${cls}" cx="${x(i)}" cy="${y(v)}" r="4" tabindex="0"${point}>${title}</circle>`;
       else {
         const width = step * .72 / form.series.length;
@@ -170,7 +170,7 @@ function mapHTML(form: MapForm): string {
     return `<g class="map-mark" data-kind="${point.kind}" tabindex="0"${about(point)}><circle cx="${cx}" cy="${cy}" r="13"/>${inside}</g>`;
   };
   const fromOf = (point: MapPoint): string => (point.from ?? []).map(away => `${away.label} ${away.km} km`).join(" · ");
-  const about = (point: MapPoint): string => pointAttrs(point.label, [point.label, point.line, fromOf(point)].filter(Boolean).join(" · "));
+  const about = (point: MapPoint): string => pointAttrs(point.label, mapLine(point, numbers.get(point)));
   const marks = [...form.points.filter(point => point.kind === "pin"), ...form.points.filter(point => point.kind !== "pin")].map(mark).join("");
   const rows = form.points.map(point => {
     const dot = `<span class="map-dot" data-kind="${point.kind}">${point.kind === "pin" ? numbers.get(point) : ico(point.kind)}</span>`;
@@ -188,11 +188,11 @@ function mapHTML(form: MapForm): string {
 }
 
 function boardHTML(form: Extract<AnswerForm, { kind: "board" }>): string {
-  const card = (column: string, item: (typeof form.columns)[number]["cards"][number]): string =>
-    `<article class="board-card" tabindex="0"${pointAttrs(item.title, [column, item.title, item.line, item.owner].filter(Boolean).join(" · "))}>` +
+  const card = (item: (typeof form.columns)[number]["cards"][number]): string =>
+    `<article class="board-card" tabindex="0"${pointAttrs(item.title, boardLine(item))}>` +
     `<strong>${esc(item.title)}</strong>${item.line ? `<p>${esc(item.line)}</p>` : ""}${item.owner ? `<span>${esc(item.owner)}</span>` : ""}</article>`;
   return `<div class="board-columns" role="group" aria-label="${esc(t("forms.board"))}">${form.columns.map(c =>
-    `<section class="board-column"><h4>${esc(c.title)}</h4>${c.cards.map(item => card(c.title, item)).join("")}</section>`).join("")}</div>`;
+    `<section class="board-column"><h4>${esc(c.title)}</h4>${c.cards.map(card).join("")}</section>`).join("")}</div>`;
 }
 
 export function chartLegendHTML(form: Extract<AnswerForm, { kind: "chart" }>): string {
