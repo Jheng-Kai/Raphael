@@ -39,6 +39,7 @@ from .browser_tabs import BLANK, BROWSER_TABS, NEW_TAB, new_tab_of, rows as tab_
 from . import seat_launch
 from . import seat_view
 from . import file_tools
+from . import safety as step_safety
 from . import checkpoints as checkpoint_store
 from .file_tools import FILE_READS, FILE_TOOLS, FileReads
 from .attachment_transfer import ATTACH, ATTACHMENT_TO_COMPUTER, place_attachment
@@ -218,9 +219,11 @@ def page_dialog(state, window_id):
 
 
 @contextmanager
-def vm_scope(owner, *, turn_id=0, private=False, task=None, progress=None, notice=None, woke=None, language="en", see=None):
+def vm_scope(owner, *, turn_id=0, private=False, task=None, progress=None, notice=None, woke=None, language="en", see=None,
+             look=None):
     token = _SCOPE.set(owner)
     seeing = file_tools.SEE.set(see)
+    looking = step_safety.LOOK.set(look)
     turn = _TURN.set((turn_id, private, task))
     note = _NOTE.set((progress, language))
     public_notice = _NOTICE.set(notice)
@@ -234,6 +237,7 @@ def vm_scope(owner, *, turn_id=0, private=False, task=None, progress=None, notic
         _NOTICE.reset(public_notice)
         _WOKE.reset(public_woke)
         file_tools.SEE.reset(seeing)
+        step_safety.LOOK.reset(looking)
 
 
 COMPUTER_STATUS_KEY = tool_key("computer", "computer_status")

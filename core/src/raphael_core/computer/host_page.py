@@ -103,7 +103,14 @@ INPUT_TARGET = r"""(point, checkSubmit) => {
         [...el.form.elements].find(item => item.type === "submit" && !item.disabled) : null;
     return {name: label(el, !editable), role: editable ? "Edit" : (el.getAttribute("role") || el.localName),
         editable, reason, file: el.type === "file", submitName: submit ? label(submit) : "",
-        submits: Boolean(el.form && (el.type === "submit" || (checkSubmit && editable && el.localName === "input")))};
+        submits: Boolean(el.form && (el.type === "submit" || (checkSubmit && editable && el.localName === "input"))),
+        href: typeof el.href === "string" ? el.href : "", page: doc.URL};
+}"""
+
+FIELD_REASON = r"""function() {
+    const autocomplete = this.autocomplete?.toLowerCase().split(/\s+/) || [];
+    return this.type === "password" ? "sign_in" : autocomplete.includes("one-time-code") ? "two_factor" :
+        autocomplete.some(value => value.startsWith("cc-")) ? "payment" : "";
 }"""
 
 DRAG_POINT = r"""function() {
@@ -221,6 +228,11 @@ async def frame_private_form(browser, tab, frame):
 
 def tab_ids(tab):
     return {"target_id": tab.id, "tab_id": tab.id}
+
+
+def page_of(tab):
+    parts = urlsplit(tab.url)
+    return f"{parts.scheme}://{parts.netloc}{parts.path}"
 
 
 async def screenshot_image(browser, tab):
@@ -518,8 +530,12 @@ async def ref_action(browser, tab, action, arguments, approver, entry):
     backend, row = entry
     match_label = "label" in arguments
     text = arguments.get("label", arguments.get("value", "")) if action == "select" else arguments.get("text", "")
-    verdict = safety.judge(action="click" if action == "select" else action,
-                           declared_final=False, name=row["name"], role=row["role"], text=text)
+    step = {"action": "click" if action == "select" else action, "declared_final": False,
+            "name": row["name"], "role": row["role"], "text": text}
+    page = tab.document, tab.url
+    if reason := await on_ref(browser, tab, backend, FIELD_REASON):
+        return {"owner_needed": reason}
+    verdict, cleared = await safety.settle(step, page_of(tab), safety.LOOK.get(), does=action)
     if verdict == safety.REFUSE:
         raise BrowserError("browser_action_refused")
     if verdict == safety.HANDOFF:
@@ -530,6 +546,10 @@ async def ref_action(browser, tab, action, arguments, approver, entry):
         return {"owner_needed": reason}
     if isinstance(backend, FrameNode) and (reason := await frame_private_form(browser, tab, backend.frame)):
         return {"owner_needed": reason}
+    if cleared and (reason := await on_ref(browser, tab, backend, FIELD_REASON)):
+        return {"owner_needed": reason}
+    if cleared and (tab.document, tab.url) != page:
+        raise BrowserError("browser_page_changed")
     error = await on_ref(browser, tab, backend, ELEMENT_ACTION,
                          (action, text, arguments.get("replace", False), row["name"], match_label), gesture=action == "click")
     if error:
@@ -683,15 +703,22 @@ async def viewport_action(browser, tab, name, arguments, approver):
         submit_name = target.get("submitName", "")
         if reason := target.get("reason"):
             return {**tab_ids(tab), "owner_needed": reason}
-        if submit_name and safety.handoff_by_name(submit_name):
-            return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=submit_name))}
         action = "keys" if keys else "type" if name == "type_text" else "click"
-        verdict = safety.judge(action=action, declared_final=target.get("submits", False), chord=chord,
-                               text=arguments.get("text", ""), focused_name=name_at_target,
-                               name=name_at_target if action == "click" else "", focused_role=target.get("role", ""),
-                               focused_actions=("value",) if target.get("editable") else ())
+        step = {"action": action, "declared_final": target.get("submits", False), "chord": chord,
+                "text": arguments.get("text", ""), "focused_name": name_at_target,
+                "name": name_at_target if action == "click" else "", "role": target.get("role", "") if action == "click" else "",
+                "focused_role": target.get("role", ""),
+                "focused_actions": ("value",) if target.get("editable") else ()}
+        page = tab.document, tab.url
+        verdict, cleared = await safety.settle(step, page_of(tab), safety.LOOK.get(), submit_name)
         if verdict == safety.HANDOFF:
-            return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=name_at_target))}
+            named = name_at_target if safety.handoff_by_name(name_at_target) else submit_name
+            return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=named))}
+        if cleared:
+            again, _ = await evaluate(browser, tab, f"({INPUT_TARGET})({json.dumps(point)}, {json.dumps(check_submit)})")
+            private = await private_form(browser, tab)
+            if private or again != target or (tab.document, tab.url) != page:
+                raise BrowserError("browser_page_changed")
         if verdict == safety.REFUSE or (action == "type" and not target.get("editable")):
             raise BrowserError("browser_action_refused")
         if verdict == safety.CONFIRM and approver != "user":
@@ -771,8 +798,9 @@ async def drag_checked(browser, tab, point, approver, target=None):
     name = target.get("name", "")
     if reason := target.get("reason"):
         return {**tab_ids(tab), "owner_needed": reason}
-    verdict = safety.judge(action="click", declared_final=target.get("submits", False), focused_name=name, name=name,
-                           focused_role=target.get("role", ""), focused_actions=("value",) if target.get("editable") else ())
+    step = {"action": "click", "declared_final": target.get("submits", False), "focused_name": name, "name": name,
+            "role": target.get("role", ""), "focused_role": target.get("role", ""), "focused_actions": ("value",) if target.get("editable") else ()}
+    verdict, _ = await safety.settle(step, page_of(tab), None)
     if verdict == safety.HANDOFF:
         return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=name))}
     if verdict == safety.REFUSE:

@@ -3922,7 +3922,8 @@ class AgentService:
                       notice=lambda text: self._message(ask, "reply", text),
                       woke=lambda text: self._message(ask, "event", json.dumps({"type": "computer_woke", "text": text}, ensure_ascii=False)),
                       progress=lambda text: self._message(ask, "progress", text, PREFIXES[ask.language].notice),
-                      see=(lambda: self._reads_images(ask), lambda images: self._describe_images(ask, images, ledger))):
+                      see=(lambda: self._reads_images(ask), lambda images: self._describe_images(ask, images, ledger)),
+                      look=lambda step: self._gate.owner_step(step, ledger)):
             call = call if call.call_id else replace(call, call_id=uuid.uuid4().hex)
             writes = self._planned_writes(call, action.live if action is not None else None)
             effect = self._planned_effect(ask, call, writes=writes)

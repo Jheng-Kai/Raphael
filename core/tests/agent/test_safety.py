@@ -669,3 +669,71 @@ async def test_a_signed_in_cli_brain_takes_the_second_look_too(conn, tmp_path, r
     proposed = proposed_call("owner_files / edit_file", "Edit a file.", SHOP_EDIT)
     assert await SafetyGuard(rules, judge).screen(proposed, language="zh-TW", ledger=ledger) == PASS
     assert len(asked) == 2
+
+
+PAY_LINK = {"where": "https://shop.example/help", "does": "click", "target": "付款方式", "role": "link"}
+
+
+async def test_a_step_the_word_check_hands_over_is_looked_at_again_and_cleared_on_a_plain_no(conn, tmp_path, ledger):
+    import json
+
+    client = FakeOpenRouter()
+    judge, _ = brain_judge(conn, tmp_path, client, openrouter=True, model="@anthropic:claude-test")
+    client.replies.append(brain_said(why="It opens the shop's help page about payment methods.", owner_step=False))
+    assert await judge.owner_step(PAY_LINK, ledger) is False
+    sent = client.json_calls[0]
+    assert sent["model"] == "@anthropic:claude-test"
+    assert sent["schema"]["required"] == ["why", "owner_step"]
+    payload = json.loads(sent["user"])
+    assert payload["state"] == {"action": PAY_LINK}
+    assert "payment details" in payload["questions"]["owner_step"]["instructions"]
+    assert ledger.total == pytest.approx(0.0002)
+
+
+@pytest.mark.parametrize("model, answer", [
+    ("", None),
+    ("@anthropic:claude-test", OpenRouterError(500, "server", "down")),
+    ("@anthropic:claude-test", brain_said(why="It pays the order.", owner_step=True)),
+    ("@anthropic:claude-test", brain_said(why="?", owner_step=0)),
+    ("@anthropic:claude-test", brain_said(why="unsure")),
+])
+async def test_a_step_the_second_look_confirms_or_cannot_judge_stays_the_owners(conn, tmp_path, ledger, model, answer):
+    client = FakeOpenRouter()
+    judge, _ = brain_judge(conn, tmp_path, client, openrouter=True, model=model)
+    if answer is not None:
+        client.replies.append(answer)
+    assert await judge.owner_step(PAY_LINK, ledger) is True
+
+
+async def test_a_step_is_the_owners_with_no_brain_or_no_safety_at_all(conn, ledger):
+    from raphael_core.agent.gate import ToolGate
+
+    client = FakeOpenRouter()
+    assert await SafetyJudge(client).owner_step(PAY_LINK, ledger) is True
+    assert await ToolGate(None, conn=conn).owner_step(PAY_LINK, ledger) is True
+    assert client.json_calls == []
+
+
+async def test_a_look_at_a_step_that_takes_too_long_keeps_it_the_owners(conn, tmp_path, ledger, monkeypatch):
+    import raphael_core.agent.safety as safety
+
+    monkeypatch.setattr(safety, "REVIEW_TIMEOUT_S", 0.05)
+    client = FakeOpenRouter()
+    judge, _ = brain_judge(conn, tmp_path, client, openrouter=True, model="@anthropic:claude-test")
+
+    async def slow(**kwargs):
+        await asyncio.sleep(1.0)
+
+    client.replies.append(slow)
+    assert await judge.owner_step(PAY_LINK, ledger) is True
+
+
+async def test_no_look_at_a_step_once_nothing_more_may_be_spent_and_one_that_spends_past_the_cap_clears_nothing(
+        conn, tmp_path, ledger):
+    client = FakeOpenRouter()
+    judge, _ = brain_judge(conn, tmp_path, client, openrouter=True, model="@anthropic:claude-test")
+    ledger.affordable = lambda: False
+    assert await judge.owner_step(PAY_LINK, ledger) is True and client.json_calls == []
+    client.replies.append(brain_said(why="It opens a help page.", owner_step=False))
+    ledger.affordable = lambda: ledger.total < 0.0001
+    assert await judge.owner_step(PAY_LINK, ledger) is True and len(client.json_calls) == 1

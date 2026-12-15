@@ -42,6 +42,23 @@ limit skips it (`Ledger.affordable`, which a member's answer filed apart also co
 clears nothing, and a task the looks take past its cap stops before the tool runs (`TaskRun._screen`).
 Core only: `core/tests/agent/test_safety.py`, `core/tests/agent/test_safety_turns.py`, `core/tests/background/test_long_work.py`.
 
+A second look before a step is handed over by its words (R-COMP-HANDOFF-02). On Raphael Chrome (`host_page`) and the owner's
+desktop (`ComputerRun._act`), a step whose only reason to be the owner's is a sign-in, code or payment word in a name
+(`computer.safety.settle`: `judge` with and without the words) goes to `SafetyJudge.owner_step`, which asks the same brain as the
+rules' second look and is paid and capped the same way. The turn and the background task hand it in through `vm_scope(look=)`;
+the desktop run asks its gate, checks its time again after the look and before it sends, and sends the name the look read as
+`cleared`; while that step runs the shell hands over every control whose live name is not that name, cannot be read or was
+cut short (`Step::hands_over`), so focus that moved meanwhile is still handed over. On a page, a key that sends a form is looked
+at once with its button, a select is shown as a select, every ref step is checked for a card, code or password field
+(`FIELD_REASON`) whatever its name, and a cleared ref again just before it acts; a cleared step is refused with
+`browser_page_changed` when the document or the address changed by the last check before it acts, or, for a point, the element
+under it (its name, link and document, `INPUT_TARGET`) or a private form changed. A drag is not looked at. A password field, a one-time-code, CAPTCHA
+or card field and anything but a plain false keep the hand-over. A Sign in
+control no longer counts as a Sign button (`confirm_by_name`, `policy::is_confirm_name`). Core and Rust only:
+`core/tests/computer/test_safety.py`, `core/tests/computer/test_run.py`, `core/tests/computer/test_host_computer.py`,
+`core/tests/agent/test_safety.py`, `core/tests/agent/test_safety_turns.py`, `core/tests/background/test_long_work.py`,
+`app/src-tauri/src/computer/mod.rs`, `app/src-tauri/src/computer/policy.rs`.
+
 ## Verification scope and limits
 
 Run the affected core modules and architecture contracts through the existing
