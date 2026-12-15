@@ -350,7 +350,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .media-lightbox .lb-card > .btn.lb-edge:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }
 .media-lightbox .lb-card > .btn.lb-edge:focus-visible { outline-offset: -2px; }
 .media-lightbox .lb-card[data-zoomed] > .btn.lb-edge { display: none; }
-.media-lightbox .lb-card > .btn.lb-edge > .i { width: 24px; height: 24px; }
+.media-lightbox .lb-card > .btn.lb-edge > .i { width: 20px; height: 20px; }
 .media-lightbox .lb-card:has(> .lb-edge) .lb-img { max-width: min(1400px, calc(100vw - 2 * 72px)); }
 .media-lightbox .lb-card > .btn.icon.lb-copy { position: absolute; top: var(--sp-2); right: calc(var(--sp-2) + 36px + var(--sp-1)); z-index: 1; width: 36px; height: 36px; color: var(--text); }
 .tn mark { background: var(--selection); color: var(--on-selection); border-radius: var(--r-sm); padding: 0 var(--sp-1); }
