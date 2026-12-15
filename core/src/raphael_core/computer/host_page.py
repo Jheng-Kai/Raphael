@@ -103,7 +103,8 @@ INPUT_TARGET = r"""(point, checkSubmit) => {
         [...el.form.elements].find(item => item.type === "submit" && !item.disabled) : null;
     return {name: label(el, !editable), role: editable ? "Edit" : (el.getAttribute("role") || el.localName),
         editable, reason, file: el.type === "file", submitName: submit ? label(submit) : "",
-        submits: Boolean(el.form && (el.type === "submit" || (checkSubmit && editable && el.localName === "input")))};
+        submits: Boolean(el.form && (el.type === "submit" || (checkSubmit && editable && el.localName === "input"))),
+        href: typeof el.href === "string" ? el.href : "", page: doc.URL};
 }"""
 
 FIELD_REASON = r"""function() {
@@ -532,13 +533,9 @@ async def ref_action(browser, tab, action, arguments, approver, entry):
     step = {"action": "click" if action == "select" else action, "declared_final": False,
             "name": row["name"], "role": row["role"], "text": text}
     page = tab.document, tab.url
-    if safety.judge(**step) == safety.HANDOFF and (reason := await on_ref(browser, tab, backend, FIELD_REASON)):
+    if reason := await on_ref(browser, tab, backend, FIELD_REASON):
         return {"owner_needed": reason}
     verdict, cleared = await safety.settle(step, page_of(tab), safety.LOOK.get(), does=action)
-    if cleared and (tab.document, tab.url) != page:
-        raise BrowserError("browser_page_changed")
-    if cleared and (reason := await on_ref(browser, tab, backend, FIELD_REASON)):
-        return {"owner_needed": reason}
     if verdict == safety.REFUSE:
         raise BrowserError("browser_action_refused")
     if verdict == safety.HANDOFF:
@@ -549,6 +546,10 @@ async def ref_action(browser, tab, action, arguments, approver, entry):
         return {"owner_needed": reason}
     if isinstance(backend, FrameNode) and (reason := await frame_private_form(browser, tab, backend.frame)):
         return {"owner_needed": reason}
+    if cleared and (reason := await on_ref(browser, tab, backend, FIELD_REASON)):
+        return {"owner_needed": reason}
+    if cleared and (tab.document, tab.url) != page:
+        raise BrowserError("browser_page_changed")
     error = await on_ref(browser, tab, backend, ELEMENT_ACTION,
                          (action, text, arguments.get("replace", False), row["name"], match_label), gesture=action == "click")
     if error:
@@ -715,7 +716,8 @@ async def viewport_action(browser, tab, name, arguments, approver):
             return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=named))}
         if cleared:
             again, _ = await evaluate(browser, tab, f"({INPUT_TARGET})({json.dumps(point)}, {json.dumps(check_submit)})")
-            if (tab.document, tab.url) != page or again != target or await private_form(browser, tab):
+            private = await private_form(browser, tab)
+            if private or again != target or (tab.document, tab.url) != page:
                 raise BrowserError("browser_page_changed")
         if verdict == safety.REFUSE or (action == "type" and not target.get("editable")):
             raise BrowserError("browser_action_refused")

@@ -849,7 +849,9 @@ fn edits_text(element: &IUIAutomationElement) -> bool {
 }
 
 fn handoff(element: &IUIAutomationElement, step: &Step) -> bool {
-    unsafe { element.CurrentName() }.is_ok_and(|name| step.hands_over(&name.to_string()))
+    unsafe { element.CurrentName() }.map_or(!step.cleared.is_empty(), |name| {
+        step.hands_over(&name.to_string())
+    })
 }
 
 fn key(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {

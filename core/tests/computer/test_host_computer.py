@@ -652,6 +652,8 @@ async def test_changed_click_ref_retries_only_one_matching_role_and_name(tmp_pat
             return {"result": {"value": text}}
         if method == "DOM.resolveNode":
             return {"object": {"objectId": str(params["backendNodeId"])}}
+        if method == "Runtime.callFunctionOn" and params["functionDeclaration"] == host_page.FIELD_REASON:
+            return {"result": {"value": ""}}
         if method == "Runtime.callFunctionOn":
             clicked.append(int(params["objectId"]))
             return {"result": {"value": "browser_ref_changed" if clicked[-1] == 1 else ""}}
@@ -795,8 +797,10 @@ async def test_a_card_field_is_the_owners_without_a_look_and_a_key_that_sends_a_
                      "keys": "Enter", "submits": "Pay now"}]
 
 
-@pytest.mark.parametrize("fields, looks", [(["payment"], 0), (["", "payment"], 1)])
-async def test_a_card_field_by_ref_is_the_owners_before_its_text_is_looked_at_and_after(tmp_path, monkeypatch, fields, looks):
+@pytest.mark.parametrize("name, fields, looks", [("Card number", ["payment"], 0), ("Number", ["payment"], 0),
+                                                 ("Card number", ["", "payment"], 1)])
+async def test_a_card_field_by_ref_is_the_owners_whatever_its_name_before_its_text_is_looked_at_and_after(
+        tmp_path, monkeypatch, name, fields, looks):
     browser = HostBrowser(tmp_path)
     tab = add_tab(browser, "page", 1, tmp_path)
     tab.url = "https://shop.example/"
@@ -810,13 +814,15 @@ async def test_a_card_field_by_ref_is_the_owners_before_its_text_is_looked_at_an
 
     monkeypatch.setattr(host_page, "private_form", private_form)
     monkeypatch.setattr(host_page, "on_ref", on_ref)
-    entry = (7, {"name": "Card number", "role": "textbox", "actions": ["type"]})
+    entry = (7, {"name": name, "role": "textbox", "actions": ["type"]})
     result, seen = await looked_at(False, lambda: host_page.ref_action(browser, tab, "type", {"text": "4"}, "auto", entry))
     assert result == {"owner_needed": "payment"} and len(seen) == looks and next(answers, None) is None
 
 
-@pytest.mark.parametrize("action, arguments", [("click", {}), ("select", {"label": "Card"})])
-async def test_a_ref_step_on_a_page_that_moves_while_it_is_looked_at_gets_nothing(tmp_path, monkeypatch, action, arguments):
+@pytest.mark.parametrize("action, arguments, moved", [("click", {}, "look"), ("select", {"label": "Card"}, "look"),
+                                                      ("click", {}, "check")])
+async def test_a_ref_step_on_a_page_that_moves_while_it_is_looked_at_or_checked_gets_nothing(
+        tmp_path, monkeypatch, action, arguments, moved):
     from raphael_core.computer import safety
 
     browser = HostBrowser(tmp_path)
@@ -824,14 +830,21 @@ async def test_a_ref_step_on_a_page_that_moves_while_it_is_looked_at_gets_nothin
     tab.url = "https://shop.example/help"
     acted, seen = [], []
 
+    async def private_form(browser, tab):
+        if moved == "check":
+            tab.url = "https://shop.example/account"
+        return ""
+
     async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False):
         acted.append(function)
 
     async def look(shown):
         seen.append(shown)
-        tab.url = "https://shop.example/account"
+        if moved == "look":
+            tab.url = "https://shop.example/account"
         return False
 
+    monkeypatch.setattr(host_page, "private_form", private_form)
     monkeypatch.setattr(host_page, "on_ref", on_ref)
     entry = (7, {"name": "Payment methods", "role": "combobox", "actions": ["click", "select"]})
     token = safety.LOOK.set(look)
@@ -840,26 +853,39 @@ async def test_a_ref_step_on_a_page_that_moves_while_it_is_looked_at_gets_nothin
             await host_page.ref_action(browser, tab, action, arguments, "auto", entry)
     finally:
         safety.LOOK.reset(token)
-    assert acted == [host_page.FIELD_REASON] and [shown["does"] for shown in seen] == [action]
+    assert acted == [host_page.FIELD_REASON] * 2 and [shown["does"] for shown in seen] == [action]
 
 
-@pytest.mark.parametrize("moved", ["document", "url"])
+@pytest.mark.parametrize("moved", ["document", "url", "check", "element"])
 async def test_a_key_that_sends_a_form_is_looked_at_once_and_a_page_that_changes_meanwhile_gets_nothing(
         tmp_path, monkeypatch, moved):
     from raphael_core.computer import safety
 
-    browser, tab, delivered = page_with(monkeypatch, tmp_path, {
-        "name": "Search payment history", "role": "Edit", "editable": True, "submitName": "Search payment records"})
-    seen = []
+    target = {"name": "Search payment history", "role": "Edit", "editable": True, "submitName": "Search payment records",
+              "href": "", "page": "https://shop.example/help"}
+    browser, tab, delivered = page_with(monkeypatch, tmp_path, target)
+    seen, reads, checks = [], [], []
+
+    async def evaluate(browser, tab, expression):
+        if "elementFromPoint" not in expression:
+            checks.append(expression)
+            if moved == "check" and len(checks) > 1:
+                tab.url = "https://shop.example/account"
+            return "", 42
+        reads.append(expression)
+        if moved == "element" and len(reads) > 1:
+            return {**target, "page": "https://shop.example/frame-moved"}, 42
+        return dict(target), 42
 
     async def look(shown):
         seen.append(shown)
         if moved == "document":
             tab.document += 1
-        else:
+        elif moved == "url":
             tab.url = "https://shop.example/account"
         return False
 
+    monkeypatch.setattr(host_page, "evaluate", evaluate)
     token = safety.LOOK.set(look)
     try:
         with pytest.raises(BrowserError, match="browser_page_changed"):

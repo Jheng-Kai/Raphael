@@ -203,7 +203,7 @@ impl Step {
             return policy::is_handoff_name(name);
         }
         let name = policy::clean(name, tree::Caps::default().name_chars);
-        !self.cleared.iter().any(|cleared| *cleared == name)
+        name.ends_with('…') || !self.cleared.iter().any(|cleared| *cleared == name)
     }
 }
 
@@ -919,6 +919,9 @@ mod tests {
         assert!(plain.hands_over("Payment history") && !plain.hands_over("Amount"));
         assert!(step(json!({"cleared": true})).hands_over("Payment history"));
         assert!(step(json!({"cleared": "Payment history"})).hands_over("Payment history"));
+        let long = "Payment history ".repeat(10);
+        let cut = policy::clean(&long, tree::Caps::default().name_chars);
+        assert!(step(json!({"cleared": [cut]})).hands_over(&long));
     }
 
     #[test]
