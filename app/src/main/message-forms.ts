@@ -138,12 +138,13 @@ export function mapFrame(points: MapPoint[]): { zoom: number; left: number; top:
     return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   };
   let zoom = MAP_ZOOM;
-  for (; zoom > 1; zoom--) {
+  for (; zoom > 0; zoom--) {
     const [x0, x1, y0, y1] = bounds(zoom);
     if (x1 - x0 <= MAP_W - 2 * MAP_EDGE && y1 - y0 <= MAP_H - 2 * MAP_EDGE) break;
   }
   const [x0, x1, y0, y1] = bounds(zoom), world = MAP_TILE * 2 ** zoom;
-  return { zoom, left: Math.round((x0 + x1) / 2 - MAP_W / 2), top: Math.max(0, Math.min(world - MAP_H, Math.round((y0 + y1) / 2 - MAP_H / 2))) };
+  const inWorld = Math.max(0, Math.min(world - MAP_H, Math.round((y0 + y1) / 2 - MAP_H / 2)));
+  return { zoom, left: Math.round((x0 + x1) / 2 - MAP_W / 2), top: Math.max(Math.ceil(y1 + MAP_EDGE - MAP_H), Math.min(Math.floor(y0 - MAP_EDGE), inWorld)) };
 }
 
 export function mapTiles(form: MapForm): { src: string; left: number; top: number }[] {

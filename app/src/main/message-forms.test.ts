@@ -243,6 +243,18 @@ test("one place alone is shown at street level and places a continent apart stil
   expect(far.zoom).toBeGreaterThanOrEqual(1); expect(far.zoom).toBeLessThan(4);
 });
 
+test.each([
+  [[85, 0], [-85, 0]], [[85, -180], [-85, 180]], [[90, 0]], [[-90, 179.9]], [[84, 10], [80, 12]], [[-84, 10], [-80, 12]], [[85.05, 0], [70, 0]],
+])("places as far north and south as the map reaches stay inside its view, clear of the edge: %j", (...spots) => {
+  const root = mapCard({ title: "Far", points: spots.map(([lat, lng], i) => ({ label: `P${i}`, kind: "pin", lat, lng })) });
+  const circles = [...root.querySelectorAll(".map-mark > circle")];
+  expect(circles).toHaveLength(spots.length);
+  for (const circle of circles) {
+    expect(Number(circle.getAttribute("cx"))).toBeGreaterThanOrEqual(55); expect(Number(circle.getAttribute("cx"))).toBeLessThanOrEqual(768 - 55);
+    expect(Number(circle.getAttribute("cy"))).toBeGreaterThanOrEqual(55); expect(Number(circle.getAttribute("cy"))).toBeLessThanOrEqual(384 - 55);
+  }
+});
+
 test("a map's words are escaped and its form is strict about counts, ranges, kinds and addresses", () => {
   const attack = '<img src="https://example.test/a" onerror="alert(1)"><script>x</script>';
   const root = mapCard({ title: attack, points: [{ label: attack, kind: "pin", lat: 1, lng: 2, line: attack, from: [{ label: attack, km: 3 }] }], source: attack });
