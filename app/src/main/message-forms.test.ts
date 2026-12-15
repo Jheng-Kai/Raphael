@@ -293,7 +293,7 @@ test("every card in a reply shares one frame, a short card is at most as wide as
   expect(cards).toContain(frame);
   expect(cards).toContain("width: min(480px, 100%); max-width: 480px;");
   expect(agent).toContain(`.media-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-self: start; width: min(440px, 100%); padding: 8px 10px; ${frame}`);
-  expect(css).toContain(".rich-block:is(.message-forecast, .message-tasks, .answer-form-pending, .message-table:not(:has(:is(th, td):nth-child(4)))) { width: min(480px, 100%); }");
+  expect(css).toContain(":is(.chat-message, .message-text) .rich-block:is(.message-forecast, .message-tasks, .answer-form-pending, .message-table:not(:has(:is(th, td):nth-child(4)))) { width: min(480px, 100%); }");
   expect(css).toContain(".chat-message > :is(.ans, .ans-line, .rich-block) + :is(.ans, .ans-line, .rich-block) { margin-top: var(--sp-2); }");
   expect(css).toContain(".chat-message:has(> .rich-block) > .message-actions { grid-column: 1; grid-row: auto; margin-top: var(--sp-1); }");
   expect(css).not.toMatch(/border: 0; border-radius: 0; background: transparent/);

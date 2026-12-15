@@ -1,9 +1,10 @@
 .chat-message:has(> .rich-block) { width: 100%; grid-template-columns: minmax(0, 1fr); }
+.chat-message:has(> .rich-block) > .rich-block { width: var(--layout-thread-max); max-width: 100%; }
 .chat-message:has(> .rich-block) > .message-actions { grid-column: 1; grid-row: auto; margin-top: var(--sp-1); }
 .chat-message > :is(.ans, .ans-line, .rich-block) + :is(.ans, .ans-line, .rich-block) { margin-top: var(--sp-2); }
 .chat-message > .ans, .ans-line > .ans { max-width: 100%; }
 .rich-block { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: var(--sp-3) var(--sp-4); overflow: hidden; border: 1px solid var(--edge); border-radius: var(--sp-4); background: var(--panel); color: var(--text); font: var(--fs-sm)/1.6 var(--ui); white-space: normal; }
-.rich-block:is(.message-forecast, .message-tasks, .answer-form-pending, .message-table:not(:has(:is(th, td):nth-child(4)))) { width: min(480px, 100%); }
+:is(.chat-message, .message-text) .rich-block:is(.message-forecast, .message-tasks, .answer-form-pending, .message-table:not(:has(:is(th, td):nth-child(4)))) { width: min(480px, 100%); }
 .rich-block.rich-form { overflow: visible; }
 .rich-block .btn:not(.icon) { border-radius: var(--r-pill); }
 .rich-block [data-point] { cursor: pointer; }
@@ -83,8 +84,9 @@
 .message-tasks ul { margin: 0; padding: 0; list-style: none; }
 .message-tasks .message-task { display: flex; align-items: center; gap: var(--sp-3); min-height: 36px; margin: 0; padding: var(--sp-1) 0; }
 .message-tasks .message-task + .message-task { box-shadow: inset 0 1px var(--line); }
-.message-tasks .message-task > input { flex: none; width: 18px; height: 18px; margin: 0; border-radius: var(--r-pill); font-size: 16px; }
+.message-tasks .message-task > input { flex: none; width: 18px; height: 18px; margin: 0; border-radius: var(--r-pill); }
 .message-tasks .message-task > input:checked { background: var(--ok); }
+.message-tasks .message-task > input:checked::after { width: 5px; height: 9px; margin-top: -2px; }
 .message-tasks .message-task > input:checked + span { color: var(--text-2); }
 .message-tasks .message-task > span { min-width: 0; overflow-wrap: anywhere; }
 .message-forecast { font-variant-numeric: tabular-nums; }
