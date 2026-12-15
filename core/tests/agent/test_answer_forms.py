@@ -3,6 +3,7 @@ import json
 import pytest
 
 from raphael_core.agent import persona
+from raphael_core.agent.self_check import DOCTRINE
 from raphael_core.answer_forms import forms_plain_text
 from raphael_core.messaging.words import compose
 
@@ -15,14 +16,20 @@ def test_forms_schema_reaches_api_cli_and_background_prompts(language):
                persona.worker_system_prompt(model_calls=5, tool_calls=10),
                persona.member_worker_system_prompt(**member, model_calls=5, tool_calls=10)]
     for prompt in prompts:
+        assert "```map" not in prompt
         for word in ("```forecast", "```board", "```chart", '"days"', '"columns"', '"series"', "interactive page only for something to operate"):
             assert word in prompt
+
+
+def test_the_map_is_only_taught_by_the_tool():
+    assert "map" not in DOCTRINE.casefold()
 
 
 @pytest.mark.parametrize("kind,data,expected", [
     ("forecast", {"place": "Harbor", "units": "C", "days": [{"day": "Monday", "condition": "Cloudy", "high": 24, "low": 18}]}, ["Harbor", "Monday", "Cloudy", "24", "18"]),
     ("board", {"columns": [{"title": "Ready", "cards": [{"title": "Review", "line": "Check dates", "owner": "Alex"}]}]}, ["Ready", "Review", "Check dates", "Alex"]),
     ("chart", {"type": "line", "title": "Visitors", "units": "people", "labels": ["Mon"], "series": [{"name": "Visits", "values": [3]}]}, ["Visitors", "people", "Mon", "Visits", "3"]),
+    ("map", {"title": "Stops", "points": [{"label": "Park", "kind": "pin", "lat": 1, "lng": 2}]}, ["Stops", "1. Park"]),
 ])
 def test_messaging_turns_forms_into_readable_words(kind, data, expected):
     text = f"```{kind}\n{json.dumps(data)}\n```"
@@ -31,6 +38,26 @@ def test_messaging_turns_forms_into_readable_words(kind, data, expected):
     assert "```" not in result
     for word in expected:
         assert word in result
+
+
+FORMS = {
+    "forecast": {"place": "Harbor", "units": "C", "days": [{"day": "Monday", "condition": "Cloudy", "high": 24, "low": 18}]},
+    "board": {"columns": [{"title": "Ready", "cards": [{"title": "Review"}]}]},
+    "chart": {"type": "bar", "title": "Visitors", "units": "people", "labels": ["Mon"], "series": [{"name": "Visits", "values": [3]}]},
+    "map": {"title": "Stops", "points": [{"label": "Home", "kind": "home", "lat": 25.03, "lng": 121.56}]},
+}
+
+
+@pytest.mark.parametrize("kind", FORMS)
+@pytest.mark.parametrize("name,read", [
+    ("{}", True), ("{}:", True), ("{} ", True), ("{}: \t", True),
+    ("{} extra", False), ("{}::", False), ("{}x", False), ("x{}", False), ("{} :", False),
+])
+def test_forms_are_read_under_exactly_the_fence_names_the_app_draws(kind, name, read):
+    for spelled in (kind, kind.upper()):
+        source = "```" + name.format(spelled) + "\n" + json.dumps(FORMS[kind]) + "\n```"
+        assert ("{" not in forms_plain_text(source)) is read
+        assert (forms_plain_text(source) == source) is not read
 
 
 def test_unclosed_forms_and_forms_inside_code_keep_the_original_words():
@@ -67,8 +94,8 @@ FULL_FORECAST = {
 }
 
 
-def _fence(form):
-    return "```forecast\n" + json.dumps(form) + "\n```"
+def _fence(form, kind="forecast"):
+    return f"```{kind}\n" + json.dumps(form) + "\n```"
 
 
 def test_a_full_forecast_reads_as_compact_lines():
@@ -95,8 +122,8 @@ def test_optional_forecast_parts_may_be_partial():
     assert forms_plain_text(_fence(part)).endswith("\nUpdated: 16:00")
 
 
-def _changed(path, value):
-    form = json.loads(json.dumps(FULL_FORECAST))
+def _changed(path, value, original=FULL_FORECAST):
+    form = json.loads(json.dumps(original))
     *parents, last = path.split("/")
     target = form
     for key in parents:
@@ -130,3 +157,32 @@ def test_the_limits_of_the_optional_forecast_fields_are_valid():
     text = forms_plain_text(_fence(form))
     assert "```" not in text and "humidity 0%" in text
     assert text.count("(100%)") == 24
+
+
+PIN = {"kind": "pin", "label": "Library", "lat": 90, "lng": -180, "from": [{"label": "Office", "km": 2.0}]}
+
+
+@pytest.mark.parametrize("path,value", [
+    ("extra", True), ("title", " "), ("source", 1), ("points", []), ("points", [PIN] * 13),
+    ("points/0/extra", True), ("points/0/label", "x" * 161), ("points/0/kind", "office"),
+    ("points/0/lat", 91), ("points/0/lat", False), ("points/0/lng", -181), ("points/0/lng", "0"),
+    ("points/0/line", ""), ("points/0/url", "http://example.org"), ("points/0/url", "https://a b"),
+    ("points/0/url", "https://a'"), ("points/0/url", "https://" + "x" * 1991), ("points/0/url", 1),
+    ("points/0/from", []), ("points/0/from", PIN["from"] * 5), ("points/0/from/0/extra", 1),
+    ("points/0/from/0/label", " "), ("points/0/from/0/km", -1), ("points/0/from/0/km", 50001),
+    ("points/0/from/0/km", float("nan")), ("points/0/from/0/km", True),
+])
+def test_invalid_map_fields_keep_the_form_literal(path, value):
+    source = _fence(_changed(path, value, {"title": "Stops", "points": [PIN]}), "map")
+    assert forms_plain_text(source) == source
+
+
+def test_a_map_accepts_the_limits_and_numbers_only_the_pins():
+    url = "https://" + "x" * 1990
+    point = {**PIN, "from": [{"label": "Office", "km": km} for km in (0, 0.8, 2.0, 50000)]}
+    home = {"label": "Home", "kind": "home", "lat": -90, "lng": 180, "url": url}
+    source = _fence({"title": "Stops", "points": [point, home, *([PIN] * 10)]}, "map")
+    assert forms_plain_text(source).splitlines() == [
+        "Stops", "1. Library · Office 0 km · Office 0.8 km · Office 2 km · Office 50000 km",
+        "Home", "   " + url, *[f"{i}. Library · Office 2 km" for i in range(2, 12)],
+    ]

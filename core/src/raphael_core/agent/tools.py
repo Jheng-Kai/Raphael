@@ -2,8 +2,11 @@ import asyncio
 import base64
 import json
 import logging
+import math
 import re
-from collections.abc import Callable
+import threading
+import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -11,6 +14,8 @@ from urllib.parse import urlencode
 
 import httpx
 
+from .. import __version__
+from ..answer_forms import MAP_KINDS, _words, map_url
 from ..brain.openrouter import OpenRouterError
 from ..brain.providers.base import ModelProvider
 from ..services.attachments import Attachment
@@ -29,13 +34,20 @@ logger = logging.getLogger(__name__)
 
 class _KeepPlacesOutOfTheLog(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
-        return "open-meteo.com" not in record.getMessage()
+        message = record.getMessage()
+        return "open-meteo.com" not in message and "nominatim.openstreetmap.org" not in message
 
 
 logging.getLogger("httpx").addFilter(_KeepPlacesOutOfTheLog())
 
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+MAP_USER_AGENT = f"Raphael/{__version__}"
+MAP_TIMEOUT_S = 90.0
+_MAP_LOCK = threading.Lock()
+_MAP_CACHE: dict[tuple[str, str], tuple[float, float, str] | None] = {}
+_last_map_request = -math.inf
 _GEOCODING_LANGUAGE = {
     "zh-TW": "zh", "zh-CN": "zh", "en": "en", "ja": "ja", "ko": "ko", "es": "es", "fr": "fr",
     "de": "de", "pt-BR": "pt", "it": "it", "ru": "ru", "vi": "vi", "th": "th", "id": "id", "tr": "tr",
@@ -220,6 +232,7 @@ def _compact(entries: dict[str, Any]) -> dict[str, Any]:
 
 
 CARD_USE = "Put card in the reply as it is, its condition words in the owner's language: it draws this whole forecast."
+MAP_CARD_USE = "Put card in the reply as it is: it draws these places on a map. Never write a map block or coordinates yourself."
 
 
 def forecast_card(data: dict[str, Any]) -> str | None:
@@ -249,6 +262,49 @@ def forecast_card(data: dict[str, Any]) -> str | None:
     return card if forms_plain_text(card) != card else None
 
 
+def _valid_map_place(place: Any) -> bool:
+    return (isinstance(place, dict) and place.keys() <= {"label", "query", "kind", "line", "url"}
+            and _words(place.get("label")) and _words(place.get("query"))
+            and place.get("kind", "pin") in MAP_KINDS and ("line" not in place or _words(place["line"])))
+
+
+def _map_match(results: Any) -> tuple[float, float, str] | None:
+    if not isinstance(results, list):
+        raise ValueError("The places are not a list")
+    if not results:
+        return None
+    match = results[0]
+    lat, lng, name = match["lat"], match["lon"], match["display_name"]
+    if isinstance(lat, bool) or isinstance(lng, bool) or not isinstance(name, str) or not name.strip():
+        raise ValueError("The place has no coordinates or name")
+    lat, lng = float(lat), float(lng)
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        raise ValueError("The coordinates are out of range")
+    return lat, lng, name
+
+
+def _distance_km(a: dict, b: dict) -> float:
+    start, end = math.radians(a["lat"]), math.radians(b["lat"])
+    delta = math.radians(b["lng"] - a["lng"])
+    h = math.sin((end - start) / 2) ** 2 + math.cos(start) * math.cos(end) * math.sin(delta / 2) ** 2
+    return round(2 * 6371 * math.asin(min(1.0, math.sqrt(h))), 1)
+
+
+def map_card(title: str, points: list[dict]) -> str | None:
+    from ..answer_forms import forms_plain_text
+
+    origins = [point for point in points if point["kind"] in ("home", "work")]
+    shown = []
+    for point in points:
+        item = {**point, "lat": round(point["lat"], 5), "lng": round(point["lng"], 5)}
+        if origins and point["kind"] == "pin":
+            item["from"] = [{"label": origin["label"], "km": _distance_km(origin, point)} for origin in origins]
+        shown.append(item)
+    form = {"title": title, "points": shown, "source": "OpenStreetMap"}
+    card = "```map\n" + json.dumps(form, ensure_ascii=False, separators=(",", ":")) + "\n```"
+    return card if forms_plain_text(card) != card else None
+
+
 class Tools:
     def __init__(
         self,
@@ -256,6 +312,8 @@ class Tools:
         *,
         http: httpx.AsyncClient | None = None,
         now: Callable[[], datetime] | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         services: "ServiceHub | None" = None,
         rendered_read=None,
     ) -> None:
@@ -264,6 +322,8 @@ class Tools:
         self._http = http
         self._own_http: httpx.AsyncClient | None = None
         self._now = now or (lambda: datetime.now().astimezone())
+        self._clock = clock
+        self._sleep = sleep
         self.rendered_read = rendered_read
 
     def _http_client(self) -> httpx.AsyncClient:
@@ -431,6 +491,81 @@ class Tools:
         if card:
             data["card"], data["card_use"] = card, CARD_USE
         return data
+
+    async def _map_lookup(self, query: str, language: str, deadline: float) -> tuple[float, float, str] | None:
+        global _last_map_request
+        query = query.strip()
+        key = (query.casefold(), language)
+        http = self._http_client()
+        while True:
+            with _MAP_LOCK:
+                now = self._clock()
+                if now >= deadline:
+                    raise TimeoutError
+                if key in _MAP_CACHE:
+                    return _MAP_CACHE[key]
+                wait = _last_map_request + 1 - now
+                if wait <= 0:
+                    _last_map_request = now
+                    break
+            if wait >= deadline - now:
+                raise TimeoutError
+            await self._sleep(wait)
+        response = await http.get(
+            NOMINATIM_URL, params={"q": query, "format": "jsonv2", "limit": 1},
+            headers={"User-Agent": MAP_USER_AGENT, "Accept-Language": _GEOCODING_LANGUAGE.get(language, "en")},
+            timeout=deadline - now, follow_redirects=False,
+        )
+        if self._clock() >= deadline:
+            raise TimeoutError
+        response.raise_for_status()
+        match = _map_match(response.json())
+        with _MAP_LOCK:
+            _MAP_CACHE[key] = match
+            if len(_MAP_CACHE) > 256:
+                del _MAP_CACHE[next(iter(_MAP_CACHE))]
+        return match
+
+    async def map(self, title: str, places: list[dict], language: str) -> ToolResult:
+        if not (_words(title) and isinstance(places, list) and 1 <= len(places) <= 12 and all(_valid_map_place(p) for p in places)):
+            return ToolResult("map", False, None, "bad_arguments")
+        deadline = self._clock() + MAP_TIMEOUT_S
+        points, matched, unresolved = [], [], []
+        try:
+            async with asyncio.timeout(MAP_TIMEOUT_S):
+                for place in places:
+                    match = await self._map_lookup(place["query"], language, deadline)
+                    if match is None:
+                        unresolved.append(place["label"])
+                        continue
+                    lat, lng, name = match
+                    point = {"label": place["label"], "kind": place.get("kind", "pin"), "lat": lat, "lng": lng}
+                    if "line" in place:
+                        point["line"] = place["line"]
+                    if map_url(place.get("url")):
+                        point["url"] = place["url"]
+                    points.append(point)
+                    matched.append({"label": place["label"], "matched": name})
+        except (TimeoutError, httpx.TimeoutException):
+            return self._failed("map", "timeout")
+        except httpx.HTTPStatusError:
+            return self._failed("map", "http_error")
+        except httpx.TransportError:
+            return self._failed("map", "network")
+        except (ValueError, KeyError, TypeError, OverflowError):
+            return self._failed("map", "bad_response")
+        if not points:
+            failed = self._failed("map", "not_found")
+            failed.data = {"error": "not_found", "unresolved": unresolved}
+            return failed
+        card = map_card(title, points)
+        if not card:
+            return ToolResult("map", False, None, "bad_arguments",
+                              instruction="Use a smaller map with at most four home or work places for the pins.")
+        data = {"card": card, "card_use": MAP_CARD_USE, "places": matched}
+        if unresolved:
+            data["unresolved"] = unresolved
+        return ToolResult("map", True, data, untrusted=True, detail="external_content")
 
     async def web_search(self, question: str, model: str, ledger: Ledger) -> ToolResult:
         if self.services is not None and not self.services.enabled("search"):

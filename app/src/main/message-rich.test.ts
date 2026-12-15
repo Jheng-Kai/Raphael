@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
-import { replyContentHTML } from "./message-content";
+import { messageClipboardHTML, replyContentHTML } from "./message-content";
 import { firstBelow, followRichScroll, mountRichContent, preserveRichScroll, releaseRichScroll, richScrollFollows } from "./message-rich";
 import { copyButton, copyRich } from "./ui";
 import { renderDiagram } from "./message-diagram";
@@ -303,13 +303,28 @@ test("card copy actions copy a table as TSV and as a formatted table, and exact 
   expect(copyButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), 'echo "hello"');
 });
 
-test("answer forms use the same source copy action as existing code cards", () => {
+test("a sorted table copies its rows in the order shown, as words and as a table, and never its chart", async () => {
+  const table = "| Gym | Fee |\n| --- | --- |\n| Gym B | 988 |\n| Gym A | 1,288 |\n| Gym C | 1680 |";
+  const root = document.createElement("div"); document.body.append(root);
+  root.innerHTML = replyContentHTML(table);
+  mountRichContent(root);
+  root.querySelector<HTMLElement>('th[data-col="0"]')!.click();
+  root.querySelector<HTMLButtonElement>('[data-rich-act="copy-table"]')!.click();
+  await (vi.mocked(copyButton).mock.lastCall![1] as () => Promise<void>)();
+  const [words, html] = vi.mocked(copyRich).mock.lastCall! as [string, string];
+  expect(words).toBe("Gym\tFee\nGym A\t1,288\nGym B\t988\nGym C\t1680");
+  expect(html).toBe("<table><thead><tr><th>Gym</th><th>Fee</th></tr></thead><tbody><tr><td>Gym A</td><td>1,288</td></tr><tr><td>Gym B</td><td>988</td></tr><tr><td>Gym C</td><td>1680</td></tr></tbody></table>");
+  expect(messageClipboardHTML(`Fees:\n\n${table}`)).toBe("<p>Fees:</p><table><thead><tr><th>Gym</th><th>Fee</th></tr></thead><tbody><tr><td>Gym B</td><td>988</td></tr><tr><td>Gym A</td><td>1,288</td></tr><tr><td>Gym C</td><td>1680</td></tr></tbody></table>");
+});
+
+test("an answer form has no copy button of its own and keeps its source for the message menu", () => {
   const root = document.createElement("div"); document.body.append(root);
   const source = '{"columns":[{"title":"Ready","cards":[{"title":"Review"}]}]}';
   root.innerHTML = replyContentHTML("```board\n" + source + "\n```");
   mountRichContent(root);
-  root.querySelector<HTMLButtonElement>('[data-rich-act="copy-source"]')!.click();
-  expect(copyButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), source);
+  const form = root.querySelector<HTMLElement>(".rich-form.message-board")!;
+  expect(form.querySelector('.rich-head, [data-rich-act="copy-source"]')).toBeNull();
+  expect(form.dataset.source).toBe(source);
 });
 
 test("the reading anchor is found by halving, reading a few positions of a long thread instead of all", () => {

@@ -66,6 +66,24 @@ async def test_next_step_scenario_checks_the_saved_card(tmp_path):
         await driver.aclose()
 
 
+@pytest.mark.parametrize("shown,expected", [(True, []), (False, ["missing_map_card"])])
+async def test_the_map_scenario_finds_the_tool_and_reads_the_card_back_from_the_reply(tmp_path, monkeypatch, shown, expected):
+    from raphael_core.agent import tools as tools_module
+    match = (25.04776, 121.51706, "Taipei Main Station")
+    monkeypatch.setattr(tools_module, "_MAP_CACHE", {("台北車站", language): match for language in tools_module._GEOCODING_LANGUAGE})
+    card = tools_module.map_card("台北車站", [{"label": "台北車站", "kind": "pin", "lat": match[0], "lng": match[1]}])
+    use = {"name": "map", "arguments": {"title": "台北車站", "places": [{"label": "台北車站", "query": "台北車站"}]}}
+    reply = "地圖如下。\n\n" + card if shown else "台北車站在台北市中正區。"
+    client = FakeClient([("", [("find_tools", {"query": "map"})]), ("", [("use_tool", use)]), (reply, [])])
+    driver = RpcDriver(tmp_path, "fake/model", client, Budget(5))
+    try:
+        reasons, _ = await driver.execute(selected("S21.web-open.map"))
+        assert reasons == expected
+        assert driver.recorder.receipts == []
+    finally:
+        await driver.aclose()
+
+
 @pytest.mark.parametrize("operation,tool", [("self-check", "self_check"), ("help", "raphael_help")])
 async def test_read_only_diagnostics_use_the_production_harness(tmp_path, operation, tool):
     driver = RpcDriver(tmp_path, "fake/model", FakeClient([("", [(tool, {})]), ("已檢查現有設定。", [])]), Budget(5))

@@ -15,6 +15,14 @@ def test_answer_form_example_is_a_closed_json_fence(kind):
     assert isinstance(json.loads("\n".join(lines[start + 1:end])), dict)
 
 
+def test_answers_with_numbers_times_places_or_choices_prefer_a_block():
+    line = "Prefer blocks to prose for numbers, times, places or choices."
+    assert line in DOCTRINE
+    assert len(DOCTRINE) <= 1570 + 80
+    for prompt in (system_prompt("answer"), cli_system_prompt()):
+        assert line in prompt
+
+
 @pytest.mark.parametrize("language", ["zh-TW", "en", "ja"])
 def test_rich_reply_doctrine_is_shared_and_retains_command_permissions(language):
     assert "Markdown tables, fenced code and Mermaid" in DOCTRINE

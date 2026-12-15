@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 
+from harness_kit import Clock
+from raphael_core import __version__
 from raphael_core.agent import tools as tools_module
 from raphael_core.agent.ledger import Ledger
 from raphael_core.answer_forms import forms_plain_text
@@ -453,6 +455,184 @@ async def test_the_weather_never_logs_the_city_or_the_place(tools, meteo, caplog
 async def test_the_weather_does_not_ask_openrouter_or_cost_anything(tools, client):
     await tools.weather("台北", "zh-TW")
     assert client.calls == 0
+
+
+class Nominatim:
+    def __init__(self):
+        self.clock = Clock(0)
+        self.requests = []
+        self.times = []
+        self.results = {
+            "house": [{"lat": "60.1234567", "lon": "24.1234567", "display_name": "North Street"}],
+            "office": [{"lat": "60.1234567", "lon": "24.1734567", "display_name": "East Street"}],
+            "cafe": [{"lat": "60.1234567", "lon": "24.1594567", "display_name": "Corner Café"}],
+            "park": [{"lat": "60.1451111", "lon": "24.118114", "display_name": "West Park"}],
+        }
+        self.http = httpx.AsyncClient(transport=httpx.MockTransport(self._handle))
+
+    async def _handle(self, request):
+        self.requests.append(request)
+        self.times.append(self.clock())
+        result = self.results.get(request.url.params["q"], [])
+        if isinstance(result, Exception):
+            raise result
+        if isinstance(result, httpx.Response):
+            return result
+        return httpx.Response(200, json=result)
+
+    async def sleep(self, seconds):
+        self.clock.advance(seconds)
+        await asyncio.sleep(0)
+
+    def tools(self, client):
+        return Tools(client, http=self.http, clock=self.clock, sleep=self.sleep)
+
+
+@pytest.fixture
+async def nominatim(monkeypatch):
+    monkeypatch.setattr(tools_module, "_MAP_CACHE", {})
+    monkeypatch.setattr(tools_module, "_last_map_request", -float("inf"))
+    server = Nominatim()
+    yield server
+    await server.http.aclose()
+
+
+async def test_the_map_hands_the_whole_form_ready_to_reply_with(client, nominatim):
+    places = [
+        {"label": "Home", "query": "house", "kind": "home", "line": "North"},
+        {"label": "Café", "query": "cafe", "line": "Open late", "url": "https://example.org/cafe"},
+        {"label": "Work", "query": "office", "kind": "work"},
+        {"label": "Park", "query": "park", "kind": "pin"},
+    ]
+    result = await nominatim.tools(client).map("Nearby", places, "en")
+    assert result.name == "map" and result.ok and result.error is None and client.calls == 0
+    points = [
+        {"label": "Home", "kind": "home", "lat": 60.12346, "lng": 24.12346, "line": "North"},
+        {"label": "Café", "kind": "pin", "lat": 60.12346, "lng": 24.15946, "line": "Open late",
+         "url": "https://example.org/cafe", "from": [{"label": "Home", "km": 2.0}, {"label": "Work", "km": 0.8}]},
+        {"label": "Work", "kind": "work", "lat": 60.12346, "lng": 24.17346},
+        {"label": "Park", "kind": "pin", "lat": 60.14511, "lng": 24.11811,
+         "from": [{"label": "Home", "km": 2.4}, {"label": "Work", "km": 3.9}]},
+    ]
+    form = {"title": "Nearby", "points": points, "source": "OpenStreetMap"}
+    card = "```map\n" + json.dumps(form, ensure_ascii=False, separators=(",", ":")) + "\n```"
+    assert result.data == {
+        "card": card, "card_use": tools_module.MAP_CARD_USE,
+        "places": [{"label": "Home", "matched": "North Street"}, {"label": "Café", "matched": "Corner Café"},
+                   {"label": "Work", "matched": "East Street"}, {"label": "Park", "matched": "West Park"}],
+    }
+    assert forms_plain_text(card).splitlines() == [
+        "Nearby", "Home — North", "1. Café — Open late · Home 2 km · Work 0.8 km", "   https://example.org/cafe",
+        "Work", "2. Park · Home 2.4 km · Work 3.9 km", "Source: OpenStreetMap",
+    ]
+    assert nominatim.times == [0, 1, 2, 3]
+
+
+async def test_map_lookups_share_a_rate_limit_and_cache_hits_and_misses_by_language(client, nominatim, caplog):
+    first, second = nominatim.tools(client), nominatim.tools(client)
+    places = [{"label": "Stop", "query": "  cafe  "}, {"label": "Home", "kind": "home", "query": "PRIVATE-PLACE"}]
+    with caplog.at_level(logging.DEBUG):
+        result = await first.map("Stops", places, "zh-TW")
+        assert result.ok and result.data["unresolved"] == ["Home"]
+        assert result.data["places"] == [{"label": "Stop", "matched": "Corner Café"}]
+        assert "from" not in json.loads(result.data["card"].splitlines()[1])["points"][0]
+        assert (await second.map("Again", [{"label": "New", "query": "CAFE"}], "zh-TW")).ok
+        missing = await second.map("Again", [{"label": "New", "query": " private-place "}], "zh-TW")
+        assert not missing.ok and missing.error == "not_found"
+        assert missing.data == {"error": "not_found", "unresolved": ["New"]}
+        assert len(nominatim.requests) == 2
+        assert (await second.map("Stops", places[:1], "ja")).ok
+    assert nominatim.times == [0, 1, 2]
+    for request, query, language in zip(nominatim.requests, ["cafe", "PRIVATE-PLACE", "cafe"], ["zh", "zh", "ja"]):
+        assert (request.method, request.url.host, request.url.path) == ("GET", "nominatim.openstreetmap.org", "/search")
+        assert dict(request.url.params) == {"q": query, "format": "jsonv2", "limit": "1"}
+        assert request.headers["User-Agent"] == f"Raphael/{__version__}"
+        assert request.headers["Accept-Language"] == language
+    assert "PRIVATE-PLACE" not in caplog.text and "Corner Café" not in caplog.text
+
+
+async def test_a_map_that_finds_no_place_names_every_place_it_could_not_find(client, nominatim):
+    places = [{"label": "Gym", "query": "nowhere"}, {"label": "Pool", "kind": "home", "query": "elsewhere"}]
+    result = await nominatim.tools(client).map("Stops", places, "en")
+    assert (result.ok, result.error) == (False, "not_found")
+    assert result.data == {"error": "not_found", "unresolved": ["Gym", "Pool"]}
+
+
+async def test_the_map_cache_drops_the_oldest_of_256_entries_even_if_read_again(client, nominatim):
+    tools = nominatim.tools(client)
+    for i in [*range(256), 0, 256, 1, 0]:
+        await tools.map("Stops", [{"label": "Stop", "query": str(i)}], "en")
+    assert [r.url.params["q"] for r in nominatim.requests] == [*map(str, range(257)), "0"]
+
+
+async def test_maps_requested_together_still_send_only_one_request_a_second(client, nominatim):
+    results = await asyncio.gather(*(nominatim.tools(client).map("Stops", [{"label": name, "query": name}], "en")
+                                     for name in ("house", "office", "park")))
+    assert all(result.ok for result in results)
+    assert all(after - before >= 1 for before, after in zip(nominatim.times, nominatim.times[1:]))
+
+
+@pytest.mark.parametrize("url", ["http://example.org", "https://a b", "https://a\n", "https://a<b", 4])
+async def test_the_map_keeps_a_place_and_drops_a_bad_link(client, nominatim, url):
+    result = await nominatim.tools(client).map("Stops", [{"label": "Park", "query": "park", "url": url}], "en")
+    assert result.ok
+    assert json.loads(result.data["card"].splitlines()[1])["points"] == [
+        {"label": "Park", "kind": "pin", "lat": 60.14511, "lng": 24.11811},
+    ]
+
+
+PLACE = {"label": "Park", "query": "park"}
+
+
+@pytest.mark.parametrize("title,places", [
+    (" ", [PLACE]), ("x" * 161, [PLACE]), ("Stops", []), ("Stops", [PLACE] * 13), ("Stops", PLACE),
+    ("Stops", [None]), ("Stops", [{"label": "Home"}]), ("Stops", [{**PLACE, "kind": "here"}]),
+    ("Stops", [{**PLACE, "label": 1}]), ("Stops", [{**PLACE, "line": ""}]), ("Stops", [{**PLACE, "query": " "}]),
+    ("Stops", [PLACE, {**PLACE, "lat": 1, "lng": 2}]), ("Stops", [{**PLACE, "extra": "data"}]),
+])
+async def test_a_bad_map_request_looks_nothing_up(client, nominatim, title, places):
+    result = await nominatim.tools(client).map(title, places, "en")
+    assert not result.ok and result.error == "bad_arguments" and not nominatim.requests
+
+
+async def test_a_map_never_hands_over_an_invalid_card_or_cuts_off_the_distances(client, nominatim):
+    origins = [{"label": str(i), "kind": "work", "query": "office"} for i in range(5)]
+    result = await nominatim.tools(client).map("Stops", [*origins, PLACE], "en")
+    assert not result.ok and result.error == "bad_arguments" and result.data is None
+
+
+@pytest.mark.parametrize("response,kind", [
+    (httpx.Response(503), "http_error"), (httpx.ConnectError("offline"), "network"),
+    (httpx.ReadTimeout("slow"), "timeout"), (httpx.Response(200, text="unavailable"), "bad_response"),
+    ({}, "bad_response"), ([{"lat": "91", "lon": "0", "display_name": "Park"}], "bad_response"),
+    ([{"lat": "0", "lon": "nan", "display_name": "Park"}], "bad_response"),
+])
+async def test_a_map_lookup_fails_like_the_weather_and_does_not_cache_errors(client, nominatim, response, kind):
+    tools = nominatim.tools(client)
+    nominatim.results["park"] = response
+    result = await tools.map("Stops", [PLACE], "en")
+    assert not result.ok and result.error == kind
+    nominatim.results["park"] = nominatim.results["house"]
+    assert (await tools.map("Stops", [PLACE], "en")).ok and nominatim.times == [0, 1]
+
+
+async def test_the_map_has_one_deadline_including_the_rate_limit(client, nominatim, monkeypatch):
+    assert tools_module.MAP_TIMEOUT_S == 90
+    monkeypatch.setattr(tools_module, "MAP_TIMEOUT_S", 1.5)
+    places = [{"label": name, "query": name} for name in ("house", "office", "park")]
+    result = await nominatim.tools(client).map("Stops", places, "en")
+    assert not result.ok and result.error == "timeout"
+    assert [request.extensions["timeout"]["read"] for request in nominatim.requests] == [1.5, 0.5]
+
+
+async def test_the_last_map_lookup_gets_only_the_time_left(client, nominatim):
+    async def delay(response):
+        if response.request.url.params["q"] == "park":
+            nominatim.clock.advance(89)
+
+    nominatim.http.event_hooks["response"].append(delay)
+    result = await nominatim.tools(client).map("Stops", [{"label": "Home", "query": "house"}, PLACE], "en")
+    assert not result.ok and result.error == "timeout" and nominatim.clock() == 90
 
 
 async def test_without_an_http_client_of_its_own_one_is_made_and_closed(client):

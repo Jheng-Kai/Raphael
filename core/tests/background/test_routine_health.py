@@ -3,12 +3,11 @@ import json
 import pytest
 
 from raphael_core.agent.history import AgentHistory
-from raphael_core.agent.harness_tools import tool as harness_tool
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.team_admin import TEAM_READS
 from raphael_core.agent.tools import ToolResult
 from raphael_core.background.routine_outcome import REFUSED_KINDS, expected, failure
-from raphael_core.background.snapshot import take_snapshot
+from raphael_core.background.snapshot import _native_tool, take_snapshot
 from raphael_core.management import READS
 
 from .conftest import call, report, turn, until, use
@@ -34,7 +33,7 @@ def test_a_routine_has_every_read_only_tool_its_member_has_in_the_conversation()
     def reads(snapshot):
         names = set(snapshot.refs) | set(snapshot.work) | set(snapshot.management)
         return {name for name in names if name in READS or name in snapshot.refs and snapshot.refs[name].tier == Tier.T0
-                or name in snapshot.work and harness_tool(name).tier == Tier.T0}
+                or name in snapshot.work and _native_tool(name).tier == Tier.T0}
 
     needs_the_owner_at_the_screen = {"show", "computer"}
     assert reads(conversation) - needs_the_owner_at_the_screen <= reads(routine) | set(routine.refs)

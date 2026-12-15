@@ -2879,7 +2879,16 @@ Not covered by the browser fixture: a real operating-system paste from Word or N
 ## Answer forms
 
 Closed forecast, board and chart fences carry strict JSON. The shared rich reply
-path draws them for Raphael, members and rooms with its existing copy-source button.
+path draws them for Raphael, members and rooms as cards of the one shared kind that
+conversation cards use (R-FORM-05): a 1 px edge, a 16 px corner and the panel fill; a head row
+with the form's own name (the forecast's place, a chart's or a map's title) at the start and its
+controls at the end; rows parted by hairlines; no copy button, since the message menu's
+`chat.copy` over a form copies its source. Short cards (a forecast, a checklist, a table of up
+to three columns) are at most 480 px wide; the rest take the reply's width. The words stay in
+bubbles, the pieces of a reply stand 8 px apart, and a reply that starts with a card keeps its
+actions under it. Where a message has no menu (a room, its side thread), a right click over a
+form, or Shift+F10 on a focused part of it, opens a menu of that `chat.copy` alone
+(`mountRichContent`). A run of two or more `- [ ]` items is a checklist card (R-FORM-07).
 Invalid, oversized and provisional blocks retain escaped code. Schemas and readable
 conversion live in shared/answer-forms.ts; SVG/theme rendering in main/message-forms.ts.
 Forecast: place, units, 1-7 days (day/condition/high/low). Board: 1-5 columns
@@ -2899,8 +2908,56 @@ form itself kept two days and no hours. A unit written as a letter is `°C` at t
 background reports, spoken text and dictated captions get readable values; history
 keeps the original fences. Existing tables retain their conversion behavior.
 
+A map fence (R-FORM-04) carries a title, 1-12 points (label, kind `home`, `work` or `pin`,
+lat -90..90, lng -180..180, optional line, https url and up to four distances in km) and an
+optional source. The map tool hands it the way the weather hands a forecast: it looks each
+place up by name, measures every pin from the home and the work point, and returns `card`
+with `card_use`; a member never writes coordinates. The tool is unlisted (found through
+find_tools), so the DOCTRINE and every turn's tool list stay as they were. The card is one
+768 by 384 view at the largest zoom (16 at most) that holds every point 56 px inside its
+edges: the marks are SVG over an empty tile layer, the rows under it name each place, and
+neither needs a network. No tile is asked for until the `forms.loadMap` button is pressed;
+then the view's own tiles (four by three at most) come with only the app's origin as the referrer (the tile policy refuses a tile asked for without one) and the credit
+line appears. A tile the server refuses is dropped and not asked for again: the card is
+marked shown, so the redraw that follows a removed tile does not start the load over.
+`mapFrame` and `mapTiles` are pure and tested without a webview; `form-map` reads the marks
+inside the view, the rows within the card and the absence of any tile before the press;
+`form-map-loaded` presses the button and reads twelve tiles covering the view inside the
+tile layer, the credit and the hidden button, with a synthetic tile served for each
+address (`fixture.json.imageResponses`), so the scene reaches no map server. As words a
+map is its title, the fixed places, the numbered pins with their distances and addresses,
+then the source.
+
+Pointing at a part of a block (R-FORM-06): a map row or mark, a chart's bar or point and a
+board card carry `data-point` (the label, at most 60 characters) and `data-point-text` (the
+item's line as the reply reads in words; a table chart's bar, its row's cells). A click, or
+Enter or Space on the focused part, sends `rich-point`; the private conversation puts it above
+the composer as the quote it already has, its author line `chat.aboutPoint` (關於『X』) and its
+text that line, which the sent quote's jump finds in the reply. Nothing is sent, the words typed
+stay, the quote's × removes it, and Enter sends both, the quote reaching the model as the
+passage the owner asks about. A link in a row still opens its page. `form-map-point` types
+words, points at 健身房 B and reads the tag, the kept words and that no ask was made.
+
+Markdown tables and checklists (R-FORM-07), read by structure only: a table of two or more
+Markdown rows sorts by a column when its name is pressed (up, down, then the written order;
+a column whose every cell is a number sorts by value, any other naturally), the sorted column
+is marked by `aria-sort` and an arrow, and each table keeps its own order and chart, kept by
+its conversation line and its place in it, when the reply is drawn again. A
+number is digits with one sign, grouped thousands, a decimal point or a percent; anything
+with a unit is words. A table of 2-24 rows with a whole column of numbers has a
+`chat.tableChart` switch in its head that shows one such column as a bar chart (the sorted
+one, else the first; two columns of different units would hide the smaller), labelled by the
+first column of words, in the table's current order, and back. A `- [ ]`
+item in a reply can be ticked; the tick is kept in `localStorage` (`raphael.tasks`, the
+newest 500, keyed by turn, message part and item) and put back when the reply is drawn
+again; the owner's own lists stay read-only. `form-table-sorted`, `form-table-chart` and
+`form-tasks` press each of them in the `form-table` reply.
+
+The DOCTRINE asks for a block over prose when an answer holds numbers, times, places or
+choices (R-FORM-08), 62 characters more, within the default prompt budget.
+
 ```powershell
-npm run look -- form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
+npm run look -- form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table-sorted form-table-chart form-tasks form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
 ```
 
 There are no message-* scenes in this branch: message-content/message-rich tests,
