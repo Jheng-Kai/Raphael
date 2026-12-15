@@ -264,7 +264,8 @@ test("a form in a room's message and in its side thread copies its source from t
   api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
     ? { parent: { id: 12, member_id: 1, text: said, created: 1, status: "done" }, messages: [{ id: 13, member_id: 1, text: said, created: 2, status: "done" }] }
     : { messages: [{ id: 12, member_id: 1, text: said, created: 1, status: "done" }] });
-  const copied = vi.spyOn(ui, "copyText").mockResolvedValue(undefined);
+  const copied = vi.fn(async (_text: string) => {}), clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: copied }, configurable: true });
   const stop = installContextMenus(document);
   const view = await pane(); await flush();
   const copyOver = async (part: Element): Promise<void> => {
@@ -282,7 +283,10 @@ test("a form in a room's message and in its side thread copies its source from t
     await vi.waitFor(() => expect(view.el.querySelector('.room-side-thread [data-side-message="13"]')).not.toBeNull());
     await copyOver(view.el.querySelector('.room-side-thread [data-side-message="13"] .message-board .board-card')!);
     expect(copied).toHaveBeenLastCalledWith(JSON.stringify(board));
-  } finally { copied.mockRestore(); stop(); api.roomMessages.mockReset(); view.close(); }
+  } finally {
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard); else delete (navigator as { clipboard?: unknown }).clipboard;
+    stop(); api.roomMessages.mockReset(); view.close();
+  }
 });
 
 test("a page in a room's side thread opens instead of staying in its loading state", async () => {

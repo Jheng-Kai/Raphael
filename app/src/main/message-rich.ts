@@ -5,7 +5,7 @@ import { messageUrl, tableClipboardHTML, tablePlainText, toggleStates } from "./
 import { mapTiles } from "./message-forms";
 import { mountMessagePaths } from "./message-paths";
 import { nextSort, rememberChart, rememberSort, sortedOrder, tableChart, tableChartHTML, tableCharts, tableSorts, type TableSort } from "./message-table";
-import { closeMenu, copyButton, copyRich, copyText, esc, iconButton, openMenu, toaster } from "./ui";
+import { closeMenu, copyButton, copyRich, esc, iconButton, openMenu, toaster } from "./ui";
 import { DRAG_PX, overflowAt } from "./context-menu";
 import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
@@ -366,9 +366,8 @@ export function mountRichContent(root: HTMLElement): void {
     event.preventDefault();
     if (event.button === 2 && press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > DRAG_PX) return;
     const at = event.button === 2 ? new DOMRect(event.clientX, event.clientY, 0, 0) : undefined;
-    openMenu(form, [], "", () => {}, undefined, [{ label: t("chat.copy"), icon: "copy", run() {
-      closeMenu(); void copyText(form.dataset.source ?? "").catch(error => toaster.info(describeError(error)));
-    } }], { className: "mb-menu", ...(at ? { anchorRect: () => at } : {}) });
+    openMenu(form, [], "", () => {}, undefined, [{ label: t("chat.copy"), icon: "copy", run(item) { closeMenu(); void copyButton(item, form.dataset.source ?? ""); } }],
+      { className: "mb-menu", ...(at ? { anchorRect: () => at } : {}) });
   });
   const states = new WeakMap<HTMLElement, string>();
   const themes = new WeakMap<HTMLElement, number>();
