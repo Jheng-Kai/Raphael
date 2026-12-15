@@ -92,7 +92,7 @@ test("conversation key setup stays inline and sends secrets only to its own conn
   const input = thread.querySelector<HTMLInputElement>("input")!; input.value = "synthetic-secret-value";
   thread.querySelector<HTMLButtonElement>("[data-inline-submit]")!.click();
   await vi.waitFor(() => expect(connect).toHaveBeenCalledExactlyOnceWith("sample", { key: "synthetic-secret-value" }));
-  expect(input.value).toBe(""); expect(document.querySelector("[role=dialog]")).toBeNull();
+  expect(input.value).toBe("synthetic-secret-value"); expect(document.querySelector("[role=dialog]")).toBeNull();
   expect(JSON.stringify(api.connectorsToolkit.mock.calls)).not.toContain("synthetic-secret-value");
   expect(document.body.innerHTML).not.toContain("synthetic-secret-value");
   expect(thread.querySelector(".card-detail")?.hasAttribute("hidden")).toBe(true);
@@ -114,7 +114,7 @@ test("an own server's card asks for its address and token from the card itself a
   url!.value = "https://n8n.example.invalid/mcp-server/http"; token!.value = "synthetic-token";
   thread.querySelector<HTMLButtonElement>("[data-inline-submit]")!.click();
   await vi.waitFor(() => expect(connect).toHaveBeenCalledExactlyOnceWith("n8n-card", { url: "https://n8n.example.invalid/mcp-server/http", token: "synthetic-token" }));
-  expect(token!.value).toBe("");
+  expect([url!.value, token!.value]).toEqual(["https://n8n.example.invalid/mcp-server/http", "synthetic-token"]);
   expect(document.body.innerHTML).not.toContain("synthetic-token");
   controller.disconnect();
 });

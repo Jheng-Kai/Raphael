@@ -42,7 +42,7 @@ from .icons import MAX_ICON_BYTES, TOO_LARGE, WRONG_TYPE, decode_icon, icon_mime
 from .inventory import app_state, mark_duplicates, read_inventory, unreadable
 from .oauth import OpenBrowser, VaultTokenStorage, open_in_browser, revoke
 from .toolsets import tool_kind
-from .vault import SecretTooLong, SecretVault, secret_name
+from .vault import SecretVault, secret_name
 from .imports import McpImports
 
 if TYPE_CHECKING:
@@ -433,9 +433,6 @@ class IntegrationsService:
                 self._vault.set(secret_name(server.id, "header", key), value)
                 stored.append(secret_name(server.id, "header", key))
             self._config.add(server)
-        except SecretTooLong as exc:
-            self._forget(stored)
-            raise invalid_params(str(exc)) from None
         except ValueError as exc:
             self._forget(stored)
             raise invalid_params(str(exc)) from None

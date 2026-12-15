@@ -97,7 +97,7 @@ def test_only_web_addresses_are_offered_to_open():
 @pytest.mark.parametrize("values,problem", [
     ({"generic_api_key": "v"}, None), ({}, "missing_fields"), ({"generic_api_key": "  "}, "missing_fields"),
     ({"generic_api_key": "v", "other": "x"}, "bad_fields"), ({"generic_api_key": 5}, "bad_fields"), ("text", "bad_fields"), (None, "bad_fields"),
-    ({"generic_api_key": "a\nb"}, "bad_fields"), ({"generic_api_key": "x" * 9000}, "bad_fields"),
+    ({"generic_api_key": "a\nb"}, "bad_fields"), ({"generic_api_key": "x" * 9000}, None),
 ])
 def test_the_values_given_must_answer_the_plan(values, problem):
     plan = plan_of({"auth_config_details": [detail("API_KEY", account=[field("generic_api_key", secret=True)])]})

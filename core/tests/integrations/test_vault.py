@@ -1,10 +1,9 @@
 import pytest
 
 from raphael_core.integrations.vault import (
-    MAX_SECRET_CHARS,
+    CHUNK_CHARS,
     CredentialVault,
     MemoryVault,
-    SecretTooLong,
     delete_long,
     load_long,
     secret_name,
@@ -65,14 +64,23 @@ def test_the_openrouter_key_is_not_touched(memory_keyring):
     assert memory_keyring.credentials == {"Raphael": ("openrouter", "sk-or-v1-abc")}
 
 
-def test_a_secret_the_vault_cannot_hold_is_refused_before_anything_is_written(
-    vault, memory_keyring
-):
-    vault.set("a:env:TOKEN", "kept")
-    with pytest.raises(SecretTooLong):
-        vault.set("a:env:TOKEN", "x" * (MAX_SECRET_CHARS + 1))
-    assert vault.get("a:env:TOKEN") == "kept"
-    vault.set("a:env:TOKEN", "x" * MAX_SECRET_CHARS)
+def test_a_secret_of_any_length_is_kept_whole_in_pieces_the_credential_manager_can_hold(vault, memory_keyring):
+    whole = "".join(chr(0x1F600 + i % 50) + chr(0x4E00 + i % 500) + "k" for i in range(3000))
+    vault.set("a:env:TOKEN", whole)
+    assert vault.get("a:env:TOKEN") == whole and vault.has("a:env:TOKEN") and vault.filled("a:env:TOKEN")
+    assert all(len(secret.encode("utf-16-le")) <= 2560 for _, secret in memory_keyring.credentials.values())
+    vault.set("a:env:TOKEN", "short")
+    assert vault.get("a:env:TOKEN") == "short"
+    vault.delete("a:env:TOKEN")
+    assert vault.get("a:env:TOKEN") is None and memory_keyring.credentials == {}
+
+
+def test_a_shorter_secret_leaves_none_of_the_longer_ones_pieces(memory_keyring):
+    vault = CredentialVault()
+    vault.set("a:env:TOKEN", "k" * 5000)
+    assert len(memory_keyring.credentials) > 5
+    vault.set("a:env:TOKEN", "short")
+    assert list(memory_keyring.credentials.values()) == [("secret", "short")]
 
 
 def test_a_long_value_is_split_over_numbered_credentials(memory_keyring):
@@ -82,7 +90,7 @@ def test_a_long_value_is_split_over_numbered_credentials(memory_keyring):
     assert load_long(vault, "a:oauth:tokens") == value
     names = sorted(memory_keyring.credentials)
     assert len(names) > 3 and all(name.startswith("Raphael plugin a:oauth:tokens") for name in names)
-    assert all(len(secret) <= MAX_SECRET_CHARS for _, secret in memory_keyring.credentials.values())
+    assert all(len(secret) <= CHUNK_CHARS for _, secret in memory_keyring.credentials.values())
 
 
 def test_a_short_long_value_and_a_missing_one(vault):

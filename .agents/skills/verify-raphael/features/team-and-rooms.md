@@ -7,7 +7,7 @@
   permission (`data-source="run"`) to `permissionAnswer`. Other permission cards are drawn with their buttons off in a room
   (`conversationCardsHTML`), since the room's background question list answers them. A computer suggestion whose setup
   needs the container engine installed is only passed to the core.
-- Retry on a key that failed to save focuses the emptied field instead of pressing Save with nothing in it.
+- Retry on a key that failed to save focuses its field, the key still in it, so it can be checked with the eye and fixed.
 - A room's side thread mounts the page host (`mountPages` in `room-thread.ts`), so its page cards load.
 - `setTaskState` cancels voice that is starting or being written out when the conversation starts working, so Send and the
   voice button work once it is idle.

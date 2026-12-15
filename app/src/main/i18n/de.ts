@@ -669,7 +669,6 @@ export const de = {
   "card.keyResumed": "Gespeichert · Aufgabe fortgesetzt",
   "card.keyNotResumed": "Schlüssel gespeichert; Aufgabe nicht fortgesetzt",
   "card.keyInvalid": "Ein Schlüssel darf nicht leer sein und keinen Zeilenumbruch enthalten",
-  "card.keyTooLong": "Schlüssel zu lang zum Speichern",
   "card.keyVault": "Speichern fehlgeschlagen; erneut versuchen",
   "card.keyGone": "Verbindung nicht mehr vorhanden; nichts gespeichert",
   "card.stopped": "Gestoppt; Aufgabe nicht fortgesetzt",

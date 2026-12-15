@@ -61,9 +61,8 @@ export function mountConversationCardActions(thread: HTMLElement, manageConnecti
       const user = button.closest(".secret-card")?.querySelector<HTMLInputElement>("[data-login-user]");
       if (user && !user.value.trim()) { user.focus(); return; }
       const value = user ? JSON.stringify({ username: user.value, password: input.value }) : input.value;
-      input.value = ""; if (user) user.value = "";
       retry = () => (user ?? input).focus();
-      call = api.cardSave(id, value);
+      call = api.cardSave(id, value).then(result => { if (result.saved) { input.value = ""; if (user) user.value = ""; } });
     } else return;
     button.disabled = true;
     void call.catch(error => { if (!cardFailure(button.closest(".conversation-card"), retry)) toaster.info(describeError(error)); }).finally(() => { button.disabled = false; });

@@ -669,7 +669,6 @@ export const tr = {
   "card.keyResumed": "Kaydedildi · göreve devam edildi",
   "card.keyNotResumed": "Anahtar kaydedildi; göreve devam edilmedi",
   "card.keyInvalid": "Anahtar boş olamaz ve satır sonu içeremez",
-  "card.keyTooLong": "Anahtar kaydetmek için çok uzun",
   "card.keyVault": "Kaydedilemedi; yeniden deneyin",
   "card.keyGone": "Bağlantı artık yok; hiçbir şey kaydedilmedi",
   "card.stopped": "Durduruldu; göreve devam edilmedi",

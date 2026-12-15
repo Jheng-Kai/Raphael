@@ -10,7 +10,6 @@ from dataclasses import dataclass
 
 from ..clock import wall_clock_ms
 from ..integrations.service import NoSuchSecret
-from ..integrations.vault import SecretTooLong
 from ..protocol import invalid_params
 from .cards import CARD_WAIT_MS
 from .composio import KEY as COMPOSIO_KEY
@@ -347,8 +346,6 @@ class SecretCards:
                     return {"card": (self.store.get(card.id) or card).view(), "saved": False}
                 error = {"auth": "key_refused", "network": "offline", "timeout": "offline",
                          "openrouter_key": "invalid", "consumer_key": "invalid"}.get(failure.kind, "invalid")
-            except SecretTooLong:
-                error = "too_long"
             except NoSuchSecret:
                 error = "gone"
             except ValueError:

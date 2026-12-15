@@ -285,11 +285,11 @@ class ProviderRegistry:
                                       f"{config['project']}/locations/{config['location']}/endpoints/openapi")
             for field in ("key_id", "secret"):
                 if field in params and (not isinstance(params[field], str) or
-                        (params[field] and not re.fullmatch(r"[!-~]{1,2048}", params[field]))):
+                        (params[field] and not re.fullmatch(r"[!-~]+", params[field]))):
                     raise ValueError("Invalid Bedrock credential")
             if "service_account" in params:
                 value = params["service_account"]
-                if not isinstance(value, str) or len(value) > 32768:
+                if not isinstance(value, str):
                     raise ValueError("Invalid service account")
                 if value:
                     try:

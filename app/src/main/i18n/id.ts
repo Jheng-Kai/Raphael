@@ -669,7 +669,6 @@ export const id = {
   "card.keyResumed": "Disimpan · tugas dilanjutkan",
   "card.keyNotResumed": "Kunci disimpan; tugas tidak dilanjutkan",
   "card.keyInvalid": "Kunci tidak boleh kosong atau berisi baris baru",
-  "card.keyTooLong": "Kunci terlalu panjang untuk disimpan",
   "card.keyVault": "Tidak dapat disimpan; coba lagi",
   "card.keyGone": "Koneksi sudah tidak ada; tidak ada yang disimpan",
   "card.stopped": "Dihentikan; tugas tidak dilanjutkan",

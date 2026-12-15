@@ -506,7 +506,7 @@ export const ja = {
   "card.keyField": "キーを貼り付け", "card.keySave": "安全に保存", "card.keySaved": "安全に保存しました",
   "card.keyResuming": "保存済み · 作業を続けています…", "card.keyResumed": "保存済み · 作業を続けました",
   "card.keyNotResumed": "キーは保存済みですが、作業は続行されませんでした", "card.keyInvalid": "キーは空にできず、改行も含められません",
-  "card.keyTooLong": "キーが長すぎて保存できません", "card.keyVault": "保存できませんでした。もう一度お試しください", "card.keyGone": "この接続はもうありません。保存されていません",
+  "card.keyVault": "保存できませんでした。もう一度お試しください", "card.keyGone": "この接続はもうありません。保存されていません",
   "card.stopped": "停止しました。作業は続行されません", "card.keyResumedLine": "{p0} のキーを保存しました。前の作業を続けます",
   "card.pcTitle": "コンピューター", "card.pcDone": "完了しました",
   "card.pcSignIn": "{p0} でアカウントにサインインし、完了したら操作を返してください", "card.pcPassword": "{p0} でパスワードを入力し、完了したら操作を返してください",

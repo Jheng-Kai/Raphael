@@ -6,6 +6,7 @@ const api = vi.hoisted(() => ({ cardSave: vi.fn(async () => ({ card: {}, saved: 
 vi.mock("./api", () => api);
 
 import { mountConversationCardActions } from "./conversation-card-actions";
+import { t } from "./i18n";
 import { secretCardHTML } from "./secret-card";
 import { conversationCardsHTML } from "./timeline";
 import type { AgentTurn, PermissionCard, SecretCard } from "./types";
@@ -40,10 +41,11 @@ test("a program key of any length saves, the value alone (R-LIMIT-01)", async ()
   expect(thread.querySelector("[data-secret-hint]")).toBeNull();
   save.click();
   expect(api.cardSave).toHaveBeenCalledWith("k1", "abc");
-  expect(field.value).toBe("");
+  expect(field.value).toBe("abc");
+  await vi.waitFor(() => expect(field.value).toBe(""));
 });
 
-test("Retry on a key that could not be saved in a room puts the owner back in the emptied field", async () => {
+test("Retry on a key that could not be saved in a room puts the owner back in its field, the key still in it", async () => {
   api.cardSave.mockRejectedValueOnce(new Error("Synthetic save failure"));
   const thread = room(secretCardHTML(key));
   const field = thread.querySelector<HTMLInputElement>("input[data-secret-input]")!;
@@ -52,6 +54,20 @@ test("Retry on a key that could not be saved in a room puts the owner back in th
   await vi.waitFor(() => expect(thread.querySelector("[data-card-retry]")).not.toBeNull());
   thread.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
   expect(document.activeElement).toBe(field);
+  expect(field.value).toBe("abc");
+});
+
+test("the eye in a key's field shows the typed key and hides it again", () => {
+  const thread = room(secretCardHTML(key));
+  const field = thread.querySelector<HTMLInputElement>("input[data-secret-input]")!;
+  const eye = field.parentElement!.querySelector<HTMLButtonElement>("[data-reveal]")!;
+  typed(field, "abc");
+  expect([field.type, eye.getAttribute("aria-pressed"), eye.getAttribute("aria-label")]).toEqual(["password", "false", t("vault.showValue")]);
+  eye.click();
+  expect([field.type, eye.getAttribute("aria-pressed"), eye.getAttribute("aria-label")]).toEqual(["text", "true", t("vault.hideValue")]);
+  eye.click();
+  expect(field.type).toBe("password");
+  expect(api.cardSave).not.toHaveBeenCalled();
 });
 
 test("a room's pairing and failed connection cards act on their own buttons", async () => {
