@@ -2640,6 +2640,13 @@ PRAGMA user_version = 125;
 COMMIT;
 """
 
+_MIGRATIONS[126] = """
+BEGIN;
+DROP TABLE IF EXISTS calendar_events;
+PRAGMA user_version = 126;
+COMMIT;
+"""
+
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 

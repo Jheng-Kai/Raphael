@@ -33,13 +33,12 @@ describe("real app entry with the shared look fixture", () => {
       expect(reply?.querySelector(".message-text")?.textContent).toContain("這週的研究有三個重點");
       expect(reply?.closest("[hidden]")).toBeNull();
     });
-    for (const destination of ["dictation", "agent"]) {
+    for (const destination of ["agent", "dictation"]) {
       if (destination === "agent") document.querySelector(".mb-chief").click(); else await viaAccountMenu(destination);
       await vi.waitFor(() => expect(document.querySelector(`.page.page-${destination}:not([hidden])`), destination).not.toBeNull());
     }
     expect(document.querySelector('#nav .nav[data-go="automations"]')).toBeNull();
-    await viaAccountMenu("calendar");
-    await vi.waitFor(() => expect(document.querySelector('.au-page:not([hidden]) .au-calendar-scroll')).not.toBeNull());
+    expect(document.querySelector(".au-page")).toBeNull();
     expect(document.querySelector('#nav [aria-current="page"], #nav .nav[aria-current="true"]')).toBeNull();
     await viaAccountMenu("settings");
     await vi.waitFor(() => expect(document.querySelector('.modal-scrim [data-pane="general"]')).not.toBeNull());
@@ -134,7 +133,7 @@ describe("real app entry with the shared look fixture", () => {
     expect(document.querySelector('#app-popover')).toBeNull();
     expect(state.errors).toEqual([]);
   });
-  it("routes mouse side buttons between members and the calendar and dismisses Settings independently", async () => {
+  it("routes mouse side buttons between members and dictation and dismisses Settings independently", async () => {
     const press = button => {
       const event = new MouseEvent("mousedown", { button, bubbles: true, cancelable: true });
       document.body.dispatchEvent(event);
@@ -161,12 +160,12 @@ describe("real app entry with the shared look fixture", () => {
     expect(selected()).toBe("1");
     press(4);
     expect(selected()).toBe("2");
-    await viaAccountMenu("calendar");
-    expect(document.querySelector(".au-page:not([hidden])")).not.toBeNull();
+    await viaAccountMenu("dictation");
+    expect(document.querySelector(".page.page-dictation:not([hidden])")).not.toBeNull();
     press(3);
     expect(selected()).toBe("2");
     press(4);
-    expect(document.querySelector(".au-page:not([hidden])")).not.toBeNull();
+    expect(document.querySelector(".page.page-dictation:not([hidden])")).not.toBeNull();
     expect(state.errors).toEqual([]);
   });
 });

@@ -625,35 +625,36 @@ async def test_a_background_task_asks_another_member_at_once_and_passes_its_file
         await recipient.aclose()
 
 
-async def test_unchanged_denial_cannot_reopen_prompt(make_rig, conn, tmp_path):
-    from .test_calendar_tasks import ADD, events, team_of
-
+async def test_unchanged_denial_cannot_reopen_prompt(make_rig, conn):
     rig = make_rig()
     SettingsStore(conn).set("action_mode", "ask")
-    members, memory = await team_of(rig, conn, tmp_path)
-    secretary = members.store.create_member(name="秘書長", role="行政")
-    other = {**ADD, "title": "另一件事"}
-    rig.client.replies = [turn(calls=[call("calendar_add", ADD, "c1")]),
-                          turn(calls=[call("calendar_add", ADD, "c2")]),
-                          turn(calls=[call("calendar_add", other, "c3")]),
-                          turn(calls=[call("calendar_add", ADD, "c4")]),
+    made = []
+
+    async def owner_tools(task, name, arguments, **kwargs):
+        made.append(arguments["title"])
+        return ToolResult(name, True, {"routine": {"id": len(made), "title": arguments["title"]}})
+
+    rig.service.use_owner_tools(owner_tools)
+    asked = {"title": "回覆客戶信", "prompt": "看今天的信", "schedule": {"kind": "daily", "time": "16:00"}}
+    other = {**asked, "title": "另一件事"}
+    rig.client.replies = [turn(calls=[call("routine_create", asked, "c1")]),
+                          turn(calls=[call("routine_create", asked, "c2")]),
+                          turn(calls=[call("routine_create", other, "c3")]),
+                          turn(calls=[call("routine_create", asked, "c4")]),
                           turn(json.dumps({"text": "Finished.", "detail": ""}))]
-    try:
-        task_id = rig.service.submit(session_id="s", text="Plan", language="en", model="fake/model", member_id=secretary.id)
-        first = await paused(rig, task_id)
-        no = {"task_id": task_id, "question_id": first["question_id"], "approved": False}
-        assert await rig.rpc.call("background.answer", no) == {"status": "denied"}
-        await until(lambda: rig.task(task_id).state == "waiting" and questions(rig)[-1]["question_id"] != first["question_id"])
-        told = [message["content"] for message in rig.client.chat_calls[-1]["messages"] if message["role"] == "tool"]
-        assert len(rig.client.chat_calls) == 3 and OWNER_SAID_NO in told[0] and OWNER_SAID_NO_BEFORE in told[1]
-        second = questions(rig)[-1]
-        yes = {"task_id": task_id, "question_id": second["question_id"], "approved": True}
-        assert await rig.rpc.call("background.answer", yes) == {"status": "approved"}
-        await until(lambda: rig.task(task_id).state == "done")
-        assert [event["title"] for event in events(conn)] == ["另一件事"]
-        assert len({params["question_id"] for params in questions(rig)}) == 2
-        last = [message["content"] for message in rig.client.chat_calls[-1]["messages"] if message["role"] == "tool"]
-        assert OWNER_SAID_NO_BEFORE in last[-1]
-    finally:
-        await members.aclose()
-        await memory.aclose()
+    task_id = rig.service.submit(session_id="s", text="Plan", language="en", model="fake/model")
+    rig.service.attach_turn(task_id, AgentHistory(rig.conn).add(session_id="s", question="Plan", route="delegate", prefix="", text="", status="running"))
+    first = await paused(rig, task_id)
+    no = {"task_id": task_id, "question_id": first["question_id"], "approved": False}
+    assert await rig.rpc.call("background.answer", no) == {"status": "denied"}
+    await until(lambda: rig.task(task_id).state == "waiting" and questions(rig)[-1]["question_id"] != first["question_id"])
+    told = [message["content"] for message in rig.client.chat_calls[-1]["messages"] if message["role"] == "tool"]
+    assert len(rig.client.chat_calls) == 3 and OWNER_SAID_NO in told[0] and OWNER_SAID_NO_BEFORE in told[1]
+    second = questions(rig)[-1]
+    yes = {"task_id": task_id, "question_id": second["question_id"], "approved": True}
+    assert await rig.rpc.call("background.answer", yes) == {"status": "approved"}
+    await until(lambda: rig.task(task_id).state == "done")
+    assert made == ["另一件事"]
+    assert len({params["question_id"] for params in questions(rig)}) == 2
+    last = [message["content"] for message in rig.client.chat_calls[-1]["messages"] if message["role"] == "tool"]
+    assert OWNER_SAID_NO_BEFORE in last[-1]

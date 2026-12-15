@@ -2642,9 +2642,6 @@ export function createAgent(app: AppContext, places?: {
         void send({ turnId, text: act.textContent }).finally(() => buttons.forEach(button => { button.disabled = false; }));
         break;
       }
-      case "open-calendar-event":
-        if (/^\d{4}-\d{2}-\d{2}$/.test(act.dataset.date ?? "")) app.go("automations", `calendar:${act.dataset.date}:own%3A${act.dataset.event}` as import("../types").CalendarEventFocus);
-        break;
       case "open-routine":
         void Promise.all([api.routinesList(Number(act.dataset.routineMember ?? memberId())), api.membersList()]).then(([routines, team]) => {
           const routine = routines.routines.find(r => r.id === Number(act.dataset.routine));

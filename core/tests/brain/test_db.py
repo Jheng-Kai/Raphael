@@ -678,7 +678,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 125
+LATEST = 126
 
 
 def test_v122_forgets_every_saved_cli_window_and_keeps_the_rest_of_each_saved_context(monkeypatch, tmp_path):
@@ -794,7 +794,7 @@ def test_v125_keeps_vault_key_order_and_spend_on_disk(monkeypatch, tmp_path, ver
             assert {row["id"] for row in entries.entries()} == set("abcde")
             assert not vault.has("z") and len(memory_keyring.credentials) == 5
             assert all(entries.reveal(key) == values[key] for key in "abcde")
-            assert conn.execute("PRAGMA user_version").fetchone()[0] == 125
+            assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
             assert list(map(tuple, conn.execute("SELECT cost_usd,context_window FROM spend ORDER BY id"))) == [
                 (0.5, 1_048_576), (0.5, 200_000)]
 
@@ -1204,8 +1204,9 @@ SCHEMA_V120 = {**SCHEMA_V119, "permission_cards": [*SCHEMA_V119["permission_card
 SCHEMA_V121 = {**SCHEMA_V120, "vault_entries": [*SCHEMA_V120["vault_entries"], "enabled INTEGER NOT NULL DEFAULT 1"]}
 SCHEMA_V125 = {**SCHEMA_V121, "vault_entries": ["id TEXT PK", "kind TEXT NOT NULL", "label TEXT NOT NULL", "hint TEXT NOT NULL DEFAULT ''",
                                                  "origin TEXT NOT NULL DEFAULT ''", "credential TEXT NOT NULL"]}
+SCHEMA_V126 = {table: columns for table, columns in SCHEMA_V125.items() if table != "calendar_events"}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125)
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126)
 
 
 def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):
@@ -1339,7 +1340,7 @@ def test_latest_upgrade_runs_only_pending_migrations_and_preserves_vault_entries
         ("clear_conversation_summary_progress",),
     ).fetchone()[0] == 1
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V125.items():
+    for table, columns in SCHEMA_V126.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     entry = conn.execute("SELECT kind,label,hint,origin,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
@@ -1355,27 +1356,24 @@ def test_latest_upgrade_runs_only_pending_migrations_and_preserves_vault_entries
     reopened.close()
 
 
-def test_v48_adds_the_calendar_without_changing_existing_members_and_keeps_events_on_reopen(tmp_path):
-    path = tmp_path / "v47.db"
-    raw = sqlite3.connect(path)
-    for version in range(1, 48):
-        step = db._MIGRATIONS[version]
-        step(raw) if callable(step) else raw.executescript(step)
-    raw.execute("INSERT INTO members (id,name,model,position,created_at_ms) VALUES (5,'Kept','kept-model',5,1)")
-    raw.commit()
-    raw.close()
-    migrated = db.connect(path)
-    assert migrated.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    assert tuple(migrated.execute("SELECT name,model FROM members WHERE id=5").fetchone()) == ("Kept", "kept-model")
-    assert describe_columns(migrated, "calendar_events") == SCHEMA_V48["calendar_events"]
-    assert {"calendar_events_timed", "calendar_events_all_day"} <= schema_names(migrated, "index")
-    assert migrated.execute("SELECT COUNT(*) FROM calendar_events").fetchone()[0] == 0
-    migrated.execute("INSERT INTO calendar_events (title,start_ms,end_ms,added_by,created_at_ms,updated_at_ms) VALUES ('Kept event',100,200,5,1,1)")
-    migrated.commit()
-    migrated.close()
-    reopened = db.connect(path)
-    assert tuple(reopened.execute("SELECT title,start_ms,end_ms,added_by FROM calendar_events").fetchone()) == ("Kept event", 100, 200, 5)
-    reopened.close()
+def test_v126_drops_the_apps_calendar_keeps_every_member_and_leaves_the_events_in_the_recovery_point(monkeypatch, tmp_path):
+    path = tmp_path / "v125.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 125)
+        conn = db.connect(path)
+    conn.execute("INSERT INTO members (id,name,model,position,created_at_ms) VALUES (5,'Kept','kept-model',5,1)")
+    conn.execute("INSERT INTO calendar_events (title,start_ms,end_ms,added_by,created_at_ms,updated_at_ms) VALUES ('Old event',100,200,5,1,1)")
+    conn.commit()
+    conn.close()
+    upgraded = db.connect(path)
+    assert upgraded.execute("PRAGMA user_version").fetchone()[0] == LATEST
+    assert tuple(upgraded.execute("SELECT name,model FROM members WHERE id=5").fetchone()) == ("Kept", "kept-model")
+    assert "calendar_events" not in schema_names(upgraded, "table")
+    assert not {"calendar_events_timed", "calendar_events_all_day"} & schema_names(upgraded, "index")
+    upgraded.close()
+    [point] = tmp_path.glob("v125.db.recovery-*.sqlite3")
+    with closing(sqlite3.connect(point)) as kept:
+        assert kept.execute("SELECT title FROM calendar_events").fetchall() == [("Old event",)]
 
 
 def test_a_member_47_cleared_gets_a_model_of_its_own_again_at_51(tmp_path):
@@ -1507,7 +1505,7 @@ def describe_columns(conn, table):
 
 
 def test_connect_creates_the_latest_schema(conn):
-    assert schema_names(conn, "table") == set(SCHEMA_V125) | FTS_SHADOWS | SEQUENCE
+    assert schema_names(conn, "table") == set(SCHEMA_V126) | FTS_SHADOWS | SEQUENCE
     assert {
         "history_created",
         "agent_turns_created",
@@ -1519,8 +1517,6 @@ def test_connect_creates_the_latest_schema(conn):
         "agent_turns_member",
         "routines_member",
         "worker_questions_task",
-        "calendar_events_timed",
-        "calendar_events_all_day",
         "owner_question_wait",
         "owner_question_turn",
         "agent_inbox_scope",
@@ -1535,7 +1531,7 @@ def test_connect_creates_the_latest_schema(conn):
         "attachment_owners_scope",
     } <= schema_names(conn, "index")
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V125.items():
+    for table, columns in SCHEMA_V126.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     assert [c["name"] for c in conn.execute("PRAGMA table_info(agent_turns_fts)")] == [

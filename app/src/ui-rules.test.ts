@@ -58,7 +58,7 @@ test("conversation renderers use shared arrival ordering", () => {
 const i18nFiles = mainFiles.filter((f) => f.includes(`${sep}i18n${sep}`));
 
 test("every button and every menu row takes its height from the shared controls, never a number of its own", () => {
-  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|au-day-num|cal-more|gr|cs-open|cs-main|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-panel-row|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|cmp-voice|ra-tool|au-members|au-month-grid|ob-foot|room-row)\b|::(?:before|after)/;
+  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|gr|cs-open|cs-main|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-panel-row|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|cmp-voice|ra-tool|au-members|au-month-grid|ob-foot|room-row)\b|::(?:before|after)/;
   const bad: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
     for (const [, selector, body] of read(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -129,7 +129,6 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "member-settings.ts: confirmDelete(name)",
     "messaging.ts: confirmDelete(title(kind))",
     "model-picker.ts: confirmDelete(model.title)",
-    "pages/automations.ts: confirmDelete(entry.title)",
     "pages/dictionary.ts: confirmDelete(entry.word)",
     "pages/history.ts: confirmDelete(clock)",
     "providers.ts: confirmDelete(name)",
@@ -147,7 +146,6 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "member-column.ts: danger for o.label = true",
     'member-profile-resources.ts: danger for t("members.profile.delete") = true',
     'member-profile-resources.ts: danger for t("members.profile.delete") = true',
-    "calendar-popover.ts: danger for iconButton(\"trash\", t(\"cal.delete\"), ' data-pop=\"delete\"', \"\", { danger: true }) = true",
     "local-models.ts: danger for iconButton(\"trash\", t(\"local.deleteLabel\", { p0: model.title }), ` data-act=\"local-delete\" data-name=\"${esc(model.name)}\"`, \"\", { danger: true }) = true",
     "messaging.ts: danger for iconButton(\"trash\", t(\"msg.tg.removeUser\", { p0: name }), ` data-msg=\"user-remove\" data-user=\"${u.user_id}\"${off}`, \"\", { danger: true }) = true",
     "member-settings.ts: danger for iconBtn(\"trash\", t(\"members.profile.delete\"), ' data-ms=\"command-delete\"', \"\", { danger: true }) = true",

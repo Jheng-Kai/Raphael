@@ -627,15 +627,6 @@ export async function perform(page, step, evidenceDirectory) {
       await page.evaluate(text => window.__look.emit({ type: "DictationPasted", text }), step.text);
       break;
     }
-    case "calendar-tools": {
-      if (await page.evaluate(() => document.querySelector('[data-au="tools"]').getBoundingClientRect().width > 0)) await click('[data-au="tools"]');
-      break;
-    }
-    case "calendar-date": {
-      if (await page.evaluate(() => document.querySelector('[data-au="tools"]').getBoundingClientRect().width > 0)) await click('[data-au="tools"]');
-      await click(`[data-mini-date="${step.date}"]`);
-      break;
-    }
     case "account-menu": {
       await click('#nav .sidebar-account');
       await visible('#app-popover.account-menu');

@@ -748,7 +748,7 @@ npm run look -- computer-member-switch desktop-panel desktop-return-stopped pane
 ```
 
 `computer-member-switch`: member 1's computer streams (the look mock gives each session `?seat=<member>` and, with
-`seatMarks`, the fixture paints that seat's colour band), the owner goes to the calendar, opens member 2 in the sidebar, and
+`seatMarks`, the fixture paints that seat's colour band), the owner goes to the dictation page, opens member 2 in the sidebar, and
 the Computer tab streams seat 2: one iframe, seat 2's page and colour, no frame of seat 1 anywhere, member 1's session
 closed and never renewed after member 2 opened, member 2's own status read. Native, not run: two real running seats.
 
@@ -1819,7 +1819,7 @@ the computer is ready (`LocalVm._wallpaper`), under the existing guest TZ; the s
 `prepare-desktop` starts none (R-COMP-PICTURE-01).
 Unchanged workspaces get no writes; late monitors are initialized on the next tick.
 
-desktop-return-stopped leaves through the calendar and returns through the real member
+desktop-return-stopped leaves through the dictation page and returns through the real member
 entry: the unchanged off screen and Start action must remain visible. Failed opens
 clear takeover intent; only a new request nonce resumes watching after handback.
 Packaged data includes the Python watcher. Existing computers receive the same
@@ -2129,7 +2129,7 @@ store. Guest directory traversal and symlinks are refused with openat/no-follow.
 Screenshot blocks reach CLI and API brains, are treated as untrusted screen
 data, and are omitted from saved background continuations and public steps.
 
-New containers reuse the last validated IANA zone sent by the UI to `home.overview`
+New containers reuse the last validated IANA zone sent by the UI with `members.viewing`
 as `TZ`, falling back to UTC until one is known. The zone stays in memory; no
 setting or platform-specific lookup is added. Existing containers are not recreated.
 

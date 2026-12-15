@@ -21,7 +21,6 @@ CALLS = {
     "job": ("local_job", {}, None),
     "ask": ("ask_member", {"member": "Sample"}, None),
     "routine": ("routine_update", {"title": "Daily"}, None),
-    "calendar": ("calendar_add", {"title": "Lunch"}, None),
     "click": ("computer__click", {}, "computer"),
     "type": ("computer__type", {}, "computer"),
     "computer": ("computer__screenshot", {}, "computer"),

@@ -14,7 +14,7 @@ export function accountMenuHTML(blocks: UsageBlock[], dictationEnabled = true): 
     : row("usage-settings", "gauge", t("models.usage"));
   const raphael = `<button type="button" role="menuitem" tabindex="-1" data-account="raphael"><span class="ck ck-face">${faceHTML({ id: RAPHAEL_ID, name: "" }, 16)}</span><span class="mt">${esc(raphaelName())}</span></button>`;
   const hairline = `<div class="menu-sep" role="separator"></div>`;
-  return usage + (dictationEnabled ? row("dictation", "mic", t("nav.dictation")) : "") + row("calendar", "calendar", t("overview.calendar")) +
+  return usage + (dictationEnabled ? row("dictation", "mic", t("nav.dictation")) : "") +
     hairline + raphael + hairline + row("settings", "gear", t("nav.settings"));
 }
 
@@ -54,7 +54,6 @@ export function openAccountMenu(anchor: HTMLElement, host: AccountMenuHost, side
       sub.querySelector<HTMLElement>("button")?.focus();
     }
     else if (id === "dictation" && host.dictationEnabled?.() !== false) leave(() => host.go("dictation"));
-    else if (id === "calendar") leave(() => host.go("automations"));
     else if (id === "raphael") leave(() => host.go("agent", "raphael"));
     else if (id === "settings") leave(() => host.go("settings", "general"));
     else if (id === "usage-settings") leave(() => host.go("settings", "usage"));

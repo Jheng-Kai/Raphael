@@ -150,22 +150,6 @@ describe("shared look IPC boundary", () => {
     const schedule = { kind: "daily", time: "09:00" };
     expect((await call("routines.update", { id: routine.id, schedule })).routine).toMatchObject({ when: null, schedule });
   });
-  it("adds an own calendar event without replacing Google, then updates and deletes only that event", async () => {
-    const target = {}, state = installMock(fixture, {}, target);
-    const call = (method, params = {}) => target.__TAURI_INTERNALS__.invoke("core_call", { method, params });
-    const google = structuredClone((await call("home.overview")).calendar_events.filter(item => item.kind === "event"));
-    expect(google.length).toBeGreaterThan(0);
-    const { event } = await call("calendar.add", { title: "Visit", start: "2026-10-24T11:00:00+08:00", end: "2026-10-24T12:00:00+08:00" });
-    const events = async () => (await call("home.overview")).calendar_events;
-    expect((await events()).filter(item => item.kind === "event")).toEqual(google);
-    expect((await events()).find(item => item.event_id === event.id)).toMatchObject({ kind: "own", title: "Visit", added_by: null });
-    await call("calendar.update", { id: event.id, title: "Updated visit" });
-    expect((await events()).find(item => item.event_id === event.id).title).toBe("Updated visit");
-    await call("calendar.delete", { id: event.id });
-    expect((await events()).some(item => item.event_id === event.id)).toBe(false);
-    expect((await events()).filter(item => item.kind === "event")).toEqual(google);
-    expect(state.errors).toEqual([]);
-  });
   it("returns offline link metadata without fetching a table cell's URL or thumbnail", async () => {
     const target = {}, state = installMock(fixture, {}, target);
     const url = 'https://example.com/research';
@@ -349,26 +333,6 @@ describe("shared look IPC boundary", () => {
     const formal = (await invoke("core_call", { method: "agent.history.list", params: { member_id: 0, conversation_id: 1 } })).turns;
     expect(formal.some(turn => turn.status === "done" && turn.text.startsWith("已建立"))).toBe(true);
     expect(target.__look.data.turns.find(turn => turn.conversation_id === 4)).toEqual(quickBefore);
-  });
-  it("keeps reports out of today's work in the calendar's overview", async () => {
-    const target = {};
-    installMock(fixture, { fixture: {} }, target);
-    const home = await target.__TAURI_INTERNALS__.invoke("core_call", { method: "home.overview" });
-    expect(home.today.every(item => ["question", "routine", "event", "own"].includes(item.kind))).toBe(true);
-    expect(home.today.some(item => home.reports.some(report => report.id === item.id))).toBe(false);
-    expect(home.counts.today).toBe(home.today.length);
-    expect(home.today.map(item => item.at_ms)).toEqual([...home.today.map(item => item.at_ms)].sort((a, b) => a - b));
-    expect(Object.keys(home).filter(key => ["usage", "dictation", "report", "today_plan", "health", "activity"].includes(key))).toEqual([]);
-  });
-  it("keeps an empty overview empty and the sidebar status consistent", async () => {
-    const target = {};
-    installMock(fixture, { fixture: { homeEmpty: true, problem: true } }, target);
-    const call = method => target.__TAURI_INTERNALS__.invoke("core_call", { method });
-    const home = await call("home.overview"), status = await call("status.get");
-    expect(status.spend.month_usd).toBe(0);
-    expect(status.openrouter.state).toBe("no_key");
-    expect(home.today).toEqual([]);
-    expect(JSON.stringify(fixture.home)).not.toMatch(/\?{3}/);
   });
   it("creates the approved member in the promised group with an empty conversation", async () => {
     const target = {};

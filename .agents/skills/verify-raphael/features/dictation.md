@@ -440,7 +440,7 @@ then rejects position/size changes over 1px after settling. Normal look clicks o
 tabs, switches, pressed filters, Settings panes and view controls automatically use
 it (sidebar/Home excluded for the parallel redesign). Explicit scenes cover
 Connections tabs/categories, Dictionary filters and Models/Settings tabs. Existing
-Calendar, member and Plugins scene clicks inherit this check. Connections search is
+member and Plugins scene clicks inherit this check. Connections search is
 below the fixed Installed/Store switch in both states. A selected look report is
 required to establish the actual covered controls and any remaining movements.
 

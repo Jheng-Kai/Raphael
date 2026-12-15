@@ -890,12 +890,7 @@ export function installMock(fixture, config = {}, target = window) {
     data.status.spend.month_usd = 0;
     data.allowances = { brains: [], quotas: [] };
   }
-  if (variant.calendarSparse) data.routines = data.routines.slice(0, 1);
   if (variant.imageModel) data.settings = { ...data.settings, image_model: "openrouter:sample-image" };
-  if (variant.calendarAllDay) {
-    const event = data.home.calendar.find(item => item.kind === "event");
-    if (event) data.home.calendar.push({ ...event, id: "event:all-day", title: "素材整理日", all_day: true });
-  }
   if (variant.longOwner || variant.longReply || variant.rawReplyEnvelope) {
     const turn = data.turns.find(turn => turn.member_id === (variant.longReply ? 1 : 0));
     const text = Array.from({ length: 12 }, (_, index) => `${index + 1}. 整理每日新聞素材：先閱讀來源與發表日期，再核對事件發生時間。保留原始連結、重點摘要與尚待確認的資訊。\n\n將已確認的素材依主題整理，為下一次編輯保留完整脈絡。`).join("\n\n");
@@ -915,88 +910,8 @@ export function installMock(fixture, config = {}, target = window) {
     const text = Array.from({ length: 12 }, (_, index) => `${index + 1}. 整理每日新聞素材：核對來源、日期與重點，再保留下一次編輯需要的完整脈絡。\n\n完成後依主題整理，確認所有素材都有可追溯的來源。`).join("\n\n");
     for (const message of data.messages.slice(0, 2)) message.text = text;
   }
-  const own = (id, title, start, end, more = {}) => ({ id: `own:${id}`, kind: "own", event_id: id, title, summary: "", at_ms: start, end_ms: end, member_id: -1, name: "", avatar: "", turn_id: null, conversation_id: null, routine_id: null, all_day: false, notes: "", added_by: null, ...more });
-  const octoberAt = (day, hour, minute = 0) => new Date(2026, 9, day, hour, minute).getTime();
-  const addedBy = id => { const person = data.members.find(member => member.id === id); return { member_id: id, added_by: id, name: person?.name ?? "", avatar: person?.avatar ?? "" }; };
-  const daily = structuredClone(data.home.calendar.find(item => item.kind === "routine" && item.routine_id === 1));
-  const routineTime = new Date(daily.at_ms); routineTime.setHours(9, 0, 0, 0);
-  daily.at_ms = routineTime.getTime(); daily.id = `routine:1:${daily.at_ms}`;
-  const eventAt = (day, hour) => new Date(2026, 9, day, hour).getTime();
-  data.home.calendar_google = variant.calendarGoogle ?? "connected";
-  data.home.calendar_events = [
-    ...data.home.calendar.filter(item => item.kind === "event"),
-    ...[["month-start",2,10,"月初規劃"],["month-end",30,15,"月末回顧"],["busy-1",24,10,"設計審查"],["busy-2",24,11,"衝刺規劃"],["busy-3",24,16,"研究同步"]].map(([id,day,hour,title]) => ({...daily,id:`event:${id}`,kind:"event",routine_id:null,at_ms:eventAt(day,hour),end_ms:eventAt(day,hour)+3600000,title})),
-    own(1, "牙醫回診", octoberAt(24, 14), octoberAt(24, 15), { notes: "帶健保卡，診所在中山路。" }),
-    own(2, "供應商會議", octoberAt(23, 13), octoberAt(23, 14, 30), { ...addedBy(1), notes: "從今天的信件整理：對方想確認交期。" }),
-    own(3, "交付截止日", octoberAt(22, 0), octoberAt(23, 0), { all_day: true }),
-  ];
-  if (variant.linkedNotes) data.home.calendar_events.push(own(4, "專案週報", octoberAt(24, 0), octoberAt(25, 0), { all_day: true, ...addedBy(1), notes: data.linkSample.notes }));
-  if (variant.presence === "calendar") data.home.calendar_events.find(item => item.id === "own:1").title = data.presenceSample.calendar;
-  if (variant.calendarGoogle && variant.calendarGoogle !== "connected") data.home.calendar_events = data.home.calendar_events.filter(item => item.kind === "own");
-  if (variant.calendarBusy) data.home.calendar_events.push(
-    own(11, "產品審查", octoberAt(21, 9), octoberAt(21, 10, 30)),
-    own(12, "與小晴對齊", octoberAt(21, 9, 30), octoberAt(21, 10), addedBy(1)),
-    own(13, "客戶來電", octoberAt(21, 10), octoberAt(21, 11)),
-    own(14, "午餐", octoberAt(20, 12), octoberAt(20, 12, 30)),
-    own(15, "簽核", octoberAt(20, 12, 15), octoberAt(20, 12, 45)),
-    own(16, "寄出合約", octoberAt(20, 12, 30), octoberAt(20, 13)),
-    own(17, "校對標題非常長的一份文件與所有附件", octoberAt(19, 15), octoberAt(19, 17)),
-    own(18, "出差台中", octoberAt(19, 0), octoberAt(22, 0), { all_day: true }),
-    own(19, "展會", octoberAt(20, 0), octoberAt(21, 0), { all_day: true }),
-    own(20, "換季盤點", octoberAt(20, 0), octoberAt(21, 0), { all_day: true }),
-    own(21, "發薪日", octoberAt(20, 0), octoberAt(21, 0), { all_day: true }),
-    ...[8, 9, 10, 11, 13, 14, 16].map((hour, index) => own(30 + index, `第 ${index + 1} 場訪談`, octoberAt(28, hour), octoberAt(28, hour + 1))),
-  );
-  if (variant.calendarManyAllDay) {
-    const prefix = ["逾期：", "今天：", ""], names = ["預留角色素材的雲端儲存空間", "健康報告裡的其他問題", "在正式環境建立供應商隔離設定", "整理本週要寄出的合約與附件", "回覆供應商關於交期的來信", "校對標題非常長的一份文件與所有附件，確認每一個版本都一致"];
-    const sample = data.home.calendar_events.find(item => item.kind === "event");
-    data.home.calendar_events.push(...Array.from({ length: variant.calendarManyAllDay }, (_, index) => ({ ...sample, id: `event:many-${String(index).padStart(2, "0")}`, kind: "event", routine_id: null, all_day: true,
-      at_ms: octoberAt(24, 0), end_ms: octoberAt(index === 3 ? 26 : 25, 0), title: `${prefix[index % 3]}${names[index % names.length]}${index >= names.length ? ` ${index + 1}` : ""}` })));
-  }
-  if (variant.calendarBusyWeek) {
-    const sample = data.home.calendar_events.find(item => item.kind === "event");
-    const day = (id, title, from, to = from) => ({ ...sample, id: `event:busy-${id}`, kind: "event", routine_id: null, all_day: true, at_ms: octoberAt(from, 0), end_ms: octoberAt(to + 1, 0), title });
-    data.home.calendar_events.push(
-      ...[1, 2, 3, 4, 5].map(n => day(`thu${n}`, `週四事項 ${n}`, 22)),
-      ...["A", "B", "C", "D"].map(letter => day(`weekend${letter}`, `週末專案 ${letter}`, 24, 25)),
-      ...[1, 2, 3, 4].map(n => day(`sat${n}`, `週六事項 ${n}`, 24)),
-    );
-  }
-  const reproject = () => {
-    const monthly = [...(variant.homeSparse || variant.homeEmpty ? [] : [daily]), ...data.home.calendar_events].sort((a,b)=>a.at_ms-b.at_ms);
-    data.home.calendar_counts = {};
-    data.home.calendar_items = monthly.filter(item => {
-      const key = new Date(item.at_ms).toISOString().slice(0,10);
-      data.home.calendar_counts[key] = (data.home.calendar_counts[key] ?? 0) + 1;
-      return data.home.calendar_counts[key] <= 3;
-    });
-    data.home.calendar_days = Object.keys(data.home.calendar_counts);
-  };
-  reproject();
-  if (variant.calendarRhythm) {
-    const rhythmTitle = variant.calendarLongTitle ? "每三小時檢查 Gmail、行程與尚未回覆的客戶來信，再整理成一頁簡報" : "Gmail 與行程檢查";
-    const rhythm = { id:91, member_id:1, title:rhythmTitle, prompt:"整理樣本狀態。", schedule:{kind:"every",hours:3,from:"08:00",to:"23:00"}, enabled:true,last_run:octoberAt(24,14),next_run:octoberAt(24,17) };
-    data.routines = [rhythm,{...rhythm,id:92,title:"每日摘要",schedule:{kind:"daily",time:"09:00"},next_run:octoberAt(24,9)}];
-    data.routineRuns = [[8,"done"],[11,"error"],[14,"confirm"]].map(([hour,status],i)=>({id:901+i,routine_id:91,scheduled:octoberAt(24,hour),started:octoberAt(24,hour),finished:status==="confirm"?null:octoberAt(24,hour)+60000,status,turn_id:2,summary:"樣本報告",cost:0}));
-    data.home.calendar_events = [own(80,"樣本整理日",octoberAt(24,0),octoberAt(25,0),{all_day:true})];
-    const person = data.members.find(m=>m.id===1);
-    const bars=Array.from({length:42},(_,i)=>{
-      const day=new Date(2026,8,28+i), key=`${day.getFullYear()}-${String(day.getMonth()+1).padStart(2,'0')}-${String(day.getDate()).padStart(2,'0')}`;
-      return {...daily,id:`rhythm:91:${key}`,routine_id:91,title:rhythm.title,member_id:1,name:person.name,avatar:person.avatar,at_ms:day.getTime(),end_ms:new Date(day.getFullYear(),day.getMonth(),day.getDate()+1).getTime(),all_day:true,rhythm:true,rhythm_schedule:rhythm.schedule};
-    });
-    const exceptions=data.routineRuns.filter(r=>r.status!=="done").map(r=>({...daily,id:`routine:91:${r.scheduled}`,routine_id:91,title:rhythm.title,at_ms:r.scheduled,member_id:1,name:person.name,avatar:person.avatar,run_status:r.status,all_day:false}));
-    data.home.calendar_items=[...data.home.calendar_events,...bars,...exceptions];
-    data.home.calendar_counts=Object.fromEntries(bars.map(b=>[new Date(b.at_ms+43200000).toISOString().slice(0,10),1]));
-    data.home.calendar_counts['2026-10-24']=4;
-    data.home.calendar_days=Object.keys(data.home.calendar_counts);
-  }
   if (variant.iconMarks) for (const id of variant.iconMarks) data.services.push({ ...data.services[0], id: `mark-${id}`, name: `Mark ${id}`, publisher: "icon-mark", icon: id, category: "other", popular: false, server_id: null, auth: "oauth" });
   if (variant.noOwnGoogle) data.managedConnectors = data.managedConnectors.filter(c => c.id !== "google");
-  if (variant.calendarComposio) {
-    data.managedConnectors = data.managedConnectors.filter(c=>c.id!=="google" && c.id!=="composio:googlecalendar");
-    data.managedConnectors.push({id:"composio:googlecalendar",kind:"composio",name:"Google Calendar",status:"ACTIVE",enabled:true,enabled_tools:["GOOGLECALENDAR_EVENTS_LIST"],disabled_tools:[]});
-    data.home.calendar_google="connected";
-  }
   if (variant.allowanceTight || variant.allowanceTwo) {
     const codex = data.allowances.brains.find(brain => brain.id === "codex"), claude = data.allowances.brains.find(brain => brain.id === "claude");
     codex.source = "live";
@@ -1020,22 +935,6 @@ export function installMock(fixture, config = {}, target = window) {
     data.status.openrouter = { ...data.status.openrouter, state: "ok", usage: { daily: 0.1, weekly: 1, monthly: 3.21, total: 9, limit: 20, limit_remaining: 16.79 } };
   }
   if (variant.usageEmpty) data.status.openrouter = { ...data.status.openrouter, state: "no_key", usage: null };
-  if (variant.homeEmpty) {
-    data.home.calendar_days = []; data.home.calendar_items = []; data.home.calendar_counts = {}; data.home.calendar_events = [];
-    data.home.today = []; data.home.reports = []; data.home.calendar = [];
-    data.home.counts = { today: 0, reports: 0, calendar: 0 };
-    data.status.spend = { ...data.status.spend, month_usd: 0, today_usd: 0, daily: Array(14).fill(0) };
-  }
-  {
-    const home = data.home, now = home.generated_at_ms;
-    const dayKey = at => { const d = new Date(at); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
-    const person = id => data.members.find(member => member.id === id) ?? { name: "", avatar: "" };
-    const runs = variant.calendarRhythm ? [8, 11, 14, 17, 20, 23].map(hour => ({ ...daily, id: `routine:91:${octoberAt(24, hour)}`, routine_id: 91, title: "Gmail 與行程檢查",
-      member_id: 1, name: person(1).name, avatar: person(1).avatar, at_ms: octoberAt(24, hour), all_day: false,
-      ...(hour === 11 ? { run_status: "error" } : hour === 14 ? { run_status: "confirm" } : {}) })) : [];
-    home.today = [...home.today, ...home.calendar_events.filter(item => dayKey(item.at_ms) === dayKey(now)), ...runs].sort((a, b) => a.at_ms - b.at_ms);
-    home.counts.today = home.today.length;
-  }
   function usageBill(period) {
     const local = new Date(data.now + 8 * 3600000);
     const midnight = (year, month, day) => Date.UTC(year, month, day) - 8 * 3600000;
@@ -1056,7 +955,7 @@ export function installMock(fixture, config = {}, target = window) {
     }
     return { cost_usd: total, purposes: Object.entries(amounts).map(([purpose, cost_usd]) => ({ purpose, cost_usd, share: total ? cost_usd / total : 0 })) };
   }
-  if (!variant.homeEmpty) data.status.spend.month_usd = usageBill("month").cost_usd;
+  data.status.spend.month_usd = usageBill("month").cost_usd;
   if (variant.cardDeck || variant.cardTaskResult) {
     const base = structuredClone(data.mailTurns.draft);
     Object.assign(base, {id: 980, member_id:1, conversation_id:11, question:'整理專案摘要。', text:'專案摘要已備妥，請確認。', steps:[], messages:[], drafts:[], task:{id:980,state:'done'}});
@@ -1557,14 +1456,6 @@ export function installMock(fixture, config = {}, target = window) {
         notify("SettingsChanged");
         return { settings: data.settings };
       case "status.get": return data.status;
-      case "home.overview": {
-        if (!p.month) return data.home;
-        const shift = at => { const old = new Date(at), [year,month] = p.month.split('-').map(Number); return new Date(year,month-1,Math.min(old.getDate(),new Date(year,month,0).getDate()),old.getHours(),old.getMinutes()).getTime(); };
-        const project = item => { const at_ms=shift(item.at_ms);return {...item,at_ms,...(item.end_ms===undefined?{}:{end_ms:at_ms+item.end_ms-item.at_ms}),id:item.kind==='routine' && !item.rhythm?`routine:${item.routine_id}:${at_ms}`:item.id}; };
-        const calendar_items = data.home.calendar_items.map(project), calendar_events = data.home.calendar_events.map(project);
-        const calendar_counts = Object.fromEntries(Object.entries(data.home.calendar_counts).map(([key,count])=>[new Date(shift(new Date(`${key}T12:00:00`).getTime())).toISOString().slice(0,10),count]));
-        return {...data.home,calendar_items,calendar_events,calendar_counts,calendar_days:Object.keys(calendar_counts)};
-      }
       case "status.check_openrouter": data.status.openrouter.state = "ok"; return data.status.openrouter;
       case "secrets.status": return { has_key: !variant.problem && !keyRemoved };
       case "keychain.ask_again": return { refused: false };
@@ -2037,21 +1928,6 @@ export function installMock(fixture, config = {}, target = window) {
         notify("RoutinesChanged", { member_id: routine.member_id }); return { routine };
       }
       case "routines.delete": data.routines = data.routines.filter(item => item.id !== p.id); notify("RoutinesChanged", { member_id: 0 }); return { deleted: true };
-      case "calendar.add": case "calendar.update": {
-        const current = method === "calendar.update" ? data.home.calendar_events.find(item => item.kind === "own" && item.event_id === p.id) : undefined;
-        if (method === "calendar.update" && !current) throw new Error("Calendar fixture not found");
-        const when = value => /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`).getTime() : new Date(value).getTime();
-        const allDay = p.all_day ?? current?.all_day ?? false;
-        const start = p.start ? when(p.start) : current.at_ms;
-        const end = p.end ? when(p.end) + (allDay ? 86400000 : 0) : current?.end_ms ?? start + 3600000;
-        const id = current?.event_id ?? Math.max(100, ...data.home.calendar_events.map(item => item.event_id ?? 0)) + 1;
-        const item = { ...(current ?? { id: `own:${id}`, kind: "own", event_id: id, summary: "", member_id: -1, name: "", avatar: "", turn_id: null, conversation_id: null, routine_id: null, notes: "", added_by: null }),
-          title: p.title ?? current?.title, notes: p.notes ?? current?.notes ?? "", at_ms: start, end_ms: end, all_day: allDay };
-        if (current) Object.assign(current, item); else data.home.calendar_events.push(item);
-        reproject(); notify("CalendarChanged");
-        return { event: { id, title: item.title, start: p.start ?? new Date(start).toISOString(), end: p.end ?? new Date(end).toISOString(), all_day: allDay, notes: item.notes, added_by: item.added_by } };
-      }
-      case "calendar.delete": data.home.calendar_events = data.home.calendar_events.filter(item => item.event_id !== p.id); reproject(); notify("CalendarChanged"); return { deleted: true };
       case "rooms.list": return { rooms: data.rooms.map(room => {
         const messages = data.messages.filter(message => message.room_id === room.id && (message.member_id == null || message.status === "done" && message.text.trim() && !/^[(（]?\s*pass\s*[)）]?[.。]?$/i.test(message.text.trim()))).sort((a, b) => b.id - a.id);
         const latest = messages[0];

@@ -2,7 +2,7 @@ from raphael_core.agent.plugins import PluginTool
 from raphael_core.agent.policy import Tier
 from raphael_core.background.snapshot import BUILTIN, FIND, MCP, SNAPSHOT_MAX_TIER, USE, take_snapshot
 
-BARE = ["ask_owner", "calendar_add", "calendar_delete", "calendar_list", "calendar_update", "connect_app",
+BARE = ["ask_owner", "connect_app",
         "connect_messaging", "connections_list", "email_draft", "find_app", "find_tools", "local_time", "raphael_help",
         "read_attachment", "request_secret", "routine_create", "routine_delete", "routine_list", "routine_update",
         "self_check", "show_page", "update_page", "use_tool", "weather", "web_read", "web_search"]
@@ -12,11 +12,11 @@ def names(snapshot):
     return [d["function"]["name"] for d in snapshot.definitions]
 
 
-def test_without_plugins_a_task_has_raphaels_lookups_and_calendar():
+def test_without_plugins_a_task_has_raphaels_lookups():
     snapshot = take_snapshot(None)
     assert names(snapshot) == BARE
     assert {ref.kind for ref in snapshot.refs.values()} == {BUILTIN, FIND, USE}
-    writes = {"calendar_add", "calendar_update", "calendar_delete", "routine_create", "routine_delete", "routine_update"}
+    writes = {"routine_create", "routine_delete", "routine_update"}
     assert all(ref.tier is (Tier.T2 if ref.name == "manage_connection" else Tier.T1 if ref.name in writes else Tier.T0) for ref in snapshot.refs.values())
     assert "slack_draft" in snapshot.work
 

@@ -12,7 +12,7 @@ import { sendNavInput } from "./test-support/nav-layer-input";
 const a: MainPlace = { page: "member", member: 1, conversation: 11 };
 const b: MainPlace = { page: "member", member: 2, conversation: 22 };
 const c: MainPlace = { page: "room", room: 3 };
-const calendar: MainPlace = { page: "automations" };
+const dictation: MainPlace = { page: "dictation" };
 const exists = () => true;
 afterEach(() => { clearLayerForward(); document.body.replaceChildren(); });
 
@@ -25,7 +25,7 @@ test("places step back and forward, and a new switch drops forward entries", () 
   history.arrive({ ...b });
   expect(history.step("forward", exists)).toEqual(c);
   expect(history.step("back", exists)).toEqual(b);
-  history.arrive(calendar);
+  history.arrive(dictation);
   expect(history.step("forward", exists)).toBeUndefined();
   expect(history.step("back", exists)).toEqual(b);
 });
@@ -33,11 +33,11 @@ test("places step back and forward, and a new switch drops forward entries", () 
 test("history is bounded and skips deleted members, rooms and conversations in either direction", () => {
   const deletedConversation: MainPlace = { page: "member", member: 1, conversation: 12 };
   const history = new PlaceHistory(5);
-  for (const place of [calendar, a, b, deletedConversation, c, calendar]) history.arrive(place);
-  const stillExists = (place: MainPlace) => place.page === "automations" || (place.page === "member" && place.conversation === a.conversation);
+  for (const place of [dictation, a, b, deletedConversation, c, dictation]) history.arrive(place);
+  const stillExists = (place: MainPlace) => place.page === "dictation" || (place.page === "member" && place.conversation === a.conversation);
   expect(history.step("back", stillExists)).toEqual(a);
   expect(history.step("back", exists)).toBeUndefined();
-  expect(history.step("forward", stillExists)).toEqual(calendar);
+  expect(history.step("forward", stillExists)).toEqual(dictation);
 });
 
 test("receiving a conversation ID identifies the original visit to that member", () => {
@@ -79,7 +79,7 @@ test("mouse Back and Forward follow the order in which a panel opened and places
   const show = vi.fn();
   const stop = installNavInput(window, direction => stepPlace(direction, history, { layer: stepOpenLayer, exists, show }));
   try {
-    history.arrive(calendar, layerMark());
+    history.arrive(dictation, layerMark());
     history.arrive(a, layerMark());
     openPanel();
     history.arrive(b, layerMark());
@@ -94,7 +94,7 @@ test("mouse Back and Forward follow the order in which a panel opened and places
     expect(open).toBe(false);
     expect(show).toHaveBeenCalledTimes(3);
     sendNavInput("mouse", "back");
-    expect(show).toHaveBeenLastCalledWith(calendar);
+    expect(show).toHaveBeenLastCalledWith(dictation);
 
     history.arrive(c, layerMark());
     openPanel();
@@ -102,7 +102,7 @@ test("mouse Back and Forward follow the order in which a panel opened and places
     expect(open).toBe(false);
     expect(show).toHaveBeenCalledTimes(4);
     sendNavInput("mouse", "back");
-    expect(show).toHaveBeenLastCalledWith(calendar);
+    expect(show).toHaveBeenLastCalledWith(dictation);
     expect(show).toHaveBeenCalledTimes(5);
   } finally { stop(); }
 });

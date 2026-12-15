@@ -9,7 +9,7 @@ afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
 test("the app starts on Raphael's conversation and no page is named home", () => {
   expect(START_PAGE).toBe("agent");
   expect(resolvePage(START_PAGE)).toEqual({ page: "agent" });
-  expect(["agent", "dictation", "automations"].includes(START_PAGE)).toBe(true);
+  expect(["agent", "dictation"].includes(START_PAGE)).toBe(true);
 });
 test("dictation deep links select their tab", () => {
   expect(resolvePage("history")).toEqual({ page: "dictation", tab: "history" });

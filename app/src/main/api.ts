@@ -11,7 +11,6 @@ import type { DesktopState, DesktopSession } from "./desktop-viewer";
 import type { LanguageGroup } from "./languages";
 import type { TelegramStatus } from "./messaging";
 import type { AvatarCrop } from "./avatar";
-import type { HomeOverview } from "./home-types";
 import type { CliAllowances, ConversationContext, SpendByPart, UsageAnalytics, UsageRange } from "./usage-analytics-types";
 import type {
   AgentQuestion,
@@ -64,7 +63,7 @@ import type {
   ReportSaved,
 } from "./types";
 
-const SHARED_READS = new Set(["members.list", "settings.get", "rooms.list", "home.overview", "status.get", "secrets.status",
+const SHARED_READS = new Set(["members.list", "settings.get", "rooms.list", "status.get", "secrets.status",
   "integrations.inventory", "integrations.catalog", "integrations.audit", "connectors.catalog", "connectors.status",
   "models.catalog", "brains.cli", "languages.list", "toolsets.list", "background.waiting.list", "audio.devices",
   "usage.allowances", "chatgpt.status", "usage.analytics", "usage.by_tool", "usage.context"]);
@@ -132,12 +131,6 @@ export const ownerQuestionBring = (id: string): Promise<{ turn_id: number }> =>
   core("owner_questions.bring", { id });
 
 export const statusGet = (): Promise<Status> => core("status.get");
-export const homeOverview = (refresh = false, month?: string): Promise<HomeOverview> => core("home.overview", {
-  ...(month ? { month } : {}),
-  refresh,
-  tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  ui_language: document.documentElement.lang || "zh-TW",
-});
 
 export const statusCheckOpenrouter = (): Promise<Status["openrouter"]> => core("status.check_openrouter");
 export const keychainAskAgain = (): Promise<{ refused: boolean }> => core("keychain.ask_again");
@@ -290,12 +283,6 @@ export const routinesRun = (id: number): Promise<{run_id?:number;turn_id?:number
 export const routinesDelete = (id: number): Promise<{ deleted: boolean }> => core("routines.delete", { id });
 export const routinesTemplate = (memberId: number, uiLanguage?: string): Promise<{ offer: RoutineOffer | null }> =>
   core("routines.template", uiLanguage ? { member_id: memberId, ui_language: uiLanguage } : { member_id: memberId });
-
-export interface CalendarFields { title?: string; start?: string; end?: string; all_day?: boolean; notes?: string }
-export interface CalendarEventView { id: number; title: string; start: string; end: string; all_day: boolean; notes: string; added_by: number | null }
-export const calendarAdd = (fields: CalendarFields): Promise<{ event: CalendarEventView }> => core("calendar.add", fields);
-export const calendarUpdate = (id: number, fields: CalendarFields): Promise<{ event: CalendarEventView }> => core("calendar.update", { id, ...fields });
-export const calendarDelete = (id: number): Promise<{ deleted: boolean }> => core("calendar.delete", { id });
 
 export const avatarGet = (): Promise<unknown> => invoke("avatar_get");
 export const avatarPick = (): Promise<string | null> => invoke("avatar_pick");

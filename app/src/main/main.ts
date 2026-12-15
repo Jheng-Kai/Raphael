@@ -6,7 +6,6 @@ import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { loadGlyphTexture } from "../overlay/emblem";
 import { dropEchoTitles } from "./message-tooltip";
 import * as api from "./api";
-import { createAutomationsPage } from "./pages/automations";
 import { configureRooms } from "./group-chats";
 import { createAgent } from "./pages/agent";
 import { createDictionary } from "./pages/dictionary";
@@ -14,7 +13,7 @@ import { createHistory } from "./pages/history";
 import { createDictationOverview } from "./pages/dictation-overview";
 import { createDictation } from "./pages/dictation";
 import { createSettings } from "./pages/settings";
-import { createNavigationPage, isDictationPage, registerNavigationPages, resolvePage, START_PAGE } from "./navigation-pages";
+import { isDictationPage, resolvePage, START_PAGE } from "./navigation-pages";
 import { applyAppearance } from "./owner-settings";
 import { DeviceState } from "./device";
 import { resumeModels } from "./models";
@@ -193,13 +192,12 @@ async function start(): Promise<void> {
   });
   const settings = createSettings(ctx);
   configureRooms(ctx);
-  registerNavigationPages({ automations: createAutomationsPage });
-  const pages: Record<MainPageId | "settings", Page> = { dictation, agent, settings, automations: createNavigationPage("automations", ctx) };
+  const pages: Record<MainPageId | "settings", Page> = { dictation, agent, settings };
 
   const nav = document.getElementById("nav")!;
   const main = document.getElementById("main")!;
   const guide = document.getElementById("ob")!;
-  const foldSidebar = createSidebar(nav, agent.sidebar, ctx);
+  createSidebar(nav, agent.sidebar, ctx);
   watchWindowVisibility();
   stopOffscreenSlimes(document.body);
 watchChipRows(document.body);
@@ -294,7 +292,7 @@ watchChipRows(document.body);
   function go(id: PageId, arg?: PageArgument): void {
     clearLayerForward();
     if (id === "settings") openSettings(arg?.startsWith("draft:") ? undefined : arg);
-    else showPage(id, id === "automations" || arg?.startsWith("draft:") || id === "agent" && (arg === "computer" || arg === "raphael" || arg?.startsWith("member-settings:")) ? arg : undefined);
+    else showPage(id, arg?.startsWith("draft:") || id === "agent" && (arg === "computer" || arg === "raphael" || arg?.startsWith("member-settings:")) ? arg : undefined);
     notePlace();
   }
 
@@ -304,7 +302,6 @@ watchChipRows(document.body);
     if (current && current !== id) pages[current].hide();
     if (tab) dictation.setTab(tab, false);
     current = id;
-    foldSidebar(id === "automations");
     for (const page of Object.values(pages)) if (page !== settings) page.el.hidden = page.id !== id;
     main.scrollTop = 0;
     shownAt = performance.now();

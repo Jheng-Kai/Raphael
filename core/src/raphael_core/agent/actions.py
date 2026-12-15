@@ -59,7 +59,6 @@ _WORDS = with_ui_words({
         "computer_command": ("Running {x} on the computer", "Ran {x} on the computer"),
         "job": ("Checking command progress", "Checked command progress"),
         "ask": ("Asking {x}", "Asked {x}"), "routine": ("Managing routine {x}", "Managed routine {x}"),
-        "calendar": ("Managing calendar event {x}", "Managed calendar event {x}"),
         "click": ("Clicking on the computer", "Clicked on the computer"),
         "type": ("Typing on the computer", "Typed on the computer"),
         "computer": ("Using the computer", "Used the computer"),
@@ -75,7 +74,6 @@ _WORDS = with_ui_words({
         "computer_command": ("正在電腦上執行 {x}", "在電腦上執行了 {x}"),
         "job": ("正在查看指令的進度", "查看了指令的進度"),
         "ask": ("正在問 {x}", "問了 {x}"), "routine": ("正在處理例行工作 {x}", "處理了例行工作 {x}"),
-        "calendar": ("正在處理行事曆活動 {x}", "處理了行事曆活動 {x}"),
         "click": ("正在電腦上點選", "在電腦上點選了項目"), "type": ("正在電腦上輸入文字", "在電腦上輸入了文字"),
         "computer": ("正在使用電腦", "使用了電腦"), "use": ("正在使用 {x}", "使用了 {x}"),
         "view": ("正在查看 {x}", "查看了 {x}"), "create": ("正在 {x} 建立項目", "在 {x} 建立了項目"),
@@ -89,7 +87,6 @@ _WORDS = with_ui_words({
         "computer_command": ("パソコンで {x} を実行しています", "パソコンで {x} を実行しました"),
         "job": ("コマンドの進行状況を確認しています", "コマンドの進行状況を確認しました"),
         "ask": ("{x} に聞いています", "{x} に聞きました"), "routine": ("ルーティン {x} を管理しています", "ルーティン {x} を管理しました"),
-        "calendar": ("予定 {x} を管理しています", "予定 {x} を管理しました"),
         "click": ("パソコンでクリックしています", "パソコンでクリックしました"), "type": ("パソコンで入力しています", "パソコンで入力しました"),
         "computer": ("パソコンを使っています", "パソコンを使いました"), "use": ("{x} を使っています", "{x} を使いました"),
         "view": ("{x} を確認しています", "{x} を確認しました"), "create": ("{x} で作成しています", "{x} で作成しました"),
@@ -182,8 +179,8 @@ def _sentence(tool, arguments, language, *, server=None):
         target = target or with_ui_words({"en": "a web page", "ja": "ウェブページ"}).get(language, "網頁")
     elif short in ("ask_member", "consult", "handoff"):
         action, target = "ask", _safe(args.get("member_name", args.get("member", args.get("name", "")))) or with_ui_words({"en": "a colleague", "ja": "同僚"}).get(language, "同事")
-    elif ("routine" in tokens or "calendar" in tokens) and server in (None, "Raphael", "local"):
-        action = "routine" if "routine" in tokens else "calendar"
+    elif "routine" in tokens and server in (None, "Raphael", "local"):
+        action = "routine"
         target = _safe(args.get("title", args.get("name", "")))
     elif server == "computer" or str(tool).startswith("computer__"):
         action = "type" if any(t in tokens for t in ("type", "typing", "input", "write")) else "click" if "click" in tokens else "computer"
@@ -209,8 +206,6 @@ def _targets(history, tool, arguments):
         target = ("members", "name", args["member_id"], "member_name")
     elif short.startswith("routine_") and type(args.get("id")) is int:
         target = ("routines", "title", args["id"], "title")
-    elif short.startswith("calendar_") and type(args.get("id")) is int:
-        target = ("calendar_events", "title", args["id"], "title")
     if target and not args.get(target[3]):
         table, column, identifier, field = target
         row = history._conn.execute(f"SELECT {column} FROM {table} WHERE id=?", (identifier,)).fetchone()

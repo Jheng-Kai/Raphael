@@ -76,8 +76,7 @@ calls for one member and skill revision share one scan (`_skill_detail_reads` in
 resolves the automatic microphone on a thread. R-PERF-36: `brains.cli` and
 `usage.allowances` look for the CLI programs, sign-ins and model files on threads
 (`discovery.py`, `allowances.py`). R-PERF-37: `connectors.status` reads the vault on a
-thread, and the calendar overview reads `connectors.views()` instead of calling the
-router.
+thread.
 
 R-START-13: the core's stderr is UTF-8 whatever the system code page, so a
 localized error reads in the shell's log.

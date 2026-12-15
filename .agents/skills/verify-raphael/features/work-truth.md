@@ -234,8 +234,7 @@ Open-Meteo answers a second try when it hangs; the log line names the request, t
   computer, background runs, the owner's desktop (`ComputerRun._pass_gate`), drafts, connected-app event reads and the
   native journeys. They also find every hub `call` that takes an approver: connected MCP servers, the member's own computer,
   Raphael Chrome, local commands, the owner's files and media. Each takes it keyword-only and compares it. They find every
-  place that names an approver itself. There are two: `ToolGate.call_plugin` after `_door`, and
-  `ConnectorsService.call_calendar` behind `allow_call` and its read-only execution check. They find each branch on
+  place that names an approver itself. There is one: `ToolGate.call_plugin` after `_door`. They find each branch on
   `cli_permission`: `_cli_permission` (the data floor, project refusal, screening, the owner's Always or a card), a task's
   CLI loop (a read of Raphael's own data asks; anything else is refused unless `chat.modeBypass` ("Allow all")) and `TaskRun._lookup` (`check_for`
   after a yes). Every `run_command` comes after a

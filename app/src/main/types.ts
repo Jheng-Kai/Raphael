@@ -733,7 +733,6 @@ export type MainEvent =
   | { type: "MemberActivity"; member_id: number; state: "idle" | "thinking" | "working" | "searching" | "computer" | "waiting" | "blocked" | "done" | "error"; label?: string }
   | { type: "RoomsChanged"; room_id: number }
   | { type: "RoutinesChanged"; member_id: number }
-  | { type: "CalendarChanged" }
   | { type: "MembersChanged" }
   | { type: "ProvidersChanged" }
   | { type: "SettingsChanged" }
@@ -997,18 +996,14 @@ export type TrayPage = "agent" | "history" | "dictionary" | "settings";
 
 export type TrayAction = "add-word";
 
-export type PageId = "agent" | "dictation" | "history" | "dictionary" | "settings" | "automations";
+export type PageId = "agent" | "dictation" | "history" | "dictionary" | "settings";
 export type MainPageId = Exclude<PageId, "settings" | "history" | "dictionary">;
 export type DictationTab = "overview" | "history" | "dictionary";
 
 export type SettingsPane = "general" | "memory" | "appearance" | "dictation" | "agent" | "tools" | "skills" | "safety" | "connections" | "messaging" | "models" | "usage" | "data" | "about";
 
 export type AgentDraft = `draft:${string}`;
-export type CalendarDate = `${number}-${number}-${number}`;
-export type CalendarEventFocus = `calendar:${CalendarDate}:${string}`;
-export type CalendarCreate = `calendar-new:${CalendarDate}`;
-export type CalendarWeek = `calendar-week:${CalendarDate}`;
-export type PageArgument = "computer" | "raphael" | SettingsPane | AgentDraft | CalendarDate | CalendarEventFocus | CalendarCreate | CalendarWeek | `repair:${string}:${string}` | `member-settings:${number}` | `skill:${number}`;
+export type PageArgument = "computer" | "raphael" | SettingsPane | AgentDraft | `repair:${string}:${string}` | `member-settings:${number}` | `skill:${number}`;
 
 export interface Page {
   readonly id: PageId;

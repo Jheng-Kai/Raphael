@@ -55,7 +55,6 @@ HUBS = {
 }
 ORIGINS = {
     ("agent/gate.py", "ToolGate.call_plugin"): {"_door"},
-    ("connectors/service.py", "ConnectorsService.call_calendar"): {"allow_call", "_execution"},
 }
 CLI_PERMISSION = {
     ("agent/service.py", "AgentService._narrated.execute"): {"_cli_permission"},
@@ -301,7 +300,7 @@ VARIANTS = (
 )
 RISK = {
     Tier.T0: {
-        "ask_owner", "calendar_list", "computer", "computer_apps", "computer_hand_over", "computer_look", "connect_app",
+        "ask_owner", "computer", "computer_apps", "computer_hand_over", "computer_look", "connect_app",
         "connect_messaging", "connections_list", "email_draft", "find_app", "history_search", "local_time",
         "mcp:computer/computer_status", "mcp:local/local_job", "mcp:owner_files/glob",
         "mcp:owner_files/grep", "mcp:owner_files/read_file", "next_step", "raphael_help", "read_attachment", "request_secret",
@@ -309,7 +308,7 @@ RISK = {
         "show_page", "slack_draft", "team_overview", "team_work", "update_page", "weather", "web_read", "web_search",
     },
     Tier.T1: {
-        "add_mcp_server", "answer_work", "ask_member", "calendar_add", "calendar_delete", "calendar_update",
+        "add_mcp_server", "answer_work", "ask_member",
         "computer_act", "computer_open", "connection_enable", "connection_refresh", "connection_set_icon",
         "connection_tool",
         "connection_tools", "connector_update", "conversation_list", "copy_text", "create_member", "delegate_task",

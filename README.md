@@ -94,9 +94,7 @@ Press a key and speak, and clean text appears at your cursor in any app. Filler 
 
 ### ⏰ Routines and messaging
 
-<img src=".github/readme/routines.webp" alt="A week of routines in the calendar" width="100%">
-
-Members run tasks on a schedule or when something happens, and every routine shows in one calendar. Reach them from Telegram, Slack and Discord.
+Members run tasks on a schedule or when something happens. Reach them from Telegram, Slack and Discord.
 
 </td>
 </tr>

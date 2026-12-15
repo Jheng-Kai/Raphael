@@ -38,7 +38,7 @@ describe("look CLI", () => {
   it("lists scenes without starting Vite or requiring a browser package", () => {
     const result = look("--list");
     expect(result.status, result.stderr).toBe(0);
-    for (const scene of ["chat", "details", "automations-calendar", "connections", "dictation-history", "composer-learn", "member-composer-learn", "room-composer-learn"])
+    for (const scene of ["chat", "details", "room-menu", "connections", "dictation-history", "composer-learn", "member-composer-learn", "room-composer-learn"])
       expect(result.stdout).toMatch(new RegExp(`^${scene}\\s`, "m"));
   });
   it.each([["unknown-scene"], ["chat", "--width", "0"], ["chat", "--width", "1920x100"], ["--all", "--theme", "sepia"], ["chat", "--locale", "ar"], ["chat", "--out"], ["chat", "--typo"]])("rejects invalid arguments before browser startup: %j", (...args) => {

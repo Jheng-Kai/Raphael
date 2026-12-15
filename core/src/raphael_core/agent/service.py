@@ -100,10 +100,9 @@ from .pages import Pages, PageError, checked_text, is_report
 from .report_page import checked_report, report_fallback, report_html
 from .public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT, event_record
 from .harness_tools import (
-    CALENDAR_LIST, CALENDAR_TOOLS, CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, NEXT_STEP, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
+    CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, NEXT_STEP, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
     tool as harness_tool,
 )
-from ..own_calendar import CalendarError, OwnCalendar, means_own_calendar
 from .team_admin import DEFINITIONS as ADMIN_TOOLS, ADMIN_CARD_TOOLS, CONFIRM_TOOLS, LEADERSHIP, BATCH_TOOLS, STAGED_TOOLS, TEAM_READS
 from .local import extract_target, match_command
 from . import delegate as delegation
@@ -545,10 +544,6 @@ DRAFT_FIRST_NOTE = (
     "Do not send this mail yourself. Write it with email_draft (mail) or slack_draft (Slack): the owner reviews it in this chat, edits it and sends it "
     "from the card. Then end your turn with one short sentence, and never say it was sent."
 )
-OWN_CALENDAR_NOTE = (
-    "The owner means this app's own calendar, not Google Calendar: read and change it with calendar_list, calendar_add, "
-    "calendar_update and calendar_delete. Connect nothing for it."
-)
 FLOOR_REFUSALS = 3
 FLOOR_AGAIN = (" This is the second refusal: do not try another command or path. Answer the owner now, in their language, "
                "with what you can: say in one plain sentence what you could not do, and go on with the rest of what they asked.")
@@ -577,7 +572,6 @@ _HARNESS_NOTES = {
         "Do not put the mail's text, or anything private, here; say in one short sentence that you will write it in your "
         "private chat with the owner."
     ),
-    "own_calendar": OWN_CALENDAR_NOTE,
     "bad_guide": ("guide takes steps, 1 to 8 short lines in the owner's language, and source, the https page you read them on "
                   "in this conversation. Leave guide out when you have not confirmed the steps on such a page."),
 }
@@ -671,10 +665,8 @@ class AgentService:
         handbacks: "HandbackCards | None" = None,
         permissions: "PermissionCards | None" = None,
         drafts: "EmailDrafts | None" = None,
-        calendar: OwnCalendar | None = None,
         owner_language: Callable[[], str | None] | None = None,
     ) -> None:
-        self._calendar = calendar if calendar is not None else OwnCalendar(conn, notify=notify, now_ms=now_ms, tz=tz)
         self._tool_observer = tool_observer
         self._model_observer = model_observer
         self._attachment_store = attachment_store
@@ -3875,7 +3867,7 @@ class AgentService:
         if self._gate.is_vm_tool(tool.key):
             return PASS
         if tool.key in HARNESS_TOOLS:
-            if tool.key in ("ask_owner", "self_check", "raphael_help", "routine_list", CALENDAR_LIST, "team_overview", "team_work", "show", "computer", "show_page", "update_page", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SET_MY_JOB, "connections_list", "add_mcp_server"):
+            if tool.key in ("ask_owner", "self_check", "raphael_help", "routine_list", "team_overview", "team_work", "show", "computer", "show_page", "update_page", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SET_MY_JOB, "connections_list", "add_mcp_server"):
                 return PASS
             return await self._gate.screen(proposed_call(tool.key, tool.description, call.arguments, narrow_scope(tool.key), self._owner_request(ask)), language=ask.language, ledger=ledger)
         if tool.key in TEAM_TOOLS:
@@ -4136,10 +4128,6 @@ class AgentService:
                 data = await self._team.routine_tool(ask.speaker.id, name, args)
                 if name != "routine_list":
                     self._message(ask, "event", event_record(name, data, ask.language))
-            elif name in CALENDAR_TOOLS:
-                data = await self._calendar.tool(ask.speaker.id, name, args)
-                if name != CALENDAR_LIST:
-                    self._message(ask, "event", event_record(name, data, ask.language))
             elif name in CONNECTION_TOOLS:
                 data = await self._connection_tool(ask, name, args)
             elif name == CONNECT_APP:
@@ -4150,8 +4138,6 @@ class AgentService:
                 if self._cards is None:
                     raise HarnessToolError("unavailable")
                 data = await self._cards.find(args.get("query"))
-                if means_own_calendar(ask.text):
-                    data = {"apps": [app for app in data["apps"] if "calendar" not in app["id"].lower()], "note": OWN_CALENDAR_NOTE}
             elif name == CONNECT_MESSAGING:
                 if ask.resumption and ask.resumption.failure:
                     raise HarnessToolError("owner_action_required")
@@ -4230,13 +4216,10 @@ class AgentService:
                 data = {"done": name}
             else:
                 raise HarnessToolError("unknown_tool")
-            result = ToolResult(name, True, data, untrusted=name == CALENDAR_LIST)
+            result = ToolResult(name, True, data)
         except PageError as error:
             terminal = ResultClass.REFUSED if error.kind in ("private_only", "secret") else ResultClass.NOT_SENT
             result = ToolResult(name, False, None, error.kind, instruction=str(error), result_class=terminal)
-        except CalendarError as error:
-            result = ToolResult(name, False, None, error.kind, instruction=error.instruction,
-                                result_class=ResultClass.NOT_SENT)
         except HarnessToolError as error:
             kind = str(error)
             instruction = _HARNESS_NOTES.get(kind)
@@ -4540,8 +4523,6 @@ class AgentService:
             raise HarnessToolError("bad_guide") from None
         ident = args.get("app")
         app = app or await self._cards.resolve(ident)
-        if app is not None and "calendar" in app.id.lower() and means_own_calendar(ask.text):
-            raise HarnessToolError("own_calendar")
         if (app is not None or (ident is not None and app_slug(ask.intent) == ident)) and self._cards.needs_composio_key(app):
             raise HarnessToolError("needs_composio_key")
         if app is None:

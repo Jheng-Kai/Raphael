@@ -14,7 +14,6 @@ export default [
     ...settings("connections"), check(`locale-${locale}`), click('.modal-scrim [data-act="close"]'),
     ...["agent", "dictation"].flatMap(name => [page(name), check(`locale-${locale}`)]),
     ...["history", "dictionary", "overview"].flatMap(tab => [page("dictation"), click(`[data-dictation-tab="${tab}"]`), check(`locale-${locale}`)]),
-    page("automations"), wait('.au-page:not([hidden]) .au-day-col'), check(`locale-${locale}`), key("Escape"), waitGone('.au-pop-detail'),
     accountMenu(), check(`locale-${locale}`), key("Escape"), waitGone("#app-popover"),
     page("settings"), check(`locale-${locale}`), click('.modal-scrim [data-act="close"]'),
     ...settings("general"), check(`locale-${locale}`),

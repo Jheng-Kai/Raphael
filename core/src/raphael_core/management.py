@@ -401,7 +401,6 @@ INTERACTION_RPCS = {
     **dict.fromkeys(("members.viewing", "members.greet", "rooms.send", "rooms.transcribe", "agent.history.stop", "agent.history.retract", "agent.history.send_now",
                      "worker.cancel", "worker.rerun", "pages.open", "pages.viewing", "pages.video_base"),
                    "Existing owner conversation, work or presentation entry; not team administration."),
-    **dict.fromkeys(("calendar.add", "calendar.update", "calendar.delete"), "Shared calendar work tools retain their existing gate for every member."),
 }
 OWNER_ONLY_SETTINGS = {
     **dict.fromkeys(("speech_enabled", "speech_provider", "speech_edge_voice", "speech_openai_voice",
@@ -436,7 +435,7 @@ agent.history.list agent.history.search agent.history.sent
 attachments.get audio.devices background.questions.list background.waiting.list
 brains.cli chatgpt.models chatgpt.status computer.viewer_status computer.wallpaper
 connectors.catalog connectors.categories connectors.status connectors.toolkit connectors.tools
-history.list home.overview integrations.audit integrations.catalog integrations.discover
+history.list integrations.audit integrations.catalog integrations.discover
 integrations.inventory integrations.preview languages.list links.preview members.list members.library members.library_file
 members.picture members.tool_choices members.unread messages.search messaging.discord.status
 messaging.slack.status messaging.telegram.status messaging.member.status messaging.accounts models.catalog models.local models.status

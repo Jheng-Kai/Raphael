@@ -22,7 +22,7 @@ const api = vi.hoisted(() => ({
   usageAllowances: vi.fn(), usageAnalytics: vi.fn(), usageByTool: vi.fn(), membersList: vi.fn(),
   toolsetsList: vi.fn(async () => { throw new Error("offline"); }), connectorsStatus: vi.fn(async () => { throw new Error("offline"); }),
   integrationsAudit: vi.fn(async () => { throw new Error("offline"); }), integrationsInventory: vi.fn(async () => { throw new Error("offline"); }),
-  integrationsCatalog: vi.fn(), keychainAskAgain: vi.fn(),
+  integrationsCatalog: vi.fn(), keychainAskAgain: vi.fn(), keepAwakeGet: vi.fn(async () => false), keepAwakeSet: vi.fn(),
 }));
 vi.mock("../api", () => api);
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "test" }));

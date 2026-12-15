@@ -4,7 +4,6 @@ from harness_kit import Clock, CrashPoint, InjectedCrash
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.persona import phrase
 from raphael_core.agent.policy import Action, Confirmations
-from raphael_core.agent.safety import ASK, Screening
 from raphael_core.background.run import RunLimits
 from raphael_core.integrations.client import CallOutcome
 from raphael_core.memory import tool_events
@@ -198,24 +197,21 @@ async def test_a_call_left_in_progress_by_a_crash_is_cut_off_when_the_core_start
 
 
 @pytest.mark.parametrize("approved", [False, True], ids=["ordinary", "approved"])
-async def test_builtin_effect_cut_by_restart_leaves_a_cut_off_step(conn, plugins, make_rig, monkeypatch, approved):
+async def test_builtin_effect_cut_by_restart_leaves_a_cut_off_step(conn, plugins, make_rig, approved):
     effects = []
     crash = CrashPoint("event_added")
 
-    async def calendar(name, arguments):
+    async def owner_tool(name, arguments, **kwargs):
         effects.append((name, arguments))
         crash("event_added")
 
-    name = "calendar_add"
-    arguments = {"title": "Sample event", "start": "2026-12-01T12:00:00"}
-    first = ToolRig(conn, plugins, calendar=calendar, can_wait=approved)
+    name = "routine_create"
+    arguments = {"title": "Sample routine", "prompt": "Read the news", "schedule": {"kind": "daily", "time": "09:00"}}
+    first = ToolRig(conn, plugins, owner_tool=owner_tool, can_wait=approved)
     first.store.start(first.task_id)
     try:
         if approved:
-            async def ask(*args, **kwargs):
-                return Screening(ASK)
-
-            monkeypatch.setattr(first.gate, "screen", ask)
+            first.settings.set("action_mode", "ask")
             with pytest.raises(RpcError) as paused:
                 await first.tool("use_tool", {"name": name, "arguments": arguments}, "add_event")
             assert paused.value.data["stop"] == "waiting"
@@ -237,7 +233,7 @@ async def test_builtin_effect_cut_by_restart_leaves_a_cut_off_step(conn, plugins
     assert restarted.task(first.task_id).state == "interrupted"
     assert [(step.tool, step.outcome, step.reason) for step in restarted.steps(first.task_id)
             if step.kind == "tool"] == [(name, "cancelled", "cancelled")]
-    restarted.client.replies = [report("Checked the calendar.")]
+    restarted.client.replies = [report("Checked the routine.")]
     restarted.service.start()
     await restarted.wait_for_reports()
     prompt = restarted.client.chat_calls[-1]["messages"][1]["content"]

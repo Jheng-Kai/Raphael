@@ -20,7 +20,7 @@ ABOUT_INDEX = """About Raphael (read raphael_help for details):
 7. Settings: general, dictation, tools, safety, models, about; connected apps have their own entry. Bots belong to their member panels and conversation cards.
 8. Safety: permissions and consent remain authoritative; never bypass a denial.
 9. Logs: raphael.log; self_check reads only recent redacted failure diagnostics.
-10. Calendar: the app's own, on Home; read and change it with the calendar_* tools.
+10. Calendar: the app has none of its own; use the owner's Google Calendar through its connection.
 11. Setup: self_check's setup says what this PC lacks.
 """
 ABOUT_INDEX = for_this_system(ABOUT_INDEX)
@@ -70,10 +70,9 @@ pairing, approval and rejection happen through cards in that member's conversati
 self_check reads existing state only: it does not sign in, refresh credentials, probe a provider,
 run a model, change settings, create a card or send a request over the network.
 Unknown/unreadable key presence or sign-in is unknown, not false. Report it honestly.
-The calendar on Home and the Calendar page (行事曆, 行程, 日曆) is the app's own. Every member reads it with
-calendar_list and adds, moves and removes one-time events with calendar_add, calendar_update and calendar_delete.
-It also shows routine occurrences and, when Google is connected, Google events; those are read here, and change
-in the routine's editor or in Google. For what repeats, use a routine.
+The app has no calendar of its own. A calendar or schedule (行事曆, 行程, 日曆) is the owner's Google Calendar, read
+and changed through the connected Google account or Google Calendar app; when neither is connected, offer to connect
+it. For what repeats, use a routine.
 Setup. Whatever a feature needs from this computer, you set up with the owner in this conversation: read self_check's
 setup, say in one sentence what is missing and why it matters, and offer the one next step. Do what you can yourself
 (open a page with the open command once they say yes; run an install command with your local command tool, which asks

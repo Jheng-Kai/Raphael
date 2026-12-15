@@ -11,14 +11,14 @@ from ..agent.plugins import Offer, PluginHub, PluginTool, make_offer
 from ..agent.policy import Tier
 from ..agent.speaker import RAPHAEL, Speaker
 from ..agent.team import FOUND_TEAM_TOOLS, TEAM_TIER, TEAM_TOOLS, team_tool, worker_definition
-from ..agent.harness_tools import CALENDAR_LIST, CALENDAR_TOOLS, REMOVE_KEY, DEFINITIONS as HARNESS_DEFINITIONS, definitions_for, tool as harness_tool
+from ..agent.harness_tools import REMOVE_KEY, DEFINITIONS as HARNESS_DEFINITIONS, definitions_for, tool as harness_tool
 from ..memory.growth import DEFINITIONS as MEMORY_DEFINITIONS
 from ..agent.owner_questions import BACKGROUND_TOOLS
 from ..agent.harness_tools import NEXT_STEP, ROUTINE_TOOLS
 from ..agent.team_admin import TEAM_READS
 from ..computer.tools import PRESENCE_TOOLS, TOOLS as DESKTOP_TOOLS
 from ..services.attachment_store import TRANSFER_NOTE
-from ..agent.toolpick import first_sentence, scored
+from ..agent.toolpick import scored
 
 SNAPSHOT_MAX_TIER = Tier.T2
 
@@ -319,8 +319,7 @@ class Snapshot:
         if query in listed:
             return [], [f"{query} is in your list already: call it directly."]
         hidden = {name: item for name, item in self.catalog().items() if name not in listed}
-        own = scored([harness_tool(name) for name in CALENDAR_TOOLS if name in listed], query)
-        lines = [f"{tool.name} is in your list already: {first_sentence(tool.description, 90)}" for score, tool in own if score > 0]
+        lines = []
         from ..management import MANAGEMENT_TOOLS, tools_for_request
         matching = tools_for_request(query)
         if (matching or query in MANAGEMENT_TOOLS) and not self.management:
@@ -392,8 +391,8 @@ def take_snapshot(
         elif name in TEAM_TOOLS:
             snapshot.refs[name] = ToolRef(BUILTIN, name, BUILTIN_SERVER, name, TEAM_TIER)
             snapshot.definitions.append(worker_definition(name))
-    everywhere = ((CALENDAR_LIST,) if child else
-                  ("self_check", "raphael_help", *CALENDAR_TOOLS, "connections_list",
+    everywhere = (() if child else
+                  ("self_check", "raphael_help", "connections_list",
                    *((*sorted(BACKGROUND_TOOLS), *sorted(ROUTINE_TOOLS)) if not interactive else ())))
     for name in everywhere:
         native(name, HARNESS_DEFINITIONS[name])

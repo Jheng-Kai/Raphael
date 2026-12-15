@@ -193,7 +193,7 @@ Owner review regression scenes: sidebar-group-avatar-hover, sidebar-group-avatar
 sidebar-room-away and sidebar-unread. Run every sidebar-prefixed scene plus the foot-prefixed scenes
 and chat in both themes at 1120, 720 and 1920x1080. The native
 readable-layout journey checks two- and three-face rooms, production RPC summaries,
-and selection after leaving each room for the calendar. Inspect contact sheets and full-size
+and selection after leaving each room for the dictation page. Inspect contact sheets and full-size
 images separately from automated assertions.
 Keep a requested room ID separate from the complete loaded Room while opening.
 An update can supersede that first refresh: never render an incomplete placeholder,

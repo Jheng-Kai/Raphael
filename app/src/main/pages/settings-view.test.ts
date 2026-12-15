@@ -383,7 +383,7 @@ describe("the rules for every tab, in every language", () => {
   });
 
   test("a line under a row's name only where the setting would otherwise be set wrong", () => {
-    expect(described(tab("general"))).toEqual(["時區", "在背景整理記憶"]);
+    expect(described(tab("general"))).toEqual(["時區", "在背景整理記憶", "保持喚醒"]);
     expect(described(tab("dictation"))).toEqual(["聽寫", "自動加入字典"]);
     expect(described(tab("models"))).toEqual(["拉斐爾的快速提問", "整理文字", "語音轉文字", "畫圖", "做影片"]);
     expect(described(tab("usage"))).toEqual([]);
@@ -405,6 +405,13 @@ describe("一般", () => {
     expect(tab("general")).toMatch(switchPattern(true));
     expect(tab("general")).toContain(t("settings.memoryBackgroundHelp"));
     expect(tab("general", { brain: { ...brain, memory_background: false } })).toMatch(switchPattern(false));
+  });
+  test("General keeps the computer awake for scheduled routines through its own switch, which waits for the shell's answer", () => {
+    const switchPattern = (value: boolean, disabled = false) => new RegExp(`<button(?=[^>]*role="switch")(?=[^>]*aria-checked="${value}")(?=[^>]*data-k="keep-awake")${disabled ? "(?=[^>]*disabled)" : "(?![^>]*disabled)"}`);
+    expect(tab("general", { keepAwake: true })).toMatch(switchPattern(true));
+    expect(tab("general", { keepAwake: false })).toMatch(switchPattern(false));
+    expect(tab("general", { keepAwake: true })).toContain(t("auto.keepAwake"));
+    expect(tab("general", { keepAwake: null })).toMatch(switchPattern(false, true));
   });
   test("General groups its sections: you, appearance and Raphael, the bots live elsewhere, and no way back into the guide", () => {
     const html = tab("general");

@@ -6,7 +6,6 @@ import re
 import time
 from dataclasses import asdict
 from datetime import datetime, timezone
-from contextvars import ContextVar
 
 from keyring.errors import KeyringError
 
@@ -31,7 +30,6 @@ _SLUG = re.compile(r"[a-z0-9][a-z0-9_-]{0,99}")
 _TOOL = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 COMPOSIO_SERVER = "connectors_composio"
 GOOGLE_SERVER = "connectors_google"
-_CALENDAR_READ = ContextVar("calendar_read", default=None)
 logger = logging.getLogger(__name__)
 RPC_TIMEOUT_S = 120.0
 CATALOG_TTL_S = 3600
@@ -1329,7 +1327,7 @@ class ConnectorsService:
                 return None
             if any(c.id == "composio:gmail" for c in entries) and call["arguments"].get("user_id", "me") != "me":
                 return None
-            kinds.append((_CALENDAR_READ.get() is self and tool == "GOOGLECALENDAR_EVENTS_LIST") or all(_kind(next((t for t in self._tool_catalog.get(c.id, []) if t["slug"] == tool),
+            kinds.append(all(_kind(next((t for t in self._tool_catalog.get(c.id, []) if t["slug"] == tool),
                                         {"slug": tool}), c.id.split(":", 1)[1]) == "read" for c in entries))
         return kinds
 
@@ -1365,34 +1363,6 @@ class ConnectorsService:
             await self.status({"refresh": True})
         except Exception:
             pass
-
-    async def call_calendar(self, args):
-        from ..agent.plugins import tool_key
-
-        entry = self.store.connectors.get("composio:googlecalendar")
-        if (entry is None or entry.status != "ACTIVE" or not entry.enabled
-                or "GOOGLECALENDAR_EVENTS_LIST" not in entry.enabled_tools
-                or "GOOGLECALENDAR_EVENTS_LIST" in entry.disabled_tools
-                or not _validate(args, TOOLS["calendar_list_events"][1])):
-            raise ConnectorFailure("blocked")
-        envelope = {"tools": [{"tool_slug": "GOOGLECALENDAR_EVENTS_LIST", "arguments": args}]}
-        token = _CALENDAR_READ.set(self)
-        try:
-            if self._execution(envelope) != [True] or not self.allow_call(COMPOSIO_SERVER, META_EXECUTE, envelope, "auto"):
-                raise ConnectorFailure("blocked")
-            result = await self.hub.call(tool_key(COMPOSIO_SERVER, META_EXECUTE), envelope, approver="auto")
-        finally:
-            _CALENDAR_READ.reset(token)
-        if not result.ok:
-            raise ConnectorFailure("descriptor_changed" if result.kind == "descriptor_changed" else "network")
-        from .response import unwrap_read
-        try:
-            data, _ = unwrap_read(result)
-            if not isinstance(data.get("items"), list):
-                raise ValueError
-            return data
-        except (KeyError, IndexError, TypeError, ValueError, AttributeError):
-            raise ConnectorFailure("response") from None
 
     async def call_google(self, name, args, *, idempotency_key=None):
         if not self.tool_available(GOOGLE_SERVER, name) or not _validate(args, TOOLS[name][1]):

@@ -10,7 +10,7 @@ from mcp.server.mcpserver import MCPServer
 from raphael_core.agent.cli.loop import CliLoop
 from raphael_core.agent.delegate import DELEGATE_TASK, MAX_BATCH
 from raphael_core.agent.gate import ToolGate
-from raphael_core.agent.harness_tools import CALENDAR_WRITES, ROUTINE_TOOLS
+from raphael_core.agent.harness_tools import ROUTINE_TOOLS
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.owner_questions import OWNER, OWNER_CARDS
 from raphael_core.agent.policy import Tier
@@ -32,7 +32,7 @@ from .conftest import ARGUMENT, Clock, call, report, turn, until, use
 from .test_handoff import setup, team_of
 from .test_questions import paused, questions
 
-BLOCKED_FOR_A_CHILD = {*TEAM_TOOLS, *OWNER_CARDS, "update_page", "find_app", *ROUTINE_TOOLS, *CALENDAR_WRITES, *MEMORY_DEFINITIONS,
+BLOCKED_FOR_A_CHILD = {*TEAM_TOOLS, *OWNER_CARDS, "update_page", "find_app", *ROUTINE_TOOLS, *MEMORY_DEFINITIONS,
                        "history_search", *MANAGEMENT_TOOLS, *TEAM_READS}
 
 
@@ -200,7 +200,7 @@ async def test_a_child_gets_only_its_goal_the_context_and_the_working_folder(mak
 def test_a_child_is_given_no_tool_to_talk_to_the_owner_write_memory_manage_members_or_start_more_work():
     snapshot = take_snapshot(None, speaker=Speaker(id=1, name="Writer"), team=(), child=True, max_tier=Tier.T2)
     reachable = set(snapshot.catalog())
-    assert {"find_tools", "use_tool", "web_search", "web_read", "local_time", "calendar_list"} <= reachable
+    assert {"find_tools", "use_tool", "web_search", "web_read", "local_time"} <= reachable
     assert not reachable & BLOCKED_FOR_A_CHILD
     for name in sorted(BLOCKED_FOR_A_CHILD):
         assert snapshot.reveal(name) is None and snapshot.ref(name) is None

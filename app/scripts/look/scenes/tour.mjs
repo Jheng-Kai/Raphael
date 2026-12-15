@@ -34,8 +34,6 @@ const steps = [
   ["account", "Open the account menu", [click("#nav .sidebar-account"), wait(ACCOUNT_MENU)], false],
   ["dictation", "Press 聽寫 in the account menu", [row("dictation"), wait("#main > .page-dictation:not([hidden])")], true,
     [wait(".page-agent:not([hidden]) .composer"), wait(ACCOUNT_MENU)]],
-  ["calendar", "Press 行事曆 in the account menu", [row("calendar"), wait("#main > .au-page:not([hidden])")], true,
-    [wait(".page-agent:not([hidden]) .composer"), wait(ACCOUNT_MENU)]],
   ["raphael", "Press Raphael's own row in the account menu", [row("raphael"), wait("#main > .page-agent[data-raphael]:not([hidden])")], true,
     [check("page-unshifted")]],
   ["keys", "Try the quick-ask shortcut and finish", [

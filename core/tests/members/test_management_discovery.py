@@ -29,7 +29,7 @@ def found_names(offered, query):
 
 def test_default_primary_offer_fits_the_measured_pre_unit_budget():
     offered = snapshot()
-    assert len(offered.definitions) == 43
+    assert len(offered.definitions) == 39
     assert not set(offered.refs) & MANAGEMENT_TOOLS
     assert set(offered.management) == set(DEFINITIONS) | {REMOVE_KEY}
     assert {"find_tools", "use_tool"} <= set(offered.refs)
@@ -116,7 +116,7 @@ def test_management_cannot_be_discovered_outside_the_owner_private_chat():
         assert offered.reveal(REMOVE_KEY) is None
 
 
-@pytest.mark.parametrize("brain,budget", [("api", 14393), ("cli", 13612)])
+@pytest.mark.parametrize("brain,budget", [("api", 13570), ("cli", 12790)])
 async def test_default_production_prompt_stays_below_the_measured_pre_unit_budget(setup, client, monkeypatch, brain, budget):
     from raphael_core.memory.terms import estimate_tokens
 
@@ -136,7 +136,7 @@ async def test_default_production_prompt_stays_below_the_measured_pre_unit_budge
         call = client.chat_calls[0]
         captured.append((call["messages"][0]["content"], call["tools"]))
     system, tools = captured[0]
-    assert len(tools) == 43
+    assert len(tools) == 39
     assert any(item["function"]["name"] == "next_step" for item in tools)
     for name in ("find_tools", "use_tool", "member_create", "create_member"):
         assert name not in system, name

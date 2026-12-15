@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), openExternalUrl: vi.fn() }));
 
 import * as api from "./api";
-import { closePanel, openEventDetail } from "./calendar-popover";
 import { cardHTML } from "./card";
 import { connectorCardHTML } from "./connector-card";
 import { setLocale } from "./i18n";
@@ -172,7 +171,6 @@ describe("the link opener", () => {
 describe("every surface that reads words whole", () => {
   beforeAll(() => installLinkOpener());
   beforeEach(() => { opened.mockReset(); opened.mockResolvedValue(undefined); document.body.innerHTML = ""; setLocale("zh-TW"); });
-  afterEach(() => closePanel());
 
   const URL_IN_WORDS = "從任務看板同步。詳細內容請看https://notes.example.com/p/weekly-report-1f2e3d4c?pvs=4#summary。下週再確認。";
   const TARGET = "https://notes.example.com/p/weekly-report-1f2e3d4c?pvs=4#summary";
@@ -192,22 +190,6 @@ describe("every surface that reads words whole", () => {
     opened.mockClear();
     host.remove();
   };
-
-  test("the calendar's detail card links the address in its notes, opens it once and stays open", () => {
-    const onEdit = vi.fn(), onClose = vi.fn();
-    const start = new Date(2026, 9, 24).getTime();
-    const panel = openEventDetail({ left: 100, right: 200, top: 100 }, { id: "own:9", kind: "own", title: "專案週報", start, end: start + 86_400_000, allDay: true, source: "own", notes: URL_IN_WORDS }, { onEdit, onClose });
-    const notes = panel.el.querySelector(".au-pop-notes")!;
-    expect(notes.textContent).toBe(URL_IN_WORDS);
-    const link = notes.querySelector<HTMLAnchorElement>("a.message-link")!;
-    expect(link.textContent).toBe(TARGET);
-    link.click();
-    expect(opened).toHaveBeenCalledTimes(1);
-    expect(opened).toHaveBeenCalledWith(TARGET);
-    expect(panel.el.isConnected).toBe(true);
-    expect(onEdit).not.toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
-  });
 
   test("a card's words and a question's title link the address", () => {
     pressedOnce(cardHTML({ title: "整理完成", status: "done", body: URL_IN_WORDS }));
@@ -244,14 +226,6 @@ describe("every surface that reads words whole", () => {
     pressedOnce(templateContents(template));
     const step = { tool: "GMAIL_FETCH_EMAILS", server: "composio", outcome: "ok", ms: 10, detail: URL_IN_WORDS, args: {} } as unknown as AgentStep;
     pressedOnce(stepHTML(step, false));
-  });
-
-  test("text that is edited stays text: the calendar's form keeps the address in its field", async () => {
-    const { openEventEditor } = await import("./calendar-popover");
-    const start = new Date(2026, 9, 24, 9).getTime();
-    const panel = openEventEditor({ left: 100, right: 200, top: 100 }, { id: 9, title: "專案週報", start, end: start + 3_600_000, allDay: false, notes: URL_IN_WORDS }, { onSaved: () => undefined });
-    expect(panel.el.querySelector("textarea")!.value).toBe(URL_IN_WORDS);
-    expect(panel.el.querySelector("a")).toBeNull();
   });
 });
 

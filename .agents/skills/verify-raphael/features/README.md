@@ -8,7 +8,7 @@ Compare the confirmations in `member-delete-ask`, `room-delete`, `vault-entry-re
 `computer-maintenance-reset`, `cli-account-disconnect-ask`, `accounts-remove-ask`, `accounts-remove-last`,
 `connections-delete`, `safety-rule-delete-dialog`, `model-choices-local-menu` and `skill-library-page-remove`. Menu and
 icon scenes include `accounts-menu`, `accounts-relogin-menu`, `server-menu`, `member-row-menu`, `room-menu`,
-`computer-maintenance-menu` and `safety-rules-icons`. The `automations-delete-own`, `raphael-skills`,
+`computer-maintenance-menu` and `safety-rules-icons`. The `raphael-skills`,
 `connector-uninstalled` and `project-folder-remove` journeys exercise the red confirmation before removing.
 The recent folder's × uses the ordinary menu icon colour and opens this confirmation (R-UI-184).
 `messaging-paired-aligned` checks the red Telegram unplug and its placement, `telegram-disconnect-ask` checks its
@@ -45,7 +45,7 @@ no search service that needs a key they have not got, the dictation language of 
 no shipped model shown as chosen while its connection is missing. Selected scenes: usage, usage-empty, usage-allowances-chatgpt,
 usage-owner, quick-model-menu, model-sync, model-choices-local, settings-chatgpt-row,
 missing-search, missing-search-repair, missing-vision, missing-pdf, missing-card, missing-card-repair, missing-provider,
-missing-model-list, automations-calendar, automations-tools-awake, calendar-week-fit, onboarding-tools, onboarding-abilities,
+missing-model-list, onboarding-tools, onboarding-abilities,
 connect-apps-categories and plugins-store (the store rows check knows a connected app's `conn.tab.installed` ("Connected") lives inside its one
 button), both themes at 1120,720,1920x1080. Not changed, and open for a decision: the monthly limit
 (it has no field, and `chat-usage-limit` still points at the usage page), the key beside the usage page, the guide's
@@ -108,8 +108,8 @@ journey is `start-newer-data` under [Member computer](member-computer.md#where-t
 
 ## Toast feedback
 
-R-UI-177 uses the visible result as feedback for local changes. `member-delete`, `room-delete`,
-`automations-delete-own` and `skill-library-imported` exercise deletion and import.
+R-UI-177 uses the visible result as feedback for local changes. `member-delete`, `room-delete`
+and `skill-library-imported` exercise deletion and import.
 The window's toast allowlist covers unseen results, failures and recovery actions, including Undo.
 
 ## Settings by purpose
@@ -216,20 +216,6 @@ R-COMP-3-01 through R-COMP-3-04, the selected matrix and replaced scene contract
 
 See [Polish of Settings, Data and conversations](owner-polish.md) for R-MP-01 through R-MP-06 and their selected matrix.
 
-## Calendar navigation review
-
-See [Automations](automations.md#calendar-navigation-review). Scenes: calendar-remember, calendar-view-reload, calendar-week-fit, calendar-today-controls, both themes at 1120,900,720,1920x1080,480. The date lives only in the page instance; view choice survives reload. Seven columns use the actual calendar width, with a dated fallback only below 520px.
-
-## Calendar rhythms and Composio readings
-
-See [Automations](automations.md#calendar-rhythms-and-composio-readings). Selected scenes:
-calendar-rhythm-week, calendar-rhythm-day, calendar-rhythm-month,
-calendar-rhythm-popover, calendar-rhythm-hidden,
-automations-google-composio, automation-window, automation-window-menu,
-automation-window-saved, automations-calendar, automations-all-day,
-automation-edit and details-routines. Run both themes at
-1120,720,1920x1080. Fixtures do not prove network, live/provider, cargo,
-native-journey or judge boundaries.
 ## Work channels, file restore and private login
 
 See [Member computer](member-computer.md#work-channels-file-restore-and-private-page-login) for the selected
@@ -333,16 +319,15 @@ appear on hover, and current-page selection remains unique. The footer is a list
 separator: one row, the owner's face (the account menu, [Navigation](navigation.md)) and the Connections pill. Native `owner-face`
 proves a window that loaded before the core still hears it and shows the saved photo.
 Groups are the owner's own: there is no everyone entry, and an empty former team room is not listed.
-Below 900px the same list is the 88px rail of faces. There is no team route or canvas. Settings > Connections owns apps;
-the account menu's `overview.calendar` ("Calendar") owns calendar navigation. Owner avatar upload reuses the
+Below 900px the same list is the 88px rail of faces. There is no team route or canvas. Settings > Connections owns apps.
+Owner avatar upload reuses the
 existing picker/crop component and presets; footer and owner messages share identity. Every picture taken from this PC
 is placed before it is kept (R-UI-191): Raphael's face, the owner's photo and a custom server's icon go through the
 same frame dialog (`pickFramedPicture`), and a member's cover opens in place to be moved and is sent only on `memberSettings.savePosition` ("Save position").
 
 Selected acceptance: sidebar, sidebar-folders, sidebar-folded, sidebar-many,
 sidebar-unread, sidebar-drawer, sidebar-air, sidebar-air-foot, sidebar-rail-menu, sidebar-drag-row, sidebar-drag-nowhere, sidebar-drag-folder, sidebar-reorder-members, sidebar-reorder-across, sidebar-reorder-folder, sidebar-reorder-before-primary, sidebar-metrics, sidebar-search, sidebar-search-rail, sidebar-chief-pinned, sidebar-rail, sidebar-plus, sidebar-group-avatar,
-sidebar-group-avatar-pair, sidebar-group-avatar-four, sidebar-owner, sidebar-owner-upload, sidebar-owner-crop, sidebar-owner-crop-held, chat, details, profile, plugins-installed,
-the calendar scenes (including full/sparse/empty, edge-only hover and month gestures), both themes at 1120,720,1920x1080,1280x800. Check these scenes in black at 1120,720,1920x1080 too.
+sidebar-group-avatar-pair, sidebar-group-avatar-four, sidebar-owner, sidebar-owner-upload, sidebar-owner-crop, sidebar-owner-crop-held, chat, details, profile and plugins-installed, both themes at 1120,720,1920x1080,1280x800. Check these scenes in black at 1120,720,1920x1080 too.
 Run `npm run verify -- --contract`, then the selected look matrix and inspect every
 contact sheet/relevant full-size image. Native readable-layout, locale-sweep and
 delete-conversation cover navigation in an isolated fake-brain app. No judge,
@@ -400,7 +385,7 @@ then rejects position/size changes over 1px after settling. Normal look clicks o
 tabs, switches, pressed filters, Settings panes and view controls automatically use
 it (sidebar and Home excluded). Explicit scenes cover
 Connections tabs/categories, Dictionary filters and Models/Settings tabs. Existing
-Calendar, member and Plugins scene clicks inherit this check. Connections search is
+member and Plugins scene clicks inherit this check. Connections search is
 below the fixed Installed/Store switch in both states. A selected look report is
 required to establish the actual covered controls and any remaining movements.
 
@@ -414,11 +399,9 @@ process at a time, Vitest --maxWorkers=2, CARGO_BUILD_JOBS=2 and the shared nati
 CARGO_TARGET_DIR apply.
 
 
-## Start view, calendar hours, reply envelopes and the orb
+## Start view, reply envelopes and the orb
 
-The app has no Home page (R-UI-114 is retired): it opens on Raphael's conversation, and the calendar opens from the
-account menu; see [Navigation](navigation.md). Day/week working hours
-fit the viewport below a pinned all-day row; see [Automations](automations.md).
+The app has no Home page (R-UI-114 is retired): it opens on Raphael's conversation; see [Navigation](navigation.md).
 CLI envelope parsing is shared by
 normal, quick, resumed, failure, room and background routes; see
 [Conversation](conversation.md). The ordinary orb has no Stop; focused double-Escape
@@ -481,7 +464,7 @@ behavior the fixture cannot prove.
 | [Conversation](conversation.md) | Threads, details panel, replies, progress status, search, composer and the cards a task pauses on (an app, a key, the owner's turn at the computer, the owner's yes) and an email draft they edit and send |
 | [Member computer](member-computer.md) | Optional Docker sandbox, curated tools pinned outside the plugin cap, shared/per-bot tools without per-action approval, outward-action approval contract, owner-control lease, side-panel live desktop and native fake-brain journey |
 | [Members](members.md) | Identity, resources, voice, Raphael apart from the slimes (its account-menu entry and its own space, R-RAPHAEL-UI-01 to R-RAPHAEL-UI-06), the chief of staff and its chooser, and the right click that opens the ⋯ menu of any row (R-UI-44) |
-| [Automations](automations.md) | Day/week calendar opened from the account menu, schedules, advanced options and deletion |
+| [Automations](automations.md) | Routines read from a member's panel and its conversation: schedules, triggers and runs; the app has no calendar of its own |
 | [Group chats and folders](team-and-rooms.md) | Sidebar folders, Everyone room, group identity and mentions |
 | [Dictation](dictation.md) | Overview, history, dictionary, shortcuts, microphone and paste |
 | [Settings and appearance](settings-appearance.md) | Profile/preferences, black and white themes, languages, models and app information |
@@ -517,10 +500,10 @@ R-UI-45: no page becomes a stripe at any window size.
 | Token | Measure | Consumers |
 | --- | --- | --- |
 | `--layout-word-min/max` | 7 / 10 spaces = 224 / 320px | Dictionary auto-fill grid; a sparse grid keeps empty tracks |
-| `--layout-card-min/max` | 9 / 12 spaces = 288 / 384px | Short cards, totals, store cards and calendar events |
+| `--layout-card-min/max` | 9 / 12 spaces = 288 / 384px | Short cards, totals and store cards |
 | `--layout-reading-max` | 20 spaces = 640px | History, shared lists, aligned settings panes, connected apps and routines |
 | `--layout-thread-max` | 28 spaces = 896px | Raphael/member/room threads and composers; outer sidebar group column |
-| `--layout-page-max` | 3 card maxima + 2 grid gaps + 2 page gutters = 1264px | Ordinary pages and the calendar's own container |
+| `--layout-page-max` | 3 card maxima + 2 grid gaps + 2 page gutters = 1264px | Ordinary pages |
 | `--layout-workspace-max` | 55 spaces = 1760px | Spatial sidebar workspace; its member cards still obey the short-card cap |
 
 The word minimum rounds the previous 220px track to seven existing spaces. Its
@@ -573,7 +556,7 @@ Appearance uses the shared theme/language dropdown rows; dictionary entries reta
 Representative main-page acceptance (all consumers of the shared layout):
 
 ```powershell
-npm run look -- chat details details-routines sidebar sidebar-folders dictation-overview dictation-history dictation-heat-hover dictation-dictionary dictation-keyboard profile appearance models dictation agent about plugins-installed plugins-store usage automations-calendar automations-day --theme both --width 1120,720,1920x1080
+npm run look -- chat details details-routines sidebar sidebar-folders dictation-overview dictation-history dictation-heat-hover dictation-dictionary dictation-keyboard profile appearance models dictation agent about plugins-installed plugins-store usage --theme both --width 1120,720,1920x1080
 ```
 
 The dictionary scene uses twelve words to expose column count and wrapping; the
@@ -622,7 +605,7 @@ both themes. 1040x760 leaves room for a taskbar on a 1280x800 desktop; 1280x800 
 840/860 heights leave only 24/4px. Long Settings catalogs intentionally scroll.
 
 ```powershell
-npm run look -- chat details details-closed member-text room-text no-naming sidebar dictation-overview dictation-history dictation-dictionary profile appearance models dictation agent about plugins-installed plugins-store appearance-menu appearance-black theme-clarity usage automations-calendar onboarding --theme both --width 1120,720,1920x1080,1180x780,1280x800
+npm run look -- chat details details-closed member-text room-text no-naming sidebar dictation-overview dictation-history dictation-dictionary profile appearance models dictation agent about plugins-installed plugins-store appearance-menu appearance-black theme-clarity usage onboarding --theme both --width 1120,720,1920x1080,1180x780,1280x800
 ```
 
 Dictation, thread-measure, settings-alignment, sidebar-shell and welcome
@@ -651,9 +634,9 @@ These contracts add no scene. Affected-scene acceptance adds 1280x800 to both th
 checks turn-one recall on turn 25 and an entry in only that member's MEMORY.md. Its implementation is mapped in
 [Members](members.md); no memory page exists (R-MEM-10). This is separate from live provider and design-judge acceptance.
 
-## Calendar chips, the sidebar shell and onboarding abilities
+## The sidebar shell and onboarding abilities
 
-The affected journeys include onboarding-abilities (beside onboarding-tools and onboarding-services) and conversation-scroll-edge. The sidebar is covered by the sidebar-shell and group-avatar checks. calendar-chips requires two title lines and a visible fixed 20px avatar without time overlap. Run the selected scenes in both themes at 1120,720,1920x1080,1280x800.
+The affected journeys include onboarding-abilities (beside onboarding-tools and onboarding-services) and conversation-scroll-edge. The sidebar is covered by the sidebar-shell and group-avatar checks. Run the selected scenes in both themes at 1120,720,1920x1080,1280x800.
 
 ## Connect and Docker acceptance
 
@@ -842,7 +825,7 @@ Press feedback follows actual pointer down/up on the real controls, recording
 computed colors and fixed bounds. Source audit preserves working default,
 primary and calendar states; explicit hover overrides receive a distinct pressed
 state. Representative consumers include the sidebar, composer, connections,
-calendar, model sources, event receipts, conversation cards and desktop preview. Button surfaces
+model sources, event receipts, conversation cards and desktop preview. Button surfaces
 that delegate painting to their parent are measured with that parent too.
 
 Run npm.cmd run verify and the targeted attachment core tests.

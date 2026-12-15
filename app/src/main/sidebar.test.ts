@@ -266,49 +266,6 @@ test("the list has the stylesheet's own width until it is dragged, and a dragged
   document.documentElement.removeAttribute("data-sidebar-collapsed");
 });
 
-test("the calendar shows the rail of faces, opening it there is the owner's choice, and leaving gives the list back as it was without saving the fold", () => {
-  const folded = (): boolean => document.documentElement.hasAttribute("data-sidebar-collapsed");
-  const mount = (): ((fold: boolean) => void) => {
-    document.body.style.removeProperty("--side-live");
-    document.body.innerHTML = '<div class="window-chrome"></div><nav id="nav"></nav><main id="main"></main>';
-    const nav = document.getElementById("nav")!, column = document.createElement("aside");
-    column.innerHTML = '<div class="mb-top"><button data-col="search"></button><button data-col="add"></button></div>';
-    return createSidebar(nav, column);
-  };
-  try {
-    localStorage.clear();
-    document.documentElement.removeAttribute("data-sidebar-collapsed");
-    const fold = mount();
-    expect(folded()).toBe(false);
-    fold(true);
-    expect(folded()).toBe(true);
-    expect(document.querySelector('.side-foot [data-col="add"]')).not.toBeNull();
-    expect(localStorage.getItem("raphael.sidebar.collapsed")).toBeNull();
-    fold(false);
-    expect(folded()).toBe(false);
-    expect(document.querySelector('.mb-top [data-col="add"]')).not.toBeNull();
-    fold(true);
-    window.dispatchEvent(new Event("raphael:toggle-sidebar"));
-    expect(folded()).toBe(false);
-    expect(localStorage.getItem("raphael.sidebar.collapsed")).toBe("false");
-    fold(true);
-    expect(folded()).toBe(false);
-    fold(false);
-    expect(folded()).toBe(false);
-    fold(true);
-    expect(folded()).toBe(true);
-    localStorage.setItem("raphael.sidebar.collapsed", "true");
-    const kept = mount();
-    expect(folded()).toBe(true);
-    kept(true); kept(false);
-    expect(folded()).toBe(true);
-    expect(readFileSync("src/main/main.ts", "utf8")).toContain('foldSidebar(id === "automations");');
-  } finally {
-    document.body.style.removeProperty("--side-live");
-    document.documentElement.removeAttribute("data-sidebar-collapsed");
-  }
-});
-
 test("the shell has one permanent conversation sidebar and no Team route or apps entry", () => {
   const main = readFileSync("src/main/main.ts", "utf8");
   expect(main).not.toContain("createTeamPage");

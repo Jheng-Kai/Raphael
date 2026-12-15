@@ -4,7 +4,6 @@ import { join } from "node:path";
 import settingsScenes from "./settings.mjs";
 import presenceScenes from "./presence.mjs";
 import desktopScenes from "./desktop.mjs";
-import automationScenes from "./automations.mjs";
 const fixture=JSON.parse(readFileSync(join(import.meta.dirname, '../fixture.json'),'utf8'));
 const input='.page-agent .mb-chat:not([hidden]) .cmp-input';
 const marks={appsInventory:{state:'complete',count:3,apps:['GitHub','Notion','Slack'].map((name,i)=>({id:`sample-${i}`,name,connected:true,enabled:true,state:'ready',tools:1,last_used_at:3-i}))}};
@@ -13,7 +12,7 @@ const faces=count=>({rooms:fixture.rooms.map(item=>({...item,member_ids:item.id=
 export default [
   scene('daily-footer-hover','Connections pill has an outlined quiet hover and, in the list, no tooltip',[{action:'member-column',collapsed:false},hover('.sidebar-apps'),check('daily-footer-hover'),check('sidebar-shell')]),
   scene('daily-footer-marks','Three connected service marks share the outlined door',[{action:'member-column',collapsed:false},wide(wait('.sidebar-app-marks .mono')),check('daily-marks'),check('sidebar-shell')],marks),
-  scene('daily-footer-away','Away from the conversation (the calendar, opened from the account menu) no sidebar row is selected, and the foot stays as it was',[page('automations'),wait('.au-page:not([hidden])'),{action:'member-column',collapsed:false},check('sidebar-shell'),check('sidebar-selection'),check('foot-rest')]),
+  scene('daily-footer-away','Away from the conversation (dictation, opened from the account menu) no sidebar row is selected, and the foot stays as it was',[page('dictation'),wait('.page-dictation:not([hidden])'),{action:'member-column',collapsed:false},check('sidebar-shell'),check('sidebar-selection'),check('foot-rest')]),
   scene('daily-press-feedback','Ordinary and selected sidebar controls answer a press without moving',[
     page('agent'),{action:'member-column',collapsed:false},
     {action:'press-feedback',selectors:['.sidebar-apps','.sidebar-account','.mb-chief']},
@@ -23,14 +22,10 @@ export default [
     {action:'press-feedback',selectors:['.mb-chat:not([hidden]) .cmp-attach','.mb-chat:not([hidden]) .cmp-send','.mb-chat:not([hidden]) .cmp-mode','.mb-chat:not([hidden]) .conversation-trigger']},
     room(1),{action:'press-feedback',selectors:['[data-room="1"]']},
   ]),
-  scene('daily-press-surfaces','Quiet connections and calendar controls retain visible stationary press feedback',[
+  scene('daily-press-surfaces','Quiet connections and model source controls retain visible stationary press feedback',[
     ...settings('connections'),wait('.cs-card'),{action:'press-feedback',selectors:['.cs-main']},
     click('[data-conn="connected"]'),wait('.cs-linked'),{action:'press-feedback',selectors:['.cs-linked .cs-main']},
     key('Escape'),waitGone('.cs-linked'),key('Escape'),waitGone('.modal-scrim:not([hidden])'),
-    ...automationScenes.find(item=>item.name==='automations-sparse').steps,
-    {action:'calendar-tools'},
-    {action:'press-feedback',selectors:['.au-month-grid .btn[aria-pressed="true"]','.au-month-grid .btn[aria-current="date"]']},
-    key('Escape'),
     ...settingsScenes.find(item=>item.name==='model-choices-stt').steps,
     {action:'press-feedback',selectors:['.mc-source:not([aria-pressed="true"])','.mc-source[aria-pressed="true"]']},
   ]),
