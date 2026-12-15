@@ -1,5 +1,7 @@
 import base64
+import contextlib
 import logging
+import re
 import secrets
 import threading
 import time
@@ -134,7 +136,8 @@ class Keychain:
 
     def read(self, service: str, account: str) -> str | None:
         if not self._asks_now():
-            return keyring.get_password(service, account)
+            with self._asking:
+                return _read_whole(service, account)
         with self._asking:
             store = self._file
             if store is None:
@@ -248,7 +251,8 @@ class Keychain:
 
     def peek(self, service: str, account: str) -> "str | None | _Unread":
         if not self._asks_now():
-            return keyring.get_password(service, account)
+            with self._asking:
+                return _read_whole(service, account)
         try:
             store = self._file
             if store is not None:
@@ -280,6 +284,9 @@ class Keychain:
                 with self._file.editing() as doc:
                     self._save(self._file, doc, service, account, value)
                 return
+            if not asks:
+                _write_whole(service, account, value)
+                return
             keyring.set_password(service, account, value)
             if asks:
                 with self._state:
@@ -289,7 +296,10 @@ class Keychain:
         asks = self._asks_now()
         with self._asking:
             store = self._file
-            if not asks or store is None:
+            if not asks:
+                _remove_whole(service, account)
+                return
+            if store is None:
                 self._delete_item(service, account, asks)
                 return
             with store.editing() as doc:
@@ -319,6 +329,58 @@ class Keychain:
                 with self._state:
                     self._kept.pop((service, account), None)
                     self._present.pop((service, account), None)
+
+
+PIECE_CHARS = 600
+PIECES = "raphael-pieces-v1:"
+
+
+def _piece_names(service: str, value: str | None) -> list[str]:
+    if value is None or not value.startswith(PIECES):
+        return []
+    token, _, count = value[len(PIECES):].partition(":")
+    if not re.fullmatch(r"[0-9a-f]{32}", token) or not count.isdigit() or int(count) < 1:
+        raise KeyringError("Invalid pieces of a credential")
+    return [f"{service}#{token}:{number}" for number in range(int(count))]
+
+
+def _write_whole(service: str, account: str, value: str) -> None:
+    old = _piece_names(service, keyring.get_password(service, account))
+    new: list[str] = []
+    try:
+        if len(value) <= PIECE_CHARS and not value.startswith(PIECES):
+            keyring.set_password(service, account, value)
+        else:
+            pieces = [value[i : i + PIECE_CHARS] for i in range(0, len(value), PIECE_CHARS)]
+            manifest = f"{PIECES}{secrets.token_hex(16)}:{len(pieces)}"
+            new = _piece_names(service, manifest)
+            for name, piece in zip(new, pieces, strict=True):
+                keyring.set_password(name, account, piece)
+            keyring.set_password(service, account, manifest)
+    except Exception:
+        for name in new:
+            with contextlib.suppress(Exception):
+                keyring.delete_password(name, account)
+        raise
+    for name in old:
+        with contextlib.suppress(PasswordDeleteError):
+            keyring.delete_password(name, account)
+
+
+def _read_whole(service: str, account: str) -> str | None:
+    value = keyring.get_password(service, account)
+    names = _piece_names(service, value)
+    if not names:
+        return value
+    pieces = [keyring.get_password(name, account) for name in names]
+    return None if None in pieces else "".join(piece or "" for piece in pieces)
+
+
+def _remove_whole(service: str, account: str) -> None:
+    for name in _piece_names(service, keyring.get_password(service, account)):
+        with contextlib.suppress(PasswordDeleteError):
+            keyring.delete_password(name, account)
+    keyring.delete_password(service, account)
 
 
 DOOR = Keychain()

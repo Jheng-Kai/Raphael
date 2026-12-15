@@ -512,7 +512,7 @@ export const zhTW = {
   "card.keyField": "貼上金鑰", "card.keySave": "安全儲存", "card.keySaved": "已安全儲存",
   "card.keyResuming": "已儲存 · 繼續這項工作…", "card.keyResumed": "已儲存 · 工作已繼續",
   "card.keyNotResumed": "金鑰已儲存，這項工作沒有繼續", "card.keyInvalid": "金鑰不能空白，也不能換行",
-  "card.keyTooLong": "金鑰太長，存不下", "card.keyVault": "沒有存成功，請再試一次", "card.keyGone": "這個連接已不在，沒有儲存",
+  "card.keyVault": "沒有存成功，請再試一次", "card.keyGone": "這個連接已不在，沒有儲存",
   "card.stopped": "已停止，這項工作沒有繼續", "card.keyResumedLine": "{p0} 的金鑰已儲存，繼續原本的工作",
   "card.pcTitle": "電腦", "card.pcDone": "我完成了",
   "card.pcSignIn": "請在「{p0}」登入你的帳號，完成後交還控制", "card.pcPassword": "請在「{p0}」輸入密碼，完成後交還控制",

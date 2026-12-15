@@ -80,7 +80,6 @@ describe("a secret card", () => {
     const notResumed = secretCardHTML(card({ state: "saved", error: "resume_failed" }));
     expect(visible(notResumed)).toContain(t("card.keyNotResumed"));
     expect(notResumed).not.toContain("<input");
-    expect(visible(secretCardHTML(card({ state: "failed", error: "too_long" })))).toContain(t("card.keyTooLong"));
     expect(visible(secretCardHTML(card({ state: "failed", error: "unheard-of" })))).toContain(t("card.keyVault"));
     expect(visible(secretCardHTML(card({ state: "expired" })))).toContain("已逾時，這項工作沒有繼續");
     expect(visible(secretCardHTML(card({ state: "cancelled" })))).toContain("已停止，這項工作沒有繼續");
@@ -207,8 +206,8 @@ describe("a key for a program in a member's computer", () => {
     expect(document.querySelector(".card-title")?.textContent).toBe("儲存金鑰：價格腳本要呼叫模型");
     expect(document.querySelector(".key-context code")?.textContent).toBe("OPENROUTER_API_KEY");
     expect(document.querySelector(".card-status")?.textContent).toBe(t("cards.inputWaiting"));
-    expect(document.querySelector(".sc-field svg")).toBeNull();
-    expect(document.querySelectorAll(".key-card svg").length).toBeLessThanOrEqual(1);
+    expect([...document.querySelectorAll(".sc-field svg")].map(svg => svg.closest("button")?.hasAttribute("data-reveal"))).toEqual([true]);
+    expect(document.querySelectorAll(".key-card svg").length).toBeLessThanOrEqual(2);
     expect(text).toContain("價格腳本要呼叫模型");
     expect(document.querySelector(".card-shield")?.textContent).toBe(t("cards.vault"));
     expect(html).toContain('type="password"');

@@ -506,7 +506,7 @@ export const en = {
   "card.keyField": "Paste the key", "card.keySave": "Save securely", "card.keySaved": "Saved securely",
   "card.keyResuming": "Saved · continuing the task…", "card.keyResumed": "Saved · the task continued",
   "card.keyNotResumed": "The key is saved; the task did not continue", "card.keyInvalid": "A key can't be empty or have a line break",
-  "card.keyTooLong": "The key is too long to keep", "card.keyVault": "It could not be saved; try again", "card.keyGone": "That connection is gone; nothing was saved",
+  "card.keyVault": "It could not be saved; try again", "card.keyGone": "That connection is gone; nothing was saved",
   "card.stopped": "Stopped; the task did not continue", "card.keyResumedLine": "{p0} key saved; continuing the earlier task",
   "card.pcTitle": "Computer", "card.pcDone": "I'm done",
   "card.pcSignIn": "Sign in to your account in {p0}, then hand control back", "card.pcPassword": "Enter your password in {p0}, then hand control back",

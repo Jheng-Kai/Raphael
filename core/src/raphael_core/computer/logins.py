@@ -30,15 +30,19 @@ def redact_values(values, text):
                 text = text.replace(representation, PLACEHOLDER)
             else:
                 text = _standing_alone(representation).sub(PLACEHOLDER, text)
-        if len(value) >= EDGE_VALUE:
-            for size in range(len(value) - 1, EDGE_PART - 1, -1):
-                if text.endswith(value[:size]):
-                    text = text[:-size] + PLACEHOLDER
+        if len(value) >= EDGE_VALUE and len(text) >= EDGE_PART:
+            start = text.find(value[:EDGE_PART], max(0, len(text) - len(value) + 1))
+            while start != -1:
+                if value.startswith(text[start:]):
+                    text = text[:start] + PLACEHOLDER
                     break
-            for size in range(len(value) - 1, EDGE_PART - 1, -1):
-                if text.startswith(value[-size:]):
-                    text = PLACEHOLDER + text[size:]
+                start = text.find(value[:EDGE_PART], start + 1)
+            start = value.find(text[:EDGE_PART], 1)
+            while 0 < start <= len(value) - EDGE_PART:
+                if text.startswith(value[start:]):
+                    text = PLACEHOLDER + text[len(value) - start:]
                     break
+                start = value.find(text[:EDGE_PART], start + 1)
     return text
 
 

@@ -1958,6 +1958,24 @@ describe("what the dialog does", () => {
     } finally { await done(); }
   });
 
+  test("a Composio key that is refused stays in its field, to be checked with the eye and fixed", async () => {
+    const c = createConnections(host);
+    await c.load();
+    await settle();
+    c.click(button("configure-composio"));
+    const { document, done } = await mounted(c);
+    try {
+      document.querySelector<HTMLInputElement>("#conn-key")!.value = "comp_refused";
+      api.connectorsSetKey.mockRejectedValueOnce(new Error("auth"));
+      c.click(button("save-key"));
+      await settle(); await settle();
+      expect(c.view().keyOpen).toBe(true);
+      expect(c.view().keyError).toBe("auth");
+      expect(document.querySelector<HTMLInputElement>("#conn-key")!.value).toBe("comp_refused");
+      expect(document.querySelector("#conn-key")!.parentElement!.querySelector("[data-reveal]")).not.toBeNull();
+    } finally { await done(); }
+  });
+
   test("a read of the catalog still on its way when a new key is saved is of the old key, and the new key's catalog is read", async () => {
     let oldCatalog!: (value: unknown) => void;
     api.connectorsCatalog.mockReturnValueOnce(new Promise((resolve) => { oldCatalog = resolve; }));

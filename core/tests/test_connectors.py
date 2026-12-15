@@ -804,6 +804,12 @@ async def test_the_saved_composio_key_is_revealed_to_the_owner_without_waiting_o
     assert "ak_private" not in caplog.text
 
 
+async def test_a_composio_key_of_any_length_is_kept_whole(tmp_path, conn):
+    router, service, hub, vault = setup_service(tmp_path, conn, Platform())
+    assert await router.call("connectors.set_key", {"key": "ak_" + "k" * 5000}) == {"configured": True}
+    assert vault.get("connectors:composio:key") == "ak_" + "k" * 5000
+
+
 async def test_key_clear_and_managed_mutation_guards(tmp_path, conn):
     router, service, hub, vault, fake = await connected(tmp_path, conn)
     for method, args in [("integrations.update", {}), ("integrations.set_enabled", {"enabled": False}),

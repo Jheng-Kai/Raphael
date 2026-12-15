@@ -12,7 +12,7 @@ from raphael_core.integrations.oauth import (
     VaultTokenStorage,
     revoke,
 )
-from raphael_core.integrations.vault import MAX_SECRET_CHARS, MemoryVault
+from raphael_core.integrations.vault import CHUNK_CHARS, MemoryVault
 
 from .fake_oauth import FakeService
 
@@ -43,7 +43,7 @@ async def test_long_tokens_are_kept_over_several_credentials_and_read_back():
     token, client = await token_and_client()
     await storage.set_tokens(token)
     await storage.set_client_info(client)
-    assert all(len(vault.get(name) or "") <= MAX_SECRET_CHARS for name in vault.names())
+    assert all(len(vault.get(name) or "") <= CHUNK_CHARS for name in vault.names())
     assert len(vault.names()) > 4
     again = VaultTokenStorage(vault, "s1")
     assert (await again.get_tokens()).access_token == "a" * 3000  # type: ignore[union-attr]
@@ -201,7 +201,7 @@ async def test_long_tokens_survive_a_login(service):
     vault = MemoryVault()
     connector = McpConnector(vault)
     await connector.login(server_for(service), service.browser, timeout_s=10)
-    assert all(len(vault.get(name) or "") <= MAX_SECRET_CHARS for name in vault.names())
+    assert all(len(vault.get(name) or "") <= CHUNK_CHARS for name in vault.names())
     tools = await McpConnector(vault).list_tools(server_for(service))
     assert len(tools) == 3
 

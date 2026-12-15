@@ -230,7 +230,7 @@ async def test_a_refused_value_change_covers_every_kind_and_a_bad_target(conn):
     contact = entries.put({"kind": "contact", "label": "Travel", "values": CONTACT})
     update, before = owner_router(entries), dict(entries.vault.values)
     for target, values in ((contact, {"address": "a" * 400, "phone": "b" * 400, "email": "c" * 400}), (key, {"value": " padded "}), (key, {"value": "line\nbreak"}), (key, {"value": "nul\x00key"}),
-                           (key, {"value": "k" * 1100}), (key, {"other": "x"}), (key, {"value": 5}),
+                           (key, {"other": "x"}), (key, {"value": 5}),
                            (card, {"value": "x"}), (card, {"number": "9" * 401}), ("missing", {"password": "x"})):
         with pytest.raises(RpcError):
             await update({"id": target, "values": values})
@@ -387,7 +387,7 @@ async def test_an_exact_update_is_checked_as_a_new_entry_and_changes_nothing_whe
                            (contact, {"name": "a" * 400, "address": "b" * 400, "phone": "c" * 400, "email": "d" * 400}),
                            (card, {"name": "", "number": "", "expiry": "", "cvc": ""}), (card, {"value": "x"}), (card, {"number": "5500000000000004"}),
                            (key, {"value": ""}), (key, {}), (key, {"value": " padded "}), (key, {"value": "line\nbreak"}),
-                           (key, {"value": "k" * 1100}), (key, {"value": "k", "other": "x"}), (key, {"value": 5}), ("missing", {"value": "x"}),
+                           (key, {"value": "k", "other": "x"}), (key, {"value": 5}), ("missing", {"value": "x"}),
                            (contact, "text"), (contact, ["phone"])):
         with pytest.raises(RpcError) as raised:
             await update({"id": target, "label": "Changed", "hint": "changed", "values": values, "exact": True})

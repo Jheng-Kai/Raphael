@@ -9,7 +9,7 @@ from raphael_core.agent.team_context import snapshot
 from raphael_core.connectors import secret_cards
 from raphael_core.connectors.secret_cards import SecretCardStore, SecretCards
 from raphael_core.integrations.service import IntegrationsService
-from raphael_core.integrations.vault import MAX_SECRET_CHARS, MemoryVault, secret_name
+from raphael_core.integrations.vault import MemoryVault, secret_name
 from raphael_core.protocol import RpcError
 from raphael_core.router import Router
 
@@ -263,8 +263,16 @@ async def test_a_managed_connection_has_no_secret_card(tmp_path, conn):
         rig.show("Google (private)")
 
 
-@pytest.mark.parametrize("value,error", [("", "invalid"), ("   ", "invalid"), ("two\nlines", "invalid"),
-                                         ("x" * (MAX_SECRET_CHARS + 1), "too_long")])
+async def test_a_key_of_any_length_is_saved_whole(tmp_path, conn):
+    rig = Rig(tmp_path, conn)
+    server = await rig.connection()
+    (card,) = rig.show("Weather")
+    whole = "k" * 5000
+    result, card = await rig.save(card, whole)
+    assert result["saved"] and rig.vault.get(secret_name(server, "header", "Authorization")) == "Bearer " + whole
+
+
+@pytest.mark.parametrize("value,error", [("", "invalid"), ("   ", "invalid"), ("two\nlines", "invalid")])
 async def test_a_value_the_vault_cannot_hold_fails_and_can_be_typed_again(tmp_path, conn, value, error):
     rig = Rig(tmp_path, conn)
     server = await rig.connection()

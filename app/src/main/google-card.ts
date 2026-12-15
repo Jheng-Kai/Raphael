@@ -1,7 +1,7 @@
 import { cardDisclosureHTML } from "./card";
 import { t } from "./i18n";
 import type { ConnectorCard } from "./types";
-import { btn, copyLabel, esc, ico } from "./ui";
+import { btn, copyLabel, esc, ico, revealButton } from "./ui";
 
 const STEPS = ["card.google.step1", "card.google.step2", "card.google.step3", "card.google.step4", "card.google.step5"] as const;
 
@@ -18,8 +18,9 @@ function copyRow(label: string, value: string, lines: number): string {
 
 const fieldHTML = (name: string, label: string, secret: boolean, first: boolean): string =>
   `<label class="cn-field"><span class="cn-label">${esc(label)}</span>` +
-  `<input class="field" type="${secret ? "password" : "text"}" data-setup-field="${esc(name)}" autocomplete="${secret ? "new-password" : "off"}"` +
-  ` spellcheck="false" autocapitalize="off"${first ? " data-setup-first" : ""}></label>`;
+  (secret ? `<span class="field">` : "") +
+  `<input${secret ? "" : ' class="field"'} type="${secret ? "password" : "text"}" data-setup-field="${esc(name)}" autocomplete="${secret ? "new-password" : "off"}"` +
+  ` spellcheck="false" autocapitalize="off"${first ? " data-setup-first" : ""}>${secret ? `${revealButton()}</span>` : ""}</label>`;
 
 export function googleSetupHTML(card: ConnectorCard): string {
   const guide = card.google;

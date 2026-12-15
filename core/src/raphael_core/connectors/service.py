@@ -496,7 +496,7 @@ class ConnectorsService:
         return {"key": self.vault.get(KEY) or ""}
 
     async def set_key(self, params, *, card_active=None):
-        key = _text(params, "key", optional=True)
+        key = _text(params, "key", optional=True, maximum=None)
         if key.startswith("sk-or-"):
             raise ConnectorFailure("openrouter_key")
         if key.startswith("ck_"):

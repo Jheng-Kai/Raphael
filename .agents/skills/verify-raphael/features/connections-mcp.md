@@ -273,7 +273,7 @@ owner's own, a server of theirs such as n8n, the private Google), and its `conn.
 Settings, open Raphael's conversation and send `store.setUpInChat` ("Help me connect <name>") with the intent
 `connect-app:<slug>` (`chat-ask.ts`, `connections.ts` `askConnect`); its page asks nothing it would have to explain. The member answers with a connect card (`connect_app`): a server
 card has `needs: "own_server"` and carries its own `fields` (n8n: `url`, `token`), which the card's inline form shows
-with no catalog read; `integrations.card_connect {id, fields}` takes them, the token field is emptied on submit, and
+with no catalog read; `integrations.card_connect {id, fields}` takes them, the token field keeps what was typed until it is saved, and
 the member explains each field in its reply. Scenes: store-n8n and plugins-setup-own-app (`store-in-chat`).
 
 What a Composio app asks for has one source (R-CONNECT-CHAT-03): the app's own page, `GET /toolkits/<slug>` read by `plan_of`,
@@ -433,7 +433,7 @@ project key Raphael needs. Other non-empty keys are probed without a prefix allo
 Errors distinguish both mismatched key types, Composio refusal and network/timeout
 failure, with generic copy otherwise; keys never enter view state or error copy.
 Consumer-key errors point to Composio Settings > Project Settings > API Keys in
-zh-TW, en and ja; the password field is cleared.
+zh-TW, en and ja; the refused key stays in its field, to check with the eye and fix.
 Remote logos accept only HTTPS Composio domains under the existing image CSP;
 bundled marks/generic plug cover absent artwork. The fixture uses installed marks
 and does not prove remote image availability.

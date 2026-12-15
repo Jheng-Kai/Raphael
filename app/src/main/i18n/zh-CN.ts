@@ -669,7 +669,6 @@ export const zhCN = {
   "card.keyResumed": "已保存 · 工作已继续",
   "card.keyNotResumed": "密钥已保存，这项工作没有继续",
   "card.keyInvalid": "密钥不能为空，也不能换行",
-  "card.keyTooLong": "密钥太长，存不下",
   "card.keyVault": "没有存成功，请再试一次",
   "card.keyGone": "这个连接已不在，没有保存",
   "card.stopped": "已停止，这项工作没有继续",

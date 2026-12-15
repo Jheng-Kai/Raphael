@@ -20,7 +20,7 @@ class ProviderCredentialStore:
         try:
             manifest = json.loads(value[len(PREFIX):])
             token, count = manifest["token"], manifest["count"]
-            if not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{32}", token) or type(count) is not int or not 1 <= count <= 128:
+            if not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{32}", token) or type(count) is not int or count < 1:
                 raise ValueError
             return [self._key_store(username=f"{self.username}:{token}:{index}")
                     for index in range(count)]
@@ -61,8 +61,6 @@ class ProviderCredentialStore:
                 self.root.set(value)
             else:
                 chunks = [value[i:i + 500] for i in range(0, len(value), 500)]
-                if not 1 <= len(chunks) <= 128:
-                    raise ValueError("Provider credential exceeds vault capacity")
                 manifest = PREFIX + json.dumps({"token": uuid.uuid4().hex, "count": len(chunks)})
                 new_parts = self._parts(manifest)
                 for part, chunk in zip(new_parts, chunks, strict=True):

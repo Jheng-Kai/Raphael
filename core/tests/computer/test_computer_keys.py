@@ -12,7 +12,7 @@ from raphael_core.computer.vault_entries import VaultEntries, key_name_ok
 from raphael_core.computer.vm import Docker, Result, VmError, _withheld, exec_args
 from raphael_core.computer.vm_tools import EXEC, VmTools, vm_scope
 from raphael_core.connectors.secret_cards import SecretCards
-from raphael_core.integrations.vault import CredentialVault, SecretTooLong
+from raphael_core.integrations.vault import CredentialVault
 from raphael_core.protocol import RpcError
 from raphael_core.router import Router
 from raphael_core.services.attachment_store import AttachmentStore
@@ -307,11 +307,10 @@ def test_a_value_marked_as_no_secret_may_be_short_and_is_not_withheld_from_outpu
         entries.put_key(0, "OTHER", "p", "a\nb", secret=False)
 
 
-def test_a_key_longer_than_the_vault_can_hold_is_refused(conn):
-    vault = Vault()
-    with pytest.raises(SecretTooLong):
-        VaultEntries(vault, conn=conn).put_key(0, "SOME_KEY", "p", "k" * 1100)
-    assert vault.values == {}
+def test_a_key_of_any_length_is_kept_whole(conn):
+    entries = VaultEntries(Vault(), conn=conn)
+    entries.put_key(0, "SOME_KEY", "p", "k" * 5000)
+    assert entries.key_values(0, ["SOME_KEY"]) == ({"SOME_KEY": "k" * 5000}, [])
 
 
 def test_the_owner_may_rename_a_key_only_to_a_valid_name(conn):
@@ -370,6 +369,13 @@ def test_redaction_covers_a_value_whole_escaped_and_cut_by_a_limit():
     assert redact_values([value], "out: " + value[:20]) == "out: [private]"
     assert redact_values([value], value[-20:] + " more") == "[private] more"
     assert redact_values([value], "nothing here") == "nothing here"
+
+
+def test_redaction_covers_a_long_key_cut_at_either_edge():
+    value = "".join(f"{index:05x}" for index in range(4000))
+    assert redact_values([value], "out: " + value[:15000]) == "out: [private]"
+    assert redact_values([value], value[-15000:] + " more") == "[private] more"
+    assert redact_values([value], "out: " + value[:5]) == "out: " + value[:5]
 
 
 def test_exec_args_name_the_variables_and_never_carry_a_value():
@@ -674,7 +680,7 @@ async def test_saving_a_replacement_card_keeps_one_new_value_and_deletes_the_old
     assert original not in output and replacement not in output
 
 
-@pytest.mark.parametrize("value,error", [("with space inside-but-ok-" + "k" * 4, None), ("k" * 1100, "too_long"), ("ctrl\x07-key-value", "invalid")])
+@pytest.mark.parametrize("value,error", [("with space inside-but-ok-" + "k" * 4, None), ("k" * 5000, None), ("ctrl\x07-key-value", "invalid")])
 async def test_a_bad_value_leaves_the_card_waiting_and_the_vault_alone(conn, value, error):
     rig = CardRig(conn)
     card = rig.show()
