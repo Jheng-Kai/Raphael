@@ -493,7 +493,12 @@ function textHTML(text: string, query: string, urls: Set<string>, depth = 0, fil
 }
 
 const SHORT_CELL = 12;
-const shownWords = (cell: string): string => cell.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[`*_~]/g, "").trim();
+let cellHost: HTMLTemplateElement | undefined;
+const shownWords = (html: string): string => {
+  const host = cellHost ??= document.createElement("template");
+  host.innerHTML = html;
+  return (host.content.textContent ?? "").trim();
+};
 
 export const toggleStates = new Map<string, boolean>();
 
@@ -519,21 +524,23 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
     return `<${name}>${children.map(draw).join("")}</${name}>`;
   }
   if (block.type === "table") {
-    const short = block.align.map((_, i) => [block.headers, ...block.rows].every(row => [...shownWords(row[i] ?? "")].length <= SHORT_CELL));
+    const words = (text: string): string => inline(text, query, true, urls, 0, mentions, files, owner);
+    const drawn = new Map<string, string>(), drawnWords = (source: string): string => drawn.get(source) ?? drawn.set(source, words(source)).get(source)!;
+    const text = (source: string): string => shownWords(drawnWords(source));
+    const short = block.align.map((_, i) => [block.headers, ...block.rows].every(row => [...text(row[i] ?? "")].length <= SHORT_CELL));
     const sortable = !block.htmlRows && block.rows.length > 1;
-    const shown = block.rows.map(row => block.align.map((_, i) => shownWords(row[i] ?? "")));
+    const shown = block.rows.map(row => block.align.map((_, i) => text(row[i] ?? "")));
     const cell = (source: string, tag: "th" | "td", i: number): string => {
-      const words = (text: string): string => inline(text, query, true, urls, 0, mentions, files, owner);
       const content = block.htmlRows && depth < 24
         ? parseMessageBlocks(source, streaming).map(inner => inner.type === "text" ? words(inner.source) : draw(inner)).join("")
-        : words(source);
+        : drawnWords(source);
       const sorting = sortable && tag === "th" ? ` data-col="${i}" tabindex="0"` : "";
       return `<${tag} class="align-${block.align[i]}${short[i] ? " short" : ""}"${sorting}>${content}</${tag}>`;
     };
     const htmlRows = (rows: TableCell[][]): string => rows.map(row => `<tr>${row.map(({ source, tag }, i) => cell(source, tag, i)).join("")}</tr>`).join("");
     const head = block.htmlRows ? htmlRows(block.htmlRows.head) : `<tr>${block.headers.map((source, i) => cell(source, "th", i)).join("")}</tr>`;
     const body = block.htmlRows ? htmlRows(block.htmlRows.body) : block.rows.map((row, r) => `<tr data-row="${r}">${row.map((source, i) => cell(source, "td", i)).join("")}</tr>`).join("");
-    const chart = sortable ? tableChart(block.headers.map(shownWords), shown) : null;
+    const chart = sortable ? tableChart(block.headers.map(text), shown) : null;
     const toggle = chart ? iconBtn("barChart", t("chat.tableChart"), ' data-rich-act="table-chart" aria-pressed="false"') : "";
     return `<section class="rich-block message-table" data-source="${esc(block.source)}"><header class="rich-head"><div>${toggle}${iconBtn("copy", t("chat.copyTable"), ' data-rich-act="copy-table"')}</div></header>` +
       `<div class="rich-scroll" tabindex="0" role="region" aria-label="${esc(t("chat.table"))}"><table${block.align.length > 6 ? ` style="min-width:${block.align.length * 96}px"` : ""}>${head ? `<thead>${head}</thead>` : ""}<tbody>${body}</tbody></table></div>` +

@@ -118,6 +118,19 @@ test("two identical tables, in one reply or in two, keep their own order and cha
   expect(charted()).toEqual([false, true, false]);
 });
 
+test("a cell is read as it is drawn, so marks that stay on screen keep labels apart and numbers inexact, before and after a sort", async () => {
+  const text = "| Plan | Fee | About |\n| --- | --- | --- |\n| Plan_A | 2 | ~100 |\n| PlanA | 1 | 200 |\n| **Plan B** | 3 | 300 |";
+  const root = mounted(text);
+  const bars = (): (string | null)[] => [...root.querySelectorAll(".table-chart rect title")].map(title => title.textContent);
+  expect(bars()).toEqual(["Fee · Plan_A: 2", "Fee · PlanA: 1", "Fee · Plan B: 3"]);
+  root.querySelector<HTMLElement>('th[data-col="2"]')!.click();
+  expect([...root.querySelectorAll(".table-chart .chart-key")].map(key => key.textContent)).toEqual(["Fee"]);
+  root.querySelector<HTMLElement>('th[data-col="1"]')!.click();
+  expect(bars()).toEqual(["Fee · PlanA: 1", "Fee · Plan_A: 2", "Fee · Plan B: 3"]);
+  root.innerHTML = turn(text); await frame();
+  expect(bars()).toEqual(["Fee · PlanA: 1", "Fee · Plan_A: 2", "Fee · Plan B: 3"]);
+});
+
 test("only a table that has a whole column of numbers and two to twenty-four rows offers the chart, and one row or HTML rows do not sort", () => {
   expect(tableChart(["a", "b"], [["x", "y"], ["z", "w"]])).toBeNull();
   expect(tableChart(["a", "b"], [["x", "1"]])).toBeNull();
