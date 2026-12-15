@@ -2,6 +2,11 @@ import asyncio
 import json
 from threading import Event
 
+import httpx
+
+from raphael_core.members import skill_plugins
+from .github_fake import FakeGitHub
+from .test_skill_git import FakeGit
 from .test_skill_import_limits import skill_folder
 from .test_skill_packages import document
 from .test_skill_plugin_sources import make_folder, plugin
@@ -102,3 +107,109 @@ async def test_a_switch_or_a_delete_on_another_package_while_an_update_writes_le
         release.set()
     assert descriptions((await update)["package"]) == ["New guide to alpha"]
     assert (await switched)["package"]["enabled"] is False and (await deleted)["deleted"] is True
+
+
+async def checked(rig):
+    return {package["key"]: package.get("latest") for package in (await rig.call("skills.library.list", {"check": True}))["packages"]}
+
+
+async def test_a_local_package_is_the_latest_until_its_folder_changes(rig, tmp_path):
+    folder = skill_folder(tmp_path, "tidy", {"notes.md": "v1"})
+    key = (await rig.call("skills.library.import", {"source": f"local:{folder}"}))["package"]["key"]
+    assert await checked(rig) == {key: True}
+    assert "latest" not in (await rig.call("skills.library.list", {}))["packages"][0]
+    (folder / "notes.md").write_text("v2", encoding="utf-8")
+    assert await checked(rig) == {key: False}
+    await rig.call("skills.library.update", {"key": key, "refresh": True})
+    assert await checked(rig) == {key: True}
+
+
+async def test_a_package_with_nothing_recorded_or_an_unreadable_source_is_never_called_the_latest(rig, tmp_path):
+    folder = skill_folder(tmp_path, "tidy")
+    package = (await rig.call("skills.library.import", {"source": f"local:{folder}"}))["package"]
+    info = rig.service.capabilities.homes.home(-1) / "skills" / str(package["skills"][0]["id"]) / ".raphael-source.json"
+    kept = json.loads(info.read_text(encoding="utf-8"))
+    info.write_text(json.dumps({k: v for k, v in kept.items() if k != "revision"}), encoding="utf-8")
+    assert await checked(rig) == {package["key"]: None}
+    info.write_text(json.dumps(kept), encoding="utf-8")
+    (folder / "SKILL.md").unlink()
+    assert await checked(rig) == {package["key"]: None}
+    pasted = (await rig.call("skills.library.import", {"text": document("pasted")}))["package"]
+    assert (await checked(rig))[pasted["key"]] is None
+
+
+async def test_a_github_package_is_compared_by_its_own_folder_and_needs_no_download(rig, monkeypatch):
+    github = FakeGitHub(monkeypatch)
+    files = {"skills/alpha/SKILL.md": document("alpha").encode(), "skills/beta/SKILL.md": document("beta").encode()}
+    github.add("owner/skills", files)
+    key = (await rig.call("skills.library.import", {"source": "https://github.com/owner/skills/tree/main/skills/alpha"}))["package"]["key"]
+    github.requests.clear()
+    assert await checked(rig) == {key: True}
+    assert not github.raw_requests() and len(github.requests) == 1
+    github.add("owner/skills", {**files, "skills/beta/SKILL.md": document("beta").encode() + b"\nMore."})
+    assert await checked(rig) == {key: True}
+    github.add("owner/skills", {**files, "skills/alpha/SKILL.md": document("alpha").encode() + b"\nMore."})
+    assert await checked(rig) == {key: False}
+    github.fail["api.github.com"] = httpx.ConnectError("down")
+    assert await checked(rig) == {key: None}
+    del github.fail["api.github.com"]
+    await rig.call("skills.library.update", {"key": key, "refresh": True})
+    assert await checked(rig) == {key: True}
+
+
+async def test_a_git_package_is_compared_by_the_remote_head(rig, monkeypatch, tmp_path):
+    rig.service.member_folders = lambda member: (tmp_path / "work", tmp_path / "team")
+    fake = FakeGit(monkeypatch, files={"skills/tidy/SKILL.md": document("tidy").encode()})
+    key = (await rig.call("skills.library.import", {"text": "git@gitlab.example.com:group/repo.git"}))["package"]["key"]
+    assert await checked(rig) == {key: True}
+    assert any("ls-remote" in call[0] and call[0][-2:] == ["git@gitlab.example.com:group/repo.git", "HEAD"] for call in fake.calls)
+    fake.remote = "b" * 40
+    assert await checked(rig) == {key: False}
+    fake.code, fake.stderr = 128, "ssh: Could not resolve hostname gitlab.example.com"
+    assert await checked(rig) == {key: None}
+    fake.code, fake.commit = 0, "b" * 40
+    await rig.call("skills.library.update", {"key": key, "refresh": True})
+    assert await checked(rig) == {key: True}
+
+
+async def test_a_plugin_is_compared_by_its_marketplace_version_its_folder_or_its_github_source(rig, tmp_path, monkeypatch):
+    folder = make_folder(tmp_path / "desk", plugin())
+    local = await rig.call("members.skills.import", {"member_id": 0, "shared": True, "plugin": True, "source": f"local:{folder}"})
+    local_key = f"set:{local['set']['id']}"
+    github = FakeGitHub(monkeypatch)
+    lab = plugin()
+    lab[".claude-plugin/plugin.json"] = json.dumps({"name": "lab", "version": "1.0.0"}).encode()
+    github.add("owner/lab", lab)
+    remote = await rig.call("members.skills.import", {"member_id": 0, "shared": True, "plugin": True, "source": "owner/lab"})
+    remote_key = f"set:{remote['set']['id']}"
+    assert await checked(rig) == {local_key: True, remote_key: True}
+    (folder / "skills/write/references/check.md").write_bytes(b"CHECK EDITED")
+    github.add("owner/lab", {**lab, "skills/write/references/check.md": b"CHECK 2"})
+    assert await checked(rig) == {local_key: False, remote_key: False}
+
+    with rig.conn:
+        rig.conn.execute("UPDATE skill_sets SET metadata=? WHERE id=?", (json.dumps({"marketplace": "owner/market"}), local["set"]["id"]))
+    listed = {"version": "1.0.0"}
+
+    async def version(repo, name):
+        assert (repo, name) == ("owner/market", "desk")
+        return listed["version"]
+
+    monkeypatch.setattr(skill_plugins, "listed_version", version)
+    assert (await checked(rig))[local_key] is True
+    listed["version"] = "1.1.0"
+    assert (await checked(rig))[local_key] is False
+    listed["version"] = None
+    assert (await checked(rig))[local_key] is None
+
+
+async def test_a_marketplace_names_its_plugins_version_with_one_listing_call(monkeypatch):
+    github = FakeGitHub(monkeypatch)
+    manifest = {"name": "market", "plugins": [{"name": "desk", "version": "2.0.0", "source": "./plugins/desk"},
+                                              {"name": "lab", "source": "./plugins/lab"}]}
+    github.add("owner/market", {".claude-plugin/marketplace.json": json.dumps(manifest).encode(),
+                                "plugins/lab/.claude-plugin/plugin.json": json.dumps({"name": "lab", "version": "3.1.0"}).encode()})
+    assert await skill_plugins.listed_version("owner/market", "desk") == "2.0.0"
+    assert len([url for url in github.requests if "api.github.com" in url]) == 1
+    assert await skill_plugins.listed_version("owner/market", "lab") == "3.1.0"
+    assert await skill_plugins.listed_version("owner/market", "gone") is None

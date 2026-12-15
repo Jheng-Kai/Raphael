@@ -10,14 +10,14 @@ import { raphaelName } from "./raphael";
 import { replyContentHTML } from "./message-content";
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer, keepEditedField } from "./nav-layers";
-import { actionRow, backButton, btn, closeMenu, esc, fieldHTML, ico, iconBtn, openPopover, tg, toaster } from "./ui";
+import { actionRow, backButton, btn, closeMenu, esc, fieldHTML, ico, iconBtn, openPopover, row, tg, toaster } from "./ui";
 import "./skill-library.css";
 
 export type Access = "all" | number[];
 export interface LibrarySkill { id: number; name: string; description: string; enabled: boolean }
 export interface LibraryPackage {
   key: string; name: string; kind: "plugin" | "pack" | "single"; source: string; description: string; version: string;
-  enabled: boolean; access: Access; updatable: boolean; skills: LibrarySkill[];
+  enabled: boolean; access: Access; updatable: boolean; latest?: boolean | null; skills: LibrarySkill[];
 }
 export interface LibraryMember { id: number; name: string }
 export interface SkippedSkill { name: string; held_by: string }
@@ -61,17 +61,30 @@ export function accessText(access: Access, members: LibraryMember[]): string {
   return names.length <= 2 ? names.join("、") : t("skillLib.people", { count: names.length });
 }
 
-function controlsHTML(p: LibraryPackage, v: SkillLibraryView, page = false): string {
-  const busy = v.refreshing.has(p.key) ? " disabled" : "";
-  return `<div class="ctl">` +
-    (busy ? `<span class="d skl-refresh-status" role="status">${esc(t("desktop.updating"))}</span>` : "") +
-    `<button type="button" class="sel skl-access" data-skl="access" data-key="${esc(p.key)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t("vault.access"))}"${busy}>` +
-    `<span>${esc(accessText(p.access, v.members))}</span>${ico("down")}</button>` +
-    (page && p.updatable ? iconBtn("refresh", t("skillLib.update"), ` data-skl="refresh" data-key="${esc(p.key)}"${busy}`) : "") +
-    (page ? iconBtn("trash", t("skillLib.remove"), ` data-skl="remove" data-key="${esc(p.key)}"${busy}`, "", { danger: true }) : "") +
-    tg(p.enabled, `${t("members.profile.enable")} ${p.name}`, ` data-skl="toggle" data-key="${esc(p.key)}"${busy}`) +
-    `</div>`;
+const busyAttr = (p: LibraryPackage, v: SkillLibraryView): string => v.refreshing.has(p.key) ? " disabled" : "";
+
+const accessHTML = (p: LibraryPackage, v: SkillLibraryView): string =>
+  `<button type="button" class="sel skl-access" data-skl="access" data-key="${esc(p.key)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t("vault.access"))}"${busyAttr(p, v)}>` +
+  `<span>${esc(accessText(p.access, v.members))}</span>${ico("down")}</button>`;
+
+const switchHTML = (p: LibraryPackage, v: SkillLibraryView): string =>
+  tg(p.enabled, `${t("members.profile.enable")} ${p.name}`, ` data-skl="toggle" data-key="${esc(p.key)}"${busyAttr(p, v)}`);
+
+const controlsHTML = (p: LibraryPackage, v: SkillLibraryView): string => `<div class="ctl">${accessHTML(p, v)}${switchHTML(p, v)}</div>`;
+
+function updateHTML(p: LibraryPackage, v: SkillLibraryView): string {
+  if (!p.updatable) return "";
+  const busy = v.refreshing.has(p.key);
+  if (p.latest === true && !busy) return `<span class="skl-latest">${ico("check")}${esc(t("skillLib.latest"))}</span>`;
+  return btn((busy ? `<span class="spin" aria-hidden="true"></span>` : "") + esc(t("skillLib.update")), "sm skl-update",
+    ` data-skl="refresh" data-key="${esc(p.key)}"${busy ? ' disabled aria-busy="true"' : ""}`);
 }
+
+const packageSettingsHTML = (p: LibraryPackage, v: SkillLibraryView): string =>
+  `<div class="skl-settings">${row(esc(t("vault.access")), "", accessHTML(p, v))}${row(esc(t("members.profile.enable")), "", switchHTML(p, v))}</div>`;
+
+const removeHTML = (p: LibraryPackage, v: SkillLibraryView): string =>
+  `<div class="skl-foot">${btn(esc(t(isPlugin(p) ? "skillLib.removePlugin" : "skillLib.removeSkill")), "sm skl-remove", ` data-skl="remove" data-key="${esc(p.key)}"${busyAttr(p, v)}`)}</div>`;
 
 const isPlugin = (p: LibraryPackage): boolean => p.kind === "plugin" || p.skills.length > 1;
 const hasPage = (p: LibraryPackage | undefined): p is LibraryPackage => !!p && isPlugin(p);
@@ -125,10 +138,12 @@ const pageHeadHTML = (title: string, controls: string, headerClose: string, rena
   (renaming
     ? `<span class="skl-rename" id="set-title">${fieldHTML(t("skillLib.rename"), title, { id: "skl-rename", max: 100 })}</span>`
     : `<h1 class="skl-page-name" id="set-title" tabindex="-1" data-title-back>${esc(title)}</h1>`) + `</span>` +
-  `<div class="skl-page-actions">${controls}</div></div>${headerClose}</header>`;
+  (controls ? `<div class="skl-page-actions">${controls}</div>` : "") + `</div>${headerClose}</header>`;
 
-function aboutHTML(description: string, p?: LibraryPackage): string {
-  const source = p?.source ? `<p class="skl-source">${esc(p.source)}${p.version ? ` · ${esc(p.version)}` : ""}</p>` : "";
+function aboutHTML(description: string, p?: LibraryPackage, v?: SkillLibraryView): string {
+  const update = p && v ? updateHTML(p, v) : "";
+  const source = p?.source || update ? `<p class="skl-source">${p?.source ? `<span>${esc(p.source)}</span>` : ""}` +
+    `${p?.version ? `<span>${esc(p.version)}</span>` : ""}${update}</p>` : "";
   return description || source ? `<div class="skl-about">${description ? `<p>${esc(description)}</p>` : ""}${source}</div>` : "";
 }
 
@@ -142,22 +157,23 @@ function skippedHTML(v: SkillLibraryView, key?: string): string {
 function packagePageHTML(p: LibraryPackage, v: SkillLibraryView, headerClose: string, notice: string): string {
   const skills = p.skills.map(skill => pluginSkillHTML(p, skill, v)).join("");
   return `<section class="skl skl-page" data-skl-page="${esc(p.key)}" aria-labelledby="set-title">` +
-    `<div class="skl-pack" data-skl-pack="${esc(p.key)}">${pageHeadHTML(p.name, controlsHTML(p, v, true), headerClose)}</div>` + notice + skippedHTML(v, p.key) +
-    aboutHTML(p.description, p) + `<div class="slist skl-skills">${skills}</div></section>`;
+    `<div class="skl-pack" data-skl-pack="${esc(p.key)}">${pageHeadHTML(p.name, "", headerClose)}</div>` + notice + skippedHTML(v, p.key) +
+    aboutHTML(p.description, p, v) + packageSettingsHTML(p, v) + `<div class="slist skl-skills">${skills}</div>` + removeHTML(p, v) + `</section>`;
 }
 
 export const documentBody = (text: string): string => text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").trim();
 
 function skillPageHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryView, headerClose: string, notice: string): string {
   const alone = !isPlugin(p);
-  const head = pageHeadHTML(skill.name, alone ? controlsHTML(p, v, true)
+  const head = pageHeadHTML(skill.name, alone ? ""
     : `<div class="ctl">${skillRenameHTML(p, skill, v)}${skillRemoveHTML(p, skill, v)}${skillToggleHTML(p, skill, v)}</div>`, headerClose, !alone && v.renaming === skill.id);
   const doc = v.doc?.id === skill.id ? documentBody(v.doc.text) : null;
   const body = doc !== null ? (doc ? replyContentHTML(doc) : "")
     : v.docFailed ? `<p class="d skl-empty" role="alert">${esc(t("skillLib.failed"))}</p>` : `<p class="d skl-empty">${esc(t("vault.busy"))}</p>`;
   return `<section class="skl skl-page skl-doc-page" data-skl-page="${esc(p.key)}" data-skl-doc="${skill.id}" aria-labelledby="set-title">` +
     (alone ? `<div class="skl-pack" data-skl-pack="${esc(p.key)}">${head}</div>` : head) + notice +
-    aboutHTML(skill.description, alone ? p : undefined) + `<div class="skl-doc">${body}</div></section>`;
+    (alone ? aboutHTML(skill.description, p, v) + packageSettingsHTML(p, v) : aboutHTML(skill.description)) +
+    `<div class="skl-doc">${body}</div>` + (alone ? removeHTML(p, v) : "") + `</section>`;
 }
 
 export const importButtonHTML = (): string => btn(esc(t("skillLib.import")), "sm skl-head-import", ' data-skl="import-open"');
@@ -447,14 +463,30 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
   let epoch = 0;
   let listScroll = 0, pageScroll = 0;
   let faces = new Map<number, Face>();
-  const load = async (skillId: number | null = null): Promise<void> => {
+  let checking = 0;
+  const fresh = new Set<string>();
+  const check = async (): Promise<void> => {
+    const request = ++checking;
+    fresh.clear();
+    try {
+      const { packages: found } = await core<{ packages: LibraryPackage[] }>("skills.library.list", { check: true });
+      if (request !== checking) return;
+      for (const latest of found) {
+        const p = byKey(latest.key);
+        if (p && !fresh.has(p.key) && !state.refreshing.has(p.key)) p.latest = latest.latest;
+      }
+      redraw();
+    } catch { return; }
+  };
+  const reload = async (skillId: number | null = null): Promise<void> => {
     const request = ++epoch;
     const roster = Promise.resolve().then(() => membersList()).then(list => list.members, () => null);
     try {
       const result = await core<{ packages: LibraryPackage[]; members: LibraryMember[] }>("skills.library.list", {});
       const team = await roster;
       if (request !== epoch) return;
-      state.packages = result.packages; state.members = result.members.map(m => m.id === RAPHAEL_ID ? { ...m, name: raphaelName() } : m); state.loaded = true; state.failed = false;
+      const known = new Map(state.packages.map(p => [p.key, p.latest]));
+      state.packages = result.packages.map(p => ({ latest: known.get(p.key), ...p })); state.members = result.members.map(m => m.id === RAPHAEL_ID ? { ...m, name: raphaelName() } : m); state.loaded = true; state.failed = false;
       if (team) faces = new Map(team.map(member => [member.id, member]));
     } catch { if (request === epoch) state.failed = true; }
     if (request !== epoch) return;
@@ -466,10 +498,14 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     row?.scrollIntoView({ block: "nearest" });
     row?.focus({ preventScroll: true });
   };
+  const load = async (skillId: number | null = null): Promise<void> => {
+    await reload(skillId);
+    void check();
+  };
   const byKey = (key: string): LibraryPackage | undefined => state.packages.find(p => p.key === key);
   const replace = (p: LibraryPackage): void => {
     const at = state.packages.findIndex(other => other.key === p.key);
-    if (at >= 0) state.packages[at] = p; else state.packages.push(p);
+    if (at >= 0) state.packages[at] = { latest: state.packages[at]!.latest, ...p }; else state.packages.push(p);
   };
   const saving = new Map<unknown, number>();
   const change = async (params: Record<string, unknown>): Promise<void> => {
@@ -479,13 +515,16 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
       const { package: saved } = await core<{ package: LibraryPackage }>("skills.library.update", params);
       if (saving.get(params.key) === turn) replace(saved);
     }
-    catch (error) { toaster.info(failureText(error)); await load(); return; }
+    catch (error) { toaster.info(failureText(error)); await reload(); return; }
     redraw();
   };
   const refresh = async (key: string): Promise<void> => {
     state.refreshing.add(key);
     redraw();
-    try { replace((await core<{ package: LibraryPackage }>("skills.library.update", { key, refresh: true })).package); }
+    try {
+      replace({ ...(await core<{ package: LibraryPackage }>("skills.library.update", { key, refresh: true })).package, latest: true });
+      fresh.add(key);
+    }
     catch (error) { toaster.info(failureText(error)); }
     finally { state.refreshing.delete(key); redraw(); }
   };
@@ -493,7 +532,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     state.draft = "";
     dlg?.close();
     state.skipped = skipped?.length ? { key: made.key, items: skipped } : null;
-    await load();
+    await reload();
     state.busy = false; state.importId = "";
     if (hasPage(byKey(made.key))) open(made.key); else redraw();
   };
@@ -673,7 +712,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
         else state.packages = state.packages.filter(other => other.key !== key);
         settle();
       })
-      .catch(error => { toaster.info(failureText(error)); void load(); });
+      .catch(error => { toaster.info(failureText(error)); void reload(); });
   };
   root.addEventListener("click", event => {
     const target = (event.target as Element).closest<HTMLElement>("[data-skl]");
@@ -826,7 +865,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     },
     reset: (): void => {
       dlg?.close();
-      epoch++; state.skipped = null; state.error = ""; state.draft = ""; state.notSkill = null; state.alone = null;
+      epoch++; checking++; state.skipped = null; state.error = ""; state.draft = ""; state.notSkill = null; state.alone = null;
       state.page = null; state.skill = null; state.doc = null; state.renaming = null;
     },
   };

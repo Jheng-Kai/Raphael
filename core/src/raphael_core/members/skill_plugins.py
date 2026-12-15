@@ -310,6 +310,24 @@ async def catalog(repo):
         raise MemberError("download", "could not read the GitHub marketplace") from None
 
 
+async def listed_version(repo, name):
+    from .capabilities import DOWNLOAD_STALL_SECONDS
+
+    async with httpx.AsyncClient(timeout=DOWNLOAD_STALL_SECONDS, follow_redirects=False, trust_env=False) as client:
+        sha = await commit(client, github_repo(repo))
+        data = json_object(await get_bytes(client, f"https://raw.githubusercontent.com/{repo}/{sha}/.claude-plugin/marketplace.json", MAX_MANIFEST_BYTES))
+        entry = next((e for e in data.get("plugins") or [] if isinstance(e, dict) and e.get("name") == name), None)
+        if entry is None:
+            return None
+        if isinstance(entry.get("version"), str) and entry["version"]:
+            return entry["version"]
+        target = source_target(entry.get("source"), repo, sha)
+        found = await commit(client, target["repo"], target["ref"])
+        prefix = target["path"] + "/" if target["path"] else ""
+        raw = await get_bytes(client, f"https://raw.githubusercontent.com/{target['repo']}/{found}/{prefix}.claude-plugin/plugin.json", MAX_MANIFEST_BYTES)
+        return manifest_from({".claude-plugin/plugin.json": raw})["version"]
+
+
 async def download_plugin(target):
     from .capabilities import DOWNLOAD_SECONDS, DOWNLOAD_STALL_SECONDS
 
@@ -374,6 +392,7 @@ class PluginInstall:
     revision: object
     skipped: list = field(default_factory=list)
     links: list = field(default_factory=list)
+    source_revision: object = None
 
 
 class PluginSets:
@@ -591,7 +610,8 @@ class PluginSets:
                 raise MemberError("source", "reserved plugin metadata path")
             checked[path] = data
         return PluginInstall(identity, manifest, previous, old, retained, components, checked,
-                             source, marketplace, target, access, mcp_servers(files, manifest), self._set_state(previous), skipped, links)
+                             source, marketplace, target, access, mcp_servers(files, manifest), self._set_state(previous), skipped, links,
+                             getattr(files, "revision", None))
 
     def _write_set(self, plan):
         root = self.homes.safe(self.homes.home(SHARED) / "skills")
@@ -607,6 +627,7 @@ class PluginSets:
             servers = json.loads(json.dumps(plan.servers).replace("${CLAUDE_PLUGIN_ROOT}", str(folder).replace("\\", "/")))
             info = {"marketplace": plan.marketplace, "target": plan.target, "mcp_servers": servers,
                     **({"skipped_links": plan.links} if plan.links else {}),
+                    **({"revision": plan.source_revision} if plan.source_revision else {}),
                     "fingerprint": local_stamp(Path(plan.source[6:])) if plan.source.startswith("local:") else None}
             return folder, info
         except BaseException:
@@ -721,6 +742,17 @@ class PluginSets:
         if not versions:
             raise MemberError("not_found", "no installed version of that plugin", reason="source", file=str(folder))
         return max(versions, key=lambda p: (version_key(p.name), p.stat().st_mtime_ns))
+
+    async def plugin_latest(self, row):
+        info = json.loads(row["metadata"])
+        if info.get("marketplace"):
+            version = await listed_version(info["marketplace"], row["name"])
+            return version == row["version"] or version_key(version) < version_key(row["version"]) if version else None
+        if row["source"].startswith("local:"):
+            return await asyncio.to_thread(lambda: local_stamp(self._newest_version(row["source"])) == info.get("fingerprint"))
+        from .skill_updates import unchanged
+
+        return await unchanged(row["source"], info.get("revision"))
 
     async def import_tree(self, tree, *, access=None):
         return await self._install_set_async(tree.source, tree.files, access=access, require_new=True, identity=tree.identity)

@@ -15,6 +15,7 @@ from .skill_names import family, with_name
 from .skill_library import SHARED, stage_files
 from .skill_plugins import folded_path, inside_folder
 from .skill_sources import validate_files
+from .skill_updates import checked, unchanged
 from .skills import skill_plugin, stored_skill_name
 from .store import MemberError
 
@@ -157,6 +158,21 @@ class SkillPackages:
         packages = [self._view(*row) for row in inputs]
         return sorted(packages, key=lambda p: p["name"].casefold())
 
+    async def latest(self, key):
+        row, skills, plugin = self._view_inputs(key)
+        if plugin is not None:
+            return await checked(self.cap.plugin_latest(plugin))
+        if not refreshable(row["origin"], row["source"], skills):
+            return None
+        home = self.cap.homes.home(SHARED) / "skills"
+        recorded = {}
+        for skill in skills:
+            info = await asyncio.to_thread(self.cap._package_info_at, home / str(skill["id"]) / "SKILL.md")
+            recorded.setdefault(skill["_source"] if row["origin"] == "group" else row["source"], []).append(info.get("revision"))
+        found = await asyncio.gather(*(unchanged(source, values[0] if values.count(values[0]) == len(values) else None)
+                                       for source, values in recorded.items()))
+        return False if False in found else True if found and all(found) else None
+
     def for_member(self, member_id):
         rows = self.conn.execute(
             "SELECT p.key,COALESCE(t.name,p.name) AS name,COUNT(s.id) AS skills FROM skill_packages p "
@@ -223,6 +239,7 @@ class SkillPackages:
             plugin_manifest |= getattr(files, "plugin_manifest", False)
             skipped_links = getattr(files, "skipped_links", [])
             skipped_references = getattr(files, "skipped_references", [])
+            revision = getattr(files, "revision", None)
             shown = getattr(files, "folder", "") + "SKILL.md"
             files = validate_files(files)
             raw = files["SKILL.md"]
@@ -275,6 +292,8 @@ class SkillPackages:
                 metadata["skipped_links"] = skipped_links
             if skipped_references:
                 metadata["skipped_references"] = skipped_references
+            if revision:
+                metadata["revision"] = revision
             if origin in ("template", "copy"):
                 metadata = None
             prepared.append((stored, fields, skill_source, validate_files({**files, "SKILL.md": text.encode()}), metadata))

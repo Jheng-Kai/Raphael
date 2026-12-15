@@ -33,6 +33,7 @@ from ..services.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, AttachmentError
 from .capabilities import MemberCapabilities, download_skills, skill_metadata
 from .skill_layouts import PluginTree
 from .skill_packages import SkillPackages
+from .skill_updates import checked as checked_update, content_revision, marked
 from .skill_intake import hand_over, needs_agent, routed
 from . import skill_progress
 from .skill_references import named_files
@@ -880,8 +881,15 @@ class MembersService:
             raise invalid_params("unknown skill library fields")
 
     async def _packages_list(self, params):
-        self._package_fields(params, ())
-        return {"packages": await self.packages.list_async(),
+        self._package_fields(params, ("check",))
+        if params.get("check", True) is not True:
+            raise invalid_params("check must be true")
+        packages = await self.packages.list_async()
+        if params.get("check"):
+            found = await asyncio.gather(*(checked_update(self.packages.latest(p["key"])) for p in packages if p["updatable"]))
+            for package, latest in zip((p for p in packages if p["updatable"]), found):
+                package["latest"] = latest
+        return {"packages": packages,
                 "members": [{"id": 0, "name": "Raphael"}, *({"id": m.id, "name": m.name} for m in self.store.members())]}
 
     async def _packages_import(self, params):
@@ -984,7 +992,9 @@ class MembersService:
             raise invalid_params("source must be a nonempty string")
         if source.startswith("local:"):
             files, name = await skill_progress.threaded(skill_sources.local, source, plugins)
-            return files if plugins and isinstance(files, PluginTree) else ([(source, f) for f in files], source, "source", name)
+            if plugins and isinstance(files, PluginTree):
+                return files
+            return [(source, f) for f in marked(files, content_revision(files))], source, "source", name
         where = skill_git.address(source)
         if where is not None:
             return await self._git_documents(where, plugins, keep)
@@ -1005,6 +1015,7 @@ class MembersService:
         parent = await asyncio.to_thread(folder_for, getattr(self, "member_folders", default_folders)(0)[0])
         folder = await skill_git.fetch(where, parent)
         try:
+            commit = await asyncio.to_thread(skill_git.head, folder)
             files, _ = await skill_progress.threaded(skill_sources.local, "local:" + str(folder), plugins)
         except MemberError as error:
             if keep and needs_agent(error):
@@ -1017,8 +1028,9 @@ class MembersService:
             raise
         await asyncio.to_thread(shutil.rmtree, folder, True)
         if isinstance(files, PluginTree):
+            files.files.revision = commit
             return replace(files, source=where.url, identity=where.key, label=files.label if files.label != folder.name else where.name)
-        return [(where.url, f) for f in files], where.url, "source", where.name
+        return [(where.url, f) for f in marked(files, commit)], where.url, "source", where.name
 
     async def _import_package(self, member, params, *, new_package=False):
         self._package_fields(params, ("source", "text", "file", "files", "access", "name", "plugin", "set_id", "marketplace"))

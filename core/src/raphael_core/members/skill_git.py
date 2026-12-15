@@ -169,7 +169,7 @@ def _ssh_command(git, env):
     return None if configured else f"ssh -o BatchMode=yes -o ConnectTimeout={SSH_CONNECT_SECONDS}"
 
 
-def clone(where, folder, *, seconds=CLONE_SECONDS):
+def _git():
     git = shutil.which("git")
     if not git:
         raise MemberError("source", "git is not installed on this computer", reason="git_missing")
@@ -178,6 +178,34 @@ def clone(where, folder, *, seconds=CLONE_SECONDS):
     ssh = _ssh_command(git, env)
     if ssh:
         env["GIT_SSH_COMMAND"] = ssh
+    return git, env
+
+
+def head(folder):
+    try:
+        git, env = _git()
+        done = _run([git, "-c", "core.fsmonitor=false", "-C", str(folder), "rev-parse", "HEAD"], env, 30)
+    except (MemberError, OSError, subprocess.SubprocessError):
+        return None
+    found = done.stdout.strip()
+    return found if not done.returncode and re.fullmatch(r"[0-9a-f]{40,64}", found) else None
+
+
+def remote_head(where, *, seconds=SSH_CONNECT_SECONDS * 2):
+    git, env = _git()
+    try:
+        done = _run([git, "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always",
+                     "ls-remote", "--", where.url, "HEAD"], env, seconds)
+    except subprocess.TimeoutExpired:
+        raise MemberError("download", f"{where.host} did not answer in time", reason="git_network", host=where.host) from None
+    if done.returncode:
+        raise failure(done.stderr, where)
+    words = done.stdout.split()
+    return words[0] if words else None
+
+
+def clone(where, folder, *, seconds=CLONE_SECONDS):
+    git, env = _git()
     with tempfile.TemporaryDirectory(prefix="raphael-git-hooks-") as hooks:
         args = [git, "-c", f"core.hooksPath={hooks}", "-c", "core.fsmonitor=false", "-c", "protocol.allow=never",
                 "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always", "clone", "--depth", "1",
@@ -216,12 +244,14 @@ async def fetch_plugin(source, parent):
     where = address(source)
     folder = await fetch(where, parent)
     try:
+        commit = await asyncio.to_thread(head, folder)
         if not folder_is_plugin(folder):
             raise MemberError("source", f"{where.name} is not a plugin: it has no .claude-plugin/plugin.json", reason="no_manifest",
                               file=where.name)
         files = await asyncio.to_thread(lambda: normalized(local_files(folder), where.name))
         if files is None:
             raise MemberError("source", f"{where.name} lists no plugin of its own", reason="no_manifest", file=where.name)
+        files.revision = commit
         return files, where.key
     finally:
         await asyncio.to_thread(shutil.rmtree, folder, True)
