@@ -1010,10 +1010,11 @@ npm run look -- slime-states presence-states-sidebar busy-team-thread busy-team-
 
 Generated surfaces with unchanged identity, colour, member, tempo and state are retained before parsing their cel markup. Newly parsed subtrees are inserted directly without a duplicate clone. ui-patch.test.ts guards allocation, keyed reorder and changed identity/state. The mixed-load setup changes each selected avatar directly to its measured state once; it does not inject an intermediate idle handover. The same setup applies to the baseline and current implementation.
 
-The glyph mask clips the moving gradient's layout overflow. R-UI-55 audits the
-painted pseudo-element gradient and requires its glyph mask; its original flat
-gradient rejection remains. The native recognising-light check reads that same
-painted element. Home's
+A light over words (`shimmer.ts`) is a copy of the words at full colour (`--text` on the
+live line and a step) inside a clipped mask, seen through a moving band; the words beneath are dimmed. R-UI-55
+audits that the copy's colour differs from the dimmed words and that the band has
+its mask, except where reduced motion hides the mask. `shimmer.test.ts` checks
+that the dimmed `--text-2`/`--text-3` keep 3:1 on the neutral surfaces. The native recognising-light check reads the same copy and band. Home's
 four-second event storm is bounded to 27 total reads. After the 33-scene matrix,
 the local shimmer/limit corrections are rechecked in composer-stop-voice,
 composer-stop-pending and running at both themes and all three sizes.
