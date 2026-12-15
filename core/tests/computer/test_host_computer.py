@@ -794,6 +794,49 @@ async def test_a_card_field_is_the_owners_without_a_look_and_a_key_that_sends_a_
                      "keys": "Enter", "submits": "Pay now"}]
 
 
+async def test_a_cleared_ref_step_on_a_card_field_is_still_the_owners(tmp_path, monkeypatch):
+    browser = HostBrowser(tmp_path)
+    tab = add_tab(browser, "page", 1, tmp_path)
+    tab.url = "https://shop.example/"
+    asked = []
+
+    async def private_form(browser, tab):
+        return ""
+
+    async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False):
+        asked.append(function)
+        return "payment" if function == host_page.FIELD_REASON else None
+
+    monkeypatch.setattr(host_page, "private_form", private_form)
+    monkeypatch.setattr(host_page, "on_ref", on_ref)
+    entry = (7, {"name": "Card number", "role": "textbox", "actions": ["type"]})
+    result, seen = await looked_at(False, lambda: host_page.ref_action(browser, tab, "type", {"text": "4"}, "auto", entry))
+    assert result == {"owner_needed": "payment"} and asked == [host_page.FIELD_REASON] and len(seen) == 1
+
+
+async def test_a_key_that_sends_a_form_is_looked_at_once_and_a_page_that_changes_meanwhile_gets_nothing(
+        tmp_path, monkeypatch):
+    from raphael_core.computer import safety
+
+    browser, tab, delivered = page_with(monkeypatch, tmp_path, {
+        "name": "Search payment history", "role": "Edit", "editable": True, "submitName": "Search payment records"})
+    seen = []
+
+    async def look(shown):
+        seen.append(shown)
+        tab.document += 1
+        return False
+
+    token = safety.LOOK.set(look)
+    try:
+        with pytest.raises(BrowserError, match="browser_page_changed"):
+            await host_page.viewport_action(browser, tab, "press_key", {"key": "Enter"}, "auto")
+    finally:
+        safety.LOOK.reset(token)
+    assert not delivered and seen == [{"where": "https://shop.example/help", "does": "keys", "target": "Search payment history",
+                                       "role": "Edit", "keys": "Enter", "submits": "Search payment records"}]
+
+
 async def serve(reader, writer):
     try:
         try:

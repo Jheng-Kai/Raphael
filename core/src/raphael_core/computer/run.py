@@ -962,8 +962,9 @@ class ComputerRun:
             "targeted": element is not None,
         }
         verdict, cleared = await safety.settle(step, window.app.name, self._owner_step)
+        self._check()
         if cleared:
-            request["cleared"] = True
+            request["cleared"] = [name for name in (step["name"], step["focused_name"]) if name]
         if verdict == safety.HANDOFF:
             self._step(action, window.app, "blocked", time.perf_counter(), "handoff")
             raise self._hand_off(safety.handoff_reason(element, focused), window, name)
@@ -1018,7 +1019,9 @@ class ComputerRun:
 
     async def _owner_step(self, shown: dict) -> bool:
         try:
-            return await self._until(self._gate.owner_step(shown, self.ledger), rules.REVIEW_TIMEOUT_S + 1.0)
+            return await self._until(
+                self._gate.owner_step(shown, self.ledger), min(rules.REVIEW_TIMEOUT_S + 1.0, self._remaining_s())
+            )
         except TimeoutError:
             return True
 

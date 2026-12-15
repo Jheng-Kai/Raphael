@@ -335,10 +335,7 @@ impl State {
             Ok(_) => {}
             Err(_) => return Err(Failure::Stale),
         }
-        if matches!(step.action, Action::Click | Action::Type(_))
-            && !step.cleared
-            && handoff(&element)
-        {
+        if matches!(step.action, Action::Click | Action::Type(_)) && handoff(&element, step) {
             return Err(Failure::Handoff);
         }
         Ok(Some(element))
@@ -412,7 +409,7 @@ impl State {
             let text_role = role == UIA_EditControlTypeId.0 || role == UIA_DocumentControlTypeId.0;
             Reach {
                 password,
-                handoff: !step.cleared && policy::is_handoff_name(&name),
+                handoff: policy::is_handoff_name(&name) && !step.clears(&name),
                 on_target: target.is_none_or(|target| self.holds_focus(target, &focused)),
                 edits_text: edits_text(&focused),
                 sends: policy::is_confirm_name(&name),
@@ -851,8 +848,11 @@ fn edits_text(element: &IUIAutomationElement) -> bool {
     }
 }
 
-fn handoff(element: &IUIAutomationElement) -> bool {
-    unsafe { element.CurrentName() }.is_ok_and(|name| policy::is_handoff_name(&name.to_string()))
+fn handoff(element: &IUIAutomationElement, step: &Step) -> bool {
+    unsafe { element.CurrentName() }.is_ok_and(|name| {
+        let name = name.to_string();
+        policy::is_handoff_name(&name) && !step.clears(&name)
+    })
 }
 
 fn key(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {

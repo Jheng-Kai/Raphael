@@ -106,6 +106,12 @@ INPUT_TARGET = r"""(point, checkSubmit) => {
         submits: Boolean(el.form && (el.type === "submit" || (checkSubmit && editable && el.localName === "input")))};
 }"""
 
+FIELD_REASON = r"""function() {
+    const autocomplete = this.autocomplete?.toLowerCase().split(/\s+/) || [];
+    return this.type === "password" ? "sign_in" : autocomplete.includes("one-time-code") ? "two_factor" :
+        autocomplete.some(value => value.startsWith("cc-")) ? "payment" : "";
+}"""
+
 DRAG_POINT = r"""function() {
     if (!this.isConnected) return "browser_ref_changed";
     let box;
@@ -525,7 +531,9 @@ async def ref_action(browser, tab, action, arguments, approver, entry):
     text = arguments.get("label", arguments.get("value", "")) if action == "select" else arguments.get("text", "")
     step = {"action": "click" if action == "select" else action, "declared_final": False,
             "name": row["name"], "role": row["role"], "text": text}
-    verdict, _ = await safety.settle(step, page_of(tab), safety.LOOK.get())
+    verdict, cleared = await safety.settle(step, page_of(tab), safety.LOOK.get())
+    if cleared and (reason := await on_ref(browser, tab, backend, FIELD_REASON)):
+        return {"owner_needed": reason}
     if verdict == safety.REFUSE:
         raise BrowserError("browser_action_refused")
     if verdict == safety.HANDOFF:
@@ -695,12 +703,15 @@ async def viewport_action(browser, tab, name, arguments, approver):
                 "name": name_at_target if action == "click" else "", "role": target.get("role", "") if action == "click" else "",
                 "focused_role": target.get("role", ""),
                 "focused_actions": ("value",) if target.get("editable") else ()}
-        if submit_name and safety.handoff_by_name(submit_name) and await safety.owners(
-                safety.LOOK.get(), safety.step_view(page_of(tab), step, submit_name)):
-            return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=submit_name))}
-        verdict, _ = await safety.settle(step, page_of(tab), safety.LOOK.get())
+        document = tab.document
+        verdict, cleared = await safety.settle(step, page_of(tab), safety.LOOK.get(), submit_name)
         if verdict == safety.HANDOFF:
-            return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=name_at_target))}
+            named = name_at_target if safety.handoff_by_name(name_at_target) else submit_name
+            return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=named))}
+        if cleared:
+            again, _ = await evaluate(browser, tab, f"({INPUT_TARGET})({json.dumps(point)}, {json.dumps(check_submit)})")
+            if tab.document != document or again != target or await private_form(browser, tab):
+                raise BrowserError("browser_page_changed")
         if verdict == safety.REFUSE or (action == "type" and not target.get("editable")):
             raise BrowserError("browser_action_refused")
         if verdict == safety.CONFIRM and approver != "user":
@@ -782,7 +793,7 @@ async def drag_checked(browser, tab, point, approver, target=None):
         return {**tab_ids(tab), "owner_needed": reason}
     step = {"action": "click", "declared_final": target.get("submits", False), "focused_name": name, "name": name,
             "role": target.get("role", ""), "focused_role": target.get("role", ""), "focused_actions": ("value",) if target.get("editable") else ()}
-    verdict, _ = await safety.settle(step, page_of(tab), safety.LOOK.get())
+    verdict, _ = await safety.settle(step, page_of(tab), None)
     if verdict == safety.HANDOFF:
         return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=name))}
     if verdict == safety.REFUSE:

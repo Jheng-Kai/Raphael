@@ -194,7 +194,14 @@ pub struct Step {
     pub element: Option<u32>,
     pub action: Action,
     pub confirmed: bool,
-    pub cleared: bool,
+    pub cleared: Vec<String>,
+}
+
+impl Step {
+    pub fn clears(&self, name: &str) -> bool {
+        let name = policy::clean(name, tree::Caps::default().name_chars);
+        self.cleared.iter().any(|cleared| *cleared == name)
+    }
 }
 
 pub trait Desktop: Send + Sync + 'static {
@@ -358,7 +365,17 @@ pub fn parse_step(args: &Value) -> Result<Step, Failure> {
         element,
         action,
         confirmed: args.get("confirmed") == Some(&Value::Bool(true)),
-        cleared: args.get("cleared") == Some(&Value::Bool(true)),
+        cleared: args
+            .get("cleared")
+            .and_then(Value::as_array)
+            .map(|names| {
+                names
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default(),
     })
 }
 
@@ -887,11 +904,12 @@ mod tests {
                 .extend(extra.as_object().unwrap().clone());
             parse_step(&args).unwrap()
         };
-        assert!(step(json!({"cleared": true})).cleared);
-        assert!(!step(json!({"cleared": true})).confirmed);
-        assert!(!step(json!({})).cleared);
-        assert!(!step(json!({"cleared": "true"})).cleared);
-        assert!(!step(json!({"cleared": 1})).cleared);
+        let cleared = step(json!({"cleared": ["Payment history"]}));
+        assert!(cleared.clears("Payment history") && cleared.clears("  Payment\nhistory "));
+        assert!(!cleared.clears("Payment code") && !cleared.clears("") && !cleared.confirmed);
+        assert!(!step(json!({})).clears("Payment history"));
+        assert!(!step(json!({"cleared": true})).clears("Payment history"));
+        assert!(!step(json!({"cleared": "Payment history"})).clears("Payment history"));
     }
 
     #[test]

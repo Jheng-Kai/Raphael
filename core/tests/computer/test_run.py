@@ -547,7 +547,27 @@ async def test_a_step_the_owners_only_by_its_words_is_looked_at_again_and_the_sh
     if owners:
         assert final.kind == "handoff" and acts == []
     else:
-        assert acts == [{"window": 7, "element": 2, "action": "click", "cleared": True}]
+        assert acts == [{"window": 7, "element": 2, "action": "click", "cleared": ["付款方式"]}]
+
+
+async def test_a_look_that_runs_past_the_runs_time_sends_nothing(make_run, shell):
+    rows = [element(1, "Window", "Shop", depth=0, actions=[]), element(2, "Hyperlink", "付款方式")]
+    answering(shell, always=True, look=calculator(elements=rows))
+    clock = Clock()
+    model = FakeModel(
+        reply(call("computer_apps")),
+        reply(call("computer_look", window=7)),
+        reply(call("computer_act", window=7, element=2, action="click", final=False)),
+    )
+    run = make_run(model, clock=clock, limits=RunLimits(seconds=60))
+
+    async def owner_step(shown, ledger):
+        clock.now += 61
+        return False
+
+    run._gate.owner_step = owner_step
+    _, final = await drive(run)
+    assert final.kind == "limit" and "act" not in shell.ops()
 
 
 async def test_a_password_field_is_handed_over_without_a_look(make_run, shell):

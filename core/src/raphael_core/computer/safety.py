@@ -308,11 +308,13 @@ async def owners(look: Look | None, shown: dict) -> bool:
     return look is None or len(shown.get("text", "")) > LOOK_CHARS or await look(shown)
 
 
-async def settle(step: Mapping[str, Any], where: str, look: Look | None) -> tuple[str | None, bool]:
+async def settle(
+    step: Mapping[str, Any], where: str, look: Look | None, submits: str = ""
+) -> tuple[str | None, bool]:
     verdict = judge(**step)
-    if verdict != HANDOFF:
+    if verdict != HANDOFF and not (submits and handoff_by_name(submits)):
         return verdict, False
     bare = judge(**step, words=False)
-    if bare == HANDOFF or await owners(look, step_view(where, step)):
+    if bare == HANDOFF or await owners(look, step_view(where, step, submits)):
         return HANDOFF, False
     return bare, True

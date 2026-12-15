@@ -46,8 +46,12 @@ A second look before a step is handed over by its words (R-COMP-HANDOFF-02). On 
 desktop (`ComputerRun._act`), a step whose only reason to be the owner's is a sign-in, code or payment word in a name
 (`computer.safety.settle`: `judge` with and without the words) goes to `SafetyJudge.owner_step`, which asks the same brain as the
 rules' second look and is paid and capped the same way. The turn and the background task hand it in through `vm_scope(look=)`;
-the desktop run asks its gate and sends `cleared` to the shell, whose own word check (`policy::is_handoff_name`) then lets that
-step through. A password field, a one-time-code, CAPTCHA or card field and anything but a plain false keep the hand-over. A Sign in
+the desktop run asks its gate, checks its time again and sends the cleared names as `cleared`; the shell's own word check
+(`policy::is_handoff_name`) lets through only a live name among them (`Step::clears`), so focus that moved meanwhile is still
+handed over. On a page, a key that sends a form is looked at once with its button, a cleared ref is checked for a card, code or
+password field (`FIELD_REASON`), and a cleared point is read again and refused with `browser_page_changed` when the page, the
+element under it or a private form changed during the look. A drag is not looked at. A password field, a one-time-code, CAPTCHA
+or card field and anything but a plain false keep the hand-over. A Sign in
 control no longer counts as a Sign button (`confirm_by_name`, `policy::is_confirm_name`). Core and Rust only:
 `core/tests/computer/test_safety.py`, `core/tests/computer/test_run.py`, `core/tests/computer/test_host_computer.py`,
 `core/tests/agent/test_safety.py`, `core/tests/agent/test_safety_turns.py`, `core/tests/background/test_long_work.py`,
