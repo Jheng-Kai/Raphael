@@ -2986,7 +2986,8 @@ export function createAgent(app: AppContext, places?: {
     if (!quote) return;
     const member = memberId(), conversation = conversationId();
     const source = (): AgentTurn | undefined => newestMatch(turns, turn => turn.id < quotedAt &&
-      [messagePlainText(turn.question), ...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)).map(text => messagePlainText(text, true, composioAction(turn))), messagePlainText(turn.text, true, composioAction(turn)),
+      [messagePlainText(turn.question), ...[...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)), turn.text]
+        .flatMap(text => [messagePlainText(text, true, composioAction(turn)), messagePlainText(text, true, composioAction(turn), true)]),
         ...(turn.messages ?? []).flatMap(message => { const file = message.kind === "media" ? mediaPicture(message.text) ?? mediaVideo(message.text) : null; return file ? [pictureQuote(file)] : []; })].some(text => text.includes(quote.text)));
     let target = source();
     while (!target && canLoadEarlier) {

@@ -49,6 +49,14 @@ export function parseAnswerForm(info: string, source: string): AnswerForm | null
   return null;
 }
 
+type Chart = Extract<AnswerForm, { kind: "chart" }>;
+export const chartLine = (form: Chart, i: number): string => `${form.labels[i]}: ${form.series.map(s => `${s.name} ${s.values[i]} ${form.units}`).join("; ")}`;
+export const boardLine = (card: Card): string => `${card.title}${card.line ? ` — ${card.line}` : ""}${card.owner ? ` (${card.owner})` : ""}`;
+export const mapLine = (p: MapPoint, pin?: number): string => {
+  const line = p.line ? ` — ${p.line}` : "";
+  return p.kind === "pin" ? `${pin}. ${p.label}${line}${(p.from ?? []).map(f => ` · ${f.label} ${f.km} km`).join("")}` : `${p.label}${line}`;
+};
+
 export function answerFormText(form: AnswerForm): string {
   if (form.kind === "forecast") {
     const now = form.now, rain = (r?: number): string => r === undefined ? "" : ` (${r}%)`;
@@ -59,16 +67,15 @@ export function answerFormText(form: AnswerForm): string {
       ...(form.source || form.updated ? [`Source: ${[form.source, form.updated && `updated ${form.updated}`].filter(Boolean).join(", ")}`] : []),
     ].join("\n");
   }
-  if (form.kind === "board") return form.columns.map(c => [c.title, ...c.cards.map(card => `- ${card.title}${card.line ? ` — ${card.line}` : ""}${card.owner ? ` (${card.owner})` : ""}`)].join("\n")).join("\n\n");
+  if (form.kind === "board") return form.columns.map(c => [c.title, ...c.cards.map(card => `- ${boardLine(card)}`)].join("\n")).join("\n\n");
   if (form.kind === "map") {
     let pin = 0;
     return [form.title, ...form.points.flatMap(p => {
-      const line = p.line ? ` — ${p.line}` : "";
-      const head = p.kind === "pin" ? `${++pin}. ${p.label}${line}${(p.from ?? []).map(f => ` · ${f.label} ${f.km} km`).join("")}` : `${p.label}${line}`;
+      const head = mapLine(p, p.kind === "pin" ? ++pin : undefined);
       return p.url ? [head, `   ${p.url}`] : [head];
     }), ...(form.source ? [`Source: ${form.source}`] : [])].join("\n");
   }
-  return [form.title, ...form.labels.map((label, i) => `${label}: ${form.series.map(s => `${s.name} ${s.values[i]} ${form.units}`).join("; ")}`)].join("\n");
+  return [form.title, ...form.labels.map((_, i) => chartLine(form, i))].join("\n");
 }
 
 export function formsPlainText(text: string): string {

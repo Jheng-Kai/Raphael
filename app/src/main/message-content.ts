@@ -4,7 +4,7 @@ import { getLocale, t } from "./i18n";
 import { mentionNameHTML, mentionsHTML, teammateOf, type MentionTarget } from "./mention-text";
 import { esc, ico, iconBtn } from "./ui";
 import { answerFormHTML } from "./message-forms";
-import { sortedOrder, tableChart, tableChartHTML, tableCharts, tableSorts, tableStamp } from "./message-table";
+import { tableChart, tableChartHTML } from "./message-table";
 import { answerFormText, isAnswerFormKind, parseAnswerForm } from "../shared/answer-forms";
 import { publicEventText } from "./public-event";
 import { composioText } from "./composio-result";
@@ -511,7 +511,12 @@ function textHTML(text: string, query: string, urls: Set<string>, depth = 0, fil
 }
 
 const SHORT_CELL = 12;
-const shownWords = (cell: string): string => cell.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[`*_~]/g, "").trim();
+let cellHost: HTMLTemplateElement | undefined;
+const shownWords = (html: string): string => {
+  const host = cellHost ??= document.createElement("template");
+  host.innerHTML = html;
+  return (host.content.textContent ?? "").trim();
+};
 
 export const toggleStates = new Map<string, boolean>();
 
@@ -537,28 +542,27 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
     return `<${name}>${children.map(draw).join("")}</${name}>`;
   }
   if (block.type === "table") {
-    const short = block.align.map((_, i) => [block.headers, ...block.rows].every(row => [...shownWords(row[i] ?? "")].length <= SHORT_CELL));
+    const words = (text: string): string => inline(text, query, true, urls, 0, mentions, files, owner);
+    const drawn = new Map<string, string>(), drawnWords = (source: string): string => drawn.get(source) ?? drawn.set(source, words(source)).get(source)!;
+    const text = (source: string): string => shownWords(drawnWords(source));
+    const short = block.align.map((_, i) => [block.headers, ...block.rows].every(row => [...text(row[i] ?? "")].length <= SHORT_CELL));
     const sortable = !block.htmlRows && block.rows.length > 1;
-    const shown = block.rows.map(row => block.align.map((_, i) => shownWords(row[i] ?? "")));
-    const sort = sortable ? tableSorts.get(block.source) : undefined;
-    const order = sort && sort.col < block.align.length ? sortedOrder(shown, sort) : block.rows.map((_, i) => i);
+    const shown = block.rows.map(row => block.align.map((_, i) => text(row[i] ?? "")));
     const cell = (source: string, tag: "th" | "td", i: number): string => {
-      const words = (text: string): string => inline(text, query, true, urls, 0, mentions, files, owner);
       const content = block.htmlRows && depth < 24
         ? parseMessageBlocks(source, streaming).map(inner => inner.type === "text" ? words(inner.source) : draw(inner)).join("")
-        : words(source);
-      const sorting = sortable && tag === "th" ? ` data-col="${i}" tabindex="0"${sort?.col === i ? ` aria-sort="${sort.dir}"` : ""}` : "";
+        : drawnWords(source);
+      const sorting = sortable && tag === "th" ? ` data-col="${i}" tabindex="0"` : "";
       return `<${tag} class="align-${block.align[i]}${short[i] ? " short" : ""}"${sorting}>${content}</${tag}>`;
     };
     const htmlRows = (rows: TableCell[][]): string => rows.map(row => `<tr>${row.map(({ source, tag }, i) => cell(source, tag, i)).join("")}</tr>`).join("");
     const head = block.htmlRows ? htmlRows(block.htmlRows.head) : `<tr>${block.headers.map((source, i) => cell(source, "th", i)).join("")}</tr>`;
-    const body = block.htmlRows ? htmlRows(block.htmlRows.body) : order.map(r => `<tr data-row="${r}">${block.rows[r]!.map((source, i) => cell(source, "td", i)).join("")}</tr>`).join("");
-    const chart = sortable ? tableChart(block.headers.map(shownWords), order.map(r => shown[r]!), sort?.col) : null;
-    const charted = !!chart && tableCharts.has(block.source);
-    const toggle = chart ? iconBtn("barChart", t("chat.tableChart"), ` data-rich-act="table-chart" aria-pressed="${charted}"`) : "";
+    const body = block.htmlRows ? htmlRows(block.htmlRows.body) : block.rows.map((row, r) => `<tr data-row="${r}">${row.map((source, i) => cell(source, "td", i)).join("")}</tr>`).join("");
+    const chart = sortable ? tableChart(block.headers.map(text), shown) : null;
+    const toggle = chart ? iconBtn("barChart", t("chat.tableChart"), ' data-rich-act="table-chart" aria-pressed="false"') : "";
     return `<section class="rich-block message-table" data-source="${esc(block.source)}"><header class="rich-head"><div>${toggle}${iconBtn("copy", t("chat.copyTable"), ' data-rich-act="copy-table"')}</div></header>` +
-      `<div class="rich-scroll" tabindex="0" role="region" aria-label="${esc(t("chat.table"))}"${charted ? " hidden" : ""}><table${block.align.length > 6 ? ` style="min-width:${block.align.length * 96}px"` : ""}>${head ? `<thead>${head}</thead>` : ""}<tbody>${body}</tbody></table></div>` +
-      `${chart ? `<div class="table-chart"${charted ? "" : " hidden"}>${tableChartHTML(chart)}</div>` : ""}</section>`;
+      `<div class="rich-scroll" tabindex="0" role="region" aria-label="${esc(t("chat.table"))}"><table${block.align.length > 6 ? ` style="min-width:${block.align.length * 96}px"` : ""}>${head ? `<thead>${head}</thead>` : ""}<tbody>${body}</tbody></table></div>` +
+      `${chart ? `<div class="table-chart" hidden>${tableChartHTML(chart, block.rows.map(row => row.map(text).join(", ")))}</div>` : ""}</section>`;
   }
   if (block.type === "details") {
     if (depth >= 24) return `<p>${highlightHTML(block.source, query)}</p>`;
@@ -625,7 +629,7 @@ export function replyContentHTML(text: string, query = "", streaming = false, re
     }
     flush(); return html;
   };
-  return streaming || renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${tableStamp()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
+  return streaming || renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
 }
 export function replyTextParts(text: string): string[] {
   const parts: string[] = [];
@@ -693,22 +697,37 @@ function plainTextBlock(block: MessageBlock, spoken: boolean): string {
 const CLIPBOARD_ATTRIBUTES = new Set(["href", "colspan", "rowspan", "start"]);
 
 export function messageClipboardHTML(text: string): string {
-  const el = document.createElement("div");
-  el.innerHTML = parseMessageBlocks(composioText(publicEventText(text))).map(block => {
+  return clipboardHTML(parseMessageBlocks(composioText(publicEventText(text))).map(block => {
     if (block.type === "image") return `<p><a href="${esc(block.url)}">${esc(block.alt || block.url)}</a></p>`;
     const form = block.type === "code" && block.complete ? parseAnswerForm(block.info, block.source) : null;
     if (form) return `<p>${esc(answerFormText(form)).replace(/\n/g, "<br>")}</p>`;
     return blockHTML(block, "", new Set());
-  }).join("");
-  el.querySelectorAll(".rich-head, .diagram-view, .rich-note, button").forEach(node => node.remove());
+  }).join(""));
+}
+
+function clipboardHTML(html: string): string {
+  const el = document.createElement("div");
+  el.innerHTML = html;
+  el.querySelectorAll(".rich-head, .diagram-view, .rich-note, .table-chart, button").forEach(node => node.remove());
   el.querySelectorAll("section, div").forEach(box => box.replaceWith(...box.childNodes));
   for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(math.classList.contains("math-display") ? `$$${math.dataset.math}$$` : `$${math.dataset.math}$`);
   for (const node of el.querySelectorAll("*")) for (const name of node.getAttributeNames()) if (!CLIPBOARD_ATTRIBUTES.has(name)) node.removeAttribute(name);
   return el.innerHTML;
 }
 
-export function tablePlainText(source: string): string {
+function shownTable(source: string, order?: readonly number[]): Extract<MessageBlock, { type: "table" }> | undefined {
   const block = parseMessageBlocks(source).find(block => block.type === "table");
-  if (!block || block.type !== "table") return source;
+  if (!block || block.type !== "table") return undefined;
+  return !block.htmlRows && order?.length === block.rows.length && order.every(i => block.rows[i]) ? { ...block, rows: order.map(i => block.rows[i]!) } : block;
+}
+
+export function tableClipboardHTML(source: string, order?: readonly number[]): string {
+  const block = shownTable(source, order);
+  return block ? clipboardHTML(blockHTML(block, "", new Set())) : messageClipboardHTML(source);
+}
+
+export function tablePlainText(source: string, order?: readonly number[]): string {
+  const block = shownTable(source, order);
+  if (!block) return source;
   return [block.headers, ...block.rows].map(row => row.map(cell => messagePlainText(cell, true).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
 }

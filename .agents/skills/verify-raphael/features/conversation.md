@@ -2875,7 +2875,9 @@ controls at the end; rows parted by hairlines; no copy button, since the message
 `chat.copy` over a form copies its source. Short cards (a forecast, a checklist, a table of up
 to three columns) are at most 480 px wide; the rest take the reply's width. The words stay in
 bubbles, the pieces of a reply stand 8 px apart, and a reply that starts with a card keeps its
-actions under it. A run of two or more `- [ ]` items is a checklist card (R-FORM-07).
+actions under it. Where a message has no menu (a room, its side thread), a right click over a
+form, or Shift+F10 on a focused part of it, opens a menu of that `chat.copy` alone
+(`mountRichContent`). A run of two or more `- [ ]` items is a checklist card (R-FORM-07).
 Invalid, oversized and provisional blocks retain escaped code. Schemas and readable
 conversion live in shared/answer-forms.ts; SVG/theme rendering in main/message-forms.ts.
 Forecast: place, units, 1-7 days (day/condition/high/low). Board: 1-5 columns
@@ -2917,9 +2919,10 @@ then the source.
 
 Pointing at a part of a block (R-FORM-06): a map row or mark, a chart's bar or point and a
 board card carry `data-point` (the label, at most 60 characters) and `data-point-text` (the
-row's words). A click, or Enter or Space on the focused part, sends `rich-point`; the private
-conversation puts it above the composer as the quote it already has, its author line
-`chat.aboutPoint` (關於『X』) and its text the row's words. Nothing is sent, the words typed
+item's line as the reply reads in words; a table chart's bar, its row's cells). A click, or
+Enter or Space on the focused part, sends `rich-point`; the private conversation puts it above
+the composer as the quote it already has, its author line `chat.aboutPoint` (關於『X』) and its
+text that line, which the sent quote's jump finds in the reply. Nothing is sent, the words typed
 stay, the quote's × removes it, and Enter sends both, the quote reaching the model as the
 passage the owner asks about. A link in a row still opens its page. `form-map-point` types
 words, points at 健身房 B and reads the tag, the kept words and that no ask was made.
@@ -2927,7 +2930,8 @@ words, points at 健身房 B and reads the tag, the kept words and that no ask w
 Markdown tables and checklists (R-FORM-07), read by structure only: a table of two or more
 Markdown rows sorts by a column when its name is pressed (up, down, then the written order;
 a column whose every cell is a number sorts by value, any other naturally), the sorted column
-is marked by `aria-sort` and an arrow, and the order holds when the reply is drawn again. A
+is marked by `aria-sort` and an arrow, and each table keeps its own order and chart, kept by
+its conversation line and its place in it, when the reply is drawn again. A
 number is digits with one sign, grouped thousands, a decimal point or a percent; anything
 with a unit is words. A table of 2-24 rows with a whole column of numbers has a
 `chat.tableChart` switch in its head that shows one such column as a bar chart (the sorted

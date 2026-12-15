@@ -40,6 +40,26 @@ def test_messaging_turns_forms_into_readable_words(kind, data, expected):
         assert word in result
 
 
+FORMS = {
+    "forecast": {"place": "Harbor", "units": "C", "days": [{"day": "Monday", "condition": "Cloudy", "high": 24, "low": 18}]},
+    "board": {"columns": [{"title": "Ready", "cards": [{"title": "Review"}]}]},
+    "chart": {"type": "bar", "title": "Visitors", "units": "people", "labels": ["Mon"], "series": [{"name": "Visits", "values": [3]}]},
+    "map": {"title": "Stops", "points": [{"label": "Home", "kind": "home", "lat": 25.03, "lng": 121.56}]},
+}
+
+
+@pytest.mark.parametrize("kind", FORMS)
+@pytest.mark.parametrize("name,read", [
+    ("{}", True), ("{}:", True), ("{} ", True), ("{}: \t", True),
+    ("{} extra", False), ("{}::", False), ("{}x", False), ("x{}", False), ("{} :", False),
+])
+def test_forms_are_read_under_exactly_the_fence_names_the_app_draws(kind, name, read):
+    for spelled in (kind, kind.upper()):
+        source = "```" + name.format(spelled) + "\n" + json.dumps(FORMS[kind]) + "\n```"
+        assert ("{" not in forms_plain_text(source)) is read
+        assert (forms_plain_text(source) == source) is not read
+
+
 def test_unclosed_forms_and_forms_inside_code_keep_the_original_words():
     data = '{"columns":[{"title":"Ready","cards":[]}]}'
     text = "```board\n" + data
