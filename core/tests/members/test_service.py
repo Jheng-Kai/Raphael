@@ -401,7 +401,7 @@ async def test_a_thread_waits_while_a_question_waits_there_or_the_background_say
 
 async def test_the_tool_choices_are_raphaels_own_and_the_connections(rig):
     assert await rig.call("members.tool_choices") == {
-        "tools": ["web_search", "web_read", "weather", "local_time"],
+        "tools": ["web_search", "web_read", "weather", "map", "local_time"],
         "connections": [{"id": "srv-1", "name": "GitHub", "enabled": True}],
     }
 

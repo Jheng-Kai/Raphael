@@ -2861,6 +2861,10 @@ class AgentService:
                         ask.steps.append(self._step("tool", name, BUILTIN_SERVER, "ok" if result.ok else "error", began, result.error))
                     elif name == "weather":
                         result = await self._tool(ask, self._tools.weather(str(args.get("city") or settings.city), self._chat_language(ask)), name)
+                    elif name == "map":
+                        if args.keys() != {"title", "places"}:
+                            return ToolOutcome(False, "bad_arguments")
+                        result = await self._tool(ask, self._tools.map(args["title"], args["places"], self._chat_language(ask)), name)
                     elif name == "web_search":
                         query = args.get("query")
                         if not isinstance(query, str) or not query.strip():

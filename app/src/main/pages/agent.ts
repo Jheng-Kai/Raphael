@@ -35,7 +35,7 @@ import { createContextReading } from "../context-reading";
 import { createLinkPreviews, type LinkPreview } from "../link-previews";
 import { messageClipboardHTML, messagePlainText, pressedPart } from "../message-content";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "../reply-speech";
-import { mountRichContent, preserveRichScroll, richScrollFollows, followRichScroll, releaseRichScroll } from "../message-rich";
+import { mountRichContent, preserveRichScroll, richScrollFollows, followRichScroll, releaseRichScroll, RICH_POINT, type RichPoint } from "../message-rich";
 import { mountConversationScroll, passWheelUnder } from "../conversation-scroll";
 import { openUnread, unreadInTail, unreadLine } from "../unread-divider";
 import { measureMessagePreviews, messagePreviewMeasure } from "../message-preview";
@@ -591,6 +591,11 @@ export function createAgent(app: AppContext, places?: {
   const hideSelection = selectionQuote({ host: el, thread, active: () => visible,
     author: message => message.matches(".bubble") ? t("chat.you") : members.nameOf(memberId()),
     onQuote: quote => { composerQuote = quote; drawQuote(); focusComposer(); },
+  });
+  thread.addEventListener(RICH_POINT, event => {
+    const { label, text } = (event as CustomEvent<RichPoint>).detail;
+    composerQuote = { text, author: t("chat.aboutPoint", { p0: label }) };
+    drawQuote(); focusComposer();
   });
 
   const askCard = document.createElement("div");
@@ -2106,9 +2111,10 @@ export function createAgent(app: AppContext, places?: {
     const pointed = contextMenuTarget(), inside = !!pointed && !!message?.contains(pointed), selection = getSelection();
     const selected = message && selection && !selection.isCollapsed && selection.rangeCount && selection.getRangeAt(0).intersectsNode(message) ? selection.toString() : "";
     const near = inside ? pointed! : control;
-    const piece = near.closest(".rich-block")?.querySelector<HTMLElement>(':scope > .rich-head [data-rich-act="copy-table"], :scope > .rich-head [data-rich-act="copy-source"]')
+    const form = near.closest<HTMLElement>(".rich-form");
+    const piece = form ?? near.closest(".rich-block")?.querySelector<HTMLElement>(':scope > .rich-head [data-rich-act="copy-table"], :scope > .rich-head [data-rich-act="copy-source"]')
       ?? near.closest(".ans-line")?.querySelector<HTMLElement>(':scope > .message-actions [data-act="copy-message"]') ?? null;
-    const pieces = message?.querySelectorAll('.ans-line > .message-actions [data-act="copy-message"], .rich-head [data-rich-act="copy-table"], .rich-head [data-rich-act="copy-source"]').length ?? 0;
+    const pieces = message?.querySelectorAll('.ans-line > .message-actions [data-act="copy-message"], .rich-head [data-rich-act="copy-table"], .rich-head [data-rich-act="copy-source"], .rich-form').length ?? 0;
     const whole = message?.querySelector<HTMLElement>(':scope > .message-actions:not(.part-actions) [data-act="copy-message"]') ?? control;
     const pointedFile = contextMenuTarget()?.closest<HTMLElement>(".attachment-picture[data-attachment], .attachment-file[data-act=\"attachment-open\"][data-id]");
     const pointedId = pointedFile && message?.contains(pointedFile) ? (pointedFile.dataset.attachment ?? pointedFile.dataset.id ?? "") : "";
@@ -2138,6 +2144,7 @@ export function createAgent(app: AppContext, places?: {
       else if (pick === "edit") void editMessage(control);
       else if (pick === "cancel") void cancelMessage(control);
       else if (pick === "copy" && selected) void copyButton(whole, selected);
+      else if (pick === "copy" && form) void copyButton(whole, form.dataset.source ?? "").catch(error => toaster.info(describeError(error)));
       else if (pick === "copy" && piece) piece.click();
       else void copyMessage(whole, true);
     }, reactions && source ? { html: menuReactionsHTML(reactions), onPick: lead => {
@@ -2977,7 +2984,8 @@ export function createAgent(app: AppContext, places?: {
     if (!quote) return;
     const member = memberId(), conversation = conversationId();
     const source = (): AgentTurn | undefined => newestMatch(turns, turn => turn.id < quotedAt &&
-      [messagePlainText(turn.question), ...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)).map(text => messagePlainText(text, true, composioAction(turn))), messagePlainText(turn.text, true, composioAction(turn)),
+      [messagePlainText(turn.question), ...[...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)), turn.text]
+        .flatMap(text => [messagePlainText(text, true, composioAction(turn)), messagePlainText(text, true, composioAction(turn), true)]),
         ...(turn.messages ?? []).flatMap(message => { const file = message.kind === "media" ? mediaPicture(message.text) ?? mediaVideo(message.text) : null; return file ? [pictureQuote(file)] : []; })].some(text => text.includes(quote.text)));
     let target = source();
     while (!target && canLoadEarlier) {

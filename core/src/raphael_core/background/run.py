@@ -717,7 +717,7 @@ class TaskRun:
                         await record_tool_event(self._store._conn, task.turn_id, call_event_id(self.task_id, receipt_id),
                                           name, arguments, content,
                                           ok=reply.get("ok", False), kind=reply.get("result_class") or reply.get("kind"),
-                                          external=bool(ref and (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment"))))
+                                          external=bool(ref and (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment", "map"))))
                     if status is not None:
                         status.update(outcome="ok" if reply.get("ok") else "error", reason=reason_of("ok" if reply.get("ok") else "error", reply.get("kind")))
                     if ceiling := self._ceiling_after_tool():
@@ -1373,6 +1373,11 @@ class TaskRun:
                 city = arguments.get("city")
                 city = city.strip() if isinstance(city, str) and city.strip() else self._city()
                 return await self._guarded(self._tools.weather(city, chat_language(self._request, city)))
+            if name == "map":
+                if arguments.keys() != {"title", "places"}:
+                    return ToolResult(name, False, None, "bad_arguments")
+                language = chat_language(self._request, default=self.language)
+                return await self._guarded(self._tools.map(arguments["title"], arguments["places"], language))
             if name == "web_search":
                 query = arguments.get("query")
                 if not isinstance(query, str) or not query.strip():

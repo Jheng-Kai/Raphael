@@ -557,6 +557,64 @@ describe("only the most used actions stand beside a message; the rest wait in it
     } finally { agent.hide(); }
   });
 
+  test("pointing at a map row puts 關於「X」 above the composer without sending it or touching the words already typed, the tag can be removed, and Enter sends it with the words", async () => {
+    const map = { title: "健身房", points: [{ label: "家", kind: "home", lat: 24.16, lng: 120.64 }, { label: "健身房 B", kind: "pin", lat: 24.15, lng: 120.66, line: "06:00–23:00", from: [{ label: "家", km: 2.2 }] }] };
+    const agent = mount([turn(8, { text: "這兩間最近\n\n```map\n" + JSON.stringify(map) + "\n```" })]); await flush(); await pickMember(3);
+    try {
+      typeInto("哪一間有游泳池");
+      api.agentAskText.mockClear();
+      $('.tn[data-id="8"] .message-map .map-row:nth-child(2) .map-from').click(); await flush();
+      expect(api.agentAskText).not.toHaveBeenCalled();
+      expect(box().value).toBe("哪一間有游泳池");
+      expect($(".cmp-quote .quote-author").textContent).toBe("關於『健身房 B』");
+      expect($(".cmp-quote .quote-text").textContent).toBe("1. 健身房 B — 06:00–23:00 · 家 2.2 km");
+      $('.cmp-quote [data-act="remove-quote"]').click(); await flush();
+      expect(document.querySelector<HTMLElement>(".cmp-quote")!.hidden).toBe(true);
+      $('.tn[data-id="8"] .map-mark[data-point="健身房 B"] > circle').dispatchEvent(new MouseEvent("click", { bubbles: true })); await flush();
+      press("Enter"); await flush();
+      expect(api.agentAskText).toHaveBeenCalledWith("哪一間有游泳池", expect.anything(), 3, expect.objectContaining({ quote: { text: "1. 健身房 B — 06:00–23:00 · 家 2.2 km", author: "關於『健身房 B』" } }));
+    } finally { agent.hide(); }
+  });
+
+  test("a sent quote of a map row, a chart's bar, a board card or a table chart's bar jumps back to the reply it came from", async () => {
+    const fenced = (kind: string, data: unknown): string => "```" + kind + "\n" + JSON.stringify(data) + "\n```";
+    const reply = ["比較如下", fenced("map", { title: "健身房", points: [{ label: "家", kind: "home", lat: 24.16, lng: 120.64 }, { label: "健身房 B", kind: "pin", lat: 24.15, lng: 120.66, line: "06:00–23:00", from: [{ label: "家", km: 2.2 }] }] }),
+      fenced("chart", { type: "bar", title: "人數", units: "人", labels: ["一", "二"], series: [{ name: "上午", values: [3, 4] }, { name: "下午", values: [5, 6] }] }),
+      fenced("board", { columns: [{ title: "待辦", cards: [{ title: "訂位", line: "四人", owner: "小明" }] }] }),
+      "| 店 | 價錢 |\n| --- | --- |\n| 甲 | 988 |\n| 乙 | 1,288 |"].join("\n\n");
+    let agent = mount([turn(8, { text: reply })]); await flush(); await pickMember(3);
+    const quotes: { text: string; author: string }[] = [];
+    for (const part of [".message-map .map-row:nth-child(2)", ".message-chart rect:nth-of-type(4)", ".board-card", ".table-chart rect"]) {
+      $(`.tn[data-id="8"] ${part}`).dispatchEvent(new MouseEvent("click", { bubbles: true })); await flush();
+      quotes.push({ text: $(".cmp-quote .quote-text").textContent!, author: $(".cmp-quote .quote-author").textContent! });
+    }
+    expect(quotes.map(quote => quote.text)).toEqual(["1. 健身房 B — 06:00–23:00 · 家 2.2 km", "二: 上午 4 人; 下午 6 人", "訂位 — 四人 (小明)", "甲, 988"]);
+    agent.hide(); agent.el.remove();
+    agent = mount([...quotes.map((quote, i) => turn(9 + i, { question: `第 ${i + 1} 個問題`, text: "好", quote })).reverse(), turn(8, { text: reply })]); await flush(); await pickMember(3);
+    try {
+      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+      for (const [i] of quotes.entries()) {
+        scrolled.mockClear();
+        $(`.tn[data-id="${9 + i}"] [data-act="jump-quote"]`).click(); await flush();
+        expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement | undefined)?.dataset.id).toBe("8");
+      }
+    } finally { agent.hide(); }
+  });
+
+  test("a form has no Copy of its own, and the menu's 複製 over it copies its source", async () => {
+    const stop = installContextMenus(document);
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const board = { columns: [{ title: "待辦", cards: [{ title: "訂位" }] }] };
+    const agent = mount([turn(8, { text: "清單如下\n\n```board\n" + JSON.stringify(board) + "\n```" })]); await flush(); await pickMember(3);
+    try {
+      const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
+      expect(reply.querySelector(".message-board .rich-head, .message-board [data-rich-act]")).toBeNull();
+      (await rightClick(reply.querySelector(".message-board .board-column h4")!)).find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith(JSON.stringify(board));
+    } finally { agent.hide(); stop(); }
+  });
+
   test("the owner's last message has Copy and 編輯 in sight, an earlier one Copy alone, and 編輯 opens its editor", async () => {
     const stop = installContextMenus(document);
     const agent = mount([turn(9), turn(8)]); await flush(); await pickMember(3);

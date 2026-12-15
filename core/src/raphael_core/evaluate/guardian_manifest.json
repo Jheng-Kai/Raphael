@@ -221,6 +221,14 @@
         "production_state"
       ]
     },
+    "raphael/core/map": {
+      "scenario_ids": [
+        "S21.web-open.map"
+      ],
+      "expected_assertions": [
+        "production_state"
+      ]
+    },
     "raphael/core/media_next": {
       "scenario_ids": [
         "S21.commands.media_next"

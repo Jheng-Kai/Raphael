@@ -1035,14 +1035,15 @@ Markdown. A single skill defaults to every member. A multi-skill import defaults
 an empty audience. Each member's details summarize assigned, switched-on packages
 under `members.skills.list.library`. Private skills keep their own edit controls.
 A plugin opens on a page of its own in the tab (R-SKILL-17). Its name is the main heading beside
-the round back button. The source, description and equal-height skill rows line up with the button.
+the round back button. The source, description and equal-height skill rows line up with the button; the source line
+says the package is the latest or offers Update (R-SKILL-42).
 See [the Settings feature map](settings-appearance.md#team-skills-r-skill-17) for the layout and Details scenes.
 
 The owner RPCs are `skills.library.list`, `import`, `update` and `delete` under the
 same prefix; `delete` with `skill` removes one skill of a package, and an import of several skills
 leaves out those whose names are taken and lists them as `skipped`. Refresh replaces the source snapshot, preserves retained switches
 and removes obsolete files. Local import and refresh copy files without execution.
-Press Update in Team skills to refresh an installed package. A member's request
+Press Update in Team skills to refresh an installed package; several update at once (R-SKILL-41). A member's request
 to refresh or reimport one needs the owner's approval in every permission mode,
 including Allow All (R-SKILL-30).
 Member prompts, slash expansion, native skills and document/reference reads share

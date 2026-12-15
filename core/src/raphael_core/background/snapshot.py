@@ -16,6 +16,7 @@ from ..memory.growth import DEFINITIONS as MEMORY_DEFINITIONS
 from ..agent.owner_questions import BACKGROUND_TOOLS
 from ..agent.harness_tools import NEXT_STEP, ROUTINE_TOOLS
 from ..agent.team_admin import TEAM_READS
+from ..answer_forms import MAP_KINDS, MAP_URL
 from ..computer.tools import PRESENCE_TOOLS, TOOLS as DESKTOP_TOOLS
 from ..services.attachment_store import TRANSFER_NOTE
 from ..agent.toolpick import scored
@@ -30,7 +31,9 @@ BUILTIN_SERVER = "Raphael"
 FIND_TOOLS = "find_tools"
 USE_TOOL = "use_tool"
 
-SELDOM = frozenset({*COMMANDS, "computer"}) - {"open"}
+SELDOM = frozenset({*COMMANDS, "computer", "map"}) - {"open"}
+
+_MAP_WORDS = {"type": "string", "minLength": 1, "maxLength": 160, "pattern": r"\S"}
 
 _DEFINITIONS: dict[str, dict[str, Any]] = {
     "weather": {
@@ -41,6 +44,36 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
         "parameters": {
             "type": "object",
             "properties": {"city": {"type": "string", "description": "The name of the city."}},
+        },
+    },
+    "map": {
+        "description": (
+            "Draw places on a map card. Give up to 12 places: label, query (an address or a place name), "
+            "kind home, work or pin, optional line and https url. Coordinates are looked up for you; never write them. "
+            "Put the returned card in the reply as it is. Use it when the answer compares where places are."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "title": _MAP_WORDS,
+                "places": {
+                    "type": "array", "minItems": 1, "maxItems": 12,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "label": _MAP_WORDS,
+                            "query": _MAP_WORDS,
+                            "kind": {"type": "string", "enum": list(MAP_KINDS), "default": "pin"},
+                            "line": _MAP_WORDS,
+                            "url": {"type": "string", "pattern": MAP_URL.pattern},
+                        },
+                        "required": ["label", "query"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            "required": ["title", "places"],
+            "additionalProperties": False,
         },
     },
     "web_search": {
@@ -369,7 +402,7 @@ def take_snapshot(
         snapshot.definitions.append({"type": "function", "function": {"name": name, **item}})
 
     def native(name: str, item: dict[str, Any]) -> None:
-        tool = harness_tool(name)
+        tool = _native_tool(name)
         if tool.deferred or name in SELDOM:
             snapshot.work[name] = item
         else:
@@ -377,7 +410,7 @@ def take_snapshot(
 
     for name in WEB_TOOLS:
         if speaker.uses(name) and name not in turned_off:
-            own(name, Tier.T0, _DEFINITIONS[name])
+            native(name, _DEFINITIONS[name])
     for name in MEMORY_READ_TOOLS if memory and history else ():
         own(name, Tier.T0, _DEFINITIONS[name])
     for name in ATTACHMENT_TOOLS:

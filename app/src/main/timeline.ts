@@ -52,6 +52,7 @@ const RAPHAEL = "Raphael";
 
 const BUILTIN_TITLES: Record<string, MessageKey> = {
   weather: "agent.tool.weather",
+  map: "agent.tool.map",
   web_search: "agent.tool.webSearch",
   local_time: "agent.tool.time",
   find_tools: "agent.tool.findTools",
@@ -302,7 +303,7 @@ function stepIcon(step: AgentStep): string {
   if (step.kind === "command" || step.kind === "computer") return `<span class="step-ic" ${named}>${ico("monitor")}</span>`;
   if (step.kind === "model") return `<span class="step-ic" ${named}>${ico("sparkle")}</span>`;
   if (!step.server || step.server === RAPHAEL) {
-    const own = step.tool === "weather" ? ico("cloud") : step.tool === "web_search" ? ico("globe") : step.tool === "local_time" ? ico("clock")
+    const own = step.tool === "weather" ? ico("cloud") : step.tool === "map" ? ico("map") : step.tool === "web_search" ? ico("globe") : step.tool === "local_time" ? ico("clock")
       : step.tool === "ask_member" ? ico("chat") : builtinAccess(step.tool ?? "") === "write" ? ico("pencil") : ico("search");
     return `<span class="step-ic" ${named}>${own}</span>`;
   }
@@ -1052,7 +1053,8 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const takesBack = cancellable && !answeredTurn(turn);
   const secretCancel = asked && !queued && !earlierVersion(turn) && !!turn.session_id &&
     !!turn.secrets?.some(card => secretNeedsInput(card) && (card.key || cancellable));
-  const line = (classes: string, body: string): string => `<li class="tn${classes}" data-id="${id}" data-status="${esc(turn.status)}"${live && part?.owner !== "question" ? ' data-live="true"' : ""}` +
+  const versioned = (turn.versions ?? 1) > 1 ? ` data-version="${turn.version ?? turn.versions}"${earlierVersion(turn) ? " data-earlier" : ""}` : "";
+  const line = (classes: string, body: string): string => `<li class="tn${classes}" data-id="${id}" data-status="${esc(turn.status)}"${versioned}${live && part?.owner !== "question" ? ' data-live="true"' : ""}` +
     `${part?.after !== undefined ? ` data-after="${esc(part.after)}"` : ""}>${body}</li>`;
   const head = !first ? "" :
     (resumed ? resumedLineHTML(turn) + secretResumedLineHTML(turn) : "") +

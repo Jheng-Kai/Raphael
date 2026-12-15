@@ -43,7 +43,7 @@ export function uncoveredOverflows(root: ParentNode = document): HTMLElement[] {
 let pointed: Element | null = null;
 export const contextMenuTarget = (): Element | null => pointed;
 
-const DRAG_PX = 4;
+export const DRAG_PX = 4;
 
 export function installContextMenus(doc: Document = document): () => void {
   let press: { x: number; y: number } | null = null;

@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from agent.test_narration import chat
+from agent.test_tools import nominatim
 from raphael_core.agent.cli.loop import CliLoop
 from raphael_core.agent.cli.discovery import CliBrains
 from raphael_core.agent.cli.drivers import Driver, Event
@@ -30,9 +31,45 @@ def found_names(offered, query):
 def test_default_primary_offer_fits_the_measured_pre_unit_budget():
     offered = snapshot()
     assert len(offered.definitions) == 39
+    assert offered.definitions == snapshot(turned_off={"map"}).definitions
     assert not set(offered.refs) & MANAGEMENT_TOOLS
     assert set(offered.management) == set(DEFINITIONS) | {REMOVE_KEY}
     assert {"find_tools", "use_tool"} <= set(offered.refs)
+
+
+@pytest.mark.parametrize("brain", ["api", "cli"])
+async def test_a_member_finds_and_calls_map_without_listing_it(setup, client, monkeypatch, nominatim, brain):
+    rig, team = setup
+    member = team.members.store.create_member(name="Writer", role="Writer", model="")
+    monkeypatch.setattr(rig.service, "_tools", nominatim.tools(client))
+    query = {"query": "show places on a map"}
+    use = {"name": "map", "arguments": {"title": "Stops", "places": [{"label": "Park", "query": "park"}]}}
+    if brain == "api":
+        def draw(**kwargs):
+            assert not nominatim.requests
+            assert '"name": "map"' in kwargs["messages"][-1]["content"]
+            return chat("", ("use_tool", use))
+        client.chats = [chat("", ("find_tools", query)), draw, live_said("Ready.")]
+    else:
+        rig.settings.set("agent_model", "cli:codex:test")
+        async def work(loop):
+            before = json.dumps(loop.tools)
+            assert "map" not in {item["function"]["name"] for item in loop.tools}
+            found = await loop._tool("find", "find_tools", query)
+            assert found.ok and '"name": "map"' in found.content and not nominatim.requests
+            used = await loop._tool("draw", "use_tool", use)
+            assert used.ok and "```map" in used.content and "West Park" in used.content
+            assert json.dumps(loop.tools) == before and not loop.catalog_changed
+            loop._queue.put_nowait(Outcome("done", final="Ready."))
+        monkeypatch.setattr(CliLoop, "_work", work)
+    assert (await typed(rig, "Compare these places on a map.", member.id, language="en"))["status"] == "done"
+    if brain == "api":
+        first, second, last = client.chat_calls
+        assert "map" not in {item["function"]["name"] for item in first["tools"]}
+        assert first["tools"] == second["tools"] == last["tools"]
+        assert "```map" in last["messages"][-1]["content"] and "West Park" in last["messages"][-1]["content"]
+    [request] = nominatim.requests
+    assert request.headers["Accept-Language"] == "en"
 
 
 @pytest.mark.parametrize("primary", [False, True])

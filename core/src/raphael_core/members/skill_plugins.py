@@ -310,6 +310,24 @@ async def catalog(repo):
         raise MemberError("download", "could not read the GitHub marketplace") from None
 
 
+async def listed_version(repo, name):
+    from .capabilities import DOWNLOAD_STALL_SECONDS
+
+    async with httpx.AsyncClient(timeout=DOWNLOAD_STALL_SECONDS, follow_redirects=False, trust_env=False) as client:
+        sha = await commit(client, github_repo(repo))
+        data = json_object(await get_bytes(client, f"https://raw.githubusercontent.com/{repo}/{sha}/.claude-plugin/marketplace.json", MAX_MANIFEST_BYTES))
+        entry = next((e for e in data.get("plugins") or [] if isinstance(e, dict) and e.get("name") == name), None)
+        if entry is None:
+            return None
+        if isinstance(entry.get("version"), str) and entry["version"]:
+            return entry["version"]
+        target = source_target(entry.get("source"), repo, sha)
+        found = await commit(client, target["repo"], target["ref"])
+        prefix = target["path"] + "/" if target["path"] else ""
+        raw = await get_bytes(client, f"https://raw.githubusercontent.com/{target['repo']}/{found}/{prefix}.claude-plugin/plugin.json", MAX_MANIFEST_BYTES)
+        return manifest_from({".claude-plugin/plugin.json": raw})["version"]
+
+
 async def download_plugin(target):
     from .capabilities import DOWNLOAD_SECONDS, DOWNLOAD_STALL_SECONDS
 
@@ -371,9 +389,10 @@ class PluginInstall:
     target: dict | None
     access: str | list | None
     servers: list
-    revision: tuple
+    revision: object
     skipped: list = field(default_factory=list)
     links: list = field(default_factory=list)
+    source_revision: object = None
 
 
 class PluginSets:
@@ -505,7 +524,15 @@ class PluginSets:
         self._mirror(SHARED)
         return {**self.plugin_sets(identifier)[0], **({"skipped": plan.skipped} if plan.skipped else {})}
 
-    async def _install_set_async(self, source, files, *, enabled=None, skill=None, **options):
+    async def _install_set_async(self, source, files, *, expected=None, **options):
+        from .skill_packages import SkillPackages
+
+        async with self.writes:
+            if expected is not None and SkillPackages(self).state(f"set:{options['expected_id']}") != expected:
+                raise MemberError("not_found", "the plugin set changed during refresh")
+            return await self._install_set(source, files, **options)
+
+    async def _install_set(self, source, files, *, enabled=None, skill=None, **options):
         plan = self._plan_set(source, files, **options)
         folder, info = await stage_files(self._write_set, plan, discard=lambda staged: self._discard_set(staged[0]))
         try:
@@ -583,7 +610,8 @@ class PluginSets:
                 raise MemberError("source", "reserved plugin metadata path")
             checked[path] = data
         return PluginInstall(identity, manifest, previous, old, retained, components, checked,
-                             source, marketplace, target, access, mcp_servers(files, manifest), self.skill_revision(), skipped, links)
+                             source, marketplace, target, access, mcp_servers(files, manifest), self._set_state(previous), skipped, links,
+                             getattr(files, "revision", None))
 
     def _write_set(self, plan):
         root = self.homes.safe(self.homes.home(SHARED) / "skills")
@@ -599,17 +627,23 @@ class PluginSets:
             servers = json.loads(json.dumps(plan.servers).replace("${CLAUDE_PLUGIN_ROOT}", str(folder).replace("\\", "/")))
             info = {"marketplace": plan.marketplace, "target": plan.target, "mcp_servers": servers,
                     **({"skipped_links": plan.links} if plan.links else {}),
+                    **({"revision": plan.source_revision} if plan.source_revision else {}),
                     "fingerprint": local_stamp(Path(plan.source[6:])) if plan.source.startswith("local:") else None}
             return folder, info
         except BaseException:
             self._discard_set(folder)
             raise
 
+    def _set_state(self, row):
+        from .skill_packages import SkillPackages
+
+        return SkillPackages(self).state(f"set:{row['id']}") if row else None
+
     def _commit_set(self, plan, folder, info, *, enabled=None, skill=None):
         from .skill_packages import SkillPackages
 
         previous = self.conn.execute("SELECT * FROM skill_sets WHERE identity=?", (plan.identity,)).fetchone()
-        if previous != plan.previous or self.skill_revision() != plan.revision:
+        if previous != plan.previous or self._set_state(previous) != plan.revision:
             raise MemberError("not_found", "the plugin set changed during refresh")
         access = plan.access
         if access is not None:
@@ -650,8 +684,11 @@ class PluginSets:
             self._discard_set(self.homes.home(SHARED) / plan.previous["folder"])
 
     async def import_plugin(self, source=None, *, set_id=None, marketplace=None, name=None, access=None, require_new=False,
-                            required_skill=None, enabled=None, skill=None):
-        revision = self.skill_revision()
+                            required_skill=None, enabled=None, skill=None, expected=None):
+        from .skill_packages import SkillPackages
+
+        if set_id is not None and expected is None:
+            expected = SkillPackages(self).state(f"set:{set_id}")
         target = identity = None
         if set_id is not None:
             previous = self.conn.execute("SELECT * FROM skill_sets WHERE id=?", (set_id,)).fetchone()
@@ -686,11 +723,9 @@ class PluginSets:
 
             files, identity = await fetch_plugin(source)
             source = source.strip()
-        if set_id is not None and revision != self.skill_revision():
-            raise MemberError("not_found", "the plugin set changed during refresh")
         return await self._install_set_async(source, files, marketplace=marketplace or "", target=target, access=access,
                                              expected_id=set_id, require_new=require_new, required_skill=required_skill,
-                                             enabled=enabled, skill=skill, identity=identity)
+                                             enabled=enabled, skill=skill, identity=identity, expected=expected)
 
     def _newest_version(self, source, *, update=True):
         from .skill_sources import local_path
@@ -707,6 +742,17 @@ class PluginSets:
         if not versions:
             raise MemberError("not_found", "no installed version of that plugin", reason="source", file=str(folder))
         return max(versions, key=lambda p: (version_key(p.name), p.stat().st_mtime_ns))
+
+    async def plugin_latest(self, row):
+        info = json.loads(row["metadata"])
+        if info.get("marketplace"):
+            version = await listed_version(info["marketplace"], row["name"])
+            return version == row["version"] or version_key(version) < version_key(row["version"]) if version else None
+        if row["source"].startswith("local:"):
+            return await asyncio.to_thread(lambda: local_stamp(self._newest_version(row["source"])) == info.get("fingerprint"))
+        from .skill_updates import unchanged
+
+        return await unchanged(row["source"], info.get("revision"))
 
     async def import_tree(self, tree, *, access=None):
         return await self._install_set_async(tree.source, tree.files, access=access, require_new=True, identity=tree.identity)

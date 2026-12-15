@@ -27,7 +27,7 @@ ABOUT_INDEX = for_this_system(ABOUT_INDEX)
 
 DOCTRINE = """
 Use prose when it fits, a table for simple comparisons, and an interactive page only for something to operate.
-Use strict JSON fences for forecasts, tasks and numbers over time (no HTML or extra keys). Name alone on the opening line:
+Prefer blocks to prose for numbers, times, places or choices. Use strict JSON fences for forecasts, tasks and numbers over time (no HTML or extra keys). Name alone on the opening line:
 ```forecast
 {"place":"Harbor","units":"C","now":{"temp":24,"condition":"Cloudy","feels":23,"humidity":74,"wind":"18 km/h"},"hours":[{"time":"15:00","condition":"Rain","temp":23,"rain":40}],"days":[{"day":"2026-11-01","condition":"Cloudy","high":24,"low":18,"rain":40}]}
 ```

@@ -11,6 +11,7 @@ from uuid import uuid4
 from ..agent.cli.discovery import brain_ref
 from ..agent.device import NullActions
 from ..agent.policy import CONFIRM_TIMEOUT_S
+from ..answer_forms import forms_plain_text
 from ..agent.service import RESUMED
 from ..brain.settings import SettingsStore
 from ..integrations.client import CallOutcome, McpConnector, McpFailure
@@ -18,6 +19,7 @@ from ..integrations.config import ServerConfig, ToolRecord, fingerprint
 from ..integrations.vault import secret_name
 from ..members.service import ROSTER_ACTIVITY_FIELDS
 from ..memory.store import told_stamp
+from ..messaging.words import plain_replies
 from ..worker.loop import Stop
 from .desktop_fixture import DesktopFixture
 from .google_fixture import CLIENT_ID, GoogleFixture
@@ -438,6 +440,14 @@ class RpcDriver:
                 valid = target is not None and target["schedule"]["time"] == ("09:00" if operation == "edit" else "08:00")
             if not valid:
                 reasons.append("routine_readback_failed")
+        elif cell.driver == "map":
+            result = await self.ask("請在地圖上標出台北車站。")
+            text = result.get("text", "")
+            reasons = [] if any(trace["name"] == "map" and trace["outcome"] == "ok" for trace in self.traces) else ["missing_successful_tool:map"]
+            if "```map" not in text or "```map" in "\n".join(map(forms_plain_text, plain_replies([text]))):
+                reasons.append("missing_map_card")
+            if self.recorder.receipts:
+                reasons.append("map_produced_receipt")
         else:
             return ["not implemented: " + cell.dependency], []
         if cell.driver in ('immediate-room-work','short-wrapup','task-stop','meeting-actions'):
