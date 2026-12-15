@@ -112,6 +112,7 @@ export interface ColumnHost {
 export interface MemberColumn {
   readonly el: HTMLElement;
   draw(): void;
+  reveal(id: number): void;
   openSearch(anchor: HTMLElement): void;
   menu(id: number, anchor: HTMLElement): void;
 }
@@ -226,6 +227,29 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
     if (focused && focused !== document.activeElement) focused.focus({ preventScroll: true });
   }
 
+  function toggleFold(id: number): boolean {
+    if (id === HIDDEN_SECTION) {
+      if (unfolded.has(id)) unfolded.delete(id);
+      else unfolded.add(id);
+      return unfolded.has(id);
+    }
+    if (folded.has(id)) folded.delete(id);
+    else folded.add(id);
+    try { localStorage.setItem("raphael.sidebar.folders", JSON.stringify([...folded])); } catch { }
+    return !folded.has(id);
+  }
+
+  function reveal(id: number): void {
+    const rowOf = (): HTMLElement | null => list.querySelector<HTMLElement>(`[data-member="${id}"]`);
+    const fold = rowOf()?.closest<HTMLElement>('.mb-sec[data-open="false"]')?.querySelector<HTMLElement>(":scope > .mb-ghead [data-group-fold]");
+    if (fold) { toggleFold(Number(fold.dataset.groupFold)); draw(); }
+    const row = rowOf();
+    if (!row) return;
+    const box = row.getBoundingClientRect(), view = nav.getBoundingClientRect();
+    if (box.top >= view.top && box.bottom <= view.bottom) return;
+    nav.scrollTop += box.top + box.height / 2 - (view.top + view.height / 2);
+  }
+
   function groupMenu(id: number, anchor: HTMLElement): void {
     openActions(
       anchor,
@@ -273,18 +297,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
     const fold = heading?.querySelector<HTMLElement>("[data-group-fold]");
     if (fold) {
       if (suppressFold) { suppressFold = false; if (e.detail !== 0) return; }
-      const id = Number(fold.dataset.groupFold);
-      let open: boolean;
-      if (id === HIDDEN_SECTION) {
-        if (unfolded.has(id)) unfolded.delete(id);
-        else unfolded.add(id);
-        open = unfolded.has(id);
-      } else {
-        if (folded.has(id)) folded.delete(id);
-        else folded.add(id);
-        try { localStorage.setItem("raphael.sidebar.folders", JSON.stringify([...folded])); } catch { }
-        open = !folded.has(id);
-      }
+      const open = toggleFold(Number(fold.dataset.groupFold));
       const section = fold.closest<HTMLElement>(".mb-sec")!;
       section.dataset.open = String(open);
       fold.setAttribute("aria-expanded", String(open));
@@ -418,5 +431,5 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
     });
     redraw(); input.focus();
   }
-  return { el, draw, openSearch, menu: (id, anchor) => memberMenu(id, anchor, host) };
+  return { el, draw, reveal, openSearch, menu: (id, anchor) => memberMenu(id, anchor, host) };
 }

@@ -231,11 +231,14 @@ test("the wheel zooms over the edges too, and a zoom while an edge holds the foc
   expect(document.activeElement).toBe(card.querySelector('[data-lb="close"]'));
 });
 
-test("the viewer's edges are bare strips whose round arrow brightens under the pointer", () => {
+test("the window's left and right edges are bare strips whose arrow brightens under the pointer, and the picture keeps clear of them", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8");
-  expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge { position: absolute; top: 0; bottom: 0; z-index: 1; display: flex; align-items: center; width: clamp(56px, 16%, 112px);");
+  expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge { position: fixed; top: var(--window-controls-height); bottom: 0; z-index: 1; display: grid; place-items: center; width: 72px;");
+  expect(css).toContain(".media-lightbox .lb-card > .btn.lb-prev { left: 0; }");
+  expect(css).toContain(".media-lightbox .lb-card > .btn.lb-next { right: 0; }");
+  expect(css).toContain(".media-lightbox .lb-card:has(> .lb-edge) .lb-img { max-width: min(1400px, calc(100vw - 2 * 72px)); }");
+  expect(css).not.toContain("lb-edge-mark");
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge:is(:hover, :active):not(:disabled) { background: transparent; color: var(--text); }");
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }");
   expect(css).toContain(".media-lightbox .lb-card[data-zoomed] > .btn.lb-edge { display: none; }");
-  expect(css).toContain(".media-lightbox .lb-edge-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-pill);");
 });

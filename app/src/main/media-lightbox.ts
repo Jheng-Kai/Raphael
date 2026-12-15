@@ -26,7 +26,7 @@ function samePictures(button: HTMLElement): HTMLElement[] {
 }
 
 const edgeButton = (side: "prev" | "next"): string =>
-  `<button type="button" class="btn lb-edge lb-${side}" data-lb="${side}" aria-label="${esc(t(side === "prev" ? "agent.previousImage" : "agent.nextImage"))}"><span class="lb-edge-mark">${ico(side === "prev" ? "left" : "right")}</span></button>`;
+  `<button type="button" class="btn lb-edge lb-${side}" data-lb="${side}" aria-label="${esc(t(side === "prev" ? "agent.previousImage" : "agent.nextImage"))}">${ico(side === "prev" ? "left" : "right")}</button>`;
 
 let closing: (() => void) | null = null;
 export const closeMediaLightbox = (): void => { closing?.(); };
