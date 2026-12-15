@@ -542,6 +542,7 @@ export interface AgentStep {
 
 export interface AgentTask {
   progress?: string;
+  progress_at_ms?: number;
   waiting_owner?: number;
   id: number;
   state: string;

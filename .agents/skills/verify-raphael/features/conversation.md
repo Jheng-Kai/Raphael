@@ -1174,9 +1174,20 @@ do not establish visual/native/provider/design acceptance.
 ## Visible work sentences
 
 R-UI-75 and R-WORK-01/02 use one 28px avatar and one muted action line in private
-threads and below each working group member. The current tool wins over public
-progress, then the activity label and localized thinking. Long text ellipsizes;
-the shared hover holds the whole sentence. Only that text and its tooltip change.
+threads and below each working group member. A running tool wins; otherwise the
+newest of the public progress and the tools used (`latestProgress` in `timeline.ts`,
+by message order, a background task's `progress_at_ms` against the newest message),
+then the activity label and localized thinking, so a tool that ends never sends the
+line back to older words. Long text ellipsizes; the shared hover holds the whole
+sentence. Only that text and its tooltip change: `patchThread` swaps them in place.
+The words carry a moving light (R-UI-200, `.live-action.shimmer`, `shimmer.ts` and
+`agent.css`): a copy of the words in `--text` (other lights: the words' own colour) over the words dimmed to 70 percent (still 3:1, R-UI-52), seen through
+a 400 px band tile that moves in pixels at one pace, with every light set to one
+clock, so changed words, a redrawn row or a line shown later never move it. A
+command run on this computer reads as the sentence its approval card shows
+(`local_exec` `description`), else its first line after any change of folder; words
+that `_plain` in `actions.py` refuses (`_SENSITIVE`, `_PRIVATE`, `_UNSAID`, `find_secret`)
+fall back to the program and plain subwords.
 Live work has no list, dots or clock. A plain steps icon opens completed sentences;
 old steps receive readable generic past phrases, errors use existing reason words,
 and model/cost (including separate media billing) stay in the small footer.
@@ -4061,8 +4072,8 @@ its level slider wears Raphael's colour, faint at its start and fullest at the t
 and a soft oval glint drifts along it (`.mc-track::after`, a `closest-side` radial gradient that fades to nothing at its
 edges, `cb-fast-flow`, 1.6 s). The light is sized from the filled width less
 half the thumb's room, so it ends at the thumb's centre, where the filled part is full height, and never passes the chosen
-level, even at the lowest stop; it lies under the thumb, and reduced motion hides it. The live line of a running turn is
-not changed by fast mode.
+level, even at the lowest stop; it lies under the thumb, and reduced motion hides it. Fast mode does not change the
+live line of a running turn: its light (R-UI-200) is the same for every member and speed.
 
 To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with Raphael's colour, the model button
 still shows only the model's name and the level slider's filled part turns blue with a drifting glint. Send a message: with Codex on a ChatGPT plan the turn uses the

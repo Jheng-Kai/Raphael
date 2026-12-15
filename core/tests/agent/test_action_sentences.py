@@ -21,6 +21,47 @@ def test_sentences(tool, args, present, past):
 
 
 @pytest.mark.parametrize("language", ["zh-TW", "en", "ja"])
+def test_a_command_on_the_owners_pc_is_told_by_the_sentence_its_approval_card_shows(language):
+    said = "找共用主題函式 buildAppTheme 定義在哪個檔案"
+    assert sentence("local_exec", {"command": "cd D:/sample/app; git grep -n buildAppTheme", "description": said}, language) == (said, said)
+    long = "把布丁五種狀態、補充包、自繪圖示、興趣圖示和房間背景轉成 WebP 放進新分支的素材資料夾，再確認每一張的大小，最後把舊的 PNG 從資料夾裡拿掉"
+    assert sentence("local_exec", {"command": "uv run convert.py", "description": long}, language) == (long[:59] + "…",) * 2
+    assert sentence("local_exec", {"command": "dir", "description": "Look in C:/Users/sample/Documents  for the\nreport"}, language)[0] == "Look in [profile path] for the report"
+
+
+@pytest.mark.parametrize("description", ["Use the token sk-sample123456789 to sign in", "Read https://example.com/private?id=1", "Check PIN: 5678", "Sign in with password: sample-pass", "Sign in using session cookie SID=sample-value", "Check ftp://example.test/private?id=1", "Set API_TOKEN for the build", "", "   "])
+def test_a_sentence_that_could_carry_a_secret_or_says_nothing_falls_back_to_the_command(description):
+    words = sentence("local_exec", {"command": "npm test", "description": description}, "en")
+    assert words == ("Running npm test", "Ran npm test")
+
+
+@pytest.mark.parametrize("command,program", [
+    ("cd D:\\Game\\sample; git status --short", "git status --short"),
+    ('cd "D:/sample folder" && npm test', "npm test"),
+    ("cd /d D:\\sample && cd app && npm run build", "npm run build"),
+    ("Set-Location C:/sample; Get-ChildItem", "Get-ChildItem"),
+    ("pushd /tmp/sample && sleep 30", "sleep 30"),
+    ("cd D:/sample;\nnpm test\nnpm run build", "npm test"),
+    ("cd D:/sample\r\ngit log -1", "git log -1"),
+    ("cd ..; cd 'D:/a b'; npm run test", "npm run test"),
+    ("Set-Location -LiteralPath C:/sample; npm test", "npm test"),
+    ("Push-Location -Path 'C:/a b'; git status", "git status"),
+])
+def test_a_change_of_folder_before_a_command_is_not_what_it_runs(command, program):
+    assert sentence("local_exec", {"command": command}, "en")[0] == f"Running {program}"
+    assert sentence("computer__vm_exec", {"command": command}, "en", server="computer")[0].startswith(f"Running {program.split()[0]}")
+
+
+def test_a_command_with_a_secret_after_a_change_of_folder_names_only_its_program():
+    assert sentence("local_exec", {"command": "cd D:/sample; git push https://user:sample-hidden@example.com/repo"}, "en") == ("Running git push", "Ran git push")
+    assert sentence("local_exec", {"command": "sample-cli login --pin 5678"}, "en")[0] == "Running sample-cli login"
+    for tool, server in (("local_exec", None), ("computer__vm_exec", "computer")):
+        words = sentence(tool, {"command": "cd app;\ncli login pin abc123"}, "en", server=server)
+        assert "abc123" not in " ".join(words) and words[0].startswith("Running cli")
+    assert sentence("local_exec", {"command": "cd app\ncurl --cookie SID=sample-value example.test"}, "en") == ("Running curl", "Ran curl")
+
+
+@pytest.mark.parametrize("language", ["zh-TW", "en", "ja"])
 def test_a_command_in_the_members_computer_is_never_said_to_run_on_the_owners(language):
     present, past = sentence("computer__vm_exec", {"command": "cd /home/cua/build && ls"}, language, server="computer")
     assert not any(words in present + past for words in ("你的電腦", "your computer", "あなたのパソコン"))
