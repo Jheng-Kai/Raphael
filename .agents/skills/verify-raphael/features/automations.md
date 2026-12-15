@@ -291,8 +291,8 @@ Title priority review: calendar-rhythm-week, calendar-rhythm-day and calendar-rh
 ## A busy day: every all-day item in reach
 
 R-CAL-07 and R-CAL-08. The day and week all-day band shows up to three rows of items when folded. If any item is hidden,
-one bare 22px arrow stands in the time column under the time zone (`.au-band-toggle`, grid column 1, row 2), with no fill,
-brightening from `--text-3` to `--text` under the pointer, and takes no row of its own. It is the same control in both states.
+one bare 22px arrow stands centred under the day columns in the band's final row (`.au-band-toggle`, grid column 2 / -1,
+row -2), with no fill, brightening from `--text-3` to `--text` under the pointer; it is not a strip across the days. It is the same control in both states.
 It keeps focus after either action and exposes aria-expanded and aria-controls. Its accessible labels
 (`cal.showAllDay` and `common.showLess`) are translated in all fifteen locales.
 

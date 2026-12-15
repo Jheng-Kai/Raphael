@@ -211,8 +211,9 @@ export function createAutomationsPage(app: AppContext): Page {
     const draftColumn = draft?.allDay ? days.findIndex(day => dateKey(day) === dateKey(new Date(draft!.start))) : -1;
     const foldedDraftRow = draftColumn < 0 ? 0 : (folded.more[draftColumn] ? folded.used : folded.bottoms[draftColumn]!) + 1;
     const draftRow = open && draftColumn >= 0 ? bottoms[draftColumn]! + 1 : foldedDraftRow;
-    const rows = Math.max(1, used, draftRow);
-    const foldedRows = Math.max(1, folded.used, foldedDraftRow);
+    const toggleRows = Number(hasOverflow);
+    const rows = Math.max(1, used, draftRow) + toggleRows;
+    const foldedRows = Math.max(1, folded.used, foldedDraftRow) + toggleRows;
     const toggle = hasOverflow ? iconButton(open ? "up" : "down", t(open ? "common.showLess" : "cal.showAllDay"),
       ` data-au="all-day-toggle" aria-expanded="${open}" aria-controls="au-all-day-band"`, "au-band-toggle") : "";
     const heads = days.map(day => {

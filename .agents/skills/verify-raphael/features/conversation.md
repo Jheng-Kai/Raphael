@@ -25,8 +25,8 @@ the timeline. The conversation page tests cover the position, replacement, histo
 - `chat.sendNow` ("Send now") takes its row away at the press (`state.sendingNow` in `pages/agent.ts`, part of each turn's render key) and
   keeps it away until the message starts, also while a CLI's background run is still ending; a refusal or a failed
   call gives the row back (R-QUEUE-05).
-- A CLI that cannot summarize itself shows the compacting progress line while Raphael folds the conversation, then the
-  quiet line, and its new session starts from that summary (R-CONTEXT-08).
+- A CLI that cannot summarize itself shows the compacting progress line while Raphael folds the conversation, and its
+  new session starts from that summary; no line is left in the conversation, only /compact answers with one (R-CONTEXT-08).
 - A CLI turn of many steps is measured by its last request, not by the turn's totals, so a session well under the
   threshold is never summarized on the next message (R-CONTEXT-08).
 - The Stop of a conversation whose work runs as a worker sends `workerCancel` in a `finally` after `agentStop`, so a failed

@@ -334,10 +334,14 @@ interface PointerAt { x: number; y: number; until: number }
 const pointedAt = new WeakMap<HTMLElement, PointerAt>();
 const POINTED_GRACE_MS = 1500;
 
+export function pointMenu(anchor: HTMLElement, at?: { x: number; y: number }): void {
+  if (at) pointedAt.set(anchor, { ...at, until: performance.now() + POINTED_GRACE_MS });
+  else pointedAt.delete(anchor);
+}
+
 export function pressOverflow(button: HTMLElement, at?: { x: number; y: number }): void {
   if (!menu?.el.contains(button)) closeMenu();
-  if (at) pointedAt.set(button, { ...at, until: performance.now() + POINTED_GRACE_MS });
-  else pointedAt.delete(button);
+  pointMenu(button, at);
   pressWithoutOpener(() => button.click());
 }
 

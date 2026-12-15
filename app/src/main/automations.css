@@ -187,8 +187,9 @@ div.handoff-event > .event-line { min-width: 0; max-width: 100%; }
 .au-grid-head.is-open { display: contents; }
 .au-grid-head.is-open > .au-day-head, .au-grid-head.is-open > span:first-child { position: sticky; top: 0; z-index: 4; background: var(--content); box-shadow: 0 1px 0 var(--line); }
 .au-grid-head.is-open > .au-all-day-row { border-bottom: 1px solid var(--line); }
-.au-all-day-row.has-toggle > .au-all-day-label { grid-row: 1; }
-.au-all-day-row > .btn.icon.au-band-toggle { grid-column: 1; grid-row: 2; justify-self: center; align-self: center; width: 22px; height: 22px; min-height: 22px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-3); }
+.au-all-day-row.has-toggle > :is(.au-all-day-label, .au-all-day) { grid-row-end: -2; }
+.au-all-day-row.has-toggle > .au-all-day { margin-bottom: 0; }
+.au-all-day-row > .btn.icon.au-band-toggle { grid-column: 2 / -1; grid-row: -2; justify-self: center; align-self: center; width: 22px; height: 22px; min-height: 22px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-3); }
 .au-all-day-row > .btn.icon.au-band-toggle[aria-expanded="true"]:not(:hover, :active) { color: var(--text-3); }
 .au-all-day-row > .btn.icon.au-band-toggle:is(:hover, :active):not(:disabled) { background: transparent; color: var(--text); }
 .au-all-day-row > .btn.icon.au-band-toggle:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }
