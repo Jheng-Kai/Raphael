@@ -16,6 +16,7 @@ import { IS_MAC } from "../shared/platform";
 export const REPAINT_MAX_MS = 600;
 
 export const RICH_POINT = "rich-point";
+const refusedTiles = new Set<string>();
 export interface RichPoint { label: string; text: string }
 
 export const TASKS_KEY = "raphael.tasks";
@@ -409,10 +410,10 @@ export function mountRichContent(root: HTMLElement): void {
     const form = parseAnswerForm("map", card.dataset.source ?? "");
     if (form?.kind !== "map") return;
     card.dataset.mapShown = "1";
-    card.querySelector<HTMLElement>(".map-tiles")!.replaceChildren(...mapTiles(form).map(tile => {
+    card.querySelector<HTMLElement>(".map-tiles")!.replaceChildren(...mapTiles(form).filter(tile => !refusedTiles.has(tile.src)).map(tile => {
       const image = new Image(); image.referrerPolicy = "strict-origin-when-cross-origin"; image.alt = ""; image.draggable = false;
       image.style.left = `${tile.left}%`; image.style.top = `${tile.top}%`;
-      image.onerror = () => image.remove();
+      image.onerror = () => { refusedTiles.add(tile.src); image.remove(); };
       image.src = tile.src;
       return image;
     }));

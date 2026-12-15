@@ -218,21 +218,29 @@ test("the map's load click asks the map server for the tiles of its own view onl
 });
 
 test("a tile the map server refuses is dropped and never asked for again, and the card drawn again shows its map once", async () => {
-  const root = mapCard();
+  const north = { ...places, points: places.points.map(point => ({ ...point, lat: point.lat + 20 })) };
+  const root = mapCard(north);
   const asked: string[] = [];
   const src = vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (this: HTMLImageElement, value: string) { asked.push(value); this.setAttribute("src", value); });
   const settle = (): Promise<void> => new Promise(done => setTimeout(done, 80));
+  const redraw = async (): Promise<void> => { root.innerHTML = replyContentHTML(fence("map", north)); await settle(); await settle(); };
   root.querySelector<HTMLButtonElement>('[data-rich-act="load-map"]')!.click();
-  const first = asked.length;
-  expect(first).toBeGreaterThan(0);
+  const first = asked.length, refused = asked[0];
+  expect(first).toBeGreaterThan(1);
+  root.querySelector<HTMLImageElement>(".map-tiles > img")!.dispatchEvent(new Event("error"));
+  await settle(); await settle();
+  expect(root.querySelectorAll(".map-tiles > img")).toHaveLength(first - 1);
+  expect(asked).toHaveLength(first);
+  await redraw();
+  expect(asked).toHaveLength(first * 2 - 1);
+  expect(asked.slice(first)).not.toContain(refused);
   for (const tile of root.querySelectorAll<HTMLImageElement>(".map-tiles > img")) tile.dispatchEvent(new Event("error"));
   await settle(); await settle();
   expect(root.querySelector(".map-tiles > img")).toBeNull();
-  expect(asked).toHaveLength(first);
   expect(root.querySelector<HTMLElement>(".map-credit")!.hidden).toBe(false);
-  root.innerHTML = replyContentHTML(fence("map", places));
-  await settle(); await settle();
-  expect(asked).toHaveLength(first * 2);
+  await redraw();
+  expect(asked).toHaveLength(first * 2 - 1);
+  expect(root.querySelector(".map-tiles > img")).toBeNull();
   expect(root.querySelector<HTMLElement>(".map-load")!.hidden).toBe(true);
   src.mockRestore();
 });
