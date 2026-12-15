@@ -555,7 +555,9 @@ class Tools:
         except (ValueError, KeyError, TypeError, OverflowError):
             return self._failed("map", "bad_response")
         if not points:
-            return self._failed("map", "not_found")
+            failed = self._failed("map", "not_found")
+            failed.data = {"error": "not_found", "unresolved": unresolved}
+            return failed
         card = map_card(title, points)
         if not card:
             return ToolResult("map", False, None, "bad_arguments",
