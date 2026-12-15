@@ -2924,7 +2924,8 @@ words, points at 健身房 B and reads the tag, the kept words and that no ask w
 Markdown tables and checklists (R-FORM-07), read by structure only: a table of two or more
 Markdown rows sorts by a column when its name is pressed (up, down, then the written order;
 a column whose every cell is a number sorts by value, any other naturally), the sorted column
-is marked by `aria-sort` and an arrow, and the order holds when the reply is drawn again. A
+is marked by `aria-sort` and an arrow, and each table keeps its own order and chart, kept by
+its conversation line and its place in it, when the reply is drawn again. A
 number is digits with one sign, grouped thousands, a decimal point or a percent; anything
 with a unit is words. A table of 2-24 rows with a whole column of numbers has a
 `chat.tableChart` switch in its head that shows one such column as a bar chart (the sorted

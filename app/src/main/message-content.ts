@@ -4,7 +4,7 @@ import { getLocale, t } from "./i18n";
 import { mentionNameHTML, mentionsHTML, teammateOf, type MentionTarget } from "./mention-text";
 import { esc, ico, iconBtn } from "./ui";
 import { answerFormHTML } from "./message-forms";
-import { sortedOrder, tableChart, tableChartHTML, tableCharts, tableSorts, tableStamp } from "./message-table";
+import { tableChart, tableChartHTML } from "./message-table";
 import { answerFormText, isAnswerFormKind, parseAnswerForm } from "../shared/answer-forms";
 import { publicEventText } from "./public-event";
 import { composioText } from "./composio-result";
@@ -522,25 +522,22 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
     const short = block.align.map((_, i) => [block.headers, ...block.rows].every(row => [...shownWords(row[i] ?? "")].length <= SHORT_CELL));
     const sortable = !block.htmlRows && block.rows.length > 1;
     const shown = block.rows.map(row => block.align.map((_, i) => shownWords(row[i] ?? "")));
-    const sort = sortable ? tableSorts.get(block.source) : undefined;
-    const order = sort && sort.col < block.align.length ? sortedOrder(shown, sort) : block.rows.map((_, i) => i);
     const cell = (source: string, tag: "th" | "td", i: number): string => {
       const words = (text: string): string => inline(text, query, true, urls, 0, mentions, files, owner);
       const content = block.htmlRows && depth < 24
         ? parseMessageBlocks(source, streaming).map(inner => inner.type === "text" ? words(inner.source) : draw(inner)).join("")
         : words(source);
-      const sorting = sortable && tag === "th" ? ` data-col="${i}" tabindex="0"${sort?.col === i ? ` aria-sort="${sort.dir}"` : ""}` : "";
+      const sorting = sortable && tag === "th" ? ` data-col="${i}" tabindex="0"` : "";
       return `<${tag} class="align-${block.align[i]}${short[i] ? " short" : ""}"${sorting}>${content}</${tag}>`;
     };
     const htmlRows = (rows: TableCell[][]): string => rows.map(row => `<tr>${row.map(({ source, tag }, i) => cell(source, tag, i)).join("")}</tr>`).join("");
     const head = block.htmlRows ? htmlRows(block.htmlRows.head) : `<tr>${block.headers.map((source, i) => cell(source, "th", i)).join("")}</tr>`;
-    const body = block.htmlRows ? htmlRows(block.htmlRows.body) : order.map(r => `<tr data-row="${r}">${block.rows[r]!.map((source, i) => cell(source, "td", i)).join("")}</tr>`).join("");
-    const chart = sortable ? tableChart(block.headers.map(shownWords), order.map(r => shown[r]!), sort?.col) : null;
-    const charted = !!chart && tableCharts.has(block.source);
-    const toggle = chart ? iconBtn("barChart", t("chat.tableChart"), ` data-rich-act="table-chart" aria-pressed="${charted}"`) : "";
+    const body = block.htmlRows ? htmlRows(block.htmlRows.body) : block.rows.map((row, r) => `<tr data-row="${r}">${row.map((source, i) => cell(source, "td", i)).join("")}</tr>`).join("");
+    const chart = sortable ? tableChart(block.headers.map(shownWords), shown) : null;
+    const toggle = chart ? iconBtn("barChart", t("chat.tableChart"), ' data-rich-act="table-chart" aria-pressed="false"') : "";
     return `<section class="rich-block message-table" data-source="${esc(block.source)}"><header class="rich-head"><div>${toggle}${iconBtn("copy", t("chat.copyTable"), ' data-rich-act="copy-table"')}</div></header>` +
-      `<div class="rich-scroll" tabindex="0" role="region" aria-label="${esc(t("chat.table"))}"${charted ? " hidden" : ""}><table${block.align.length > 6 ? ` style="min-width:${block.align.length * 96}px"` : ""}>${head ? `<thead>${head}</thead>` : ""}<tbody>${body}</tbody></table></div>` +
-      `${chart ? `<div class="table-chart"${charted ? "" : " hidden"}>${tableChartHTML(chart)}</div>` : ""}</section>`;
+      `<div class="rich-scroll" tabindex="0" role="region" aria-label="${esc(t("chat.table"))}"><table${block.align.length > 6 ? ` style="min-width:${block.align.length * 96}px"` : ""}>${head ? `<thead>${head}</thead>` : ""}<tbody>${body}</tbody></table></div>` +
+      `${chart ? `<div class="table-chart" hidden>${tableChartHTML(chart)}</div>` : ""}</section>`;
   }
   if (block.type === "details") {
     if (depth >= 24) return `<p>${highlightHTML(block.source, query)}</p>`;
@@ -605,7 +602,7 @@ export function replyContentHTML(text: string, query = "", streaming = false, re
     }
     flush(); return html;
   };
-  return streaming || renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${tableStamp()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
+  return streaming || renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
 }
 export function replyTextParts(text: string): string[] {
   const parts: string[] = [];

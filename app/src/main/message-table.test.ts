@@ -9,9 +9,10 @@ import { cellNumber, nextSort, sortedOrder, tableChart, tableCharts, tableSorts 
 
 const frame = async (): Promise<void> => { await Promise.resolve(); await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(undefined)))); };
 const TABLE = "| Gym | Fee | Distance |\n| --- | ---: | --- |\n| Gym B | 988 | 2.2 km |\n| Gym A | 1,288 | 0.7 km |\n| Gym C | 1680 | 3.4 km |";
+const turn = (text: string, id = 1): string => `<li class="tn" data-id="${id}"><div class="chat-message" data-reply="true">${replyContentHTML(text)}</div></li>`;
 const mounted = (text: string): HTMLElement => {
   const root = document.createElement("div"); document.body.append(root);
-  root.innerHTML = replyContentHTML(text);
+  root.innerHTML = turn(text);
   mountRichContent(root);
   return root;
 };
@@ -35,7 +36,7 @@ test("a column sorts up, then down, then back to the written order, numbers by v
   expect(nextSort({ col: 1, dir: "descending" }, 0)).toEqual({ col: 0, dir: "ascending" });
 });
 
-test("pressing a column's name sorts the table, marks the column, and the order survives the reply being drawn again", () => {
+test("pressing a column's name sorts the table, marks the column, and the order survives the reply being drawn again", async () => {
   const root = mounted(TABLE);
   const head = (col: number): HTMLElement => root.querySelector<HTMLElement>(`th[data-col="${col}"]`)!;
   expect(head(1).tabIndex).toBe(0);
@@ -45,7 +46,7 @@ test("pressing a column's name sorts the table, marks the column, and the order 
   head(1).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   expect(column(root, 1)).toEqual(["1680", "1,288", "988"]);
   expect(head(1).getAttribute("aria-sort")).toBe("descending");
-  root.innerHTML = replyContentHTML(TABLE);
+  root.innerHTML = turn(TABLE); await frame();
   expect(column(root, 1)).toEqual(["1680", "1,288", "988"]);
   expect(head(1).getAttribute("aria-sort")).toBe("descending");
   head(0).click();
@@ -55,7 +56,7 @@ test("pressing a column's name sorts the table, marks the column, and the order 
   expect(column(root)).toEqual(["Gym B", "Gym A", "Gym C"]);
 });
 
-test("a table with a column of numbers can be shown as a bar chart of that column, labelled by its words, and back", () => {
+test("a table with a column of numbers can be shown as a bar chart of that column, labelled by its words, and back", async () => {
   const root = mounted(TABLE);
   const toggle = root.querySelector<HTMLButtonElement>('.message-table .rich-head [data-rich-act="table-chart"]')!;
   expect(toggle.getAttribute("aria-pressed")).toBe("false");
@@ -65,7 +66,7 @@ test("a table with a column of numbers can be shown as a bar chart of that colum
   expect(root.querySelector<HTMLElement>(".rich-scroll")!.hidden).toBe(true);
   expect(root.querySelector<HTMLElement>(".table-chart")!.hidden).toBe(false);
   expect([...root.querySelectorAll(".table-chart rect title")].map(title => title.textContent)).toEqual(["Fee · Gym B: 988", "Fee · Gym A: 1288", "Fee · Gym C: 1680"]);
-  root.innerHTML = replyContentHTML(TABLE);
+  root.innerHTML = turn(TABLE); await frame();
   expect(root.querySelector<HTMLElement>(".table-chart")!.hidden).toBe(false);
   const seen: string[] = [];
   root.addEventListener(RICH_POINT, event => seen.push((event as CustomEvent<{ label: string }>).detail.label));
@@ -97,6 +98,24 @@ test("the chart follows the table's order once a column is sorted, and shows the
   two.querySelector<HTMLElement>('th[data-col="2"]')!.click();
   expect([...two.querySelectorAll(".table-chart .chart-key")].map(key => key.textContent)).toEqual(["Km"]);
   expect([...two.querySelectorAll(".table-chart rect title")].map(title => title.textContent)).toEqual(["Km · B: 0.7", "Km · A: 2.2"]);
+});
+
+test("two identical tables, in one reply or in two, keep their own order and chart when drawn again", async () => {
+  const root = mounted(`${TABLE}\n\nBetween.\n\n${TABLE}`);
+  root.insertAdjacentHTML("beforeend", turn(TABLE, 2));
+  const tables = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".message-table")];
+  const fees = (table: HTMLElement): string[] => [...table.querySelectorAll("tbody tr")].map(row => row.querySelectorAll("td")[1]!.textContent!);
+  const charted = (): boolean[] => tables().map(table => !table.querySelector<HTMLElement>(".table-chart")!.hidden);
+  tables()[0]!.querySelector<HTMLElement>('th[data-col="0"]')!.click();
+  tables()[1]!.querySelector<HTMLButtonElement>('[data-rich-act="table-chart"]')!.click();
+  root.innerHTML = turn(`${TABLE}\n\nBetween.\n\n${TABLE}`) + turn(TABLE, 2); await frame();
+  expect(tables().map(fees)).toEqual([["1,288", "988", "1680"], ["988", "1,288", "1680"], ["988", "1,288", "1680"]]);
+  expect(tables().map(table => table.querySelector("th[aria-sort]")?.getAttribute("data-col") ?? null)).toEqual(["0", null, null]);
+  expect(charted()).toEqual([false, true, false]);
+  tables()[2]!.querySelector<HTMLElement>('th[data-col="1"]')!.click(); tables()[2]!.querySelector<HTMLElement>('th[data-col="1"]')!.click();
+  root.innerHTML = turn(`${TABLE}\n\nBetween.\n\n${TABLE}`) + turn(TABLE, 2); await frame();
+  expect(tables().map(fees)).toEqual([["1,288", "988", "1680"], ["988", "1,288", "1680"], ["1680", "1,288", "988"]]);
+  expect(charted()).toEqual([false, true, false]);
 });
 
 test("only a table that has a whole column of numbers and two to twenty-four rows offers the chart, and one row or HTML rows do not sort", () => {

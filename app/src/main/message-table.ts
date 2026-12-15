@@ -10,20 +10,17 @@ const KEPT = 200;
 export const tableSorts = new Map<string, TableSort>();
 export const tableCharts = new Set<string>();
 
-let version = 0;
-export const tableStamp = (): number => version;
 function keep<K>(store: Map<K, unknown> | Set<K>, key: K): void {
-  version++;
   store.delete(key);
   if (store.size >= KEPT) store.delete(store.keys().next().value as K);
 }
-export function rememberSort(source: string, sort: TableSort | undefined): void {
-  keep(tableSorts, source);
-  if (sort) tableSorts.set(source, sort);
+export function rememberSort(table: string, sort: TableSort | undefined): void {
+  keep(tableSorts, table);
+  if (sort) tableSorts.set(table, sort);
 }
-export function rememberChart(source: string, shown: boolean): void {
-  keep(tableCharts, source);
-  if (shown) tableCharts.add(source);
+export function rememberChart(table: string, shown: boolean): void {
+  keep(tableCharts, table);
+  if (shown) tableCharts.add(table);
 }
 
 export function cellNumber(text: string): number | undefined {

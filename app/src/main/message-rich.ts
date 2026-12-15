@@ -4,7 +4,7 @@ import { openDialog } from "./member-dialogs";
 import { messageClipboardHTML, messageUrl, tablePlainText, toggleStates } from "./message-content";
 import { mapTiles } from "./message-forms";
 import { mountMessagePaths } from "./message-paths";
-import { nextSort, rememberChart, rememberSort, sortedOrder, tableChart, tableChartHTML, tableSorts } from "./message-table";
+import { nextSort, rememberChart, rememberSort, sortedOrder, tableChart, tableChartHTML, tableCharts, tableSorts, type TableSort } from "./message-table";
 import { copyButton, copyRich, esc, iconButton, toaster } from "./ui";
 import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
@@ -56,6 +56,7 @@ interface ReadingAnchor {
 const anchors = new WeakMap<HTMLElement, ReadingAnchor>();
 const ANCHOR_CONTENT = ".rich-block, .message-text, .message-actions";
 const REPLY = '[data-reply="true"], .au-room-message > .ra';
+const TABLE_LINES = ["id", "roomMessage", "sideMessage", "peerKey"];
 function replyKey(node: HTMLElement): string | undefined {
   const turn = node.closest<HTMLElement>(".tn");
   const id = turn?.dataset.id ?? (turn?.dataset.roomMessage ? `room:${turn.dataset.roomMessage}` : undefined);
@@ -299,23 +300,44 @@ export function mountRichContent(root: HTMLElement): void {
     const label = node.getAttribute("data-point") ?? "";
     if (label) node.dispatchEvent(new CustomEvent<RichPoint>(RICH_POINT, { bubbles: true, detail: { label, text: node.getAttribute("data-point-text") || label } }));
   };
-  const sortTable = (head: HTMLElement): void => {
-    const block = head.closest<HTMLElement>(".message-table"), body = block?.querySelector("tbody");
-    if (!block || !body) return;
-    const source = block.dataset.source ?? "", col = Number(head.dataset.col), next = nextSort(tableSorts.get(source), col);
-    rememberSort(source, next);
+  const tableKey = (block: HTMLElement): string | undefined => {
+    const line = block.closest<HTMLElement>(".tn"), id = line && TABLE_LINES.map(name => line.dataset[name] && `${name}:${line.dataset[name]}`).find(Boolean);
+    return id ? `${id}:${[...line.querySelectorAll(".message-table")].indexOf(block)}` : undefined;
+  };
+  const orderTable = (block: HTMLElement, sort: TableSort | undefined): void => {
+    const body = block.querySelector("tbody");
+    if (!body) return;
     const rows = [...body.querySelectorAll<HTMLElement>(":scope > tr")].sort((a, b) => Number(a.dataset.row) - Number(b.dataset.row));
     const words = rows.map(row => [...row.querySelectorAll(":scope > td")].map(cell => (cell.textContent ?? "").trim()));
-    const order = next ? sortedOrder(words, next) : rows.map((_, i) => i);
-    redrawn(() => {
-      body.replaceChildren(...order.map(i => rows[i]!));
-      for (const cell of block.querySelectorAll<HTMLElement>("th[data-col]")) {
-        if (next && Number(cell.dataset.col) === col) cell.setAttribute("aria-sort", next.dir); else cell.removeAttribute("aria-sort");
-      }
-      const host = block.querySelector<HTMLElement>(".table-chart");
-      const chart = host && tableChart([...block.querySelectorAll("th[data-col]")].map(cell => (cell.textContent ?? "").trim()), order.map(i => words[i]!), next?.col);
-      if (host && chart) host.innerHTML = tableChartHTML(chart);
-    }, true);
+    const order = sort ? sortedOrder(words, sort) : rows.map((_, i) => i);
+    body.replaceChildren(...order.map(i => rows[i]!));
+    for (const cell of block.querySelectorAll<HTMLElement>("th[data-col]")) {
+      if (sort && Number(cell.dataset.col) === sort.col) cell.setAttribute("aria-sort", sort.dir); else cell.removeAttribute("aria-sort");
+    }
+    const host = block.querySelector<HTMLElement>(".table-chart");
+    const chart = host && tableChart([...block.querySelectorAll("th[data-col]")].map(cell => (cell.textContent ?? "").trim()), order.map(i => words[i]!), sort?.col);
+    if (host && chart) host.innerHTML = tableChartHTML(chart);
+  };
+  const showChart = (block: HTMLElement, shown: boolean): void => {
+    block.querySelector('[data-rich-act="table-chart"]')!.setAttribute("aria-pressed", String(shown));
+    block.querySelector<HTMLElement>(".rich-scroll")!.hidden = shown;
+    block.querySelector<HTMLElement>(".table-chart")!.hidden = !shown;
+  };
+  const sortTable = (head: HTMLElement): void => {
+    const block = head.closest<HTMLElement>(".message-table"), sorted = block?.querySelector<HTMLElement>("th[aria-sort]");
+    if (!block?.querySelector("tbody")) return;
+    const next = nextSort(sorted ? { col: Number(sorted.dataset.col), dir: sorted.getAttribute("aria-sort") as TableSort["dir"] } : undefined, Number(head.dataset.col));
+    const key = tableKey(block);
+    if (key) rememberSort(key, next);
+    redrawn(() => orderTable(block, next), true);
+  };
+  const applyTables = (scope: HTMLElement): void => {
+    for (const block of [scope, ...scope.querySelectorAll<HTMLElement>(".message-table")]) {
+      const key = block.matches(".message-table") ? tableKey(block) : undefined;
+      if (!key) continue;
+      if (tableSorts.has(key)) orderTable(block, tableSorts.get(key));
+      if (tableCharts.has(key) && block.querySelector(".table-chart")) showChart(block, true);
+    }
   };
   root.addEventListener("click", event => {
     const target = event.target as Element;
@@ -477,13 +499,9 @@ export function mountRichContent(root: HTMLElement): void {
         maps.add(source); attachMap(block); break;
       }
       case "table-chart": {
-        const shown = target.getAttribute("aria-pressed") !== "true";
-        rememberChart(source, shown);
-        redrawn(() => {
-          target.setAttribute("aria-pressed", String(shown));
-          block.querySelector<HTMLElement>(".rich-scroll")!.hidden = shown;
-          block.querySelector<HTMLElement>(".table-chart")!.hidden = !shown;
-        }, true);
+        const shown = target.getAttribute("aria-pressed") !== "true", key = tableKey(block);
+        if (key) rememberChart(key, shown);
+        redrawn(() => showChart(block, shown), true);
         break;
       }
       case "expand-image": {
@@ -509,6 +527,7 @@ export function mountRichContent(root: HTMLElement): void {
         for (const block of node.querySelectorAll<HTMLElement>(".message-code")) added.add(block);
         mountShimmers(node);
         applyTasks(node);
+        applyTables(node);
       }
       checkPaths(newContent);
       newContent.clear();
@@ -529,6 +548,7 @@ export function mountRichContent(root: HTMLElement): void {
   if (typeof ResizeObserver === "function") new ResizeObserver(() => schedule(true)).observe(root);
   mountShimmers(root);
   applyTasks(root);
+  applyTables(root);
   checkPaths([root]);
   refresh();
 }
