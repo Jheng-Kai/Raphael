@@ -348,6 +348,7 @@ export function createMembers(host: MembersHost): MembersShell {
     if (id === current && !host.visible()) host.app.go("agent");
     if (id === current) {
       if (currentRoomId() !== null) { host.onSelect(id, true); drawAll(); }
+      column.reveal(id);
       host.onOpenThread?.();
       readCurrent();
       return;
@@ -357,6 +358,7 @@ export function createMembers(host: MembersHost): MembersShell {
     host.onSelect(id);
     details.showMember(keepDetailsTab);
     drawAll();
+    column.reveal(id);
     host.onOpenThread?.();
     readCurrent();
   }

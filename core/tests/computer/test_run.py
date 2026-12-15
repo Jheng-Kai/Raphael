@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from raphael_core.agent.gate import ToolGate
 from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.computer import run as run_module
 from raphael_core.computer.run import RunLimits
@@ -522,6 +523,80 @@ async def test_keys_or_typing_on_the_focused_sign_in_or_card_field_hand_over(mak
     assert run.take_steps()[-1].reason == "handoff"
 
 
+@pytest.mark.parametrize("owners", [True, False])
+async def test_a_step_the_owners_only_by_its_words_is_looked_at_again_and_the_shell_is_told_when_cleared(
+        make_run, shell, owners):
+    rows = [element(1, "Window", "Shop", depth=0, actions=[]), element(2, "Hyperlink", "付款方式"),
+            element(3, "Button", "Pay", focused=True)]
+    answering(shell, always=True, look=calculator(elements=rows))
+    model = FakeModel(
+        reply(call("computer_apps")),
+        reply(call("computer_look", window=7)),
+        reply(call("computer_act", window=7, element=2, action="click", final=False)),
+        reply(content="已打開。"),
+    )
+    run = make_run(model)
+    looked = []
+
+    async def owner_step(shown, ledger):
+        looked.append((shown, ledger))
+        return owners
+
+    run._gate.owner_step = owner_step
+    _, final = await drive(run)
+    assert looked == [({"where": "Calculator", "does": "click", "target": "付款方式", "role": "Hyperlink"}, run.ledger)]
+    acts = [args for op, args in shell.requests if op == "act"]
+    if owners:
+        assert final.kind == "handoff" and acts == []
+    else:
+        assert acts == [{"window": 7, "element": 2, "action": "click", "cleared": ["付款方式"]}]
+
+
+@pytest.mark.parametrize("looking, screening", [(61, 0), (58, 3)])
+async def test_a_look_that_runs_past_the_runs_time_sends_nothing(make_run, shell, looking, screening):
+    rows = [element(1, "Window", "Shop", depth=0, actions=[]), element(2, "Hyperlink", "付款方式")]
+    answering(shell, always=True, look=calculator(elements=rows))
+    clock = Clock()
+    model = FakeModel(
+        reply(call("computer_apps")),
+        reply(call("computer_look", window=7)),
+        reply(call("computer_act", window=7, element=2, action="click", final=False)),
+    )
+    run = make_run(model, clock=clock, limits=RunLimits(seconds=60))
+    screen = run._screen_step
+
+    async def owner_step(shown, ledger):
+        clock.now += looking
+        return False
+
+    async def screen_step(*args):
+        clock.now += screening
+        return await screen(*args)
+
+    run._gate.owner_step = owner_step
+    run._screen_step = screen_step
+    _, final = await drive(run)
+    assert final.kind == "limit" and "act" not in shell.ops()
+
+
+async def test_a_password_field_is_handed_over_without_a_look(make_run, shell):
+    rows = [element(1, "Window", "Sign in", depth=0, actions=[]), element(2, "Edit", "PIN", password=True, actions=["value"])]
+    answering(shell, always=True, look=calculator(elements=rows))
+    model = FakeModel(
+        reply(call("computer_apps")),
+        reply(call("computer_look", window=7)),
+        reply(call("computer_act", window=7, element=2, action="type", text="1234", final=False)),
+    )
+    run = make_run(model)
+
+    async def owner_step(shown, ledger):
+        pytest.fail("a password field was looked at")
+
+    run._gate.owner_step = owner_step
+    _, final = await drive(run)
+    assert final.kind == "handoff" and "act" not in shell.ops()
+
+
 async def test_the_shell_saying_the_live_focus_is_the_owners_hands_over(make_run, shell):
     answering(shell, always=True, act="handoff")
     model = FakeModel(
@@ -566,6 +641,21 @@ EXPLORER = [
     element(3, "ListItem", "report.docx", depth=2, focused=True, state="selected", actions=["select", "invoke"]),
     element(4, "Edit", "Search Downloads", actions=["value"]),
 ]
+
+
+async def test_delete_in_allow_all_is_sent_confirmed_without_a_question(make_run, shell, monkeypatch):
+    monkeypatch.setattr(ToolGate, "full_permission", property(lambda self: True))
+    answering(shell, always=True, look=calculator(elements=EXPLORER))
+    model = FakeModel(
+        reply(call("computer_apps")),
+        reply(call("computer_look", window=7)),
+        reply(call("computer_act", window=7, action="keys", keys="delete", final=False)),
+        reply(content="已刪除。"),
+    )
+    asked, final = await drive(make_run(model), [])
+    assert asked == []
+    assert [args for op, args in shell.requests if op == "act"] == [
+        {"window": 7, "element": None, "action": "keys", "keys": "Delete", "confirmed": True}]
 
 
 @pytest.mark.parametrize("approved", [True, False])

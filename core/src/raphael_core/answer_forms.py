@@ -4,6 +4,7 @@ import re
 
 MAP_KINDS = ("home", "work", "pin")
 MAP_URL = re.compile(r"""^https://[^\s<>"']{1,1990}$""")
+FORM_KIND = re.compile(r"(forecast|board|chart|map):?", re.I | re.A)
 
 
 def _words(value):
@@ -128,7 +129,7 @@ def _read(kind, source):
 def forms_plain_text(text: str) -> str:
     lines, out, i = text.replace("\r\n", "\n").replace("\r", "\n").split("\n"), [], 0
     while i < len(lines):
-        fence = re.fullmatch(r"[ \t]*(`{3,}|~{3,})[ \t]*([^\s`]*)[^`]*", lines[i])
+        fence = re.fullmatch(r"[ \t]*(`{3,}|~{3,})[ \t]*([^`]*)", lines[i])
         if not fence:
             out.append(lines[i])
             i += 1
@@ -137,8 +138,8 @@ def forms_plain_text(text: str) -> str:
         end = re.compile(r"[ \t]*" + re.escape(fence[1][0]) + "{" + str(len(fence[1])) + r",}[ \t]*")
         while i < len(lines) and not end.fullmatch(lines[i]):
             i += 1
-        kind = fence[2].lower()
-        plain = _read(kind, "\n".join(lines[start + 1:i])) if i < len(lines) and kind in ("forecast", "board", "chart", "map") else None
+        kind = FORM_KIND.fullmatch(fence[2].rstrip())
+        plain = _read(kind[1].lower(), "\n".join(lines[start + 1:i])) if i < len(lines) and kind else None
         out.append(plain if plain is not None else "\n".join(lines[start:i + 1]))
         i += 1
     return "\n".join(out)

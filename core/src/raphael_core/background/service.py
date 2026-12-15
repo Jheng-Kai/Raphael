@@ -1861,7 +1861,7 @@ class BackgroundService:
             found = self._store.for_turns(turn_ids)
             return {
                 turn_id: (
-                    {**self._brief(task), **({"progress": run.public_progress} if (run := self._runs.get(task.id)) and run.public_progress else {}), **({"waiting_owner": count} if (count := sum(q["state"] == "asked" for q in self.owner_questions.for_turn(turn_id))) else {})},
+                    {**self._brief(task), **({"progress": run.public_progress, "progress_at_ms": run.public_progress_at_ms} if (run := self._runs.get(task.id)) and run.public_progress else {}), **({"waiting_owner": count} if (count := sum(q["state"] == "asked" for q in self.owner_questions.for_turn(turn_id))) else {})},
                     [_step_view(s) for s in self._store.steps(task.id) if s.outcome != "in_progress"],
                 )
                 for turn_id, task in found.items() if not task.handed_on
@@ -2235,6 +2235,7 @@ class BackgroundService:
                                    store=self._attachment_store), vm_scope(
                 ("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text),
                 woke=lambda text: self._computer_woke(task, text), language=language,
+                look=lambda step: self._gate.owner_step(step, run.ledger),
             ):
                 yield
         run.scope = scope
@@ -3181,7 +3182,7 @@ class BackgroundService:
             return
         text = authored_chinese(text, chinese_variant(self._settings.get("languages")))
         if run := self._runs.get(task.id):
-            run.public_progress = text[:400]
+            run.public_progress, run.public_progress_at_ms = text[:400], self._now_ms()
             self._changed(task.id, RUNNING)
         self._notify('worker.progress', {'task_id':task.id,'turn_id':task.turn_id,'room_id':task.room_id,'text':text,'kind':'progress'})
 

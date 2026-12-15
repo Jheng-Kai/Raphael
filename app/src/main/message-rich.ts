@@ -1,10 +1,12 @@
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
-import { messageClipboardHTML, messageUrl, tablePlainText, toggleStates } from "./message-content";
+import { messageUrl, tableClipboardHTML, tablePlainText, toggleStates } from "./message-content";
 import { mapTiles } from "./message-forms";
 import { mountMessagePaths } from "./message-paths";
-import { copyButton, copyRich, esc, iconButton, toaster } from "./ui";
+import { nextSort, rememberChart, rememberSort, sortedOrder, tableChart, tableChartHTML, tableCharts, tableSorts, type TableSort } from "./message-table";
+import { closeMenu, copyButton, copyRich, esc, iconButton, openMenu, toaster } from "./ui";
+import { DRAG_PX, overflowAt } from "./context-menu";
 import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
 import { mountShimmers } from './shimmer';
@@ -13,6 +15,26 @@ import { parseAnswerForm } from "../shared/answer-forms";
 import { IS_MAC } from "../shared/platform";
 
 export const REPAINT_MAX_MS = 600;
+
+export const RICH_POINT = "rich-point";
+const refusedTiles = new Set<string>();
+export interface RichPoint { label: string; text: string }
+
+export const TASKS_KEY = "raphael.tasks";
+export const TASKS_KEPT = 500;
+function readTasks(): Record<string, boolean> {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(TASKS_KEY) ?? "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, boolean> : {};
+  } catch { return {}; }
+}
+function writeTask(key: string, checked: boolean): void {
+  const tasks = readTasks();
+  delete tasks[key]; tasks[key] = checked;
+  const keys = Object.keys(tasks);
+  for (const old of keys.slice(0, Math.max(0, keys.length - TASKS_KEPT))) delete tasks[old];
+  try { localStorage.setItem(TASKS_KEY, JSON.stringify(tasks)); } catch { return; }
+}
 
 export function firstBelow<T extends Element>(nodes: readonly T[], y: number): T | undefined {
   let low = 0, high = nodes.length;
@@ -35,6 +57,7 @@ interface ReadingAnchor {
 const anchors = new WeakMap<HTMLElement, ReadingAnchor>();
 const ANCHOR_CONTENT = ".rich-block, .message-text, .message-actions";
 const REPLY = '[data-reply="true"], .au-room-message > .ra';
+const TABLE_LINES = ["id", "roomMessage", "sideMessage", "peerKey"];
 function replyKey(node: HTMLElement): string | undefined {
   const turn = node.closest<HTMLElement>(".tn");
   const id = turn?.dataset.id ?? (turn?.dataset.roomMessage ? `room:${turn.dataset.roomMessage}` : undefined);
@@ -255,6 +278,99 @@ export function mountRichContent(root: HTMLElement): void {
     preserveRichScroll(root, change, now);
     root.dispatchEvent(new CustomEvent("conversation-measure", { bubbles: true }));
   };
+  const taskKey = (input: HTMLInputElement): string | undefined => {
+    const reply = input.closest<HTMLElement>(`${REPLY}, [data-side-message] > .ra`), turn = reply?.closest<HTMLElement>(".tn");
+    const side = turn?.dataset.sideMessage, version = Number(turn?.dataset.version ?? 1);
+    const key = side ? `room:${side}:` : reply && replyKey(reply);
+    return key && reply ? `${key}${version > 1 ? `@${version}` : ""}:${[...reply.querySelectorAll(".message-task > input")].indexOf(input)}` : undefined;
+  };
+  const applyTasks = (scope: ParentNode): void => {
+    const tasks = readTasks();
+    for (const input of scope.querySelectorAll<HTMLInputElement>(".message-task > input")) {
+      const key = taskKey(input);
+      if (!key) continue;
+      input.disabled = !!input.closest("[data-earlier]");
+      if (key in tasks) input.checked = tasks[key] === true;
+    }
+  };
+  root.addEventListener("change", event => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.matches(".message-task > input")) return;
+    const key = taskKey(input);
+    if (key) writeTask(key, input.checked);
+  });
+  const pointAt = (node: Element): void => {
+    const label = node.getAttribute("data-point") ?? "";
+    if (label) node.dispatchEvent(new CustomEvent<RichPoint>(RICH_POINT, { bubbles: true, detail: { label, text: node.getAttribute("data-point-text") || label } }));
+  };
+  const tableKey = (block: HTMLElement): string | undefined => {
+    const line = block.closest<HTMLElement>(".tn"), id = line && TABLE_LINES.map(name => line.dataset[name] && `${name}:${line.dataset[name]}`).find(Boolean);
+    return id ? `${id}:${[...line.querySelectorAll(".message-table")].indexOf(block)}` : undefined;
+  };
+  const orderTable = (block: HTMLElement, sort: TableSort | undefined): void => {
+    const body = block.querySelector("tbody");
+    if (!body) return;
+    const rows = [...body.querySelectorAll<HTMLElement>(":scope > tr")].sort((a, b) => Number(a.dataset.row) - Number(b.dataset.row));
+    const words = rows.map(row => [...row.querySelectorAll(":scope > td")].map(cell => (cell.textContent ?? "").trim()));
+    const order = sort ? sortedOrder(words, sort) : rows.map((_, i) => i);
+    body.replaceChildren(...order.map(i => rows[i]!));
+    for (const cell of block.querySelectorAll<HTMLElement>("th[data-col]")) {
+      if (sort && Number(cell.dataset.col) === sort.col) cell.setAttribute("aria-sort", sort.dir); else cell.removeAttribute("aria-sort");
+    }
+    const host = block.querySelector<HTMLElement>(".table-chart");
+    const chart = host && tableChart([...block.querySelectorAll("th[data-col]")].map(cell => (cell.textContent ?? "").trim()), order.map(i => words[i]!), sort?.col);
+    if (host && chart) host.innerHTML = tableChartHTML(chart, order.map(i => words[i]!.join(", ")));
+  };
+  const showChart = (block: HTMLElement, shown: boolean): void => {
+    block.querySelector('[data-rich-act="table-chart"]')!.setAttribute("aria-pressed", String(shown));
+    block.querySelector<HTMLElement>(".rich-scroll")!.hidden = shown;
+    block.querySelector<HTMLElement>(".table-chart")!.hidden = !shown;
+  };
+  const sortTable = (head: HTMLElement): void => {
+    const block = head.closest<HTMLElement>(".message-table"), sorted = block?.querySelector<HTMLElement>("th[aria-sort]");
+    if (!block?.querySelector("tbody")) return;
+    const next = nextSort(sorted ? { col: Number(sorted.dataset.col), dir: sorted.getAttribute("aria-sort") as TableSort["dir"] } : undefined, Number(head.dataset.col));
+    const key = tableKey(block);
+    if (key) rememberSort(key, next);
+    redrawn(() => orderTable(block, next), true);
+  };
+  const applyTables = (scope: HTMLElement): void => {
+    for (const block of [scope, ...scope.querySelectorAll<HTMLElement>(".message-table")]) {
+      const key = block.matches(".message-table") ? tableKey(block) : undefined;
+      if (!key) continue;
+      if (tableSorts.has(key)) orderTable(block, tableSorts.get(key));
+      if (tableCharts.has(key) && block.querySelector(".table-chart")) showChart(block, true);
+    }
+  };
+  root.addEventListener("click", event => {
+    const target = event.target as Element;
+    if (target.closest?.("[data-rich-act]")) return;
+    const head = target.closest?.<HTMLElement>(".message-table th[data-col]");
+    if (head && root.contains(head)) { if (!target.closest("a")) sortTable(head); return; }
+    const pointed = target.closest?.("[data-point]");
+    if (!pointed || !root.contains(pointed) || target.closest("a, button, input")) return;
+    const selection = getSelection();
+    if (selection && !selection.isCollapsed && selection.anchorNode && pointed.contains(selection.anchorNode)) return;
+    pointAt(pointed);
+  });
+  root.addEventListener("keydown", event => {
+    const target = event.target as Element;
+    if ((event.key !== "Enter" && event.key !== " ") || event.repeat || event.isComposing) return;
+    if (target.matches?.(".message-table th[data-col]")) { event.preventDefault(); sortTable(target as HTMLElement); }
+    else if (target.matches?.("[data-point]")) { event.preventDefault(); pointAt(target); }
+  });
+  let rightPress: { x: number; y: number } | null = null;
+  root.addEventListener("pointerdown", event => { rightPress = event.button === 2 ? { x: event.clientX, y: event.clientY } : null; }, true);
+  root.addEventListener("contextmenu", event => {
+    const form = (event.target as Element).closest?.<HTMLElement>(".rich-form"), press = rightPress;
+    rightPress = null;
+    if (!form || event.defaultPrevented || overflowAt(event.target)) return;
+    event.preventDefault();
+    if (event.button === 2 && press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > DRAG_PX) return;
+    const at = event.button === 2 ? new DOMRect(event.clientX, event.clientY, 0, 0) : undefined;
+    openMenu(form, [], "", () => {}, undefined, [{ label: t("chat.copy"), icon: "copy", run(item) { closeMenu(); void copyButton(item, form.dataset.source ?? ""); } }],
+      { className: "mb-menu", ...(at ? { anchorRect: () => at } : {}) });
+  });
   const states = new WeakMap<HTMLElement, string>();
   const themes = new WeakMap<HTMLElement, number>();
   let themeVersion = 0;
@@ -331,10 +447,10 @@ export function mountRichContent(root: HTMLElement): void {
     const form = parseAnswerForm("map", card.dataset.source ?? "");
     if (form?.kind !== "map") return;
     card.dataset.mapShown = "1";
-    card.querySelector<HTMLElement>(".map-tiles")!.replaceChildren(...mapTiles(form).map(tile => {
-      const image = new Image(); image.referrerPolicy = "no-referrer"; image.alt = ""; image.draggable = false;
+    card.querySelector<HTMLElement>(".map-tiles")!.replaceChildren(...mapTiles(form).filter(tile => !refusedTiles.has(tile.src)).map(tile => {
+      const image = new Image(); image.referrerPolicy = "strict-origin-when-cross-origin"; image.alt = ""; image.draggable = false;
       image.style.left = `${tile.left}%`; image.style.top = `${tile.top}%`;
-      image.onerror = () => image.remove();
+      image.onerror = () => { refusedTiles.add(tile.src); image.remove(); };
       image.src = tile.src;
       return image;
     }));
@@ -377,7 +493,10 @@ export function mountRichContent(root: HTMLElement): void {
         break;
       }
       case "copy-source": void copyButton(target, source).catch(error => toaster.info(describeError(error))); break;
-      case "copy-table": void copyButton(target, () => copyRich(tablePlainText(source), messageClipboardHTML(source))).catch(error => toaster.info(describeError(error))); break;
+      case "copy-table": {
+        const order = [...block.querySelectorAll<HTMLElement>("tbody > tr")].map(row => Number(row.dataset.row));
+        void copyButton(target, () => copyRich(tablePlainText(source, order), tableClipboardHTML(source, order))).catch(error => toaster.info(describeError(error))); break;
+      }
       case "view-source": {
         const show = target.getAttribute("aria-expanded") !== "true";
         if (sourceViews.size >= 64) sourceViews.delete(sourceViews.keys().next().value!);
@@ -396,6 +515,12 @@ export function mountRichContent(root: HTMLElement): void {
       case "load-map": {
         if (maps.size >= 32) maps.delete(maps.values().next().value!);
         maps.add(source); attachMap(block); break;
+      }
+      case "table-chart": {
+        const shown = target.getAttribute("aria-pressed") !== "true", key = tableKey(block);
+        if (key) rememberChart(key, shown);
+        redrawn(() => showChart(block, shown), true);
+        break;
       }
       case "expand-image": {
         const image = block.querySelector("img")!;
@@ -419,6 +544,8 @@ export function mountRichContent(root: HTMLElement): void {
         if (node.matches(".message-code")) added.add(node);
         for (const block of node.querySelectorAll<HTMLElement>(".message-code")) added.add(block);
         mountShimmers(node);
+        applyTasks(node);
+        applyTables(node);
       }
       checkPaths(newContent);
       newContent.clear();
@@ -438,6 +565,8 @@ export function mountRichContent(root: HTMLElement): void {
   new MutationObserver(() => { themeVersion++; schedule(true); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-skin", "style"] });
   if (typeof ResizeObserver === "function") new ResizeObserver(() => schedule(true)).observe(root);
   mountShimmers(root);
+  applyTasks(root);
+  applyTables(root);
   checkPaths([root]);
   refresh();
 }

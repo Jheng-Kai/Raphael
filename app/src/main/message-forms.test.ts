@@ -4,7 +4,9 @@ import { messagePlainText, parseMessageBlocks, replyContentHTML } from "./messag
 import { formsPlainText, parseAnswerForm, type MapPoint } from "../shared/answer-forms";
 import { getLocale } from "./i18n";
 import { mapFrame, skyOf } from "./message-forms";
-import { mountRichContent } from "./message-rich";
+import { mountRichContent, RICH_POINT } from "./message-rich";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const examples = {
   forecast: { place: "Harbor", units: "°C", days: [{ day: "2026-11-01", condition: "Cloudy", high: 24, low: 18 }] },
@@ -13,11 +15,11 @@ const examples = {
 };
 const fence = (kind: string, data: unknown) => "```" + kind + "\n" + JSON.stringify(data) + "\n```";
 for (const [kind, example] of Object.entries(examples)) {
-  test(`${kind} renders a bounded card with the existing copy control`, () => {
+  test(`${kind} renders as a card in the shared frame, its copy left to the message menu`, () => {
     expect(parseAnswerForm(kind, JSON.stringify(example))?.kind).toBe(kind);
     const html = replyContentHTML(fence(kind, example));
-    expect(html).toContain(`message-${kind}`);
-    expect(html).toContain('data-rich-act="copy-source"');
+    expect(html).toContain(`rich-block rich-form message-${kind}`);
+    expect(html).not.toContain('data-rich-act="copy-source"');
     expect(html).not.toContain("<pre>");
     expect(messagePlainText(fence(kind, example), true)).not.toContain('{"');
   });
@@ -198,7 +200,7 @@ test("a map card draws every point inside its view, numbers the pins and lists t
   expect(root.querySelector<HTMLElement>(".rich-block")!.dataset.source).toBe(JSON.stringify(places));
 });
 
-test("the map's load click asks the map server for the tiles of its own view only, without a referrer, and shows the credit", () => {
+test("the map's load click asks the map server for the tiles of its own view only, with the app's origin as the referrer, and shows the credit", () => {
   const root = mapCard();
   root.querySelector<HTMLButtonElement>('[data-rich-act="load-map"]')!.click();
   const tiles = [...root.querySelectorAll<HTMLImageElement>(".map-tiles > img")];
@@ -206,7 +208,7 @@ test("the map's load click asks the map server for the tiles of its own view onl
   const { zoom } = mapFrame(places.points as MapPoint[]);
   for (const tile of tiles) {
     expect(tile.src).toMatch(new RegExp(`^https://tile\\.openstreetmap\\.org/${zoom}/\\d+/\\d+\\.png$`));
-    expect(tile.referrerPolicy).toBe("no-referrer");
+    expect(tile.referrerPolicy).toBe("strict-origin-when-cross-origin");
   }
   expect(new Set(tiles.map(tile => tile.src)).size).toBe(tiles.length);
   expect(root.querySelector<HTMLElement>(".map-load")!.hidden).toBe(true);
@@ -215,21 +217,29 @@ test("the map's load click asks the map server for the tiles of its own view onl
 });
 
 test("a tile the map server refuses is dropped and never asked for again, and the card drawn again shows its map once", async () => {
-  const root = mapCard();
+  const north = { ...places, points: places.points.map(point => ({ ...point, lat: point.lat + 20 })) };
+  const root = mapCard(north);
   const asked: string[] = [];
   const src = vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (this: HTMLImageElement, value: string) { asked.push(value); this.setAttribute("src", value); });
   const settle = (): Promise<void> => new Promise(done => setTimeout(done, 80));
+  const redraw = async (): Promise<void> => { root.innerHTML = replyContentHTML(fence("map", north)); await settle(); await settle(); };
   root.querySelector<HTMLButtonElement>('[data-rich-act="load-map"]')!.click();
-  const first = asked.length;
-  expect(first).toBeGreaterThan(0);
+  const first = asked.length, refused = asked[0];
+  expect(first).toBeGreaterThan(1);
+  root.querySelector<HTMLImageElement>(".map-tiles > img")!.dispatchEvent(new Event("error"));
+  await settle(); await settle();
+  expect(root.querySelectorAll(".map-tiles > img")).toHaveLength(first - 1);
+  expect(asked).toHaveLength(first);
+  await redraw();
+  expect(asked).toHaveLength(first * 2 - 1);
+  expect(asked.slice(first)).not.toContain(refused);
   for (const tile of root.querySelectorAll<HTMLImageElement>(".map-tiles > img")) tile.dispatchEvent(new Event("error"));
   await settle(); await settle();
   expect(root.querySelector(".map-tiles > img")).toBeNull();
-  expect(asked).toHaveLength(first);
   expect(root.querySelector<HTMLElement>(".map-credit")!.hidden).toBe(false);
-  root.innerHTML = replyContentHTML(fence("map", places));
-  await settle(); await settle();
-  expect(asked).toHaveLength(first * 2);
+  await redraw();
+  expect(asked).toHaveLength(first * 2 - 1);
+  expect(root.querySelector(".map-tiles > img")).toBeNull();
   expect(root.querySelector<HTMLElement>(".map-load")!.hidden).toBe(true);
   src.mockRestore();
 });
@@ -238,6 +248,18 @@ test("one place alone is shown at street level and places a continent apart stil
   expect(mapFrame([places.points[0]] as MapPoint[]).zoom).toBe(16);
   const far = mapFrame([{ label: "A", kind: "pin", lat: 25.03, lng: 121.56 }, { label: "B", kind: "pin", lat: 48.85, lng: 2.35 }]);
   expect(far.zoom).toBeGreaterThanOrEqual(1); expect(far.zoom).toBeLessThan(4);
+});
+
+test.each([
+  [[85, 0], [-85, 0]], [[85, -180], [-85, 180]], [[90, 0]], [[-90, 179.9]], [[84, 10], [80, 12]], [[-84, 10], [-80, 12]], [[85.05, 0], [70, 0]],
+])("places as far north and south as the map reaches stay inside its view, clear of the edge: %j", (...spots) => {
+  const root = mapCard({ title: "Far", points: spots.map(([lat, lng], i) => ({ label: `P${i}`, kind: "pin", lat, lng })) });
+  const circles = [...root.querySelectorAll(".map-mark > circle")];
+  expect(circles).toHaveLength(spots.length);
+  for (const circle of circles) {
+    expect(Number(circle.getAttribute("cx"))).toBeGreaterThanOrEqual(55); expect(Number(circle.getAttribute("cx"))).toBeLessThanOrEqual(768 - 55);
+    expect(Number(circle.getAttribute("cy"))).toBeGreaterThanOrEqual(55); expect(Number(circle.getAttribute("cy"))).toBeLessThanOrEqual(384 - 55);
+  }
 });
 
 test("a map's words are escaped and its form is strict about counts, ranges, kinds and addresses", () => {
@@ -269,6 +291,87 @@ test("a map reads as plain lines: the fixed places, the numbered pins with their
     "Gyms\nHome\nOffice\n1. Gym A — Open 24 hours · Home 0.8 km · Office 2.1 km\n   https://example.com/gym-a\n2. Gym B\nSource: OpenStreetMap");
   expect(messagePlainText(fence("map:", places), true)).not.toContain('{"');
   expect(replyContentHTML("```map\n" + JSON.stringify(places).slice(0, 20), "", true)).toContain("answer-form-pending");
+});
+
+test("a form's own name stands quietly in its card's head row: the forecast's place, the chart's and the map's title, and a board has none", () => {
+  const caption = (kind: string, data: unknown): string | null => {
+    const root = document.createElement("div"); root.innerHTML = replyContentHTML(fence(kind, data));
+    return root.querySelector(".rich-form > .rich-head:first-child > span")?.textContent ?? null;
+  };
+  expect(caption("forecast", examples.forecast)).toBe("Harbor");
+  expect(caption("chart", examples.chart)).toBe("Visitors");
+  expect(caption("map", places)).toBe("Gyms");
+  expect(caption("board", examples.board)).toBeNull();
+  const css = readFileSync(join(__dirname, "message-rich.css"), "utf8");
+  expect(css).toContain(".rich-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: var(--h-ctl); margin: 0 0 var(--sp-2); color: var(--text-2); font-size: var(--fs-xs); }");
+});
+
+test("every card in a reply shares one frame, a short card is at most as wide as a conversation card, pieces of a reply are evenly spaced, and a reply that starts with a card keeps its actions under it", () => {
+  const css = readFileSync(join(__dirname, "message-rich.css"), "utf8"), cards = readFileSync(join(__dirname, "card.css"), "utf8"), agent = readFileSync(join(__dirname, "agent.css"), "utf8");
+  const frame = "border: 1px solid var(--edge); border-radius: var(--sp-4); background: var(--panel);";
+  expect(css).toContain(`.rich-block { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: var(--sp-3) var(--sp-4); overflow: hidden; ${frame}`);
+  expect(cards).toContain(frame);
+  expect(cards).toContain("width: min(480px, 100%); max-width: 480px;");
+  expect(agent).toContain(`.media-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-self: start; width: min(440px, 100%); padding: 8px 10px; ${frame}`);
+  expect(css).toContain(":is(.chat-message, .message-text) .rich-block:is(.message-forecast, .message-tasks, .answer-form-pending, .message-table:not(:has(:is(th, td):nth-child(4)))) { width: min(480px, 100%); }");
+  expect(css).toContain(".chat-message > :is(.ans, .ans-line, .rich-block) + :is(.ans, .ans-line, .rich-block) { margin-top: var(--sp-2); }");
+  expect(css).toContain(".chat-message:has(> .rich-block) > .message-actions { grid-column: 1; grid-row: auto; margin-top: var(--sp-1); }");
+  expect(css).not.toMatch(/border: 0; border-radius: 0; background: transparent/);
+  expect(css).toContain(".rich-block .btn:not(.icon) { border-radius: var(--r-pill); }");
+  expect(cards).toContain("border-radius: var(--r-pill); line-height: calc(var(--h-field) - 2px); }");
+});
+
+const pointed = (root: HTMLElement): { label: string; text: string }[] => {
+  const seen: { label: string; text: string }[] = [];
+  root.addEventListener(RICH_POINT, event => seen.push((event as CustomEvent<{ label: string; text: string }>).detail));
+  return seen;
+};
+
+test("pointing at a map row or mark hands its place and the row's words to whoever listens, and its link still opens", () => {
+  const root = mapCard(), seen = pointed(root);
+  const rows = [...root.querySelectorAll<HTMLElement>(".map-row")];
+  rows[2]!.querySelector<HTMLElement>(".map-from")!.click();
+  expect(seen).toEqual([{ label: "Gym A", text: "1. Gym A — Open 24 hours · Home 0.8 km · Office 2.1 km" }]);
+  root.addEventListener("click", event => event.preventDefault(), true);
+  rows[2]!.querySelector<HTMLElement>("a")!.click();
+  expect(seen).toHaveLength(1);
+  root.querySelector('.map-mark[data-point="Gym B"] > circle')!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(seen[seen.length - 1]).toEqual({ label: "Gym B", text: "2. Gym B" });
+  rows[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(seen[seen.length - 1]).toEqual({ label: "Home", text: "Home" });
+  expect(rows.every(row => row.tabIndex === 0)).toBe(true);
+  const marks = [...root.querySelectorAll<SVGGElement>(".map-mark")];
+  expect(marks.every(mark => mark.getAttribute("tabindex") === "0")).toBe(true);
+  marks.find(mark => mark.dataset.point === "Office")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(seen[seen.length - 1]).toEqual({ label: "Office", text: "Office" });
+  const plain = messagePlainText(fence("map", places), true);
+  for (const part of root.querySelectorAll("[data-point-text]")) expect(plain).toContain(part.getAttribute("data-point-text"));
+});
+
+test("pointing at a chart's bar or point and at a board card names the label and the series when there are two, quoting the line the reply reads as", () => {
+  const root = document.createElement("div"); document.body.append(root);
+  const reply = fence("chart", examples.chart) + "\n\n" + fence("chart", { ...examples.chart, type: "line", series: [{ name: "A", values: [1, 2] }, { name: "B", values: [3, 4] }] }) + "\n\n" + fence("board", examples.board);
+  root.innerHTML = replyContentHTML(reply);
+  mountRichContent(root);
+  const seen = pointed(root);
+  root.querySelector<SVGElement>(".message-chart rect")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  root.querySelectorAll<SVGElement>(".message-chart circle")[3]!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  root.querySelector<HTMLElement>(".board-card p")!.click();
+  expect(seen).toEqual([
+    { label: "Mon", text: "Mon: Visits 3 people" },
+    { label: "B · Tue", text: "Tue: A 2 people; B 4 people" },
+    { label: "Review draft", text: "Review draft — Check dates (Alex)" },
+  ]);
+  const plain = messagePlainText(reply, true);
+  for (const part of root.querySelectorAll("[data-point-text]")) expect(plain).toContain(part.getAttribute("data-point-text"));
+});
+
+test("a long label is cut for the tag while the whole words still go along", () => {
+  const long = "Gym ".repeat(30).trim();
+  const root = mapCard({ ...places, points: [{ ...places.points[3], label: long }] }), seen = pointed(root);
+  root.querySelector<HTMLElement>(".map-row")!.click();
+  expect([...seen[0]!.label]).toHaveLength(60);
+  expect(seen[0]!.text).toBe(`1. ${long}`);
 });
 
 test("a bar chart's legend is marked as bars, a line chart's is not", () => {

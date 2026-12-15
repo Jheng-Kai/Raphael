@@ -884,23 +884,28 @@ describe("rendered look checks", () => {
     window.document.querySelector('p').hidden = false;
     expect(audit().productRules.filter(item => item.rule === 'R-UI-69')).toEqual([]);
   });
-  it("rejects a light in the colour of the words it passes over (R-UI-55)", () => {
-    const { window, audit } = productAudit('<span class="shimmer" style="background-image:linear-gradient(90deg,rgb(9,9,9),rgb(9,9,9))">x</span>');
-    expect(audit().productRules.filter(item => item.rule === 'R-UI-55')).toHaveLength(1);
-    window.document.querySelector('.shimmer').style.backgroundImage = 'linear-gradient(90deg,rgba(9,9,9,0.4),rgb(9,9,9))';
-    expect(audit().productRules.filter(item => item.rule === 'R-UI-55')).toEqual([]);
-  });
-  it("checks the painted masked shimmer and still rejects a missing mask or a flat light (R-UI-55)", () => {
-    const { window, audit } = productAudit('<span class="shimmer">Sample<span class="shimmer-mask" style="mask-image:url(data:image/svg+xml,sample)"></span></span>');
+  it("rejects a light in the colour of the words it passes over, and words with no light (R-UI-55)", () => {
+    const { window, audit } = productAudit('<span class="shimmer">Sample<span class="shimmer-mask"><span class="shimmer-band"><span class="shimmer-copy" data-words="Sample"></span></span></span></span>');
     const read=window.getComputedStyle.bind(window);
-    let gradient='linear-gradient(90deg,rgba(9,9,9,0),rgb(9,9,9))';
-    const styles=vi.spyOn(window,'getComputedStyle').mockImplementation((element,pseudo)=>pseudo==='::after' ? {backgroundImage:gradient} : read(element));
+    let light='rgb(9, 9, 9)', mask='linear-gradient(90deg, transparent, black, transparent)';
+    const styles=vi.spyOn(window,'getComputedStyle').mockImplementation((element,pseudo)=>{
+      const style=read(element,pseudo);
+      if (element.matches('.shimmer-band')) return new Proxy(style,{get:(target,key)=>key==='maskImage' ? mask : Reflect.get(target,key)});
+      if (!element.matches('.shimmer, .shimmer-copy')) return style;
+      return new Proxy(style,{get:(target,key)=>key==='getPropertyValue' ? name=>name==='-webkit-text-fill-color' ? (element.matches('.shimmer') ? 'rgba(9, 9, 9, 0.45)' : light) : target.getPropertyValue(name) : Reflect.get(target,key)});
+    });
     try {
       expect(audit().productRules.filter(item=>item.rule==='R-UI-55')).toEqual([]);
-      gradient='linear-gradient(90deg,rgb(9,9,9),rgb(9,9,9))';
+      light='rgba(9, 9, 9, 0.45)';
       expect(audit().productRules.filter(item=>item.rule==='R-UI-55')).toHaveLength(1);
-      gradient='linear-gradient(90deg,rgba(9,9,9,0),rgb(9,9,9))';
-      window.document.querySelector('.shimmer-mask').style.maskImage='none';
+      light='rgb(9, 9, 9)'; mask='none';
+      expect(audit().productRules.filter(item=>item.rule==='R-UI-55')).toHaveLength(1);
+      mask='linear-gradient(90deg, transparent, black, transparent)';
+      window.document.querySelector('.shimmer-mask').style.display='none';
+      expect(audit().productRules.filter(item=>item.rule==='R-UI-55')).toHaveLength(1);
+      const motion=vi.spyOn(window,'matchMedia').mockImplementation(query=>({matches:query==='(prefers-reduced-motion: reduce)',media:query,addEventListener(){},removeEventListener(){}}));
+      try { expect(audit().productRules.filter(item=>item.rule==='R-UI-55')).toEqual([]); } finally { motion.mockRestore(); }
+      window.document.querySelector('.shimmer-mask').remove();
       expect(audit().productRules.filter(item=>item.rule==='R-UI-55')).toHaveLength(1);
     } finally { styles.mockRestore(); window.happyDOM.abort(); }
   });
@@ -1000,12 +1005,9 @@ describe("rendered look checks", () => {
     const { audit } = productAudit('<nav class="side"><button class="btn icon sidebar-tool" style="border:0;background:gray"></button></nav><button class="btn icon" style="border:0;background:gray"></button>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-16')).toHaveLength(1);
   });
-  it("allows the all-day strip to have a surface only on hover or press (R-CAL-08)", () => {
-    const { window, audit } = productAudit('<div class="au-all-day-row"><button class="btn icon au-band-toggle" style="border:0;background:gray"></button></div>');
-    const toggle = window.document.querySelector('button'), matches = toggle.matches.bind(toggle);
+  it("gives the all-day arrow no surface of its own, as any icon (R-CAL-08)", () => {
+    const { audit } = productAudit('<div class="au-all-day-row"><button class="btn icon au-band-toggle" style="border:0;background:gray"></button></div>');
     expect(audit().productRules.filter(rule => rule.rule === 'R-UI-16')).toHaveLength(1);
-    vi.spyOn(toggle, 'matches').mockImplementation(selector => selector === '.au-all-day-row > .au-band-toggle:is(:hover, :active):not(:disabled)' || matches(selector));
-    expect(audit().productRules.filter(rule => rule.rule === 'R-UI-16')).toHaveLength(0);
   });
   it("lets the guide's pair of round buttons keep their grey surface, and no other icon (R-UI-16)", () => {
     const { audit } = productAudit('<div class="ob-foot"><div class="action-row ob-actions ob-pair"><button class="btn icon" style="border:0;background:gray"></button><button class="btn icon pri" style="border:0;background:gray"></button></div></div><button class="btn icon" style="border:0;background:gray"></button>');

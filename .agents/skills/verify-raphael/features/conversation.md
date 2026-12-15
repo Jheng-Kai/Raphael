@@ -25,8 +25,8 @@ the timeline. The conversation page tests cover the position, replacement, histo
 - `chat.sendNow` ("Send now") takes its row away at the press (`state.sendingNow` in `pages/agent.ts`, part of each turn's render key) and
   keeps it away until the message starts, also while a CLI's background run is still ending; a refusal or a failed
   call gives the row back (R-QUEUE-05).
-- A CLI that cannot summarize itself shows the compacting progress line while Raphael folds the conversation, then the
-  quiet line, and its new session starts from that summary (R-CONTEXT-08).
+- A CLI that cannot summarize itself shows the compacting progress line while Raphael folds the conversation, and its
+  new session starts from that summary; no line is left in the conversation, only /compact answers with one (R-CONTEXT-08).
 - A CLI turn of many steps is measured by its last request, not by the turn's totals, so a session well under the
   threshold is never summarized on the next message (R-CONTEXT-08).
 - The Stop of a conversation whose work runs as a worker sends `workerCancel` in a `finally` after `agentStop`, so a failed
@@ -184,7 +184,7 @@ What a member or the owner can put in a conversation, and how it is shown:
 | Kind | Where | Shown as | Left, and why |
 | --- | --- | --- | --- |
 | Picture (png, jpeg, webp, gif, avif, bmp) | Thread (owner's message, member's picture message), room threads, the Library's 20 px marks, a quote's thumbnail | by id from `raphael-media`, its URL kept for the session, the last 120 drawn kept decoded: a conversation opened again sets them in the same frame and asks nothing | the composer's draft thumbnail is its own bytes or the same URL |
-| Picture | Lightbox | the thread's URL; it zooms with the wheel, a double press or + - 0 and pans when dragged inside its frame (`zoomPicture`, R-MEDIA-06); a press on a picture whose URL the cache has let go asks for the URL by its id and opens the lightbox when it arrives (`attachment-media.ts` `show`, R-MEDIA-05) | — |
+| Picture | Lightbox | the thread's URL; it zooms with the wheel, a double press or + - 0 and pans when dragged inside its frame (`zoomPicture`, R-MEDIA-06); the pictures sent together (one owner message, one member reply across its lines, one room message or side-thread message; not the composer's files) turn with the bare strips at the window's left and right edges (a bare arrow, no circle; the picture keeps clear of them) or the arrow keys while not zoomed, from the set the viewer opened with, by place, fetching a stored picture not drawn yet by its id and reading it whole when its address fails, opening one that cannot be read empty, the last turn winning (`samePictures`, R-MEDIA-07); a press on a picture whose URL the cache has let go asks for the URL by its id and opens the lightbox when it arrives (`attachment-media.ts` `show`, R-MEDIA-05) | — |
 | Picture in a reply's markdown, older URL image card | Thread | an `https` image after consent, its own enlarged dialog | it is the web's, not a stored copy |
 | Video (mp4, webm, mov, mkv) | Thread: owner's file, member's media message, room threads | our player (first frame, play mark and length at rest; play, scrubber with played and loaded, time, mute and volume, speed, full screen); a member's video is a message with react, reply and ⋯ (R-MEDIA-02) | — |
 | Video | Full screen | the lightbox with our player, where the video was | the Windows full screen itself (the window's) is not used: the lightbox fills the window under the caption strip |
@@ -836,7 +836,7 @@ npm run look -- conversation-share chat search --theme both --width 1120,720,192
 
 The left of a member conversation's top row is the status list (status-light.ts, R-HEAD-01): one icon whose tooltip
 names who waits, works or finished. A press lists them in the shared menu with a coloured dot each: `status.groupNeeds` ("Waiting for you"; waiting for the
-owner, or work that went wrong), `status.groupDone` ("Finished"; finished work not opened yet), then `status.groupBusy` ("Working"); picking one opens its conversation. It
+owner, or work that went wrong), `status.groupDone` ("Finished"; finished work not opened yet), then `status.groupBusy` ("Working"); picking one opens its conversation and shows its member in the sidebar: a folded folder that holds it opens and its row, when not wholly in view, scrolls to the middle of the list (`reveal`, R-SIDE-09, as every other way of opening a member does). It
 follows `slime-activity`, told by slime.ts whenever a member's live state changes, the roster's `waiting` and `unread`,
 and the conversation's actual opening path. The menu leaves the header dot on while any conversation
 has unopened finished news or an unseen waiting card. It uses the most urgent unseen colour, with no dot
@@ -1174,9 +1174,20 @@ do not establish visual/native/provider/design acceptance.
 ## Visible work sentences
 
 R-UI-75 and R-WORK-01/02 use one 28px avatar and one muted action line in private
-threads and below each working group member. The current tool wins over public
-progress, then the activity label and localized thinking. Long text ellipsizes;
-the shared hover holds the whole sentence. Only that text and its tooltip change.
+threads and below each working group member. A running tool wins; otherwise the
+newest of the public progress and the tools used (`latestProgress` in `timeline.ts`,
+by message order, a background task's `progress_at_ms` against the newest message),
+then the activity label and localized thinking, so a tool that ends never sends the
+line back to older words. Long text ellipsizes; the shared hover holds the whole
+sentence. Only that text and its tooltip change: `patchThread` swaps them in place.
+The words carry a moving light (R-UI-200, `.live-action.shimmer`, `shimmer.ts` and
+`agent.css`): a copy of the words in `--text` (other lights: the words' own colour) over the words dimmed to 70 percent (still 3:1, R-UI-52), seen through
+a 400 px band tile that moves in pixels at one pace, with every light set to one
+clock, so changed words, a redrawn row or a line shown later never move it. A
+command run on this computer reads as the sentence its approval card shows
+(`local_exec` `description`), else its first line after any change of folder; words
+that `_plain` in `actions.py` refuses (`_SENSITIVE`, `_PRIVATE`, `_UNSAID`, `find_secret`)
+fall back to the program and plain subwords.
 Live work has no list, dots or clock. A plain steps icon opens completed sentences;
 old steps receive readable generic past phrases, errors use existing reason words,
 and model/cost (including separate media billing) stay in the small footer.
@@ -1735,7 +1746,7 @@ The brain calls `request_secret` with the connection (its id or name from the ro
 the secret's name; it never names a place in the vault. The turn shows the connection's card below its reply and calls
 nothing else: the connection's own mark, the secret's name, a masked field and `card.keySave` ("Save securely"). The key goes from the field
 to `integrations.card_save`, straight into that slot of the vault (an Authorization header given as a bare token is
-kept as a bearer); the field is emptied before the call, and the key is in no row, notification, reply, exception,
+kept as a bearer); the field keeps the key until it is saved (an eye shows it, and a failed save leaves it to fix), and the key is in no row, notification, reply, exception,
 history, room, file or log, and the model learns only that a card is shown. Saved and resumed are two states: the card
 reads `card.keyResumed` ("Saved · the task continued"); when the resume failed it reads `card.keyNotResumed` ("The key is saved; the task did not continue") with `card.retry` ("Try again")
 (`integrations.card_resume`), which carries the task on without asking for the key again and without repeating what
@@ -2868,7 +2879,16 @@ Not covered by the browser fixture: a real operating-system paste from Word or N
 ## Answer forms
 
 Closed forecast, board and chart fences carry strict JSON. The shared rich reply
-path draws them for Raphael, members and rooms with its existing copy-source button.
+path draws them for Raphael, members and rooms as cards of the one shared kind that
+conversation cards use (R-FORM-05): a 1 px edge, a 16 px corner and the panel fill; a head row
+with the form's own name (the forecast's place, a chart's or a map's title) at the start and its
+controls at the end; rows parted by hairlines; no copy button, since the message menu's
+`chat.copy` over a form copies its source. Short cards (a forecast, a checklist, a table of up
+to three columns) are at most 480 px wide; the rest take the reply's width. The words stay in
+bubbles, the pieces of a reply stand 8 px apart, and a reply that starts with a card keeps its
+actions under it. Where a message has no menu (a room, its side thread), a right click over a
+form, or Shift+F10 on a focused part of it, opens a menu of that `chat.copy` alone
+(`mountRichContent`). A run of two or more `- [ ]` items is a checklist card (R-FORM-07).
 Invalid, oversized and provisional blocks retain escaped code. Schemas and readable
 conversion live in shared/answer-forms.ts; SVG/theme rendering in main/message-forms.ts.
 Forecast: place, units, 1-7 days (day/condition/high/low). Board: 1-5 columns
@@ -2897,7 +2917,7 @@ find_tools), so the DOCTRINE and every turn's tool list stay as they were. The c
 768 by 384 view at the largest zoom (16 at most) that holds every point 56 px inside its
 edges: the marks are SVG over an empty tile layer, the rows under it name each place, and
 neither needs a network. No tile is asked for until the `forms.loadMap` button is pressed;
-then the view's own tiles (four by three at most) come without a referrer and the credit
+then the view's own tiles (four by three at most) come with only the app's origin as the referrer (the tile policy refuses a tile asked for without one) and the credit
 line appears. A tile the server refuses is dropped and not asked for again: the card is
 marked shown, so the redraw that follows a removed tile does not start the load over.
 `mapFrame` and `mapTiles` are pure and tested without a webview; `form-map` reads the marks
@@ -2908,8 +2928,36 @@ address (`fixture.json.imageResponses`), so the scene reaches no map server. As 
 map is its title, the fixed places, the numbered pins with their distances and addresses,
 then the source.
 
+Pointing at a part of a block (R-FORM-06): a map row or mark, a chart's bar or point and a
+board card carry `data-point` (the label, at most 60 characters) and `data-point-text` (the
+item's line as the reply reads in words; a table chart's bar, its row's cells). A click, or
+Enter or Space on the focused part, sends `rich-point`; the private conversation puts it above
+the composer as the quote it already has, its author line `chat.aboutPoint` (關於『X』) and its
+text that line, which the sent quote's jump finds in the reply. Nothing is sent, the words typed
+stay, the quote's × removes it, and Enter sends both, the quote reaching the model as the
+passage the owner asks about. A link in a row still opens its page. `form-map-point` types
+words, points at 健身房 B and reads the tag, the kept words and that no ask was made.
+
+Markdown tables and checklists (R-FORM-07), read by structure only: a table of two or more
+Markdown rows sorts by a column when its name is pressed (up, down, then the written order;
+a column whose every cell is a number sorts by value, any other naturally), the sorted column
+is marked by `aria-sort` and an arrow, and each table keeps its own order and chart, kept by
+its conversation line and its place in it, when the reply is drawn again. A
+number is digits with one sign, grouped thousands, a decimal point or a percent; anything
+with a unit is words. A table of 2-24 rows with a whole column of numbers has a
+`chat.tableChart` switch in its head that shows one such column as a bar chart (the sorted
+one, else the first; two columns of different units would hide the smaller), labelled by the
+first column of words, in the table's current order, and back. A `- [ ]`
+item in a reply can be ticked; the tick is kept in `localStorage` (`raphael.tasks`, the
+newest 500, keyed by turn, message part and item) and put back when the reply is drawn
+again; the owner's own lists stay read-only. `form-table-sorted`, `form-table-chart` and
+`form-tasks` press each of them in the `form-table` reply.
+
+The DOCTRINE asks for a block over prose when an answer holds numbers, times, places or
+choices (R-FORM-08), 62 characters more, within the default prompt budget.
+
 ```powershell
-npm run look -- form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
+npm run look -- form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table-sorted form-table-chart form-tasks form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
 ```
 
 There are no message-* scenes in this branch: message-content/message-rich tests,
@@ -4081,8 +4129,8 @@ its level slider wears Raphael's colour, faint at its start and fullest at the t
 and a soft oval glint drifts along it (`.mc-track::after`, a `closest-side` radial gradient that fades to nothing at its
 edges, `cb-fast-flow`, 1.6 s). The light is sized from the filled width less
 half the thumb's room, so it ends at the thumb's centre, where the filled part is full height, and never passes the chosen
-level, even at the lowest stop; it lies under the thumb, and reduced motion hides it. The live line of a running turn is
-not changed by fast mode.
+level, even at the lowest stop; it lies under the thumb, and reduced motion hides it. Fast mode does not change the
+live line of a running turn: its light (R-UI-200) is the same for every member and speed.
 
 To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with Raphael's colour, the model button
 still shows only the model's name and the level slider's filled part turns blue with a drifting glint. Send a message: with Codex on a ChatGPT plan the turn uses the

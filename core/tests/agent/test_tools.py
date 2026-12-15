@@ -539,6 +539,7 @@ async def test_map_lookups_share_a_rate_limit_and_cache_hits_and_misses_by_langu
         assert (await second.map("Again", [{"label": "New", "query": "CAFE"}], "zh-TW")).ok
         missing = await second.map("Again", [{"label": "New", "query": " private-place "}], "zh-TW")
         assert not missing.ok and missing.error == "not_found"
+        assert missing.data == {"error": "not_found", "unresolved": ["New"]}
         assert len(nominatim.requests) == 2
         assert (await second.map("Stops", places[:1], "ja")).ok
     assert nominatim.times == [0, 1, 2]
@@ -548,6 +549,13 @@ async def test_map_lookups_share_a_rate_limit_and_cache_hits_and_misses_by_langu
         assert request.headers["User-Agent"] == f"Raphael/{__version__}"
         assert request.headers["Accept-Language"] == language
     assert "PRIVATE-PLACE" not in caplog.text and "Corner Café" not in caplog.text
+
+
+async def test_a_map_that_finds_no_place_names_every_place_it_could_not_find(client, nominatim):
+    places = [{"label": "Gym", "query": "nowhere"}, {"label": "Pool", "kind": "home", "query": "elsewhere"}]
+    result = await nominatim.tools(client).map("Stops", places, "en")
+    assert (result.ok, result.error) == (False, "not_found")
+    assert result.data == {"error": "not_found", "unresolved": ["Gym", "Pool"]}
 
 
 async def test_the_map_cache_drops_the_oldest_of_256_entries_even_if_read_again(client, nominatim):

@@ -304,7 +304,7 @@ test.each(["zh-TW", "en", "ja"] as const)("key failure copy is specific and priv
     root.querySelector<HTMLInputElement>("#conn-key")!.value = candidate;
     click("save-key"); await settle();
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(messages[locale][index]);
-    expect(root.querySelector<HTMLInputElement>("#conn-key")?.value).toBe("");
+    expect(root.querySelector<HTMLInputElement>("#conn-key")?.value).toBe(candidate);
     expect(root.innerHTML + JSON.stringify(c.view())).not.toContain(candidate);
     expect(root.textContent).not.toContain("private-provider-payload");
   }

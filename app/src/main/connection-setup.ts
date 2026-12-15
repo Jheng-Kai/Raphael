@@ -5,7 +5,7 @@ import { getLocale, t } from "./i18n";
 import { type Dialog, openDialog } from "./member-dialogs";
 import type { ToolkitPlan } from "./plugins-data";
 import type { AppNeeds, ConnectGuide } from "./types";
-import { btn, copyButton, copyLabel, esc, ico, st, toaster } from "./ui";
+import { btn, copyButton, copyLabel, esc, ico, revealButton, st, toaster } from "./ui";
 
 export interface SetupTarget {
   slug: string;
@@ -112,7 +112,7 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
     const missing = inputs.find(input => plan.fields.find(field => field.name === input.dataset.setupField)?.required && !input.value.trim());
     if (missing) { missing.focus(); return; }
     const values = Object.fromEntries(inputs.map(input => [input.dataset.setupField!, input.value]));
-    inputs.forEach(input => { if (input.type === "password") input.value = ""; input.disabled = true; });
+    inputs.forEach(input => { input.disabled = true; });
     button.disabled = true;
     void connect(slot.dataset.inlineSetup!, values).then(result => {
       if (!result.connected) throw new Error("Connection incomplete");
@@ -170,9 +170,10 @@ function fieldsHTML(plan: ToolkitPlan): string {
   return `<div class="cn-fields">${plan.fields.map((field, index) =>
     `<label class="cn-field"><span class="cn-label">${esc(field.label)}${field.required ? "" : ` <i>(${esc(t("setup.optional"))})</i>`}</span>` +
     (hints && field.description ? `<span class="cn-hint" title="${esc(field.description)}">${esc(field.description)}</span>` : "") +
-    `<input class="field" type="${field.secret ? "password" : "text"}" data-setup-field="${esc(field.name)}"` +
+    (field.secret ? `<span class="field">` : "") +
+    `<input${field.secret ? "" : ' class="field"'} type="${field.secret ? "password" : "text"}" data-setup-field="${esc(field.name)}"` +
     `${field.default ? ` placeholder="${esc(field.default)}"` : ""} autocomplete="${field.secret ? "new-password" : "off"}"` +
-    ` spellcheck="false" autocapitalize="off"${index === 0 ? " data-setup-first" : ""}></label>`).join("")}</div>`;
+    ` spellcheck="false" autocapitalize="off"${index === 0 ? " data-setup-first" : ""}>${field.secret ? `${revealButton()}</span>` : ""}</label>`).join("")}</div>`;
 }
 
 function formHTML(plan: ToolkitPlan): string {
@@ -226,10 +227,7 @@ export function openConnectionSetup(target: SetupTarget, hooks: SetupHooks): Pro
         inputs.find(input => input.dataset.setupField === empty.name)?.focus();
         return;
       }
-      for (const input of inputs) {
-        if (input.type === "password") input.value = "";
-        input.disabled = true;
-      }
+      for (const input of inputs) input.disabled = true;
       busy = true;
       const own = plan.needs === "own_app";
       if (add(dialog)) { add(dialog)!.disabled = true; add(dialog)!.textContent = t("setup.adding"); }

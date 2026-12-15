@@ -9,6 +9,7 @@ vi.mock("./api",()=>api);
 import { configureRooms, openNewGroupChat, openGroupChat, openRoomsMenu, createRoomsSection, createRoomPane, clearRoomSelection } from "./group-chats";
 import { getLocale, setLocale, t } from "./i18n";
 import { setAvatar } from './avatar';
+import { installContextMenus } from "./context-menu";
 import { stepOpenLayer } from "./dismissals";
 import { installNavInput } from "./nav-input";
 import { memberColor } from "./owner-bubble";
@@ -255,6 +256,37 @@ test("a member's message in a room and in its side thread has a Copy beside each
     sideCopies[1]!.click(); await flush();
     expect(rich.mock.lastCall![0]).toBe("第二段");
   } finally { rich.mockRestore(); api.roomMessages.mockReset(); view.close(); }
+});
+
+test("a form in a room's message and in its side thread copies its source from the menu a right click opens over it", async () => {
+  const board = { columns: [{ title: "待辦", cards: [{ title: "訂位" }] }] };
+  const said = "清單如下\n\n```board\n" + JSON.stringify(board) + "\n```";
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
+    ? { parent: { id: 12, member_id: 1, text: said, created: 1, status: "done" }, messages: [{ id: 13, member_id: 1, text: said, created: 2, status: "done" }] }
+    : { messages: [{ id: 12, member_id: 1, text: said, created: 1, status: "done" }] });
+  const copied = vi.fn(async (_text: string) => {}), clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: copied }, configurable: true });
+  const stop = installContextMenus(document);
+  const view = await pane(); await flush();
+  const copyOver = async (part: Element): Promise<void> => {
+    part.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 40 }));
+    const items = [...document.querySelectorAll<HTMLElement>("#app-popover [role=menuitem]")];
+    expect(items.map(item => item.textContent)).toEqual([t("chat.copy")]);
+    items[0]!.click(); await flush();
+  };
+  try {
+    await copyOver(view.el.querySelector('[data-room-message="12"] .message-board .board-column h4')!);
+    expect(copied).toHaveBeenLastCalledWith(JSON.stringify(board));
+    copied.mockClear();
+    api.core.mockResolvedValueOnce({ thread_id: 4 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    await vi.waitFor(() => expect(view.el.querySelector('.room-side-thread [data-side-message="13"]')).not.toBeNull());
+    await copyOver(view.el.querySelector('.room-side-thread [data-side-message="13"] .message-board .board-card')!);
+    expect(copied).toHaveBeenLastCalledWith(JSON.stringify(board));
+  } finally {
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard); else delete (navigator as { clipboard?: unknown }).clipboard;
+    stop(); api.roomMessages.mockReset(); view.close();
+  }
 });
 
 test("a page in a room's side thread opens instead of staying in its loading state", async () => {

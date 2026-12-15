@@ -25,7 +25,7 @@ from ..worker.guards import argument_refusal, neutralize, schema_of
 from ..brain.prompt_cache import cache_options
 from ..agent.steps import reason_of
 from ..agent.policy import Action, Approval, NotApproved, Tier, UnknownTool
-from ..agent.safety import ASK, DENY, PASS, Proposed, Screening, narrow_scope, needs_yes, summarize
+from ..agent.safety import ASK, DENY, PASS, Screening, narrow_scope, needs_yes, proposed_call
 from ..agent.team import ASK_MEMBER, CREATE_MEMBER, TEAM_TOOLS
 from ..agent.team import description as team_description
 from ..agent.tools import ToolResult, Tools
@@ -267,6 +267,7 @@ class TaskRun:
         self.snapshot = snapshot
         self.context_window = context_window
         self.ledger = ledger
+        self.ledger.affordable = self._affordable
         self._max_tokens = CHAT_MAX_TOKENS
         self.model_calls = 0
         self.tool_calls = 0
@@ -297,6 +298,7 @@ class TaskRun:
         self._progress, self._reply = progress, reply
         self.updates: ProgressUpdates | None = None
         self.public_progress = ""
+        self.public_progress_at_ms = 0
         self.action = lambda name, arguments: nullcontext()
         self._clock = clock
         self.deadline = clock() + limits.seconds
@@ -332,6 +334,12 @@ class TaskRun:
             self._live.discard(task)
             if not task.done():
                 task.cancel()
+
+    def _affordable(self, pending: float = 0.0) -> bool:
+        spent = self.ledger.total + self.spent_by_children + pending
+        return not (self.cancelled or self.ceiling or self._clock() >= self.deadline
+                    or (self._cost_cap is not None and spent >= self._cost_cap())
+                    or (self.room_budget is not None and (spent >= self.room_budget() or self._spend.is_over(self._monthly_limit()))))
 
     def _check(self, *, model: bool = False, tool: bool = False, paid: bool = False, final: bool = False) -> None:
         current = self._store.get(self.task_id)
@@ -977,12 +985,12 @@ class TaskRun:
         if ref.kind == BUILTIN:
             if ref.name in CALENDAR_WRITES or ref.name == "manage_connection":
                 self._check(paid=True)
-                proposed = Proposed(ref.name, HARNESS_DEFINITIONS[ref.name]["description"], summarize(arguments), narrow_scope(ref.name))
+                proposed = proposed_call(ref.name, HARNESS_DEFINITIONS[ref.name]["description"], arguments, narrow_scope(ref.name))
             elif ref.name != CREATE_MEMBER:
                 return PASS
             else:
                 self._check(paid=True)
-                proposed = Proposed(CREATE_MEMBER, team_description(CREATE_MEMBER), summarize(arguments))
+                proposed = proposed_call(CREATE_MEMBER, team_description(CREATE_MEMBER), arguments)
         else:
             descriptor = await self._guarded(self._gate.descriptor_change(ref.key, pool=self.pool, keep=True))
             if descriptor is None and self._gate.reads_only(ref.server, ref.name, arguments):
@@ -993,10 +1001,12 @@ class TaskRun:
             if pool is not None:
                 tool = next((t for t in pool.by_alias.values() if t.key == ref.key), None)
                 description = "" if tool is None else tool.description
-            proposed = Proposed(f"{ref.server} / {ref.name}", description, summarize(arguments), narrow_scope(ref.key))
+            proposed = proposed_call(f"{ref.server} / {ref.name}", description, arguments, narrow_scope(ref.key))
         screening = await self._guarded(
             self._gate.screen(proposed, language=self.language, ledger=self.ledger, descriptor=descriptor)
         )
+        if screening.verdict != DENY:
+            self._check(paid=True)
         return self._gate.mark_outside(screening, ref.key, ref.server, ref.name, arguments,
                                        read=bool(self.attachments) or self.outside_request or self._gate.read_outside(self._store.steps(self.task_id)))
 

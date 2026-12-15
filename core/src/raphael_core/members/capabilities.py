@@ -117,6 +117,7 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         self._skill_cache = {}
         self._skill_cache_revision = None
         self._skill_detail_reads = {}
+        self.writes = asyncio.Lock()
         conn.execute("CREATE TEMP TABLE IF NOT EXISTS skill_cache_revision AS SELECT 0 AS revision")
         for table in ("member_skills", "skill_packages", "skill_sets", "member_commands"):
             for action in ("INSERT", "UPDATE", "DELETE"):

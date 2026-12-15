@@ -33,16 +33,15 @@ describe("the line that a member woke the computer", () => {
 describe("the line that the earlier conversation was summarized", () => {
   const compacted = (seq: number) => ({ seq, kind: "event" as const, text: JSON.stringify({ type: "context_compacted" }), at_ms: 2000 + seq });
 
-  test("is one quiet line in the conversation where it happened, in the owner's language", () => {
+  test("is not shown when the member summarized by itself in the middle of its work", () => {
     setLocale("zh-TW");
     const text = html(turn([reply(1, "先看第一份。"), compacted(2), reply(3, "已開啟。")]));
-    expect(text.match(/data-context-compacted/g)).toHaveLength(1);
-    expect(text).toContain('<p class="bot-renamed" role="status" data-context-compacted>較早的對話已整理成摘要，完整紀錄仍保留</p>');
-    expect(text.indexOf('data-seq="1"')).toBeLessThan(text.indexOf("data-context-compacted"));
-    expect(text.indexOf("data-context-compacted")).toBeLessThan(text.indexOf('data-seq="3"'));
+    expect(text).not.toContain("data-context-compacted");
+    expect(text).not.toContain("較早的對話已整理成摘要");
     expect(text).not.toContain("context_compacted");
+    expect(text.indexOf('data-seq="1"')).toBeLessThan(text.indexOf('data-seq="3"'));
     setLocale("en");
-    expect(html(turn([compacted(1), reply(2, "Opened.")]))).toContain("Earlier conversation summarized to make room; the full record is kept");
+    expect(html(turn([compacted(1), reply(2, "Opened.")]))).not.toContain("Earlier conversation summarized");
     setLocale("zh-TW");
   });
 
@@ -64,9 +63,9 @@ describe("the line that the earlier conversation was summarized", () => {
   test("while /compact runs the member says it is compacting the conversation, never that it is thinking", () => {
     setLocale("zh-TW");
     const running = html(turn([], { question: "/compact", route: "compact", text: "", status: "running" }));
-    expect(running).toContain('<span class="live-action">正在整理對話</span>');
+    expect(running).toContain('<span class="live-action shimmer">正在整理對話</span>');
     expect(running).not.toContain("正在思考");
-    expect(html(turn([], { status: "running", text: "" }))).toContain('<span class="live-action">正在思考</span>');
+    expect(html(turn([], { status: "running", text: "" }))).toContain('<span class="live-action shimmer">正在思考</span>');
     setLocale("en");
     expect(html(turn([], { question: "/compact", route: "compact", text: "", status: "running" }))).toContain("Compacting the conversation");
     setLocale("zh-TW");

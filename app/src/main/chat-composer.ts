@@ -11,7 +11,9 @@ import { wholeLinks } from "./composer-links";
 import { describeError } from "./format";
 import { getLocale, onLocaleChange, t } from "./i18n";
 import type { WireAttachment } from "./types";
-import { closeMenu, esc, ico, iconButton, openPopover, patchHTML, sendGlyph, toaster } from "./ui";
+import { closeMenu, esc, ico, iconButton, openPopover, patchHTML, pointMenu, sendGlyph, toaster } from "./ui";
+import { SEP, openActions, type ActionItem } from "./member-column";
+import { copyPicture } from "./picture-message";
 import { openMediaLightbox } from "./media-lightbox";
 import { chipSteps } from "./chip-scroll";
 import { confirmDelete } from "./member-dialogs";
@@ -260,6 +262,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
   input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();el.requestSubmit();}});
   el.querySelector<HTMLElement>(".cmp-attach")!.addEventListener("click",()=>{picker.value="";picker.click();});bindActionMode(el.querySelector<HTMLElement>(".cmp-mode")!);bindComposerRow(el);
   el.querySelector(".cmp-file")!.addEventListener("click",e=>{const picture=(e.target as Element).closest<HTMLElement>(".cmp-pic"),src=picture?.querySelector("img")?.getAttribute("src");if(picture){if(src)openMediaLightbox(picture,src);return;}const button=(e.target as Element).closest<HTMLElement>("[data-file]");if(button){files=files.filter((_,i)=>i!==Number(button.dataset.file));draw();}});
+  el.querySelector<HTMLElement>(".cmp-file")!.addEventListener("contextmenu",e=>{const chip=(e.target as Element).closest<HTMLElement>(".cmp-chip"),index=Number(chip?.querySelector<HTMLElement>("[data-file]")?.dataset.file),file=files[index];if(!chip||!file)return;e.preventDefault();const anchor=chip.querySelector<HTMLElement>(".cmp-pic")??chip,picture=chip.querySelector<HTMLImageElement>(".cmp-thumb"),bytes=async():Promise<Uint8Array>=>file.data?Uint8Array.from(atob(file.data),c=>c.charCodeAt(0)):new Uint8Array(await (await fetch(picture?.currentSrc||picture?.src||"")).arrayBuffer());const items:(ActionItem|typeof SEP)[]=[];if(picture)items.push({id:"copy",label:t("chat.copyImage"),icon:"copy"});if(picture||file.data)items.push({id:"save",label:t("chat.saveFileAs"),icon:"download"},SEP);items.push({id:"remove",label:t("agent.unattach"),icon:"x"});pointMenu(anchor,{x:e.clientX,y:e.clientY});openActions(anchor,items,pick=>{if(pick==="remove"){files=files.filter(f=>f!==file);draw();}else if(pick==="copy")void copyPicture(async()=>({mime:file.mime,data:file.data||base64Of(await bytes())})).catch(error=>toaster.info(describeError(error)));else if(pick==="save")void bytes().then(data=>api.savePicture(file.name,data)).catch(error=>toaster.info(describeError(error)));});});
   picker.addEventListener("change",()=>addFiles([...picker.files??[]]));bindFilePaste(input,addFiles,fit,()=>files.map(file=>file.name));
   const release=():void=>{stream?.getTracks().forEach(track=>track.stop());stream=undefined;recording=false;draw();};
   const stop=():void=>{if(recorder?.state==="recording")recorder.stop();};

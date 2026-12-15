@@ -254,11 +254,23 @@ fn normal(text: &str) -> String {
         .join(" ")
 }
 
-fn has_word(text: &str, word: &str) -> bool {
+fn word_at(text: &str, word: &str) -> Option<usize> {
     let alnum = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric());
-    text.match_indices(word).any(|(at, _)| {
+    text.match_indices(word).map(|(at, _)| at).find(|&at| {
         !alnum(text[..at].chars().next_back()) && !alnum(text[at + word.len()..].chars().next())
     })
+}
+
+fn has_word(text: &str, word: &str) -> bool {
+    word_at(text, word).is_some()
+}
+
+fn without_word(text: &str, word: &str) -> String {
+    let mut kept = text.to_owned();
+    while let Some(at) = word_at(&kept, word) {
+        kept.replace_range(at..at + word.len(), " ");
+    }
+    kept
 }
 
 pub fn is_handoff_name(name: &str) -> bool {
@@ -266,7 +278,11 @@ pub fn is_handoff_name(name: &str) -> bool {
 }
 
 pub fn is_confirm_name(name: &str) -> bool {
-    names(name, CONFIRM_EN, CONFIRM_CJK)
+    names(
+        &without_word(&normal(name), "sign in"),
+        CONFIRM_EN,
+        CONFIRM_CJK,
+    )
 }
 
 pub fn is_message_name(name: &str) -> bool {
@@ -499,6 +515,21 @@ mod tests {
             "",
         ] {
             assert!(!is_handoff_name(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_sign_in_control_is_no_signature_to_ask_about() {
+        for name in ["Sign in", "SIGN_IN", "Sign-in", "Sign in with Google"] {
+            assert!(!is_confirm_name(name), "{name}");
+        }
+        for name in [
+            "Sign",
+            "Adopt and Sign",
+            "Sign in to sign the form",
+            "Sign input",
+        ] {
+            assert!(is_confirm_name(name), "{name}");
         }
     }
 

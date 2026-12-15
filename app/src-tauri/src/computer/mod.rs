@@ -194,6 +194,17 @@ pub struct Step {
     pub element: Option<u32>,
     pub action: Action,
     pub confirmed: bool,
+    pub cleared: Vec<String>,
+}
+
+impl Step {
+    pub fn hands_over(&self, name: &str) -> bool {
+        if self.cleared.is_empty() {
+            return policy::is_handoff_name(name);
+        }
+        let name = policy::clean(name, tree::Caps::default().name_chars);
+        name.ends_with('…') || !self.cleared.contains(&name)
+    }
 }
 
 pub trait Desktop: Send + Sync + 'static {
@@ -357,6 +368,17 @@ pub fn parse_step(args: &Value) -> Result<Step, Failure> {
         element,
         action,
         confirmed: args.get("confirmed") == Some(&Value::Bool(true)),
+        cleared: args
+            .get("cleared")
+            .and_then(Value::as_array)
+            .map(|names| {
+                names
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default(),
     })
 }
 
@@ -874,6 +896,32 @@ mod tests {
         assert!(!step(json!({"confirmed": "true"})));
         assert!(!step(json!({"confirmed": 1})));
         assert!(breaks_lines("a\nb") && breaks_lines("a\r") && !breaks_lines("a\tb"));
+    }
+
+    #[test]
+    fn a_step_says_whether_the_second_look_cleared_its_words() {
+        let step = |extra: Value| {
+            let mut args = json!({"window": 1, "element": 2, "action": "click"});
+            args.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            parse_step(&args).unwrap()
+        };
+        let cleared = step(json!({"cleared": ["Payment history"]}));
+        assert!(
+            !cleared.hands_over("Payment history") && !cleared.hands_over("  Payment\nhistory ")
+        );
+        assert!(
+            cleared.hands_over("Pay") && cleared.hands_over("Amount") && cleared.hands_over("")
+        );
+        assert!(!cleared.confirmed);
+        let plain = step(json!({}));
+        assert!(plain.hands_over("Payment history") && !plain.hands_over("Amount"));
+        assert!(step(json!({"cleared": true})).hands_over("Payment history"));
+        assert!(step(json!({"cleared": "Payment history"})).hands_over("Payment history"));
+        let long = "Payment history ".repeat(10);
+        let cut = policy::clean(&long, tree::Caps::default().name_chars);
+        assert!(step(json!({"cleared": [cut]})).hands_over(&long));
     }
 
     #[test]

@@ -99,7 +99,7 @@ def check_values(plan: dict, values) -> str | None:
         return "bad_fields"
     for field in plan["fields"]:
         value = values.get(field["name"])
-        if value is not None and (not isinstance(value, str) or len(value) > 8192 or any(ord(c) < 32 and c not in "\t" for c in value)):
+        if value is not None and (not isinstance(value, str) or any(ord(c) < 32 and c not in "\t" for c in value)):
             return "bad_fields"
         if field["required"] and not (isinstance(value, str) and value.strip()):
             return "missing_fields"

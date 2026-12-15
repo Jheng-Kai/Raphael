@@ -245,6 +245,9 @@ class ToolGate:
             return Screening("ask", result.rule if asked else None, unchecked=result.unchecked, switch=not asked)
         return result
 
+    async def owner_step(self, step: Mapping[str, Any], ledger: Ledger) -> bool:
+        return self._safety is None or await self._safety.judge.owner_step(step, ledger)
+
     async def descriptor_change(
         self, key: str, *, pool: "McpPool | None" = None, page: bool = False, keep: bool = False,
     ) -> DescriptorChange | None:

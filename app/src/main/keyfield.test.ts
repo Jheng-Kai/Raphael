@@ -99,6 +99,15 @@ describe("wireKeyField", () => {
     expect(input.value).toBe("");
   });
 
+  test("leaving the field for its eye keeps what was typed", () => {
+    const { sent, handlers } = wired();
+    const input = field("ob-key-input");
+    const eye = { closest: (selector: string) => (selector === "[data-reveal]" ? eye : null) };
+    handlers.focusout({ target: input, relatedTarget: eye });
+    expect(sent).toEqual([]);
+    expect(input.value).toBe("sk-or-v1-typed");
+  });
+
   test("moving to the paste button leaves the text for the button", () => {
     const { sent, handlers } = wired();
     const input = field("ob-key-input");

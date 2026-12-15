@@ -157,7 +157,6 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "pages/history.ts: danger for iconBtn(\"trash\", t(\"history.004\"), ' data-act=\"history-delete\"', \"\", { danger: true }) = true",
     "safety-rules.ts: danger for iconButton(\"trash\", t(\"rules.delete\", { p0: rule.action }), ` data-rule=\"delete\" data-id=\"${rule.id}\"${off}`, \"\", { danger: true }) = true",
     'services.ts: danger for iconButton("unplug", `${t("services.remove")} ${name}`, attrs, "row svc-remove", { danger: true }) = true',
-    "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"remove\" data-key=\"${esc(p.key)}\"${busy}`, \"\", { danger: true }) = true",
     "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"skill-remove\" data-key=\"${esc(p.key)}\" data-id=\"${skill.id}\"${v.refreshing.has(p.key) ? \" disabled\" : \"\"}`, \"\", { danger: true }) = true",
     "ui.ts: danger for button({ ...o.destructive, danger: true }) = true",
     "vault.ts: danger for iconButton(\"trash\", word(\"remove\"), ' data-vault=\"remove\"', \"\", { danger: true }) = true",
@@ -178,6 +177,8 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "composer-folder.ts: projectFolders.remove",
     "composer-rich-toolbar.ts: composer.fmt.unlink",
     "composer-rich-toolbar.ts: composer.table.delete",
+    "skill-library.ts: skillLib.removePlugin",
+    "skill-library.ts: skillLib.removeSkill",
     "member-dialogs.ts: members.delete",
     "member-dialogs.ts: members.sourceRemove",
     "usage-analytics.ts: account.reset",
@@ -189,7 +190,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
   const ordinary: string[] = [];
   const quiet: string[] = [];
   const DESTRUCTIVE_KEY = /^[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)+$/;
-  const DESTRUCTIVE_TAIL = /\.(?:delete|remove|disconnect|reset|unlink|removeNamed|removeUser|deleteLabel|sideDelete|sourceRemove)$/;
+  const DESTRUCTIVE_TAIL = /\.(?:delete|remove|disconnect|reset|unlink|removeNamed|removeUser|removePlugin|removeSkill|deleteLabel|sideDelete|sourceRemove)$/;
   const TRANSPARENT = new Set(["ico", "esc", "t", "word"]);
   for (const file of sources) {
     const path = rel(file);
@@ -386,15 +387,13 @@ describe("buttons", () => {
       'sidebar.css: .side .side-foot .btn.icon[aria-current="page"]:active:not(:disabled)',
       "sidebar.css: .side .btn.icon:hover:not(:disabled)", "sidebar.css: .side .btn.icon:active:not(:disabled)",
       "sidebar.css: .side .btn.icon.mb-tool[data-col]:hover:not(:disabled)", "sidebar.css: .side .btn.icon.mb-tool[data-col]:active:not(:disabled)",
-      'sidebar.css: :root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps):is(:hover, :active):not(:disabled)',
+      'sidebar.css: :root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn):is(:hover, :active):not(:disabled)',
       ...[':is(:hover, [aria-expanded="true"]):not(:disabled)', ":active:not(:disabled)"].flatMap(state => [
         `styles.css: :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon${state}`,
         `styles.css: .page-agent .cmp-bar .btn.cmp-attach${state}`,
         `styles.css: .page-agent .cmp-bar .btn.cmp-voice${state}`,
       ]),
       'agent.css: .mb-chat[data-member-bubble] .cmp-bar .btn.cmp-voice:not(.task-action):is(:hover, :active, [aria-expanded="true"]):not(:disabled)',
-      "automations.css: .au-all-day-row > .btn.icon.au-band-toggle:hover:not(:disabled)",
-      "automations.css: .au-all-day-row > .btn.icon.au-band-toggle:active:not(:disabled)",
       'desktop-viewer.css: .window-chrome > .btn.icon[data-desktop="collapse"]:is(:hover, :active):not(:disabled)',
       'desktop-viewer.css: .window-chrome > .btn.icon[data-desktop="collapse"]:active:not(:disabled)',
       "styles.css: .window-button:hover", "styles.css: .window-button:active",

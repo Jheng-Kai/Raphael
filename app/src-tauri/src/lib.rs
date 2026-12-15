@@ -218,6 +218,7 @@ pub fn run() {
             commands::open_attachment,
             commands::copy_attachment,
             commands::save_attachment,
+            commands::save_picture,
             commands::reveal_attachment,
             commands::attachment_source,
             updates::update_control,

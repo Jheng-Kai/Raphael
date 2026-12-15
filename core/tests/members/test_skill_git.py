@@ -63,6 +63,7 @@ def test_a_pasted_address_is_a_source_the_way_the_box_reads_it():
 class FakeGit:
     def __init__(self, monkeypatch, files=None, stderr="", code=0, configured=""):
         self.calls, self.files, self.stderr, self.code, self.configured = [], files or {}, stderr, code, configured
+        self.commit = self.remote = "a" * 40
         monkeypatch.setattr(skill_git.shutil, "which", lambda name: "git" if name == "git" else None)
         monkeypatch.setattr(skill_git, "_run", self.run)
 
@@ -70,8 +71,12 @@ class FakeGit:
         self.calls.append((list(args), dict(env), timeout))
         if "config" in args:
             return SimpleNamespace(returncode=0, stdout=self.configured, stderr="")
+        if "rev-parse" in args:
+            return SimpleNamespace(returncode=0, stdout=self.commit + "\n", stderr="")
         if self.code:
             return SimpleNamespace(returncode=self.code, stdout="", stderr=self.stderr)
+        if "ls-remote" in args:
+            return SimpleNamespace(returncode=0, stdout=f"{self.remote}\tHEAD\n", stderr="")
         folder = Path(args[-1])
         for path, data in self.files.items():
             (folder / path).parent.mkdir(parents=True, exist_ok=True)

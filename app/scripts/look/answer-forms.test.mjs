@@ -206,9 +206,9 @@ it("a page open in the conversation's place is the whole area: the panel folded,
 
 it("form checks count the active conversation without hidden private replies", () => {
   const browser = new Window(), doc = browser.document;
-  const card = kind => `<section class="message-${kind}"><button data-rich-act="copy-source"></button>${kind === "chart" ? `<svg>${'<circle><title>Value: 3</title></circle>'.repeat(6)}</svg>` : ""}</section>`;
+  const card = kind => `<section class="rich-form message-${kind}" style="border-top-width:1px;border-top-style:solid;background-color:rgb(22, 22, 22)">${kind === "board" ? '<article class="board-card" data-point="Review"></article>' : ""}${kind === "chart" ? `<svg>${'<circle data-point="Mon"><title>Value: 3</title></circle>'.repeat(6)}</svg>` : ""}</section>`;
   doc.body.innerHTML = `<div class="page-agent"><section class="mb-chat" hidden>${card("forecast")}</section><section class="mb-chat"><div class="au-room-message">${["forecast", "board", "chart"].map(card).join("")}</div></section></div>`;
-  vi.stubGlobal("document", doc);
+  vi.stubGlobal("document", doc); vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
   try { expect(() => checkRendered("form-room")).not.toThrow(); }
   finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });

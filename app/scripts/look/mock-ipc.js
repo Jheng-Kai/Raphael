@@ -1372,7 +1372,7 @@ export function installMock(fixture, config = {}, target = window) {
         const team = data.members.filter(m => m.id !== 0).map(m => ({ id: m.id, name: m.name }));
         const names = ["小晴", "小森", "小葵", "阿宏", "小米", "老周", "Mia", "Noah", "Ava", "小月", "阿德", "Leo"];
         for (let at = team.length; at < (variant.skillMembers ?? 0); at++) team.push({ id: 100 + at, name: `${names[at % names.length]}${Math.floor(at / names.length) + 1}` });
-        return { packages: data.skillLibrary, members: team };
+        return { packages: p.check ? data.skillLibrary.map(pack => pack.updatable ? { ...pack, latest: !variant.skillNewer } : pack) : data.skillLibrary, members: team };
       }
       case "skills.library.update": {
         const pack = data.skillLibrary.find(item => item.key === p.key);
@@ -2768,7 +2768,7 @@ export function installMock(fixture, config = {}, target = window) {
       }
       if (command === "member_template_pending") return null;
       if (command === "save_usage_csv") { state.exported = args.csv; return true; }
-      if (["agent_page_shown", "hotkeys_pause", "hotkeys_practice", "overlay_rehearse", "avatar_save", "device_computer_app_remove", "permission_guide_open", "copy_attachment", "save_attachment", "reveal_attachment", "plugin:event|unlisten", "plugin:window|set_focus", "plugin:window|minimize", "plugin:window|close", "plugin:window|start_dragging", "plugin:webview|set_webview_zoom"].includes(command)) return;
+      if (["agent_page_shown", "hotkeys_pause", "hotkeys_practice", "overlay_rehearse", "avatar_save", "device_computer_app_remove", "permission_guide_open", "copy_attachment", "save_attachment", "save_picture", "reveal_attachment", "plugin:event|unlisten", "plugin:window|set_focus", "plugin:window|minimize", "plugin:window|close", "plugin:window|start_dragging", "plugin:webview|set_webview_zoom"].includes(command)) return;
       return unsupported(command);
     },
   };

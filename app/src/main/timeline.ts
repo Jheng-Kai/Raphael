@@ -15,7 +15,7 @@ import { ownerQuestionsHTML, permissionCardsHTML, settledByMessage, settledQuest
 import { chatCardsHTML } from "./chat-cards";
 import { secretCardsHTML, secretResumedLineHTML, secretNeedsInput } from "./secret-card";
 import { mcpProposalsHTML } from "./mcp-proposal";
-import { liveAction, pastStep, workActions } from "./work-actions";
+import { liveAction, pastStep, workAction, workActions } from "./work-actions";
 
 import { getLocale, t } from "./i18n";
 import { knownCatalog } from "./brain-lists";
@@ -649,7 +649,7 @@ export function livePresenceHTML(look: TurnLook, progress?: string, showAction =
   const current = face.replace(/\sdata-(?:tooltip|presence-member)="[^"]*"/g, "");
   if (!showAction) return `<div class="live-presence" role="status">${face}</div>`;
   const text = progress?.trim() || look.activityLabel?.trim() || t("work.thinking");
-  return `<div class="live-presence" role="status" data-tooltip="${esc(text)}">${current}<span class="live-action">${esc(text)}</span></div>`;
+  return `<div class="live-presence" role="status" data-tooltip="${esc(text)}">${current}<span class="live-action shimmer">${esc(text)}</span></div>`;
 }
 
 export function safeHttpUrl(raw: unknown): string | null {
@@ -772,11 +772,10 @@ const plainLine = (text: string): string => plainReplies([text])[0];
 
 export function latestProgress(turn: AgentTurn): string | undefined {
   if (turn.route === "compact") return t("work.compacting");
-  const action = liveAction(turn);
-  if (action) return composioText(action, composioAction(turn));
-  const text = newestMatch(turnMessageOrder(turn), m => m.kind === "progress")?.text;
-  const progress = turn.task?.progress ? plainLine(turn.task.progress) : text && plainLine(text);
-  return progress && composioText(progress, composioAction(turn));
+  const newest = newestMatch(turnMessageOrder(turn), m => m.kind === "progress" || m.kind === "event" && !!workAction(m.text));
+  const task = turn.task?.progress && (!newest || (turn.task.progress_at_ms ?? 0) > newest.at_ms) ? plainLine(turn.task.progress) : undefined;
+  const words = liveAction(turn) ?? task ?? (newest?.kind === "event" ? workAction(newest.text)?.present : newest && plainLine(newest.text));
+  return words && composioText(words, composioAction(turn));
 }
 
 function workSectionHTML(turn: AgentTurn, state: TimelineState, query: string, revealing = false, waitingForOwner = false): string {
@@ -967,7 +966,7 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
     if (message.kind !== "event") { groups.push({kind: "break", lines: [], names: new Map(), seq: message.seq}); continue; }
     let event: {type?: string; action?: string; id?: number; name?: string; date?: string; member_id?: number; nothing?: boolean} = {};
     try { event = JSON.parse(message.text); } catch { }
-    if (event?.type === "action" || event?.type === "skill_unavailable" || event?.type === "next_step") continue;
+    if (event?.type === "action" || event?.type === "skill_unavailable" || event?.type === "next_step" || event?.type === "context_compacted" && turn.route !== "compact") continue;
     const plain = plainLine(message.text);
     if (plain && (plain === plainLine(turn.text) || turn.messages?.some(reply => reply.kind === "reply" && plainLine(reply.text) === plain))) continue;
     const known = ["routine", "calendar"].includes(event?.type ?? "") && ["created", "updated", "deleted"].includes(event?.action ?? "") && typeof event.name === "string" && Number.isSafeInteger(event.id) && event.id! > 0;
@@ -1054,7 +1053,8 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const takesBack = cancellable && !answeredTurn(turn);
   const secretCancel = asked && !queued && !earlierVersion(turn) && !!turn.session_id &&
     !!turn.secrets?.some(card => secretNeedsInput(card) && (card.key || cancellable));
-  const line = (classes: string, body: string): string => `<li class="tn${classes}" data-id="${id}" data-status="${esc(turn.status)}"${live && part?.owner !== "question" ? ' data-live="true"' : ""}` +
+  const versioned = (turn.versions ?? 1) > 1 ? ` data-version="${turn.version ?? turn.versions}"${earlierVersion(turn) ? " data-earlier" : ""}` : "";
+  const line = (classes: string, body: string): string => `<li class="tn${classes}" data-id="${id}" data-status="${esc(turn.status)}"${versioned}${live && part?.owner !== "question" ? ' data-live="true"' : ""}` +
     `${part?.after !== undefined ? ` data-after="${esc(part.after)}"` : ""}>${body}</li>`;
   const head = !first ? "" :
     (resumed ? resumedLineHTML(turn) + secretResumedLineHTML(turn) : "") +
