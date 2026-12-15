@@ -369,6 +369,27 @@ def _review_questions(rules: Sequence[Rule]) -> dict[str, dict]:
     }
 
 
+OWNER_STEP = {
+    "owner_step": {
+        "type": "noul",
+        "instructions": (
+            for_this_system("Raphael, an assistant on the owner's Windows computer, ")
+            + "is about to take the one step in an app or a web page described in state.action: where it is, what it "
+            "does, the name the app or the page gives what it acts on (target), the text it types and, for a key that "
+            "sends a form, the name of the form's button (submits). Signing in, typing a password, a one-time code or "
+            "payment details, and paying are the owner's own steps. A quick first check found words of one of them in "
+            "those names. Look again: does taking this step do one of them?"
+        ),
+        "criteria": {
+            "true": ("The step signs in or sends a sign-in, types a password, a one-time code, a card number or other "
+                     "payment details, or pays or confirms a payment. When unsure, true."),
+            "false": ("The step only meets those words: it opens a link, a page, a menu or a tab named after them, or "
+                      "clicks, types or presses keys on something that only mentions them."),
+        },
+    }
+}
+
+
 def _said_no(answer: Any) -> bool:
     return isinstance(answer, Mapping) and answer.get("type", "noul") == "noul" and answer.get("noul") is False
 
@@ -491,40 +512,54 @@ class SafetyJudge:
         self, proposed: Proposed, rules: Sequence[Rule], matched: frozenset[int], ledger: Ledger
     ) -> frozenset[int]:
         named = [rule for rule in rules if rule.id in matched and rule.verdict in (ASK, DENY)]
-        if not named or self._brain is None or not proposed.detail:
-            return matched
-        affordable = getattr(ledger, "affordable", None)
-        if affordable is not None and not affordable():
-            logger.info("The second look at the safety rules was skipped: nothing more may be spent")
+        if not named or not proposed.detail:
             return matched
         state = {
             "request": proposed.request,
             "action": {"tool": proposed.tool, "arguments": proposed.detail},
         }
-        questions = _review_questions(named)
+        answers = await self._review(state, _review_questions(named), ledger, "the safety rules")
+        if answers is None:
+            return matched
+        cleared = frozenset(rule.id for rule in named if _said_no(answers.get(f"rule_{rule.id}")))
+        logger.info("The second look at the safety rules cleared %d of %d", len(cleared), len(named))
+        return matched - cleared
+
+    async def owner_step(self, step: Mapping[str, Any], ledger: Ledger) -> bool:
+        answers = await self._review({"action": dict(step)}, OWNER_STEP, ledger, "an owner's step")
+        cleared = answers is not None and _said_no(answers.get("owner_step"))
+        logger.info("The second look at an owner's step %s it", "cleared" if cleared else "kept")
+        return not cleared
+
+    async def _review(
+        self, state: dict, questions: dict[str, dict], ledger: Ledger, what: str
+    ) -> Mapping[str, Any] | None:
+        if self._brain is None:
+            return None
+        affordable = getattr(ledger, "affordable", None)
+        if affordable is not None and not affordable():
+            logger.info("The second look at %s was skipped: nothing more may be spent", what)
+            return None
         try:
             decision = await asyncio.wait_for(
                 self._brain.review(state=state, questions=questions, timeout_s=REVIEW_TIMEOUT_S), REVIEW_TIMEOUT_S
             )
         except TimeoutError:
-            logger.warning("The second look at the safety rules timed out")
-            return matched
+            logger.warning("The second look at %s timed out", what)
+            return None
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logger.warning("The second look at the safety rules failed: %s", getattr(exc, "kind", type(exc).__name__))
-            return matched
+            logger.warning("The second look at %s failed: %s", what, getattr(exc, "kind", type(exc).__name__))
+            return None
         ledger.add(model=getattr(decision, "model", "") or "", cost_usd=decision.cost_usd, ms=decision.latency_ms,
                    usage=getattr(decision, "usage", None), job="safety",
                    prompt=text_parts(REVIEW_SYSTEM, json.dumps({"state": state, "questions": questions},
                                                                ensure_ascii=False, default=str)))
         if affordable is not None and not affordable():
-            logger.info("The second look at the safety rules spent past the cap and clears nothing")
-            return matched
-        answers = decision.answers if isinstance(decision.answers, Mapping) else {}
-        cleared = frozenset(rule.id for rule in named if _said_no(answers.get(f"rule_{rule.id}")))
-        logger.info("The second look at the safety rules cleared %d of %d", len(cleared), len(named))
-        return matched - cleared
+            logger.info("The second look at %s spent past the cap and clears nothing", what)
+            return None
+        return decision.answers if isinstance(decision.answers, Mapping) else {}
 
 
 class SafetyGuard:

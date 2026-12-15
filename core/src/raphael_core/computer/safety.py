@@ -1,12 +1,18 @@
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
+from contextvars import ContextVar
+from typing import Any
 
 from ..system_words import MAC
 
 HANDOFF = "handoff"
 CONFIRM = "confirm"
 REFUSE = "refuse"
+LOOK_CHARS = 20000
+
+Look = Callable[[dict], Awaitable[bool]]
+LOOK: ContextVar[Look | None] = ContextVar("computer_owner_step_look", default=None)
 
 _HANDOFF_EN = (
     "sign in", "signin", "log in", "login", "log on", "logon",
@@ -58,6 +64,7 @@ _HANDOFF_WORDS = _english(_HANDOFF_EN)
 _CONFIRM_WORDS = _english(_CONFIRM_EN)
 _MESSAGE_WORDS = _english(_MESSAGE_EN)
 _CLOSE_WORDS = _english(_CLOSE_EN)
+_SIGN_IN = _english(("sign in",))
 
 
 def _names(name: str, words: re.Pattern[str], cjk: Iterable[str]) -> bool:
@@ -70,7 +77,7 @@ def handoff_by_name(name: str) -> bool:
 
 
 def confirm_by_name(name: str) -> bool:
-    return _names(name, _CONFIRM_WORDS, _CONFIRM_CJK)
+    return _names(_SIGN_IN.sub(" ", _normal(name)), _CONFIRM_WORDS, _CONFIRM_CJK)
 
 
 _PAYMENT_EN = (
@@ -238,6 +245,7 @@ def judge(
     focused_password: bool = False,
     focused_actions: Iterable[str] = (),
     targeted: bool | None = None,
+    words: bool = True,
 ) -> str | None:
     if targeted is None:
         targeted = bool(name or role)
@@ -247,11 +255,11 @@ def judge(
         target_name, target_role, target_actions = focused_name, focused_role, frozenset(focused_actions)
     if password or (action in ("type", "keys") and focused_password and not targeted):
         return HANDOFF
-    if action == "click" and name and handoff_by_name(name):
+    if words and action == "click" and name and handoff_by_name(name):
         return HANDOFF
-    if action == "type" and target_name and handoff_by_name(target_name):
+    if words and action == "type" and target_name and handoff_by_name(target_name):
         return HANDOFF
-    if action == "keys" and chord not in _MOVE_AWAY and target_name and handoff_by_name(target_name):
+    if words and action == "keys" and chord not in _MOVE_AWAY and target_name and handoff_by_name(target_name):
         return HANDOFF
     if action == "click" and name and closes_by_name(name):
         return REFUSE
@@ -275,3 +283,36 @@ def judge(
         if deletes_items(chord) and not edits_text(target_role, target_actions):
             return CONFIRM
     return None
+
+
+def step_view(where: str, step: Mapping[str, Any], submits: str = "") -> dict:
+    targeted = step.get("targeted")
+    if targeted is None:
+        targeted = bool(step.get("name") or step.get("role"))
+    shown = {
+        "where": where,
+        "does": step["action"],
+        "target": step.get("name", "") if targeted else step.get("focused_name", ""),
+        "role": step.get("role", "") if targeted else step.get("focused_role", ""),
+    }
+    if step.get("text"):
+        shown["text"] = step["text"]
+    if step.get("chord"):
+        shown["keys"] = chord_text(step["chord"])
+    if submits:
+        shown["submits"] = submits
+    return shown
+
+
+async def owners(look: Look | None, shown: dict) -> bool:
+    return look is None or len(shown.get("text", "")) > LOOK_CHARS or await look(shown)
+
+
+async def settle(step: Mapping[str, Any], where: str, look: Look | None) -> tuple[str | None, bool]:
+    verdict = judge(**step)
+    if verdict != HANDOFF:
+        return verdict, False
+    bare = judge(**step, words=False)
+    if bare == HANDOFF or await owners(look, step_view(where, step)):
+        return HANDOFF, False
+    return bare, True

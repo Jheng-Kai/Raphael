@@ -194,6 +194,7 @@ pub struct Step {
     pub element: Option<u32>,
     pub action: Action,
     pub confirmed: bool,
+    pub cleared: bool,
 }
 
 pub trait Desktop: Send + Sync + 'static {
@@ -357,6 +358,7 @@ pub fn parse_step(args: &Value) -> Result<Step, Failure> {
         element,
         action,
         confirmed: args.get("confirmed") == Some(&Value::Bool(true)),
+        cleared: args.get("cleared") == Some(&Value::Bool(true)),
     })
 }
 
@@ -874,6 +876,22 @@ mod tests {
         assert!(!step(json!({"confirmed": "true"})));
         assert!(!step(json!({"confirmed": 1})));
         assert!(breaks_lines("a\nb") && breaks_lines("a\r") && !breaks_lines("a\tb"));
+    }
+
+    #[test]
+    fn a_step_says_whether_the_second_look_cleared_its_words() {
+        let step = |extra: Value| {
+            let mut args = json!({"window": 1, "element": 2, "action": "click"});
+            args.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            parse_step(&args).unwrap()
+        };
+        assert!(step(json!({"cleared": true})).cleared);
+        assert!(!step(json!({"cleared": true})).confirmed);
+        assert!(!step(json!({})).cleared);
+        assert!(!step(json!({"cleared": "true"})).cleared);
+        assert!(!step(json!({"cleared": 1})).cleared);
     }
 
     #[test]

@@ -406,6 +406,7 @@ impl State {
             return Err(Failure::Password);
         }
         if matches!(step.action, Action::Click | Action::Type(_))
+            && !step.cleared
             && policy::is_handoff_name(&name_of(&element))
         {
             return Err(Failure::Handoff);
@@ -438,14 +439,9 @@ impl State {
             (Action::Scroll(direction), Some(element)) => {
                 scroll(&element, *direction, step.window, ticket)
             }
-            (Action::Type(text), element) => type_text(
-                pid,
-                step.window,
-                element.as_ref(),
-                text,
-                step.confirmed,
-                ticket,
-            ),
+            (Action::Type(text), element) => {
+                type_text(pid, step.window, element.as_ref(), text, step, ticket)
+            }
             (Action::Keys(chord), element) => {
                 let (modifiers, key) = pressed.ok_or(Failure::KeysNotAllowed)?;
                 if let Some(element) = &element {
@@ -456,7 +452,7 @@ impl State {
                     step.window,
                     element.as_ref(),
                     Press::Keys(*chord),
-                    step.confirmed,
+                    step,
                 )?;
                 ticket.check()?;
                 if !input::chord(&modifiers, key, || {}) {
@@ -1069,7 +1065,7 @@ fn check_focus(
     window: i64,
     target: Option<&ax::Element>,
     press: Press,
-    confirmed: bool,
+    step: &Step,
 ) -> Result<(), Failure> {
     if !in_front(pid, window) {
         return Err(Failure::Failed);
@@ -1089,14 +1085,14 @@ fn check_focus(
     let text_role = kind == control::EDIT || kind == control::DOCUMENT;
     let reach = Reach {
         password: is_secure(&role, &subrole),
-        handoff: policy::is_handoff_name(&name),
+        handoff: !step.cleared && policy::is_handoff_name(&name),
         on_target: target.is_none_or(|target| holds_focus(target, &focused)),
         edits_text: text_role && focused.is_settable("AXValue"),
         sends: policy::is_confirm_name(&name),
         message_box: text_role && policy::is_message_name(&name),
         closes: policy::closes(closer(&focused, &name, &identifier)),
     };
-    policy::may_reach(reach, press, confirmed)
+    policy::may_reach(reach, press, step.confirmed)
 }
 
 fn type_text(
@@ -1104,7 +1100,7 @@ fn type_text(
     window: i64,
     element: Option<&ax::Element>,
     text: &str,
-    confirmed: bool,
+    step: &Step,
     ticket: &Ticket,
 ) -> Result<&'static str, Failure> {
     if let Some(element) = element {
@@ -1116,7 +1112,7 @@ fn type_text(
             }
         }
     }
-    if breaks_lines(text) && !confirmed {
+    if breaks_lines(text) && !step.confirmed {
         return Err(Failure::Unconfirmed);
     }
     if let Some(element) = element {
@@ -1126,7 +1122,7 @@ fn type_text(
         line_breaks: breaks_lines(text),
     };
     for batch in super::keys::typing(text) {
-        check_focus(pid, window, element, press, confirmed)?;
+        check_focus(pid, window, element, press, step)?;
         match batch {
             Typed::Units(units) => {
                 ticket.check()?;

@@ -522,6 +522,52 @@ async def test_keys_or_typing_on_the_focused_sign_in_or_card_field_hand_over(mak
     assert run.take_steps()[-1].reason == "handoff"
 
 
+@pytest.mark.parametrize("owners", [True, False])
+async def test_a_step_the_owners_only_by_its_words_is_looked_at_again_and_the_shell_is_told_when_cleared(
+        make_run, shell, owners):
+    rows = [element(1, "Window", "Shop", depth=0, actions=[]), element(2, "Hyperlink", "付款方式")]
+    answering(shell, always=True, look=calculator(elements=rows))
+    model = FakeModel(
+        reply(call("computer_apps")),
+        reply(call("computer_look", window=7)),
+        reply(call("computer_act", window=7, element=2, action="click", final=False)),
+        reply(content="已打開。"),
+    )
+    run = make_run(model)
+    looked = []
+
+    async def owner_step(shown, ledger):
+        looked.append((shown, ledger))
+        return owners
+
+    run._gate.owner_step = owner_step
+    _, final = await drive(run)
+    assert looked == [({"where": "Calculator", "does": "click", "target": "付款方式", "role": "Hyperlink"}, run.ledger)]
+    acts = [args for op, args in shell.requests if op == "act"]
+    if owners:
+        assert final.kind == "handoff" and acts == []
+    else:
+        assert acts == [{"window": 7, "element": 2, "action": "click", "cleared": True}]
+
+
+async def test_a_password_field_is_handed_over_without_a_look(make_run, shell):
+    rows = [element(1, "Window", "Sign in", depth=0, actions=[]), element(2, "Edit", "PIN", password=True, actions=["value"])]
+    answering(shell, always=True, look=calculator(elements=rows))
+    model = FakeModel(
+        reply(call("computer_apps")),
+        reply(call("computer_look", window=7)),
+        reply(call("computer_act", window=7, element=2, action="type", text="1234", final=False)),
+    )
+    run = make_run(model)
+
+    async def owner_step(shown, ledger):
+        pytest.fail("a password field was looked at")
+
+    run._gate.owner_step = owner_step
+    _, final = await drive(run)
+    assert final.kind == "handoff" and "act" not in shell.ops()
+
+
 async def test_the_shell_saying_the_live_focus_is_the_owners_hands_over(make_run, shell):
     answering(shell, always=True, act="handoff")
     model = FakeModel(

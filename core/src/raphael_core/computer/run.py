@@ -946,21 +946,24 @@ class ComputerRun:
                 return wrap_untrusted(name, BAD_ARGUMENTS, ok=False)
             request["direction"] = direction
         focused = snapshot.focused
-        verdict = safety.judge(
-            action=action,
-            declared_final=arguments.get("final") is True,
-            name="" if element is None else element.name,
-            role="" if element is None else element.role,
-            password=element is not None and element.password,
-            actions=frozenset() if element is None else element.actions,
-            chord=chord,
-            text=text,
-            focused_name="" if focused is None else focused.name,
-            focused_role="" if focused is None else focused.role,
-            focused_password=focused is not None and focused.password,
-            focused_actions=frozenset() if focused is None else focused.actions,
-            targeted=element is not None,
-        )
+        step = {
+            "action": action,
+            "declared_final": arguments.get("final") is True,
+            "name": "" if element is None else element.name,
+            "role": "" if element is None else element.role,
+            "password": element is not None and element.password,
+            "actions": frozenset() if element is None else element.actions,
+            "chord": chord,
+            "text": text,
+            "focused_name": "" if focused is None else focused.name,
+            "focused_role": "" if focused is None else focused.role,
+            "focused_password": focused is not None and focused.password,
+            "focused_actions": frozenset() if focused is None else focused.actions,
+            "targeted": element is not None,
+        }
+        verdict, cleared = await safety.settle(step, window.app.name, self._owner_step)
+        if cleared:
+            request["cleared"] = True
         if verdict == safety.HANDOFF:
             self._step(action, window.app, "blocked", time.perf_counter(), "handoff")
             raise self._hand_off(safety.handoff_reason(element, focused), window, name)
@@ -1012,6 +1015,12 @@ class ComputerRun:
             return wrap_untrusted(name, told, ok=True)
         told = f"Done ({clean_text(method, 20)}). The window now:\n{describe(after)}"
         return result_text(name, ToolOutcome(True, content=told), call_id=call_id)
+
+    async def _owner_step(self, shown: dict) -> bool:
+        try:
+            return await self._until(self._gate.owner_step(shown, self.ledger), rules.REVIEW_TIMEOUT_S + 1.0)
+        except TimeoutError:
+            return True
 
     async def _screen_step(
         self,

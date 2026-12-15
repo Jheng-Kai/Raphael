@@ -714,6 +714,86 @@ async def test_viewport_click_and_typing_check_the_page_before_dispatch(tmp_path
         assert not delivered
 
 
+def page_with(monkeypatch, tmp_path, target):
+    browser = HostBrowser(tmp_path)
+    tab = add_tab(browser, "page", 1, tmp_path)
+    tab.url = "https://shop.example/help?session=abc#top"
+    delivered = []
+
+    async def evaluate(browser, tab, expression):
+        return (target if "elementFromPoint" in expression else ""), 42
+
+    async def command(tab, method, params=None):
+        delivered.append(method)
+
+    monkeypatch.setattr(host_page, "evaluate", evaluate)
+    browser.command = command
+    return browser, tab, delivered
+
+
+async def looked_at(answer, work):
+    from raphael_core.computer import safety
+
+    seen = []
+
+    async def look(shown):
+        seen.append(shown)
+        return answer
+
+    token = safety.LOOK.set(look)
+    try:
+        return await work(), seen
+    finally:
+        safety.LOOK.reset(token)
+
+
+@pytest.mark.parametrize("owners", [True, False])
+async def test_a_page_step_the_owners_only_by_its_words_is_looked_at_again(tmp_path, monkeypatch, owners):
+    browser, tab, delivered = page_with(monkeypatch, tmp_path, {"name": "付款方式", "role": "link"})
+    click, seen = await looked_at(owners, lambda: host_page.viewport_action(browser, tab, "click", {"x": 25, "y": 82}, "auto"))
+    assert seen == [{"where": "https://shop.example/help", "does": "click", "target": "付款方式", "role": "link"}]
+    if owners:
+        assert click["owner_needed"] == "payment" and not delivered
+    else:
+        assert click["status"] == "delivered" and delivered
+
+
+@pytest.mark.parametrize("owners", [True, False])
+async def test_a_ref_step_the_owners_only_by_its_words_is_looked_at_again(tmp_path, monkeypatch, owners):
+    browser = HostBrowser(tmp_path)
+    tab = add_tab(browser, "page", 1, tmp_path)
+    tab.url = "https://shop.example/"
+    acted = []
+
+    async def private_form(browser, tab):
+        return ""
+
+    async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False):
+        acted.append(arguments)
+
+    monkeypatch.setattr(host_page, "private_form", private_form)
+    monkeypatch.setattr(host_page, "on_ref", on_ref)
+    entry = (7, {"name": "Sign in", "role": "link", "actions": ["click"]})
+    result, seen = await looked_at(owners, lambda: host_page.ref_action(browser, tab, "click", {}, "auto", entry))
+    assert seen == [{"where": "https://shop.example/", "does": "click", "target": "Sign in", "role": "link"}]
+    if owners:
+        assert result == {"owner_needed": "sign_in"} and not acted
+    else:
+        assert result["status"] == "delivered" and acted
+
+
+async def test_a_card_field_is_the_owners_without_a_look_and_a_key_that_sends_a_pay_form_is_looked_at(tmp_path, monkeypatch):
+    browser, tab, delivered = page_with(monkeypatch, tmp_path, {"name": "Number", "role": "textbox", "reason": "payment"})
+    typed, seen = await looked_at(False, lambda: host_page.viewport_action(browser, tab, "type_text", {"text": "4"}, "auto"))
+    assert typed["owner_needed"] == "payment" and seen == [] and not delivered
+    browser, tab, delivered = page_with(monkeypatch, tmp_path, {"name": "Coupon", "role": "textbox", "editable": True,
+                                                                  "submitName": "Pay now"})
+    pressed, seen = await looked_at(True, lambda: host_page.viewport_action(browser, tab, "press_key", {"key": "Enter"}, "auto"))
+    assert pressed["owner_needed"] == "payment" and not delivered
+    assert seen == [{"where": "https://shop.example/help", "does": "keys", "target": "Coupon", "role": "textbox",
+                     "keys": "Enter", "submits": "Pay now"}]
+
+
 async def serve(reader, writer):
     try:
         try:

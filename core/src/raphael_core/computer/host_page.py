@@ -223,6 +223,11 @@ def tab_ids(tab):
     return {"target_id": tab.id, "tab_id": tab.id}
 
 
+def page_of(tab):
+    parts = urlsplit(tab.url)
+    return f"{parts.scheme}://{parts.netloc}{parts.path}"
+
+
 async def screenshot_image(browser, tab):
     shot = await browser.command(tab, "Page.captureScreenshot", {"format": "png", "fromSurface": True})
     return {"type": "image", "mimeType": "image/png", "data": shot["data"]}
@@ -518,8 +523,9 @@ async def ref_action(browser, tab, action, arguments, approver, entry):
     backend, row = entry
     match_label = "label" in arguments
     text = arguments.get("label", arguments.get("value", "")) if action == "select" else arguments.get("text", "")
-    verdict = safety.judge(action="click" if action == "select" else action,
-                           declared_final=False, name=row["name"], role=row["role"], text=text)
+    step = {"action": "click" if action == "select" else action, "declared_final": False,
+            "name": row["name"], "role": row["role"], "text": text}
+    verdict, _ = await safety.settle(step, page_of(tab), safety.LOOK.get())
     if verdict == safety.REFUSE:
         raise BrowserError("browser_action_refused")
     if verdict == safety.HANDOFF:
@@ -683,13 +689,16 @@ async def viewport_action(browser, tab, name, arguments, approver):
         submit_name = target.get("submitName", "")
         if reason := target.get("reason"):
             return {**tab_ids(tab), "owner_needed": reason}
-        if submit_name and safety.handoff_by_name(submit_name):
-            return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=submit_name))}
         action = "keys" if keys else "type" if name == "type_text" else "click"
-        verdict = safety.judge(action=action, declared_final=target.get("submits", False), chord=chord,
-                               text=arguments.get("text", ""), focused_name=name_at_target,
-                               name=name_at_target if action == "click" else "", focused_role=target.get("role", ""),
-                               focused_actions=("value",) if target.get("editable") else ())
+        step = {"action": action, "declared_final": target.get("submits", False), "chord": chord,
+                "text": arguments.get("text", ""), "focused_name": name_at_target,
+                "name": name_at_target if action == "click" else "", "role": target.get("role", "") if action == "click" else "",
+                "focused_role": target.get("role", ""),
+                "focused_actions": ("value",) if target.get("editable") else ()}
+        if submit_name and safety.handoff_by_name(submit_name) and await safety.owners(
+                safety.LOOK.get(), safety.step_view(page_of(tab), step, submit_name)):
+            return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=submit_name))}
+        verdict, _ = await safety.settle(step, page_of(tab), safety.LOOK.get())
         if verdict == safety.HANDOFF:
             return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=name_at_target))}
         if verdict == safety.REFUSE or (action == "type" and not target.get("editable")):
@@ -771,8 +780,9 @@ async def drag_checked(browser, tab, point, approver, target=None):
     name = target.get("name", "")
     if reason := target.get("reason"):
         return {**tab_ids(tab), "owner_needed": reason}
-    verdict = safety.judge(action="click", declared_final=target.get("submits", False), focused_name=name, name=name,
-                           focused_role=target.get("role", ""), focused_actions=("value",) if target.get("editable") else ())
+    step = {"action": "click", "declared_final": target.get("submits", False), "focused_name": name, "name": name,
+            "role": target.get("role", ""), "focused_role": target.get("role", ""), "focused_actions": ("value",) if target.get("editable") else ()}
+    verdict, _ = await safety.settle(step, page_of(tab), safety.LOOK.get())
     if verdict == safety.HANDOFF:
         return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=name))}
     if verdict == safety.REFUSE:
