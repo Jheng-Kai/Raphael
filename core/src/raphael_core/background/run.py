@@ -298,6 +298,7 @@ class TaskRun:
         self._progress, self._reply = progress, reply
         self.updates: ProgressUpdates | None = None
         self.public_progress = ""
+        self.public_progress_at_ms = 0
         self.action = lambda name, arguments: nullcontext()
         self._clock = clock
         self.deadline = clock() + limits.seconds

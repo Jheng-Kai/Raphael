@@ -64,9 +64,9 @@ describe("the line that the earlier conversation was summarized", () => {
   test("while /compact runs the member says it is compacting the conversation, never that it is thinking", () => {
     setLocale("zh-TW");
     const running = html(turn([], { question: "/compact", route: "compact", text: "", status: "running" }));
-    expect(running).toContain('<span class="live-action">正在整理對話</span>');
+    expect(running).toContain('<span class="live-action shimmer">正在整理對話</span>');
     expect(running).not.toContain("正在思考");
-    expect(html(turn([], { status: "running", text: "" }))).toContain('<span class="live-action">正在思考</span>');
+    expect(html(turn([], { status: "running", text: "" }))).toContain('<span class="live-action shimmer">正在思考</span>');
     setLocale("en");
     expect(html(turn([], { question: "/compact", route: "compact", text: "", status: "running" }))).toContain("Compacting the conversation");
     setLocale("zh-TW");

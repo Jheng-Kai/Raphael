@@ -221,7 +221,9 @@ async def test_public_replies_reach_history_while_progress_still_reaches_status(
         assert [m["kind"] for m in history.messages([turn_id])[turn_id] if not is_action(m["text"])] == []
         assert any(is_action(m["text"]) for m in history.messages([turn_id])[turn_id])
         assert any(method == "worker.progress" and data["turn_id"] == turn_id for method, data in rig.notifications)
-        assert rig.service.tasks_for_turns([turn_id])[turn_id][0]["progress"] == "I will check the time."
+        brief = rig.service.tasks_for_turns([turn_id])[turn_id][0]
+        assert brief["progress"] == "I will check the time."
+        assert brief["progress_at_ms"] <= min(m["at_ms"] for m in history.messages([turn_id])[turn_id] if is_action(m["text"]))
         assert "I will check the time." in str(kwargs["messages"])
         return report("Done.")
 

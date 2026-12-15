@@ -9,10 +9,13 @@ from functools import wraps
 from urllib.parse import urlsplit
 from uuid import uuid4
 from .steps import reason_of
+from ..memory.scan import find_secret
 
 _ACTIVE = ContextVar("public_action", default=None)
 _PRIVATE = re.compile(r"password|passwd|token|secret|key|authorization|credential|cookie|login", re.I)
 _SENSITIVE = re.compile(r"(?:https?://|(?<![\w.+-])[\w.+-]+@[\w.-]+|(?:sk|ghp|gho|eyJ)[-_A-Za-z0-9]{8,}|[A-Za-z0-9_-]{24,}|password|token|secret|authorization|api.?key)", re.I)
+_UNSAID = re.compile(r"\b[a-z][\w+.-]*://|\w=\S", re.I)
+_FOLDER_CHANGE = re.compile(r"^\s*(?:(?:cd|chdir|pushd|push-location|set-location|sl)(?:[ \t]+(?:/d|-literalpath|-path))?[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s;&|]+)[ \t]*(?:&&|;|\r?\n)\s*)+", re.I)
 _APPS = {"googlecalendar":"Google Calendar", "github":"GitHub", "gmail":"Gmail", "notion":"Notion", "slack":"Slack", "googledrive":"Google Drive"}
 _ATTACHMENT_COPY = {
     "zh-TW": ("正在複製附件到電腦", "已複製附件到電腦"),
@@ -110,7 +113,13 @@ def _command(value):
         words.append(word)
         if len(words) == 4:
             break
+    while words and find_secret(" ".join(words)):
+        words.pop()
     return " ".join(words)
+
+
+def _plain(text):
+    return bool(text) and not (_SENSITIVE.search(text) or _PRIVATE.search(text) or _UNSAID.search(text) or find_secret(text))
 
 
 def sentence(tool, arguments, language, *, server=None):
@@ -144,12 +153,15 @@ def _sentence(tool, arguments, language, *, server=None):
         action = "private"
     elif short in ("local_exec", "vm_exec", "exec_command", "run_command", "execute_command") or server == "computer" and short in ("exec", "command", "shell"):
         action = "command" if short == "local_exec" else "computer_command"
+        line = (_FOLDER_CHANGE.sub("", str(args.get("command", args.get("cmd", "")) or ""), count=1).splitlines() or [""])[0]
         if short == "local_exec":
             from ..failures import redact
-            command = str(args.get("command") or "").splitlines()
-            target = (_command(command[0]) if _SENSITIVE.search(command[0]) else redact(command[0].strip())) if command else ""
+            said = " ".join(str(args.get("description") or "").split())
+            if _plain(said):
+                return (_bound(redact(said)),) * 2
+            target = redact(line.strip()) if _plain(line) else _command(line)
         else:
-            target = _command(args.get("command", args.get("cmd", "")))
+            target = _command(line)
         target = target or with_ui_words({"en": "a command", "ja": "コマンド"}).get(language, "指令")
     elif short == "local_job":
         action = "job"

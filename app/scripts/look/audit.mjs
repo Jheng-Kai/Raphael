@@ -148,9 +148,9 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     }
     if (element.matches('.mb-av-slime') && (box.width % 1 || box.height % 1)) violation('R-UI-63', `A slime on a fraction of a pixel is drawn soft: ${box.width} x ${box.height}`);
     if (element.matches('.shimmer')) {
-      const mask=element.querySelector(':scope > .shimmer-mask'), image=mask && win.getComputedStyle(mask).maskImage;
-      const light=image && image!=='none' ? win.getComputedStyle(mask,'::after').backgroundImage : style.backgroundImage;
-      if (new Set(light.match(/rgba?\([^)]*\)|color\([^)]*\)/g) ?? []).size < 2) violation('R-UI-55', 'A light passing over words in the colour of the words shows nothing');
+      const mask=element.querySelector(':scope > .shimmer-mask'), copy=mask?.querySelector(':scope > .shimmer-band > .shimmer-copy'), fill=node => win.getComputedStyle(node).getPropertyValue('-webkit-text-fill-color');
+      const hidden=mask && win.getComputedStyle(mask).display === 'none', still=win.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (!mask || (hidden ? !still : !copy || win.getComputedStyle(copy.parentElement).maskImage === 'none' || fill(copy) === fill(element))) violation('R-UI-55', 'A light passing over words in the colour of the words shows nothing');
     }
     if (element.matches('button.btn.icon')) {
       if (!floatingLatest && !sidebarAction && !element.matches('.btn.back-button[data-nav-back]') && !['transparent', 'rgba(0, 0, 0, 0)', ''].includes(style.backgroundColor)) violation('R-UI-16', 'Icon action has a background surface');

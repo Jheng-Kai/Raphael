@@ -15,7 +15,7 @@ import { ownerQuestionsHTML, permissionCardsHTML, settledByMessage, settledQuest
 import { chatCardsHTML } from "./chat-cards";
 import { secretCardsHTML, secretResumedLineHTML, secretNeedsInput } from "./secret-card";
 import { mcpProposalsHTML } from "./mcp-proposal";
-import { liveAction, pastStep, workActions } from "./work-actions";
+import { liveAction, pastStep, workAction, workActions } from "./work-actions";
 
 import { getLocale, t } from "./i18n";
 import { knownCatalog } from "./brain-lists";
@@ -648,7 +648,7 @@ export function livePresenceHTML(look: TurnLook, progress?: string, showAction =
   const current = face.replace(/\sdata-(?:tooltip|presence-member)="[^"]*"/g, "");
   if (!showAction) return `<div class="live-presence" role="status">${face}</div>`;
   const text = progress?.trim() || look.activityLabel?.trim() || t("work.thinking");
-  return `<div class="live-presence" role="status" data-tooltip="${esc(text)}">${current}<span class="live-action">${esc(text)}</span></div>`;
+  return `<div class="live-presence" role="status" data-tooltip="${esc(text)}">${current}<span class="live-action shimmer">${esc(text)}</span></div>`;
 }
 
 export function safeHttpUrl(raw: unknown): string | null {
@@ -771,11 +771,10 @@ const plainLine = (text: string): string => plainReplies([text])[0];
 
 export function latestProgress(turn: AgentTurn): string | undefined {
   if (turn.route === "compact") return t("work.compacting");
-  const action = liveAction(turn);
-  if (action) return composioText(action, composioAction(turn));
-  const text = newestMatch(turnMessageOrder(turn), m => m.kind === "progress")?.text;
-  const progress = turn.task?.progress ? plainLine(turn.task.progress) : text && plainLine(text);
-  return progress && composioText(progress, composioAction(turn));
+  const newest = newestMatch(turnMessageOrder(turn), m => m.kind === "progress" || m.kind === "event" && !!workAction(m.text));
+  const task = turn.task?.progress && (!newest || (turn.task.progress_at_ms ?? 0) > newest.at_ms) ? plainLine(turn.task.progress) : undefined;
+  const words = liveAction(turn) ?? task ?? (newest?.kind === "event" ? workAction(newest.text)?.present : newest && plainLine(newest.text));
+  return words && composioText(words, composioAction(turn));
 }
 
 function workSectionHTML(turn: AgentTurn, state: TimelineState, query: string, revealing = false, waitingForOwner = false): string {
