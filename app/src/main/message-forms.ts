@@ -205,5 +205,5 @@ export function answerFormHTML(form: AnswerForm, source: string): string {
   else if (form.kind === "map") body = mapHTML(form);
   else if (form.kind === "board") body = boardHTML(form);
   else body = chartLegendHTML(form) + chartSVG(form);
-  return `<section class="rich-block rich-form message-${form.kind}" data-source="${esc(source)}">${caption ? `<p class="rich-caption">${esc(caption)}</p>` : ""}${body}</section>`;
+  return `<section class="rich-block rich-form message-${form.kind}" data-source="${esc(source)}">${caption ? `<header class="rich-head"><span>${esc(caption)}</span></header>` : ""}${body}</section>`;
 }

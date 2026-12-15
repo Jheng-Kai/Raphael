@@ -15,11 +15,10 @@ const examples = {
 };
 const fence = (kind: string, data: unknown) => "```" + kind + "\n" + JSON.stringify(data) + "\n```";
 for (const [kind, example] of Object.entries(examples)) {
-  test(`${kind} renders as a frameless block with no title bar, its copy left to the message menu`, () => {
+  test(`${kind} renders as a card in the shared frame, its copy left to the message menu`, () => {
     expect(parseAnswerForm(kind, JSON.stringify(example))?.kind).toBe(kind);
     const html = replyContentHTML(fence(kind, example));
     expect(html).toContain(`rich-block rich-form message-${kind}`);
-    expect(html).not.toContain("rich-head");
     expect(html).not.toContain('data-rich-act="copy-source"');
     expect(html).not.toContain("<pre>");
     expect(messagePlainText(fence(kind, example), true)).not.toContain('{"');
@@ -274,17 +273,32 @@ test("a map reads as plain lines: the fixed places, the numbered pins with their
   expect(replyContentHTML("```map\n" + JSON.stringify(places).slice(0, 20), "", true)).toContain("answer-form-pending");
 });
 
-test("a form's own name stays as a quiet caption: the forecast's place, the chart's and the map's title, and a board has none", () => {
+test("a form's own name stands quietly in its card's head row: the forecast's place, the chart's and the map's title, and a board has none", () => {
   const caption = (kind: string, data: unknown): string | null => {
     const root = document.createElement("div"); root.innerHTML = replyContentHTML(fence(kind, data));
-    return root.querySelector(".rich-form > .rich-caption")?.textContent ?? null;
+    return root.querySelector(".rich-form > .rich-head:first-child > span")?.textContent ?? null;
   };
   expect(caption("forecast", examples.forecast)).toBe("Harbor");
   expect(caption("chart", examples.chart)).toBe("Visitors");
   expect(caption("map", places)).toBe("Gyms");
   expect(caption("board", examples.board)).toBeNull();
   const css = readFileSync(join(__dirname, "message-rich.css"), "utf8");
-  expect(css).toContain(".rich-block.rich-form { overflow: visible; border: 0; border-radius: 0; background: transparent; }");
+  expect(css).toContain(".rich-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: var(--h-ctl); margin: 0 0 var(--sp-2); color: var(--text-2); font-size: var(--fs-xs); }");
+});
+
+test("every card in a reply shares one frame, a short card is at most as wide as a conversation card, pieces of a reply are evenly spaced, and a reply that starts with a card keeps its actions under it", () => {
+  const css = readFileSync(join(__dirname, "message-rich.css"), "utf8"), cards = readFileSync(join(__dirname, "card.css"), "utf8"), agent = readFileSync(join(__dirname, "agent.css"), "utf8");
+  const frame = "border: 1px solid var(--edge); border-radius: var(--sp-4); background: var(--panel);";
+  expect(css).toContain(`.rich-block { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: var(--sp-3) var(--sp-4); overflow: hidden; ${frame}`);
+  expect(cards).toContain(frame);
+  expect(cards).toContain("width: min(480px, 100%); max-width: 480px;");
+  expect(agent).toContain(`.media-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-self: start; width: min(440px, 100%); padding: 8px 10px; ${frame}`);
+  expect(css).toContain(".rich-block:is(.message-forecast, .message-tasks, .answer-form-pending, .message-table:not(:has(:is(th, td):nth-child(4)))) { width: min(480px, 100%); }");
+  expect(css).toContain(".chat-message > :is(.ans, .ans-line, .rich-block) + :is(.ans, .ans-line, .rich-block) { margin-top: var(--sp-2); }");
+  expect(css).toContain(".chat-message:has(> .rich-block) > .message-actions { grid-column: 1; grid-row: auto; margin-top: var(--sp-1); }");
+  expect(css).not.toMatch(/border: 0; border-radius: 0; background: transparent/);
+  expect(css).toContain(".rich-block .btn:not(.icon) { border-radius: var(--r-pill); }");
+  expect(cards).toContain("border-radius: var(--r-pill); line-height: calc(var(--h-field) - 2px); }");
 });
 
 const pointed = (root: HTMLElement): { label: string; text: string }[] => {

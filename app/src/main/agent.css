@@ -237,7 +237,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .think-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); padding: 4px 10px; border-left: 2px solid var(--edge); margin-left: var(--sp-1); font-size: var(--pa-fs-d); line-height: 1.5; color: var(--text-2); }
 .think-body[hidden] { display: none; }
 
-.media-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-self: start; width: min(440px, 100%); padding: 8px 10px; border: 0; border-radius: var(--r-lg); background: var(--panel); overflow: hidden; }
+.media-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-self: start; width: min(440px, 100%); padding: 8px 10px; border: 1px solid var(--edge); border-radius: var(--sp-4); background: var(--panel); overflow: hidden; }
 .media-link-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .media-link-main > .media-meta { flex: 1; min-width: 0; }
 .media-link-main > .media-thumb, .media-link-main > .media-foot { flex: none; }

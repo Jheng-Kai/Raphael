@@ -2493,7 +2493,7 @@ export function checkRendered(name, context = {}) {
       const table = scope.querySelector('.message-table');
       require(table, 'the reply holds a table');
       const frame = getComputedStyle(table), head = getComputedStyle(table.querySelector('th'));
-      require(frame.borderTopWidth === '0px' && frame.backgroundColor === 'rgba(0, 0, 0, 0)' && !table.querySelector('.rich-head > span') && head.backgroundColor === 'rgba(0, 0, 0, 0)' && head.borderRightWidth === '0px', 'a table in a reply has no frame, no panel, no title and no column lines');
+      require(parseFloat(frame.borderTopWidth) === 1 && frame.backgroundColor !== 'rgba(0, 0, 0, 0)' && !table.querySelector('.rich-head > span') && head.backgroundColor === 'rgba(0, 0, 0, 0)' && head.borderRightWidth === '0px', 'a table in a reply is a card with no title and no column lines');
       if (name === "form-table-sorted") {
         const fees = [...table.querySelectorAll('tbody tr')].map(row => row.querySelectorAll('td')[1].textContent);
         require(JSON.stringify(fees) === JSON.stringify(["988", "1,288", "1680"]), `the fees go up by value: ${fees}`);
@@ -2509,6 +2509,7 @@ export function checkRendered(name, context = {}) {
       }
       if (name === "form-tasks") {
         const boxes = [...scope.querySelectorAll('.message-task > input')];
+        require(boxes.every(box => box.closest('.rich-block.message-tasks')), 'the checklist is a card of its own');
         require(boxes.length === 3 && boxes.every(box => !box.disabled), 'every item can be ticked');
         require(JSON.stringify(boxes.map(box => box.checked)) === JSON.stringify([true, true, false]), 'the first item is ticked and the written tick stays');
         require(Object.values(JSON.parse(localStorage.getItem('raphael.tasks') ?? '{}')).includes(true), 'the tick is remembered');
@@ -2523,7 +2524,7 @@ export function checkRendered(name, context = {}) {
       require(cards.length === (name === "form-room" ? 3 : 1), 'each valid form renders once in the reply');
       for (const card of cards) {
         require(!card.closest('.ans,.bubble'), 'forms are sibling timeline blocks');
-        require(!card.querySelector('.rich-head, [data-rich-act="copy-source"]') && getComputedStyle(card).borderTopWidth === '0px' && getComputedStyle(card).backgroundColor === 'rgba(0, 0, 0, 0)', 'a form has no frame, no title bar and no copy button of its own');
+        require(!card.querySelector('[data-rich-act="copy-source"]') && parseFloat(getComputedStyle(card).borderTopWidth) === 1 && getComputedStyle(card).backgroundColor !== 'rgba(0, 0, 0, 0)', 'a form is a card in the shared frame with no copy button of its own');
         if (!card.matches('.message-forecast')) require(card.querySelector('[data-point]'), 'a form has places, bars or cards to point at');
         require([...card.querySelectorAll('script,img,iframe,[onerror],[src]')].every(node => name === "form-map-loaded" && node.matches('.map-tiles > img[src^="https://tile.openstreetmap.org/"]')), 'form data cannot load or execute content');
         for (const node of card.querySelectorAll('.board-card,.wx-day,.wx-now,.wx-foot,.chart-legend')) require(node.scrollWidth <= node.clientWidth + 1, `content fits within its card: ${node.className}`);

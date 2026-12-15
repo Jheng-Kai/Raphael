@@ -2868,11 +2868,14 @@ Not covered by the browser fixture: a real operating-system paste from Word or N
 ## Answer forms
 
 Closed forecast, board and chart fences carry strict JSON. The shared rich reply
-path draws them for Raphael, members and rooms as frameless blocks that follow the words
-(R-FORM-05): no border, no panel, no title bar and no copy button; the form's own name (the
-forecast's place, a chart's or a map's title) is a quiet caption, and the message menu's
-`chat.copy` over a form copies its source. Things that wait for the owner (drafts, approval
-cards) keep their panel.
+path draws them for Raphael, members and rooms as cards of the one shared kind that
+conversation cards use (R-FORM-05): a 1 px edge, a 16 px corner and the panel fill; a head row
+with the form's own name (the forecast's place, a chart's or a map's title) at the start and its
+controls at the end; rows parted by hairlines; no copy button, since the message menu's
+`chat.copy` over a form copies its source. Short cards (a forecast, a checklist, a table of up
+to three columns) are at most 480 px wide; the rest take the reply's width. The words stay in
+bubbles, the pieces of a reply stand 8 px apart, and a reply that starts with a card keeps its
+actions under it. A run of two or more `- [ ]` items is a checklist card (R-FORM-07).
 Invalid, oversized and provisional blocks retain escaped code. Schemas and readable
 conversion live in shared/answer-forms.ts; SVG/theme rendering in main/message-forms.ts.
 Forecast: place, units, 1-7 days (day/condition/high/low). Board: 1-5 columns

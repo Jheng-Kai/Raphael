@@ -75,16 +75,16 @@ test("a table with a column of numbers can be shown as a bar chart of that colum
   expect(root.querySelector<HTMLElement>(".rich-scroll")!.hidden).toBe(false);
 });
 
-test("a table in a reply has no frame, panel, title or column lines, only its chart and copy icons", () => {
+test("a table in a reply is a card with quiet column names, rows parted by hairlines and no column lines, only its chart and copy icons above", () => {
   const root = mounted(TABLE);
   const head = root.querySelector<HTMLElement>(".message-table > .rich-head")!;
   expect(head.querySelector("span")).toBeNull();
   expect(head.textContent).toBe("");
   expect([...head.querySelectorAll("[data-rich-act]")].map(button => button.getAttribute("data-rich-act"))).toEqual(["table-chart", "copy-table"]);
   const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "message-rich.css"), "utf8");
-  expect(css).toContain(".rich-block.message-table:not(.owner-message *) { overflow: visible; border: 0; border-radius: 0; background: transparent; }");
-  expect(css).toContain(".message-table:not(.owner-message *) th { background: transparent; border-bottom-color: var(--edge); }");
-  expect(css).toContain(".message-table:not(.owner-message *) :is(th, td) { border-inline-end: 0; }");
+  expect(css).toContain(".message-table th { color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--weight-regular); }");
+  expect(css).toContain(".message-table th, .message-table td { padding: var(--sp-2) var(--sp-3); vertical-align: top; overflow-wrap: break-word; border-bottom: 1px solid var(--line); }");
+  expect(css).not.toContain("border-inline-end: 1px solid var(--line)");
 });
 
 test("the chart follows the table's order once a column is sorted, and shows the sorted column of numbers", () => {

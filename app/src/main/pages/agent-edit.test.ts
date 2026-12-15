@@ -576,7 +576,7 @@ describe("only the most used actions stand beside a message; the rest wait in it
     } finally { agent.hide(); }
   });
 
-  test("a frameless form has no Copy of its own, and the menu's 複製 over it copies its source", async () => {
+  test("a form has no Copy of its own, and the menu's 複製 over it copies its source", async () => {
     const stop = installContextMenus(document);
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
