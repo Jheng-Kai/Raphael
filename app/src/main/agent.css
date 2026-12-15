@@ -298,7 +298,6 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .computer-card > .mono { align-self: start; }
 .computer-card .cc-name { display: flex; align-items: baseline; gap: var(--sp-2); }
 .cc-clause { display: inline-block; }
-.sc-field input::-ms-reveal { display: none; }
 .cc-live { flex: none; font-size: var(--pa-sys); font-weight: 400; color: var(--text-2); }
 .cc-hint { color: var(--text-3); }
 

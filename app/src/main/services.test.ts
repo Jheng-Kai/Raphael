@@ -527,7 +527,7 @@ describe("the page of one service", () => {
 
   test("uses text buttons, icon buttons in rows and the shared header icon buttons", () => {
     for (const d of [pageOf("search", "brave"), pageOf("search", "searxng"), pageOf("search", "brave", { status: status({ braveKey: true }) })]) {
-      for (const tag of buttons(d)) expect(tag).toMatch(/class="btn(?: icon(?: (?:back|close)-button|(?: danger)? row(?: svc-remove)?)?| pri)?"/);
+      for (const tag of buttons(d)) expect(tag).toMatch(/class="btn(?: icon(?: (?:back|close)-button|(?: danger)? row(?: svc-remove)?| field-eye)?| pri)?"/);
     }
   });
 });
@@ -841,7 +841,7 @@ describe("what the section does", () => {
     expect(changeSetting.mock.calls.filter((c) => c[0] === "vision_model")).toEqual([["vision_model", ""], ["vision_model", "google/gemini-4-flash"], ["vision_model", ""]]);
   });
 
-  test("「儲存」 sends the key to the vault and empties the field at once, before the core answers", async () => {
+  test("「儲存」 sends the key to the vault, keeps it in its field until the core answers, and shows it saved", async () => {
     const { host, panel } = await opened("search");
     press(host, '[data-k="svc-svc:brave"]');
     let answer!: (value: { ok: boolean }) => void;
@@ -850,7 +850,7 @@ describe("what the section does", () => {
     field.value = "  BSA-typed-key  ";
     press(host, '[data-svc="save"][data-service="brave"]');
     expect(api.servicesSetKey).toHaveBeenCalledWith("brave", "BSA-typed-key");
-    expect(field.value).toBe("");
+    expect(host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!.value).toBe("BSA-typed-key");
     expect(host.innerHTML).not.toContain("BSA-typed-key");
     expect(JSON.stringify(panel.view())).not.toContain("BSA-typed-key");
     api.servicesStatus.mockResolvedValue(status({ braveKey: true }));
@@ -870,13 +870,12 @@ describe("what the section does", () => {
     field().value = "   ";
     field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(api.servicesSetKey).not.toHaveBeenCalled();
-    expect(field().value).toBe("");
     field().value = "jina-or-brave";
     field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(api.servicesSetKey).toHaveBeenCalledWith("brave", "jina-or-brave");
   });
 
-  test("a key the core refuses is said, and the field stays empty", async () => {
+  test("a key the core refuses is said, and stays in its field to be checked and fixed", async () => {
     const { host } = await opened("search");
     press(host, '[data-k="svc-svc:brave"]');
     api.servicesSetKey.mockRejectedValue("the key is too long");
@@ -884,7 +883,7 @@ describe("what the section does", () => {
     press(host, '[data-svc="save"]');
     await flush();
     expect(toaster.info).toHaveBeenCalled();
-    expect(host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!.value).toBe("");
+    expect(host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!.value).toBe("BSA-bad");
     expect(host.innerHTML).not.toContain("BSA-bad");
   });
 

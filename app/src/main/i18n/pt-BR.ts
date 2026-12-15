@@ -669,7 +669,6 @@ export const ptBR = {
   "card.keyResumed": "Salvo · a tarefa continuou",
   "card.keyNotResumed": "A chave foi salva; a tarefa não continuou",
   "card.keyInvalid": "Uma chave não pode ficar vazia nem ter quebra de linha",
-  "card.keyTooLong": "A chave é longa demais para salvar",
   "card.keyVault": "Não foi possível salvar; tente novamente",
   "card.keyGone": "A conexão não existe mais; nada foi salvo",
   "card.stopped": "Interrompido; a tarefa não continuou",

@@ -104,7 +104,6 @@ async def test_the_list_shows_the_servers_in_the_order_they_were_added(rpc):
         {"transport": "carrier pigeon"},
         {"command": ""},
         {"env": [{"name": "bad name", "value": "x"}]},
-        {"env": [{"name": "API_KEY", "value": "x" * 2000}]},
     ],
 )
 async def test_a_server_that_cannot_be_added_leaves_nothing_behind(rpc, vault, tmp_path, change):

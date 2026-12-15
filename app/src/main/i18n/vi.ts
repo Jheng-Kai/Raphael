@@ -669,7 +669,6 @@ export const vi = {
   "card.keyResumed": "Đã lưu · công việc đã tiếp tục",
   "card.keyNotResumed": "Đã lưu khóa; công việc chưa tiếp tục",
   "card.keyInvalid": "Khóa không được để trống hoặc xuống dòng",
-  "card.keyTooLong": "Khóa quá dài để lưu",
   "card.keyVault": "Không lưu được; thử lại",
   "card.keyGone": "Kết nối không còn; chưa lưu gì",
   "card.stopped": "Đã dừng; công việc chưa tiếp tục",

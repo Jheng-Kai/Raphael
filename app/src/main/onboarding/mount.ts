@@ -503,7 +503,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       return;
     }
     const token = tokenInput?.value.trim() ?? "";
-    if (tokenInput) tokenInput.value = "";
     serverEntry = { ...serverEntry!, busy: true };
     serverError = null;
     repaintBody();

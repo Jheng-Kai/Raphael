@@ -16,7 +16,7 @@ import { serviceIconOf } from "./service-icons";
 import { entryIcon, iconHTML, markLogo } from "./service-mark";
 export { entryIcon, iconHTML } from "./service-mark";
 import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, NewConnection, StoreService, Words } from "./types";
-import { type Choice, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, row, sel, st, tg, toaster } from "./ui";
+import { type Choice, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, revealButton, row, sel, st, tg, toaster } from "./ui";
 import { pickFramedPicture } from "./avatar-settings";
 
 const LOGIN_STOP_MS = 600_000;
@@ -384,7 +384,7 @@ function keyDialogHTML(v: ConnectionsView): string {
   return `<div class="cs-scrim" data-conn="scrim" data-dialog="composio-key"><div class="cs-dialog" id="cs-dialog" role="dialog" aria-modal="true" aria-labelledby="cs-dlg-title" tabindex="-1" data-trap>` +
     `<div class="cs-dlg-head">${composioMark()}<h2 class="cs-dlg-name" id="cs-dlg-title">Composio</h2><span class="sp"></span>${closeButton()}</div>` +
     `<div class="cs-key-form"><label for="conn-key">${esc(t("plugins.keyPrompt"))}</label><p class="note">${esc(t("missing.composioGuide"))}</p>` +
-    `<input class="field" type="password" id="conn-key" autocomplete="new-password" spellcheck="false"${v.keyBusy ? " disabled" : ""}${v.keyError ? ' aria-invalid="true" aria-describedby="conn-key-error"' : ""}>` +
+    `<span class="field"><input type="password" id="conn-key" autocomplete="new-password" spellcheck="false"${v.keyBusy ? " disabled" : ""}${v.keyError ? ' aria-invalid="true" aria-describedby="conn-key-error"' : ""}>${revealButton()}</span>` +
     (v.keyError ? `<p id="conn-key-error" role="alert">${esc(keyErrorMessage(v.keyError))}</p>` : "") + dialogNoticeHTML(v) +
     actionRow({ primary: { label: esc(t("plugins.saveKey")), attrs: ` data-conn="save-key"${v.keyBusy ? " disabled" : ""}` } }) + `</div></div></div>`;
 }
@@ -1017,14 +1017,17 @@ export function createConnections(host: ConnectionsHost): Connections {
     if (!input?.value.trim() || keyBusy) return;
     const mine = ++keySaves;
     let key = input.value.trim();
-    input.value = "";
+    const keep = (): void => { const field = (host.root ?? document).querySelector<HTMLInputElement>("#conn-key"); if (field) field.value = key; };
     const replacing = configured === true;
-    keyBusy = true; keyError = ""; redraw();
+    keyBusy = true; keyError = ""; redraw(); keep();
     try {
       const value = key;
       const write = keyWrite.catch(() => undefined).then(() => api.connectorsSetKey(value));
       keyWrite = write;
       await write;
+      const field = (host.root ?? document).querySelector<HTMLInputElement>("#conn-key");
+      if (field) field.value = "";
+      input.value = "";
       configured = true;
       if (mine === keySaves) keyOpen = false;
       if (replacing) await keyReplaced();
@@ -1035,7 +1038,7 @@ export function createConnections(host: ConnectionsHost): Connections {
       keyError = kind === "openrouter_key" || kind === "consumer_key" || kind === "auth" ? kind
         : kind === "network" || kind === "timeout" ? "unreachable" : "unknown";
     }
-    finally { key = ""; if (mine === keySaves) { keyBusy = false; redraw(); } }
+    finally { if (mine === keySaves) { keyBusy = false; redraw(); if (keyError) keep(); } key = ""; }
   }
 
   async function act(id: string, work: () => Promise<void>): Promise<void> {

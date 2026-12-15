@@ -7,11 +7,10 @@ import { SERVICE_ICONS, type MonoIconId, brandStyle, hasLogo, serviceIconOf, ser
 import { appLogo } from "./app-logos";
 import { entryMark, genericMark } from "./service-mark";
 import type { AgentTurn, OwnerQuestion, SecretCard } from "./types";
-import { btn, esc, ico } from "./ui";
+import { btn, esc, ico, revealButton } from "./ui";
 
 const FAILURES: Record<string, MessageKey> = {
   invalid: "card.keyInvalid",
-  too_long: "card.keyTooLong",
   vault: "card.keyVault",
   gone: "card.keyGone",
 };
@@ -49,11 +48,11 @@ function actionHTML(card: SecretCard): string {
   if (secretNeedsInput(card)) {
     const label = card.platform ? `${card.name} ${t("msg.tg.token")}` : card.key ? card.name : `${card.name} ${card.secret}`;
     if (card.login) return `<div class="sc-form sc-login"><label><span>${esc(t("card.loginUser"))}</span><span class="field sc-field"><input data-login-user="${esc(card.id)}" autocomplete="off" spellcheck="false"></span></label>` +
-      `<label><span>${esc(t("card.loginPassword"))}</span><span class="field sc-field">${ico("lock")}<input type="password" data-secret-input="${esc(card.id)}" autocomplete="off" spellcheck="false" autocapitalize="off"></span></label>` +
+      `<label><span>${esc(t("card.loginPassword"))}</span><span class="field sc-field">${ico("lock")}<input type="password" data-secret-input="${esc(card.id)}" autocomplete="off" spellcheck="false" autocapitalize="off">${revealButton()}</span></label>` +
       btn(esc(t("card.keySave")), "sm pri", `${on("card-save")} disabled`) + `</div>`;
     return `<div class="sc-form"><label class="field sc-field">${card.key ? "" : ico("lock")}` +
       `<input type="password" data-secret-input="${esc(card.id)}" placeholder="${esc(card.login ? t("card.loginPassword") : card.platform ? t("msg.tg.tokenHint") : t("card.keyField"))}" aria-label="${esc(label)}" ` +
-      `autocomplete="off" spellcheck="false" autocapitalize="off"></label>` +
+      `autocomplete="off" spellcheck="false" autocapitalize="off">${revealButton()}</label>` +
       btn(esc(t("card.keySave")), "sm pri", `${on("card-save")} disabled`) + `</div>`;
   }
   if (card.state === "saved" && card.error) return btn(esc(t("card.retry")), "sm pri", on("card-resume"));

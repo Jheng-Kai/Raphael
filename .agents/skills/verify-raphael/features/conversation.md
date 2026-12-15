@@ -1746,7 +1746,7 @@ The brain calls `request_secret` with the connection (its id or name from the ro
 the secret's name; it never names a place in the vault. The turn shows the connection's card below its reply and calls
 nothing else: the connection's own mark, the secret's name, a masked field and `card.keySave` ("Save securely"). The key goes from the field
 to `integrations.card_save`, straight into that slot of the vault (an Authorization header given as a bare token is
-kept as a bearer); the field is emptied before the call, and the key is in no row, notification, reply, exception,
+kept as a bearer); the field keeps the key until it is saved (an eye shows it, and a failed save leaves it to fix), and the key is in no row, notification, reply, exception,
 history, room, file or log, and the model learns only that a card is shown. Saved and resumed are two states: the card
 reads `card.keyResumed` ("Saved · the task continued"); when the resume failed it reads `card.keyNotResumed` ("The key is saved; the task did not continue") with `card.retry` ("Try again")
 (`integrations.card_resume`), which carries the task on without asking for the key again and without repeating what

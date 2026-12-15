@@ -669,7 +669,6 @@ export const fr = {
   "card.keyResumed": "Enregistré · tâche poursuivie",
   "card.keyNotResumed": "Clé enregistrée ; tâche non poursuivie",
   "card.keyInvalid": "Une clé ne peut pas être vide ni contenir de saut de ligne",
-  "card.keyTooLong": "La clé est trop longue pour être enregistrée",
   "card.keyVault": "Enregistrement impossible ; réessayez",
   "card.keyGone": "Cette connexion n’existe plus ; rien n’a été enregistré",
   "card.stopped": "Arrêté ; tâche non poursuivie",

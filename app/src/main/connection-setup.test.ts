@@ -91,7 +91,7 @@ test("a required field left empty is asked for and nothing is sent", async () =>
   expect(connect).not.toHaveBeenCalled();
 });
 
-test("what is typed goes to the core in one call, the secret is emptied at once, and the dialog closes when it is added", async () => {
+test("what is typed goes to the core in one call, the secret stays in its field while it is added, and the dialog closes when it is added", async () => {
   let finish!: (value: { connected: boolean }) => void;
   const connect = vi.fn().mockReturnValue(new Promise(resolve => { finish = resolve; }));
   const { done } = await open(appPlan, connect);
@@ -99,7 +99,7 @@ test("what is typed goes to the core in one call, the secret is emptied at once,
   field("client_secret").value = KEY;
   press("add");
   expect(connect).toHaveBeenCalledWith({ client_id: "cid-test", client_secret: KEY, scopes: "" });
-  expect(field("client_secret").value).toBe("");
+  expect(field("client_secret").value).toBe(KEY);
   expect(field("client_id").disabled).toBe(true);
   expect(dialog().querySelector("[data-setup-status]")?.textContent).toContain("Your browser is open");
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -122,7 +122,7 @@ test.each([
   field("generic_api_key").value = KEY;
   press("add"); await settle();
   expect(dialog().querySelector('[role="alert"]')?.textContent).toContain(words);
-  expect(field("generic_api_key").value).toBe("");
+  expect(field("generic_api_key").value).toBe(KEY);
   expect(field("generic_api_key").disabled).toBe(false);
   expect(dialog().querySelector('[data-dlg="add"]')).toHaveProperty("disabled", false);
   expect(dialog().querySelector('[data-dlg="add"]')?.textContent).toBe("Add");

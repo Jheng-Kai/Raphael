@@ -598,10 +598,11 @@ export function createServices(host: ServicesHost): ServicesPanel {
     const input = document.getElementById(keyInputId(service)) as HTMLInputElement | null;
     if (!input) return;
     const key = input.value.trim();
-    input.value = "";
     if (key === "") return;
+    const keep = (): void => { const field = document.getElementById(keyInputId(service)) as HTMLInputElement | null; if (field) field.value = key; };
     busy = service;
     redraw();
+    keep();
     let saved = false;
     try {
       await api.servicesSetKey(service, key);
@@ -612,6 +613,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     }
     busy = null;
     await load();
+    if (!saved) keep();
     void loadDetails();
     if (saved && open?.kind === "speech" && open.service === service) await testSpeech();
   }

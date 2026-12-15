@@ -669,7 +669,6 @@ export const es = {
   "card.keyResumed": "Guardado · la tarea continuó",
   "card.keyNotResumed": "La clave se guardó; la tarea no continuó",
   "card.keyInvalid": "Una clave no puede estar vacía ni tener saltos de línea",
-  "card.keyTooLong": "La clave es demasiado larga para guardarla",
   "card.keyVault": "No se pudo guardar; reintenta",
   "card.keyGone": "La conexión ya no existe; no se guardó nada",
   "card.stopped": "Detenido; la tarea no continuó",

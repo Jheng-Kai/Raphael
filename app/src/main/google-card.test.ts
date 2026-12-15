@@ -81,7 +81,7 @@ describe("the owner's own Google card", () => {
     }
   });
 
-  test("the Client ID and Client secret go to the card's one call, the secret field is emptied, and no copy button sends anything", async () => {
+  test("the Client ID and Client secret go to the card's one call, the secret stays in its field until the card changes, and no copy button sends anything", async () => {
     const thread = mount(connectorCardHTML(card()));
     const connect = vi.fn(async (_id: string, _fields: Record<string, string>) => ({ connected: true }));
     const controller = mountInlineConnectionSetup(thread, connect);
@@ -93,7 +93,7 @@ describe("the owner's own Google card", () => {
     id!.value = "123-abc.apps.googleusercontent.com"; secret!.value = "GOCSPX-synthetic-secret";
     thread.querySelector<HTMLButtonElement>("[data-inline-submit]")!.click();
     await vi.waitFor(() => expect(connect).toHaveBeenCalledExactlyOnceWith("g1", { client_id: "123-abc.apps.googleusercontent.com", client_secret: "GOCSPX-synthetic-secret" }));
-    expect(secret!.value).toBe("");
+    expect(secret!.value).toBe("GOCSPX-synthetic-secret");
     expect(document.body.innerHTML).not.toContain("GOCSPX-synthetic-secret");
     expect(JSON.stringify(api.connectorsToolkit.mock.calls)).not.toContain("GOCSPX");
     controller.disconnect();

@@ -2520,12 +2520,13 @@ export function createAgent(app: AppContext, places?: {
     if (!field || !field.value.trim()) return;
     const username = act.closest<HTMLElement>(".secret-card")?.querySelector<HTMLInputElement>("[data-login-user]");
     const value = username ? JSON.stringify({ username: username.value, password: field.value }) : field.value;
-    if (username) username.value = "";
-    field.value = "";
     field.disabled = true;
     (act as HTMLButtonElement).disabled = true;
     try {
-      await api.cardSave(act.dataset.card ?? "", value);
+      if ((await api.cardSave(act.dataset.card ?? "", value)).saved) {
+        field.value = "";
+        if (username) username.value = "";
+      }
     } catch (err) {
       cardFailure(act.closest(".conversation-card"), () => { field.focus(); });
     } finally {

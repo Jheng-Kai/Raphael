@@ -669,7 +669,6 @@ export const ko = {
   "card.keyResumed": "저장됨 · 작업을 계속했습니다",
   "card.keyNotResumed": "키를 저장했지만 작업을 계속하지 않았습니다",
   "card.keyInvalid": "키는 비워 둘 수 없고 줄바꿈도 넣을 수 없습니다",
-  "card.keyTooLong": "키가 너무 길어 저장할 수 없습니다",
   "card.keyVault": "저장하지 못했습니다. 다시 시도하세요",
   "card.keyGone": "연결이 없어져 저장하지 않았습니다",
   "card.stopped": "중지됨 · 작업을 계속하지 않았습니다",

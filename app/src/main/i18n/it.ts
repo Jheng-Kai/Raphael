@@ -669,7 +669,6 @@ export const it = {
   "card.keyResumed": "Salvato · attività ripresa",
   "card.keyNotResumed": "Chiave salvata; attività non ripresa",
   "card.keyInvalid": "Una chiave non può essere vuota né contenere un a capo",
-  "card.keyTooLong": "La chiave è troppo lunga da salvare",
   "card.keyVault": "Impossibile salvare; riprova",
   "card.keyGone": "La connessione non esiste più; nulla è stato salvato",
   "card.stopped": "Interrotto; attività non ripresa",
