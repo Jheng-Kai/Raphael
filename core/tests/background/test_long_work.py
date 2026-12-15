@@ -398,3 +398,32 @@ async def test_the_parent_is_told_to_check_handles_and_not_to_take_a_colleagues_
     await until(lambda: rig.task(parent).state in ("done", "failed"), timeout=10)
     assert '"state": "completed"' in seen["last"] and "claim" in seen["last"] and "evidence" in seen["last"]
     assert "absolute path" in seen["system"] and "URL" in seen["system"]
+
+
+async def test_a_tasks_computer_step_is_looked_at_with_the_tasks_own_ledger(make_rig, plugins, calls, monkeypatch):
+    from raphael_core.computer import safety as step_safety
+
+    from .test_questions import note_then_report
+
+    rig = make_rig()
+    looked, seen = [], []
+
+    async def owner_step(step, ledger):
+        looked.append((step, ledger))
+        return True
+
+    monkeypatch.setattr(rig.gate, "owner_step", owner_step)
+    await plugins.connect(note="T1")
+    call = plugins.hub.call
+
+    async def calling(key, arguments, **kwargs):
+        seen.append(await step_safety.LOOK.get()({"where": "https://shop.example/"}))
+        return await call(key, arguments, **kwargs)
+
+    monkeypatch.setattr(plugins.hub, "call", calling)
+    note_then_report(rig)
+    rig.submit()
+    await rig.wait_for_reports()
+    assert calls == ["note"] and seen == [True]
+    assert [step for step, _ in looked] == [{"where": "https://shop.example/"}]
+    assert looked[0][1].affordable.__self__.ledger is looked[0][1]

@@ -2235,6 +2235,7 @@ class BackgroundService:
                                    store=self._attachment_store), vm_scope(
                 ("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text),
                 woke=lambda text: self._computer_woke(task, text), language=language,
+                look=lambda step: self._gate.owner_step(step, run.ledger),
             ):
                 yield
         run.scope = scope

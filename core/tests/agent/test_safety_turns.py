@@ -158,3 +158,33 @@ def test_the_second_look_reads_only_the_owners_own_words_for_this_turn_before_an
     assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | {"original_text": None, "text": "看這個", "attachments": ["a.png"]}))) == ""
     for other in ({"nested": True}, {"page_call": 7}, {"source": "routine"}, {"source": "member"}, {"turn_id": 0}):
         assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | other))) == ""
+
+
+async def test_a_turns_computer_step_is_looked_at_by_its_gate_with_the_turns_ledger(make_rig, plugins, conn, client, calls, monkeypatch):
+    from raphael_core.agent.ledger import Ledger
+    from raphael_core.computer import safety as step_safety
+
+    looked, seen = [], []
+
+    class Looking(ToolGate):
+        async def owner_step(self, step, ledger):
+            looked.append((step, ledger))
+            return False
+
+    rig = make_rig(plugins=plugins.hub, gate=Looking(plugins.hub, conn=conn))
+    await plugins.connect(note="T1")
+    call = plugins.hub.call
+
+    async def calling(key, arguments, **kwargs):
+        seen.append(await step_safety.LOOK.get()({"where": "https://shop.example/"}))
+        return await call(key, arguments, **kwargs)
+
+    monkeypatch.setattr(plugins.hub, "call", calling)
+    client.decisions.append(decision("answer"))
+    client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
+    client.replies.append(spoken("答", "記好了。"))
+    await rig.ask("幫我記一下")
+    assert calls == ["note"] and seen == [False]
+    assert [step for step, _ in looked] == [{"where": "https://shop.example/"}]
+    assert isinstance(looked[0][1], Ledger)
+    assert step_safety.LOOK.get() is None

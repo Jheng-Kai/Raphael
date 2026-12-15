@@ -82,6 +82,8 @@ class FrameCdp:
         if method == "Runtime.callFunctionOn":
             backend = int(params["objectId"])
             assert session == ("tab-session" if backend == 33 else self.child_session)
+            if params["functionDeclaration"] == host_page.FIELD_REASON:
+                return {"result": {"value": ""}}
             args = [item["value"] for item in params["arguments"]]
             if backend == 4:
                 assert args == ["select", "blue", False, "Colour", False]
@@ -222,7 +224,7 @@ async def test_a_page_whose_own_refs_fill_the_list_keeps_its_screenshot_and_clic
             return {"data": "cGljdHVyZQ=="}
         if method == "DOM.resolveNode" and params["backendNodeId"] in (90, 91):
             return {"object": {"objectId": str(params["backendNodeId"])}}
-        if method == "Runtime.callFunctionOn" and params["objectId"] in ("90", "91"):
+        if method == "Runtime.callFunctionOn" and params["objectId"] in ("90", "91") and params["functionDeclaration"] != host_page.FIELD_REASON:
             pressed.append(params["objectId"])
             if params["objectId"] == "90":
                 cdp.nodes["top"][1] = node("button", "Save", 91)
@@ -308,7 +310,8 @@ async def test_retry_checks_other_frames_before_clicking_a_replaced_node(tmp_pat
     state, _ = await host_page.snapshot(browser, tab, {})
     ref = next(row["ref"] for row in state["refs"] if row["frame"] == "form-frame" and row["role"] == "button")
     result, _ = await host_page.act(browser, tab, "browser_click", {"ref": ref}, "auto")
-    clicked = [params["objectId"] for method, params, _ in cdp.calls if method == "Runtime.callFunctionOn"]
+    clicked = [params["objectId"] for method, params, _ in cdp.calls
+               if method == "Runtime.callFunctionOn" and params["functionDeclaration"] != host_page.FIELD_REASON]
     assert clicked == (["5"] if ambiguous else ["5", "6"])
     assert result["status"] == ("browser_ref_changed" if ambiguous else "delivered")
 
