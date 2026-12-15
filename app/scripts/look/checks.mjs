@@ -10797,7 +10797,7 @@ export function checkRendered(name, context = {}) {
     const sets = calls.filter(call => call.method === "members.set_primary");
     const column = document.querySelector('.mb-col');
     require(!document.querySelector('.mb-star'),'no member carries a star');
-    const order = nodes => [...nodes].map(node => Number(node.dataset.member ?? node.dataset.id ?? node.dataset.value ?? node.dataset.dragMember));
+    const order = nodes => [...nodes].map(node => Number(node.dataset.member ?? node.dataset.id ?? node.dataset.value));
     const swapped = ids => {
       const result = ids.filter(id => id !== 0), primary = result.indexOf(data.primaryId);
       if (primary > 0) result.unshift(...result.splice(primary, 1));

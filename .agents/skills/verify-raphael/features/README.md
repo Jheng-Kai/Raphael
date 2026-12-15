@@ -504,21 +504,14 @@ R-UI-45: no page becomes a stripe at any window size.
 | `--layout-reading-max` | 20 spaces = 640px | History, shared lists, aligned settings panes, connected apps and routines |
 | `--layout-thread-max` | 28 spaces = 896px | Raphael/member/room threads and composers; outer sidebar group column |
 | `--layout-page-max` | 3 card maxima + 2 grid gaps + 2 page gutters = 1264px | Ordinary pages |
-| `--layout-workspace-max` | 55 spaces = 1760px | Spatial sidebar workspace; its member cards still obey the short-card cap |
 
 The word minimum rounds the previous 220px track to seven existing spaces. Its
 ten-space cap leaves room for a short term and its actions. A twelve-space card
 holds a compact summary; a twenty-space reading column holds about forty CJK
 characters at the existing 15px body type size. Three capped cards plus
-existing gutters set the ordinary page measure. The spatial workspace keeps its
-previous 1760px capacity, expressed on the same scale.
+existing gutters set the ordinary page measure.
 
-Available width may shrink any measure. Home uses a 1080px page (including 40px
-gutters), a borderless full-grid emblem/date/headline lead, two rows of two equal
-blocks, then an adaptive six-week month. Blocks retain size and position for
-empty/sparse/full data, including at 720px. This composition uses page-level
-summary containers instead of the generic short-card cap. Short inbox rows remain
-reading-capped; checks reject unequal blocks, overflow and a narrow/reordered lead.
+Available width may shrink any measure.
 The 896px thread measure is 28 existing 32px spaces, adding room for conversation
 content while prose keeps 20 spaces. The fixed 280px sidebar holds chief, folders
 and group chats; below 900px the same list is an 88px rail of faces. Settings retains its 1000px modal and uses one

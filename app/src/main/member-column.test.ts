@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { type Mock, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { type ColumnHost, columnHTML, createMemberColumn, memberRowHTML, openActions, openConfirmMenu } from "./member-column";
+import { type ColumnHost, columnHTML, createMemberColumn, memberRowHTML, openActions } from "./member-column";
 import { openNewGroupChat } from "./group-chats";
 import { installContextMenus } from "./context-menu";
 import { setLocale, t } from "./i18n";
@@ -651,7 +651,7 @@ describe("a menu item that destroys", () => {
   });
 });
 
-describe("openConfirmMenu", () => {
+describe("a destroying menu item", () => {
   const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve));
   afterEach(() => { closeMenu(); document.body.innerHTML = ""; });
 
@@ -659,7 +659,7 @@ describe("openConfirmMenu", () => {
     const anchor = document.createElement("button");
     document.body.append(anchor);
     const run = vi.fn();
-    openConfirmMenu(anchor, { label: "刪除", ask: { title: "刪除「午餐」？", hint: "此操作無法復原。", action: "刪除" }, run });
+    openActions(anchor, [{ id: "confirm", label: "刪除", icon: "trash", ask: { title: "刪除「午餐」？", hint: "此操作無法復原。", action: "刪除" }, danger: true }], () => run());
     const item = document.querySelector<HTMLElement>("#app-popover [data-pick]")!;
     expect(item.textContent).toBe("刪除");
     expect(item.classList.contains("danger")).toBe(true);
@@ -670,7 +670,7 @@ describe("openConfirmMenu", () => {
     document.querySelector<HTMLElement>('.mb-delete [data-dlg="cancel"]')!.click();
     await settle();
     expect(run).not.toHaveBeenCalled();
-    openConfirmMenu(anchor, { label: "刪除", ask: { title: "刪除「午餐」？", hint: "此操作無法復原。", action: "刪除" }, run });
+    openActions(anchor, [{ id: "confirm", label: "刪除", icon: "trash", ask: { title: "刪除「午餐」？", hint: "此操作無法復原。", action: "刪除" }, danger: true }], () => run());
     document.querySelector<HTMLElement>("#app-popover [data-pick]")!.click();
     document.querySelector<HTMLElement>('.mb-delete [data-dlg="delete"]')!.click();
     await settle();

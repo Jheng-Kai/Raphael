@@ -156,10 +156,6 @@ export function openActions(anchor: HTMLElement, items: readonly (ActionItem | t
   el.querySelector<HTMLElement>("button")?.focus();
 }
 
-export function openConfirmMenu(anchor: HTMLElement, o: { label: string; ask: ConfirmWords; run(): void }): void {
-  openActions(anchor, [{ id: "confirm", label: o.label, icon: "trash", ask: o.ask, danger: true }], () => o.run());
-}
-
 export function memberMenu(id: number, anchor: HTMLElement, host: Pick<ColumnHost, "view" | "moveMember" | "deleteMember" | "memberAction">): void {
   const list = host.view().list;
   const member = list?.members.find(m => m.id === id);

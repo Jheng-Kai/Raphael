@@ -11,8 +11,9 @@ navigation history starts at that place. The app has no calendar of its own (R-C
 report is something the owner asks Raphael for, not a page. The foot of the sidebar is the owner's face and the Connections
 pill; dictation sits beside it in the account menu, and the pill has an effect on hover.
 
-- **The start.** The app opens on Raphael's conversation, the top row of the sidebar selected, on a first run after the guide, and for
-  every route that leads to the start (the tray's first item, which says "Open Raphael", `START_PAGE` in `navigation-pages.ts`). The
+- **The start.** The app opens on the chief of staff's conversation, the top row of the sidebar selected (Raphael's without one,
+  R-RAPHAEL-UI-05), at start and on a first run after the guide (`START_PAGE` in `navigation-pages.ts`). The tray's first item,
+  "Open Raphael", returns to the conversation page with the conversation that was open. The
   guide itself has its own flow (onboarding.md). There is no house button and no page button in the sidebar: the only places a row stands selected are the
   open conversation's own (away from the conversation page none is).
 - **The foot (list).** One row at the bottom of the list: the owner's round face (32px; a real button named by the owner;
@@ -119,7 +120,7 @@ Mouse Back (XButton1), Mouse Forward (XButton2), left Alt+Left/Right and Command
 | Peer conversation, opened HTML/plugin page or report | Return to the surrounding conversation or room. | Reopen the same peer conversation, page or report if it is still available. |
 | Conversation Find and floating working card | Close Find or return the card to its original position. | Reopen Find or put the card back in its floating position. |
 | Conversation picture, picture draft and fullscreen video | Close the viewer. The place, draft chips and video playback position stay with their source. | Reopen the same viewer. |
-| Routine details, routine template review | Return a clean editor to its source. Keep edited fields. A preview of a routine or template field returns to the review. The clean top-level review closes over its place. | Reopen the clean editor or review level. |
+| Routine view, routine template review | Close the read-only view over its source. A preview of a routine or template field returns to the review. The top-level review closes over its place. | Reopen the view or review level. |
 | Member maker and avatar picker / slime tabs | Close the clean maker or the avatar picker. The maker keeps unsaved name and avatar changes. Tab choices stay within the picker. Photo crop keeps its edit controls. | Reopen on the selected tab. |
 | Model chooser / source tabs, filter, effort; composer model card ? sources ? models | Close the chooser from any source. From a composer model card inner page go to its parent, and from its root close it. | Reopen the chooser on its selected source or replay the composer model card levels. |
 | Primary contact or replacement, emoji, working folder and action mode pickers | Close the picker over its opener. | Reopen with its current selection or emoji search. |

@@ -967,7 +967,7 @@ for older failures. The core does not emit the same terminal CLI sentence as an
 event. Historical matching events are omitted from the rendered projection.
 
 Progress, work steps and public routine/calendar/skill/meeting receipts live in the
-reply's collapsed work detail. Inspection targets and receipt grouping stay intact;
+reply's collapsed work detail. Inspection targets (none for a calendar receipt from an earlier version, R-CAL-01) and receipt grouping stay intact;
 find reveals the enclosing work detail before visiting a receipt. Colleague exchanges
 and handoffs retain one closed line (R-UI-72); unread navigation and cards needing the
 owner remain. Groups retain their existing handoff/report/card projection, with

@@ -1213,13 +1213,13 @@ export async function perform(page, step, evidenceDirectory) {
         else { await page.keyboard.down("Control"); await page.keyboard.down("Shift"); await page.keyboard.press("KeyF"); await page.keyboard.up("Shift"); await page.keyboard.up("Control"); }
       }
       await fill("#app-popover .side-search-input", step.text); break;
-    case "drop": case "drag-start": case "drag-over":
+    case "drag-start": case "drag-over":
       { const element = await visible(step.selector);
       await element.evaluate((element, options) => {
         const transfer = new DataTransfer();
-        transfer.setData("application/x-raphael-member", String(options.memberId ?? element.dataset.memberItem));
+        transfer.setData("application/x-raphael-member", String(element.dataset.memberItem));
         const box = element.getBoundingClientRect(), clientY = options.edge === "top" ? box.top + 3 : options.edge === "bottom" ? box.bottom - 3 : box.top + box.height / 2;
-        element.dispatchEvent(new DragEvent(options.action === "drop" ? "drop" : options.action === "drag-over" ? "dragover" : "dragstart", { bubbles: true, cancelable: true, dataTransfer: transfer, clientX: box.left + box.width / 2, clientY }));
+        element.dispatchEvent(new DragEvent(options.action === "drag-over" ? "dragover" : "dragstart", { bubbles: true, cancelable: true, dataTransfer: transfer, clientX: box.left + box.width / 2, clientY }));
       }, step);
       await element.dispose(); }
       break;

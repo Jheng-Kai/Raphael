@@ -591,7 +591,7 @@ npm run look -- context-menu-member context-menu-conversation context-menu-routi
 Clear, clear all, delete and remove never stand open on a page. They wait in the ⋯ of the row or section title they
 act on, and its right click: the clears of Settings' data section in their rows (clear all dictation history,
 clear all conversation history) and a downloaded local model's deletion in its row of the chooser.
-Every item that destroys or disconnects (`ask` of `openActions`, `openConfirmMenu`, both in app/src/main/member-column.ts) closes its menu on a press and opens the shared
+Every item that destroys or disconnects (`ask` of `openActions` in app/src/main/member-column.ts) closes its menu on a press and opens the shared
 confirmation dialog (`confirmDelete`, app/src/main/member-dialogs.ts): a title that asks about that one thing and names it, a sentence of what
 happens, `common.cancel` and a primary button with the item's own word (R-UI-184). The action waits for confirmation; `common.cancel`, Escape and the scrim do nothing, and the focus goes back to the ⋯.
 No item, button or row turns into a question in its own place: a downloaded local model, an app's `conn.disconnect` ("Disconnect"), Telegram's `msg.tg.disconnect`, a provider's `providers.remove` ("Remove"),

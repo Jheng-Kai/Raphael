@@ -2,7 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { closeAndPress, registerDismissal } from "./dismissals";
 import { openDialog } from "./member-dialogs";
-import { openConfirmMenu } from "./member-column";
+import { openActions } from "./member-column";
 import { closeMenu, openMenu, pressOverflow } from "./ui";
 
 const disposers: (() => void)[] = [];
@@ -202,7 +202,7 @@ test("a right click on a scrim closes the dialog and is spent: the row behind it
 test("a press outside the menu of a destroying item leaves it without asking and goes on to what it pressed", () => {
   const anchor = document.createElement("button"), other = document.createElement("button"), act = vi.fn(), run = vi.fn();
   document.body.append(anchor, other); other.addEventListener("click", act);
-  openConfirmMenu(anchor, { label: "Delete", ask: { title: "Delete it?", hint: "This cannot be undone.", action: "Delete" }, run });
+  openActions(anchor, [{ id: "confirm", label: "Delete", icon: "trash", ask: { title: "Delete it?", hint: "This cannot be undone.", action: "Delete" }, danger: true }], () => run());
   expect(document.querySelector("#app-popover [data-pick]")?.textContent).toBe("Delete");
   press(other);
   expect(document.getElementById("app-popover")).toBeNull();

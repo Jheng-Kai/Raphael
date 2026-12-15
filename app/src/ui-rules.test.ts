@@ -143,7 +143,6 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     'group-chats.ts: danger for t("members.delete") = true',
     'member-column.ts: danger for t("members.delete") = true',
     'member-column.ts: danger for t("members.sideDelete") = true',
-    "member-column.ts: danger for o.label = true",
     'member-profile-resources.ts: danger for t("members.profile.delete") = true',
     'member-profile-resources.ts: danger for t("members.profile.delete") = true',
     "local-models.ts: danger for iconButton(\"trash\", t(\"local.deleteLabel\", { p0: model.title }), ` data-act=\"local-delete\" data-name=\"${esc(model.name)}\"`, \"\", { danger: true }) = true",
@@ -212,12 +211,11 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
           let parent = n.parent;
           while (ts.isConditionalExpression(parent) || ts.isParenthesizedExpression(parent)) parent = parent.parent;
           return /\bdanger\b/.test(n.getText(source)) || (keys.includes("title") && keys.includes("action")) ||
-            (ts.isCallExpression(parent) && callName(parent) === "openConfirmMenu") ||
             (ts.isPropertyAssignment(parent) && parent.name.getText(source) === "destructive");
         }
         if (ts.isTemplateExpression(n) && n.getText(source).includes("<")) return /\bdanger\b/.test(n.getText(source));
         if (ts.isCallExpression(n) && !(ts.isIdentifier(n.expression) && TRANSPARENT.has(n.expression.text))) {
-          return /\bdanger\b/.test(n.getText(source)) || ["confirmDelete", "openConfirmMenu"].includes(callName(n));
+          return /\bdanger\b/.test(n.getText(source)) || callName(n) === "confirmDelete";
         }
       }
       return false;
