@@ -35,7 +35,6 @@ import type {
   NewMember,
   Routine,
   RoutineOffer,
-  RoutineRun,
   Room,
   RoomMessage,
   DeviceSettings,
@@ -513,7 +512,6 @@ export const pickOutputFolder = (): Promise<string | null> => invoke("pick_outpu
 export const pickImportSource = (): Promise<string | null> => invoke("pick_import_source");
 export const memberTemplateFile = (action: "open" | "save", text = ""): Promise<string | null> => invoke("member_template_file", { action, text });
 export const memberTemplatePending = (): Promise<string | null> => invoke("member_template_pending");
-export const routineRuns = (routineId: number): Promise<{ runs: RoutineRun[]; total?: number }> => core("routines.runs", { routine_id: routineId });
 export const roomsList = (): Promise<{ rooms: Room[] }> => core("rooms.list");
 export const roomsCreate = (room: { name?: string; member_ids: number[]; group_id?: number | null; default_responder?: string; request_id?: string }): Promise<{ room: Room }> => core("rooms.create", room);
 export const roomsDelete = (roomId: number): Promise<{ deleted: boolean }> => core("rooms.delete", { room_id: roomId });

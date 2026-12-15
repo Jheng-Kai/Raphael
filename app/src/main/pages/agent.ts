@@ -3103,11 +3103,10 @@ export function createAgent(app: AppContext, places?: {
   window.addEventListener("raphael:open-member", event => {
     if (!el.isConnected) return;
     const jump = ++memberJump;
-    const { memberId, turnId, draft } = (event as CustomEvent<{ memberId: number; turnId?: number; draft?: string }>).detail;
+    const { memberId, turnId } = (event as CustomEvent<{ memberId: number; turnId?: number }>).detail;
     void members.load().then(async () => {
       if (jump !== memberJump) return;
       members.select(memberId);
-      if (typeof draft === "string" && jump === memberJump && memberId === members.current()) { putDraft(draft.slice(0, TYPED_MAX_CHARS)); focusComposer(); }
       if (!turnId) return;
       await load(false);
       const generation = loads;

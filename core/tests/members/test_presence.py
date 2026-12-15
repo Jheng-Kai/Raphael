@@ -1,4 +1,8 @@
+import json
+
 import pytest
+
+from raphael_core.agent.history import AgentHistory
 from raphael_core.members.activity import Activity, step
 
 
@@ -84,3 +88,19 @@ def test_task_running_does_not_overwrite_the_real_thinking_or_tool_state():
         assert activity.state(3) == "thinking"
         with step("web_search"):
             assert activity.state(3) == "searching"
+
+
+@pytest.mark.parametrize("kind", ["routine", "calendar", "meeting", "skill_learned"])
+@pytest.mark.parametrize("action", ["created", "updated"])
+async def test_sidebar_preview_shows_a_receipts_words_not_its_json(rig, kind, action):
+    member = (await rig.call("members.create", {"name": "Sample colleague"}))["member"]["id"]
+    turn_id = AgentHistory(rig.conn, rig.wall).add(
+        session_id="preview-test", question="Review this", route="answer", prefix="", text="A report\nwith details",
+        member_id=member, status="done",
+    )
+    raw = json.dumps({"type": kind, "action": action, "id": 987654321, "name": "Sample orchard"})
+    rig.service._history.add_message(turn_id, "event", raw)
+    rows = (await rig.call("members.list"))["members"]
+    assert next(row for row in rows if row["id"] == member)["preview"] == "A report with details"
+    public = json.dumps(rows, ensure_ascii=False)
+    assert "987654321" not in public and raw not in public

@@ -9,18 +9,6 @@
 .routine-sentence strong { font-weight: var(--weight-semibold); }
 .routine-object { color: var(--text-2); font-weight: 400; }
 .routine-run-link.btn { white-space: normal; height: auto; text-align: left; }
-.au-date-menu.menu { padding: var(--sp-3); width: 290px; max-width: calc(100vw - 24px); }
-.au-month-head { display: flex; gap: var(--sp-1); align-items: center; justify-content: space-between; font-size: var(--fs-xs); padding-bottom: var(--sp-2); }
-.au-month-head b { text-align: center; min-width: 0; white-space: nowrap; font-size: var(--fs-2xs); }
-.au-month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--sp-1); font-size: var(--fs-2xs); }
-.au-month-grid > span { text-align: center; padding: var(--sp-1) 0; color: var(--text-3); font-size: var(--fs-2xs); white-space: nowrap; overflow: hidden; }
-.au-month-grid .btn { padding: 0; min-width: 0; height: 28px; border: 0; background: transparent; justify-content: center; font-size: var(--fs-2xs); }
-.au-month-grid .btn.au-other-month { color: var(--text-3); }
-.au-month-grid .btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-radius: var(--r-pill); }
-.au-month-grid .btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
-.au-month-grid .btn[aria-pressed="true"]:active:not(:disabled) { background: var(--accent-pressed); }
-.au-month-grid .btn:hover:not([aria-pressed="true"]) { background: var(--hover); }
-.au-month-grid .btn:active:not(:disabled) { background: var(--pressed); }
 .au-room-members { max-height: 280px; overflow-y: auto; overflow-x: hidden; }
 .au-group-dialog .mb-dlg-body { display: flex; flex-direction: column; gap: var(--sp-4); }
 .au-room-pane.mb-chat { grid-template-rows: auto auto minmax(0, 1fr); }

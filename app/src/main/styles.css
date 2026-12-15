@@ -16,7 +16,6 @@
   --layout-thread-max: calc(24 * var(--sp-6));
   --pgv-pill-h: 52px; --pgv-pill-max: 660px; --pgv-pill-gap: 14px;
   --layout-page-max: calc(3 * var(--layout-card-max) + 2 * var(--sp-5) + 2 * var(--sp-6));
-  --layout-workspace-max: calc(55 * var(--sp-6));
   --fs-2xs: 12px; --fs-xs: 13px; --fs-sm: 14px; --fs-md: 15px; --fs-lg: 18px; --fs-h1: 22px;
   --weight-regular: 400; --weight-medium: 500; --weight-semibold: 500;
   --r-sm: 8px; --r-md: 12px; --r-lg: 12px; --r-pill: 999px;

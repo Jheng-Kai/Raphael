@@ -5,7 +5,7 @@ import { catalogs, t } from "./i18n";
 import { esc, ico } from "./ui";
 import { formatClock, formatDate } from "./format";
 import type { MessageKey } from "./i18n/zh-TW";
-import type { Member, MemberGroup, MemberSource, MembersList, Routine, RoutineSchedule } from "./types";
+import type { Member, MemberGroup, MemberSource, MembersList, Routine } from "./types";
 import { findsName } from "./find-match";
 import { BLOCK_HTML } from "./markdown-text";
 
@@ -189,11 +189,6 @@ export function routineSentence(routine: RoutineTrigger, showWindow = true): { i
 export function routineSentenceHTML(routine: RoutineTrigger): string {
   const sentence = routineSentence(routine);
   return `<span class="routine-sentence">${ico(sentence.icon)}<strong>${esc(sentence.verb)}</strong> <span class="routine-object">${esc(sentence.object)}</span></span>`;
-}
-
-export function scheduleText(schedule: RoutineSchedule | null, showWindow = true): string {
-  const sentence = routineSentence({schedule}, showWindow);
-  return `${sentence.verb} ${sentence.object}`.trim();
 }
 
 export function routineText(routine: RoutineTrigger): string {

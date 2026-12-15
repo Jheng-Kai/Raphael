@@ -7,8 +7,8 @@ const main = import.meta.dirname;
 
 const failureKeys = [
   "agent.attachTooBig", "agent.attachTooMany", "agent.attachTotal", "agent.attachUnreadable",
-  "agent.fileUnavailable", "agent.pathUnavailable", "agent.tooLong", "backend.avatarKind", "bgq.gone", "cal.needsEnd",
-  "cal.needsTitle", "card.busy", "cards.failed", "cards.templateLinkFailed",
+  "agent.fileUnavailable", "agent.pathUnavailable", "agent.tooLong", "backend.avatarKind", "bgq.gone",
+  "card.busy", "cards.failed", "cards.templateLinkFailed",
   "cards.templateUnshareFailed", "chat.microphoneDenied", "chat.reattach", "chat.voiceEmpty",
   "chat.voiceFailed", "dictionary.020", "dictionary.021", "dictionary.024", "dictionary.029",
   "dictionary.030", "dictionary.031", "dictionary.032", "dictionary.033", "languages.002",

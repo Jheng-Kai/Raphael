@@ -68,7 +68,7 @@ function harness(patch: Partial<DeviceSettings> = {}) {
   const setDevice = vi.fn(async (change: Partial<DeviceSettings>) => Object.assign(device, change));
   const closeSettings = vi.fn(() => find(".modal-scrim")?.remove());
   let conversation = true;
-  const go = vi.fn(() => { find("#main").querySelectorAll(".page-dictation, .au-page, .ms-pane").forEach(page => page.remove()); conversation = true; });
+  const go = vi.fn(() => { find("#main").querySelectorAll(".page-dictation, .ms-pane").forEach(page => page.remove()); conversation = true; });
   const listeners = new Set<(event: MainEvent) => void>();
   const emit = (event: MainEvent) => listeners.forEach(listener => listener(event));
   const practiseKeys = vi.fn(), rehearse = vi.fn();

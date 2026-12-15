@@ -1028,7 +1028,7 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
   if (name === "computer-speed") { result.paid_requests = 0; return; }
   if (name === "member-computer") {
     const ownerZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-    await context.rpc("members.viewing", { id: null, tz: ownerZone });
+    await context.rpc("members.viewing", { activity_only: true, tz: ownerZone });
     const minutes = -new Date().getTimezoneOffset();
     const expected = `${minutes < 0 ? "-" : "+"}${String(Math.floor(Math.abs(minutes) / 60)).padStart(2, "0")}${String(Math.abs(minutes) % 60).padStart(2, "0")}`;
     const timezoneChecks = [], timezoneDeadline = Date.now() + 120000;

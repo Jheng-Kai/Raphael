@@ -12018,13 +12018,6 @@ export function checkRendered(name, context = {}) {
     require(!window.__look.calls.some(call => /^(integrations\.(add|connect)|connectors\.connect)$/.test(call.method)), "nothing was connected before Raphael is asked");
     return { check: name };
   }
-  if (name === "routine-asked") {
-    const box = document.querySelector(".page-agent:not([hidden]) .composer .cmp-input");
-    require(visible(box) && /09:00/.test(box.value) && box.value.length > 6, `the member's composer holds the words for a routine at that time (${box?.value})`);
-    require(!document.querySelector(".mb-dialog"), "no editor opened");
-    require(!window.__look.calls.some(call => call.method === "routines.create"), "nothing was created before the member is asked");
-    return { check: name };
-  }
   if (name === "routine-row-hover") {
     const row = document.querySelector(".mb-det .mb-routine-row"), toggle = row.querySelector('[role="switch"]');
     const lit = getComputedStyle(row).backgroundColor;

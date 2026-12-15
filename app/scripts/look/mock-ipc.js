@@ -1099,7 +1099,7 @@ export function installMock(fixture, config = {}, target = window) {
         task: { id: 9900 + greeting.id, state: "waiting", waiting_owner: 1, started_at_ms: data.now, created_at_ms: data.now + 1, finished_at_ms: null },
         owner_questions: [{ id: `greeting-card-${greeting.id}`, task_id: 9900 + greeting.id, turn_id: greeting.id, member_id: member.id, kind: "ask_owner", card_id: "",
           question: tour ? "你想先做什麼？" : "你想先讓我接手哪一件事？",
-          options: tour ? ["建立第一隻史萊姆", "連結應用程式", "認識聽寫、行事曆和用量", "看看設定"] : ["整理 Gmail 信件", "安排行程與提醒", "查資料、做研究", "寫文件與報告"],
+          options: tour ? ["建立第一隻史萊姆", "連結應用程式", "認識聽寫和用量", "看看設定"] : ["整理 Gmail 信件", "安排行程與提醒", "查資料、做研究", "寫文件與報告"],
           free_text: true, state: "asked", result: null, created_at_ms: data.now + 1 }] });
       notify("AgentTurn", { turn_id: greeting.id, member_id: member.id });
     }, 600);

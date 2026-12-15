@@ -11,7 +11,6 @@ const api = vi.hoisted(() => ({
   workerRerun: vi.fn().mockResolvedValue({}),
   openTeamFile: vi.fn().mockResolvedValue(undefined),
   routinesList: vi.fn(),
-  routineRuns: vi.fn(),
   routinesCreate: vi.fn(),
   routinesUpdate: vi.fn(),
   routinesDelete: vi.fn(),
@@ -72,7 +71,6 @@ beforeEach(() => {
   device = {};
   for (const fn of Object.values(api)) fn.mockReset();
   api.routinesList.mockResolvedValue({ routines: [ROUTINE] });
-  api.routineRuns.mockResolvedValue({ runs: [] });
   api.routinesCreate.mockResolvedValue({});
   api.routinesUpdate.mockResolvedValue({});
   api.core.mockImplementation(async () => ({}));

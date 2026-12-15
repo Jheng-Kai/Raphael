@@ -980,12 +980,6 @@ describe("rendered look checks", () => {
     window.document.querySelector('button').style.backgroundColor = 'rgb(23,23,23)';
     expect(audit().productRules.some(rule => rule.rule === 'R-UI-22')).toBe(false);
   });
-  it("rejects low-contrast selected dates, including hover overrides (R-UI-22)", () => {
-    const { window, audit } = productAudit('<div class="au-month-grid"><button class="btn" aria-pressed="true" style="border:0;color:rgb(30,30,30);background:rgb(40,40,40)">28</button></div>');
-    expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-22']);
-    window.document.querySelector('button').style.color = 'white';
-    expect(audit().productRules).toEqual([]);
-  });
   it("rejects repeated settings subtitles and wrapped shortcut rows (R-UI-02/17)", () => {
     const { window, audit } = productAudit('<div class="modal-body"><p class="purpose">Settings description</p></div><div class="page-overview"><div class="kc-row"><span class="kc-name">Ask</span><span class="kc-keys">Right Alt + Space</span></div></div>');
     window.document.querySelector('.kc-keys').getBoundingClientRect = () => ({ left: 10, top: 45, right: 110, bottom: 75, width: 100, height: 30 });
@@ -1153,8 +1147,8 @@ describe("rendered look checks", () => {
     primary.getBoundingClientRect = () => ({ left: 0, top: 0, right: 300, bottom: 40, width: 300, height: 40 });
     expect(audit().productRules.map(item => item.rule)).toContain('R-UI-27');
   });
-  it("distinguishes date choices and navigation from ordinary text actions", () => {
-    const { audit } = productAudit('<div class="au-month-grid"><button class="btn" style="border:0">25</button></div><button class="btn mb-panel-back" style="border:0">Members</button><button class="btn mc-source" style="border:0">Provider</button><button class="btn cs-main" style="border:0">Notion service details</button><button class="btn ho-row" style="border:0">Dentist</button><button class="btn conversation-new" style="border:0">New conversation</button>');
+  it("distinguishes navigation from ordinary text actions", () => {
+    const { audit } = productAudit('<button class="btn mb-panel-back" style="border:0">Members</button><button class="btn mc-source" style="border:0">Provider</button><button class="btn cs-main" style="border:0">Notion service details</button><button class="btn ho-row" style="border:0">Dentist</button><button class="btn conversation-new" style="border:0">New conversation</button>');
     expect(audit().productRules.map(item => item.text)).toEqual(['New conversation']);
   });
   it.each(scenes.filter(scene => scene.name.endsWith("composer-learn")))("keeps $name correction data distinct from untranslated UI", scene => {
