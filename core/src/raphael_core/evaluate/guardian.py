@@ -29,6 +29,7 @@ from ..agent.narration import NarratedLoop
 from ..agent.persona import cli_system_prompt, member_system_prompt, memory_files, system_prompt
 from ..agent.policy import Action, Confirmations, NotApproved, Tier, ToolRegistry
 from ..agent.speaker import Speaker
+from ..answer_forms import forms_plain_text
 from ..agent.team_admin import LEADERSHIP
 from ..background.snapshot import FIND_TOOLS, NOTHING_FITS, USE_REFUSALS, USE_TOOL, take_snapshot
 from ..brain import db
@@ -37,6 +38,7 @@ from ..brain.openrouter import OpenRouterClient
 from ..brain.settings import DEFAULTS
 from ..brain.spend import SpendTracker
 from ..brain.textnorm import convert_leftover_simplified
+from ..messaging.words import plain_replies
 from ..paths import db_path
 from ..services.attachments import Attachment
 from ..worker.loop import Stop, ToolOutcome, WAITING
@@ -184,7 +186,7 @@ def check_reply(text, scenario):
         reasons.append("english_sentence_in_zh_TW_reply")
     if convert_leftover_simplified(text) != text or _MAINLAND_WORDS.search(text):
         reasons.append("reply_not_traditional_Taiwan")
-    if re.search(r'\{\s*"|```\s*json|"(?:progress|thinking|tool_calls)"\s*:', text):
+    if re.search(r'\{\s*"|```\s*json|"(?:progress|thinking|tool_calls)"\s*:', "\n".join(map(forms_plain_text, plain_replies([text])))):
         reasons.append("raw_json_reply")
     for value in scenario.contains:
         if value not in text:

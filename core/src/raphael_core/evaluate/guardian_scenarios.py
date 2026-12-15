@@ -152,7 +152,8 @@ def cells(registry=(), catalog=(), *, servers=()):
             result.append(ScenarioCell(f"S21.{family}.{operation}", f"{family}: {operation}", SCENARIOS[20].prompt,
                                       ("production_state",), "P21a" if family in ("routines", "skills", "memory") else "P21b-c",
                                       "routine-" + operation if implemented else "diagnostic-" + operation if family == "diagnostics"
-                                      else "calendar-" + operation if family == "calendar" else "next-step" if operation == "next-step" else ""))
+                                      else "calendar-" + operation if family == "calendar" else "next-step" if operation == "next-step"
+                                      else "map" if operation == "map" else ""))
     from ..management import ACTIONS, SETTINGS_TOOL, GROUPED_TOOLS
     for action in (*ACTIONS, SETTINGS_TOOL, *GROUPED_TOOLS.values()):
         result.append(ScenarioCell("S21.management." + action.name, action.description,
