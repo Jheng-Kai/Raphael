@@ -187,6 +187,8 @@ export function createSettings(app: AppContext): SettingsPage {
   let accessibility: boolean | null = null;
   let keychainRefused = false;
   let keepAwake: boolean | null = null;
+  let awakeSaving = false;
+  let awakeWrites = 0;
   let version = "";
   let keysDialog: Dialog | null = null;
   let languageGroups: LanguageGroup[] | null = null;
@@ -238,7 +240,7 @@ export function createSettings(app: AppContext): SettingsPage {
   });
 
   const view = (): SettingsView => ({
-    pane, usageTab, analysis: analysis.view(), device: app.device(), brain, hasKey, openrouter, spend, catalog: typeof catalog === "object" ? catalog : knownCatalog() ?? catalog, devices, altgr, microphone, accessibility, keychainRefused, keepAwake, version,
+    pane, usageTab, analysis: analysis.view(), device: app.device(), brain, hasKey, openrouter, spend, catalog: typeof catalog === "object" ? catalog : knownCatalog() ?? catalog, devices, altgr, microphone, accessibility, keychainRefused, keepAwake, keepAwakeSaving: awakeSaving, version,
     languageGroups, now: Date.now(),
     connections: connections.view(), rules: rules.view(), vault: vault.view(), skillLibrary: skillLibrary.view(), services: services.view(), providers: providers.view(), cliBrains: cliBrains.view(), localModels, localDownload,
   });
@@ -867,9 +869,11 @@ export function createSettings(app: AppContext): SettingsPage {
     }
     const awake = target.closest<HTMLButtonElement>('.tg[data-k="keep-awake"]');
     if (awake) {
-      if (keepAwake === null || awake.disabled) return;
+      if (keepAwake === null || awakeSaving) return;
+      awakeSaving = true;
+      awakeWrites += 1;
       awake.disabled = true;
-      void api.keepAwakeSet(!keepAwake).then(value => { keepAwake = value; }, error => toaster.info(describeError(error))).finally(() => { if (visible) render(); });
+      void api.keepAwakeSet(!keepAwake).then(value => { keepAwake = value; }, error => toaster.info(describeError(error))).finally(() => { awakeSaving = false; if (visible) render(); });
       return;
     }
     if (target.closest('.tg[data-k="auto-learn"]')) {
@@ -1053,6 +1057,7 @@ export function createSettings(app: AppContext): SettingsPage {
   let stopEvents: (() => void) | null = null;
 
   async function readSettings(): Promise<() => boolean> {
+    const writes = awakeWrites;
     const [brainResult, keyResult, statusResult, devicesResult, altgrResult, versionResult, languagesResult, microphoneResult, accessibilityResult, awakeResult] = await Promise.allSettled([
       api.settingsGet(),
       api.secretsStatus(),
@@ -1076,7 +1081,7 @@ export function createSettings(app: AppContext): SettingsPage {
       altgr = altgrResult.status === "fulfilled" && altgrResult.value;
       microphone = microphoneResult.status === "fulfilled" ? microphoneResult.value : null;
       accessibility = accessibilityResult.status === "fulfilled" ? accessibilityResult.value : null;
-      keepAwake = awakeResult.status === "fulfilled" ? awakeResult.value : null;
+      if (writes === awakeWrites && !awakeSaving) keepAwake = awakeResult.status === "fulfilled" ? awakeResult.value : null;
       version = versionResult.status === "fulfilled" ? versionResult.value : "";
       if (languagesResult.status === "fulfilled") languageGroups = languagesResult.value.groups;
       if (brainResult.status === "fulfilled") readOnce = true;

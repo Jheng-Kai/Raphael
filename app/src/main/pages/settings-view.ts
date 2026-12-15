@@ -96,6 +96,7 @@ export interface SettingsView {
   accessibility?: boolean | null;
   keychainRefused?: boolean;
   keepAwake?: boolean | null;
+  keepAwakeSaving?: boolean;
   version: string;
   rules?: RulesView;
   vault?: VaultView;
@@ -308,7 +309,7 @@ function generalHTML(v: SettingsView): string {
         ' data-k="next-message-prediction"' + (v.brain === null ? " disabled" : ""))),
       row(t("settings.memoryBackground"), t("settings.memoryBackgroundHelp"), tg(v.brain?.memory_background !== false, t("settings.memoryBackground"),
         ' data-k="memory-background"' + (v.brain === null ? " disabled" : ""))),
-      row(t("auto.awake"), t("auto.keepAwake"), tg(v.keepAwake === true, t("auto.awake"), ' data-k="keep-awake"' + (v.keepAwake == null ? " disabled" : ""))),
+      row(t("auto.awake"), t("auto.keepAwake"), tg(v.keepAwake === true, t("auto.awake"), ' data-k="keep-awake"' + (v.keepAwake == null || v.keepAwakeSaving ? " disabled" : ""))),
     ])
   );
 }

@@ -1133,3 +1133,21 @@ test("a Mac's microphone is not opened by the meter until macOS allows it: æ¸¬è©
   expect(opened()).toBe(0);
   expect(api.microphoneAsk).not.toHaveBeenCalled();
 });
+
+test("the keep-awake switch keeps the shell's answer when a read sent before the press comes back after it", async () => {
+  await mount("general");
+  let release = (): void => {};
+  api.audioDevices.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve({ devices: [], default_id: null }); }));
+  const showing = page.show("general"); await flush();
+  let answer = (_value: boolean): void => {};
+  api.keepAwakeSet.mockImplementationOnce(() => new Promise<boolean>(resolve => { answer = resolve; }));
+  click('.tg[data-k="keep-awake"]'); await flush();
+  click('.tg[data-k="keep-awake"]'); await flush();
+  expect(api.keepAwakeSet).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('.tg[data-k="keep-awake"]')!.hasAttribute("disabled")).toBe(true);
+  answer(true); await flush();
+  release(); await showing; await flush();
+  const toggle = document.querySelector('.tg[data-k="keep-awake"]')!;
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  expect(toggle.hasAttribute("disabled")).toBe(false);
+});

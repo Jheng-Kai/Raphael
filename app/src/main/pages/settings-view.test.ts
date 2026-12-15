@@ -412,6 +412,7 @@ describe("一般", () => {
     expect(tab("general", { keepAwake: false })).toMatch(switchPattern(false));
     expect(tab("general", { keepAwake: true })).toContain(t("auto.keepAwake"));
     expect(tab("general", { keepAwake: null })).toMatch(switchPattern(false, true));
+    expect(tab("general", { keepAwake: true, keepAwakeSaving: true })).toMatch(switchPattern(true, true));
   });
   test("General groups its sections: you, appearance and Raphael, the bots live elsewhere, and no way back into the guide", () => {
     const html = tab("general");
