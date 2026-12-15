@@ -1085,7 +1085,7 @@ class MembersService:
     async def _packages_update(self, params):
         self._package_fields(params, ("key", "enabled", "access", "skill", "refresh", "rename"))
         key = params.get("key")
-        revision = self.capabilities.skill_revision()
+        state = self.packages.state(key)
         try:
             package = await self.packages.view_async(key)
         except MemberError as error:
@@ -1108,22 +1108,22 @@ class MembersService:
                     or type(skill["enabled"]) is not bool or skill["id"] not in {s["id"] for s in package["skills"]}):
                 raise invalid_params("give a skill in this package and its switch")
         try:
-            if revision != self.capabilities.skill_revision():
+            if state != self.packages.state(key):
                 raise MemberError("not_found", "the skill library changed during update")
             changes = {"access": params.get("access"), "enabled": params.get("enabled"), "skill": skill}
             if rename:
-                self.packages.rename_skill(key, rename["id"], rename["name"])
+                async with self.capabilities.writes:
+                    self.packages.rename_skill(key, rename["id"], rename["name"])
+                state = self.packages.state(key)
             if params.get("refresh"):
                 if not package["updatable"]:
                     raise MemberError("source", "this package has no available update source")
                 required = skill["id"] if skill else None
                 if key.startswith("set:"):
-                    await self.capabilities.import_plugin(set_id=int(key[4:]), required_skill=required, **changes)
+                    await self.capabilities.import_plugin(set_id=int(key[4:]), required_skill=required, expected=state, **changes)
                 else:
                     data = await self._refresh_documents(key, package)
-                    if revision != self.capabilities.skill_revision():
-                        raise MemberError("not_found", "the skill library changed during refresh")
-                    await self.packages.install(-1, *data, key=key, required_skill=required, **changes)
+                    await self.packages.install(-1, *data, key=key, required_skill=required, expected=state, **changes)
             else:
                 with self._conn:
                     self.packages.apply_changes(key, **changes)

@@ -174,8 +174,24 @@ class SkillPackages:
             self.conn.execute("UPDATE member_skills SET enabled=? WHERE id=? AND package_key=?",
                               (skill["enabled"], skill["id"], key))
 
-    async def install(self, member, documents, source, origin, label, *, access=None, name=None, key=None,
-                      required_skill=None, local=None, enabled=None, skill=None, skill_switches=None, skipped=None):
+    def state(self, key):
+        if not isinstance(key, str):
+            return None
+        plugin = key[4:] if key.startswith("set:") else None
+        return [tuple(row) for query, value in (("SELECT * FROM skill_packages WHERE key=?", key),
+                                                ("SELECT * FROM member_skills WHERE package_key=? ORDER BY id", key),
+                                                ("SELECT * FROM member_skills WHERE set_id=? ORDER BY id", plugin),
+                                                ("SELECT * FROM skill_sets WHERE id=?", plugin))
+                for row in self.conn.execute(query, (value,))]
+
+    async def install(self, member, documents, source, origin, label, *, expected=None, **options):
+        async with self.cap.writes:
+            if expected is not None and self.state(options.get("key")) != expected:
+                raise MemberError("not_found", "the skill library changed during refresh")
+            return await self._install(member, documents, source, origin, label, **options)
+
+    async def _install(self, member, documents, source, origin, label, *, access=None, name=None, key=None,
+                       required_skill=None, local=None, enabled=None, skill=None, skill_switches=None, skipped=None):
         self.cap.check(member)
         if access is not None:
             self.validate_access(access)
@@ -270,12 +286,14 @@ class SkillPackages:
         if not prepared:
             raise MemberError("not_found", "no SKILL.md found")
         join = self._group_for(member, key, local, documents, origin, prepared)
-        revision = self.cap.skill_revision()
+        watched = join[0] if join else key
+        guard = (lambda: self.state(watched)) if member == SHARED else self.cap.skill_revision
+        before = guard()
         root = self.cap.homes.home(member) / "skills"
         temp = await stage_files(self._write, root, prepared, local, discard=shutil.rmtree)
         try:
             self.cap.check(member)
-            if self.cap.skill_revision() != revision:
+            if guard() != before:
                 raise MemberError("not_found", "the skill library changed during import")
             if access is not None:
                 self.validate_access(access)
@@ -389,10 +407,10 @@ class SkillPackages:
 
     async def delete_async(self, key):
         root, folders, identifier = self._delete_inputs(key)
-        revision = self.cap.skill_revision()
+        before = self.state(key)
         temp = await stage_files(self._make_staging, root, discard=shutil.rmtree)
         try:
-            if self.cap.skill_revision() != revision:
+            if self.state(key) != before:
                 raise MemberError("not_found", "the skill library changed during removal")
             with ExitStack() as rollback:
                 with self.conn:
@@ -486,10 +504,10 @@ class SkillPackages:
         if count == 1:
             await self.delete_async(key)
             return None
-        revision = self.cap.skill_revision()
+        before = self.state(key)
         temp = await stage_files(self._make_staging, root, discard=shutil.rmtree)
         try:
-            if self.cap.skill_revision() != revision:
+            if self.state(key) != before:
                 raise MemberError("not_found", "the skill library changed during removal")
             with ExitStack() as rollback:
                 with self.conn:

@@ -371,7 +371,7 @@ class PluginInstall:
     target: dict | None
     access: str | list | None
     servers: list
-    revision: tuple
+    revision: object
     skipped: list = field(default_factory=list)
     links: list = field(default_factory=list)
 
@@ -505,7 +505,15 @@ class PluginSets:
         self._mirror(SHARED)
         return {**self.plugin_sets(identifier)[0], **({"skipped": plan.skipped} if plan.skipped else {})}
 
-    async def _install_set_async(self, source, files, *, enabled=None, skill=None, **options):
+    async def _install_set_async(self, source, files, *, expected=None, **options):
+        from .skill_packages import SkillPackages
+
+        async with self.writes:
+            if expected is not None and SkillPackages(self).state(f"set:{options['expected_id']}") != expected:
+                raise MemberError("not_found", "the plugin set changed during refresh")
+            return await self._install_set(source, files, **options)
+
+    async def _install_set(self, source, files, *, enabled=None, skill=None, **options):
         plan = self._plan_set(source, files, **options)
         folder, info = await stage_files(self._write_set, plan, discard=lambda staged: self._discard_set(staged[0]))
         try:
@@ -583,7 +591,7 @@ class PluginSets:
                 raise MemberError("source", "reserved plugin metadata path")
             checked[path] = data
         return PluginInstall(identity, manifest, previous, old, retained, components, checked,
-                             source, marketplace, target, access, mcp_servers(files, manifest), self.skill_revision(), skipped, links)
+                             source, marketplace, target, access, mcp_servers(files, manifest), self._set_state(previous), skipped, links)
 
     def _write_set(self, plan):
         root = self.homes.safe(self.homes.home(SHARED) / "skills")
@@ -605,11 +613,16 @@ class PluginSets:
             self._discard_set(folder)
             raise
 
+    def _set_state(self, row):
+        from .skill_packages import SkillPackages
+
+        return SkillPackages(self).state(f"set:{row['id']}") if row else None
+
     def _commit_set(self, plan, folder, info, *, enabled=None, skill=None):
         from .skill_packages import SkillPackages
 
         previous = self.conn.execute("SELECT * FROM skill_sets WHERE identity=?", (plan.identity,)).fetchone()
-        if previous != plan.previous or self.skill_revision() != plan.revision:
+        if previous != plan.previous or self._set_state(previous) != plan.revision:
             raise MemberError("not_found", "the plugin set changed during refresh")
         access = plan.access
         if access is not None:
@@ -650,8 +663,11 @@ class PluginSets:
             self._discard_set(self.homes.home(SHARED) / plan.previous["folder"])
 
     async def import_plugin(self, source=None, *, set_id=None, marketplace=None, name=None, access=None, require_new=False,
-                            required_skill=None, enabled=None, skill=None):
-        revision = self.skill_revision()
+                            required_skill=None, enabled=None, skill=None, expected=None):
+        from .skill_packages import SkillPackages
+
+        if set_id is not None and expected is None:
+            expected = SkillPackages(self).state(f"set:{set_id}")
         target = identity = None
         if set_id is not None:
             previous = self.conn.execute("SELECT * FROM skill_sets WHERE id=?", (set_id,)).fetchone()
@@ -686,11 +702,9 @@ class PluginSets:
 
             files, identity = await fetch_plugin(source)
             source = source.strip()
-        if set_id is not None and revision != self.skill_revision():
-            raise MemberError("not_found", "the plugin set changed during refresh")
         return await self._install_set_async(source, files, marketplace=marketplace or "", target=target, access=access,
                                              expected_id=set_id, require_new=require_new, required_skill=required_skill,
-                                             enabled=enabled, skill=skill, identity=identity)
+                                             enabled=enabled, skill=skill, identity=identity, expected=expected)
 
     def _newest_version(self, source, *, update=True):
         from .skill_sources import local_path
