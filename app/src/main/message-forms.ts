@@ -167,7 +167,7 @@ function mapHTML(form: MapForm): string {
     const [x, y] = mapSpot(point, zoom), cx = (x - left).toFixed(1), cy = (y - top).toFixed(1);
     const inside = point.kind === "pin" ? `<text x="${cx}" y="${cy}" dy=".35em" text-anchor="middle">${numbers.get(point)}</text>`
       : `<g transform="translate(${(x - left - 8).toFixed(1)} ${(y - top - 8).toFixed(1)}) scale(.6667)">${ICON[point.kind]}</g>`;
-    return `<g class="map-mark" data-kind="${point.kind}"${about(point)}><circle cx="${cx}" cy="${cy}" r="13"/>${inside}</g>`;
+    return `<g class="map-mark" data-kind="${point.kind}" tabindex="0"${about(point)}><circle cx="${cx}" cy="${cy}" r="13"/>${inside}</g>`;
   };
   const fromOf = (point: MapPoint): string => (point.from ?? []).map(away => `${away.label} ${away.km} km`).join(" · ");
   const about = (point: MapPoint): string => pointAttrs(point.label, [point.label, point.line, fromOf(point)].filter(Boolean).join(" · "));

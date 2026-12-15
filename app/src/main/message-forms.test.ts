@@ -326,6 +326,10 @@ test("pointing at a map row or mark hands its place and the row's words to whoev
   rows[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   expect(seen[seen.length - 1]).toEqual({ label: "Home", text: "Home" });
   expect(rows.every(row => row.tabIndex === 0)).toBe(true);
+  const marks = [...root.querySelectorAll<SVGGElement>(".map-mark")];
+  expect(marks.every(mark => mark.getAttribute("tabindex") === "0")).toBe(true);
+  marks.find(mark => mark.dataset.point === "Office")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(seen[seen.length - 1]).toEqual({ label: "Office", text: "Office" });
 });
 
 test("pointing at a chart's bar or point and at a board card names the label, the series when there are two, and the card's column", () => {
