@@ -677,22 +677,37 @@ function plainTextBlock(block: MessageBlock, spoken: boolean): string {
 const CLIPBOARD_ATTRIBUTES = new Set(["href", "colspan", "rowspan", "start"]);
 
 export function messageClipboardHTML(text: string): string {
-  const el = document.createElement("div");
-  el.innerHTML = parseMessageBlocks(composioText(publicEventText(text))).map(block => {
+  return clipboardHTML(parseMessageBlocks(composioText(publicEventText(text))).map(block => {
     if (block.type === "image") return `<p><a href="${esc(block.url)}">${esc(block.alt || block.url)}</a></p>`;
     const form = block.type === "code" && block.complete ? parseAnswerForm(block.info, block.source) : null;
     if (form) return `<p>${esc(answerFormText(form)).replace(/\n/g, "<br>")}</p>`;
     return blockHTML(block, "", new Set());
-  }).join("");
-  el.querySelectorAll(".rich-head, .diagram-view, .rich-note, button").forEach(node => node.remove());
+  }).join(""));
+}
+
+function clipboardHTML(html: string): string {
+  const el = document.createElement("div");
+  el.innerHTML = html;
+  el.querySelectorAll(".rich-head, .diagram-view, .rich-note, .table-chart, button").forEach(node => node.remove());
   el.querySelectorAll("section, div").forEach(box => box.replaceWith(...box.childNodes));
   for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(math.classList.contains("math-display") ? `$$${math.dataset.math}$$` : `$${math.dataset.math}$`);
   for (const node of el.querySelectorAll("*")) for (const name of node.getAttributeNames()) if (!CLIPBOARD_ATTRIBUTES.has(name)) node.removeAttribute(name);
   return el.innerHTML;
 }
 
-export function tablePlainText(source: string): string {
+function shownTable(source: string, order?: readonly number[]): Extract<MessageBlock, { type: "table" }> | undefined {
   const block = parseMessageBlocks(source).find(block => block.type === "table");
-  if (!block || block.type !== "table") return source;
+  if (!block || block.type !== "table") return undefined;
+  return !block.htmlRows && order?.length === block.rows.length && order.every(i => block.rows[i]) ? { ...block, rows: order.map(i => block.rows[i]!) } : block;
+}
+
+export function tableClipboardHTML(source: string, order?: readonly number[]): string {
+  const block = shownTable(source, order);
+  return block ? clipboardHTML(blockHTML(block, "", new Set())) : messageClipboardHTML(source);
+}
+
+export function tablePlainText(source: string, order?: readonly number[]): string {
+  const block = shownTable(source, order);
+  if (!block) return source;
   return [block.headers, ...block.rows].map(row => row.map(cell => messagePlainText(cell, true).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
 }

@@ -1,7 +1,7 @@
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
-import { messageClipboardHTML, messageUrl, tablePlainText, toggleStates } from "./message-content";
+import { messageUrl, tableClipboardHTML, tablePlainText, toggleStates } from "./message-content";
 import { mapTiles } from "./message-forms";
 import { mountMessagePaths } from "./message-paths";
 import { nextSort, rememberChart, rememberSort, sortedOrder, tableChart, tableChartHTML, tableCharts, tableSorts, type TableSort } from "./message-table";
@@ -478,7 +478,10 @@ export function mountRichContent(root: HTMLElement): void {
         break;
       }
       case "copy-source": void copyButton(target, source).catch(error => toaster.info(describeError(error))); break;
-      case "copy-table": void copyButton(target, () => copyRich(tablePlainText(source), messageClipboardHTML(source))).catch(error => toaster.info(describeError(error))); break;
+      case "copy-table": {
+        const order = [...block.querySelectorAll<HTMLElement>("tbody > tr")].map(row => Number(row.dataset.row));
+        void copyButton(target, () => copyRich(tablePlainText(source, order), tableClipboardHTML(source, order))).catch(error => toaster.info(describeError(error))); break;
+      }
       case "view-source": {
         const show = target.getAttribute("aria-expanded") !== "true";
         if (sourceViews.size >= 64) sourceViews.delete(sourceViews.keys().next().value!);
