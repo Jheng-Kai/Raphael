@@ -1054,7 +1054,8 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const takesBack = cancellable && !answeredTurn(turn);
   const secretCancel = asked && !queued && !earlierVersion(turn) && !!turn.session_id &&
     !!turn.secrets?.some(card => secretNeedsInput(card) && (card.key || cancellable));
-  const line = (classes: string, body: string): string => `<li class="tn${classes}" data-id="${id}" data-status="${esc(turn.status)}"${live && part?.owner !== "question" ? ' data-live="true"' : ""}` +
+  const versioned = (turn.versions ?? 1) > 1 ? ` data-version="${turn.version ?? turn.versions}"${earlierVersion(turn) ? " data-earlier" : ""}` : "";
+  const line = (classes: string, body: string): string => `<li class="tn${classes}" data-id="${id}" data-status="${esc(turn.status)}"${versioned}${live && part?.owner !== "question" ? ' data-live="true"' : ""}` +
     `${part?.after !== undefined ? ` data-after="${esc(part.after)}"` : ""}>${body}</li>`;
   const head = !first ? "" :
     (resumed ? resumedLineHTML(turn) + secretResumedLineHTML(turn) : "") +

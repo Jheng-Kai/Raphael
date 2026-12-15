@@ -276,15 +276,17 @@ export function mountRichContent(root: HTMLElement): void {
     root.dispatchEvent(new CustomEvent("conversation-measure", { bubbles: true }));
   };
   const taskKey = (input: HTMLInputElement): string | undefined => {
-    const reply = input.closest<HTMLElement>(REPLY), key = reply && replyKey(reply);
-    return key ? `${key}:${[...reply.querySelectorAll(".message-task > input")].indexOf(input)}` : undefined;
+    const reply = input.closest<HTMLElement>(`${REPLY}, [data-side-message] > .ra`), turn = reply?.closest<HTMLElement>(".tn");
+    const side = turn?.dataset.sideMessage, version = Number(turn?.dataset.version ?? 1);
+    const key = side ? `room:${side}:` : reply && replyKey(reply);
+    return key && reply ? `${key}${version > 1 ? `@${version}` : ""}:${[...reply.querySelectorAll(".message-task > input")].indexOf(input)}` : undefined;
   };
   const applyTasks = (scope: ParentNode): void => {
     const tasks = readTasks();
     for (const input of scope.querySelectorAll<HTMLInputElement>(".message-task > input")) {
       const key = taskKey(input);
       if (!key) continue;
-      input.disabled = false;
+      input.disabled = !!input.closest("[data-earlier]");
       if (key in tasks) input.checked = tasks[key] === true;
     }
   };

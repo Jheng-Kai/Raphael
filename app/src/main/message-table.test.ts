@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "vitest";
-import { ownerMessageHTML, replyContentHTML } from "./message-content";
+import { messagePlainText, ownerMessageHTML, replyContentHTML } from "./message-content";
 import { mountRichContent, RICH_POINT, TASKS_KEY } from "./message-rich";
 import { cellNumber, nextSort, sortedOrder, tableChart, tableCharts, tableSorts } from "./message-table";
 
@@ -128,6 +128,37 @@ test("a checklist in a reply can be ticked and is remembered for that reply when
   owner.innerHTML = `<div class="chat-message"><div class="bubble">${ownerMessageHTML(text, "", [])}</div></div>`;
   root.append(owner); await frame();
   expect([...owner.querySelectorAll<HTMLInputElement>("input")].map(box => box.disabled)).toEqual([true, true, true]);
+});
+
+test("two or more tasks in a row are drawn as their own checklist card, while a lone task or a task inside a longer list stays in the words", () => {
+  const card = mounted("Before you go:\n- [ ] Passport\n- [x] Charger");
+  const tasks = card.querySelector<HTMLElement>(".rich-block.message-tasks")!;
+  expect([...tasks.querySelectorAll("li.message-task")].map(item => [item.textContent, item.querySelector("input")!.checked])).toEqual([["Passport", false], ["Charger", true]]);
+  expect(card.querySelector(".ans")!.textContent).toBe("Before you go:");
+  expect(mounted("- [ ] Only one").querySelector(".message-tasks")).toBeNull();
+  expect(mounted("- Milk\n- [ ] Eggs\n- [ ] Bread").querySelector(".message-tasks")).toBeNull();
+  expect(mounted("- [ ] Eggs\n- [ ] Bread\n- Milk").querySelector(".message-tasks")).toBeNull();
+  expect(messagePlainText("Before you go:\n- [ ] Passport\n- [x] Charger", true)).toBe("Before you go:\n- [ ] Passport\n- [x] Charger");
+});
+
+test("a tick belongs to the version of the reply it was made in, an earlier version shows its ticks read-only, and a side thread's checklist can be ticked", async () => {
+  const text = "- [ ] Kyoto hotel\n- [ ] Osaka hotel";
+  const root = document.createElement("div"); document.body.append(root);
+  const reply = (version: string): string => `<li class="tn" data-id="7"${version}><div class="chat-message" data-reply="true" data-seq="0">${replyContentHTML(text)}</div></li>`;
+  const boxes = (scope: HTMLElement): HTMLInputElement[] => [...scope.querySelectorAll<HTMLInputElement>(".message-task > input")];
+  root.innerHTML = reply(' data-version="2"'); mountRichContent(root);
+  boxes(root)[0]!.click();
+  expect(JSON.parse(localStorage.getItem(TASKS_KEY)!)).toEqual({ "7:0@2:0": true });
+  root.innerHTML = reply(' data-version="1" data-earlier'); await frame();
+  expect(boxes(root).map(box => [box.checked, box.disabled])).toEqual([[false, true], [false, true]]);
+  root.innerHTML = reply(' data-version="2"'); await frame();
+  expect(boxes(root).map(box => [box.checked, box.disabled])).toEqual([[true, false], [false, false]]);
+  const side = document.createElement("div"); document.body.append(side);
+  side.innerHTML = `<li class="tn" data-side-message="41"><div class="ra"><div class="ra-body"><div class="chat-message">${replyContentHTML(text)}</div></div></div></li>`;
+  mountRichContent(side);
+  expect(boxes(side).map(box => box.disabled)).toEqual([false, false]);
+  boxes(side)[1]!.click();
+  expect((JSON.parse(localStorage.getItem(TASKS_KEY)!) as Record<string, boolean>)["room:41::1"]).toBe(true);
 });
 
 test("the remembered ticks keep only the most recent five hundred", async () => {
