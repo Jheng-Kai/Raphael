@@ -965,7 +965,7 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
     if (message.kind !== "event") { groups.push({kind: "break", lines: [], names: new Map(), seq: message.seq}); continue; }
     let event: {type?: string; action?: string; id?: number; name?: string; member_id?: number; nothing?: boolean} = {};
     try { event = JSON.parse(message.text); } catch { }
-    if (event?.type === "action" || event?.type === "skill_unavailable" || event?.type === "next_step") continue;
+    if (event?.type === "action" || event?.type === "skill_unavailable" || event?.type === "next_step" || event?.type === "context_compacted" && turn.route !== "compact") continue;
     const plain = plainLine(message.text);
     if (plain && (plain === plainLine(turn.text) || turn.messages?.some(reply => reply.kind === "reply" && plainLine(reply.text) === plain))) continue;
     const known = ["routine", "calendar"].includes(event?.type ?? "") && ["created", "updated", "deleted"].includes(event?.action ?? "") && typeof event.name === "string" && Number.isSafeInteger(event.id) && event.id! > 0;

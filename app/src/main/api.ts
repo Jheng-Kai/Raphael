@@ -484,6 +484,13 @@ export async function subscribeMainEvents(handler: (event: MainEvent) => void): 
 export const openAttachment = (id: string): Promise<void> => invoke("open_attachment", { id });
 export const copyAttachment = (id: string, name?: string): Promise<void> => invoke("copy_attachment", { id, name: name ?? null });
 export const saveAttachment = (id: string, name?: string): Promise<boolean> => invoke("save_attachment", { id, name: name ?? null });
+export function savePicture(name: string, picture: Uint8Array): Promise<boolean> {
+  const label = new TextEncoder().encode(name.replace(/\0/g, ""));
+  const body = new Uint8Array(label.length + 1 + picture.length);
+  body.set(label);
+  body.set(picture, label.length + 1);
+  return invoke("save_picture", body);
+}
 export const revealAttachment = (id: string): Promise<void> => invoke("reveal_attachment", { id });
 export const attachmentSource = async (id: string): Promise<string> => convertFileSrc(await invoke<string>("attachment_source", { id }), "raphael-media");
 export const speechSay = (text: string, language: string): Promise<{ id?: string; error?: string }> =>
