@@ -201,7 +201,7 @@ test("a map card draws every point inside its view, numbers the pins and lists t
   expect(root.querySelector<HTMLElement>(".rich-block")!.dataset.source).toBe(JSON.stringify(places));
 });
 
-test("the map's load click asks the map server for the tiles of its own view only, without a referrer, and shows the credit", () => {
+test("the map's load click asks the map server for the tiles of its own view only, with the app's origin as the referrer, and shows the credit", () => {
   const root = mapCard();
   root.querySelector<HTMLButtonElement>('[data-rich-act="load-map"]')!.click();
   const tiles = [...root.querySelectorAll<HTMLImageElement>(".map-tiles > img")];
@@ -209,7 +209,7 @@ test("the map's load click asks the map server for the tiles of its own view onl
   const { zoom } = mapFrame(places.points as MapPoint[]);
   for (const tile of tiles) {
     expect(tile.src).toMatch(new RegExp(`^https://tile\\.openstreetmap\\.org/${zoom}/\\d+/\\d+\\.png$`));
-    expect(tile.referrerPolicy).toBe("no-referrer");
+    expect(tile.referrerPolicy).toBe("strict-origin-when-cross-origin");
   }
   expect(new Set(tiles.map(tile => tile.src)).size).toBe(tiles.length);
   expect(root.querySelector<HTMLElement>(".map-load")!.hidden).toBe(true);

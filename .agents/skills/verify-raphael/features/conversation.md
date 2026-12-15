@@ -2901,7 +2901,7 @@ find_tools), so the DOCTRINE and every turn's tool list stay as they were. The c
 768 by 384 view at the largest zoom (16 at most) that holds every point 56 px inside its
 edges: the marks are SVG over an empty tile layer, the rows under it name each place, and
 neither needs a network. No tile is asked for until the `forms.loadMap` button is pressed;
-then the view's own tiles (four by three at most) come without a referrer and the credit
+then the view's own tiles (four by three at most) come with only the app's origin as the referrer (the tile policy refuses a tile asked for without one) and the credit
 line appears. A tile the server refuses is dropped and not asked for again: the card is
 marked shown, so the redraw that follows a removed tile does not start the load over.
 `mapFrame` and `mapTiles` are pure and tested without a webview; `form-map` reads the marks

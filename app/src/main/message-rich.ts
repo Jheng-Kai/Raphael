@@ -410,7 +410,7 @@ export function mountRichContent(root: HTMLElement): void {
     if (form?.kind !== "map") return;
     card.dataset.mapShown = "1";
     card.querySelector<HTMLElement>(".map-tiles")!.replaceChildren(...mapTiles(form).map(tile => {
-      const image = new Image(); image.referrerPolicy = "no-referrer"; image.alt = ""; image.draggable = false;
+      const image = new Image(); image.referrerPolicy = "strict-origin-when-cross-origin"; image.alt = ""; image.draggable = false;
       image.style.left = `${tile.left}%`; image.style.top = `${tile.top}%`;
       image.onerror = () => image.remove();
       image.src = tile.src;
