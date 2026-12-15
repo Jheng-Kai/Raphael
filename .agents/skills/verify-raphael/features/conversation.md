@@ -2871,7 +2871,9 @@ Closed forecast, board and chart fences carry strict JSON. The shared rich reply
 path draws them for Raphael, members and rooms as frameless blocks that follow the words
 (R-FORM-05): no border, no panel, no title bar and no copy button; the form's own name (the
 forecast's place, a chart's or a map's title) is a quiet caption, and the message menu's
-`chat.copy` over a form copies its source. Things that wait for the owner (drafts, approval
+`chat.copy` over a form copies its source. Where a message has no menu (a room, its side
+thread), a right click over a form, or Shift+F10 on a focused part of it, opens a menu of that
+`chat.copy` alone (`mountRichContent`). Things that wait for the owner (drafts, approval
 cards) keep their panel.
 Invalid, oversized and provisional blocks retain escaped code. Schemas and readable
 conversion live in shared/answer-forms.ts; SVG/theme rendering in main/message-forms.ts.

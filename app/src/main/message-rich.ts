@@ -5,7 +5,8 @@ import { messageUrl, tableClipboardHTML, tablePlainText, toggleStates } from "./
 import { mapTiles } from "./message-forms";
 import { mountMessagePaths } from "./message-paths";
 import { nextSort, rememberChart, rememberSort, sortedOrder, tableChart, tableChartHTML, tableCharts, tableSorts, type TableSort } from "./message-table";
-import { copyButton, copyRich, esc, iconButton, toaster } from "./ui";
+import { closeMenu, copyButton, copyRich, copyText, esc, iconButton, openMenu, toaster } from "./ui";
+import { DRAG_PX, overflowAt } from "./context-menu";
 import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
 import { mountShimmers } from './shimmer';
@@ -355,6 +356,19 @@ export function mountRichContent(root: HTMLElement): void {
     if ((event.key !== "Enter" && event.key !== " ") || event.repeat || event.isComposing) return;
     if (target.matches?.(".message-table th[data-col]")) { event.preventDefault(); sortTable(target as HTMLElement); }
     else if (target.matches?.("[data-point]")) { event.preventDefault(); pointAt(target); }
+  });
+  let rightPress: { x: number; y: number } | null = null;
+  root.addEventListener("pointerdown", event => { rightPress = event.button === 2 ? { x: event.clientX, y: event.clientY } : null; }, true);
+  root.addEventListener("contextmenu", event => {
+    const form = (event.target as Element).closest?.<HTMLElement>(".rich-form"), press = rightPress;
+    rightPress = null;
+    if (!form || event.defaultPrevented || overflowAt(event.target)) return;
+    event.preventDefault();
+    if (event.button === 2 && press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > DRAG_PX) return;
+    const at = event.button === 2 ? new DOMRect(event.clientX, event.clientY, 0, 0) : undefined;
+    openMenu(form, [], "", () => {}, undefined, [{ label: t("chat.copy"), icon: "copy", run() {
+      closeMenu(); void copyText(form.dataset.source ?? "").catch(error => toaster.info(describeError(error)));
+    } }], { className: "mb-menu", ...(at ? { anchorRect: () => at } : {}) });
   });
   const states = new WeakMap<HTMLElement, string>();
   const themes = new WeakMap<HTMLElement, number>();
