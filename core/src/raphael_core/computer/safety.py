@@ -285,13 +285,13 @@ def judge(
     return None
 
 
-def step_view(where: str, step: Mapping[str, Any], submits: str = "") -> dict:
+def step_view(where: str, step: Mapping[str, Any], submits: str = "", does: str = "") -> dict:
     targeted = step.get("targeted")
     if targeted is None:
         targeted = bool(step.get("name") or step.get("role"))
     shown = {
         "where": where,
-        "does": step["action"],
+        "does": does or step["action"],
         "target": step.get("name", "") if targeted else step.get("focused_name", ""),
         "role": step.get("role", "") if targeted else step.get("focused_role", ""),
     }
@@ -309,12 +309,12 @@ async def owners(look: Look | None, shown: dict) -> bool:
 
 
 async def settle(
-    step: Mapping[str, Any], where: str, look: Look | None, submits: str = ""
+    step: Mapping[str, Any], where: str, look: Look | None, submits: str = "", does: str = ""
 ) -> tuple[str | None, bool]:
     verdict = judge(**step)
     if verdict != HANDOFF and not (submits and handoff_by_name(submits)):
         return verdict, False
     bare = judge(**step, words=False)
-    if bare == HANDOFF or await owners(look, step_view(where, step, submits)):
+    if bare == HANDOFF or await owners(look, step_view(where, step, submits, does)):
         return HANDOFF, False
     return bare, True

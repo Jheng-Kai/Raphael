@@ -409,7 +409,7 @@ impl State {
             let text_role = role == UIA_EditControlTypeId.0 || role == UIA_DocumentControlTypeId.0;
             Reach {
                 password,
-                handoff: policy::is_handoff_name(&name) && !step.clears(&name),
+                handoff: step.hands_over(&name),
                 on_target: target.is_none_or(|target| self.holds_focus(target, &focused)),
                 edits_text: edits_text(&focused),
                 sends: policy::is_confirm_name(&name),
@@ -849,10 +849,7 @@ fn edits_text(element: &IUIAutomationElement) -> bool {
 }
 
 fn handoff(element: &IUIAutomationElement, step: &Step) -> bool {
-    unsafe { element.CurrentName() }.is_ok_and(|name| {
-        let name = name.to_string();
-        policy::is_handoff_name(&name) && !step.clears(&name)
-    })
+    unsafe { element.CurrentName() }.is_ok_and(|name| step.hands_over(&name.to_string()))
 }
 
 fn key(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {

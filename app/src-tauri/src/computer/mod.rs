@@ -198,9 +198,12 @@ pub struct Step {
 }
 
 impl Step {
-    pub fn clears(&self, name: &str) -> bool {
+    pub fn hands_over(&self, name: &str) -> bool {
+        if self.cleared.is_empty() {
+            return policy::is_handoff_name(name);
+        }
         let name = policy::clean(name, tree::Caps::default().name_chars);
-        self.cleared.iter().any(|cleared| *cleared == name)
+        !self.cleared.iter().any(|cleared| *cleared == name)
     }
 }
 
@@ -905,11 +908,17 @@ mod tests {
             parse_step(&args).unwrap()
         };
         let cleared = step(json!({"cleared": ["Payment history"]}));
-        assert!(cleared.clears("Payment history") && cleared.clears("  Payment\nhistory "));
-        assert!(!cleared.clears("Payment code") && !cleared.clears("") && !cleared.confirmed);
-        assert!(!step(json!({})).clears("Payment history"));
-        assert!(!step(json!({"cleared": true})).clears("Payment history"));
-        assert!(!step(json!({"cleared": "Payment history"})).clears("Payment history"));
+        assert!(
+            !cleared.hands_over("Payment history") && !cleared.hands_over("  Payment\nhistory ")
+        );
+        assert!(
+            cleared.hands_over("Pay") && cleared.hands_over("Amount") && cleared.hands_over("")
+        );
+        assert!(!cleared.confirmed);
+        let plain = step(json!({}));
+        assert!(plain.hands_over("Payment history") && !plain.hands_over("Amount"));
+        assert!(step(json!({"cleared": true})).hands_over("Payment history"));
+        assert!(step(json!({"cleared": "Payment history"})).hands_over("Payment history"));
     }
 
     #[test]

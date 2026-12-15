@@ -531,7 +531,12 @@ async def ref_action(browser, tab, action, arguments, approver, entry):
     text = arguments.get("label", arguments.get("value", "")) if action == "select" else arguments.get("text", "")
     step = {"action": "click" if action == "select" else action, "declared_final": False,
             "name": row["name"], "role": row["role"], "text": text}
-    verdict, cleared = await safety.settle(step, page_of(tab), safety.LOOK.get())
+    page = tab.document, tab.url
+    if safety.judge(**step) == safety.HANDOFF and (reason := await on_ref(browser, tab, backend, FIELD_REASON)):
+        return {"owner_needed": reason}
+    verdict, cleared = await safety.settle(step, page_of(tab), safety.LOOK.get(), does=action)
+    if cleared and (tab.document, tab.url) != page:
+        raise BrowserError("browser_page_changed")
     if cleared and (reason := await on_ref(browser, tab, backend, FIELD_REASON)):
         return {"owner_needed": reason}
     if verdict == safety.REFUSE:
@@ -703,14 +708,14 @@ async def viewport_action(browser, tab, name, arguments, approver):
                 "name": name_at_target if action == "click" else "", "role": target.get("role", "") if action == "click" else "",
                 "focused_role": target.get("role", ""),
                 "focused_actions": ("value",) if target.get("editable") else ()}
-        document = tab.document
+        page = tab.document, tab.url
         verdict, cleared = await safety.settle(step, page_of(tab), safety.LOOK.get(), submit_name)
         if verdict == safety.HANDOFF:
             named = name_at_target if safety.handoff_by_name(name_at_target) else submit_name
             return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=named))}
         if cleared:
             again, _ = await evaluate(browser, tab, f"({INPUT_TARGET})({json.dumps(point)}, {json.dumps(check_submit)})")
-            if tab.document != document or again != target or await private_form(browser, tab):
+            if (tab.document, tab.url) != page or again != target or await private_form(browser, tab):
                 raise BrowserError("browser_page_changed")
         if verdict == safety.REFUSE or (action == "type" and not target.get("editable")):
             raise BrowserError("browser_action_refused")

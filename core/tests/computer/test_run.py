@@ -525,7 +525,8 @@ async def test_keys_or_typing_on_the_focused_sign_in_or_card_field_hand_over(mak
 @pytest.mark.parametrize("owners", [True, False])
 async def test_a_step_the_owners_only_by_its_words_is_looked_at_again_and_the_shell_is_told_when_cleared(
         make_run, shell, owners):
-    rows = [element(1, "Window", "Shop", depth=0, actions=[]), element(2, "Hyperlink", "付款方式")]
+    rows = [element(1, "Window", "Shop", depth=0, actions=[]), element(2, "Hyperlink", "付款方式"),
+            element(3, "Button", "Pay", focused=True)]
     answering(shell, always=True, look=calculator(elements=rows))
     model = FakeModel(
         reply(call("computer_apps")),
@@ -550,7 +551,8 @@ async def test_a_step_the_owners_only_by_its_words_is_looked_at_again_and_the_sh
         assert acts == [{"window": 7, "element": 2, "action": "click", "cleared": ["付款方式"]}]
 
 
-async def test_a_look_that_runs_past_the_runs_time_sends_nothing(make_run, shell):
+@pytest.mark.parametrize("looking, screening", [(61, 0), (58, 3)])
+async def test_a_look_that_runs_past_the_runs_time_sends_nothing(make_run, shell, looking, screening):
     rows = [element(1, "Window", "Shop", depth=0, actions=[]), element(2, "Hyperlink", "付款方式")]
     answering(shell, always=True, look=calculator(elements=rows))
     clock = Clock()
@@ -560,12 +562,18 @@ async def test_a_look_that_runs_past_the_runs_time_sends_nothing(make_run, shell
         reply(call("computer_act", window=7, element=2, action="click", final=False)),
     )
     run = make_run(model, clock=clock, limits=RunLimits(seconds=60))
+    screen = run._screen_step
 
     async def owner_step(shown, ledger):
-        clock.now += 61
+        clock.now += looking
         return False
 
+    async def screen_step(*args):
+        clock.now += screening
+        return await screen(*args)
+
     run._gate.owner_step = owner_step
+    run._screen_step = screen_step
     _, final = await drive(run)
     assert final.kind == "limit" and "act" not in shell.ops()
 

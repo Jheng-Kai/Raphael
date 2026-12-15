@@ -964,7 +964,7 @@ class ComputerRun:
         verdict, cleared = await safety.settle(step, window.app.name, self._owner_step)
         self._check()
         if cleared:
-            request["cleared"] = [name for name in (step["name"], step["focused_name"]) if name]
+            request["cleared"] = [safety.step_view(window.app.name, step)["target"]]
         if verdict == safety.HANDOFF:
             self._step(action, window.app, "blocked", time.perf_counter(), "handoff")
             raise self._hand_off(safety.handoff_reason(element, focused), window, name)
@@ -998,6 +998,7 @@ class ComputerRun:
                 request["confirmed"] = True
         else:
             self._pass_gate(Action(name, request))
+        self._check()
         self._say_step(action, element, chord)
         self.actions += 1
         began = time.perf_counter()

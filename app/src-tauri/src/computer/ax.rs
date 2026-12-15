@@ -405,10 +405,8 @@ impl State {
         if is_secure(&role, &element.subrole()) {
             return Err(Failure::Password);
         }
-        let name = name_of(&element);
         if matches!(step.action, Action::Click | Action::Type(_))
-            && policy::is_handoff_name(&name)
-            && !step.clears(&name)
+            && step.hands_over(&name_of(&element))
         {
             return Err(Failure::Handoff);
         }
@@ -1086,7 +1084,7 @@ fn check_focus(
     let text_role = kind == control::EDIT || kind == control::DOCUMENT;
     let reach = Reach {
         password: is_secure(&role, &subrole),
-        handoff: policy::is_handoff_name(&name) && !step.clears(&name),
+        handoff: step.hands_over(&name),
         on_target: target.is_none_or(|target| holds_focus(target, &focused)),
         edits_text: text_role && focused.is_settable("AXValue"),
         sends: policy::is_confirm_name(&name),
