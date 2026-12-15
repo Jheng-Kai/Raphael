@@ -2081,10 +2081,23 @@ fn picture_parts(body: &[u8]) -> Option<(String, &[u8])> {
     }
     let name: String = String::from_utf8_lossy(&body[..split])
         .chars()
-        .map(|c| if c.is_control() || r#"\/:*?"<>|"#.contains(c) { '_' } else { c })
+        .map(|c| {
+            if c.is_control() || r#"\/:*?"<>|"#.contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     let name = name.trim().trim_matches('.').to_owned();
-    Some((if name.is_empty() { "image.png".to_owned() } else { name }, picture))
+    Some((
+        if name.is_empty() {
+            "image.png".to_owned()
+        } else {
+            name
+        },
+        picture,
+    ))
 }
 
 #[tauri::command]
@@ -2717,7 +2730,10 @@ mod tests {
             picture_parts(b"a/b:c.png\0\x89PNG"),
             Some(("a_b_c.png".to_owned(), &b"\x89PNG"[..]))
         );
-        assert_eq!(picture_parts(b"\0x"), Some(("image.png".to_owned(), &b"x"[..])));
+        assert_eq!(
+            picture_parts(b"\0x"),
+            Some(("image.png".to_owned(), &b"x"[..]))
+        );
         assert_eq!(picture_parts(b"name.png\0"), None);
         assert_eq!(picture_parts(b"no separator"), None);
     }
