@@ -313,3 +313,66 @@ def test_the_owner_reads_a_chord_as_the_mac_presses_it_and_the_shell_always_gets
     assert chord_label(("ctrl", "home"), mac=True) == "⌘↑"
     assert chord_label(("ctrl", "tab"), mac=True) == "⌃Tab"
     assert chord_label(("ctrl", "enter"), mac=False) == chord_text(("ctrl", "enter")) == "Ctrl+Enter"
+
+
+def looking(answer, seen=None):
+    async def look(shown):
+        if seen is not None:
+            seen.append(shown)
+        return answer
+
+    return look
+
+
+async def test_a_step_the_owners_only_by_its_words_is_looked_at_again_and_runs_when_cleared():
+    seen = []
+    step = {"action": "click", "declared_final": False, "name": "付款方式", "role": "Hyperlink"}
+    assert await safety.settle(step, "https://shop.example/help", looking(False, seen)) == (None, True)
+    assert seen == [{"where": "https://shop.example/help", "does": "click", "target": "付款方式", "role": "Hyperlink"}]
+
+
+async def test_a_step_the_second_look_keeps_or_with_no_look_is_the_owners():
+    step = {"action": "click", "declared_final": False, "name": "Pay now", "role": "Button"}
+    assert await safety.settle(step, "Shop", looking(True)) == (HANDOFF, False)
+    assert await safety.settle(step, "Shop", None) == (HANDOFF, False)
+
+
+async def test_a_password_field_or_a_text_too_long_to_read_is_the_owners_without_a_look():
+    async def look(shown):
+        pytest.fail("looked")
+
+    password = {"action": "type", "declared_final": False, "name": "PIN", "role": "Edit", "password": True, "text": "1"}
+    assert await safety.settle(password, "App", look) == (HANDOFF, False)
+    long = {"action": "type", "declared_final": False, "name": "Card number", "role": "Edit",
+            "text": "4" * (safety.LOOK_CHARS + 1)}
+    assert await safety.settle(long, "App", look) == (HANDOFF, False)
+
+
+async def test_a_cleared_step_still_asks_first_when_it_sends_or_buys():
+    step = {"action": "click", "declared_final": False, "name": "Pay and place order", "role": "Button"}
+    assert await safety.settle(step, "Shop", looking(False)) == (CONFIRM, True)
+
+
+async def test_a_step_with_no_hand_off_words_is_never_looked_at():
+    async def look(shown):
+        pytest.fail("looked")
+
+    assert await safety.settle({"action": "click", "declared_final": False, "name": "七"}, "Calculator", look) == (None, False)
+
+
+@pytest.mark.parametrize("name, asks", [
+    ("Sign in", False), ("SIGN_IN", False), ("Sign-in", False), ("Sign in with Google", False),
+    ("Sign", True), ("Adopt and Sign", True), ("Sign in to sign the form", True), ("Sign input", True),
+])  # fmt: skip
+def test_a_sign_in_control_is_no_signature_to_ask_about(name, asks):
+    assert safety.confirm_by_name(name) is asks
+
+
+def test_the_look_reads_the_focused_field_its_text_its_keys_and_the_button_a_key_sends():
+    step = {"action": "keys", "declared_final": False, "chord": ("enter",), "text": "",
+            "focused_name": "Coupon", "focused_role": "Edit", "targeted": False}
+    assert safety.step_view("App", step, "Pay") == {
+        "where": "App", "does": "keys", "target": "Coupon", "role": "Edit", "keys": "Enter", "submits": "Pay"}
+    typed = {"action": "type", "declared_final": False, "text": "hello", "focused_name": "Search payments"}
+    assert safety.step_view("App", typed)["text"] == "hello"
+    assert safety.step_view("App", typed)["target"] == "Search payments"

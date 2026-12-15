@@ -1352,7 +1352,8 @@ async def test_sandbox_steps_do_not_reenter_per_action_safety_screening(desktop,
     snapshot = take_snapshot(hub)
     caller = SimpleNamespace(_gate=gate, snapshot=snapshot, language="en", ledger=None, _pool=None, pool=None,
                              _check=lambda **kwargs: None, _guarded=guarded, attachments=[], outside_request=False,
-                             task_id="task", _store=SimpleNamespace(steps=lambda task_id: []))
+                             task_id="task", _store=SimpleNamespace(steps=lambda task_id: []),
+                             _owner_request=lambda ask: "")
     private_fills = {"fill_login", "fill_contact", "fill_card", "dataset"}
     for tool in hub.offered():
         call = SimpleNamespace(tool=tool, arguments={})
