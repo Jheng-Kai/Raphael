@@ -997,6 +997,8 @@ class ComputerRun:
             if builtin:
                 request["confirmed"] = True
         else:
+            if verdict == safety.CONFIRM:
+                request["confirmed"] = True
             self._pass_gate(Action(name, request))
         self._check()
         self._say_step(action, element, chord)

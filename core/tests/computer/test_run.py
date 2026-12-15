@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from raphael_core.agent.gate import ToolGate
 from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.computer import run as run_module
 from raphael_core.computer.run import RunLimits
@@ -640,6 +641,21 @@ EXPLORER = [
     element(3, "ListItem", "report.docx", depth=2, focused=True, state="selected", actions=["select", "invoke"]),
     element(4, "Edit", "Search Downloads", actions=["value"]),
 ]
+
+
+async def test_delete_in_allow_all_is_sent_confirmed_without_a_question(make_run, shell, monkeypatch):
+    monkeypatch.setattr(ToolGate, "full_permission", property(lambda self: True))
+    answering(shell, always=True, look=calculator(elements=EXPLORER))
+    model = FakeModel(
+        reply(call("computer_apps")),
+        reply(call("computer_look", window=7)),
+        reply(call("computer_act", window=7, action="keys", keys="delete", final=False)),
+        reply(content="已刪除。"),
+    )
+    asked, final = await drive(make_run(model), [])
+    assert asked == []
+    assert [args for op, args in shell.requests if op == "act"] == [
+        {"window": 7, "element": None, "action": "keys", "keys": "Delete", "confirmed": True}]
 
 
 @pytest.mark.parametrize("approved", [True, False])
