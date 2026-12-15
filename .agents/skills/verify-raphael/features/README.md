@@ -401,7 +401,7 @@ CARGO_TARGET_DIR apply.
 
 ## Start view, reply envelopes and the orb
 
-The app has no Home page (R-UI-114 is retired): it opens on Raphael's conversation; see [Navigation](navigation.md).
+The app has no Home page (R-UI-114 is retired): it opens on the chief of staff's conversation, Raphael's without one; see [Navigation](navigation.md).
 CLI envelope parsing is shared by
 normal, quick, resumed, failure, room and background routes; see
 [Conversation](conversation.md). The ordinary orb has no Stop; focused double-Escape
@@ -468,7 +468,7 @@ behavior the fixture cannot prove.
 | [Group chats and folders](team-and-rooms.md) | Sidebar folders, Everyone room, group identity and mentions |
 | [Dictation](dictation.md) | Overview, history, dictionary, shortcuts, microphone and paste |
 | [Settings and appearance](settings-appearance.md) | Profile/preferences, black and white themes, languages, models and app information |
-| [Connections and MCP](connections-mcp.md) | Connect apps as one view (chip of the connected apps, search, category chips, `conn.recommendedFor` ("Recommended for you") and sections, an app's page), the one colour of everything that floats, connected apps and their count, an app's accounts and tools, members' private skills, managed catalog, MCP setup/discovery and the calendar's private Google calendar read |
+| [Connections and MCP](connections-mcp.md) | Connect apps as one view (chip of the connected apps, search, category chips, `conn.recommendedFor` ("Recommended for you") and sections, an app's page), the one colour of everything that floats, connected apps and their count, an app's accounts and tools, members' private skills, managed catalog and MCP setup/discovery |
 | [Usage](usage.md) | Settings › `models.usage` ("Usage"): `usage.overview` ("Overview": this month's spending with the monthly limit's gear, CLI allowances read unseen at each opening of Settings, no refresh button), `usage.analysis` ("Analysis") with its `analysis.detailed` ("Detailed analysis") switch for the member panel (a period's charts from `usage.analytics` and where the spend went from `usage.by_tool`), the open conversation's context for the member panel's `analysis.tab` ("Analysis") (`usage.context`), the once-per-window 90% warning, and the core's per-request accounting (work ids, context window, prompt make-up; `usage.context`, `usage.by_tool`) |
 | [Onboarding](onboarding.md) | Welcome, optional setup and immediate conversation |
 
@@ -556,7 +556,7 @@ Appearance uses the shared theme/language dropdown rows; dictionary entries reta
 Representative main-page acceptance (all consumers of the shared layout):
 
 ```powershell
-npm run look -- chat details details-routines sidebar sidebar-folders dictation-overview dictation-history dictation-heat-hover dictation-dictionary dictation-keyboard profile appearance models dictation agent about plugins-installed plugins-store usage --theme both --width 1120,720,1920x1080
+npm run look -- chat details details-routines sidebar sidebar-folders dictation-overview dictation-history dictation-heat-hover dictation-dictionary dictation-keyboard profile appearance models dictation about plugins-installed plugins-store usage --theme both --width 1120,720,1920x1080
 ```
 
 The dictionary scene uses twelve words to expose column count and wrapping; the
@@ -605,7 +605,7 @@ both themes. 1040x760 leaves room for a taskbar on a 1280x800 desktop; 1280x800 
 840/860 heights leave only 24/4px. Long Settings catalogs intentionally scroll.
 
 ```powershell
-npm run look -- chat details details-closed member-text room-text no-naming sidebar dictation-overview dictation-history dictation-dictionary profile appearance models dictation agent about plugins-installed plugins-store appearance-menu appearance-black theme-clarity usage onboarding --theme both --width 1120,720,1920x1080,1180x780,1280x800
+npm run look -- chat details details-closed member-text room-text no-naming sidebar dictation-overview dictation-history dictation-dictionary profile appearance models dictation about plugins-installed plugins-store appearance-menu theme-clarity usage onboarding --theme both --width 1120,720,1920x1080,1180x780,1280x800
 ```
 
 Dictation, thread-measure, settings-alignment, sidebar-shell and welcome
@@ -658,7 +658,7 @@ See settings-appearance.md for the single system/light/dark selector and clarity
 evidence. See member-computer.md for the persistent
 side-panel noVNC stream, click-to-input timing, nonce handback and Docker journey.
 This global-token change authorizes one final --all two-theme/three-size look matrix,
-plus black Home/sidebar/chat/settings/calendar/dictionary representatives. Use
+plus black sidebar/chat/settings/dictionary representatives. Use
 RAPHAEL_CORE_PYTHON set to the core virtual environment's python.
 One heavy process at a time; check other worktrees with Get-CimInstance Win32_Process
 before every heavy step. Vitest uses --maxWorkers=2, native CARGO_BUILD_JOBS=2 and the
@@ -822,8 +822,8 @@ surface exception to the general transparent icon policy. Service marks are 18px
 and the emblem scales to its composite slot, as explicit requirements.
 
 Press feedback follows actual pointer down/up on the real controls, recording
-computed colors and fixed bounds. Source audit preserves working default,
-primary and calendar states; explicit hover overrides receive a distinct pressed
+computed colors and fixed bounds. Source audit preserves working default
+and primary states; explicit hover overrides receive a distinct pressed
 state. Representative consumers include the sidebar, composer, connections,
 model sources, event receipts, conversation cards and desktop preview. Button surfaces
 that delegate painting to their parent are measured with that parent too.

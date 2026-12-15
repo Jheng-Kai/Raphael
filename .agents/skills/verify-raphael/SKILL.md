@@ -359,7 +359,7 @@ npm run native -- locale-sweep voice-conversation delete-conversation
 
 Before a release, run the offline pre-release smoke on the release's own debug build (about five minutes, fake brain,
 an isolated data folder): `npm run native -- delete-conversation self-diagnosis pages`. It deletes a member,
-clears quick questions, fails a connection card and drives a page, and it found journeys that had
+checks that Raphael's conversation has no clear menu, fails a connection card and drives a page, and it found journeys that had
 fallen behind the design and a page that typed into the composer from its preview.
 
 See the native section of [look README](../../../app/scripts/look/README.md) for

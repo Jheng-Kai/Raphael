@@ -783,7 +783,7 @@ most a pixel.
 
 One clock. The computer's watcher (`wallpaper.py --watch`, every 30 s) reads the computer's own clock, and the computer
 runs with `TZ` set to the owner's zone: the zone the window sends with `members.viewing` (its `Intl` zone), which
-`HomeOverview.note_timezone` keeps and `vm.refresh_timezone` / `_reconcile_timezone` give the container. The preview
+`DesktopZone.note` keeps and `vm.refresh_timezone` / `_reconcile_timezone` give the container. The preview
 (`defaultWallpaper` in `desktop-viewer.ts`) reads the window's own clock, whose zone is that same `Intl` zone. The
 picture is part of the draw signature, so an open panel turns at 18:00 on its next poll without being opened again.
 Until the window has said a zone the core's computers run in UTC (`timezone_name(None)`); it says one as soon as a
@@ -2131,7 +2131,9 @@ data, and are omitted from saved background continuations and public steps.
 
 New containers reuse the last validated IANA zone sent by the UI with `members.viewing`
 as `TZ`, falling back to UTC until one is known. The zone stays in memory; no
-setting or platform-specific lookup is added. Existing containers are not recreated.
+setting or platform-specific lookup is added. When the zone changes, an idle container
+is recreated with the new `TZ` (a stopped one stays stopped); a busy or held one waits
+until it is free.
 
 Container reuse checks ownership, image ID/labels, bind mount, loopback publishing
 and resource/security limits. Idle shutdown defaults to 15 minutes (5-1440),

@@ -53,7 +53,7 @@ npm run look -- routine-view-failed routine-running routine-sentence details-rou
 
 ## Calm conversations
 
-See [Conversation](conversation.md#calm-conversations) for R-UI-101/R-CLI-07 and the selected matrix. Routine origins name the routine inside its reply, with the editor as the target. Failures appear once; rerun shares reply/copy actions. Public work receipts collapse into reply detail; owner cards retain their behavior. This supersedes older transcript trigger-chip and between-message receipt descriptions.
+See [Conversation](conversation.md#calm-conversations) for R-UI-101/R-CLI-07 and the selected matrix. Routine origins name the routine inside its reply, with its read-only routine view as the target. Failures appear once; rerun shares reply/copy actions. Public work receipts collapse into reply detail; owner cards retain their behavior. This supersedes older transcript trigger-chip and between-message receipt descriptions.
 
 
 ## Routine guard reasons
@@ -137,7 +137,7 @@ core/tests/brain/test_db.py (migration 49 schema parity). The frontend edit cont
 ## Sub-features
 
 Routines: once, daily, weekdays, weekly, monthly and every schedules, connected-app event triggers and
-webhooks, set by the member when the owner asks; the window only reads them. The app has no calendar of
+webhooks, set by the member when the owner asks; the window reads them, and a routine's switch in the member panel turns it on or off. The app has no calendar of
 its own (R-CAL-01): an event goes on the owner's Google Calendar through its connection, and an old
 calendar receipt in a conversation keeps its words with nothing to open (`event-calendar-line`).
 Keep awake (`auto.awake`, "Stay awake") is a switch in Settings › General (R-COPY-05).
@@ -159,15 +159,14 @@ due-time execution and persisted accounting, disable/delete it and verify it doe
 
 ## Gotchas
 
-Time is fixed to 24 October 2026, Asia/Taipei. Synthetic drop proves the handler's result,
-not physical pointer dragging. Mock routines never execute jobs or OS wake behavior.
+Time is fixed to 24 October 2026, Asia/Taipei.
+Mock routines never execute jobs or OS wake behavior.
 A PNG cannot prove scheduler reliability. The old separate run-log UI is
 gone; Usage retains aggregate summaries and CSV only.
 
 ## UI audit regression coverage
 
-The rendered audit rejects mismatched controls in one schedule column and selected
-mini-calendar dates with insufficient contrast, including while hovered.
+The rendered audit rejects mismatched controls in one schedule column.
 
 ## Shared content measures
 
@@ -226,7 +225,7 @@ The new automation-event-calendar scene uses the same event form as Gmail: pick,
 
 R-RT-06: event discovery and polling ensure the connected Composio toolkit's cached catalogue before classifying its read. The fake HTTP integration uses GOOGLECALENDAR_EVENTS_LIST with readOnlyHint from a cold cache and after clearing process caches to model restart. Startup catalogue failures back off without disabling or adding error turns, then recover. Loaded createHint and missing tools still stop with the existing localized message. A shared deadline includes catalogue loading and reading; other connection kinds never fetch a toolkit catalogue.
 
-Rerun the six automation-event-* scenes in the Real-account review fixes matrix above. These UI fixtures prove the shared pick/create/reopen and retry presentation; only the production-gate core tests prove cold-catalogue ordering.
+Their scenes were retired with the routine editor; `core/tests/integrations/test_event_routines.py` proves cold-catalogue ordering through the production gate.
 
 
 ## Manual tests, saved zones and trigger recipes
@@ -272,7 +271,7 @@ fake acceptance does not prove native, live brain or provider delivery.
 
 Targeted contracts: test_routine_test_run.py, test_schedule.py, test_routine_guards.py,
 test_events.py, test_event_catalog.py, test_event_harness.py, test_webhooks.py,
-test_settings.py; routine-run.test.ts, timezones.test.ts,
+test_settings.py; timezones.test.ts,
 member-details.test.ts, routine-sentence.test.ts,
 settings-view.test.ts, agent-members.test.ts and look audit/app tests.
 
