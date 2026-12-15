@@ -223,6 +223,30 @@ describe("the column, used", () => {
     expect(host.select).toHaveBeenLastCalledWith(4);
   });
 
+  test("a member opened from elsewhere opens the folder that holds it and stands in the middle of the list, and a row already in view does not move", () => {
+    localStorage.setItem("raphael.sidebar.folders", "[20]");
+    const column = mount();
+    const nav = column.el.querySelector<HTMLElement>(".mb-scroll")!;
+    const box = (top: number, height: number): DOMRect => ({ top, bottom: top + height, height, left: 0, right: 240, width: 240, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    const tops: Record<string, number> = { "3": 900, "4": 800 };
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("mb-scroll")) return box(0, 400);
+      const top = tops[this.dataset.member ?? ""];
+      return top === undefined ? box(0, 0) : box(top - nav.scrollTop, 48);
+    });
+    expect(column.el.querySelector<HTMLElement>('.mb-sec[data-group="20"]')!.dataset.open).toBe("false");
+    column.reveal(3);
+    const folder = column.el.querySelector<HTMLElement>('.mb-sec[data-group="20"]')!;
+    expect(folder.dataset.open).toBe("true");
+    expect(folder.querySelector(".mb-gbody")!.hasAttribute("inert")).toBe(false);
+    expect(folder.querySelector("[data-group-fold]")!.getAttribute("aria-expanded")).toBe("true");
+    expect(JSON.parse(localStorage.getItem("raphael.sidebar.folders")!)).toEqual([]);
+    expect(nav.scrollTop).toBe(900 + 24 - 200);
+    column.reveal(4);
+    expect(nav.scrollTop).toBe(900 + 24 - 200);
+    rect.mockRestore();
+  });
+
   test("search and plus stand side by side at the top, and search opens a card of every member with 新增角色 at its foot", () => {
     const column = mount();
     expect([...column.el.querySelectorAll(".mb-top [data-col]")].map(button => button.getAttribute("data-col"))).toEqual(["search", "add"]);

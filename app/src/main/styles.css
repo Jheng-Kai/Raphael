@@ -305,6 +305,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .field { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-field); padding: 0 var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--btn-edge); background: var(--field, var(--panel)); font-size: var(--fs-sm); }
 .field[data-invalid] { border-color: var(--err); }
 .field input { border: 0; outline: 0; background: transparent; width: 100%; min-width: 0; font-size: var(--fs-sm); }
+.field input::-ms-reveal { display: none; }
+.field:has(> .field-eye) { padding-right: var(--sp-1); }
+.field .field-eye { flex: none; width: 28px; height: 28px; min-height: 28px; }
 .field .pre { color: var(--text-3); }
 .bar { position: relative; height: 6px; border-radius: var(--r-sm); background: var(--track); }
 .bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--r-sm); background: var(--accent); }

@@ -252,6 +252,31 @@ async def listing(client, repo, commit, folder):
     return result
 
 
+def fingerprint(listed, folder):
+    prefix = folder + "/" if folder else ""
+    digest = hashlib.sha256()
+    for path in sorted(listed.files):
+        if path.startswith(prefix):
+            digest.update(f"{path[len(prefix):]}\0{listed.files[path][1]}\0".encode())
+    return digest.hexdigest()
+
+
+def _client():
+    from .capabilities import DOWNLOAD_STALL_SECONDS
+
+    return httpx.AsyncClient(timeout=DOWNLOAD_STALL_SECONDS, follow_redirects=False, trust_env=False)
+
+
+async def unchanged(source, recorded):
+    target = parse(source)
+    async with _client() as http:
+        client = Client(http)
+        commit, _, folder = await resolve(client, target)
+        if commit == recorded["commit"]:
+            return True
+        return fingerprint(await listing(client, target.repo, commit, folder), folder) == recorded["tree"]
+
+
 def _blob_sha(data):
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
@@ -330,9 +355,11 @@ async def fetch(source, *, plugins=False):
             client = Client(http)
             commit, ref, folder = await resolve(client, target)
             listed = await listing(client, target.repo, commit, folder)
+            revision = {"commit": commit, "tree": fingerprint(listed, folder)}
             if plugins and not target.file and not target.skill and shaped(listed, folder):
                 files = normalized(await _tree(client, listed, folder), target.label)
                 if files is not None:
+                    files.revision = revision
                     return PluginTree(files, source.strip(), f"url:{target.repo}:{folder}", target.label)
             if target.file and f"{folder + '/' if folder else ''}SKILL.md" not in listed.files:
                 raise MemberError("not_found", f"{folder + '/' if folder else ''}SKILL.md is not in {target.repo}",
@@ -351,6 +378,7 @@ async def fetch(source, *, plugins=False):
                 snapshot = await _skill_files(client, listed, own, used=used)
                 files = snapshot.finish()
                 files.folder = own
+                files.revision = revision
                 plugin = _plugin_root(listed, own)
                 files.plugin_manifest = plugin is not None
                 base = plugin or ""
@@ -423,6 +451,7 @@ async def fetch_plugin(source):
             if files is None:
                 raise MemberError("source", f"{target.repo}{'/' + folder if folder else ''} lists no plugin of its own",
                                   reason="no_manifest", repo=target.repo, file=folder)
+            files.revision = {"commit": commit, "tree": fingerprint(listed, folder)}
             return files, f"url:{target.repo}:{folder}"
     except MemberError:
         raise

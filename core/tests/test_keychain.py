@@ -56,6 +56,44 @@ def refuse(door, monkeypatch, error=None):
     monkeypatch.setattr(door.backend, "get_password", denied)
 
 
+def test_a_key_of_any_length_is_kept_whole_in_pieces_the_credential_manager_can_hold(memory_keyring):
+    whole = "".join(chr(0x1F600 + i % 50) + chr(0x4E00 + i % 500) + "k" for i in range(3000))
+    keys = credential_keys()
+    keys.set("brave", whole)
+    CredentialKeyStore().set(whole)
+    assert keys.get("brave") == whole and CredentialKeyStore().get() == whole and keys.has("brave")
+    assert all(len(secret.encode("utf-16-le")) <= 2560 for _, secret in memory_keyring.credentials.values())
+    keys.set("brave", "short")
+    assert keys.get("brave") == "short"
+    keys.clear("brave")
+    CredentialKeyStore().clear()
+    assert memory_keyring.credentials == {}
+
+
+def test_a_long_write_that_fails_keeps_the_old_value_and_leaves_no_piece(memory_keyring, monkeypatch):
+    keychain.write("Raphael brave", "key", "old-key-value")
+    writes, original = [], memory_keyring.set_password
+
+    def failing(service, username, password):
+        writes.append(service)
+        if len(writes) == 3:
+            raise keyring.errors.PasswordSetError("refused")
+        original(service, username, password)
+
+    monkeypatch.setattr(memory_keyring, "set_password", failing)
+    with pytest.raises(keyring.errors.PasswordSetError):
+        keychain.write("Raphael brave", "key", "k" * 3000)
+    assert keychain.read("Raphael brave", "key") == "old-key-value"
+    assert list(memory_keyring.credentials) == ["Raphael brave"]
+
+
+def test_a_value_that_reads_like_pieces_is_kept_as_written(memory_keyring):
+    keychain.write("Raphael brave", "key", keychain.PIECES + "0" * 32 + ":2")
+    assert keychain.read("Raphael brave", "key") == keychain.PIECES + "0" * 32 + ":2"
+    keychain.remove("Raphael brave", "key")
+    assert memory_keyring.credentials == {}
+
+
 def test_whether_a_secret_is_kept_is_answered_without_reading_it(asking, memory_keyring):
     memory_keyring.set_password("Raphael", "openrouter", "sk-or-v1-abc")
     store = CredentialKeyStore()

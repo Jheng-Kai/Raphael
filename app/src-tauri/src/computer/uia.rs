@@ -335,7 +335,7 @@ impl State {
             Ok(_) => {}
             Err(_) => return Err(Failure::Stale),
         }
-        if matches!(step.action, Action::Click | Action::Type(_)) && handoff(&element) {
+        if matches!(step.action, Action::Click | Action::Type(_)) && handoff(&element, step) {
             return Err(Failure::Handoff);
         }
         Ok(Some(element))
@@ -370,13 +370,13 @@ impl State {
                     self.scroll(&element, *direction, hwnd, ticket)
                 }
                 (Action::Type(text), element) => {
-                    self.type_text(element.as_ref(), text, step.confirmed, hwnd, ticket)
+                    self.type_text(element.as_ref(), text, step, hwnd, ticket)
                 }
                 (Action::Keys(chord), element) => {
                     if let Some(element) = &element {
                         give_focus(element, ticket)?;
                     }
-                    self.check_focus(hwnd, element.as_ref(), Press::Keys(*chord), step.confirmed)?;
+                    self.check_focus(hwnd, element.as_ref(), Press::Keys(*chord), step)?;
                     send(ticket, &chord_inputs(*chord)).map(|()| "keyboard")
                 }
                 _ => Err(Failure::BadRequest),
@@ -389,7 +389,7 @@ impl State {
         hwnd: HWND,
         target: Option<&IUIAutomationElement>,
         press: Press,
-        confirmed: bool,
+        step: &Step,
     ) -> Result<(), Failure> {
         if !in_front(hwnd) {
             return Err(Failure::Failed);
@@ -409,7 +409,7 @@ impl State {
             let text_role = role == UIA_EditControlTypeId.0 || role == UIA_DocumentControlTypeId.0;
             Reach {
                 password,
-                handoff: policy::is_handoff_name(&name),
+                handoff: step.hands_over(&name),
                 on_target: target.is_none_or(|target| self.holds_focus(target, &focused)),
                 edits_text: edits_text(&focused),
                 sends: policy::is_confirm_name(&name),
@@ -417,7 +417,7 @@ impl State {
                 closes: policy::closes(self.closer(&focused, &name, &automation_id)),
             }
         };
-        policy::may_reach(reach, press, confirmed)
+        policy::may_reach(reach, press, step.confirmed)
     }
 
     fn closer<'a>(
@@ -473,7 +473,7 @@ impl State {
         &self,
         element: Option<&IUIAutomationElement>,
         text: &str,
-        confirmed: bool,
+        step: &Step,
         hwnd: HWND,
         ticket: &Ticket,
     ) -> Result<&'static str, Failure> {
@@ -491,7 +491,7 @@ impl State {
                     }
                 }
             }
-            if breaks_lines(text) && !confirmed {
+            if breaks_lines(text) && !step.confirmed {
                 return Err(Failure::Unconfirmed);
             }
             if let Some(element) = element {
@@ -502,7 +502,7 @@ impl State {
             line_breaks: breaks_lines(text),
         };
         for batch in keys::typing(text) {
-            self.check_focus(hwnd, element, press, confirmed)?;
+            self.check_focus(hwnd, element, press, step)?;
             match batch {
                 Typed::Units(units) => inject(ticket, &unit_inputs(&units))?,
                 Typed::Enter => {
@@ -848,8 +848,10 @@ fn edits_text(element: &IUIAutomationElement) -> bool {
     }
 }
 
-fn handoff(element: &IUIAutomationElement) -> bool {
-    unsafe { element.CurrentName() }.is_ok_and(|name| policy::is_handoff_name(&name.to_string()))
+fn handoff(element: &IUIAutomationElement, step: &Step) -> bool {
+    unsafe { element.CurrentName() }.map_or(!step.cleared.is_empty(), |name| {
+        step.hands_over(&name.to_string())
+    })
 }
 
 fn key(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {

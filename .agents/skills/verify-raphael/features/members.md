@@ -220,7 +220,7 @@ The owner's primary contact (P15b-1, the last section) takes the top display slo
 
 The fixed sidebar is present on every page. Its chief uses the same compact row as colleagues. Folders preserve their collapsed state; drag members between folders or reorder folders. Below 900px the list is not hidden behind a menu button or a drawer: it is the 88px rail of faces (see Rows, width, rail and foot below). No separate Team page remains.
 
-Both sides are resized by dragging (R-UI-110): there is no fold button and no handle is drawn, only the cursor changes over the edge and a thin line shows while it moves. The list's right edge drags it from 240 to 400 px; narrower than 176 px it folds to the 88 px rail, and the rail dragged out opens it at the width it was let go. Both edges write their width as a property that is not inherited, on the elements that read it (R-PERF-25), and hold the window's cursor with one shield element (R-PERF-26); `sidebar-resize-smooth`, `sidebar-resize-reading`, `panel-resize-smooth` and `panel-resize-reading` drag them with a real pointer over a long conversation (read at its bottom and in its middle) and measure the frames; while an edge is held the conversation takes the width it has, keeps its left edge in its pane and keeps the line read where it stands, so no word is covered by the panes (R-PERF-27). The details panel's left edge drags it from 300 to 720 px; narrower than 240 px it closes, and the header's name opens it again at its kept width. Widths and the fold are kept in the browser's storage. Each edge is a keyboard separator (arrows; Enter folds the list or closes the panel); Ctrl+B still folds the list.
+Both sides are resized by dragging (R-UI-110): there is no fold button and no handle is drawn, only the cursor changes over the edge and a thin line shows while it moves. The list's right edge drags it from 240 to 400 px; narrower than 176 px it folds to the 88 px rail, and the rail dragged out opens it at the width it was let go. Both edges write their width as a property that is not inherited, on the elements that read it (R-PERF-25), and hold the window's cursor with one shield element (R-PERF-26); `sidebar-resize-smooth`, `sidebar-resize-reading`, `panel-resize-smooth` and `panel-resize-reading` drag them with a real pointer over a long conversation (read at its bottom and in its middle) and measure the frames; while an edge is held the conversation takes the width it has, keeps its left edge in its pane and keeps the line read where it stands, so no word is covered by the panes (R-PERF-27). The details panel's left edge drags it from 300 to 720 px; narrower than 240 px it closes, and the header's name opens it again at its kept width. Widths and the fold are kept in the browser's storage. Each edge is a keyboard separator (arrows; Enter folds the list or closes the panel); Ctrl+B still folds the list. While the calendar (`automations`) is open the list shows as the rail: `main.ts` tells `createSidebar`'s returned `foldSidebar` which page is shown, the fold is not written to storage, opening the rail there (dragged out or Ctrl+B) keeps the opened list, and any other page gives the list back as it was. On the rail the update button is a 28 px circle like the plus and the Connections icon.
 
 ```powershell
 npm run look -- sidebar-rail sidebar-rail-dragged-open sidebar-dragged-wider panel-dragged-wider panel-drag-keeps-place panel-close-keeps-place panel-drag-closes --theme both --width 1120,720,1920x1080
@@ -1010,10 +1010,11 @@ npm run look -- slime-states presence-states-sidebar busy-team-thread busy-team-
 
 Generated surfaces with unchanged identity, colour, member, tempo and state are retained before parsing their cel markup. Newly parsed subtrees are inserted directly without a duplicate clone. ui-patch.test.ts guards allocation, keyed reorder and changed identity/state. The mixed-load setup changes each selected avatar directly to its measured state once; it does not inject an intermediate idle handover. The same setup applies to the baseline and current implementation.
 
-The glyph mask clips the moving gradient's layout overflow. R-UI-55 audits the
-painted pseudo-element gradient and requires its glyph mask; its original flat
-gradient rejection remains. The native recognising-light check reads that same
-painted element. Home's
+A light over words (`shimmer.ts`) is a copy of the words at full colour (`--text` on the
+live line and a step) inside a clipped mask, seen through a moving band; the words beneath are dimmed. R-UI-55
+audits that the copy's colour differs from the dimmed words and that the band has
+its mask, except where reduced motion hides the mask. `shimmer.test.ts` checks
+that the dimmed `--text-2`/`--text-3` keep 3:1 on the neutral surfaces. The native recognising-light check reads the same copy and band. Home's
 four-second event storm is bounded to 27 total reads. After the 33-scene matrix,
 the local shimmer/limit corrections are rechecked in composer-stop-voice,
 composer-stop-pending and running at both themes and all three sizes.
@@ -1034,14 +1035,15 @@ Markdown. A single skill defaults to every member. A multi-skill import defaults
 an empty audience. Each member's details summarize assigned, switched-on packages
 under `members.skills.list.library`. Private skills keep their own edit controls.
 A plugin opens on a page of its own in the tab (R-SKILL-17). Its name is the main heading beside
-the round back button. The source, description and equal-height skill rows line up with the button.
+the round back button. The source, description and equal-height skill rows line up with the button; the source line
+says the package is the latest or offers Update (R-SKILL-42).
 See [the Settings feature map](settings-appearance.md#team-skills-r-skill-17) for the layout and Details scenes.
 
 The owner RPCs are `skills.library.list`, `import`, `update` and `delete` under the
 same prefix; `delete` with `skill` removes one skill of a package, and an import of several skills
 leaves out those whose names are taken and lists them as `skipped`. Refresh replaces the source snapshot, preserves retained switches
 and removes obsolete files. Local import and refresh copy files without execution.
-Press Update in Team skills to refresh an installed package. A member's request
+Press Update in Team skills to refresh an installed package; several update at once (R-SKILL-41). A member's request
 to refresh or reimport one needs the owner's approval in every permission mode,
 including Allow All (R-SKILL-30).
 Member prompts, slash expansion, native skills and document/reference reads share

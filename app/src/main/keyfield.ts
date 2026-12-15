@@ -45,7 +45,7 @@ export function wireKeyField(host: HTMLElement, options: KeyFieldOptions): void 
     const to = e.relatedTarget as Element | null;
     const action = keyFieldAction({
       type: "focusout",
-      toPasteButton: !!to?.closest?.(options.pasteSelector),
+      toPasteButton: !!to?.closest?.(options.pasteSelector) || !!to?.closest?.("[data-reveal]"),
       documentHasFocus: hasFocus(),
     });
     if (action === "clear") input.value = "";

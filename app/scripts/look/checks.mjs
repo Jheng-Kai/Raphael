@@ -677,9 +677,9 @@ export function checkRendered(name, context = {}) {
   }
   if (name.startsWith('skill-library') || name === 'member-skills-library' || name === 'nav-side-plugin') {
     const rowOf = key => document.querySelector(`.skl-pack[data-skl-pack="${key}"]`);
-    const accessOf = key => rowOf(key)?.querySelector('.skl-access span')?.textContent.trim();
+    const accessOf = key => document.querySelector(`[data-skl="access"][data-key="${key}"] span`)?.textContent.trim();
     const onPage = ['skill-library-open', 'skill-library-page-top', 'skill-library-skill-page', 'skill-library-doc-alone', 'skill-library-page-remove',
-      'skill-library-plugin-imported', 'skill-library-skipped', 'skill-library-rename'].includes(name);
+      'skill-library-plugin-imported', 'skill-library-skipped', 'skill-library-rename', 'skill-library-refresh'].includes(name);
     const handedOff = name.startsWith('skill-library-handoff') && name !== 'skill-library-handoff-back';
     if (name !== 'member-skills-library' && !onPage && !handedOff) {
       const pane = document.querySelector('.modal-scrim .skl');
@@ -727,31 +727,39 @@ export function checkRendered(name, context = {}) {
       require(document.activeElement === back, 'the focus is on the back arrow');
       const title = head.querySelector('h1.skl-page-name');
       require(title?.textContent.trim().length > 0 && title.scrollWidth <= title.clientWidth + 1, "the package's name is whole");
-      const close = head.querySelector('.close-button'), actionsRow = page.querySelector('.skl-page-actions');
-      const actions = actionsRow.querySelector('.ctl'), access = actions.querySelector('.skl-access');
-      const update = actions.querySelector('[data-skl="refresh"]'), trash = actions.querySelector('[data-skl="remove"]'), toggle = actions.querySelector('.tg[role="switch"]');
+      const close = head.querySelector('.close-button');
       require(visible(close) && page.querySelectorAll('.close-button').length === 1, 'one shared close stands beside the package title');
-      require([access, update, trash, toggle].every(visible) && !actions.querySelector('[data-skl="more"], [data-overflow]') && access.nextElementSibling === update && update.nextElementSibling === trash &&
-        actions.lastElementChild === toggle && actionsRow.parentElement === title.parentElement.parentElement, 'access, the update button, the trash and the rightmost switch stand at the end of the title row; no ⋯');
+      require([...head.querySelectorAll('button')].filter(visible).length === 2 && !head.querySelector('.skl-page-actions, .ctl, .skl-access, .tg, [data-skl="refresh"], [data-skl="remove"], [data-skl="more"]'),
+        'the header row holds only the way back, the name and the close');
       const content = page.closest('.set-content');
       const headings = [...content.querySelectorAll('h1')];
       require(content.firstElementChild === page && page.firstElementChild.firstElementChild === head &&
         headings.length === 1 && headings[0] === title && title.id === 'set-title',
         'the plugin name is the page title with no section title above it');
       const start = content.getBoundingClientRect(), arrow = back.getBoundingClientRect(), titleBox = title.getBoundingClientRect();
-      const closeBox = close.getBoundingClientRect(), controls = actions.getBoundingClientRect();
+      const closeBox = close.getBoundingClientRect();
       const centre = box => (box.top + box.bottom) / 2;
-      require(!head.querySelector('.skl-count') && title.parentElement.nextElementSibling === actionsRow &&
+      require(!head.querySelector('.skl-count') &&
         Math.abs(arrow.left - start.left) <= 1 && Math.abs(arrow.top - start.top) <= 1 && titleBox.left > arrow.right &&
         [titleBox, closeBox].every(part => Math.abs(centre(arrow) - centre(part)) <= 1),
         'the way back and the title start at the top left with no skill count, and share a centre line with the close');
       require(Math.abs(closeBox.right - start.right) <= 1, "the close ends the header row on the content's right edge");
-      const room = parseFloat(getComputedStyle(actionsRow).paddingInlineEnd) || 0;
-      require(controls.right <= closeBox.left - room + 1 && controls.right >= closeBox.left - room - 24 && Math.abs(centre(controls) - centre(titleBox)) <= 2,
-        'the controls stand on the title row at its right end, just left of the close');
-      const actionBoxes = [access, update, toggle].map(control => control.getBoundingClientRect());
-      require(actionBoxes[0].right <= actionBoxes[1].left && actionBoxes[1].right <= actionBoxes[2].left,
-        'access and the update button are visibly left of the switch');
+      const source = page.querySelector('.skl-about > .skl-source'), state = source?.lastElementChild;
+      require(visible(source) && visible(state) && (state.matches('.skl-latest') ? state.textContent.trim() === '最新' && !!state.querySelector('svg') && getComputedStyle(state).backgroundColor === 'rgba(0, 0, 0, 0)'
+        : state.matches('button.btn.sm[data-skl="refresh"]') && state.textContent.trim() === '更新' && !state.querySelector('svg')),
+        'the source line ends with its state: a green check and 最新 with no fill, or the 更新 text button');
+      const settingsRows = [...page.querySelectorAll('.skl-about + .skl-settings > .row')];
+      const access = settingsRows[0]?.querySelector('.ctl > .skl-access'), toggle = settingsRows[1]?.querySelector('.ctl > .tg[role="switch"]');
+      require(settingsRows.length === 2 && settingsRows.map(row => row.querySelector('.lbl .t')?.textContent.trim()).join('|') === '誰可以使用|啟用' && [access, toggle].every(visible),
+        'who may use it and its switch are two labelled rows under the source line');
+      for (const row of settingsRows) {
+        const label = row.querySelector('.lbl').getBoundingClientRect(), control = row.querySelector('.ctl').getBoundingClientRect(), box = row.getBoundingClientRect();
+        require(Math.abs(label.left - arrow.left) <= 1 && Math.abs(control.right - box.right) <= 1 && parseFloat(getComputedStyle(row).borderBottomWidth) === 1,
+          'each row has its label at the left, its control at the right, and a hairline under it');
+      }
+      const foot = page.lastElementChild, remove = foot?.querySelector('[data-skl="remove"]');
+      require(foot?.matches('.skl-foot') && visible(remove) && remove.textContent.trim() === '移除外掛' && !remove.matches('.danger, .icon') && !remove.querySelector('svg'),
+        'the removal is a quiet text action at the foot of the page, not red and not an icon');
       require(document.querySelector('.modal-scrim .modal-body').scrollTop === 0, 'the page opens at its top');
       headHoldsOnScroll(document.querySelector('.modal-scrim .modal-body'), close, [back, title]);
       require(document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1, 'the window does not scroll sideways');
@@ -765,18 +773,26 @@ export function checkRendered(name, context = {}) {
       require(visible(page) && !document.querySelector('.modal-scrim .skl-import, .modal-scrim .skl-list, .modal-scrim .skl-skills'), "the skill's page takes its package's place");
       const back = head.querySelector('[data-skl="back"]'), title = head.querySelector('h1#set-title');
       require(back.matches('.back-link') && document.activeElement === back && title?.textContent.trim() === (alone ? '會議紀錄' : 'poteto-mode'), "the way back has the focus, beside the skill's name");
-      const controls = [...head.querySelectorAll('.skl-page-actions .ctl > button')].filter(visible).map(control => control.dataset.skl);
-      require(controls.join(',') === (alone ? 'access,remove,toggle' : 'skill-remove,skill'), `its controls: its trash and its own switch, or a skill alone its package's (${controls})`);
+      const controls = [...(alone ? page.querySelectorAll('.skl-settings .ctl > button') : head.querySelectorAll('.skl-page-actions .ctl > button'))].filter(visible).map(control => control.dataset.skl);
+      require(controls.join(',') === (alone ? 'access,toggle' : 'skill-remove,skill') && (!alone || !head.querySelector('.ctl')),
+        `its controls: its trash and its own switch in its header, or a skill alone its package's rows under the quote (${controls})`);
       const quote = page.querySelector('.skl-about'), doc = page.querySelector('.skl-doc');
       require(visible(quote) && quote.querySelector('p')?.textContent.length > 10 && (!alone || quote.querySelector('.skl-source')), 'a quote of its words, with where it came from for a skill alone');
       require(visible(doc) && doc.querySelector('.ans') && !doc.textContent.includes('description:') && (alone || doc.querySelector('.message-code')), 'its document is drawn as Markdown, without its front matter');
       const left = back.getBoundingClientRect().left;
       for (const part of [quote, doc]) require(Math.abs(part.getBoundingClientRect().left - left) <= 1, 'the quote and the document line up with the way back');
-      require(visible(page.querySelector('.skl-page-actions [data-skl="skill-remove"], .skl-page-actions [data-skl="remove"]')) && !page.querySelector('[data-skl="skill-more"], [data-skl="more"], [data-overflow]') &&
-        document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1, 'its trash and no ⋯, and the window does not scroll sideways');
+      require(visible(page.querySelector(alone ? '.skl-doc + .skl-foot [data-skl="remove"]' : '.skl-page-actions [data-skl="skill-remove"]')) && !page.querySelector('[data-skl="skill-more"], [data-skl="more"], [data-overflow]') &&
+        document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1, 'its trash, or for a skill alone the removal at the foot, and no ⋯; the window does not scroll sideways');
       const close = head.querySelector('.close-button');
       require(visible(close) && page.querySelectorAll('.close-button').length === 1, "one shared close stands in the skill's header");
       headHoldsOnScroll(document.querySelector('.modal-scrim .modal-body'), close, [back, title]);
+    }
+    if (name === 'skill-library-refresh') {
+      const page = document.querySelector('.modal-scrim .skl-page'), update = page.querySelector('.skl-source [data-skl="refresh"][data-key="set:1"]');
+      require(visible(update) && update.disabled && update.getAttribute('aria-busy') === 'true' && update.firstElementChild?.matches('.spin[aria-hidden="true"]') && update.textContent.trim() === '更新',
+        'the update button waits, disabled, with the small spinner before its word');
+      require(!page.querySelector('[role="status"]') && !document.querySelector('.modal-scrim').textContent.includes('正在更新'), 'no words say it is updating');
+      require([...page.querySelectorAll('.skl-settings button, .skl-foot button, .skl-skills .tg')].every(control => control.disabled), "the package's other controls wait while it updates");
     }
     if (name === 'skill-library-page-remove') {
       const dialog = document.querySelector('.mb-dialog.mb-delete');
@@ -793,11 +809,12 @@ export function checkRendered(name, context = {}) {
       require(skills.length === 7 && skills.every(row => visible(row.querySelector('.tg[role="switch"]'))), `the seven skills of pstack are listed on its page, each with its own switch (${skills.length})`);
       require(document.querySelector('.skl-page-name')?.textContent.trim() === 'pstack' && accessOf('set:1') === '還沒給任何人', 'the page names pstack and who may use it');
       const source = document.querySelectorAll('.skl-page .skl-source');
-      require(source.length === 1 && source[0].parentElement.matches('.skl-about') && source[0].textContent.includes('jheng-kai/pstack') && source[0].textContent.includes('1.4.0'),
-        'where it came from and its version are said once, inside the quote');
+      require(source.length === 1 && source[0].parentElement.matches('.skl-about') && [...source[0].children].map(part => part.textContent.trim()).join('|') === 'jheng-kai/pstack|1.4.0|最新',
+        'where it came from, its version and that it is the latest are said once, inside the quote');
+      require(window.__look.calls.some(call => call.method === 'skills.library.list' && call.params?.check === true), 'opening the library asks whether each package is the latest');
       require(!document.querySelector('.skl-page-head .skl-count'), 'the title gives no count of skills');
       const left = document.querySelector('.skl-page [data-skl="back"]').getBoundingClientRect().left;
-      for (const selector of ['.skl-about', '.skl-skills', '.skl-skill']) {
+      for (const selector of ['.skl-about', '.skl-settings', '.skl-skills', '.skl-skill', '.skl-foot']) {
         const part = document.querySelector(`.skl-page ${selector}`);
         require(visible(part) && Math.abs(part.getBoundingClientRect().left - left) <= 1, `${selector} lines up with the back button`);
       }
@@ -1398,9 +1415,9 @@ export function checkRendered(name, context = {}) {
     if (innerWidth === 720) require(collapsed, "the sidebar is collapsed at 720px");
     if (collapsed) {
       require(!visible(act) && words === "", "only the download icon is visible on the rail");
-      require(box.width === 36 && box.height === 36 &&
+      require(box.width === 28 && box.height === 28 && buttonStyle.borderRadius !== "0px" &&
         Math.abs(iconBox.left + iconBox.right - box.left - box.right) <= 1 &&
-        Math.abs(iconBox.top + iconBox.bottom - box.top - box.bottom) <= 1, "the icon is centered in the 36px rail button");
+        Math.abs(iconBox.top + iconBox.bottom - box.top - box.bottom) <= 1, "the icon is centered in the 28px round rail button");
     } else {
       require(visible(act) && words === (zh ? action : act.textContent), `only the update action is visible (saw "${words}")`);
       require(getComputedStyle(act).color === textColor, "the update action uses the normal text colour");
@@ -8725,10 +8742,10 @@ export function checkRendered(name, context = {}) {
       require(toggle.matches('button.au-band-toggle') && !toggle.disabled && toggle.tabIndex >= 0 && visible(toggle) && toggle.getAttribute('aria-controls') === band.id, "the shared toggle is a real button that names the band");
       require(toggle.getAttribute('aria-expanded') === String(open) && toggle.getAttribute('aria-label') === (open ? '收合' : '展開全天事項'), "the accessible state and label match the band");
       const icon = toggle.querySelector('svg'), at = toggle.getBoundingClientRect(), edge = band.getBoundingClientRect();
-      const first = columns[0].getBoundingClientRect(), last = columns.at(-1).getBoundingClientRect(), label = band.querySelector('.au-all-day-label').getBoundingClientRect();
+      const first = columns[0].getBoundingClientRect(), last = columns.at(-1).getBoundingClientRect();
       require(icon && !toggle.textContent.trim() && Math.abs(icon.getBoundingClientRect().left + icon.getBoundingClientRect().width / 2 - (at.left + at.width / 2)) <= 1, "the toggle contains only a centered chevron");
-      require(Math.abs(at.left - first.left) <= 1 && Math.abs(at.right - last.right) <= 1 && at.height === 20, "the toggle is a 20px strip spanning every day column");
-      require(at.top >= Math.max(...columns.map(column => column.getBoundingClientRect().bottom), label.bottom) && Math.abs(at.top - (edge.top + (state.rows - 1) * pitch + 1)) <= 1, "the final row belongs to the toggle below the day cells and time zone");
+      require(at.width === 22 && at.height === 22 && Math.abs(at.left + at.right - first.left - last.right) <= 2 && at.top >= Math.max(...columns.map(column => column.getBoundingClientRect().bottom)) - 1 && at.bottom <= edge.bottom + 1, "the toggle is a 22px arrow centred under the day columns in its own row");
+      require(getComputedStyle(toggle).backgroundColor === 'rgba(0, 0, 0, 0)', "the toggle is a bare arrow with no fill");
       for (const chip of chips) require(!overlapping(at, chip.getBoundingClientRect()), "the toggle covers no chip");
     }
     if (open) {

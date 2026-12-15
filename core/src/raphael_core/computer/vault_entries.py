@@ -9,7 +9,6 @@ import time
 import uuid
 
 from .logins import LoginVault, origin, redactable_program_key
-from ..integrations.vault import SecretTooLong
 from ..protocol import invalid_params
 
 
@@ -109,8 +108,6 @@ class VaultEntries(LoginVault):
         identifier = uuid.uuid4().hex
         credential = "computer-entry:" + identifier
         encoded = json.dumps(values, ensure_ascii=False)
-        if len(encoded.encode("utf-16-le")) > 2000:
-            raise SecretTooLong("The key is longer than the Credential Manager can hold")
         old = [row["id"] for row in self._keys(name)]
         self.vault.set(credential, encoded)
         try:
@@ -208,8 +205,8 @@ class VaultEntries(LoginVault):
         if kind == "login" and not all(merged.values()) or kind not in ("login", "key") and not any(merged.values()):
             raise ValueError("empty_values")
         encoded = json.dumps(merged, ensure_ascii=False)
-        if len(encoded.encode("utf-16-le")) > 2000:
-            raise SecretTooLong("The value is longer than the Credential Manager can hold")
+        if kind != "key" and len(encoded.encode("utf-16-le")) > 2000:
+            raise ValueError("entry_too_large")
         scrub = row["origin"] != PLAIN and (kind != "key" or redactable_program_key(merged["value"]))
         return {"credential": row["credential"], "previous": raw, "encoded": encoded, "values": merged, "scrub": scrub}
 

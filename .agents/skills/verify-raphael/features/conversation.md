@@ -25,8 +25,8 @@ the timeline. The conversation page tests cover the position, replacement, histo
 - `chat.sendNow` ("Send now") takes its row away at the press (`state.sendingNow` in `pages/agent.ts`, part of each turn's render key) and
   keeps it away until the message starts, also while a CLI's background run is still ending; a refusal or a failed
   call gives the row back (R-QUEUE-05).
-- A CLI that cannot summarize itself shows the compacting progress line while Raphael folds the conversation, then the
-  quiet line, and its new session starts from that summary (R-CONTEXT-08).
+- A CLI that cannot summarize itself shows the compacting progress line while Raphael folds the conversation, and its
+  new session starts from that summary; no line is left in the conversation, only /compact answers with one (R-CONTEXT-08).
 - A CLI turn of many steps is measured by its last request, not by the turn's totals, so a session well under the
   threshold is never summarized on the next message (R-CONTEXT-08).
 - The Stop of a conversation whose work runs as a worker sends `workerCancel` in a `finally` after `agentStop`, so a failed
@@ -184,7 +184,7 @@ What a member or the owner can put in a conversation, and how it is shown:
 | Kind | Where | Shown as | Left, and why |
 | --- | --- | --- | --- |
 | Picture (png, jpeg, webp, gif, avif, bmp) | Thread (owner's message, member's picture message), room threads, the Library's 20 px marks, a quote's thumbnail | by id from `raphael-media`, its URL kept for the session, the last 120 drawn kept decoded: a conversation opened again sets them in the same frame and asks nothing | the composer's draft thumbnail is its own bytes or the same URL |
-| Picture | Lightbox | the thread's URL; it zooms with the wheel, a double press or + - 0 and pans when dragged inside its frame (`zoomPicture`, R-MEDIA-06); a press on a picture whose URL the cache has let go asks for the URL by its id and opens the lightbox when it arrives (`attachment-media.ts` `show`, R-MEDIA-05) | — |
+| Picture | Lightbox | the thread's URL; it zooms with the wheel, a double press or + - 0 and pans when dragged inside its frame (`zoomPicture`, R-MEDIA-06); the pictures sent together (one owner message, one member reply across its lines, one room message or side-thread message; not the composer's files) turn with the bare strips at the window's left and right edges (a bare arrow, no circle; the picture keeps clear of them) or the arrow keys while not zoomed, from the set the viewer opened with, by place, fetching a stored picture not drawn yet by its id and reading it whole when its address fails, opening one that cannot be read empty, the last turn winning (`samePictures`, R-MEDIA-07); a press on a picture whose URL the cache has let go asks for the URL by its id and opens the lightbox when it arrives (`attachment-media.ts` `show`, R-MEDIA-05) | — |
 | Picture in a reply's markdown, older URL image card | Thread | an `https` image after consent, its own enlarged dialog | it is the web's, not a stored copy |
 | Video (mp4, webm, mov, mkv) | Thread: owner's file, member's media message, room threads | our player (first frame, play mark and length at rest; play, scrubber with played and loaded, time, mute and volume, speed, full screen); a member's video is a message with react, reply and ⋯ (R-MEDIA-02) | — |
 | Video | Full screen | the lightbox with our player, where the video was | the Windows full screen itself (the window's) is not used: the lightbox fills the window under the caption strip |
@@ -836,7 +836,7 @@ npm run look -- conversation-share chat search --theme both --width 1120,720,192
 
 The left of a member conversation's top row is the status list (status-light.ts, R-HEAD-01): one icon whose tooltip
 names who waits, works or finished. A press lists them in the shared menu with a coloured dot each: `status.groupNeeds` ("Waiting for you"; waiting for the
-owner, or work that went wrong), `status.groupDone` ("Finished"; finished work not opened yet), then `status.groupBusy` ("Working"); picking one opens its conversation. It
+owner, or work that went wrong), `status.groupDone` ("Finished"; finished work not opened yet), then `status.groupBusy` ("Working"); picking one opens its conversation and shows its member in the sidebar: a folded folder that holds it opens and its row, when not wholly in view, scrolls to the middle of the list (`reveal`, R-SIDE-09, as every other way of opening a member does). It
 follows `slime-activity`, told by slime.ts whenever a member's live state changes, the roster's `waiting` and `unread`,
 and the conversation's actual opening path. The menu leaves the header dot on while any conversation
 has unopened finished news or an unseen waiting card. It uses the most urgent unseen colour, with no dot
@@ -1174,9 +1174,20 @@ do not establish visual/native/provider/design acceptance.
 ## Visible work sentences
 
 R-UI-75 and R-WORK-01/02 use one 28px avatar and one muted action line in private
-threads and below each working group member. The current tool wins over public
-progress, then the activity label and localized thinking. Long text ellipsizes;
-the shared hover holds the whole sentence. Only that text and its tooltip change.
+threads and below each working group member. A running tool wins; otherwise the
+newest of the public progress and the tools used (`latestProgress` in `timeline.ts`,
+by message order, a background task's `progress_at_ms` against the newest message),
+then the activity label and localized thinking, so a tool that ends never sends the
+line back to older words. Long text ellipsizes; the shared hover holds the whole
+sentence. Only that text and its tooltip change: `patchThread` swaps them in place.
+The words carry a moving light (R-UI-200, `.live-action.shimmer`, `shimmer.ts` and
+`agent.css`): a copy of the words in `--text` (other lights: the words' own colour) over the words dimmed to 70 percent (still 3:1, R-UI-52), seen through
+a 400 px band tile that moves in pixels at one pace, with every light set to one
+clock, so changed words, a redrawn row or a line shown later never move it. A
+command run on this computer reads as the sentence its approval card shows
+(`local_exec` `description`), else its first line after any change of folder; words
+that `_plain` in `actions.py` refuses (`_SENSITIVE`, `_PRIVATE`, `_UNSAID`, `find_secret`)
+fall back to the program and plain subwords.
 Live work has no list, dots or clock. A plain steps icon opens completed sentences;
 old steps receive readable generic past phrases, errors use existing reason words,
 and model/cost (including separate media billing) stay in the small footer.
@@ -1735,7 +1746,7 @@ The brain calls `request_secret` with the connection (its id or name from the ro
 the secret's name; it never names a place in the vault. The turn shows the connection's card below its reply and calls
 nothing else: the connection's own mark, the secret's name, a masked field and `card.keySave` ("Save securely"). The key goes from the field
 to `integrations.card_save`, straight into that slot of the vault (an Authorization header given as a bare token is
-kept as a bearer); the field is emptied before the call, and the key is in no row, notification, reply, exception,
+kept as a bearer); the field keeps the key until it is saved (an eye shows it, and a failed save leaves it to fix), and the key is in no row, notification, reply, exception,
 history, room, file or log, and the model learns only that a card is shown. Saved and resumed are two states: the card
 reads `card.keyResumed` ("Saved · the task continued"); when the resume failed it reads `card.keyNotResumed` ("The key is saved; the task did not continue") with `card.retry` ("Try again")
 (`integrations.card_resume`), which carries the task on without asking for the key again and without repeating what
@@ -4118,8 +4129,8 @@ its level slider wears Raphael's colour, faint at its start and fullest at the t
 and a soft oval glint drifts along it (`.mc-track::after`, a `closest-side` radial gradient that fades to nothing at its
 edges, `cb-fast-flow`, 1.6 s). The light is sized from the filled width less
 half the thumb's room, so it ends at the thumb's centre, where the filled part is full height, and never passes the chosen
-level, even at the lowest stop; it lies under the thumb, and reduced motion hides it. The live line of a running turn is
-not changed by fast mode.
+level, even at the lowest stop; it lies under the thumb, and reduced motion hides it. Fast mode does not change the
+live line of a running turn: its light (R-UI-200) is the same for every member and speed.
 
 To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with Raphael's colour, the model button
 still shows only the model's name and the level slider's filled part turns blue with a drifting glint. Send a message: with Codex on a ChatGPT plan the turn uses the

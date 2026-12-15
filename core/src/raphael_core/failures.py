@@ -430,7 +430,7 @@ _OVERFLOW = (r"context[_ ](?:length|window|size)|maximum context|(?:prompt|input
              r"|input exceeds the maximum length(?: of \d+ characters)?"
              r"|maximum (?:allowed )?input length|maximum number of (?:input )?tokens|max_model_len|maximum model length"
              r"|reduce the length|more than max tokens|上下文長度|上下文长度|超過最大長度|超过最大长度")
-_CONTENT_POLICY = (r"content[_ ]filter|content[_ ]polic|usage polic|flagged (?:by|for)|safety (?:system|filter|polic)"
+_CONTENT_POLICY = (r"content[_ ]filter|content[_ ]polic|usage polic|flagged (?:by|for)|safeguards? flagged|safety (?:system|filter|polic)"
                    r"|responsibleaipolicyviolation|data_inspection_failed")
 _SIGN_IN_WORDS = (r"(?:please )?run /login|not signed in|not authenticated|(?:log ?in|sign ?in) again|log ?out and (?:log|sign) ?in|could not be refreshed|refresh token"
                   r"|invalid(?:ated)? (?:authentication|credentials|token|api key)|(?:please )?(?:log|sign) ?in (?:first|to continue)")

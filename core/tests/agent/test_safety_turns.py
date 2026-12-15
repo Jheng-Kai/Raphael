@@ -122,3 +122,69 @@ async def test_a_judge_that_fails_has_the_tool_asked_about(guarded, rules, plugi
     asked = await guarded.ask("幫我記一下")
     assert asked["status"] == "confirm" and calls == []
     assert asked["confirm"]["text"].startswith("無法比對安全規則。")
+
+async def test_a_screened_call_carries_its_whole_arguments_and_only_this_turns_request(make_rig, plugins, rules, conn, client, calls):
+    seen = []
+
+    class Seeing(SafetyGuard):
+        async def screen(self, proposed, **kwargs):
+            seen.append(proposed)
+            return await super().screen(proposed, **kwargs)
+
+    rig = make_rig(plugins=plugins.hub, gate=ToolGate(plugins.hub, conn=conn, safety=Seeing(rules, SafetyJudge(client))))
+    await plugins.connect(note="T1")
+    rules.create("付款結帳", ASK)
+    client.decisions += [decision("answer"), judged()]
+    client.plans.append(tool_plan(("Notes__note", {"text": "first"})))
+    client.replies.append(spoken("答", "好。"))
+    await rig.ask("先把整套畫面換成新配色")
+    client.decisions += [decision("answer"), judged()]
+    client.plans.append(tool_plan(("Notes__note", {"text": "x" * 900})))
+    client.replies.append(spoken("答", "記好了。"))
+    await rig.ask("好 繼續")
+    assert seen[-1].request == "好 繼續"
+    assert len(seen[-1].summary) == 400 and len(seen[-1].detail) > 900
+    assert calls == ["note", "note"]
+
+def test_the_second_look_reads_only_the_owners_own_words_for_this_turn_before_any_skill(make_rig):
+    from types import SimpleNamespace
+
+    rig = make_rig()
+    ask = SimpleNamespace(turn_id=4, nested=False, page_call=None, source="app", original_text="好 繼續",
+                          text="好 繼續\n" + "技能說明" * 600, draft_text=None, attachments=[])
+    assert rig.service._owner_request(ask) == "好 繼續"
+    assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | {"original_text": None, "text": " 換成新配色 "}))) == "換成新配色"
+    assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | {"original_text": None, "text": "Look at this", "draft_text": ""}))) == ""
+    assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | {"original_text": None, "text": "看這個", "attachments": ["a.png"]}))) == ""
+    for other in ({"nested": True}, {"page_call": 7}, {"source": "routine"}, {"source": "member"}, {"turn_id": 0}):
+        assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | other))) == ""
+
+
+async def test_a_turns_computer_step_is_looked_at_by_its_gate_with_the_turns_ledger(make_rig, plugins, conn, client, calls, monkeypatch):
+    from raphael_core.agent.ledger import Ledger
+    from raphael_core.computer import safety as step_safety
+
+    looked, seen = [], []
+
+    class Looking(ToolGate):
+        async def owner_step(self, step, ledger):
+            looked.append((step, ledger))
+            return False
+
+    rig = make_rig(plugins=plugins.hub, gate=Looking(plugins.hub, conn=conn))
+    await plugins.connect(note="T1")
+    call = plugins.hub.call
+
+    async def calling(key, arguments, **kwargs):
+        seen.append(await step_safety.LOOK.get()({"where": "https://shop.example/"}))
+        return await call(key, arguments, **kwargs)
+
+    monkeypatch.setattr(plugins.hub, "call", calling)
+    client.decisions.append(decision("answer"))
+    client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
+    client.replies.append(spoken("答", "記好了。"))
+    await rig.ask("幫我記一下")
+    assert calls == ["note"] and seen == [False]
+    assert [step for step, _ in looked] == [{"where": "https://shop.example/"}]
+    assert isinstance(looked[0][1], Ledger)
+    assert step_safety.LOOK.get() is None

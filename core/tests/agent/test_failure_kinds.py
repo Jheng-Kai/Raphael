@@ -62,6 +62,15 @@ async def test_a_request_too_big_to_send_is_its_own_kind():
     assert classify("request_too_large: Request exceeds the maximum size").kind == "payload_too_large"
 
 
+def test_claude_code_safeguards_flagging_a_message_is_its_content_filter_not_an_unknown_failure():
+    detail = [{"type": "text", "text": "API Error: Opus 5.5's safeguards flagged this message ([url] looked like a request for "
+               "Claude's internal reasoning. Asking for its thinking, a context dump or a session transcript can trigger this.\n\n"
+               "Start a new session, or later messages can be flagged too."}]
+    failure = classify(detail)
+    assert failure.kind == "content_policy"
+    assert failure.sentence("Claude Code", "zh-TW") == "Claude Code 的內容過濾擋下了這項請求，請改寫需求或選擇其他模型。"
+
+
 async def test_a_prompt_the_provider_will_not_serve_is_a_content_policy_failure_not_a_refusal_of_the_owner():
     error = await failing(400, {"error": {"message": "Your request was flagged by our content filter."}})
     assert error.kind == "content_policy" and classify(error).kind == "content_policy"

@@ -5,11 +5,6 @@ from keyring.errors import PasswordDeleteError
 from .. import keychain
 
 SERVICE_PREFIX = "Raphael plugin"
-MAX_SECRET_CHARS = 1000
-
-
-class SecretTooLong(ValueError):
-    pass
 
 
 class SecretVault(Protocol):
@@ -42,12 +37,6 @@ def server_secret_name(server, kind: str, key: str) -> str:
 
 
 CHUNK_CHARS = 800
-
-
-def _checked(value: str) -> str:
-    if len(value) > MAX_SECRET_CHARS:
-        raise SecretTooLong(f"A secret holds at most {MAX_SECRET_CHARS} characters")
-    return value
 
 
 def store_long(vault: SecretVault, name: str, value: str) -> None:
@@ -98,7 +87,6 @@ class CredentialVault:
         return isinstance(keychain.peek(self._service(name), self._USERNAME), str)
 
     def set(self, name: str, value: str) -> None:
-        _checked(value)
         self.delete(name)
         keychain.write(self._service(name), self._USERNAME, value)
 
@@ -122,7 +110,7 @@ class MemoryVault:
         return self._secrets.get(name)
 
     def set(self, name: str, value: str) -> None:
-        self._secrets[name] = _checked(value)
+        self._secrets[name] = value
 
     def delete(self, name: str) -> None:
         self._secrets.pop(name, None)

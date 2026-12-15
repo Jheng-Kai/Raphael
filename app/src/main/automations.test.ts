@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import type { AppContext, Member, Routine } from "./types";
 const api = vi.hoisted(() => ({ core:vi.fn(), homeOverview:vi.fn(), membersList:vi.fn(), routinesList:vi.fn(), routineWebhook:vi.fn(), routineRuns:vi.fn(), routinesRun:vi.fn(), routinesCreate:vi.fn(), routinesUpdate:vi.fn(), routinesDelete:vi.fn(), calendarAdd:vi.fn(), calendarUpdate:vi.fn(), calendarDelete:vi.fn(), keepAwakeGet:vi.fn(), keepAwakeSet:vi.fn(), roomsList:vi.fn(), settingsGet:vi.fn(), modelsCatalog:vi.fn(), brainsCli:vi.fn(), groupsCreate:vi.fn(), groupsUpdate:vi.fn(), groupsDelete:vi.fn(), membersUpdate:vi.fn(), roomsCreate:vi.fn(), roomSend:vi.fn(), roomStop:vi.fn(), roomMessages:vi.fn() }));
@@ -605,6 +607,15 @@ describe("the calendar's own events",()=>{
   click('[data-au="prev"]');
   expect(toggle().getAttribute("aria-expanded")).toBe("false");
   page.hide();
+ });
+ test("the band's toggle is a bare arrow centred in its own row under the day columns, not a strip across them, and it brightens under the pointer",()=>{
+  const css=readFileSync(join(__dirname,"automations.css"),"utf8");
+  expect(css).toContain(".au-all-day-row.has-toggle > :is(.au-all-day-label, .au-all-day) { grid-row-end: -2; }");
+  expect(css).toContain(".au-all-day-row > .btn.icon.au-band-toggle { grid-column: 2 / -1; grid-row: -2; justify-self: center; align-self: center; width: 22px; height: 22px; min-height: 22px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-3); }");
+  expect(css).toContain(".au-all-day-row > .btn.icon.au-band-toggle:is(:hover, :active):not(:disabled) { background: transparent; color: var(--text); }");
+  expect(css).toContain(".au-all-day-row > .btn.icon.au-band-toggle:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }");
+  expect(css).toContain('.au-all-day-row > .btn.icon.au-band-toggle[aria-expanded="true"]:not(:hover, :active) { color: var(--text-3); }');
+  expect(css).not.toMatch(/au-band-toggle[^{]*\{[^}]*width: 100%/);
  });
  test("folding the band again returns to the hour that was shown before it opened",async()=>{
   const thu=[0,1,2,3,4].map(n=>own(10+n,`thu${n}`,at(0,0,22),at(0,0,23),{all_day:true}));

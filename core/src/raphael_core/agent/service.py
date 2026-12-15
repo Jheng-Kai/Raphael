@@ -155,7 +155,7 @@ from .routing import OpenAnswer, RouteDecision, Router
 from .speaker import RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..ui_languages import interface_language_name
 from .permissions import AT_A_CHAT, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, qualifies as permission_cards_for
-from .safety import ASK, DENY, PASS, Proposed, Screening, asked_with, forbidden, narrow_scope, needs_yes, rule_lead, summarize
+from .safety import ASK, DENY, PASS, Screening, asked_with, forbidden, narrow_scope, needs_yes, proposed_call, rule_lead
 from .steps import Step, reason_of, step_view as _step_view
 from .owner_questions import SYSTEM
 from .targets import OpenTargets
@@ -823,6 +823,12 @@ class AgentService:
     @property
     def language(self) -> str:
         return normalize_language(self._owner_language() or DEFAULT_LANGUAGE)
+
+    def _owner_request(self, ask: "_Ask") -> str:
+        if not ask.turn_id or ask.nested or ask.page_call or ask.source not in _OWNER_TEXT_SOURCES | set(_QUICK_SOURCES):
+            return ""
+        said = (ask.draft_text if ask.draft_text is not None else ask.original_text if ask.original_text is not None else ask.text).strip()
+        return "" if ask.attachments and said in _LOOK_AT_THIS.values() else said
 
     def _chat_language(self, ask: "_Ask") -> str:
         if ask.source not in ("greeting", "reaction") and (language := detect_language(ask.text)):
@@ -3500,7 +3506,7 @@ class AgentService:
             return ToolOutcome(False, "shows_on_screen", instruction=refusal)
         if ask.declined:
             return ToolOutcome(False, "declined", instruction=DECLINED_NOTE)
-        screening = await self._gate.screen(Proposed("cli_permission", "CLI native action", summarize(args)), language=ask.language, ledger=ledger)
+        screening = await self._gate.screen(proposed_call("cli_permission", "CLI native action", args, request=self._owner_request(ask)), language=ask.language, ledger=ledger)
         if screening.verdict == DENY:
             self._gate.record_unrun("cli_permission", outcome="denied")
             return ToolOutcome(False, "blocked")
@@ -3875,16 +3881,16 @@ class AgentService:
         if tool.key in HARNESS_TOOLS:
             if tool.key in ("ask_owner", "self_check", "raphael_help", "routine_list", CALENDAR_LIST, "team_overview", "team_work", "show", "computer", "show_page", "update_page", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SET_MY_JOB, "connections_list", "add_mcp_server"):
                 return PASS
-            return await self._gate.screen(Proposed(tool.key, tool.description, summarize(call.arguments), narrow_scope(tool.key)), language=ask.language, ledger=ledger)
+            return await self._gate.screen(proposed_call(tool.key, tool.description, call.arguments, narrow_scope(tool.key), self._owner_request(ask)), language=ask.language, ledger=ledger)
         if tool.key in TEAM_TOOLS:
             if tool.key != CREATE_MEMBER:
                 return PASS
-            proposed = Proposed(CREATE_MEMBER, tool.description, summarize(call.arguments), narrow_scope(CREATE_MEMBER))
+            proposed = proposed_call(CREATE_MEMBER, tool.description, call.arguments, narrow_scope(CREATE_MEMBER), self._owner_request(ask))
         else:
             descriptor = await self._gate.descriptor_change(tool.key, pool=self._pool, page=bool(ask.page_call))
             if descriptor is None and self._gate.reads_only(tool.server, tool.name, call.arguments):
                 return PASS
-            proposed = Proposed(f"{tool.server} / {tool.name}", tool.description, summarize(call.arguments), narrow_scope(tool.key))
+            proposed = proposed_call(f"{tool.server} / {tool.name}", tool.description, call.arguments, narrow_scope(tool.key), self._owner_request(ask))
             screening = await self._gate.screen(proposed, language=ask.language, ledger=ledger, descriptor=descriptor)
             return self._gate.mark_outside(screening, tool.key, tool.server, tool.name, call.arguments,
                                            read=bool(ask.attachments or ask.nested) or self._gate.read_outside(ask.steps))
@@ -3920,7 +3926,8 @@ class AgentService:
                       notice=lambda text: self._message(ask, "reply", text),
                       woke=lambda text: self._message(ask, "event", json.dumps({"type": "computer_woke", "text": text}, ensure_ascii=False)),
                       progress=lambda text: self._message(ask, "progress", text, PREFIXES[ask.language].notice),
-                      see=(lambda: self._reads_images(ask), lambda images: self._describe_images(ask, images, ledger))):
+                      see=(lambda: self._reads_images(ask), lambda images: self._describe_images(ask, images, ledger)),
+                      look=lambda step: self._gate.owner_step(step, ledger)):
             call = call if call.call_id else replace(call, call_id=uuid.uuid4().hex)
             writes = self._planned_writes(call, action.live if action is not None else None)
             effect = self._planned_effect(ask, call, writes=writes)
