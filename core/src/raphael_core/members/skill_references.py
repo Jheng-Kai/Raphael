@@ -338,7 +338,7 @@ def mentions(text, name):
     return False
 
 
-def attach_shared(files, snapshot, inside, source):
+def attach_shared(files, snapshot, inside, source, *, plugin):
     if not inside:
         return
     text = files["SKILL.md"].decode("utf-8-sig")
@@ -351,7 +351,6 @@ def attach_shared(files, snapshot, inside, source):
         shared.named(text, deque())
     else:
         shared.collect(text)
-        plugin = getattr(files, "plugin_manifest", False)
         if plugin:
             shared.whole()
         moved = shared.rewrite(text)

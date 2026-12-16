@@ -72,6 +72,38 @@ it.each(["light", "dark"])("checks the sidebar release row's colour and alignmen
   }
 });
 
+it("checks that a busy skill update stays on the title line before the actions", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = `<div class="modal-scrim"><section class="skl-page">
+    <header class="skl-page-head"><div class="skl-page-title" style="column-gap: 8px">
+      <span class="back-title"><h1 class="skl-page-name" style="text-overflow: ellipsis">Notes</h1></span>
+      <button class="btn sm skl-update" data-skl="refresh" data-key="set:1" disabled aria-busy="true" style="flex-shrink: 0"><span class="spin" aria-hidden="true"></span>更新</button>
+      <div class="skl-page-actions"><button data-skl="remove" disabled></button></div>
+    </div></header><p class="skl-source">owner/notes</p>
+  </section></div>`;
+  const rect = (left, top = 0) => ({ left, right: left + 60, top, bottom: top + 24, width: 60, height: 24 });
+  const update = document.querySelector(".skl-update");
+  document.querySelector("h1").getBoundingClientRect = () => rect(40);
+  document.querySelector(".skl-page-actions").getBoundingClientRect = () => rect(280);
+  update.getBoundingClientRect = () => rect(108);
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
+  const check = () => checkRendered("skill-library-refresh");
+  try {
+    expect(check()).toEqual({ check: "skill-library-refresh" });
+    update.getBoundingClientRect = () => rect(108, 30);
+    expect(check).toThrow("beside the title");
+    update.getBoundingClientRect = () => rect(220);
+    expect(check).toThrow("beside the title");
+    document.querySelector(".skl-source").append(update);
+    expect(check).toThrow("beside the title");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
 it("checks the Tools card and rejects a highlighted row without keyboard focus", () => {
   const browser = new Window();
   const { document } = browser;

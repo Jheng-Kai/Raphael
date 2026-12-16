@@ -119,6 +119,22 @@ def refetchable(source):
     return True
 
 
+def selected_skill(source, skill_source):
+    try:
+        target = parse(source)
+        if target.file or target.skill:
+            return source
+        if not target.rest and not target.path:
+            return None
+        document = parse(skill_source)
+    except MemberError:
+        return None
+    folder = target.rest or ("HEAD", *target.path.split("/"))
+    if document.file and document.repo == target.repo and document.rest == folder:
+        return skill_source
+    return None
+
+
 def _timeout_error():
     return MemberError("download", "GitHub did not answer in time", reason="timeout")
 
@@ -346,7 +362,6 @@ async def _skill_files(client, listed, own, others=(), *, used):
 async def fetch(source, *, plugins=False):
     from .capabilities import DOWNLOAD_SECONDS, DOWNLOAD_STALL_SECONDS
     from .skill_layouts import PluginTree, normalized
-    from .skill_sources import PLUGIN_MANIFEST
 
     target = parse(source)
     try:
@@ -356,14 +371,15 @@ async def fetch(source, *, plugins=False):
             commit, ref, folder = await resolve(client, target)
             listed = await listing(client, target.repo, commit, folder)
             revision = {"commit": commit, "tree": fingerprint(listed, folder)}
-            if plugins and not target.file and not target.skill and shaped(listed, folder):
+            document = f"{folder}/SKILL.md" if folder else "SKILL.md"
+            if target.file and document not in listed.files:
+                raise MemberError("not_found", f"{document} is not in {target.repo}", reason="path", repo=target.repo, file=document)
+            single = bool(target.skill) or document in listed.files
+            if plugins and not single and shaped(listed, folder):
                 files = normalized(await _tree(client, listed, folder), target.label)
                 if files is not None:
                     files.revision = revision
                     return PluginTree(files, source.strip(), f"url:{target.repo}:{folder}", target.label)
-            if target.file and f"{folder + '/' if folder else ''}SKILL.md" not in listed.files:
-                raise MemberError("not_found", f"{folder + '/' if folder else ''}SKILL.md is not in {target.repo}",
-                                  reason="path", repo=target.repo, file=f"{folder + '/' if folder else ''}SKILL.md")
             folders = skill_folders(listed, folder)
             if target.skill:
                 folders = await _named(client, listed, folders, folder, target.skill)
@@ -380,12 +396,13 @@ async def fetch(source, *, plugins=False):
                 files.folder = own
                 files.revision = revision
                 plugin = _plugin_root(listed, own)
-                files.plugin_manifest = plugin is not None
+                files.plugin_manifest = plugin is not None and not single
                 base = plugin or ""
                 if own != base:
                     if base not in sources:
                         sources[base] = _source(client, listed, base, loop)
-                    await asyncio.to_thread(attach_shared, files, snapshot, own[len(base):].rstrip("/"), sources[base])
+                    await asyncio.to_thread(attach_shared, files, snapshot, own[len(base):].rstrip("/"), sources[base],
+                                            plugin=plugin is not None)
                 used[0] += snapshot.size
                 used[1] += len(snapshot.explicit)
                 result.append((f"https://github.com/{target.repo}/blob/{quote(ref or 'HEAD', safe='/')}/"
@@ -485,11 +502,11 @@ def _source(client, listed, base, loop):
 async def _named(client, listed, folders, folder, name):
     wanted = slug(name)
     by_folder = [own for own in folders if slug(own.rstrip("/").split("/")[-1]) == wanted]
-    if by_folder:
+    if len(by_folder) == 1:
         return by_folder
     from .capabilities import skill_metadata
 
-    for own in folders:
+    for own in by_folder or folders:
         path = own + "SKILL.md"
         size, sha, mode = listed.files[path]
         try:

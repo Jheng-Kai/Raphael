@@ -1135,7 +1135,8 @@ class MembersService:
                     await self.capabilities.import_plugin(set_id=int(key[4:]), required_skill=required, expected=state, **changes)
                 else:
                     data = await self._refresh_documents(key, package)
-                    await self.packages.install(-1, *data, key=key, required_skill=required, expected=state, **changes)
+                    await self.packages.install(-1, *data, key=key, required_skill=required, expected=state,
+                                                plugin_manifest=package["kind"] == "plugin", **changes)
             else:
                 with self._conn:
                     self.packages.apply_changes(key, **changes)
@@ -1149,7 +1150,14 @@ class MembersService:
 
     async def _refresh_documents(self, key, package):
         if self._conn.execute("SELECT origin FROM skill_packages WHERE key=?", (key,)).fetchone()["origin"] != "group":
-            return await self._package_documents({"source": package["source"]})
+            source = package["source"]
+            if package["kind"] == "single" and not source.startswith("local:"):
+                from .skill_github import selected_skill
+
+                stored = self._conn.execute("SELECT source FROM member_skills WHERE package_key=?", (key,)).fetchone()
+                source = selected_skill(source, stored["source"]) or source
+            documents, _, origin, label = await self._package_documents({"source": source})
+            return documents, package["source"], origin, label
         documents = []
         for source in dict.fromkeys(row["source"] for row in self._conn.execute(
                 "SELECT source FROM member_skills WHERE package_key=? ORDER BY id", (key,))):

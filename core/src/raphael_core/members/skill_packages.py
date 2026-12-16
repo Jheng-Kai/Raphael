@@ -37,6 +37,15 @@ def refreshable(origin, source, skills):
     return refetchable(origin, source)
 
 
+def selects_skill(source, skill_source):
+    if source.startswith("local:"):
+        path = Path(source[6:])
+        return path.name == "SKILL.md" or (path / "SKILL.md").is_file()
+    from .skill_github import selected_skill
+
+    return selected_skill(source, skill_source) is not None
+
+
 def restore_file(backup, path):
     path.parent.mkdir(parents=True, exist_ok=True)
     backup.rename(path)
@@ -118,7 +127,8 @@ class SkillPackages:
             home = self.cap.homes.home(SHARED)
             for skill in skills:
                 info = self.cap._package_info_at(home / "skills" / str(skill["id"]) / "SKILL.md")
-                plugin_manifest |= info.get("plugin_manifest") is True
+                if info.get("plugin_manifest") is True:
+                    plugin_manifest |= len(skills) != 1 or not selects_skill(source, skill["_source"])
                 if info.get("skipped_links"):
                     skipped_links[str(skill["id"])] = info["skipped_links"]
                 if info.get("skipped_references"):
@@ -207,7 +217,8 @@ class SkillPackages:
             return await self._install(member, documents, source, origin, label, **options)
 
     async def _install(self, member, documents, source, origin, label, *, access=None, name=None, key=None,
-                       required_skill=None, local=None, enabled=None, skill=None, skill_switches=None, skipped=None):
+                       required_skill=None, local=None, enabled=None, skill=None, skill_switches=None, skipped=None,
+                       plugin_manifest=None):
         self.cap.check(member)
         if access is not None:
             self.validate_access(access)
@@ -232,11 +243,11 @@ class SkillPackages:
         from .skill_names import unique_skill_name
 
         prepared = []
-        plugin_manifest = False
+        if plugin_manifest is None:
+            plugin_manifest = any(getattr(files, "plugin_manifest", False) for _, files in documents)
         skipping = key is None and not local and len(documents) > 1
         refused = None
         for skill_source, files in documents:
-            plugin_manifest |= getattr(files, "plugin_manifest", False)
             skipped_links = getattr(files, "skipped_links", [])
             skipped_references = getattr(files, "skipped_references", [])
             revision = getattr(files, "revision", None)

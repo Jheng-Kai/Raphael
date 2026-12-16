@@ -51,7 +51,7 @@ async def test_a_skill_takes_the_files_its_document_links_to_inside_its_source(r
     assert "[the report](_plugin/actions/report.md)" in text and "[the readme](_plugin/README.md)" in text
     named = package["skipped_references"][str(notes["id"])]
     assert named == [{"path": "../../../escape.md", "reason": "outside_plugin"}]
-    assert (package["kind"] == "plugin") is manifest
+    assert package["kind"] == ("single" if kind == "skill-link" else "plugin" if manifest else "pack")
     if github:
         assert any("unrelated" in url for url in github.raw_requests()) is manifest
 
