@@ -390,7 +390,7 @@ result label when no app slug is present.
 ## Routine windows
 
 Schedule owns local-day window math. Migration 54 retains the lowest id, all runs
-and unique receipts; duplicates retain their most advanced state. routines.runs shares the SQL projection of unfinished turn status and actual pending owner_questions/worker_questions in live background tasks. Owner questions are confirm; waiting for delegated children alone remains running. No new RPC, Rust allowlist entry, setting or brain
+and unique receipts; duplicates retain their most advanced state. routines.runs uses the SQL projection of unfinished turn status and actual pending owner_questions/worker_questions in live background tasks. Owner questions are confirm; waiting for delegated children alone remains running. No new RPC, Rust allowlist entry, setting or brain
 loop is introduced.
 
 ## Member media and datasets

@@ -1048,7 +1048,7 @@ owner private chat. Connect, enable/disable and turn on/off requests select the
 connection area, alongside disconnect/reconnect and explicit connection/MCP terms.
 Since the fixed tool list (owner-management.md) every request keeps
 management out of the list: find_tools returns it and use_tool calls it, and the
-words above only rank what find_tools returns. The default primary snapshot lists 43. Discovery never widens nonprimary or worker
+words above only rank what find_tools returns. The default primary snapshot lists 39. Discovery never widens nonprimary or worker
 access, and execution rechecks the live primary and exact-action owner approval.
 Disconnect asks even under bypass. Local reconnect still requires proposal testing
 and the existing local-command consent before launching a server; ask mode also

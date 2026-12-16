@@ -8,6 +8,7 @@ import { stepOpenLayer } from "../dismissals";
 import { installNavInput } from "../nav-input";
 import { navInputs, pressLayer, sendNavInput } from "../test-support/nav-layer-input";
 import { Cleared } from "../cleared";
+import { toaster } from "../ui";
 import * as analytics from "../usage-analytics";
 
 const api = vi.hoisted(() => ({
@@ -1136,8 +1137,8 @@ test("a Mac's microphone is not opened by the meter until macOS allows it: æ¸¬è©
 
 test("the keep-awake switch keeps the shell's answer when a read sent before the press comes back after it", async () => {
   await mount("general");
-  let release = (): void => {};
-  api.audioDevices.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve({ devices: [], default_id: null }); }));
+  let stale = (_value: boolean): void => {};
+  api.keepAwakeGet.mockImplementationOnce(() => new Promise<boolean>(resolve => { stale = resolve; }));
   const showing = page.show("general"); await flush();
   let answer = (_value: boolean): void => {};
   api.keepAwakeSet.mockImplementationOnce(() => new Promise<boolean>(resolve => { answer = resolve; }));
@@ -1146,33 +1147,59 @@ test("the keep-awake switch keeps the shell's answer when a read sent before the
   expect(api.keepAwakeSet).toHaveBeenCalledTimes(1);
   expect(document.querySelector('.tg[data-k="keep-awake"]')!.hasAttribute("disabled")).toBe(true);
   answer(true); await flush();
-  release(); await showing; await flush();
+  stale(false); await showing; await flush();
   const toggle = document.querySelector('.tg[data-k="keep-awake"]')!;
   expect(toggle.getAttribute("aria-checked")).toBe("true");
   expect(toggle.hasAttribute("disabled")).toBe(false);
 });
 
-test("a keep-awake answer that comes back while another pane is open leaves that pane as it was", async () => {
+test("a keep-awake answer changes its switch alone, and leaves another pane open meanwhile as it was", async () => {
   await mount("general");
   let answer = (_value: boolean): void => {};
   api.keepAwakeSet.mockImplementationOnce(() => new Promise<boolean>(resolve => { answer = resolve; }));
   click('.tg[data-k="keep-awake"]'); await flush();
-  click('[data-pane="about"]'); await flush();
-  const shown = page.el.querySelector(".set-content")!;
+  const general = page.el.querySelector(".set-content")!;
   answer(true); await flush();
-  expect(shown.isConnected).toBe(true);
-  expect(api.keepAwakeSet).toHaveBeenCalledTimes(1);
+  expect(general.isConnected).toBe(true);
+  expect(document.querySelector('.tg[data-k="keep-awake"]')!.getAttribute("aria-checked")).toBe("true");
+  api.keepAwakeSet.mockImplementationOnce(() => new Promise<boolean>(resolve => { answer = resolve; }));
+  click('.tg[data-k="keep-awake"]'); await flush();
+  click('[data-pane="about"]'); await flush();
+  const about = page.el.querySelector(".set-content")!;
+  answer(false); await flush();
+  expect(about.isConnected).toBe(true);
+  expect(api.keepAwakeSet).toHaveBeenCalledTimes(2);
 });
 
-test("a keep-awake press the shell does not answer in time reads the shell again before the switch can be pressed", async () => {
-  await mount("general");
-  api.keepAwakeSet.mockRejectedValueOnce(new Error("timed out waiting on channel"));
-  let reread = (_value: boolean): void => {};
-  api.keepAwakeGet.mockImplementationOnce(() => new Promise<boolean>(resolve => { reread = resolve; }));
-  click('.tg[data-k="keep-awake"]'); await flush();
-  expect(document.querySelector('.tg[data-k="keep-awake"]')!.hasAttribute("disabled")).toBe(true);
-  reread(true); await flush();
-  const toggle = document.querySelector('.tg[data-k="keep-awake"]')!;
-  expect(toggle.getAttribute("aria-checked")).toBe("true");
-  expect(toggle.hasAttribute("disabled")).toBe(false);
+test("a keep-awake reading that comes back while another pane is open leaves that pane as it was", async () => {
+  await mount("about");
+  let reading = (_value: boolean): void => {};
+  api.keepAwakeGet.mockImplementationOnce(() => new Promise<boolean>(resolve => { reading = resolve; }));
+  const showing = page.show("about"); await flush();
+  const about = page.el.querySelector(".set-content")!;
+  reading(true); await showing; await flush();
+  expect(about.isConnected).toBe(true);
+});
+
+test("a keep-awake press the shell does not answer in time reads the shell again before the switch can be pressed, and says so only on General", async () => {
+  const told = vi.spyOn(toaster, "info");
+  try {
+    await mount("general");
+    api.keepAwakeSet.mockRejectedValueOnce(new Error("timed out waiting on channel"));
+    let reread = (_value: boolean): void => {};
+    api.keepAwakeGet.mockImplementationOnce(() => new Promise<boolean>(resolve => { reread = resolve; }));
+    click('.tg[data-k="keep-awake"]'); await flush();
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.tg[data-k="keep-awake"]')!.hasAttribute("disabled")).toBe(true);
+    reread(true); await flush();
+    const toggle = document.querySelector('.tg[data-k="keep-awake"]')!;
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(toggle.hasAttribute("disabled")).toBe(false);
+    let fail = (_error: Error): void => {};
+    api.keepAwakeSet.mockImplementationOnce(() => new Promise<boolean>((_resolve, reject) => { fail = reject; }));
+    click('.tg[data-k="keep-awake"]'); await flush();
+    click('[data-pane="about"]'); await flush();
+    fail(new Error("timed out waiting on channel")); await flush();
+    expect(told).toHaveBeenCalledTimes(1);
+  } finally { told.mockRestore(); }
 });
