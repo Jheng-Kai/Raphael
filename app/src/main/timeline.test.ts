@@ -33,7 +33,7 @@ import {
   emptyTimelineState,
   updateLiveTimes,
 } from "./timeline";
-import type { AgentStep, AgentTask, AgentTurn, PermissionCard } from "./types";
+import type { AgentStep, AgentTask, AgentTurn, PermissionCard, TurnMessage } from "./types";
 
 afterEach(() => setLocale("zh-TW"));
 
@@ -178,6 +178,19 @@ test("a learned skill renders one localized event without exposing its internal 
   expect(visible(lines[0]).replace(/\s/g, "")).toContain("學會了：research-summary");
   expect(html).not.toContain("skill_learned");
   expect(html.indexOf('class="conversation-event-line timeline-event"')).toBeGreaterThan(html.indexOf('class="ra"'));
+});
+
+test("a skill changed more than once in one turn is one line, where it first changed, and another skill keeps its own", () => {
+  setLocale("zh-TW");
+  const skill = (seq: number, name: string, action?: string): TurnMessage => ({ seq, kind: "event", text: JSON.stringify({ type: "skill_learned", name, ...(action ? { action } : {}) }), at_ms: T0 });
+  const reply = (seq: number): TurnMessage => ({ seq, kind: "reply", text: `Reply ${seq}`, at_ms: T0 });
+  const lines = (messages: TurnMessage[]) => {
+    const root = document.createElement("div"); root.innerHTML = turnHTML(turn(20, { messages }), emptyTimelineState(), false, LOOK);
+    return [...root.querySelectorAll<HTMLElement>(".conversation-event-line")].map(line => [line.dataset.timelineEvent, line.textContent!.replace(/\s/g, "")]);
+  };
+  expect(lines([skill(1, "lookbook", "updated"), reply(2), skill(3, "lookbook", "updated"), reply(4)])).toEqual([["20:1", "更新了：lookbook"]]);
+  expect(lines([skill(1, "lookbook"), reply(2), skill(3, "lookbook", "updated")])).toEqual([["20:1", "學會了：lookbook"]]);
+  expect(lines([skill(1, "lookbook", "updated"), reply(2), skill(3, "start-task", "updated")])).toEqual([["20:1", "更新了：lookbook"], ["20:3", "更新了：start-task"]]);
 });
 
 const at = (iso: string): number => Date.parse(iso);
