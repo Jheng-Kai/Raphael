@@ -39,7 +39,11 @@ test("reply words and inline code stay whole when they fit, with strict punctuat
   expect(agent).toContain(":is(.ans, .message-details) .message-text :is(p, li) { text-wrap: pretty; }");
   expect(agent).toContain(":is(.ans, .message-details) .message-text code:not(pre > code) { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: break-word; }");
   expect(agent).toContain(":is(.ans, .message-details, .message-table) .message-link { overflow-wrap: break-word; }");
-  expect(rich).toContain(":is(.message-details, .message-table) { line-break: strict; }");
+  expect(rich).toMatch(/\.rich-block \{[^}]*overflow-wrap: break-word;[^}]*line-break: strict;/);
+  expect(rich).toContain(".rich-block .message-link { overflow-wrap: break-word; }");
+  expect(rich).toMatch(/\.rich-block :is\(p, li\)[^{}]*\{[^}]*text-wrap: pretty;/);
+  for (const file of ["message-rich.css", "cards-data.css", "cards-shop.css", "cards-travel.css"])
+    expect(read(join(MAIN, file)), file).not.toMatch(/overflow-wrap:\s*anywhere/);
   expect(rich).toMatch(/\.message-table th, \.message-table td \{[^}]*overflow-wrap: break-word;/);
   expect(rich).not.toMatch(/\.message-table [^{]*\{[^}]*overflow-wrap: anywhere;/);
   expect(rich).toMatch(/\.rich-block\.message-code pre \{[^}]*white-space: pre; overflow-wrap: normal;/);

@@ -531,7 +531,12 @@ export function mountRichContent(root: HTMLElement): void {
       case "table-chart": {
         const shown = target.getAttribute("aria-pressed") !== "true", key = tableKey(block);
         if (key) rememberChart(key, shown);
-        redrawn(() => showChart(block, shown), true);
+        redrawn(() => {
+          const state = readingAnchor(root);
+          holdAt(root, state, block);
+          showChart(block, shown);
+          if (root.scrollHeight - root.clientHeight - root.scrollTop <= AT_BOTTOM_PX) selectAnchor(root, state);
+        }, true);
         break;
       }
       case "expand-image": {

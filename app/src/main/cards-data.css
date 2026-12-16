@@ -1,5 +1,4 @@
 .rich-form:is(.message-stock, .message-holdings, .message-balances, .message-transactions, .message-spending, .message-scores) {
-  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 .data-total, .stock-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); padding-block: var(--sp-1) var(--sp-3); color: var(--text-2); }
@@ -25,6 +24,7 @@
 }
 .data-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5em), 1fr)); gap: var(--sp-2); margin: 0; padding-block: var(--sp-3); border-top: 1px solid var(--line); }
 .data-stats dd { margin: 0; font-weight: var(--weight-semibold); }
+.rich-form .card-detail { overflow-wrap: break-word; }
 .card-detail .wx-foot { flex-wrap: wrap; padding-bottom: var(--sp-2); }
 .data-pills, .rich-head > .data-pills { display: flex; gap: var(--sp-1); overflow-x: auto; min-width: 0; max-width: 100%; margin: 0; padding-block: var(--sp-1); scrollbar-width: thin; }
 .message-spending .rich-head { flex-wrap: wrap; }
@@ -44,7 +44,7 @@
 .score-row > div:first-child { flex: 2 1 13em; min-width: 0; }
 .score-team { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); }
 .score-team + .score-team { margin-top: var(--sp-2); }
-.score-status { flex: 1 1 9em; text-align: end; }
+.score-status { flex: 1 1 9em; min-width: 0; text-align: end; }
 .score-status[data-status=live] { font-weight: var(--weight-semibold); }
 .score-status[data-status=live]::before { content: ""; display: inline-block; width: var(--sp-2); height: var(--sp-2); margin-inline-end: var(--sp-1); background: var(--chart-3); border-radius: var(--r-pill); }
 .score-badge { display: grid; place-items: center; width: var(--h-ctl-sm); height: var(--h-ctl-sm); background: var(--surface-2); color: var(--text-2); border-radius: var(--r-pill); font-size: var(--fs-xs); position: relative; }

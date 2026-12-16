@@ -2883,7 +2883,9 @@ Not covered by the browser fixture: a real operating-system paste from Word or N
 
 For stock, finance, scores, shopping, places, travel and events, pressing a row, a button
 or an action link leaves its text unselected. Headings, totals, sources and other plain
-text outside the controls stay selectable.
+text outside the controls stay selectable. All sixteen data, shopping and travel scenes
+check the reply width and how words break with `reply-measure`. Their photos use the
+available width and rows scroll inside the card when they need more space.
 
 Shopping and places (R-FORM-15, R-FORM-16, R-FORM-17) use the same full-width reply frame,
 point-to-quote and source menu in private and group conversations. A member finds `show_items`
@@ -2930,7 +2932,9 @@ controls at the end; rows parted by hairlines; no copy button, since the message
 `chat.copy` over a form copies its source. Only checklists and forms still arriving stop at 480 px.
 Tables fit their contents up to the reply width, then wrap or scroll within the card. Forecasts take
 the same width as maps. The hours fill one scrollable strip and the daily range stretches between
-low and high. `form-forecast-full` and `form-table-sorted` include `reply-measure`.
+low and high. A table's chart switch stays at the start of the header as the chart expands.
+Copy stays at the end. The checklist keeps its width when the table changes views.
+`form-forecast-full`, `form-table-sorted`, `form-table-chart` and `form-tasks` include `reply-measure`.
 The words stay in bubbles and the pieces stand 8 px apart. A reply that starts with a card keeps its
 menu and any retry below it, with Copy and Read aloud beside each bubble. Where a message has no menu (a room, its side thread), a right click over a
 form, or Shift+F10 on a focused part of it, opens a menu of that `chat.copy` alone

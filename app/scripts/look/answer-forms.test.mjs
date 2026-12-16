@@ -270,6 +270,12 @@ it("the forecast and sorted table scenes check how their cards use the reply wid
   }
 });
 
+it("all data, shopping and travel scenes measure the width of the reply", () => {
+  const cards = scenes.filter(scene => /^form-(stock|holdings|spending|balances|transactions|scores|products|shipment|places|flights|hotels|cars|events)\b/.test(scene.name));
+  expect(cards).toHaveLength(16);
+  for (const scene of cards) expect(scene.steps, scene.name).toContainEqual({ action: "check", name: "reply-measure" });
+});
+
 it("reply measurements allow a compact table but reject early scrolling or a narrow full-width card", () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = `<section class="thread"><div class="chat-message" data-reply>

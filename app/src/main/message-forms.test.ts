@@ -311,7 +311,7 @@ test("reply cards share one frame and spacing, only checklists and arriving form
   expect(cards).toContain("width: min(480px, 100%); max-width: 480px;");
   expect(agent).toContain(`.media-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-self: start; width: min(440px, 100%); padding: 8px 10px; ${frame}`);
   expect(css.split(/\r?\n/).filter(line => line.includes("480px"))).toEqual([
-    ":is(.chat-message, .message-text) .rich-block:is(.message-tasks, .answer-form-pending) { width: min(480px, 100%); }",
+    ":is(.chat-message, .message-text) .rich-block:is(.message-tasks, .answer-form-pending) { width: 480px; max-width: 100%; }",
   ]);
   expect(css).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--layout-thread-max); max-width: 100%; }");
   expect(css).toMatch(/\.wx-hours \{[^}]*display: flex;[^}]*overflow-x: auto;/);
@@ -324,9 +324,15 @@ test("reply cards share one frame and spacing, only checklists and arriving form
   expect(cards).toContain("border-radius: var(--r-pill); line-height: calc(var(--h-field) - 2px); }");
 });
 
-test("a forecast alone bounds the message without narrowing mixed replies", () => {
+test("standalone forecasts and picture rows use the reply width before their contents scroll", () => {
   const css = readFileSync(join(__dirname, "message-rich.css"), "utf8");
-  expect(css).toContain(".chat-message:has(> .message-forecast):not(:has(> :not(.message-forecast, .message-actions))) { width: min(480px, 100%); }");
+  expect(css).toContain(".chat-message:has(> .rich-block) { grid-template-columns: minmax(0, 1fr); }");
+  expect(css).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--layout-thread-max); max-width: 100%; }");
+  expect(css).not.toMatch(/\.chat-message:has\(> \.message-forecast[^{}]*\{[^}]*width:/);
+  for (const [file, rail] of [["cards-shop.css", ".shop-rail"], ["cards-travel.css", ".trip-rail"]]) {
+    const sheet = readFileSync(join(__dirname, file), "utf8");
+    expect(sheet.slice(sheet.indexOf(rail)).split("}")[0]).toContain("overflow-x: auto");
+  }
 });
 
 test("map rows keep their inset inside the list", () => {

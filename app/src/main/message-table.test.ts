@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "vitest";
 import { messagePlainText, ownerMessageHTML, replyContentHTML } from "./message-content";
-import { mountRichContent, RICH_POINT, TASKS_KEY } from "./message-rich";
+import { mountRichContent, richScrollFollows, RICH_POINT, TASKS_KEY } from "./message-rich";
 import { cellNumber, nextSort, sortedOrder, tableChart, tableCharts, tableSorts } from "./message-table";
 
 const frame = async (): Promise<void> => { await Promise.resolve(); await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(undefined)))); };
@@ -103,8 +103,32 @@ test("long text columns keep room for several words while short labels stay comp
     [...tr.children].map(cell => cell.classList.contains("short")))).toEqual([[true, false, false], [true, false, false]]);
   const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "message-rich.css"), "utf8");
   expect(css).toContain(".message-table :is(th, td):not(.short) { min-width: 12em; }");
+  expect(css).toContain(".chat-message > .rich-block.message-table:has(> .rich-scroll:not([hidden])) { width: fit-content; }");
+  expect(css).toContain(".message-table .rich-head > div { margin-inline-end: 0; }");
+  expect(css).toContain('.message-table .rich-head > div:has([data-rich-act="table-chart"]) { flex: 1; justify-content: space-between; }');
   expect(css).toContain(".message-table .short { word-break: keep-all; }");
   expect(css).toContain(".rich-scroll { overflow-x: auto; max-width: 100%; }");
+});
+
+test("switching a table to a taller chart holds the reading position until the bottom returns", () => {
+  const root = mounted(TABLE);
+  const chart = root.querySelector<HTMLElement>(".table-chart")!;
+  const toggle = root.querySelector<HTMLButtonElement>('[data-rich-act="table-chart"]')!;
+  let top = 200;
+  Object.defineProperties(root, {
+    clientHeight: { get: () => 600 },
+    scrollHeight: { get: () => chart.hidden ? 800 : 805 },
+    scrollTop: { get: () => top, set: value => { top = Math.min(value, root.scrollHeight - root.clientHeight); } },
+  });
+  expect(richScrollFollows(root)).toBe(true);
+  toggle.click();
+  expect(chart.hidden).toBe(false);
+  expect(root.scrollTop).toBe(200);
+  expect(richScrollFollows(root)).toBe(false);
+  toggle.click();
+  expect(chart.hidden).toBe(true);
+  expect(root.scrollTop).toBe(200);
+  expect(richScrollFollows(root)).toBe(true);
 });
 
 test("the chart follows the table's order once a column is sorted, and shows the sorted column of numbers", () => {

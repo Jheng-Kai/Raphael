@@ -12042,6 +12042,12 @@ export function checkRendered(name, context = {}) {
       for (const rich of [...part.querySelectorAll(":scope > .rich-block")].filter(visible)) {
         const wide = rich.getBoundingClientRect().width;
         require(wide <= room + 1, `the card fits the reply (${Math.round(wide)} of ${Math.round(room)})`);
+        if (rich.matches(".rich-form")) {
+          const style = getComputedStyle(rich);
+          require(style.overflowWrap === "break-word" && style.lineBreak === "strict", "reply cards wrap whole words and respect punctuation");
+          for (const node of rich.querySelectorAll(".rich-head > span, [data-point], a[href], .wx-foot"))
+            require(getComputedStyle(node).overflowWrap !== "anywhere", `card words and links keep words together: ${node.className}`);
+        }
         if (rich.matches(".message-tasks, .answer-form-pending")) {
           require(wide <= 481, "a checklist or arriving form stays within 480 px");
         } else if (rich.matches(".message-table") && rich.querySelector(":scope > .rich-scroll:not([hidden])")) {
