@@ -62,6 +62,7 @@ const crowd = (count: number): void => { state.extra = Array.from({ length: coun
 const slide = (index: number): void => { const range = q<HTMLInputElement>(".mc-range")!; range.value = String(index); range.dispatchEvent(new Event("input", { bubbles: true })); };
 const release = (): void => { q(".mc-range")!.dispatchEvent(new Event("change", { bubbles: true })); };
 const slideTo = (level: string): void => { slide(q<HTMLInputElement>(".mc-range")!.dataset.levels!.split(",").indexOf(level)); release(); };
+const level = (slot: HTMLElement): string | null => slot.querySelector(".mp-ttext + .mp-tlevel")?.textContent ?? null;
 const rested = (): string | undefined => q<HTMLInputElement>(".mc-range")!.dataset.levels!.split(",")[Number(q<HTMLInputElement>(".mc-range")!.value)];
 
 async function opened(member?: Member, host?: ComposerBrainHost) {
@@ -359,18 +360,55 @@ test("a depth chosen in a member's conversation is written the way a model is", 
   expect(api.membersUpdate).toHaveBeenCalledExactlyOnceWith(3, { model: "@p:wide?effort=xhigh" });
   expect(api.settingsSet).not.toHaveBeenCalled();
   expect(member.model).toBe("@p:wide?effort=xhigh");
-  expect(slot.querySelector(".mp-ttext")!.children.length).toBe(2);
+  expect(level(slot)).toBe("極高");
 });
 
-test("a depth is saved with its model, and the composer's model button still shows only the model's name", async () => {
+test("a depth is saved with its model, and the composer's model button says it at once after the model's name, before the chevron", async () => {
   const { slot } = await opened();
+  expect(level(slot)).toBe("低");
   slide(2);
   expect(api.settingsSet).not.toHaveBeenCalled();
   release();
   await flush();
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("agent_model", "@p:global?effort=high");
+  expect(level(slot)).toBe("高");
   expect([...slot.querySelector(".mp-ttext")!.children].map(child => child.className)).toEqual(["mp-tname", "mp-source"]);
+  expect(slot.querySelector(".mp-tlevel")!.nextElementSibling!.matches(".i")).toBe(true);
+  expect(slot.querySelector(".mp-trigger")!.getAttribute("aria-label")).toMatch(/Global.* · 高$/);
   expect(q('[data-effort="high"]')!.getAttribute("data-on")).toBe("true");
+});
+
+test.each([
+  ["a provider's model", "@p:wide?effort=high", "高"],
+  ["a CLI's model", "cli:codex:gpt-6.1", "低"],
+  ["a ChatGPT model", "@chatgpt:gpt", "中"],
+  ["a model with no levels", "@p:mine", null],
+])("the composer's model button for %s is its name, then its level or nothing", async (_kind, ref, word) => {
+  state.clis = [CODEX([RUNNABLE])];
+  state.extra = [state.model("gpt", "GPT", { provider_id: "chatgpt", provider_name: "ChatGPT", provider: "OpenAI", reasoning_efforts: ["low", "medium", "high"], default_effort: "medium" })];
+  state.agent_model = ref;
+  const { slot } = mount();
+  await flush();
+  expect(level(slot)).toBe(word);
+});
+
+test("choosing a model with levels in place of one without them puts its level on the composer's model button at once", async () => {
+  state.agent_model = "@p:mine";
+  const { slot, name } = await opened();
+  expect([name(), slot.querySelector(".mp-tlevel")]).toEqual(["Mine", null]);
+  toModels();
+  choose("@p:wide");
+  await flush();
+  expect([name(), level(slot)]).toEqual(["Wide", "中"]);
+});
+
+test("the level on the composer's model button is in the dimmer secondary colour and never shortens: only the model's name takes the ellipsis", () => {
+  const css = readFileSync(join(__dirname, "agent.css"), "utf8");
+  const said = (selector: string): string => css.split(/\r?\n/).filter(line => line.startsWith(`${selector} {`)).map(line => line.slice(selector.length)).join(" ");
+  expect(said(".cmp-model .mp-tlevel")).toBe(" { flex: none; color: var(--text-3); white-space: nowrap; }");
+  expect(said(".cmp-model .mp-ttext")).toMatch(/min-width: 0;.*overflow: hidden;/);
+  expect(said(".cmp-model .mp-tname")).toMatch(/overflow: hidden;.*text-overflow: ellipsis;/);
+  expect(said(".cmp-model .sel.mp-trigger")).toMatch(/color: var\(--text-2\);/);
 });
 
 test("choosing a model keeps the depth when the new model offers it", async () => {
@@ -588,7 +626,7 @@ test("only a model whose CLI says it runs fast has the fast switch, at the card'
   expect([fast.getAttribute("aria-pressed"), fast.getAttribute("aria-label"), fast.title]).toEqual(["false", "快速模式", `快速模式\n${t("chooser.fastPlan")}`]);
 });
 
-test("the fast switch is the member's own: it is kept with the member, says how its source bills it and sets the level slider flowing, the model button keeps only the model's name, and a second press takes it all back", async () => {
+test("the fast switch is the member's own: it is kept with the member, says how its source bills it and sets the level slider flowing, the model button shows the model and its level but never the bolt, and a second press takes it all back", async () => {
   state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
   state.fast_members = [7];
   const { slot } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3?effort=high" } as Member);
@@ -601,7 +639,7 @@ test("the fast switch is the member's own: it is kept with the member, says how 
   expect(q(".cb-fast")!.getAttribute("aria-pressed")).toBe("true");
   expect(q<HTMLElement>(".cb-fast")!.title).toBe(`快速模式\n${t("chooser.fastPlan")}`);
   expect(q(".cb-now")!.textContent).not.toContain(t("chooser.fastPlan"));
-  expect([...slot.querySelector(".mp-ttext")!.children].map(child => child.className)).toEqual(["mp-tname", "mp-source"]);
+  expect([level(slot), slot.querySelector(".cb-zap")]).toEqual(["高", null]);
   expect(q(".cb-now")!.hasAttribute("data-fast")).toBe(true);
   expect(q(".cb-now .mc-track")).not.toBeNull();
   q(".cb-fast")!.click();
@@ -729,7 +767,7 @@ test("a model whose CLI lists Ultra has it as the slider's last stop, above the 
   slideTo("ultra");
   await flush();
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("agent_model", "cli:codex:gpt-6.3-astra?effort=ultra");
-  expect([q(".cb-effort")!.textContent, slot.querySelector(".cb-depth"), rested()]).toEqual(["Ultra", null, "ultra"]);
+  expect([q(".cb-effort")!.textContent, level(slot), rested()]).toEqual(["Ultra", "Ultra", "ultra"]);
   closeMenu();
   document.body.innerHTML = "";
   state.agent_model = "cli:codex:gpt-6.1";
@@ -754,7 +792,7 @@ test("only a model whose CLI lists the persistent mode has its switch, beside th
   expect(q(".cb-now")!.textContent).not.toContain(t("chooser.persistentNote"));
 });
 
-test("the persistent switch is the member's level: switched on, the slider stands fixed with no thumb and the model button keeps only the model's name, and a second press gives the model's own level back", async () => {
+test("the persistent switch is the member's level: switched on, the slider stands fixed with no thumb and the model button says the mode after the model's name, and a second press gives the model's own level back", async () => {
   state.clis = [CODEX([RUNNABLE, ASTRA])];
   const { slot, member } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3-astra?effort=high" } as Member);
   q(".cb-persist")!.click();
@@ -764,19 +802,19 @@ test("the persistent switch is the member's level: switched on, the slider stand
   expect(member.model).toBe("cli:codex:gpt-6.3-astra?effort=persistent");
   expect([q(".cb-persist")!.getAttribute("aria-pressed"), q(".cb-effort")!.textContent, q(".cb-now")!.hasAttribute("data-persistent")]).toEqual(["true", "持續模式", true]);
   expect([q<HTMLInputElement>(".mc-range")!.disabled, q(".mc-track")!.hasAttribute("data-empty")]).toEqual([true, true]);
-  expect([...slot.querySelector(".mp-ttext")!.children].map(child => child.className)).toEqual(["mp-tname", "mp-source"]);
+  expect(level(slot)).toBe("持續模式");
   q(".cb-persist")!.click();
   await flush();
   expect(api.membersUpdate).toHaveBeenLastCalledWith(3, { model: "cli:codex:gpt-6.3-astra?effort=medium" });
-  expect([q(".cb-persist")!.getAttribute("aria-pressed"), slot.querySelector(".cb-inf"), q<HTMLInputElement>(".mc-range")!.disabled, rested(), q(".cb-now")!.hasAttribute("data-persistent")]).toEqual(["false", null, false, "medium", false]);
+  expect([q(".cb-persist")!.getAttribute("aria-pressed"), slot.querySelector(".cb-inf"), q<HTMLInputElement>(".mc-range")!.disabled, rested(), q(".cb-now")!.hasAttribute("data-persistent"), level(slot)]).toEqual(["false", null, false, "medium", false, "中"]);
 });
 
-test("a member in the persistent mode with fast mode on has both marks on the card, so the glint drifts along the violet slider, and the model button keeps only the model's name", async () => {
+test("a member in the persistent mode with fast mode on has both marks on the card, so the glint drifts along the violet slider, and the model button says the mode but never the bolt", async () => {
   state.clis = [CODEX([RUNNABLE, { ...ASTRA, fast: true }])];
   state.fast_members = [3];
   const { slot } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3-astra?effort=persistent" } as Member);
   expect([q(".cb-now")!.hasAttribute("data-persistent"), q(".cb-now")!.hasAttribute("data-fast"), q(".mc-track")!.hasAttribute("data-empty")]).toEqual([true, true, true]);
-  expect([...slot.querySelector(".mp-ttext")!.children].map(child => child.className)).toEqual(["mp-tname", "mp-source"]);
+  expect([level(slot), slot.querySelector(".cb-zap")]).toEqual(["持續模式", null]);
 });
 
 test("the persistent mode takes no shape under the pointer and turns violet when it is on: the switch, the card's title and a slider held full, along which the fast-mode glint drifts when fast mode is on too", () => {

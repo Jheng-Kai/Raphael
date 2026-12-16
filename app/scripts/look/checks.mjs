@@ -9773,7 +9773,7 @@ export function checkRendered(name, context = {}) {
       const saved = window.__look.calls.filter(call => call.method === "members.update" && call.params.model).at(-1);
       require(saved.params.model.includes(last.dataset.effort), "the depth is saved with the member's model");
       require(menu.querySelector(".cb-now .cb-effort")?.textContent === last.textContent, "the card's title says the depth");
-      require([...document.querySelector(".composer .cmp-model .mp-ttext").children].every(child => child.matches(".mp-tname, .mp-source")), "the model button shows only the model's name");
+      require(document.querySelector(".composer .cmp-model .mp-ttext + .mp-tlevel")?.textContent === last.textContent, "the model button shows the model's name, then the level the card says");
     }
     return { check: name };
   }

@@ -4110,7 +4110,7 @@ is the owner's alone, and the bolt shows only once the settings are read. The bo
 fast mode, before a press and after it; the card has no line for it. Neither the bolt nor the provider's mark opposite it
 takes a shape under the pointer, and neither does the button between them that opens the model list (`.cb-pick`): under
 the pointer its model name brightens, as a settings chooser's words do. Switched on, the bolt is filled in Raphael's colour
-(`--raphael-icon`). The composer's model button shows only the model's name, never the bolt or the level.
+(`--raphael-icon`). The composer's model button shows the model's name and its level, never the bolt.
 
 A turn asks `CliBrains.fast_for(member, model)` when it starts its CLI, so a press during a running turn takes effect from
 the next turn. Claude Code gets `"fastMode": true` in `--settings`; Codex gets `serviceTier` on every thread start and
@@ -4133,7 +4133,7 @@ level, even at the lowest stop; it lies under the thumb, and reduced motion hide
 live line of a running turn: its light (R-UI-200) is the same for every member and speed.
 
 To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with Raphael's colour, the model button
-still shows only the model's name and the level slider's filled part turns blue with a drifting glint. Send a message: with Codex on a ChatGPT plan the turn uses the
+still shows the model's name and its level, no bolt, and the level slider's filled part turns blue with a drifting glint. Send a message: with Codex on a ChatGPT plan the turn uses the
 plan's allowance faster. With Claude Code on an account without usage credits the bolt turns dim after the first turn
 starts, the slider stops flowing, and the line above the composer says to turn usage credits on, with Manage usage opening
 Claude's usage settings.
@@ -4151,7 +4151,7 @@ include them, so only the owner switches them on.
 In the model card (`composer-brain.ts`) the level slider has a sixth stop, Ultra, for a model that lists it
 (`rulerOf` in `model-picker.ts`). A model with `persistent` has an infinity switch beside the slider (`.cb-persist` in
 `.cb-depth-row`): pressed, the member's model is saved with `?effort=persistent`, the card's title says the mode, the
-slider stands fixed with no thumb and the composer's model button still shows only the model's name.
+slider stands fixed with no thumb and the composer's model button shows the mode's name after the model's.
 A second press saves the model's default level. The model chooser (`MountedPicker`) keeps a persistent member persistent
 and shows no slider for it.
 
@@ -4167,22 +4167,29 @@ then ends the process. The sentence that forbids a CLI's own sub-agents is left 
 member at Ultra.
 
 To check by hand: choose GPT-6.3 Astra from Codex. Drag the slider to its last stop: the card says Ultra and the model
-button still shows only the model's name. Ask for something that splits into parts: the reply is the member's own summary, never a sub-agent's words, and
+button shows the model's name, then Ultra. Ask for something that splits into parts: the reply is the member's own summary, never a sub-agent's words, and
 Usage shows rows with job `subagent`. Press Stop during the work: the turn ends at once. Press the infinity mark: the
 switch, the card's title and the slider turn violet (`--persistent`, `.cb-now[data-persistent]`), the slider is held full
-with no thumb and no dots, and the model button still shows only the model's name. Press the bolt too: the glint drifts
+with no thumb and no dots, and the model button shows the mode's name after the model's. Press the bolt too: the glint drifts
 along the whole violet slider. Press the infinity mark again and the level is the model's own.
 
 ## The composer's row gives way (R-UI-160)
 
-Under the field stand `+`, the permission (a shield and its word), the model (its name alone and a chevron; the level and the modes are in its card) and, at the
+Under the field stand `+`, the permission (a shield and its word), the model (its name, then its level and a chevron; the fast mode is in its card) and, at the
 right end, the one button (`.cmp-voice`, the microphone while idle). However narrow the composer is, the row stays one row
-inside it. Short of room the model's name shortens first (CSS: the model stands at the right and shrinks, its chevron
-keeps its width); once the name would go under six letters the permission's word hides and its shield stays, the button still
+inside it. Short of room the model's name shortens first (CSS: the model stands at the right and shrinks, its level and chevron
+keep their width); once the name would go under six letters the permission's word hides and its shield stays, the button still
 named with the word, and the room goes back to the name (`fitComposerRow` in `chat-composer.ts` measures the row when it, the
 word or the model changes, with a pixel of hysteresis so the word never flickers at the edge); last the name shortens away. The
 `+`, the shield and the right-hand button never shrink. The narrowest composer is 301 px (the details panel as wide as it goes
 at 1120).
+
+The model button (`paintButton` in `composer-brain.ts`) is the model's name (`.mp-tname`, the button's colour), then the
+level its card says (`.mp-tlevel`, `--text-3`, the card's and the slider's words from `effortText`: Low, Medium, High, Extra
+high, Maximum, Ultra or the persistent mode, in each language), then the chevron; the level is also the last part of the
+button's accessible name. A model with no levels, or no model chosen, shows the name alone. Choosing a level or a model in
+the card paints the button again as soon as it is saved. Only a member's conversation and Raphael's have the button: a room's
+composer leaves `.cmp-model` empty.
 
 `composer-row-fits` measures every control of the row against the composer's inner box, their order and overlap, the
 right-hand button's 32 px box and place, the shield and chevron, that the word shows exactly while the row holds it beside the
