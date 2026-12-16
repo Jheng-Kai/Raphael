@@ -473,7 +473,7 @@ export const ru = {
   "forms.hotelSoldOut": "Мест нет", "forms.nightly": "{p0} за ночь", "forms.total": "Итого {p0}", "forms.seats": "Места",
   "forms.dailyPrice": "{p0} в день", "forms.payCounter": "Оплата на стойке", "forms.payNow": "Оплата сразу", "forms.pickup": "Место получения",
   "forms.viewAll": "Показать все", "forms.director": "Режиссёр", "forms.cast": "В ролях", "forms.tickets": "Билеты",
-  "forms.hourly": "Почасовой прогноз", "forms.daily": "Прогноз по дням", "forms.feels": "Ощущается как {p0}", "forms.highLow": "Макс. {p0} Мин. {p1}", "forms.humidity": "Влажность {p0}", "forms.wind": "Ветер {p0}", "forms.updated": "Обновлено {p0}", "forms.loadMap": "Загрузить карту",
+  "forms.hourly": "Почасовой прогноз", "forms.daily": "Прогноз по дням", "forms.feels": "Ощущается как {p0}", "forms.highLow": "Макс. {p0} Мин. {p1}", "forms.humidity": "Влажность {p0}", "forms.wind": "Ветер {p0}", "forms.updated": "Обновлено {p0}",
   "format.001": "Сегодня",
   "forms.board": "Задачи",
   "mcp.argLines": "Аргументы (по одному на строку)",

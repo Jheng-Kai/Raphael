@@ -473,7 +473,7 @@ export const fr = {
   "forms.hotelSoldOut": "Complet", "forms.nightly": "{p0} par nuit", "forms.total": "Total {p0}", "forms.seats": "Places",
   "forms.dailyPrice": "{p0} par jour", "forms.payCounter": "Paiement au comptoir", "forms.payNow": "Paiement immédiat", "forms.pickup": "Prise en charge",
   "forms.viewAll": "Tout voir", "forms.director": "Réalisation", "forms.cast": "Distribution", "forms.tickets": "Billets",
-  "forms.hourly": "Prévisions horaires", "forms.daily": "Prévisions quotidiennes", "forms.feels": "Ressenti {p0}", "forms.highLow": "Max. {p0} Min. {p1}", "forms.humidity": "Humidité {p0}", "forms.wind": "Vent {p0}", "forms.updated": "Mis à jour {p0}", "forms.loadMap": "Charger la carte",
+  "forms.hourly": "Prévisions horaires", "forms.daily": "Prévisions quotidiennes", "forms.feels": "Ressenti {p0}", "forms.highLow": "Max. {p0} Min. {p1}", "forms.humidity": "Humidité {p0}", "forms.wind": "Vent {p0}", "forms.updated": "Mis à jour {p0}",
   "format.001": "Aujourd’hui",
   "forms.board": "Tâches",
   "mcp.argLines": "Arguments (un par ligne)",

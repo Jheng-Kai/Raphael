@@ -1,6 +1,7 @@
 import { Window } from "happy-dom";
 import { expect, it, vi } from "vitest";
 import { checkRendered } from "./checks.mjs";
+import scenes from "./scenes/answer-forms.mjs";
 import { sceneLatinNames } from "./runner.mjs";
 import { auditDocument } from "./audit.mjs";
 
@@ -260,6 +261,71 @@ it("a travel form allows only its lazy referrer-free HTTPS picture", () => {
       if (old === null) img.removeAttribute(field);
       else img.setAttribute(field, old);
     }
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("the forecast and sorted table scenes check how their cards use the reply width", () => {
+  for (const name of ["form-forecast-full", "form-table-sorted"]) {
+    expect(scenes.find(scene => scene.name === name).steps).toContainEqual({ action: "check", name: "reply-measure" });
+  }
+});
+
+it("reply measurements allow a compact table but reject early scrolling or a narrow full-width card", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = `<section class="thread"><div class="chat-message" data-reply>
+    <section class="rich-block message-table"><div class="rich-scroll"></div></section>
+    <section class="rich-block message-forecast"></section></div></section>`;
+  let table = 260, forecast = 800, overflow = 0;
+  browser.HTMLElement.prototype.checkVisibility = () => true;
+  browser.HTMLElement.prototype.getBoundingClientRect = function () {
+    return { height: 100, width: this.matches(".message-table") ? table : this.matches(".message-forecast") ? forecast : 800 };
+  };
+  Object.defineProperties(doc.querySelector(".rich-scroll"), {
+    clientWidth: { get: () => table - 34 }, scrollWidth: { get: () => table - 34 + overflow },
+  });
+  vi.stubGlobal("document", doc);
+  try {
+    expect(() => checkRendered("reply-measure")).not.toThrow();
+    overflow = 100;
+    expect(() => checkRendered("reply-measure")).toThrow(/before scrolling/);
+    table = 800;
+    expect(() => checkRendered("reply-measure")).not.toThrow();
+    forecast = 480;
+    expect(() => checkRendered("reply-measure")).toThrow(/fills the reply/);
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("both map checks expect the credited view at once and reject other image sources or a different referrer policy", () => {
+  const browser = new Window(), doc = browser.document;
+  const tiles = Array.from({ length: 12 }, (_, index) => `<img src="https://tile.openstreetmap.org/14/${13681 + index % 4}/${7057 + Math.floor(index / 4)}.png">`).join("");
+  doc.body.innerHTML = `<div class="page-agent"><section class="mb-chat"><section class="rich-form message-map" style="border-top:1px solid;background-color:rgb(22, 22, 22)">
+    <div class="map-view"><div class="map-tiles" style="overflow-x:hidden">${tiles}</div>
+    ${'<span class="map-mark" data-point="A"></span>'.repeat(5)}<a class="map-credit">© OpenStreetMap contributors</a></div>
+    ${'<div class="map-row"></div>'.repeat(5)}</section></section></div>`;
+  for (const element of doc.querySelectorAll("*")) {
+    element.checkVisibility = () => true;
+    element.getBoundingClientRect = () => ({ left: 0, top: 0, right: 600, bottom: 300, width: 600, height: 300 });
+  }
+  const images = [...doc.querySelectorAll("img")];
+  for (const [index, tile] of images.entries()) {
+    const left = index % 4 * 180 - 60, top = Math.floor(index / 4) * 180 - 120;
+    tile.getBoundingClientRect = () => ({ left, top, right: left + 180, bottom: top + 180, width: 180, height: 180 });
+    Object.defineProperties(tile, { complete: { value: true }, naturalWidth: { value: 256 } });
+    tile.referrerPolicy = "strict-origin-when-cross-origin";
+  }
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
+  try {
+    for (const name of ["form-map", "form-map-loaded"]) {
+      const steps = scenes.find(scene => scene.name === name).steps;
+      expect(steps.some(step => step.action === "click")).toBe(false);
+      expect(() => checkRendered(name)).not.toThrow();
+    }
+    images[0].referrerPolicy = "unsafe-url";
+    expect(() => checkRendered("form-map-loaded")).toThrow(/origin/);
+    images[0].referrerPolicy = "strict-origin-when-cross-origin";
+    images[0].src = "https://example.test/other.png";
+    expect(() => checkRendered("form-map")).toThrow(/form data/);
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 

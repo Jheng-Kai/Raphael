@@ -413,7 +413,7 @@ export const en = {
   "forms.hotelSoldOut": "Sold out", "forms.nightly": "{p0} per night", "forms.total": "{p0} total", "forms.seats": "Seats",
   "forms.dailyPrice": "{p0} per day", "forms.payCounter": "Pay at the counter", "forms.payNow": "Pay now", "forms.pickup": "Pickup",
   "forms.viewAll": "View all", "forms.director": "Director", "forms.cast": "Cast", "forms.tickets": "Tickets",
-  "forms.hourly": "Hourly forecast", "forms.daily": "Daily forecast", "forms.feels": "Feels like {p0}", "forms.highLow": "H:{p0} L:{p1}", "forms.humidity": "Humidity {p0}", "forms.wind": "Wind {p0}", "forms.updated": "Updated {p0}", "forms.loadMap": "Load map",
+  "forms.hourly": "Hourly forecast", "forms.daily": "Daily forecast", "forms.feels": "Feels like {p0}", "forms.highLow": "H:{p0} L:{p1}", "forms.humidity": "Humidity {p0}", "forms.wind": "Wind {p0}", "forms.updated": "Updated {p0}",
   "mcp.argLines": "Arguments (one per line)", "mcp.secretNames": "Secret names (comma separated)",
   "mcp.enable": "Confirm and enable", "mcp.draft": "Not tested", "mcp.approval": "Testing runs this command on your PC",
   "mcp.testing": "Testing…", "mcp.tested": "Test passed", "mcp.enabled": "Enabled", "mcp.cancelled": "Cancelled",

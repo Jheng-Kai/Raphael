@@ -387,12 +387,12 @@ export function mountRichContent(root: HTMLElement): void {
   const themes = new WeakMap<HTMLElement, number>();
   let themeVersion = 0;
   const images = new Map<string, HTMLImageElement>();
-  const maps = new Set<string>();
   const sourceViews = new Map<string, boolean>();
   const codeBlocks = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".message-code")].filter(block => !block.closest("details:not([open])"));
   let blocks = codeBlocks();
   const refresh = (checkBlocks = true): void => {
     if (!root.isConnected) return;
+    for (const card of root.querySelectorAll<HTMLElement>(".message-map:not([data-map-shown])")) attachMap(card);
     const pending = checkBlocks ? blocks.filter(block => block.classList.contains("message-diagram")
       ? block.dataset.complete === "true" && themes.get(block) !== themeVersion
       : !!block.dataset.language && !block.dataset.query && !states.has(block)) : [];
@@ -451,9 +451,6 @@ export function mountRichContent(root: HTMLElement): void {
       const image = images.get(card.dataset.imageUrl ?? "");
       if (image && !card.querySelector("img")) attachImage(card, image.cloneNode() as HTMLImageElement);
     }
-    for (const card of root.querySelectorAll<HTMLElement>(".message-map")) {
-      if (maps.has(card.dataset.source ?? "") && !card.dataset.mapShown) attachMap(card);
-    }
   };
   function attachMap(card: HTMLElement): void {
     const form = parseAnswerForm("map", card.dataset.source ?? "");
@@ -466,8 +463,6 @@ export function mountRichContent(root: HTMLElement): void {
       image.src = tile.src;
       return image;
     }));
-    card.querySelector<HTMLElement>(".map-load")!.hidden = true;
-    card.querySelector<HTMLElement>(".map-credit")!.hidden = false;
   }
   function attachImage(card: HTMLElement, image: HTMLImageElement): void {
     const body = card.querySelector<HTMLElement>(".rich-image-body")!;
@@ -533,10 +528,6 @@ export function mountRichContent(root: HTMLElement): void {
       case "trip-rules":
       case "trip-photo":
       case "trip-more": redrawn(() => travelAction(block, target), true); break;
-      case "load-map": {
-        if (maps.size >= 32) maps.delete(maps.values().next().value!);
-        maps.add(source); attachMap(block); break;
-      }
       case "table-chart": {
         const shown = target.getAttribute("aria-pressed") !== "true", key = tableKey(block);
         if (key) rememberChart(key, shown);

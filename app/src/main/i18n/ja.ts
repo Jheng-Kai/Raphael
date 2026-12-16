@@ -413,7 +413,7 @@ export const ja = {
   "forms.hotelSoldOut": "売り切れ", "forms.nightly": "1泊 {p0}", "forms.total": "合計 {p0}", "forms.seats": "座席数",
   "forms.dailyPrice": "1日 {p0}", "forms.payCounter": "カウンターで支払い", "forms.payNow": "今すぐ支払い", "forms.pickup": "受け取り場所",
   "forms.viewAll": "すべて表示", "forms.director": "監督", "forms.cast": "出演", "forms.tickets": "チケット",
-  "forms.hourly": "1時間ごとの予報", "forms.daily": "日ごとの予報", "forms.feels": "体感 {p0}", "forms.highLow": "最高 {p0} 最低 {p1}", "forms.humidity": "湿度 {p0}", "forms.wind": "風 {p0}", "forms.updated": "{p0} 更新", "forms.loadMap": "地図を読み込む",
+  "forms.hourly": "1時間ごとの予報", "forms.daily": "日ごとの予報", "forms.feels": "体感 {p0}", "forms.highLow": "最高 {p0} 最低 {p1}", "forms.humidity": "湿度 {p0}", "forms.wind": "風 {p0}", "forms.updated": "{p0} 更新",
   "mcp.argLines": "引数（1行に1つ）", "mcp.secretNames": "秘密の項目名（コンマ区切り）",
   "mcp.enable": "確認して有効にする", "mcp.draft": "未テスト", "mcp.approval": "テストでこのPCのコマンドを実行します",
   "mcp.testing": "テスト中…", "mcp.tested": "テスト成功", "mcp.enabled": "有効", "mcp.cancelled": "キャンセル済み",

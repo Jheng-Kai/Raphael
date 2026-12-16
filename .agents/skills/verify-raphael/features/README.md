@@ -271,8 +271,8 @@ npm run look -- chat member-brain-saved member-avatar sidebar-group-avatar --the
 One parser in `message-content.ts` returns ordered text, table, code, diagram and
 image blocks for chief, member and group replies, stored/streamed content, search
 and copy. Text keeps its authored bubbles; rich cards are siblings outside
-bubbles. Owner content stays plain with its existing collapse. Tables wrap first,
-copy as TSV and preserve Markdown in whole-reply copy. Code scrolls locally, never
+bubbles. Owner content stays plain with its existing collapse. Tables expand to fit their contents up to the reply width,
+wrap and scroll inside the card when needed, copy as TSV and preserve Markdown in whole-reply copy. Code scrolls locally, never
 executes, and loads only eight small highlighting grammars when needed. Mermaid
 loads on demand with strict security, SVG labels, no directives, HTML, clicks or
 external resources. Invalid/unclosed diagrams retain escaped source with a quiet

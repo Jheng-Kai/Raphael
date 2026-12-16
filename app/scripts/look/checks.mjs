@@ -2566,7 +2566,8 @@ export function checkRendered(name, context = {}) {
             require(getComputedStyle(words).userSelect !== "none", `plain card words allow text selection: ${words.className}`);
         }
         require([...card.querySelectorAll('script,img,iframe,[onerror],[src],[srcset]')].every(node =>
-          !node.hasAttribute('onerror') && !node.hasAttribute('srcset') && (name === "form-map-loaded" && node.matches('.map-tiles > img[src^="https://tile.openstreetmap.org/"]') ||
+          !node.hasAttribute('onerror') && !node.hasAttribute('srcset') && (card.matches('.message-map') && node.matches('.map-tiles > img') &&
+          /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/.test(node.src) ||
           travel && node.matches('.trip-picture > img[loading="lazy"][referrerpolicy="no-referrer"][src^="https://"]') && pictures.includes(node.getAttribute("src")) ||
           shop && node.matches('.shop-photo > img[loading="lazy"][referrerpolicy="no-referrer"][src^="https://"]') ||
           name === "form-scores" && card.matches('.message-scores') && node.matches('img.score-logo[loading="lazy"][referrerpolicy="no-referrer"]') &&
@@ -2621,18 +2622,18 @@ export function checkRendered(name, context = {}) {
         const card = cards[0], view = card.querySelector('.map-view').getBoundingClientRect();
         require(card.querySelectorAll('.map-mark').length === 5 && card.querySelectorAll('.map-row').length === 5, 'every place has a mark on the map and a row under it');
         require([...card.querySelectorAll('.map-mark > circle')].every(mark => { const box = mark.getBoundingClientRect(); return box.left >= view.left && box.right <= view.right && box.top >= view.top && box.bottom <= view.bottom; }), 'every mark lies inside the map');
-        require(visible(card.querySelector('[data-rich-act="load-map"]')) && !card.querySelector('.map-tiles > img'), 'no tile is asked for before the load button is pressed');
+        require(!card.querySelector('.map-view button') && card.querySelectorAll('.map-tiles > img').length === 12 && visible(card.querySelector('.map-credit')), 'the map shows its tiles and credit at once');
         require([...card.querySelectorAll('.map-row')].every(row => row.scrollWidth <= row.clientWidth + 1), 'every row reads within the card');
         require(Math.abs(view.width / view.height - 2) < 0.02, 'the map keeps its two to one view at every width');
       }
       if (name === "form-map-loaded") {
         const card = cards[0], view = card.querySelector('.map-view').getBoundingClientRect(), layer = card.querySelector('.map-tiles');
         const tiles = [...layer.querySelectorAll('img')], boxes = tiles.map(tile => tile.getBoundingClientRect());
-        require(tiles.length === 12 && tiles.every(tile => tile.complete && tile.naturalWidth > 0 && tile.referrerPolicy === 'no-referrer'), `the view's twelve tiles arrive without a referrer: ${tiles.length}`);
+        require(tiles.length === 12 && tiles.every(tile => tile.complete && tile.naturalWidth > 0 && tile.referrerPolicy === 'strict-origin-when-cross-origin'), `the view's twelve tiles arrive with only the app's origin as referrer (${tiles.length})`);
         require(Math.min(...boxes.map(box => box.left)) <= view.left + 1 && Math.max(...boxes.map(box => box.right)) >= view.right - 1 && Math.min(...boxes.map(box => box.top)) <= view.top + 1 && Math.max(...boxes.map(box => box.bottom)) >= view.bottom - 1, 'the tiles cover the whole view');
         require(boxes.every(box => Math.abs(box.width - box.height) < 1.5), 'every tile stays square');
         require(/clip|hidden/.test(getComputedStyle(layer).overflowX) && Math.abs(layer.getBoundingClientRect().width - view.width) < 1, 'the tile layer is the view and cuts the tiles at its edges');
-        require(card.querySelectorAll('.map-mark').length === 5 && !visible(card.querySelector('[data-rich-act="load-map"]')), 'the marks stay over the tiles and the load button is gone');
+        require(card.querySelectorAll('.map-mark').length === 5 && !card.querySelector('.map-view button'), 'the marks stand over the tiles without a button');
         const credit = card.querySelector('.map-credit'), creditBox = credit.getBoundingClientRect();
         require(visible(credit) && credit.textContent.includes('OpenStreetMap') && creditBox.right <= view.right + 1 && creditBox.bottom <= view.bottom + 1, 'the map names its source inside the view');
       }
@@ -12034,16 +12035,21 @@ export function checkRendered(name, context = {}) {
     const parts = [...document.querySelectorAll(".thread .chat-message[data-reply], :is(.au-room-thread, .room-side-thread) .ra .chat-message")].filter(visible);
     require(parts.length > 0, "the reply has parts to measure");
     for (const part of parts) {
-      for (const words of [...part.querySelectorAll(":scope > .ans")].filter(visible)) {
+      for (const words of [...part.querySelectorAll(":scope > .ans, :scope > .ans-line > .ans")].filter(visible)) {
         require(words.getBoundingClientRect().width <= column + 1, `words are no wider than the conversation's column (${Math.round(words.getBoundingClientRect().width)} > ${Math.round(column)})`);
       }
-      const rich = part.querySelector(":scope > .rich-block");
-      if (rich && visible(rich)) {
-        const actions = part.querySelector(":scope > .message-actions");
-        const reserve = actions ? actions.getBoundingClientRect().width + (parseFloat(getComputedStyle(part).columnGap) || 0) : 0;
-        const room = part.parentElement.getBoundingClientRect().width - reserve, wide = rich.getBoundingClientRect().width;
-        require(wide <= column + 1, `a part holding a table or code is no wider than the conversation's column (${Math.round(wide)} > ${Math.round(column)})`);
-        require(wide >= Math.min(column, room) - 2, `a part holding a table or code fills the conversation's column (${Math.round(wide)} of ${Math.round(Math.min(column, room))})`);
+      const room = Math.min(column, part.parentElement.getBoundingClientRect().width);
+      for (const rich of [...part.querySelectorAll(":scope > .rich-block")].filter(visible)) {
+        const wide = rich.getBoundingClientRect().width;
+        require(wide <= room + 1, `the card fits the reply (${Math.round(wide)} of ${Math.round(room)})`);
+        if (rich.matches(".message-tasks, .answer-form-pending")) {
+          require(wide <= 481, "a checklist or arriving form stays within 480 px");
+        } else if (rich.matches(".message-table") && rich.querySelector(":scope > .rich-scroll:not([hidden])")) {
+          const scroll = rich.querySelector(":scope > .rich-scroll");
+          require(scroll.scrollWidth <= scroll.clientWidth + 1 || wide >= room - 2, "a table uses the available width before scrolling");
+        } else {
+          require(wide >= room - 2, `the card fills the reply (${Math.round(wide)} of ${Math.round(room)})`);
+        }
       }
     }
     return { check: name, column: Math.round(column) };

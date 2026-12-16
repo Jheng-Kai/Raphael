@@ -8,7 +8,7 @@ import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, 
 import { mountRichContent } from "./message-rich";
 import { createAttachmentMedia } from "./attachment-media";
 import { patchThread } from "./thread-diff";
-import { conversationCardsHTML, copyActionHTML, messageActionsHTML, filesHTML, partActionsHTML, pictureActionsHTML, readAloudActionHTML } from "./timeline";
+import { conversationCardsHTML, copyActionHTML, messageActionsHTML, filesHTML, partActionsHTML, pictureActionsHTML } from "./timeline";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "./reply-speech";
 import { copyPicture, pictureIdAt } from "./picture-message";
 import { mountConversationCardActions } from "./conversation-card-actions";
@@ -42,10 +42,10 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   const render = (message: RoomMessage): string => {
     const member = people.members.find(person => person.id === message.member_id);
     const actions = messageActionsHTML(message.created, false, undefined, false, reactionControlHTML());
-    const drawn = message.member_id !== null && !!message.text.trim(), copies = drawn ? partActionsHTML() : "", rowActions = drawn ? actions.replace(copyActionHTML(), "") : actions;
+    const drawn = message.member_id !== null && !!message.text.trim(), bubbleActions = drawn ? partActionsHTML(message.status !== "running") : "", rowActions = drawn ? actions.replace(copyActionHTML(), "") : actions;
     const body = message.member_id === null
       ? `<div class="me"><div class="chat-message owner-message">${withReactions(`${filesHTML(message.attachments)}<div class="bubble"><div class="message-text">${ownerMessageHTML(message.text, "", mentionTargets(people))}</div></div>`, message.reactions)}${actions}</div></div>`
-      : `<div class="ra"><span class="ra-face"${member ? ` data-tooltip="${esc(member.name)}"` : ""}>${member ? faceHTML(member, 28) : ""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name ?? t("rooms.owner"))}</b><div class="chat-message"${message.status === "running" ? "" : ` data-path-member="${message.member_id}"`}>${withReactions(`${filesHTML(message.attachments)}${replyContentHTML(message.text, "", message.status === "running", undefined, undefined, copies, copies, mentionTargets(people))}`, message.reactions)}${drawn && message.status !== "running" ? rowActions.replace("</div>", readAloudActionHTML() + "</div>") : rowActions}</div>${message.turn ? conversationCardsHTML(message.turn, member?.name, pictureActionsHTML(actions)) : ""}</div></div>`;
+      : `<div class="ra"><span class="ra-face"${member ? ` data-tooltip="${esc(member.name)}"` : ""}>${member ? faceHTML(member, 28) : ""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name ?? t("rooms.owner"))}</b><div class="chat-message"${message.status === "running" ? "" : ` data-path-member="${message.member_id}"`}>${withReactions(`${filesHTML(message.attachments)}${replyContentHTML(message.text, "", message.status === "running", undefined, undefined, bubbleActions, bubbleActions, mentionTargets(people))}`, message.reactions)}${rowActions}</div>${message.turn ? conversationCardsHTML(message.turn, member?.name, pictureActionsHTML(actions)) : ""}</div></div>`;
     return `<li class="tn" data-side-message="${message.id}">${body}</li>`;
   };
   let parent: RoomMessage | undefined;

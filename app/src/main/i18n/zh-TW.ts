@@ -411,7 +411,7 @@ export const zhTW = {
   "forms.hotelSoldOut": "已售完", "forms.nightly": "每晚 {p0}", "forms.total": "總計 {p0}", "forms.seats": "座位",
   "forms.dailyPrice": "每天 {p0}", "forms.payCounter": "櫃檯付款", "forms.payNow": "立即付款", "forms.pickup": "取車地點",
   "forms.viewAll": "查看全部", "forms.director": "導演", "forms.cast": "演員", "forms.tickets": "票務資訊",
-  "forms.hourly": "每小時預報", "forms.daily": "每日預報", "forms.feels": "體感 {p0}", "forms.highLow": "高 {p0} 低 {p1}", "forms.humidity": "濕度 {p0}", "forms.wind": "風 {p0}", "forms.updated": "更新於 {p0}", "forms.loadMap": "顯示地圖",
+  "forms.hourly": "每小時預報", "forms.daily": "每日預報", "forms.feels": "體感 {p0}", "forms.highLow": "高 {p0} 低 {p1}", "forms.humidity": "濕度 {p0}", "forms.wind": "風 {p0}", "forms.updated": "更新於 {p0}",
   "mcp.argLines": "參數（每行一個）", "mcp.secretNames": "秘密欄位名稱（以逗號分隔）",
   "mcp.enable": "確認啟用", "mcp.draft": "待測試", "mcp.approval": "測試將在你的電腦執行這個指令",
   "mcp.testing": "測試中…", "mcp.tested": "測試成功", "mcp.enabled": "已啟用", "mcp.cancelled": "已取消",

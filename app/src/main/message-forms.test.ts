@@ -181,10 +181,11 @@ const mapCard = (data: unknown = places): HTMLElement => {
   return root;
 };
 
-test("a map card draws every point inside its view, numbers the pins and lists the distances, with no tile before a load click", () => {
+test("a map card draws its tiles and every point at once, numbers the pins and lists the distances without a button", () => {
   const root = mapCard();
   expect(root.querySelector(".message-map")).not.toBeNull();
-  expect(root.querySelector("img,[src],script,iframe")).toBeNull();
+  expect(root.querySelector(".map-view button,script,iframe")).toBeNull();
+  expect(root.querySelector(".map-tiles > img")).not.toBeNull();
   const circles = [...root.querySelectorAll(".map-mark > circle")];
   expect(circles).toHaveLength(4);
   for (const circle of circles) {
@@ -195,35 +196,27 @@ test("a map card draws every point inside its view, numbers the pins and lists t
   expect([...root.querySelectorAll(".map-row")].map(row => row.querySelector(".map-dot")!.getAttribute("data-kind"))).toEqual(["home", "work", "pin", "pin"]);
   expect(root.querySelector(".map-from")!.textContent).toBe("Home 0.8 km · Office 2.1 km");
   expect(root.querySelector<HTMLAnchorElement>(".map-row a")!.dataset.url).toBe("https://example.com/gym-a");
-  expect(root.querySelector(".map-load > span")!.textContent).toBe("tile.openstreetmap.org");
-  expect(root.querySelector<HTMLElement>(".map-credit")!.hidden).toBe(true);
   expect(root.querySelector<HTMLElement>(".rich-block")!.dataset.source).toBe(JSON.stringify(places));
 });
 
-test("the map's load click asks the map server for the tiles of its own view only, with the app's origin as the referrer, and shows the credit", () => {
+test("mounting a map requests only its view's tiles with the app's origin as the referrer and shows the credit", () => {
   const root = mapCard();
-  root.querySelector<HTMLButtonElement>('[data-rich-act="load-map"]')!.click();
   const tiles = [...root.querySelectorAll<HTMLImageElement>(".map-tiles > img")];
-  expect(tiles.length).toBeGreaterThan(0); expect(tiles.length).toBeLessThanOrEqual(12);
-  const { zoom } = mapFrame(places.points as MapPoint[]);
-  for (const tile of tiles) {
-    expect(tile.src).toMatch(new RegExp(`^https://tile\\.openstreetmap\\.org/${zoom}/\\d+/\\d+\\.png$`));
-    expect(tile.referrerPolicy).toBe("strict-origin-when-cross-origin");
-  }
-  expect(new Set(tiles.map(tile => tile.src)).size).toBe(tiles.length);
-  expect(root.querySelector<HTMLElement>(".map-load")!.hidden).toBe(true);
+  const view = [7057, 7058, 7059].flatMap(y => [13681, 13682, 13683, 13684].map(x => `https://tile.openstreetmap.org/14/${x}/${y}.png`));
+  expect(tiles.map(tile => tile.src)).toEqual(view);
+  for (const tile of tiles) expect(tile.referrerPolicy).toBe("strict-origin-when-cross-origin");
   expect(root.querySelector<HTMLElement>(".map-credit")!.hidden).toBe(false);
   expect(root.querySelector(".map-credit")!.textContent).toBe("© OpenStreetMap contributors");
 });
 
-test("a tile the map server refuses is dropped and never asked for again, and the card drawn again shows its map once", async () => {
+test("a refused tile stays dropped and each redraw loads the remaining tiles once without a click", async ({ onTestFinished }) => {
   const north = { ...places, points: places.points.map(point => ({ ...point, lat: point.lat + 20 })) };
-  const root = mapCard(north);
   const asked: string[] = [];
   const src = vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (this: HTMLImageElement, value: string) { asked.push(value); this.setAttribute("src", value); });
+  onTestFinished(() => { src.mockRestore(); });
+  const root = mapCard(north);
   const settle = (): Promise<void> => new Promise(done => setTimeout(done, 80));
   const redraw = async (): Promise<void> => { root.innerHTML = replyContentHTML(fence("map", north)); await settle(); await settle(); };
-  root.querySelector<HTMLButtonElement>('[data-rich-act="load-map"]')!.click();
   const first = asked.length, refused = asked[0];
   expect(first).toBeGreaterThan(1);
   root.querySelector<HTMLImageElement>(".map-tiles > img")!.dispatchEvent(new Event("error"));
@@ -240,8 +233,7 @@ test("a tile the map server refuses is dropped and never asked for again, and th
   await redraw();
   expect(asked).toHaveLength(first * 2 - 1);
   expect(root.querySelector(".map-tiles > img")).toBeNull();
-  expect(root.querySelector<HTMLElement>(".map-load")!.hidden).toBe(true);
-  src.mockRestore();
+  expect(root.querySelector(".map-view button")).toBeNull();
 });
 
 test("one place alone is shown at street level and places a continent apart still fit one view", () => {
@@ -266,7 +258,12 @@ test("a map's words are escaped and its form is strict about counts, ranges, kin
   const attack = '<img src="https://example.test/a" onerror="alert(1)"><script>x</script>';
   const root = mapCard({ title: attack, points: [{ label: attack, kind: "pin", lat: 1, lng: 2, line: attack, from: [{ label: attack, km: 3 }] }], source: attack });
   expect(root.querySelector(".message-map")).not.toBeNull();
-  expect(root.querySelector("img,script,iframe,[onerror],[src]")).toBeNull();
+  const resources = [...root.querySelectorAll("img,script,iframe,[onerror],[src]")];
+  expect(resources.length).toBeGreaterThan(0);
+  for (const node of resources) {
+    expect(node.matches(".map-tiles > img:not([onerror])")).toBe(true);
+    expect(node.getAttribute("src")).toMatch(/^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/);
+  }
   expect(root.querySelector(".map-row")!.textContent).toContain(attack);
   const point = places.points[3]!;
   const invalid = [
@@ -306,14 +303,20 @@ test("a form's own name stands quietly in its card's head row: the forecast's pl
   expect(css).toContain(".rich-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: var(--h-ctl); margin: 0 0 var(--sp-2); color: var(--text-2); font-size: var(--fs-xs); }");
 });
 
-test("every card in a reply shares one frame, a short card is at most as wide as a conversation card, pieces of a reply are evenly spaced, and a reply that starts with a card keeps its actions under it", () => {
+test("reply cards share one frame and spacing, only checklists and arriving forms stop at 480 px, and forecasts fill the reply", () => {
   const css = readFileSync(join(__dirname, "message-rich.css"), "utf8"), cards = readFileSync(join(__dirname, "card.css"), "utf8"), agent = readFileSync(join(__dirname, "agent.css"), "utf8");
   const frame = "border: 1px solid var(--edge); border-radius: var(--sp-4); background: var(--panel);";
   expect(css).toContain(`.rich-block { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: var(--sp-3) var(--sp-4); overflow: hidden; ${frame}`);
   expect(cards).toContain(frame);
   expect(cards).toContain("width: min(480px, 100%); max-width: 480px;");
   expect(agent).toContain(`.media-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-self: start; width: min(440px, 100%); padding: 8px 10px; ${frame}`);
-  expect(css).toContain(":is(.chat-message, .message-text) .rich-block:is(.message-forecast, .message-tasks, .answer-form-pending, .message-table:not(:has(:is(th, td):nth-child(4)))) { width: min(480px, 100%); }");
+  expect(css.split(/\r?\n/).filter(line => line.includes("480px"))).toEqual([
+    ":is(.chat-message, .message-text) .rich-block:is(.message-tasks, .answer-form-pending) { width: min(480px, 100%); }",
+  ]);
+  expect(css).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--layout-thread-max); max-width: 100%; }");
+  expect(css).toMatch(/\.wx-hours \{[^}]*display: flex;[^}]*overflow-x: auto;/);
+  expect(css).toMatch(/\.wx-hour \{[^}]*flex: 1 0 48px;/);
+  expect(css).toMatch(/\.wx-day \{[^}]*grid-template-columns: [^;]*minmax\(60px, 1fr\) 3em;/);
   expect(css).toContain(".chat-message > :is(.ans, .ans-line, .rich-block) + :is(.ans, .ans-line, .rich-block) { margin-top: var(--sp-2); }");
   expect(css).toContain(".chat-message:has(> .rich-block) > .message-actions { grid-column: 1; grid-row: auto; margin-top: var(--sp-1); }");
   expect(css).not.toMatch(/border: 0; border-radius: 0; background: transparent/);

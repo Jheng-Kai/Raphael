@@ -1,6 +1,6 @@
 import { isTopLayer, registerDismissal } from "./dismissals";
 import { t } from "./i18n";
-import { copyButton, esc, headerCloseButton, ico, iconButton } from "./ui";
+import { copyButton, esc, headerCloseButton, iconButton } from "./ui";
 import { copyStoredPicture } from "./picture-message";
 import { ARROW_PX, ZOOM_IN_MOST, ZOOM_STEP, wheelFactor } from "./diagram-zoom";
 import { knownMediaUrl, mediaUrl, STORED_ID } from "./media-cache";
@@ -27,16 +27,17 @@ function samePictures(button: HTMLElement): HTMLElement[] {
   return lines.flatMap(item => [...item.querySelectorAll<HTMLElement>(PICTURES)]).filter(picture => message || !picture.closest(".me"));
 }
 
+const turnLabel = (side: "prev" | "next"): string => t(side === "prev" ? "agent.previousImage" : "agent.nextImage");
 const edgeButton = (side: "prev" | "next"): string =>
-  `<button type="button" class="btn lb-edge lb-${side}" data-lb="${side}" aria-label="${esc(t(side === "prev" ? "agent.previousImage" : "agent.nextImage"))}">${ico(side === "prev" ? "left" : "right")}</button>`;
+  `<button type="button" class="btn lb-edge lb-${side}" data-lb="${side}" aria-label="${esc(turnLabel(side))}"></button>`;
 
 let closing: (() => void) | null = null;
 export const closeMediaLightbox = (): void => { closing?.(); };
 
-export function openLightbox(origin: HTMLElement, label: string, body: string, options: { cls?: string; onClose?: () => void; reopen?: () => void; again?: boolean } = {}): HTMLElement {
+export function openLightbox(origin: HTMLElement, label: string, body: string, options: { cls?: string; onClose?: () => void; reopen?: () => void; returnFocus?: () => HTMLElement } = {}): HTMLElement {
   closing?.();
   const scrim = document.createElement("div");
-  scrim.className = `mb-scrim media-lightbox${options.again ? " again" : ""}`;
+  scrim.className = "mb-scrim media-lightbox";
   scrim.setAttribute("role", "dialog");
   scrim.setAttribute("aria-modal", "true");
   scrim.setAttribute("aria-label", label || t("agent.viewImage"));
@@ -49,7 +50,7 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
     options.onClose?.();
     scrim.remove();
     document.removeEventListener("keydown", onKey, true);
-    origin.focus({ preventScroll: true });
+    (options.returnFocus?.() ?? origin).focus({ preventScroll: true });
   };
   const onKey = (ev: KeyboardEvent): void => {
     if (!isTopLayer(card)) return;
@@ -78,18 +79,59 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
   return card;
 }
 
-export function openMediaLightbox(button: HTMLElement, src: string, pictures = samePictures(button), at = pictures.indexOf(button), again = false): void {
-  const title = button.dataset.title ?? "";
-  const id = pictureId(button);
-  const copy = id ? iconButton("copy", t("chat.copyImage"), ' data-lb="copy"', "lb-copy") : "";
-  const edges = (at > 0 ? edgeButton("prev") : "") + (at >= 0 && at < pictures.length - 1 ? edgeButton("next") : "");
-  const card = openLightbox(button, title, `${edges}<img class="lb-img" src="${esc(src)}" alt="${esc(title)}">${copy}`, { reopen: () => openMediaLightbox(button, src, pictures, at), again });
-  zoomPicture(card, card.querySelector<HTMLImageElement>(".lb-img")!);
+export function openMediaLightbox(button: HTMLElement, src: string, pictures = samePictures(button), at = pictures.indexOf(button)): void {
+  const multiple = at >= 0 && pictures.length > 1;
+  const bar = multiple ? `<div class="lb-foot">${iconButton("left", turnLabel("prev"), ' data-lb="prev"')}<span role="status"></span>${iconButton("right", turnLabel("next"), ' data-lb="next"')}</div>` : "";
+  const card = openLightbox(button, button.dataset.title ?? "", `<img class="lb-img" alt="">${bar}`, {
+    reopen: () => openMediaLightbox(button, src, pictures, at),
+    returnFocus: () => button,
+  });
+  const img = card.querySelector<HTMLImageElement>(".lb-img")!, close = card.querySelector<HTMLButtonElement>(".lb-close")!;
+  const foot = card.querySelector<HTMLElement>(".lb-foot");
+  const resetZoom = zoomPicture(card, img);
+  const updateSide = (side: "prev" | "next", disabled: boolean): void => {
+    foot!.querySelector<HTMLButtonElement>(`[data-lb="${side}"]`)!.disabled = disabled;
+    const edge = card.querySelector(`.lb-edge[data-lb="${side}"]`);
+    if (disabled) edge?.remove();
+    else if (!edge) {
+      if (side === "prev") card.insertAdjacentHTML("afterbegin", edgeButton(side));
+      else img.insertAdjacentHTML("beforebegin", edgeButton(side));
+    }
+  };
+  const draw = (): void => {
+    const focused = document.activeElement, title = button.dataset.title ?? "", id = pictureId(button);
+    card.parentElement!.setAttribute("aria-label", title || t("agent.viewImage"));
+    img.alt = title;
+    img.src = src;
+    card.querySelector(".lb-copy")?.remove();
+    if (id) {
+      close.insertAdjacentHTML("beforebegin", iconButton("copy", t("chat.copyImage"), ' data-lb="copy"', "lb-copy"));
+      const copy = card.querySelector<HTMLElement>(".lb-copy")!;
+      const name = button.querySelector("img")?.getAttribute("alt") || title || undefined;
+      copy.addEventListener("click", () => { void copyButton(copy, () => copyStoredPicture(id, name)); });
+    }
+    if (!foot) return;
+    foot.querySelector("span")!.textContent = `${at + 1} / ${pictures.length}`;
+    updateSide("prev", at === 0);
+    updateSide("next", at === pictures.length - 1);
+    if (focused?.matches(".lb-foot button:disabled")) foot.querySelector<HTMLButtonElement>("button:not(:disabled)")!.focus();
+    else if (focused && !focused.isConnected) (focused.matches(".lb-copy") ? card.querySelector<HTMLElement>(".lb-copy") ?? close : close).focus();
+  };
+  draw();
   let turn = 0;
   const step = (side: string): void => {
-    const index = at + (side === "prev" ? -1 : 1), next = pictures[index], mine = ++turn;
-    if (!next || !card.querySelector(`[data-lb="${side}"]`)) return;
-    const show = (shown: string): void => { if (mine === turn && card.isConnected) openMediaLightbox(next, shown, pictures, index, true); };
+    const index = at + (side === "prev" ? -1 : 1), next = pictures[index];
+    if (!foot || !next) return;
+    const mine = ++turn;
+    const show = (shown: string): void => {
+      if (mine !== turn || !card.isConnected) return;
+      button = next;
+      src = shown;
+      at = index;
+      card.parentElement!.classList.add("again");
+      resetZoom();
+      draw();
+    };
     const known = knownSrc(next), id = pictureId(next);
     if (known || !STORED_ID.test(id)) show(known);
     else void mediaUrl(id, readStored).then(show, () => show(pictureSrc(next)));
@@ -104,13 +146,9 @@ export function openMediaLightbox(button: HTMLElement, src: string, pictures = s
     event.preventDefault();
     step(event.key === "ArrowLeft" ? "prev" : "next");
   });
-  card.querySelector<HTMLElement>('[data-lb="copy"]')?.addEventListener("click", event => {
-    const name = button.querySelector("img")?.getAttribute("alt") || title || undefined;
-    void copyButton(event.currentTarget as HTMLElement, () => copyStoredPicture(id, name));
-  });
 }
 
-export function zoomPicture(card: HTMLElement, img: HTMLImageElement): void {
+export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => void {
   let scale = 1, x = 0, y = 0, held: { id: number; x: number; y: number } | null = null;
   const set = (next: number, nx: number, ny: number): void => {
     scale = Math.min(ZOOM_IN_MOST, Math.max(1, next));
@@ -162,4 +200,10 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): void {
     else return;
     event.preventDefault();
   });
+  return () => {
+    if (held && img.hasPointerCapture(held.id)) img.releasePointerCapture(held.id);
+    held = null;
+    delete card.dataset.panning;
+    set(1, 0, 0);
+  };
 }

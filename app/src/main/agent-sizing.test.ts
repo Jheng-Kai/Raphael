@@ -60,9 +60,10 @@ describe("the page's responsive sizes", () => {
     expect(agent).toMatch(/\.composer \{[^}]*max-width: var\(--layout-thread-max\)/);
   });
 
-  test("a reply's table, diagram or code takes the composer's width, and a table's columns take the room their contents need", () => {
+  test("a reply card can reach the composer's width and a table fits its content until it becomes a chart", () => {
     const rich = strip(read("message-rich.css"));
     expect(rich).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--layout-thread-max); max-width: 100%; }");
+    expect(rich).toContain(".chat-message > .rich-block.message-table:has(> .rich-scroll:not([hidden])) { width: fit-content; }");
     expect(rich).toContain(".message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }");
   });
 

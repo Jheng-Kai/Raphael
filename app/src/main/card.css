@@ -5,6 +5,10 @@
   color: var(--text); box-shadow: none; animation: none; font: var(--fs-sm)/1.5 var(--ui);
 }
 .conversation-card[hidden] { display: none; }
+.thread button.attachment-file:not(:disabled),
+.conversation-card label:has(:is(input, textarea, select):not(:disabled)),
+:is(.conversation-card, .rich-block, .media-card, .me-file) :is(button, a[href], summary, [data-act], [data-rich-act], [role="button"], [role="link"], [role="tab"]),
+:is(.conversation-card, .rich-block, .media-card, .me-file) input:is([type="checkbox"], [type="radio"], [type="range"]):not(:disabled) { user-select: none; }
 .card-head { display: flex; align-items: start; gap: 8px; min-width: 0; }
 .card-head:has(> .close-button) { align-items: center; }
 .owner-question > .card-head { align-items: start; }

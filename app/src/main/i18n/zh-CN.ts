@@ -473,7 +473,7 @@ export const zhCN = {
   "forms.hotelSoldOut": "已售罄", "forms.nightly": "每晚 {p0}", "forms.total": "总计 {p0}", "forms.seats": "座位",
   "forms.dailyPrice": "每天 {p0}", "forms.payCounter": "柜台付款", "forms.payNow": "立即付款", "forms.pickup": "取车地点",
   "forms.viewAll": "查看全部", "forms.director": "导演", "forms.cast": "演员", "forms.tickets": "票务信息",
-  "forms.hourly": "每小时预报", "forms.daily": "每日预报", "forms.feels": "体感 {p0}", "forms.highLow": "高 {p0} 低 {p1}", "forms.humidity": "湿度 {p0}", "forms.wind": "风 {p0}", "forms.updated": "更新于 {p0}", "forms.loadMap": "显示地图",
+  "forms.hourly": "每小时预报", "forms.daily": "每日预报", "forms.feels": "体感 {p0}", "forms.highLow": "高 {p0} 低 {p1}", "forms.humidity": "湿度 {p0}", "forms.wind": "风 {p0}", "forms.updated": "更新于 {p0}",
   "format.001": "今天",
   "forms.board": "工作事项",
   "mcp.argLines": "参数（每行一个）",

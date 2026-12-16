@@ -473,7 +473,7 @@ export const ptBR = {
   "forms.hotelSoldOut": "Esgotado", "forms.nightly": "{p0} por noite", "forms.total": "Total {p0}", "forms.seats": "Assentos",
   "forms.dailyPrice": "{p0} por dia", "forms.payCounter": "Pagamento no balcão", "forms.payNow": "Pagamento imediato", "forms.pickup": "Retirada",
   "forms.viewAll": "Ver tudo", "forms.director": "Direção", "forms.cast": "Elenco", "forms.tickets": "Ingressos",
-  "forms.hourly": "Previsão por hora", "forms.daily": "Previsão diária", "forms.feels": "Sensação {p0}", "forms.highLow": "Máx. {p0} Mín. {p1}", "forms.humidity": "Umidade {p0}", "forms.wind": "Vento {p0}", "forms.updated": "Atualizado {p0}", "forms.loadMap": "Carregar mapa",
+  "forms.hourly": "Previsão por hora", "forms.daily": "Previsão diária", "forms.feels": "Sensação {p0}", "forms.highLow": "Máx. {p0} Mín. {p1}", "forms.humidity": "Umidade {p0}", "forms.wind": "Vento {p0}", "forms.updated": "Atualizado {p0}",
   "format.001": "Hoje",
   "forms.board": "Tarefas",
   "mcp.argLines": "Argumentos (um por linha)",

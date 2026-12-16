@@ -240,7 +240,8 @@ test("a member's message in a room and in its side thread has a Copy beside each
     const message = view.el.querySelector<HTMLElement>('[data-room-message="12"] .chat-message[data-room-part]')!;
     const copies = [...message.querySelectorAll<HTMLElement>(':scope > .ans-line > .part-actions [data-act="copy-message"]')];
     expect(copies).toHaveLength(2);
-    expect(message.querySelector(':scope > .message-actions [data-act="copy-message"]')).toBeNull();
+    expect(message.querySelector(':scope > .message-actions :is([data-act="copy-message"], [data-act="read-aloud"])')).toBeNull();
+    expect(copies.map(copy => copy.nextElementSibling?.getAttribute("data-act"))).toEqual(["read-aloud", "read-aloud"]);
     copies[1]!.click(); await flush();
     expect(rich.mock.lastCall![0]).toBe("第二段");
     expect(rich.mock.lastCall![1]).not.toContain("第一段");
@@ -252,10 +253,37 @@ test("a member's message in a room and in its side thread has a Copy beside each
     const side = view.el.querySelector<HTMLElement>('.room-side-thread [data-side-message="13"] .chat-message')!;
     const sideCopies = [...side.querySelectorAll<HTMLElement>(':scope > .ans-line > .part-actions [data-act="copy-message"]')];
     expect(sideCopies).toHaveLength(2);
-    expect(side.querySelector(':scope > .message-actions [data-act="copy-message"]')).toBeNull();
+    expect(side.querySelector(':scope > .message-actions :is([data-act="copy-message"], [data-act="read-aloud"])')).toBeNull();
+    expect(sideCopies.map(copy => copy.nextElementSibling?.getAttribute("data-act"))).toEqual(["read-aloud", "read-aloud"]);
     sideCopies[1]!.click(); await flush();
     expect(rich.mock.lastCall![0]).toBe("第二段");
   } finally { rich.mockRestore(); api.roomMessages.mockReset(); view.close(); }
+});
+
+test("Read aloud follows each finished bubble in a room and its thread and disappears from both when switched off", async () => {
+  const reply = { id: 12, member_id: 1, text: "Ready", created: 1, status: "done" };
+  const rest = [
+    { ...reply, id: 13, status: "running", text: "Writing" },
+    { ...reply, id: 14, text: " " },
+    { ...reply, id: 15, text: "```js\nx\n```" },
+    { ...reply, id: 16, member_id: null },
+  ];
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
+    ? { parent: reply, messages: [...rest, { ...reply, id: 17 }] }
+    : { messages: [{ ...reply, text: JSON.stringify({ messages: ["Ready", "Here"] }) }, ...rest] });
+  const view = await pane(); await flush();
+  try {
+    api.core.mockResolvedValueOnce({ thread_id: 4 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-message="12"] [data-room-act="thread"]')!.click();
+    await vi.waitFor(() => expect(view.el.querySelector('[data-side-message="17"]')).not.toBeNull());
+    const speakers = () => [...view.el.querySelectorAll('[data-act="read-aloud"]')].map(button =>
+      button.matches('.ans-line > .part-actions > [data-act="copy-message"] + button') ? button.closest(".ans-line")?.querySelector(".ans")?.textContent : "detached");
+    expect(speakers()).toEqual(["Ready", "Here", "Ready", "Ready"]);
+    setReplySpeechEnabled(false);
+    expect(speakers()).toEqual([]);
+    setReplySpeechEnabled(true);
+    expect(speakers()).toEqual(["Ready", "Here", "Ready", "Ready"]);
+  } finally { setReplySpeechEnabled(true); api.roomMessages.mockReset(); view.close(); }
 });
 
 test("a form in a room's message and in its side thread copies its source from the menu a right click opens over it", async () => {

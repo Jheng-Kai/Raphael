@@ -473,7 +473,7 @@ export const vi = {
   "forms.hotelSoldOut": "Hết phòng", "forms.nightly": "{p0} mỗi đêm", "forms.total": "Tổng cộng {p0}", "forms.seats": "Số ghế",
   "forms.dailyPrice": "{p0} mỗi ngày", "forms.payCounter": "Thanh toán tại quầy", "forms.payNow": "Thanh toán ngay", "forms.pickup": "Nơi nhận xe",
   "forms.viewAll": "Xem tất cả", "forms.director": "Đạo diễn", "forms.cast": "Diễn viên", "forms.tickets": "Vé",
-  "forms.hourly": "Dự báo theo giờ", "forms.daily": "Dự báo hằng ngày", "forms.feels": "Cảm giác như {p0}", "forms.highLow": "Cao {p0} Thấp {p1}", "forms.humidity": "Độ ẩm {p0}", "forms.wind": "Gió {p0}", "forms.updated": "Cập nhật {p0}", "forms.loadMap": "Tải bản đồ",
+  "forms.hourly": "Dự báo theo giờ", "forms.daily": "Dự báo hằng ngày", "forms.feels": "Cảm giác như {p0}", "forms.highLow": "Cao {p0} Thấp {p1}", "forms.humidity": "Độ ẩm {p0}", "forms.wind": "Gió {p0}", "forms.updated": "Cập nhật {p0}",
   "format.001": "Hôm nay",
   "forms.board": "Công việc",
   "mcp.argLines": "Đối số (mỗi dòng một mục)",

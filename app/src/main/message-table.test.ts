@@ -88,6 +88,25 @@ test("a table in a reply is a card with quiet column names, rows parted by hairl
   expect(css).not.toContain("border-inline-end: 1px solid var(--line)");
 });
 
+test("a table with seven short columns stays compact instead of reserving a fixed width per column", () => {
+  const root = mounted("| A | B | C | D | E | F | G |\n| - | - | - | - | - | - | - |\n| 1 | 2 | 3 | 4 | 5 | 6 | 7 |");
+  const table = root.querySelector<HTMLTableElement>(".message-table .rich-scroll > table")!;
+  expect(table.querySelectorAll("td.short")).toHaveLength(7);
+  expect(table.style.minWidth).toBe("");
+});
+
+test("long text columns keep room for several words while short labels stay compact and overflow scrolls inside the table card", () => {
+  const row = "| 1 | 清晨出門前記得先確認整天的降雨機率 | 雨勢最明顯的時段在下午三點之後 |";
+  const root = mounted("| # | 建議 | 原因 |\n| --- | --- | --- |\n" + row);
+  const card = root.querySelector(".chat-message > .message-table")!;
+  expect([...card.querySelectorAll(".rich-scroll > table tr")].map(tr =>
+    [...tr.children].map(cell => cell.classList.contains("short")))).toEqual([[true, false, false], [true, false, false]]);
+  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "message-rich.css"), "utf8");
+  expect(css).toContain(".message-table :is(th, td):not(.short) { min-width: 12em; }");
+  expect(css).toContain(".message-table .short { word-break: keep-all; }");
+  expect(css).toContain(".rich-scroll { overflow-x: auto; max-width: 100%; }");
+});
+
 test("the chart follows the table's order once a column is sorted, and shows the sorted column of numbers", () => {
   const root = mounted(TABLE);
   root.querySelector<HTMLElement>('th[data-col="1"]')!.click();

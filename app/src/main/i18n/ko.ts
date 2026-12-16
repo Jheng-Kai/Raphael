@@ -473,7 +473,7 @@ export const ko = {
   "forms.hotelSoldOut": "매진", "forms.nightly": "1박 {p0}", "forms.total": "총 {p0}", "forms.seats": "좌석",
   "forms.dailyPrice": "하루 {p0}", "forms.payCounter": "현장 결제", "forms.payNow": "지금 결제", "forms.pickup": "인수 장소",
   "forms.viewAll": "모두 보기", "forms.director": "감독", "forms.cast": "출연", "forms.tickets": "티켓",
-  "forms.hourly": "시간별 예보", "forms.daily": "일별 예보", "forms.feels": "체감 {p0}", "forms.highLow": "최고 {p0} 최저 {p1}", "forms.humidity": "습도 {p0}", "forms.wind": "바람 {p0}", "forms.updated": "{p0} 업데이트", "forms.loadMap": "지도 불러오기",
+  "forms.hourly": "시간별 예보", "forms.daily": "일별 예보", "forms.feels": "체감 {p0}", "forms.highLow": "최고 {p0} 최저 {p1}", "forms.humidity": "습도 {p0}", "forms.wind": "바람 {p0}", "forms.updated": "{p0} 업데이트",
   "format.001": "오늘",
   "forms.board": "작업",
   "mcp.argLines": "인수 (한 줄에 하나씩)",

@@ -473,7 +473,7 @@ export const id = {
   "forms.hotelSoldOut": "Habis", "forms.nightly": "{p0} per malam", "forms.total": "Total {p0}", "forms.seats": "Kursi",
   "forms.dailyPrice": "{p0} per hari", "forms.payCounter": "Bayar di loket", "forms.payNow": "Bayar sekarang", "forms.pickup": "Lokasi pengambilan",
   "forms.viewAll": "Lihat semua", "forms.director": "Sutradara", "forms.cast": "Pemeran", "forms.tickets": "Tiket",
-  "forms.hourly": "Prakiraan per jam", "forms.daily": "Prakiraan harian", "forms.feels": "Terasa {p0}", "forms.highLow": "T:{p0} R:{p1}", "forms.humidity": "Kelembapan {p0}", "forms.wind": "Angin {p0}", "forms.updated": "Diperbarui {p0}", "forms.loadMap": "Muat peta",
+  "forms.hourly": "Prakiraan per jam", "forms.daily": "Prakiraan harian", "forms.feels": "Terasa {p0}", "forms.highLow": "T:{p0} R:{p1}", "forms.humidity": "Kelembapan {p0}", "forms.wind": "Angin {p0}", "forms.updated": "Diperbarui {p0}",
   "format.001": "Hari ini",
   "forms.board": "Tugas",
   "mcp.argLines": "Argumen (satu per baris)",

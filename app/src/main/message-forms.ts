@@ -182,8 +182,7 @@ function mapHTML(form: MapForm): string {
   }).join("");
   return `<div class="map-view"><div class="map-tiles"></div>` +
     `<svg class="map-marks" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="${esc(answerFormText(form))}">${marks}</svg>` +
-    `<div class="map-load"><button type="button" class="btn sm" data-rich-act="load-map">${esc(t("forms.loadMap"))}</button><span>${esc(new URL(MAP_TILES).host)}</span></div>` +
-    `<a class="message-link map-credit" href="${MAP_CREDIT_PAGE}" data-act="open-url" data-url="${MAP_CREDIT_PAGE}" rel="noreferrer noopener" hidden>${esc(MAP_CREDIT)}</a></div>` +
+    `<a class="message-link map-credit" href="${MAP_CREDIT_PAGE}" data-act="open-url" data-url="${MAP_CREDIT_PAGE}" rel="noreferrer noopener">${esc(MAP_CREDIT)}</a></div>` +
     `<ol class="map-list">${rows}</ol>${form.source ? `<footer class="wx-foot"><span>${esc(form.source)}</span></footer>` : ""}`;
 }
 

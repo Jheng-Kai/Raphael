@@ -473,7 +473,7 @@ export const tr = {
   "forms.hotelSoldOut": "Yer kalmadı", "forms.nightly": "Gecelik {p0}", "forms.total": "Toplam {p0}", "forms.seats": "Koltuk",
   "forms.dailyPrice": "Günlük {p0}", "forms.payCounter": "Bankoda ödeme", "forms.payNow": "Hemen ödeme", "forms.pickup": "Teslim alma yeri",
   "forms.viewAll": "Tümünü gör", "forms.director": "Yönetmen", "forms.cast": "Oyuncular", "forms.tickets": "Biletler",
-  "forms.hourly": "Saatlik tahmin", "forms.daily": "Günlük tahmin", "forms.feels": "Hissedilen {p0}", "forms.highLow": "Y:{p0} D:{p1}", "forms.humidity": "Nem {p0}", "forms.wind": "Rüzgâr {p0}", "forms.updated": "Güncellendi {p0}", "forms.loadMap": "Haritayı yükle",
+  "forms.hourly": "Saatlik tahmin", "forms.daily": "Günlük tahmin", "forms.feels": "Hissedilen {p0}", "forms.highLow": "Y:{p0} D:{p1}", "forms.humidity": "Nem {p0}", "forms.wind": "Rüzgâr {p0}", "forms.updated": "Güncellendi {p0}",
   "format.001": "Bugün",
   "forms.board": "Görevler",
   "mcp.argLines": "Bağımsız değişkenler (her satıra bir tane)",

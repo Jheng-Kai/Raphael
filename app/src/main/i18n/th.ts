@@ -473,7 +473,7 @@ export const th = {
   "forms.hotelSoldOut": "ห้องพักเต็ม", "forms.nightly": "คืนละ {p0}", "forms.total": "รวม {p0}", "forms.seats": "ที่นั่ง",
   "forms.dailyPrice": "วันละ {p0}", "forms.payCounter": "ชำระที่เคาน์เตอร์", "forms.payNow": "ชำระทันที", "forms.pickup": "จุดรับรถ",
   "forms.viewAll": "ดูทั้งหมด", "forms.director": "ผู้กำกับ", "forms.cast": "นักแสดง", "forms.tickets": "บัตรเข้าชม",
-  "forms.hourly": "พยากรณ์รายชั่วโมง", "forms.daily": "พยากรณ์รายวัน", "forms.feels": "รู้สึกเหมือน {p0}", "forms.highLow": "สูง {p0} ต่ำ {p1}", "forms.humidity": "ความชื้น {p0}", "forms.wind": "ลม {p0}", "forms.updated": "อัปเดต {p0}", "forms.loadMap": "โหลดแผนที่",
+  "forms.hourly": "พยากรณ์รายชั่วโมง", "forms.daily": "พยากรณ์รายวัน", "forms.feels": "รู้สึกเหมือน {p0}", "forms.highLow": "สูง {p0} ต่ำ {p1}", "forms.humidity": "ความชื้น {p0}", "forms.wind": "ลม {p0}", "forms.updated": "อัปเดต {p0}",
   "format.001": "วันนี้",
   "forms.board": "งาน",
   "mcp.argLines": "อาร์กิวเมนต์ (หนึ่งค่าต่อบรรทัด)",
