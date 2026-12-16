@@ -1926,46 +1926,35 @@ async def test_a_dictation_cancelled_while_its_text_is_cleaned_is_not_the_latest
     assert (await app.call("history.latest"))["item"]["id"] == again["id"]
 
 
-async def test_home_overview_is_wired_without_waiting_for_speech(make_app, monkeypatch):
-    async def no_clis(brains):
-        return {"brains": []}
-
-    monkeypatch.setattr("raphael_core.agent.cli.allowances.read_allowances", no_clis)
+async def test_the_owners_time_zone_reaches_the_desktops_from_the_open_conversation(make_app):
     app = make_app()
     timezone_updates = []
     async def refresh_timezone():
         timezone_updates.append(app.vm.timezone())
-    app.home.timezone_changed = refresh_timezone
+    app.zone.changed = refresh_timezone
     assert app.vm.timezone() is None
-    value = await app.call("home.overview", {"tz": "Asia/Taipei", "ui_language": "en"})
+    await app.call("members.viewing", {"id": None, "tz": "Asia/Taipei"})
     assert app.vm.timezone() == "Asia/Taipei"
-    await app.home._timezone_task
+    await app.zone.sync_task
     with pytest.raises(RpcError):
-        await app.call("home.overview", {"tz": "invalid/timezone"})
+        await app.call("members.viewing", {"id": None, "tz": "invalid/timezone"})
     assert app.vm.timezone() == "Asia/Taipei"
-    await app.call("home.overview", {"tz": "Europe/Paris"})
+    await app.call("members.viewing", {"id": None, "tz": "Europe/Paris"})
     assert app.vm.timezone() == "Europe/Paris"
-    await app.home._timezone_task
+    await app.zone.sync_task
     assert timezone_updates == ["Asia/Taipei", "Europe/Paris"]
-    assert value["today"] == value["reports"] == value["calendar"] == []
-    assert "usage" not in value and "dictation" not in value
 
 
-async def test_home_answers_while_desktops_reconcile_a_new_time_zone(make_app, monkeypatch):
-    async def no_clis(brains):
-        return {"brains": []}
-
-    monkeypatch.setattr("raphael_core.agent.cli.allowances.read_allowances", no_clis)
+async def test_the_open_conversation_answers_while_desktops_reconcile_a_new_time_zone(make_app):
     app = make_app()
     release = asyncio.Event()
     async def slow_refresh():
         await release.wait()
-    app.home.timezone_changed = slow_refresh
-    value = await asyncio.wait_for(app.call("home.overview", {"tz": "Asia/Taipei"}), timeout=5)
-    assert value["today"] == []
-    assert not app.home._timezone_task.done()
+    app.zone.changed = slow_refresh
+    await asyncio.wait_for(app.call("members.viewing", {"id": None, "tz": "Asia/Taipei"}), timeout=5)
+    assert not app.zone.sync_task.done()
     release.set()
-    await app.home._timezone_task
+    await app.zone.sync_task
 
 
 ASSISTANT_METHODS = {

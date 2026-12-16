@@ -19,7 +19,7 @@ BODY_BUDGET = 24000
 NON_WORK_TOOLS = frozenset({
     "skill_read", "skills_list", "skill_manage", "memory_update", "memory_log", "session_search", "session_read",
     "local_time", "self_check", "raphael_help", "find_tools", "team_overview", "work_status", "room_list",
-    "routine_list", "calendar_list", "connections_list",
+    "routine_list", "connections_list",
 })
 _WORK_KINDS = ("tool", "command", "computer")
 

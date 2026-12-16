@@ -247,7 +247,7 @@ upload and crop an image; the resulting face appears on the footer and outgoing 
 
 ```powershell
 npm run look -- profile appearance appearance-menu appearance-keyboard models dictation tools safety about theme-clarity --theme both --width 1120,720
-npm run look -- sidebar sidebar-search sidebar-group-avatar-pair sidebar-group-avatar-four chat appearance appearance-menu appearance-keyboard desktop-takeover-owner foot-account-calendar dictation-dictionary theme-clarity --theme both --width 1120,720,1920x1080
+npm run look -- sidebar sidebar-search sidebar-group-avatar-pair sidebar-group-avatar-four chat appearance appearance-menu appearance-keyboard desktop-takeover-owner dictation-dictionary theme-clarity --theme both --width 1120,720,1920x1080
 npm run look -- appearance --theme both --width 1120,720,1920x1080 --locale ja
 npm run look -- chatgpt-signed-out chatgpt-signed-in chooser-chatgpt-signed-out chooser-chatgpt-signed-in chooser-claude-models chooser-claude-older cli-account-disconnect-ask settings-cli-no-right-click cli-account-disconnected cli-account-reconnected window-hover-minimize window-hover-maximize window-hover-restore window-hover-close window-hover-modal --theme both --width 1120,720,1920x1080
 npm run look -- model-choices-answer model-choices-cleanup model-choices-stt model-choices-local model-choices-local-selected settings-local-stt --theme both --width 1120,720,1920x1080
@@ -313,7 +313,7 @@ npm run look -- settings-language-en settings-language-ja settings-language-zh-T
 ```
 
 Each journey selects the language through Settings, walks every settings pane, main
-page, calendar and dictation subtab, then inspects visible UI strings against all
+page and dictation subtab, then inspects visible UI strings against all
 three catalogues. Authored names/documents/backend prose stay in their original language.
 A locale-listener warning, console error, error toast or stale interface label fails.
 Regression coverage: `i18n/i18n.test.ts` and `pages/locale-switch.test.ts`.

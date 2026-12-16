@@ -35,8 +35,7 @@ ROUTE_CRITERIA = {
     "play media, lock the screen.",
     "answer": "A question Raphael can answer in a few sentences, possibly after one quick lookup "
     "(weather, time, a web search, a definition, a calculation), including how a background "
-    "task is going or what it did (state.background lists them), and reading or adding to the "
-    "app's own calendar (行事曆, 行程).",
+    "task is going or what it did (state.background lists them).",
     "operate": "A task done by using a desktop app on this computer's screen: clicking, typing "
     "or choosing inside an app such as Calculator, Excel, File Explorer or the Settings app (for "
     "example: compute something in Calculator, type a line into a document, turn on a switch in "

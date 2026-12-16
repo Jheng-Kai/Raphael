@@ -2,10 +2,10 @@ import { bindingLabels } from "../keys";
 import type { DeviceSettings } from "../types";
 import type { Box, Side } from "./place";
 
-type StepId = "team" | "member" | "computer" | "member-settings" | "apps" | "model" | "model-list" | "account" | "dictation" | "calendar" | "raphael" | "keys";
-type Line = "team" | "member" | "computer" | "memberSettings" | "apps" | "model" | "modelList" | "account" | "dictation" | "calendar" | "raphael" | "keys";
-type Seen = "teamSeen" | "memberSeen" | "computerSeen" | "memberSettingsSeen" | "appsSeen" | "modelListSeen" | "dictationSeen" | "calendarSeen" | "raphaelSeen";
-type Title = "team" | "member" | "computer" | "memberSettings" | "apps" | "model" | "account" | "dictation" | "calendar" | "raphael" | "keys";
+type StepId = "team" | "member" | "computer" | "member-settings" | "apps" | "model" | "model-list" | "account" | "dictation" | "raphael" | "keys";
+type Line = "team" | "member" | "computer" | "memberSettings" | "apps" | "model" | "modelList" | "account" | "dictation" | "raphael" | "keys";
+type Seen = "teamSeen" | "memberSeen" | "computerSeen" | "memberSettingsSeen" | "appsSeen" | "modelListSeen" | "dictationSeen" | "raphaelSeen";
+type Title = "team" | "member" | "computer" | "memberSettings" | "apps" | "model" | "account" | "dictation" | "raphael" | "keys";
 export type Layer = keyof typeof LAYERS;
 
 export interface Spot { box: Box; radius: number }
@@ -69,7 +69,6 @@ export const LAYERS = {
 export const PAGE_AREA = "#main";
 const PAGES = {
   dictation: "#main > .page-dictation",
-  calendar: "#main > .au-page",
   raphael: "#main > .page-agent[data-raphael]",
 } as const;
 const accountRow = (id: string) => `${LAYERS.account} [data-account="${id}"]`;
@@ -114,7 +113,6 @@ export const STEPS: readonly TourStep[] = [
   { id: "account", title: "tour.accountTitle", text: "tour.account",
     target: "#nav .sidebar-account", opens: "account", prefer: ["above"], pad: 4 },
   { id: "dictation", title: "tour.dictationTitle", text: "tour.dictation", seen: "tour.dictationSeen", ...pageStep("dictation"), prefer: ["right", "above"] },
-  { id: "calendar", title: "tour.calendarTitle", text: "tour.calendar", seen: "tour.calendarSeen", ...pageStep("calendar"), prefer: ["right", "above"] },
   { id: "raphael", title: "tour.raphaelTitle", text: "tour.raphael", seen: "tour.raphaelSeen", ...pageStep("raphael"), prefer: ["right", "above"] },
   { id: "keys", title: "tour.keysTitle", text: "tour.keys", prefer: ["inside"], keys: true },
 ];

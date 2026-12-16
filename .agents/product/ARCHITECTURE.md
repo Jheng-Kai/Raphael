@@ -387,24 +387,12 @@ lines name only the app brand plus localized outcome and fields, with a localize
 result label when no app slug is present.
 
 
-## Shared calendar reading and rhythm projection
-
-ConnectedCalendar owns the most recent 24 in-memory range readings and attempts, one-minute refresh admission and
-background provider tasks. calendar.changed invalidates the Calendar;
-calendar_list reuses a covering reading, even an empty one, or awaits its first range read under the shared 12-second provider timeout. Readable connections start connected; only a failed read makes them unreadable. App shutdown
-cancels refresh tasks before closing services or SQLite. call_calendar pins the
-sole read slug and validates ordinary Google list arguments. A task-local core
-context lets that one read through the existing managed gate before catalog load;
-it changes no grants or model-call classification. Real Composio text is decoded
-at data.results[0].response.data; every envelope failure is refused.
+## Routine windows
 
 Schedule owns local-day window math. Migration 54 retains the lowest id, all runs
-and unique receipts; duplicates retain their most advanced state. calendar-view
-owns quiet bars and status icons. The calendar's bounded projection emits one rhythm per
-local date. routines.runs and the calendar projection share the SQL projection of unfinished turn status and actual pending owner_questions/worker_questions in live background tasks. Owner questions are confirm; waiting for delegated children alone remains running. No new RPC, Rust allowlist entry, setting or brain
+and unique receipts; duplicates retain their most advanced state. routines.runs uses the SQL projection of unfinished turn status and actual pending owner_questions/worker_questions in live background tasks. Owner questions are confirm; waiting for delegated children alone remains running. No new RPC, Rust allowlist entry, setting or brain
 loop is introduced.
 
-Calendar page instances retain their current date/view until the app closes. The account menu's `overview.calendar` ("Calendar") entry resumes that instance without a date argument; explicit date/event links keep their navigation semantics. Only view choice is persisted as raphael.calendar.view, guarded and validated with a week default. Grid width determines seven-day layout (fallback below 520px); all-day and timed grids share column templates. The Today navigation group has a scoped R-UI-18 audit exception, without changing other text actions.
 ## Member media and datasets
 
 GenerationTools wraps the existing hub for API, authenticated RaphaelMcp and background
@@ -465,7 +453,6 @@ The existing routine tools, history, task engine and worker safety state carry
 matches as untrusted external data. A deterministic per-item task session recovers
 the interval between committed task submission and its receipt write without
 submitting a second task. Baseline and pending item data persist in SQLite.
-Event routines have no clock occurrences in the Calendar.
 Tests: core/tests/members/test_events.py, test_event_harness.py (API/CLI),
 core/tests/brain/test_db.py and the existing member/routine suites.
 Offline tests and fixture scenes do not prove real provider result shapes, remote
@@ -711,7 +698,7 @@ execution (A-01/A-03/A-04); native CLI memory remains disabled; assigned native 
 ## Single sidebar
 
 `main.ts` mounts the agent-owned member column once in `sidebar.ts`, outside the
-page container. Dictation, calendar and conversations share that one DOM
+page container. Dictation and conversations share that one DOM
 and the existing MembersShell, member actions, groups and rooms RPCs. There is
 no Team page, route or spatial canvas. Chief swapping remains `memberDisplayList`.
 Details owns the member brain picker. The Everyone room uses `is_team` and follows
@@ -720,7 +707,7 @@ the current roster without duplicating members or a conversation loop.
 Owner identity uses existing `owner_name`/`owner_photo` settings, the shared avatar
 picker/cropper and bounded image conversion. Sidebar footer and outgoing messages
 consume `owner-avatar.ts`. Settings > Connections is the sole connected-app entry.
-The account menu's `overview.calendar` ("Calendar") entry is the full calendar entry. Migration 44 adds room pin,
+Migration 44 adds room pin,
 hide and read-message position to the existing rooms table; `rooms.list` resolves
 previews/unread from the same visible messages, while `rooms.update` saves actions.
 The mock IPC boundary projects those same summary fields from fixture messages.
@@ -730,33 +717,15 @@ Composite faces keep their own round backing and a 2px surface-coloured separato
 only that group context frames Raphael's otherwise bare emblem.
 No new RPC boundary, settings registry or provider loop is introduced (A-01/06/08/11).
 
-The calendar page keeps its visible month in page state, requests month-scoped
-home.overview data, and uses the shared monthDays local-date grid. It sends a
-CalendarDate through the existing app.go boundary to the full day calendar. The
-projection retains the bounded seven-day preview and adds compact month date marks
-and connected events. Horizontal wheel/touch navigation uses a finite 160ms slide
-and respects reduced motion.
+## No calendar of its own
 
-## The app's own calendar
-
-`own_calendar.py` holds the one thing in the app that can be changed by hand: one-time
-events in the `calendar_events` table, a timed one as two instants and an all-day one as
-two local dates. The window's `calendar.*` RPCs and the `calendar_*` tools share its one
-check. `home.overview` stays the sole projection for the Calendar page (Home, its other reader, is gone, and with it the model-written daily line, the health check, the charts and the allowance, spend, dictation and status figures), and adds
-own events to what it computes; `HomeOverview.between` serves a member's `calendar_list`
-from the same sources. Tools are offered on every path through `take_snapshot`; the API
-and CLI turns reach them through `_harness_call`, a background task through
-`TaskRun._lookup`, with the same screening at T1. `calendar_google` says what Google is
-(connected, not connected, unreadable) so that none of them reads as an
-empty calendar. Everything else the app shows is computed and gets no tools.
-
-The final calendar uses a size container: 900px width plus 460px height selects
-the full event-chip month; smaller containers use mini month plus selected-day
-agenda (stacked below 680px). Both read the same bounded three-items-per-date
-projection and daily counts. Month controls stay outside the animated grid and
-six rows prevent month-to-month height changes. A compact date changes page-local
-selection; full-grid dates and all event links navigate through the existing app.go
-CalendarDate/CalendarEventFocus boundary. Calendar highlights the requested item.
+The app keeps no calendar: no page, no store, no `calendar.*` or `home.overview` RPC and no member
+calendar tool (R-CAL-01). Migration 126 drops `calendar_events`; the recovery point taken before the
+migration keeps its rows. A member reaches the owner's Google Calendar through its connection like any
+other app (the bundled Google tools or Composio's googlecalendar), and an event routine reads
+GOOGLECALENDAR_EVENTS_LIST through the ordinary event poller. `DesktopZone` keeps the owner's time zone,
+which `members.viewing` reports with the open conversation, and passes a change on to the desktops.
+A `calendar` receipt from an earlier version renders as words with nothing to open.
 
 ## Computer host transport
 
@@ -963,15 +932,15 @@ Migration 52 installs login cards and computer_logins before migration 53 instal
 
 ## Moving routine triggers
 
-Schedule JSON extends the existing registry with monthly day and every minutes, without rewriting routines. The Calendar retains R-CAL-03 rhythm projection; the bounded month projection covers the five-minute minimum. Migration 104 keeps a unique slot for each scheduled occurrence admitted by the timed scheduler. It advances the cursor and claims the slot in one transaction. A second transaction links the run, turn and queued task together. The scheduler recovers pending slots, and background recovery owns committed tasks. A skipped slot leaves the run count available for later slots. The slot stores a reason code. Run history returns the stored code, and the Calendar renders it in the interface language.
+Schedule JSON extends the existing registry with monthly day and every minutes, without rewriting routines. Migration 104 keeps a unique slot for each scheduled occurrence admitted by the timed scheduler. It advances the cursor and claims the slot in one transaction. A second transaction links the run, turn and queued task together. The scheduler recovers pending slots, and background recovery owns committed tasks. A skipped slot leaves the run count available for later slots. The slot stores a reason code. Run history returns the stored code.
 
 The internal routine_webhook_port setting reuses SettingsStore, with no UI switch or migration. The listener rebinds that port across restarts; only address-in-use permits a random replacement and address_changed notice. members/webhooks.py owns the lazy loopback asyncio listener, exact-body HMAC, bounded requests, rate admission and vault-only per-routine secrets. App passes its existing OS vault. The existing when_json stores only {webhook:true}; polling ignores it. Shutdown cancels only its own clients and closes its own listener. POST feeds wrap_untrusted into the existing member/background engine. No relay, tunnel, public listener or provider is introduced. routines.webhook is an owner-window RPC on the Rust allowlist; model tools never expose its secret.
 
-Migration 55 appends routine_runs.trigger_json, preserving saved routines and existing run fields. AgentService projects the immutable trigger into history. The frontend's routineSentence feeds the panel, editor, calendar detail and transcript; the transcript opens the existing editor. The event catalogue contains words/toolkit/slug and small read arguments, never paths. routines.list and member routine_list share one gated pick operation. connectors/response.py shares calendar envelope decoding while retaining its full raw path. Pure breadth-first detection continues past unidentified lists and supplies an ordinary when; an explicit empty field/equals filter matches each new item without changing receipt/baseline/queue behavior. No new RPC or table is needed. Only ACTIVE connections are offered; failures create no routine.
+Migration 55 appends routine_runs.trigger_json, preserving saved routines and existing run fields. AgentService projects the immutable trigger into history. The frontend's routineSentence feeds the panel and the read-only routine view; the transcript names the routine and opens that view. The event catalogue contains words/toolkit/slug and small read arguments, never paths. routines.list and member routine_list share one gated pick operation. connectors/response.py shares calendar envelope decoding while retaining its full raw path. Pure breadth-first detection continues past unidentified lists and supplies an ordinary when; an explicit empty field/equals filter matches each new item without changing receipt/baseline/queue behavior. No new RPC or table is needed. Only ACTIVE connections are offered; failures create no routine.
 
 Optional event.since stores only the read argument name and ISO format. EventPoller copies the arguments, fills the previous check minus five minutes in UTC (now on the first poll), and classifies/checks that exact call through the existing gate. Composio fills the single nested tool's arguments; other reads use their ordinary argument object. Calendar discovery uses ten existing events without updatedMin; saved polls use fifty with the moving window. Empty windows are successful checks. No since means unchanged argument handling. Stored when, baseline receipts, deduplication and truncation refusal remain intact.
 
-Suggested routine cards also consume routineSentenceHTML. Generated webhook credentials reuse the existing masked field/sc-field and lock icon, with read-only Show/Hide/Copy controls. Copy leaves unchanged form nodes intact; rhythm details show the trigger once. Removing a member synchronizes the listener and removes the deleted routines' vault entries immediately.
+Suggested routine cards also consume routineSentenceHTML. Generated webhook credentials reuse the existing masked field/sc-field and lock icon, with read-only Show/Hide/Copy controls. Copy leaves unchanged form nodes intact. Removing a member synchronizes the listener and removes the deleted routines' vault entries immediately.
 
 Review 3 cold-catalogue correction: ConnectorsService.ensure_tools uses the existing _load_tools and _tool_catalog, with a toolkit lock to share concurrent initial loads. EventPoller.read is shared by pick and poll: for a managed Composio entry it ensures the catalogue before the ordinary _tool classification and gated call, all under one wait_for deadline. Non-Composio reads skip catalogue loading. Load exceptions reach the existing transient poll backoff; only a completed preflight refusal returns None and takes the existing stop path. No new read policy, calendar exception, RPC, migration or stored routine field is introduced.
 
@@ -1072,14 +1041,12 @@ conversation reads. No new loop, runner, RPC, table, provider or permission path
 The explicit main-window `routines.run` allowlist entry calls MembersService._run
 with manual admission; it shares the existing background worker, routine_runs,
 agent history/conversation routing and spend. It neither enables paused schedules
-nor advances next_run. Frontend routine-run.ts keeps pending state and observes
-the existing routines.runs projection until finished, including confirmations.
+nor advances next_run.
 
 Schedule JSON gains validated optional IANA timezone metadata; the shared registry
 adds routine_timezone and internal routine_detected_timezone. Owner-window
 members.viewing reports the detected zone and pins legacy schedules before future
-zone changes. The calendar projection remains read-only. Existing schedule parsing/next_run and the
-calendar occurrence engine own saved-zone/DST behavior, with no separate scheduler.
+zone changes. Existing schedule parsing/next_run own saved-zone/DST behavior, with no separate scheduler.
 The shared timezones.ts selector uses ui.ts popovers and the existing settings.set.
 
 Event filters add an optional literal contains operator for Slack text after the

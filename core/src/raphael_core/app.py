@@ -72,8 +72,7 @@ from .protocol import (
     invalid_params,
 )
 from .router import Router
-from .home import ConnectedCalendar, HomeOverview
-from .own_calendar import OwnCalendar
+from .desktop_zone import DesktopZone
 from .services.attachments import Attachment
 from .services.attachment_store import AttachmentStore
 from .services.hub import ServiceHub, offline_transport
@@ -231,8 +230,8 @@ class EchoClient:
             parts = [f"離線回覆 {index}：工作仍在進行，這則訊息透過一般歷史紀錄與回覆節奏送達。" for index in range(4)]
             return ChatTurn(json.dumps({"text": "\n\n".join(parts), "messages": parts}), [], "fake/echo", 0.0, 0, 0, 0)
 
-        from .native_journeys import native_calendar, native_consult, native_connect, native_diagnosis, native_memory, native_skills, native_computer, native_steering
-        diagnosis = native_computer(messages, offered, seen) or native_skills(messages, offered, seen) or native_memory(messages, offered, seen) or native_diagnosis(messages, offered, seen) or native_calendar(messages, offered, seen) or native_steering(messages, offered, seen)
+        from .native_journeys import native_consult, native_connect, native_diagnosis, native_memory, native_skills, native_computer, native_steering
+        diagnosis = native_computer(messages, offered, seen) or native_skills(messages, offered, seen) or native_memory(messages, offered, seen) or native_diagnosis(messages, offered, seen) or native_steering(messages, offered, seen)
         if diagnosis is not None:
             name, value = diagnosis
             if name == "reply":
@@ -826,8 +825,7 @@ class App(Router):
             return local_tools.shared_owner_file(key, arguments) or (host is not None and host.work_file(key, arguments))
         self.gate.data_floor.work_file = shared_work_file
         self.gate.data_floor.work_place = local_tools.own_place
-        self.calendar = OwnCalendar(self._conn, notify=self.notify)
-        self.calendar.register(self)
+        self.zone = DesktopZone()
         self.background = BackgroundService(
             self._conn,
             self.client,
@@ -835,7 +833,7 @@ class App(Router):
             Tools(self.client, services=self.services, rendered_read=self.vm_tools.rendered_read),
             notify=self._worker_notice,
             model_observer=agent_model_observer,
-            calendar=self.calendar,
+            zone=self.zone,
         )
         self.background.register(self)
         self.computer_bridge = ShellBridge(self.notify)
@@ -911,7 +909,6 @@ class App(Router):
             handbacks=self.handbacks,
             permissions=self.permissions,
             drafts=self.drafts,
-            calendar=self.calendar,
             owner_language=lambda: configured_language(data_dir),
         )
         self.agent.register(self)
@@ -939,12 +936,9 @@ class App(Router):
                 return self.agent.computer_scope_busy(*scope[1:])
             return scope[0] == "async" and not scope[1].done()
         self.vm_tools.scope_busy = computer_scope_busy
-        self.home = HomeOverview(self._conn, self, self.members, calendar_events=ConnectedCalendar(self.connectors, notify=self.notify))
-        self.home.register()
-        self.calendar.shown, self.calendar.zone, self.calendar.google_state = self.home.between, self.home.zone, self.home.google_state
-        self.vm.timezone = lambda: self.home.timezone_name
-        self.home.timezone_changed = self.vm.refresh_timezone
-        self.members.timezone_seen = self.home.note_timezone
+        self.vm.timezone = lambda: self.zone.name
+        self.zone.changed = self.vm.refresh_timezone
+        self.members.timezone_seen = self.zone.note
         self.agent.member_folders = self.background.member_folders = self.members.member_folders = self.vm.local_folders
         self.background.use_team(self.members, self.agent.team_tool)
         self.background.use_owner_tools(self.agent.background_owner_tool)
@@ -1183,7 +1177,6 @@ class App(Router):
                 await self.cli_records.aclose()
 
         steps: list[tuple[str, Callable[[], Awaitable[None]]]] = [
-            ("stop the calendar refresh", self.home.calendar_events.aclose),
             ("end room routing calls", self.rooms.aclose),
             ("cancel the dictation", close_dictation),
             ("close the level meter", close_meter),

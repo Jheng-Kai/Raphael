@@ -19,7 +19,7 @@ const WIDTH_KEY = "raphael.sidebar.width";
 const STARTER_APPS = [{ name: "Gmail", icon: "gmail" }, { name: "Notion", icon: "notion" }, { name: "Google Calendar", icon: "googlecalendar" }] as const;
 const clampWidth = (width: number): number => Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width)));
 
-export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<AppContext, "onEvent" | "go"> & Partial<Pick<AppContext, "device">>): (fold: boolean) => void {
+export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<AppContext, "onEvent" | "go"> & Partial<Pick<AppContext, "device">>): void {
   nav.classList.add("sidebar");
   nav.innerHTML = `<div class="sidebar-conversations"></div><div class="side-foot"><div class="sidebar-update" hidden></div><div class="sidebar-foot-row"><button type="button" class="nav sidebar-account" aria-haspopup="menu" aria-expanded="false"></button><button type="button" class="nav sidebar-apps" data-connect-apps><span class="sidebar-apps-icon" aria-hidden="true">${ico("gridPlus")}</span><span class="nav-t"></span><span class="sidebar-app-marks" aria-hidden="true"></span></button></div></div>`;
   let inventory: InventoryView = "loading";
@@ -67,7 +67,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   const add = column.querySelector<HTMLElement>('[data-col="add"]')!;
   const foot = nav.querySelector<HTMLElement>(".side-foot")!;
   const compactWindow = matchMedia("(max-width: 899px)");
-  let collapsed = false, pageFold = false, pageAsked = false;
+  let collapsed = false;
   try { collapsed = localStorage.getItem("raphael.sidebar.collapsed") === "true"; } catch { }
   let width: number | null = savedWidth(WIDTH_KEY, MIN_WIDTH, MAX_WIDTH);
   const edge = document.createElement("div");
@@ -76,7 +76,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   const fitWidth = (): number => Math.round(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, innerWidth - CONVERSATION_MIN)));
   useLive("--side-live", nav.parentElement);
   useLive("--side-live", document.getElementById("window-chrome"));
-  const rail = (): boolean => collapsed || pageFold || compactWindow.matches;
+  const rail = (): boolean => collapsed || compactWindow.matches;
   const placeWidth = (): void => {
     const own = !rail() && width !== null;
     const shown = own ? Math.min(width!, fitWidth()) : null;
@@ -98,8 +98,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     saveWidth(WIDTH_KEY, width);
   };
   const toggleRail = (): void => {
-    if (pageFold) pageFold = collapsed = false;
-    else collapsed = !collapsed;
+    collapsed = !collapsed;
     placeRail(); keep();
   };
   window.addEventListener("raphael:toggle-sidebar", () => { if (!compactWindow.matches) toggleRail(); });
@@ -111,7 +110,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     resize: next => {
       if (rail()) {
         if (next <= FROM_RAIL) return;
-        collapsed = pageFold = false; width = clampWidth(next); placeRail();
+        collapsed = false; width = clampWidth(next); placeRail();
       } else if (next < TO_RAIL) { collapsed = true; placeRail(); }
       else { width = clampWidth(next); placeWidth(); }
     },
@@ -147,5 +146,4 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   compactWindow.addEventListener("change", placeRail);
   window.addEventListener("resize", () => placeWidth());
   onLocaleChange(draw); onOwnerProfile(draw); placeRail(); draw();
-  return fold => { if (pageAsked !== fold) { pageAsked = pageFold = fold; placeRail(); } };
 }

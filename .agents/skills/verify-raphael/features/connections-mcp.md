@@ -19,9 +19,8 @@ background task keeps. The shared permission card names the app and tool, shows 
 description, its inputs, or what the tool says about itself. A yes pins the descriptor the card showed; a wording-only
 drift after the yes still runs once and pins nothing. A call under Allow All, and the owner's own Send of a mail or Slack
 draft, runs the live tool once, pins nothing and is audited as a plain call, never as an accepted change, and the error it tells
-lists no input of the live tool; a Never still refuses the send. A call with nobody to ask (a routine's trigger or precheck, the home calendar, a plain read) is held with a
-reason the owner sees: the routine's error and one notice in its thread name the app and tool and where to review it, the
-calendar page says the same reason, a later change is told again, and the next run passes once the change is reviewed or
+lists no input of the live tool; a Never still refuses the send. A call with nobody to ask (a routine's trigger or precheck, a plain read) is held with a
+reason the owner sees: the routine's error and one notice in its thread name the app and tool and where to review it, a later change is told again, and the next run passes once the change is reviewed or
 undone. A call refused for another reason (a tool turned off, a read of Raphael's database without consent) is told as that
 reason. The bundled Google tools that the app ships are pinned again from what the app ships when they sync and when Connect
 apps is opened. Composio's three router tools are offered with the descriptions and inputs the app ships, whatever a listing or a saved
@@ -148,13 +147,13 @@ categories (`conn.all` "All", `store.group.communication` "Communication", `stor
   `--float-on-sel` in styles.css, one scope (`:where(.menu, .modal, .mb-dialog, ...)`) that points the ordinary tokens at them, and the
   `float-surface` check appended to the scenes of its consumers: delete question (`member-delete-ask`), a context menu
   (`context-menu-member`), the composer's model menu (`composer-model-small`, `composer-model-sources`), the member maker (`member-maker`), the
-  calendar's popovers (`automations-detail-own`, `automations-create-slot`), the model chooser (`model-choices-answer`), the theme menu
+  model chooser (`model-choices-answer`), the theme menu
   (`appearance-menu`), the settings dialog (`profile`), and the menus of this dialog (`connections-add-menu`, `server-menu`,
   `connections-delete`, `connect-apps-more`).
 
 ```powershell
 npm run look -- connect-apps connect-apps-scrolled connect-apps-category connect-apps-more connect-apps-search connect-apps-connected connect-app-oauth connect-app-key connect-app-connected connectors-slack-detail connect-apps-connected-rows connect-app-from-row connect-apps-row-hover connected-owner-rows connected-owner-rows-loaded connected-owner-rows-late connected-owner-rows-failed connected-owner-rows-straddled connected-owner-state-press --theme both --width 1120,720,1920x1080
-npm run look -- member-delete-ask context-menu-member composer-model-small composer-model-sources member-maker automations-detail-own automations-create-slot appearance-menu model-choices-answer profile connections-add-menu server-menu connections-delete --theme both --width 1120,720,1920x1080
+npm run look -- member-delete-ask context-menu-member composer-model-small composer-model-sources member-maker appearance-menu model-choices-answer profile connections-add-menu server-menu connections-delete --theme both --width 1120,720,1920x1080
 ```
 
 Marks and inner cards:
@@ -364,7 +363,7 @@ then rejects position/size changes over 1px after settling. Normal look clicks o
 tabs, switches, pressed filters, Settings panes and view controls automatically use
 it (sidebar/Home excluded for the parallel redesign). Explicit scenes cover
 Connections tabs/categories, Dictionary filters and Models/Settings tabs. Existing
-Calendar, member and Plugins scene clicks inherit this check. Connections search is
+member and Plugins scene clicks inherit this check. Connections search is
 below the fixed Installed/Store switch in both states. A selected look report is
 required to establish the actual covered controls and any remaining movements.
 
@@ -624,8 +623,7 @@ remote logos load under native CSP, and logs contain no key/token/payload.
 
 For private Google use an owner-provided Desktop client: configure through the
 existing core RPC, sign in, exercise partial consent and refresh, and verify Gmail
-and Calendar tool switches and revocation. The calendar reads only through the
-enabled private calendar_list_events tool. From a chat, ask for a nonce mail, connect from its Gmail card,
+and Calendar tool switches and revocation. From a chat, ask for a nonce mail, connect from its Gmail card,
 cancel once, finish once and reconnect once; only that task resumes and reads the mail. Test a custom local MCP server with
 add/test/edit/paste/discover, a harmless call and removal; stop only that test server.
 
@@ -1014,8 +1012,7 @@ npm run look -- conversation-chief-up conversation-chief-bottom conversation-mem
 
 The stable-connections-switch scene also opens Notion tool permissions and clicks
 both read/write group switches in both directions, retaining the control and
-layout above it within one pixel. automations-day visits day/week/day to cover
-both calendar period controls with the same generic stable-click contract.
+layout above it within one pixel.
 
 ## Connections from a conversation
 
@@ -1051,7 +1048,7 @@ owner private chat. Connect, enable/disable and turn on/off requests select the
 connection area, alongside disconnect/reconnect and explicit connection/MCP terms.
 Since the fixed tool list (owner-management.md) every request keeps
 management out of the list: find_tools returns it and use_tool calls it, and the
-words above only rank what find_tools returns. The default primary snapshot lists 43. Discovery never widens nonprimary or worker
+words above only rank what find_tools returns. The default primary snapshot lists 39. Discovery never widens nonprimary or worker
 access, and execution rechecks the live primary and exact-action owner approval.
 Disconnect asks even under bypass. Local reconnect still requires proposal testing
 and the existing local-command consent before launching a server; ask mode also

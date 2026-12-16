@@ -68,7 +68,7 @@ function harness(patch: Partial<DeviceSettings> = {}) {
   const setDevice = vi.fn(async (change: Partial<DeviceSettings>) => Object.assign(device, change));
   const closeSettings = vi.fn(() => find(".modal-scrim")?.remove());
   let conversation = true;
-  const go = vi.fn(() => { find("#main").querySelectorAll(".page-dictation, .au-page, .ms-pane").forEach(page => page.remove()); conversation = true; });
+  const go = vi.fn(() => { find("#main").querySelectorAll(".page-dictation, .ms-pane").forEach(page => page.remove()); conversation = true; });
   const listeners = new Set<(event: MainEvent) => void>();
   const emit = (event: MainEvent) => listeners.forEach(listener => listener(event));
   const practiseKeys = vi.fn(), rehearse = vi.fn();
@@ -345,7 +345,7 @@ function wireSteps(showConversation: (shown: boolean) => void) {
       });
     }
   });
-  const rows = ["dictation", "calendar", "raphael", "settings"];
+  const rows = ["dictation", "raphael", "settings"];
   find(".sidebar-account").addEventListener("click", () => {
     if (find(".account-menu")) { closeMenu(); return; }
     const menu = openPopover(find(".sidebar-account"), rows.map(id => `<button data-account="${id}">${id}</button>`).join(""), { className: "menu account-menu", role: "menu" });
@@ -355,8 +355,8 @@ function wireSteps(showConversation: (shown: boolean) => void) {
       const id = (event.target as HTMLElement).closest<HTMLElement>("[data-account]")?.dataset.account;
       closeMenu();
       if (id === "raphael") { find(".page-agent").setAttribute("data-raphael", ""); return; }
-      const page = document.createElement(id === "calendar" ? "section" : "div");
-      page.className = id === "calendar" ? "au-page" : "page page-dictation";
+      const page = document.createElement("div");
+      page.className = "page page-dictation";
       find("#main").append(page);
       place(page, 348, 0, 772, 900);
       showConversation(false);
@@ -378,15 +378,15 @@ test("every step is one action, and what it opens is lit and explained until 好
     () => find(".mp-trigger").click(),
     () => find('[data-cb-act="models"]').click(),
     () => find(".sidebar-account").click(),
-    row("dictation"), row("calendar"), row("raphael"),
+    row("dictation"), row("raphael"),
   ];
 
   await begin(tour);
-  expect(STEPS.map(step => step.id)).toEqual(["team", "member", "computer", "member-settings", "apps", "model", "model-list", "account", "dictation", "calendar", "raphael", "keys"]);
+  expect(STEPS.map(step => step.id)).toEqual(["team", "member", "computer", "member-settings", "apps", "model", "model-list", "account", "dictation", "raphael", "keys"]);
   for (const [index, step] of STEPS.entries()) {
     expect(stepId()).toBe(step.id);
     expect(state()).toBe("do");
-    expect(count()).toBe(`${index + 1}/12`);
+    expect(count()).toBe(`${index + 1}/11`);
     expect(words()).toBe(line(step.text));
     if (step.layer === "account") expect(find(".account-menu")).not.toBeNull();
     expect([...bubble().querySelectorAll("button")].map(el => el.dataset.tour)).toEqual(["close"]);
@@ -412,7 +412,7 @@ test("every step is one action, and what it opens is lit and explained until 好
     expect(stepId()).toBe(step.id);
     await press("gotIt");
   }
-  expect(go.mock.calls).toEqual([["agent"], ["agent"], ["agent"]]);
+  expect(go.mock.calls).toEqual([["agent"], ["agent"]]);
   expect(find(".ms-pane")).toBeNull();
   expect(find(".mb-det")?.hidden).toBe(true);
   expect(find(".page-agent").hasAttribute("data-raphael")).toBe(true);
@@ -466,7 +466,7 @@ test("a missing target skips immediately and keeps the original progress count",
   find('[data-col="add"]').remove();
   await begin(tour);
   expect(stepId()).toBe("member");
-  expect(count()).toBe("2/12");
+  expect(count()).toBe("2/11");
 });
 
 test("the shortcut's keys are large caps that light while held, and all of them down makes the real corner answer before Finish", async () => {

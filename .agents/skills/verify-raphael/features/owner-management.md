@@ -60,7 +60,7 @@ narrowed self-management catalog; non-owner scopes have none. Exact target/field
 and the existing approval checks remain authoritative.
 
 tests/members/test_management_discovery.py pins the default widest native offer at
-43 (52 before the fixed list; the feat/members baseline is 60), pins API/CLI default
+39 (43 before the app's own calendar was removed, 52 before the fixed list; the feat/members baseline is 60), pins API/CLI default
 prompt budgets, discovers every management tool, and exercises folder deletion, room
 renaming and member-model changes through use_tool with production API and
 authenticated loopback MCP paths, the list unchanged. It also covers same-turn

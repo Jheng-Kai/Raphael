@@ -34,14 +34,14 @@ test("a toast shows only in the place it was raised in, and again if that place 
   toaster.info("This branch is in use in another folder");
   const toast = toastSaying("This branch is in use in another folder");
   expect(toast.hidden).toBe(false);
-  for (const elsewhere of ["calendar", "dictation", "member settings", "another conversation", "settings"]) {
+  for (const elsewhere of ["dictation", "member settings", "another conversation", "settings"]) {
     here = elsewhere;
     await vi.waitFor(() => expect(toast.hidden).toBe(true));
   }
   here = "conversation";
   await vi.waitFor(() => expect(toast.hidden).toBe(false));
-  here = "calendar";
-  toaster.info("Saved on the calendar");
+  here = "dictation";
+  toaster.info("Added to the dictionary");
   await vi.waitFor(() => expect(toast.hidden).toBe(true));
-  expect(toastSaying("Saved on the calendar").hidden).toBe(false);
+  expect(toastSaying("Added to the dictionary").hidden).toBe(false);
 });

@@ -145,7 +145,6 @@ pub enum MainEvent {
     RoutinesChanged {
         member_id: u64,
     },
-    CalendarChanged,
     RoomsChanged {
         room_id: u64,
     },
@@ -347,7 +346,6 @@ const ALLOWED_METHODS: &[&str] = &[
     "owner_questions.answer",
     "owner_questions.bring",
     "pages.tool_call",
-    "home.overview",
     "connectors.catalog",
     "connectors.categories",
     "connectors.toolkit",
@@ -499,11 +497,7 @@ const ALLOWED_METHODS: &[&str] = &[
     "routines.update",
     "routines.delete",
     "routines.template",
-    "routines.runs",
     "routines.run",
-    "calendar.add",
-    "calendar.update",
-    "calendar.delete",
     "rooms.list",
     "rooms.create",
     "rooms.delete",
@@ -1224,7 +1218,6 @@ pub fn main_event_from(notification: &Notification, monitoring: bool) -> Option<
         "routines.changed" => Some(MainEvent::RoutinesChanged {
             member_id: params.get("member_id")?.as_u64()?,
         }),
-        "calendar.changed" => Some(MainEvent::CalendarChanged),
         "rooms.changed" => Some(MainEvent::RoomsChanged {
             room_id: params.get("room_id")?.as_u64()?,
         }),
@@ -3098,9 +3091,15 @@ mod tests {
 
     #[test]
     fn usage_is_a_named_read_of_the_main_window_only() {
-        assert!(is_allowed_method("home.overview"));
-        assert!(validate_core_call("home.overview", &json!({"tz": "Asia/Taipei"})).is_ok());
-        for retired in ["usage.runs", "usage.export", "usage.clear"] {
+        for retired in [
+            "usage.runs",
+            "usage.export",
+            "usage.clear",
+            "home.overview",
+            "calendar.add",
+            "calendar.update",
+            "calendar.delete",
+        ] {
             assert!(!is_allowed_method(retired), "{retired}");
         }
         assert!(is_allowed_method("usage.allowances"));
@@ -4060,11 +4059,6 @@ mod tests {
                 "routines.changed",
                 json!({"member_id": 4, "prompt": "private"}),
                 json!({"type": "RoutinesChanged", "member_id": 4}),
-            ),
-            (
-                "calendar.changed",
-                json!({"title": "private"}),
-                json!({"type": "CalendarChanged"}),
             ),
             (
                 "members.changed",

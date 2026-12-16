@@ -4,7 +4,7 @@ export type ChatPlace =
   | { page: "member"; member: number; conversation?: number }
   | { page: "room"; room: number };
 
-export type MainPlace = ChatPlace | { page: "dictation" } | { page: "automations" };
+export type MainPlace = ChatPlace | { page: "dictation" };
 
 function samePlace(a: MainPlace, b: MainPlace): boolean {
   switch (a.page) {

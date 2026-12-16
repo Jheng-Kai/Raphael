@@ -3,7 +3,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { clearLayerForward } from "./nav-history";
 import { frameNavigation, stepOpenLayer } from "./dismissals";
 import { bindLayerCancels, bindNavFrame, bindNavLayer } from "./nav-layers";
-import { openEventEditor } from "./calendar-popover";
 import { mountConversationFind } from "./conversation-find";
 import { openMediaLightbox } from "./media-lightbox";
 import { openMemberCreator } from "./member-creator";
@@ -130,18 +129,6 @@ describe.each(navInputs)("%s layer navigation", input => {
     pressLayer(input);
     expect(document.querySelector(".media-lightbox")).toBeNull();
     expect(document.activeElement).toBe(picture);
-  });
-
-  test("a dirty calendar editor keeps its unsaved title", () => {
-    const panel = openEventEditor({ left: 0, right: 0, top: 0 },
-      { start: Date.now(), end: Date.now() + 3600000, title: "", notes: "", allDay: false }, { onSaved: vi.fn() });
-    panel.el.querySelector<HTMLInputElement>("#cal-title")!.value = "Draft";
-    pressLayer(input, "forward");
-    expect(panel.el.isConnected).toBe(true);
-    pressLayer(input);
-    expect(panel.el.isConnected).toBe(true);
-    expect(panel.el.querySelector<HTMLInputElement>("#cal-title")?.value).toBe("Draft");
-    panel.close();
   });
 
   test("Back keeps the member name and Forward restores the clean maker on its avatar tab", () => {

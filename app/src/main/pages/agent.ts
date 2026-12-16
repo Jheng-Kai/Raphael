@@ -2649,9 +2649,6 @@ export function createAgent(app: AppContext, places?: {
         void send({ turnId, text: act.textContent }).finally(() => buttons.forEach(button => { button.disabled = false; }));
         break;
       }
-      case "open-calendar-event":
-        if (/^\d{4}-\d{2}-\d{2}$/.test(act.dataset.date ?? "")) app.go("automations", `calendar:${act.dataset.date}:own%3A${act.dataset.event}` as import("../types").CalendarEventFocus);
-        break;
       case "open-routine":
         void Promise.all([api.routinesList(Number(act.dataset.routineMember ?? memberId())), api.membersList()]).then(([routines, team]) => {
           const routine = routines.routines.find(r => r.id === Number(act.dataset.routine));
@@ -3106,11 +3103,10 @@ export function createAgent(app: AppContext, places?: {
   window.addEventListener("raphael:open-member", event => {
     if (!el.isConnected) return;
     const jump = ++memberJump;
-    const { memberId, turnId, draft } = (event as CustomEvent<{ memberId: number; turnId?: number; draft?: string }>).detail;
+    const { memberId, turnId } = (event as CustomEvent<{ memberId: number; turnId?: number }>).detail;
     void members.load().then(async () => {
       if (jump !== memberJump) return;
       members.select(memberId);
-      if (typeof draft === "string" && jump === memberJump && memberId === members.current()) { putDraft(draft.slice(0, TYPED_MAX_CHARS)); focusComposer(); }
       if (!turnId) return;
       await load(false);
       const generation = loads;

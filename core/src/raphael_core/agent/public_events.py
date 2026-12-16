@@ -24,16 +24,10 @@ def event_text(text):
 
 
 def event_record(name, data, language):
-    if name.startswith("routine_"):
-        item = data["routine"]
-        event = {"type": "routine", "action": {"routine_create": "created", "routine_update": "updated", "routine_delete": "deleted"}[name],
-                 "id": item["id"], "name": item["title"], "member_id": item["member_id"],
-                 "text": _routine_line(name, data, language)}
-    else:
-        item = data["event"]
-        event = {"type": "calendar", "action": {"calendar_add": "created", "calendar_update": "updated", "calendar_delete": "deleted"}[name],
-                 "id": item["id"], "name": item["title"], "date": item["start"][:10],
-                 "text": _calendar_line(name, data, language)}
+    item = data["routine"]
+    event = {"type": "routine", "action": {"routine_create": "created", "routine_update": "updated", "routine_delete": "deleted"}[name],
+             "id": item["id"], "name": item["title"], "member_id": item["member_id"],
+             "text": _routine_line(name, data, language)}
     return json.dumps(event, ensure_ascii=False)
 
 
@@ -86,13 +80,3 @@ def _routine_line(name: str, data: dict, language: str) -> str:
             timing += with_ui_words({"zh-TW": f" · 最多 {runs} 次", "ja": f" · 最大{runs}回", "en": f" · at most {runs} {'run' if runs == 1 else 'runs'}"}, lambda _ui_language: ui_word(' · at most {p0} {p1}', _ui_language).format(p0=runs, p1=ui_word('run' if runs == 1 else 'runs', _ui_language)))[language]
     return action if not routine else f"{action} · {timing.strip()} {routine.get('title', '')}"
 
-
-def _calendar_line(name: str, data: dict, language: str) -> str:
-    from ..ui_languages import fixed_language
-    language = fixed_language(language)
-    event = data["event"]
-    words = with_ui_words({"zh-TW": ("已加入行程", "已更新行程", "已刪除行程", "全天"), "en": ("Added to the calendar", "Calendar updated", "Removed from the calendar", "All day"),
-             "ja": ("予定を追加しました", "予定を更新しました", "予定を削除しました", "終日")})[language]
-    action = words[("calendar_add", "calendar_update", "calendar_delete").index(name)]
-    day = event["start"][5:10].replace("-", "/")
-    return f"{action} · {day} {words[3] if event['all_day'] else event['start'][11:16]} {event['title']}"

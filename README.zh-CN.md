@@ -94,9 +94,7 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 
 ### ⏰ 例行任务与消息平台
 
-<img src=".github/readme/routines.webp" alt="日历里一周的例行任务" width="100%">
-
-成员可以按计划或在事情发生时执行任务，所有例行任务都排在同一个日历里。你也可以从 Telegram、Slack 和 Discord 给它们发消息。
+成员可以按计划或在事情发生时执行任务。你也可以从 Telegram、Slack 和 Discord 给它们发消息。
 
 </td>
 </tr>

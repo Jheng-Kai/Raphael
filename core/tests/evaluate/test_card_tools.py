@@ -218,12 +218,12 @@ async def test_connect_app_takes_steps_only_from_a_page_seen_in_the_conversation
     assert app.cards.view(card)["guide"] == seen
 
 
-async def test_a_local_calendar_request_does_not_ask_for_a_composio_key(driver):
+async def test_a_calendar_request_connects_google_calendar_like_any_other_app(driver):
     ask = ask_of(driver)
     ask.text = "Show my calendar"
-    with pytest.raises(HarnessToolError, match="^own_calendar$"):
+    with pytest.raises(HarnessToolError, match="^needs_composio_key$"):
         await driver.app.agent._show_card(ask, {"app": "googlecalendar"})
-    assert rows(driver, "connect_cards") == rows(driver, "secret_cards") == 0
+    assert rows(driver, "connect_cards") == 0
 
 
 async def test_the_composio_key_card_keeps_the_key_private_and_continues_connecting_the_requested_app(driver, monkeypatch):

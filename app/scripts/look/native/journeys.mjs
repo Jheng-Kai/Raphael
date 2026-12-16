@@ -19,7 +19,7 @@ export const journeys = [
   { name: "hidden-window-refused", description: "The same returns while WebView2 refuses the normal-memory step (0x8007139F): the page still shows and runs" },
   { name: "startup-rooms", description: "Ten normal and ten slow-core owner-path launches keep seeded group chats in the sidebar, without a page reload" },
   { name: "model-sync", description: "The real core and the real Codex CLI: its models reach the composer, a choice and a depth reach Settings, a change reaches the composer, and a turn runs on it" },
-  { name: "owner-words", description: "The real core and the real Codex CLI, on what the owner really asks: an event goes on today's calendar, and a question about this PC's CPU runs read-only commands after the card" },
+  { name: "owner-words", description: "The real core and the real Codex CLI, on what the owner really asks: a question about this PC's CPU runs read-only commands after the card" },
   { name: "office-mission", description: "The acceptance test, on the real Codex and real computers: the owner asks for a 3D office, Raphael plans roles, makes the team and hands out the work, and they finish it" },
   { name: "member-job", description: "The real core and the real Codex CLI: a member made with only a name speaks first, and the owner's answer becomes its job" },
   { name: "pages", description: "A stored page from the core's real host under the real CSP: isolated, speaks only on a real press, survives a redraw, expands, follows the theme, comes back after a reload" },
@@ -43,7 +43,6 @@ export const journeys = [
   { name: "delete-conversation", description: "Delete conversations/member after real exchanges and room reports; detect stale timeline rows" },
   { name: "gmail-connect", description: "Owner-only Composio card sign-in; stop before approving Google consent" },
   { name: "self-diagnosis", description: "Force an offline connection card failure; the same member checks and explains the real reason" },
-  { name: "calendar", description: "The real core and SQLite: the owner makes, moves and removes an event on the Calendar page, a member told 加到今天的行程 adds one with the real tool, and the Calendar page draws them" },
   { name: "store-finder", description: "Real Composio catalog: measure all-app paint, DOM size and long tasks" },
   { name: "catalog-connect", description: "Raphael and member find/connect a non-Gmail catalog app; stop before consent" },
 ];
@@ -648,7 +647,6 @@ export async function drive(name, context) {
       await click(page, ".cmp-send");
       for (let i = 0; i < 1800; i++) {
         if (await page.$('.page-agent [data-act="perm-once"]:not([disabled])')) {
-          if (!onCard) throw new Error(`A card was shown for: ${text}`);
           await onCard();
           await page.waitForFunction(() => !document.querySelector('.page-agent [data-act="perm-once"]:not([disabled])'), { timeout: 15000 });
         }
@@ -658,12 +656,6 @@ export async function drive(name, context) {
       }
       throw new Error(`No answer to: ${text}`);
     };
-    const calendar = await ask("幫我把下午三點看牙醫加到今天的行程");
-    await capture("calendar-answered");
-    const added = (await snapshot()).calendar_events;
-    result.calendar = { status: calendar.status, events: added.length, text: calendar.text.slice(0, 80) };
-    if (calendar.status !== "done" || !added.some(row => row.title.includes("牙醫"))) throw new Error(`The event did not reach the calendar: ${JSON.stringify(result.calendar)}`);
-    if (!added.some(row => new Date(row.start_ms).getHours() === 15)) throw new Error(`The event is not at three: ${JSON.stringify(added.map(row => row.start_ms))}`);
     const commands = [];
     const cpu = await ask("幫我看一下為甚麼我電腦 CPU 使用率這麼高", async () => {
       const command = await page.$eval(".page-agent .local-command", el => el.textContent);
@@ -682,7 +674,7 @@ export async function drive(name, context) {
     if (cpu.status !== "done" || !commands.length || !local) throw new Error(`The local command did not answer: ${JSON.stringify(result.cpu)}`);
     if (computer) throw new Error("The question about this PC went to a computer");
     if (JSON.stringify(cpu.steps ?? []).includes(commands[0].slice(0, 30))) throw new Error("A command reached the public steps");
-    if (cpu.member_id !== member.id || calendar.member_id !== member.id) throw new Error("The member was not the one asked");
+    if (cpu.member_id !== member.id) throw new Error("The member was not the one asked");
     return;
   }
   if (name === "office-mission") {
@@ -1035,7 +1027,7 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
   if (name === "computer-speed") { result.paid_requests = 0; return; }
   if (name === "member-computer") {
     const ownerZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-    await context.rpc("home.overview", { tz: ownerZone });
+    await context.rpc("members.viewing", { activity_only: true, tz: ownerZone });
     const minutes = -new Date().getTimezoneOffset();
     const expected = `${minutes < 0 ? "-" : "+"}${String(Math.floor(Math.abs(minutes) / 60)).padStart(2, "0")}${String(Math.abs(minutes) % 60).padStart(2, "0")}`;
     const timezoneChecks = [], timezoneDeadline = Date.now() + 120000;
@@ -1550,10 +1542,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await inspect("start-1920", ["foot-rest"]);
     await page.setViewport({ width: 1280, height: 800 });
     await inspect("start-1280", ["foot-rest"]);
-    await perform(page, { action: "account-menu", item: "calendar" }); await wait(page, '.au-day-col'); await pause(200);
-    await inspect("calendar-week-1280", ["calendar-shell"]);
-    await click(page, '[data-au="view"]'); await click(page, '#app-popover [data-value="day"]');
-    await inspect("calendar-day-1280", ["calendar-shell"]);
     const conversation = await newConversation(context);
     if (await page.$('.conversation-trigger[aria-expanded="true"]')) await click(page, '.mb-det [data-det="close"]');
     const workflow = Array.from({ length: 12 }, (_, index) => `${index + 1}. 整理每日新聞素材：先確認來源與日期，再將背景、事實與引用分成段落。\n\n保留可查核的出處與摘要，下一步請繼續整理後續素材。`).join('\n\n');
@@ -1574,73 +1562,9 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
       const summary = (await context.rpc("rooms.list", {})).rooms.find(item => item.id === room.id);
       await page.waitForFunction((id, preview) => document.querySelector(`[data-room="${id}"] .mb-row-p`)?.textContent.endsWith(preview.replace(/\s+/g, ' ')), {}, room.id, summary.preview);
       await inspect(`sidebar-room-${count}-1280`, ["sidebar-room-avatar", "sidebar-room-summary", "sidebar-selection"], {roomId:room.id, latest:{text:summary.preview, created:summary.last_at}});
-      await perform(page, { action: "account-menu", item: "calendar" }); await wait(page, '.au-day-col');
-      await inspect(`sidebar-calendar-after-room-${count}-1280`, ["sidebar-selection"]);
+      await perform(page, { action: "account-menu", item: "dictation" }); await wait(page, '.page-dictation:not([hidden])');
+      await inspect(`sidebar-dictation-after-room-${count}-1280`, ["sidebar-selection"]);
     }
-  } else if (name === "calendar") {
-    const events = async () => (await snapshot()).calendar_events;
-    const until = async (test, what) => {
-      for (let i = 0; i < 80; i++) { const rows = await events(); if (test(rows)) return rows; await pause(100); }
-      throw new Error(`The calendar store never showed: ${what}`);
-    };
-    const inspectPage = async (label, checks) => { await pause(200); for (const check of checks) await page.evaluate(checkRendered, check); await capture(label); };
-    await page.setViewport({ width: 1280, height: 800 });
-    await perform(page, { action: "account-menu", item: "calendar" }); await wait(page, ".au-day-col");
-    await inspectPage("week-empty", ["calendar-shell", "calendar-now"]);
-    await click(page, '[data-au="new"]');
-    await wait(page, ".au-pop-editor");
-    await inspectPage("create-form", ["calendar-editor"]);
-    await type(page, "#cal-title", "NativeOwner");
-    await click(page, '.au-pop-editor [data-pop="save"]');
-    const [made] = await until(rows => rows.length === 1, "the owner's event");
-    if (made.added_by !== null || made.title !== "NativeOwner") throw new Error(`The owner's event was stored wrongly: ${JSON.stringify(made)}`);
-    const chip = `.cal-chip.is-own[data-entry="own:${made.id}"]`;
-    await wait(page, chip);
-    await inspectPage("created", ["calendar-shell"]);
-    await perform(page, { action: "pointer-drag", selector: chip, dx: 0, dy: await page.evaluate(() => parseFloat(document.querySelector(".au-page").style.getPropertyValue("--au-hour"))), y: .3 });
-    const moved = (await until(rows => rows[0].start_ms !== made.start_ms, "the moved event"))[0];
-    if (moved.end_ms - moved.start_ms !== made.end_ms - made.start_ms) throw new Error("Moving the event changed how long it lasts");
-    await wait(page, chip);
-    await perform(page, { action: "pointer-drag", selector: `[data-wrap="own:${made.id}"] .au-event-edge`, dx: 0, dy: 40 });
-    const resized = (await until(rows => rows[0].end_ms !== moved.end_ms, "the resized event"))[0];
-    if (resized.start_ms !== moved.start_ms || resized.end_ms <= moved.end_ms) throw new Error("The edge did not change only the end");
-    if (await page.$(".au-pop-detail")) throw new Error("A drag opened the detail");
-    await capture("moved-resized");
-    await chat(page);
-    await perform(page, { action: "member-column", collapsed: false });
-    await click(page, '.mb-col [data-col="add"]');
-    await click(page, '#app-popover [data-pick="member"]');
-    await type(page, "#mb-new-name", "NativeSecretary");
-    await click(page, '.cr-dialog [data-dlg="create"]');
-    await page.waitForSelector(".cr-dialog", { hidden: true });
-    const member = (await snapshot()).members.find(row => row.name === "NativeSecretary");
-    if (!member) throw new Error("The member was not persisted");
-    await perform(page, { action: "member", id: member.id });
-    await wait(page, ".composer .cmp-input");
-    const conversation = (await snapshot()).conversations.find(row => row.member_id === member.id && row.is_default);
-    await typed(context, "把牙醫加到今天的行程 [native-calendar]", conversation.id);
-    const rows = await until(list => list.some(row => row.added_by === member.id), "the member's event");
-    const added = rows.find(row => row.added_by === member.id);
-    const state = await snapshot();
-    if (!state.agent_steps.some(step => step.tool === "calendar_add" && step.outcome === "ok")) throw new Error("The member's turn has no successful calendar_add step");
-    await capture("member-added");
-    await perform(page, { action: "account-menu", item: "calendar" });
-    await wait(page, ".au-day-col");
-    const memberEvent = `.cal-chip.is-own[data-entry="own:${added.id}"]`;
-    await wait(page, memberEvent);
-    await inspectPage("member-event", ["calendar-shell"]);
-    await click(page, memberEvent);
-    await wait(page, ".au-pop-detail");
-    const detail = await page.$eval(".au-pop-detail", node => node.textContent);
-    if (!detail.includes("NativeSecretary") || !detail.includes("From the member")) throw new Error(`The detail does not say who added it: ${detail}`);
-    await inspectPage("member-event-detail", ["calendar-detail-own"]);
-    await click(page, '.au-pop-detail [data-pop="delete"]');
-    await click(page, '.mb-delete [data-dlg="delete"]');
-    await until(list => !list.some(row => row.id === added.id), "the deletion");
-    await page.waitForFunction(selector => !document.querySelector(selector), {}, memberEvent);
-    await capture("deleted");
-    result.assertions = { owner_event: made.id, member_event: added.id, added_by: added.added_by, moved: moved.start_ms !== made.start_ms, resized: resized.end_ms !== moved.end_ms };
-    result.stored = { calendar_events: await events() };
   } else if (name === "self-diagnosis") {
     await chat(page);
     await perform(page, { action: "member-column", collapsed: false });

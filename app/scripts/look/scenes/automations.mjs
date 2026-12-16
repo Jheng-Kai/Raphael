@@ -1,21 +1,10 @@
-import { scene, click, hover, type, wait, waitCall, waitGone, page, key, scroll, room, newRoom, check, rightClick, member, focus } from "./steps.mjs";
+import { scene, click, hover, type, wait, waitCall, waitGone, key, room, newRoom, check, member } from "./steps.mjs";
 
-const auto = [page("automations"), wait(".au-toolbar")];
-const calendar = [...auto, wait(".au-occurrence"), check("calendar-chips"), check("calendar-shell")];
-const view = name => [click('[data-au="view"]'), click(`#app-popover [data-value="${name}"]`)];
-const routineDetail = [...auto, wait(".au-occurrence"), click('.au-occurrence[data-au="entry"]'), wait('[data-pop="open-routine"]')];
-const ownChip = '.cal-chip.is-own[data-entry="own:1"]', slotAt = (day, hour) => `.au-slot[data-slot="${day}"][data-hour="${hour}"]`;
-const today = "2026-10-24";
-const many = count => ({ calendarManyAllDay: count }), moreToggle = '.au-all-day-row > .au-band-toggle', isOpen = `${moreToggle}[aria-expanded="true"]`;
-const busyWeek = { calendarBusyWeek: true };
-const tools = [...calendar, { action: "calendar-tools" }, check("calendar-tools")];
 const eventRoutine = { id: 90, member_id: 1, title: "客戶來信草稿", prompt: "整理來信，準備草稿交給我。", schedule: null, enabled: true, last_run: 1792803600000, next_run: 1792807380000, last_checked: 1792807200000,
   when: { app: "Gmail", event: { tool: "mcp:Gmail/messages", arguments: { limit: 50 }, items: "messages", id: "id" }, filter: { field: "sender", equals: "client@example.com" } } };
 const failedRoutine = { id: 2, member_id: 1, title: "每日新聞", prompt: "每天早上整理日本語的新聞，做成一個網頁。", schedule: { kind: "daily", time: "08:00" }, enabled: true,
   last_run: 1792803600000, next_run: 1792890000000, last_error: "這次執行需要的一個步驟被拒絕了，沒有完成。", last_failed: true };
 const eventDetails = [member(1), { action: "open-details" },  wait('[data-routine="90"]')];
-const rhythm = {calendarRhythm:true}, longMarks = {calendarRhythm:true, calendarLongTitle:true};
-const rhythmDetail = [...auto, ...view("day"), wait('.au-all-day-row .is-rhythm'), click('.au-all-day-row .is-rhythm'), wait('.au-rhythm-runs')];
 const sentenceRoundTrip = [member(1),wait('[data-act="open-routine"]'),check('moving-sentence'),click('[data-act="open-routine"]'),wait('.mb-dialog.rv-dialog'),check('routine-view'),click('.rv-dialog [data-dlg="close"]'),waitGone('.rv-dialog')];
 export default [
   scene("room-concurrent-replies", "Two members speak on one snapshot beside private work", [room(1), wait(".au-room-thinking"), check("room-meeting")], {roomMeeting: "concurrent"}),
@@ -27,20 +16,7 @@ export default [
   scene("routine-sentence-webhook", "A failed webhook run keeps its readable trigger and routine link", sentenceRoundTrip, {routineSentence:true,routines:[{...eventRoutine,when:{webhook:true}}]}),
   scene("routine-view-failed", "A routine whose last run did not work says so with the reason, as a status with a dot", [member(1),{action:"open-details"},wait('.mb-det [data-det="routine-open"]'),click('.mb-det [data-det="routine-open"]'),wait('.mb-dialog.rv-dialog'),check('routine-view-failed')], {routines:[failedRoutine]}),
   scene("routine-running", "A routine that is running shows the member's working line in its conversation", [member(1),wait('.tn[data-live="true"] .live-presence'),check('routine-running')], {routineRunning:true}),
-  scene("automation-monthly-calendar", "A date 31 appears on the last day of November", [...auto,...view('month'),click('[data-au="next"]'),wait('[data-month-day="2026-11-30"] .is-routine'),check('moving-monthly-calendar')], {routines:[{...eventRoutine,title:"每月範例",when:null,schedule:{kind:"monthly",day:31,time:"08:00"},next_run:1793404800000}],routineRuns:[]}),
-  scene("automation-minutes-calendar", "Five-minute runs stay in one rhythm bar", [...auto,...view('day'),wait('.au-all-day-row .is-rhythm'),check('moving-minutes-calendar')], {routines:[{...eventRoutine,title:"分鐘範例",when:null,schedule:{kind:"every",minutes:5},next_run:1792800000000}],routineRuns:[]}),
   scene("automation-offer", "A suggested routine shares the trigger sentence", [{action:"member-column",collapsed:false},click('[data-col="add"]'),click('#app-popover [data-pick="member"]'),wait('.cr-dialog'),type('#mb-new-name','範例成員'),click('.cr-dialog [data-dlg="create"]'),wait('.mb-offer-t .routine-sentence'),check('moving-offer')], {routineOffer:true}),
-  scene("calendar-remember", "Home and conversation returns preserve the date and chosen view", [...auto,...view("month"),click('[data-au="next"]'),check("calendar-remember-save"),...auto,check("calendar-remember-return"),member(1),...auto,check("calendar-remember-return")], rhythm),
-  scene("calendar-view-reload", "Reload keeps the view preference and starts on today", [...auto,...view("month"),click('[data-au="next"]'),check("calendar-view-stored"),{action:"reload"},...auto,check("calendar-view-reload")], rhythm),
-  scene("calendar-week-fit", "Seven week columns and aligned all-day bars fit the available width", [...auto,check("calendar-shell"),check("calendar-week-fit")], rhythm),
-  scene("calendar-today-controls", "Quiet previous, today and next controls stay aligned through hover and return", [...auto,click('[data-au="next"]'),check("calendar-nav-away"),hover('[data-au="today"]'),check("calendar-nav-hover"),click('[data-au="today"]'),check("calendar-nav-today")], rhythm),
-  scene("calendar-rhythm-week", "One quiet rhythm above the hours, daily work and exceptions keep their times", [...auto, check("calendar-rhythm-week"), check("calendar-chip-marks")], rhythm),
-  scene("calendar-rhythm-day", "One daytime rhythm and the failed run in the day", [...auto,...view("day"),check("calendar-rhythm-day"),check("calendar-chip-marks")], rhythm),
-  scene("calendar-rhythm-month", "At most one rhythm line per day, without a clock", [...auto,...view("month"),check("calendar-rhythm-month"),check("calendar-chip-marks")], rhythm),
-  scene("calendar-marks-week", "A title longer than its chip is cut before the mark of its last run, in the week", [...auto, check("calendar-chip-marks-cut")], longMarks),
-  scene("calendar-marks-month", "A title longer than its chip is cut before the mark of its last run, in the month", [...auto, ...view("month"), check("calendar-chip-marks")], longMarks),
-  scene("calendar-rhythm-popover", "Today's runs, icon statuses, next run, edit and off", [...rhythmDetail,check("calendar-rhythm-popover")], rhythm),
-  scene("calendar-rhythm-hidden", "The member checkbox hides rhythm and exceptions together", [...auto,{action:"calendar-tools"},click('[data-source="member:1"]'),check("calendar-rhythm-hidden")], rhythm),
   scene("routine-event-profile", "The panel's Details lists an event routine with the app and its times, and its own switch", [...eventDetails, check("routine-event-profile")], { routines: [eventRoutine] }),
   scene("routine-event-row", "An event and its check/fire times share the existing routine row and switch", [...eventDetails, check("routine-event-row")], { routines: [eventRoutine] }),
 
@@ -70,60 +46,8 @@ export default [
   scene("room-mention-blocked", "Rate-limited and stopped replies stand in the thread where their exchange stopped", [room(1), check("p02-blocked")], { p02Blocked: true }),
   scene("room-reply-status", "A stalled reply and a named member that passed are status lines saying why, never bubbles", [room(1), check("p02-reply-status")], { roomReplyStatus: true }),
   scene("room-wrapup-after-replies", "Chief conclusion follows completed reply intents", [room(1), check("room-wrapup"), check("p02-long-exchange")], { p02LongExchange: true, roomWrapup: true }),
-  scene("automations-hover", "Calendar chip hover", [...calendar, hover('.au-occurrence')]),
-  scene("automations-empty", "An empty week stays calm and offers 建立", [...auto, check("calendar-shell"), check("calendar-empty")], { routines: [], homeEmpty: true }),
-  scene("automations-day-empty", "Empty day with compact working hours and a pinned all-day row", [...auto, ...view("day"), check("calendar-shell"), check("calendar-empty")], { routines: [], homeEmpty: true }),
-  scene("automations-month-empty", "An empty month keeps its six weeks and offers 建立", [...auto, ...view("month"), check("calendar-month"), check("calendar-empty")], { routines: [], homeEmpty: true }),
-  scene("automations-sparse", "Sparse week keeps working hours in view", [...auto, check("calendar-shell")], { calendarSparse: true }),
-  scene("automations-day-sparse", "Sparse day keeps working hours in view", [...auto, ...view("day"), check("calendar-shell")], { calendarSparse: true }),
-  scene("automations-all-day", "A full week retains all-day items above compact timed rows", [...auto, check("calendar-shell"), check("calendar-all-day")], { calendarAllDay: true }),
-  scene("automations-calendar", "The week: rail on the left, day headers, an hour gutter and the time now", [...calendar, check("calendar-now"), check("calendar-chip-marks-dot"), check("calendar-chip-marks-twin")]),
-  scene("automations-day", "The day view, and the view dropdown keeps its place", [...calendar, ...view("day"), ...view("week"), ...view("day"), check("calendar-shell"), check("calendar-now")]),
-  scene("automations-view-menu", "The view dropdown is the shared menu", [...auto, click('[data-au="view"]'), wait("#app-popover")]),
-  scene("automations-month", "The month: chips in each day", [...auto, ...view("month"), check("calendar-month")]),
-  scene("automations-month-busy", "A full month day counts what does not fit and opens the day", [...auto, ...view("month"), check("calendar-month"), check("calendar-month-more"), click('[data-month-day="2026-10-28"] .cal-more'), wait('.au-day-col[data-day="2026-10-28"]')], { calendarBusy: true }),
-  scene("automations-busy", "Overlapping events stand side by side, long ones run across the all-day row", [...auto, ...view("week"), { action: "calendar-date", date: "2026-10-21" }, check("calendar-shell"), check("calendar-overlaps")], { calendarBusy: true }),
-  scene("automations-busy-day", "One day's overlaps with room to read them", [...auto, ...view("day"), { action: "calendar-date", date: "2026-10-21" }, check("calendar-overlaps")], { calendarBusy: true }),
-  scene("automations-more-day", "A busy day shows three all-day rows and one full-width chevron beneath them", [...auto, ...view("day"), check("calendar-more-folded")], many(10)),
-  scene("automations-more-day-open", "Pressing the chevron opens the band in place: every all-day item shows and the hours move down", [...auto, ...view("day"), check("calendar-more-folded"), click(moreToggle), wait(isOpen), check("calendar-more-open")], many(10)),
-  scene("automations-more-day-closed", "Pressing 「收合」 folds the band again and the hours are where they were", [...auto, ...view("day"), check("calendar-more-folded"), click(moreToggle), wait(isOpen), check("calendar-more-open"), click(moreToggle), waitGone(".au-grid-head.is-open"), check("calendar-more-closed")], many(10)),
-  scene("automations-more-week", "A busy week opens its all-day band over every day, under the day names that stay", [...auto, check("calendar-more-folded"), click(moreToggle), wait(isOpen), check("calendar-more-open")], many(25)),
-  scene("automations-more-week-one", "One chevron opens the whole week and remains focused beneath every day's all-day items", [...auto, check("calendar-more-folded"), click(moreToggle), wait(isOpen), check("calendar-more-one")], busyWeek),
-  scene("automations-more-week-cross", "Once the week is open, a bar across Saturday and Sunday stays whole, with nothing overlapping", [...auto, check("calendar-more-folded"), click(moreToggle), wait(isOpen), check("calendar-more-cross")], busyWeek),
-  scene("automations-more-week-fold", "The same chevron folds the whole week and keeps keyboard focus", [...auto, check("calendar-more-folded"), click(moreToggle), wait(isOpen), click(isOpen), waitGone(isOpen), check("calendar-more-fold")], busyWeek),
-  scene("automations-more-many", "Twenty-five all-day items in one day: all of them, the first timed event still reachable", [...auto, ...view("day"), check("calendar-more-folded"), click(moreToggle), wait(isOpen), check("calendar-more-open")], many(25)),
-  scene("automations-more-sixty", "Sixty all-day items in one day: all of them, nothing cut, the hours still reachable by scrolling", [...auto, ...view("day"), check("calendar-more-folded"), click(moreToggle), wait(isOpen), check("calendar-more-open")], many(60)),
-  scene("automations-more-month-cell", "A month's busy day counts what does not fit in 「還有 N 個」", [...auto, ...view("month"), wait('[data-month-day="2026-10-24"] .cal-more:not([hidden])'), check("calendar-month"), check("calendar-more-month")], many(10)),
-  scene("automations-more-month", "A month's 「還有 N 個」 opens that day in the day view, where every item shows", [...auto, ...view("month"), wait('[data-month-day="2026-10-24"] .cal-more:not([hidden])'), check("calendar-more-month"), click('[data-month-day="2026-10-24"] .cal-more'), wait(`.is-one-day ${isOpen}`), check("calendar-more-open")], many(10)),
-  scene("automations-more-keyboard", "Tab reaches the chevron, Enter opens the band and Space folds it, with focus staying on the button", [...auto, ...view("day"), check("calendar-more-folded"), focus(".au-all-day-row > .au-bar:last-of-type .au-all-day-event"), key("Tab"), key("Enter"), wait(isOpen), check("calendar-more-focus"), check("calendar-more-open"), key("Space"), waitGone(".au-grid-head.is-open"), check("calendar-more-focus"), check("calendar-more-closed")], many(10)),
-  scene("automations-create-slot", "A click on an empty slot opens the small form beside it", [...auto, click(slotAt(today, 13)), wait(".au-pop-editor"), check("calendar-editor"), check("calendar-draft-time")]),
-  scene("automations-create-drag", "Dragging over a range sets the time", [...auto, { action: "pointer-drag", selector: slotAt(today, 12), dx: 0, dy: 90, y: 0.05 }, wait(".au-pop-editor"), check("calendar-editor"), check("calendar-drag-range"), check("calendar-draft-time")]),
-  scene("automations-create-button", "建立 opens the same form", [...auto, click('[data-au="new"]'), wait(".au-pop-editor"), check("calendar-editor"), check("calendar-draft-time")]),
-  scene("automations-create-time-menu", "The time is a choice in the shared menu", [...auto, click('[data-au="new"]'), wait(".au-pop-editor"), click('[data-pop="start-time"]'), wait("#app-popover"), check("calendar-draft-time")]),
-  scene("automations-create-all-day", "An all-day event has dates and no times", [...auto, click('[data-au="new"]'), wait(".au-pop-editor"), click('[data-pop="all-day"]'), check("calendar-editor")]),
-  scene("automations-create-saved", "Saving draws it at once", [...auto, click('[data-au="new"]'), wait(".au-pop-editor"), type("#cal-title", "拜訪客戶"), click('.au-pop-editor [data-pop="save"]'), waitGone(".au-pop-editor"), { action: "wait-text", selector: ".cal-chip.is-own b", text: "拜訪客戶" }, check("calendar-saved")]),
-  scene("automations-detail-own", "An own event: its time, notes, who added it, edit and ⋯", [...auto, click(ownChip), wait(".au-pop-detail"), check("calendar-detail-own")]),
-  scene("urls-calendar-detail", "The address in an event's notes is a link: pressed, it opens in the browser and the card stays open", [...auto, click('.cal-chip.is-own[data-entry="own:4"]'), wait(".au-pop-detail .au-pop-notes .message-link"), click(".au-pop-detail .au-pop-notes .message-link"), check("urls-are-links")], { linkedNotes: true }),
-  scene("automations-detail-member", "An event a member added names the member", [...auto, { action: "calendar-date", date: "2026-10-23" }, click('.cal-chip.is-own[data-entry="own:2"]'), wait(".au-pop-detail"), check("calendar-detail-own")]),
-  scene("automation-drag-asks", "A member dropped on a time opens its conversation with the owner's words for a routine then", [...tools, { action: "drag-start", selector: '[data-drag-member="2"]' }, { action: "drop", selector: '[data-slot][data-hour="9"]', memberId: 2 }, wait('.page-agent:not([hidden]) .composer .cmp-input'), check("routine-asked")]),
-  scene("automations-detail-routine", "A routine is read here, says whose it is and opens to read", [...routineDetail, check("calendar-detail-read")]),
-  scene("automations-detail-google", "A Google event is read here and says where it comes from", [...auto, click('.au-calendar-event[data-au="entry"]'), wait(".au-pop-detail"), check("calendar-detail-read")]),
-  scene("automations-edit-own", "Edit opens the same form with the event in it", [...auto, click(ownChip), wait(".au-pop-detail"), click('[data-pop="edit"]'), wait(".au-pop-editor"), check("calendar-editor")]),
-  scene("automations-delete-own", "The detail's red trash asks in the red dialog and returns to the calendar", [...auto, click(ownChip), wait(".au-pop-detail"), click('[data-pop="delete"]'), wait(".mb-delete"), click('.mb-delete [data-dlg="delete"]'), waitGone('[data-entry="own:1"]'), check("calendar-deleted")]),
-  scene("automations-right-click", "A right click on an own event opens the same menu at the pointer", [...auto, wait(ownChip), rightClick(ownChip), wait("#app-popover")]),
-  scene("automations-move", "Dragging an own event moves it", [...auto, wait(ownChip), { action: "pointer-drag", selector: ownChip, dx: 0, dy: 54, y: 0.3 }, check("calendar-moved")]),
-  scene("automations-resize", "Dragging its edge changes when it ends", [...auto, wait(ownChip), { action: "pointer-drag", selector: '[data-wrap="own:1"] .au-event-edge', dx: 0, dy: 54 }, check("calendar-resized")]),
-  scene("automations-google-off", "Google not connected: said once, with the place to connect it", [...auto, ...view("week"), { action: "calendar-tools" }, check("calendar-google-off")], { calendarGoogle: "not_connected" }),
-  scene("automations-google-off-closed", "Closed, the offer is not made again and its words stay in the rail", [...auto, { action: "calendar-tools" }, wait("[data-calendar-dismiss]"), click("[data-calendar-dismiss]"), check("calendar-google-closed")], { calendarGoogle: "not_connected" }),
-  scene("automations-google-failed", "Google could not be read: said, with where to check, and own events still show", [...auto, { action: "calendar-tools" }, check("calendar-google-failed")], { calendarGoogle: "unreadable" }),
-  scene("automations-google-composio", "Google Calendar through Composio is drawn after a successful read", [...auto, check("calendar-google-composio")], {calendarComposio:true}),
-  scene("automations-tools", "Responsive calendar month, members and keep-awake", tools),
-  scene("automations-tools-month", "Calendar tools navigate mini months", [...tools, click('[data-au="month-next"]'), check("calendar-tools")]),
-  scene("automations-tools-date", "Calendar tools select a date and return to the grid", [...tools, click('[data-mini-date="2026-10-28"]'), wait('.au-day-col[data-day="2026-10-28"]'), check("calendar-shell")]),
-  scene("automations-tools-awake", "Calendar tools preserve the keep-awake switch", [...tools, click('[data-au="awake"]'), wait('[data-au="awake"][aria-checked="true"]'), check("calendar-tools-awake")]),
   scene("primary-room-picker", "Room choices require the current chief, list the slimes only and never offer Raphael", [newRoom(), check("primary-room-picker"), click('[data-dlg="member"][data-member="2"]'), check("primary-room-picker"), click('[data-dlg="responder"]'), check("room-responder")], { primaryMember: 1 }),
   scene("primary-room-members", "Room membership editor keeps the current chief required", [room(1), click('[data-room-menu]'), click('[data-pick="members"]'), check("primary-room-picker")], { primaryMember: 1 }),
-  scene("primary-calendar-members", "Calendar member tools use primary display order", [...tools, check("primary-calendar")], { primaryMember: 1 }),
   scene("compact-rooms", "Rooms in the compact picker", [{ action: "rooms-menu" }]),
   scene("new-room", "New room dialog", [newRoom()]),
   scene("room-group-menu", "New room group menu", [newRoom(), click('[data-dlg="group"]')]),

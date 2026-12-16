@@ -61,7 +61,6 @@ def test_find_returns_the_tools_that_fit_with_their_schemas_and_lists_nothing():
     assert [d["function"]["name"] for d in found] == ["Notion__notion-update-page"]
     assert len(found) <= FIND_MAX and FOUND in lines
     assert json.loads(lines[lines.index(FOUND) + 1]) == found[0]["function"], "a line is the whole definition"
-    assert any(line.startswith("calendar_update is in your list already") for line in lines)
     assert json.dumps(snapshot.definitions) == before
     again, _ = snapshot.find("update a page")
     assert again == found, "a search may be made again: nothing was taken out of the catalog"

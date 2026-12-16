@@ -111,7 +111,6 @@ def test_composio_calendar_words_still_describe_the_connected_app():
     ("write_file", {"path":"C:\\sample\\page.html", "text":"sample-hidden"}),
     ("ask_member", {"member":"Sample colleague", "request":"sample-hidden"}),
     ("routine_update", {"title":"Sample routine", "prompt":"sample-hidden"}),
-    ("calendar_add", {"title":"Sample appointment", "notes":"sample-hidden"}),
     ("browser_type", {"text":"sample-hidden", "selector":"sample-hidden"}),
     ("local_exec", {"command":"npm test secret=sample-hidden"}),
     ("local_exec", {"command":"npm test sk-sample123456789 more"}),

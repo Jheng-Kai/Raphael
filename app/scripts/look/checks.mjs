@@ -2343,7 +2343,10 @@ export function checkRendered(name, context = {}) {
       require(!turn.textContent.includes('"type"') && !turn.textContent.includes('"created"'), "transport metadata stays out of thread selection");
     }
     if (name === "event-routine-find-group") require(turn.querySelector('[data-event-group]')?.open && visible(turn.querySelector('.handoff-detail mark.is-current')), "the selected receipt is visible in the retained open group");
-    if (name === "event-calendar-line") require(turn.querySelector('.work-body[hidden] [data-act="open-calendar-event"][data-event="1"][data-date="2026-10-24"]'), "the collapsed calendar receipt keeps its inspection target");
+    if (name === "event-calendar-line") {
+      const receipt = [...turn.querySelectorAll('.work-body[hidden] .timeline-event')].find(line => line.textContent.includes(window.__look.data.presenceSample.calendar));
+      require(receipt && !receipt.querySelector('button, [data-act]'), "the collapsed calendar receipt keeps the event name, and nothing opens a calendar that is gone");
+    }
     if (name === "sidebar-row-time") {
       const row = document.querySelector('.side [data-member="1"]');
       require(!row.querySelector('.mb-row-t i') && !row.querySelector('time'), "the name and one line, without a role pill or a time");
@@ -2620,14 +2623,6 @@ export function checkRendered(name, context = {}) {
       require(!document.querySelector('.au-routine-dialog'), 'successful save closes the editor');
       return {check:name};
     }
-    if (name === 'moving-monthly-calendar') {
-      require(visible(document.querySelector('[data-month-day="2026-11-30"] .is-routine')), 'date 31 clamps to November 30');
-      return {check:name};
-    }
-    if (name === 'moving-minutes-calendar') {
-      require(document.querySelectorAll('.au-all-day-row .is-rhythm').length === 1 && !document.querySelector('.au-occurrence'), 'minute work is one rhythm, without a grid full of runs');
-      return {check:name};
-    }
     if (name === 'moving-offer') {
       require(visible(document.querySelector('.mb-offer-t .routine-sentence strong')), 'suggested work shares the weighted trigger');
       return {check:name};
@@ -2680,114 +2675,6 @@ export function checkRendered(name, context = {}) {
       require(form.querySelector('.routine-sentence strong') && form.querySelector('.routine-object')?.textContent.includes('POST'), 'webhook uses the shared sentence');
       if (name==='moving-webhook-changed') require(visible(form.querySelector('[role="status"]')), 'a replacement address is explained');
     }
-    return {check:name};
-  }
-  const rhythmTitle = (bar, timingAllowed) => {
-    const title=bar.querySelector('b'), copy=bar.querySelector('.cal-chip-copy'), timing=bar.querySelector('small');
-    require(title?.textContent==='Gmail 與行程檢查','the rhythm fixture exercises a long title');
-    require(title.getBoundingClientRect().width>=Math.min(title.scrollWidth,copy.clientWidth)-1,'the rhythm title gets all the width it can use before timing');
-    if(!timingAllowed) require(!timing && bar.querySelector('.av'),'month and Home keep only the face and title');
-    else {
-      require(timing,'day and week retain optional full timing');
-      const shown=getComputedStyle(timing).visibility!=='hidden';
-      require(!shown || timing.scrollWidth<=timing.clientWidth,'timing is whole or hidden, never truncated');
-      if(copy.clientWidth>=title.scrollWidth+timing.scrollWidth+1) require(shown,'timing appears when the full title and timing fit');
-    }
-  };
-  if (name.startsWith('calendar-remember') || name.startsWith('calendar-view-')) {
-    const calendar=document.querySelector('.au-page:not([hidden])'), month=calendar?.querySelector('.au-month-view');
-    const state={title:calendar?.querySelector('.au-toolbar h1')?.textContent,month:!!month,first:calendar?.querySelector('[data-month-day]')?.dataset.monthDay};
-    require(state.month,'the chosen month view remains active');
-    for(const more of [...month.querySelectorAll('.cal-more')].filter(visible)) require(more.scrollWidth<=more.clientWidth+1,'the month overflow count fits its button');
-    for(const interval of [...month.querySelectorAll('.is-rhythm small')].filter(visible)) {
-      const box=interval.getBoundingClientRect(), copy=interval.closest('.cal-chip-copy').getBoundingClientRect();
-      require(interval.scrollWidth<=interval.clientWidth+1 && box.left>=copy.left-1 && box.right<=copy.right+1,'the whole month interval stays inside its chip');
-    }
-    if(name==='calendar-remember-save') window.__look.calendarRemember=state;
-    if(name==='calendar-remember-return') require(JSON.stringify(state)===JSON.stringify(window.__look.calendarRemember),'returning from Home or a conversation keeps the same date and view');
-    if(name==='calendar-view-stored' || name==='calendar-view-reload') require(localStorage.getItem('raphael.calendar.view')==='month','the view is a stored preference');
-    if(name==='calendar-view-reload') {
-      const today=new Date(), key=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
-      require(month.querySelector(`[data-month-day="${key}"][aria-current="date"]`),'a fresh launch starts on today with the stored view');
-      require(calendar.querySelector('.au-calendar-side [aria-pressed="true"]')?.dataset.miniDate===key,'the previous launch date is not persisted');
-    }
-    return {check:name,...state};
-  }
-  if(name==='calendar-week-fit') {
-    const main=document.querySelector('.au-page:not([hidden]) .au-calendar-main'), columns=[...main.querySelectorAll('.au-day-col')];
-    const expected=main.clientWidth>=520?7:Math.max(1,Math.min(3,Math.floor((main.clientWidth-52)/100)));
-    require(columns.length===expected,`${expected} days fit the actual calendar width ${main.clientWidth}`);
-    const slots=[...main.querySelectorAll('[data-all-day]')];
-    for(let i=0;i<columns.length;i++) {
-      const a=columns[i].getBoundingClientRect(), b=slots[i].getBoundingClientRect();
-      require(Math.abs(a.left-b.left)<1 && Math.abs(a.right-b.right)<1,'all-day slots line up with the hour columns');
-    }
-    const bars=[...main.querySelectorAll('.au-bar')];
-    require(bars.some(bar=>bar.querySelector('.is-rhythm')) && bars.some(bar=>bar.querySelector('.is-own')),'rhythm and real all-day bars are both present');
-    for(const bar of bars) {
-      const first=Number(bar.style.gridColumnStart)-2, span=Number(bar.style.gridColumnEnd.replace('span','').trim());
-      const a=columns[first].getBoundingClientRect(), b=columns[first+span-1].getBoundingClientRect(), box=bar.getBoundingClientRect();
-      require(Math.abs(box.left-a.left-2)<1 && Math.abs(box.right-b.right+3)<1,'each bar spans its exact day columns');
-    }
-    if(expected<7) {
-      const heading=main.closest('.au-page').querySelector('h1'), title=heading.textContent;
-      require(title.includes(String(Number(columns[0].dataset.day.slice(-2)))) && title.includes(String(Number(columns.at(-1).dataset.day.slice(-2)))),'the fallback title names its actual dates');
-      require(heading.scrollWidth<=heading.clientWidth+1,'the narrow date range title stays readable');
-    }
-    return {check:name,days:columns.length,width:main.clientWidth};
-  }
-  if(name.startsWith('calendar-nav-')) {
-    const group=document.querySelector('.au-page:not([hidden]) .au-date-nav'), buttons=[...group.querySelectorAll('button')], today=group.querySelector('[data-au="today"]');
-    require(buttons.map(button=>button.dataset.au).join(',')==='prev,today,next','the quiet control is previous, today, next at every width');
-    const boxes=buttons.map(button=>{const box=button.getBoundingClientRect();return [box.x,box.y,box.width,box.height];});
-    require(buttons.every(button=>parseFloat(getComputedStyle(button).borderTopWidth)===0),'date navigation has no border at rest');
-    if(name==='calendar-nav-away') { require(!today.disabled,'today is available away from its range'); window.__look.calendarNavigation=boxes; }
-    if(name==='calendar-nav-hover') {
-      const probe=document.createElement('span');probe.style.color='var(--hover)';group.append(probe);
-      const color=getComputedStyle(probe).color;probe.remove();
-      require(getComputedStyle(today).backgroundColor===color,'today uses the shared hover surface');
-    }
-    if(name==='calendar-nav-today') {
-      require(today.disabled && Number(getComputedStyle(today).opacity)<1,'today dims when this view already holds it');
-      require(boxes.every((box,i)=>box.every((value,j)=>Math.abs(value-window.__look.calendarNavigation[i][j])<.5)),'dimming today never moves the controls');
-    }
-    return {check:name,boxes};
-  }
-  if (name.startsWith("calendar-rhythm") && name!=="calendar-rhythm-hidden") {
-    const month=!!document.querySelector('.au-month-view');
-    const bars=[...document.querySelectorAll('.au-page:not([hidden]) .is-rhythm')];
-    require(bars.length>0,"the rhythm has a quiet bar");
-    require(!document.querySelector('.au-day-col .cal-chip[data-entry^="routine:91:"]:not([data-status])'),"ordinary rhythm occurrences never fill the hours");
-    require(!bars.some(bar=>bar.querySelector('time')),"a rhythm never has a clock");
-    for(const bar of bars.filter(visible)) rhythmTitle(bar,!month);
-    for (const mark of document.querySelectorAll('.au-page:not([hidden]) .cal-run-mark')) {
-      const chip=mark.closest('.cal-chip');
-      require(!chip.classList.contains('is-past') && Number(getComputedStyle(chip).opacity)===1,"failed and waiting runs never fade as past work");
-    }
-    if (month) for (const cell of document.querySelectorAll('.au-month-cell')) require(cell.querySelectorAll('.is-rhythm').length<=1,"at most one rhythm line per day");
-    else require(document.querySelector('.au-all-day-row .is-rhythm .av'),"the bar keeps its member face");
-    require(document.querySelector('.au-page .cal-chip[data-entry^="routine:91:"][data-status="error"]'),"the failure keeps its timed chip");
-    require(document.querySelector('.au-page .cal-chip[data-entry^="routine:91:"] .cal-run-mark[data-status="confirm"]'),"the waiting run keeps its timed chip");
-    require(document.querySelector('.au-page .cal-chip[data-entry^="routine:92:"] time'),"the daily routine remains a timed chip");
-    if (name==="calendar-rhythm-popover") {
-      const panel=document.querySelector('.au-pop-detail');
-      require(visible(panel) && panel.querySelectorAll('[data-rhythm-time]').length===6,"today's six runs share the existing popover");
-      for (const state of ['done','error','confirm','coming']) require(panel.querySelector(`[data-status="${state}"] .i`),`${state} has an icon`);
-      require(panel.querySelector('[data-pop="open-routine"]') && panel.querySelector('[data-pop="off"]'),"edit and off are in the detail");
-      const edit=panel.querySelector('[data-pop="open-routine"]'), off=panel.querySelector('[data-pop="off"]');
-      const a=edit.getBoundingClientRect(), b=off.getBoundingClientRect(), x=edit.querySelector('span').getBoundingClientRect(), y=off.querySelector('span').getBoundingClientRect();
-      require(Math.abs(a.top-b.top)<.5 && Math.abs(a.height-b.height)<.5 && Math.abs(x.top-y.top)<.5 && Math.abs(x.bottom-y.bottom)<.5,"edit and off share one row height and text baseline");
-      const box=panel.getBoundingClientRect();require(box.bottom<=innerHeight && panel.scrollHeight<=panel.clientHeight+1,"the popover fits without an inner scroll");
-    }
-    return {check:name,bars:bars.length,month};
-  }
-  if (name==="calendar-rhythm-hidden") {
-    require(!document.querySelector('.au-page:not([hidden]) .is-rhythm') && !document.querySelector('.au-page:not([hidden]) [data-entry^="routine:91:"]'),"one member checkbox hides bar and exception chips together");
-    return {check:name};
-  }
-  if (name==="calendar-google-composio") {
-    require(window.__look.data.managedConnectors.some(c=>c.id==='composio:googlecalendar' && c.status==='ACTIVE') && !window.__look.data.managedConnectors.some(c=>c.id==='google'),"only Composio is connected");
-    require(document.querySelector('.au-page .cal-chip.is-event') && !document.querySelector('.au-page .cal-notice'),"the successful Composio reading is drawn");
     return {check:name};
   }
   if (name==="routine-window" || name==="routine-window-saved") {
@@ -4134,11 +4021,11 @@ export function checkRendered(name, context = {}) {
     require(menu&&menu.classList.contains('account-menu')&&menu.getAttribute('role')==='menu'&&visible(menu),'the account menu is open');
     require(account.getAttribute('aria-expanded')==='true'&&account.getAttribute('aria-controls')==='app-popover','the face says it holds the menu open');
     const rows=[...menu.querySelectorAll('button[role="menuitem"]')],m=footBox(menu),a=footBox(account);
-    require(rows.length===5&&rows.map(row=>row.dataset.account.replace('usage-settings','usage')).join()==='usage,dictation,calendar,raphael,settings','five rows: 用量, 聽寫, 行事曆, Raphael, 設定');
+    require(rows.length===4&&rows.map(row=>row.dataset.account.replace('usage-settings','usage')).join()==='usage,dictation,raphael,settings','four rows: 用量, 聽寫, Raphael, 設定');
     const icons=rows.map(row=>row.querySelector('.ck svg')?.innerHTML??'');
-    require(icons.every(Boolean)&&new Set(icons).size===6,'a Lucide icon on every row (Raphael wears its own slime), and no two rows share one');
+    require(icons.every(Boolean)&&new Set(icons).size===rows.length,'a Lucide icon on every row (Raphael wears its own slime), and no two rows share one');
     const sep=[...menu.querySelectorAll('.menu-sep')];
-    require(sep.length===2&&sep[0].previousElementSibling===rows[2]&&sep[0].nextElementSibling===rows[3]&&sep[1].previousElementSibling===rows[4]&&sep[1].nextElementSibling===rows[5]&&sep.every(line=>footBox(line).height<=1.5),'two hairlines: Raphael and 導覽 stand together between 行事曆 and 設定');
+    require(sep.length===2&&sep[0].previousElementSibling===rows[1]&&sep[0].nextElementSibling===rows[2]&&sep[1].previousElementSibling===rows[2]&&sep[1].nextElementSibling===rows[3]&&sep.every(line=>footBox(line).height<=1.5),'two hairlines: Raphael stands alone between 聽寫 and 設定');
     require(rows.every(row=>visible(row)&&row.querySelector('.mt').scrollWidth<=row.querySelector('.mt').clientWidth+1&&!row.hasAttribute('title')),'every row\'s words show whole, with no tooltip');
     require(m.left>=0&&m.right<=innerWidth&&m.top>=0&&m.bottom<=innerHeight,'the menu lies inside the window');
     if(footRail()){
@@ -4483,7 +4370,7 @@ export function checkRendered(name, context = {}) {
     const row = menu.querySelector('[data-account="raphael"]');
     require(visible(row), "it has Raphael's entry");
     require(row.previousElementSibling?.matches('[role="separator"]') && row.nextElementSibling?.matches('[role="separator"]'), "Raphael stands between two hairlines");
-    require(row.previousElementSibling.previousElementSibling?.dataset.account === 'calendar' && row.nextElementSibling.nextElementSibling?.dataset.account === 'settings', "after 行事曆 and before 設定");
+    require(row.previousElementSibling.previousElementSibling?.dataset.account === 'dictation' && row.nextElementSibling.nextElementSibling?.dataset.account === 'settings', "after 聽寫 and before 設定");
     require(!menu.querySelector('[data-account="tour"]'), "the account menu has no tour entry");
     const face = row.querySelector('.ck .slime-surface');
     require(face && face.style.getPropertyValue('--slime-color').toLowerCase() === '#3db5ff', "it wears the first blue slime");
@@ -4641,8 +4528,8 @@ export function checkRendered(name, context = {}) {
     }
     const seen = name.endsWith('-seen');
     const number = Number(name.slice('tour-step-'.length).replace('-seen', ''));
-    const order = ["team", "member", "computer", "member-settings", "apps", "model", "model-list", "account", "dictation", "calendar", "raphael", "keys"];
-    const pages = ["dictation", "calendar", "raphael"];
+    const order = ["team", "member", "computer", "member-settings", "apps", "model", "model-list", "account", "dictation", "raphael", "keys"];
+    const pages = ["dictation", "raphael"];
     const id = order[number - 1];
     require(id && root.dataset.mode === 'step' && root.dataset.step === id && root.dataset.state === (seen ? 'see' : 'do'),
       `step ${number} of ${order.length} is active ${seen ? 'and explaining what it opened' : 'and waiting for its action'} (${root.dataset.step}, ${root.dataset.state})`);
@@ -4700,7 +4587,7 @@ export function checkRendered(name, context = {}) {
       const look = pages.includes(id) ? document.getElementById('main') : id === 'member-settings' ? document.querySelector('.page-agent:not([hidden]) .ms-pane') : panel;
       require(visible(look), `what the step opened is on screen (${id})`);
       if (pages.includes(id)) {
-        const shown = { dictation: '#main > .page-dictation', calendar: '#main > .au-page', raphael: '#main > .page-agent[data-raphael]' }[id];
+        const shown = { dictation: '#main > .page-dictation', raphael: '#main > .page-agent[data-raphael]' }[id];
         require(visible(document.querySelector(shown + ':not([hidden])')), `the ${id} page is the one shown`);
         require(!document.querySelector('.account-menu'), "the account menu closed when its row was pressed");
         const side = document.querySelector('#nav').getBoundingClientRect();
@@ -7315,14 +7202,13 @@ export function checkRendered(name, context = {}) {
     require(space > 0, "the shared spacing scale is available");
     const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sp-5'));
     require(gap > 0, "the shared grid gap is available");
-    const limits = { word: 10 * space, card: 12 * space, reading: 20 * space, thread: 30 * space, page: 3 * 12 * space + 2 * gap + 2 * space, workspace: 55 * space };
+    const limits = { word: 10 * space, card: 12 * space, reading: 20 * space, thread: 30 * space, page: 3 * 12 * space + 2 * gap + 2 * space };
     const groups = [
       ['word', '.wrow'],
-      ['card', '.cs-card:not([data-standalone] .cs-card), .run-tile, .au-occurrence, .icard, .keys-card:not(.page-overview .keys-card)'],
+      ['card', '.cs-card:not([data-standalone] .cs-card), .run-tile, .icard, .keys-card:not(.page-overview .keys-card)'],
       ['reading', '.card:not(.activity):not(.keys-card), .row:not([data-standalone] .cs-box .row), .list, .slist, .hist-top, .hrow, .cs-item, [data-standalone] .cs-card, .mb-row, .mb-rt, .conversation-row, .ask-card, .bgq-card'],
       ['thread', '.ra-col, .composer'],
       ['page', '.page:not(.page-agent), .modal, .page-overview .keys-card, .cs-list'],
-      ['workspace', '.au-page'],
     ];
     const measurements = [];
     for (const [kind, selector] of groups) for (const element of document.querySelectorAll(selector)) {
@@ -8571,83 +8457,10 @@ export function checkRendered(name, context = {}) {
       poll();
     });
   }
-  if (name === "calendar-now") {
-    const line = document.querySelector('.au-now'), scroll = document.querySelector('.au-calendar-scroll');
-    require(visible(line), "today has the current-time line");
-    const box = line.getBoundingClientRect(), port = scroll.getBoundingClientRect(), head = scroll.querySelector('.au-grid-head').getBoundingClientRect();
-    require(box.top >= head.bottom && box.bottom <= port.bottom, "it opens scrolled near now");
-    return { check: name, top: box.top - port.top };
-  }
-  if (name === "calendar-overlaps") {
-    const seen = [];
-    for (const column of document.querySelectorAll('.au-day-col')) {
-      const parts = [...column.querySelectorAll(':scope > .au-event')].map(part => part.getBoundingClientRect());
-      for (const [index, a] of parts.entries()) for (const b of parts.slice(index + 1)) {
-        const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top), overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-        if (overlapY > 1) { seen.push(overlapX); require(overlapX <= 1, "events that overlap in time stand side by side"); }
-      }
-    }
-    require(seen.length > 0, "the scene has events that overlap");
-    return { check: name, overlaps: seen.length };
-  }
-  if (name === "calendar-month" || name === "calendar-month-more") {
-    const view = document.querySelector('.au-month-view');
-    require(visible(view) && view.querySelectorAll('.au-month-cell').length === 42 && view.querySelectorAll('.au-month-weekday').length === 7, "a month has six weeks under seven weekdays");
-    require(view.scrollHeight <= view.clientHeight + 1 && view.scrollWidth <= view.clientWidth + 1, "the month fits with no scrolling");
-    for (const cell of view.querySelectorAll('.au-month-cell')) {
-      const bottom = cell.getBoundingClientRect().bottom;
-      for (const chip of [...cell.querySelectorAll('.au-event, .cal-more')].filter(visible)) require(chip.getBoundingClientRect().bottom <= bottom + 1, "chips stay inside their day");
-    }
-    if (name === "calendar-month-more") require(/還有 \d+ 個/.test(view.querySelector('[data-month-day="2026-10-28"] .cal-more:not([hidden])')?.textContent ?? ""), "a day that does not fit counts the rest");
-    return { check: name };
-  }
-  if (name === "calendar-empty") {
-    const hint = document.querySelector('.au-empty-hint');
-    require(visible(hint) && visible(hint.querySelector('[data-au="new"]')), "an empty calendar offers 建立");
-    require(!document.querySelector('.cal-notice.is-unreadable'), "and stays calm");
-    const box = hint.getBoundingClientRect();
-    for (const day of document.querySelectorAll('.au-month-view .au-day-num')) {
-      const date = day.getBoundingClientRect();
-      require(date.bottom <= box.top || date.top >= box.bottom || date.right <= box.left || date.left >= box.right, "the empty hint leaves every month date clear");
-    }
-    return { check: name };
-  }
-  if (name === "calendar-editor") {
-    const panel = document.querySelector('.au-pop-editor');
-    require(visible(panel), "the small form is open");
-    const box = panel.getBoundingClientRect();
-    require(box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight, "the form fits the window");
-    require(box.width <= 345, "it is a small popover, not a dialog");
-    require(!document.querySelector('.mb-scrim'), "the calendar stays in view behind it");
-    require(panel.contains(document.activeElement), "the keyboard is in the form");
-    require(panel.querySelectorAll('input[type="time"], select').length === 0, "times are the shared dropdown");
-    const draft = document.querySelector('.au-draft');
-    if (draft && visible(draft) && innerWidth > 800) {
-      const near = draft.getBoundingClientRect(), grid = document.querySelector('.au-page:not([hidden]) .au-calendar-scroll').getBoundingClientRect();
-      const sideFits = near.right + 8 + box.width <= innerWidth - 8 || near.left - 8 - box.width >= grid.left;
-      if (sideFits) require(box.left >= near.right - 1 || box.right <= near.left + 1, "it stands beside the slot, not over it");
-      else require(box.left >= grid.left - 1, "a slot too wide for a side keeps the form over its start, on the calendar, never over the rail or the sidebar");
-    }
-    return { check: name, width: box.width };
-  }
-  if (name === "calendar-drag-range") {
-    const [from, to] = [...document.querySelectorAll('.au-pop-editor .sel > span')].map(node => node.textContent);
-    const minutes = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
-    require(from === "12:00", `the drag sets the start: ${from}`);
-    require(minutes(to) > minutes(from) && minutes(to) !== minutes(from) + 60, `and the end, by how far it went: ${to}`);
-    return { check: name, from, to };
-  }
-  if (name === "calendar-saved") {
-    const call = window.__look.calls.find(item => item.method === "calendar.add");
-    require(call?.params.title === "拜訪客戶", "the form's words reach the core");
-    require([...document.querySelectorAll('.cal-chip.is-own b')].some(node => node.textContent === "拜訪客戶"), "the event is drawn at once");
-    require(!document.querySelector('.au-pop-editor') && !document.querySelector('.au-draft'), "the form and its placeholder are gone");
-    return { check: name };
-  }
   if (name === "urls-are-links") {
-    const words = [...document.querySelectorAll(".au-pop-notes, .conversation-card .card-body, .rv-prompt")].filter(box => visible(box) && box.querySelector("a.message-link"));
+    const words = [...document.querySelectorAll(".conversation-card .card-body, .rv-prompt")].filter(box => visible(box) && box.querySelector("a.message-link"));
     require(words.length === 1, "one surface shows words with a link");
-    const box = words[0], link = box.querySelector("a.message-link"), holder = box.closest(".au-pop, .conversation-card, .mb-dialog");
+    const box = words[0], link = box.querySelector("a.message-link"), holder = box.closest(".conversation-card, .mb-dialog");
     require(visible(link) && visible(holder), "the link and what holds it are on screen");
     require(new URL(link.textContent).href === link.dataset.url && link.getAttribute("href") === link.dataset.url, "its words are the address it opens");
     require(!link.hasAttribute("title") && !link.hasAttribute("aria-label"), "no tooltip repeats it");
@@ -8663,198 +8476,8 @@ export function checkRendered(name, context = {}) {
     require(getComputedStyle(link).color === blue, "it wears the app's one link colour");
     const opened = window.__look.calls.filter(call => call.command === "open_external_url");
     require(opened.length === 1 && opened[0].url === link.dataset.url && window.__look.urls.at(-1) === link.dataset.url, "the press opened the address once, in the browser");
-    require(!window.__look.calls.some(call => call.command === "agent_question_answer" || ["calendar.update", "calendar.delete", "routines.update"].includes(call.method)), "nothing around the link was pressed");
+    require(!window.__look.calls.some(call => call.command === "agent_question_answer" || call.method === "routines.update"), "nothing around the link was pressed");
     return { check: name, url: link.dataset.url, lines: link.getClientRects().length };
-  }
-  if (name === "calendar-detail-own" || name === "calendar-detail-read") {
-    const panel = document.querySelector('.au-pop-detail');
-    require(visible(panel), "the small detail is open");
-    const box = panel.getBoundingClientRect();
-    require(box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight, "it fits the window");
-    require(visible(panel.querySelector('.au-pop-time')) && visible(panel.querySelector('.au-pop-from')), "it says when and where it comes from");
-    const own = name === "calendar-detail-own";
-    const trash = panel.querySelector('[data-pop="delete"]');
-    require(Boolean(visible(panel.querySelector('[data-pop="edit"]'))) === own && Boolean(visible(trash)) === own, "only an own event can be changed here");
-    require(!trash || trash.classList.contains("danger"), "the delete is a red trash");
-    require(!panel.querySelector('[aria-haspopup="menu"]'), "the detail has no menu");
-    return { check: name };
-  }
-  if (name === "calendar-deleted") {
-    require(window.__look.calls.some(item => item.method === "calendar.delete" && item.params.id === 1), "the core is told");
-    require(!document.querySelector('[data-entry="own:1"]') && !document.querySelector('.au-pop-detail'), "the event and its detail are gone");
-    require(!document.querySelector(".toast"), "the removed event is the success feedback");
-    return { check: name };
-  }
-  if (name === "calendar-moved" || name === "calendar-resized") {
-    const call = window.__look.calls.find(item => item.method === "calendar.update" && item.params.id === 1);
-    require(call, "the drag reaches the core");
-    const start = new Date(call.params.start).getTime(), end = new Date(call.params.end).getTime(), hour = 3600000;
-    if (name === "calendar-moved") require(end - start === hour && start !== new Date(2026, 9, 24, 14).getTime(), "moving keeps how long it lasts");
-    else {
-      require(start === new Date(2026, 9, 24, 14).getTime() && end > start + hour, "the edge changes when it ends, not when it starts");
-      const chip = document.querySelector('.cal-chip[data-entry="own:1"]');
-      require(chip.querySelector('time').getBoundingClientRect().top - chip.getBoundingClientRect().top <= 5, "a long event keeps its time at the start");
-    }
-    require(!document.querySelector('.au-pop-detail'), "a drag is not a click");
-    return { check: name, start, end };
-  }
-  if (name === "calendar-google-off" || name === "calendar-google-closed" || name === "calendar-google-failed") {
-    const rail = [...document.querySelectorAll('.au-calendar-side')].find(visible);
-    const notice = rail.querySelector('.cal-notice');
-    const words = notice?.textContent ?? "";
-    if (name === "calendar-google-off") require(/未連接/.test(words) && visible(notice.querySelector('[data-calendar-go]')) && visible(notice.querySelector('[data-calendar-dismiss]')), "not connected is said, with the place to connect it, and can be closed");
-    if (name === "calendar-google-closed") require(/未連接/.test(words) && !notice.querySelector('.btn'), "closed, only the words stay");
-    if (name === "calendar-google-failed") require(/讀不到/.test(words) && /連結應用程式/.test(notice.querySelector('[data-calendar-go]')?.textContent ?? "") && !notice.querySelector('[data-calendar-dismiss]'), "a failed read says so and names where to check");
-    require(!rail.querySelector('[data-source="google"]'), "no row for a calendar that is not read");
-    require(document.querySelector('.au-page .cal-chip.is-own'), "own events always show");
-    return { check: name };
-  }
-  if (name === "calendar-more-focus") {
-    const toggle = document.activeElement;
-    require(toggle?.dataset.au === "all-day-toggle", "the keyboard stays on the button it pressed, whichever way the band went");
-    return { check: name, label: toggle.getAttribute('aria-label'), expanded: toggle.getAttribute('aria-expanded') };
-  }
-  if (name === "calendar-more-month") {
-    const cell = document.querySelector('[data-month-day="2026-10-24"] .cal-more:not([hidden])');
-    require(visible(cell) && /^還有 \d+ 個$/.test(cell.textContent) && cell.dataset.au === "open-day", "a month's day that does not fit counts the rest and opens that day");
-    require(!document.querySelector('#app-popover [role], .au-month-more, .au-day-list'), "no second list over the month");
-    return { check: name, words: cell.textContent };
-  }
-  if (name.startsWith("calendar-more-")) {
-    const scroll = document.querySelector('.au-page:not([hidden]) .au-calendar-scroll'), band = scroll.querySelector('.au-all-day-row'), head = scroll.querySelector('.au-grid-head');
-    const columns = [...band.querySelectorAll('.au-all-day[data-all-day]')], chips = [...band.querySelectorAll('.au-bar:not(.au-draft) .au-all-day-event')];
-    const toggles = [...band.querySelectorAll('[data-au="all-day-toggle"]')], open = head.classList.contains('is-open');
-    const gap = parseFloat(getComputedStyle(band).rowGap), pitch = parseFloat(getComputedStyle(band).gridTemplateRows.split(' ')[0]) + gap;
-    const overlapping = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
-    const dayOf = column => { const [y, m, d] = column.dataset.allDay.split('-').map(Number); return [new Date(y, m - 1, d).getTime(), new Date(y, m - 1, d + 1).getTime()]; };
-    const expected = column => { const [from, to] = dayOf(column); return window.__look.data.home.calendar_events.filter(item => (item.all_day || item.end_ms - item.at_ms >= 86_400_000) && item.at_ms < to && item.end_ms > from); };
-    const standing = column => { const box = column.getBoundingClientRect(); return chips.filter(chip => { const b = chip.getBoundingClientRect(); return b.left < box.right - 1 && b.right > box.left + 1; }); };
-    const state = { rows: Number(band.dataset.rows), hoursTop: scroll.querySelector('.au-hours').offsetTop, bandHeight: band.offsetHeight, slot: scroll.querySelector('.au-slot').getBoundingClientRect().height };
-    require(columns.length >= 1 && columns.every(column => expected(column).length >= standing(column).length), "the band draws nothing the data does not hold");
-    require(band.scrollHeight <= band.clientHeight + 1 && getComputedStyle(band).overflowY === 'visible' && getComputedStyle(head).overflowY === 'visible', "the band has no scrollbar of its own");
-    for (const chip of chips) { const box = chip.getBoundingClientRect(), edge = band.getBoundingClientRect(); require(box.bottom <= edge.bottom + 1 && box.height > 0, "no chip of the band is cut off by its edge"); }
-    for (const [index, chip] of chips.entries()) for (const other of chips.slice(index + 1)) require(!overlapping(chip.getBoundingClientRect(), other.getBoundingClientRect()), "no two chips of the band overlap");
-    const hidden = columns.some(column => expected(column).length > standing(column).length);
-    require(!band.querySelector('.cal-more, [data-au="open-day"]'), "the day and week band uses only the shared chevron");
-    require(toggles.length === Number(open || hidden), "the band has one toggle when open or when it hides items");
-    const toggle = toggles[0];
-    if (toggle) {
-      require(toggle.matches('button.au-band-toggle') && !toggle.disabled && toggle.tabIndex >= 0 && visible(toggle) && toggle.getAttribute('aria-controls') === band.id, "the shared toggle is a real button that names the band");
-      require(toggle.getAttribute('aria-expanded') === String(open) && toggle.getAttribute('aria-label') === (open ? '收合' : '展開全天事項'), "the accessible state and label match the band");
-      const icon = toggle.querySelector('svg'), at = toggle.getBoundingClientRect(), edge = band.getBoundingClientRect();
-      const first = columns[0].getBoundingClientRect(), last = columns.at(-1).getBoundingClientRect();
-      require(icon && !toggle.textContent.trim() && Math.abs(icon.getBoundingClientRect().left + icon.getBoundingClientRect().width / 2 - (at.left + at.width / 2)) <= 1, "the toggle contains only a centered chevron");
-      require(at.width === 22 && at.height === 22 && Math.abs(at.left + at.right - first.left - last.right) <= 2 && at.top >= Math.max(...columns.map(column => column.getBoundingClientRect().bottom)) - 1 && at.bottom <= edge.bottom + 1, "the toggle is a 22px arrow centred under the day columns in its own row");
-      require(getComputedStyle(toggle).backgroundColor === 'rgba(0, 0, 0, 0)', "the toggle is a bare arrow with no fill");
-      for (const chip of chips) require(!overlapping(at, chip.getBoundingClientRect()), "the toggle covers no chip");
-    }
-    if (open) {
-      for (const column of columns) {
-        const key = column.dataset.allDay, wanted = expected(column), seen = new Set(standing(column).map(chip => chip.dataset.entry));
-        require(wanted.length === seen.size && wanted.every(item => seen.has(item.id)), `every item of ${key} is in the band: ${seen.size} of ${wanted.length}`);
-      }
-      const tallest = Math.max(...[...band.querySelectorAll('.au-bar:not(.au-draft)')].map(node => Number.parseInt(node.style.gridRowStart, 10)));
-      require(state.rows === tallest + 1, "the band fits its tallest day and the toggle row");
-    } else {
-      require(state.rows <= 3 + Number(hidden) && (!hidden || state.rows === 4), "the folded band uses up to three item rows and one row for the toggle when needed");
-    }
-    if (name === "calendar-more-cross") {
-      const pieces = chips.filter(chip => chip.textContent.includes("週末專案 D")), sunday = columns.find(column => column.dataset.allDay === "2026-10-25");
-      require(pieces.length === 1 && !pieces[0].closest('.au-bar').classList.contains('ends-after') && standing(sunday).includes(pieces[0]), "the bar across Saturday and Sunday is drawn once and whole");
-    }
-    if (name === "calendar-more-fold" || name === "calendar-more-one") require(toggle && document.activeElement === toggle, "focus stays on the shared toggle after activation");
-    if (open) {
-      const port = scroll.getBoundingClientRect(), top = port.top + Math.max(...[...head.querySelectorAll('.au-day-head')].map(day => day.getBoundingClientRect().height));
-      for (const chip of chips) {
-        chip.scrollIntoView({ block: 'center' });
-        const box = chip.getBoundingClientRect(), at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-        require(box.top >= top - 1 && box.bottom <= port.bottom + 1 && at?.closest('.au-all-day-event') === chip, "every item can be scrolled to and pressed: " + chip.textContent);
-      }
-      scroll.scrollTop = 0;
-      const before = window.__look.calendarMore, growth = before ? state.bandHeight - before.bandHeight : 0;
-      if (before) {
-        require(Math.abs(state.hoursTop - before.hoursTop - growth) <= 1 && Math.abs((state.rows - before.rows) * pitch - growth) <= 1, "the hours moved down by what the band grew");
-        require(Math.abs(state.slot - before.slot) <= .5, "opening the band moves the hours and never resizes them");
-      }
-      const events = [...scroll.querySelectorAll('.au-day-col > .au-event:not(.au-draft)')].sort((a, b) => a.offsetTop - b.offsetTop);
-      require(events.length > 0, "the scene has a timed event");
-      scroll.scrollTop += events[0].getBoundingClientRect().top - top - 8;
-      const box = events[0].getBoundingClientRect();
-      require(box.top >= top - 1 && box.bottom <= port.bottom + 1, "the first timed event can be scrolled to under the day names");
-      scroll.scrollTop = scroll.scrollHeight;
-      require(scroll.querySelector('.au-slot[data-hour="23"]').getBoundingClientRect().bottom <= port.bottom + 1, "the last hour of the day can be scrolled to");
-      scroll.scrollTop = 0;
-      return { check: name, items: chips.length, rows: state.rows, growth };
-    }
-    if (name === "calendar-more-folded") window.__look.calendarMore = state;
-    else {
-      const before = window.__look.calendarMore;
-      require(before && state.rows === before.rows && Math.abs(state.hoursTop - before.hoursTop) <= 1 && Math.abs(state.bandHeight - before.bandHeight) <= 1, "folded again, the band and the hours are where they were");
-    }
-    return { check: name, label: toggle?.getAttribute('aria-label'), chips: chips.length, rows: state.rows };
-  }
-  if (name === "calendar-draft-time") {
-    const times = [...document.querySelectorAll('.au-page:not([hidden]) .au-draft time')].filter(visible);
-    require(times.length > 0, "the scene has a draft with a time");
-    const range = /^\d{2}:\d{2} – \d{2}:\d{2}$/, start = /^\d{2}:\d{2}$/;
-    for (const time of times) {
-      const chip = time.closest('.cal-chip'), words = time.textContent;
-      require(time.scrollWidth <= time.clientWidth + 1 && time.getBoundingClientRect().right <= chip.getBoundingClientRect().right, `the draft's time is whole in its chip: ${words}`);
-      if (range.test(words)) require(!chip.title, "a draft that has room for the range has no tooltip repeating it");
-      else require(start.test(words) && range.test(chip.title) && chip.title.startsWith(words), "a draft too narrow for the range says its start and holds the range in its tooltip");
-    }
-    return { check: name, words: times.map(time => time.textContent) };
-  }
-  if (name === "calendar-all-day") {
-    require(visible(document.querySelector('.au-all-day-event')), "all-day events remain in the pinned header");
-    return { check: name };
-  }
-  if (name === "calendar-shell") {
-    const grid = document.querySelector('.au-page:not([hidden]) .au-calendar-scroll'), side = document.querySelector('.au-page:not([hidden]) .au-calendar-side');
-    require(visible(grid), "the calendar grid is visible");
-    const hour = grid.querySelector('.au-slot').getBoundingClientRect().height;
-    const header = grid.querySelector('.au-grid-head').getBoundingClientRect();
-    require(hour <= 54 && hour * 11 <= grid.clientHeight - header.height + 1, "eleven working hours fit the calendar viewport without a long vertical scroll");
-    require(visible(grid.querySelector('.au-all-day')), "the all-day row stays at the top of the calendar");
-    require(grid.scrollWidth <= grid.clientWidth + 1, "the calendar never scrolls horizontally");
-    const box = grid.getBoundingClientRect(), columns = [...grid.querySelectorAll('.au-day-col')];
-    for (const column of columns) {
-      const day = column.getBoundingClientRect();
-      require(day.left >= box.left && day.right <= box.left + grid.clientWidth + 1, "every day fits inside the calendar viewport");
-    }
-    require(!document.querySelector('.au-page [data-view]'), "the calendar has no list view");
-    require(!document.querySelector('#nav [aria-current="page"]'), "no sidebar entry stands for the calendar: it is opened from the account menu");
-    require(!document.querySelector('#nav .nav[data-go="automations"]'), "the rail has no automations entry");
-    const compact = grid.closest('.au-page').clientWidth <= 760;
-    require(visible(side) !== compact, "the month and members remain visible at 1120px; compact tools start below 760px content width");
-    require(visible(document.querySelector('[data-au="tools"]')) === compact, "compact calendar tools have a toolbar icon");
-    const contentWidth = grid.closest('.au-calendar-main').clientWidth;
-    require(columns.length === 1 || columns.length === (contentWidth >= 520 ? 7 : Math.max(1,Math.min(3,Math.floor((contentWidth-52)/100)))), `a week uses seven days unless its actual content is too narrow: ${columns.length}`);
-    require(getComputedStyle(grid).scrollbarWidth === "none", "the grid scrolls with no visible bar");
-    if (visible(side)) {
-      require(side.getBoundingClientRect().right <= grid.getBoundingClientRect().left + 1, "the month and what it shows sit in a rail on the left");
-      for (const day of side.querySelectorAll('.au-month-grid > span')) {
-        require(getComputedStyle(day).whiteSpace === "nowrap" && day.scrollWidth <= day.clientWidth + 1, "month weekday labels fit on one line");
-      }
-    }
-    return { check: name, side: visible(side), days: columns.length, clientWidth: grid.clientWidth, scrollWidth: grid.scrollWidth };
-  }
-  if (name === "calendar-tools" || name === "calendar-tools-awake") {
-    const panel = [...document.querySelectorAll('.au-calendar-side')].find(visible);
-    require(panel && visible(panel.querySelector('[data-au="awake"]')) && visible(panel.querySelector('[data-drag-member]')), "month, members and keep-awake remain available");
-    const weekdays = [...panel.querySelectorAll('.au-month-grid > span')];
-    require(weekdays.map(day => day.textContent).join(' ') === '一 二 三 四 五 六 日', "mini month uses single-character weekdays");
-    for (const day of weekdays) require(day.scrollWidth <= day.clientWidth + 1, "mini month weekdays fit");
-    const popover = document.querySelector('.au-calendar-tools');
-    if (popover) {
-      const box = popover.getBoundingClientRect();
-      require(box.left === 0 && box.top === 0 && Math.abs(box.height - innerHeight) <= 1 && box.right <= innerWidth - 8, "at a narrow width the rail is a drawer from the left");
-    }
-    if (name === "calendar-tools-awake") {
-      require(panel.querySelector('[data-au="awake"]').getAttribute('aria-checked') === 'true', "keep-awake persists after redrawing the tools");
-      require(window.__look.calls.some(call => call.command === 'schedule_keep_awake_set' && call.enabled), "keep-awake reaches the native boundary");
-    }
-    return { check: name, popover: !!popover, weekdays: weekdays.map(day => day.textContent) };
   }
   if (name === "admin-approval" || name === "admin-approval-long" || name === "admin-approval-batch") {
     const card = [...document.querySelectorAll('.ask-card')].find(visible);
@@ -10292,7 +9915,7 @@ export function checkRendered(name, context = {}) {
     const ratio = (x, y) => { const [hi, lo] = [lum(x), lum(y)].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05); };
     const dark = document.documentElement.dataset.theme === 'dark';
     const dialogRgb = colourOf('backgroundColor', '--dialog'), cardRgb = colourOf('backgroundColor', '--float');
-    const surfaces = [...document.querySelectorAll('.menu:not(.cb-menu), .cb-card, .mb-dialog, .modal, .au-pop, .cs-dialog, .av-crop')].filter(node => visible(node) && getComputedStyle(node).backgroundColor !== 'rgba(0, 0, 0, 0)');
+    const surfaces = [...document.querySelectorAll('.menu:not(.cb-menu), .cb-card, .mb-dialog, .modal, .cs-dialog, .av-crop')].filter(node => visible(node) && getComputedStyle(node).backgroundColor !== 'rgba(0, 0, 0, 0)');
     require(surfaces.length > 0, "something floats in this picture");
     const control = 'button, input, textarea, select, .btn, .sel, .field, .tab, .tg, .mb-fin, .mail-in, [role="switch"], [role="tab"], [role="menuitem"], [role="option"], [role="slider"], .mc-range, .mc-track, .emoji-find, .chip, .cs-chip, kbd, .dl-cap';
     const selected = '[aria-pressed="true"], [aria-selected="true"], [aria-current], [aria-checked="true"], [data-on="true"], .is-selected, .is-active, .active, .on, [data-selected]';
@@ -10355,7 +9978,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "float-surface") {
     const surface = colourOf('backgroundColor', '--float'), dialogLayer = colourOf('backgroundColor', '--dialog'), edge = colourOf('borderTopColor', '--float-edge'), control = colourOf('backgroundColor', '--float-ctl');
-    const found = [...document.querySelectorAll('.menu:not(.cb-menu), .cb-card, .mb-dialog, .modal, .au-pop, .cs-dialog, .av-crop, .link-hover')].filter(node => visible(node) && (getComputedStyle(node).position !== 'static' || node.matches('.cb-card, .mb-dialog, .cs-dialog, .av-crop')));
+    const found = [...document.querySelectorAll('.menu:not(.cb-menu), .cb-card, .mb-dialog, .modal, .cs-dialog, .av-crop, .link-hover')].filter(node => visible(node) && (getComputedStyle(node).position !== 'static' || node.matches('.cb-card, .mb-dialog, .cs-dialog, .av-crop')));
     require(found.length > 0, "something floats in this picture");
     for (const node of found) {
       const style = getComputedStyle(node), layer = node.matches('.mb-dialog, .modal, .cs-dialog, .av-crop, .menu.side-search') ? dialogLayer : surface;
@@ -11174,7 +10797,7 @@ export function checkRendered(name, context = {}) {
     const sets = calls.filter(call => call.method === "members.set_primary");
     const column = document.querySelector('.mb-col');
     require(!document.querySelector('.mb-star'),'no member carries a star');
-    const order = nodes => [...nodes].map(node => Number(node.dataset.member ?? node.dataset.id ?? node.dataset.value ?? node.dataset.dragMember));
+    const order = nodes => [...nodes].map(node => Number(node.dataset.member ?? node.dataset.id ?? node.dataset.value));
     const swapped = ids => {
       const result = ids.filter(id => id !== 0), primary = result.indexOf(data.primaryId);
       if (primary > 0) result.unshift(...result.splice(primary, 1));
@@ -11216,8 +10839,8 @@ export function checkRendered(name, context = {}) {
       require(JSON.stringify(rows.map(row => row.dataset.value)) === JSON.stringify(expected), "mentions swap member order without changing names");
       return { check: name, members: expected };
     }
-    if (name === "primary-room-picker" || name === "primary-routine-picker" || name === "primary-calendar") {
-      const rows = [...document.querySelectorAll(name === 'primary-calendar' ? '[data-drag-member]' : '[data-dlg="member"]')].filter(visible);
+    if (name === "primary-room-picker" || name === "primary-routine-picker") {
+      const rows = [...document.querySelectorAll('[data-dlg="member"]')].filter(visible);
       require(JSON.stringify(order(rows)) === JSON.stringify(swapped(data.members.map(m => m.id))), "member choices list the slimes, the chief first, and never Raphael");
       if (name === 'primary-room-picker') {
         const chief = document.querySelector(`[data-dlg="member"][data-member="${data.primaryId}"]`);
@@ -12395,13 +12018,6 @@ export function checkRendered(name, context = {}) {
     require(!window.__look.calls.some(call => /^(integrations\.(add|connect)|connectors\.connect)$/.test(call.method)), "nothing was connected before Raphael is asked");
     return { check: name };
   }
-  if (name === "routine-asked") {
-    const box = document.querySelector(".page-agent:not([hidden]) .composer .cmp-input");
-    require(visible(box) && /09:00/.test(box.value) && box.value.length > 6, `the member's composer holds the words for a routine at that time (${box?.value})`);
-    require(!document.querySelector(".mb-dialog"), "no editor opened");
-    require(!window.__look.calls.some(call => call.method === "routines.create"), "nothing was created before the member is asked");
-    return { check: name };
-  }
   if (name === "routine-row-hover") {
     const row = document.querySelector(".mb-det .mb-routine-row"), toggle = row.querySelector('[role="switch"]');
     const lit = getComputedStyle(row).backgroundColor;
@@ -12442,87 +12058,6 @@ export function checkRendered(name, context = {}) {
     if (hasDraft) require(getComputedStyle(shown).backgroundColor === "rgba(0, 0, 0, 0)", "the send is a bare icon with no background");
     require(send.disabled === !hasDraft, "send state follows draft text");
     return { check: name, shown: a.width, hasDraft, color: getComputedStyle(send).color };
-  }
-  if (name === "calendar-chips") {
-    const chips = [...document.querySelectorAll(".au-occurrence")];
-    require(chips.length > 0, "calendar has event chips");
-    for (const chip of chips) {
-      const time = chip.querySelector("time, small"), face = chip.querySelector(".av"), label = chip.querySelector("b");
-      const bounds = chip.getBoundingClientRect();
-      if (chip.closest(".is-tight")) continue;
-      require(visible(face), "member face is visible in every event chip");
-      if (visible(face)) {
-        const picture = face.getBoundingClientRect();
-        require(Math.abs(picture.width - 20) < 1 && Math.abs(picture.height - 20) < 1, "event faces retain their 20px square rather than flexing with the copy");
-      }
-      require(visible(time) && /^\d{2}:\d{2}$/.test(time.textContent), `complete compact time: ${time?.textContent}`);
-      const range = document.createRange(); range.selectNodeContents(time);
-      const text = range.getBoundingClientRect();
-      require(text.left >= bounds.left + 1 && text.right <= bounds.right - 1 && text.top >= bounds.top && text.bottom <= bounds.bottom,
-        `time ${time.textContent} fits chip (${Math.round(text.width)}px text, ${Math.round(bounds.width)}px chip)`);
-      require(text.right <= face.getBoundingClientRect().left - 1, "event time and fixed avatar do not overlap");
-      require(chip.title.includes(label.textContent) && chip.title.includes(time.textContent), "tooltip preserves full title and time");
-      require(getComputedStyle(label).whiteSpace === "normal" && getComputedStyle(label).webkitLineClamp === (chip.querySelector('.cal-chip-end') ? '1' : '2'), "calendar titles allow two recognisable lines");
-      const titleBox = label.getBoundingClientRect();
-      require(titleBox.bottom <= bounds.bottom + 1 && titleBox.height <= parseFloat(getComputedStyle(label).lineHeight) * 2 + 1, "two title lines fit inside the event");
-    }
-    return { check: name, chips: chips.length };
-  }
-  if (name.startsWith("calendar-chip-marks")) {
-    const hit = (a, b) => a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5;
-    const all = [...document.querySelectorAll('.au-page:not([hidden]) .cal-chip')].filter(visible);
-    const marked = all.filter(chip => chip.querySelector('.cal-run-mark, .au-history-mark'));
-    const bare = all.filter(chip => chip.classList.contains('au-occurrence') && !chip.querySelector('.cal-run-mark, .au-history-mark'));
-    const folded = !!document.querySelector('.au-page:not([hidden]) .au-month-chips > .cal-more:not([hidden])');
-    require(marked.length > 0 || folded, "the view draws a chip with the mark of its last run");
-    let cut = 0, dotOnly = 0, twins = 0;
-    const textBox = node => { const r = document.createRange(); r.selectNodeContents(node); return { boxes: [...r.getClientRects()].filter(x => x.width > 0), whole: r.getBoundingClientRect() }; };
-    const padding = (node, side) => parseFloat(getComputedStyle(node)[`padding${side}`]);
-    for (const chip of marked) {
-      const title = chip.querySelector('b'), copy = chip.querySelector('.cal-chip-copy'), time = chip.querySelector('time'), line = chip.classList.contains('is-line');
-      const chipBox = chip.getBoundingClientRect(), marks = [...chip.querySelectorAll('.cal-run-mark, .au-history-mark')].filter(visible);
-      const own = title.getBoundingClientRect(), room = copy.getBoundingClientRect(), label = title.textContent;
-      const box = { left: Math.max(own.left, room.left), right: Math.min(own.right, room.right), top: Math.max(own.top, room.top), bottom: Math.min(own.bottom, room.bottom) };
-      if (title.scrollWidth > title.clientWidth + 1 || title.scrollHeight > title.clientHeight + 1) cut++;
-      const letters = textBox(title).boxes.map(x => ({ left: Math.max(x.left, box.left), right: Math.min(x.right, box.right), top: Math.max(x.top, box.top), bottom: Math.min(x.bottom, box.bottom) }));
-      const timeLetters = visible(time) ? textBox(time).whole : null;
-      for (const mark of marks) {
-        const spot = mark.getBoundingClientRect();
-        require(spot.left >= chipBox.left - .5 && spot.right <= chipBox.right + .5 && spot.top >= chipBox.top - .5 && spot.bottom <= chipBox.bottom + .5, `the ${mark.className} of "${label}" stays inside its chip (mark ${Math.round(spot.left)},${Math.round(spot.top)}-${Math.round(spot.right)},${Math.round(spot.bottom)}; chip ${Math.round(chipBox.left)},${Math.round(chipBox.top)}-${Math.round(chipBox.right)},${Math.round(chipBox.bottom)})`);
-        require(!hit(box, spot), `the ${mark.className} of "${label}" does not lie on the title's box (${Math.round(spot.left)}-${Math.round(spot.right)} against ${Math.round(box.left)}-${Math.round(box.right)})`);
-        for (const letter of letters) require(!hit(letter, spot), `the ${mark.className} does not cover a letter of "${label}"`);
-        if (timeLetters) require(!hit(timeLetters, spot), `the ${mark.className} of "${label}" does not cover its time (${Math.round(timeLetters.right)} against ${Math.round(spot.left)})`);
-      }
-      for (const [i, a] of marks.entries()) for (const other of marks.slice(i + 1)) require(!hit(a.getBoundingClientRect(), other.getBoundingClientRect()), `the marks of "${label}" do not cover each other`);
-      require(getComputedStyle(title).display !== "none", "the title is drawn beside its marks");
-      if (line) continue;
-      if (!chip.querySelector('.cal-run-mark')) dotOnly++;
-      const twin = bare.find(other => other.dataset.entry?.split(":")[1] === chip.dataset.entry?.split(":")[1] && Math.abs(other.getBoundingClientRect().width - chipBox.width) < .5 && Math.abs(other.getBoundingClientRect().height - chipBox.height) < .5);
-      if (twin && chip.classList.contains('au-occurrence')) {
-        twins++;
-        const twinBox = twin.getBoundingClientRect(), twinTitle = twin.querySelector('b').getBoundingClientRect(), twinTime = twin.querySelector('time');
-        if (visible(time) && visible(twinTime)) {
-          const a = time.getBoundingClientRect(), t = twinTime.getBoundingClientRect();
-          require(Math.abs(a.height - t.height) < .5 && Math.abs(a.top - chipBox.top - (t.top - twinBox.top)) < .5, `the time row of "${label}" is ${a.height}px at ${Math.round(a.top - chipBox.top)}, ${t.height}px at ${Math.round(t.top - twinBox.top)} in its unmarked twin`);
-        }
-        require(Math.abs(own.top - chipBox.top - (twinTitle.top - twinBox.top)) < .5, `the first line of "${label}" stands ${Math.round(own.top - chipBox.top)}px from its chip's top, ${Math.round(twinTitle.top - twinBox.top)}px in its unmarked twin`);
-        require(Math.abs(own.width - twinTitle.width) < .5 || padding(copy, "Right") > 0, `the title of "${label}" is ${Math.round(own.width)}px wide, ${Math.round(twinTitle.width)}px in its unmarked twin`);
-      }
-      const content = chip.clientWidth - padding(chip, "Left") - padding(chip, "Right"), beside = padding(copy, "Right");
-      require(own.width >= content - beside - 1, `the marks cost "${label}" no width: the title is ${Math.round(own.width)}px of ${Math.round(content)}px`);
-      for (const text of textBox(title).boxes) if (text.top < room.bottom - 1) require(text.bottom <= room.bottom + 1, `a line of "${label}" is cut by the marks' row (${Math.round(text.bottom)} against ${Math.round(room.bottom)})`);
-      const face = [...chip.children].some(child => child.classList.contains('av') && visible(child));
-      const width = marks.reduce((sum, mark) => sum + mark.getBoundingClientRect().width, 0) + (marks.length - 1) * 4;
-      if (timeLetters && !face && timeLetters.right + 4 + width <= chipBox.right - padding(chip, "Right") + .5)
-        for (const mark of marks) {
-          const spot = mark.getBoundingClientRect();
-          require(Math.abs((spot.top + spot.bottom) / 2 - (timeLetters.top + timeLetters.bottom) / 2) <= 1.5 && spot.right <= chipBox.right - padding(chip, "Right") + .5, `the marks of "${label}" stand in the time row, centred on the time (mark ${Math.round(spot.top)}-${Math.round(spot.bottom)}, time ${Math.round(timeLetters.top)}-${Math.round(timeLetters.bottom)})`);
-        }
-    }
-    if (name === "calendar-chip-marks-cut") require(cut > 0, "a title longer than its chip is among the marked ones, so that the check has a title to cut");
-    if (name === "calendar-chip-marks-dot") require(dotOnly > 0, "a chip with a dot and no icon is in the view, so that the check has a title the dot could narrow");
-    if (name === "calendar-chip-marks-twin") require(twins > 0, "a marked chip has an unmarked twin of its routine and size in the view, so that the check has a chip to compare it with");
-    return { check: name, marked: marked.length, cut, dotOnly, twins };
   }
   if (name === "overlay-emblem-gold" || name === "overlay-emblem-angry") {
     const canvas = document.querySelector('#emblem'), ctx = canvas.getContext('2d'), side = canvas.width, c = side / 2;

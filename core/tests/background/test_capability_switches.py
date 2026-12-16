@@ -64,7 +64,7 @@ async def test_what_the_owner_turned_off_is_not_offered_to_a_task_at_all(web_rig
 
 def test_the_snapshot_leaves_out_what_it_is_told_is_off_whoever_the_speaker():
     snapshot = take_snapshot(None, turned_off={"web_search", "read_attachment"})
-    assert names(snapshot) == ["ask_owner", "calendar_add", "calendar_delete", "calendar_list", "calendar_update",
+    assert names(snapshot) == ["ask_owner",
                                "connect_app", "connect_messaging", "connections_list", "email_draft", "find_app", "find_tools",
                                "local_time", "raphael_help", "request_secret", "routine_create", "routine_delete", "routine_list",
                                "routine_update", "self_check", "show_page", "update_page", "use_tool", "weather", "web_read"]

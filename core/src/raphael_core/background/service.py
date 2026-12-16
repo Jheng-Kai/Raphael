@@ -62,7 +62,6 @@ from ..clock import wall_clock_ms
 from ..failures import Failure, KINDS as FAILURE_KINDS
 from ..members.activity import Activity, current, member_turn
 from ..members.store import notification_enabled
-from ..own_calendar import OwnCalendar
 from ..protocol import BUSY, INVALID_PARAMS, NOT_FOUND, RpcError, invalid_params
 from ..memory.store import UNCONFIRMED, MemorySnapshot
 from ..messaging.words import compose
@@ -334,9 +333,9 @@ class BackgroundService:
         tz: tzinfo | None = None,
         clock: Callable[[], float] = time.monotonic,
         model_observer: Callable[..., None] | None = None,
-        calendar: OwnCalendar | None = None,
+        zone: Callable[[], tzinfo | None] | None = None,
     ) -> None:
-        self._calendar = calendar if calendar is not None else OwnCalendar(conn, notify=notify, now_ms=now_ms, tz=tz)
+        self._zone = zone or (lambda: tz)
         self._client = client
         self._model_observer = model_observer
         self._gate = gate
@@ -1141,7 +1140,7 @@ class BackgroundService:
         key = self._alarm_key(source)
         now = self._now_ms()
         due = now + minutes * 60_000
-        zone = self._calendar.zone()
+        zone = self._zone()
         with self._metrics_conn:
             removed = self._cancel_alarm(key)
             if not minutes:
@@ -2195,7 +2194,6 @@ class BackgroundService:
             can_wait=task.scope != 'room',
             diagnostics=(lambda: self.diagnostics(speaker, task.turn_id or task.source_turn_id)) if self.diagnostics else None,
             cost_cap=self._cost_cap,
-            calendar=lambda name, arguments: self._calendar.tool(speaker.id, name, arguments),
             owner_tool=lambda name, arguments, **kwargs: self._owner_tool(task, name, arguments, **kwargs),
             attachment_store=self._attachment_store,
             artifact=lambda payload: self._artifact(task, payload),

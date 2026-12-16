@@ -48,7 +48,7 @@ async def rig(conn, plugins, memory):
 def test_a_private_task_gets_growth_tools_but_not_legacy_write_aliases():
     names = [d["function"]["name"] for d in take_snapshot(None, memory=True).definitions]
     assert names == [
-        "ask_owner", "calendar_add", "calendar_delete", "calendar_list", "calendar_update", "connect_app", "connect_messaging",
+        "ask_owner", "connect_app", "connect_messaging",
         "connections_list", "email_draft", "find_app", "find_tools", "history_search", "local_time", "memory_log", "memory_update",
         "raphael_help", "read_attachment", "request_secret", "routine_create", "routine_delete", "routine_list", "routine_update",
         "self_check", "session_read", "session_search", "show_page", "update_page", "use_tool", "weather", "web_read",

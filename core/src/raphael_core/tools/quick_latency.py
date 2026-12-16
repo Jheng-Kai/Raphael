@@ -29,7 +29,7 @@ from raphael_core.agent.policy import Tier
 from raphael_core.background.snapshot import take_snapshot
 from raphael_core.evaluate.guardian import Recorder
 
-QUESTIONS = ("Open YouTube.", "What is two plus two?", "What is on my calendar today?")
+QUESTIONS = ("Open YouTube.", "What is two plus two?", "What time is it in Tokyo?")
 
 
 class RecordingBackground:

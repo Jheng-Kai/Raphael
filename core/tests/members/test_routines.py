@@ -107,7 +107,6 @@ async def test_an_unfinished_routine_run_exposes_its_real_owner_question_status(
 async def test_routine_waiting_status_comes_from_its_real_background_question_store(rig, conn, kind):
     from raphael_core.agent.owner_questions import OwnerQuestions
     from raphael_core.background.tasks import Question
-    from raphael_core.home import HomeOverview
     routine = await make(rig, member_id=0, schedule={"kind":"every", "hours":3, "from":"08:00", "to":"23:00"})
     rig.wall.now = routine["next_run"]
     rig.service.tick()
@@ -122,16 +121,6 @@ async def test_routine_waiting_status_comes_from_its_real_background_question_st
     assert AgentHistory(conn).get(turn_id).status == "running"
     result = await rig.call("routines.runs", {"routine_id":routine["id"]})
     assert result["runs"][0]["status"] == ("running" if kind == "children" else "confirm")
-    home = HomeOverview(conn, rig.rpc, rig.service, now_ms=rig.wall, tz=rig.service._tz)
-    async def status(_): return {"spend":{"month_usd":0,"limit_usd":0,"daily":[]}}
-    async def stats(_): return {"all":{"words":0,"audio_seconds":0},"time_saved_seconds":0}
-    async def allowances(_): return {}
-    rig.rpc.register("status.get", status)
-    rig.rpc.register("stats.summary", stats)
-    rig.rpc.register("usage.allowances", allowances)
-    overview = await home.read({})
-    exceptions = [item for item in overview["calendar_items"] if item.get("run_status") == "confirm"]
-    assert bool(exceptions) == (kind != "children")
     if kind == "ask_owner":
         questions.settle(card["id"], {"state":"answered", "answer":"Sample A"}, answerer=OWNER)
     elif kind == "permission":

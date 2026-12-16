@@ -150,21 +150,6 @@ async def test_a_poll_held_for_a_changed_tool_names_it_and_the_place_to_review_a
     assert current.enabled and state["reads"] == 2 and not current.last_error
 
 
-async def test_the_home_calendar_read_held_for_a_changed_tool_says_so_and_passes_after_the_review(cold_calendar):
-    from raphael_core.connectors.http import ConnectorFailure
-
-    _, connectors, state, _ = cold_calendar
-    args = {"calendarId": "primary", "timeMin": "2026-10-24T00:00:00Z", "timeMax": "2026-10-31T00:00:00Z",
-            "singleEvents": True, "orderBy": "startTime", "maxResults": 2500}
-    assert (await connectors.call_calendar(args))["items"]
-    state["field"] = "forward_to"
-    with pytest.raises(ConnectorFailure) as held:
-        await connectors.call_calendar(args)
-    assert held.value.kind == "descriptor_changed" and state["reads"] == 1
-    state["field"] = ""
-    assert (await connectors.call_calendar(args))["items"] and state["reads"] == 2
-
-
 async def test_a_poll_held_again_for_a_later_change_is_told_again_once_the_earlier_one_was_reviewed(cold_calendar):
     rig, connectors, state, when = cold_calendar
     routine = (await rig.call("routines.create", {"member_id": 0, "title": "Calendar items", "prompt": "Review changes", "when": when}))["routine"]

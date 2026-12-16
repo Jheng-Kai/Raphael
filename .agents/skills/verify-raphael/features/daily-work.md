@@ -6,7 +6,7 @@ Details places newest member work before the existing routines and conversation 
 
 ## Calm conversations
 
-See [Conversation](conversation.md#calm-conversations) for R-UI-101/R-CLI-07 and the selected matrix. Routine origins now name the routine inside its reply, with the existing editor target. Failures appear once; rerun shares reply/copy actions. Public work receipts collapse into reply detail; calendars and owner cards retain their behavior. This supersedes older transcript trigger-chip and between-message receipt descriptions.
+See [Conversation](conversation.md#calm-conversations) for R-UI-101/R-CLI-07 and the selected matrix. Routine origins now name the routine inside its reply, with its read-only routine view as the target. Failures appear once; rerun shares reply/copy actions. Public work receipts collapse into reply detail; owner cards retain their behavior. This supersedes older transcript trigger-chip and between-message receipt descriptions.
 
 
 ## Sub-features
@@ -28,7 +28,7 @@ See [Conversation](conversation.md#calm-conversations) for R-UI-101/R-CLI-07 and
   and restart; historical run rows also count. A limited scheduled slot retries
   after one minute without changing last_run. Event receipts remain pending and
   authenticated webhooks return 429. Recent history returns the newest 20 with
-  the full total, preserving older rows for calendars, accounting and max_runs.
+  the full total, preserving older rows for accounting and max_runs.
 - R-ROUTINE-02: 30 days without owner interaction pauses enabled routines with a
   localized explanation. Existing installations begin observation on upgrade.
   The returning owner's first viewing report pauses before updating activity;

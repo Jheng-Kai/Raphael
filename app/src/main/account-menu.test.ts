@@ -38,10 +38,10 @@ test("each subscription gives its window with the most used, in the reading's or
   expect(read({ brains: [stale.brains[0]!, allowances().brains[1]!] }).map(row => row.name)).toEqual(["Claude 每週", "Codex 每週"]);
 });
 
-test("the rows are 用量 with a chevron and no number, 聽寫, 行事曆, a hairline, Raphael, a hairline and 設定, and with no window known 用量 has no chevron and no submenu", () => {
+test("the rows are 用量 with a chevron and no number, 聽寫, a hairline, Raphael, a hairline and 設定, and with no window known 用量 has no chevron and no submenu", () => {
   const known = document.createElement("div");
   known.innerHTML = accountMenuHTML([block({}), block({ id: "claude", name: "Claude 每週", used: 97, value: "已使用 97%" })]);
-  expect([...known.querySelectorAll("button")].map(row => row.dataset.account)).toEqual(["usage", "dictation", "calendar", "raphael", "settings"]);
+  expect([...known.querySelectorAll("button")].map(row => row.dataset.account)).toEqual(["usage", "dictation", "raphael", "settings"]);
   expect(known.querySelector('[data-account="usage"]')!.getAttribute("aria-haspopup")).toBe("menu");
   expect(known.querySelector('[data-account="usage"] > svg.i')).not.toBeNull();
   expect(known.querySelector('[data-account="usage"]')!.textContent).toBe("用量");
@@ -50,12 +50,12 @@ test("the rows are 用量 with a chevron and no number, 聽寫, 行事曆, a hai
   expect([...known.querySelectorAll(".menu-sep")].pop()!.nextElementSibling!.getAttribute("data-account")).toBe("settings");
   const none = document.createElement("div");
   none.innerHTML = accountMenuHTML([]);
-  expect([...none.querySelectorAll("button")].map(row => row.dataset.account)).toEqual(["usage-settings", "dictation", "calendar", "raphael", "settings"]);
+  expect([...none.querySelectorAll("button")].map(row => row.dataset.account)).toEqual(["usage-settings", "dictation", "raphael", "settings"]);
   expect(none.querySelector('[data-account="usage-settings"]')!.hasAttribute("aria-haspopup")).toBe(false);
   expect(none.querySelector("button > svg.i")).toBeNull();
   const icons = [...known.querySelectorAll("button .ck")].map(icon => icon.innerHTML);
-  expect(icons.every(Boolean) && new Set(icons).size).toBe(5);
-  expect(known.querySelectorAll('button .ck svg.i')).toHaveLength(4);
+  expect(icons.every(Boolean) && new Set(icons).size).toBe(4);
+  expect(known.querySelectorAll('button .ck svg.i')).toHaveLength(3);
 });
 
 test("the submenu has a block for each provider with its words and number, no reset time, then 管理用量", () => {
@@ -121,12 +121,11 @@ test("the readings arrive: 用量 opens a submenu at its edge that names every s
   expect(document.activeElement).toBe(anchor);
 });
 
-test("with no window known 用量 opens the settings' usage directly, and 聽寫, 行事曆 and 設定 go where the buttons they replace went", async () => {
+test("with no window known 用量 opens the settings' usage directly, and 聽寫 and 設定 go where the buttons they replace went", async () => {
   const { anchor, go } = mount(async () => ({ brains: [] }));
   const open = async (id: string): Promise<void> => { anchor.click(); await flush(); menu()!.querySelector<HTMLElement>(`[data-account="${id}"]`)!.click(); };
   await open("usage-settings"); expect(go).toHaveBeenLastCalledWith("settings", "usage");
   await open("dictation"); expect(go).toHaveBeenLastCalledWith("dictation");
-  await open("calendar"); expect(go).toHaveBeenLastCalledWith("automations");
   await open("settings"); expect(go).toHaveBeenLastCalledWith("settings", "general");
   expect(menu()).toBeNull();
 });
@@ -186,11 +185,11 @@ test("a reading that fails keeps what was known of that provider, and the others
   expect([...document.querySelectorAll(".account-window-name")].map(name => name.textContent)).toEqual(["Codex 每週", "ChatGPT", "OpenRouter 本月"]);
 });
 
-test("Raphael has an entry of its own in the menu: after 行事曆, apart by hairlines, with its blue slime and its name", async () => {
+test("Raphael has an entry of its own in the menu: after 聽寫, apart by hairlines, with its blue slime and its name", async () => {
   const known = document.createElement("div");
   known.innerHTML = accountMenuHTML([block({})]);
-  expect([...known.querySelectorAll("button")].map(row => row.dataset.account)).toEqual(["usage", "dictation", "calendar", "raphael", "settings"]);
-  expect([...known.children].map(child => child.getAttribute("data-account") ?? "|")).toEqual(["usage", "dictation", "calendar", "|", "raphael", "|", "settings"]);
+  expect([...known.querySelectorAll("button")].map(row => row.dataset.account)).toEqual(["usage", "dictation", "raphael", "settings"]);
+  expect([...known.children].map(child => child.getAttribute("data-account") ?? "|")).toEqual(["usage", "dictation", "|", "raphael", "|", "settings"]);
   const row = known.querySelector<HTMLElement>('[data-account="raphael"]')!;
   expect(row.querySelector(".mt")!.textContent).toBe("拉斐爾");
   expect(row.querySelector(".ck .mb-av-slime")).not.toBeNull();

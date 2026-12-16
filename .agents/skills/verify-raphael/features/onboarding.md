@@ -174,12 +174,11 @@ lines, progress labels and confirmation copy come from fifteen `tour.*` catalogu
   | `tour-step-7`, `tour-step-7-seen` | Press the model name inside the lit menu | The model list |
   | `tour-step-8` | Press the account avatar | (its menu opens and the tour moves on into it) |
   | `tour-step-9`, `tour-step-9-seen` | Press `nav.dictation` ("Dictation") in the lit account menu | The dictation page, beside the dimmed sidebar |
-  | `tour-step-10`, `tour-step-10-seen` | Press `overview.calendar` ("Calendar") in the account menu the tour opened again | The calendar page |
-  | `tour-step-11`, `tour-step-11-seen` | Press Raphael's row | Raphael's own conversation, which stays open to the end |
-  | `tour-step-12` | Hold the quick-ask keys together (practised: they start nothing) | Each large 3D key sinks and lights while held; all down makes the real quick-ask corner say Raphael's introduction as a notice and vanish (nothing recorded), and Finish shows |
+  | `tour-step-10`, `tour-step-10-seen` | Press Raphael's row in the account menu the tour opened again | Raphael's own conversation, which stays open to the end |
+  | `tour-step-11` | Hold the quick-ask keys together (practised: they start nothing) | Each large 3D key sinks and lights while held; all down makes the real quick-ask corner say Raphael's introduction as a notice and vanish (nothing recorded), and Finish shows |
 
   A missing action is skipped at entry. Nothing moves on by the clock: a press the app does not react to leaves the step
-  as it was. `tour.gotIt` closes what the step opened through the window's own path; after the dictation and calendar pages it
+  as it was. `tour.gotIt` closes what the step opened through the window's own path; after the dictation page it
   brings the conversation back and opens the account menu again for the next row, and a resize that closed a menu opens
   it again. No line of the tour ends with a full stop. The keys are practised while the last step shows (`hotkeys_practice`), and the practice ends however the tour ends.
 - **Ending early** (`tour-end-ask`, `tour-close`): every step has the shared round End tour
@@ -214,7 +213,7 @@ lines, progress labels and confirmation copy come from fifteen `tour.*` catalogu
   the apps, maker and page scenes at the owner's 1080 × 640 size as well as the usual sizes.
 
 ```powershell
-npm run look -- tour-offer tour-offer-returning tour-offer-settings-open tour-offer-skip-ask tour-offer-skip tour-offer-escape tour-step-1 tour-step-1-seen tour-step-2 tour-step-2-seen tour-step-3 tour-step-3-seen tour-step-4 tour-step-4-seen tour-step-5 tour-step-5-seen tour-step-6 tour-step-7 tour-step-7-seen tour-step-8 tour-step-9 tour-step-9-seen tour-step-10 tour-step-10-seen tour-step-11 tour-step-11-seen tour-step-12 tour-hop tour-end tour-end-closed tour-end-ask tour-close --theme both --width 1120,720,1920x1080,1080x640
+npm run look -- tour-offer tour-offer-returning tour-offer-settings-open tour-offer-skip-ask tour-offer-skip tour-offer-escape tour-step-1 tour-step-1-seen tour-step-2 tour-step-2-seen tour-step-3 tour-step-3-seen tour-step-4 tour-step-4-seen tour-step-5 tour-step-5-seen tour-step-6 tour-step-7 tour-step-7-seen tour-step-8 tour-step-9 tour-step-9-seen tour-step-10 tour-step-10-seen tour-step-11 tour-hop tour-end tour-end-closed tour-end-ask tour-close --theme both --width 1120,720,1920x1080,1080x640
 ```
 
 Native verification still needs the real window. Look exercises the app with fixture data.

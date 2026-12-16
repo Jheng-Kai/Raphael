@@ -17,7 +17,7 @@ from ..agent.effects import Effect, EffectReceipts, builtin_writes, call_event_i
 from ..agent.failure import failure_kind
 from ..failures import Failure
 from ..agent.gate import ToolGate
-from ..agent.harness_tools import CALENDAR_LIST, CALENDAR_TOOLS, CALENDAR_WRITES, DEFINITIONS as HARNESS_DEFINITIONS
+from ..agent.harness_tools import DEFINITIONS as HARNESS_DEFINITIONS
 from ..agent.ledger import Ledger
 from ..agent.plugins import SAID_WHOLE, PluginResult
 from ..agent.progress_updates import ProgressUpdates
@@ -54,7 +54,6 @@ from ..worker.makeup import prompt_parts, text_parts
 from ..worker.stall_guards import LENGTH, PAUSE
 from ..worker.tool_results import CHECK_EXISTING_EFFECT, ResultClass
 from ..members.activity import current, tool_step
-from ..own_calendar import CalendarError
 from .outcomes import worker_trace
 from .routine_outcome import REFUSED_KINDS
 from .snapshot import BUILTIN, FIND, MCP, NOTHING_FITS, USE, USE_REFUSALS, USE_TOOL, Snapshot, ToolRef
@@ -225,7 +224,6 @@ class TaskRun:
         can_wait: bool = False,
         diagnostics: Callable[[], dict] | None = None,
         cost_cap: Callable[[], float] | None = None,
-        calendar: "Callable[[str, dict], Awaitable[dict]] | None" = None,
         owner_tool=None,
         attachment_store=None,
         artifact=lambda payload: None,
@@ -239,7 +237,6 @@ class TaskRun:
         self._wrapped_up = False
         self.ceiling: str | None = None
         self.scope: Callable[[], AbstractContextManager] = nullcontext
-        self._calendar = calendar
         self._owner_tool = owner_tool
         self._memory = memory
         self._memory_untrusted = bool(attachments) or any(
@@ -983,7 +980,7 @@ class TaskRun:
             return PASS
         descriptor = None
         if ref.kind == BUILTIN:
-            if ref.name in CALENDAR_WRITES or ref.name == "manage_connection":
+            if ref.name == "manage_connection":
                 self._check(paid=True)
                 proposed = proposed_call(ref.name, HARNESS_DEFINITIONS[ref.name]["description"], arguments, narrow_scope(ref.name))
             elif ref.name != CREATE_MEMBER:
@@ -1273,7 +1270,7 @@ class TaskRun:
         from ..agent.harness_tools import CONNECTION_TOOLS
         mode_asks = gate.mode_asks(ref.key, arguments)
         judged = (firm or mode_asks or gate.destructive_change(ref.key, arguments) or ref.name == CREATE_MEMBER
-                  or ref.name in CALENDAR_WRITES or ref.name == "manage_connection")
+                  or ref.name == "manage_connection")
         try:
             if not judged:
                 gate.check(Action(ref.key, arguments), None, worker=True)
@@ -1372,17 +1369,6 @@ class TaskRun:
                 data = ({"reference": ABOUT} if name == "raphael_help" else
                         self._diagnostics() if self._diagnostics else {"state": "unknown"})
                 return ToolResult(name, True, data)
-            if name in CALENDAR_TOOLS:
-                if self._calendar is None:
-                    return ToolResult(name, False, None, "unavailable")
-                if approval is not None:
-                    self._gate.check_for(action, name, arguments, approval)
-                try:
-                    data = await self._guarded(self._calendar(name, arguments))
-                except CalendarError as error:
-                    return ToolResult(name, False, None, error.kind, instruction=error.instruction,
-                                      result_class=ResultClass.NOT_SENT)
-                return ToolResult(name, True, data, untrusted=name == CALENDAR_LIST)
             if name == "weather":
                 city = arguments.get("city")
                 city = city.strip() if isinstance(city, str) and city.strip() else self._city()

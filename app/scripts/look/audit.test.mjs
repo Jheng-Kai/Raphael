@@ -394,21 +394,6 @@ describe("rendered look checks", () => {
     expect(auditDocument(window.document,{width:1120,height:900},[],LATIN_NAMES.map(name=>name.toLowerCase())).mixedLanguage.map(item=>item.word)).toEqual(['abc','Save']);
     window.happyDOM.abort();
   });
-  it("rejects month intervals clipped by their containing chip", () => {
-    const browser = new Window();
-    browser.document.body.innerHTML = '<section class="au-page"><h1>Month</h1><div class="au-month-view"><button class="cal-chip is-rhythm"><span class="cal-chip-copy"><small>Every 3 hours</small></span></button></div></section>';
-    for (const element of browser.document.querySelectorAll('*')) element.getBoundingClientRect = () => ({left:0,top:0,right:60,bottom:20,width:60,height:20});
-    const copy=browser.document.querySelector('.cal-chip-copy'), interval=copy.querySelector('small');
-    copy.getBoundingClientRect=()=>({left:0,top:0,right:42,bottom:20,width:42,height:20});
-    interval.getBoundingClientRect=()=>({left:0,top:0,right:49,bottom:20,width:49,height:20});
-    Object.defineProperty(interval,'clientWidth',{value:49});Object.defineProperty(interval,'scrollWidth',{value:49});
-    vi.stubGlobal('document',browser.document);
-    try {
-      expect(()=>checkRendered('calendar-remember-copy')).toThrow('the whole month interval stays inside its chip');
-      copy.getBoundingClientRect=()=>({left:0,top:0,right:60,bottom:20,width:60,height:20});
-      expect(()=>checkRendered('calendar-remember-copy')).not.toThrow();
-    } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
-  });
   it("measures login field rows while allowing room for the password lock", () => {
     const browser = new Window();
     browser.document.body.innerHTML = '<section data-secret-card="card-login"><span class="field"><input data-login-user value="owner"></span><span class="field"><input data-secret-input type="password"></span><button data-act="card-save">Save</button></section>';
@@ -596,22 +581,6 @@ describe("rendered look checks", () => {
     for (const element of window.document.querySelectorAll('*')) element.getBoundingClientRect = () => ({left: 10, top: 10, right: 310, bottom: 40, width: 300, height: 30});
     expect(auditDocument(window.document, {width: 1120, height: 900}, [], LATIN_NAMES.map(name => name.toLowerCase())).mixedLanguage.map(item => item.word)).toEqual(["Save"]);
     window.happyDOM.abort();
-  });
-  it("accepts read-only calendar details and rejects an unexpected edit action", () => {
-    const window = new Window();
-    window.document.body.innerHTML = '<div class="au-pop-detail"><p class="au-pop-time">10:00</p><p class="au-pop-from">Google Calendar</p></div>';
-    const measure = () => {
-      for (const element of window.document.querySelectorAll('*')) element.getBoundingClientRect = () => ({ left: 10, top: 10, right: 310, bottom: 210, width: 300, height: 200 });
-    };
-    measure();
-    vi.stubGlobal('document', window.document); vi.stubGlobal('innerWidth', 1120); vi.stubGlobal('innerHeight', 900);
-    try {
-      expect(() => checkRendered('calendar-detail-read')).not.toThrow();
-      window.document.querySelector('.au-pop-detail').insertAdjacentHTML('beforeend', '<button data-pop="edit">Edit</button>');
-      measure();
-      expect(() => checkRendered('calendar-detail-read')).toThrow('only an own event');
-      expect(() => checkRendered('calendar-detail-own')).toThrow('only an own event');
-    } finally { vi.unstubAllGlobals(); window.happyDOM.abort(); }
   });
   it("checks the native cross-origin framebuffer from inside its viewer", () => {
     const window = new Window();
@@ -970,19 +939,6 @@ describe("rendered look checks", () => {
     window.document.querySelector('.ans').remove();
     expect(audit().productRules).toEqual([]);
   });
-  it("checks visible primary calendar choices (slimes only, the chief first) without counting the hidden responsive copy", () => {
-    const window = new Window();
-    window.document.body.innerHTML = '<nav id="nav"><button class="mb-chief"></button></nav><aside hidden><button data-drag-member="1"></button><button data-drag-member="2"></button></aside><div><button data-drag-member="2"></button><button data-drag-member="1"></button></div>';
-    for (const element of window.document.querySelectorAll('div button')) element.getBoundingClientRect = () => ({ width: 100, height: 30 });
-    window.__look = { data: { primaryId: 2, members: [{ id: 0 }, { id: 1 }, { id: 2 }] }, calls: [] };
-    vi.stubGlobal('document', window.document); vi.stubGlobal('window', window);
-    try {
-      expect(checkRendered('primary-calendar').members).toEqual([2, 1]);
-      window.document.querySelector('div').innerHTML = '<button data-drag-member="1"></button><button data-drag-member="2"></button>';
-      for (const element of window.document.querySelectorAll('div button')) element.getBoundingClientRect = () => ({ width: 100, height: 30 });
-      expect(() => checkRendered('primary-calendar')).toThrow(/chief first/);
-    } finally { vi.unstubAllGlobals(); }
-  });
   it("rejects mismatched adjacent import heights and schedule widths (R-UI-17)", () => {
     const { window, audit } = productAudit('<div class="mp-add"><input><button class="btn" style="border:1px solid gray">Import</button></div><label class="au-field"><button class="sel">End</button><input class="mb-fin"></label>');
     const input = window.document.querySelector('.mp-add input');
@@ -1005,10 +961,6 @@ describe("rendered look checks", () => {
     const { audit } = productAudit('<nav class="side"><button class="btn icon sidebar-tool" style="border:0;background:gray"></button></nav><button class="btn icon" style="border:0;background:gray"></button>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-16')).toHaveLength(1);
   });
-  it("gives the all-day arrow no surface of its own, as any icon (R-CAL-08)", () => {
-    const { audit } = productAudit('<div class="au-all-day-row"><button class="btn icon au-band-toggle" style="border:0;background:gray"></button></div>');
-    expect(audit().productRules.filter(rule => rule.rule === 'R-UI-16')).toHaveLength(1);
-  });
   it("lets the guide's pair of round buttons keep their grey surface, and no other icon (R-UI-16)", () => {
     const { audit } = productAudit('<div class="ob-foot"><div class="action-row ob-actions ob-pair"><button class="btn icon" style="border:0;background:gray"></button><button class="btn icon pri" style="border:0;background:gray"></button></div></div><button class="btn icon" style="border:0;background:gray"></button>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-16')).toHaveLength(1);
@@ -1027,12 +979,6 @@ describe("rendered look checks", () => {
     expect(audit().productRules.some(rule => rule.rule === 'R-UI-22')).toBe(true);
     window.document.querySelector('button').style.backgroundColor = 'rgb(23,23,23)';
     expect(audit().productRules.some(rule => rule.rule === 'R-UI-22')).toBe(false);
-  });
-  it("rejects low-contrast selected dates, including hover overrides (R-UI-22)", () => {
-    const { window, audit } = productAudit('<div class="au-month-grid"><button class="btn" aria-pressed="true" style="border:0;color:rgb(30,30,30);background:rgb(40,40,40)">28</button></div>');
-    expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-22']);
-    window.document.querySelector('button').style.color = 'white';
-    expect(audit().productRules).toEqual([]);
   });
   it("rejects repeated settings subtitles and wrapped shortcut rows (R-UI-02/17)", () => {
     const { window, audit } = productAudit('<div class="modal-body"><p class="purpose">Settings description</p></div><div class="page-overview"><div class="kc-row"><span class="kc-name">Ask</span><span class="kc-keys">Right Alt + Space</span></div></div>');
@@ -1136,14 +1082,13 @@ describe("rendered look checks", () => {
     expect(rules(`<div class="row"><div class="ctl">${remove}</div></div>`)).toEqual(['R-UI-11', 'R-UI-56']);
     expect(rules(page('<button class="btn icon danger row" aria-label="Remove Brave"></button>'))).toEqual(['R-UI-11', 'R-UI-56']);
   });
-  it("permits the red trash of a row or detail whose only action is its delete, and not a plain one (R-UI-11, R-UI-56)", () => {
+  it("permits the red trash of a row whose only action is its delete, and not a plain one (R-UI-11, R-UI-56)", () => {
     const rules = html => productAudit(html).audit().productRules.filter(item => item.rule === 'R-UI-11' || item.rule === 'R-UI-56').map(item => item.rule);
     const word = '<div class="wrow"><div class="word">x</div><span class="acts"><button class="btn icon danger" data-act="word-delete" aria-label="刪除「x」"></button></span></div>';
     const history = '<div class="hrow"><button class="btn icon danger" data-act="history-delete" aria-label="刪除"></button></div>';
     const model = '<div class="lm-row"><button class="lm-main">A</button><button class="btn icon danger" data-act="local-delete" aria-label="刪除 A"></button></div>';
     const person = '<div class="row msg-sub msg-person"><div class="ctl"><button class="btn icon danger" data-msg="user-remove" aria-label="移除 Ann"></button></div></div>';
-    const event = '<div class="au-pop-detail"><button class="btn icon danger" data-pop="delete" aria-label="刪除"></button></div>';
-    for (const html of [word, history, model, person, event]) expect(rules(html)).toEqual([]);
+    for (const html of [word, history, model, person]) expect(rules(html)).toEqual([]);
     expect(rules('<div class="wrow"><button class="btn icon" data-act="word-delete" aria-label="刪除「x」"></button></div>')).toEqual(['R-UI-56']);
     expect(rules('<div class="wrow"><button class="btn icon danger" data-act="word-edit" aria-label="刪除「x」"></button></div>')).toEqual(['R-UI-11', 'R-UI-56']);
   });
@@ -1185,10 +1130,6 @@ describe("rendered look checks", () => {
     const { audit } = productAudit('<div class="pending-questions"><button class="btn sm pending-question" style="border:0">待回答</button></div><button class="btn pending-question" style="border:0">Save</button>');
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-18']);
   });
-  it("allows the owner's quiet Today navigation only inside its arrow group", () => {
-    const { audit } = productAudit('<div class="au-date-nav"><button class="btn au-today" style="border:0">Today</button></div><button class="btn au-today" style="border:0">Save</button>');
-    expect(audit().productRules.map(item=>item.rule)).toEqual(['R-UI-18']);
-  });
   it("checks rendered primary and destructive action positions", () => {
     const { window, audit } = productAudit('<div class="mb-dialog"><div class="action-row"><button class="pri">Save</button><span class="action-destructive"><button>Delete</button></span></div></div>');
     const primary = window.document.querySelector('.pri');
@@ -1206,8 +1147,8 @@ describe("rendered look checks", () => {
     primary.getBoundingClientRect = () => ({ left: 0, top: 0, right: 300, bottom: 40, width: 300, height: 40 });
     expect(audit().productRules.map(item => item.rule)).toContain('R-UI-27');
   });
-  it("distinguishes date choices and navigation from ordinary text actions", () => {
-    const { audit } = productAudit('<div class="au-month-grid"><button class="btn" style="border:0">25</button></div><button class="btn mb-panel-back" style="border:0">Members</button><button class="btn mc-source" style="border:0">Provider</button><button class="btn cs-main" style="border:0">Notion service details</button><button class="btn ho-row" style="border:0">Dentist</button><button class="btn conversation-new" style="border:0">New conversation</button>');
+  it("distinguishes navigation from ordinary text actions", () => {
+    const { audit } = productAudit('<button class="btn mb-panel-back" style="border:0">Members</button><button class="btn mc-source" style="border:0">Provider</button><button class="btn cs-main" style="border:0">Notion service details</button><button class="btn ho-row" style="border:0">Dentist</button><button class="btn conversation-new" style="border:0">New conversation</button>');
     expect(audit().productRules.map(item => item.text)).toEqual(['New conversation']);
   });
   it.each(scenes.filter(scene => scene.name.endsWith("composer-learn")))("keeps $name correction data distinct from untranslated UI", scene => {
@@ -1351,19 +1292,6 @@ describe("rendered look checks", () => {
     Object.defineProperty(title, "clientWidth", { value: 9, configurable: true });
     expect(reasons()).toHaveLength(1);
     Object.defineProperty(title, "clientWidth", { value: 30, configurable: true });
-    expect(reasons()).toEqual([]);
-  });
-
-  it("fails a calendar chip whose time is cut by the chip's edge (R-UI-142)", () => {
-    const window = new Window();
-    window.document.body.innerHTML = '<button class="cal-chip"><div class="cal-chip-copy"><time>11:00</time><b>Visit</b></div></button>';
-    for (const element of window.document.querySelectorAll("*")) element.getBoundingClientRect = () => ({ left: 10, top: 10, right: 100, bottom: 40, width: 90, height: 30 });
-    const time = window.document.querySelector("time");
-    const reasons = () => auditDocument(window.document, { width: 1120, height: 900 }, []).productRules.filter(item => item.rule === "R-UI-142");
-    Object.defineProperty(time, "clientWidth", { value: 24, configurable: true });
-    Object.defineProperty(time, "scrollWidth", { value: 31, configurable: true });
-    expect(reasons()).toHaveLength(1);
-    Object.defineProperty(time, "scrollWidth", { value: 24, configurable: true });
     expect(reasons()).toEqual([]);
   });
 

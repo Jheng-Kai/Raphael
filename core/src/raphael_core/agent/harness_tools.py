@@ -6,7 +6,6 @@ from .policy import Tier
 from .team_admin import DEFINITIONS as ADMIN_TOOLS, TIERS as ADMIN_TIERS
 from ..memory.growth import DEFINITIONS as MEMORY_DEFINITIONS, WRITE_TOOLS as GROWTH_WRITES
 from ..members.schedule import KINDS
-from ..own_calendar import LIST_MAX_DAYS
 from .owner_questions import ASK_OWNER
 from .report_page import CHARTS as REPORT_CHARTS, STATUSES as REPORT_STATUSES
 
@@ -64,21 +63,6 @@ ROUTINE_UPDATE_FIELDS = {
 
 def definition(description, properties=None, required=()):
     return {"description": description, "parameters": {"type": "object", "properties": properties or {}, "required": list(required)}}
-
-
-CALENDAR_WORDS = "行事曆, 行程, 日曆, calendar, schedule, event, カレンダー, 予定, スケジュール"
-CALENDAR_LIST = "calendar_list"
-CALENDAR_ADD = "calendar_add"
-CALENDAR_UPDATE = "calendar_update"
-CALENDAR_DELETE = "calendar_delete"
-CALENDAR_WRITES = (CALENDAR_ADD, CALENDAR_UPDATE, CALENDAR_DELETE)
-CALENDAR_TOOLS = (CALENDAR_LIST, *CALENDAR_WRITES)
-CALENDAR_HOME = "Calendar or schedule in any language means this app's own calendar on Home unless the owner names Google. Use it directly without connecting Google."
-CALENDAR_WHEN = "YYYY-MM-DDTHH:MM in the owner's local time, or YYYY-MM-DD for all day."
-CALENDAR_FIELDS = {
-    "start": {"type": "string", "description": CALENDAR_WHEN}, "end": {"type": "string", "description": CALENDAR_WHEN},
-    "all_day": {"type": "boolean"}, "notes": {"type": "string", "maxLength": 2000},
-}
 
 
 _STATUS = {"type": "string", "enum": list(REPORT_STATUSES)}
@@ -167,28 +151,12 @@ DEFINITIONS = {
          "instructions": {"type": "string", "maxLength": 2000, "description": "The job as the owner gave it: what to do, where to look, what to ask them first."}},
         ["role", "instructions"]),
     "self_check": definition("For what happened in Raphael, check here first. Read setup, connection failures, key presence only, brain sign-in, settings and recent redacted logs with their path; never start with a whole-profile scan. Separate each member's failure from plan quota and credits: report exhaustion only for used_up and its reset time. Available credits permit work. Read-only, offline; unknown stays unknown."),
-    "raphael_help": definition("Read Raphael's guide to Composio, Google OAuth, MCP servers, the secure vault, cards and how work resumes, API and CLI brains, quota and credits, settings, member bot panels, safety, logs, the Home calendar and setup. Read-only."),
+    "raphael_help": definition("Read Raphael's guide to Composio, Google OAuth, MCP servers, the secure vault, cards and how work resumes, API and CLI brains, quota and credits, settings, member bot panels, safety, logs and setup. Read-only."),
     "show": definition("Show a seen URL inside this conversation as a video, PDF, image or link card. Prefer this over opening a browser. For a full article, provide the text in replies and show its link card.", {"url": {"type": "string"}}, ["url"]),
     "routine_create": definition("Create a routine for the current speaker from the owner's request. Supply exactly one of schedule or when. For an event, ask for a narrow filter if the owner has not named one. Translate the times they asked for into a schedule in their local time zone: next Tuesday only is once, until the end of the month is until, only five times is max_runs.", ROUTINE_FIELDS, ["title", "prompt"]),
     "routine_list": definition("List this speaker's routines and ACTIVE connected-app events. Pass an event id from the catalogue and value for repository (owner/repo) or channel if required. For slack-message, contains optionally narrows text to a literal phrase or <@USER_ID> mention in that channel. One gated read detects and returns an ordinary when for routine_create. event_error means no routine can be created yet; retry later. Never guess paths.", {"event": {"type": "string"}, "value": {"type": "string"}, "contains": {"type": "string"}}),
     "routine_update": definition("Update the current speaker's routine by id; give only changed fields.", {"id": {"type": "integer"}, **ROUTINE_UPDATE_FIELDS}, ["id"]),
     "routine_delete": definition("Delete the current speaker's routine by id.", {"id": {"type": "integer"}}, ["id"]),
-    CALENDAR_LIST: definition(
-        f"Read the owner's calendar in this app ({CALENDAR_WORDS}). {CALENDAR_HOME} It answers with everything the calendar shows, each entry marked with its "
-        "source: own events, routine occurrences and Google events when connected. Without start and end (dates): today and the next six days. "
-        f"At most {LIST_MAX_DAYS} days; longer is cut. "
-        "Only source own can be changed, by its id. The field google says whether Google could be read: not_connected or unreadable is not an empty calendar.",
-        {"start": {"type": "string", "description": "YYYY-MM-DD"}, "end": {"type": "string", "description": "YYYY-MM-DD, included."}}),
-    CALENDAR_ADD: definition(
-        f"Add a one-time event to the owner's calendar in this app ({CALENDAR_WORDS}). {CALENDAR_HOME} "
-        "Without end a timed event lasts an hour. For what repeats, use a routine.",
-        {"title": {"type": "string", "maxLength": 120}, **CALENDAR_FIELDS}, ["title", "start"]),
-    CALENDAR_UPDATE: definition(
-        f"Change an event of the owner's calendar in this app ({CALENDAR_WORDS}), whoever added it, by the id calendar_list gives; give only changed fields. A new start keeps its length. {CALENDAR_HOME}",
-        {"id": {"type": "integer"}, "title": {"type": "string", "maxLength": 120}, **CALENDAR_FIELDS}, ["id"]),
-    CALENDAR_DELETE: definition(
-        f"Delete an event of the owner's calendar in this app ({CALENDAR_WORDS}), by the id calendar_list gives. {CALENDAR_HOME}",
-        {"id": {"type": "integer"}}, ["id"]),
     "computer": definition("Operate the owner's own computer (not yours) for the owner at the keyboard, using the guarded desktop loop and its permission questions. For an explicitly requested desktop task only; prefer showing web content in this chat. When the task reaches a sign-in, a password or a payment it is the owner's to do: a card in this chat hands the computer over, this call returns at once saying it is paused, and the task carries on by itself, once, when the owner gives the computer back. Then end your turn with one short sentence, and never claim the task's result before it is done.", {"request": {"type": "string"}}, ["request"]),
     FIND_APP: definition("Search the public app catalog by name, slug, description or alias. Read-only: returns id, name, provider and connected state, never account data. An app that is not connected and needs more than a sign-in says what in `needs`: \"key\" (the owner's own API key or token) or \"own_app\" (a developer app of the owner's own), or \"own_server\" (the owner's server address and access token). Use its exact id with connect_app when the request needs an unconnected app.", {"query": {"type": "string", "maxLength": 200}}, ["query"]),
     CONNECT_APP: definition("Show the owner a card in this chat to connect an app this request needs that is not connected, or whose sign-in expired. Use an exact catalog id returned by find_app or listed in TeamContextSnapshot. Only the owner signs in, even in full-permission mode. The owner connects from the card (a sign-in, or the form for the key, developer app or own server the app needs, which goes to the secure vault: you never see it, and you never ask for one in chat); then this request resumes by itself, once, with the app's tools. Explain every field in the owner's language and plain words, one step at a time; say where to find a value only as the setup guide or a page you read says. The card shows only the catalog's guide link and the steps you pass as guide, in the owner's language, with source: the provider page you read them on. For n8n, enable MCP access in n8n settings and copy the MCP server address and access token to the card. When the owner asks to connect their OWN Google account (their own Google Cloud client, not Composio), use the app id google: its card walks the Google Cloud steps and takes the Client ID and Client secret, and signs in in the browser. When a card fails, the failure names the cause and what is missing and where: tell the owner what it means and the one thing to do; never repeat the failed card automatically or only tell the owner to press again. Answer follow-up questions here, never send complex setup to Settings, then end your turn; never claim the app's data before it is connected.", {
@@ -260,7 +228,7 @@ for name, command in COMMANDS.items():
     DEFINITIONS[name] = definition(command.guidance + " It acts on the owner's own computer, not yours. Open a browser only when explicitly asked to open it.", properties, required)
 
 DEFINITIONS.update(MEMORY_DEFINITIONS)
-TIERS = {name: Tier.T0 if name in (ASK_OWNER, "self_check", "raphael_help", "show", "routine_list", CALENDAR_LIST, "computer", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SHOW_PAGE, UPDATE_PAGE, SET_MY_JOB) or name in MEMORY_DEFINITIONS and name not in GROWTH_WRITES else Tier.T1 for name in DEFINITIONS if name not in COMMANDS}
+TIERS = {name: Tier.T0 if name in (ASK_OWNER, "self_check", "raphael_help", "show", "routine_list", "computer", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SHOW_PAGE, UPDATE_PAGE, SET_MY_JOB) or name in MEMORY_DEFINITIONS and name not in GROWTH_WRITES else Tier.T1 for name in DEFINITIONS if name not in COMMANDS}
 ROUTINE_TOOLS = frozenset(name for name in DEFINITIONS if name.startswith("routine_"))
 DEFINITIONS.update(ADMIN_TOOLS)
 TIERS.update(ADMIN_TIERS)

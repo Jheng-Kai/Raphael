@@ -186,6 +186,9 @@ export function createSettings(app: AppContext): SettingsPage {
   let microphone: import("../types").MicrophonePermission | null = null;
   let accessibility: boolean | null = null;
   let keychainRefused = false;
+  let keepAwake: boolean | null = null;
+  let awakeSaving = false;
+  let awakeAsk = 0;
   let version = "";
   let keysDialog: Dialog | null = null;
   let languageGroups: LanguageGroup[] | null = null;
@@ -237,7 +240,7 @@ export function createSettings(app: AppContext): SettingsPage {
   });
 
   const view = (): SettingsView => ({
-    pane, usageTab, analysis: analysis.view(), device: app.device(), brain, hasKey, openrouter, spend, catalog: typeof catalog === "object" ? catalog : knownCatalog() ?? catalog, devices, altgr, microphone, accessibility, keychainRefused, version,
+    pane, usageTab, analysis: analysis.view(), device: app.device(), brain, hasKey, openrouter, spend, catalog: typeof catalog === "object" ? catalog : knownCatalog() ?? catalog, devices, altgr, microphone, accessibility, keychainRefused, keepAwake, keepAwakeSaving: awakeSaving, version,
     languageGroups, now: Date.now(),
     connections: connections.view(), rules: rules.view(), vault: vault.view(), skillLibrary: skillLibrary.view(), services: services.view(), providers: providers.view(), cliBrains: cliBrains.view(), localModels, localDownload,
   });
@@ -864,6 +867,22 @@ export function createSettings(app: AppContext): SettingsPage {
       if (brain) void changeBrain("memory_background", brain.memory_background === false);
       return;
     }
+    const awake = target.closest<HTMLButtonElement>('.tg[data-k="keep-awake"]');
+    if (awake) {
+      if (keepAwake === null || awakeSaving) return;
+      awakeSaving = true;
+      const ask = ++awakeAsk;
+      paintAwake();
+      void api.keepAwakeSet(!keepAwake).catch(error => {
+        if (visible && pane === "general") toaster.info(describeError(error));
+        return api.keepAwakeGet().catch(() => null);
+      }).then(value => {
+        awakeSaving = false;
+        if (ask === awakeAsk) keepAwake = value;
+        paintAwake();
+      });
+      return;
+    }
     if (target.closest('.tg[data-k="auto-learn"]')) {
       void changeDevice({ auto_learn: !app.device().auto_learn });
       return;
@@ -1044,7 +1063,25 @@ export function createSettings(app: AppContext): SettingsPage {
   const onVisibility = (): void => syncMonitor();
   let stopEvents: (() => void) | null = null;
 
+  function paintAwake(): void {
+    const toggle = el.querySelector<HTMLButtonElement>('.tg[data-k="keep-awake"]');
+    if (!toggle) return;
+    toggle.setAttribute("aria-checked", String(keepAwake === true));
+    toggle.disabled = keepAwake === null || awakeSaving;
+  }
+
+  function readAwake(): void {
+    if (awakeSaving) return;
+    const ask = ++awakeAsk;
+    void api.keepAwakeGet().catch(() => null).then(value => {
+      if (ask !== awakeAsk) return;
+      keepAwake = value;
+      paintAwake();
+    });
+  }
+
   async function readSettings(): Promise<() => boolean> {
+    readAwake();
     const [brainResult, keyResult, statusResult, devicesResult, altgrResult, versionResult, languagesResult, microphoneResult, accessibilityResult] = await Promise.allSettled([
       api.settingsGet(),
       api.secretsStatus(),

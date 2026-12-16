@@ -1,11 +1,7 @@
-import cProfile
-import json
-from statistics import median
-from time import perf_counter
-
 import pytest
 
 from raphael_core.app import App
+from raphael_core.clock import wall_clock_ms
 from raphael_core.home_digest import _ended
 
 
@@ -16,7 +12,7 @@ async def owner_home(tmp_path, monkeypatch):
     app.agent._cli_brains.commands = {}
     app.agent._cli_brains.environ = {}
     conn = app._conn
-    now = app.home.now_ms()
+    now = wall_clock_ms()
     with conn:
         for number in range(12):
             conn.execute("INSERT INTO members(name,role,personality,instructions,avatar,position,created_at_ms) VALUES(?,?,?,?,?,?,?)",
@@ -44,67 +40,34 @@ async def owner_home(tmp_path, monkeypatch):
         await app.aclose()
 
 
-async def test_owner_sized_overview_cost(owner_home):
+async def test_ended_work_reads_by_index_without_the_report_text(owner_home):
     app = owner_home
-    statements, elapsed = [], []
-    for _ in range(5):
-        statements.clear()
-        app._conn.set_trace_callback(statements.append)
-        began = perf_counter()
-        try:
-            value = await app.call("home.overview")
-        finally:
-            app._conn.set_trace_callback(None)
-        elapsed.append((perf_counter() - began) * 1000)
-    query_count = len(statements)
     plans, ended_statements = {}, []
     app._conn.set_trace_callback(ended_statements.append)
-    began = perf_counter()
     try:
         for ok in (True, False):
-            list(_ended(app._conn, 0, app.home.now_ms() + 1, ok=ok))
+            list(_ended(app._conn, 0, wall_clock_ms() + 1, ok=ok))
     finally:
         app._conn.set_trace_callback(None)
-    ended_ms = (perf_counter() - began) * 1000
     for number, sql in enumerate(ended_statements):
         plans[number] = [row[3] for row in app._conn.execute("EXPLAIN QUERY PLAN " + sql)]
-    print("HOME_COST " + json.dumps({"turns": 4000, "tasks": 622, "report_bytes": 622 * 22400, "routine_runs": 1200,
-        "overview_ms": [round(ms, 2) for ms in elapsed], "median_ms": round(median(elapsed), 2),
-        "queries": query_count, "ended_ms": round(ended_ms, 2), "plans": plans}, sort_keys=True))
-    assert value["calendar_google"] == "not_connected"
     assert all("report_text" not in sql and ".*" not in sql for sql in ended_statements)
     assert not any(step.startswith("SCAN ") for plan in plans.values() for step in plan)
-    assert query_count <= 100
 
 
-async def test_one_request_enters_home_read_once_without_a_gather_resumption(owner_home):
-    profile = cProfile.Profile()
-    profile.enable()
-    try:
-        await owner_home.call("home.overview")
-    finally:
-        profile.disable()
-    calls = [entry.callcount for entry in profile.getstats() if not isinstance(entry.code, str)
-             and entry.code.co_name == "read" and entry.code.co_filename.endswith("home.py")]
-    assert calls == [1]
-
-
-async def test_the_overview_resolves_no_cli_and_the_composer_resolves_each_once(owner_home, monkeypatch):
+async def test_the_composer_resolves_each_cli_once(owner_home, monkeypatch):
     from raphael_core.agent.cli import discovery
 
     brains = owner_home.agent._cli_brains
     brains.commands = None
     calls = []
     monkeypatch.setattr(discovery, "_path_candidates", lambda name, environ: calls.append(name) or [])
-    await owner_home.call("home.overview")
-    assert calls == []
     await owner_home.call("brains.cli")
-    await owner_home.call("home.overview")
     assert sorted(calls) == ["agy", "claude", "codex", "copilot", "cursor-agent"]
 
 
-async def test_the_open_conversation_tells_the_core_the_owners_zone_now_that_home_does_not(owner_home):
-    assert owner_home.home.timezone_name is None
+async def test_the_open_conversation_tells_the_core_the_owners_zone(owner_home):
+    assert owner_home.zone.name is None
     await owner_home.call("members.viewing", {"id": None, "tz": "Asia/Taipei"})
-    assert owner_home.home.timezone_name == "Asia/Taipei"
-    assert owner_home.home.zone().key == "Asia/Taipei"
+    assert owner_home.zone.name == "Asia/Taipei"
+    assert owner_home.zone().key == "Asia/Taipei"

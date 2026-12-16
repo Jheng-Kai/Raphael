@@ -405,21 +405,19 @@ npm run verify -- --contract                                                    
 
 ## An address in words read whole is a link (R-LINK-01)
 
-Outside a message an address would be dead text, as in the calendar's detail card, which draws an all-day item's notes, synced from another app, with
-its page's address as plain words. `linkedText` (`message-content.ts`, sharing `bareUrl` with the message renderer) draws plain
+Outside a message an address would be dead text, as in a permission card's words or a routine's instructions. `linkedText` (`message-content.ts`, sharing `bareUrl` with the message renderer) draws plain
 words with each `http(s)` address as a link whose words are the address itself, and `installLinkOpener` (`link-opener.ts`, started in
 `main.ts`) is the window's one listener for every `[data-act="open-url"]`: a click, Ctrl or Shift click and middle click open it
 through `open_external_url`, taken before the row, card or panel around it hears the press (the conversation page has no
-handler of its own; a message's link chip opens the same way). Linked: the calendar's detail card notes, a conversation card's
+handler of its own; a message's link chip opens the same way). Linked: a conversation card's
 words (`cardHTML` body) and a question card's title, a permission card's message and step, a sent mail, a connection's technical
 reason, a room's decisions, a routine's instructions (the view opened from the member panel), a template's words, a connected step's
-result and a connected app's description. Plain on purpose: fields being edited (the calendar form's notes, mail
+result and a connected app's description. Plain on purpose: fields being edited (mail
 drafts), one-line previews cut short (sidebar rows, chips, quotes, search snippets, card titles other than a question's), words
 inside a button (a routine row, a question's options, member settings' personality and instructions), code and file contents, and
 the page card's "open this?" dialog, whose address must not open without its Yes.
 
-`urls-calendar-detail` (fixture `linkedNotes`: an all-day item of a member on today, its notes a Chinese sentence with the address
-and a full stop right after it), `urls-card` (fixture `linkedReason`: a long address in full-width brackets in a permission card's
+`urls-card` (fixture `linkedReason`: a long address in full-width brackets in a permission card's
 words) and `urls-member-routine` (a routine read from the member panel, its instructions with Chinese words right after the address)
 press the link with the real mouse and run `urls-are-links`: the link's words are the address it opens, it ends before the
 punctuation or words after it, every line of it is inside its words and what holds them at that width, it is the `--link` colour, and
@@ -427,7 +425,7 @@ exactly one `open_external_url` with that address was made while nothing around 
 native shell opening the browser.
 
 ```powershell
-npm run look -- urls-calendar-detail urls-card urls-member-routine automations-detail-own automations-detail-member automations-edit-own card-permission-waiting card-question-waiting card-message-waiting card-connect-failed card-sheet details-routine-view routine-view-failed room-status-board template-review-pages link-chips --theme both --width 1120,720,1920x1080
+npm run look -- urls-card urls-member-routine card-permission-waiting card-question-waiting card-message-waiting card-connect-failed card-sheet details-routine-view routine-view-failed room-status-board template-review-pages link-chips --theme both --width 1120,720,1920x1080
 ```
 
 ## A model's link to a file it delivered is that file's chip (R-MSG-LINK-01)
@@ -969,7 +967,7 @@ for older failures. The core does not emit the same terminal CLI sentence as an
 event. Historical matching events are omitted from the rendered projection.
 
 Progress, work steps and public routine/calendar/skill/meeting receipts live in the
-reply's collapsed work detail. Inspection targets and receipt grouping stay intact;
+reply's collapsed work detail. Inspection targets (none for a calendar receipt from an earlier version, R-CAL-01) and receipt grouping stay intact;
 find reveals the enclosing work detail before visiting a receipt. Colleague exchanges
 and handoffs retain one closed line (R-UI-72); unread navigation and cards needing the
 owner remain. Groups retain their existing handoff/report/card projection, with
@@ -1362,7 +1360,7 @@ then rejects position/size changes over 1px after settling. Normal look clicks o
 tabs, switches, pressed filters, Settings panes and view controls automatically use
 it (sidebar/Home excluded for the parallel redesign). Explicit scenes cover
 Connections tabs/categories, Dictionary filters and Models/Settings tabs. Existing
-Calendar, member and Plugins scene clicks inherit this check. Connections search is
+member and Plugins scene clicks inherit this check. Connections search is
 below the fixed Installed/Store switch in both states. A selected look report is
 required to establish the actual covered controls and any remaining movements.
 
@@ -1681,7 +1679,7 @@ words) cover those, and the native Alt+Space entry needs its own live check.
 An empty conversation of Raphael's begins its tour on its own: the page asks `members.greet {id: 0}` once it has read the empty
 conversation and an answer model is chosen (agent.ts `greetIfSilent`; it asks again when the conversation became empty again after it had words, its messages deleted or its data cleared in Settings), and the core writes the hidden first
 turn on Raphael's persona (`persona.TOUR`): a few sentences on what the app is and where the owner stands, then one `ask_owner` card of what to do
-first (make the first slime, connect an app, dictation, calendar and usage, settings), in the owner's language. The pick starts a turn of Raphael's
+first (make the first slime, connect an app, dictation and usage, settings), in the owner's language. The pick starts a turn of Raphael's
 own (`begin_setup`, `persona.TOUR_ANSWER`) that explains that part and offers to do it with its own tools under the usual approval rules. With no
 answer model one quiet line above the composer in the dock says `models.missing.answer` ("Answers have no model yet") with its choose button (`.model-chips`, the quota and sign-in lines'
 shape; only while the conversation is empty). The look fixture's `tour` variant is the fake brain.
@@ -2968,13 +2966,13 @@ Offline evidence never establishes judge, native, cargo, network or real-provide
 acceptance.
 ## Still conversations during team work
 
-R-UI-71: unchanged refreshes retain DOM identity and scroll position. Private threads and rooms share the keyed line diff; private carry hooks retain typed, mail and page card state. Live labels paint synchronously through updateLiveTimes and tick independently of HTML identity. Cached previews paint before a frame. Member rows, heading faces, details, Home and Calendar patch or skip unchanged data. Loaded tasks and handoffs refresh promptly; unrelated workers poll at most once per second. Slow private reads coalesce without starving their result. MemberActivity and AgentTurn retain roster state and unread updates.
+R-UI-71: unchanged refreshes retain DOM identity and scroll position. Private threads and rooms share the keyed line diff; private carry hooks retain typed, mail and page card state. Live labels paint synchronously through updateLiveTimes and tick independently of HTML identity. Cached previews paint before a frame. Member rows, heading faces and details patch or skip unchanged data. Loaded tasks and handoffs refresh promptly; unrelated workers poll at most once per second. Slow private reads coalesce without starving their result. MemberActivity and AgentTurn retain roster state and unread updates.
 
 Pressure scenes: busy-team-thread (quiet control reaches the bottom), busy-team-up, busy-team-steps (one changed turn and ready cached cards), busy-team-typing (real input and caret intact; nearest-rank key-to-frame P90 at most 100 ms, long tasks at most 50 ms; all samples and the slowest key remain in the report), busy-team-follow, busy-team-anchor, busy-team-hover and busy-team-room. Unchanged thread/room limits: lines/cards/faces 0, all reads 24, member reads 6, long tasks 600 ms, bottom distance 80 px; scrolling-up writes 0. Room messages currently render plain links, so room card identity is vacuous; private scenes exercise actual preview cards.
 
-Regression consumers: composer-stop-background, composer-stop-navigation, composer-task-stop, polish-scroll, polish-search-chief, polish-search-room, polish-room-recording, generated-video-running, search and calendar-rhythm-week. Run these and the pressure scenes with both themes at 1120, 720 and 1920x1080. Inspect contact sheets and relevant full-size images. Browser fixture evidence does not establish judge, native, live-provider or network acceptance.
+Regression consumers: composer-stop-background, composer-stop-navigation, composer-task-stop, polish-scroll, polish-search-chief, polish-search-room, polish-room-recording, generated-video-running and search. Run these and the pressure scenes with both themes at 1120, 720 and 1920x1080. Inspect contact sheets and relevant full-size images. Browser fixture evidence does not establish judge, native, live-provider or network acceptance.
 
-Unit evidence: app/scripts/look/event-storm.test.mjs (nearest-rank P90, retained slowest frame and exact threshold), ui-patch.test.ts (identity, focus, listener and keyed reorder), pages/agent-stop.test.ts (same-page skip, task scope, slow reads), timeline.test.ts (clock-independent HTML), chat-work.test.ts (visible ticking labels and queued fallback), group-chats.test.ts (room identity and event scope), automations.test.ts (unchanged Calendar), link-previews.test.ts (synchronous cache paint).
+Unit evidence: app/scripts/look/event-storm.test.mjs (nearest-rank P90, retained slowest frame and exact threshold), ui-patch.test.ts (identity, focus, listener and keyed reorder), pages/agent-stop.test.ts (same-page skip, task scope, slow reads), timeline.test.ts (clock-independent HTML), chat-work.test.ts (visible ticking labels and queued fallback), group-chats.test.ts (room identity and event scope), link-previews.test.ts (synchronous cache paint).
 
 ```powershell
 npm run look -- busy-team-thread busy-team-up busy-team-steps busy-team-typing busy-team-follow busy-team-anchor busy-team-hover busy-team-room --theme both --width 1120,720,1920x1080
@@ -3188,8 +3186,8 @@ receipts. MainEvent::MemberActivity forwards waiting/blocked and the public labe
 no RPC or migration is added. Historical plain-text events remain readable without
 invented inspection IDs.
 
-Additional calendar target journey: event-calendar-line keeps the receipt inside the
-closed work detail; the detail itself is not opened from a reply (R-UI-120).
+Calendar receipts from an earlier version: event-calendar-line keeps the receipt's words inside the
+closed work detail, with nothing to open (R-CAL-01, R-UI-120).
 
 ```powershell
 npm run look -- presence-hover-action presence-sidebar-hover presence-rail-hover presence-blocked-stays presence-waiting-colleague transcript-clean transcript-working transcript-time-gap event-routine-line event-calendar-line sidebar-row-time sidebar-hidden-folder sidebar-group-author --theme both --width 1120,720,1920x1080
@@ -3210,7 +3208,7 @@ while reply bubbles retain their reading-width limit.
 
 Review regression coverage (R-UI-79): test_event_readers.py exercises both search
 RPCs, repaired historical indexes, model context, voice and Telegram delivery;
-test_home.py covers the calendar projection (home.overview) and sidebar readers. presence-transcript.test.ts covers
+core/tests/members/test_presence.py::test_sidebar_preview_shows_a_receipts_words_not_its_json covers the sidebar preview. presence-transcript.test.ts covers
 find, highlight, copy and rendered thread selection for all four receipt kinds;
 message-search.test.ts covers event-only result snippets; receipts add no gap between
 bubbles. Run event-routine-line, event-routine-spacing, event-calendar-line,

@@ -1,5 +1,5 @@
 export const CONTENT_SIZED = [
-  ".cmp-input", ".conversation-card textarea", ".au-pop .mb-ta",
+  ".cmp-input", ".conversation-card textarea",
   ".ms-list > .mb-ta.ms-field", ".owner-profile textarea.field:focus",
 ].join(", ");
 

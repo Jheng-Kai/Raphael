@@ -66,7 +66,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     return layer && !layer.contains(element) ? null : top;
   };
   const destroyWords = /^(?:確定)?(?:全部)?(?:清除|刪除|移除)|^(?:clear|delete|remove)\b|消去|削除/i;
-  const soleDelete = '.wrow button.danger[data-act="word-delete"], .hrow button.danger[data-act="history-delete"], .lm-row > button.danger[data-act="local-delete"], .msg-person button.danger[data-msg="user-remove"], .au-pop-detail button.danger[data-pop="delete"]';
+  const soleDelete = '.wrow button.danger[data-act="word-delete"], .hrow button.danger[data-act="history-delete"], .lm-row > button.danger[data-act="local-delete"], .msg-person button.danger[data-msg="user-remove"]';
   const destroyMayStand = '[role="menu"], .menu, .cs-dialog, .mb-dialog, .vault-page, .skl-page, .ms-subhead, .svc-page .svc-card > .row > .ctl > .svc-remove, .modal-scrim:not([data-standalone]) .rules-row, .composer, .cmp-fmt, .draft-panel, .mp-star';
   const destroysInTheOpen = button => {
     if (button.matches(soleDelete)) return false;
@@ -168,12 +168,11 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
       }
     }
     if (style.textOverflow === 'ellipsis' && element.clientWidth >= 4 && element.scrollWidth > element.clientWidth + 1 && element.clientWidth < (parseFloat(style.fontSize) || 12) && /\S/.test(element.textContent ?? '')) violation('R-UI-143', `A truncated text is left ${element.clientWidth}px, less than one letter: a cut glyph`);
-    if (element.matches('.cal-chip time') && element.scrollWidth > element.clientWidth + 1) violation('R-UI-142', `A chip's time is cut by the chip's edge: ${element.scrollWidth}px of text in ${element.clientWidth}px`);
     if (element.matches('.cs-scrim')) {
       const box = element.getBoundingClientRect(), dialog = element.closest('.modal')?.getBoundingClientRect();
       if (dialog && (Math.abs(box.left - dialog.left) > 2 || Math.abs(box.right - dialog.right) > 2)) violation('R-UI-111', 'The dim over a dialog leaves part of it uncovered');
     }
-    if (element.matches('.au-month-grid .btn[aria-pressed="true"], .desktop-screen [data-desktop="retry"]')) {
+    if (element.matches('.desktop-screen [data-desktop="retry"]')) {
       const luminance = value => {
         const rgb = value.match(/[\d.]+/g)?.slice(0, 3).map(Number);
         if (rgb?.length !== 3) return null;
@@ -181,7 +180,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
       };
       const foreground = luminance(style.color), background = luminance(style.backgroundColor);
       if (foreground !== null && background !== null && (Math.max(foreground, background) + .05) / (Math.min(foreground, background) + .05) < 4.5)
-        violation('R-UI-22', element.matches('[data-desktop="retry"]') ? 'Screen action has insufficient text contrast' : 'Selected date has insufficient text contrast');
+        violation('R-UI-22', 'Screen action has insufficient text contrast');
     }
     if (element.matches('.mp-add')) {
       const controls = [...element.children].filter(child => visible(child) && child.matches('input, .btn'));
@@ -250,13 +249,13 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     }
     if (element.matches('button') && destroysInTheOpen(element)) violation('R-UI-56', 'A button that clears, deletes or removes stands open on the page');
     if (element.matches('button.btn')) {
-      const navigation = element.matches('.host-browser-strip .btn.host-browser-tab-button, .pending-questions > .pending-question, .conversation-trigger, .conversation-open, .mb-panel-row, .mb-panel-back, .ms-open, .mb-det .mb-rt, .mb-chat-choice, .mc-source, .room-row, .cs-open, .cs-main, .skl-open, .skl-doc-open, .cs-have, .cs-viewall, .au-room-row > .btn:first-child, .event-open, .event-count, .menu-reactions .reaction, .reaction-bar .reaction, .ho-row, .ho-stat, .lib-row, .tpr-row, .au-edit, .cal-chip, .cal-more, .au-day-num, .au-date-nav > .au-today, .steps-sum, .task-sum, .desktop-panel .desktop-screen > .btn.desktop-open') || element.closest('.mb-col, .au-month-grid, .au-drag-members, .au-segment, .mc-segments') || element.hasAttribute('aria-expanded') || element.matches('.conversation-card > .card-actions > .card-quiet');
+      const navigation = element.matches('.host-browser-strip .btn.host-browser-tab-button, .pending-questions > .pending-question, .conversation-trigger, .conversation-open, .mb-panel-row, .mb-panel-back, .ms-open, .mb-det .mb-rt, .mb-chat-choice, .mc-source, .room-row, .cs-open, .cs-main, .skl-open, .skl-doc-open, .cs-have, .cs-viewall, .au-room-row > .btn:first-child, .event-open, .event-count, .menu-reactions .reaction, .reaction-bar .reaction, .ho-row, .ho-stat, .lib-row, .tpr-row, .steps-sum, .task-sum, .desktop-panel .desktop-screen > .btn.desktop-open') || element.closest('.mb-col, .mc-segments') || element.hasAttribute('aria-expanded') || element.matches('.conversation-card > .card-actions > .card-quiet');
       const hasBorder = ['Top', 'Right', 'Bottom', 'Left'].some(side => parseFloat(style[`border${side}Width`]) > 0 && !['transparent', 'rgba(0, 0, 0, 0)'].includes(style[`border${side}Color`]) && !['none', 'hidden'].includes(style[`border${side}Style`]));
       if (!floatingLatest && element.classList.contains('icon') && hasBorder) violation('R-UI-18', 'Icon button has a visible border');
       const routineNavigation = element.matches('.chat-message .routine-origin > button.routine-run-link[data-act="open-routine"]');
       const dockerSetupInChat = element.matches('.desktop-docker-setup > button.desktop-docker-help[data-docker-help]');
       const providerLink = element.matches('.pv-dialog .pv-label-row > button.pv-link[data-pv="docs"]');
-      const filledOnFloat = !!element.closest('.modal, .mb-dialog, .cs-dialog, .au-pop, .cb-card, .menu') && !/rgba\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor);
+      const filledOnFloat = !!element.closest('.modal, .mb-dialog, .cs-dialog, .cb-card, .menu') && !/rgba\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor);
       if (!navigation && !routineNavigation && !dockerSetupInChat && !providerLink && !element.matches(".queued-actions > .btn:is([data-act=cancel-message], [data-act=send-now])") && !element.classList.contains('icon') && element.textContent.trim() && !hasBorder && !filledOnFloat) violation('R-UI-18', 'Text action button has no frame');
     }
     if (element.matches('.action-row')) {

@@ -10,7 +10,7 @@ The rules are kept by area, each area a file of its own, so that work in one are
 - [Member computers](rules/computer.md): Each member's computer: its engine, image, screen, viewer, hold and takeover, and teaching on it.
 - [Conversation and members](rules/conversation.md): How a member answers: the core loop, replies, memory, models, CLI brains, the queue and handoffs.
 - [Connections and cards](rules/connections.md): Connected apps and accounts, the store, skills, shared templates and the cards that set them up.
-- [Work and schedules](rules/work.md): Group rooms, colleagues, routines, the calendar, connected-app events, owner work and quotas.
+- [Work and schedules](rules/work.md): Group rooms, colleagues, routines, connected-app events, owner work and quotas.
 - [Privacy and security](rules/privacy.md): Secrets, the vault, the Keychain, keys and what stays private.
 - [Files and pages](rules/files.md): Attachments, files a member reads and writes, and pages.
 - [Dictation and voice](rules/dictation.md): Dictation, the microphone, paste, text tidy and voice keys.

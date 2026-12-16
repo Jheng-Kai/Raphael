@@ -27,7 +27,6 @@ from router_listing import router_tools
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.policy import Action, Confirmations
 from raphael_core.protocol import RpcError
-from raphael_core.home import ConnectedCalendar
 
 
 @pytest.mark.parametrize("encoding", [None, "gzip"])
@@ -172,63 +171,6 @@ async def test_account_labels_survive_refresh_and_reach_members(tmp_path, conn):
             await router.call("connectors.label", {"id": entry.id, "account_id": "work", "label": label})
 
 
-@pytest.mark.parametrize("state", ["missing", "inactive", "disabled", "scope", "active", "expired"])
-async def test_home_calendar_uses_only_enabled_private_google_tool(tmp_path, conn, state, caplog):
-    from datetime import datetime
-
-    requests = []
-
-    def respond(request):
-        requests.append(request)
-        assert request.url.host == "www.googleapis.com"
-        assert request.url.path.endswith("/calendars/primary/events")
-        assert request.method == "GET"
-        assert request.url.params["singleEvents"] == "true"
-        assert request.url.params["orderBy"] == "startTime"
-        assert request.url.params["maxResults"] == "2500"
-        assert request.url.params["timeMin"] == "2026-10-24T00:00:00+00:00"
-        assert request.url.params["timeMax"] == "2026-10-31T00:00:00+00:00"
-        if state == "expired":
-            return httpx.Response(401, json={"error": "private-provider-message"})
-        return httpx.Response(200, json={"timeZone": "Asia/Taipei", "items": [
-            {"id": "timed", "summary": " Planning\nmeeting ", "start": {"dateTime": "2026-10-24T09:00:00+08:00"},
-             "description": "private-description", "attendees": [{"email": "private@example.com"}]},
-            {"id": "all-day", "start": {"date": "2026-10-25"}},
-            {"id": "cancelled", "status": "cancelled", "start": {"date": "2026-10-25"}},
-            {"id": "outside", "start": {"date": "2026-11-01"}},
-            {"id": "invalid", "start": {"dateTime": "invalid"}},
-        ]})
-
-    router, service, hub, vault = setup_service(tmp_path, conn, respond)
-    vault.set("connectors:composio:key", "private-key")
-    if state != "missing":
-        await router.call("connectors.google.configure", {"client_id": "desktop", "gmail": "read", "calendar": "read"})
-        entry = service.store.connectors["google"]
-        entry.status = "INACTIVE" if state == "inactive" else "ACTIVE"
-        entry.granted_scopes = [] if state == "scope" else scopes_for("read", "read")
-        if state == "disabled":
-            entry.disabled_tools = ["calendar_list_events"]
-        service.google._access, service.google._expires = "access-private", float("inf")
-        await service.sync_google()
-    stamp = lambda value: int(datetime.fromisoformat(value).timestamp() * 1000)
-    calendar = ConnectedCalendar(service)
-    events = await calendar(stamp("2026-10-24T00:00:00+00:00"), stamp("2026-10-31T00:00:00+00:00"))
-    await asyncio.gather(*calendar._tasks.values())
-    events = await calendar(stamp("2026-10-24T00:00:00+00:00"), stamp("2026-10-31T00:00:00+00:00"))
-    assert len(requests) == (1 if state in ("active", "expired") else 0)
-    if state == "active":
-        assert [e["id"] for e in events] == ["event:timed", "event:all-day"]
-        assert events[0]["title"] == "Planning meeting"
-        assert events[1]["at_ms"] == stamp("2026-10-25T00:00:00+08:00")
-        assert "private" not in json.dumps(events)
-        assert all(e["kind"] == "event" for e in events)
-    else:
-        assert events == []
-    if state == "expired":
-        assert service.store.connectors["google"].status == "EXPIRED"
-    assert "private-provider-message" not in caplog.text
-
-
 def setup_service(tmp_path, conn, responder, **options):
     vault = MemoryVault()
     hub = IntegrationsService(conn, tmp_path, vault)
@@ -263,36 +205,6 @@ async def test_connector_status_reads_the_vault_off_the_loop(tmp_path, conn, mon
     assert result["composio_configured"] and not result["google_configured"]
     assert {kind for kind, _ in reads} == {"filled", "get"}
     assert all(thread != loop_thread for _, thread in reads)
-
-
-async def test_calendar_core_read_works_with_empty_catalog_without_widening_the_model_gate(tmp_path, conn):
-    from types import SimpleNamespace
-    router, service, hub, vault = setup_service(tmp_path, conn, lambda request: pytest.fail("no HTTP"))
-    entry = Connector("composio:googlecalendar", "composio")
-    entry.status, entry.enabled_tools = "ACTIVE", ["GOOGLECALENDAR_EVENTS_LIST", "GOOGLECALENDAR_EVENTS_DELETE", "GOOGLECALENDAR_CALENDARS_LIST"]
-    service.store.connectors[entry.id] = entry
-    vault.set("connectors:composio:key", "fake")
-    service.tool_available = lambda server, name: True
-    assert service._tool_catalog == {}
-    args = {"calendarId": "primary", "timeMin": "2026-10-24T00:00:00Z", "timeMax": "2026-10-31T00:00:00Z",
-            "singleEvents": True, "orderBy": "startTime", "maxResults": 2500}
-    envelope = {"tools": [{"tool_slug": "GOOGLECALENDAR_EVENTS_LIST", "arguments": args}]}
-    assert not service.allow_call("connectors_composio", "COMPOSIO_MULTI_EXECUTE_TOOL", envelope, "auto")
-    async def call(key, received, *, approver):
-        assert service.allow_call("connectors_composio", "COMPOSIO_MULTI_EXECUTE_TOOL", received, approver)
-        write = {"tools": [{"tool_slug": "GOOGLECALENDAR_EVENTS_DELETE", "arguments": {}}]}
-        assert not service.allow_call("connectors_composio", "COMPOSIO_MULTI_EXECUTE_TOOL", write, "auto")
-        sibling = {"tools": [{"tool_slug": "GOOGLECALENDAR_CALENDARS_LIST", "arguments": {}}]}
-        assert not service.allow_call("connectors_composio", "COMPOSIO_MULTI_EXECUTE_TOOL", sibling, "auto")
-        assert not service.allow_call("connectors_composio", "COMPOSIO_MULTI_EXECUTE_TOOL", {"tools": received["tools"] + sibling["tools"]}, "auto")
-        return SimpleNamespace(ok=True, mcp_result=None, text=json.dumps({"successful": True,
-            "data": {"results": [{"response": {"successful": True, "data": {"items": []}}}], "error_count": 0}}))
-    hub.call = call
-    assert await service.call_calendar(args) == {"items": []}
-    assert not service.allow_call("connectors_composio", "COMPOSIO_MULTI_EXECUTE_TOOL", envelope, "auto")
-    entry.enabled = False
-    with pytest.raises(ConnectorFailure):
-        await service.call_calendar(args)
 
 
 async def test_ensure_tools_uses_toolkit_cache_and_ignores_other_connection_kinds(tmp_path, conn):

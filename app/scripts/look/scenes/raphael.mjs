@@ -7,7 +7,7 @@ const raphaelOpen = [accountMenu("raphael"), wait(".page-agent:not([hidden]) .co
 const tourCard = '[data-owner-question^="greeting-card-"][data-card-state="asked"]';
 
 export default [
-  scene("raphael-entry", "The account menu has Raphael's own entry after 行事曆, apart from the rows above and from 設定 by a hairline each, with its blue slime where the others have their icon",
+  scene("raphael-entry", "The account menu has Raphael's own entry after 聽寫, apart from the rows above and from 設定 by a hairline each, with its blue slime where the others have their icon",
     [chiefOpen, accountMenu(), wait('#app-popover.account-menu [data-account="raphael"]'), check("raphael-entry")], atStart),
   scene("raphael-space", "Raphael's entry opens its conversation space in the same chat view: its one conversation with what was typed and what was said at the key, a ⋯ in place of the share button, a face with nothing to change, and no row of the sidebar is the open one",
     [chiefOpen, ...raphaelOpen, check("raphael-space"), check("sidebar-shell"), check("raphael-not-in-sidebar")], atStart),
