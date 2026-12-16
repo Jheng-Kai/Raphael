@@ -962,6 +962,7 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
     "calendar.created": "event.calendar.created", "calendar.updated": "event.calendar.updated", "calendar.deleted": "event.calendar.deleted",
   } as const satisfies Record<string, MessageKey>;
   const groups: { kind: string; lines: string[]; names: Map<string, {name: string; face: string}>; seq: number }[] = [];
+  const skillsShown = new Set<string>();
   for (const message of turnMessageOrder(turn)) {
     if (message.kind !== "event") { groups.push({kind: "break", lines: [], names: new Map(), seq: message.seq}); continue; }
     let event: {type?: string; action?: string; id?: number; name?: string; member_id?: number; nothing?: boolean} = {};
@@ -974,6 +975,7 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
     const woke = computerWokeEvent(message.text), compacted = event?.type === "context_compacted";
     if ((!!meeting || !!skill || !!job || !!renamed || !!woke || compacted) !== conversation) continue;
     if (conversation && (!!job || !!renamed || !!woke || compacted) !== (place === "inline")) continue;
+    if (skill) { if (skillsShown.has(skill)) continue; skillsShown.add(skill); }
     if (renamed || woke || compacted) {
       const mark = woke ? " data-computer-woke" : compacted ? " data-context-compacted" : "";
       const line = `<div class="conversation-event-line timeline-event" data-timeline-event="${turn.id}:${message.seq}"><p class="bot-renamed" role="status"${mark}>${esc(compacted ? t(event.nothing === true ? "event.compactNothing" : "event.compacted") : renamed?.words ?? woke ?? "")}</p></div>`;

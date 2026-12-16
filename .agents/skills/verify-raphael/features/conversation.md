@@ -2260,7 +2260,9 @@ A skill_learned event is persisted on the originating member turn, rendered once
 localized conversation-event-line using the shared eventLineHTML (quiet text and a small
 icon), and excluded from public work narration. member-text
 asserts the notice and absence of internal event data. Native skill-growth verifies the
-notice after production background review, then reads that skill in the next task.
+notice after production background review, then reads that skill in the next task. A skill changed more than once in one turn
+is one line, the first (`skillsShown` in timeline.ts): created then updated reads as learned, updated twice
+as updated (R-SKILL-43).
 
 ## Acceptance fixes
 
