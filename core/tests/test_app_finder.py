@@ -34,7 +34,7 @@ async def test_find_searches_shared_aliases_and_catalog_description_without_conn
     rig.vault.set('connectors:composio:key', 'ak_fixture')
     assert (await rig.cards.find('music playlists')) == {"apps": [{"id": "spotify", "name": "Spotify", "provider": "composio", "connected": False}]}
     assert (await rig.cards.find('行事曆'))['apps'][0]['id'] == 'googlecalendar'
-    for word in ('行程', 'schedule', '予定'):
+    for word in ('行事曆', '行程', '日曆', '日历', 'calendar', 'カレンダー', '予定', 'スケジュール', 'schedule'):
         assert 'googlecalendar' in [app['id'] for app in (await rig.cards.find(word))['apps']]
     assert all(request.method == 'GET' for request in platform.requests)
     assert not rig.cards.cards_of(rig.turn) and not rig.resumed

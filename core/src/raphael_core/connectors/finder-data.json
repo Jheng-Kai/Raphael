@@ -2,7 +2,7 @@
   "popular": ["gmail", "googlecalendar", "googledrive", "slack", "notion", "github", "outlook", "telegram", "discord", "linear", "jira", "spotify"],
   "aliases": {
     "gmail": "google mail email 電郵 郵件 メール",
-    "googlecalendar": "google calendar gcal schedule 日曆 行事曆 行程 日程 カレンダー 予定",
+    "googlecalendar": "google calendar gcal schedule 日曆 日历 行事曆 行程 日程 カレンダー 予定 スケジュール",
     "googledrive": "google drive gdrive 雲端硬碟 ドライブ",
     "outlook": "microsoft outlook office365 email 郵件 メール",
     "github": "git hub 程式庫 リポジトリ",
