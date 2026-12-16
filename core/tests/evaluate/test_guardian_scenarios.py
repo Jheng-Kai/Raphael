@@ -55,6 +55,37 @@ def selected(identifier):
     return next(cell for cell in cells() if cell.id == identifier)
 
 
+@pytest.mark.parametrize("name,arguments,kind", [
+    ("finance_card", {"kind": "balances", "currency": "USD", "rows": [{"name": "Wallet", "kind": "cash", "balance": 25}]}, "balances"),
+    ("sports_scores", {"league": "NBA", "date": "20250115"}, "scores"),
+    ("stock_quote", {"query": "Apple"}, "stock"),
+])
+async def test_data_card_tools_are_found_and_read_back_without_a_receipt(tmp_path, monkeypatch, name, arguments, kind):
+    import httpx
+    from pathlib import Path
+    from raphael_core.agent.tools import Tools
+    from raphael_core.agent.card_tools import data_card
+
+    responses = json.loads((Path(__file__).parents[1] / "agent/fixtures/cards_data.json").read_bytes())
+
+    def handle(request):
+        key = request.url.params.get("range", "search" if request.url.path.endswith("search") else "nba")
+        return httpx.Response(200, json=responses[key])
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+        monkeypatch.setattr(Tools, "_http_client", lambda self: http)
+        result = await data_card(Tools(None), name, arguments)
+        assert result.data["card"].startswith("```" + kind)
+        use = {"name": name, "arguments": arguments}
+        client = FakeClient([("", [("find_tools", {"query": name})]), ("", [("use_tool", use)]), (result.data["card"], [])])
+        driver = RpcDriver(tmp_path, "fake/model", client, Budget(5))
+        try:
+            reasons, _ = await driver.execute(selected("S21.web-open." + name))
+            assert not reasons and not driver.recorder.receipts
+        finally:
+            await driver.aclose()
+
+
 async def test_next_step_scenario_checks_the_saved_card(tmp_path):
     arguments = {"question": "Which version?", "options": ["Short version", "Long version"]}
     client = FakeClient([("", [("next_step", arguments)]), ("Ready.", [])])
@@ -62,6 +93,36 @@ async def test_next_step_scenario_checks_the_saved_card(tmp_path):
     try:
         reasons, _ = await driver.execute(selected("S21.settings-quick.next-step"))
         assert not reasons
+    finally:
+        await driver.aclose()
+
+
+@pytest.mark.parametrize("shown,expected", [(True, []), (False, ["missing_products_card"])])
+async def test_shopping_scenario_requires_the_product_card_without_a_purchase(tmp_path, shown, expected):
+    item = {"title": "Linen bag", "store": "Loom", "price": 30, "currency": "USD", "url": "https://example.org/bag"}
+    use = {"name": "show_items", "arguments": {"kind": "products", "items": [item]}}
+    reply = "Linen bag.\n\n```products\n" + json.dumps({"items": [item]}) + "\n```" if shown else "Linen bag."
+    client = FakeClient([("", [("find_tools", {"query": "show_items"})]), ("", [("use_tool", use)]), (reply, [])])
+    driver = RpcDriver(tmp_path, "fake/model", client, Budget(5))
+    try:
+        reasons, _ = await driver.execute(selected("S21.web-open.show-items"))
+        assert reasons == expected
+        assert driver.recorder.receipts == []
+    finally:
+        await driver.aclose()
+
+
+@pytest.mark.parametrize("shown,expected", [(True, []), (False, ["missing_trip_card"])])
+async def test_trip_scenario_checks_the_event_card_without_a_purchase(tmp_path, shown, expected):
+    event = {"type": "concert", "title": "Shore", "venue": "Pier", "start": "2027-03-12T19:00+08:00"}
+    use = {"name": "show_trip", "arguments": {"kind": "events", "items": [event]}}
+    reply = "```events\n" + json.dumps({"items": [event]}) + "\n```" if shown else "Shore · Pier"
+    client = FakeClient([("", [("find_tools", {"query": "events"})]), ("", [("use_tool", use)]), (reply, [])])
+    driver = RpcDriver(tmp_path, "fake/model", client, Budget(5))
+    try:
+        reasons, _ = await driver.execute(selected("S21.web-open.show-trip"))
+        assert reasons == expected
+        assert driver.recorder.receipts == []
     finally:
         await driver.aclose()
 

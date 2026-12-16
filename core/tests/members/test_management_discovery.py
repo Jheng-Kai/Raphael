@@ -28,6 +28,25 @@ def found_names(offered, query):
     return [item["function"]["name"] for item in offered.find(query)[0]]
 
 
+def test_shopping_delivery_and_places_fit_a_small_discovery_result():
+    from raphael_core.worker.guards import MIN_RESULT_CHARS
+    offered = snapshot()
+    for query in ("places", "order tracking", "delivery", "product", "shipment"):
+        found, lines = offered.find(query)
+        assert "show_items" in {f["function"]["name"] for f in found}, query
+        assert len("\n".join(lines)) <= MIN_RESULT_CHARS, query
+
+
+def test_travel_discovery_fits_a_small_result_with_all_four_item_schemas():
+    from raphael_core.worker.guards import MIN_RESULT_CHARS
+    offered = snapshot()
+    for query in ("show_trip", "flights", "hotels", "cars", "events"):
+        found, lines = offered.find(query)
+        trip = next(item["function"] for item in found if item["function"]["name"] == "show_trip")
+        assert len(trip["parameters"]["properties"]["items"]["items"]["anyOf"]) == 4
+        assert len("\n".join(lines)) <= MIN_RESULT_CHARS, query
+
+
 def test_default_primary_offer_fits_the_measured_pre_unit_budget():
     offered = snapshot()
     assert len(offered.definitions) == 39
@@ -35,6 +54,75 @@ def test_default_primary_offer_fits_the_measured_pre_unit_budget():
     assert not set(offered.refs) & MANAGEMENT_TOOLS
     assert set(offered.management) == set(DEFINITIONS) | {REMOVE_KEY}
     assert {"find_tools", "use_tool"} <= set(offered.refs)
+
+
+@pytest.mark.parametrize("brain", ["api", "cli"])
+async def test_a_member_finds_and_calls_show_items_without_listing_it(setup, client, monkeypatch, brain):
+    rig, team = setup
+    member = team.members.store.create_member(name="Writer", role="Writer", model="")
+    query = {"query": "compare shopping products"}
+    item = {"title": "Linen bag", "price": 30, "currency": "USD", "store": "Loom", "url": "https://example.org/bag"}
+    use = {"name": "show_items", "arguments": {"kind": "products", "items": [item]}}
+    assert snapshot().definitions == snapshot(turned_off={"show_items"}).definitions
+    if brain == "api":
+        client.chats = [chat("", ("find_tools", query)), chat("", ("use_tool", use)), live_said("Ready.")]
+    else:
+        rig.settings.set("agent_model", "cli:codex:test")
+        observed = []
+        async def work(loop):
+            before = json.dumps(loop.tools)
+            found = await loop._tool("find", "find_tools", query)
+            used = await loop._tool("draw", "use_tool", use)
+            observed.append((before, found, used, json.dumps(loop.tools), loop.catalog_changed))
+            loop._queue.put_nowait(Outcome("done", final="Ready."))
+        monkeypatch.setattr(CliLoop, "_work", work)
+    assert (await typed(rig, "Compare bags.", member.id, language="en"))["status"] == "done"
+    if brain == "cli":
+        [(before, found, used, after, changed)] = observed
+        assert '"name": "show_items"' not in before and before == after and not changed
+        assert found.ok and '"name": "show_items"' in found.content
+        assert used.ok and "```products" in used.content and "Linen bag" in used.content
+    else:
+        first, second, last = client.chat_calls[:3]
+        assert "show_items" not in {item["function"]["name"] for item in first["tools"]}
+        assert first["tools"] == second["tools"] == last["tools"]
+        assert '"name": "show_items"' in second["messages"][-1]["content"]
+        assert "```products" in last["messages"][-1]["content"] and "Linen bag" in last["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize("brain", ["api", "cli"])
+async def test_a_member_finds_and_calls_show_trip_without_listing_it(setup, client, monkeypatch, brain):
+    rig, team = setup
+    member = team.members.store.create_member(name="Writer", role="Writer", model="")
+    query = {"query": "show concert tickets and events"}
+    delivered = []
+    event = {"type": "concert", "title": "Nightfall", "venue": "Harbor", "start": "2027-01-02T17:00Z"}
+    use = {"name": "show_trip", "arguments": {"kind": "events", "items": [event]}}
+    if brain == "api":
+        def show(**kwargs):
+            assert '"name": "show_trip"' in kwargs["messages"][-1]["content"]
+            return chat("", ("use_tool", use))
+        client.chats = [chat("", ("find_tools", query)), show, live_said("Ready.")]
+    else:
+        rig.settings.set("agent_model", "cli:codex:test")
+        async def work(loop):
+            before = json.dumps(loop.tools)
+            assert "show_trip" not in {item["function"]["name"] for item in loop.tools}
+            found = await loop._tool("find", "find_tools", query)
+            assert found.ok and '"name": "show_trip"' in found.content
+            used = await loop._tool("draw", "use_tool", use)
+            delivered.append(used.content)
+            assert used.ok and "```events" in used.content and "Nightfall" in used.content
+            assert json.dumps(loop.tools) == before and not loop.catalog_changed
+            loop._queue.put_nowait(Outcome("done", final="Ready."))
+        monkeypatch.setattr(CliLoop, "_work", work)
+    assert (await typed(rig, "Show the concert.", member.id, language="en"))["status"] == "done"
+    if brain == "api":
+        first, second, last = client.chat_calls
+        assert "show_trip" not in {item["function"]["name"] for item in first["tools"]}
+        assert first["tools"] == second["tools"] == last["tools"]
+        delivered.append(last["messages"][-1]["content"])
+    assert len(delivered) == 1 and "```events" in delivered[0] and "Nightfall" in delivered[0]
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])

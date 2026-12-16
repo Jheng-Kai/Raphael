@@ -5,6 +5,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..agent.card_tools import CARD_TOOLS
 from ..agent.commands import COMMANDS
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS
 from ..agent.plugins import Offer, PluginHub, PluginTool, make_offer
@@ -20,6 +21,8 @@ from ..answer_forms import MAP_KINDS, MAP_URL
 from ..computer.tools import PRESENCE_TOOLS, TOOLS as DESKTOP_TOOLS
 from ..services.attachment_store import TRANSFER_NOTE
 from ..agent.toolpick import scored
+from ..agent.show_items import DEFINITION as SHOW_ITEMS
+from ..agent.trip import SHOW_TRIP
 
 SNAPSHOT_MAX_TIER = Tier.T2
 
@@ -31,11 +34,12 @@ BUILTIN_SERVER = "Raphael"
 FIND_TOOLS = "find_tools"
 USE_TOOL = "use_tool"
 
-SELDOM = frozenset({*COMMANDS, "computer", "map"}) - {"open"}
+SELDOM = frozenset({*COMMANDS, "computer", "map", *CARD_TOOLS, "show_items", "show_trip"}) - {"open"}
 
 _MAP_WORDS = {"type": "string", "minLength": 1, "maxLength": 160, "pattern": r"\S"}
 
 _DEFINITIONS: dict[str, dict[str, Any]] = {
+    **CARD_TOOLS,
     "weather": {
         "description": (
             "The weather now, hourly and daily in a city; ask which one if unsaid. "
@@ -46,6 +50,8 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
             "properties": {"city": {"type": "string", "description": "The name of the city."}},
         },
     },
+    "show_items": SHOW_ITEMS,
+    "show_trip": SHOW_TRIP,
     "map": {
         "description": (
             "Draw places on a map card. Give up to 12 places: label, query (an address or a place name), "

@@ -53,6 +53,11 @@ const RAPHAEL = "Raphael";
 const BUILTIN_TITLES: Record<string, MessageKey> = {
   weather: "agent.tool.weather",
   map: "agent.tool.map",
+  stock_quote: "forms.stock",
+  finance_card: "forms.finance",
+  sports_scores: "forms.scores",
+  show_items: "forms.showItems",
+  show_trip: "forms.showTrip",
   web_search: "agent.tool.webSearch",
   local_time: "agent.tool.time",
   find_tools: "agent.tool.findTools",
@@ -149,6 +154,7 @@ export function toolAccess(name: string, service = ""): "read" | "write" {
 
 const BUILTIN_READS: ReadonlySet<string> = new Set([...READ_WORDS, "help", "overview"]);
 function builtinAccess(name: string): "read" | "write" {
+  if (name === "finance_card" || name === "stock_quote" || name === "sports_scores") return "read";
   const words = (name.match(WORD) ?? []).map((word) => word.toLowerCase());
   return words.length > 0 && (BUILTIN_READS.has(words[0]) || BUILTIN_READS.has(words[words.length - 1])) ? "read" : "write";
 }
@@ -583,7 +589,7 @@ function action(icon: Parameters<typeof iconBtn>[0], label: string, act: string)
 }
 
 export const copyActionHTML = (): string => action("copy", t("chat.copy"), "copy-message");
-export const partActionsHTML = (): string => `<div class="message-actions part-actions">${copyActionHTML()}</div>`;
+export const partActionsHTML = (finished: boolean): string => `<div class="message-actions part-actions">${copyActionHTML()}${finished ? readAloudActionHTML() : ""}</div>`;
 
 export const readAloudActionHTML = (): string =>
   replySpeechEnabled() ? action("volume2", t("speech.read"), "read-aloud") : "";
@@ -599,9 +605,10 @@ function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: numb
   const earlier = earlierVersion(turn);
   const retry = reply && last && !earlier && !turn.unfinished_cause ? rerunActionHTML(turn, state, regenerate) : "";
   const copy = copyActionHTML();
-  const actions = messageActionsHTML(time, regenerate, undefined, reply && !earlier,
-    reply ? (text.trim() && turn.status !== "running" ? readAloudActionHTML() : "") + retry : "");
-  const content = reply ? replyContentHTML(text, query, turn.status === "running", undefined, state.files, partActionsHTML(), actions, mentions) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
+  const finished = reply && !!text.trim() && turn.status !== "running";
+  const actions = messageActionsHTML(time, regenerate, undefined, reply && !earlier, retry);
+  const firstActions = finished ? actions.replace(copy, copy + readAloudActionHTML()) : actions;
+  const content = reply ? replyContentHTML(text, query, turn.status === "running", undefined, state.files, partActionsHTML(finished), firstActions, mentions) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
   return `<div class="chat-message${expanded ? " is-expanded" : ""}" data-message="${esc(key)}"${reply ? ` data-reply="true"${turn.status === "running" ? "" : ` data-path-member="${turn.member_id ?? 0}"`}` : ""}>` +
     (reply && origin && sourceOf(turn) === "routine" ? routineLineHTML(turn) : "") +
     withReactions(content, turn.reactions?.[key]) +

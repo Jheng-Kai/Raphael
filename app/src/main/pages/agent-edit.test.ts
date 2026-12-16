@@ -521,6 +521,7 @@ describe("only the most used actions stand beside a message; the rest wait in it
       const lines = [...reply.querySelectorAll<HTMLElement>(":scope > .ans-line")];
       expect(lines.map(line => [...line.children].map(child => child.className))).toEqual([["ans", "message-actions"], ["ans", "message-actions part-actions"]]);
       expect(reply.querySelector(":scope > .message-actions")).toBeNull();
+      expect(reply.querySelectorAll('.ans-line > .message-actions > [data-act="copy-message"] + [data-act="read-aloud"]')).toHaveLength(2);
       const bubbles = lines.map(line => line.querySelector<HTMLElement>(":scope > .ans")!);
       const copies = lines.map(line => line.querySelector<HTMLElement>(':scope > .message-actions [data-act="copy-message"]')!);
       copies[0].click(); await flush();
@@ -553,7 +554,8 @@ describe("only the most used actions stand beside a message; the rest wait in it
       const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
       expect(reply.querySelector(':scope > .message-actions [data-act="copy-message"]')).toBeNull();
       expect(reply.querySelector('.message-table [data-rich-act="copy-table"]')).not.toBeNull();
-      expect(reply.querySelectorAll(':scope > .ans-line > .part-actions [data-act="copy-message"]')).toHaveLength(1);
+      expect(reply.querySelectorAll(':scope > .ans-line > .part-actions > [data-act="copy-message"] + [data-act="read-aloud"]')).toHaveLength(1);
+      expect(reply.querySelector(':scope > .message-actions [data-act="read-aloud"]')).toBeNull();
     } finally { agent.hide(); }
   });
 

@@ -271,8 +271,8 @@ npm run look -- chat member-brain-saved member-avatar sidebar-group-avatar --the
 One parser in `message-content.ts` returns ordered text, table, code, diagram and
 image blocks for chief, member and group replies, stored/streamed content, search
 and copy. Text keeps its authored bubbles; rich cards are siblings outside
-bubbles. Owner content stays plain with its existing collapse. Tables wrap first,
-copy as TSV and preserve Markdown in whole-reply copy. Code scrolls locally, never
+bubbles. Owner content stays plain with its existing collapse. Tables start at the bubble limit, grow as needed up to the conversation width,
+wrap and scroll inside the card when needed, copy as TSV and preserve Markdown in whole-reply copy. Code scrolls locally, never
 executes, and loads only eight small highlighting grammars when needed. Mermaid
 loads on demand with strict security, SVG labels, no directives, HTML, clicks or
 external resources. Invalid/unclosed diagrams retain escaped source with a quiet
@@ -525,12 +525,11 @@ messages at 20 px and the composer at 32 at 720, and 29 against 43 at 1120). The
 conversation's own sides (`.mb-chat`'s, 16 px under 900 px), and a group's side thread holds its composer at the sides
 of its messages and header (24 px). Inside the column the owner's messages end at its right edge and a reply begins at its
 left edge. In a group's side thread the faces stand inside that column, the owner's at its right and the member's at its
-left with its words beside it; in the group itself they hang in the gutter outside it, so its words, its
-cards and the owner's bubble begin and end where the composer does (the judge read the face's 32 px slot as
+left with its words beside it; in the group itself they hang in the gutter outside it, so its words and
+cards begin where the composer does and the owner's bubble ends at its far edge (the judge read the face's 32 px slot as
 the messages starting inside the composer, page-room-draft and owner-card-room-page). The group's scroll holds the pane's
 own side padding for this (`--room-pad`), and its faces are 24 px, 20 px under 900 px, so they fit the gutter. A reply's
-words run as wide as the column, so a reply that wraps ends at the composer's right edge (its actions stand beside the
-words, inside the message's box), and a date stands across both edges. Only the owner's bubble keeps a 60 ch measure. `checkRendered("thread-edges")` runs on every main-entry scene
+words and block cards share the limit in R-FORM-05, with actions beside the words. A date spans the column. `checkRendered("thread-edges")` runs on every main-entry scene
 beside `content-width` and measures exactly this within 1 px: each column box, the owner's last mark and the leftmost
 reply against their composer, in the thread the right edge of each reply that wraps and each date; in a group also its words and cards (`.ra-body`), and that each hung face stands beside the
 column, inside the scroll (it measured the reply's box, which held the face's slot, and passed while the judge failed it). A chat wide enough holds both in the same centred 960 px column; 1280x800 is the

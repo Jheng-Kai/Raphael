@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "vitest";
 import { messagePlainText, ownerMessageHTML, replyContentHTML } from "./message-content";
-import { mountRichContent, RICH_POINT, TASKS_KEY } from "./message-rich";
+import { mountRichContent, richScrollFollows, RICH_POINT, TASKS_KEY } from "./message-rich";
 import { cellNumber, nextSort, sortedOrder, tableChart, tableCharts, tableSorts } from "./message-table";
 
 const frame = async (): Promise<void> => { await Promise.resolve(); await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(undefined)))); };
@@ -86,6 +86,49 @@ test("a table in a reply is a card with quiet column names, rows parted by hairl
   expect(css).toContain(".message-table th { color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--weight-regular); }");
   expect(css).toContain(".message-table th, .message-table td { padding: var(--sp-2) var(--sp-3); vertical-align: top; overflow-wrap: break-word; border-bottom: 1px solid var(--line); }");
   expect(css).not.toContain("border-inline-end: 1px solid var(--line)");
+});
+
+test("a table with seven short columns stays compact instead of reserving a fixed width per column", () => {
+  const root = mounted("| A | B | C | D | E | F | G |\n| - | - | - | - | - | - | - |\n| 1 | 2 | 3 | 4 | 5 | 6 | 7 |");
+  const table = root.querySelector<HTMLTableElement>(".message-table .rich-scroll > table")!;
+  expect(table.querySelectorAll("td.short")).toHaveLength(7);
+  expect(table.style.minWidth).toBe("");
+});
+
+test("long text columns keep room for several words while short labels stay compact and overflow scrolls inside the table card", () => {
+  const row = "| 1 | 清晨出門前記得先確認整天的降雨機率 | 雨勢最明顯的時段在下午三點之後 |";
+  const root = mounted("| # | 建議 | 原因 |\n| --- | --- | --- |\n" + row);
+  const card = root.querySelector(".chat-message > .message-table")!;
+  expect([...card.querySelectorAll(".rich-scroll > table tr")].map(tr =>
+    [...tr.children].map(cell => cell.classList.contains("short")))).toEqual([[true, false, false], [true, false, false]]);
+  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "message-rich.css"), "utf8");
+  expect(css).toContain(".message-table :is(th, td):not(.short) { min-width: 12em; }");
+  expect(css).toContain(".chat-message > .rich-block.message-table:has(> .rich-scroll:not([hidden])) { width: fit-content; min-width: var(--reply-width, 0px); }");
+  expect(css).not.toMatch(/\.rich-head > div \{[^}]*margin-inline-end: calc\(-/);
+  expect(css).toContain('.message-table .rich-head > div:has([data-rich-act="table-chart"]) { flex: 1; justify-content: space-between; }');
+  expect(css).toContain(".message-table .short { word-break: keep-all; }");
+  expect(css).toContain(".rich-scroll { overflow-x: auto; max-width: 100%; }");
+});
+
+test("switching a table to a taller chart holds the reading position until the bottom returns", () => {
+  const root = mounted(TABLE);
+  const chart = root.querySelector<HTMLElement>(".table-chart")!;
+  const toggle = root.querySelector<HTMLButtonElement>('[data-rich-act="table-chart"]')!;
+  let top = 200;
+  Object.defineProperties(root, {
+    clientHeight: { get: () => 600 },
+    scrollHeight: { get: () => chart.hidden ? 800 : 805 },
+    scrollTop: { get: () => top, set: value => { top = Math.min(value, root.scrollHeight - root.clientHeight); } },
+  });
+  expect(richScrollFollows(root)).toBe(true);
+  toggle.click();
+  expect(chart.hidden).toBe(false);
+  expect(root.scrollTop).toBe(200);
+  expect(richScrollFollows(root)).toBe(false);
+  toggle.click();
+  expect(chart.hidden).toBe(true);
+  expect(root.scrollTop).toBe(200);
+  expect(richScrollFollows(root)).toBe(true);
 });
 
 test("the chart follows the table's order once a column is sorted, and shows the sorted column of numbers", () => {

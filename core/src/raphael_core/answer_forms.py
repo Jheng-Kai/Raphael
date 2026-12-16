@@ -2,9 +2,12 @@ import json
 import math
 import re
 
+from .cards_shop import SHOP_KINDS, shop_text
+from .cards_travel import TRAVEL_ITEMS, travel_text
+
 MAP_KINDS = ("home", "work", "pin")
 MAP_URL = re.compile(r"""^https://[^\s<>"']{1,1990}$""")
-FORM_KIND = re.compile(r"(forecast|board|chart|map):?", re.I | re.A)
+FORM_KIND = re.compile(r"(forecast|board|chart|map|stock|holdings|spending|balances|transactions|scores|products|shipment|places|flights|hotels|cars|events):?", re.I | re.A)
 
 
 def _words(value):
@@ -104,13 +107,33 @@ def _map(v):
     return "\n".join(lines)
 
 
-def _read(kind, source):
+def _invalid_number(value):
+    raise ValueError(value)
+
+
+def _read(kind, source, pins=None):
     if len(source) > 24000:
         return None
     try:
-        v = json.loads(source)
+        v = json.loads(source, parse_constant=_invalid_number)
+        if kind in SHOP_KINDS:
+            if len(source.encode("utf-16-le")) > 48000:
+                return None
+            return shop_text(kind, v, pins)
+        if kind in ("stock", "holdings", "spending", "balances", "transactions", "scores"):
+            from .cards_data import data_text
+            if len(source.encode("utf-16-le")) <= 48000:
+                return data_text(kind, v)
+            return None
+        if kind in TRAVEL_ITEMS:
+            return travel_text(kind, v, source)
         if kind == "map":
-            return _map(v)
+            words = _map(v)
+            if words and pins is not None:
+                labels = [p["label"] for p in v["points"] if p["kind"] == "pin"]
+                for i, label in enumerate(labels, 1):
+                    pins[label] = i if label not in pins else None
+            return words
         if kind == "forecast":
             plain = _forecast(v)
             if plain is not None:
@@ -121,13 +144,14 @@ def _read(kind, source):
         if kind == "chart" and _keys(v, ("type", "title", "units", "labels", "series")) and v["type"] in ("bar", "line") and _words(v["title"]) and _words(v["units"]) and _list(v["labels"], 24) and all(map(_words, v["labels"])) and _list(v["series"], 2):
             if all(_keys(s, ("name", "values")) and _words(s["name"]) and isinstance(s["values"], list) and len(s["values"]) == len(v["labels"]) and all(map(_number, s["values"])) for s in v["series"]):
                 return "\n".join([v["title"], *[label + ": " + "; ".join(f'{s["name"]} {s["values"][i]} {v["units"]}' for s in v["series"]) for i, label in enumerate(v["labels"])]])
-    except (ValueError, TypeError, OverflowError, RecursionError):
+    except (ValueError, TypeError, ArithmeticError, RecursionError, KeyError):
         pass
     return None
 
 
 def forms_plain_text(text: str) -> str:
     lines, out, i = text.replace("\r\n", "\n").replace("\r", "\n").split("\n"), [], 0
+    pins, places = {}, []
     while i < len(lines):
         fence = re.fullmatch(r"[ \t]*(`{3,}|~{3,})[ \t]*([^`]*)", lines[i])
         if not fence:
@@ -139,7 +163,15 @@ def forms_plain_text(text: str) -> str:
         while i < len(lines) and not end.fullmatch(lines[i]):
             i += 1
         kind = FORM_KIND.fullmatch(fence[2].rstrip())
-        plain = _read(kind[1].lower(), "\n".join(lines[start + 1:i])) if i < len(lines) and kind else None
+        plain = None
+        if i < len(lines) and kind:
+            source = "\n".join(lines[start + 1:i])
+            if kind[1].lower() == "places":
+                places.append((len(out), source))
+            else:
+                plain = _read(kind[1].lower(), source, pins)
         out.append(plain if plain is not None else "\n".join(lines[start:i + 1]))
         i += 1
+    for index, source in places:
+        out[index] = _read("places", source, pins) or out[index]
     return "\n".join(out)

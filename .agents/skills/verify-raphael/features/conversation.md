@@ -184,7 +184,7 @@ What a member or the owner can put in a conversation, and how it is shown:
 | Kind | Where | Shown as | Left, and why |
 | --- | --- | --- | --- |
 | Picture (png, jpeg, webp, gif, avif, bmp) | Thread (owner's message, member's picture message), room threads, the Library's 20 px marks, a quote's thumbnail | by id from `raphael-media`, its URL kept for the session, the last 120 drawn kept decoded: a conversation opened again sets them in the same frame and asks nothing | the composer's draft thumbnail is its own bytes or the same URL |
-| Picture | Lightbox | the thread's URL; it zooms with the wheel, a double press or + - 0 and pans when dragged inside its frame (`zoomPicture`, R-MEDIA-06); the pictures sent together (one owner message, one member reply across its lines, one room message or side-thread message, or the pictures waiting in one composer) turn with the bare strips at the window's left and right edges (a bare arrow, no circle; the picture keeps clear of them) or the arrow keys while not zoomed, from the set the viewer opened with, by place, fetching a stored picture not drawn yet by its id and reading it whole when its address fails, opening one that cannot be read empty, the last turn winning (`samePictures`, R-MEDIA-07); a press on a picture whose URL the cache has let go asks for the URL by its id and opens the lightbox when it arrives (`attachment-media.ts` `show`, R-MEDIA-05) | — |
+| Picture | Lightbox | the thread's URL; it zooms with the wheel, a double press or + - 0 and pans when dragged inside its frame (`zoomPicture`, R-MEDIA-06). A set of pictures sent together in one message, one member reply across its lines, one room or side-thread message, or waiting in one composer has a centred bottom bar. Bare arrows flank the current position and total (`1 / 4`). They disable at the ends. The bar stays visible and usable while zoomed. Unzoomed, the arrow keys and unmarked 72 px edge strips also turn pictures. When zoomed the keys pan and the strips hide. Turning updates the same viewer and bar without a fade. The picture leaves room for the bar and strips. Single pictures have neither. The opening set stays in order. Only the latest turn updates the picture and position. A missing stored address falls back to reading the whole picture, and an unreadable picture opens empty (`samePictures`, R-MEDIA-07). A press on a picture whose URL the cache has let go asks for the URL by its id and opens the lightbox when it arrives (`attachment-media.ts` `show`, R-MEDIA-05) | — |
 | Picture in a reply's markdown, older URL image card | Thread | an `https` image after consent, its own enlarged dialog | it is the web's, not a stored copy |
 | Video (mp4, webm, mov, mkv) | Thread: owner's file, member's media message, room threads | our player (first frame, play mark and length at rest; play, scrubber with played and loaded, time, mute and volume, speed, full screen); a member's video is a message with react, reply and ⋯ (R-MEDIA-02) | — |
 | Video | Full screen | the lightbox with our player, where the video was | the Windows full screen itself (the window's) is not used: the lightbox fills the window under the caption strip |
@@ -793,7 +793,7 @@ Scenes: missing-search, missing-provider, missing-pdf, generated-image-missing.
 R-UI-45 (at 720 the messages and the composer begin at the same x): a conversation's column
 starts and ends where its composer does, as [Content width](README.md#content-width) says. The thread, the search field
 over it and the members' conversation laid over it take the composer's sides (`--pa-dock-x`); a group's side thread
-holds its composer at the sides of its messages and header. A reply's words run as wide as the column (a reply that wraps ends at the composer's right edge, its actions beside it) and a date stands across both edges. In a group's side thread a
+holds its composer at the sides of its messages and header. Reply bubbles and block cards align as in R-FORM-05. Dates span the column. In a group's side thread a
 message keeps its face at the column's left; in the group itself the faces hang in the gutter beside the column
 (`.au-room-pane`'s `--room-pad`), so its words and cards begin where the composer does: `thread-edges` measures the reply's box, the words (`.ra-body`) and the faces, including the face's slot checked by page-room-draft and owner-card-room-page. `thread-edges` checks every
 main-entry scene. The selected matrix covers the private, quick,
@@ -1388,18 +1388,19 @@ Alt+Space questions are turns of it. The header names only the member. Raphael's
 slime has its share button, holds only that button, hidden for it (R-UI-183; `raphael-space` asserts the empty slot).
 
 Beside a message stand only the actions used most (R-UI-189, `messageActionsHTML` in timeline.ts): a
-reply has Copy and Read aloud (Run again after them when the latest failed), a member's picture `chat.copyImage`,
+finished text reply has Copy followed by Read aloud when speech is on (Run again after them when the latest failed), a member's picture `chat.copyImage`,
 a video nothing, the owner's message Copy and, on their last one, `chat.edit`. A reply drawn as several bubbles
 draws each bubble of words on its own `.ans-line` with its actions right beside it, against its last line (a text bubble's
 actions sit at its bottom edge, so a narrower window that rewraps the words leaves them in place; a picture's stay centred): the first holds the reply's
-row, each later one a `.part-actions` Copy (`replyContentHTML`'s `firstActions` and `partActions`), and Copy cuts
-that bubble from the reply's words (`pressedPart`, counting the bubbles `replyTextParts` keeps exactly as `replyContentHTML` draws them); the menu's `chat.copy` ("Copy") copies the selected words, else the bubble, table or code it was opened on (the ⋯'s own bubble), and `chat.copyWhole` ("Copy whole reply") the whole reply (R-CLIP-02). Rooms and side threads give every bubble its own Copy the same way and keep none in the message's row. No react, reply or ⋯ is drawn:
+row when the reply opens with words. Each later bubble and every bubble after an opening card has
+`.part-actions` with the same Copy and Read aloud pair. Read aloud speaks the reply and Copy cuts
+that bubble from the reply's words (`pressedPart`, counting the bubbles `replyTextParts` keeps exactly as `replyContentHTML` draws them); the menu's `chat.copy` ("Copy") copies the selected words, else the bubble, table or code it was opened on (the ⋯'s own bubble), and `chat.copyWhole` ("Copy whole reply") the whole reply (R-CLIP-02). Rooms and side threads put both buttons beside the words too. No Read aloud appears below the reply, on a card alone or while words are arriving. No react, reply or ⋯ is drawn:
 the ⋯ (`[data-act="more-message"][data-overflow]`) stays in the page, hidden by the overflow list in
 styles.css, for a right click anywhere on the message, Shift+F10 and the Menu key, which open one menu:
 the reactions above `chat.reply` and `chat.copy` on every sent message (the owner's too, kept as `owner`), `chat.regenerate` on the
 latest answer, and on the owner's last `chat.edit`, with `common.cancel` while no real bubble answers it yet (R-UI-190). Every message `ownerEditable` could take carries a hidden
 `chat.edit`; `showLastEdit` in pages/agent.ts shows the last one's after each draw, so a message that stops being
-the last is not drawn again. A group room's row is unchanged.
+the last is not drawn again. The room's reactions, thread and reply controls keep their own row.
 `chat.regenerate` answers the same message again where it stands (R-UI-170): the thread keeps one message,
 the answer before stays as its version (‹ ›), and its pictures go as their stored copies, drawn at
 once. A picture the owner sends is drawn from its own bytes until its stored copy takes its place,
@@ -2432,9 +2433,11 @@ question key down and up and no cancellation. `composer-voice-attachment-quick` 
 
 ## Rich replies
 
-See the feature map. A reply's words grow up to the reading column; a table, a diagram or code takes the
-conversation's whole column, as wide as the composer, and a table's columns take the room their contents need (R-UI-167,
-`reply-measure` and `rich-table-example` measure it). A file linked by its `file://` address shows the path it names, which
+Reply words, links and cells wrap long words only when necessary. Strict line breaks keep Chinese and
+Japanese punctuation with the words it belongs to. Paragraphs and list items use pretty wrapping. Inline
+code moves as one unit when it fits on a fresh line and wraps when longer (R-UI-201, `ui-rules.test.ts`).
+Diagrams and code align with the widest bubble. A table can grow from that edge to the conversation edge. Short labels keep their natural
+width and longer columns have a 12em minimum (R-UI-167, `reply-measure` and `rich-table-example`). A file linked by its `file://` address shows the path it names, which
 wraps in its cell, so the table fits its card (`rich-file-link-table`, the owner's disk-cleanup table, whose raw link would
 push the last columns out of the card); a table still wider than its card keeps the app's own bar along its bottom,
 always shown, to drag: the system's thin bar hides until the table is scrolled where the system draws overlay bars
@@ -2878,15 +2881,69 @@ Not covered by the browser fixture: a real operating-system paste from Word or N
 
 ## Answer forms
 
+For stock, finance, scores, shopping, places, travel and events, pressing a row, a button
+or an action link leaves its text unselected. Headings, totals, sources and other plain
+text outside the controls stay selectable. All seventeen data, shopping and travel scenes
+check the reply width and how words break with `reply-measure`. Their photos use the
+available width and rows scroll inside the card when they need more space.
+
+Shopping and places (R-FORM-15, R-FORM-16, R-FORM-17) use the shared reply frame,
+point-to-quote and source menu in private and group conversations. A member finds `show_items`
+and supplies a kind, items, optional title and source. It formats the facts from a search,
+a store or a map without a lookup, payment or booking. The three closed fences use the same
+24,000-character budget. The app and core turn them into words for captions and external messages.
+The store, website, tracking and directions pills use the shared link opener. Check the Call
+pill with a configured phone handler on a test machine, without placing a call.
+
+- `form-products` shows four bags in a scrolling row, a deal and a sold-out item.
+  `form-products-wide` shows one with a whole photo on the left, independent size and colour
+  choices, a description and two related rows. `form-products-compare` has three and a verdict.
+- `form-shipment` shows a parcel in transit, the expected date, photos and tracking.
+  Copy beside the order number leaves the message menu's copy action unchanged.
+- `form-places` shows one place with its rating source, hours, distance and links.
+  `form-places-row` shows four with open, closed and next opening states. Supply a pin
+  for a place from a separate map. A map in the same reply supplies its own numbers
+  for unique matches, in either order. An unmatched place in that list has no number.
+  Home and work do not count.
+
+Check these six scenes in both themes at 1120, 720 and 1920x1080 alongside `form-map`.
+Their HTTPS image addresses resolve to the scene's own SVG fixtures. A failed image
+keeps its space. Only the item rows scroll sideways. Inspect the rating, price and
+button wrapping at the narrow width, and the two independent Show all buttons.
+
+Travel and event cards (R-FORM-18 through R-FORM-21) use the same reply and quote paths in private conversations and the same drawing in rooms. A member finds `show_trip` with `find_tools`, passes the results it found and copies the returned card unchanged. It accepts 1–24 items, optional title and source, ISO dates, times with offsets, numeric amounts with a currency and scores with a scale. A card never buys, pays or reserves. Follow a web link in the browser or tap the rental desk's number to open the phone handler through the same checked link path as a place's Call pill.
+
+- `form-flights` shows both legs and opens baggage, ticket rules and fees above the first fare. Each leg reveals results past eight separately.
+- `form-hotels` advances a wide gallery to the second picture. Two or three stays compare rates and totals side by side. Four or more scroll within the reply.
+- `form-cars` shows two pickup desks, hours and payment terms. Four or more rentals scroll sideways, with a button for results past four.
+- `form-events` reveals more than eight screenings for one day. Other dates keep their own limits. Times use the venue's local date.
+
+The fixture serves the card pictures locally. Check lazy loading, no referrer, the fixed placeholder on failure and the external phone handler separately on a test build.
+
+```powershell
+npm run look -- form-flights form-hotels form-cars form-events --theme both --width 1120,720,1920x1080
+```
+
 Closed forecast, board and chart fences carry strict JSON. The shared rich reply
 path draws them for Raphael, members and rooms as cards of the one shared kind that
 conversation cards use (R-FORM-05): a 1 px edge, a 16 px corner and the panel fill; a head row
 with the form's own name (the forecast's place, a chart's or a map's title) at the start and its
 controls at the end; rows parted by hairlines; no copy button, since the message menu's
-`chat.copy` over a form copies its source. Short cards (a forecast, a checklist, a table of up
-to three columns) are at most 480 px wide; the rest take the reply's width. The words stay in
-bubbles, the pieces of a reply stand 8 px apart, and a reply that starts with a card keeps its
-actions under it. Where a message has no menu (a room, its side thread), a right click over a
+`chat.copy` over a form copies its source. A long bubble and each block card share the right edge
+defined by R-FORM-05, including checklists and forms still arriving. Copy and Read aloud stay beside the
+words. A visible table starts at the same edge and grows with its columns up to the conversation width,
+then scrolls inside the card. Switching to a chart restores the shared edge. The hours fill one scrollable strip and the daily range stretches between
+low and high. A table's chart switch stays at the start of the header as the chart expands.
+Copy stays at the end. The checklist keeps its width when the table changes views.
+`reply-measure` checks every visible reply card within one pixel of its local bubble limit and measures
+the table minimum and scroll threshold. Compare the long text above the forecast in `form-member`,
+`form-forecast-full`, `form-room` and `form-side-thread`. In a room, compare a text-only reply with the
+cards above it. The room actions sit below, leaving Copy and Read aloud next to the words.
+The side thread uses the column after its face.
+`form-hotels-row` shows four stays with local scrolling. `form-code-diagram` compares code and a diagram
+with a table in one reply.
+The words stay in bubbles and the pieces stand 8 px apart. A reply that starts with a card keeps its
+menu and any retry below it, with Copy and Read aloud beside each bubble. Where a message has no menu (a room, its side thread), a right click over a
 form, or Shift+F10 on a focused part of it, opens a menu of that `chat.copy` alone
 (`mountRichContent`). A run of two or more `- [ ]` items is a checklist card (R-FORM-07).
 Invalid, oversized and provisional blocks retain escaped code. Schemas and readable
@@ -2915,18 +2972,38 @@ place up by name, measures every pin from the home and the work point, and retur
 with `card_use`; a member never writes coordinates. The tool is unlisted (found through
 find_tools), so the DOCTRINE and every turn's tool list stay as they were. The card is one
 768 by 384 view at the largest zoom (16 at most) that holds every point 56 px inside its
-edges: the marks are SVG over an empty tile layer, the rows under it name each place, and
-neither needs a network. No tile is asked for until the `forms.loadMap` button is pressed;
-then the view's own tiles (four by three at most) come with only the app's origin as the referrer (the tile policy refuses a tile asked for without one) and the credit
-line appears. A tile the server refuses is dropped and not asked for again: the card is
-marked shown, so the redraw that follows a removed tile does not start the load over.
-`mapFrame` and `mapTiles` are pure and tested without a webview; `form-map` reads the marks
-inside the view, the rows within the card and the absence of any tile before the press;
-`form-map-loaded` presses the button and reads twelve tiles covering the view inside the
-tile layer, the credit and the hidden button, with a synthetic tile served for each
+edges. SVG marks and the rows naming each place work offline. On mount the card requests only
+its view's tiles (four by three at most) with just the app's origin as the referrer and displays
+the credit. Each card loads once. A redraw skips any tile the server refused.
+`mapFrame` and `mapTiles` are pure and tested without a webview. `form-map` checks the marks,
+rows, tiles and credit without a button. `form-map-loaded` checks that twelve square tiles
+cover the view and use the origin referrer policy. A synthetic tile is served for each
 address (`fixture.json.imageResponses`), so the scene reaches no map server. As words a
 map is its title, the fixed places, the numbered pins with their distances and addresses,
 then the source.
+
+Stock quotes and finances (R-FORM-09 to R-FORM-13) and game scores (R-FORM-14) use the same
+frame, row quotes and readable captions in private conversations and rooms. Find `stock_quote`,
+`finance_card` and `sports_scores` through `find_tools`. Each hands back a checked fence and
+`card_use`. No default prompt or listed tool changes. The network tools have a shared deadline
+per call. Finance takes up to 100 supplied rows, with an optional period and currency, and has
+no bank connection or payment action.
+
+In `form-stock` the first quote opens above the next symbol. Switch among 1D, 5D, 1M, 6M and
+1Y without a request. Check the daily change, the source and time, and the compact sparklines.
+Open a position in `form-holdings` and use its separate quote control. In `form-spending`, pick
+up to five categories in the scrolling head and clear them to see every row. Check the negative
+balance in `form-balances` and reveal the last transaction in `form-transactions`. In `form-scores`
+check a finished game, a live clock and a local start. The fixture serves the team logo requests
+locally. Check the card widths, hairlines and keyboard focus beside `form-map` and `form-chart-line`.
+All six scenes check that rows and controls can be pressed without selecting their text, while
+headings and plain values stay selectable. Hover fills leave at least 6 px around the words
+(R-UI-53). In Traditional Chinese, the spending filters include 房租 and 其他, account kinds and
+Show more follow the window language, and team names stay as the league supplies them (R-UI-14).
+
+```powershell
+npm run look -- form-stock form-holdings form-spending form-balances form-transactions form-scores --theme both --width 1120,720,1920x1080
+```
 
 Pointing at a part of a block (R-FORM-06): a map row or mark, a chart's bar or point and a
 board card carry `data-point` (the label, at most 60 characters) and `data-point-text` (the
@@ -2937,6 +3014,12 @@ text that line, which the sent quote's jump finds in the reply. Nothing is sent,
 stay, the quote's × removes it, and Enter sends both, the quote reaching the model as the
 passage the owner asks about. A link in a row still opens its page. `form-map-point` types
 words, points at 健身房 B and reads the tag, the kept words and that no ask was made.
+
+Text selection in cards (R-FORM-06, R-UI-195). In `form-table-sorted`, press, double-press and drag
+from a sortable heading. Its label stays unselected. Drag across an ordinary cell to select and copy it.
+Check the same distinction on a map row, a chart point, a board card, a checklist label and the
+controls of a conversation card. Plain descriptions and read-only labels stay selectable. Tab to
+the controls to check their focus rings. The selection test in `ui-rules.test.ts` reads the CSS.
 
 Markdown tables and checklists (R-FORM-07), read by structure only: a table of two or more
 Markdown rows sorts by a column when its name is pressed (up, down, then the written order;
@@ -2957,7 +3040,8 @@ The DOCTRINE asks for a block over prose when an answer holds numbers, times, pl
 choices (R-FORM-08), 62 characters more, within the default prompt budget.
 
 ```powershell
-npm run look -- form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table-sorted form-table-chart form-tasks form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
+npm run look -- form-products form-products-wide form-products-compare form-shipment form-places form-places-row --theme both --width 1120,720,1920x1080
+npm run look -- form-member form-side-thread form-hotels-row form-code-diagram form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table-sorted form-table-chart form-tasks form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
 ```
 
 There are no message-* scenes in this branch: message-content/message-rich tests,
@@ -4261,8 +4345,8 @@ quotes or code stays plain.
 `.mention-at::selection` keeps the typed @ hidden under the face when a mention is selected.
 `.mention-at` is an inline block 20 px wide, the face's own place: the composer's `.mention-slot` face moves 2 px into it and the bubble's ends 2 px before the @'s end, so however narrow the font draws the @ the face never covers the character before it or the caret beside it (R-UI-57).
 
-Only fields and what is inside a conversation (`.thread`: messages, cards, event lines) can be selected: the body is `user-select: none`, and the selectable
-surfaces are the list in ui-rules.test.ts. A member's page covers the conversation and the details panel
+The body uses `user-select: none`. Fields, readable conversation text and the other surfaces listed in
+`ui-rules.test.ts` allow selection. Card controls keep their labels unselected (R-FORM-06, R-UI-195). A member's page covers the conversation and the details panel
 (`position: absolute; inset: 0`, out of the page's grid, so the hidden panel keeps its own cell instead of
 falling into a second row that squeezed the page; the panel is `visibility: hidden` under it) and leaves the panel as it
 was. A computer that starts working while the page is open does not open the panel (the viewer's `openPanel` in agent.ts

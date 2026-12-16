@@ -1,3 +1,7 @@
+import { dataCardHTML } from "./cards-data";
+import { pointAttrs } from "./message-point";
+import { shopCaption, shopHTML } from "./cards-shop";
+import { travelHTML } from "./cards-travel";
 import { getLocale, t } from "./i18n";
 import { ICON } from "./icon-set";
 import { esc, ico } from "./ui";
@@ -91,11 +95,7 @@ function forecastHTML(form: Forecast): string {
   return parts.join("");
 }
 
-export const POINT_LABEL_MAX = 60;
-export function pointAttrs(label: string, text: string): string {
-  const short = [...label].length > POINT_LABEL_MAX ? `${[...label].slice(0, POINT_LABEL_MAX - 1).join("")}…` : label;
-  return ` data-point="${esc(short)}" data-point-text="${esc(text)}"`;
-}
+export { pointAttrs, POINT_LABEL_MAX } from "./message-point";
 
 export function chartSVG(form: Extract<AnswerForm, { kind: "chart" }>, texts?: readonly string[]): string {
   const values = form.series.flatMap(s => s.values), min = Math.min(0, ...values), max = Math.max(0, ...values);
@@ -182,8 +182,7 @@ function mapHTML(form: MapForm): string {
   }).join("");
   return `<div class="map-view"><div class="map-tiles"></div>` +
     `<svg class="map-marks" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="${esc(answerFormText(form))}">${marks}</svg>` +
-    `<div class="map-load"><button type="button" class="btn sm" data-rich-act="load-map">${esc(t("forms.loadMap"))}</button><span>${esc(new URL(MAP_TILES).host)}</span></div>` +
-    `<a class="message-link map-credit" href="${MAP_CREDIT_PAGE}" data-act="open-url" data-url="${MAP_CREDIT_PAGE}" rel="noreferrer noopener" hidden>${esc(MAP_CREDIT)}</a></div>` +
+    `<a class="message-link map-credit" href="${MAP_CREDIT_PAGE}" data-act="open-url" data-url="${MAP_CREDIT_PAGE}" rel="noreferrer noopener">${esc(MAP_CREDIT)}</a></div>` +
     `<ol class="map-list">${rows}</ol>${form.source ? `<footer class="wx-foot"><span>${esc(form.source)}</span></footer>` : ""}`;
 }
 
@@ -200,11 +199,15 @@ export function chartLegendHTML(form: Extract<AnswerForm, { kind: "chart" }>): s
 }
 
 export function answerFormHTML(form: AnswerForm, source: string): string {
-  const caption = form.kind === "forecast" ? form.place : form.kind === "board" ? "" : form.title;
+  const shop = form.kind === "products" || form.kind === "shipment" || form.kind === "places";
+  const caption = shop ? shopCaption(form) : form.kind === "forecast" ? form.place : "title" in form ? form.title : "";
   let body: string;
   if (form.kind === "forecast") body = forecastHTML(form);
   else if (form.kind === "map") body = mapHTML(form);
   else if (form.kind === "board") body = boardHTML(form);
-  else body = chartLegendHTML(form) + chartSVG(form);
+  else if (form.kind === "chart") body = chartLegendHTML(form) + chartSVG(form);
+  else if (form.kind === "flights" || form.kind === "hotels" || form.kind === "cars" || form.kind === "events") return travelHTML(form, source, pointAttrs);
+  else if (shop) body = shopHTML(form, pointAttrs);
+  else body = dataCardHTML(form);
   return `<section class="rich-block rich-form message-${form.kind}" data-source="${esc(source)}">${caption ? `<header class="rich-head"><span>${esc(caption)}</span></header>` : ""}${body}</section>`;
 }

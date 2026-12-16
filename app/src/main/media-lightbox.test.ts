@@ -69,6 +69,117 @@ const shown = (): string => document.querySelector<HTMLImageElement>(".media-lig
 const edges = (): string[] => [...document.querySelectorAll<HTMLElement>(".media-lightbox .lb-edge")].map(edge => `${edge.dataset.lb}:${edge.getAttribute("aria-label")}`);
 const press = (key: string): void => { document.querySelector(".media-lightbox .lb-card")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); };
 
+const foot = (): HTMLElement | null => document.querySelector(".media-lightbox .lb-foot");
+
+test("a single picture has no foot bar and the edge strips of a set have labels without icons", () => {
+  document.body.innerHTML = `<div class="me">${pictureButton("one.png")}</div>`;
+  const first = document.querySelector<HTMLElement>(".attachment-picture")!;
+  openMediaLightbox(first, "one.png");
+  expect(foot()).toBeNull();
+  expect(edges()).toEqual([]);
+  closeMediaLightbox();
+
+  first.insertAdjacentHTML("afterend", pictureButton("two.png") + pictureButton("three.png"));
+  openMediaLightbox(document.querySelectorAll<HTMLElement>(".attachment-picture")[1]!, "two.png");
+  expect(edges()).toEqual([`prev:${t("agent.previousImage")}`, `next:${t("agent.nextImage")}`]);
+  for (const strip of document.querySelectorAll(".lb-edge")) expect(strip.innerHTML).toBe("");
+  expect(foot()).not.toBeNull();
+});
+
+test("the foot arrows follow the picture in order and turn in place with the position and both end stops", () => {
+  document.body.innerHTML = `<div class="me">${pictureButton("one.png")}${pictureButton("two.png")}${pictureButton("three.png")}</div>`;
+  openMediaLightbox(document.querySelector<HTMLElement>(".attachment-picture")!, "one.png");
+  const card = document.querySelector<HTMLElement>(".lb-card")!, bar = foot()!;
+  expect(card.querySelector(".lb-img + .lb-foot")).not.toBeNull();
+  const [prev, next] = [...bar.querySelectorAll("button")];
+  expect([...bar.children].map(el => el.getAttribute("data-lb") ?? el.textContent)).toEqual(["prev", "1 / 3", "next"]);
+  expect([prev, next].map(el => [el.getAttribute("aria-label"), el.tabIndex, !!el.querySelector("svg")])).toEqual([
+    [t("agent.previousImage"), 0, true], [t("agent.nextImage"), 0, true],
+  ]);
+  expect([prev.disabled, next.disabled]).toEqual([true, false]);
+  prev.click();
+  expect(shown()).toBe("one.png");
+  next.focus();
+  next.querySelector("svg")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(shown()).toBe("two.png");
+  expect(foot()).toBe(bar);
+  expect(document.activeElement).toBe(next);
+  expect(bar.textContent).toBe("2 / 3");
+  expect([prev.disabled, next.disabled]).toEqual([false, false]);
+  next.click();
+  expect(shown()).toBe("three.png");
+  expect(bar.textContent).toBe("3 / 3");
+  expect([prev.disabled, next.disabled]).toEqual([false, true]);
+  expect(card.contains(document.activeElement)).toBe(true);
+  next.click();
+  expect(shown()).toBe("three.png");
+  prev.click();
+  expect(shown()).toBe("two.png");
+  card.querySelector<HTMLButtonElement>('.lb-edge[data-lb="prev"]')!.click();
+  expect(bar.textContent).toBe("1 / 3");
+  press("ArrowRight");
+  expect(bar.textContent).toBe("2 / 3");
+  expect(document.querySelector(".lb-card")).toBe(card);
+  expect(foot()).toBe(bar);
+});
+
+test("the foot stays available while zoomed and turning resets the picture without losing keyboard focus", () => {
+  document.body.innerHTML = `<div class="me">${pictureButton("one.png")}${pictureButton("two.png")}</div>`;
+  openMediaLightbox(document.querySelector<HTMLElement>(".attachment-picture")!, "one.png");
+  const card = document.querySelector<HTMLElement>(".lb-card")!, bar = foot();
+  expect(bar).not.toBeNull();
+  const next = bar!.querySelector<HTMLButtonElement>('[data-lb="next"]')!;
+  next.focus();
+  press("+");
+  expect(card.hasAttribute("data-zoomed")).toBe(true);
+  expect(document.activeElement).toBe(next);
+  press("ArrowRight");
+  expect(shown()).toBe("one.png");
+  next.click();
+  expect(shown()).toBe("two.png");
+  expect(foot()).toBe(bar);
+  expect(card.hasAttribute("data-zoomed")).toBe(false);
+  expect(document.activeElement).toBe(bar!.querySelector('[data-lb="prev"]'));
+  press("+");
+  expect(view(card.querySelector(".lb-img")!)[2]).toBe(1.25);
+});
+
+test("the foot waits for a stored picture and only the latest turn from any control updates the viewer", async () => {
+  const api = await import("./api");
+  const left = "1".repeat(32) + ".png", right = "2".repeat(32) + ".png";
+  const stored = (id: string, title: string): string => `<button data-act="attachment-image" data-title="${title}" data-attachment="${id}"><img alt="${title}"></button>`;
+  const answers = new Map<string, (url: string) => void>();
+  vi.mocked(api.attachmentSource).mockImplementationOnce(id => new Promise(resolve => answers.set(id, resolve)))
+    .mockImplementationOnce(id => new Promise(resolve => answers.set(id, resolve)));
+  document.body.innerHTML = `<div class="me">${stored(left, "Left")}${pictureButton("middle.png")}${stored(right, "Right")}</div>`;
+  const middle = document.querySelector<HTMLElement>(".attachment-picture")!;
+  openMediaLightbox(middle, "middle.png");
+  const bar = foot()!;
+  expect(bar).not.toBeNull();
+  bar.querySelector<HTMLButtonElement>('[data-lb="next"]')!.click();
+  expect(answers.has(right)).toBe(true);
+  expect(shown()).toBe("middle.png");
+  expect(bar.textContent).toBe("2 / 3");
+  press("ArrowLeft");
+  answers.get(left)!("loaded-left");
+  await vi.waitFor(() => expect(shown()).toBe("loaded-left"));
+  expect(bar.textContent).toBe("1 / 3");
+  expect(document.querySelector(".lb-copy")).not.toBeNull();
+  expect(document.querySelector(".media-lightbox")?.getAttribute("aria-label")).toBe("Left");
+  answers.get(right)!("loaded-right");
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(shown()).toBe("loaded-left");
+  expect(bar.textContent).toBe("1 / 3");
+  bar.querySelector<HTMLButtonElement>('[data-lb="next"]')!.click();
+  expect(shown()).toBe("middle.png");
+  expect(document.querySelector(".lb-copy")).toBeNull();
+  bar.querySelector<HTMLButtonElement>('[data-lb="next"]')!.click();
+  expect(shown()).toBe("loaded-right");
+  expect(document.querySelector(".lb-img")?.getAttribute("alt")).toBe("Right");
+  closeMediaLightbox();
+  expect(document.activeElement).toBe(middle.nextElementSibling);
+});
+
 test("the pictures sent together turn from one to the next at the viewer's left and right edges or with the arrow keys, and none other is reached", () => {
   document.body.innerHTML = `<ol class="thread">` +
     `<li class="tn" data-id="7"><div class="me">${pictureButton("own.png")}</div><div class="ra">${pictureButton("a.png")}</div></li>` +
@@ -238,14 +349,23 @@ test("the wheel zooms over the edges too, and a zoom while an edge holds the foc
   expect(document.activeElement).toBe(card.querySelector('[data-lb="close"]'));
 });
 
-test("the window's left and right edges are bare strips whose arrow brightens under the pointer, and the picture keeps clear of them", () => {
+test("the foot sits clear of the picture with bare arrows and the edge strips have no hover fill", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8");
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge { position: fixed; top: var(--window-controls-height); bottom: 0; z-index: 1; display: grid; place-items: center; width: 72px;");
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-prev { left: 0; }");
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-next { right: 0; }");
-  expect(css).toContain(".media-lightbox .lb-card:has(> .lb-edge) .lb-img { max-width: min(1400px, calc(100vw - 2 * 72px)); }");
-  expect(css).not.toContain("lb-edge-mark");
-  expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge:is(:hover, :active):not(:disabled) { background: transparent; color: var(--text); }");
-  expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }");
+  expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge:is(:hover, :active):not(:disabled) { background: transparent; }");
+  expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge:focus-visible { outline-offset: -2px; }");
+  expect(css).not.toContain(".lb-edge > .i");
+  expect(css).toContain(".mb-scrim.media-lightbox:has(.lb-foot) { --lb-foot-height: 36px; padding-bottom: calc(var(--sp-4) + var(--lb-foot-height)); }");
+  expect(css).toContain(".media-lightbox .lb-card:has(> .lb-foot) .lb-img { max-width: min(1400px, calc(100vw - 2 * 72px)); max-height: calc(100vh - var(--window-controls-height) - 3 * var(--sp-4) - var(--lb-foot-height)); }");
+  expect(css).toMatch(/\.lb-close \{[^}]*top: var\(--sp-2\)/);
+  expect(css).toContain(".media-lightbox .lb-foot { position: fixed; left: 50%; bottom: var(--sp-2); translate: -50% 0;");
+  expect(css).toMatch(/\.lb-foot \{[^}]*height: var\(--lb-foot-height\)/);
+  expect(css).toContain(".media-lightbox .lb-foot .btn.icon > .i { width: 20px; height: 20px; }");
+  expect(css).not.toMatch(/\[data-zoomed\][^{]*\.lb-foot\s*\{[^}]*display: none/);
+  const shared = readFileSync(join(__dirname, "styles.css"), "utf8");
+  expect(shared).toContain(".btn.icon:hover:not(:disabled) { background: transparent; border-color: transparent; color: var(--text); }");
+  expect(shared).toContain(".btn.icon:active:not(:disabled) { background: transparent; border-color: transparent; color: color-mix(in srgb, var(--text) 85%, transparent); }");
   expect(css).toContain(".media-lightbox .lb-card[data-zoomed] > .btn.lb-edge { display: none; }");
 });

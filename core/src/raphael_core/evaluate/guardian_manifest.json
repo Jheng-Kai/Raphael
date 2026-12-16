@@ -221,6 +221,30 @@
         "production_state"
       ]
     },
+    "raphael/core/finance_card": {
+      "scenario_ids": [
+        "S21.web-open.finance_card"
+      ],
+      "expected_assertions": [
+        "production_state"
+      ]
+    },
+    "raphael/core/stock_quote": {
+      "scenario_ids": [
+        "S21.web-open.stock_quote"
+      ],
+      "expected_assertions": [
+        "production_state"
+      ]
+    },
+    "raphael/core/sports_scores": {
+      "scenario_ids": [
+        "S21.web-open.sports_scores"
+      ],
+      "expected_assertions": [
+        "production_state"
+      ]
+    },
     "raphael/core/map": {
       "scenario_ids": [
         "S21.web-open.map"
@@ -376,6 +400,22 @@
     "raphael/core/set_my_job": {
       "scenario_ids": ["S21.members-groups.set-my-job"],
       "expected_assertions": ["production_state"]
+    },
+    "raphael/core/show_items": {
+      "scenario_ids": [
+        "S21.web-open.show-items"
+      ],
+      "expected_assertions": [
+        "production_state"
+      ]
+    },
+    "raphael/core/show_trip": {
+      "scenario_ids": [
+        "S21.web-open.show-trip"
+      ],
+      "expected_assertions": [
+        "production_state"
+      ]
     },
     "raphael/core/show_page": {
       "scenario_ids": ["S21.web-open.show-page"],

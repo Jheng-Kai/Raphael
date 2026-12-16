@@ -60,9 +60,10 @@ describe("the page's responsive sizes", () => {
     expect(agent).toMatch(/\.composer \{[^}]*max-width: var\(--layout-thread-max\)/);
   });
 
-  test("a reply's table, diagram or code takes the composer's width, and a table's columns take the room their contents need", () => {
+  test("a reply card aligns with prose and only a visible table can grow beyond it", () => {
     const rich = strip(read("message-rich.css"));
-    expect(rich).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--layout-thread-max); max-width: 100%; }");
+    expect(rich).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--reply-width, 100%); max-width: 100%; }");
+    expect(rich).toContain(".chat-message > .rich-block.message-table:has(> .rich-scroll:not([hidden])) { width: fit-content; min-width: var(--reply-width, 0px); }");
     expect(rich).toContain(".message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }");
   });
 
@@ -75,9 +76,9 @@ describe("the page's responsive sizes", () => {
     expect(styles).toMatch(/\*::-webkit-scrollbar-thumb \{ background: var\(--scroll-thumb\);/);
   });
 
-  test("a reply's words run as wide as the column and the composer (R-UI-45), and a date stands across the same two edges", () => {
+  test("reply words leave space for actions and dates span the conversation (R-UI-45)", () => {
     const rich = strip(read("message-rich.css")), css = strip(agent);
-    expect(rich).not.toMatch(/\.chat-message\[data-reply\] \{ grid-template-columns: fit-content/);
+    expect(rich).toContain(".chat-message > .ans, .ans-line > .ans { max-width: var(--reply-width, 100%); }");
     expect(css).toMatch(/\.chat-message \{[^}]*grid-template-columns: minmax\(0, max-content\) auto;[^}]*max-width: 100%/);
     expect(css).not.toMatch(/\.chat-message \{[^}]*fit-content\(60ch\)/);
     expect(css).toMatch(/\.ra-body > \.ans \{[^}]*max-width: 100%/);

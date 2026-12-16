@@ -2510,7 +2510,7 @@ export function checkRendered(name, context = {}) {
   if (name.startsWith("form-")) {
     const scope = document.querySelector('.page-agent:not([hidden]) > .mb-chat:not([hidden])');
     require(scope, 'form checks target the active conversation');
-    const cards = [...scope.querySelectorAll('.message-forecast,.message-board,.message-chart,.message-map')];
+    const cards = [...scope.querySelectorAll('.rich-form')];
     if (name === "form-map-point") {
       const quote = document.querySelector('.composer .cmp-quote:not([hidden])');
       require(quote?.querySelector('.quote-author')?.textContent === '關於『健身房 B』', 'the place pointed at stands above the composer as 關於『X』');
@@ -2556,7 +2556,36 @@ export function checkRendered(name, context = {}) {
         require(!card.closest('.ans,.bubble'), 'forms are sibling timeline blocks');
         require(!card.querySelector('[data-rich-act="copy-source"]') && parseFloat(getComputedStyle(card).borderTopWidth) === 1 && getComputedStyle(card).backgroundColor !== 'rgba(0, 0, 0, 0)', 'a form is a card in the shared frame with no copy button of its own');
         if (!card.matches('.message-forecast')) require(card.querySelector('[data-point]'), 'a form has places, bars or cards to point at');
-        require([...card.querySelectorAll('script,img,iframe,[onerror],[src]')].every(node => name === "form-map-loaded" && node.matches('.map-tiles > img[src^="https://tile.openstreetmap.org/"]')), 'form data cannot load or execute content');
+        const travel = ["form-flights", "form-hotels", "form-cars", "form-events"].includes(name) && card.matches(`.message-${name.slice(5)}`);
+        const pictures = travel ? JSON.parse(card.dataset.source).items.flatMap(item => item.photos ?? [item.logo ?? item.photo]) : [];
+        const shop = card.matches('.message-products,.message-shipment,.message-places');
+        if (shop || travel || card.matches('.message-stock,.message-holdings,.message-spending,.message-balances,.message-transactions,.message-scores')) {
+          for (const control of card.querySelectorAll('[data-point],button,a[href]'))
+            require(getComputedStyle(control).userSelect === "none", `${name} controls prevent text selection: ${control.className}`);
+          for (const words of card.querySelectorAll('.rich-head > span,.data-total,.data-stats,.stock-price:not([data-point]),.wx-foot,.wx-foot > span,.transaction-day,.shop-heading,.shop-verdict,.trip-leg > strong'))
+            require(getComputedStyle(words).userSelect !== "none", `plain card words allow text selection: ${words.className}`);
+        }
+        require([...card.querySelectorAll('script,img,iframe,[onerror],[src],[srcset]')].every(node =>
+          !node.hasAttribute('onerror') && !node.hasAttribute('srcset') && (card.matches('.message-map') && node.matches('.map-tiles > img') &&
+          /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/.test(node.src) ||
+          travel && node.matches('.trip-picture > img[loading="lazy"][referrerpolicy="no-referrer"][src^="https://"]') && pictures.includes(node.getAttribute("src")) ||
+          shop && node.matches('.shop-photo > img[loading="lazy"][referrerpolicy="no-referrer"][src^="https://"]') ||
+          name === "form-scores" && card.matches('.message-scores') && node.matches('img.score-logo[loading="lazy"][referrerpolicy="no-referrer"]') &&
+          /^https:\/\/a\.espncdn\.com\/i\/teamlogos\/(?:[\w-]+\/){1,6}[\w-]+\.png$/.test(node.getAttribute("src")))), 'form data cannot load or execute content');
+        if (shop) {
+          require(card.querySelector('.shop-photo > img') && card.querySelector('a[data-act="open-url"]'), "the card has its pictures and links");
+          require(card.scrollWidth <= card.clientWidth + 1, "the card stays within the reply");
+          for (const row of card.querySelectorAll(".shop-rail")) {
+            require(getComputedStyle(row).overflowX === "auto" && new Set([...row.children].map(item => item.getBoundingClientRect().top)).size === 1, "items scroll inside their own row");
+          }
+          if (name === "form-products-wide") require(card.querySelectorAll(".shop-wide [data-rich-act=show-options]").length === 2 && card.querySelectorAll(".shop-rail").length === 2, "size and colour each expand and each related group has its own row");
+          if (name === "form-products-compare") require(card.querySelector(".shop-compare + .shop-verdict"), "the verdict follows the comparison");
+          if (name === "form-shipment") require(card.querySelector("[aria-current=step]") && card.querySelector("[data-rich-act=copy-order]"), "the current step and order copy are present");
+        }
+        if (travel) {
+          require(card.querySelector(".trip-row[data-point]") && card.querySelector(".trip-picture > img"), "a travel row has a quote and a picture");
+          require(card.scrollWidth <= card.clientWidth + 1, "travel rows fit inside the card");
+        }
         for (const node of card.querySelectorAll('.board-card,.wx-day,.wx-now,.wx-foot,.chart-legend')) require(node.scrollWidth <= node.clientWidth + 1, `content fits within its card: ${node.className}`);
         if (card.matches('.message-chart')) require(card.querySelectorAll('circle title,rect title').length >= 6, 'every plotted value has readable hover text');
         if (card.matches('.message-chart')) {
@@ -2593,18 +2622,18 @@ export function checkRendered(name, context = {}) {
         const card = cards[0], view = card.querySelector('.map-view').getBoundingClientRect();
         require(card.querySelectorAll('.map-mark').length === 5 && card.querySelectorAll('.map-row').length === 5, 'every place has a mark on the map and a row under it');
         require([...card.querySelectorAll('.map-mark > circle')].every(mark => { const box = mark.getBoundingClientRect(); return box.left >= view.left && box.right <= view.right && box.top >= view.top && box.bottom <= view.bottom; }), 'every mark lies inside the map');
-        require(visible(card.querySelector('[data-rich-act="load-map"]')) && !card.querySelector('.map-tiles > img'), 'no tile is asked for before the load button is pressed');
+        require(!card.querySelector('.map-view button') && card.querySelectorAll('.map-tiles > img').length === 12 && visible(card.querySelector('.map-credit')), 'the map shows its tiles and credit at once');
         require([...card.querySelectorAll('.map-row')].every(row => row.scrollWidth <= row.clientWidth + 1), 'every row reads within the card');
         require(Math.abs(view.width / view.height - 2) < 0.02, 'the map keeps its two to one view at every width');
       }
       if (name === "form-map-loaded") {
         const card = cards[0], view = card.querySelector('.map-view').getBoundingClientRect(), layer = card.querySelector('.map-tiles');
         const tiles = [...layer.querySelectorAll('img')], boxes = tiles.map(tile => tile.getBoundingClientRect());
-        require(tiles.length === 12 && tiles.every(tile => tile.complete && tile.naturalWidth > 0 && tile.referrerPolicy === 'no-referrer'), `the view's twelve tiles arrive without a referrer: ${tiles.length}`);
+        require(tiles.length === 12 && tiles.every(tile => tile.complete && tile.naturalWidth > 0 && tile.referrerPolicy === 'strict-origin-when-cross-origin'), `the view's twelve tiles arrive with only the app's origin as referrer (${tiles.length})`);
         require(Math.min(...boxes.map(box => box.left)) <= view.left + 1 && Math.max(...boxes.map(box => box.right)) >= view.right - 1 && Math.min(...boxes.map(box => box.top)) <= view.top + 1 && Math.max(...boxes.map(box => box.bottom)) >= view.bottom - 1, 'the tiles cover the whole view');
         require(boxes.every(box => Math.abs(box.width - box.height) < 1.5), 'every tile stays square');
         require(/clip|hidden/.test(getComputedStyle(layer).overflowX) && Math.abs(layer.getBoundingClientRect().width - view.width) < 1, 'the tile layer is the view and cuts the tiles at its edges');
-        require(card.querySelectorAll('.map-mark').length === 5 && !visible(card.querySelector('[data-rich-act="load-map"]')), 'the marks stay over the tiles and the load button is gone');
+        require(card.querySelectorAll('.map-mark').length === 5 && !card.querySelector('.map-view button'), 'the marks stand over the tiles without a button');
         const credit = card.querySelector('.map-credit'), creditBox = credit.getBoundingClientRect();
         require(visible(credit) && credit.textContent.includes('OpenStreetMap') && creditBox.right <= view.right + 1 && creditBox.bottom <= view.bottom + 1, 'the map names its source inside the view');
       }
@@ -7030,6 +7059,13 @@ export function checkRendered(name, context = {}) {
     if(innerWidth<1440) require(!document.querySelector('.page-agent[data-det="open"]'),"details start collapsed before they crowd the thread");
     return {check:name,width:composer.getBoundingClientRect().width,cap};
   }
+  const replyBounds = part => {
+    const frame = (part.closest(".ra-body") ?? part.parentElement).getBoundingClientRect();
+    const prose = parseFloat(getComputedStyle(part).getPropertyValue("--pa-bw"));
+    const limit = Math.min(prose, frame.width * 0.88, frame.width - 82);
+    require(limit > 0, "the reply has a measurable bubble limit");
+    return { left: frame.left, edge: frame.left + limit, right: frame.right };
+  };
   if (name === "thread-edges") {
     const shown = element => visible(element) && !element.closest('[hidden]');
     const round = value => Math.round(value * 10) / 10;
@@ -7043,11 +7079,15 @@ export function checkRendered(name, context = {}) {
       if (owner.length) require(Math.abs(Math.max(...owner) - dock.right) <= 1, `${where}: the owner's messages end at the composer's right edge (${round(Math.max(...owner))} against ${round(dock.right)})`);
       if (replies.length) require(Math.abs(Math.min(...replies) - dock.left) <= 1, `${where}: replies begin at the composer's left edge (${round(Math.min(...replies))} against ${round(dock.left)})`);
       if (where === "the thread") {
-        const wraps = message => { const walker = document.createTreeWalker(message.querySelector(':scope > .ans, :scope > .ans-line > .ans') ?? message, 4), range = document.createRange(); for (let text = walker.nextNode(); text; text = walker.nextNode()) { if (!text.data.trim() || /[\r\n]/.test(text.data)) continue; range.selectNodeContents(text); if (new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1) return true; } return false; };
+        const wraps = message => { const walker = document.createTreeWalker(message, 4), range = document.createRange(); for (let text = walker.nextNode(); text; text = walker.nextNode()) { if (!text.data.trim() || /[\r\n]/.test(text.data)) continue; range.selectNodeContents(text); if (new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1) return true; } return false; };
         const messages = [...scope.querySelectorAll('.ra .chat-message')].filter(shown);
         for (const message of messages) require(message.getBoundingClientRect().right <= dock.right + 1 && message.getBoundingClientRect().left >= dock.left - 1, `${where}: a message stays between the composer's edges (${round(message.getBoundingClientRect().left)}-${round(message.getBoundingClientRect().right)} against ${round(dock.left)}-${round(dock.right)})`);
-        for (const message of messages.filter(message => !message.querySelector(':scope > .rich-block') && wraps(message))) {
-          require(Math.abs(message.getBoundingClientRect().right - dock.right) <= 1, `${where}: a reply that wraps ends at the composer's right edge (${round(message.getBoundingClientRect().right)} against ${round(dock.right)})`);
+        for (const message of messages) {
+          for (const words of [...message.querySelectorAll(":scope > .ans:not(.progress), :scope > .ans-line > .ans")].filter(shown)) {
+            if (!wraps(words)) continue;
+            const edge = replyBounds(message).edge, right = words.getBoundingClientRect().right;
+            require(Math.abs(right - edge) <= 1, `${where}: a reply that wraps ends at the bubble edge (${round(right)} against ${round(edge)})`);
+          }
         }
         for (const day of [...scope.querySelectorAll('.thread > .day')].filter(shown)) {
           const at = day.getBoundingClientRect();
@@ -12002,23 +12042,56 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "reply-measure") {
     const width = token => { const probe = document.createElement("div"); probe.style.cssText = `position:absolute;visibility:hidden;width:var(${token})`; document.body.append(probe); const measured = probe.getBoundingClientRect().width; probe.remove(); return measured; };
+    const parts = [...document.querySelectorAll(".thread .chat-message[data-reply], :is(.au-room-thread, .room-side-thread) .ra .chat-message")]
+      .filter(part => part.querySelector(":scope > .rich-block") && visible(part));
+    if (!parts.length && context.optional) return { check: name, measurements: [] };
     const column = width("--layout-thread-max");
-    const parts = [...document.querySelectorAll(".thread .chat-message[data-reply], :is(.au-room-thread, .room-side-thread) .ra .chat-message")].filter(visible);
-    require(parts.length > 0, "the reply has parts to measure");
+    const measurements = [];
     for (const part of parts) {
-      for (const words of [...part.querySelectorAll(":scope > .ans")].filter(visible)) {
-        require(words.getBoundingClientRect().width <= column + 1, `words are no wider than the conversation's column (${Math.round(words.getBoundingClientRect().width)} > ${Math.round(column)})`);
-      }
-      const rich = part.querySelector(":scope > .rich-block");
-      if (rich && visible(rich)) {
-        const actions = part.querySelector(":scope > .message-actions");
-        const reserve = actions ? actions.getBoundingClientRect().width + (parseFloat(getComputedStyle(part).columnGap) || 0) : 0;
-        const room = part.parentElement.getBoundingClientRect().width - reserve, wide = rich.getBoundingClientRect().width;
-        require(wide <= column + 1, `a part holding a table or code is no wider than the conversation's column (${Math.round(wide)} > ${Math.round(column)})`);
-        require(wide >= Math.min(column, room) - 2, `a part holding a table or code fills the conversation's column (${Math.round(wide)} of ${Math.round(Math.min(column, room))})`);
+      const cards = [...part.querySelectorAll(":scope > .rich-block")].filter(visible);
+      if (!cards.length) continue;
+      const { left, edge, right } = replyBounds(part);
+      const end = Math.min(right, left + column);
+      const bubbles = [...part.querySelectorAll(":scope > .ans, :scope > .ans-line > .ans")].filter(visible).map(words => {
+        const box = words.getBoundingClientRect(), actions = words.nextElementSibling;
+        if (actions?.matches(".message-actions") && visible(actions)) {
+          const controls = actions.getBoundingClientRect();
+          require(controls.left >= box.right - 1 && controls.right <= end + 1, "copy and read aloud stay beside the bubble inside the conversation");
+        }
+        require(box.right <= edge + 1, `words end within the bubble edge (${box.right} against ${edge})`);
+        return box.right;
+      });
+      for (const rich of cards) {
+        const box = rich.getBoundingClientRect(), scroll = rich.matches(".message-table") && rich.querySelector(":scope > .rich-scroll:not([hidden])");
+        const label = rich.className;
+        measurements.push({ label, left, edge, end, bubbles, cardLeft: box.left, cardRight: box.right });
+        require(Math.abs(box.left - left) <= 1, `${label} starts at the bubble edge (${box.left} against ${left})`);
+        require(box.right <= end + 1, `${label} stays inside the conversation (${box.right} against ${end})`);
+        if (scroll) {
+          require(box.right >= edge - 1, `table reaches the bubble edge (${box.right} against ${edge})`);
+          require(scroll.scrollWidth <= scroll.clientWidth + 1 || box.right >= end - 1, "a table uses the available width before scrolling");
+        } else {
+          require(Math.abs(box.right - edge) <= 1, `${label} ends at the bubble edge (${box.right} against ${edge})`);
+        }
+        require(rich.scrollWidth <= rich.clientWidth + 1, `${label} keeps overflow in its own scrolling rows`);
+        const head = rich.querySelector(":scope > .rich-head");
+        if (head) require(head.scrollWidth <= head.clientWidth + 1, `${label} keeps header controls inside the card`);
+        for (const row of rich.querySelectorAll(".wx-hours, .shop-rail, .trip-rail")) {
+          require(getComputedStyle(row).overflowX === "auto" && row.clientWidth <= rich.clientWidth, "picture rows and hourly forecasts scroll inside their card");
+        }
+        for (const row of rich.querySelectorAll(".stock-plot, .trip-flight, .wx-day")) {
+          require(row.scrollWidth <= row.clientWidth + 1, `${row.className} fits inside its card`);
+        }
+        if (rich.matches(".rich-form")) {
+          const style = getComputedStyle(rich);
+          require(style.overflowWrap === "break-word" && style.lineBreak === "strict", "reply cards wrap whole words and respect punctuation");
+          for (const node of rich.querySelectorAll(".rich-head > span, [data-point], a[href], .wx-foot"))
+            require(getComputedStyle(node).overflowWrap !== "anywhere", `card words and links keep words together: ${node.className}`);
+        }
       }
     }
-    return { check: name, column: Math.round(column) };
+    require(measurements.length || context.optional, "the reply has a visible card to measure");
+    return { check: name, column: Math.round(column), measurements };
   }
   if (name === "store-in-chat") {
     const sent = window.__look.calls.filter(call => call.command === "agent_ask_text").at(-1);

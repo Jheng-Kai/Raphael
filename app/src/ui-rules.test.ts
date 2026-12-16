@@ -32,6 +32,37 @@ test("a save stands at the bottom right of the fields it saves, never in a heade
   expect(actionRow({ primary: { label: "儲存", attrs: ' data-x="save"' } })).toMatch(/^<div class="action-row">/);
 });
 
+test("reply bubbles, block cards and the table minimum share one width (R-FORM-05)", () => {
+  const agent = read(join(MAIN, "agent.css")), rich = read(join(MAIN, "message-rich.css"));
+  expect(agent).toMatch(/\.ra-body \{[^}]*container-type: inline-size;/);
+  expect(agent).toContain("--reply-width: min(var(--pa-bw), 88cqi, 100cqi - 82px);");
+  expect(rich).toMatch(/:is\(\.au-room-thread, \.room-side-thread\) \.chat-message:has\(> \.ans-line\) > \.message-actions[^{]*\{[^}]*grid-column: 1; grid-row: auto;/);
+  expect(rich).toMatch(/\.ans-line > \.ans \{[^}]*max-width: var\(--reply-width/);
+  expect(rich).toMatch(/> \.rich-block \{ width: var\(--reply-width[^}]*max-width: 100%;/);
+  expect(rich).toMatch(/\.message-table:has\(> \.rich-scroll:not\(\[hidden\]\)\) \{ width: fit-content; min-width: var\(--reply-width/);
+  expect(rich).not.toContain("480px");
+});
+
+test("reply words and inline code stay whole when they fit, with strict punctuation and pretty paragraphs and lists (R-UI-201)", () => {
+  const agent = read(join(MAIN, "agent.css")), rich = read(join(MAIN, "message-rich.css"));
+  expect(agent).toMatch(/\.ans \{[^}]*overflow-wrap: break-word;[^}]*line-break: strict;/);
+  expect(agent).toContain(".message-text { white-space: pre-wrap; overflow-wrap: break-word; }");
+  expect(agent).toContain(":is(.ans, .message-details) .message-text :is(p, li) { text-wrap: pretty; }");
+  expect(agent).toContain(":is(.ans, .message-details) .message-text code:not(pre > code) { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: break-word; }");
+  expect(agent).toContain(":is(.ans, .message-details, .message-table) .message-link { overflow-wrap: break-word; }");
+  expect(rich).toMatch(/\.rich-block \{[^}]*overflow-wrap: break-word;[^}]*line-break: strict;/);
+  expect(rich).toContain(".rich-block .message-link { overflow-wrap: break-word; }");
+  expect(rich).toMatch(/\.rich-block :is\(p, li\)[^{}]*\{[^}]*text-wrap: pretty;/);
+  for (const file of ["message-rich.css", "cards-data.css", "cards-shop.css", "cards-travel.css"])
+    expect(read(join(MAIN, file)), file).not.toMatch(/overflow-wrap:\s*anywhere/);
+  expect(rich).toMatch(/\.message-table th, \.message-table td \{[^}]*overflow-wrap: break-word;/);
+  expect(rich).not.toMatch(/\.message-table [^{]*\{[^}]*overflow-wrap: anywhere;/);
+  expect(rich).toMatch(/\.rich-block\.message-code pre \{[^}]*white-space: pre; overflow-wrap: normal;/);
+  expect(agent).toMatch(/\.owner-message \.message-text [^{]*\{[^}]*overflow-wrap: anywhere;/);
+  expect(agent).toMatch(/\.msg-editor-input \{[^}]*overflow-wrap: anywhere;/);
+  expect(read(join(MAIN, "composer-rich.css"))).toMatch(/\.cmp-input \{[^}]*overflow-wrap: anywhere;/);
+});
+
 test("copy controls use the shared in-place feedback", () => {
   for (const file of sources.filter(file => rel(file) !== 'ui.ts')) {
     expect(read(file), rel(file)).not.toMatch(/\bcopyText\s*\(/);
@@ -580,11 +611,64 @@ describe("selection and arrival", () => {
     ".template-path", ".dl-code", ".hdetail .raw", ".ask-details",
   ]);
 
-  test("the window's own words cannot be selected: only a field, everything inside a conversation and the few things kept to copy can", () => {
+  test("only fields, readable conversation text and the few other things kept to copy allow text selection", () => {
     expect(rules.find(({ file, selectors }) => file === "styles.css" && selectors === "body")?.body).toMatch(/user-select:\s*none/);
     const selectable = rules.filter(({ body }) => /user-select:\s*text/.test(body)).map(({ file, selectors }) => `${file}: ${selectors}`);
     expect(selectable.filter((rule) => !SELECTABLE.has(rule.slice(rule.indexOf(": ") + 2)))).toEqual([]);
     expect(selectable).toHaveLength(SELECTABLE.size);
+  });
+
+  test("pressing a card control cannot select its label, while plain cells, paragraphs and descriptions stay selectable", async () => {
+    const { Window } = await import("happy-dom");
+    const browser = new Window(), doc = browser.document;
+    const style = doc.createElement("style");
+    style.textContent = rules.filter(rule => /\buser-select\s*:/.test(rule.body)).map(rule => `${rule.selectors} { ${rule.body} }`).join("\n");
+    doc.head.append(style);
+    doc.body.innerHTML = `<div class="thread">
+      <section class="rich-block message-table">
+        <button data-rich-act="table-chart" data-select="none">Chart</button><button data-rich-act="copy-table" data-select="none">Copy</button>
+        <table><tr><th data-col="0" tabindex="0"><strong data-select="none">Sort</strong></th><th data-select="text">Heading</th></tr>
+        <tr><td data-select="text">Value</td><td><code role="link" data-select="none">File</code></td></tr></table>
+      </section>
+      <section class="rich-block rich-form">
+        <div class="map-row" data-point="A"><span data-select="none">Place</span></div>
+        <svg><g class="map-mark" data-point="A"><text data-select="none">1</text></g><rect data-point="B" data-select="none"/><circle data-point="C" data-select="none"/></svg>
+        <article class="board-card" data-point="D" data-select="none">Task</article>
+        <div class="wx-day" data-select="text">Today</div><div class="wx-day" data-act="day" data-select="none">Tomorrow</div>
+        <div data-rich-act="open-diagram" data-select="none">Diagram</div><span role="button" data-select="none">Open</span>
+      </section>
+      <section class="rich-block message-tasks"><ul>
+        <li class="message-task"><input type="checkbox" data-select="none"><span data-select="none">Check</span></li>
+        <li class="message-task"><input type="checkbox" disabled><span data-select="text">Read only</span></li>
+      </ul></section>
+      <details class="rich-block message-details" open><summary data-select="none">Details</summary><p data-select="text">Paragraph</p></details>
+      <section class="conversation-card"><p class="card-body" data-select="text">Description</p>
+        <label><span data-select="none">Subject</span><input data-select="text"></label>
+        <label><span data-select="text">Sent</span><input disabled></label>
+        <button class="tab" aria-pressed="true" data-select="none">Month</button>
+        <button class="btn" data-select="none">Save</button><span role="tab" data-select="none">Week</span>
+        <span role="button" data-select="none">Next</span><span data-act="pick" data-select="none">Pick</span>
+        <span data-rich-act="expand" data-select="none">Expand</span>
+      </section>
+      <section class="conversation-card pg-card"><header class="card-head" data-select="none">Page</header><div class="pg-body" data-state="ready"></div></section>
+      <section class="conversation-card pg-card"><header class="card-head" data-select="text">Page</header><div class="pg-body" data-state="failed"></div></section>
+      <button class="btn me-file attachment-file" data-act="attachment-open"><span data-select="none">Document</span></button>
+      <button class="btn attachment-file pg-link" data-page-act="report" data-select="none">Report</button>
+      <button class="btn me-file attachment-file" disabled><span data-select="text">Unavailable</span></button>
+      <div class="me-file attachment-audio"><button data-mp-act="rate" data-select="none">Speed</button>
+        <input type="range" data-select="none"><span class="me-file-t" data-select="text">Recording</span>
+      </div>
+      <div class="media-card"><button data-act="lightbox" data-select="none">View</button><input type="range" data-select="none"><p class="media-desc" data-select="text">Caption</p></div>
+    </div>`;
+    try {
+      for (const node of doc.querySelectorAll("[data-select]")) {
+        let value = "";
+        for (let el: typeof node | null = node; el && (!value || value === "auto"); el = el.parentElement) {
+          value = browser.getComputedStyle(el).getPropertyValue("user-select");
+        }
+        expect.soft(value, node.outerHTML).toBe(node.getAttribute("data-select"));
+      }
+    } finally { await browser.happyDOM.abort(); }
   });
 
   test("a selected @mention keeps its face where the @ is and never shows the typed @", () => {

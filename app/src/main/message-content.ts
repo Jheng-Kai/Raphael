@@ -5,7 +5,7 @@ import { mentionNameHTML, mentionsHTML, teammateOf, type MentionTarget } from ".
 import { esc, ico, iconBtn } from "./ui";
 import { answerFormHTML } from "./message-forms";
 import { tableChart, tableChartHTML } from "./message-table";
-import { answerFormText, isAnswerFormKind, parseAnswerForm } from "../shared/answer-forms";
+import { alignPlacePins, answerFormText, isAnswerFormKind, parseAnswerForm, type AnswerForm } from "../shared/answer-forms";
 import { publicEventText } from "./public-event";
 import { composioText } from "./composio-result";
 import { BLOCK_HTML, MARKDOWN_FENCE, bareUrl, decodeEntities, entityAt, fenceClose, htmlAttribute, htmlElementAt, htmlTagAt, inlineHtmlName, linkDestination, markdownCodeEnd, mathEnd, messageLinkUrl, messageUrl, tableCells, type HtmlElement } from "./markdown-text";
@@ -308,7 +308,7 @@ export type MessageBlock =
   | { type: "text"; source: string }
   | { type: "html"; source: string; element: HtmlElement }
   | { type: "table"; source: string; headers: string[]; align: ("left" | "center" | "right")[]; rows: string[][]; htmlRows?: { head: TableCell[][]; body: TableCell[][] } }
-  | { type: "code" | "diagram"; source: string; language: string; info: string; complete: boolean }
+  | { type: "code" | "diagram"; source: string; language: string; info: string; complete: boolean; form?: AnswerForm }
   | { type: "image"; source: string; alt: string; url: string }
   | { type: "details"; source: string; summary: string; body: string; open: boolean; complete: boolean }
   | { type: "tasks"; source: string; items: { done: boolean; words: string }[] };
@@ -461,7 +461,17 @@ export function parseMessageBlocks(text: string, streaming = false): MessageBloc
     }
     pending.push(lines[i].slice(from));
   }
-  flush(); return blocks;
+  flush();
+  if (/places/i.test(text) && /map/i.test(text)) {
+    const forms: AnswerForm[] = [];
+    for (const block of blocks) {
+      if (block.type !== "code" || !block.complete || !/^(map|places):?$/i.test(block.info)) continue;
+      const form = parseAnswerForm(block.info, block.source);
+      if (form) { block.form = form; forms.push(form); }
+    }
+    alignPlacePins(forms);
+  }
+  return blocks;
 }
 
 function textHTML(text: string, query: string, urls: Set<string>, depth = 0, files?: KnownFiles, owner?: OwnerWords, mentions: readonly MentionTarget[] = []): string {
@@ -561,7 +571,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
     const chart = sortable ? tableChart(block.headers.map(text), shown) : null;
     const toggle = chart ? iconBtn("barChart", t("chat.tableChart"), ' data-rich-act="table-chart" aria-pressed="false"') : "";
     return `<section class="rich-block message-table" data-source="${esc(block.source)}"><header class="rich-head"><div>${toggle}${iconBtn("copy", t("chat.copyTable"), ' data-rich-act="copy-table"')}</div></header>` +
-      `<div class="rich-scroll" tabindex="0" role="region" aria-label="${esc(t("chat.table"))}"><table${block.align.length > 6 ? ` style="min-width:${block.align.length * 96}px"` : ""}>${head ? `<thead>${head}</thead>` : ""}<tbody>${body}</tbody></table></div>` +
+      `<div class="rich-scroll" tabindex="0" role="region" aria-label="${esc(t("chat.table"))}"><table>${head ? `<thead>${head}</thead>` : ""}<tbody>${body}</tbody></table></div>` +
       `${chart ? `<div class="table-chart" hidden>${tableChartHTML(chart, block.rows.map(row => row.map(text).join(", ")))}</div>` : ""}</section>`;
   }
   if (block.type === "details") {
@@ -577,7 +587,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
   const diagram = block.type === "diagram";
   if (!diagram && !block.complete && streaming && isAnswerFormKind(block.info)) return `<section class="rich-block answer-form-pending" role="status"><header class="rich-head"><span>${esc(t("chat.formPending"))}</span></header></section>`;
   if (!diagram && block.complete) {
-    const form = parseAnswerForm(block.info, block.source);
+    const form = block.form ?? parseAnswerForm(block.info, block.source);
     if (form) return answerFormHTML(form, block.source);
   }
   const showSource = diagram && !!query && block.source.toLocaleLowerCase().includes(query.toLocaleLowerCase());
@@ -660,7 +670,7 @@ export function messagePlainText(text: string, markdown = false, action?: string
     if (block.type === "text" || block.type === "html" || block.type === "tasks") return plainTextBlock(block, spoken);
     if (spoken && block.type === "table") return [block.headers, ...block.rows].map(row => row.map(source => plainTextBlock({ type: "text", source }, true)).join(", ")).join("\n");
     if (block.type === "code" && block.complete) {
-      const form = parseAnswerForm(block.info, block.source);
+      const form = block.form ?? parseAnswerForm(block.info, block.source);
       if (form) return answerFormText(form);
     }
     return block.source;
@@ -699,7 +709,7 @@ const CLIPBOARD_ATTRIBUTES = new Set(["href", "colspan", "rowspan", "start"]);
 export function messageClipboardHTML(text: string): string {
   return clipboardHTML(parseMessageBlocks(composioText(publicEventText(text))).map(block => {
     if (block.type === "image") return `<p><a href="${esc(block.url)}">${esc(block.alt || block.url)}</a></p>`;
-    const form = block.type === "code" && block.complete ? parseAnswerForm(block.info, block.source) : null;
+    const form = block.type === "code" && block.complete ? block.form ?? parseAnswerForm(block.info, block.source) : null;
     if (form) return `<p>${esc(answerFormText(form)).replace(/\n/g, "<br>")}</p>`;
     return blockHTML(block, "", new Set());
   }).join(""));

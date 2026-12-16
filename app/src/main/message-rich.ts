@@ -1,7 +1,10 @@
+import { travelAction } from "./cards-travel";
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
 import { messageUrl, tableClipboardHTML, tablePlainText, toggleStates } from "./message-content";
+import { cardAction } from "./cards-data";
+import { mountShopCards, toggleOptions } from "./cards-shop";
 import { mapTiles } from "./message-forms";
 import { mountMessagePaths } from "./message-paths";
 import { nextSort, rememberChart, rememberSort, sortedOrder, tableChart, tableChartHTML, tableCharts, tableSorts, type TableSort } from "./message-table";
@@ -267,12 +270,17 @@ function colorsOf(root: HTMLElement): Record<string, string> {
 
 export function mountRichContent(root: HTMLElement): void {
   readingAnchor(root);
+  root.addEventListener("error", event => {
+    const image = event.target;
+    if (image instanceof HTMLImageElement && image.matches(".message-scores .score-logo")) image.remove();
+  }, true);
   root.addEventListener("toggle", event => {
     const toggle = event.target;
     if (!(toggle instanceof HTMLDetailsElement) || !toggle.matches(".message-details") || !toggle.dataset.source) return;
     if (toggleStates.size >= 200) toggleStates.delete(toggleStates.keys().next().value!);
     toggleStates.set(toggle.dataset.source, toggle.open);
   }, true);
+  mountShopCards(root);
   const checkPaths = mountMessagePaths(root);
   const redrawn = (change: () => void, now = false): void => {
     preserveRichScroll(root, change, now);
@@ -371,16 +379,20 @@ export function mountRichContent(root: HTMLElement): void {
     openMenu(form, [], "", () => {}, undefined, [{ label: t("chat.copy"), icon: "copy", run(item) { closeMenu(); void copyButton(item, form.dataset.source ?? ""); } }],
       { className: "mb-menu", ...(at ? { anchorRect: () => at } : {}) });
   });
+  root.addEventListener("error", event => {
+    const img = event.target;
+    if (img instanceof HTMLImageElement && img.matches(".trip-picture > img")) img.hidden = true;
+  }, true);
   const states = new WeakMap<HTMLElement, string>();
   const themes = new WeakMap<HTMLElement, number>();
   let themeVersion = 0;
   const images = new Map<string, HTMLImageElement>();
-  const maps = new Set<string>();
   const sourceViews = new Map<string, boolean>();
   const codeBlocks = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".message-code")].filter(block => !block.closest("details:not([open])"));
   let blocks = codeBlocks();
   const refresh = (checkBlocks = true): void => {
     if (!root.isConnected) return;
+    for (const card of root.querySelectorAll<HTMLElement>(".message-map:not([data-map-shown])")) attachMap(card);
     const pending = checkBlocks ? blocks.filter(block => block.classList.contains("message-diagram")
       ? block.dataset.complete === "true" && themes.get(block) !== themeVersion
       : !!block.dataset.language && !block.dataset.query && !states.has(block)) : [];
@@ -439,9 +451,6 @@ export function mountRichContent(root: HTMLElement): void {
       const image = images.get(card.dataset.imageUrl ?? "");
       if (image && !card.querySelector("img")) attachImage(card, image.cloneNode() as HTMLImageElement);
     }
-    for (const card of root.querySelectorAll<HTMLElement>(".message-map")) {
-      if (maps.has(card.dataset.source ?? "") && !card.dataset.mapShown) attachMap(card);
-    }
   };
   function attachMap(card: HTMLElement): void {
     const form = parseAnswerForm("map", card.dataset.source ?? "");
@@ -454,8 +463,6 @@ export function mountRichContent(root: HTMLElement): void {
       image.src = tile.src;
       return image;
     }));
-    card.querySelector<HTMLElement>(".map-load")!.hidden = true;
-    card.querySelector<HTMLElement>(".map-credit")!.hidden = false;
   }
   function attachImage(card: HTMLElement, image: HTMLImageElement): void {
     const body = card.querySelector<HTMLElement>(".rich-image-body")!;
@@ -512,14 +519,24 @@ export function mountRichContent(root: HTMLElement): void {
         if (images.size >= 32) images.delete(images.keys().next().value!);
         images.set(url, image); attachImage(block, image); image.src = url; break;
       }
-      case "load-map": {
-        if (maps.size >= 32) maps.delete(maps.values().next().value!);
-        maps.add(source); attachMap(block); break;
-      }
+      case "card-range":
+      case "card-detail":
+      case "card-filter":
+      case "card-more": redrawn(() => cardAction(block, target), true); break;
+      case "copy-order": void copyButton(target, target.dataset.order!); break;
+      case "show-options": redrawn(() => toggleOptions(target), true); break;
+      case "trip-rules":
+      case "trip-photo":
+      case "trip-more": redrawn(() => travelAction(block, target), true); break;
       case "table-chart": {
         const shown = target.getAttribute("aria-pressed") !== "true", key = tableKey(block);
         if (key) rememberChart(key, shown);
-        redrawn(() => showChart(block, shown), true);
+        redrawn(() => {
+          const state = readingAnchor(root);
+          holdAt(root, state, block);
+          showChart(block, shown);
+          if (root.scrollHeight - root.clientHeight - root.scrollTop <= AT_BOTTOM_PX) selectAnchor(root, state);
+        }, true);
         break;
       }
       case "expand-image": {

@@ -1,8 +1,44 @@
 import { Window } from "happy-dom";
 import { expect, it, vi } from "vitest";
 import { checkRendered } from "./checks.mjs";
+import scenes from "./scenes/answer-forms.mjs";
 import { sceneLatinNames } from "./runner.mjs";
 import { auditDocument } from "./audit.mjs";
+
+it("the card check rejects selectable rows and buttons while leaving the heading selectable", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="page-agent"><div class="mb-chat"><section class="rich-form message-spending"><header class="rich-head"><span>Spending</span><button data-rich-act="card-filter">Rent</button></header><div class="data-row" data-point="Rent">Rent</div></section></div></div>';
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", node => ({ borderTopWidth: "1px", backgroundColor: "white", userSelect: node.style.userSelect || "text" }));
+  try {
+    const controls = doc.querySelectorAll("button, [data-point]");
+    for (const control of controls) {
+      expect(() => checkRendered("form-spending")).toThrow("selection");
+      control.style.userSelect = "none";
+    }
+    expect(checkRendered("form-spending").cards).toBe(1);
+    doc.querySelector(".rich-head > span").style.userSelect = "none";
+    expect(() => checkRendered("form-spending")).toThrow("selection");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("a score card can draw only lazy ESPN logos without a referrer", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="page-agent"><div class="mb-chat"><section class="rich-form message-scores"><div data-point="Team"><img class="score-logo" loading="lazy" referrerpolicy="no-referrer" src="https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/ny.png"></div></section></div></div>';
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", () => ({borderTopWidth:"1px",backgroundColor:"white",userSelect:"none"}));
+  try {
+    expect(checkRendered("form-scores").cards).toBe(1);
+    const logo = doc.querySelector("img");
+    for (const [key, value] of [["src", "https://example.test/logo.png"], ["referrerpolicy", "origin"], ["loading", "eager"], ["onerror", "bad"]]) {
+      const before = logo.getAttribute(key);
+      logo.setAttribute(key, value);
+      expect(() => checkRendered("form-scores")).toThrow("form data");
+      if (before === null) logo.removeAttribute(key);
+      else logo.setAttribute(key, before);
+    }
+  } finally {vi.unstubAllGlobals(); browser.happyDOM.abort();}
+});
 
 it("keeps installed tunnel product names while still flagging untranslated controls", () => {
   const browser = new Window(), doc = browser.document;
@@ -204,6 +240,133 @@ it("a page open in the conversation's place is the whole area: the panel folded,
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
+it("a travel form allows only its lazy referrer-free HTTPS picture", () => {
+  const browser = new Window(), doc = browser.document;
+  const src = "https://images.example.test/hotel.svg";
+  doc.body.innerHTML = `<div class="page-agent"><section class="mb-chat"><section class="rich-form message-hotels" style="border-top:1px solid;background-color:rgb(22, 22, 22)"><article data-point="Bay" class="trip-row"><span class="trip-picture"><img loading="lazy" referrerpolicy="no-referrer" src="${src}"></span></article></section></section></div>`;
+  const card = doc.querySelector(".rich-form"), img = card.querySelector("img");
+  const row = card.querySelector(".trip-row");
+  row.style.userSelect = "none";
+  card.dataset.source = JSON.stringify({ items: [{ photos: [src] }] });
+  vi.stubGlobal("document", doc); vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
+  try {
+    expect(() => checkRendered("form-hotels")).not.toThrow();
+    row.style.userSelect = "text";
+    expect(() => checkRendered("form-hotels")).toThrow(/form-hotels controls/);
+    row.style.userSelect = "none";
+    for (const [field, value] of [["src", "https://elsewhere.test/a"], ["referrerpolicy", "origin"], ["loading", "eager"], ["onerror", "alert(1)"]]) {
+      const old = img.getAttribute(field);
+      img.setAttribute(field, value);
+      expect(() => checkRendered("form-hotels")).toThrow(/form data/);
+      if (old === null) img.removeAttribute(field);
+      else img.setAttribute(field, old);
+    }
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("the forecast and sorted table scenes check how their cards use the reply width", () => {
+  for (const name of ["form-forecast-full", "form-table-sorted"]) {
+    expect(scenes.find(scene => scene.name === name).steps).toContainEqual({ action: "check", name: "reply-measure" });
+  }
+});
+
+it("all data, shopping and travel scenes measure the width of the reply", () => {
+  const cards = scenes.filter(scene => /^form-(stock|holdings|spending|balances|transactions|scores|products|shipment|places|flights|hotels|cars|events)\b/.test(scene.name));
+  expect(cards).toHaveLength(17);
+  for (const scene of cards) expect(scene.steps, scene.name).toContainEqual({ action: "check", name: "reply-measure" });
+});
+
+it("reply measurements match the bubble edge within one pixel and reserve wider space only for visible tables", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = `<section class="thread"><div class="ra-body"><div class="chat-message" data-reply>
+    <div class="ans-line"><div class="ans">Words</div><div class="message-actions">Copy</div></div>
+    <section class="rich-block message-table"><div class="rich-scroll"></div></section>
+    <section class="rich-block message-forecast"></section><section class="rich-block message-tasks"></section>
+    <section class="rich-block answer-form-pending"></section></div></div></section>`;
+  let room = 800, words = 640, table = 640, card = 640, overflow = 0, offset = 0;
+  browser.HTMLElement.prototype.checkVisibility = () => true;
+  browser.HTMLElement.prototype.getBoundingClientRect = function () {
+    const width = this.matches(".message-table") ? table : this.matches(".rich-block") ? card :
+      this.matches(".ans") ? words : this.matches(".message-actions") ? 48 : room;
+    const left = 32 + (this.matches(".message-actions") ? words + 4 : this.matches(".message-forecast") ? offset : 0);
+    return { left, right: left + width, height: 100, width };
+  };
+  const scroll = doc.querySelector(".rich-scroll");
+  Object.defineProperties(scroll, {
+    clientWidth: { get: () => table - 34 }, scrollWidth: { get: () => table - 34 + overflow },
+  });
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: key => key === "--pa-bw" ? "640px" : "" }));
+  const check = () => checkRendered("reply-measure");
+  try {
+    expect(check).not.toThrow();
+    card = 641;
+    expect(check).not.toThrow();
+    card = 642;
+    expect(check).toThrow(/bubble edge/);
+    card = 640;
+    offset = 3;
+    expect(check).toThrow(/bubble edge/);
+    offset = 0;
+    table = 638;
+    expect(check).toThrow(/table.*bubble/);
+    table = 740;
+    expect(check).not.toThrow();
+    scroll.hidden = true;
+    expect(check).toThrow(/bubble edge/);
+    scroll.hidden = false;
+    overflow = 100;
+    expect(check).toThrow(/before scrolling/);
+    table = 800;
+    expect(check).not.toThrow();
+    table = 802;
+    expect(check).toThrow(/conversation/);
+    room = 568;
+    overflow = 0;
+    table = words = card = 486;
+    expect(check).not.toThrow();
+    words = 488;
+    expect(check).toThrow(/bubble edge/);
+    words = 150;
+    card = 480;
+    expect(check).toThrow(/bubble edge/);
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("both map checks expect the credited view at once and reject other image sources or a different referrer policy", () => {
+  const browser = new Window(), doc = browser.document;
+  const tiles = Array.from({ length: 12 }, (_, index) => `<img src="https://tile.openstreetmap.org/14/${13681 + index % 4}/${7057 + Math.floor(index / 4)}.png">`).join("");
+  doc.body.innerHTML = `<div class="page-agent"><section class="mb-chat"><section class="rich-form message-map" style="border-top:1px solid;background-color:rgb(22, 22, 22)">
+    <div class="map-view"><div class="map-tiles" style="overflow-x:hidden">${tiles}</div>
+    ${'<span class="map-mark" data-point="A"></span>'.repeat(5)}<a class="map-credit">© OpenStreetMap contributors</a></div>
+    ${'<div class="map-row"></div>'.repeat(5)}</section></section></div>`;
+  for (const element of doc.querySelectorAll("*")) {
+    element.checkVisibility = () => true;
+    element.getBoundingClientRect = () => ({ left: 0, top: 0, right: 600, bottom: 300, width: 600, height: 300 });
+  }
+  const images = [...doc.querySelectorAll("img")];
+  for (const [index, tile] of images.entries()) {
+    const left = index % 4 * 180 - 60, top = Math.floor(index / 4) * 180 - 120;
+    tile.getBoundingClientRect = () => ({ left, top, right: left + 180, bottom: top + 180, width: 180, height: 180 });
+    Object.defineProperties(tile, { complete: { value: true }, naturalWidth: { value: 256 } });
+    tile.referrerPolicy = "strict-origin-when-cross-origin";
+  }
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
+  try {
+    for (const name of ["form-map", "form-map-loaded"]) {
+      const steps = scenes.find(scene => scene.name === name).steps;
+      expect(steps.some(step => step.action === "click")).toBe(false);
+      expect(() => checkRendered(name)).not.toThrow();
+    }
+    images[0].referrerPolicy = "unsafe-url";
+    expect(() => checkRendered("form-map-loaded")).toThrow(/origin/);
+    images[0].referrerPolicy = "strict-origin-when-cross-origin";
+    images[0].src = "https://example.test/other.png";
+    expect(() => checkRendered("form-map")).toThrow(/form data/);
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
 it("form checks count the active conversation without hidden private replies", () => {
   const browser = new Window(), doc = browser.document;
   const card = kind => `<section class="rich-form message-${kind}" style="border-top-width:1px;border-top-style:solid;background-color:rgb(22, 22, 22)">${kind === "board" ? '<article class="board-card" data-point="Review"></article>' : ""}${kind === "chart" ? `<svg>${'<circle data-point="Mon"><title>Value: 3</title></circle>'.repeat(6)}</svg>` : ""}</section>`;
@@ -211,4 +374,29 @@ it("form checks count the active conversation without hidden private replies", (
   vi.stubGlobal("document", doc); vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
   try { expect(() => checkRendered("form-room")).not.toThrow(); }
   finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("shop form checks allow only lazy private pictures in their own boxes", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="page-agent"><section class="mb-chat"><section class="rich-form message-places" style="border-top-width:1px;border-top-style:solid;background-color:rgb(22, 22, 22)"><article class="shop-item" data-point="Park"><span class="shop-photo"><img loading="lazy" referrerpolicy="no-referrer" src="https://images.example.test/park.svg"></span><a data-act="open-url" href="https://example.org/park">Website</a></article></section></section></div>';
+  vi.stubGlobal("document", doc); vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
+  try {
+    const row = doc.querySelector(".shop-item"), link = row.querySelector("a");
+    row.style.userSelect = link.style.userSelect = "none";
+    expect(() => checkRendered("form-places")).not.toThrow();
+    for (const control of [row, link]) {
+      control.style.userSelect = "text";
+      expect(() => checkRendered("form-places")).toThrow(/form-places controls/);
+      control.style.userSelect = "none";
+    }
+    const img = doc.querySelector("img");
+    img.removeAttribute("referrerpolicy");
+    expect(() => checkRendered("form-places")).toThrow(/form data/);
+    img.setAttribute("referrerpolicy", "no-referrer");
+    img.setAttribute("onerror", "fail()");
+    expect(() => checkRendered("form-places")).toThrow(/form data/);
+    img.removeAttribute("onerror");
+    img.removeAttribute("loading");
+    expect(() => checkRendered("form-places")).toThrow(/form data/);
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });

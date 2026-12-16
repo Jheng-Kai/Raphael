@@ -359,7 +359,8 @@ describe("the composer with images and PDFs", () => {
     document.querySelector<HTMLButtonElement>('.media-lightbox [data-lb="next"]')!.click();
     await flush();
     expect(document.querySelector<HTMLImageElement>(".media-lightbox .lb-img")!.src).toBe(agent.el.querySelectorAll<HTMLImageElement>(".cmp-chip img.cmp-thumb")[1]!.src);
-    expect(document.querySelector('.media-lightbox [data-lb="next"]')).toBeNull();
+    expect(document.querySelector('.media-lightbox .lb-edge[data-lb="next"]')).toBeNull();
+    expect(document.querySelector<HTMLButtonElement>('.media-lightbox .lb-foot [data-lb="next"]')?.disabled).toBe(true);
     document.querySelector<HTMLButtonElement>('.media-lightbox [data-lb="close"]')!.click();
     expect(menu(0)).toEqual(["copy", "save", "remove"]);
     await choose("remove");

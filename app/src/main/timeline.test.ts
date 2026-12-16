@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { setLocale, t } from "./i18n";
+import { setReplySpeechEnabled } from "./reply-speech";
 import { threadItems } from "./conversation";
 import type { MentionTarget } from "./mention-text";
 import { ico } from "./ui";
@@ -99,6 +100,26 @@ test("a pending permission card replaces duplicate running and waiting task cont
     expect(document.querySelector(".task-actions")).toBeNull();
     expect(document.querySelector(".work-section.is-live")).toBeNull();
   }
+});
+
+test("Read aloud follows Copy on finished text bubbles only, including earlier versions and words after a card", () => {
+  const table = "| Name |\n| --- |\n| Field |", text = `Before\n\n${table}\n\nAfter`;
+  const draw = (changes: Partial<AgentTurn>) => {
+    document.body.innerHTML = turnHTML(turn(74, { text, ...changes }), emptyTimelineState(), false, LOOK);
+    return [...document.querySelectorAll('[data-act="read-aloud"]')].map(button =>
+      button.matches('.ans-line > .message-actions > [data-act="copy-message"] + button') ? button.closest(".ans-line")?.querySelector(".ans")?.textContent : "detached");
+  };
+  try {
+    expect(draw({})).toEqual(["Before", "After"]);
+    expect(draw({ version: 1, versions: 2 })).toEqual(["Before", "After"]);
+    expect(draw({ text: table })).toEqual([]);
+    expect(draw({ text: " " })).toEqual([]);
+    expect(draw({ status: "running", messages: [{ seq: 1, kind: "reply", at_ms: 1, text }] })).toEqual([]);
+    expect(document.querySelector(".ans-line")).not.toBeNull();
+    setReplySpeechEnabled(false);
+    expect(draw({})).toEqual([]);
+    expect(document.querySelectorAll('.ans-line [data-act="copy-message"]')).toHaveLength(2);
+  } finally { setReplySpeechEnabled(true); }
 });
 
 test("terminal tasks add no centred status row, and failed replies own their rerun", () => {
@@ -508,6 +529,11 @@ describe("a step in words", () => {
     expect(stepToolTip(step({ kind: "command", tool: "volume_mute", server: null }))).toBe("");
     setLocale("en");
     expect(stepTitle(step({ tool: "weather" }))).toBe("Weather");
+    for (const [tool, title] of [["stock_quote", "Stock quotes"], ["finance_card", "Finances"], ["sports_scores", "Scores"],
+      ["show_items", "Products, shipments and places"], ["show_trip", "Travel and events"]]) {
+      expect(stepTitle(step({ tool })), tool).toBe(title);
+      expect(stepToolTip(step({ tool })), tool).toBe("");
+    }
   });
 
   test("a service's tool is the service and whether it read or changed, never its English name", () => {

@@ -243,3 +243,42 @@ test("HTML and Markdown mail links use the shared shell opener without requestin
   expect(opened.mock.calls).toEqual([[url], [url]]);
   root.remove();
 });
+
+test("a rental desk sends only its normalized phone number through the shared opener", () => {
+  installLinkOpener();
+  opened.mockClear().mockResolvedValue(undefined);
+  const item = { company: "City", size: "Compact", model: "Iris", seats: 4, bags: 2, transmission: "Manual",
+    daily: 40, total: 80, currency: "USD", pay: "counter", pickup: "Pier", phone: "+1 (202) 555-0142" };
+  const root = document.createElement("div");
+  root.innerHTML = replyContentHTML("```cars\n" + JSON.stringify({ items: [item] }) + "\n```");
+  document.body.append(root);
+  try {
+    const call = root.querySelector<HTMLAnchorElement>('a[href^="tel:"]')!;
+    expect(call.textContent).toBe(item.phone);
+    expect(call.dataset.act).toBe("open-url");
+    call.click();
+    call.dataset.url = "tel:+12025550142;ext=1";
+    call.click();
+    expect(opened.mock.calls).toEqual([["tel:+12025550142"]]);
+  } finally { root.remove(); }
+});
+
+test("a place call pill hands only a plain phone number to the shell", () => {
+  installLinkOpener();
+  opened.mockClear().mockResolvedValue(undefined);
+  const item = { name: "Fern", address: "Pine Street", category: "Cafe", phone: "+12025550123" };
+  const root = document.createElement("div");
+  root.innerHTML = replyContentHTML("```places\n" + JSON.stringify({ items: [item] }) + "\n```\n\n[Call](tel:+12025550123)");
+  document.body.append(root);
+  try {
+    const call = root.querySelector<HTMLAnchorElement>('.message-places a[href^="tel:"]')!;
+    expect(call).not.toBeNull();
+    call.click();
+    for (const value of ["tel:12", "tel:123#4", "tel:+123;ext=1", "tel:1234567890123456", "tel://123456"]) {
+      call.dataset.url = value;
+      call.click();
+    }
+    expect(root.querySelector(".ans a")).toBeNull();
+    expect(opened.mock.calls).toEqual([["tel:+12025550123"]]);
+  } finally { root.remove(); }
+});

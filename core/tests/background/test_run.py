@@ -524,6 +524,37 @@ async def test_the_weather_without_a_city_is_the_users_own(rig):
     assert any("Taipei" in str(r.url) for r in rig.meteo.requests)
 
 
+async def test_background_work_finds_show_items_without_changing_the_offer(rig):
+    before = json.dumps(rig.run.snapshot.definitions)
+    assert "show_items" not in rig.run.snapshot.listed()
+    found = await rig.tool("find_tools", {"query": "show_items"})
+    assert found["ok"] and '"name": "show_items"' in found["content"]
+    item = {"title": "Bag", "store": "Loom", "url": "https://example.org/bag", "price": 35, "currency": "USD"}
+    use = {"name": "show_items", "arguments": {"kind": "products", "items": [item]}}
+    reply = await rig.tool("use_tool", use)
+    assert reply["ok"] and json.loads(reply["content"])["card"].startswith("```products\n")
+    assert json.dumps(rig.run.snapshot.definitions) == before
+    assert rig.audit() == [("Raphael", "show_items", "T0", "auto", "ok", rig.task_id)]
+    use["arguments"]["buy"] = True
+    refused = await rig.tool("use_tool", use)
+    assert not refused["ok"] and refused["kind"] == "bad_arguments"
+
+
+async def test_background_work_finds_show_trip_and_checks_its_source_before_returning_the_card(rig):
+    before = json.dumps(rig.run.snapshot.definitions)
+    found = await rig.tool("find_tools", {"query": "show_trip"})
+    assert found["ok"] and '"name": "show_trip"' in found["content"]
+    event = {"type": "game", "title": "Cup", "venue": "Field", "start": "2027-02-09T05:00Z"}
+    data = {"kind": "events", "items": [event], "source": "https://example.test/game"}
+    reply = await rig.tool("use_tool", {"name": "show_trip", "arguments": data})
+    assert reply["ok"] and json.loads(reply["content"])["card"].startswith("```events\n")
+    assert json.dumps(rig.run.snapshot.definitions) == before
+    assert rig.audit() == [("Raphael", "show_trip", "T0", "auto", "ok", rig.task_id)]
+    assert rig.gate.read_outside(rig.steps())
+    refused = await rig.tool("use_tool", {"name": "show_trip", "arguments": {**data, "source": "http://example.test"}})
+    assert not refused["ok"] and refused["kind"] == "bad_arguments"
+
+
 async def test_background_work_finds_map_and_calls_it_as_a_read_only_lookup(rig, nominatim, monkeypatch):
     monkeypatch.setattr(rig.run, "_tools", nominatim.tools(rig.client))
     before = json.dumps(rig.run.snapshot.definitions)
