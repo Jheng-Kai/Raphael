@@ -5,6 +5,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..agent.card_tools import CARD_TOOLS
 from ..agent.commands import COMMANDS
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS
 from ..agent.plugins import Offer, PluginHub, PluginTool, make_offer
@@ -31,11 +32,12 @@ BUILTIN_SERVER = "Raphael"
 FIND_TOOLS = "find_tools"
 USE_TOOL = "use_tool"
 
-SELDOM = frozenset({*COMMANDS, "computer", "map"}) - {"open"}
+SELDOM = frozenset({*COMMANDS, "computer", "map", *CARD_TOOLS}) - {"open"}
 
 _MAP_WORDS = {"type": "string", "minLength": 1, "maxLength": 160, "pattern": r"\S"}
 
 _DEFINITIONS: dict[str, dict[str, Any]] = {
+    **CARD_TOOLS,
     "weather": {
         "description": (
             "The weather now, hourly and daily in a city; ask which one if unsaid. "

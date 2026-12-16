@@ -180,6 +180,7 @@ from .team import (
     team_tools_for,
     team_tools_for_async,
 )
+from .card_tools import CARD_TOOLS, data_card
 from .tools import ToolResult, Tools
 
 if TYPE_CHECKING:
@@ -2861,6 +2862,8 @@ class AgentService:
                         ask.steps.append(self._step("tool", name, BUILTIN_SERVER, "ok" if result.ok else "error", began, result.error))
                     elif name == "weather":
                         result = await self._tool(ask, self._tools.weather(str(args.get("city") or settings.city), self._chat_language(ask)), name)
+                    elif name in CARD_TOOLS:
+                        result = await self._tool(ask, data_card(self._tools, name, args), name)
                     elif name == "map":
                         if args.keys() != {"title", "places"}:
                             return ToolOutcome(False, "bad_arguments")
@@ -2969,7 +2972,7 @@ class AgentService:
                     return ToolOutcome(False, "already_done", instruction=(
                         "This exact action was already done before the pause. Do not do it again."))
                 external = bool(ask.memory_untrusted or ref and
-                                (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment")))
+                                (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment", "stock_quote", "sports_scores")))
                 effect = None
                 if (refusal := argument_refusal(name, args, schema_of(snapshot.definitions, name))) is not None:
                     result = ToolOutcome(False, "bad_arguments", refusal)

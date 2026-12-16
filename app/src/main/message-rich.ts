@@ -2,6 +2,7 @@ import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
 import { messageUrl, tableClipboardHTML, tablePlainText, toggleStates } from "./message-content";
+import { cardAction } from "./cards-data";
 import { mapTiles } from "./message-forms";
 import { mountMessagePaths } from "./message-paths";
 import { nextSort, rememberChart, rememberSort, sortedOrder, tableChart, tableChartHTML, tableCharts, tableSorts, type TableSort } from "./message-table";
@@ -267,6 +268,10 @@ function colorsOf(root: HTMLElement): Record<string, string> {
 
 export function mountRichContent(root: HTMLElement): void {
   readingAnchor(root);
+  root.addEventListener("error", event => {
+    const image = event.target;
+    if (image instanceof HTMLImageElement && image.matches(".message-scores .score-logo")) image.remove();
+  }, true);
   root.addEventListener("toggle", event => {
     const toggle = event.target;
     if (!(toggle instanceof HTMLDetailsElement) || !toggle.matches(".message-details") || !toggle.dataset.source) return;
@@ -512,6 +517,10 @@ export function mountRichContent(root: HTMLElement): void {
         if (images.size >= 32) images.delete(images.keys().next().value!);
         images.set(url, image); attachImage(block, image); image.src = url; break;
       }
+      case "card-range":
+      case "card-detail":
+      case "card-filter":
+      case "card-more": redrawn(() => cardAction(block, target), true); break;
       case "load-map": {
         if (maps.size >= 32) maps.delete(maps.values().next().value!);
         maps.add(source); attachMap(block); break;

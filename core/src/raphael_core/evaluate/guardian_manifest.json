@@ -221,6 +221,30 @@
         "production_state"
       ]
     },
+    "raphael/core/finance_card": {
+      "scenario_ids": [
+        "S21.web-open.finance_card"
+      ],
+      "expected_assertions": [
+        "production_state"
+      ]
+    },
+    "raphael/core/stock_quote": {
+      "scenario_ids": [
+        "S21.web-open.stock_quote"
+      ],
+      "expected_assertions": [
+        "production_state"
+      ]
+    },
+    "raphael/core/sports_scores": {
+      "scenario_ids": [
+        "S21.web-open.sports_scores"
+      ],
+      "expected_assertions": [
+        "production_state"
+      ]
+    },
     "raphael/core/map": {
       "scenario_ids": [
         "S21.web-open.map"

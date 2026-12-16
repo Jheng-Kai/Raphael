@@ -28,6 +28,7 @@ from ..agent.policy import Action, Approval, NotApproved, Tier, UnknownTool
 from ..agent.safety import ASK, DENY, PASS, Screening, narrow_scope, needs_yes, proposed_call
 from ..agent.team import ASK_MEMBER, CREATE_MEMBER, TEAM_TOOLS
 from ..agent.team import description as team_description
+from ..agent.card_tools import CARD_TOOLS, data_card
 from ..agent.tools import ToolResult, Tools
 from ..brain.catalog import LLM, find
 from ..brain.model_ref import short_name
@@ -717,7 +718,7 @@ class TaskRun:
                         await record_tool_event(self._store._conn, task.turn_id, call_event_id(self.task_id, receipt_id),
                                           name, arguments, content,
                                           ok=reply.get("ok", False), kind=reply.get("result_class") or reply.get("kind"),
-                                          external=bool(ref and (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment", "map"))))
+                                          external=bool(ref and (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment", "map", "stock_quote", "sports_scores"))))
                     if status is not None:
                         status.update(outcome="ok" if reply.get("ok") else "error", reason=reason_of("ok" if reply.get("ok") else "error", reply.get("kind")))
                     if ceiling := self._ceiling_after_tool():
@@ -1362,7 +1363,7 @@ class TaskRun:
                     **({"owner_text": self._memory_owner_text} if self._memory_owner_text else {}))
                 self._memory_untrusted = self._memory_untrusted or result.untrusted
                 return result
-            if name in ("web_search", "web_read", "read_attachment", "ask_member"):
+            if name in ("web_search", "web_read", "read_attachment", "ask_member", "stock_quote", "sports_scores"):
                 self._memory_untrusted = True
             if name in ("self_check", "raphael_help"):
                 from ..agent.self_check import ABOUT
@@ -1373,6 +1374,8 @@ class TaskRun:
                 city = arguments.get("city")
                 city = city.strip() if isinstance(city, str) and city.strip() else self._city()
                 return await self._guarded(self._tools.weather(city, chat_language(self._request, city)))
+            if name in CARD_TOOLS:
+                return await self._guarded(data_card(self._tools, name, arguments))
             if name == "map":
                 if arguments.keys() != {"title", "places"}:
                     return ToolResult(name, False, None, "bad_arguments")

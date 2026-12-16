@@ -12,7 +12,7 @@ from .tool_results import CHECK_EXISTING_EFFECT
 FAILURE_TOLERANT = frozenset({"vm_exec", "web_read"})
 COMMANDS = frozenset({"vm_exec"})
 READ_ONLY = frozenset({
-    "web_search", "web_read", "read_attachment", "weather", "map", "local_time", "memory_read", "history_search",
+    "web_search", "web_read", "read_attachment", "weather", "map", "stock_quote", "finance_card", "sports_scores", "local_time", "memory_read", "history_search",
     "session_search", "session_read", "skill_read", "self_check", "raphael_help", "find_tools",
     "get_guide", "get_desktop_state", "get_window_state", "get_cursor_position", "list_apps", "list_windows",
     "clipboard_read", "verify_state", "get_browser_state", "read_file", "glob", "grep",

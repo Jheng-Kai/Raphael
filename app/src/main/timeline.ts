@@ -53,6 +53,9 @@ const RAPHAEL = "Raphael";
 const BUILTIN_TITLES: Record<string, MessageKey> = {
   weather: "agent.tool.weather",
   map: "agent.tool.map",
+  stock_quote: "forms.stock",
+  finance_card: "forms.finance",
+  sports_scores: "forms.scores",
   web_search: "agent.tool.webSearch",
   local_time: "agent.tool.time",
   find_tools: "agent.tool.findTools",
@@ -149,6 +152,7 @@ export function toolAccess(name: string, service = ""): "read" | "write" {
 
 const BUILTIN_READS: ReadonlySet<string> = new Set([...READ_WORDS, "help", "overview"]);
 function builtinAccess(name: string): "read" | "write" {
+  if (name === "finance_card" || name === "stock_quote" || name === "sports_scores") return "read";
   const words = (name.match(WORD) ?? []).map((word) => word.toLowerCase());
   return words.length > 0 && (BUILTIN_READS.has(words[0]) || BUILTIN_READS.has(words[words.length - 1])) ? "read" : "write";
 }

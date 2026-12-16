@@ -1,3 +1,5 @@
+import { dataCardHTML } from "./cards-data";
+import { pointAttrs } from "./message-point";
 import { getLocale, t } from "./i18n";
 import { ICON } from "./icon-set";
 import { esc, ico } from "./ui";
@@ -91,11 +93,7 @@ function forecastHTML(form: Forecast): string {
   return parts.join("");
 }
 
-export const POINT_LABEL_MAX = 60;
-export function pointAttrs(label: string, text: string): string {
-  const short = [...label].length > POINT_LABEL_MAX ? `${[...label].slice(0, POINT_LABEL_MAX - 1).join("")}…` : label;
-  return ` data-point="${esc(short)}" data-point-text="${esc(text)}"`;
-}
+export { pointAttrs, POINT_LABEL_MAX } from "./message-point";
 
 export function chartSVG(form: Extract<AnswerForm, { kind: "chart" }>, texts?: readonly string[]): string {
   const values = form.series.flatMap(s => s.values), min = Math.min(0, ...values), max = Math.max(0, ...values);
@@ -200,11 +198,12 @@ export function chartLegendHTML(form: Extract<AnswerForm, { kind: "chart" }>): s
 }
 
 export function answerFormHTML(form: AnswerForm, source: string): string {
-  const caption = form.kind === "forecast" ? form.place : form.kind === "board" ? "" : form.title;
+  const caption = form.kind === "forecast" ? form.place : "title" in form ? form.title : "";
   let body: string;
   if (form.kind === "forecast") body = forecastHTML(form);
   else if (form.kind === "map") body = mapHTML(form);
   else if (form.kind === "board") body = boardHTML(form);
-  else body = chartLegendHTML(form) + chartSVG(form);
+  else if (form.kind === "chart") body = chartLegendHTML(form) + chartSVG(form);
+  else body = dataCardHTML(form);
   return `<section class="rich-block rich-form message-${form.kind}" data-source="${esc(source)}">${caption ? `<header class="rich-head"><span>${esc(caption)}</span></header>` : ""}${body}</section>`;
 }

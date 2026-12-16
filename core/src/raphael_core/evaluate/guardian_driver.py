@@ -440,6 +440,21 @@ class RpcDriver:
                 valid = target is not None and target["schedule"]["time"] == ("09:00" if operation == "edit" else "08:00")
             if not valid:
                 reasons.append("routine_readback_failed")
+        elif cell.driver in ("finance_card", "stock_quote", "sports_scores"):
+            tool = cell.driver
+            kind, request = {
+                "finance_card": ("balances", "Show a balances card for one cash account named Wallet with 25 USD."),
+                "stock_quote": ("stock", "Show a stock quote card for Apple with its price chart."),
+                "sports_scores": ("scores", "Show an NBA scores card for January 15, 2025."),
+            }[tool]
+            result = await self.ask(request)
+            text = result.get("text", "")
+            reasons = [] if any(trace["name"] == tool and trace["outcome"] == "ok" for trace in self.traces) else ["missing_successful_tool:" + tool]
+            fence = "```" + kind
+            if fence not in text or fence in "\n".join(map(forms_plain_text, plain_replies([text]))):
+                reasons.append("missing_" + kind + "_card")
+            if self.recorder.receipts:
+                reasons.append(tool + "_produced_receipt")
         elif cell.driver == "map":
             result = await self.ask("請在地圖上標出台北車站。")
             text = result.get("text", "")

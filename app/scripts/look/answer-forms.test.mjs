@@ -4,6 +4,41 @@ import { checkRendered } from "./checks.mjs";
 import { sceneLatinNames } from "./runner.mjs";
 import { auditDocument } from "./audit.mjs";
 
+it("the card check rejects selectable rows and buttons while leaving the heading selectable", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="page-agent"><div class="mb-chat"><section class="rich-form message-spending"><header class="rich-head"><span>Spending</span><button data-rich-act="card-filter">Rent</button></header><div class="data-row" data-point="Rent">Rent</div></section></div></div>';
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", node => ({ borderTopWidth: "1px", backgroundColor: "white", userSelect: node.style.userSelect || "text" }));
+  try {
+    const controls = doc.querySelectorAll("button, [data-point]");
+    for (const control of controls) {
+      expect(() => checkRendered("form-spending")).toThrow("selection");
+      control.style.userSelect = "none";
+    }
+    expect(checkRendered("form-spending").cards).toBe(1);
+    doc.querySelector(".rich-head > span").style.userSelect = "none";
+    expect(() => checkRendered("form-spending")).toThrow("selection");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("a score card can draw only lazy ESPN logos without a referrer", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="page-agent"><div class="mb-chat"><section class="rich-form message-scores"><div data-point="Team"><img class="score-logo" loading="lazy" referrerpolicy="no-referrer" src="https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/ny.png"></div></section></div></div>';
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", () => ({borderTopWidth:"1px",backgroundColor:"white",userSelect:"none"}));
+  try {
+    expect(checkRendered("form-scores").cards).toBe(1);
+    const logo = doc.querySelector("img");
+    for (const [key, value] of [["src", "https://example.test/logo.png"], ["referrerpolicy", "origin"], ["loading", "eager"], ["onerror", "bad"]]) {
+      const before = logo.getAttribute(key);
+      logo.setAttribute(key, value);
+      expect(() => checkRendered("form-scores")).toThrow("form data");
+      if (before === null) logo.removeAttribute(key);
+      else logo.setAttribute(key, before);
+    }
+  } finally {vi.unstubAllGlobals(); browser.happyDOM.abort();}
+});
+
 it("keeps installed tunnel product names while still flagging untranslated controls", () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = '<button>Tailscale Funnel</button><button>Cloudflare Tunnel</button><button>ngrok</button><button>Save</button>';

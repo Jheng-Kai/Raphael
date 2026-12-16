@@ -2510,7 +2510,7 @@ export function checkRendered(name, context = {}) {
   if (name.startsWith("form-")) {
     const scope = document.querySelector('.page-agent:not([hidden]) > .mb-chat:not([hidden])');
     require(scope, 'form checks target the active conversation');
-    const cards = [...scope.querySelectorAll('.message-forecast,.message-board,.message-chart,.message-map')];
+    const cards = [...scope.querySelectorAll('.rich-form')];
     if (name === "form-map-point") {
       const quote = document.querySelector('.composer .cmp-quote:not([hidden])');
       require(quote?.querySelector('.quote-author')?.textContent === '關於『健身房 B』', 'the place pointed at stands above the composer as 關於『X』');
@@ -2556,7 +2556,16 @@ export function checkRendered(name, context = {}) {
         require(!card.closest('.ans,.bubble'), 'forms are sibling timeline blocks');
         require(!card.querySelector('[data-rich-act="copy-source"]') && parseFloat(getComputedStyle(card).borderTopWidth) === 1 && getComputedStyle(card).backgroundColor !== 'rgba(0, 0, 0, 0)', 'a form is a card in the shared frame with no copy button of its own');
         if (!card.matches('.message-forecast')) require(card.querySelector('[data-point]'), 'a form has places, bars or cards to point at');
-        require([...card.querySelectorAll('script,img,iframe,[onerror],[src]')].every(node => name === "form-map-loaded" && node.matches('.map-tiles > img[src^="https://tile.openstreetmap.org/"]')), 'form data cannot load or execute content');
+        if (card.matches('.message-stock,.message-holdings,.message-spending,.message-balances,.message-transactions,.message-scores')) {
+          for (const control of card.querySelectorAll('button,[data-point]'))
+            require(getComputedStyle(control).userSelect === "none", `pressing a card control starts no text selection: ${control.className}`);
+          for (const words of card.querySelectorAll('.rich-head > span,.data-total,.data-stats,.stock-price:not([data-point]),.wx-foot,.transaction-day'))
+            require(getComputedStyle(words).userSelect !== "none", `plain card words allow text selection: ${words.className}`);
+        }
+        require([...card.querySelectorAll('script,img,iframe,[onerror],[src]')].every(node =>
+          !node.hasAttribute('onerror') && (name === "form-map-loaded" && node.matches('.map-tiles > img[src^="https://tile.openstreetmap.org/"]') ||
+          name === "form-scores" && card.matches('.message-scores') && node.matches('img.score-logo[loading="lazy"][referrerpolicy="no-referrer"]') &&
+          /^https:\/\/a\.espncdn\.com\/i\/teamlogos\/(?:[\w-]+\/){1,6}[\w-]+\.png$/.test(node.getAttribute("src")))), 'form data cannot load or execute content');
         for (const node of card.querySelectorAll('.board-card,.wx-day,.wx-now,.wx-foot,.chart-legend')) require(node.scrollWidth <= node.clientWidth + 1, `content fits within its card: ${node.className}`);
         if (card.matches('.message-chart')) require(card.querySelectorAll('circle title,rect title').length >= 6, 'every plotted value has readable hover text');
         if (card.matches('.message-chart')) {

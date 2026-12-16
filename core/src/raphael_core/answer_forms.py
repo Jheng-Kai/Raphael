@@ -4,7 +4,7 @@ import re
 
 MAP_KINDS = ("home", "work", "pin")
 MAP_URL = re.compile(r"""^https://[^\s<>"']{1,1990}$""")
-FORM_KIND = re.compile(r"(forecast|board|chart|map):?", re.I | re.A)
+FORM_KIND = re.compile(r"(forecast|board|chart|map|stock|holdings|spending|balances|transactions|scores):?", re.I | re.A)
 
 
 def _words(value):
@@ -109,6 +109,11 @@ def _read(kind, source):
         return None
     try:
         v = json.loads(source)
+        if kind in ("stock", "holdings", "spending", "balances", "transactions", "scores"):
+            from .cards_data import data_text
+            if len(source.encode("utf-16-le")) <= 48000:
+                return data_text(kind, v)
+            return None
         if kind == "map":
             return _map(v)
         if kind == "forecast":
@@ -121,7 +126,7 @@ def _read(kind, source):
         if kind == "chart" and _keys(v, ("type", "title", "units", "labels", "series")) and v["type"] in ("bar", "line") and _words(v["title"]) and _words(v["units"]) and _list(v["labels"], 24) and all(map(_words, v["labels"])) and _list(v["series"], 2):
             if all(_keys(s, ("name", "values")) and _words(s["name"]) and isinstance(s["values"], list) and len(s["values"]) == len(v["labels"]) and all(map(_number, s["values"])) for s in v["series"]):
                 return "\n".join([v["title"], *[label + ": " + "; ".join(f'{s["name"]} {s["values"][i]} {v["units"]}' for s in v["series"]) for i, label in enumerate(v["labels"])]])
-    except (ValueError, TypeError, OverflowError, RecursionError):
+    except (ValueError, TypeError, ArithmeticError, RecursionError, KeyError):
         pass
     return None
 

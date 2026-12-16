@@ -2928,6 +2928,29 @@ address (`fixture.json.imageResponses`), so the scene reaches no map server. As 
 map is its title, the fixed places, the numbered pins with their distances and addresses,
 then the source.
 
+Stock quotes and finances (R-FORM-09 to R-FORM-13) and game scores (R-FORM-14) use the same
+frame, row quotes and readable captions in private conversations and rooms. Find `stock_quote`,
+`finance_card` and `sports_scores` through `find_tools`. Each hands back a checked fence and
+`card_use`. No default prompt or listed tool changes. The network tools have a shared deadline
+per call. Finance takes up to 100 supplied rows, with an optional period and currency, and has
+no bank connection or payment action.
+
+In `form-stock` the first quote opens above the next symbol. Switch among 1D, 5D, 1M, 6M and
+1Y without a request. Check the daily change, the source and time, and the compact sparklines.
+Open a position in `form-holdings` and use its separate quote control. In `form-spending`, pick
+up to five categories in the scrolling head and clear them to see every row. Check the negative
+balance in `form-balances` and reveal the last transaction in `form-transactions`. In `form-scores`
+check a finished game, a live clock and a local start. The fixture serves the team logo requests
+locally. Check the card widths, hairlines and keyboard focus beside `form-map` and `form-chart-line`.
+All six scenes check that rows and controls can be pressed without selecting their text, while
+headings and plain values stay selectable. Hover fills leave at least 6 px around the words
+(R-UI-53). In Traditional Chinese, the spending filters include 房租 and 其他, account kinds and
+Show more follow the window language, and team names stay as the league supplies them (R-UI-14).
+
+```powershell
+npm run look -- form-stock form-holdings form-spending form-balances form-transactions form-scores --theme both --width 1120,720,1920x1080
+```
+
 Pointing at a part of a block (R-FORM-06): a map row or mark, a chart's bar or point and a
 board card carry `data-point` (the label, at most 60 characters) and `data-point-text` (the
 item's line as the reply reads in words; a table chart's bar, its row's cells). A click, or

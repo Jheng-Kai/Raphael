@@ -1,5 +1,7 @@
 import { scene, wait, check, room, click, type } from "./steps.mjs";
 export default [
+  ...["stock", "holdings", "spending", "balances", "transactions", "scores"].map(kind =>
+    scene(`form-${kind}`, `Answer form ${kind} with rows the owner can quote`, [wait(`.message-${kind} [data-point]`), check(`form-${kind}`)], { richReply: `form-${kind}` })),
   ...["forecast", "board", "chart-bar", "chart-line", "invalid"].map(kind =>
     scene(`form-${kind}`, `Answer form ${kind} in the real conversation`, [wait(kind === "invalid" ? '.message-code' : `.message-${kind.startsWith("chart") ? "chart" : kind}`), check(`form-${kind}`)], { richReply: `form-${kind}` })),
   scene("form-forecast-full", "A full forecast: now, the hours ahead, rain chances, each day's range and the source", [wait('.message-forecast .wx-now'), check("form-forecast"), check("form-forecast-full")], { richReply: "form-forecast-full" }),
