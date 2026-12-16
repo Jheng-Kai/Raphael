@@ -19,6 +19,8 @@ const api = vi.hoisted(() => ({
   workerRerun: vi.fn(),
   core: vi.fn(),
   openAttachment: vi.fn(),
+  savePicture: vi.fn(),
+  saveAttachment: vi.fn(),
 }));
 vi.mock("../api", () => api);
 vi.mock("../ui", async (original) => ({ ...(await original<typeof import("../ui")>()), toaster: { info: vi.fn() } }));
@@ -325,6 +327,45 @@ describe("the composer with images and PDFs", () => {
     agent.el.querySelectorAll<HTMLElement>(".cmp-file .chip-x")[0].click();
     expect(chips()).toEqual([]);
     expect(agent.el.querySelector<HTMLElement>(".cmp-file")!.hidden).toBe(true);
+  });
+
+  test("a waiting file is copied, saved or removed from its right-click menu, and the waiting pictures turn in the viewer", async () => {
+    const { agent, pick, chips } = mount();
+    await flush();
+    await pick(png("a.png"), png("b.png"), pdf());
+    api.savePicture.mockResolvedValue(true);
+    const write = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("ClipboardItem", class { constructor(readonly items: Record<string, Promise<Blob>>) {} });
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write } });
+    const menu = (chip: number): string[] => {
+      const target = agent.el.querySelectorAll<HTMLElement>(".cmp-file .cmp-chip")[chip]!;
+      const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 });
+      (target.querySelector(".cmp-pic") ?? target).dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      return [...document.querySelectorAll<HTMLElement>(".mb-menu [data-pick]")].map(item => item.dataset.pick!);
+    };
+    const choose = async (id: string): Promise<void> => { document.querySelector<HTMLElement>(`.mb-menu [data-pick="${id}"]`)!.click(); await flush(); };
+    expect(menu(0)).toEqual(["copy", "save", "remove"]);
+    await choose("copy");
+    const copied = write.mock.calls[0]![0][0] as { items: Record<string, Promise<Blob>> };
+    expect(new Uint8Array(await (await copied.items["image/png"]!).arrayBuffer())).toEqual(PNG);
+    expect(menu(0)).toEqual(["copy", "save", "remove"]);
+    await choose("save");
+    expect(api.savePicture).toHaveBeenCalledWith("a.png", PNG);
+    expect(menu(2)).toEqual(["save", "remove"]);
+    await choose("save");
+    expect(api.savePicture).toHaveBeenLastCalledWith("report.pdf", PDF);
+    agent.el.querySelector<HTMLButtonElement>(".cmp-chip .cmp-pic")!.click();
+    document.querySelector<HTMLButtonElement>('.media-lightbox [data-lb="next"]')!.click();
+    await flush();
+    expect(document.querySelector<HTMLImageElement>(".media-lightbox .lb-img")!.src).toBe(agent.el.querySelectorAll<HTMLImageElement>(".cmp-chip img.cmp-thumb")[1]!.src);
+    expect(document.querySelector('.media-lightbox [data-lb="next"]')).toBeNull();
+    document.querySelector<HTMLButtonElement>('.media-lightbox [data-lb="close"]')!.click();
+    expect(menu(0)).toEqual(["copy", "save", "remove"]);
+    await choose("remove");
+    expect(chips()).toEqual(["b.png", "report.pdf"]);
+    expect(vi.mocked(toaster.info)).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   test("a twenty-first file and an oversized document are refused before reading", async () => {

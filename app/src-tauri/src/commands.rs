@@ -2066,6 +2066,73 @@ pub async fn save_attachment(
     .map_err(|err| format!("a background task failed: {err}"))?
 }
 
+fn picture_parts(body: &[u8]) -> Option<(String, &[u8])> {
+    let split = body.iter().position(|byte| *byte == 0)?;
+    let picture = &body[split + 1..];
+    if picture.is_empty() || picture.len() > 64 * 1024 * 1024 {
+        return None;
+    }
+    let name: String = String::from_utf8_lossy(&body[..split])
+        .chars()
+        .map(|c| {
+            if c.is_control() || r#"\/:*?"<>|"#.contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let name = name.trim().trim_matches('.').to_owned();
+    Some((
+        if name.is_empty() {
+            "image.png".to_owned()
+        } else {
+            name
+        },
+        picture,
+    ))
+}
+
+#[tauri::command]
+pub async fn save_picture(
+    app: AppHandle,
+    webview: Webview,
+    request: tauri::ipc::Request<'_>,
+) -> Result<bool, String> {
+    require_main(&webview)?;
+    let tauri::ipc::InvokeBody::Raw(body) = request.body() else {
+        return Err("invalid picture".to_owned());
+    };
+    let (file_name, picture) = picture_parts(body).ok_or("invalid picture")?;
+    let picture = picture.to_vec();
+    let downloads = app.path().download_dir().ok();
+    let window = webview.window();
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_dialog::DialogExt;
+        let mut picker = app
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_file_name(file_name);
+        if let Some(folder) = downloads {
+            picker = picker.set_directory(folder);
+        }
+        let Some(chosen) = picker.blocking_save_file() else {
+            return Ok(false);
+        };
+        let path = chosen
+            .into_path()
+            .map_err(|_| "invalid save location".to_owned())?;
+        std::fs::write(&path, picture).map_err(|_| "could not save the file".to_owned())?;
+        if let Err(error) = show_in_folder(&path.to_string_lossy()) {
+            log::warn!("the saved file could not be shown in its folder: {error}");
+        }
+        Ok(true)
+    })
+    .await
+    .map_err(|err| format!("a background task failed: {err}"))?
+}
+
 #[tauri::command]
 pub async fn open_library_file(
     app: AppHandle,
@@ -2641,12 +2708,27 @@ mod tests {
                 "report_save",
                 "reveal_attachment",
                 "save_attachment",
+                "save_picture",
                 "schedule_keep_awake_get",
                 "schedule_keep_awake_set",
                 "show_template_export",
                 "window_hotkey",
             ]
         );
+    }
+
+    #[test]
+    fn a_picture_from_the_composer_keeps_a_safe_name_and_its_bytes() {
+        assert_eq!(
+            picture_parts(b"a/b:c.png\0\x89PNG"),
+            Some(("a_b_c.png".to_owned(), &b"\x89PNG"[..]))
+        );
+        assert_eq!(
+            picture_parts(b"\0x"),
+            Some(("image.png".to_owned(), &b"x"[..]))
+        );
+        assert_eq!(picture_parts(b"name.png\0"), None);
+        assert_eq!(picture_parts(b"no separator"), None);
     }
 
     #[test]
