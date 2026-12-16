@@ -1,6 +1,7 @@
 import { object, keys, word, number, list, maybe } from "./form-fields";
 import { dataText, parseDataCard, type DataCard } from "./cards-data";
 import { parseShopForm, shopText, type ShopForm } from "./cards-shop";
+import { parseTravel, travelText, type TravelForm } from "./cards-travel";
 
 type Day = { day: string; condition: string; high: number; low: number; rain?: number };
 type Hour = { time: string; condition: string; temp: number; rain?: number };
@@ -11,6 +12,7 @@ export type MapPoint = { label: string; kind: "home" | "work" | "pin"; lat: numb
 export type AnswerForm =
   | DataCard
   | ShopForm
+  | TravelForm
   | { kind: "forecast"; place: string; units: string; days: Day[]; now?: Now; hours?: Hour[]; source?: string; updated?: string }
   | { kind: "board"; columns: { title: string; cards: Card[] }[] }
   | { kind: "chart"; type: "bar" | "line"; title: string; units: string; labels: string[]; series: Series[] }
@@ -31,7 +33,7 @@ const mapPoint = (p: unknown): boolean => object(p) && keys(p, ["label", "kind",
   (p.kind === "home" || p.kind === "work" || p.kind === "pin") && between(p.lat, -90, 90) && between(p.lng, -180, 180) && maybe(p, "line", word) && maybe(p, "url", httpsUrl) &&
   maybe(p, "from", f => list(f, 4) && f.every(d => object(d) && keys(d, ["label", "km"]) && word(d.label) && between(d.km, 0, 50000)));
 
-export const isAnswerFormKind = (info: string): boolean => /^(forecast|board|chart|map|stock|holdings|spending|balances|transactions|scores|products|shipment|places):?$/i.test(info);
+export const isAnswerFormKind = (info: string): boolean => /^(forecast|board|chart|map|stock|holdings|spending|balances|transactions|scores|products|shipment|places|flights|hotels|cars|events):?$/i.test(info);
 
 export function parseAnswerForm(info: string, source: string): AnswerForm | null {
   if (!isAnswerFormKind(info) || source.length > 24000) return null;
@@ -46,7 +48,7 @@ export function parseAnswerForm(info: string, source: string): AnswerForm | null
     if (kind === "board" && keys(v, ["columns"]) && list(v.columns, 5) && v.columns.every(c => object(c) && keys(c, ["title", "cards"]) && word(c.title) && Array.isArray(c.cards) && c.cards.length <= 20 && c.cards.every(card => object(card) && keys(card, ["title"], ["line", "owner"]) && word(card.title) && (card.line === undefined || word(card.line)) && (card.owner === undefined || word(card.owner))))) return { kind, ...v } as AnswerForm;
     if (kind === "chart" && keys(v, ["type", "title", "units", "labels", "series"]) && (v.type === "bar" || v.type === "line") && word(v.title) && word(v.units) && list(v.labels, 24) && v.labels.every(word) && list(v.series, 2) && v.series.every(s => object(s) && keys(s, ["name", "values"]) && word(s.name) && Array.isArray(s.values) && s.values.length === (v.labels as unknown[]).length && s.values.every(number))) return { kind, ...v } as AnswerForm;
     if (kind === "map" && keys(v, ["title", "points"], ["source"]) && word(v.title) && list(v.points, 12) && v.points.every(mapPoint) && maybe(v, "source", word)) return { kind, ...v } as AnswerForm;
-    return parseDataCard(kind, v);
+    return parseDataCard(kind, v) ?? parseTravel(kind, v);
   } catch { }
   return null;
 }
@@ -78,6 +80,7 @@ export function answerFormText(form: AnswerForm): string {
       return p.url ? [head, `   ${p.url}`] : [head];
     }), ...(form.source ? [`Source: ${form.source}`] : [])].join("\n");
   }
+  if (form.kind === "flights" || form.kind === "hotels" || form.kind === "cars" || form.kind === "events") return travelText(form);
   if (form.kind !== "chart") return dataText(form);
   return [form.title, ...form.labels.map((_, i) => chartLine(form, i))].join("\n");
 }

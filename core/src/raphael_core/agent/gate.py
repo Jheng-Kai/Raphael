@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-WEB_TOOLS = ("weather", "map", "finance_card", "stock_quote", "sports_scores", "show_items", "web_search", "local_time", "web_read")
+WEB_TOOLS = ("weather", "map", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip", "web_search", "local_time", "web_read")
 ATTACHMENT_TOOLS = ("read_attachment",)
 BUILTIN_SERVER = "Raphael"
 MEMORY_READ_TOOLS = ("history_search",)

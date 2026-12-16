@@ -30,6 +30,7 @@ from ..agent.team import ASK_MEMBER, CREATE_MEMBER, TEAM_TOOLS
 from ..agent.team import description as team_description
 from ..agent.card_tools import CARD_TOOLS, data_card
 from ..agent.tools import ToolResult, Tools
+from ..agent.trip import show_trip
 from ..brain.catalog import LLM, find
 from ..brain.model_ref import short_name
 from ..brain.openrouter import OpenRouterError, TextCompletion
@@ -718,7 +719,7 @@ class TaskRun:
                         await record_tool_event(self._store._conn, task.turn_id, call_event_id(self.task_id, receipt_id),
                                           name, arguments, content,
                                           ok=reply.get("ok", False), kind=reply.get("result_class") or reply.get("kind"),
-                                          external=bool(ref and (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment", "map", "stock_quote", "sports_scores"))))
+                                          external=bool(ref and (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment", "map", "stock_quote", "sports_scores", "show_trip"))))
                     if status is not None:
                         status.update(outcome="ok" if reply.get("ok") else "error", reason=reason_of("ok" if reply.get("ok") else "error", reply.get("kind")))
                     if ceiling := self._ceiling_after_tool():
@@ -1379,6 +1380,8 @@ class TaskRun:
             if name == "show_items":
                 from ..agent.show_items import show_items
                 return show_items(arguments)
+            if name == "show_trip":
+                return show_trip(arguments)
             if name == "map":
                 if arguments.keys() != {"title", "places"}:
                     return ToolResult(name, False, None, "bad_arguments")

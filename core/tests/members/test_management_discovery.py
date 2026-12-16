@@ -81,6 +81,41 @@ async def test_a_member_finds_and_calls_show_items_without_listing_it(setup, cli
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
+async def test_a_member_finds_and_calls_show_trip_without_listing_it(setup, client, monkeypatch, brain):
+    rig, team = setup
+    member = team.members.store.create_member(name="Writer", role="Writer", model="")
+    query = {"query": "show concert tickets and events"}
+    delivered = []
+    event = {"type": "concert", "title": "Nightfall", "venue": "Harbor", "start": "2027-01-02T17:00Z"}
+    use = {"name": "show_trip", "arguments": {"kind": "events", "items": [event]}}
+    if brain == "api":
+        def show(**kwargs):
+            assert '"name": "show_trip"' in kwargs["messages"][-1]["content"]
+            return chat("", ("use_tool", use))
+        client.chats = [chat("", ("find_tools", query)), show, live_said("Ready.")]
+    else:
+        rig.settings.set("agent_model", "cli:codex:test")
+        async def work(loop):
+            before = json.dumps(loop.tools)
+            assert "show_trip" not in {item["function"]["name"] for item in loop.tools}
+            found = await loop._tool("find", "find_tools", query)
+            assert found.ok and '"name": "show_trip"' in found.content
+            used = await loop._tool("draw", "use_tool", use)
+            delivered.append(used.content)
+            assert used.ok and "```events" in used.content and "Nightfall" in used.content
+            assert json.dumps(loop.tools) == before and not loop.catalog_changed
+            loop._queue.put_nowait(Outcome("done", final="Ready."))
+        monkeypatch.setattr(CliLoop, "_work", work)
+    assert (await typed(rig, "Show the concert.", member.id, language="en"))["status"] == "done"
+    if brain == "api":
+        first, second, last = client.chat_calls
+        assert "show_trip" not in {item["function"]["name"] for item in first["tools"]}
+        assert first["tools"] == second["tools"] == last["tools"]
+        delivered.append(last["messages"][-1]["content"])
+    assert len(delivered) == 1 and "```events" in delivered[0] and "Nightfall" in delivered[0]
+
+
+@pytest.mark.parametrize("brain", ["api", "cli"])
 async def test_a_member_finds_and_calls_map_without_listing_it(setup, client, monkeypatch, nominatim, brain):
     rig, team = setup
     member = team.members.store.create_member(name="Writer", role="Writer", model="")

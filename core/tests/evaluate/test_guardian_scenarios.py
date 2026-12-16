@@ -112,6 +112,21 @@ async def test_shopping_scenario_requires_the_product_card_without_a_purchase(tm
         await driver.aclose()
 
 
+@pytest.mark.parametrize("shown,expected", [(True, []), (False, ["missing_trip_card"])])
+async def test_trip_scenario_checks_the_event_card_without_a_purchase(tmp_path, shown, expected):
+    event = {"type": "concert", "title": "Shore", "venue": "Pier", "start": "2027-03-12T19:00+08:00"}
+    use = {"name": "show_trip", "arguments": {"kind": "events", "items": [event]}}
+    reply = "```events\n" + json.dumps({"items": [event]}) + "\n```" if shown else "Shore · Pier"
+    client = FakeClient([("", [("find_tools", {"query": "events"})]), ("", [("use_tool", use)]), (reply, [])])
+    driver = RpcDriver(tmp_path, "fake/model", client, Budget(5))
+    try:
+        reasons, _ = await driver.execute(selected("S21.web-open.show-trip"))
+        assert reasons == expected
+        assert driver.recorder.receipts == []
+    finally:
+        await driver.aclose()
+
+
 @pytest.mark.parametrize("shown,expected", [(True, []), (False, ["missing_map_card"])])
 async def test_the_map_scenario_finds_the_tool_and_reads_the_card_back_from_the_reply(tmp_path, monkeypatch, shown, expected):
     from raphael_core.agent import tools as tools_module

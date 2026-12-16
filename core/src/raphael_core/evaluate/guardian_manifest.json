@@ -409,6 +409,14 @@
         "production_state"
       ]
     },
+    "raphael/core/show_trip": {
+      "scenario_ids": [
+        "S21.web-open.show-trip"
+      ],
+      "expected_assertions": [
+        "production_state"
+      ]
+    },
     "raphael/core/show_page": {
       "scenario_ids": ["S21.web-open.show-page"],
       "expected_assertions": ["production_state"]

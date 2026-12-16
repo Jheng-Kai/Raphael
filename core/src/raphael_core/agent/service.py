@@ -182,6 +182,7 @@ from .team import (
 )
 from .card_tools import CARD_TOOLS, data_card
 from .tools import ToolResult, Tools
+from .trip import show_trip
 
 if TYPE_CHECKING:
     from ..background.service import BackgroundService
@@ -2869,6 +2870,10 @@ class AgentService:
                         began = time.perf_counter()
                         result = show_items(args)
                         ask.steps.append(self._step("tool", name, BUILTIN_SERVER, "ok" if result.ok else "error", began, result.error))
+                    elif name == "show_trip":
+                        began = time.perf_counter()
+                        result = show_trip(args)
+                        ask.steps.append(self._step("tool", name, BUILTIN_SERVER, "ok" if result.ok else "error", began, result.error, result.detail))
                     elif name == "map":
                         if args.keys() != {"title", "places"}:
                             return ToolOutcome(False, "bad_arguments")

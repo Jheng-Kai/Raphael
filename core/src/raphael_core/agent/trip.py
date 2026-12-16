@@ -1,0 +1,43 @@
+import json
+
+from ..answer_forms import _read
+from ..cards_travel import TRAVEL_ITEMS, WORDS
+from .tools import ToolResult
+
+SHOW_TRIP = {
+    "description": (
+        "Show travel and event results for flights, hotels, rental cars, movies, concerts or games. "
+        "Use only details, HTTPS pictures and links you found. No purchases or reservations. "
+        "Choose one kind. Item schemas follow the kind order. Times include the local UTC offset. "
+        "For each flight, give the airline and stop airports, [] for nonstop. Fees use the fare currency. "
+        "Give hotel nightly and total prices with currency unless sold out. Include both car desk times or neither. "
+        "Events can link to concert or game tickets. Only a movie has film details, runtime in minutes and showtimes. "
+        "Omit unknown optional fields. "
+        "Put the returned card in the reply unchanged."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "kind": {"type": "string", "enum": list(TRAVEL_ITEMS)},
+            "items": {"type": "array", "minItems": 1, "maxItems": 24, "items": {"anyOf": list(TRAVEL_ITEMS.values())}},
+            "title": WORDS, "source": WORDS,
+        },
+        "required": ["kind", "items"],
+        "additionalProperties": False,
+    },
+}
+
+
+def show_trip(arguments: dict) -> ToolResult:
+    kind = arguments.get("kind")
+    if isinstance(kind, str) and kind in TRAVEL_ITEMS:
+        form = {key: value for key, value in arguments.items() if key != "kind"}
+        try:
+            source = json.dumps(form, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+            if _read(kind, source) is not None:
+                data = {"card": f"```{kind}\n{source}\n```", "card_use": "Put card in the reply unchanged. Never write a card yourself."}
+                return ToolResult("show_trip", True, data, untrusted=True, detail="external_content")
+        except (ValueError, TypeError, RecursionError, OverflowError):
+            pass
+    return ToolResult("show_trip", False, None, "bad_arguments",
+                      instruction="Check the fields for this kind, local times with offsets and HTTPS links. Use fewer results if needed.")

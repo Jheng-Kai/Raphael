@@ -2556,6 +2556,8 @@ export function checkRendered(name, context = {}) {
         require(!card.closest('.ans,.bubble'), 'forms are sibling timeline blocks');
         require(!card.querySelector('[data-rich-act="copy-source"]') && parseFloat(getComputedStyle(card).borderTopWidth) === 1 && getComputedStyle(card).backgroundColor !== 'rgba(0, 0, 0, 0)', 'a form is a card in the shared frame with no copy button of its own');
         if (!card.matches('.message-forecast')) require(card.querySelector('[data-point]'), 'a form has places, bars or cards to point at');
+        const travel = ["form-flights", "form-hotels", "form-cars", "form-events"].includes(name) && card.matches(`.message-${name.slice(5)}`);
+        const pictures = travel ? JSON.parse(card.dataset.source).items.flatMap(item => item.photos ?? [item.logo ?? item.photo]) : [];
         const shop = card.matches('.message-products,.message-shipment,.message-places');
         if (card.matches('.message-stock,.message-holdings,.message-spending,.message-balances,.message-transactions,.message-scores')) {
           for (const control of card.querySelectorAll('button,[data-point]'))
@@ -2563,8 +2565,9 @@ export function checkRendered(name, context = {}) {
           for (const words of card.querySelectorAll('.rich-head > span,.data-total,.data-stats,.stock-price:not([data-point]),.wx-foot,.transaction-day'))
             require(getComputedStyle(words).userSelect !== "none", `plain card words allow text selection: ${words.className}`);
         }
-        require([...card.querySelectorAll('script,img,iframe,[onerror],[src]')].every(node =>
-          !node.hasAttribute('onerror') && (name === "form-map-loaded" && node.matches('.map-tiles > img[src^="https://tile.openstreetmap.org/"]') ||
+        require([...card.querySelectorAll('script,img,iframe,[onerror],[src],[srcset]')].every(node =>
+          !node.hasAttribute('onerror') && !node.hasAttribute('srcset') && (name === "form-map-loaded" && node.matches('.map-tiles > img[src^="https://tile.openstreetmap.org/"]') ||
+          travel && node.matches('.trip-picture > img[loading="lazy"][referrerpolicy="no-referrer"][src^="https://"]') && pictures.includes(node.getAttribute("src")) ||
           shop && node.matches('.shop-photo > img[loading="lazy"][referrerpolicy="no-referrer"][src^="https://"]') ||
           name === "form-scores" && card.matches('.message-scores') && node.matches('img.score-logo[loading="lazy"][referrerpolicy="no-referrer"]') &&
           /^https:\/\/a\.espncdn\.com\/i\/teamlogos\/(?:[\w-]+\/){1,6}[\w-]+\.png$/.test(node.getAttribute("src")))), 'form data cannot load or execute content');
@@ -2577,6 +2580,12 @@ export function checkRendered(name, context = {}) {
           if (name === "form-products-wide") require(card.querySelectorAll(".shop-wide [data-rich-act=show-options]").length === 2 && card.querySelectorAll(".shop-rail").length === 2, "size and colour each expand and each related group has its own row");
           if (name === "form-products-compare") require(card.querySelector(".shop-compare + .shop-verdict"), "the verdict follows the comparison");
           if (name === "form-shipment") require(card.querySelector("[aria-current=step]") && card.querySelector("[data-rich-act=copy-order]"), "the current step and order copy are present");
+        }
+        if (travel) {
+          require(card.querySelector(".trip-row[data-point]") && card.querySelector(".trip-picture > img"), "a travel row has a quote and a picture");
+          require(card.scrollWidth <= card.clientWidth + 1, "travel rows fit inside the card");
+          require([...card.querySelectorAll("[data-point], button, a[href]")].every(part => getComputedStyle(part).userSelect === "none"), "travel controls do not select text");
+          require([...card.querySelectorAll(".rich-head > span, .wx-foot > span")].every(part => getComputedStyle(part).userSelect !== "none"), "travel headings and source names stay selectable");
         }
         for (const node of card.querySelectorAll('.board-card,.wx-day,.wx-now,.wx-foot,.chart-legend')) require(node.scrollWidth <= node.clientWidth + 1, `content fits within its card: ${node.className}`);
         if (card.matches('.message-chart')) require(card.querySelectorAll('circle title,rect title').length >= 6, 'every plotted value has readable hover text');

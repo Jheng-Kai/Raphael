@@ -239,6 +239,30 @@ it("a page open in the conversation's place is the whole area: the panel folded,
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
+it("a travel form allows only its lazy referrer-free HTTPS picture", () => {
+  const browser = new Window(), doc = browser.document;
+  const src = "https://images.example.test/hotel.svg";
+  doc.body.innerHTML = `<div class="page-agent"><section class="mb-chat"><section class="rich-form message-hotels" style="border-top:1px solid;background-color:rgb(22, 22, 22)"><article data-point="Bay" class="trip-row"><span class="trip-picture"><img loading="lazy" referrerpolicy="no-referrer" src="${src}"></span></article></section></section></div>`;
+  const card = doc.querySelector(".rich-form"), img = card.querySelector("img");
+  const row = card.querySelector(".trip-row");
+  row.style.userSelect = "none";
+  card.dataset.source = JSON.stringify({ items: [{ photos: [src] }] });
+  vi.stubGlobal("document", doc); vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
+  try {
+    expect(() => checkRendered("form-hotels")).not.toThrow();
+    row.style.userSelect = "text";
+    expect(() => checkRendered("form-hotels")).toThrow(/travel controls/);
+    row.style.userSelect = "none";
+    for (const [field, value] of [["src", "https://elsewhere.test/a"], ["referrerpolicy", "origin"], ["loading", "eager"], ["onerror", "alert(1)"]]) {
+      const old = img.getAttribute(field);
+      img.setAttribute(field, value);
+      expect(() => checkRendered("form-hotels")).toThrow(/form data/);
+      if (old === null) img.removeAttribute(field);
+      else img.setAttribute(field, old);
+    }
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
 it("form checks count the active conversation without hidden private replies", () => {
   const browser = new Window(), doc = browser.document;
   const card = kind => `<section class="rich-form message-${kind}" style="border-top-width:1px;border-top-style:solid;background-color:rgb(22, 22, 22)">${kind === "board" ? '<article class="board-card" data-point="Review"></article>' : ""}${kind === "chart" ? `<svg>${'<circle data-point="Mon"><title>Value: 3</title></circle>'.repeat(6)}</svg>` : ""}</section>`;

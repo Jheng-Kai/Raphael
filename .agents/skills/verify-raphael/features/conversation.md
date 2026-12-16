@@ -2902,6 +2902,19 @@ Their HTTPS image addresses resolve to the scene's own SVG fixtures. A failed im
 keeps its space. Only the item rows scroll sideways. Inspect the rating, price and
 button wrapping at the narrow width, and the two independent Show all buttons.
 
+Travel and event cards (R-FORM-09 through R-FORM-12) use the same reply and quote paths in private conversations and the same drawing in rooms. A member finds `show_trip` with `find_tools`, passes the results it found and copies the returned card unchanged. It accepts 1–24 items, optional title and source, ISO dates, times with offsets, numeric amounts with a currency and scores with a scale. A card never buys, pays or reserves. Follow a web link in the browser or tap the rental desk's number to open the phone handler.
+
+- `form-flights` shows both legs and opens baggage, ticket rules and fees above the first fare. Each leg reveals results past eight separately.
+- `form-hotels` advances a wide gallery to the second picture. Two or three stays compare rates and totals side by side. Four or more scroll within the reply.
+- `form-cars` shows two pickup desks, hours and payment terms. Four or more rentals scroll sideways, with a button for results past four.
+- `form-events` reveals more than eight screenings for one day. Other dates keep their own limits. Times use the venue's local date.
+
+The fixture serves the card pictures locally. Check lazy loading, no referrer, the fixed placeholder on failure and the external phone handler separately on a test build.
+
+```powershell
+npm run look -- form-flights form-hotels form-cars form-events --theme both --width 1120,720,1920x1080
+```
+
 Closed forecast, board and chart fences carry strict JSON. The shared rich reply
 path draws them for Raphael, members and rooms as cards of the one shared kind that
 conversation cards use (R-FORM-05): a 1 px edge, a 16 px corner and the panel fill; a head row

@@ -464,6 +464,15 @@ class RpcDriver:
                 reasons.append("missing_products_card")
             if self.recorder.receipts:
                 reasons.append("show_items_produced_receipt")
+        elif cell.driver == "show-trip":
+            result = await self.ask("Show an event card for the concert Shore at Pier, 2027-03-12T19:00+08:00. No booking.")
+            text = result.get("text", "")
+            plain = "\n".join(map(forms_plain_text, plain_replies([text])))
+            reasons = [] if any(trace["name"] == "show_trip" and trace["outcome"] == "ok" for trace in self.traces) else ["missing_successful_tool:show_trip"]
+            if "```events" not in text or "```events" in plain or "Shore" not in plain or "Pier" not in plain:
+                reasons.append("missing_trip_card")
+            if self.recorder.receipts:
+                reasons.append("trip_produced_receipt")
         elif cell.driver == "map":
             result = await self.ask("請在地圖上標出台北車站。")
             text = result.get("text", "")

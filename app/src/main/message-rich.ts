@@ -1,3 +1,4 @@
+import { travelAction } from "./cards-travel";
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
@@ -378,6 +379,10 @@ export function mountRichContent(root: HTMLElement): void {
     openMenu(form, [], "", () => {}, undefined, [{ label: t("chat.copy"), icon: "copy", run(item) { closeMenu(); void copyButton(item, form.dataset.source ?? ""); } }],
       { className: "mb-menu", ...(at ? { anchorRect: () => at } : {}) });
   });
+  root.addEventListener("error", event => {
+    const img = event.target;
+    if (img instanceof HTMLImageElement && img.matches(".trip-picture > img")) img.hidden = true;
+  }, true);
   const states = new WeakMap<HTMLElement, string>();
   const themes = new WeakMap<HTMLElement, number>();
   let themeVersion = 0;
@@ -525,6 +530,9 @@ export function mountRichContent(root: HTMLElement): void {
       case "card-more": redrawn(() => cardAction(block, target), true); break;
       case "copy-order": void copyButton(target, target.dataset.order!); break;
       case "show-options": redrawn(() => toggleOptions(target), true); break;
+      case "trip-rules":
+      case "trip-photo":
+      case "trip-more": redrawn(() => travelAction(block, target), true); break;
       case "load-map": {
         if (maps.size >= 32) maps.delete(maps.values().next().value!);
         maps.add(source); attachMap(block); break;

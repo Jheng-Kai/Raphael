@@ -3,10 +3,11 @@ import math
 import re
 
 from .cards_shop import SHOP_KINDS, shop_text
+from .cards_travel import TRAVEL_ITEMS, travel_text
 
 MAP_KINDS = ("home", "work", "pin")
 MAP_URL = re.compile(r"""^https://[^\s<>"']{1,1990}$""")
-FORM_KIND = re.compile(r"(forecast|board|chart|map|stock|holdings|spending|balances|transactions|scores|products|shipment|places):?", re.I | re.A)
+FORM_KIND = re.compile(r"(forecast|board|chart|map|stock|holdings|spending|balances|transactions|scores|products|shipment|places|flights|hotels|cars|events):?", re.I | re.A)
 
 
 def _words(value):
@@ -124,6 +125,8 @@ def _read(kind, source, pins=None):
             if len(source.encode("utf-16-le")) <= 48000:
                 return data_text(kind, v)
             return None
+        if kind in TRAVEL_ITEMS:
+            return travel_text(kind, v, source)
         if kind == "map":
             words = _map(v)
             if words and pins is not None:
