@@ -12,8 +12,11 @@ def fence(kind, data):
 
 
 def card_words(kind, **body):
-    from raphael_core.agent.show_items import show_items
-    result = show_items({"kind": kind, **body})
+    from jsonschema import Draft202012Validator
+    from raphael_core.agent.show_items import DEFINITION, show_items
+    arguments = {"kind": kind, **body}
+    Draft202012Validator(DEFINITION["parameters"]).validate(arguments)
+    result = show_items(arguments)
     assert result.ok and result.untrusted and result.data["card_use"]
     card = result.data["card"]
     assert card == fence(kind, body)
@@ -28,6 +31,26 @@ def rejected(kind, **body):
     assert not result.ok and result.error == "bad_arguments" and result.data is None
     card = fence(kind, body)
     assert forms_plain_text(card) == card
+
+
+def test_show_items_offers_one_object_and_rejects_fields_from_other_kinds():
+    from raphael_core.agent.show_items import DEFINITION
+    parameters = DEFINITION["parameters"]
+    assert parameters["type"] == "object"
+    assert not {"oneOf", "anyOf", "allOf"} & parameters.keys()
+    assert set(parameters["properties"]["kind"]["enum"]) == {"products", "shipment", "places"}
+    assert set(parameters["required"]) == {"kind", "items"}
+    assert parameters["additionalProperties"] is False
+
+    order = {"store": "Loom", "order": "A-123", "status": "ordered"}
+    place = {"name": "Fern", "address": "Pine Street", "category": "Cafe"}
+    rejected("products", items=[order])
+    rejected("shipment", items=[place])
+    rejected("places", items=[BAG])
+    rejected("products", items=[BAG, place])
+    rejected("shipment", items=[order], similar=[BAG])
+    rejected("places", items=[place], pairs=[BAG])
+    rejected("places", items=[place], verdict="Best value")
 
 
 def test_products_keep_deals_options_and_related_rows_in_words():

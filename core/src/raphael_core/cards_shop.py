@@ -27,21 +27,29 @@ _PLACE = record("name category address", name=_WORD, category=_WORD, address=_WO
                  status={"enum": ["open", "closed"]}, opens_at=_WORD,
                  phone={"type": "string", "pattern": r"^\+?[0-9]{3,15}(?![\s\S])"},
                  distance=record("label km", label=_WORD, km={"type": "number", "minimum": 0, "maximum": 50000}))
+_DEFS = {"text": _TEXT_FIELD, "https": _LINK_FIELD, "product": _PRODUCT}
+_COMMON = {"title": _WORD, "source": _WORD}
+_PRODUCT_OPTIONS = {"similar": _PRODUCTS, "pairs": _PRODUCTS, "verdict": _WORD}
 _FORMS = {
     "places": {"items": rows(_PLACE, 12)},
     "shipment": {"items": rows(_SHIPMENT, 1)},
-    "products": {"items": _PRODUCTS, "similar": _PRODUCTS, "pairs": _PRODUCTS, "verdict": _WORD},
+    "products": {"items": _PRODUCTS, **_PRODUCT_OPTIONS},
 }
 SHOP_KINDS = tuple(_FORMS)
 ITEM_SCHEMA = {
-    "type": "object",
-    "$defs": {"text": _TEXT_FIELD, "https": _LINK_FIELD, "product": _PRODUCT},
-    "oneOf": [
-        record("kind items", kind={"const": kind}, title=_WORD, source=_WORD, **fields)
-        for kind, fields in _FORMS.items()
-    ],
+    "$defs": _DEFS,
+    **record(
+        "kind items",
+        kind={"type": "string", "enum": list(SHOP_KINDS),
+              "description": "All items must match this kind. Only products can include similar, pairs or verdict."},
+        items=rows({"anyOf": [form["items"]["items"] for form in _FORMS.values()]}, 12),
+        **_COMMON, **_PRODUCT_OPTIONS,
+    ),
 }
-_CHECK = Draft202012Validator(ITEM_SCHEMA)
+_CHECK = Draft202012Validator({
+    "$defs": _DEFS,
+    "oneOf": [record("kind items", kind={"const": kind}, **_COMMON, **fields) for kind, fields in _FORMS.items()],
+})
 
 
 def _rating(rating):
