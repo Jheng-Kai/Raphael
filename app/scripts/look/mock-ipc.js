@@ -359,6 +359,7 @@ export function installMock(fixture, config = {}, target = window) {
       member_id: member, text: source, question: "請整理研究資料，並提供表格與流程。", status: variant.richRunning ? "running" : "done", route: "answer", steps: [],
       messages: [{ seq: 1, kind: "reply", text: source, at_ms: data.now }], attachments: [] }));
     data.messages = [{ ...structuredClone(data.messages.find(message => message.member_id !== null)), id: 701, member_id: 1, text: source, kind: "message", status: "done", attachments: [] }];
+    if (variant.richReply === "form-room") data.messages.push({ ...data.messages[0], id: 702, created: data.now + 1, reply_reference: null, text: data.richContent["form-forecast-full"].split("\n")[0] });
   }
   let codexArrived = false;
   const desktopSessions = new Map();

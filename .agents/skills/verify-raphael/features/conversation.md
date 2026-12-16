@@ -793,7 +793,7 @@ Scenes: missing-search, missing-provider, missing-pdf, generated-image-missing.
 R-UI-45 (at 720 the messages and the composer begin at the same x): a conversation's column
 starts and ends where its composer does, as [Content width](README.md#content-width) says. The thread, the search field
 over it and the members' conversation laid over it take the composer's sides (`--pa-dock-x`); a group's side thread
-holds its composer at the sides of its messages and header. A reply's words run as wide as the column (a reply that wraps ends at the composer's right edge, its actions beside it) and a date stands across both edges. In a group's side thread a
+holds its composer at the sides of its messages and header. Reply bubbles and block cards align as in R-FORM-05. Dates span the column. In a group's side thread a
 message keeps its face at the column's left; in the group itself the faces hang in the gutter beside the column
 (`.au-room-pane`'s `--room-pad`), so its words and cards begin where the composer does: `thread-edges` measures the reply's box, the words (`.ra-body`) and the faces, including the face's slot checked by page-room-draft and owner-card-room-page. `thread-edges` checks every
 main-entry scene. The selected matrix covers the private, quick,
@@ -2436,7 +2436,7 @@ question key down and up and no cancellation. `composer-voice-attachment-quick` 
 Reply words, links and cells wrap long words only when necessary. Strict line breaks keep Chinese and
 Japanese punctuation with the words it belongs to. Paragraphs and list items use pretty wrapping. Inline
 code moves as one unit when it fits on a fresh line and wraps when longer (R-UI-201, `ui-rules.test.ts`).
-Diagrams and code use the reply's width. Tables grow to that width as needed. Short labels keep their natural
+Diagrams and code align with the widest bubble. A table can grow from that edge to the conversation edge. Short labels keep their natural
 width and longer columns have a 12em minimum (R-UI-167, `reply-measure` and `rich-table-example`). A file linked by its `file://` address shows the path it names, which
 wraps in its cell, so the table fits its card (`rich-file-link-table`, the owner's disk-cleanup table, whose raw link would
 push the last columns out of the card); a table still wider than its card keeps the app's own bar along its bottom,
@@ -2883,11 +2883,11 @@ Not covered by the browser fixture: a real operating-system paste from Word or N
 
 For stock, finance, scores, shopping, places, travel and events, pressing a row, a button
 or an action link leaves its text unselected. Headings, totals, sources and other plain
-text outside the controls stay selectable. All sixteen data, shopping and travel scenes
+text outside the controls stay selectable. All seventeen data, shopping and travel scenes
 check the reply width and how words break with `reply-measure`. Their photos use the
 available width and rows scroll inside the card when they need more space.
 
-Shopping and places (R-FORM-15, R-FORM-16, R-FORM-17) use the same full-width reply frame,
+Shopping and places (R-FORM-15, R-FORM-16, R-FORM-17) use the shared reply frame,
 point-to-quote and source menu in private and group conversations. A member finds `show_items`
 and supplies a kind, items, optional title and source. It formats the facts from a search,
 a store or a map without a lookup, payment or booking. The three closed fences use the same
@@ -2929,12 +2929,19 @@ path draws them for Raphael, members and rooms as cards of the one shared kind t
 conversation cards use (R-FORM-05): a 1 px edge, a 16 px corner and the panel fill; a head row
 with the form's own name (the forecast's place, a chart's or a map's title) at the start and its
 controls at the end; rows parted by hairlines; no copy button, since the message menu's
-`chat.copy` over a form copies its source. Only checklists and forms still arriving stop at 480 px.
-Tables fit their contents up to the reply width, then wrap or scroll within the card. Forecasts take
-the same width as maps. The hours fill one scrollable strip and the daily range stretches between
+`chat.copy` over a form copies its source. A long bubble and each block card share the right edge
+defined by R-FORM-05, including checklists and forms still arriving. Copy and Read aloud stay beside the
+words. A visible table starts at the same edge and grows with its columns up to the conversation width,
+then scrolls inside the card. Switching to a chart restores the shared edge. The hours fill one scrollable strip and the daily range stretches between
 low and high. A table's chart switch stays at the start of the header as the chart expands.
 Copy stays at the end. The checklist keeps its width when the table changes views.
-`form-forecast-full`, `form-table-sorted`, `form-table-chart` and `form-tasks` include `reply-measure`.
+`reply-measure` checks every visible reply card within one pixel of its local bubble limit and measures
+the table minimum and scroll threshold. Compare the long text above the forecast in `form-member`,
+`form-forecast-full`, `form-room` and `form-side-thread`. In a room, compare a text-only reply with the
+cards above it. The room actions sit below, leaving Copy and Read aloud next to the words.
+The side thread uses the column after its face.
+`form-hotels-row` shows four stays with local scrolling. `form-code-diagram` compares code and a diagram
+with a table in one reply.
 The words stay in bubbles and the pieces stand 8 px apart. A reply that starts with a card keeps its
 menu and any retry below it, with Copy and Read aloud beside each bubble. Where a message has no menu (a room, its side thread), a right click over a
 form, or Shift+F10 on a focused part of it, opens a menu of that `chat.copy` alone
@@ -3034,7 +3041,7 @@ choices (R-FORM-08), 62 characters more, within the default prompt budget.
 
 ```powershell
 npm run look -- form-products form-products-wide form-products-compare form-shipment form-places form-places-row --theme both --width 1120,720,1920x1080
-npm run look -- form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table-sorted form-table-chart form-tasks form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
+npm run look -- form-member form-side-thread form-hotels-row form-code-diagram form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table-sorted form-table-chart form-tasks form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
 ```
 
 There are no message-* scenes in this branch: message-content/message-rich tests,

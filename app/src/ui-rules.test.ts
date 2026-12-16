@@ -32,6 +32,17 @@ test("a save stands at the bottom right of the fields it saves, never in a heade
   expect(actionRow({ primary: { label: "儲存", attrs: ' data-x="save"' } })).toMatch(/^<div class="action-row">/);
 });
 
+test("reply bubbles, block cards and the table minimum share one width (R-FORM-05)", () => {
+  const agent = read(join(MAIN, "agent.css")), rich = read(join(MAIN, "message-rich.css"));
+  expect(agent).toMatch(/\.ra-body \{[^}]*container-type: inline-size;/);
+  expect(agent).toContain("--reply-width: min(var(--pa-bw), 88cqi, 100cqi - 82px);");
+  expect(rich).toMatch(/:is\(\.au-room-thread, \.room-side-thread\) \.chat-message:has\(> \.ans-line\) > \.message-actions[^{]*\{[^}]*grid-column: 1; grid-row: auto;/);
+  expect(rich).toMatch(/\.ans-line > \.ans \{[^}]*max-width: var\(--reply-width/);
+  expect(rich).toMatch(/> \.rich-block \{ width: var\(--reply-width[^}]*max-width: 100%;/);
+  expect(rich).toMatch(/\.message-table:has\(> \.rich-scroll:not\(\[hidden\]\)\) \{ width: fit-content; min-width: var\(--reply-width/);
+  expect(rich).not.toContain("480px");
+});
+
 test("reply words and inline code stay whole when they fit, with strict punctuation and pretty paragraphs and lists (R-UI-201)", () => {
   const agent = read(join(MAIN, "agent.css")), rich = read(join(MAIN, "message-rich.css"));
   expect(agent).toMatch(/\.ans \{[^}]*overflow-wrap: break-word;[^}]*line-break: strict;/);

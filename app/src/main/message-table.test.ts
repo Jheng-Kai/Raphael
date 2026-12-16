@@ -103,8 +103,8 @@ test("long text columns keep room for several words while short labels stay comp
     [...tr.children].map(cell => cell.classList.contains("short")))).toEqual([[true, false, false], [true, false, false]]);
   const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "message-rich.css"), "utf8");
   expect(css).toContain(".message-table :is(th, td):not(.short) { min-width: 12em; }");
-  expect(css).toContain(".chat-message > .rich-block.message-table:has(> .rich-scroll:not([hidden])) { width: fit-content; }");
-  expect(css).toContain(".message-table .rich-head > div { margin-inline-end: 0; }");
+  expect(css).toContain(".chat-message > .rich-block.message-table:has(> .rich-scroll:not([hidden])) { width: fit-content; min-width: var(--reply-width, 0px); }");
+  expect(css).not.toMatch(/\.rich-head > div \{[^}]*margin-inline-end: calc\(-/);
   expect(css).toContain('.message-table .rich-head > div:has([data-rich-act="table-chart"]) { flex: 1; justify-content: space-between; }');
   expect(css).toContain(".message-table .short { word-break: keep-all; }");
   expect(css).toContain(".rich-scroll { overflow-x: auto; max-width: 100%; }");

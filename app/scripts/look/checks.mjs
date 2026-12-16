@@ -7059,6 +7059,13 @@ export function checkRendered(name, context = {}) {
     if(innerWidth<1440) require(!document.querySelector('.page-agent[data-det="open"]'),"details start collapsed before they crowd the thread");
     return {check:name,width:composer.getBoundingClientRect().width,cap};
   }
+  const replyBounds = part => {
+    const frame = (part.closest(".ra-body") ?? part.parentElement).getBoundingClientRect();
+    const prose = parseFloat(getComputedStyle(part).getPropertyValue("--pa-bw"));
+    const limit = Math.min(prose, frame.width * 0.88, frame.width - 82);
+    require(limit > 0, "the reply has a measurable bubble limit");
+    return { left: frame.left, edge: frame.left + limit, right: frame.right };
+  };
   if (name === "thread-edges") {
     const shown = element => visible(element) && !element.closest('[hidden]');
     const round = value => Math.round(value * 10) / 10;
@@ -7072,11 +7079,15 @@ export function checkRendered(name, context = {}) {
       if (owner.length) require(Math.abs(Math.max(...owner) - dock.right) <= 1, `${where}: the owner's messages end at the composer's right edge (${round(Math.max(...owner))} against ${round(dock.right)})`);
       if (replies.length) require(Math.abs(Math.min(...replies) - dock.left) <= 1, `${where}: replies begin at the composer's left edge (${round(Math.min(...replies))} against ${round(dock.left)})`);
       if (where === "the thread") {
-        const wraps = message => { const walker = document.createTreeWalker(message.querySelector(':scope > .ans, :scope > .ans-line > .ans') ?? message, 4), range = document.createRange(); for (let text = walker.nextNode(); text; text = walker.nextNode()) { if (!text.data.trim() || /[\r\n]/.test(text.data)) continue; range.selectNodeContents(text); if (new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1) return true; } return false; };
+        const wraps = message => { const walker = document.createTreeWalker(message, 4), range = document.createRange(); for (let text = walker.nextNode(); text; text = walker.nextNode()) { if (!text.data.trim() || /[\r\n]/.test(text.data)) continue; range.selectNodeContents(text); if (new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1) return true; } return false; };
         const messages = [...scope.querySelectorAll('.ra .chat-message')].filter(shown);
         for (const message of messages) require(message.getBoundingClientRect().right <= dock.right + 1 && message.getBoundingClientRect().left >= dock.left - 1, `${where}: a message stays between the composer's edges (${round(message.getBoundingClientRect().left)}-${round(message.getBoundingClientRect().right)} against ${round(dock.left)}-${round(dock.right)})`);
-        for (const message of messages.filter(message => !message.querySelector(':scope > .rich-block') && wraps(message))) {
-          require(Math.abs(message.getBoundingClientRect().right - dock.right) <= 1, `${where}: a reply that wraps ends at the composer's right edge (${round(message.getBoundingClientRect().right)} against ${round(dock.right)})`);
+        for (const message of messages) {
+          for (const words of [...message.querySelectorAll(":scope > .ans:not(.progress), :scope > .ans-line > .ans")].filter(shown)) {
+            if (!wraps(words)) continue;
+            const edge = replyBounds(message).edge, right = words.getBoundingClientRect().right;
+            require(Math.abs(right - edge) <= 1, `${where}: a reply that wraps ends at the bubble edge (${round(right)} against ${round(edge)})`);
+          }
         }
         for (const day of [...scope.querySelectorAll('.thread > .day')].filter(shown)) {
           const at = day.getBoundingClientRect();
@@ -12031,34 +12042,56 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "reply-measure") {
     const width = token => { const probe = document.createElement("div"); probe.style.cssText = `position:absolute;visibility:hidden;width:var(${token})`; document.body.append(probe); const measured = probe.getBoundingClientRect().width; probe.remove(); return measured; };
+    const parts = [...document.querySelectorAll(".thread .chat-message[data-reply], :is(.au-room-thread, .room-side-thread) .ra .chat-message")]
+      .filter(part => part.querySelector(":scope > .rich-block") && visible(part));
+    if (!parts.length && context.optional) return { check: name, measurements: [] };
     const column = width("--layout-thread-max");
-    const parts = [...document.querySelectorAll(".thread .chat-message[data-reply], :is(.au-room-thread, .room-side-thread) .ra .chat-message")].filter(visible);
-    require(parts.length > 0, "the reply has parts to measure");
+    const measurements = [];
     for (const part of parts) {
-      for (const words of [...part.querySelectorAll(":scope > .ans, :scope > .ans-line > .ans")].filter(visible)) {
-        require(words.getBoundingClientRect().width <= column + 1, `words are no wider than the conversation's column (${Math.round(words.getBoundingClientRect().width)} > ${Math.round(column)})`);
-      }
-      const room = Math.min(column, part.parentElement.getBoundingClientRect().width);
-      for (const rich of [...part.querySelectorAll(":scope > .rich-block")].filter(visible)) {
-        const wide = rich.getBoundingClientRect().width;
-        require(wide <= room + 1, `the card fits the reply (${Math.round(wide)} of ${Math.round(room)})`);
+      const cards = [...part.querySelectorAll(":scope > .rich-block")].filter(visible);
+      if (!cards.length) continue;
+      const { left, edge, right } = replyBounds(part);
+      const end = Math.min(right, left + column);
+      const bubbles = [...part.querySelectorAll(":scope > .ans, :scope > .ans-line > .ans")].filter(visible).map(words => {
+        const box = words.getBoundingClientRect(), actions = words.nextElementSibling;
+        if (actions?.matches(".message-actions") && visible(actions)) {
+          const controls = actions.getBoundingClientRect();
+          require(controls.left >= box.right - 1 && controls.right <= end + 1, "copy and read aloud stay beside the bubble inside the conversation");
+        }
+        require(box.right <= edge + 1, `words end within the bubble edge (${box.right} against ${edge})`);
+        return box.right;
+      });
+      for (const rich of cards) {
+        const box = rich.getBoundingClientRect(), scroll = rich.matches(".message-table") && rich.querySelector(":scope > .rich-scroll:not([hidden])");
+        const label = rich.className;
+        measurements.push({ label, left, edge, end, bubbles, cardLeft: box.left, cardRight: box.right });
+        require(Math.abs(box.left - left) <= 1, `${label} starts at the bubble edge (${box.left} against ${left})`);
+        require(box.right <= end + 1, `${label} stays inside the conversation (${box.right} against ${end})`);
+        if (scroll) {
+          require(box.right >= edge - 1, `table reaches the bubble edge (${box.right} against ${edge})`);
+          require(scroll.scrollWidth <= scroll.clientWidth + 1 || box.right >= end - 1, "a table uses the available width before scrolling");
+        } else {
+          require(Math.abs(box.right - edge) <= 1, `${label} ends at the bubble edge (${box.right} against ${edge})`);
+        }
+        require(rich.scrollWidth <= rich.clientWidth + 1, `${label} keeps overflow in its own scrolling rows`);
+        const head = rich.querySelector(":scope > .rich-head");
+        if (head) require(head.scrollWidth <= head.clientWidth + 1, `${label} keeps header controls inside the card`);
+        for (const row of rich.querySelectorAll(".wx-hours, .shop-rail, .trip-rail")) {
+          require(getComputedStyle(row).overflowX === "auto" && row.clientWidth <= rich.clientWidth, "picture rows and hourly forecasts scroll inside their card");
+        }
+        for (const row of rich.querySelectorAll(".stock-plot, .trip-flight, .wx-day")) {
+          require(row.scrollWidth <= row.clientWidth + 1, `${row.className} fits inside its card`);
+        }
         if (rich.matches(".rich-form")) {
           const style = getComputedStyle(rich);
           require(style.overflowWrap === "break-word" && style.lineBreak === "strict", "reply cards wrap whole words and respect punctuation");
           for (const node of rich.querySelectorAll(".rich-head > span, [data-point], a[href], .wx-foot"))
             require(getComputedStyle(node).overflowWrap !== "anywhere", `card words and links keep words together: ${node.className}`);
         }
-        if (rich.matches(".message-tasks, .answer-form-pending")) {
-          require(wide <= 481, "a checklist or arriving form stays within 480 px");
-        } else if (rich.matches(".message-table") && rich.querySelector(":scope > .rich-scroll:not([hidden])")) {
-          const scroll = rich.querySelector(":scope > .rich-scroll");
-          require(scroll.scrollWidth <= scroll.clientWidth + 1 || wide >= room - 2, "a table uses the available width before scrolling");
-        } else {
-          require(wide >= room - 2, `the card fills the reply (${Math.round(wide)} of ${Math.round(room)})`);
-        }
       }
     }
-    return { check: name, column: Math.round(column) };
+    require(measurements.length || context.optional, "the reply has a visible card to measure");
+    return { check: name, column: Math.round(column), measurements };
   }
   if (name === "store-in-chat") {
     const sent = window.__look.calls.filter(call => call.command === "agent_ask_text").at(-1);

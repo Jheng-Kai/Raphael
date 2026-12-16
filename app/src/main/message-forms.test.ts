@@ -303,17 +303,15 @@ test("a form's own name stands quietly in its card's head row: the forecast's pl
   expect(css).toContain(".rich-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: var(--h-ctl); margin: 0 0 var(--sp-2); color: var(--text-2); font-size: var(--fs-xs); }");
 });
 
-test("reply cards share one frame and spacing, only checklists and arriving forms stop at 480 px, and forecasts fill the reply", () => {
+test("reply cards share one frame, spacing and the text bubble limit", () => {
   const css = readFileSync(join(__dirname, "message-rich.css"), "utf8"), cards = readFileSync(join(__dirname, "card.css"), "utf8"), agent = readFileSync(join(__dirname, "agent.css"), "utf8");
   const frame = "border: 1px solid var(--edge); border-radius: var(--sp-4); background: var(--panel);";
   expect(css).toContain(`.rich-block { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: var(--sp-3) var(--sp-4); overflow: hidden; ${frame}`);
   expect(cards).toContain(frame);
   expect(cards).toContain("width: min(480px, 100%); max-width: 480px;");
   expect(agent).toContain(`.media-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-self: start; width: min(440px, 100%); padding: 8px 10px; ${frame}`);
-  expect(css.split(/\r?\n/).filter(line => line.includes("480px"))).toEqual([
-    ":is(.chat-message, .message-text) .rich-block:is(.message-tasks, .answer-form-pending) { width: 480px; max-width: 100%; }",
-  ]);
-  expect(css).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--layout-thread-max); max-width: 100%; }");
+  expect(css).not.toContain("480px");
+  expect(css).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--reply-width, 100%); max-width: 100%; }");
   expect(css).toMatch(/\.wx-hours \{[^}]*display: flex;[^}]*overflow-x: auto;/);
   expect(css).toMatch(/\.wx-hour \{[^}]*flex: 1 0 48px;/);
   expect(css).toMatch(/\.wx-day \{[^}]*grid-template-columns: [^;]*minmax\(60px, 1fr\) 3em;/);
@@ -324,10 +322,10 @@ test("reply cards share one frame and spacing, only checklists and arriving form
   expect(cards).toContain("border-radius: var(--r-pill); line-height: calc(var(--h-field) - 2px); }");
 });
 
-test("standalone forecasts and picture rows use the reply width before their contents scroll", () => {
+test("forecasts and picture rows use the bubble width before their contents scroll", () => {
   const css = readFileSync(join(__dirname, "message-rich.css"), "utf8");
   expect(css).toContain(".chat-message:has(> .rich-block) { grid-template-columns: minmax(0, 1fr); }");
-  expect(css).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--layout-thread-max); max-width: 100%; }");
+  expect(css).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--reply-width, 100%); max-width: 100%; }");
   expect(css).not.toMatch(/\.chat-message:has\(> \.message-forecast[^{}]*\{[^}]*width:/);
   for (const [file, rail] of [["cards-shop.css", ".shop-rail"], ["cards-travel.css", ".trip-rail"]]) {
     const sheet = readFileSync(join(__dirname, file), "utf8");

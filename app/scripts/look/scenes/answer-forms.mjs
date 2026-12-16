@@ -1,4 +1,4 @@
-import { scene, wait, check, room, click, type, scroll } from "./steps.mjs";
+import { scene, wait, check, room, member, hover, click, type, scroll } from "./steps.mjs";
 export default [
   ...["stock", "holdings", "spending", "balances", "transactions", "scores"].map(kind =>
     scene(`form-${kind}`, `Answer form ${kind} with rows the owner can quote`, [wait(`.message-${kind} [data-point]`), check(`form-${kind}`), check("reply-measure")], { richReply: `form-${kind}` })),
@@ -23,5 +23,14 @@ export default [
   scene("form-tasks", "A checklist in a reply can be ticked", [wait('.message-task > input'), click('.message-task:first-child > input'), check("form-tasks"), check("reply-measure")], { richReply: "form-table" }),
   scene("form-streaming", "A form still arriving is a quiet pending card, never half its JSON", [wait('.answer-form-pending'), check("form-streaming")], { richReply: "form-streaming", richRunning: true }),
   scene("form-truncated", "A reply that ended inside a form keeps its source to read and copy", [wait('.message-code'), check("form-truncated")], { richReply: "form-streaming" }),
-  scene("form-room", "Group messages share the same answer forms", [room(1), wait('.message-forecast'), wait('.message-board'), wait('.message-chart'), check("form-room")], { richReply: "form-room" }),
+  scene("form-code-diagram", "Code and a rendered diagram share the bubble edge beside a wider table", [
+    wait('.message-code:not(.message-diagram)'), scroll(".message-diagram"), wait('.message-diagram[data-diagram-state="rendered"]'), check("reply-measure"),
+  ], { richReply: true }),
+  scene("form-member", "A long member reply and its forecast share an edge", [member(1), wait('.message-forecast .wx-now'), scroll('.chat-message[data-reply] .ans-line'), hover('.chat-message[data-reply] .ans-line > .ans'), check("reply-measure")], { richReply: "form-forecast-full" }),
+  scene("form-hotels-row", "Four stays scroll inside the hotel card", [wait('.message-hotels .trip-rail .trip-row:nth-child(4)'), check("form-hotels"), check("reply-measure")], { richReply: "form-hotels-row" }),
+  scene("form-side-thread", "A side thread measures the forecast from its own text column", [
+    room(1), wait(".au-room-thread .message-forecast"), hover(".au-room-thread .ra .chat-message"),
+    click('.au-room-thread [data-room-act="thread"]'), wait(".room-side-thread .message-forecast"), hover(".room-side-thread .ans-line > .ans"), check("reply-measure"),
+  ], { chatMetadata: "room", richReply: "form-forecast-full" }),
+  scene("form-room", "Group messages share the same answer forms", [room(1), wait('.message-forecast'), wait('.message-board'), wait('.message-chart'), hover('.au-room-thread [data-room-message="702"] .ans'), check("form-room")], { richReply: "form-room" }),
 ];

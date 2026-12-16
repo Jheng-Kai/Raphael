@@ -272,32 +272,64 @@ it("the forecast and sorted table scenes check how their cards use the reply wid
 
 it("all data, shopping and travel scenes measure the width of the reply", () => {
   const cards = scenes.filter(scene => /^form-(stock|holdings|spending|balances|transactions|scores|products|shipment|places|flights|hotels|cars|events)\b/.test(scene.name));
-  expect(cards).toHaveLength(16);
+  expect(cards).toHaveLength(17);
   for (const scene of cards) expect(scene.steps, scene.name).toContainEqual({ action: "check", name: "reply-measure" });
 });
 
-it("reply measurements allow a compact table but reject early scrolling or a narrow full-width card", () => {
+it("reply measurements match the bubble edge within one pixel and reserve wider space only for visible tables", () => {
   const browser = new Window(), doc = browser.document;
-  doc.body.innerHTML = `<section class="thread"><div class="chat-message" data-reply>
+  doc.body.innerHTML = `<section class="thread"><div class="ra-body"><div class="chat-message" data-reply>
+    <div class="ans-line"><div class="ans">Words</div><div class="message-actions">Copy</div></div>
     <section class="rich-block message-table"><div class="rich-scroll"></div></section>
-    <section class="rich-block message-forecast"></section></div></section>`;
-  let table = 260, forecast = 800, overflow = 0;
+    <section class="rich-block message-forecast"></section><section class="rich-block message-tasks"></section>
+    <section class="rich-block answer-form-pending"></section></div></div></section>`;
+  let room = 800, words = 640, table = 640, card = 640, overflow = 0, offset = 0;
   browser.HTMLElement.prototype.checkVisibility = () => true;
   browser.HTMLElement.prototype.getBoundingClientRect = function () {
-    return { height: 100, width: this.matches(".message-table") ? table : this.matches(".message-forecast") ? forecast : 800 };
+    const width = this.matches(".message-table") ? table : this.matches(".rich-block") ? card :
+      this.matches(".ans") ? words : this.matches(".message-actions") ? 48 : room;
+    const left = 32 + (this.matches(".message-actions") ? words + 4 : this.matches(".message-forecast") ? offset : 0);
+    return { left, right: left + width, height: 100, width };
   };
-  Object.defineProperties(doc.querySelector(".rich-scroll"), {
+  const scroll = doc.querySelector(".rich-scroll");
+  Object.defineProperties(scroll, {
     clientWidth: { get: () => table - 34 }, scrollWidth: { get: () => table - 34 + overflow },
   });
   vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: key => key === "--pa-bw" ? "640px" : "" }));
+  const check = () => checkRendered("reply-measure");
   try {
-    expect(() => checkRendered("reply-measure")).not.toThrow();
+    expect(check).not.toThrow();
+    card = 641;
+    expect(check).not.toThrow();
+    card = 642;
+    expect(check).toThrow(/bubble edge/);
+    card = 640;
+    offset = 3;
+    expect(check).toThrow(/bubble edge/);
+    offset = 0;
+    table = 638;
+    expect(check).toThrow(/table.*bubble/);
+    table = 740;
+    expect(check).not.toThrow();
+    scroll.hidden = true;
+    expect(check).toThrow(/bubble edge/);
+    scroll.hidden = false;
     overflow = 100;
-    expect(() => checkRendered("reply-measure")).toThrow(/before scrolling/);
+    expect(check).toThrow(/before scrolling/);
     table = 800;
-    expect(() => checkRendered("reply-measure")).not.toThrow();
-    forecast = 480;
-    expect(() => checkRendered("reply-measure")).toThrow(/fills the reply/);
+    expect(check).not.toThrow();
+    table = 802;
+    expect(check).toThrow(/conversation/);
+    room = 568;
+    overflow = 0;
+    table = words = card = 486;
+    expect(check).not.toThrow();
+    words = 488;
+    expect(check).toThrow(/bubble edge/);
+    words = 150;
+    card = 480;
+    expect(check).toThrow(/bubble edge/);
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 

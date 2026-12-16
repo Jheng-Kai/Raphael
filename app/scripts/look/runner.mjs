@@ -337,8 +337,9 @@ export async function run(options) {
         result.viewport=page.viewport();
         Object.assign(result, await page.evaluate(auditDocument, undefined, result.viewport, namespaces, latinFor(scene, actualLocale), englishUI, unreached));
         if (!scene.entry && !scene.file) {
-          for (const name of ["content-width", "thread-edges", "message-no-inner-scroll", "message-no-raw-envelope"]) {
-            try { (result.assertions ??= []).push(await page.evaluate(checkRendered, name)); }
+          for (const name of ["content-width", "thread-edges", "message-no-inner-scroll", "message-no-raw-envelope", "reply-measure"]) {
+            if (name === "reply-measure" && result.assertions?.some(item => item.check === name)) continue;
+            try { (result.assertions ??= []).push(await page.evaluate(checkRendered, name, name === "reply-measure" ? { optional: true } : {})); }
             catch (value) { error("layout", value.message); }
           }
         }
