@@ -28,7 +28,7 @@ export default [
     [check("foot-pill-marks-github,slack,gmail"), check("sidebar-shell")], pillApps("Slack", "GitHub")),
   scene("foot-apps-three", "With three apps connected all three marks are the owner's own, the most recently used first, and no starter stays",
     [check("foot-pill-marks-linear,github,slack"), check("sidebar-shell")], pillApps("Slack", "GitHub", "Linear")),
-  scene("foot-account-menu", "Pressing the face opens the account menu above it (to its right on the rail): 用量 with a chevron and no number, 聽寫, a hairline, 設定",
+  scene("foot-account-menu", "Pressing the face opens the account menu above it (to its right on the rail): 用量 with a chevron and no number, 聽寫, a hairline, Raphael, a hairline, 設定",
     [...menuWithNumber, check("foot-account-menu")], tight),
   scene("foot-usage-submenu", "用量 opens a submenu at its right edge: a block for each of the three subscriptions and OpenRouter (its window, its number, when it resets), a hairline and 管理用量",
     [...menuWithNumber, click('#app-popover [data-account="usage"]'), wait("#app-submenu"), check("foot-account-menu"), check("foot-usage-submenu")], tight),

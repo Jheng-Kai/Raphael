@@ -1919,7 +1919,6 @@ export function installMock(fixture, config = {}, target = window) {
         notify("AgentTurn",{turn_id:turn.id,member_id:routine.member_id});
         return {run_id:runId,turn_id:turn.id};
       }
-      case "routines.runs": return { runs: data.routineRuns.filter(run => run.routine_id === p.routine_id), total: data.routineRuns.filter(run => run.routine_id === p.routine_id).length };
       case "routines.create": { const routine = { ...p, ...(p.when ? { schedule: null, last_checked: null, last_error: "", app_name:routineEventChoices.find(e=>e.app===p.when.app)?.app_name ?? p.when.app ?? "" } : {}), id: nextId(data.routines), enabled: p.enabled ?? true, last_run: null, next_run: p.when ? data.now : data.now + 86400000 }; data.routines.push(routine); notify("RoutinesChanged", { member_id: routine.member_id }); return { routine }; }
       case "routines.update": {
         const previous = data.routines.find(item => item.id === p.id);

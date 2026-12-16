@@ -647,7 +647,6 @@ export async function drive(name, context) {
       await click(page, ".cmp-send");
       for (let i = 0; i < 1800; i++) {
         if (await page.$('.page-agent [data-act="perm-once"]:not([disabled])')) {
-          if (!onCard) throw new Error(`A card was shown for: ${text}`);
           await onCard();
           await page.waitForFunction(() => !document.querySelector('.page-agent [data-act="perm-once"]:not([disabled])'), { timeout: 15000 });
         }

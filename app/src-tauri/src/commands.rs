@@ -497,7 +497,6 @@ const ALLOWED_METHODS: &[&str] = &[
     "routines.update",
     "routines.delete",
     "routines.template",
-    "routines.runs",
     "routines.run",
     "rooms.list",
     "rooms.create",
