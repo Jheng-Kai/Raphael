@@ -107,17 +107,17 @@ test("mouse Back closes a plugin menu, then returns from a skill to its plugin, 
     enabled: true, access: "all", updatable: false, skills: [{ id: 1, name: "example", description: "Skill notes", enabled: true }],
   }] });
   await mount("skills");
-  click('[data-skl="open"][data-key="set:1"]');
-  const header = page.el.querySelector(".skl-page header")!;
-  expect(header.querySelector('#set-title')?.textContent).toBe("Example plugin");
-  expect(header.querySelector('.close-button')).not.toBeNull();
-  expect(page.el.querySelectorAll('.close-button')).toHaveLength(1);
-  click('.skl-page [data-skl="access"]');
+  click('[data-skl="access"][data-key="set:1"]');
   expect(document.querySelector("#app-popover")).not.toBeNull();
   withMouseBack(back => {
     back();
     expect(document.querySelector("#app-popover")).toBeNull();
-    expect(page.el.querySelector(".skl-page")).not.toBeNull();
+    expect(page.pane()).toBe("skills");
+    click('[data-skl="open"][data-key="set:1"]');
+    const header = page.el.querySelector(".skl-page header")!;
+    expect(header.querySelector('#set-title')?.textContent).toBe("Example plugin");
+    expect(header.querySelector('.close-button')).not.toBeNull();
+    expect(page.el.querySelectorAll('.close-button')).toHaveLength(1);
     click('[data-skl="open-skill"][data-id="1"]');
     expect(page.el.querySelector(".skl-doc-page #set-title")?.textContent).toBe("example");
     back();

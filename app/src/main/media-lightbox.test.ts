@@ -192,7 +192,14 @@ test("a picture the cache cannot name is read whole, only the last turn asked fo
   closeMediaLightbox();
 
   const chip = (src: string): string => `<span class="cmp-chip"><button type="button" class="btn cmp-pic" data-act="attachment-image"><img class="cmp-thumb" src="${src}" alt=""></button></span>`;
-  document.body.innerHTML = `<form class="composer"><div class="cmp-file">${chip("data:a")}${chip("data:b")}</div></form>`;
+  document.body.innerHTML = `<div class="me">${pictureButton("sent.png")}</div><form class="composer"><div class="cmp-file">${chip("data:a")}${chip("data:b")}</div></form>`;
+  openMediaLightbox(document.querySelector<HTMLElement>(".cmp-pic")!, "data:a");
+  expect(edges()).toEqual([`next:${t("agent.nextImage")}`]);
+  press("ArrowRight");
+  expect(shown()).toBe("data:b");
+  expect(edges()).toEqual([`prev:${t("agent.previousImage")}`]);
+  closeMediaLightbox();
+  document.body.innerHTML = `<form class="composer"><div class="cmp-file">${chip("data:a")}</div></form>`;
   openMediaLightbox(document.querySelector<HTMLElement>(".cmp-pic")!, "data:a");
   expect(edges()).toEqual([]);
 });

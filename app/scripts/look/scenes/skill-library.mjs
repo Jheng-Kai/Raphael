@@ -29,11 +29,11 @@ export default [
   scene("skill-library-row-lit", "A plugin's row under the pointer is lit across its whole card, corners and all", [...list, hover('[data-skl="open"][data-key="set:1"]'), check("skill-library-row-lit")]),
   scene("skill-library-doc-alone", "A skill alone opens on its own page: its controls, a quote of its words and where it came from, then its document", [
     ...list, click('[data-skl="open-skill"][data-key="skill:3"]'), wait(".skl-doc-page .skl-doc .ans"), check("skill-library-doc-alone")]),
-  scene("skill-library-page-remove", "A plugin's page ends with a quiet 移除外掛; it asks in the red dialog naming the package", [
-    ...opened, click('.skl-foot [data-skl="remove"][data-key="set:1"]'), wait(".mb-dialog.mb-delete"), check("skill-library-page-remove")]),
+  scene("skill-library-page-remove", "A plugin's page has a red trash left of its close; it asks in the red dialog naming the package", [
+    ...opened, click('.skl-page-head [data-skl="remove"][data-key="set:1"]'), wait(".mb-dialog.mb-delete"), check("skill-library-page-remove")]),
   scene("skill-library-open", "The way back, the plugin title and the close alone on the header row; a quote of its words whose source line ends with a green 最新; who may use it and its switch as two labelled rows; each skill row opens its page; a quiet removal at the foot.", [
     ...opened, wait(".skl-source .skl-latest"), check("skill-library-open")]),
-  scene("skill-library-skill-page", "A plugin's skill opens on its own page: the way back and its name, its switch, a quote of its words, then its document", [
+  scene("skill-library-skill-page", "A plugin's skill opens on its own page: the way back and its name, its trash, a quote of its words, then its document", [
     ...opened, click('.skl-page [data-skl="open-skill"][data-id="101"]'), wait(".skl-doc-page .skl-doc .ans"), check("skill-library-skill-page")]),
   scene("nav-side-plugin", "Back returns from a skill to its plugin, Team skills and the conversation. Forward restores all three", [
     ...opened, click('.skl-page [data-skl="open-skill"][data-id="101"]'), wait(".skl-doc-page .skl-doc .ans"),

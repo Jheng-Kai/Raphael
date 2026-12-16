@@ -19,6 +19,8 @@ const knownSrc = (button: HTMLElement): string => {
 const readStored = (id: string): Promise<{ mime: string; data: string }> => core("attachments.get", { id });
 
 function samePictures(button: HTMLElement): HTMLElement[] {
+  const waiting = button.closest<HTMLElement>(".cmp-file");
+  if (waiting) return [...waiting.querySelectorAll<HTMLElement>(".cmp-pic")];
   const message = button.closest<HTMLElement>('.me, li[data-room-message], li[data-side-message]');
   const line = message ? null : button.closest<HTMLElement>("li[data-id]");
   const lines = message ? [message] : line?.parentElement ? [...line.parentElement.children].filter(item => item instanceof HTMLElement && item.dataset.id === line.dataset.id) : [];

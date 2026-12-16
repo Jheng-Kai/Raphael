@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test, vi } from "vitest";
-const api=vi.hoisted(()=>({roomTranscribe:vi.fn(),core:vi.fn(),savePicture:vi.fn()}));
+const api=vi.hoisted(()=>({roomTranscribe:vi.fn(),core:vi.fn()}));
 vi.mock("./api",()=>api);
 import { createChatComposer, drawTaskSlot, permissionWordFits, wavBytes } from "./chat-composer";
 import { watchChipRows } from "./chip-scroll";
@@ -75,15 +75,14 @@ test("a pending learning response does not keep a delivered composer busy",async
  view.input.value="Next message";view.input.dispatchEvent(new Event("input"));
  expect(view.el.querySelector<HTMLButtonElement>(".cmp-send")!.disabled).toBe(false);
 });
-test("a picture in the composer is copied, saved or removed from its right-click menu",async()=>{
- const {view}=mount();api.savePicture.mockResolvedValue(true);view.setDraft("",[{name:"shot.png",mime:"image/png",data:btoa("PNG")}]);view.draw();
- const menu=():string[]=>{view.el.querySelector(".cmp-file .cmp-pic")!.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:40,clientY:40}));return [...document.querySelectorAll<HTMLElement>(".mb-menu [data-pick]")].map(item=>item.dataset.pick!);};
- expect(menu()).toEqual(["copy","save","remove"]);
- document.querySelector<HTMLElement>('.mb-menu [data-pick="save"]')!.click();await flush();
- expect(api.savePicture).toHaveBeenCalledWith("shot.png",new TextEncoder().encode("PNG"));
- expect(menu()).toEqual(["copy","save","remove"]);
+test("a file waiting in the composer has only Remove in its right-click menu",()=>{
+ const {view}=mount();view.setDraft("keep",[{name:"shot.png",mime:"image/png",data:btoa("PNG")},{name:"notes.txt",mime:"text/plain",data:btoa("notes")}]);view.draw();
+ const menu=(selector:string):string[]=>{view.el.querySelector(selector)!.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:40,clientY:40}));return [...document.querySelectorAll<HTMLElement>(".mb-menu [data-pick]")].map(item=>item.dataset.pick!);};
+ expect(menu(".cmp-file .cmp-pic")).toEqual(["remove"]);
  document.querySelector<HTMLElement>('.mb-menu [data-pick="remove"]')!.click();
- expect(view.el.querySelector(".cmp-file .cmp-chip")).toBeNull();
+ expect([...view.el.querySelectorAll(".cmp-file .cmp-chip")].map(chip=>chip.textContent)).toEqual([expect.stringContaining("notes.txt")]);
+ expect(menu(".cmp-file .cmp-chip")).toEqual(["remove"]);
+ expect(view.input.value).toBe("keep");
 });
 test("attachment-only delivery uses the shared composer and keeps the file on failure",async()=>{
  const {view,send}=mount(vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined));const picker=view.el.querySelector<HTMLInputElement>(".cmp-picker")!;

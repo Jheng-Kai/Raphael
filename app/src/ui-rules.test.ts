@@ -155,6 +155,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "safety-rules.ts: danger for iconButton(\"trash\", t(\"rules.delete\", { p0: rule.action }), ` data-rule=\"delete\" data-id=\"${rule.id}\"${off}`, \"\", { danger: true }) = true",
     'services.ts: danger for iconButton("unplug", `${t("services.remove")} ${name}`, attrs, "row svc-remove", { danger: true }) = true',
     "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"skill-remove\" data-key=\"${esc(p.key)}\" data-id=\"${skill.id}\"${v.refreshing.has(p.key) ? \" disabled\" : \"\"}`, \"\", { danger: true }) = true",
+    "skill-library.ts: danger for iconBtn(\"trash\", t(isPlugin(p) ? \"skillLib.removePlugin\" : \"skillLib.removeSkill\"), ` data-skl=\"remove\" data-key=\"${esc(p.key)}\"${busyAttr(p, v)}`, \"\", { danger: true }) = true",
     "ui.ts: danger for button({ ...o.destructive, danger: true }) = true",
     "vault.ts: danger for iconButton(\"trash\", word(\"remove\"), ' data-vault=\"remove\"', \"\", { danger: true }) = true",
   ];
@@ -174,8 +175,6 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "composer-folder.ts: projectFolders.remove",
     "composer-rich-toolbar.ts: composer.fmt.unlink",
     "composer-rich-toolbar.ts: composer.table.delete",
-    "skill-library.ts: skillLib.removePlugin",
-    "skill-library.ts: skillLib.removeSkill",
     "member-dialogs.ts: members.delete",
     "member-dialogs.ts: members.sourceRemove",
     "usage-analytics.ts: account.reset",
