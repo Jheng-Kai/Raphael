@@ -37,6 +37,16 @@ def test_shopping_delivery_and_places_fit_a_small_discovery_result():
         assert len("\n".join(lines)) <= MIN_RESULT_CHARS, query
 
 
+def test_travel_discovery_fits_a_small_result_with_all_four_item_schemas():
+    from raphael_core.worker.guards import MIN_RESULT_CHARS
+    offered = snapshot()
+    for query in ("show_trip", "flights", "hotels", "cars", "events"):
+        found, lines = offered.find(query)
+        trip = next(item["function"] for item in found if item["function"]["name"] == "show_trip")
+        assert len(trip["parameters"]["properties"]["items"]["items"]["anyOf"]) == 4
+        assert len("\n".join(lines)) <= MIN_RESULT_CHARS, query
+
+
 def test_default_primary_offer_fits_the_measured_pre_unit_budget():
     offered = snapshot()
     assert len(offered.definitions) == 39

@@ -1,4 +1,4 @@
-import { keys, list, maybe, number, object, word } from "./form-fields";
+import { amount, currency, date, keys, list, maybe, number, object, word } from "./form-fields";
 
 export const ranges = ["1D", "5D", "1M", "6M", "1Y"] as const;
 const stats = ["open", "high", "low", "volume", "yearHigh", "yearLow"] as const;
@@ -20,8 +20,6 @@ export type Finance = { currency?: string; period?: string; total: number } & (
 );
 export type DataCard = Finance | { kind: "stock"; source: "Yahoo Finance"; quotes: Quote[] } | { kind: "scores"; league: string; games: Game[] };
 
-const amount = (v: unknown): v is number => number(v) && v >= 0;
-const date = (v: unknown): boolean => word(v) && /^\d{4}-\d\d-\d\d$/.test(v) && !v.startsWith("0000") && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
 const time = (v: unknown): boolean => word(v) && date(v.slice(0, 10)) && /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d:\d\d(?:Z|[+-]\d\d:\d\d)$/.test(v) && Number.isFinite(Date.parse(v));
 const ordered = (a: unknown, b: unknown): boolean => a === null || b === null || amount(a) && amount(b) && a <= b;
 
@@ -49,7 +47,7 @@ const matches = (v: unknown, actual: number, tolerance = 1e-12): boolean =>
 
 function validFinance(kind: string, v: Record<string, unknown>): boolean {
   if (!keys(v, ["rows", "total"], ["period", "currency"]) || !number(v.total) || !list(v.rows, 100) ||
-      !maybe(v, "currency", c => word(c) && /^[A-Z]{3}$/.test(c)) || !maybe(v, "period", word)) return false;
+      !maybe(v, "currency", currency) || !maybe(v, "period", word)) return false;
   const categories = new Set<string>();
   let total = 0, last = "";
   for (const row of v.rows) {

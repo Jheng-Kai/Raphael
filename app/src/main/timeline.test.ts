@@ -508,6 +508,11 @@ describe("a step in words", () => {
     expect(stepToolTip(step({ kind: "command", tool: "volume_mute", server: null }))).toBe("");
     setLocale("en");
     expect(stepTitle(step({ tool: "weather" }))).toBe("Weather");
+    for (const [tool, title] of [["stock_quote", "Stock quotes"], ["finance_card", "Finances"], ["sports_scores", "Scores"],
+      ["show_items", "Products, shipments and places"], ["show_trip", "Travel and events"]]) {
+      expect(stepTitle(step({ tool })), tool).toBe(title);
+      expect(stepToolTip(step({ tool })), tool).toBe("");
+    }
   });
 
   test("a service's tool is the service and whether it read or changed, never its English name", () => {

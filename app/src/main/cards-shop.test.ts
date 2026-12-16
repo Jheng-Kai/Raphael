@@ -120,6 +120,29 @@ const cafe = { name: "Fern", address: "Pine Street", category: "Cafe", photo, pr
   website: "https://example.org/fern", distance: { label: "Station", km: 0.7 }, status: "closed", opens_at: "08:00",
   rating: { value: 4.6, count: 128, source: "City guide" } };
 
+test("shopping rows and actions resist selection while headings and sources stay selectable", () => {
+  const style = document.createElement("style"), host = document.createElement("div");
+  style.textContent = ["styles.css", "message-rich.css", "cards-shop.css"].map(file => readFileSync("src/main/" + file, "utf8")).join("\n");
+  document.head.append(style);
+  document.body.append(host);
+  try {
+    const item = { ...bag, sizes: ["XS", "S", "M", "L", "XL"] };
+    for (const [kind, value] of [["products", item], ["places", cafe], ["shipment", order]] as const) {
+      host.innerHTML = replyContentHTML(fence(kind, { items: [value], source: "Guide" }));
+      const controls = host.querySelectorAll("[data-point], button, a.btn");
+      expect(controls.length).toBeGreaterThanOrEqual(3);
+      for (const control of controls) expect(getComputedStyle(control).userSelect, control.className).toBe("none");
+      for (const selector of [".rich-head > span", ".wx-foot > span"])
+        expect(getComputedStyle(host.querySelector(selector)!).userSelect, selector).not.toBe("none");
+    }
+  } finally { host.remove(); style.remove(); }
+});
+
+test("open places show their current status", () => {
+  const root = draw("places", { items: [{ name: "Fern", category: "Cafe", address: "Pine Street", status: "open" }] });
+  expect(root.querySelector(".shop-hours")?.textContent).toBe("營業中");
+});
+
 test("places follow map pin numbers even when reordered and keep links separate from quoting", () => {
   const data = { items: [cafe] };
   const text = fence("places", data) + "\n" + fence("map", { title: "Stops", points: [

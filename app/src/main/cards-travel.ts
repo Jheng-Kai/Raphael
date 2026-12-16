@@ -38,7 +38,7 @@ function flight(f: Flight, index: number, point: Point): string {
 
 function hotel(h: Hotel, single: boolean, point: Point): string {
   const pictures = single ? h.photos : h.photos?.slice(0, 1);
-  const cost = h.sold_out ? `<strong>${esc(t("forms.soldOut"))}</strong>` :
+  const cost = h.sold_out ? `<strong>${esc(t("forms.hotelSoldOut"))}</strong>` :
     `<strong>${esc(t("forms.nightly", { p0: price(h.currency, h.nightly) }))}</strong>${detail(t("forms.total", { p0: price(h.currency, h.total) }))}`;
   return `<article class="trip-row trip-hotel" tabindex="0"${point(h.name, hotelLine(h))}>` +
     `<span class="trip-gallery">${pictures?.map(picture).join("") ?? ""}</span><strong>${esc(h.name)}</strong>` +
@@ -49,7 +49,7 @@ function hotel(h: Hotel, single: boolean, point: Point): string {
 
 function rental(c: Rental, index: number, point: Point): string {
   const hours = c.opens && c.closes ? detail(`${c.opens.slice(11, 16)} – ${c.closes.slice(11, 16)}`) : "";
-  const phone = c.phone ? `<a class="message-link" href="tel:${esc(c.phone.replace(/[^+0-9]/g, ""))}">${esc(c.phone)}</a>` : "";
+  const phone = c.phone ? link("tel:" + c.phone.replace(/[^+0-9]/g, ""), c.phone) : "";
   return `<article class="trip-row" tabindex="0"${point(c.model, rentalLine(c))}${index >= 4 ? " hidden" : ""}>` +
     (c.photo ? picture(c.photo) : "") + `<strong>${esc(c.model)}</strong>${detail([c.size, c.company].join(" · "))}` +
     detail(`${t("forms.seats")} ${c.seats} · ${t("forms.bags")} ${c.bags} · ${c.transmission}`) +

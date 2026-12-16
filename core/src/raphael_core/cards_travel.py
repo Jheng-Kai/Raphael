@@ -5,13 +5,7 @@ from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator
 
-
-def _record(required, **fields):
-    return {"type": "object", "properties": fields, "required": required.split(), "additionalProperties": False}
-
-
-def _array(item, limit, minimum=1):
-    return {"type": "array", "items": item, "minItems": minimum, "maxItems": limit}
+from .card_fields import COUNT, PRICE, record, rows
 
 
 def _integer(low, high):
@@ -19,49 +13,52 @@ def _integer(low, high):
 
 
 WORDS = {"type": "string", "minLength": 1, "maxLength": 160, "pattern": r"\S"}
-_URL = {"type": "string", "maxLength": 2000, "pattern": (
+_HTTPS_FIELD = {"type": "string", "maxLength": 2000, "pattern": (
     r"^https://(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z][a-zA-Z0-9-]{0,62}"
     r"""(?::[1-9][0-9]{0,4})?(?:[/?#][^\s<>"'\\\x00-\x1f\x7f]*)?$"""
 )}
-_SOURCE_URL = re.compile(_URL["pattern"])
+_SOURCE_URL = re.compile(_HTTPS_FIELD["pattern"])
 _DATE = {"type": "string", "pattern": r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
-_TIME = {"type": "string", "pattern": (
+_TIME_FIELD = {"type": "string", "pattern": (
     r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,3})?)?"
     r"(?:Z|[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00))$"
 )}
-_PRICE = {"type": "number", "minimum": 0, "maximum": 1e12}
 _CURRENCY = {"type": "string", "pattern": "^[A-Z]{3}$"}
 _RATING = {"type": "number", "minimum": 0, "maximum": 100}
-_COUNT = _integer(0, 1_000_000_000)
-_FLIGHT = _record(
+TRAVEL_DEFS = {"https": _HTTPS_FIELD, "time": _TIME_FIELD}
+_URL = {"$ref": "#/$defs/https"}
+_TIME = {"$ref": "#/$defs/time"}
+_FLIGHT = record(
     "airline from to depart arrive stops fare currency", airline=WORDS, logo=_URL, **{"from": WORDS}, to=WORDS,
-    depart=_TIME, arrive=_TIME, stops=_array(WORDS, 8, 0), fare=_PRICE, currency=_CURRENCY,
+    depart=_TIME, arrive=_TIME, stops=rows(WORDS, 8, 0), fare=PRICE, currency=_CURRENCY,
     leg={"enum": ["outbound", "return"]}, bags=WORDS, changes=WORDS, refund=WORDS,
-    fees=_array(_record("name amount", name=WORDS, amount=_PRICE), 8), tags=_array(WORDS, 8), url=_URL,
+    fees=rows(record("name amount", name=WORDS, amount=PRICE), 8), tags=rows(WORDS, 8), url=_URL,
 )
-_HOTEL = _record(
-    "name check_in check_out", name=WORDS, check_in=_DATE, check_out=_DATE, photos=_array(_URL, 12),
-    stars=_integer(1, 5), rating=_record("value scale count", value=_RATING, scale={"const": 5}, count=_COUNT),
-    area=WORDS, distance=WORDS, nightly=_PRICE, total=_PRICE, currency=_CURRENCY, sold_out={"type": "boolean"}, url=_URL,
+_HOTEL = record(
+    "name check_in check_out", name=WORDS, check_in=_DATE, check_out=_DATE, photos=rows(_URL, 12),
+    stars=_integer(1, 5), rating=record("value scale count", value=_RATING, scale={"const": 5}, count=COUNT),
+    area=WORDS, distance=WORDS, nightly=PRICE, total=PRICE, currency=_CURRENCY, sold_out={"type": "boolean"}, url=_URL,
 )
-_CAR = _record(
+_CAR = record(
     "company size model seats bags transmission daily total currency pay pickup",
     company=WORDS, size=WORDS, model=WORDS, seats=_integer(1, 50), bags=_integer(0, 50), transmission=WORDS,
-    daily=_PRICE, total=_PRICE, currency=_CURRENCY, pay={"enum": ["counter", "now"]}, pickup=WORDS,
+    daily=PRICE, total=PRICE, currency=_CURRENCY, pay={"enum": ["counter", "now"]}, pickup=WORDS,
     opens=_TIME, closes=_TIME, phone={"type": "string", "pattern": r"^\+?[0-9][() 0-9-]{4,30}[0-9]$"},
     photo=_URL, url=_URL,
 )
-_MOVIE = dict(synopsis={**WORDS, "maxLength": 1200}, cast=_array(WORDS, 20), director=WORDS, runtime=_integer(1, 1440),
-              rating=_record("value scale", value=_RATING, scale=_integer(1, 100), count=_COUNT),
-              showtimes=_array(_TIME, 96))
-_EVENT = _record(
+_MOVIE = dict(synopsis={**WORDS, "maxLength": 1200}, cast=rows(WORDS, 20), director=WORDS, runtime=_integer(1, 1440),
+              rating=record("value scale", value=_RATING, scale=_integer(1, 100), count=COUNT),
+              showtimes=rows(_TIME, 96))
+_EVENT = record(
     "type title start venue", type={"enum": ["movie", "concert", "game"]}, title=WORDS, start=_TIME, venue=WORDS,
     photo=_URL, url=_URL, **_MOVIE,
 )
 TRAVEL_ITEMS = {"flights": _FLIGHT, "hotels": _HOTEL, "cars": _CAR, "events": _EVENT}
 _time = datetime.fromisoformat
-_VALIDATORS = {kind: Draft202012Validator(_record("items", title=WORDS, source=WORDS, items=_array(schema, 24)))
-               for kind, schema in TRAVEL_ITEMS.items()}
+_VALIDATORS = {
+    kind: Draft202012Validator({"$defs": TRAVEL_DEFS, **record("items", title=WORDS, source=WORDS, items=rows(schema, 24))})
+    for kind, schema in TRAVEL_ITEMS.items()
+}
 
 
 def _valid_values(value):

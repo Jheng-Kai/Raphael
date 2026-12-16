@@ -1,4 +1,4 @@
-import { scene, wait, check, room, click, type } from "./steps.mjs";
+import { scene, wait, check, room, click, type, scroll } from "./steps.mjs";
 export default [
   ...["stock", "holdings", "spending", "balances", "transactions", "scores"].map(kind =>
     scene(`form-${kind}`, `Answer form ${kind} with rows the owner can quote`, [wait(`.message-${kind} [data-point]`), check(`form-${kind}`)], { richReply: `form-${kind}` })),
@@ -6,7 +6,11 @@ export default [
     scene(`form-${kind}`, `Answer form ${kind} in the real conversation`, [wait(kind === "invalid" ? '.message-code' : `.message-${kind.startsWith("chart") ? "chart" : kind}`), check(`form-${kind}`)], { richReply: `form-${kind}` })),
   scene("form-forecast-full", "A full forecast: now, the hours ahead, rain chances, each day's range and the source", [wait('.message-forecast .wx-now'), check("form-forecast"), check("form-forecast-full")], { richReply: "form-forecast-full" }),
   ...["products", "products-wide", "products-compare", "shipment", "places", "places-row"].map(kind =>
-    scene(`form-${kind}`, `Shopping and place cards, ${kind}`, [wait(`.message-${kind.split("-")[0]} .shop-photo > img`), check(`form-${kind}`)], { richReply: `form-${kind}` })),
+    scene(`form-${kind}`, `Shopping and place cards, ${kind}`, [
+      wait(`.message-${kind.split("-")[0]} .shop-photo > img`),
+      ...(kind === "products-wide" ? [{ ...scroll(".message-products .shop-wide"), block: "center" }] : []),
+      check(`form-${kind}`),
+    ], { richReply: `form-${kind}` })),
   scene("form-flights", "Both flight lists with the first fare rules and fees open", [wait('.message-flights .trip-row'), click('[data-rich-act="trip-rules"]'), wait('.trip-rules:not([hidden])'), check("form-flights")], { richReply: "form-flights" }),
   scene("form-hotels", "A stay with its second picture, nightly rate and total", [wait('.message-hotels .trip-row'), click('[data-trip-step="1"]'), wait('.trip-picture:nth-child(2):not([hidden])'), check("form-hotels")], { richReply: "form-hotels" }),
   scene("form-cars", "Rental cars with collection hours and payment terms", [wait('.message-cars .trip-row a[href^="tel:"]'), check("form-cars")], { richReply: "form-cars" }),

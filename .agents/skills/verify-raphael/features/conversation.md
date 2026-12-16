@@ -2878,7 +2878,11 @@ Not covered by the browser fixture: a real operating-system paste from Word or N
 
 ## Answer forms
 
-Shopping and places (R-FORM-09, R-FORM-10, R-FORM-11) use the same full-width reply frame,
+For stock, finance, scores, shopping, places, travel and events, pressing a row, a button
+or an action link leaves its text unselected. Headings, totals, sources and other plain
+text outside the controls stay selectable.
+
+Shopping and places (R-FORM-15, R-FORM-16, R-FORM-17) use the same full-width reply frame,
 point-to-quote and source menu in private and group conversations. A member finds `show_items`
 and supplies a kind, items, optional title and source. It formats the facts from a search,
 a store or a map without a lookup, payment or booking. The three closed fences use the same
@@ -2902,7 +2906,7 @@ Their HTTPS image addresses resolve to the scene's own SVG fixtures. A failed im
 keeps its space. Only the item rows scroll sideways. Inspect the rating, price and
 button wrapping at the narrow width, and the two independent Show all buttons.
 
-Travel and event cards (R-FORM-09 through R-FORM-12) use the same reply and quote paths in private conversations and the same drawing in rooms. A member finds `show_trip` with `find_tools`, passes the results it found and copies the returned card unchanged. It accepts 1–24 items, optional title and source, ISO dates, times with offsets, numeric amounts with a currency and scores with a scale. A card never buys, pays or reserves. Follow a web link in the browser or tap the rental desk's number to open the phone handler.
+Travel and event cards (R-FORM-18 through R-FORM-21) use the same reply and quote paths in private conversations and the same drawing in rooms. A member finds `show_trip` with `find_tools`, passes the results it found and copies the returned card unchanged. It accepts 1–24 items, optional title and source, ISO dates, times with offsets, numeric amounts with a currency and scores with a scale. A card never buys, pays or reserves. Follow a web link in the browser or tap the rental desk's number to open the phone handler through the same checked link path as a place's Call pill.
 
 - `form-flights` shows both legs and opens baggage, ticket rules and fees above the first fare. Each leg reveals results past eight separately.
 - `form-hotels` advances a wide gallery to the second picture. Two or three stays compare rates and totals side by side. Four or more scroll within the reply.

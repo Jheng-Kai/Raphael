@@ -1,14 +1,14 @@
 import json
 
 from ..answer_forms import _read
-from ..cards_travel import TRAVEL_ITEMS, WORDS
+from ..cards_travel import TRAVEL_DEFS, TRAVEL_ITEMS, WORDS
 from .tools import ToolResult
 
 SHOW_TRIP = {
     "description": (
         "Show travel and event results for flights, hotels, rental cars, movies, concerts or games. "
         "Use only details, HTTPS pictures and links you found. No purchases or reservations. "
-        "Choose one kind. Item schemas follow the kind order. Times include the local UTC offset. "
+        "Choose one kind. The item schemas match the sequence of kinds. Times include the local UTC offset. "
         "For each flight, give the airline and stop airports, [] for nonstop. Fees use the fare currency. "
         "Give hotel nightly and total prices with currency unless sold out. Include both car desk times or neither. "
         "Events can link to concert or game tickets. Only a movie has film details, runtime in minutes and showtimes. "
@@ -16,6 +16,7 @@ SHOW_TRIP = {
         "Put the returned card in the reply unchanged."
     ),
     "parameters": {
+        "$defs": TRAVEL_DEFS,
         "type": "object",
         "properties": {
             "kind": {"type": "string", "enum": list(TRAVEL_ITEMS)},

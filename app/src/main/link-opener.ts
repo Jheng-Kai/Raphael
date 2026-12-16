@@ -18,7 +18,7 @@ export function installLinkOpener(): void {
     event.preventDefault();
     event.stopPropagation();
     const raw = link.dataset.url ?? "";
-    const url = link.matches(".message-places .shop-links a") && raw.startsWith("tel:") && phone(raw.slice(4)) ? raw : messageLinkUrl(raw);
+    const url = link.matches(".message-places .shop-links a, .message-cars .trip-row > a") && raw.startsWith("tel:") && phone(raw.slice(4)) ? raw : messageLinkUrl(raw);
     if (url) void api.openExternalUrl(url).catch(error => toaster.info(describeError(error)));
   };
   document.addEventListener("click", press, true);

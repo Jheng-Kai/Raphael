@@ -102,7 +102,7 @@ for (const [kind, item] of Object.entries(examples)) {
     row.click();
     row.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
     expect(row.tabIndex).toBe(0);
-    const link = row.querySelector<HTMLAnchorElement>('a[data-act="open-url"]')!;
+    const link = row.querySelector<HTMLAnchorElement>('a[data-act="open-url"][href^="https://"]')!;
     expect(link.dataset.url).toBe(url);
     link.addEventListener("click", e => e.preventDefault());
     link.click();

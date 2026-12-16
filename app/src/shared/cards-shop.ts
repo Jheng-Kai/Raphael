@@ -1,3 +1,5 @@
+import { amount as price, currency, date, fields, integer, rows, type Check } from "./form-fields";
+
 type Rating = { value: number; count: number; source?: string };
 export type Product = {
   title: string; store: string; url: string; photo?: string; currency: string; price: number; old_price?: number;
@@ -19,40 +21,25 @@ export type ShopForm = Heading & (
   | { kind: "products"; items: Product[]; similar?: Product[]; pairs?: Product[]; verdict?: string }
 );
 
-type Check = (value: unknown) => boolean;
-type Fields = Record<string, Check>;
-const fields = (v: unknown, required: Fields, optional: Fields = {}): v is Record<string, unknown> =>
-  !!v && typeof v === "object" && !Array.isArray(v) &&
-  Object.keys(required).every(k => Object.prototype.hasOwnProperty.call(v, k)) &&
-  Object.entries(v).every(([k, value]) => Object.prototype.hasOwnProperty.call(required, k) ? required[k](value)
-    : Object.prototype.hasOwnProperty.call(optional, k) && optional[k](value));
 const word: Check = v => typeof v === "string" && v.trim() !== "" && [...v].length <= 160 && !/[\x00-\x1f\x7f\u2028\u2029\ud800-\udfff]/u.test(v);
 const url: Check = v => typeof v === "string" && [...v].length <= 2000 &&
   /^https:\/\/(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}(?:[/?#][^\s\x00-\x1f\x7f<>"'\\]*)?$/.test(v);
-const rows = (item: Check, limit = 12): Check => v => Array.isArray(v) && v.length > 0 && v.length <= limit && v.every(item);
 const number = (max: number, min = 0): Check => v => typeof v === "number" && v >= min && v <= max;
-const integer = (max: number, min = 0): Check => v => Number.isInteger(v) && number(max, min)(v);
-const score = { value: number(5), count: integer(1e9) };
-const price = number(1e12);
+const score = { value: number(5), count: integer(0, 1e9) };
 const heading = { title: word, source: word };
-const products = rows(v => fields(v, { title: word, store: word, url, price, currency: c => typeof c === "string" && /^[A-Z]{3}$/.test(c) },
+const products = rows(v => fields(v, { title: word, store: word, url, price, currency },
   { photo: url, old_price: price, sold_out: s => typeof s === "boolean", rating: r => fields(r, score),
-    sizes: rows(word, 24), colours: rows(word, 24), about: word }) && (!("old_price" in v) || Number(v.old_price) > Number(v.price)));
+    sizes: rows(word, 24), colours: rows(word, 24), about: word }) && (!("old_price" in v) || Number(v.old_price) > Number(v.price)), 12);
 
-const arrival: Check = v => {
-  if (typeof v !== "string" || !/^\d{4}-\d\d-\d\d$/.test(v) || v.startsWith("0000")) return false;
-  const date = new Date(v);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === v;
-};
 const shipment = rows(v => fields(v, { store: word, order: word, status: s => s === "problem" || deliverySteps.some(step => step === s) },
-  { arrival, photos: rows(url, 4), tracking: url }), 1);
+  { arrival: date, photos: rows(url, 4), tracking: url }), 1);
 
 export const phone: Check = v => typeof v === "string" && /^\+?[0-9]{3,15}$/.test(v);
 const places = rows(v => fields(v, { name: word, category: word, address: word }, {
-  pin: integer(12, 1), photo: url, website: url, phone, price_level: integer(4, 1),
+  pin: integer(1, 12), photo: url, website: url, phone, price_level: integer(1, 4),
   status: s => s === "open" || s === "closed", opens_at: word,
   distance: d => fields(d, { label: word, km: number(50000) }), rating: r => fields(r, { ...score, source: word }),
-}) && (!v.opens_at || v.status === "closed"));
+}) && (!v.opens_at || v.status === "closed"), 12);
 
 export function parseShopForm(kind: string, v: Record<string, unknown>): ShopForm | null {
   if (kind === "places" && fields(v, { items: places }, heading)) {

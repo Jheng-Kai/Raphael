@@ -35,7 +35,7 @@ def _definition(description, properties, required):
 
 CARD_TOOLS = {
     "stock_quote": _definition(
-        "Look up a stock, ETF, mutual fund, index or cryptocurrency (crypto such as Bitcoin) by name or symbol on Yahoo Finance. Get the price, change and chart. For a comparison give a list of up to five.",
+        "Quote a stock, ETF, mutual fund, index or cryptocurrency (crypto such as Bitcoin) by name or symbol on Yahoo Finance. Get the price, change and chart. For a comparison give a list of up to five.",
         {"query": {"oneOf": [WORD, {"type": "array", "items": WORD, "minItems": 1, "maxItems": 5}]}}, ["query"]),
     "finance_card": _definition(
         "Show portfolio or other financial data only from rows the owner provided. No bank access. One currency per card. "

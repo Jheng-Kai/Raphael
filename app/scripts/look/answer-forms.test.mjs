@@ -251,7 +251,7 @@ it("a travel form allows only its lazy referrer-free HTTPS picture", () => {
   try {
     expect(() => checkRendered("form-hotels")).not.toThrow();
     row.style.userSelect = "text";
-    expect(() => checkRendered("form-hotels")).toThrow(/travel controls/);
+    expect(() => checkRendered("form-hotels")).toThrow(/form-hotels controls/);
     row.style.userSelect = "none";
     for (const [field, value] of [["src", "https://elsewhere.test/a"], ["referrerpolicy", "origin"], ["loading", "eager"], ["onerror", "alert(1)"]]) {
       const old = img.getAttribute(field);
@@ -277,7 +277,14 @@ it("shop form checks allow only lazy private pictures in their own boxes", () =>
   doc.body.innerHTML = '<div class="page-agent"><section class="mb-chat"><section class="rich-form message-places" style="border-top-width:1px;border-top-style:solid;background-color:rgb(22, 22, 22)"><article class="shop-item" data-point="Park"><span class="shop-photo"><img loading="lazy" referrerpolicy="no-referrer" src="https://images.example.test/park.svg"></span><a data-act="open-url" href="https://example.org/park">Website</a></article></section></section></div>';
   vi.stubGlobal("document", doc); vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
   try {
+    const row = doc.querySelector(".shop-item"), link = row.querySelector("a");
+    row.style.userSelect = link.style.userSelect = "none";
     expect(() => checkRendered("form-places")).not.toThrow();
+    for (const control of [row, link]) {
+      control.style.userSelect = "text";
+      expect(() => checkRendered("form-places")).toThrow(/form-places controls/);
+      control.style.userSelect = "none";
+    }
     const img = doc.querySelector("img");
     img.removeAttribute("referrerpolicy");
     expect(() => checkRendered("form-places")).toThrow(/form data/);

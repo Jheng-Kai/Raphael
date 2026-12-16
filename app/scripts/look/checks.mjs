@@ -2559,10 +2559,10 @@ export function checkRendered(name, context = {}) {
         const travel = ["form-flights", "form-hotels", "form-cars", "form-events"].includes(name) && card.matches(`.message-${name.slice(5)}`);
         const pictures = travel ? JSON.parse(card.dataset.source).items.flatMap(item => item.photos ?? [item.logo ?? item.photo]) : [];
         const shop = card.matches('.message-products,.message-shipment,.message-places');
-        if (card.matches('.message-stock,.message-holdings,.message-spending,.message-balances,.message-transactions,.message-scores')) {
-          for (const control of card.querySelectorAll('button,[data-point]'))
-            require(getComputedStyle(control).userSelect === "none", `pressing a card control starts no text selection: ${control.className}`);
-          for (const words of card.querySelectorAll('.rich-head > span,.data-total,.data-stats,.stock-price:not([data-point]),.wx-foot,.transaction-day'))
+        if (shop || travel || card.matches('.message-stock,.message-holdings,.message-spending,.message-balances,.message-transactions,.message-scores')) {
+          for (const control of card.querySelectorAll('[data-point],button,a[href]'))
+            require(getComputedStyle(control).userSelect === "none", `${name} controls prevent text selection: ${control.className}`);
+          for (const words of card.querySelectorAll('.rich-head > span,.data-total,.data-stats,.stock-price:not([data-point]),.wx-foot,.wx-foot > span,.transaction-day,.shop-heading,.shop-verdict,.trip-leg > strong'))
             require(getComputedStyle(words).userSelect !== "none", `plain card words allow text selection: ${words.className}`);
         }
         require([...card.querySelectorAll('script,img,iframe,[onerror],[src],[srcset]')].every(node =>
@@ -2584,8 +2584,6 @@ export function checkRendered(name, context = {}) {
         if (travel) {
           require(card.querySelector(".trip-row[data-point]") && card.querySelector(".trip-picture > img"), "a travel row has a quote and a picture");
           require(card.scrollWidth <= card.clientWidth + 1, "travel rows fit inside the card");
-          require([...card.querySelectorAll("[data-point], button, a[href]")].every(part => getComputedStyle(part).userSelect === "none"), "travel controls do not select text");
-          require([...card.querySelectorAll(".rich-head > span, .wx-foot > span")].every(part => getComputedStyle(part).userSelect !== "none"), "travel headings and source names stay selectable");
         }
         for (const node of card.querySelectorAll('.board-card,.wx-day,.wx-now,.wx-foot,.chart-legend')) require(node.scrollWidth <= node.clientWidth + 1, `content fits within its card: ${node.className}`);
         if (card.matches('.message-chart')) require(card.querySelectorAll('circle title,rect title').length >= 6, 'every plotted value has readable hover text');

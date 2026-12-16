@@ -59,7 +59,7 @@ function shipment(s: Shipment, point: Point): string {
 function place(p: Place, i: number, point: Point): string {
   const pin = placeNumber(p, i);
   const mark = pin ? `<span class="map-dot" data-kind="pin">${pin}</span>` : "";
-  const state = p.opens_at ? t("forms.opens", { p0: p.opens_at }) : p.status === "open" ? t("forms.open") : p.status ? t("forms.closed") : "";
+  const state = p.opens_at ? t("forms.opens", { p0: p.opens_at }) : p.status === "open" ? t("forms.openNow") : p.status ? t("forms.closed") : "";
   const distance = p.distance ? `${esc(p.distance.label)} · ${esc(p.distance.km.toLocaleString(getLocale(), { style: "unit", unit: "kilometer" }))}` : "";
   return `<article class="shop-item" tabindex="0"${point(p.name, placeLine(p, i))}>${photo(p.photo)}` +
     `<div class="shop-info"><div class="shop-place">${mark}<strong>${esc(p.name)}</strong></div>` +

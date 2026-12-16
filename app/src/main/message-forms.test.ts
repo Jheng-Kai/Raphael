@@ -321,6 +321,18 @@ test("every card in a reply shares one frame, a short card is at most as wide as
   expect(cards).toContain("border-radius: var(--r-pill); line-height: calc(var(--h-field) - 2px); }");
 });
 
+test("a forecast alone bounds the message without narrowing mixed replies", () => {
+  const css = readFileSync(join(__dirname, "message-rich.css"), "utf8");
+  expect(css).toContain(".chat-message:has(> .message-forecast):not(:has(> :not(.message-forecast, .message-actions))) { width: min(480px, 100%); }");
+});
+
+test("map rows keep their inset inside the list", () => {
+  const css = readFileSync(join(__dirname, "message-rich.css"), "utf8");
+  const row = css.match(/\.map-row \{([^}]+)\}/)?.[1];
+  expect(row).toContain("padding: var(--sp-1) var(--sp-2);");
+  expect(row).not.toContain("margin-inline:");
+});
+
 const pointed = (root: HTMLElement): { label: string; text: string }[] => {
   const seen: { label: string; text: string }[] = [];
   root.addEventListener(RICH_POINT, event => seen.push((event as CustomEvent<{ label: string; text: string }>).detail));

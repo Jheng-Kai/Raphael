@@ -3,6 +3,7 @@
 .shop-item { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; padding: var(--sp-2); gap: var(--sp-2); overflow-wrap: anywhere; scroll-snap-align: start; }
 .shop-item + .shop-item { border-inline-start: 1px solid var(--line); }
 .shop-item:hover { background: var(--hover); }
+:is(.message-products, .message-places, .message-shipment) :is([data-point], button, a.btn) { user-select: none; }
 .shop-rail > .shop-item { flex: 0 0 min(82%, 16em); }
 .shop-wide > .shop-item { flex-direction: row; align-items: flex-start; gap: var(--sp-4); }
 .shop-photo { display: grid; flex: none; place-items: center; position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--r-md); background: var(--surface-2); color: var(--text-3); }

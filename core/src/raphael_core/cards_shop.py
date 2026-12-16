@@ -4,41 +4,32 @@ from urllib.parse import quote
 
 from jsonschema import Draft202012Validator
 
-
-def _record(required, **properties):
-    return {"type": "object", "properties": properties, "required": required.split(), "additionalProperties": False}
-
-
-def _rows(item, limit=12):
-    return {"type": "array", "items": item, "minItems": 1, "maxItems": limit}
-
+from .card_fields import COUNT, PRICE, record, rows
 
 _TEXT_FIELD = {"type": "string", "minLength": 1, "maxLength": 160, "pattern": r"^(?![\s\S]*[\x00-\x1f\x7f\u2028\u2029\ud800-\udfff])(?=.*\S)"}
 _LINK_FIELD = {"type": "string", "maxLength": 2000,
         "pattern": r"""^https://(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}(?:[/?#][^\s\x00-\x1f\x7f<>"'\\]*)?(?![\s\S])"""}
 _WORD = {"$ref": "#/$defs/text"}
 _URL = {"$ref": "#/$defs/https"}
-_PRICE = {"type": "number", "minimum": 0, "maximum": 1e12}
 _SCORE = {"type": "number", "minimum": 0, "maximum": 5}
-_COUNT = {"type": "integer", "minimum": 0, "maximum": 1_000_000_000}
-_PRODUCT = _record("title price currency store url", title=_WORD, photo=_URL, store=_WORD, url=_URL,
-                   price=_PRICE, currency={"type": "string", "pattern": "^[A-Z]{3}$", "maxLength": 3},
-                   old_price=_PRICE, sold_out={"type": "boolean"}, rating=_record("value count", value=_SCORE, count=_COUNT),
-                   sizes=_rows(_WORD, 24), colours=_rows(_WORD, 24), about=_WORD)
-_PRODUCTS = _rows({"$ref": "#/$defs/product"})
-_SHIPMENT = _record("store order status", store=_WORD, order=_WORD, photos=_rows(_URL, 4), tracking=_URL,
+_PRODUCT = record("title price currency store url", title=_WORD, photo=_URL, store=_WORD, url=_URL,
+                   price=PRICE, currency={"type": "string", "pattern": "^[A-Z]{3}$", "maxLength": 3},
+                   old_price=PRICE, sold_out={"type": "boolean"}, rating=record("value count", value=_SCORE, count=COUNT),
+                   sizes=rows(_WORD, 24), colours=rows(_WORD, 24), about=_WORD)
+_PRODUCTS = rows({"$ref": "#/$defs/product"}, 12)
+_SHIPMENT = record("store order status", store=_WORD, order=_WORD, photos=rows(_URL, 4), tracking=_URL,
                     arrival={"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10},
                     status={"enum": ["ordered", "shipped", "in_transit", "out_for_delivery", "delivered", "problem"]})
-_PLACE = _record("name category address", name=_WORD, category=_WORD, address=_WORD, photo=_URL, website=_URL,
+_PLACE = record("name category address", name=_WORD, category=_WORD, address=_WORD, photo=_URL, website=_URL,
                  pin={"type": "integer", "minimum": 1, "maximum": 12},
-                 rating=_record("value count source", value=_SCORE, count=_COUNT, source=_WORD),
+                 rating=record("value count source", value=_SCORE, count=COUNT, source=_WORD),
                  price_level={"type": "integer", "minimum": 1, "maximum": 4},
                  status={"enum": ["open", "closed"]}, opens_at=_WORD,
                  phone={"type": "string", "pattern": r"^\+?[0-9]{3,15}(?![\s\S])"},
-                 distance=_record("label km", label=_WORD, km={"type": "number", "minimum": 0, "maximum": 50000}))
+                 distance=record("label km", label=_WORD, km={"type": "number", "minimum": 0, "maximum": 50000}))
 _FORMS = {
-    "places": {"items": _rows(_PLACE)},
-    "shipment": {"items": _rows(_SHIPMENT, 1)},
+    "places": {"items": rows(_PLACE, 12)},
+    "shipment": {"items": rows(_SHIPMENT, 1)},
     "products": {"items": _PRODUCTS, "similar": _PRODUCTS, "pairs": _PRODUCTS, "verdict": _WORD},
 }
 SHOP_KINDS = tuple(_FORMS)
@@ -46,7 +37,7 @@ ITEM_SCHEMA = {
     "type": "object",
     "$defs": {"text": _TEXT_FIELD, "https": _LINK_FIELD, "product": _PRODUCT},
     "oneOf": [
-        _record("kind items", kind={"const": kind}, title=_WORD, source=_WORD, **fields)
+        record("kind items", kind={"const": kind}, title=_WORD, source=_WORD, **fields)
         for kind, fields in _FORMS.items()
     ],
 }
