@@ -873,7 +873,11 @@ export function createSettings(app: AppContext): SettingsPage {
       awakeSaving = true;
       awakeWrites += 1;
       awake.disabled = true;
-      void api.keepAwakeSet(!keepAwake).then(value => { keepAwake = value; }, error => toaster.info(describeError(error))).finally(() => { awakeSaving = false; if (visible) render(); });
+      void api.keepAwakeSet(!keepAwake).then(value => { keepAwake = value; }, error => {
+        toaster.info(describeError(error));
+        keepAwake = null;
+        return api.keepAwakeGet().then(value => { keepAwake = value; }, () => {});
+      }).finally(() => { awakeSaving = false; if (visible && pane === "general") render(); });
       return;
     }
     if (target.closest('.tg[data-k="auto-learn"]')) {
