@@ -60,7 +60,7 @@ grants consent, or saves the value. Successful cards resume the original request
 once, preserving receipts so completed actions are not repeated. A failed card returns a classified
 reason to the same member, who diagnoses it and explains the owner-only step without making a new card.
 Settings has these tabs, in this order: General (account, appearance, interface language, time zone, project folders,
-the next-message switch and the background switch for memory work); Models (providers, subscriptions and model choices);
+the next-message switch, the background switch for memory work and the stay-awake switch for scheduled routines); Models (providers, subscriptions and model choices);
 Usage (spending and usage); Tools (work capabilities and their services); Team skills (skills shared with the members);
 Dictation & shortcuts (transcription, microphone, hotkeys and retention); Safety (saved keys and permission rules);
 About (version). No page shows or edits a memory: the owner changes one by telling a member, who edits it
