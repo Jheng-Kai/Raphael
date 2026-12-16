@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentStep, AgentTurn, AppContext, MainEvent, Member, TurnMessage } from "../types";
 
 const api = vi.hoisted(() => Object.fromEntries([
-  "agentHistoryList", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "agentVoice", "agentVoiceComposed", "agentStop", "agentSendNow", "cancelSession", "workerCancel",
+  "agentHistoryList", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "agentVoice", "agentVoiceComposed", "agentStop", "agentSendNow", "agentRetract", "cancelSession", "workerCancel",
   "membersList", "membersPresets", "membersRead", "membersViewing", "membersToolChoices", "toolsetsList",
   "routinesList", "modelsCatalog", "providersList", "brainsCli", "core", "roomsList", "statusGet",
   "membersGreet",
@@ -494,6 +494,23 @@ test.each([[0, 1], [3, 31]])("a queued Telegram message stays after the running 
  expect([...document.querySelectorAll(".thread .message-text")].map(bubble => bubble.textContent)).toEqual([
   work.question, reply.text, incoming.question,
  ]);
+});
+
+test("Cancel on a queued Telegram message takes back that message alone: the chat's running reply and its later messages stay", async () => {
+ const chat = "member:3:telegram:42";
+ const work = live({ session_id: chat, source: "telegram", member_id: 3, conversation_id: 31, question: "Running Telegram request" });
+ turns = [work, live({ id: 12, session_id: chat, source: "telegram", status: "queued", member_id: 3, conversation_id: 31, question: "Later Telegram message" })];
+ api.agentRetract.mockImplementation(async () => { turns = turns.filter(turn => turn.id !== 12); });
+ mount(); await flush(); await choose(3, 31);
+ const ids = () => [...document.querySelectorAll<HTMLElement>(".thread > li[data-id]")].map(row => row.dataset.id);
+ $('.tn[data-id="12"] .queued-actions [data-act="cancel-message"]').click(); await flush();
+ expect(api.agentRetract).toHaveBeenCalledWith(chat, 3, 12);
+ expect(document.querySelector(".toast")).toBeNull();
+ expect(ids()).toEqual(["11"]);
+ expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("Later Telegram message");
+ turns = [work, live({ id: 13, session_id: chat, source: "telegram", status: "queued", member_id: 3, conversation_id: 31, question: "Another Telegram message" })];
+ await refresh({ type: "AgentTurn", turn_id: 13, member_id: 3 });
+ expect(ids()).toEqual(["11", "13"]);
 });
 
 test("send now leaves the owner's queued bubble after the earlier work without a cancellation reply", async () => {

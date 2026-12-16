@@ -2472,9 +2472,10 @@ export function createAgent(app: AppContext, places?: {
     try {
       await api.agentRetract(session, member, turn?.id);
       const draft = await draftFor(pending ? { session_id: session, question: pending.text, attachments: pending.files, quote: pending.quote } : turn!);
-      retracted.add(session);
+      const shared = turn?.id !== undefined && turns.some(item => item.session_id === session && item.id !== turn.id);
+      if (!shared) retracted.add(session);
       outgoing = outgoing.filter(item => item.requestId !== session);
-      turns = turns.filter(item => item.session_id !== session && item.id !== turn?.id);
+      turns = turns.filter(item => item.id !== turn?.id && (shared || item.session_id !== session));
       if (questionOwner === member && (turn?.status === "confirm" || pending)) setQuestion(null);
       if (askingMember === member) askingMember = null;
       if (memberId() === member && conversationId() === sentConversation) { render(); giveBack(draft); }
