@@ -203,7 +203,7 @@ def snapshot_entries(entries, read_entry, *, regular, member=None):
         prefix, plugin = "", None
         for part in root.split("/"):
             if prefix in manifests:
-                files.plugin_manifest = True
+                files.plugin_manifest = root != wrapper
                 plugin = prefix
             prefix += part + "/"
         base = plugin or (wrapper if root.startswith(wrapper) else "")
@@ -215,7 +215,7 @@ def snapshot_entries(entries, read_entry, *, regular, member=None):
                 found = {name[len(base):]: describe(info) for name, info in index.items()}
                 sources[base] = MemorySource({name: size for name, size in found.items() if size is not None},
                                              lambda path, base=base, index=index: fetch(index[base + path]))
-            attach_shared(files, snapshot, root[len(base):].rstrip("/"), sources[base])
+            attach_shared(files, snapshot, root[len(base):].rstrip("/"), sources[base], plugin=plugin is not None)
         result.append(files)
         allocated += snapshot.size - previous
     return result
@@ -583,17 +583,19 @@ def local_folder(path, plugins):
                                        prefix=folder.relative_to(path).as_posix() + "/" if folder != path else "")
             files = snapshot.finish()
             root, top = path, source_root(path) if folder == path else path
+            plugin = False
             for parent in (folder, *folder.parents):
                 manifest = parent / PLUGIN_MANIFEST
                 if not linked(manifest.parent) and not linked(manifest) and manifest.is_file():
-                    files.plugin_manifest = True
+                    plugin = True
+                    files.plugin_manifest = folder != path
                     root = parent
                     break
                 if parent == top:
                     root = top
                     break
             if folder != root:
-                attach_shared(files, snapshot, folder.relative_to(root).as_posix(), DiskSource(root))
+                attach_shared(files, snapshot, folder.relative_to(root).as_posix(), DiskSource(root), plugin=plugin)
             result.append(files)
             size += snapshot.size
             count += len(snapshot.explicit)

@@ -129,18 +129,20 @@ function packageSectionHTML(kind: "plugins" | "skills", packages: LibraryPackage
     '<div class="slist skl-list">' + packages.map(p => packageHTML(p, v)).join("") + '</div></section>';
 }
 
-const pageHeadHTML = (title: string, controls: string, headerClose: string, renaming = false): string =>
+const pageHeadHTML = (title: string, controls: string, headerClose: string, update: string, renaming = false): string =>
   `<header class="set-head skl-page-head"><div class="skl-page-title"><span class="back-title">` +
   backButton(t("chooser.back"), ' data-skl="back" data-k="skl-back"', "back-link") +
   (renaming
     ? `<span class="skl-rename" id="set-title">${fieldHTML(t("skillLib.rename"), title, { id: "skl-rename", max: 100 })}</span>`
-    : `<h1 class="skl-page-name" id="set-title" tabindex="-1" data-title-back>${esc(title)}</h1>`) + `</span>` +
+    : `<h1 class="skl-page-name" id="set-title" tabindex="-1" data-title-back>${esc(title)}</h1>`) + `</span>${update}` +
   (controls ? `<div class="skl-page-actions">${controls}</div>` : "") + `</div>${headerClose}</header>`;
 
-function aboutHTML(description: string, p?: LibraryPackage, v?: SkillLibraryView): string {
-  const update = p && v ? updateHTML(p, v) : "";
-  const source = p?.source || update ? `<p class="skl-source">${p?.source ? `<span>${esc(p.source)}</span>` : ""}` +
-    `${p?.version ? `<span>${esc(p.version)}</span>` : ""}${update}</p>` : "";
+const packageHeadHTML = (p: LibraryPackage, v: SkillLibraryView, headerClose: string, title = p.name): string =>
+  `<div class="skl-pack" data-skl-pack="${esc(p.key)}">${pageHeadHTML(title, removeHTML(p, v), headerClose, updateHTML(p, v))}</div>`;
+
+function aboutHTML(description: string, p?: LibraryPackage): string {
+  const source = p?.source || p?.version ? `<p class="skl-source">${p?.source ? `<span>${esc(p.source)}</span>` : ""}` +
+    `${p?.version ? `<span>${esc(p.version)}</span>` : ""}</p>` : "";
   return description || source ? `<div class="skl-about">${description ? `<p>${esc(description)}</p>` : ""}${source}</div>` : "";
 }
 
@@ -154,22 +156,21 @@ function skippedHTML(v: SkillLibraryView, key?: string): string {
 function packagePageHTML(p: LibraryPackage, v: SkillLibraryView, headerClose: string, notice: string): string {
   const skills = p.skills.map(skill => pluginSkillHTML(p, skill, v)).join("");
   return `<section class="skl skl-page" data-skl-page="${esc(p.key)}" aria-labelledby="set-title">` +
-    `<div class="skl-pack" data-skl-pack="${esc(p.key)}">${pageHeadHTML(p.name, removeHTML(p, v), headerClose)}</div>` + notice + skippedHTML(v, p.key) +
-    aboutHTML(p.description, p, v) + `<div class="slist skl-skills">${skills}</div></section>`;
+    packageHeadHTML(p, v, headerClose) + notice + skippedHTML(v, p.key) +
+    aboutHTML(p.description, p) + `<div class="slist skl-skills">${skills}</div></section>`;
 }
 
 export const documentBody = (text: string): string => text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").trim();
 
 function skillPageHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryView, headerClose: string, notice: string): string {
   const alone = !isPlugin(p);
-  const head = pageHeadHTML(skill.name, alone ? removeHTML(p, v)
-    : `<div class="ctl">${skillRenameHTML(p, skill, v)}${skillRemoveHTML(p, skill, v)}</div>`, headerClose, !alone && v.renaming === skill.id);
+  const head = alone ? packageHeadHTML(p, v, headerClose, skill.name)
+    : pageHeadHTML(skill.name, `<div class="ctl">${skillRenameHTML(p, skill, v)}${skillRemoveHTML(p, skill, v)}</div>`, headerClose, "", v.renaming === skill.id);
   const doc = v.doc?.id === skill.id ? documentBody(v.doc.text) : null;
   const body = doc !== null ? (doc ? replyContentHTML(doc) : "")
     : v.docFailed ? `<p class="d skl-empty" role="alert">${esc(t("skillLib.failed"))}</p>` : `<p class="d skl-empty">${esc(t("vault.busy"))}</p>`;
   return `<section class="skl skl-page skl-doc-page" data-skl-page="${esc(p.key)}" data-skl-doc="${skill.id}" aria-labelledby="set-title">` +
-    (alone ? `<div class="skl-pack" data-skl-pack="${esc(p.key)}">${head}</div>` : head) + notice +
-    (alone ? aboutHTML(skill.description, p, v) : aboutHTML(skill.description)) + `<div class="skl-doc">${body}</div></section>`;
+    head + notice + aboutHTML(skill.description, alone ? p : undefined) + `<div class="skl-doc">${body}</div></section>`;
 }
 
 export const importButtonHTML = (): string => btn(esc(t("skillLib.import")), "sm skl-head-import", ' data-skl="import-open"');
